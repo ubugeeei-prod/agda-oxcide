@@ -1,0 +1,19 @@
+(library
+ (name sexp)
+ (public_name agx-sexp)
+ (modules sexp)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name sexp_test)
+ (modules sexp_test)
+ (libraries agx-sexp agx-test-support))
+
+(install
+ (section lib)
+ (files sexp.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE))
