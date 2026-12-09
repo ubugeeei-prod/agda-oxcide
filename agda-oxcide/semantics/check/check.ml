@@ -1,4 +1,4 @@
-type t = { syntax : Lossless.t; semantics : Elab.t }
+type t = { syntax : Lossless.t; semantics : Structural.t }
 type kind = Lexical | Syntax | Typing | Resource
 
 type diagnostic = {
@@ -10,11 +10,11 @@ type diagnostic = {
   message : string;
 }
 
-let declarations result = Elab.declarations result.semantics
+let declarations result = Structural.declarations result.semantics
 let syntax result = result.syntax
 
 let remaining_steps result =
-  Typing.remaining_steps (Elab.typing result.semantics)
+  Typing.remaining_steps (Structural.typing result.semantics)
 
 (* Used only on a lexical failure, once per request. Normal checking reads the
    positions already stored on tokens. Byte offsets remain the diagnostic origin. *)
@@ -89,7 +89,7 @@ let guard action =
   try action ()
   with
   | Lex.Resource_exhausted _ | Lossless.Resource_exhausted
-  | Elab.Resource_exhausted | Typing.Resource_exhausted _
+  | Structural.Resource_exhausted | Typing.Resource_exhausted _
   | Intern.Resource_exhausted _ | Intern.Capacity_exhausted
   ->
     Error
@@ -120,9 +120,9 @@ let from_lossless ?(max_steps = 1_000_000) ?solve syntax =
       | Some diagnostic -> Error diagnostic
       | None -> (
           try
-            let semantics = Elab.check ~max_steps ?solve syntax in
+            let semantics = Structural.check ~max_steps ?solve syntax in
             Ok { syntax; semantics }
-          with Elab.Error diagnostic ->
+          with Structural.Error diagnostic ->
             at_token tokens Typing diagnostic.token diagnostic.message))
 
 let run ?max_bytes ?max_steps ?solve source =

@@ -1,5 +1,5 @@
 {-# OPTIONS --safe --without-K #-}
-module elab where
+module structural where
 open import Agda.Builtin.Equality using (_≡_; refl)
 
 explicit : (A : Set) → A → A

@@ -1,11 +1,11 @@
 open Test_support
 
 let check text =
-  text |> Source.of_string |> Lex.scan |> Lossless.parse |> Elab.check
+  text |> Source.of_string |> Lex.scan |> Lossless.parse |> Structural.check
 
 let rejected text =
   raises ~expected:"elaboration rejection"
-    ~matches:(function Elab.Error _ -> true | _ -> false)
+    ~matches:(function Structural.Error _ -> true | _ -> false)
     (fun () -> ignore (check text))
 
 let explicit_and_implicit_identity_use_the_same_typing () =
@@ -17,7 +17,7 @@ let explicit_and_implicit_identity_use_the_same_typing () =
        dependent-identity : (A : Set) → A → A\n\
        dependent-identity A value = value\n"
   in
-  equal_int ~expected:2 (Elab.declarations checked)
+  equal_int ~expected:2 (Structural.declarations checked)
 
 let definitions_can_reference_checked_globals () =
   let checked =
@@ -27,11 +27,11 @@ let definitions_can_reference_checked_globals () =
        copy : (A : Set) → A → A\n\
        copy = id\n"
   in
-  equal_int ~expected:2 (Elab.declarations checked)
+  equal_int ~expected:2 (Structural.declarations checked)
 
 let named_implicit_parameters_bind_the_source_name () =
   let checked = check "id : {A : Set} → A → A\nid {A} = λ x → x\n" in
-  equal_int ~expected:1 (Elab.declarations checked)
+  equal_int ~expected:1 (Structural.declarations checked)
 
 let failures_are_not_checked_modules () =
   List.iter rejected
@@ -60,7 +60,7 @@ let recursive_clauses_compute_addition_in_constructor_order () =
      ^ "add : Nat → Nat → Nat\nadd (suc n) m = suc (add n m)\nadd zero m = m\n"
       )
   in
-  let typing = Elab.typing checked in
+  let typing = Structural.typing checked in
   let constructors = Typing.constructors typing 0 in
   let zero = List.nth constructors 0 in
   let successor = List.nth constructors 1 in
@@ -91,7 +91,7 @@ let recursive_calls_may_change_later_arguments () =
         two : Nat\n\
         two = add (suc zero) (suc zero)\n")
   in
-  let typing = Elab.typing checked in
+  let typing = Structural.typing checked in
   let result =
     Typing.normalize typing ~type_:(Typing.Global 0)
       (Typing.Global (Typing.globals typing - 1))
@@ -111,7 +111,7 @@ let dependent_motives_and_polymorphic_recursive_results_check () =
         identity zero A x = x\n\
         identity (suc n) A x = identity n A x\n")
   in
-  let typing = Elab.typing checked in
+  let typing = Structural.typing checked in
   let family = 3 in
   let identity = 4 in
   let three = numeral 1 2 3 in
@@ -160,7 +160,7 @@ let local_sort_spellings_resolve_before_default_universes () =
        value : choose Big\n\
        value = big\n"
   in
-  let typing = Elab.typing checked in
+  let typing = Structural.typing checked in
   require
     (Typing.normalize typing ~type_:(Typing.Sort 1)
        (Typing.App (Typing.Explicit, Typing.Global 2, Typing.Global 0))
@@ -186,7 +186,7 @@ let multiple_recursive_fields_use_their_own_hypotheses () =
        mirror leaf = leaf\n\
        mirror (node left right) = node (mirror right) (mirror left)\n"
   in
-  let typing = Elab.typing checked in
+  let typing = Structural.typing checked in
   let leaf = Typing.Global 1 in
   let node left right =
     Typing.App
@@ -203,7 +203,7 @@ let multiple_recursive_fields_use_their_own_hypotheses () =
     "one recursive field captured another field's hypothesis"
 
 let () =
-  run "elab"
+  run "structural"
     [
       case "explicit and implicit identity use one typing"
         explicit_and_implicit_identity_use_the_same_typing;

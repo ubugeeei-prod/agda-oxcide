@@ -1,7 +1,7 @@
 (library
- (name elab)
- (public_name agx-semantics.elab)
- (modules elab)
+ (name structural)
+ (public_name agx-semantics.structural)
+ (modules structural)
  (libraries
   agx-text.intern
   agx-text.source
@@ -13,10 +13,10 @@
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (test
- (name elab_test)
- (modules elab_test)
- (libraries agx-semantics.elab agx-test-support))
+ (name structural_test)
+ (modules structural_test)
+ (libraries agx-semantics.structural agx-test-support))
 
 (install
  (section lib)
- (files elab.agda))
+ (files structural.agda))

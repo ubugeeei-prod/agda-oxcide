@@ -9,7 +9,7 @@ services. Native lowering consumes checked terms after these stages succeed.
 | Component | Responsibility | Public library |
 | --- | --- | --- |
 | `typing` | Bounded dependent Pi/lambda checking and semantic conversion | `agx-semantics.typing` |
-| `elab` | Canonical resolution and expected-type-guided lambda insertion | `agx-semantics.elab` |
+| `structural` | First-generation resolution and structural constructor clauses over `typing` | `agx-semantics.structural` |
 
 Keep specifications and tests beside each implementation. A checked mathematical
 model does not establish executable refinement; document the current proof

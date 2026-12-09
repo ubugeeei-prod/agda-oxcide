@@ -1,4 +1,4 @@
-# Elaboration
+# Structural clause compiler
 
 Resolve source-owned names through a bounded canonical intern. Local binders
 use canonical identity; global slots use owner-checked dense symbol indices.
@@ -22,4 +22,4 @@ when a parameter is named `Set`.
 
 This slice does not implement metavariable solving, implicit application
 inference, imports, parameterized/indexed families, or the rest of Agda.
-The safe hidden-lambda example is a correspondence law, not elab refinement.
+The safe hidden-lambda example is a correspondence law, not refinement of this compiler.

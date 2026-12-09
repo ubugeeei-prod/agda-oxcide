@@ -8,7 +8,7 @@
   agx-text.intern
   agx-syntax.lex
   agx-syntax.lossless
-  agx-semantics.elab
+  agx-semantics.structural
   agx-semantics.typing)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))

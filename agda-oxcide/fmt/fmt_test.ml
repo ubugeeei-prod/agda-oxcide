@@ -29,7 +29,7 @@ let comments_literals_and_goals_are_opaque () =
 let checked_programs_remain_checked () =
   let source = "id : {A : Set} → A → A  \nid x = x  " in
   let check text =
-    text |> scan |> Lossless.parse |> Elab.check |> Elab.declarations
+    text |> scan |> Lossless.parse |> Structural.check |> Structural.declarations
   in
   equal_int ~expected:(check source) (check (fmt source))
 

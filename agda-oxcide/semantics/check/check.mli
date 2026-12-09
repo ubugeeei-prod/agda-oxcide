@@ -13,7 +13,7 @@ type diagnostic = {
 val run :
   ?max_bytes:int ->
   ?max_steps:int ->
-  ?solve:Elab.solver ->
+  ?solve:Structural.solver ->
   Source.t ->
   (t, diagnostic) result
 
@@ -22,7 +22,7 @@ val scan : ?max_bytes:int -> Source.t -> (Lex.t, diagnostic) result
 val parse : Lex.t -> (Lossless.t, diagnostic) result
 
 val from_lossless :
-  ?max_steps:int -> ?solve:Elab.solver -> Lossless.t -> (t, diagnostic) result
+  ?max_steps:int -> ?solve:Structural.solver -> Lossless.t -> (t, diagnostic) result
 (** Check an existing source-owned view without lexing or parsing again. *)
 
 val syntax : t -> Lossless.t
