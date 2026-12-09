@@ -101,6 +101,30 @@ let check e group =
         | Sort (Universe level | Proposition level) -> meta_free level
         | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> true
       in
+      (* The shape of a call argument: variables and constructors are kept,
+         solved metavariables are looked through, and everything else is
+         opaque. A call argument is never reduced, so [f (pred (suc n))] does
+         not count as a call on [n]. *)
+      let opaque = Core.eval core [] (Def Core.erased) in
+      let rec shape env term =
+        match term with
+        | Var index -> List.nth env index
+        | Con _ | Lit _ | Meta _ -> Core.eval core env term
+        | App _ -> (
+            let head, arguments = Core.spine_view [] term in
+            match head with
+            | Var _ | Con _ ->
+                List.fold_left
+                  (fun fn argument -> Core.apply core fn (shape env argument))
+                  (shape env head) arguments
+            | Meta _ -> Core.eval core env term
+            | _ -> opaque)
+        | Proj (record, field, projection) -> (
+            match Core.force core (shape env record) with
+            | VCon _ as value -> Core.project core value field projection
+            | _ -> opaque)
+        | Def _ | Lam _ | Pi _ | Sort _ -> opaque
+      in
       (* [parameters] are the caller's parameter patterns as values. *)
       let rec calls caller parameters env size term =
         match term with
@@ -109,7 +133,7 @@ let check e group =
             match head with
             | Def callee when member callee ->
                 record caller parameters size callee
-                  (List.map (Core.eval core env) arguments);
+                  (List.map (shape env) arguments);
                 List.iter (calls caller parameters env size) arguments
             | Meta _ ->
                 (* A solved metavariable may hide calls: inspect its value,
@@ -142,9 +166,7 @@ let check e group =
               (size + 1) (parameters @ [ size ])
         | Bound (term, rest) ->
             calls caller (patterns env size parameters) env size term;
-            walk caller rest
-              (Core.eval core env term :: env)
-              (size + 1) parameters
+            walk caller rest (shape env term :: env) (size + 1) parameters
         | Unreachable -> ()
         | Body term -> calls caller (patterns env size parameters) env size term
         | Split { slot; data; branches } ->
