@@ -1,0 +1,93 @@
+open Test_support
+open Source_cases
+
+let diagnostic body =
+  match check body with
+  | Error diagnostic -> diagnostic
+  | Ok _ -> failf "accepted:\n%s" body
+
+let names_are_declared_once_per_block () =
+  rejects {|
+f : ℕ
+f = 0
+f : ℕ
+f = 1
+|} "duplicate definition of f";
+  rejects {|
+data D : Set where
+  c : D
+c : ℕ
+c = 0
+|} "duplicate definition of c";
+  (* A nested block may reuse a name of an outer one. *)
+  accepts {|
+f : ℕ
+f = g
+  where
+  g : ℕ
+  g = 0
+  f : ℕ
+  f = 1
+|};
+  (* Datatypes may share a constructor name. *)
+  accepts {|
+data A : Set where
+  c : A
+data B : Set where
+  c : B
+a : A
+a = c
+b : B
+b = c
+|}
+
+let unbound_and_qualified_names_are_resolved_or_reported () =
+  rejects "x : ℕ\nx = y\n" "not in scope: y";
+  rejects "x : ℕ\nx = M.y\n" "not in scope: M.y";
+  accepts {|
+module M where
+  module N where
+    y : ℕ
+    y = 3
+x : ℕ
+x = M.N.y
+|};
+  rejects {|
+module M where
+  y : ℕ
+  y = 3
+x : ℕ
+x = y
+|} "not in scope: y"
+
+let diagnostics_point_at_the_offending_token () =
+  let found = diagnostic "x : ℕ\nx = missing\n" in
+  equal_int ~expected:8 found.line;
+  equal_int ~expected:5 found.column;
+  equal_int ~expected:7 found.length;
+  require (found.kind = Check.Typing) "the wrong category";
+  require (found.file = None) "a failure in the checked source named a file"
+
+let unsupported_constructs_are_named () =
+  rejects "instance\n  x : ℕ\n  x = 0\n" "unsupported";
+  rejects "abstract\n  x : ℕ\n  x = 0\n" "unsupported";
+  rejects "pattern two = suc (suc zero)\n" "unsupported";
+  rejects "x : ℕ\nx = \"text\"\n" "unsupported"
+
+let builtins_are_bound_by_the_modules_that_declare_them () =
+  (* Literals need NATURAL, which the prelude's import binds. *)
+  accepts "x : ℕ\nx = 42\n";
+  rejects ~bare:true "data N : Set where\n  z : N\nx : N\nx = 0\n" "NATURAL"
+
+let () =
+  run "session"
+    [
+      case "names are declared once per block" names_are_declared_once_per_block;
+      case "unbound and qualified names are resolved or reported"
+        unbound_and_qualified_names_are_resolved_or_reported;
+      case "diagnostics point at the offending token"
+        diagnostics_point_at_the_offending_token;
+      case "unsupported constructs are named" unsupported_constructs_are_named;
+      case "builtins are bound by the modules that declare them"
+        builtins_are_bound_by_the_modules_that_declare_them;
+    ]

@@ -1,0 +1,112 @@
+open Test_support
+open Core
+
+let set = VSort (VUniverse zero_level)
+let binder name = Core.explicit name
+let state () = Core.create ()
+
+(* A context of three variables x, y, z of type Set. *)
+let three core =
+  List.fold_left
+    (fun ctx name -> Context.bind core ctx name (binder name) set)
+    Context.empty [ "x"; "y"; "z" ]
+
+let slots_are_addressed_by_level () =
+  let core = state () in
+  let ctx = three core in
+  equal_int ~expected:3 ctx.level;
+  require (Context.slot_value ctx 0 = VRigid (0, [])) "the outermost slot";
+  require (Context.slot_value ctx 2 = VRigid (2, [])) "the innermost slot";
+  equal_string ~expected:"y" (Context.slot_binder ctx 1).name;
+  require (Context.slot_bound ctx 1) "a variable is not bound";
+  equal_int ~expected:0 (Context.local 0 "z" ctx.names);
+  equal_int ~expected:2 (Context.local 0 "x" ctx.names);
+  equal_int ~expected:(-1) (Context.local 0 "w" ctx.names);
+  require (Context.display ctx = [ "z"; "y"; "x" ]) "display order"
+
+let definitions_evaluate_to_their_value () =
+  let core = state () in
+  let ctx = three core in
+  let defined =
+    Context.define core ctx "w" (binder "w") set (Context.slot_value ctx 0)
+  in
+  equal_int ~expected:4 defined.level;
+  require (not (Context.slot_bound defined 3)) "a definition is a variable";
+  require
+    (Context.quote core defined (Context.eval core defined (Var 0)) = Var 3)
+    "a defined slot does not evaluate to its value";
+  (* A metavariable is applied to the variables only. *)
+  require
+    (Context.meta_term defined 7 = App (App (App (Meta 7, Var 3), Var 2), Var 1))
+    "a definition became an argument of a metavariable"
+
+let refinement_replaces_a_variable_everywhere () =
+  let core = state () in
+  let ctx = three core in
+  (* w is defined as y, then y is refined to x. *)
+  let ctx = Context.define core ctx "w" (binder "w") set (Context.slot_value ctx 1) in
+  let refined = Context.refine core ctx ~flexible:0 1 (Context.slot_value ctx 0) in
+  equal_int ~expected:ctx.level refined.level;
+  require (not (Context.slot_bound refined 1)) "the refined slot is still a variable";
+  require (Context.slot_value refined 1 = VRigid (0, [])) "the slot's own value";
+  require (Context.slot_value refined 3 = VRigid (0, [])) "a dependent definition";
+  require (Context.slot_value refined 2 = VRigid (2, [])) "an unrelated slot";
+  require
+    (Context.refresh core refined (VRigid (1, [])) = VRigid (0, []))
+    "a stale value was not refreshed";
+  require (Context.mentions core ctx 1 (Context.slot_value ctx 3)) "an occurrence";
+  require
+    (not (Context.mentions core refined 1 (Context.slot_value refined 3)))
+    "a refined variable still occurs"
+
+let slots_below_the_flexible_ones_are_not_touched () =
+  let core = state () in
+  let ctx = three core in
+  let outer = Context.slot_value ctx 0 in
+  let refined = Context.refine core ctx ~flexible:2 2 (Context.slot_value ctx 0) in
+  require (Context.slot_value refined 0 == outer) "an outer slot was rebuilt"
+
+let hiding_and_truncation_keep_levels () =
+  let core = state () in
+  let ctx = three core in
+  let hidden = Context.hide [ "y" ] ctx in
+  equal_int ~expected:(-1) (Context.local 0 "y" hidden.names);
+  equal_int ~expected:2 (Context.local 0 "x" hidden.names);
+  require (Context.hide [] ctx == ctx) "hiding nothing copied the context";
+  let prefix = Context.truncate ctx 1 in
+  equal_int ~expected:1 prefix.level;
+  require (prefix.names = [ "x" ]) "the wrong slots were kept";
+  require ((Context.truncate ctx 3).names = ctx.names) "a full truncation"
+
+let closing_abstracts_every_slot_outermost_first () =
+  let core = state () in
+  let ctx = three core in
+  let universe = Sort (Universe (Def level_zero)) in
+  (match Context.close ctx (Var 0) with
+  | Pi (x, _, Pi (y, _, Pi (z, _, Var 0))) ->
+      require ((x.name, y.name, z.name) = ("x", "y", "z")) "binder order";
+      require (x.visibility = Explicit) "visibility changed"
+  | _ -> fail "the context was not abstracted");
+  (match Context.close_hidden ctx universe with
+  | Pi (x, _, Pi (_, _, Pi (_, _, _))) ->
+      require (x.visibility = Implicit) "a hidden closing left a visible binder"
+  | _ -> fail "the context was not abstracted");
+  require (Context.close Context.empty universe = universe) "an empty context";
+  require (Context.take 2 [ 1; 2; 3 ] = [ 1; 2 ]) "take";
+  require (Context.drop 2 [ 1; 2; 3 ] = [ 3 ]) "drop";
+  require (Context.take 5 [ 1 ] = [ 1 ] && Context.drop 5 [ 1 ] = []) "overlong"
+
+let () =
+  Test_support.run "context"
+    [
+      case "slots are addressed by level" slots_are_addressed_by_level;
+      case "definitions evaluate to their value"
+        definitions_evaluate_to_their_value;
+      case "refinement replaces a variable everywhere"
+        refinement_replaces_a_variable_everywhere;
+      case "slots below the flexible ones are not touched"
+        slots_below_the_flexible_ones_are_not_touched;
+      case "hiding and truncation keep levels" hiding_and_truncation_keep_levels;
+      case "closing abstracts every slot, outermost first"
+        closing_abstracts_every_slot_outermost_first;
+    ]
