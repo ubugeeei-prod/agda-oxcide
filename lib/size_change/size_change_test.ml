@@ -1,0 +1,151 @@
+open Test_support
+open Size_change
+
+let of_rows rows =
+  let rows = Array.of_list (List.map Array.of_list rows) in
+  matrix ~rows:(Array.length rows)
+    ~columns:(if Array.length rows = 0 then 0 else Array.length rows.(0))
+    (fun row column -> rows.(row).(column))
+
+let graph calls =
+  let graph = create () in
+  List.iter
+    (fun (caller, callee, rows) -> add graph ~caller ~callee (of_rows rows))
+    calls;
+  graph
+
+let terminates calls = check (graph calls) = None
+
+let comparisons_compose_like_paths () =
+  let all = [ Unknown; Le; Lt ] in
+  List.iter
+    (fun a ->
+      require (compose_order Le a = a) "≤ is not a left identity";
+      require (compose_order a Le = a) "≤ is not a right identity";
+      require (compose_order Unknown a = Unknown) "? does not absorb on the left";
+      require (compose_order a Unknown = Unknown) "? does not absorb on the right";
+      require (best a a = a) "best is not idempotent";
+      List.iter
+        (fun b ->
+          require (best a b = best b a) "best is not commutative";
+          List.iter
+            (fun c ->
+              require
+                (compose_order (compose_order a b) c
+                = compose_order a (compose_order b c))
+                "composition is not associative";
+              require
+                (compose_order a (best b c)
+                = best (compose_order a b) (compose_order a c))
+                "composition does not distribute over best")
+            all)
+        all)
+    all;
+  require (compose_order Lt Lt = Lt) "< ∘ < is not <"
+
+let matrices_compose_through_every_middle_argument () =
+  (* f x y calls g y x; g a b calls h a. *)
+  let first = of_rows [ [ Unknown; Le ]; [ Lt; Unknown ] ] in
+  let second = of_rows [ [ Lt; Unknown ] ] in
+  let composed = compose ~first ~second in
+  equal_int ~expected:1 (rows composed);
+  equal_int ~expected:2 (columns composed);
+  require (get composed 0 0 = Unknown) "an unrelated pair became related";
+  require (get composed 0 1 = Lt) "a decrease was lost";
+  require (get composed 5 5 = Unknown) "a cell outside the matrix is known";
+  let identity = of_rows [ [ Le; Unknown ]; [ Unknown; Le ] ] in
+  require (equal (compose ~first ~second:identity) first) "right identity";
+  require (equal (compose ~first:identity ~second:first) first) "left identity";
+  require (idempotent identity) "the identity is not idempotent";
+  require (not (decreases identity)) "the identity decreases"
+
+let structural_recursion_terminates () =
+  require (terminates [ (0, 0, [ [ Lt ] ]) ]) "f (suc n) = f n";
+  require (terminates [ (0, 0, [ [ Lt; Unknown ] ]) ]) "an ignored argument";
+  require
+    (terminates [ (0, 1, [ [ Lt ] ]); (1, 0, [ [ Lt ] ]) ])
+    "even and odd";
+  require
+    (terminates [ (0, 1, [ [ Le ] ]); (1, 0, [ [ Lt ] ]) ])
+    "one decreasing step in a cycle"
+
+let lexicographic_and_permuted_descent_terminate () =
+  (* Ackermann: ack m (suc n) calls ack m n and ack (suc m) _ calls ack m _. *)
+  require
+    (terminates
+       [ (0, 0, [ [ Lt; Unknown ]; [ Unknown; Unknown ] ]);
+         (0, 0, [ [ Le; Unknown ]; [ Unknown; Lt ] ]) ])
+    "lexicographic descent";
+  (* f (suc x) y = f y x: each call swaps, every two calls decrease both. *)
+  require
+    (terminates [ (0, 0, [ [ Unknown; Le ]; [ Lt; Unknown ] ]) ])
+    "descent through a permutation"
+
+let loops_without_descent_are_reported () =
+  require (not (terminates [ (0, 0, [ [ Le ] ]) ])) "f n = f n";
+  require (not (terminates [ (0, 0, [ [ Unknown ] ]) ])) "f n = f (g n)";
+  require (not (terminates [ (0, 0, []) ])) "a constant loop";
+  require
+    (not (terminates [ (0, 1, [ [ Le ] ]); (1, 0, [ [ Le ] ]) ]))
+    "mutual recursion without descent";
+  require
+    (not (terminates [ (0, 0, [ [ Unknown; Le ]; [ Le; Unknown ] ]) ]))
+    "f x y = f y x";
+  (* The least failing function is reported. *)
+  require
+    (check
+       (graph
+          [ (3, 3, [ [ Le ] ]); (1, 1, [ [ Le ] ]); (2, 2, [ [ Lt ] ]) ])
+    = Some 1)
+    "the wrong function was reported";
+  require (terminates []) "an empty graph does not terminate"
+
+let duplicate_calls_and_limits_are_bounded () =
+  let graph = create () in
+  let call = of_rows [ [ Lt ] ] in
+  add graph ~caller:0 ~callee:0 call;
+  add graph ~caller:0 ~callee:0 (of_rows [ [ Lt ] ]);
+  equal_int ~expected:1 (edges graph);
+  let small = create ~max_edges:1 () in
+  add small ~caller:0 ~callee:1 call;
+  raises ~expected:"Size_change.Resource_exhausted"
+    ~matches:(function Resource_exhausted -> true | _ -> false)
+    (fun () -> add small ~caller:1 ~callee:0 call);
+  (* The closure itself is bounded too. *)
+  let closing = create ~max_edges:2 () in
+  add closing ~caller:0 ~callee:1 call;
+  add closing ~caller:1 ~callee:0 call;
+  raises ~expected:"Size_change.Resource_exhausted"
+    ~matches:(function Resource_exhausted -> true | _ -> false)
+    (fun () -> ignore (check closing));
+  invalid_argument (fun () -> ignore (create ~max_edges:(-1) ()));
+  invalid_argument (fun () -> ignore (matrix ~rows:(-1) ~columns:0 (fun _ _ -> Le)))
+
+let comparisons_do_not_allocate () =
+  let call = of_rows [ [ Lt; Le ]; [ Unknown; Lt ] ] in
+  measure_allocation "size_change_get" ~iterations:100_000 ~expected:200_000
+    (fun () ->
+      let total = ref 0 in
+      for _ = 1 to 100_000 do
+        (match compose_order (get call 0 0) (get call 1 1) with
+        | Lt -> total := !total + 2
+        | Le -> total := !total + 1
+        | Unknown -> ())
+      done;
+      !total)
+
+let () =
+  run "size_change"
+    [
+      case "comparisons compose like paths" comparisons_compose_like_paths;
+      case "matrices compose through every middle argument"
+        matrices_compose_through_every_middle_argument;
+      case "structural recursion terminates" structural_recursion_terminates;
+      case "lexicographic and permuted descent terminate"
+        lexicographic_and_permuted_descent_terminate;
+      case "loops without descent are reported"
+        loops_without_descent_are_reported;
+      case "duplicate calls and limits are bounded"
+        duplicate_calls_and_limits_are_bounded;
+      case "comparisons do not allocate" comparisons_do_not_allocate;
+    ]

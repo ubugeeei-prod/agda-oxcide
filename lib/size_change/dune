@@ -1,0 +1,19 @@
+(library
+ (name size_change)
+ (public_name agx-size-change)
+ (modules size_change)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name size_change_test)
+ (modules size_change_test)
+ (libraries agx-size-change agx-test-support))
+
+(install
+ (section lib)
+ (files size_change.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE))

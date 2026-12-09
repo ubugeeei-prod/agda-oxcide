@@ -1,0 +1,3 @@
+(lang dune 3.20)
+(name agx-size-change)
+(package (name agx-size-change) (license MIT))
