@@ -1,0 +1,15 @@
+(library
+ (name scope)
+ (public_name agx-semantics.scope)
+ (modules scope)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name scope_test)
+ (modules scope_test)
+ (libraries agx-semantics.scope agx-test-support))
+
+(install
+ (section lib)
+ (files scope.agda))
