@@ -22,18 +22,19 @@ let primitive_names =
   let add scope name entity =
     Scope.add scope name { Scope.entity; fixity = Mixfix.default_fixity }
   in
-  let scope = add Scope.empty "Set" (Sort_name Set_name) in
-  let scope = add scope "Prop" (Sort_name Prop_name) in
-  add scope "Setω" (Sort_name Omega_name)
+  (* Only Set is always in scope. Prop needs --prop, which is unsupported, and
+     Setω is a name of Agda.Primitive. *)
+  add Scope.empty "Set" (Sort_name Set_name)
 
 let primitive_module =
   let add scope name entity fixity =
     Scope.add scope name { Scope.entity; fixity }
   in
   let scope =
-    add primitive_names "Level"
-      (Global (Core.level_type, 0))
-      Mixfix.default_fixity
+    add primitive_names "Setω" (Sort_name Omega_name) Mixfix.default_fixity
+  in
+  let scope =
+    add scope "Level" (Global (Core.level_type, 0)) Mixfix.default_fixity
   in
   let scope =
     add scope "lzero" (Global (Core.level_zero, 0)) Mixfix.default_fixity
