@@ -62,6 +62,25 @@ g (suc n) = base
 |}
     "not in scope: base"
 
+let a_recursive_call_under_applied_lemmas_is_checked () =
+  (* While a function is being defined its own calls are stuck. A lemma
+     applied to such a call is stuck on it too, and stays so until the
+     definition is complete. *)
+  accepts {|
+sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
+sym refl = refl
+cong : ∀ {A B : Set} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+cong f refl = refl
+trans : ∀ {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+trans refl q = q
++-identityʳ : ∀ n → n + 0 ≡ n
++-identityʳ zero = refl
++-identityʳ (suc n) = sym (cong suc (sym (+-identityʳ n)))
++-suc : ∀ m n → m + suc n ≡ suc (m + n)
++-suc zero n = refl
++-suc (suc m) n = trans refl (trans (cong suc (+-suc m n)) refl)
+|}
+
 let postulates_and_generalizable_variables_are_declared () =
   accepts {|
 postulate
@@ -95,6 +114,8 @@ let () =
         anonymous_definitions_are_checked_and_not_named;
       case "where blocks see the clause's variables"
         where_blocks_see_the_clause's_variables;
+      case "a recursive call under applied lemmas is checked"
+        a_recursive_call_under_applied_lemmas_is_checked;
       case "postulates and generalizable variables are declared"
         postulates_and_generalizable_variables_are_declared;
     ]

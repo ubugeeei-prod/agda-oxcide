@@ -135,12 +135,48 @@ let an_undefined_function_blocks_until_it_is_defined () =
   in
   let waiting = Eval.eval st [] (App (Def later, Con zero)) in
   (match waiting with
-  | VBlocked (_, _, blocker) -> equal_int ~expected:undefined blocker
+  | VBlocked (_, _, blocker) ->
+      equal_int ~expected:(undefined later) blocker;
+      require (is_undefined blocker) "the blocker is not an undefined function";
+      equal_int ~expected:later (undefined_function blocker)
   | _ -> fail "an undefined function reduced");
   install st later (Bind (Body (Var 0)));
   require
     (Eval.quote st 0 waiting = Con zero)
     "the definition was not picked up"
+
+(* A defined function whose match waits for an undefined one. Forcing it must
+   not run the match again while nothing has changed: doing so returns the
+   same stuck value, and repeating that never ends. *)
+let a_match_waits_for_the_function_it_is_stuck_on () =
+  let st = create ~max_steps:1000 () in
+  let nat, zero, _, plus = naturals st in
+  let later =
+    add st "later" (Pi (explicit "n", Def nat, Def nat)) (function_ ())
+  in
+  let stuck =
+    Eval.eval st [] (App (App (Def plus, App (Def later, Con zero)), Con zero))
+  in
+  (match stuck with
+  | VBlocked (id, _, blocker) ->
+      equal_int ~expected:plus id;
+      (* The blocker names the undefined function, not the stuck one. *)
+      equal_int ~expected:later (undefined_function blocker)
+  | _ -> fail "the outer match was not blocked");
+  let before = remaining_steps st in
+  require (Eval.force st stuck == stuck) "a stuck match was rebuilt";
+  equal_int ~expected:before (remaining_steps st);
+  (* Nested deeper, the wait is still for the same function. *)
+  let nested =
+    Eval.eval st []
+      (App (App (Def plus, App (App (Def plus, App (Def later, Con zero)), Con zero)), Con zero))
+  in
+  require (Eval.force st nested == nested) "a nested stuck match was rebuilt";
+  install st later (Bind (Body (Var 0)));
+  require (Eval.quote st 0 stuck = Con zero) "the match did not resume";
+  require (Eval.quote st 0 nested = Con zero) "the nested match did not resume";
+  (* Resuming costs steps, so even a retry is bounded work. *)
+  require (remaining_steps st < before) "resuming was free"
 
 let literals_are_the_canonical_naturals () =
   let st = create () in
@@ -254,6 +290,8 @@ let () =
       case "a match on a metavariable resumes" a_match_on_a_metavariable_resumes;
       case "an undefined function blocks until it is defined"
         an_undefined_function_blocks_until_it_is_defined;
+      case "a match waits for the function it is stuck on"
+        a_match_waits_for_the_function_it_is_stuck_on;
       case "literals are the canonical naturals"
         literals_are_the_canonical_naturals;
       case "an eta record split never blocks" an_eta_record_split_never_blocks;

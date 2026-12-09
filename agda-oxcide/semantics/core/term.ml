@@ -121,8 +121,14 @@ let level_zero = 1
 let level_suc = 2
 let level_max = 3
 let erased = 4
+(* What a stuck match waits for: a metavariable (its index, from 0), nothing
+   that can change ([rigid]), or the clauses of a function that has none yet.
+   The last names that function, so the match is run again exactly when it is
+   defined. *)
 let rigid = -1
-let undefined = -2
+let undefined id = -(id + 2)
+let undefined_function blocker = -(blocker + 2)
+let is_undefined blocker = blocker <= -2
 let unknown_level = 1 lsl 40
 
 let dummy_global =

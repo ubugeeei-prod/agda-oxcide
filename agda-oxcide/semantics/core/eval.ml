@@ -60,7 +60,7 @@ and apply_global st id arguments =
   match st.globals.(id).definition with
   | Function fn -> (
       match fn.tree with
-      | None -> VBlocked (id, spine_of arguments, undefined)
+      | None -> VBlocked (id, spine_of arguments, undefined id)
       | Some tree -> (
           let fast =
             match fn.builtin with
@@ -236,12 +236,18 @@ and force st value =
       | Some solution -> force st (apply_spine st solution spine)
       | None -> value)
   | VBlocked (id, spine, blocker) ->
+      (* Run the match again only once what it waited for has arrived, so
+         every repetition makes progress; each one also costs a step. *)
       if blocker >= 0 then
         if st.metas.(blocker).solution = None then value
-        else force st (reapply st id spine)
-      else if blocker = undefined then
-        match st.globals.(id).definition with
-        | Function { tree = Some _; _ } -> force st (reapply st id spine)
+        else (
+          tick st;
+          force st (reapply st id spine))
+      else if is_undefined blocker then
+        match st.globals.(undefined_function blocker).definition with
+        | Function { tree = Some _; _ } ->
+            tick st;
+            force st (reapply st id spine)
         | _ -> value
       else value
   | VLevel (constant, atoms) ->

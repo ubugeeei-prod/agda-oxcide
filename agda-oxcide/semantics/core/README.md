@@ -18,7 +18,9 @@ defined by clauses evaluate through a case tree: `Bind` takes an argument,
 `Split` branches on a slot's constructor, `Bound` defines a slot, and `Body`
 is a term over all slots. A match on a neutral value stays stuck; a match
 blocked on a metavariable or an undefined function is retried when that
-blocker is resolved. A split on an eta record never blocks: fields are bound
+blocker is resolved. A stuck value records what it waits for, also when the
+wait is inherited from a stuck argument, so it is never run again while
+nothing has changed, and every retry costs a step. A split on an eta record never blocks: fields are bound
 to projections.
 
 Naturals have one representation. After the `NATURAL` builtin is bound, `zero`
