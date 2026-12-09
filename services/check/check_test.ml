@@ -88,6 +88,24 @@ let duplicate_and_universe_invalid_datatypes_never_check () =
     (Result.is_ok (check "U : Set₁\nU = Set\ndata D : U where\n  c : D\n"))
     "a checked universe alias was rejected"
 
+let owned_recursive_arithmetic_checks_without_an_external_process () =
+  let source =
+    In_channel.with_open_bin "../../tests/_fixtures/owned/recursive_nat.agda"
+      In_channel.input_all
+  in
+  match check source with
+  | Ok result -> equal_int ~expected:10 (Check.declarations result)
+  | Error diagnostic -> fail diagnostic.message
+
+let locally_shadowed_sorts_keep_their_meaning () =
+  let source =
+    In_channel.with_open_bin "../../tests/_fixtures/owned/sort_shadow.agda"
+      In_channel.input_all
+  in
+  require
+    (Result.is_ok (check source))
+    "a local sort spelling was interpreted as a builtin"
+
 let () =
   run "check"
     [
@@ -106,4 +124,8 @@ let () =
         invalid_constructor_diagnostics_keep_their_source_location;
       case "duplicate and universe-invalid datatypes never check"
         duplicate_and_universe_invalid_datatypes_never_check;
+      case "owned recursive arithmetic checks natively"
+        owned_recursive_arithmetic_checks_without_an_external_process;
+      case "local sort shadowing retains its source meaning"
+        locally_shadowed_sorts_keep_their_meaning;
     ]

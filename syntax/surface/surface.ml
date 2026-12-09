@@ -1,22 +1,34 @@
 type visibility = Explicit | Implicit
 type binder = { name : int option; visibility : visibility }
 
+type pattern =
+  | Name_pattern of { name : int; visibility : visibility }
+  | Apply_pattern of {
+      name : int;
+      visibility : visibility;
+      arguments : pattern list;
+      first : int;
+      last : int;
+    }
+
 type expression = { tokens : Lexer.t; first : int; last : int; form : form }
 
 and form =
   | Name of int
-  | Universe of int
   | Goal
   | Group of expression
   | Function of binder * expression * expression
   | Lambda of binder * expression
   | Application of visibility * expression * expression
 
+type clause = { parameters : pattern list; body : expression }
+
 type definition = {
   name : int;
   signature : expression;
-  parameters : binder list;
+  parameters : pattern list;
   body : expression;
+  additional_clauses : clause list;
 }
 
 type constructor = { name : int; signature : expression }
@@ -84,10 +96,55 @@ let word cursor text =
   let _ = peek cursor in
   Lexer.matches cursor.tokens cursor.position text
 
-let node cursor first last form =
+let spend cursor =
   if cursor.nodes = cursor.max_nodes then raise Resource_exhausted;
-  cursor.nodes <- cursor.nodes + 1;
+  cursor.nodes <- cursor.nodes + 1
+
+let node cursor first last form =
+  spend cursor;
   { tokens = cursor.tokens; first; last; form }
+
+let pattern_visibility = function
+  | Name_pattern { visibility; _ } | Apply_pattern { visibility; _ } ->
+      visibility
+
+let pattern_name = function
+  | Name_pattern { name; _ } | Apply_pattern { name; _ } -> name
+
+let rec pattern cursor depth visibility =
+  if depth > cursor.max_depth then raise Resource_exhausted;
+  spend cursor;
+  match (peek cursor).#kind with
+  | Lexer.Name | Lexer.Underscore ->
+      Name_pattern { name = take cursor; visibility }
+  | Lexer.Left_paren ->
+      let first = take cursor in
+      if
+        (peek cursor).#kind <> Lexer.Name
+        && (peek cursor).#kind <> Lexer.Underscore
+      then fail cursor "expected a pattern name";
+      let name = take cursor in
+      let arguments = ref [] in
+      while (peek cursor).#kind <> Lexer.Right_paren do
+        arguments := parameter cursor (depth + 1) :: !arguments
+      done;
+      expect cursor Lexer.Right_paren;
+      Apply_pattern
+        {
+          name;
+          visibility;
+          arguments = List.rev !arguments;
+          first;
+          last = cursor.position;
+        }
+  | _ -> fail cursor "expected a pattern"
+
+and parameter cursor depth =
+  if accept cursor Lexer.Left_brace then (
+    let parameter = pattern cursor depth Implicit in
+    expect cursor Lexer.Right_brace;
+    parameter)
+  else pattern cursor depth Explicit
 
 let binder cursor visibility =
   match (peek cursor).#kind with
@@ -104,33 +161,6 @@ let at_boundary cursor floor line =
   match floor with
   | Some column -> token.#line > line && token.#column <= column
   | None -> false
-
-let universe tokens index =
-  if Lexer.matches tokens index "Set" then Some 0
-  else
-    let token = Lexer.token tokens index in
-    let bytes = Source.text (Lexer.source tokens) in
-    if
-      token.#length <= 3
-      || not
-           (Source.equal_slice (Lexer.source tokens) ~start:token.#start
-              (Source.of_string "Set") ~other_start:0 ~length:3)
-    then None
-    else
-      let position = ref (token.#start + 3) in
-      let level = ref 0 in
-      let valid = ref true in
-      while !position < token.#start + token.#length do
-        let decoded = Utf8.decode bytes ~offset:!position in
-        if decoded.#scalar < 0x2080 || decoded.#scalar > 0x2089 then
-          valid := false
-        else if !level <= 1024 then
-          level := min 1025 ((!level * 10) + decoded.#scalar - 0x2080);
-        position := !position + decoded.#width
-      done;
-      if !valid && !level >= 1024 then
-        raise (Error { token = index; message = "universe level too large" });
-      if !valid then Some !level else None
 
 let rec expression cursor depth floor line =
   if depth > cursor.max_depth then raise Resource_exhausted;
@@ -170,12 +200,7 @@ and atom cursor depth floor line =
   match token.#kind with
   | Lexer.Name ->
       ignore (take cursor);
-      let form =
-        match universe cursor.tokens first with
-        | Some level -> Universe level
-        | None -> Name first
-      in
-      node cursor first cursor.position form
+      node cursor first cursor.position (Name first)
   | Lexer.Hole | Lexer.Underscore ->
       ignore (take cursor);
       node cursor first cursor.position Goal
@@ -258,6 +283,43 @@ let pragma cursor =
         (Error
            { token = index; message = "unsupported pragma or compiler option" })
 
+let same_name cursor name =
+  let current = peek cursor in
+  let original = Lexer.token cursor.tokens name in
+  current.#kind = Lexer.Name
+  && current.#length = original.#length
+  && Source.equal_slice
+       (Lexer.source cursor.tokens)
+       ~start:current.#start
+       (Lexer.source cursor.tokens)
+       ~other_start:original.#start ~length:current.#length
+
+type parsed_clause = #{ parameters : pattern list; body : expression }
+
+let clause_follows cursor column name =
+  if (peek cursor).#column <> column || not (same_name cursor name) then false
+  else
+    let next = ref (cursor.position + 1) in
+    while Lexer.is_trivia (Lexer.token cursor.tokens !next).#kind do
+      incr next
+    done;
+    (Lexer.token cursor.tokens !next).#kind <> Lexer.Colon
+
+let clause cursor column name =
+  let head = peek cursor in
+  if head.#column <> column || not (same_name cursor name) then
+    fail cursor "expected a matching function clause";
+  ignore (take cursor);
+  let parameters = ref [] in
+  while (peek cursor).#kind <> Lexer.Equals do
+    if at_boundary cursor (Some column) head.#line then
+      fail cursor "expected definition equals";
+    parameters := parameter cursor 0 :: !parameters
+  done;
+  ignore (take cursor);
+  let body = expression cursor 0 (Some column) head.#line in
+  #{ parameters = List.rev !parameters; body }
+
 let definition cursor column =
   let first = peek cursor in
   if first.#kind <> Lexer.Name then fail cursor "unsupported declaration";
@@ -268,27 +330,23 @@ let definition cursor column =
   if
     definition.#column <> column
     || definition.#line <= first.#line
-    || not
-         (Lexer.matches cursor.tokens cursor.position
-            (Lexer.text cursor.tokens name))
+    || not (same_name cursor name)
   then fail cursor "expected a matching definition after its signature";
-  ignore (take cursor);
-  let parameters = ref [] in
-  while (peek cursor).#kind <> Lexer.Equals do
-    if at_boundary cursor (Some column) definition.#line then
-      fail cursor "expected definition equals";
-    let parameter =
-      if accept cursor Lexer.Left_brace then (
-        let parameter = binder cursor Implicit in
-        expect cursor Lexer.Right_brace;
-        parameter)
-      else binder cursor Explicit
-    in
-    parameters := parameter :: !parameters
+  let first_clause = clause cursor column name in
+  let additional = ref [] in
+  while clause_follows cursor column name do
+    let next = clause cursor column name in
+    additional :=
+      { parameters = next.#parameters; body = next.#body } :: !additional
   done;
-  ignore (take cursor);
-  let body = expression cursor 0 (Some column) definition.#line in
-  Definition { name; signature; parameters = List.rev !parameters; body }
+  Definition
+    {
+      name;
+      signature;
+      parameters = first_clause.#parameters;
+      body = first_clause.#body;
+      additional_clauses = List.rev !additional;
+    }
 
 let datatype cursor column =
   let first = peek cursor in

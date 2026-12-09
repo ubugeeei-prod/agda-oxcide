@@ -82,7 +82,8 @@ let goals_are_visible_to_tools () =
 let universes_and_resource_limits_are_checked () =
   let file = parse "U : Set₁\nU = Set\n" in
   (match (definition (List.hd (Surface.declarations file))).signature.form with
-  | Surface.Universe 1 -> ()
+  | Surface.Name token ->
+      equal_string ~expected:"Set₁" (Lexer.text (Surface.tokens file) token)
   | _ -> fail "subscript universe was lost");
   raises ~expected:"surface resource exhaustion"
     ~matches:(function Surface.Resource_exhausted -> true | _ -> false)
@@ -137,6 +138,37 @@ let malformed_constructor_layout_is_rejected () =
       "data D : Set where { c : D }";
     ]
 
+let clauses_and_constructor_fields_keep_their_token_origins () =
+  let text =
+    "add : Nat → Nat → Nat\nadd zero m = m\nadd (suc n) m = suc (add n m)\n"
+  in
+  let file = parse text in
+  equal_string ~expected:text (Tree.to_string (Surface.tree file));
+  let declaration = definition (List.hd (Surface.declarations file)) in
+  match declaration.additional_clauses with
+  | [ clause ] -> (
+      match clause.parameters with
+      | Surface.Apply_pattern
+          {
+            name;
+            arguments = [ Surface.Name_pattern { name = field; _ } ];
+            first;
+            last;
+            _;
+          }
+        :: _ ->
+          let tokens = Surface.tokens file in
+          equal_string ~expected:"suc" (Lexer.text tokens name);
+          equal_string ~expected:"n" (Lexer.text tokens field);
+          require
+            ((Lexer.token tokens first).#kind = Lexer.Left_paren)
+            "pattern lost its opening delimiter";
+          require
+            ((Lexer.token tokens (last - 1)).#kind = Lexer.Right_paren)
+            "pattern lost its closing delimiter"
+      | _ -> fail "constructor field views were not retained")
+  | _ -> fail "consecutive clauses became separate declarations"
+
 let () =
   run "surface"
     [
@@ -157,4 +189,6 @@ let () =
         empty_datatypes_stop_at_the_next_declaration;
       case "malformed constructor layout is rejected"
         malformed_constructor_layout_is_rejected;
+      case "clauses retain constructor field and delimiter origins"
+        clauses_and_constructor_fields_keep_their_token_origins;
     ]

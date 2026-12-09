@@ -19,7 +19,9 @@
  (libraries agx-services.check agx-test-support)
  (deps
   ../../tests/_fixtures/owned/identity.agda
-  ../../tests/_fixtures/owned/nat.agda))
+  ../../tests/_fixtures/owned/nat.agda
+  ../../tests/_fixtures/owned/recursive_nat.agda
+  ../../tests/_fixtures/owned/sort_shadow.agda))
 
 (install
  (section lib)

@@ -5,6 +5,7 @@
  (libraries
   agx-interner
   agx-source
+  agx-utf8
   agx-syntax.lexer
   agx-syntax.surface
   agx-semantics.typing)

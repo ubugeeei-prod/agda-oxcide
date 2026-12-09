@@ -1,6 +1,19 @@
 type visibility = Explicit | Implicit
 type binder = private { name : int option; visibility : visibility }
 
+type pattern = private
+  | Name_pattern of { name : int; visibility : visibility }
+  | Apply_pattern of {
+      name : int;
+      visibility : visibility;
+      arguments : pattern list;
+      first : int;
+      last : int;
+    }
+
+val pattern_visibility : pattern -> visibility
+val pattern_name : pattern -> int
+
 type expression = private {
   tokens : Lexer.t;
   first : int;
@@ -10,18 +23,20 @@ type expression = private {
 
 and form =
   | Name of int
-  | Universe of int
   | Goal
   | Group of expression
   | Function of binder * expression * expression
   | Lambda of binder * expression
   | Application of visibility * expression * expression
 
+type clause = private { parameters : pattern list; body : expression }
+
 type definition = private {
   name : int;
   signature : expression;
-  parameters : binder list;
+  parameters : pattern list;
   body : expression;
+  additional_clauses : clause list;
 }
 
 type constructor = private { name : int; signature : expression }

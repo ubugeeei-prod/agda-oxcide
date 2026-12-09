@@ -90,6 +90,19 @@ val accepts : expected -> term -> bool
 val enter : expected -> expected
 (** Open a dependent codomain with a fresh neutral local. *)
 
+type split = private {
+  visibility : visibility;
+  datatype : int;
+  universe : int;
+  motive : term;
+  branches : expected list;
+}
+
+val split : expected -> split
+(** Prepare a datatype split for a function's next argument. Branch cursors live
+    under that argument and carry their full constructor and hypothesis types.
+    The quoted motive preserves outer binders without source-level substitution. *)
+
 val define_prepared : expected -> body:term -> int
 (** Only a root expected type can publish a checked global. *)
 

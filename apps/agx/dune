@@ -22,14 +22,16 @@
  (deps
   agx_test.sh
   ../../tests/_fixtures/owned/identity.agda
-  ../../tests/_fixtures/owned/nat.agda)
+  ../../tests/_fixtures/owned/nat.agda
+  ../../tests/_fixtures/owned/recursive_nat.agda)
  (action
   (run
    sh
    %{dep:agx_test.sh}
    ./%{exe:agx.exe}
    %{dep:../../tests/_fixtures/owned/identity.agda}
-   %{dep:../../tests/_fixtures/owned/nat.agda})))
+   %{dep:../../tests/_fixtures/owned/nat.agda}
+   %{dep:../../tests/_fixtures/owned/recursive_nat.agda})))
 
 (install
  (section lib)

@@ -16,6 +16,8 @@ let synthesized_identity_is_rechecked_as_source () =
   | Error diagnostic -> fail diagnostic.message
 
 let open_goal_names_remain_printable () =
+  equal_string ~expected:"Set"
+    (solution "choose : (A : Set₁) → Set₁\nchoose Set = ?");
   equal_string ~expected:"x" (solution "id : {A : Set} → A → A\nid x = ?");
   let source = "id : (A : Set) → (x2 : A) → A → A\nid A x2 = ?" in
   let replacement = solution source in
@@ -34,7 +36,7 @@ let unprovable_and_malicious_candidates_never_publish () =
   match Check.run ~solve (Source.of_string "bad : Set\nbad = ?") with
   | Error diagnostic ->
       equal_string ~expected:"type mismatch" diagnostic.message
-  | Ok _ -> fail "a callback bypassed typing checking"
+  | Ok _ -> fail "a callback bypassed type checking"
 
 let search_limits_are_distinct_from_no_candidate () =
   match
@@ -53,6 +55,33 @@ let proof_search_reuses_cached_surface_views () =
   same syntax (Check.syntax result.checked);
   equal_int ~expected:1 (List.length result.solutions)
 
+let goals_inside_constructor_clauses_recheck_as_source () =
+  let source =
+    Source.of_string
+      "data Nat : Set where\n\
+      \  zero : Nat\n\
+      \  suc : Nat → Nat\n\
+       keep : Nat → Nat → Nat\n\
+       keep zero m = ?\n\
+       keep (suc n) m = (?)\n"
+  in
+  let result = Result.get_ok (Prover.run source) in
+  equal_int ~expected:2 (List.length result.solutions);
+  let tokens = Surface.tokens (Check.syntax result.checked) in
+  let completed =
+    List.fold_left
+      (fun source (solution : Prover.solution) ->
+        let token = Lexer.token tokens solution.token in
+        Result.get_ok
+          (Source.replace source ~start:token.#start ~removed:token.#length
+             ~inserted:solution.replacement))
+      source
+      (List.rev result.solutions)
+  in
+  require
+    (Result.is_ok (Check.run completed))
+    "constructor-clause proof edits failed source rechecking"
+
 let () =
   run "prover"
     [
@@ -66,4 +95,6 @@ let () =
         search_limits_are_distinct_from_no_candidate;
       case "proof search reuses cached surface views"
         proof_search_reuses_cached_surface_views;
+      case "goals in constructor clauses check again as source"
+        goals_inside_constructor_clauses_recheck_as_source;
     ]

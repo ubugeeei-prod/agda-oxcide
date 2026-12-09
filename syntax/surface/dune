@@ -2,7 +2,7 @@
  (name surface)
  (public_name agx-syntax.surface)
  (modules surface)
- (libraries agx-source agx-tree agx-syntax.lexer agx-utf8)
+ (libraries agx-source agx-tree agx-syntax.lexer)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

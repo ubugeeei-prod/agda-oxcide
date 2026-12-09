@@ -621,6 +621,55 @@ let enter expected =
       }
   | _ -> raise (Error Not_a_function)
 
+type split = {
+  visibility : visibility;
+  datatype : int;
+  universe : int;
+  motive : term;
+  branches : expected list;
+}
+
+let split expected =
+  ensure_published expected.typing;
+  let typing = expected.typing in
+  tick typing expected.level;
+  match force typing 0 expected.type_ with
+  | Function (visibility, domain, codomain) ->
+      let data =
+        match force typing 0 domain with
+        | Neutral (Constant global) -> checked_data typing global
+        | _ -> raise (Error Expected_datatype)
+      in
+      let entered = enter expected in
+      let result_type = quote typing 0 entered.level entered.type_ in
+      let target =
+        universe typing 0
+          (infer_value typing 0 entered.types entered.environment entered.level
+             result_type)
+      in
+      if target < 0 || target >= 1024 then raise (Error Invalid_universe);
+      let motive = Abstraction (Explicit, codomain) in
+      let branches =
+        Array.to_list
+          (Array.map
+             (fun metadata ->
+               {
+                 entered with
+                 type_ =
+                   branch_type typing 0 metadata 0 motive metadata.type_
+                     metadata.value;
+               })
+             data.constructors)
+      in
+      {
+        visibility;
+        datatype = data.global;
+        universe = target;
+        motive = quote typing 0 entered.level motive;
+        branches;
+      }
+  | _ -> raise (Error Not_a_function)
+
 let check typing ~type_ term =
   ensure_published typing;
   check_value typing 0 [] [] 0 term (validated_type typing type_)

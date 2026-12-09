@@ -239,6 +239,10 @@ let check_oracle agda =
   let owned = "tests/_fixtures/owned" in
   ignore (run [ agda; "--no-libraries"; "-i"; owned; owned ^ "/identity.agda" ]);
   ignore (run [ agda; "--no-libraries"; "-i"; owned; owned ^ "/nat.agda" ]);
+  ignore
+    (run [ agda; "--no-libraries"; "-i"; owned; owned ^ "/recursive_nat.agda" ]);
+  ignore
+    (run [ agda; "--no-libraries"; "-i"; owned; owned ^ "/sort_shadow.agda" ]);
   let rejected =
     run ~expected:42
       [ agda; "--no-libraries"; "-i"; owned; owned ^ "/wrong_type.agda" ]

@@ -430,6 +430,50 @@ let unused_induction_hypotheses_do_not_traverse_children () =
   in
   equal_int ~expected:(measured (Global shallow)) (measured (Global deep))
 
+let split_motives_keep_outer_type_binders_in_scope () =
+  let typing = create () in
+  let nat, zero, successor = natural typing in
+  let root =
+    prepare typing
+      (Pi
+         ( Explicit,
+           Sort 0,
+           Pi (Explicit, Global nat, Pi (Explicit, Var 1, Var 2)) ))
+  in
+  let plan = split (enter root) in
+  equal_int ~expected:nat plan.datatype;
+  equal_int ~expected:0 plan.universe;
+  let branches =
+    [ Lam (Explicit, Var 0); Lam (Explicit, Lam (Explicit, Var 0)) ]
+  in
+  let body =
+    Lam
+      ( Explicit,
+        Lam
+          ( Explicit,
+            Elim
+              {
+                datatype = plan.datatype;
+                universe = plan.universe;
+                motive = plan.motive;
+                branches;
+                scrutinee = Var 0;
+              } ) )
+  in
+  let function_ = define_prepared root ~body in
+  let application =
+    App
+      ( Explicit,
+        App
+          ( Explicit,
+            App (Explicit, Global function_, Global nat),
+            App (Explicit, Global successor, Global zero) ),
+        Global zero )
+  in
+  require
+    (normalize typing ~type_:(Global nat) application = Global zero)
+    "split motive captured an outer type binder"
+
 let () =
   run "typing"
     [
@@ -476,4 +520,6 @@ let () =
         branch_coverage_and_induction_hypotheses_are_mandatory;
       case "unused induction hypotheses never traverse recursive children"
         unused_induction_hypotheses_do_not_traverse_children;
+      case "split motives retain outer type binders"
+        split_motives_keep_outer_type_binders_in_scope;
     ]
