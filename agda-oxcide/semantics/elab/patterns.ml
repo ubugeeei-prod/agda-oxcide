@@ -1,0 +1,255 @@
+open Core
+open Context
+open Session
+open Operators
+
+let rec pattern_of e ctx (expr : Parse.expr) =
+  match expr.form with
+  | Parse.Paren inner -> pattern_of e ctx inner
+  | Parse.Underscore -> P_wild
+  | Parse.Absurd -> P_absurd expr.first
+  | Parse.Dot inner -> P_dot inner
+  | Parse.As (name, inner) -> P_as (text e name, name, pattern_of e ctx inner)
+  | Parse.Ident -> (
+      match find_entity e expr with
+      | Some (Constructors ids) -> P_con (ids, [], expr.first)
+      | _ ->
+          if expr.first <> expr.last then
+            fail e expr.first
+              "a qualified name in a pattern must be a constructor"
+          else P_var (text e expr.first, expr.first))
+  | Parse.Raw_app atoms -> pattern_of_tree e ctx (resolve_operators e ctx atoms)
+  | Parse.Literal -> (
+      match (Lex.token e.tokens expr.first).#kind with
+      | Lex.Decimal -> (
+          let number = nat_literal e expr.first in
+          match (builtin e "ZERO", builtin e "SUC") with
+          | Some zero, Some suc when number <= 256 ->
+              let rec build count =
+                if count = 0 then P_con ([ zero ], [], expr.first)
+                else
+                  P_con
+                    ( [ suc ],
+                      [
+                        {
+                          visibility = Explicit;
+                          argument = None;
+                          pattern = build (count - 1);
+                          origin = expr.first;
+                        };
+                      ],
+                      expr.first )
+              in
+              build number
+          | _ -> unsupported e expr.first "this literal pattern")
+      | _ -> unsupported e expr.first "string and character literal patterns")
+  | _ -> fail e expr.first "this is not a pattern"
+
+and pattern_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
+  match tree with
+  | Mixfix.Leaf atom -> pattern_of e ctx atom
+  | Mixfix.Apply (Mixfix.Leaf ({ form = Parse.Ident; _ } as head), arguments)
+    -> (
+      match find_entity e head with
+      | Some (Constructors ids) ->
+          P_con (ids, List.map (argument_pattern e ctx) arguments, head.first)
+      | _ ->
+          fail e head.first
+            "only a constructor can be applied to arguments in a pattern")
+  | Mixfix.Apply (head, _) ->
+      fail e (tree_token head) "this pattern is not a constructor application"
+  | Mixfix.Operator (name, origin, arguments) -> (
+      match Scope.find e.scope name with
+      | Some { entity = Constructors ids; _ } ->
+          P_con
+            ( ids,
+              List.map
+                (fun argument ->
+                  {
+                    visibility = Explicit;
+                    argument = None;
+                    pattern = pattern_of_tree e ctx argument;
+                    origin = tree_token argument;
+                  })
+                arguments,
+              origin.first )
+      | _ ->
+          fail e origin.first
+            ("the operator " ^ name ^ " is not a constructor in this pattern"))
+
+and argument_pattern e ctx (tree : Parse.expr Mixfix.tree) =
+  let hidden visibility (inner : Parse.expr) =
+    match inner.form with
+    | Parse.Named (name, value) ->
+        {
+          visibility;
+          argument = Some (text e name);
+          pattern = pattern_of e ctx value;
+          origin = inner.first;
+        }
+    | _ ->
+        {
+          visibility;
+          argument = None;
+          pattern = pattern_of e ctx inner;
+          origin = inner.first;
+        }
+  in
+  match tree with
+  | Mixfix.Leaf { form = Parse.Braces inner; _ } -> hidden Implicit inner
+  | Mixfix.Leaf { form = Parse.Double_braces inner; _ } -> hidden Instance inner
+  | _ ->
+      {
+        visibility = Explicit;
+        argument = None;
+        pattern = pattern_of_tree e ctx tree;
+        origin = tree_token tree;
+      }
+
+type lhs =
+  | Lhs_ellipsis
+  | Lhs_name of string * int * Parse.expr Mixfix.tree list
+
+let rec lhs_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
+  match tree with
+  | Mixfix.Leaf { form = Parse.Ellipsis; _ } -> Lhs_ellipsis
+  | Mixfix.Leaf ({ form = Parse.Ident; _ } as atom) when atom.first = atom.last
+    ->
+      Lhs_name (text e atom.first, atom.first, [])
+  | Mixfix.Leaf { form = Parse.Underscore; first; _ } ->
+      Lhs_name ("_", first, [])
+  | Mixfix.Leaf { form = Parse.Paren inner; _ } ->
+      lhs_of_tree e ctx (tree_of e ctx inner)
+  | Mixfix.Apply (head, arguments) -> (
+      match lhs_of_tree e ctx head with
+      | Lhs_name (name, token, earlier) ->
+          Lhs_name (name, token, earlier @ arguments)
+      | Lhs_ellipsis ->
+          fail e (tree_token tree) "an ellipsis cannot take further patterns")
+  | Mixfix.Operator (name, origin, arguments) ->
+      Lhs_name (name, origin.first, arguments)
+  | Mixfix.Leaf atom -> fail e atom.first "expected a function clause"
+
+let lhs e ctx (clause : Parse.clause) =
+  lhs_of_tree e ctx (tree_of e ctx clause.lhs)
+
+(* Group with-clauses under their parent, expanding ellipses. A clause with
+   [k] with-expressions owns the following clauses that are ellipses or carry
+   at least [k] more with-patterns than it does. *)
+let rec build_nodes e ctx name (clauses : (int * Parse.clause * lhs) list)
+    parent =
+  match clauses with
+  | [] -> []
+  | (token, clause, lhs) :: rest ->
+      let patterns, inherited =
+        match (lhs, parent) with
+        | Lhs_ellipsis, Some (parent : node) ->
+            (parent.patterns, parent.with_patterns)
+        | Lhs_ellipsis, None ->
+            fail e token "an ellipsis needs a preceding with clause"
+        | Lhs_name (found, head, arguments), _ ->
+            if not (String.equal found name) then
+              fail e head ("this clause does not define " ^ name);
+            (List.map (argument_pattern e ctx) arguments, [])
+      in
+      let with_patterns =
+        inherited @ List.map (pattern_of e ctx) clause.with_patterns
+      in
+      let node =
+        {
+          token;
+          patterns;
+          with_patterns;
+          rewrites = clause.rewrites;
+          withs = clause.withs;
+          body = clause.rhs;
+          where_ = clause.where_;
+          children = [];
+          used = false;
+        }
+      in
+      if clause.withs = [] then node :: build_nodes e ctx name rest parent
+      else
+        let wanted = List.length with_patterns + List.length clause.withs in
+        let rec split children = function
+          | ((_, (child : Parse.clause), child_lhs) as entry) :: rest
+            when child_lhs = Lhs_ellipsis
+                 || List.length child.with_patterns >= wanted ->
+              split (entry :: children) rest
+          | rest -> (List.rev children, rest)
+        in
+        let children, rest = split [] rest in
+        node.children <- build_nodes e ctx name children (Some node);
+        node :: build_nodes e ctx name rest parent
+
+let rec unused_node nodes =
+  List.find_map
+    (fun node ->
+      if node.children <> [] then unused_node node.children
+      else if node.used then None
+      else Some node)
+    nodes
+
+(* Constructor field binders, read from the normalized constructor type. *)
+let field_binders e constructor =
+  let info = constructor_of e constructor in
+  let rec skip count term =
+    if count = 0 then term
+    else
+      match term with
+      | Pi (_, _, body) -> skip (count - 1) body
+      | _ -> raise (Internal "constructor parameter telescope")
+  in
+  let rec collect count term =
+    if count = 0 then []
+    else
+      match term with
+      | Pi (binder, _, body) -> binder :: collect (count - 1) body
+      | _ -> raise (Internal "constructor field telescope")
+  in
+  collect info.fields
+    (skip info.parameters (Core.global e.core constructor).type_)
+
+let align e token (binders : binder list) (patterns : arg_pattern list) =
+  let rec go (binders : binder list) (patterns : arg_pattern list) =
+    match (binders, patterns) with
+    | [], [] -> []
+    | [], extra :: _ ->
+        fail e extra.origin "too many arguments in a constructor pattern"
+    | binder :: binders, pattern :: rest
+      when binder.visibility = pattern.visibility
+           &&
+           match pattern.argument with
+           | None -> true
+           | Some name -> String.equal name binder.name ->
+        pattern.pattern :: go binders rest
+    | binder :: binders, _ when binder.visibility <> Explicit ->
+        P_wild :: go binders patterns
+    | _ :: _, [] -> fail e token "too few arguments in a constructor pattern"
+    | _ :: _, pattern :: _ -> fail e pattern.origin "unexpected hidden pattern"
+  in
+  go binders patterns
+
+let absorb row (pattern, slot) =
+  let rec go row = function
+    | P_var (name, token) ->
+        { row with bindings = { name; slot; token } :: row.bindings }
+    | P_wild -> row
+    | P_dot expr -> { row with dots = (expr, slot) :: row.dots }
+    | P_as (name, token, inner) ->
+        go { row with bindings = { name; slot; token } :: row.bindings } inner
+    | (P_con _ | P_absurd _) as pattern ->
+        { row with active = row.active @ [ (pattern, slot) ] }
+  in
+  go row pattern
+
+let canonical e ctx slot =
+  match Core.force e.core (slot_value ctx slot) with
+  | VCon (constructor, fields) -> Some (constructor, List.rev fields)
+  | VLit (Nat number) -> (
+      match (builtin e "ZERO", builtin e "SUC") with
+      | Some zero, Some suc ->
+          if number = 0 then Some (zero, [])
+          else Some (suc, [ VLit (Nat (number - 1)) ])
+      | _ -> None)
+  | _ -> None

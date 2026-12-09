@@ -1,0 +1,253 @@
+open Core
+open Context
+open Session
+open Operators
+open Metas
+open Definitions
+
+let rec flatten_instances (declarations : Parse.declaration list) =
+  List.concat_map
+    (fun (declaration : Parse.declaration) ->
+      match declaration.decl with
+      | Parse.Block (Parse.Instance_block, inner) -> flatten_instances inner
+      | _ -> [ declaration ])
+    declarations
+
+let data_header ?(is_record = false) e ctx token name params
+    (signature : Parse.expr) =
+  let mark = Core.meta_count e.core in
+  let inner = bind_parameters e ctx params in
+  let term, _ = Expression.check_type e inner signature in
+  (* Count the indices and find the sort the datatype lives in. *)
+  let rec peel level count type_ =
+    match Core.force e.core type_ with
+    | VPi (_, _, closure) ->
+        peel (level + 1) (count + 1)
+          (Core.instantiate e.core closure (VRigid (level, [])))
+    | VSort sort -> (count, level, sort)
+    | other ->
+        fail e signature.first
+          (Core.print e.core (generic_names level)
+             (Core.quote e.core level other)
+          ^ " is not a sort")
+  in
+  let indices, level, sort = peel inner.level 0 (eval e inner term) in
+  if is_record && indices <> 0 then
+    fail e signature.first "a record type cannot have indices";
+  let sort_term = Core.quote e.core level (VSort sort) in
+  for index = 0 to indices - 1 do
+    if Core.free_in index sort_term then
+      fail e signature.first
+        "the sort of a datatype cannot depend on its indices"
+  done;
+  finish_declaration e mark;
+  let spelling = text e name in
+  if List.mem spelling e.declared then
+    fail e name ("duplicate definition of " ^ spelling);
+  let closed = close inner term in
+  let id =
+    Core.add_global e.core ~name:(qualified e spelling) ~type_:closed
+      ~type_value:(Core.eval e.core [] closed)
+      (Datatype
+         {
+           parameters = inner.level;
+           indices;
+           constructors = [||];
+           record = is_record;
+           eta = false;
+           projections = [||];
+           positive = [||];
+           defined = false;
+         })
+  in
+  if e.root then e.session.definitions <- e.session.definitions + 1;
+  declare e spelling (Global (id, ctx.level));
+  ignore token;
+  id
+
+let reopen_parameters e ctx id (params : Parse.binding list) token =
+  let info = Option.get (datatype_of e id) in
+  let names =
+    List.concat_map
+      (fun (binding : Parse.binding) ->
+        List.map (fun name -> binder_spelling e name) binding.names)
+      params
+  in
+  let type_ = ref (Core.global e.core id).type_value in
+  for slot = 0 to ctx.level - 1 do
+    type_ := instantiate_pi e !type_ (slot_value ctx slot)
+  done;
+  let inner = ref ctx in
+  let names = ref names in
+  for _ = ctx.level to info.parameters - 1 do
+    match Core.force e.core !type_ with
+    | VPi (binder, domain, closure) ->
+        let name =
+          match !names with
+          | name :: rest ->
+              names := rest;
+              name
+          | [] -> binder.name
+        in
+        let variable = VRigid (!inner.level, []) in
+        inner :=
+          bind e !inner
+            (if name = "_" then "" else name)
+            { binder with name } domain;
+        type_ := Core.instantiate e.core closure variable
+    | _ -> raise (Internal "datatype parameter telescope")
+  done;
+  if !names <> [] then fail e token "too many parameters in this definition";
+  !inner
+
+let data_sort e (inner : ctx) id =
+  (* The datatype's sort, as a value over its parameters. *)
+  let info = Option.get (datatype_of e id) in
+  let type_ = ref (Core.global e.core id).type_value in
+  for slot = 0 to inner.level - 1 do
+    type_ := instantiate_pi e !type_ (slot_value inner slot)
+  done;
+  let level = ref inner.level in
+  for _ = 1 to info.indices do
+    type_ := instantiate_pi e !type_ (VRigid (!level, []));
+    incr level
+  done;
+  match Core.force e.core !type_ with
+  | VSort (VUniverse sort) ->
+      let term = Core.quote e.core !level sort in
+      let rec dummies count env =
+        if count = 0 then env else dummies (count - 1) (Core.zero_level :: env)
+      in
+      VUniverse (Core.eval e.core (dummies info.indices inner.env) term)
+  | VSort (VProposition sort) ->
+      let term = Core.quote e.core !level sort in
+      let rec dummies count env =
+        if count = 0 then env else dummies (count - 1) (Core.zero_level :: env)
+      in
+      VProposition (Core.eval e.core (dummies info.indices inner.env) term)
+  | VSort (VOmega omega) -> VOmega omega
+  | _ -> raise (Internal "datatype sort")
+
+let existing_datatype e name =
+  match Scope.find e.scope (text e name) with
+  | Some { entity = Global (id, _); _ } -> (
+      match datatype_of e id with
+      | Some info when not info.defined -> Some id
+      | _ -> None)
+  | _ -> None
+
+let data e ctx token name params signature constructors =
+  let id, inner =
+    match (signature, existing_datatype e name) with
+    | Some signature, None ->
+        let id = data_header e ctx token name params signature in
+        (id, reopen_parameters e ctx id params token)
+    | Some _, Some id -> (id, reopen_parameters e ctx id params token)
+    | None, Some id -> (id, reopen_parameters e ctx id params token)
+    | None, None ->
+        fail e name ("the datatype " ^ text e name ^ " has no signature")
+  in
+  match constructors with
+  | None -> ()
+  | Some constructors ->
+      let info = Option.get (datatype_of e id) in
+      let sort = data_sort e inner id in
+      let ids = ref [] in
+      let names = ref [] in
+      let origins = ref [] in
+      List.iter
+        (fun (declaration : Parse.declaration) ->
+          match declaration.decl with
+          | Parse.Signature { names = constructor_names; type_; _ } ->
+              List.iter
+                (fun constructor_name ->
+                  let mark = Core.meta_count e.core in
+                  let term, constructor_sort = Expression.check_type e inner type_ in
+                  finish_declaration e mark;
+                  let value = eval e inner term in
+                  let rec peel level fields type_ =
+                    match Core.force e.core type_ with
+                    | VPi (_, _, closure) ->
+                        peel (level + 1) (fields + 1)
+                          (Core.instantiate e.core closure (VRigid (level, [])))
+                    | VDef (target, spine) when target = id ->
+                        let arguments = arguments_of_spine spine in
+                        List.iteri
+                          (fun slot argument ->
+                            if
+                              slot < info.parameters
+                              && not
+                                   (Core.convertible e.core level argument
+                                      (slot_value inner slot))
+                            then
+                              fail e type_position
+                                "a constructor must target its datatype \
+                                 applied to the declared parameters")
+                          arguments;
+                        fields
+                    | other ->
+                        fail e type_position
+                          ("a constructor must build " ^ text e name ^ ", not "
+                          ^ Core.print e.core (generic_names level)
+                              (Core.quote e.core level other))
+                  and type_position = type_.first in
+                  let fields = peel inner.level 0 value in
+                  if
+                    not (Core.sort_leq e.core inner.level constructor_sort sort)
+                  then
+                    fail e type_.first
+                      "this constructor does not fit in the universe of its \
+                       datatype";
+                  let spelling = text e constructor_name in
+                  if List.mem spelling !names then
+                    fail e constructor_name ("duplicate constructor " ^ spelling);
+                  (match Scope.find e.scope spelling with
+                  | Some { entity = Constructors _; _ } -> ()
+                  | _ ->
+                      if List.mem spelling e.declared then
+                        fail e constructor_name
+                          ("duplicate definition of " ^ spelling));
+                  origins := type_.first :: !origins;
+                  let closed = close_hidden inner (quote e inner value) in
+                  let constructor =
+                    Core.add_global e.core ~name:(qualified e spelling)
+                      ~type_:closed
+                      ~type_value:(Core.eval e.core [] closed)
+                      (Constructor
+                         {
+                           datatype = id;
+                           ordinal = List.length !ids;
+                           parameters = inner.level;
+                           fields;
+                         })
+                  in
+                  if e.root then
+                    e.session.definitions <- e.session.definitions + 1;
+                  ids := constructor :: !ids;
+                  names := spelling :: !names)
+                constructor_names
+          | _ ->
+              fail e declaration.token
+                "only constructor signatures can appear in a datatype")
+        (flatten_instances constructors);
+      let ids = List.rev !ids in
+      let names = List.rev !names in
+      info.constructors <- Array.of_list ids;
+      Positivity.check e (Array.of_list (List.rev !origins)) id;
+      info.defined <- true;
+      let space =
+        List.fold_left2
+          (fun space name constructor ->
+            Scope.add space name
+              {
+                Scope.entity = Constructors [ constructor ];
+                fixity = pending_fixity e name;
+              })
+          Scope.empty names ids
+      in
+      List.iter2
+        (fun name constructor -> declare e name (Constructors [ constructor ]))
+        names ids;
+      e.scope <- Scope.add_module e.scope [ text e name ] space;
+      if not e.private_ then
+        e.exports <- Scope.add_module e.exports [ text e name ] space

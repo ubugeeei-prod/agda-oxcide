@@ -1,0 +1,143 @@
+open Core
+
+type t = {
+  level : int;
+  env : value list;
+  types : value list;
+  names : string list;
+  binders : binder list;
+  telescope : term Lazy.t list;
+  bound : bool list;
+}
+
+let empty =
+  {
+    level = 0;
+    env = [];
+    types = [];
+    names = [];
+    binders = [];
+    telescope = [];
+    bound = [];
+  }
+
+(* A variable: the new slot evaluates to itself. *)
+let bind core ctx name binder type_ =
+  {
+    level = ctx.level + 1;
+    env = VRigid (ctx.level, []) :: ctx.env;
+    types = type_ :: ctx.types;
+    names = name :: ctx.names;
+    binders = binder :: ctx.binders;
+    telescope = lazy (Core.quote core ctx.level type_) :: ctx.telescope;
+    bound = true :: ctx.bound;
+  }
+
+(* A definition: the new slot evaluates to [value]. *)
+let define core ctx name binder type_ value =
+  {
+    level = ctx.level + 1;
+    env = value :: ctx.env;
+    types = type_ :: ctx.types;
+    names = name :: ctx.names;
+    binders = binder :: ctx.binders;
+    telescope = lazy (Core.quote core ctx.level type_) :: ctx.telescope;
+    bound = false :: ctx.bound;
+  }
+
+let eval core ctx term = Core.eval core ctx.env term
+let quote core ctx value = Core.quote core ctx.level value
+let display ctx = List.map (fun (binder : binder) -> binder.name) ctx.binders
+let show core ctx value = Core.print core (display ctx) (quote core ctx value)
+let show_term core ctx term = Core.print core (display ctx) term
+let slot_value ctx slot = List.nth ctx.env (ctx.level - 1 - slot)
+let slot_type ctx slot = List.nth ctx.types (ctx.level - 1 - slot)
+let slot_binder ctx slot = List.nth ctx.binders (ctx.level - 1 - slot)
+let slot_bound ctx slot = List.nth ctx.bound (ctx.level - 1 - slot)
+
+(* A metavariable is applied to the variables in scope, oldest first; slots
+   with a definition are not arguments. *)
+let meta_term ctx id =
+  let rec go index = function
+    | [] -> Meta id
+    | bound :: rest ->
+        let fn = go (index + 1) rest in
+        if bound then App (fn, Var index) else fn
+  in
+  go 0 ctx.bound
+
+let fresh_meta core ctx = meta_term ctx (Core.fresh_meta core)
+
+let rec local index name = function
+  | [] -> -1
+  | candidate :: rest ->
+      if String.equal candidate name then index else local (index + 1) name rest
+
+(* Names defined by an inner declaration shadow variables of the same name. *)
+let hide names ctx =
+  if names = [] then ctx
+  else
+    {
+      ctx with
+      names =
+        List.map (fun name -> if List.mem name names then "" else name) ctx.names;
+    }
+
+(* Re-evaluate a value after slots were given definitions: variables that now
+   have definitions are replaced by them. *)
+let refresh core ctx value =
+  Core.eval core ctx.env (Core.quote core ctx.level value)
+
+(* Give [slot] the definition [value] and re-evaluate the values and types of
+   the slots at or above [flexible], the only ones that can mention it. *)
+let refine core ctx ~flexible slot value =
+  let index = ctx.level - 1 - slot in
+  let env = List.mapi (fun i v -> if i = index then value else v) ctx.env in
+  let bound = List.mapi (fun i b -> if i = index then false else b) ctx.bound in
+  let renew value = Core.eval core env (Core.quote core ctx.level value) in
+  let recent = ctx.level - flexible in
+  let renew_recent values =
+    List.mapi (fun i value -> if i < recent then renew value else value) values
+  in
+  { ctx with env = renew_recent env; types = renew_recent ctx.types; bound }
+
+let mentions core ctx slot value =
+  Core.free_in (ctx.level - 1 - slot) (Core.quote core ctx.level value)
+
+let rec take count list =
+  if count = 0 then []
+  else match list with [] -> [] | head :: rest -> head :: take (count - 1) rest
+
+let rec drop count list =
+  if count = 0 then list
+  else match list with [] -> [] | _ :: rest -> drop (count - 1) rest
+
+(* The first [level] slots. *)
+let truncate ctx level =
+  let count = ctx.level - level in
+  {
+    level;
+    env = drop count ctx.env;
+    types = drop count ctx.types;
+    names = drop count ctx.names;
+    binders = drop count ctx.binders;
+    telescope = drop count ctx.telescope;
+    bound = drop count ctx.bound;
+  }
+
+(* Abstract a type over every slot, outermost first. *)
+let close ctx term =
+  List.fold_left2
+    (fun body binder type_ -> Pi (binder, Lazy.force type_, body))
+    term ctx.binders ctx.telescope
+
+(* The same with every slot hidden, as constructors and projections take
+   their parameters. *)
+let close_hidden ctx term =
+  List.fold_left2
+    (fun body (binder : binder) type_ ->
+      Pi ({ binder with visibility = Implicit }, Lazy.force type_, body))
+    term ctx.binders ctx.telescope
+
+let generic_names level =
+  List.init level (fun index -> "x" ^ string_of_int index)

@@ -1,0 +1,119 @@
+open Core
+open Context
+open Session
+open Metas
+
+(* A checker for elaborated core terms. With-abstraction rewrites types
+   syntactically, so its result is checked again before it is trusted. *)
+
+exception Ill_typed of string
+
+let rec core_infer e ctx term =
+  match term with
+  | Var index ->
+      if index < 0 || index >= ctx.level then
+        raise (Ill_typed "unbound variable");
+      List.nth ctx.types index
+  | Def id -> (Core.global e.core id).type_value
+  | App _ -> (
+      let head, arguments = Core.spine_view [] term in
+      match head with
+      | Con _ -> raise (Ill_typed "a constructor needs an expected type")
+      | _ ->
+          List.fold_left
+            (fun type_ argument ->
+              match Core.force e.core type_ with
+              | VPi (_, domain, closure) ->
+                  core_check e ctx argument domain;
+                  Core.instantiate e.core closure (eval e ctx argument)
+              | other ->
+                  raise
+                    (Ill_typed
+                       (show e ctx other
+                      ^ " is applied but is not a function type")))
+            (core_infer e ctx head) arguments)
+  | Pi (binder, domain, codomain) ->
+      let domain_sort = core_sort e ctx domain in
+      let inner = bind e ctx "" binder (eval e ctx domain) in
+      let codomain_sort = core_sort e inner codomain in
+      VSort (Core.pi_sort e.core ctx.level domain_sort codomain_sort)
+  | Sort (Universe level | Proposition level) ->
+      core_check e ctx level (VDef (Core.level_type, []));
+      VSort (VUniverse (Core.level_successor e.core (eval e ctx level)))
+  | Sort (Omega level) -> VSort (VOmega (level + 1))
+  | Lit (Nat _) -> (
+      match builtin e "NATURAL" with
+      | Some nat -> VDef (nat, [])
+      | None ->
+          raise (Ill_typed "a natural literal without the NATURAL builtin"))
+  | Proj (record, field, projection) -> (
+      let record_type = core_infer e ctx record in
+      match
+        spine_type e record_type (eval e ctx record)
+          [ EProj (field, projection) ]
+      with
+      | Some type_ -> type_
+      | None ->
+          raise (Ill_typed "a projection from a value that is not a record"))
+  | Meta _ -> raise (Ill_typed "an unsolved metavariable")
+  | Lam _ | Con _ | Lit _ ->
+      raise (Ill_typed "this term needs an expected type")
+
+and core_sort e ctx term =
+  match Core.force e.core (core_infer e ctx term) with
+  | VSort sort -> sort
+  | other -> raise (Ill_typed (show e ctx other ^ " is not a sort"))
+
+and core_check e ctx term expected =
+  let expected = Core.force e.core expected in
+  match (term, expected) with
+  | Lam (_, body), VPi (binder, domain, closure) ->
+      core_check e
+        (bind e ctx "" binder domain)
+        body
+        (Core.instantiate e.core closure (VRigid (ctx.level, [])))
+  | _ -> (
+      let head, arguments = Core.spine_view [] term in
+      let agree inferred =
+        try Core.equate e.core ctx.level inferred expected
+        with Mismatch ->
+          raise
+            (Ill_typed
+               (Printf.sprintf "%s !=< %s" (show e ctx inferred)
+                  (show e ctx expected)))
+      in
+      match (head, expected) with
+      | Con constructor, VDef (data, spine)
+        when (constructor_of e constructor).datatype = data ->
+          let info = constructor_of e constructor in
+          let parameters = take info.parameters (arguments_of_spine spine) in
+          let type_ =
+            List.fold_left (instantiate_pi e)
+              (Core.global e.core constructor).type_value parameters
+          in
+          agree
+            (List.fold_left
+               (fun type_ argument ->
+                 match Core.force e.core type_ with
+                 | VPi (_, domain, closure) ->
+                     core_check e ctx argument domain;
+                     Core.instantiate e.core closure (eval e ctx argument)
+                 | _ -> raise (Ill_typed "too many constructor arguments"))
+               type_ arguments)
+      | Con _, _ ->
+          raise
+            (Ill_typed
+               (show_term e ctx term ^ " does not have the type "
+              ^ show e ctx expected))
+      | Meta _, _ -> ()
+      | Def id, _ when id = Core.erased -> ()
+      | _ -> agree (core_infer e ctx term))
+
+let verify e ctx term expected =
+      let depth = Core.depth e.core in
+      try
+        core_check e ctx term expected;
+        true
+      with Ill_typed _ | Internal _ ->
+        Core.restore_depth e.core depth;
+        false

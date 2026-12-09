@@ -1,0 +1,286 @@
+open Core
+open Context
+open Session
+open Operators
+open Metas
+open Patterns
+open Definitions
+open Datatypes
+open Records
+open Pragmas
+open Imports
+
+let rec collect_fixities e (declarations : Parse.declaration list) =
+  List.iter
+    (fun (declaration : Parse.declaration) ->
+      match declaration.decl with
+      | Parse.Fixity { associativity; level; names } ->
+          let associativity =
+            match associativity with
+            | Parse.Left -> Mixfix.Left
+            | Parse.Right -> Mixfix.Right
+            | Parse.Non -> Mixfix.Non
+          in
+          List.iter
+            (fun name ->
+              e.fixities <-
+                Names.add (text e name)
+                  { Mixfix.associativity; level }
+                  e.fixities)
+            names
+      | Parse.Block (_, inner) -> collect_fixities e inner
+      | Parse.Record { body = Some body; _ } -> collect_fixities e body
+      | _ -> ())
+    declarations
+
+let rec declarations e ctx (list : Parse.declaration list) =
+  let fixities = e.fixities in
+  collect_fixities e list;
+  let ctx = ref ctx in
+  let step () =
+    ctx := hide e.defined !ctx;
+    e.defined <- []
+  in
+  let rec loop (list : Parse.declaration list) =
+    match list with
+    | [] -> ()
+    | { decl = Parse.Clause _; _ } :: _ ->
+        let rec run clauses = function
+          | ({ decl = Parse.Clause clause; token } : Parse.declaration) :: rest
+            ->
+              run ((token, clause, lhs e !ctx clause) :: clauses) rest
+          | rest -> (List.rev clauses, rest)
+        in
+        let clauses, rest = run [] list in
+        define_clauses e !ctx clauses;
+        step ();
+        loop rest
+    | declaration :: rest ->
+        declare_one e !ctx declaration;
+        step ();
+        loop rest
+  in
+  loop list;
+  e.fixities <- fixities;
+  !ctx
+
+and declare_one e ctx (declaration : Parse.declaration) =
+  let token = declaration.token in
+  match declaration.decl with
+  | Parse.Clause _ -> raise (Internal "clauses are grouped by the caller")
+  | Parse.Fixity _ -> ()
+  | Parse.Pragma -> pragma e token
+  | Parse.Signature { names; type_; irrelevant; visibility } ->
+      if irrelevant then unsupported e token "irrelevant definitions";
+      if visibility <> Parse.Explicit then
+        fail e token "only record fields can be declared hidden";
+      List.iter
+        (fun name -> declare_signature e ctx ~postulate:false name type_)
+        names
+  | Parse.Block (kind, inner) -> (
+      match kind with
+      | Parse.Postulate ->
+          if e.safe then fail e token "postulates are not allowed with --safe";
+          List.iter
+            (fun (inner : Parse.declaration) ->
+              match inner.decl with
+              | Parse.Signature { names; type_; _ } ->
+                  List.iter
+                    (fun name ->
+                      declare_signature e ctx ~postulate:true name type_)
+                    names
+              | _ -> fail e inner.token "only type signatures can be postulated")
+            inner
+      | Parse.Variable ->
+          List.iter
+            (fun (inner : Parse.declaration) ->
+              match inner.decl with
+              | Parse.Signature { names; type_; _ } ->
+                  List.iter (fun name -> declare_variable e name type_) names
+              | _ ->
+                  fail e inner.token
+                    "only type signatures can declare generalizable variables")
+            inner
+      | Parse.Private ->
+          let private_ = e.private_ in
+          e.private_ <- true;
+          ignore (declarations_in_block e ctx inner);
+          e.private_ <- private_
+      | Parse.Mutual -> mutual e ctx inner
+      | Parse.Abstract | Parse.Opaque ->
+          unsupported e token "abstract and opaque blocks"
+      | Parse.Instance_block -> unsupported e token "instance declarations"
+      | Parse.Field ->
+          fail e token "a field block belongs in a record declaration")
+  | Parse.Data { name; params; signature; constructors } ->
+      data e ctx token name params signature constructors
+  | Parse.Record { name; params; signature; body } ->
+      record e ctx token name params signature body
+  | Parse.Record_constructor _ | Parse.Record_directive _ ->
+      fail e token "this directive belongs in a record declaration"
+  | Parse.Module { name; params; body } -> module_ e ctx token name params body
+  | Parse.Module_alias _ -> unsupported e token "module application"
+  | Parse.Pattern_synonym _ -> unsupported e token "pattern synonyms"
+  | Parse.Import { opened; name; arguments; alias; directive } ->
+      if arguments <> [] then unsupported e token "import with module arguments";
+      let module_name = Parse.name_text e.tokens name in
+      let contents = e.hooks.load e token module_name in
+      let contents =
+        if opened then contents else apply_directive e token contents directive
+      in
+      let path =
+        match alias with
+        | Some alias -> [ text e alias ]
+        | None -> components e name
+      in
+      e.scope <- Scope.add_module e.scope path contents;
+      if opened then
+        merge_scope e ~public:directive.public
+          (apply_directive e token contents directive)
+  | Parse.Open { name; arguments; directive } -> (
+      if arguments <> [] then unsupported e token "opening an applied module";
+      match Scope.find_module e.scope (components e name) with
+      | Some contents ->
+          merge_scope e ~public:directive.public
+            (apply_directive e token contents directive)
+      | None ->
+          fail e name.first
+            ("no module " ^ Parse.name_text e.tokens name ^ " in scope"))
+
+and declarations_in_block e ctx inner =
+  (* Keyword blocks share the surrounding scope and pending signatures. *)
+  let defined = e.defined in
+  let ctx = declarations e ctx inner in
+  e.defined <- e.defined @ defined;
+  ctx
+
+and mutual e ctx (inner : Parse.declaration list) =
+  (* Declare every signature and datatype header first, then the bodies. *)
+  List.iter
+    (fun (declaration : Parse.declaration) ->
+      match declaration.decl with
+      | Parse.Data { name; params; signature = Some signature; _ } ->
+          ignore (data_header e ctx declaration.token name params signature)
+      | Parse.Record { name; params; signature = Some signature; _ } ->
+          ignore
+            (data_header e ctx declaration.token name params signature
+               ~is_record:true)
+      | _ -> ())
+    inner;
+  ignore (declarations_in_block e ctx inner)
+
+and module_ e ctx token name params body =
+  let mark = Core.meta_count e.core in
+  let inner = bind_parameters e ctx params in
+  finish_declaration e mark;
+  let scope = e.scope in
+  let exports = e.exports in
+  let pending = e.pending in
+  let qualifier = e.qualifier in
+  let defined = e.defined in
+  let declared = e.declared in
+  let private_ = e.private_ in
+  e.exports <- Scope.empty;
+  e.pending <- [];
+  e.declared <- [];
+  e.private_ <- false;
+  (match name with
+  | Some (name : Parse.expr) ->
+      e.qualifier <- qualified e (Parse.name_text e.tokens name)
+  | None -> ());
+  ignore (declarations e inner body);
+  (match e.pending with
+  | (_, missing) :: _ ->
+      fail e missing ("missing definition of " ^ text e missing)
+  | [] -> ());
+  let contents = retag ctx.level e.exports in
+  e.scope <- scope;
+  e.exports <- exports;
+  e.pending <- pending;
+  e.qualifier <- qualifier;
+  e.defined <- defined;
+  e.declared <- declared;
+  e.private_ <- private_;
+  ignore token;
+  match name with
+  | Some name ->
+      let path = components e name in
+      e.scope <- Scope.add_module e.scope path contents;
+      if not e.private_ then
+        e.exports <- Scope.add_module e.exports path contents
+  | None -> merge_scope e ~public:(not e.private_) contents
+
+(* Local definitions are lifted over the whole context and stay private. *)
+let local_block e ctx (list : Parse.declaration list) continue =
+  let scope = e.scope in
+  let exports = e.exports in
+  let pending = e.pending in
+  let defined = e.defined in
+  let declared = e.declared in
+  let private_ = e.private_ in
+  e.pending <- [];
+  e.defined <- [];
+  e.declared <- [];
+  e.private_ <- true;
+  e.nesting <- e.nesting + 1;
+  let inner = declarations e ctx list in
+  (match e.pending with
+  | (_, missing) :: _ ->
+      fail e missing ("missing definition of " ^ text e missing)
+  | [] -> ());
+  let result = continue inner in
+  e.nesting <- e.nesting - 1;
+  e.scope <- scope;
+  e.exports <- exports;
+  e.pending <- pending;
+  e.defined <- defined;
+  e.declared <- declared;
+  e.private_ <- private_;
+  result
+
+(* A pattern-matching lambda is an auxiliary function over the context. *)
+let extended_lambda e ctx (expr : Parse.expr) expected =
+      e.auxiliaries <- e.auxiliaries + 1;
+      let name = Printf.sprintf "λ-%d" e.auxiliaries in
+      let id = add_function e ctx name (quote e ctx expected) in
+      let node patterns body =
+        {
+          token = expr.first;
+          patterns;
+          with_patterns = [];
+          rewrites = [];
+          withs = [];
+          body;
+          where_ = None;
+          children = [];
+          used = false;
+        }
+      in
+      let nodes =
+        match expr.form with
+        | Parse.Absurd_lambda visibility ->
+            [
+              node
+                [
+                  {
+                    visibility = visibility_of visibility;
+                    argument = None;
+                    pattern = P_absurd expr.first;
+                    origin = expr.first;
+                  };
+                ]
+                None;
+            ]
+        | Parse.Ext_lambda clauses ->
+            List.map
+              (fun (clause : Parse.lam_clause) ->
+                node
+                  (List.map
+                     (fun atom -> argument_pattern e ctx (Mixfix.Leaf atom))
+                     clause.patterns)
+                  clause.body)
+              clauses
+        | _ -> raise (Internal "not a pattern-matching lambda")
+      in
+      define_function e ctx id expr.first nodes;
+      fst (Heads.global_reference e ctx id ctx.level)

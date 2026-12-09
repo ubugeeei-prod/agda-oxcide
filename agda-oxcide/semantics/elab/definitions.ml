@@ -1,0 +1,273 @@
+open Core
+open Context
+open Session
+open Operators
+open Metas
+open Patterns
+
+(* Extend the context with a declaration telescope. Untyped binders get a
+   metavariable type that the rest of the declaration must determine. *)
+let bind_parameters e ctx (params : Parse.binding list) =
+  List.fold_left
+    (fun ctx (binding : Parse.binding) ->
+      List.fold_left
+        (fun ctx name ->
+          Core.set_origin e.core name;
+          let type_ =
+            match binding.type_ with
+            | Some type_ -> eval e ctx (fst (Expression.check_type e ctx type_))
+            | None -> eval e ctx (fresh_meta e ctx)
+          in
+          let spelling = binder_spelling e name in
+          bind e ctx
+            (if spelling = "_" then "" else spelling)
+            {
+              name = spelling;
+              visibility = visibility_of binding.visibility;
+              irrelevant = binding.irrelevant;
+            }
+            type_)
+        ctx binding.names)
+    ctx params
+
+(* Generalizable variables mentioned by a signature, in order of first use. *)
+let rec generalized e ctx bound (expr : Parse.expr) found =
+  match expr.form with
+  | Parse.Ident when expr.first = expr.last -> (
+      let name = text e expr.first in
+      if List.mem name bound || local 0 name ctx.names >= 0 then found
+      else
+        match Scope.find e.scope name with
+        | Some { entity = Generalizable index; _ }
+          when not (List.mem index found) ->
+            index :: found
+        | _ -> found)
+  | Parse.Raw_app atoms ->
+      List.fold_left
+        (fun found atom -> generalized e ctx bound atom found)
+        found atoms
+  | Parse.Paren inner
+  | Parse.Braces inner
+  | Parse.Double_braces inner
+  | Parse.Dot inner
+  | Parse.Named (_, inner) ->
+      generalized e ctx bound inner found
+  | Parse.Arrow (domain, codomain) ->
+      generalized e ctx bound codomain (generalized e ctx bound domain found)
+  | Parse.Lambda (bindings, body) | Parse.Pi (bindings, body) ->
+      let bound, found =
+        List.fold_left
+          (fun (bound, found) (binding : Parse.binding) ->
+            let found =
+              match binding.type_ with
+              | Some type_ -> generalized e ctx bound type_ found
+              | None -> found
+            in
+            (List.map (text e) binding.names @ bound, found))
+          (bound, found) bindings
+      in
+      generalized e ctx bound body found
+  | _ -> found
+
+let rec bind_generalized e ctx bound index =
+  if List.mem_assoc index !bound then ctx
+  else
+    let variable = e.session.generalizables.(index) in
+    let origin =
+      {
+        e with
+        tokens = variable.variable_tokens;
+        path = variable.variable_path;
+        scope = variable.variable_scope;
+      }
+    in
+    let dependencies =
+      List.rev (generalized origin ctx [] variable.variable_type [])
+    in
+    let ctx =
+      List.fold_left
+        (fun ctx index -> bind_generalized e ctx bound index)
+        ctx dependencies
+    in
+    let type_, _ = Expression.check_type origin ctx variable.variable_type in
+    bound := (index, ()) :: !bound;
+    bind e ctx variable.variable
+      { name = variable.variable; visibility = Implicit; irrelevant = false }
+      (eval e ctx type_)
+
+(* Elaborate a signature in the section context and return its type over that
+   context, with used generalizable variables bound as hidden arguments. *)
+let signature e ctx (type_ : Parse.expr) =
+  let variables = List.rev (generalized e ctx [] type_ []) in
+  let bound = ref [] in
+  let inner =
+    List.fold_left
+      (fun ctx index -> bind_generalized e ctx bound index)
+      ctx variables
+  in
+  let term, sort = Expression.check_type e inner type_ in
+  let rec wrap (inner : ctx) term =
+    if inner.level = ctx.level then term
+    else
+      match (inner.binders, inner.telescope) with
+      | binder :: binders, type_ :: telescope ->
+          wrap
+            { inner with level = inner.level - 1; binders; telescope }
+            (Pi (binder, Lazy.force type_, term))
+      | _ -> raise (Internal "generalized telescope")
+  in
+  (wrap inner term, sort, inner.level - ctx.level)
+
+let function_of e name =
+  if String.equal name "_" then
+    Option.map fst
+      (List.find_opt
+         (fun (_, token) -> (Lex.token e.tokens token).#kind = Lex.Underscore)
+         e.pending)
+  else
+    match Scope.find e.scope name with
+    | Some { entity = Global (id, _); _ } when List.mem_assoc id e.pending ->
+        Some id
+    | _ -> None
+
+let end_group e =
+  if e.pending = [] && e.nesting = 0 && e.group <> [] then (
+    let group = e.group in
+    e.group <- [];
+    Termination.check e group)
+
+let define_function e ctx id token nodes =
+  let mark = Core.meta_count e.core in
+  let global = Core.global e.core id in
+  let target = ref global.type_value in
+  for slot = 0 to ctx.level - 1 do
+    target := instantiate_pi e !target (slot_value ctx slot)
+  done;
+  let rows =
+    List.map
+      (fun node ->
+        {
+          rhs = { node; rewrites = node.rewrites };
+          active = [];
+          bindings = [];
+          dots = [];
+          rest = node.patterns;
+        })
+      nodes
+  in
+  e.nesting <- e.nesting + 1;
+  let tree =
+    Clauses.compile e
+      {
+        ctx;
+        flexible = ctx.level;
+        target = !target;
+        rows;
+        exposed = [];
+        equations = [];
+        owner = id;
+        owner_token = token;
+      }
+  in
+  e.nesting <- e.nesting - 1;
+  (match unused_node nodes with
+  | Some node ->
+      fail e node.token "this clause is unreachable and was not checked"
+  | None -> ());
+  finish_declaration e mark;
+  let rec wrap count tree =
+    if count = 0 then tree else wrap (count - 1) (Bind tree)
+  in
+  install e id (wrap ctx.level tree);
+  e.pending <- List.filter (fun (other, _) -> other <> id) e.pending;
+  e.group <- (id, token) :: e.group;
+  end_group e
+
+let infer_definition e ctx name token (clause : Parse.clause) =
+  match (clause.rhs, clause.where_) with
+  | Some rhs, None ->
+      let mark = Core.meta_count e.core in
+      let term, type_ = Expression.infer e ctx rhs in
+      finish_declaration e mark;
+      let id = add_function e ctx name (quote e ctx type_) in
+      let rec wrap count tree =
+        if count = 0 then tree else wrap (count - 1) (Bind tree)
+      in
+      install e id (wrap ctx.level (Body term));
+      declare e name (Global (id, ctx.level));
+      e.group <- (id, token) :: e.group;
+      end_group e
+  | _ -> fail e token ("missing type signature for " ^ name)
+
+let rec define_clauses e ctx clauses =
+  match clauses with
+  | [] -> ()
+  | (token, (clause : Parse.clause), first) :: _ -> (
+      match first with
+      | Lhs_ellipsis -> fail e token "an ellipsis needs a preceding with clause"
+      | Lhs_name (name, head, arguments) ->
+          let rec own taken = function
+            | ((_, _, Lhs_ellipsis) as entry) :: rest ->
+                own (entry :: taken) rest
+            | ((_, _, Lhs_name (other, _, _)) as entry) :: rest
+              when String.equal other name ->
+                own (entry :: taken) rest
+            | rest -> (List.rev taken, rest)
+          in
+          let mine, rest = own [] clauses in
+          (match function_of e name with
+          | Some id ->
+              define_function e ctx id head (build_nodes e ctx name mine None)
+          | None ->
+              if List.mem name e.declared then
+                fail e head ("duplicate definition of " ^ name)
+              else if
+                arguments = []
+                && List.length mine = 1
+                && clause.withs = [] && clause.rewrites = []
+                && clause.with_patterns = []
+              then infer_definition e ctx name head clause
+              else fail e head ("missing type signature for " ^ name));
+          define_clauses e ctx rest)
+
+let declare_signature e ctx ~postulate name (type_ : Parse.expr) =
+  let mark = Core.meta_count e.core in
+  let term, _, _ = signature e ctx type_ in
+  finish_declaration e mark;
+  let anonymous = (Lex.token e.tokens name).#kind = Lex.Underscore in
+  let spelling = if anonymous then "_" else text e name in
+  if (not anonymous) && List.mem spelling e.declared then
+    fail e name ("duplicate definition of " ^ spelling);
+  let id = add_function e ctx spelling term in
+  if postulate then (Core.global e.core id).definition <- Axiom
+  else e.pending <- (id, name) :: e.pending;
+  (* [_ : T] followed by [_ = e] checks a term without naming it. *)
+  if not anonymous then declare e spelling (Global (id, ctx.level))
+
+let declare_variable e name (type_ : Parse.expr) =
+  let session = e.session in
+  if session.generalizable_count = Array.length session.generalizables then (
+    let capacity = max 16 (2 * session.generalizable_count) in
+    let grown =
+      Array.make capacity
+        {
+          variable = "";
+          variable_tokens = e.tokens;
+          variable_path = e.path;
+          variable_scope = Scope.empty;
+          variable_type = type_;
+        }
+    in
+    Array.blit session.generalizables 0 grown 0 session.generalizable_count;
+    session.generalizables <- grown);
+  let index = session.generalizable_count in
+  session.generalizables.(index) <-
+    {
+      variable = text e name;
+      variable_tokens = e.tokens;
+      variable_path = e.path;
+      variable_scope = e.scope;
+      variable_type = type_;
+    };
+  session.generalizable_count <- index + 1;
+  declare e (text e name) (Generalizable index)

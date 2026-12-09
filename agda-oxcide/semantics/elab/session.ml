@@ -1,0 +1,289 @@
+open Core
+open Context
+module Names = Scope.Names
+
+type ctx = Context.t
+
+type universe = Set_name | Prop_name | Omega_name
+
+type entity =
+  | Global of int * int
+  | Constructors of int list
+  | Generalizable of int
+  | Sort_name of universe
+
+type diagnostic = {
+  path : string;
+  start : int;
+  length : int;
+  line : int;
+  column : int;
+  message : string;
+}
+
+exception Error of diagnostic
+
+type generalizable = {
+  variable : string;
+  variable_tokens : Lex.t;
+  variable_path : string;
+  variable_scope : entity Scope.t;
+  variable_type : Parse.expr;
+}
+
+type module_state = Checking | Checked of entity Scope.t
+
+type goal = { goal_core : Core.t; goal_ctx : ctx; goal_type : value }
+
+type session = {
+  core : Core.t;
+  load : string -> (string * string) option;
+  modules : (string, module_state) Hashtbl.t;
+  builtins : (string, int) Hashtbl.t;
+  mutable generalizables : generalizable array;
+  mutable generalizable_count : int;
+  mutable definitions : int;
+  irrelevant : (int, unit) Hashtbl.t;
+  solve : (goal -> Parse.expr -> term option) option;
+}
+
+type pattern =
+  | P_var of string * int
+  | P_wild
+  | P_con of int list * arg_pattern list * int
+  | P_dot of Parse.expr
+  | P_absurd of int
+  | P_as of string * int * pattern
+
+and arg_pattern = {
+  visibility : visibility;
+  argument : string option;
+  pattern : pattern;
+  origin : int;
+}
+
+type node = {
+  token : int;
+  patterns : arg_pattern list;
+  with_patterns : pattern list;
+  rewrites : Parse.expr list;
+  withs : Parse.with_expr list;
+  body : Parse.expr option;
+  where_ : Parse.declaration list option;
+  mutable children : node list;
+  mutable used : bool;
+}
+
+type binding = { name : string; slot : int; token : int }
+type rhs = { node : node; rewrites : Parse.expr list }
+
+type row = {
+  rhs : rhs;
+  active : (pattern * int) list;
+  bindings : binding list;
+  dots : (Parse.expr * int) list;
+  rest : arg_pattern list;
+}
+
+type exposed = {
+  exposed_slot : int;
+  exposed_visibility : visibility;
+  exposed_name : string;
+}
+
+type problem = {
+  ctx : ctx;
+  flexible : int;
+  target : value;
+  rows : row list;
+  exposed : exposed list;
+  equations : binding list;
+  owner : int;
+  owner_token : int;
+}
+
+type obligation = {
+  obligation_ctx : ctx;
+  obligation_meta : value;
+  obligation_type : value;
+  obligation_token : int;
+}
+
+type state = {
+  session : session;
+  hooks : hooks;
+  core : Core.t;
+  path : string;
+  tokens : Lex.t;
+  mutable scope : entity Scope.t;
+  mutable exports : entity Scope.t;
+  mutable fixities : Mixfix.fixity Names.t;
+  mutable pending : (int * int) list;
+  mutable group : (int * int) list;
+  mutable defined : string list;
+  mutable declared : string list;
+  mutable private_ : bool;
+  mutable safe : bool;
+  mutable without_k : bool;
+  mutable qualifier : string;
+  mutable nesting : int;
+  mutable auxiliaries : int;
+  mutable obligations : obligation list;
+  mutable erasing : int;
+  root : bool;
+}
+
+(* Elaboration stages that depend on later ones call through the state, so no
+   stage needs a global forward reference. *)
+and hooks = {
+  local_block_term :
+    state ->
+    ctx ->
+    Parse.declaration list ->
+    (ctx -> term * value) ->
+    term * value;
+  local_block_tree :
+    state -> ctx -> Parse.declaration list -> (ctx -> tree) -> tree;
+  extended_lambda : state -> ctx -> Parse.expr -> value -> term;
+  with_abstraction : state -> problem -> ctx -> node -> tree;
+  rewriting : state -> problem -> ctx -> Parse.expr -> rhs -> tree;
+  load : state -> int -> string -> entity Scope.t;
+}
+
+type unification = Unified of ctx | Impossible | Stuck of string
+
+let fail e token message =
+  let position = Lex.token e.tokens token in
+  raise
+    (Error
+       {
+         path = e.path;
+         start = position.#start;
+         length = position.#length;
+         line = position.#line;
+         column = position.#column;
+         message;
+       })
+
+let text e token = Lex.text e.tokens token
+let unsupported e token feature = fail e token ("unsupported: " ^ feature)
+
+let bind e ctx name binder type_ = Context.bind e.core ctx name binder type_
+
+let define e ctx name binder type_ value =
+  Context.define e.core ctx name binder type_ value
+
+let eval e ctx term = Context.eval e.core ctx term
+let quote e ctx value = Context.quote e.core ctx value
+let show e ctx value = Context.show e.core ctx value
+let show_term e ctx term = Context.show_term e.core ctx term
+let fresh_meta e ctx = Context.fresh_meta e.core ctx
+let refresh e ctx value = Context.refresh e.core ctx value
+
+let refine e ctx ~flexible slot value =
+  Context.refine e.core ctx ~flexible slot value
+
+let mentions e ctx slot value = Context.mentions e.core ctx slot value
+
+let arguments_of_spine spine =
+  List.rev_map
+    (function EApp value -> value | EProj _ -> raise (Internal "projection"))
+    spine
+
+let instantiate_pi e type_ argument =
+  match Core.force e.core type_ with
+  | VPi (_, _, closure) -> Core.instantiate e.core closure argument
+  | _ -> raise (Internal "expected a function type")
+
+let datatype_of e id =
+  match (Core.global e.core id).definition with
+  | Datatype info -> Some info
+  | _ -> None
+
+let constructor_of e id =
+  match (Core.global e.core id).definition with
+  | Constructor info -> info
+  | _ -> raise (Internal "expected a constructor")
+
+(* Scope access. *)
+
+let components e (expr : Parse.expr) =
+  let rec collect token =
+    if token > expr.last then [] else text e token :: collect (token + 2)
+  in
+  collect expr.first
+
+let find_entity e (expr : Parse.expr) =
+  if expr.first = expr.last then
+    Option.map
+      (fun (entry : entity Scope.entry) -> entry.entity)
+      (Scope.find e.scope (text e expr.first))
+  else
+    let parts = components e expr in
+    let rec split = function
+      | [] -> ([], "")
+      | [ name ] -> ([], name)
+      | head :: rest ->
+          let path, name = split rest in
+          (head :: path, name)
+    in
+    let path, name = split parts in
+    match Scope.find_module e.scope path with
+    | None -> None
+    | Some scope ->
+        Option.map
+          (fun (entry : entity Scope.entry) -> entry.entity)
+          (Scope.find scope name)
+
+let pending_fixity e name =
+  match Names.find_opt name e.fixities with
+  | Some fixity -> fixity
+  | None -> Mixfix.default_fixity
+
+let declare e name entity =
+  let entry = { Scope.entity; fixity = pending_fixity e name } in
+  let entry =
+    match (entity, Scope.find e.scope name) with
+    | Constructors added, Some { entity = Constructors existing; _ } ->
+        {
+          entry with
+          entity =
+            Constructors
+              (added @ List.filter (fun id -> not (List.mem id added)) existing);
+        }
+    | _ -> entry
+  in
+  e.scope <- Scope.add e.scope name entry;
+  if not e.private_ then
+    e.exports <-
+      Scope.add e.exports name { Scope.entity; fixity = entry.fixity };
+  e.defined <- name :: e.defined;
+  e.declared <- name :: e.declared
+
+let qualified e name =
+  if e.qualifier = "" then name else e.qualifier ^ "." ^ name
+
+let builtin e name = Hashtbl.find_opt e.session.builtins name
+
+(* Checked equality with an Agda-style mismatch report. *)
+let unify e ctx token inferred expected =
+  Core.set_origin e.core token;
+  try Core.equate e.core ctx.level inferred expected
+  with Mismatch ->
+    fail e token
+      (Printf.sprintf "%s !=< %s" (show e ctx inferred) (show e ctx expected))
+
+let install e id tree =
+  match (Core.global e.core id).definition with
+  | Function fn -> fn.tree <- Some tree
+  | _ -> raise (Internal "installing a tree on a non-function")
+
+let add_function e ctx name type_ =
+  let closed = close ctx type_ in
+  let id =
+    Core.add_global e.core ~name:(qualified e name) ~type_:closed
+      ~type_value:(Core.eval e.core [] closed)
+      (Function { tree = None; constant = None; builtin = None })
+  in
+  if e.root then e.session.definitions <- e.session.definitions + 1;
+  id
