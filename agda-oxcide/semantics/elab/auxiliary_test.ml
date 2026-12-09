@@ -28,6 +28,45 @@ let rewrite_replaces_the_left_side_in_the_goal () =
 |}
     "!=<"
 
+let a_rewrite_takes_no_pattern_in_the_clauses_below () =
+  let even =
+    "even : ℕ → Bool\n\
+     even zero = true\n\
+     even (suc zero) = false\n\
+     even (suc (suc n)) = even n\n"
+  in
+  (* The clauses below a rewrite and a with write a pattern for the with
+     only. *)
+  accepts
+    (lemmas ^ even
+   ^ {|
+f : ∀ n → even (n + 0) ≡ even n
+f n rewrite +-zero n with even n
+... | true = refl
+... | false = refl
+g : ∀ m n → even (m + 0) ≡ even m → even (n + 0) ≡ even n
+g m n p rewrite +-zero m | +-zero n with even m | even n
+... | true | true = refl
+... | true | false = refl
+... | false | true = refl
+... | false | false = refl
+h : ∀ n → Bool → even (n + 0) ≡ even n
+h n b with b
+... | true rewrite +-zero n = refl
+... | false rewrite +-zero n = refl
+|}
+    );
+  rejects
+    (lemmas ^ even
+   ^ {|
+f : ∀ n → even (n + 0) ≡ even n
+f n rewrite +-zero n with even n
+... | _ | true = refl
+... | _ | false = refl
+|}
+    )
+    "this with-clause has more patterns than its parent"
+
 let rewrite_needs_an_equation () =
   rejects "f : ∀ n → n + 0 ≡ n\nf n rewrite n = refl\n"
     "rewrite needs a proof of an equation";
@@ -92,6 +131,8 @@ let () =
     [
       case "rewrite replaces the left side in the goal"
         rewrite_replaces_the_left_side_in_the_goal;
+      case "a rewrite takes no pattern in the clauses below"
+        a_rewrite_takes_no_pattern_in_the_clauses_below;
       case "rewrite needs an equation" rewrite_needs_an_equation;
       case "with-clauses follow their parent" with_clauses_follow_their_parent;
       case "with-patterns match the abstracted values in number"

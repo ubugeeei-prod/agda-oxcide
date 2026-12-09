@@ -352,17 +352,25 @@ let abstract e (p : problem) ctx token (items : item list) rows =
             (transport (slot_type ctx level))
             value))
     own;
+  (* A value abstracted by [with] takes a pattern in every clause below. One
+     abstracted by [rewrite] takes none: the only pattern a rewrite has is
+     [refl] for its equation, and that is supplied here, not written. *)
   let exposed =
     List.rev
-      (Array.to_list
-         (Array.map
-            (fun slot ->
-              {
-                exposed_slot = slot;
-                exposed_visibility = Explicit;
-                exposed_name = "w";
-              })
-            value_slots))
+      (List.concat
+         (List.mapi
+            (fun index slot ->
+              match items.(index).item_equation with
+              | Rewrite_equation _ -> []
+              | Plain | Bound_equation _ ->
+                  [
+                    {
+                      exposed_slot = slot;
+                      exposed_visibility = Explicit;
+                      exposed_name = "w";
+                    };
+                  ])
+            (Array.to_list value_slots)))
     @ List.map
         (fun exposed ->
           { exposed with exposed_slot = of_parent.(exposed.exposed_slot) })
