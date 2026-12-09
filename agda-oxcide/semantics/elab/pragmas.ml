@@ -82,8 +82,38 @@ let verify_builtin e token kind id =
             (f zero (suc n), true_);
             (f (suc m) (suc n), f m n);
           ])
-  (* The division helpers have no kernel shortcut: they run by their clauses. *)
-  | Nat_div_helper | Nat_mod_helper -> ()
+  | Nat_div_helper | Nat_mod_helper ->
+      (* On four literals the kernel divides instead of running the clauses. *)
+      let k = VRigid (0, []) and m = VRigid (1, []) in
+      let n = VRigid (2, []) and j = VRigid (3, []) in
+      let g k m n j = call id [ k; m; n; j ] in
+      let arrow codomain = Pi (Core.explicit "_", Def nat, codomain) in
+      if
+        not
+          (Core.convertible core 0 (Core.global core id).type_value
+             (Core.eval core [] (arrow (arrow (arrow (arrow (Def nat)))))))
+      then fail e token "this function does not have the type of the builtin";
+      let equations =
+        if kind = Nat_div_helper then
+          [
+            (g k m zero j, k);
+            (g k m (suc n) zero, g (suc k) m n m);
+            (g k m (suc n) (suc j), g k m n j);
+          ]
+        else
+          [
+            (g k m zero j, k);
+            (g k m (suc n) zero, g zero m n m);
+            (g k m (suc n) (suc j), g (suc k) m n j);
+          ]
+      in
+      List.iter
+        (fun (left, right) ->
+          if not (Core.convertible core 4 left right) then
+            fail e token
+              "this function does not satisfy the defining equations of the \
+               builtin")
+        equations
 
 let pragma e token =
   match pragma_words e token with

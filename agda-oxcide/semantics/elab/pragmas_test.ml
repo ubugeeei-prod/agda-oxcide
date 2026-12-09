@@ -109,6 +109,29 @@ let an_arithmetic_builtin_must_satisfy_its_equations () =
    ^ "{-# BUILTIN NATPLUS _+_ #-}\n")
     "needs the builtin NATURAL first"
 
+let division_helpers_are_verified_like_the_other_builtins () =
+  let div =
+    "div-helper : N → N → N → N → N\n\
+     div-helper k m z j = k\n\
+     div-helper k m (s n) z = div-helper (s k) m n m\n\
+     div-helper k m (s n) (s j) = div-helper k m n j\n"
+  in
+  accepts ~bare:true
+    (nat ^ equality ^ div
+   ^ "{-# BUILTIN NATDIVSUCAUX div-helper #-}\n\
+      a : div-helper 0 2 17 2 ≡ 5\n\
+      a = refl\n");
+  (* A function that ignores its arguments would disagree with the kernel's
+     division on literals. *)
+  rejects ~bare:true
+    (nat ^ "bad : N → N → N → N → N\nbad k m n j = z\n{-# BUILTIN NATDIVSUCAUX bad #-}\n")
+    "does not satisfy the defining equations";
+  rejects ~bare:true (nat ^ div ^ "{-# BUILTIN NATMODSUCAUX div-helper #-}\n")
+    "does not satisfy the defining equations";
+  rejects ~bare:true
+    (nat ^ "two : N → N → N\ntwo m n = n\n{-# BUILTIN NATDIVSUCAUX two #-}\n")
+    "does not have the type of the builtin"
+
 let comparisons_need_the_booleans () =
   let equal =
     "_==_ : N → N → B\nz == z = tt\ns m == s n = m == n\n_ == _ = ff\n"
@@ -158,6 +181,8 @@ let () =
         natural_literals_need_a_natural_number_type;
       case "an arithmetic builtin must satisfy its equations"
         an_arithmetic_builtin_must_satisfy_its_equations;
+      case "division helpers are verified like the other builtins"
+        division_helpers_are_verified_like_the_other_builtins;
       case "comparisons need the booleans" comparisons_need_the_booleans;
       case "malformed and unknown pragmas are errors"
         malformed_and_unknown_pragmas_are_errors;
