@@ -10,6 +10,80 @@ let pragma_words e token =
   |> String.split_on_char ' '
   |> List.filter (fun word -> word <> "")
 
+(* A function bound to an arithmetic builtin computes on literals by the
+   kernel's own arithmetic. That agrees with its clauses only if they define
+   the same function, so the binding is refused unless the function has the
+   builtin's type and satisfies its defining equations on open terms. The
+   equations cover every constructor form and recurse structurally, so they
+   determine the function on all numerals. *)
+let verify_builtin e token kind id =
+  let core = e.core in
+  let need name =
+    match Hashtbl.find_opt e.session.builtins name with
+    | Some id -> id
+    | None -> fail e token ("this builtin needs the builtin " ^ name ^ " first")
+  in
+  let nat = need "NATURAL" in
+  let zero = Core.eval core [] (Con (need "ZERO")) in
+  let suc value =
+    Core.apply core (Core.eval core [] (Con (need "SUC"))) value
+  in
+  let call id arguments =
+    List.fold_left (Core.apply core) (Core.eval core [] (Def id)) arguments
+  in
+  let f left right = call id [ left; right ] in
+  let m = VRigid (0, []) and n = VRigid (1, []) in
+  (* The equations are built only once the type is known to fit: applying a
+     function of another type to two arguments need not make sense. *)
+  let check result equations =
+    let type_ =
+      Pi (Core.explicit "_", Def nat, Pi (Core.explicit "_", Def nat, Def result))
+    in
+    if
+      not
+        (Core.convertible core 0 (Core.global core id).type_value
+           (Core.eval core [] type_))
+    then fail e token "this function does not have the type of the builtin";
+    List.iter
+      (fun (left, right) ->
+        if not (Core.convertible core 2 left right) then
+          fail e token
+            "this function does not satisfy the defining equations of the \
+             builtin")
+      (equations ())
+  in
+  let boolean name = Core.eval core [] (Con (need name)) in
+  match kind with
+  | Nat_plus ->
+      check nat (fun () -> [ (f zero n, n); (f (suc m) n, suc (f m n)) ])
+  | Nat_minus ->
+      check nat (fun () ->
+          [ (f n zero, n); (f zero (suc m), zero); (f (suc n) (suc m), f n m) ])
+  | Nat_times ->
+      let plus = need "NATPLUS" in
+      check nat (fun () ->
+          [ (f zero n, zero); (f (suc m) n, call plus [ n; f m n ]) ])
+  | Nat_equal ->
+      let true_ = boolean "TRUE" and false_ = boolean "FALSE" in
+      check (need "BOOL") (fun () ->
+          [
+            (f zero zero, true_);
+            (f zero (suc n), false_);
+            (f (suc m) zero, false_);
+            (f (suc m) (suc n), f m n);
+          ])
+  | Nat_less ->
+      let true_ = boolean "TRUE" and false_ = boolean "FALSE" in
+      check (need "BOOL") (fun () ->
+          [
+            (f zero zero, false_);
+            (f (suc m) zero, false_);
+            (f zero (suc n), true_);
+            (f (suc m) (suc n), f m n);
+          ])
+  (* The division helpers have no kernel shortcut: they run by their clauses. *)
+  | Nat_div_helper | Nat_mod_helper -> ()
+
 let pragma e token =
   match pragma_words e token with
   | "OPTIONS" :: options ->
@@ -18,14 +92,18 @@ let pragma e token =
           | "--safe" -> e.safe <- true
           | "--without-K" | "--cubical-compatible" -> e.without_k <- true
           | "--with-K" -> e.without_k <- false
-          | "--no-sized-types" | "--no-guardedness" | "--level-universe"
-          | "--no-universe-polymorphism" | "--exact-split" | "--no-import-sorts"
+          (* These forbid features that are not implemented anyway. *)
+          | "--no-sized-types" | "--no-guardedness" | "--exact-split"
           (* These enable features. Their constructs are separate errors
              until they are implemented, so the flag itself is harmless. *)
           | "--guardedness" | "--sized-types" | "--erasure" ->
               ()
-          | option when String.starts_with ~prefix:"--warning=" option -> ()
-          | option when String.starts_with ~prefix:"-W" option -> ()
+          (* Silencing a warning accepts nothing new; turning warnings into
+             errors would need the warnings themselves. *)
+          | option
+            when String.starts_with ~prefix:"--warning=no" option
+                 || String.starts_with ~prefix:"-Wno" option ->
+              ()
           | option -> unsupported e token ("option " ^ option))
         options
   | [ "BUILTIN"; builtin; name ] -> (
@@ -36,6 +114,7 @@ let pragma e token =
         | Some { entity = Global (id, _); _ } -> (
             match (Core.global core id).definition with
             | Function fn ->
+                verify_builtin e token kind id;
                 fn.builtin <- Some kind;
                 Hashtbl.replace builtins builtin id
             | _ -> fail e token "this builtin must be a defined function")
@@ -65,6 +144,11 @@ let pragma e token =
                 (constructor_of e zero).fields <> 0
                 || (constructor_of e suc).fields <> 1
                 || info.parameters <> 0 || info.indices <> 0
+                || not
+                     (Core.convertible core 0
+                        (Core.global core suc).type_value
+                        (Core.eval core []
+                           (Pi (Core.explicit "_", Def id, Def id))))
               then fail e token "NATURAL needs zero and successor constructors";
               Hashtbl.replace builtins "NATURAL" id;
               Hashtbl.replace builtins "ZERO" zero;
@@ -80,19 +164,31 @@ let pragma e token =
       | "NATMODSUCAUX" -> function_ Nat_mod_helper
       | "BOOL" | "LIST" | "MAYBE" | "UNIT" | "SIGMA" | "EQUALITY" ->
           let id, info = datatype () in
+          if
+            builtin = "BOOL"
+            && not
+                 (info.parameters = 0 && info.indices = 0
+                 && Array.length info.constructors = 2
+                 && Array.for_all
+                      (fun constructor ->
+                        (constructor_of e constructor).fields = 0)
+                      info.constructors)
+          then fail e token "BOOL needs exactly two constant constructors";
           Hashtbl.replace builtins builtin id;
           if builtin = "EQUALITY" then (
             if Array.length info.constructors <> 1 || info.indices <> 1 then
               fail e token "EQUALITY needs one constructor and one index";
             Hashtbl.replace builtins "REFL" info.constructors.(0))
-      | "TRUE" ->
+      | "TRUE" | "FALSE" ->
           let id = constructor () in
+          let other = if builtin = "TRUE" then "FALSE" else "TRUE" in
+          (match Hashtbl.find_opt builtins "BOOL" with
+          | Some bool when (constructor_of e id).datatype = bool -> ()
+          | _ -> fail e token (builtin ^ " needs a constructor of BOOL"));
+          if Hashtbl.find_opt builtins other = Some id then
+            fail e token "TRUE and FALSE need different constructors";
           Hashtbl.replace builtins builtin id;
-          Core.bind_boolean core ~value:true id
-      | "FALSE" ->
-          let id = constructor () in
-          Hashtbl.replace builtins builtin id;
-          Core.bind_boolean core ~value:false id
+          Core.bind_boolean core ~value:(builtin = "TRUE") id
       | _ -> unsupported e token ("builtin " ^ builtin))
   | ( "INLINE" | "NOINLINE" | "COMPILE" | "FOREIGN" | "DISPLAY" | "STATIC"
     | "WARNING_ON_USAGE" | "WARNING_ON_IMPORT" )

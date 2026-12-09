@@ -2,7 +2,7 @@
    are embedded so a distributed agx needs no Agda installation. *)
 
 let bool =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
 
 module Agda.Builtin.Bool where
 
@@ -15,7 +15,7 @@ data Bool : Set where
 |}
 
 let nat =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
 
 module Agda.Builtin.Nat where
 
@@ -80,7 +80,7 @@ mod-helper k m (suc n) (suc j) = mod-helper (suc k) m n j
 |}
 
 let list =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
 
 module Agda.Builtin.List where
 
@@ -94,7 +94,7 @@ data List {a} (A : Set a) : Set a where
 |}
 
 let maybe =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
 
 module Agda.Builtin.Maybe where
 
@@ -106,7 +106,7 @@ data Maybe {a} (A : Set a) : Set a where
 |}
 
 let equality =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
 
 module Agda.Builtin.Equality where
 
@@ -119,7 +119,7 @@ data _≡_ {a} {A : Set a} (x : A) : A → Set a where
 |}
 
 let unit =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
 
 module Agda.Builtin.Unit where
 
@@ -130,7 +130,7 @@ record ⊤ : Set where
 |}
 
 let sigma =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
 
 module Agda.Builtin.Sigma where
 
