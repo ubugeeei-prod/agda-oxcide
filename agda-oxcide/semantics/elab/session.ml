@@ -130,6 +130,7 @@ type state = {
   mutable auxiliaries : int;
   mutable obligations : obligation list;
   mutable erasing : int;
+  mutable deferred : (int * int * int) list;
   root : bool;
 }
 

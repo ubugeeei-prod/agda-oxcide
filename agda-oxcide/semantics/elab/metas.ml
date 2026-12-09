@@ -154,7 +154,19 @@ let settle e =
     progress := Core.solved_count e.core <> solved && e.obligations <> []
   done
 
-let finish_declaration e mark =
+let unsolved e first limit =
+  for meta = first to limit - 1 do
+    if not (Core.meta_solved e.core meta) then
+      fail e
+        (Core.meta_origin e.core meta)
+        "unsolved metavariable: this implicit argument cannot be inferred"
+  done
+
+(* Finish a declaration: settle type obligations, retry postponed equations,
+   and require every metavariable created since [mark] to be solved. With
+   [defer], unsolved ones are left for the definition that follows a
+   signature; the caller must check them then. *)
+let finish_declaration ?(defer = false) e mark =
   settle e;
   (match Core.retry e.core with
   | Some equation ->
@@ -166,14 +178,40 @@ let finish_declaration e mark =
            (Core.print e.core names
               (Core.quote e.core equation.level equation.right)))
   | None -> ());
-  for meta = mark to Core.meta_count e.core - 1 do
-    if not (Core.meta_solved e.core meta) then
-      fail e
-        (Core.meta_origin e.core meta)
-        "unsolved metavariable: this implicit argument cannot be inferred"
-  done;
-  if e.nesting = 0 then (
-    e.obligations <- [];
-    match Core.postponed e.core with
-    | equation :: _ -> fail e equation.origin "unsolved constraint"
-    | [] -> ())
+  if not defer then (
+    unsolved e mark (Core.meta_count e.core);
+    if e.nesting = 0 && e.deferred = [] then (
+      e.obligations <- [];
+      match Core.postponed e.core with
+      | equation :: _ -> fail e equation.origin "unsolved constraint"
+      | [] -> ()))
+
+(* Refine a type that is still a metavariable to a function type. The new
+   domain and codomain live in that metavariable's own scope, so the solution
+   never mentions a variable the metavariable cannot see. Returns [false] when
+   the type did not become a function type. *)
+let refine_to_function e ctx token binder type_ =
+  let core = e.core in
+  (match Core.force core type_ with
+  | VFlex (_, spine)
+    when List.for_all (function EApp _ -> true | EProj _ -> false) spine ->
+      let arguments level =
+        List.rev_map
+          (function
+            | EApp value -> Core.quote core level value
+            | EProj _ -> raise (Internal "projection in a metavariable spine"))
+          spine
+      in
+      let apply meta level =
+        List.fold_left
+          (fun fn argument -> App (fn, argument))
+          (Meta meta) (arguments level)
+      in
+      let domain = Core.eval core ctx.env (apply (Core.fresh_meta core) ctx.level) in
+      let codomain =
+        App (apply (Core.fresh_meta core) (ctx.level + 1), Var 0)
+      in
+      unify e ctx token type_
+        (VPi (binder, domain, { env = ctx.env; body = codomain }))
+  | _ -> ());
+  match Core.force core type_ with VPi _ -> true | _ -> false

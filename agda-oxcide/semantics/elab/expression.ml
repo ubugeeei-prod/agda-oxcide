@@ -81,14 +81,10 @@ and check_lambda e ctx token names body expected =
                   (Core.instantiate e.core closure (VRigid (ctx.level, []))) )
           else
             fail e name "this binder is hidden but the expected argument is not"
-      | VFlex _ ->
-          let domain = eval e ctx (fresh_meta e ctx) in
-          let binder = { name = spelling; visibility; irrelevant = false } in
-          let inner = bind e ctx "" binder domain in
-          let codomain = fresh_meta e inner in
-          unify e ctx name
-            (VPi (binder, domain, { env = ctx.env; body = codomain }))
-            expected;
+      | VFlex _
+        when refine_to_function e ctx name
+               { name = spelling; visibility; irrelevant = false }
+               expected ->
           check_lambda e ctx token names body expected
       | other ->
           fail e name ("a lambda cannot have the type " ^ show e ctx other))
@@ -306,13 +302,10 @@ and apply_arguments e ctx token term type_ arguments =
           else if binder.visibility = Instance then
             unsupported e argument_token "instance argument resolution"
           else fail e argument_token "unexpected hidden argument"
-      | VFlex _ when argument.arg_visibility = Explicit ->
-          let domain = eval e ctx (fresh_meta e ctx) in
-          let binder = Core.explicit "_" in
-          let inner = bind e ctx "" binder domain in
-          let codomain = fresh_meta e inner in
-          unify e ctx argument_token type_
-            (VPi (binder, domain, { env = ctx.env; body = codomain }));
+      | VFlex _
+        when argument.arg_visibility = Explicit
+             && refine_to_function e ctx argument_token (Core.explicit "_") type_
+        ->
           apply_arguments e ctx token term type_ arguments
       | other ->
           fail e argument_token

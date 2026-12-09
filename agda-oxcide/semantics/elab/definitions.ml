@@ -174,7 +174,11 @@ let define_function e ctx id token nodes =
   | Some node ->
       fail e node.token "this clause is unreachable and was not checked"
   | None -> ());
+  (* Metavariables left open by the signature must be solved by now. *)
+  let own, others = List.partition (fun (other, _, _) -> other = id) e.deferred in
+  e.deferred <- others;
   finish_declaration e mark;
+  List.iter (fun (_, first, limit) -> unsolved e first limit) own;
   let rec wrap count tree =
     if count = 0 then tree else wrap (count - 1) (Bind tree)
   in
@@ -233,14 +237,18 @@ let rec define_clauses e ctx clauses =
 let declare_signature e ctx ~postulate name (type_ : Parse.expr) =
   let mark = Core.meta_count e.core in
   let term, _, _ = signature e ctx type_ in
-  finish_declaration e mark;
+  (* The clauses of a function may still determine parts of its signature. *)
+  finish_declaration ~defer:(not postulate) e mark;
+  let limit = Core.meta_count e.core in
   let anonymous = (Lex.token e.tokens name).#kind = Lex.Underscore in
   let spelling = if anonymous then "_" else text e name in
   if (not anonymous) && List.mem spelling e.declared then
     fail e name ("duplicate definition of " ^ spelling);
   let id = add_function e ctx spelling term in
   if postulate then (Core.global e.core id).definition <- Axiom
-  else e.pending <- (id, name) :: e.pending;
+  else (
+    e.pending <- (id, name) :: e.pending;
+    if limit > mark then e.deferred <- (id, mark, limit) :: e.deferred);
   (* [_ : T] followed by [_ = e] checks a term without naming it. *)
   if not anonymous then declare e spelling (Global (id, ctx.level))
 

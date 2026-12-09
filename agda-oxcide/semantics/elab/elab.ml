@@ -148,6 +148,7 @@ let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
       auxiliaries = 0;
       obligations = [];
       erasing = 0;
+      deferred = [];
       root;
     }
   in
