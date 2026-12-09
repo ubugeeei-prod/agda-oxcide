@@ -1,17 +1,71 @@
-(executable
- (name bench)
- (modules bench)
- (modes native)
+(library
+ (name workloads)
+ (public_name agx-dev.workloads)
+ (modules workloads)
+ (libraries agx-text.scan agx-text.source agx-semantics.check agx-workspace)
+ (ocamlopt_flags
+  (:standard -g -O3 -zero-alloc-check all)))
+
+(library
+ (name stages)
+ (public_name agx-dev.stages)
+ (modules stages)
  (libraries
-  agx-text.scan
+  agx-dev.workloads
   agx-text.source
   agx-syntax.lex
   agx-syntax.parse
   agx-semantics.check
-  agx-workspace
-  runtime_events)
+  agx-workspace)
  (ocamlopt_flags
   (:standard -g -O3 -zero-alloc-check all)))
+
+(library
+ (name measure)
+ (public_name agx-dev.measure)
+ (modules measure)
+ (libraries agx-dev.workloads agx-workspace runtime_events)
+ (ocamlopt_flags
+  (:standard -g -O3 -zero-alloc-check all)))
+
+(executable
+ (name bench)
+ (modules bench)
+ (modes native)
+ (libraries agx-dev.workloads agx-dev.stages agx-dev.measure)
+ (ocamlopt_flags
+  (:standard -g -O3 -zero-alloc-check all)))
+
+(test
+ (name workloads_test)
+ (modules workloads_test)
+ (libraries
+  agx-dev.workloads
+  agx-text.source
+  agx-semantics.check
+  agx-test-support))
+
+(test
+ (name stages_test)
+ (modules stages_test)
+ (libraries
+  agx-dev.stages
+  agx-dev.workloads
+  agx-text.source
+  agx-semantics.check
+  agx-workspace
+  agx-source-cases
+  agx-test-support))
+
+(test
+ (name measure_test)
+ (modules measure_test)
+ (libraries
+  agx-dev.measure
+  agx-dev.workloads
+  agx-workspace
+  agx-source-cases
+  agx-test-support))
 
 (test
  (name bench_test)

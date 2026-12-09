@@ -22,6 +22,24 @@ source snapshots prepared before timing. Keep diagnostic and rejection cases in
 the correctness suite. Compare against upstream Agda once both tools complete
 the same workload.
 
+## Modules
+
+| Module | Responsibility |
+| --- | --- |
+| `workloads` | Deterministic workloads over text primitives and small checked sources |
+| `stages` | The generated fixture and the stages of checking it, fresh and as a document |
+| `measure` | Checksum verification, timing, document work counters, allocation sampling |
+| `bench` | The command line |
+
+Each has a safe model and named cases beside it. `workloads` proves that the
+expected scan results are the right ones for the generated inputs: one needle,
+found where it was placed, and the length on a miss. `stages` proves that every
+definition of the fixture calls an earlier one and that the edit changes only
+the last. `measure` proves the closed form of a batch's checksum and that the
+schedule has one row per run and workload. `bench` proves that exit codes are
+distinct, that the iteration count is never zero, and that an unknown workload
+name selects nothing. None of these models the measured quantities.
+
 ## Continuous collection
 
 From the checkout, run `nix run .#x -- benchmark` with Node.js 24 and `/usr/bin/time`
