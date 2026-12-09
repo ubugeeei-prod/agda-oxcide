@@ -26,6 +26,10 @@ stage records its own result; missing stages fail the completion gate.
 
 - [x] Collect the initial CLI, checking-stage, same-revision, and single-edit
   benchmarks on owned inputs. See [performance measurements](../.x/bench/README.md).
+- [x] Compare agx with upstream Agda on the colocated specifications, with the
+  same outcome on every file. See the
+  [comparison](../.x/bench/history/2026_12_10_self_check/README.md); the inputs
+  are small and it is not a package benchmark.
 - [ ] Add selected pinned Agda packages after agx can check them. Record
   equivalent upstream outcomes separately. Measure cold and warm project runs,
   retained workspace memory, and recomputation across document dependencies.

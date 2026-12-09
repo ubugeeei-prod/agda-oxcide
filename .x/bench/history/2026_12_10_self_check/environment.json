@@ -1,0 +1,21 @@
+{
+  "code_commit": "8c0e4686f71bf7fb058f7cd24945af609be375c5",
+  "captured_utc": "2026-12-09 16:04:24 UTC",
+  "platform": "Darwin 25.6.0 arm64",
+  "logical_cpus": 12,
+  "ocamlopt_version": "5.4.0+ox",
+  "dune_version": "3.22.2",
+  "profile": "release",
+  "explicit_ocamlopt_flags": ["-O3", "-zero-alloc-check all"],
+  "agx_executable_sha256": "cde3ddbb48c8e6c72707f1dff84bf9defecc2d23d173af023e948e71f0322716",
+  "upstream_agda": "Agda 2.8.0 (nixpkgs build pinned by flake.lock)",
+  "agx_command": ["agx", "check", "FILE"],
+  "upstream_command": [
+    "agda", "--no-libraries", "--ignore-interfaces", "--safe", "--without-K",
+    "-i", "DIRECTORY", "FILE"
+  ],
+  "samples_per_file": { "agx": 11, "agda": 5 },
+  "files": 30,
+  "conditions": "Shared workstation; no CPU affinity or frequency control. One process per sample; wall time includes process start, reading the file, and checking. The CPU model could not be read from inside the sandbox. All samples retained; every sample exited 0.",
+  "scope": "The colocated specifications of this repository at the recorded commit. Not a package benchmark."
+}

@@ -53,6 +53,11 @@ Keep the [initial source-check baseline](history/2026_12_09_source_check/README.
 as the reference for the small workloads. Compare the continuous x64 samples
 within each workload and runner configuration before setting budgets.
 
+The [specification comparison](history/2026_12_10_self_check/README.md) is the
+first measurement against upstream Agda with the same outcome on the same
+files: the 30 colocated specifications, one process per sample. Earlier history
+measured the first-generation kernel and is not comparable with it.
+
 Compare matching fixture hashes, profile, compiler, runner, and measurement
 scope. The p95 for batched workloads describes the distribution of batch
 averages. The p95 for `edits.csv` describes individual edits. Use raw samples
