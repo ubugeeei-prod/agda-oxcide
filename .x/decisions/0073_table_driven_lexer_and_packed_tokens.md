@@ -59,7 +59,8 @@ for one long token, pass unchanged. `Lex.token` remains checked `zero_alloc`.
   token record is written through memory on every step.
 - Each `agx check` process still takes about 5 ms for the smallest file. That
   floor is not lexing and has not been profiled.
-- A line comment is whatever begins with `--`. Whether upstream treats `--`
-  followed by a name character as a comment was not checked.
+- A line comment is whatever begins with `--` at the start of a token.
+  Checked later against upstream Agda 2.8.0, which reads `-->` and `--x` as
+  comments and `x--y` as one name, as agx does; a named case now states it.
 - The differential tool is not tracked. A retained reference lexer would let
   the comparison be repeated.

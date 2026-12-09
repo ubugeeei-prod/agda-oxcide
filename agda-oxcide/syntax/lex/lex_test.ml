@@ -146,6 +146,18 @@ let scanning_long_runs_does_not_allocate_per_byte () =
         failf "one long token allocated %.0f bytes" allocated)
     [ String.make (1024 * 1024) 'x'; String.make (1024 * 1024) '_' ]
 
+let two_dashes_begin_a_comment_only_at_the_start_of_a_token () =
+  (* Whatever follows them, as upstream reads it: [-->] and [--x] are
+     comments, and [x--y] is one name. *)
+  require (significant (scan "a --> b\nc") = [ "a"; "c" ]) "an arrow-like word";
+  require (significant (scan "a --x\nc") = [ "a"; "c" ]) "dashes before a name";
+  require (significant (scan "a ---- b\nc") = [ "a"; "c" ]) "more dashes";
+  require (significant (scan "x--y z") = [ "x--y"; "z" ]) "dashes inside a name";
+  require (significant (scan "x-- z") = [ "x--"; "z" ]) "dashes ending a name";
+  require
+    (significant (scan "a {--} b") = [ "a"; "b" ])
+    "an empty block comment"
+
 (* The position of the token that follows a prefix. Bulk skipping must give
    the same answer as advancing one scalar at a time. *)
 let after prefix =
@@ -235,6 +247,8 @@ let () =
       case "resource limits fail distinctly" resource_limits_fail_distinctly;
       case "long runs do not allocate per byte"
         scanning_long_runs_does_not_allocate_per_byte;
+      case "two dashes begin a comment only at the start of a token"
+        two_dashes_begin_a_comment_only_at_the_start_of_a_token;
       case "positions after comments count scalars, tabs, and lines"
         positions_after_comments_count_scalars_tabs_and_lines;
       case "names and spaces mix ASCII with longer scalars"
