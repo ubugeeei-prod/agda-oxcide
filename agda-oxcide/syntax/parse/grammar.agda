@@ -1,0 +1,53 @@
+{-# OPTIONS --safe --without-K #-}
+
+module grammar where
+
+open import Agda.Builtin.Nat using (zero; suc) renaming (Nat to ℕ)
+open import Agda.Builtin.List using (List; []; _∷_)
+open import Agda.Builtin.Equality using (_≡_; refl)
+
+-- Function arrows associate to the right: A → B → C is A → (B → C). A type is
+-- therefore a list of domains and a final result.
+infixr 5 _⇒_
+
+data Type : Set where
+  ι : ℕ → Type
+  _⇒_ : Type → Type → Type
+
+-- Build A₁ ⇒ (A₂ ⇒ … ⇒ R).
+arrows : List Type → Type → Type
+arrows [] R = R
+arrows (A ∷ As) R = A ⇒ arrows As R
+
+domains : Type → List Type
+domains (ι _) = []
+domains (A ⇒ B) = A ∷ domains B
+
+result : Type → Type
+result (ι n) = ι n
+result (A ⇒ B) = result B
+
+-- Reading back the domains of a right-nested arrow returns them unchanged.
+domains-arrows : ∀ As n → domains (arrows As (ι n)) ≡ As
+domains-arrows [] n = refl
+domains-arrows (A ∷ As) n rewrite domains-arrows As n = refl
+
+result-arrows : ∀ As n → result (arrows As (ι n)) ≡ ι n
+result-arrows [] n = refl
+result-arrows (A ∷ As) n = result-arrows As n
+
+-- Every type is the arrows of its domains to its result: nothing is lost by
+-- viewing a type this way.
+arrows-domains : ∀ T → arrows (domains T) (result T) ≡ T
+arrows-domains (ι n) = refl
+arrows-domains (A ⇒ B) rewrite arrows-domains B = refl
+
+-- A parenthesized domain stays a single domain: (A → B) → C has one.
+_ : domains ((ι 0 ⇒ ι 1) ⇒ ι 2) ≡ (ι 0 ⇒ ι 1) ∷ []
+_ = refl
+
+_ : domains (ι 0 ⇒ ι 1 ⇒ ι 2) ≡ ι 0 ∷ ι 1 ∷ []
+_ = refl
+
+-- This describes the shape of function types only. Applications stay raw
+-- sequences in the native grammar and are grouped by operator resolution.

@@ -47,6 +47,21 @@
   ../../../.x/fixtures/owned/recursive_nat.agda
   ../../../.x/fixtures/owned/sort_shadow.agda))
 
+(test
+ (name concrete_test)
+ (modules concrete_test)
+ (libraries agx-syntax.parse agx-test-support))
+
+(test
+ (name cursor_test)
+ (modules cursor_test)
+ (libraries agx-syntax.cursor agx-test-support))
+
+(test
+ (name grammar_test)
+ (modules grammar_test)
+ (libraries agx-syntax.grammar agx-test-support))
+
 (install
  (section lib)
- (files parse.agda))
+ (files concrete.agda cursor.agda grammar.agda parse.agda))

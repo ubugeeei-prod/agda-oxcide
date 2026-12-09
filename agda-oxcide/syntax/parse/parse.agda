@@ -2,46 +2,60 @@
 
 module parse where
 
-open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
+open import Agda.Builtin.Bool using (Bool; true; false)
+open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Equality using (_≡_; refl)
 
-data ⊥ : Set where
+private
+  variable
+    A : Set
 
-infix 3 ¬_
+infixr 5 _++_
 
-¬_ : Set → Set
-¬ A = A → ⊥
+_++_ : List A → List A → List A
+[] ++ ys = ys
+(x ∷ xs) ++ ys = x ∷ (xs ++ ys)
 
--- The first token of a line continues the current item, starts a sibling item,
--- or closes the block. Only its column and the block column decide.
-data Layout : Set where
-  continue sibling close : Layout
+concat : List (List A) → List A
+concat [] = []
+concat (xs ∷ xss) = xs ++ concat xss
 
-classify : (block column : ℕ) → Layout
-classify zero zero = sibling
-classify zero (suc c) = continue
-classify (suc b) zero = close
-classify (suc b) (suc c) = classify b c
+-- The lines of a block, each marked true when it starts an item (it sits on
+-- the block column) and false when it continues the item before it.
+Lines : Set
+Lines = List Bool
 
--- A line at the block column starts a sibling item.
-≡-column⇒sibling : ∀ c → classify c c ≡ sibling
-≡-column⇒sibling zero = refl
-≡-column⇒sibling (suc c) = ≡-column⇒sibling c
+-- Put a line in front of the items that follow it: it joins the next item
+-- when that item's first line is a continuation.
+join : Bool → List Lines → List Lines
+join l [] = (l ∷ []) ∷ []
+join l ([] ∷ items) = (l ∷ []) ∷ items
+join l ((false ∷ item) ∷ items) = (l ∷ false ∷ item) ∷ items
+join l ((true ∷ item) ∷ items) = (l ∷ []) ∷ (true ∷ item) ∷ items
 
--- A strictly deeper line continues the current item.
->-column⇒continue : ∀ b k → classify b (b + suc k) ≡ continue
->-column⇒continue zero k = refl
->-column⇒continue (suc b) k = >-column⇒continue b k
+items : Lines → List Lines
+items [] = []
+items (l ∷ ls) = join l (items ls)
 
--- A strictly shallower line closes the block.
-<-column⇒close : ∀ c k → classify (c + suc k) c ≡ close
-<-column⇒close zero k = refl
-<-column⇒close (suc c) k = <-column⇒close c k
+-- Joining a line keeps every line.
+concat-join : ∀ l is → concat (join l is) ≡ l ∷ concat is
+concat-join l [] = refl
+concat-join l ([] ∷ is) = refl
+concat-join l ((false ∷ i) ∷ is) = refl
+concat-join l ((true ∷ i) ∷ is) = refl
 
--- The outcomes are exclusive: a sibling column is never a continuation.
-sibling≢continue : ¬ (sibling ≡ continue)
-sibling≢continue ()
+-- Splitting a block into items loses no line and reorders none.
+items-lossless : ∀ ls → concat (items ls) ≡ ls
+items-lossless [] = refl
+items-lossless (l ∷ ls) rewrite concat-join l (items ls) | items-lossless ls = refl
 
--- This models the column rule only. Token visibility inside parentheses,
--- explicit separators, and the parser's resource limits are covered by the
--- executable cases beside the implementation, not by these laws.
+-- Two declarations on the block column are two items; a deeper line belongs
+-- to the declaration before it.
+_ : items (true ∷ false ∷ true ∷ []) ≡ (true ∷ false ∷ []) ∷ (true ∷ []) ∷ []
+_ = refl
+
+_ : items (true ∷ true ∷ []) ≡ (true ∷ []) ∷ (true ∷ []) ∷ []
+_ = refl
+
+-- The native parser decides items from token columns while it parses; this
+-- model takes the classification of each line as given.

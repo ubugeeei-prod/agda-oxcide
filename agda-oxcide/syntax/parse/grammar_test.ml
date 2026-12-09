@@ -1,0 +1,113 @@
+open Test_support
+
+let cursor text = Cursor.cursor_of (Lex.scan (Source.of_string text))
+let expression text = Grammar.expression (cursor text)
+
+let rejects text fragment =
+  match expression text with
+  | _ -> failf "accepted %S" text
+  | exception Concrete.Error { message; _ } ->
+      require
+        (String.length fragment <= String.length message
+        && String.sub message 0 (String.length fragment) = fragment)
+        (Printf.sprintf "expected %S, got %S" fragment message)
+
+let arrows_associate_to_the_right () =
+  match (expression "A → B → C").form with
+  | Concrete.Arrow (_, { form = Concrete.Arrow (_, { form = Concrete.Ident; _ }); _ })
+    ->
+      ()
+  | _ -> fail "A → B → C is not A → (B → C)"
+
+let a_parenthesized_arrow_is_one_domain () =
+  match (expression "(A → B) → C").form with
+  | Concrete.Arrow ({ form = Concrete.Paren { form = Concrete.Arrow _; _ }; _ }, _)
+    ->
+      ()
+  | _ -> fail "the parenthesized domain was flattened"
+
+let telescopes_bind_before_their_codomain () =
+  match (expression "(x y : A) {z : B} .(w : C) → D").form with
+  | Concrete.Pi ([ first; second; third ], _) ->
+      equal_int ~expected:2 (List.length first.names);
+      require (first.visibility = Concrete.Explicit) "first visibility";
+      require (second.visibility = Concrete.Implicit) "second visibility";
+      require (third.irrelevant && not first.irrelevant) "irrelevance";
+      require (third.type_ <> None) "a typed binder lost its type"
+  | _ -> fail "the telescope was not parsed"
+
+let quantifiers_allow_untyped_binders () =
+  match (expression "∀ {n} m (k : A) → B").form with
+  | Concrete.Pi ([ hidden; plain; typed ], _) ->
+      require (hidden.visibility = Concrete.Implicit && hidden.type_ = None) "hidden";
+      require (plain.visibility = Concrete.Explicit && plain.type_ = None) "plain";
+      require (typed.type_ <> None) "typed"
+  | _ -> fail "the quantifier was not parsed"
+
+let applications_stay_raw () =
+  (match (expression "f x + g y").form with
+  | Concrete.Raw_app atoms -> equal_int ~expected:5 (List.length atoms)
+  | _ -> fail "an application was resolved by the grammar");
+  match (expression "f λ x → x y").form with
+  | Concrete.Raw_app [ _; { form = Concrete.Lambda ([ _ ], { form = Concrete.Raw_app _; _ }); _ } ]
+    ->
+      ()
+  | _ -> fail "a trailing lambda did not extend to the end"
+
+let lambdas_distinguish_binders_clauses_and_absurdity () =
+  (match (expression "λ {x} y → x").form with
+  | Concrete.Lambda ([ hidden; plain ], _) ->
+      require (hidden.visibility = Concrete.Implicit) "hidden binder";
+      require (plain.visibility = Concrete.Explicit) "plain binder"
+  | _ -> fail "binders");
+  (match (expression "λ { (c x) → x ; d → e }").form with
+  | Concrete.Ext_lambda [ first; second ] ->
+      require (first.body <> None && second.body <> None) "clause bodies"
+  | _ -> fail "clauses");
+  (match (expression "λ { () }").form with
+  | Concrete.Ext_lambda [ { body = None; _ } ] -> ()
+  | _ -> fail "an absurd clause");
+  match (expression "λ ()").form with
+  | Concrete.Absurd_lambda Concrete.Explicit -> ()
+  | _ -> fail "an absurd lambda"
+
+let atoms_keep_their_pattern_forms () =
+  let atom text = (Grammar.atom (cursor text)).form in
+  (match atom ".x" with Concrete.Dot _ -> () | _ -> fail "dot");
+  (match atom "()" with Concrete.Absurd -> () | _ -> fail "absurd");
+  (match atom "x@(c y)" with Concrete.As (_, _) -> () | _ -> fail "as");
+  (match atom "{x = y}" with
+  | Concrete.Braces { form = Concrete.Named (_, _); _ } -> ()
+  | _ -> fail "named");
+  (match atom "{{x}}" with Concrete.Double_braces _ -> () | _ -> fail "instance");
+  (match atom "..." with Concrete.Ellipsis -> () | _ -> fail "ellipsis");
+  (match atom "A.B.c" with Concrete.Ident -> () | _ -> fail "qualified");
+  match atom "record { a = x ; b = y }" with
+  | Concrete.Record_expr [ _; _ ] -> ()
+  | _ -> fail "record"
+
+let malformed_expressions_are_errors () =
+  rejects "" "expected an expression";
+  rejects "(x" "expected right_paren";
+  rejects "λ → x" "a lambda needs a binder";
+  rejects "∀ → x" "a quantifier needs a binder";
+  rejects "(x : A) y" "expected arrow";
+  rejects "do x" "unsupported syntax";
+  rejects "1.5" "unsupported syntax";
+  rejects "λ (x , y) → x" "unsupported syntax"
+
+let () =
+  run "grammar"
+    [
+      case "arrows associate to the right" arrows_associate_to_the_right;
+      case "a parenthesized arrow is one domain"
+        a_parenthesized_arrow_is_one_domain;
+      case "telescopes bind before their codomain"
+        telescopes_bind_before_their_codomain;
+      case "quantifiers allow untyped binders" quantifiers_allow_untyped_binders;
+      case "applications stay raw" applications_stay_raw;
+      case "lambdas distinguish binders, clauses, and absurdity"
+        lambdas_distinguish_binders_clauses_and_absurdity;
+      case "atoms keep their pattern forms" atoms_keep_their_pattern_forms;
+      case "malformed expressions are errors" malformed_expressions_are_errors;
+    ]
