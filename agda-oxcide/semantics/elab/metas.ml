@@ -166,7 +166,7 @@ let unsolved e first limit =
    and require every metavariable created since [mark] to be solved. With
    [defer], unsolved ones are left for the definition that follows a
    signature; the caller must check them then. *)
-let finish_declaration ?(defer = false) e mark =
+let finish_declaration ?(defer = false) ?(also = []) e mark =
   settle e;
   (match Core.retry e.core with
   | Some equation ->
@@ -179,6 +179,8 @@ let finish_declaration ?(defer = false) e mark =
               (Core.quote e.core equation.level equation.right)))
   | None -> ());
   if not defer then (
+    (* Ranges left open by an earlier signature are due now as well. *)
+    List.iter (fun (first, limit) -> unsolved e first limit) also;
     unsolved e mark (Core.meta_count e.core);
     if e.nesting = 0 && e.deferred = [] then (
       e.obligations <- [];

@@ -177,8 +177,8 @@ let define_function e ctx id token nodes =
   (* Metavariables left open by the signature must be solved by now. *)
   let own, others = List.partition (fun (other, _, _) -> other = id) e.deferred in
   e.deferred <- others;
-  finish_declaration e mark;
-  List.iter (fun (_, first, limit) -> unsolved e first limit) own;
+  finish_declaration e mark
+    ~also:(List.map (fun (_, first, limit) -> (first, limit)) own);
   let rec wrap count tree =
     if count = 0 then tree else wrap (count - 1) (Bind tree)
   in

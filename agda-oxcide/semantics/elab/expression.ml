@@ -175,8 +175,10 @@ and infer e ctx (expr : Parse.expr) =
       let term, sort = check_type e ctx expr in
       (term, VSort sort)
   | Parse.Underscore ->
-      let type_ = fresh_meta e ctx in
-      (fresh_meta e ctx, eval e ctx type_)
+      (* The type of an underscore is unknown too, but the two stay linked:
+         the type of its solution determines it. *)
+      let type_ = eval e ctx (fresh_meta e ctx) in
+      (typed_meta e ctx expr.first type_, type_)
   | Parse.Lambda (bindings, body) ->
       infer_lambda e ctx (lambda_names e bindings) body
   | Parse.Let (declarations, body) ->
