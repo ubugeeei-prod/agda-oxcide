@@ -1,3 +1,5 @@
+@@ portable
+
 (** Immutable, lossless green nodes with lazy red views and structural queries.
     Stores are single-owner, bounded interning caches, not global registries. *)
 type kind = Root | Group | Text | Space | Comment | Delimiter | Error

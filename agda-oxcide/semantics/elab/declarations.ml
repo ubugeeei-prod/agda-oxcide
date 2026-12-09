@@ -214,7 +214,7 @@ and module_ e ctx token name params body =
   let defined = e.defined in
   let declared = e.declared in
   let private_ = e.private_ in
-  e.exports <- Scope.empty;
+  e.exports <- Scope.empty ();
   e.pending <- [];
   e.declared <- [];
   e.private_ <- false;

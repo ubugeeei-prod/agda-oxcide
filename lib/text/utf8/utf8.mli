@@ -1,3 +1,5 @@
+@@ portable
+
 type decoded = private #{ scalar : int; width : int }
 (** Malformed input returns scalar [-1] and consumes one byte. *)
 

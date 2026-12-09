@@ -1,3 +1,5 @@
+@@ portable
+
 type t
 (** Immutable, well-formed UTF-8. Equality compares exact scalar sequences; it
     does not normalize Unicode or compare grapheme clusters. *)

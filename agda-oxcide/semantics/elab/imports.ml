@@ -55,10 +55,10 @@ let apply_directive e token (contents : entity Scope.t)
     | Some items ->
         List.fold_left
           (fun result (item : Parse.item) -> add result item (text e item.name))
-          Scope.empty items
+          (Scope.empty ()) items
     | None ->
         let result =
-          Scope.fold_names contents Scope.empty (fun name entry result ->
+          Scope.fold_names contents (Scope.empty ()) (fun name entry result ->
               if List.mem name hidden || List.mem_assoc name renamed then result
               else Scope.add result name entry)
         in

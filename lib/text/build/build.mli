@@ -1,3 +1,5 @@
+@@ portable
+
 type t
 (** A reusable, single-owner text buffer. Published strings never alias it. *)
 

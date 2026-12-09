@@ -1,3 +1,5 @@
+@@ portable
+
 (** Layout-aware concrete Agda syntax over a lossless token owner.
 
     Nodes keep inclusive token intervals instead of copied spellings. Operator

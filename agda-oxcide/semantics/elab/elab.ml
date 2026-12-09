@@ -18,20 +18,20 @@ type session = Session.session
 
 (* Modules and files. *)
 
-let primitive_names =
+let primitive_names () =
   let add scope name entity =
     Scope.add scope name { Scope.entity; fixity = Mixfix.default_fixity }
   in
   (* Only Set is always in scope. Prop needs --prop, which is unsupported, and
      Setω is a name of Agda.Primitive. *)
-  add Scope.empty "Set" (Sort_name Set_name)
+  add (Scope.empty ()) "Set" (Sort_name Set_name)
 
-let primitive_module =
+let primitive_module () =
   let add scope name entity fixity =
     Scope.add scope name { Scope.entity; fixity }
   in
   let scope =
-    add primitive_names "Setω" (Sort_name Omega_name) Mixfix.default_fixity
+    add (primitive_names ()) "Setω" (Sort_name Omega_name) Mixfix.default_fixity
   in
   let scope =
     add scope "Level" (Global (Core.level_type, 0)) Mixfix.default_fixity
@@ -134,9 +134,9 @@ let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
       core = session.core;
       path;
       tokens;
-      scope = primitive_names;
-      exports = Scope.empty;
-      fixities = Names.empty;
+      scope = primitive_names ();
+      exports = Scope.empty ();
+      fixities = Scope.no_names ();
       pending = [];
       group = [];
       defined = [];
@@ -155,16 +155,16 @@ let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
       root;
     }
   in
-  ignore (Declarations.declarations e Context.empty (Parse.preamble file));
+  ignore (Declarations.declarations e (Context.empty ()) (Parse.preamble file));
   e.declared <- [];
   let ctx =
     match Parse.header file with
     | Some (_, params) ->
         let mark = Core.meta_count e.core in
-        let ctx = Definitions.bind_parameters e Context.empty params in
+        let ctx = Definitions.bind_parameters e (Context.empty ()) params in
         Metas.finish_declaration e mark;
         ctx
-    | None -> Context.empty
+    | None -> Context.empty ()
   in
   ignore (Declarations.declarations e ctx (Parse.declarations file));
   (match e.pending with
@@ -179,7 +179,7 @@ and load_module e token name =
   | Some (Checked scope) -> scope
   | Some Checking -> fail e token ("cyclic module dependency through " ^ name)
   | None -> (
-      if String.equal name "Agda.Primitive" then primitive_module
+      if String.equal name "Agda.Primitive" then primitive_module ()
       else
         match session.load name with
         | None -> fail e token ("module not found: " ^ name)

@@ -1,3 +1,5 @@
+@@ portable
+
 type kind =
   | Name
   | Keyword

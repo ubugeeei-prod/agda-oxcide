@@ -9,7 +9,7 @@ let state () = Core.create ()
 let three core =
   List.fold_left
     (fun ctx name -> Context.bind core ctx name (binder name) set)
-    Context.empty [ "x"; "y"; "z" ]
+    (Context.empty ()) [ "x"; "y"; "z" ]
 
 let slots_are_addressed_by_level () =
   let core = state () in
@@ -103,7 +103,9 @@ let closing_abstracts_every_slot_outermost_first () =
   | Pi (x, _, Pi (_, _, Pi (_, _, _))) ->
       require (x.visibility = Implicit) "a hidden closing left a visible binder"
   | _ -> fail "the context was not abstracted");
-  require (Context.close Context.empty universe = universe) "an empty context";
+  require
+    (Context.close (Context.empty ()) universe = universe)
+    "an empty context";
   require (Context.take 2 [ 1; 2; 3 ] = [ 1; 2 ]) "take";
   require (Context.drop 2 [ 1; 2; 3 ] = [ 3 ]) "drop";
   require (Context.take 5 [ 1 ] = [ 1 ] && Context.drop 5 [ 1 ] = []) "overlong"

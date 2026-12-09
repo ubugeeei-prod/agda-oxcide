@@ -1,3 +1,5 @@
+@@ portable
+
 type t
 (** Immutable, byte-addressed source snapshots. No UTF-8 validity is assumed. *)
 

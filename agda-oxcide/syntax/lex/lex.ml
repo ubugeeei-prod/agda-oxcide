@@ -77,39 +77,37 @@ let has_errors tokens = tokens.error_count <> 0
 let omitted_diagnostics tokens =
   max 0 (tokens.error_count - tokens.max_diagnostics)
 
-(* Kinds in declaration order, so that a kind and its byte convert by
-   position. *)
-let kind_table =
-  [|
-    Name;
-    Keyword;
-    Decimal;
-    String;
-    Character;
-    Whitespace;
-    Newline;
-    Bom;
-    Line_comment;
-    Block_comment;
-    Pragma;
-    Hole;
-    Underscore;
-    Left_paren;
-    Right_paren;
-    Left_brace;
-    Right_brace;
-    Dot;
-    Semicolon;
-    At;
-    Colon;
-    Equals;
-    Arrow;
-    Lambda;
-    Forall;
-    Bar;
-    Invalid;
-    End;
-  |]
+(* A kind and its byte. A table would be shared mutable state; two matches are
+   not, and compile to the same lookup. *)
+let[@zero_alloc] kind_of_code = function
+  | 0 -> Name
+  | 1 -> Keyword
+  | 2 -> Decimal
+  | 3 -> String
+  | 4 -> Character
+  | 5 -> Whitespace
+  | 6 -> Newline
+  | 7 -> Bom
+  | 8 -> Line_comment
+  | 9 -> Block_comment
+  | 10 -> Pragma
+  | 11 -> Hole
+  | 12 -> Underscore
+  | 13 -> Left_paren
+  | 14 -> Right_paren
+  | 15 -> Left_brace
+  | 16 -> Right_brace
+  | 17 -> Dot
+  | 18 -> Semicolon
+  | 19 -> At
+  | 20 -> Colon
+  | 21 -> Equals
+  | 22 -> Arrow
+  | 23 -> Lambda
+  | 24 -> Forall
+  | 25 -> Bar
+  | 26 -> Invalid
+  | _ -> End
 
 let[@zero_alloc] kind_code = function
   | Name -> 0
@@ -141,8 +139,10 @@ let[@zero_alloc] kind_code = function
   | Invalid -> 26
   | End -> 27
 
-external get32 : Bytes.t -> int -> int32 = "%caml_bytes_get32u"
-external set32 : Bytes.t -> int -> int32 -> unit = "%caml_bytes_set32u"
+external get32 : Bytes.t -> int -> int32 @@ portable = "%caml_bytes_get32u"
+
+external set32 : Bytes.t -> int -> int32 -> unit @@ portable
+  = "%caml_bytes_set32u"
 
 let field_bytes = 16
 
@@ -163,9 +163,7 @@ let[@zero_alloc] token tokens index =
      }
   else
     #{
-       kind =
-         Array.unsafe_get kind_table
-           (Char.code (Bytes.unsafe_get tokens.kinds index));
+       kind = kind_of_code (Char.code (Bytes.unsafe_get tokens.kinds index));
        start = field tokens index 0;
        length = field tokens index 1;
        line = field tokens index 2;
@@ -635,8 +633,8 @@ let scan ?(max_bytes = 16 * 1024 * 1024) ?(max_tokens = 1_000_000)
       max_tokens;
       max_depth;
       max_diagnostics;
-      kinds = Bytes.empty;
-      fields = Bytes.empty;
+      kinds = Bytes.create 0;
+      fields = Bytes.create 0;
       capacity = 0;
       count = 0;
       position = 0;

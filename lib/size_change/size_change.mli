@@ -1,3 +1,5 @@
+@@ portable
+
 (** Size-change termination analysis.
 
     A call is described by a matrix that relates each argument of the callee to

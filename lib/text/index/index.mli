@@ -1,3 +1,5 @@
+@@ portable
+
 type t
 type position = private #{ line : int; character : int }
 

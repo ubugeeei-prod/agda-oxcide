@@ -1,4 +1,4 @@
-module Names = Map.Make (String)
+module Names = Map.MakePortable (String)
 
 type 'a entry = { entity : 'a; fixity : Mixfix.fixity }
 
@@ -8,7 +8,13 @@ type 'a t = {
   parts : string list Names.t;
 }
 
-let empty = { names = Names.empty; modules = Names.empty; parts = Names.empty }
+(* A map with no bindings, made here: the library's own empty map is one
+   shared value, which code that may run on any domain cannot use. *)
+let no_names () = Names.of_list []
+
+(* A function, so that no scope value is shared between domains. *)
+let empty () =
+  { names = no_names (); modules = no_names (); parts = no_names () }
 
 let add scope name entry =
   let parts =
@@ -44,7 +50,7 @@ let rec add_module scope path contents =
   | [ name ] -> { scope with modules = Names.add name contents scope.modules }
   | name :: rest ->
       let inner =
-        Option.value (Names.find_opt name scope.modules) ~default:empty
+        Option.value (Names.find_opt name scope.modules) ~default:(empty ())
       in
       {
         scope with

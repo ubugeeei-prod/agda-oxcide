@@ -1,3 +1,5 @@
+@@ portable
+
 (** Mixfix operator names and precedence-climbing resolution.
 
     An operator name such as [if_then_else_] alternates holes, written [_], and

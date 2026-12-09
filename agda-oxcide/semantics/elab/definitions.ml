@@ -264,7 +264,7 @@ let declare_variable e name (type_ : Parse.expr) =
           variable = "";
           variable_tokens = e.tokens;
           variable_path = e.path;
-          variable_scope = Scope.empty;
+          variable_scope = Scope.empty ();
           variable_type = type_;
         }
     in

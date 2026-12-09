@@ -4,7 +4,7 @@ let entry ?(fixity = Mixfix.default_fixity) entity = { Scope.entity; fixity }
 let fixity associativity level = { Mixfix.associativity; level }
 
 let later_bindings_shadow_earlier_ones () =
-  let scope = Scope.add Scope.empty "x" (entry 1) in
+  let scope = Scope.add (Scope.empty ()) "x" (entry 1) in
   let scope = Scope.add scope "y" (entry 2) in
   let scope = Scope.add scope "x" (entry 3) in
   (match Scope.find scope "x" with
@@ -14,10 +14,12 @@ let later_bindings_shadow_earlier_ones () =
   | Some { entity = 2; _ } -> ()
   | _ -> fail "an unrelated binding changed");
   require (Scope.find scope "z" = None) "an unbound name resolved";
-  require (Scope.find Scope.empty "x" = None) "the empty scope binds a name"
+  require
+    (Scope.find (Scope.empty ()) "x" = None)
+    "the empty scope binds a name"
 
 let scopes_are_persistent () =
-  let before = Scope.add Scope.empty "x" (entry 1) in
+  let before = Scope.add (Scope.empty ()) "x" (entry 1) in
   let after = Scope.add before "x" (entry 2) in
   let removed = Scope.remove after "x" in
   (match (Scope.find before "x", Scope.find after "x") with
@@ -27,9 +29,9 @@ let scopes_are_persistent () =
   require (Scope.find after "x" <> None) "removal changed an earlier scope"
 
 let modules_nest_without_replacing_siblings () =
-  let inner = Scope.add Scope.empty "y" (entry 3) in
-  let scope = Scope.add_module Scope.empty [ "A"; "B" ] inner in
-  let scope = Scope.add_module scope [ "A"; "C" ] Scope.empty in
+  let inner = Scope.add (Scope.empty ()) "y" (entry 3) in
+  let scope = Scope.add_module (Scope.empty ()) [ "A"; "B" ] inner in
+  let scope = Scope.add_module scope [ "A"; "C" ] (Scope.empty ()) in
   (match Scope.find_module scope [ "A"; "B" ] with
   | Some found ->
       require (Scope.find found "y" <> None) "nested name is missing"
@@ -45,16 +47,16 @@ let modules_nest_without_replacing_siblings () =
   | Some same ->
       require (same == scope) "the empty path is not the scope itself"
   | None -> fail "the empty path did not resolve");
-  let rebound = Scope.add_module scope [ "A"; "B" ] Scope.empty in
+  let rebound = Scope.add_module scope [ "A"; "B" ] (Scope.empty ()) in
   match Scope.find_module rebound [ "A"; "B" ] with
   | Some found ->
       require (Scope.find found "y" = None) "rebinding kept old names"
   | None -> fail "the rebound module is missing"
 
 let entities_map_through_nested_modules () =
-  let inner = Scope.add Scope.empty "y" (entry 3) in
+  let inner = Scope.add (Scope.empty ()) "y" (entry 3) in
   let scope =
-    Scope.add (Scope.add_module Scope.empty [ "M" ] inner) "x" (entry 2)
+    Scope.add (Scope.add_module (Scope.empty ()) [ "M" ] inner) "x" (entry 2)
   in
   let doubled = Scope.map scope (fun value -> value * 2) in
   (match Scope.find doubled "x" with
@@ -74,7 +76,7 @@ let entities_map_through_nested_modules () =
 
 let operator_parts_follow_the_bindings () =
   let scope =
-    Scope.add Scope.empty "_+_" (entry ~fixity:(fixity Mixfix.Left 6.0) 1)
+    Scope.add (Scope.empty ()) "_+_" (entry ~fixity:(fixity Mixfix.Left 6.0) 1)
   in
   let scope = Scope.add scope "if_then_else_" (entry 2) in
   (match Scope.notations scope "+" with
@@ -99,7 +101,7 @@ let operator_parts_follow_the_bindings () =
 
 let resolution_uses_the_scope's_notations () =
   let scope =
-    Scope.add Scope.empty "_+_" (entry ~fixity:(fixity Mixfix.Left 6.0) 1)
+    Scope.add (Scope.empty ()) "_+_" (entry ~fixity:(fixity Mixfix.Left 6.0) 1)
   in
   let scope =
     Scope.add scope "_*_" (entry ~fixity:(fixity Mixfix.Left 7.0) 2)

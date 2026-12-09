@@ -1,3 +1,5 @@
+@@ portable
+
 val scalar : string -> char -> start:int -> length:int -> int
 [@@zero_alloc]
 (** Byte search primitives with identical half-open range semantics. Return the

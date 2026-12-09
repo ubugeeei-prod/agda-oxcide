@@ -10,7 +10,7 @@ type t = {
   bound : bool list;
 }
 
-let empty =
+let empty () =
   {
     level = 0;
     env = [];

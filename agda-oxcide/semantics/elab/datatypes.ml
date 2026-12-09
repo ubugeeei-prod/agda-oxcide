@@ -253,7 +253,7 @@ let data e ctx token name params signature constructors =
                 Scope.entity = Constructors [ constructor ];
                 fixity = pending_fixity e name;
               })
-          Scope.empty names ids
+          (Scope.empty ()) names ids
       in
       List.iter2
         (fun name constructor -> declare e name (Constructors [ constructor ]))

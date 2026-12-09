@@ -132,10 +132,13 @@ let undefined_function blocker = -(blocker + 2)
 let is_undefined blocker = blocker <= -2
 let unknown_level = 1 lsl 40
 
-let dummy_global =
+(* Fillers for the unused part of a store. They are made anew for each store:
+   a record with mutable fields shared by every state would be shared by every
+   domain that checks. *)
+let dummy_global () =
   { name = ""; type_ = Var 0; type_value = VLit (Nat 0); definition = Axiom }
 
-let dummy_meta = { solution = None; origin = 0 }
+let dummy_meta () = { solution = None; origin = 0 }
 let zero_level = VLevel (0, [])
 let explicit name = { name; visibility = Explicit; irrelevant = false }
 
@@ -143,7 +146,7 @@ let add_global st ~name ~type_ ~type_value definition =
   if st.global_count = st.max_globals then raise (Resource_exhausted Globals);
   if st.global_count = Array.length st.globals then (
     let capacity = max 64 (2 * Array.length st.globals) in
-    let globals = Array.make (min capacity st.max_globals) dummy_global in
+    let globals = Array.make (min capacity st.max_globals) (dummy_global ()) in
     Array.blit st.globals 0 globals 0 st.global_count;
     st.globals <- globals);
   let id = st.global_count in
@@ -227,7 +230,7 @@ let fresh_meta st =
   if st.meta_count = st.max_metas then raise (Resource_exhausted Metas);
   if st.meta_count = Array.length st.metas then (
     let capacity = max 64 (2 * Array.length st.metas) in
-    let metas = Array.make (min capacity st.max_metas) dummy_meta in
+    let metas = Array.make (min capacity st.max_metas) (dummy_meta ()) in
     Array.blit st.metas 0 metas 0 st.meta_count;
     st.metas <- metas);
   let id = st.meta_count in

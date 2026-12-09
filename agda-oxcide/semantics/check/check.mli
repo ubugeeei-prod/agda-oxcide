@@ -1,3 +1,5 @@
+@@ portable
+
 type t
 type kind = Lexical | Syntax | Typing | Resource
 

@@ -12,7 +12,7 @@ and shape =
   | Token of { source : Source.t; start : int }
   | Children of { nodes : green array; starts : int array }
 
-module Intern = Hashtbl.Make (struct
+module Intern = Hashtbl.MakePortable (struct
   type t = green
 
   let hash node = node.hash

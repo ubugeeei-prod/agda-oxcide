@@ -160,7 +160,7 @@ let record e ctx token name params signature body =
       let record_value = VRigid (inner.level, []) in
       let projections = Array.make count 0 in
       let values = ref [] in
-      let space = ref Scope.empty in
+      let space = ref (Scope.empty ()) in
       List.iteri
         (fun index (spelling, (binder : binder), term) ->
           let field_type = Core.eval e.core (!values @ inner.env) term in

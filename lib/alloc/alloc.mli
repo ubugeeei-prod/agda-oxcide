@@ -1,3 +1,5 @@
+@@ portable
+
 type t
 (** Single-owner byte arena. Reset invalidates every previous allocation. This
     storage must never contain fabricated GC-managed values. *)

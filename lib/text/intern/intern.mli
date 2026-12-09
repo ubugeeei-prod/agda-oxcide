@@ -1,3 +1,5 @@
+@@ portable
+
 type t
 (** A single-owner, bounded canonical text store. Only misses copy text. *)
 
