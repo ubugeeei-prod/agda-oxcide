@@ -55,8 +55,8 @@ bench-agda *args:
 # Record raw benchmark samples, fixture hashes, and a summary.
 [positional-arguments]
 benchmark output=".tools/benchmarks":
-    @{{ run }} dune build --profile release apps/agx/agx.exe tools/performance.exe
-    @node tools/benchmark.mjs _build/default/apps/agx/agx.exe _build/default/tools/performance.exe "$1"
+    @{{ run }} dune build --profile release cli/agx.exe tools/performance.exe
+    @node tools/benchmark.mjs _build/default/cli/agx.exe _build/default/tools/performance.exe "$1"
 
 # Report sampled heap allocation sites for a named workload.
 [positional-arguments]

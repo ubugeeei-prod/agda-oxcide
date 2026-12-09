@@ -1,0 +1,20 @@
+(library
+ (name format)
+ (public_name agx.format)
+ (modules format)
+ (libraries agx-text.build agx-text.source agx-syntax.lex)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name format_test)
+ (modules format_test)
+ (libraries
+  agx.format
+  agx-semantics.elab
+  agx-syntax.lossless
+  agx-test-support))
+
+(install
+ (section lib)
+ (files format.agda))

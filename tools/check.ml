@@ -114,7 +114,20 @@ let with_extension extension path = Filename.remove_extension path ^ extension
 let suffix extension path = Filename.check_suffix path extension
 
 let implementation_roots =
-  [ "lib"; "syntax"; "semantics"; "services"; "apps"; "backends"; "tools" ]
+  [
+    "lib";
+    "syntax";
+    "semantics";
+    "cli";
+    "check";
+    "format";
+    "lint";
+    "prove";
+    "lsp";
+    "workspace";
+    "backends";
+    "tools";
+  ]
   |> List.filter Sys.file_exists
 
 let check_fixtures () =

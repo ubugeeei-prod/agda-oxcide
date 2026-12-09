@@ -1,0 +1,16 @@
+(library
+ (name lint)
+ (public_name agx.lint)
+ (modules lint)
+ (libraries agx-text.source agx-text.utf8 agx-syntax.lex agx.format)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name lint_test)
+ (modules lint_test)
+ (libraries agx.lint agx-test-support))
+
+(install
+ (section lib)
+ (files lint.agda))

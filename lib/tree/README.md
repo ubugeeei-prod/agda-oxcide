@@ -20,5 +20,5 @@ different red positions, ownership, bounded retention, and 20,000 levels of
 nesting. A machine-checked OxCaml refinement remains open.
 
 This is tree infrastructure, not an Agda parser. A syntax tree can be constructed
-programmatically; grammatical surface views and semantic queries are subsequent
+programmatically; grammatical lossless views and semantic queries are subsequent
 layers, not implied by these structural queries.

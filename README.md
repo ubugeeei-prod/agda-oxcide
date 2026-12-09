@@ -11,9 +11,9 @@ checking and build cycles can interrupt the act of thinking. We want editing a
 dependently typed program to feel immediate: check the part that changed, reuse
 what is still valid, and keep memory use predictable.
 
-agx aims to combine a compiler, type checker, formatter, linter, and developer
+agx aims to combine compilation, type checking, formatting, linting, and developer
 workflows behind one coherent CLI. They should share a continuous path from
-lossless surface syntax to resolved and checked semantics, rather than maintain
+lossless syntax to resolved and checked semantics, rather than maintain
 disconnected representations that lose comments, source origins, or meaning.
 Programmable tree queries should make new tooling straightforward to build.
 
@@ -31,7 +31,7 @@ Agda packages comes first, checking our own specifications follows, and measured
 optimization continues from that foundation. End users should install agx and
 work, without managing opam or a compiler-development environment.
 
-Predictable resource use is part of performance. The current interner bounds
+Predictable resource use is part of performance. The canonical text store bounds
 spelling storage and collision chains; incremental queries bound visits and
 dependency depth. These limits refuse work explicitly and preserve completed
 results. Semantic requests share reduction and proof-search budgets. Preemptive
@@ -71,7 +71,7 @@ recipes, and command logs are available under `.tools/check_logs/`.
 
 Use `just build` and `just test` for native iteration, and `just fmt` to apply
 formatting. For a targeted build, enter `nix develop` and run
-`opam exec --switch=. -- dune build lib/allocator/allocator_test.exe`. Dune reuses
+`opam exec --switch=. -- dune build lib/alloc/alloc_test.exe`. Dune reuses
 incremental outputs in `_build/`.
 `just toolchain` shows the resolved tools. All of these are development tools.
 Distributed `agx` executables must not require opam, Dune, Nix, Rust, or Agda.
@@ -79,11 +79,11 @@ Distributed `agx` executables must not require opam, Dune, Nix, Rust, or Agda.
 After `just build`, try the native entrypoint directly:
 
 ```sh
-_build/default/apps/agx/agx.exe check tests/_fixtures/owned/identity.agda
+_build/default/cli/agx.exe check tests/_fixtures/owned/identity.agda
 ```
 
 Use `-` for standard input. Source byte limits, shared type-checking work budgets, and
-distinct error exit statuses are documented in [the CLI](apps/agx/README.md).
+distinct error exit statuses are documented in [the CLI](cli/README.md).
 Unsupported declarations and unresolved goals fail explicitly.
 
 Use `just bench` to collect benchmark samples and `just profile` to investigate
@@ -99,6 +99,8 @@ All source and project documentation is written in English.
 Shared infrastructure lives in [`lib/`](lib/README.md) as separate Dune packages.
 [`syntax/`](syntax/README.md) owns lossless language syntax; `semantics/` owns
 resolution, elaboration, the type checker, and semantic queries as implemented.
+The executable lives in `cli/`; reusable workflows live directly in `check/`,
+`format/`, `lint/`, `prove/`, `lsp/`, and `workspace/`.
 Checking, proof assistance, formatting, linting, language-server features, and
 native compilation share those layers. Native lowering consumes checked semantics.
 Each library keeps its implementation, interface, Agda specification, and unit

@@ -25,12 +25,12 @@ let needle = '\n'
 
 let[@zero_alloc] scan_scalar inputs iterations =
   repeat
-    (fun text -> Byte_scan.scalar text needle ~start:0 ~length:scan_size)
+    (fun text -> Scan.scalar text needle ~start:0 ~length:scan_size)
     inputs iterations
 
 let[@zero_alloc] scan_swar inputs iterations =
   repeat
-    (fun text -> Byte_scan.swar text needle ~start:0 ~length:scan_size)
+    (fun text -> Scan.swar text needle ~start:0 ~length:scan_size)
     inputs iterations
 
 let scans (scenario, position) =
@@ -209,7 +209,7 @@ let agda_fixture ~edited =
 
 let scan source =
   let tokens = checked (Check.scan source) in
-  if Lexer.has_errors tokens then failwith "fixture has lexical errors";
+  if Lex.has_errors tokens then failwith "fixture has lexical errors";
   tokens
 
 let sum_operations operation iterations =
@@ -248,7 +248,7 @@ let workspace_workload name change source edited =
       (match change with
       | Warm | Noop -> ()
       | Edit ->
-          let current = Check.syntax result |> Surface.tokens |> Lexer.source in
+          let current = Check.syntax result |> Lossless.tokens |> Lex.source in
           if current != requested then
             failwith (name ^ ": checked a stale document revision"));
       Check.declarations result
@@ -271,18 +271,18 @@ let agda_workloads () =
   let source = Source.of_string (agda_fixture ~edited:false) in
   let edited = Source.of_string (agda_fixture ~edited:true) in
   let tokens = scan source in
-  let surface = checked (Check.parse tokens) in
+  let lossless = checked (Check.parse tokens) in
   let stage name count operation =
     workload name
       (sum_operations (fun _ -> operation ()))
       (Array.make variants count)
   in
   [
-    stage "agda_lex" (Lexer.count tokens) (fun () -> Lexer.count (scan source));
+    stage "agda_lex" (Lex.count tokens) (fun () -> Lex.count (scan source));
     stage "agda_parse" fixture_declarations (fun () ->
-        List.length (Surface.declarations (checked (Check.parse tokens))));
+        List.length (Lossless.declarations (checked (Check.parse tokens))));
     stage "agda_typing" fixture_declarations (fun () ->
-        Check.declarations (checked (Check.from_surface surface)));
+        Check.declarations (checked (Check.from_lossless lossless)));
     stage "agda_check" fixture_declarations (fun () ->
         Check.declarations (checked (Check.run source)));
     workspace_workload "agda_warm" Warm source edited;

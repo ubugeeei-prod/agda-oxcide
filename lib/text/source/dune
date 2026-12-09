@@ -1,0 +1,15 @@
+(library
+ (name source)
+ (public_name agx-text.source)
+ (modules source)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name source_test)
+ (modules source_test)
+ (libraries agx-text.source agx-test-support))
+
+(install
+ (section lib)
+ (files source.agda))

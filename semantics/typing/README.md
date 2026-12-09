@@ -32,4 +32,4 @@ successor law. It does not prove the OxCaml checker sound, complete, or equivale
 to Agda. Parameterized/indexed families, records, metas, universe polymorphism,
 cubical primitives, and the
 rest of Agda are not implemented in this slice. Those features must not be
-silently accepted by a surface service.
+silently accepted by a lossless service.

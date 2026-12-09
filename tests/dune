@@ -4,9 +4,9 @@
  (name allocation_test)
  (modules allocation_test)
  (libraries
-  agx-allocator
-  agx-builder
+  agx-alloc
+  agx-text.build
   agx-incremental
-  agx-interner
-  agx-source
+  agx-text.intern
+  agx-text.source
   agx-test-support))

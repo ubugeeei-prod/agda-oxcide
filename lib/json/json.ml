@@ -109,23 +109,23 @@ let read_string reader =
     match peek reader with
     | '"' -> finished := true
     | '\\' ->
-        let builder =
+        let build =
           match !decoded with
-          | Some builder -> builder
+          | Some build -> build
           | None ->
-              let builder =
-                Builder.create ~initial_capacity:(min 128 reader.length)
+              let build =
+                Build.create ~initial_capacity:(min 128 reader.length)
                   ~limit:reader.length
               in
-              decoded := Some builder;
-              builder
+              decoded := Some build;
+              build
         in
-        Builder.append_slice builder reader.text ~start:!segment
+        Build.append_slice build reader.text ~start:!segment
           ~length:(reader.offset - !segment);
         reader.offset <- reader.offset + 1;
         let scalar = escaped_scalar reader in
         let length = Utf8.encode_into reader.scratch ~offset:0 scalar in
-        Builder.append_bytes_slice builder reader.scratch ~start:0 ~length;
+        Build.append_bytes_slice build reader.scratch ~start:0 ~length;
         segment := reader.offset
     | byte when Char.code byte < 32 -> fail reader "unescaped control byte"
     | byte when Char.code byte < 128 -> reader.offset <- reader.offset + 1
@@ -137,10 +137,10 @@ let read_string reader =
   let text =
     match !decoded with
     | None -> String.sub reader.text first (reader.offset - first)
-    | Some builder ->
-        Builder.append_slice builder reader.text ~start:!segment
+    | Some build ->
+        Build.append_slice build reader.text ~start:!segment
           ~length:(reader.offset - !segment);
-        Builder.contents builder
+        Build.contents build
   in
   reader.offset <- reader.offset + 1;
   text
@@ -253,7 +253,7 @@ let render ?(max_bytes = 16 * 1024 * 1024) ?(max_nodes = 100_000)
     ?(max_depth = 128) root =
   limits max_bytes max_nodes max_depth;
   let output =
-    Builder.create ~initial_capacity:(min 256 max_bytes) ~limit:max_bytes
+    Build.create ~initial_capacity:(min 256 max_bytes) ~limit:max_bytes
   in
   let scratch = Bytes.of_string "\\u0000" in
   let remaining = ref max_nodes in
@@ -262,13 +262,13 @@ let render ?(max_bytes = 16 * 1024 * 1024) ?(max_nodes = 100_000)
     decr remaining
   in
   let append text =
-    if String.length text > max_bytes - Builder.length output then
+    if String.length text > max_bytes - Build.length output then
       raise Resource_exhausted;
-    Builder.append output text
+    Build.append output text
   in
   let slice text start length =
-    if length > max_bytes - Builder.length output then raise Resource_exhausted;
-    Builder.append_slice output text ~start ~length
+    if length > max_bytes - Build.length output then raise Resource_exhausted;
+    Build.append_slice output text ~start ~length
   in
   let quoted text =
     if not (Utf8.valid text) then
@@ -291,9 +291,9 @@ let render ?(max_bytes = 16 * 1024 * 1024) ?(max_nodes = 100_000)
               let hex = "0123456789abcdef" in
               Bytes.set scratch 4 hex.[Char.code byte lsr 4];
               Bytes.set scratch 5 hex.[Char.code byte land 15];
-              if 6 > max_bytes - Builder.length output then
+              if 6 > max_bytes - Build.length output then
                 raise Resource_exhausted;
-              Builder.append_bytes_slice output scratch ~start:0 ~length:6);
+              Build.append_bytes_slice output scratch ~start:0 ~length:6);
           segment := offset + 1))
       text;
     slice text !segment (String.length text - !segment);
@@ -332,7 +332,7 @@ let render ?(max_bytes = 16 * 1024 * 1024) ?(max_nodes = 100_000)
         append "}"
   in
   emit 0 root;
-  Builder.contents output
+  Build.contents output
 
 let member ?(max_fields = 100_000) value name =
   if max_fields < 0 then invalid_arg "Json.member: negative limit";

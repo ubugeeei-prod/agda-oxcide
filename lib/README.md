@@ -1,28 +1,19 @@
 # Workspace libraries
 
-Each directory is an independently named Dune package with a public library,
-implementation, interface, safe Agda model, and colocated unit tests. Dependencies
-are declared explicitly in the local `dune` file. Packages install their
-specifications beside implementation sources and retain the project's MIT notice.
+Language-independent libraries own their implementation, interface, safe Agda
+model, and tests. Related text primitives share the `agx-text` package.
 
-| Library | Responsibility | Runtime workspace dependencies |
+| Library | Responsibility | Public library |
 | --- | --- | --- |
-| `allocator` | Owned byte storage and generation-checked allocations | None |
-| `builder` | Reusable byte-string construction | None |
-| `byte_scan` | Scalar and SWAR byte search | None |
-| `incremental` | Typed dependency queries and result backdating | None |
-| `interner` | Owner-scoped canonical spellings | `source` |
-| `json` | Bounded JSON parsing and serialization with exact number lexemes | `builder`, `utf8` |
-| `json_rpc` | Bounded Content-Length transport and request envelopes | `json` |
-| `source` | Immutable source snapshots and byte ranges | None |
-| `test_support` | Named cases and assertions for unit tests | None; test-only package |
-| `text_index` | Bounded byte/UTF-16 position conversion | `source`, `utf8` |
-| `tree` | Lossless green/red storage and structural queries | `source` |
-| `utf8` | Allocation-free scalar decoding, encoding, and bytewise recovery | None |
+| `alloc` | Owned byte storage and generation-checked allocations | `agx-alloc` |
+| `incremental` | Typed dependency queries and result backdating | `agx-incremental` |
+| `json` | Bounded parsing and serialization | `agx-json` |
+| `json_rpc` | Bounded Content-Length transport and envelopes | `agx-json-rpc` |
+| `test_support` | Named cases and assertions; test-only | `agx-test-support` |
+| `text` | Storage, construction, interning, scanning, UTF-8, positions | `agx-text.*` |
+| `tree` | Lossless green/red storage and structural queries | `agx-tree` |
 
-All libraries use the bundled OxCaml standard library and runtime. There are no
-third-party OCaml dependencies. The root `dune-workspace` connects the packages;
-`dune build @all` and `dune runtest` cover the entire workspace. `tests/` holds
-cross-library integration tests and compatibility fixtures, while `tools/` holds
-developer orchestration. Agda-specific frontend/backend packages will be added
-when implemented, rather than represented by empty placeholder libraries.
+All libraries use the bundled OxCaml standard library and runtime, with no
+third-party OCaml dependencies. The root `dune-workspace` connects the packages.
+Cross-library tests and compatibility fixtures belong in `tests/`; developer
+orchestration belongs in `tools/`.

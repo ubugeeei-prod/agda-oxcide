@@ -12,11 +12,13 @@
 - Name components by their concrete responsibility, such as `semantics/typing`.
 - Keep Agda specifications and proofs beside the implementation they describe.
   Do not create a root-level proof directory.
-- Keep language-independent libraries under `lib/`. Put lexing, parsing, and
-  lossless surface views under `syntax/`; put resolution, elaboration, the
-  type checker, and semantic queries under `semantics/`. Services for checking,
-  proving, formatting, linting, and language-server features share these layers.
-  Product entrypoints belong in `apps/`; `tools/` is developer orchestration only.
+- Keep language-independent libraries under `lib/`; group text primitives in
+  `lib/text/`. Put lexing and lossless syntax views under `syntax/`; put
+  resolution, elaboration, the type checker, and semantic queries under
+  `semantics/`. Put the executable in `cli/` and workflows in their own root
+  directories, such as `check/` and `format/`. `tools/` is developer orchestration
+  only. Use short component names such as `lex`, `alloc`,
+  `intern`, `build`, `elab`, `format`, `lint`, and `prove`.
   Colocate unit tests with implementations; reserve `tests/` for integration and fixtures.
 - Express tests as named behavioral cases with clear expected and actual values.
   Prefer small functions over long monolithic test blocks. Preserve exhaustive

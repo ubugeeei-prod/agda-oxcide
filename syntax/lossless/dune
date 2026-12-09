@@ -1,0 +1,16 @@
+(library
+ (name lossless)
+ (public_name agx-syntax.lossless)
+ (modules lossless)
+ (libraries agx-text.source agx-tree agx-syntax.lex)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name lossless_test)
+ (modules lossless_test)
+ (libraries agx-syntax.lossless agx-test-support))
+
+(install
+ (section lib)
+ (files lossless.agda))

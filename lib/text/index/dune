@@ -1,0 +1,16 @@
+(library
+ (name index)
+ (public_name agx-text.index)
+ (modules index)
+ (libraries agx-text.source agx-text.utf8)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name index_test)
+ (modules index_test)
+ (libraries agx-text.index agx-test-support))
+
+(install
+ (section lib)
+ (files index.agda))

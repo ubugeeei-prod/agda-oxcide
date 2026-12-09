@@ -1,0 +1,22 @@
+(library
+ (name elab)
+ (public_name agx-semantics.elab)
+ (modules elab)
+ (libraries
+  agx-text.intern
+  agx-text.source
+  agx-text.utf8
+  agx-syntax.lex
+  agx-syntax.lossless
+  agx-semantics.typing)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name elab_test)
+ (modules elab_test)
+ (libraries agx-semantics.elab agx-test-support))
+
+(install
+ (section lib)
+ (files elab.agda))
