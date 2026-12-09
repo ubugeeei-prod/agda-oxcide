@@ -2,49 +2,135 @@
 
 module scan where
 
-open import Agda.Builtin.Nat using (Nat; zero; suc)
-open import Agda.Builtin.List using (List; []; _∷_)
+open import Agda.Builtin.Nat using (zero; suc; _+_; _==_) renaming (Nat to ℕ)
 open import Agda.Builtin.Bool using (Bool; true; false)
-open import Agda.Builtin.Maybe using (Maybe; just; nothing)
+open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Equality using (_≡_; refl)
 
-equal : Nat → Nat → Bool
-equal zero zero = true
-equal zero (suc _) = false
-equal (suc _) zero = false
-equal (suc x) (suc y) = equal x y
+-- A search returns the position of the first occurrence of a byte, or the
+-- length of the text when there is none. Bytes are numbers here.
 
-reflexive : (n : Nat) → equal n n ≡ true
-reflexive zero = refl
-reflexive (suc n) = reflexive n
+infixr 5 _++_
 
-increment : Maybe Nat → Maybe Nat
-increment nothing = nothing
-increment (just n) = just (suc n)
+_++_ : List ℕ → List ℕ → List ℕ
+[] ++ ys = ys
+(x ∷ xs) ++ ys = x ∷ (xs ++ ys)
 
-find : Nat → List Nat → Maybe Nat
-find needle [] = nothing
-find needle (byte ∷ rest) with equal needle byte
-... | true = just zero
-... | false = increment (find needle rest)
+length : List ℕ → ℕ
+length [] = 0
+length (b ∷ bs) = suc (length bs)
 
-head-found : (needle : Nat) (rest : List Nat) → find needle (needle ∷ rest) ≡ just zero
-head-found needle rest rewrite reflexive needle = refl
+-- Is the needle among the bytes?
+infix 4 _∈ᵇ_
 
-data InBounds : Nat → List Nat → Set where
-  here : {byte : Nat} {rest : List Nat} → InBounds zero (byte ∷ rest)
-  there : {index byte : Nat} {rest : List Nat} → InBounds index rest → InBounds (suc index) (byte ∷ rest)
+_∈ᵇ_ : ℕ → List ℕ → Bool
+n ∈ᵇ [] = false
+n ∈ᵇ (b ∷ bs) with b == n
+... | true = true
+... | false = n ∈ᵇ bs
 
-found-in-bounds : (needle : Nat) (bytes : List Nat) (index : Nat) →
-  find needle bytes ≡ just index → InBounds index bytes
-found-in-bounds needle [] index ()
-found-in-bounds needle (byte ∷ rest) index evidence with equal needle byte
-... | true with evidence
-...   | refl = here
-found-in-bounds needle (byte ∷ rest) index evidence | false with find needle rest in recursive
-... | nothing = impossible evidence
-  where
-  impossible : {index : Nat} → nothing ≡ just index → InBounds index (byte ∷ rest)
-  impossible ()
-... | just previous with evidence
-...   | refl = there (found-in-bounds needle rest previous recursive)
+-- The scalar search: one byte at a time.
+find : ℕ → List ℕ → ℕ
+find n [] = 0
+find n (b ∷ bs) with b == n
+... | true = 0
+... | false = suc (find n bs)
+
+------------------------------------------------------------------------
+-- What the scalar search returns
+
+==-refl : ∀ n → (n == n) ≡ true
+==-refl zero = refl
+==-refl (suc n) = ==-refl n
+
+infix 4 _≤_
+
+data _≤_ : ℕ → ℕ → Set where
+  z≤n : ∀ {n} → zero ≤ n
+  s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+
+-- The result never leaves the text.
+find-≤ : ∀ n bs → find n bs ≤ length bs
+find-≤ n [] = z≤n
+find-≤ n (b ∷ bs) with b == n
+... | true = z≤n
+... | false = s≤s (find-≤ n bs)
+
+-- Bytes without the needle are passed over …
+find-skip : ∀ n pre rest → (n ∈ᵇ pre) ≡ false →
+  find n (pre ++ rest) ≡ length pre + find n rest
+find-skip n [] rest absent = refl
+find-skip n (b ∷ pre) rest absent with b == n
+find-skip n (b ∷ pre) rest () | true
+... | false rewrite find-skip n pre rest absent = refl
+
+-- … so a text without it is searched to its end …
++-identityʳ : ∀ n → n + 0 ≡ n
++-identityʳ zero = refl
++-identityʳ (suc n) rewrite +-identityʳ n = refl
+
+++-identityʳ : ∀ bs → bs ++ [] ≡ bs
+++-identityʳ [] = refl
+++-identityʳ (b ∷ bs) rewrite ++-identityʳ bs = refl
+
+find-miss : ∀ n bs → (n ∈ᵇ bs) ≡ false → find n bs ≡ length bs
+find-miss n bs absent with find-skip n bs [] absent
+... | skipped rewrite ++-identityʳ bs | +-identityʳ (length bs) = skipped
+
+-- … and the first occurrence is reported exactly, whatever follows it.
+find-first : ∀ n pre post → (n ∈ᵇ pre) ≡ false →
+  find n (pre ++ n ∷ post) ≡ length pre
+find-first n pre post absent
+  rewrite find-skip n pre (n ∷ post) absent | ==-refl n = +-identityʳ (length pre)
+
+------------------------------------------------------------------------
+-- Searching a block at a time
+
+concat : List (List ℕ) → List ℕ
+concat [] = []
+concat (block ∷ blocks) = block ++ concat blocks
+
+-- A block test answers for a whole block at once. It may report a candidate
+-- where there is none, but when it reports none the needle is not there.
+-- Seven byte lanes in a machine word, or sixteen in a vector register, are
+-- such tests; nothing below depends on the size of a block.
+Sound : (ℕ → List ℕ → Bool) → Set
+Sound test = ∀ n block → test n block ≡ false → (n ∈ᵇ block) ≡ false
+
+-- Skip the blocks the test clears; finish with the scalar search from the
+-- first block it does not clear, or in the tail that is shorter than a block.
+blockwise : (ℕ → List ℕ → Bool) → ℕ → List (List ℕ) → List ℕ → ℕ
+blockwise test n [] tail = find n tail
+blockwise test n (block ∷ blocks) tail with test n block
+... | false = length block + blockwise test n blocks tail
+... | true = find n (block ++ (concat blocks ++ tail))
+
+++-assoc : ∀ xs ys zs → (xs ++ ys) ++ zs ≡ xs ++ (ys ++ zs)
+++-assoc [] ys zs = refl
+++-assoc (x ∷ xs) ys zs rewrite ++-assoc xs ys zs = refl
+
+-- The blockwise search returns what the scalar search returns, for every
+-- sound test and every way of cutting the text into blocks. A false
+-- candidate costs time, never correctness.
+blockwise-find : ∀ test → Sound test → ∀ n blocks tail →
+  blockwise test n blocks tail ≡ find n (concat blocks ++ tail)
+blockwise-find test sound n [] tail = refl
+blockwise-find test sound n (block ∷ blocks) tail
+  rewrite ++-assoc block (concat blocks) tail
+  with test n block in cleared
+... | true = refl
+... | false
+  rewrite find-skip n block (concat blocks ++ tail) (sound n block cleared)
+        | blockwise-find test sound n blocks tail = refl
+
+-- The test that always reports a candidate is sound, and with it the
+-- blockwise search is the scalar one.
+always : ℕ → List ℕ → Bool
+always n block = true
+
+always-sound : Sound always
+always-sound n block ()
+
+-- That the zero-lane mask of the word search is a sound test for machine
+-- integers is not proved here; the executable cases compare it with the
+-- scalar search over every byte value, lane, and range.
