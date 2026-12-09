@@ -1,0 +1,369 @@
+open Test_support
+
+let prelude =
+  "open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)\n\
+   open import Agda.Builtin.Bool using (Bool; true; false)\n\
+   open import Agda.Builtin.Equality using (_≡_; refl)\n\
+   open import Agda.Builtin.List using (List; []; _∷_)\n\
+   data ⊥ : Set where\n"
+
+let check ?(options = "") ?(modules = []) body =
+  let load name =
+    match Library.find name with
+    | Some text -> Some ("<builtin>/" ^ name, text)
+    | None ->
+        Option.map
+          (fun text -> (name ^ ".agda", text))
+          (List.assoc_opt name modules)
+  in
+  let session = Elab.session ~load () in
+  let text = options ^ "module test where\n" ^ prelude ^ body in
+  let tokens = Lex.scan (Source.of_string text) in
+  match Elab.check session ~path:"test.agda" (Parse.parse tokens) with
+  | () -> Ok (Elab.definitions session)
+  | exception Elab.Error diagnostic -> Error diagnostic.message
+  | exception Parse.Error { message; _ } -> Error ("syntax: " ^ message)
+
+let accepts ?options ?modules body =
+  match check ?options ?modules body with
+  | Ok _ -> ()
+  | Error message -> failf "rejected: %s\n%s" message body
+
+let contains text fragment =
+  let size = String.length fragment in
+  let rec search position =
+    position + size <= String.length text
+    && (String.sub text position size = fragment || search (position + 1))
+  in
+  search 0
+
+let rejects ?options ?modules body fragment =
+  match check ?options ?modules body with
+  | Ok _ -> failf "accepted:\n%s" body
+  | Error message ->
+      require
+        (contains message fragment)
+        (Printf.sprintf "expected %S in the message %S" fragment message)
+
+let implicit_arguments_and_universe_levels_are_inferred () =
+  accepts
+    "open import Agda.Primitive using (Level; lsuc; _⊔_)\n\
+     id : ∀ {a} {A : Set a} → A → A\n\
+     id x = x\n\
+     const : ∀ {a b} {A : Set a} {B : Set b} → A → B → A\n\
+     const x _ = x\n\
+     two : ℕ\n\
+     two = id (const 2 Set)\n\
+     compose : ∀ {a b c} {A : Set a} {B : Set b} {C : Set c} →\n\
+    \  (B → C) → (A → B) → A → C\n\
+     compose f g x = f (g x)\n\
+     level-of : ∀ {a} → Set a → Level\n\
+     level-of {a} _ = a\n\
+     big : Set (lsuc (level-of ℕ ⊔ level-of Set))\n\
+     big = Set₁\n";
+  rejects "u : Set₁\nu = _\n" "unsolved metavariable";
+  rejects "f : {A : Set} → ℕ\nf = 0\nn : ℕ\nn = f\n" "unsolved metavariable"
+
+let type_errors_report_both_sides () =
+  rejects "bad : ℕ\nbad = true\n" "Bool !=< Nat";
+  rejects "U : Set\nU = Set\n" "Set₁ !=< Set";
+  rejects "oops : zero ≡ suc zero\noops = refl\n" "!=<";
+  rejects "f : ℕ → ℕ\nf n = n n\n" "is not a function type";
+  rejects "x : ℕ\nx = y\n" "not in scope: y"
+
+let indexed_families_refine_types_and_rule_out_cases () =
+  accepts
+    "data Vec (A : Set) : ℕ → Set where\n\
+    \  [] : Vec A zero\n\
+    \  _∷ᵛ_ : ∀ {n} → A → Vec A n → Vec A (suc n)\n\
+     head : ∀ {A n} → Vec A (suc n) → A\n\
+     head (x ∷ᵛ xs) = x\n\
+     append : ∀ {A m n} → Vec A m → Vec A n → Vec A (m + n)\n\
+     append [] ys = ys\n\
+     append (x ∷ᵛ xs) ys = x ∷ᵛ append xs ys\n\
+     data Fin : ℕ → Set where\n\
+    \  fzero : ∀ {n} → Fin (suc n)\n\
+    \  fsuc : ∀ {n} → Fin n → Fin (suc n)\n\
+     lookup : ∀ {A n} → Vec A n → Fin n → A\n\
+     lookup (x ∷ᵛ xs) fzero = x\n\
+     lookup (x ∷ᵛ xs) (fsuc i) = lookup xs i\n\
+     no-fin : Fin zero → ⊥\n\
+     no-fin ()\n\
+     sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x\n\
+     sym refl = refl\n\
+     trans : ∀ {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z\n\
+     trans refl q = q\n\
+     suc-injective : ∀ {m n} → suc m ≡ suc n → m ≡ n\n\
+     suc-injective refl = refl\n\
+     zero≢suc : ∀ {n} → zero ≡ suc n → ⊥\n\
+     zero≢suc ()\n"
+
+let coverage_and_absurdity_are_checked () =
+  rejects "f : Bool → Bool\nf true = false\n" "incomplete pattern matching";
+  rejects "f : ℕ → ℕ → ℕ\nf zero zero = 0\nf (suc n) m = 1\n"
+    "incomplete pattern matching";
+  rejects "f : ℕ → ℕ\nf ()\n" "not absurd";
+  rejects "f : ℕ → ℕ\nf n = n\nf zero = 1\n" "unreachable";
+  rejects "f : Bool → ℕ\nf false = 0\nf true\n" "no right-hand side";
+  rejects "f : ℕ → ℕ\nf n m = n\n" "too many arguments";
+  rejects "f : ℕ → ℕ → ℕ\nf n n = n\n" "repeated pattern variable";
+  rejects "f : (n : ℕ) → n ≡ zero → ℕ\nf .(suc zero) refl = 0\n" "dot pattern";
+  accepts "f : (n : ℕ) → n ≡ zero → ℕ\nf .zero refl = 0\n"
+
+let recursion_must_terminate () =
+  accepts
+    "even : ℕ → Bool\n\
+     odd : ℕ → Bool\n\
+     even zero = true\n\
+     even (suc n) = odd n\n\
+     odd zero = false\n\
+     odd (suc n) = even n\n\
+     ack : ℕ → ℕ → ℕ\n\
+     ack zero n = suc n\n\
+     ack (suc m) zero = ack m 1\n\
+     ack (suc m) (suc n) = ack m (ack (suc m) n)\n\
+     half : ℕ → ℕ\n\
+     half zero = zero\n\
+     half (suc zero) = zero\n\
+     half (suc (suc n)) = suc (half n)\n";
+  rejects "loop : ℕ → ℕ\nloop n = loop n\n" "termination checking failed";
+  rejects "loop : ℕ → ℕ\nloop n = loop (suc n)\n" "termination checking failed";
+  rejects "absurd : ⊥\nabsurd = absurd\n" "termination checking failed";
+  rejects "f : ℕ → ℕ\ng : ℕ → ℕ\nf n = g n\ng n = f n\n"
+    "termination checking failed";
+  rejects "f : ℕ → ℕ\nf zero = zero\nf (suc n) = f (suc (suc n))\n"
+    "termination checking failed";
+  rejects
+    "f : ℕ → ℕ\nf n = helper n\n  where\n  helper : ℕ → ℕ\n  helper m = f m\n"
+    "termination checking failed"
+
+let datatypes_must_be_positive_and_fit_their_universe () =
+  accepts
+    "data Tree : Set where\n\
+    \  leaf : Tree\n\
+    \  node : (ℕ → Tree) → Tree\n\
+     data Rose : Set where\n\
+    \  rose : List Rose → Rose\n\
+     depth : Tree → ℕ\n\
+     depth leaf = 0\n\
+     depth (node children) = suc (depth (children 0))\n";
+  rejects "data Bad : Set where\n  bad : (Bad → ℕ) → Bad\n"
+    "not strictly positive";
+  rejects "data Bad : Set where\n  bad : ((Bad → ℕ) → ℕ) → Bad\n"
+    "not strictly positive";
+  rejects
+    "data Wrap (F : Set → Set) : Set where\n  wrap : F (Wrap F) → Wrap F\n"
+    "not strictly positive";
+  rejects "data Big : Set where\n  big : Set → Big\n" "universe";
+  rejects "data D : Set where\n  c : ℕ\n" "must build D";
+  rejects "data D (A : Set) : Set where\n  c : D ℕ\n" "declared parameters";
+  accepts "data Big : Set₁ where\n  big : Set → Big\n"
+
+let without_k_refuses_reflexive_equations () =
+  let uip = "uip : (x : ℕ) (p : x ≡ x) → p ≡ refl\nuip x refl = refl\n" in
+  accepts uip;
+  rejects ~options:"{-# OPTIONS --without-K #-}\n" uip "without K";
+  accepts ~options:"{-# OPTIONS --without-K #-}\n"
+    "J : {A : Set} {x : A} (P : (y : A) → x ≡ y → Set) → P x refl →\n\
+    \  {y : A} (p : x ≡ y) → P y p\n\
+     J P base refl = base\n"
+
+let with_and_rewrite_abstract_the_goal () =
+  accepts
+    "data Maybe (A : Set) : Set where\n\
+    \  nothing : Maybe A\n\
+    \  just : A → Maybe A\n\
+     filter : {A : Set} → (A → Bool) → List A → List A\n\
+     filter p [] = []\n\
+     filter p (x ∷ xs) with p x\n\
+     ... | true = x ∷ filter p xs\n\
+     ... | false = filter p xs\n\
+     +-zero : ∀ n → n + 0 ≡ n\n\
+     +-zero zero = refl\n\
+     +-zero (suc n) rewrite +-zero n = refl\n\
+     +-suc : ∀ m n → m + suc n ≡ suc (m + n)\n\
+     +-suc zero n = refl\n\
+     +-suc (suc m) n rewrite +-suc m n = refl\n\
+     +-comm : ∀ m n → m + n ≡ n + m\n\
+     +-comm zero n rewrite +-zero n = refl\n\
+     +-comm (suc m) n rewrite +-suc n m | +-comm m n = refl\n\
+     is-zero : ℕ → Bool\n\
+     is-zero zero = true\n\
+     is-zero (suc _) = false\n\
+     decide : ∀ n → Maybe (is-zero n ≡ true)\n\
+     decide n with is-zero n in eq\n\
+     ... | true = just refl\n\
+     ... | false = nothing\n\
+     both : ℕ → ℕ → ℕ\n\
+     both m n with is-zero m | is-zero n\n\
+     ... | true | true = 0\n\
+     ... | true | false = 1\n\
+     ... | false | _ = 2\n";
+  rejects "f : ℕ → ℕ\nf n with n\n... | zero = 0\n"
+    "incomplete pattern matching";
+  rejects "f : ℕ → ℕ\nf n rewrite n = n\n"
+    "rewrite needs a proof of an equation"
+
+let records_have_projections_and_eta () =
+  accepts
+    "record Pair (A B : Set) : Set where\n\
+    \  constructor _,_\n\
+    \  field\n\
+    \    fst : A\n\
+    \    snd : B\n\
+     open Pair\n\
+     swap : ∀ {A B} → Pair A B → Pair B A\n\
+     swap (a , b) = b , a\n\
+     swap′ : ∀ {A B} → Pair A B → Pair B A\n\
+     swap′ p = record { fst = snd p; snd = fst p }\n\
+     eta : ∀ {A B} (p : Pair A B) → (fst p , snd p) ≡ p\n\
+     eta p = refl\n\
+     swap-swap : ∀ {A B} (p : Pair A B) → swap (swap p) ≡ p\n\
+     swap-swap p = refl\n\
+     record Σ′ (A : Set) (B : A → Set) : Set where\n\
+    \  constructor _,′_\n\
+    \  field\n\
+    \    proj₁ : A\n\
+    \    proj₂ : B proj₁\n\
+     second : ∀ {A B} (p : Σ′ A B) → B (Σ′.proj₁ p)\n\
+     second = Σ′.proj₂\n";
+  rejects
+    "record R : Set where\n  field\n    f : ℕ\nx : R\nx = record { g = 1 }\n"
+    "missing record field";
+  rejects "record R : Set where\n  field\n    f : Set\n" "universe"
+
+let local_definitions_and_lambdas_check () =
+  accepts
+    "double : ℕ → ℕ\n\
+     double n = twice n\n\
+    \  where\n\
+    \  twice : ℕ → ℕ\n\
+    \  twice zero = zero\n\
+    \  twice (suc m) = suc (suc (twice m))\n\
+     four : ℕ\n\
+     four = let two = 2 in two + two\n\
+     not : Bool → Bool\n\
+     not = λ { true → false ; false → true }\n\
+     pred : ℕ → ℕ\n\
+     pred = λ where\n\
+    \  zero → zero\n\
+    \  (suc n) → n\n\
+     explode : {A : Set} → ⊥ → A\n\
+     explode = λ ()\n\
+     double-four : double 2 ≡ four\n\
+     double-four = refl\n\
+     not-not : ∀ b → not (not b) ≡ b\n\
+     not-not true = refl\n\
+     not-not false = refl\n"
+
+let modules_scope_and_generalize () =
+  accepts
+    "module M (A : Set) where\n\
+    \  id : A → A\n\
+    \  id x = x\n\
+    \  module N where\n\
+    \    twice : (A → A) → A → A\n\
+    \    twice f x = f (f x)\n\
+     three : ℕ\n\
+     three = M.id ℕ 3\n\
+     five : ℕ\n\
+     five = M.N.twice ℕ suc 3\n\
+     variable\n\
+    \  X : Set\n\
+    \  xs : List X\n\
+     length : List X → ℕ\n\
+     length [] = 0\n\
+     length (_ ∷ rest) = suc (length rest)\n\
+     length-self : length xs ≡ length xs\n\
+     length-self = refl\n\
+     private\n\
+    \  hidden : ℕ\n\
+    \  hidden = 0\n\
+     uses-hidden : ℕ\n\
+     uses-hidden = hidden\n";
+  accepts
+    ~modules:
+      [
+        ( "Lib",
+          "module Lib where\n\
+           open import Agda.Builtin.Nat\n\
+           infixl 6 _⊕_\n\
+           _⊕_ : Nat → Nat → Nat\n\
+           m ⊕ n = m + n\n\
+           private\n\
+          \  secret : Nat\n\
+          \  secret = 0\n" );
+      ]
+    "open import Lib using (_⊕_)\n\
+     import Lib as L\n\
+     six : ℕ\n\
+     six = L._⊕_ (1 ⊕ 2) 3\n";
+  rejects
+    ~modules:
+      [
+        ("Lib", "module Lib where\nprivate\n  secret : Set₁\n  secret = Set\n");
+      ]
+    "open import Lib\nx : Set₁\nx = secret\n" "not in scope: secret";
+  rejects "open import Missing\n" "module not found";
+  rejects
+    ~modules:[ ("A", "module A where\nopen import A\n") ]
+    "open import A\n" "cyclic module dependency";
+  rejects "open import Agda.Builtin.Nat using (missing)\n" "does not export"
+
+let unchecked_declarations_never_pass () =
+  rejects "f : ℕ\n" "missing definition";
+  rejects "f : ℕ\nf = 0\nf : ℕ\nf = 1\n" "duplicate definition";
+  rejects "f : ℕ\nf = ?\n" "unsolved goal";
+  rejects "f = g\n" "not in scope";
+  rejects ~options:"{-# OPTIONS --safe #-}\n" "postulate\n  A : Set\n"
+    "not allowed with --safe";
+  accepts "postulate\n  A : Set\n  a : A\nb : A\nb = a\n";
+  rejects ~options:"{-# OPTIONS --type-in-type #-}\n" "" "unsupported: option";
+  rejects "{-# TERMINATING #-}\nf : ℕ\nf = f\n" "unsupported: pragma";
+  rejects "instance\n  x : ℕ\n  x = 0\n" "unsupported"
+
+let literals_compute () =
+  accepts
+    "open import Agda.Builtin.Nat using (_*_; _-_; _==_; _<_)\n\
+     a : 2 + 3 * 4 ≡ 14\n\
+     a = refl\n\
+     b : 10 - 20 ≡ 0\n\
+     b = refl\n\
+     c : (1000000 * 1000000 == 1000000000000) ≡ true\n\
+     c = refl\n\
+     d : (3 < 2) ≡ false\n\
+     d = refl\n\
+     e : suc (suc zero) ≡ 2\n\
+     e = refl\n\
+     f : ℕ → Bool\n\
+     f 0 = true\n\
+     f 1 = false\n\
+     f (suc (suc n)) = f n\n\
+     g : f 5 ≡ false\n\
+     g = refl\n";
+  rejects "a : 2 + 2 ≡ 5\na = refl\n" "!=<"
+
+let () =
+  run "elab"
+    [
+      case "implicit arguments and universe levels are inferred"
+        implicit_arguments_and_universe_levels_are_inferred;
+      case "type errors report both sides" type_errors_report_both_sides;
+      case "indexed families refine types and rule out cases"
+        indexed_families_refine_types_and_rule_out_cases;
+      case "coverage and absurdity are checked"
+        coverage_and_absurdity_are_checked;
+      case "recursion must terminate" recursion_must_terminate;
+      case "datatypes must be positive and fit their universe"
+        datatypes_must_be_positive_and_fit_their_universe;
+      case "without K refuses reflexive equations"
+        without_k_refuses_reflexive_equations;
+      case "with and rewrite abstract the goal"
+        with_and_rewrite_abstract_the_goal;
+      case "records have projections and eta" records_have_projections_and_eta;
+      case "local definitions and lambdas check"
+        local_definitions_and_lambdas_check;
+      case "modules scope and generalize" modules_scope_and_generalize;
+      case "unchecked declarations never pass" unchecked_declarations_never_pass;
+      case "literals compute" literals_compute;
+    ]
