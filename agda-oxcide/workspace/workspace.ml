@@ -20,7 +20,7 @@ type document = {
   mutable bytes : int;
   input : Source.t Incremental.input;
   tokens : (Lex.t, Check.diagnostic) result Incremental.query;
-  lossless : (Lossless.t, Check.diagnostic) result Incremental.query;
+  syntax : (Parse.t, Check.diagnostic) result Incremental.query;
   checked : (Check.t, Check.diagnostic) result Incremental.query;
   formatted : (Fmt.edit list, Check.diagnostic) result Incremental.query;
   linted : (Lint.report, Check.diagnostic) result Incremental.query;
@@ -88,6 +88,7 @@ let tooling_limit () =
   Error
     {
       Check.kind = Check.Resource;
+      file = None;
       start = 0;
       length = 0;
       line = 1;
@@ -130,21 +131,21 @@ let open_document workspace ~uri ~version source =
         Check.scan ~max_bytes
           (Incremental.read reader (Incremental.source input)))
   in
-  let lossless =
+  let syntax =
     derive (fun reader ->
         Result.bind (Incremental.read reader tokens) Check.parse)
   in
   let checked =
     derive (fun reader ->
         Result.bind
-          (Incremental.read reader lossless)
-          (Check.from_lossless ~max_steps))
+          (Incremental.read reader syntax)
+          (Check.from_syntax ~max_steps))
   in
   let proved =
     derive (fun reader ->
         Result.bind
-          (Incremental.read reader lossless)
-          (Prove.from_lossless ~max_steps))
+          (Incremental.read reader syntax)
+          (Prove.from_syntax ~max_steps))
   in
   let formatted =
     derive (fun reader -> with_tokens (Incremental.read reader tokens) Fmt.plan)
@@ -169,7 +170,7 @@ let open_document workspace ~uri ~version source =
       bytes = Source.length source;
       input;
       tokens;
-      lossless;
+      syntax;
       checked;
       formatted;
       linted;
@@ -217,7 +218,7 @@ let read document query =
 
 let source document = read document (Incremental.source document.input)
 let tokens document = read document document.tokens
-let lossless document = read document document.lossless
+let syntax document = read document document.syntax
 let check document = read document document.checked
 let fmt document = read document document.formatted
 let lint document = read document document.linted
@@ -230,7 +231,7 @@ let statistics document =
   ensure_open document;
   {
     scans = Incremental.executions document.tokens;
-    parses = Incremental.executions document.lossless;
+    parses = Incremental.executions document.syntax;
     checks = Incremental.executions document.checked;
     proofs = Incremental.executions document.proved;
   }

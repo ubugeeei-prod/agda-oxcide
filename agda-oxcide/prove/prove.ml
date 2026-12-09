@@ -11,44 +11,40 @@ exception Search_limit
 let fresh names =
   let rec choose suffix =
     let name = "x" ^ string_of_int (List.length names) ^ suffix in
-    if
-      List.exists
-        (function Some current -> current = name | None -> false)
-        names
-    then choose (suffix ^ "'")
-    else name
+    if List.mem name names then choose (suffix ^ "'") else name
   in
   choose ""
 
 let spend remaining =
   if !remaining = 0 then raise Search_limit else decr remaining
 
-let rec synthesize remaining expected names =
+(* Function introduction and assumption. [names] lists the variables in scope,
+   innermost first; an empty name is not accessible. *)
+let rec synthesize remaining goal =
   spend remaining;
+  let names = Elab.goal_names goal in
   let rec assumption index seen = function
     | [] -> None
-    | name :: rest -> (
+    | name :: rest ->
         spend remaining;
-        match name with
-        | Some name
-          when (not (List.mem name seen))
-               && Typing.accepts expected (Typing.Var index) ->
-            Some (Typing.Var index)
-        | _ ->
-            assumption (index + 1)
-              (match name with None -> seen | Some name -> name :: seen)
-              rest)
+        if
+          name <> ""
+          && (not (List.mem name seen))
+          && Elab.goal_accepts goal index
+        then Some (Core.Var index)
+        else
+          assumption (index + 1) (if name = "" then seen else name :: seen) rest
   in
   match assumption 0 [] names with
   | Some term -> Some term
   | None -> (
-      match Typing.visibility expected with
+      match Elab.goal_visibility goal with
       | None -> None
       | Some visibility ->
           let name = fresh names in
           Option.map
-            (fun body -> Typing.Lam (visibility, body))
-            (synthesize remaining (Typing.enter expected) (Some name :: names)))
+            (fun body -> Core.Lam ({ Core.name; visibility }, body))
+            (synthesize remaining (Elab.goal_enter goal name)))
 
 let render names term =
   let build = Build.create ~initial_capacity:128 ~limit:(1024 * 1024) in
@@ -58,18 +54,17 @@ let render names term =
     Build.append build text
   in
   let rec print names = function
-    | Typing.Var index -> (
+    | Core.Var index -> (
         match List.nth_opt names index with
-        | Some (Some name) -> append name
+        | Some name when name <> "" -> append name
         | _ -> raise Search_limit)
-    | Typing.Lam (visibility, body) ->
-        let name = fresh names in
+    | Core.Lam (binder, body) ->
         append "λ ";
-        if visibility = Typing.Implicit then append "{";
-        append name;
-        if visibility = Typing.Implicit then append "}";
+        if binder.visibility = Core.Implicit then append "{";
+        append binder.name;
+        if binder.visibility = Core.Implicit then append "}";
         append " → ";
-        print (Some name :: names) body
+        print (binder.name :: names) body
     | _ -> raise Search_limit
   in
   print names term;
@@ -81,13 +76,13 @@ let search ?(max_search = 4096) ?(max_goals = 64) check =
   let remaining = ref max_search in
   let pending = ref [] in
   let goals = ref 0 in
-  let solve expected names (expression : Lossless.expression) =
+  let solve goal (expression : Parse.expr) =
     if !goals = max_goals then raise Search_limit;
     incr goals;
-    match synthesize remaining expected names with
+    match synthesize remaining goal with
     | None -> None
     | Some term ->
-        pending := (expression.first, names, term) :: !pending;
+        pending := (expression.first, Elab.goal_names goal, term) :: !pending;
         Some term
   in
   try
@@ -105,6 +100,7 @@ let search ?(max_search = 4096) ?(max_goals = 64) check =
     Error
       {
         Check.kind = Check.Resource;
+        file = None;
         start = 0;
         length = 0;
         line = 1;
@@ -112,10 +108,10 @@ let search ?(max_search = 4096) ?(max_goals = 64) check =
         message = "proof search or output budget exhausted";
       }
 
-let run ?max_bytes ?max_steps ?max_search ?max_goals source =
+let run ?max_bytes ?max_steps ?max_search ?max_goals ?path ?load source =
   search ?max_search ?max_goals (fun solve ->
-      Check.run ?max_bytes ?max_steps ~solve source)
+      Check.run ?max_bytes ?max_steps ~solve ?path ?load source)
 
-let from_lossless ?max_steps ?max_search ?max_goals syntax =
+let from_syntax ?max_steps ?max_search ?max_goals ?path ?load syntax =
   search ?max_search ?max_goals (fun solve ->
-      Check.from_lossless ?max_steps ~solve syntax)
+      Check.from_syntax ?max_steps ~solve ?path ?load syntax)

@@ -11,14 +11,19 @@ val run :
   ?max_steps:int ->
   ?max_search:int ->
   ?max_goals:int ->
+  ?path:string ->
+  ?load:Check.loader ->
   Source.t ->
   (t, Check.diagnostic) result
-(** Bounded function-introduction and assumption search. Every candidate is
-    checked again as part of the completed definition before results publish. *)
+(** Bounded function-introduction and assumption search. The elaborator accepts
+    a candidate only after its kernel checker confirms the candidate's type, so
+    a published solution is part of a completely checked definition. *)
 
-val from_lossless :
+val from_syntax :
   ?max_steps:int ->
   ?max_search:int ->
   ?max_goals:int ->
-  Lossless.t ->
+  ?path:string ->
+  ?load:Check.loader ->
+  Parse.t ->
   (t, Check.diagnostic) result

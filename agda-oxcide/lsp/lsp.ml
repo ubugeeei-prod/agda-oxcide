@@ -270,12 +270,12 @@ let formatting session value =
 
 let symbols session value =
   let _, document = document session value in
-  match Workspace.lossless document with
+  match Workspace.syntax document with
   | Error error when error.kind = Check.Resource -> resource ()
   | Error _ -> Json.array []
   | Ok syntax ->
-      let declarations = Lossless.declarations syntax in
-      let tokens = Lossless.tokens syntax in
+      let declarations = Parse.declarations syntax in
+      let tokens = Parse.tokens syntax in
       let source = Workspace.source document in
       let remaining = ref (1024 * 1024) in
       let count = ref 0 in
@@ -305,16 +305,53 @@ let symbols session value =
         in
         pending := symbol :: !pending
       in
-      List.iter
-        (function
-          | Lossless.Definition declaration -> emit declaration.name 12
-          | Lossless.Datatype declaration ->
-              emit declaration.name 10;
-              List.iter
-                (fun (constructor : Lossless.constructor) ->
-                  emit constructor.name 9)
-                declaration.constructors)
-        declarations;
+      (* Functions are 12, datatypes and records 10, constructors 9, fields
+         8, and modules 2 in the protocol's symbol kinds. *)
+      let rec visit (declaration : Parse.declaration) =
+        match declaration.decl with
+        | Parse.Signature { names; _ } ->
+            List.iter (fun name -> emit name 12) names
+        | Parse.Data { name; constructors; _ } ->
+            emit name 10;
+            List.iter
+              (fun (constructor : Parse.declaration) ->
+                match constructor.decl with
+                | Parse.Signature { names; _ } ->
+                    List.iter (fun name -> emit name 9) names
+                | Parse.Block (_, inner) ->
+                    List.iter
+                      (fun (inner : Parse.declaration) ->
+                        match inner.decl with
+                        | Parse.Signature { names; _ } ->
+                            List.iter (fun name -> emit name 9) names
+                        | _ -> ())
+                      inner
+                | _ -> ())
+              (Option.value constructors ~default:[])
+        | Parse.Record { name; body; _ } ->
+            emit name 10;
+            List.iter
+              (fun (member : Parse.declaration) ->
+                match member.decl with
+                | Parse.Record_constructor constructor -> emit constructor 9
+                | Parse.Block (Parse.Field, fields) ->
+                    List.iter
+                      (fun (field : Parse.declaration) ->
+                        match field.decl with
+                        | Parse.Signature { names; _ } ->
+                            List.iter (fun name -> emit name 8) names
+                        | _ -> ())
+                      fields
+                | _ -> ())
+              (Option.value body ~default:[])
+        | Parse.Module { name = Some name; body; _ } ->
+            emit name.last 2;
+            List.iter visit body
+        | Parse.Module { name = None; body; _ } -> List.iter visit body
+        | Parse.Block (_, inner) -> List.iter visit inner
+        | _ -> ()
+      in
+      List.iter visit declarations;
       Json.array (List.rev !pending)
 
 type selected_range = {
@@ -388,7 +425,7 @@ let proof_actions session value =
     | Error error when error.kind = Check.Resource -> resource ()
     | Error _ -> Json.array []
     | Ok result ->
-        let tokens = Lossless.tokens (Check.syntax result.checked) in
+        let tokens = Parse.tokens (Check.syntax result.checked) in
         if
           not
             (List.exists

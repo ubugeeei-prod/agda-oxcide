@@ -32,10 +32,10 @@ let unprovable_and_malicious_candidates_never_publish () =
   require
     (Result.is_error (prove "bad : (A : Set) → A\nbad = ?"))
     "an arbitrary inhabitant was invented";
-  let solve _ _ _ = Some (Typing.Sort 0) in
+  let solve _ _ = Some (Core.Sort (Core.Universe (Core.Def Core.level_zero))) in
   match Check.run ~solve (Source.of_string "bad : Set\nbad = ?") with
   | Error diagnostic ->
-      equal_string ~expected:"type mismatch" diagnostic.message
+      equal_string ~expected:"unsolved goal" diagnostic.message
   | Ok _ -> fail "a callback bypassed type checking"
 
 let search_limits_are_distinct_from_no_candidate () =
@@ -48,10 +48,10 @@ let search_limits_are_distinct_from_no_candidate () =
         "search exhaustion became a type error"
   | Ok _ -> fail "exhausted proof search succeeded"
 
-let proof_search_reuses_cached_lossless_views () =
+let proof_search_reuses_cached_syntax () =
   let tokens = Lex.scan (Source.of_string "id : (A : Set) → A → A\nid = ?") in
   let syntax = Result.get_ok (Check.parse tokens) in
-  let result = Result.get_ok (Prove.from_lossless syntax) in
+  let result = Result.get_ok (Prove.from_syntax syntax) in
   same syntax (Check.syntax result.checked);
   equal_int ~expected:1 (List.length result.solutions)
 
@@ -67,7 +67,7 @@ let goals_inside_constructor_clauses_recheck_as_source () =
   in
   let result = Result.get_ok (Prove.run source) in
   equal_int ~expected:2 (List.length result.solutions);
-  let tokens = Lossless.tokens (Check.syntax result.checked) in
+  let tokens = Parse.tokens (Check.syntax result.checked) in
   let completed =
     List.fold_left
       (fun source (solution : Prove.solution) ->
@@ -93,8 +93,7 @@ let () =
         unprovable_and_malicious_candidates_never_publish;
       case "search limits differ from no candidate found"
         search_limits_are_distinct_from_no_candidate;
-      case "proof search reuses cached lossless views"
-        proof_search_reuses_cached_lossless_views;
+      case "proof search reuses cached syntax" proof_search_reuses_cached_syntax;
       case "goals in constructor clauses check again as source"
         goals_inside_constructor_clauses_recheck_as_source;
     ]

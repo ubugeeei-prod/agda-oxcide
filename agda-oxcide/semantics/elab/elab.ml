@@ -30,16 +30,6 @@ type generalizable = {
 
 type module_state = Checking | Checked of entity Scope.t
 
-type session = {
-  core : Core.t;
-  load : string -> (string * string) option;
-  modules : (string, module_state) Hashtbl.t;
-  builtins : (string, int) Hashtbl.t;
-  mutable generalizables : generalizable array;
-  mutable generalizable_count : int;
-  mutable definitions : int;
-}
-
 type ctx = {
   level : int;
   env : value list;
@@ -48,6 +38,20 @@ type ctx = {
   binders : binder list;
   telescope : term Lazy.t list;
   bound : bool list;
+}
+
+type goal = { goal_core : Core.t; goal_ctx : ctx; goal_type : value }
+
+type session = {
+  core : Core.t;
+  load : string -> (string * string) option;
+  modules : (string, module_state) Hashtbl.t;
+  builtins : (string, int) Hashtbl.t;
+  mutable generalizables : generalizable array;
+  mutable generalizable_count : int;
+  mutable definitions : int;
+  mutable imported : int;
+  solve : (goal -> Parse.expr -> term option) option;
 }
 
 type pattern =
@@ -595,13 +599,29 @@ let local_declarations :
 let extended_lambda : (state -> ctx -> Parse.expr -> value -> term) ref =
   ref (fun _ _ _ _ -> raise (Internal "extended lambdas are not installed"))
 
+let verify_candidate : (state -> ctx -> term -> value -> bool) ref =
+  ref (fun _ _ _ _ -> false)
+
 let rec check e ctx (expr : Parse.expr) expected =
+  Core.tick e.core;
   Core.set_origin e.core expr.first;
   match expr.form with
   | Parse.Paren inner -> check e ctx inner expected
   | Parse.Lambda (bindings, body) ->
       check_lambda e ctx expr.first (lambda_names e bindings) body expected
-  | Parse.Question -> fail e expr.first "unsolved goal"
+  | Parse.Question -> (
+      (* A goal is never success by itself. A solver may propose a term; it
+         is accepted only after the kernel checker confirms its type. *)
+      match e.session.solve with
+      | None -> fail e expr.first "unsolved goal"
+      | Some solve -> (
+          match
+            solve
+              { goal_core = e.core; goal_ctx = ctx; goal_type = expected }
+              expr
+          with
+          | Some term when !verify_candidate e ctx term expected -> term
+          | _ -> fail e expr.first "unsolved goal"))
   | Parse.Let (declarations, body) ->
       fst
         (!local_declarations e ctx declarations (fun ctx ->
@@ -747,6 +767,7 @@ and pi_type e ctx names body =
         Core.pi_sort e.core ctx.level domain_sort codomain_sort )
 
 and infer e ctx (expr : Parse.expr) =
+  Core.tick e.core;
   Core.set_origin e.core expr.first;
   match expr.form with
   | Parse.Paren inner -> infer e ctx inner
@@ -2111,7 +2132,7 @@ let trivial_directive (directive : Parse.directive) =
 let load_module : (state -> int -> string -> entity Scope.t) ref =
   ref (fun _ _ _ -> raise (Internal "module loading is not installed"))
 
-let positivity : (state -> int -> int -> unit) ref = ref (fun _ _ _ -> ())
+let positivity : (state -> int array -> int -> unit) ref = ref (fun _ _ _ -> ())
 let termination : (state -> (int * int) list -> unit) ref = ref (fun _ _ -> ())
 
 let rec flatten_instances (declarations : Parse.declaration list) =
@@ -2561,6 +2582,7 @@ and data e ctx token name params signature constructors =
       let sort = data_sort e inner id in
       let ids = ref [] in
       let names = ref [] in
+      let origins = ref [] in
       List.iter
         (fun (declaration : Parse.declaration) ->
           match declaration.decl with
@@ -2607,6 +2629,13 @@ and data e ctx token name params signature constructors =
                   let spelling = text e constructor_name in
                   if List.mem spelling !names then
                     fail e constructor_name ("duplicate constructor " ^ spelling);
+                  (match Scope.find e.scope spelling with
+                  | Some { entity = Constructors _; _ } -> ()
+                  | _ ->
+                      if List.mem spelling e.declared then
+                        fail e constructor_name
+                          ("duplicate definition of " ^ spelling));
+                  origins := type_.first :: !origins;
                   let closed = close_hidden inner (quote e inner value) in
                   let constructor =
                     Core.add_global e.core ~name:(qualified e spelling)
@@ -2631,7 +2660,7 @@ and data e ctx token name params signature constructors =
       let ids = List.rev !ids in
       let names = List.rev !names in
       info.constructors <- Array.of_list ids;
-      !positivity e token id;
+      !positivity e (Array.of_list (List.rev !origins)) id;
       info.defined <- true;
       let space =
         List.fold_left2
@@ -2811,7 +2840,7 @@ and record e ctx token name params signature body =
               })
         fields;
       info.projections <- projections;
-      !positivity e token id;
+      !positivity e [| token |] id;
       let recursive =
         List.exists (fun (_, _, term) -> mentions_global id term) fields
       in
@@ -2985,7 +3014,7 @@ let primitive_module =
     (Global (Core.level_max, 0))
     { Scope.associativity = Scope.Left; level = 6.0 }
 
-let session ?max_steps ?max_depth ~load () =
+let session ?max_steps ?max_depth ?solve ~load () =
   {
     core = Core.create ?max_steps ?max_depth ();
     load;
@@ -2994,10 +3023,51 @@ let session ?max_steps ?max_depth ~load () =
     generalizables = [||];
     generalizable_count = 0;
     definitions = 0;
+    imported = 0;
+    solve;
   }
 
-let definitions session = session.definitions
-let core session = session.core
+(* Definitions of the checked file itself, without its imports. *)
+let definitions session = session.definitions - session.imported
+
+(* Goals, as seen by a proof search. *)
+let goal_names goal = goal.goal_ctx.names
+
+let goal_visibility goal =
+  match Core.force goal.goal_core goal.goal_type with
+  | VPi (binder, _, _) -> Some binder.visibility
+  | _ -> None
+
+let goal_accepts goal index =
+  index >= 0
+  && index < goal.goal_ctx.level
+  && Core.convertible goal.goal_core goal.goal_ctx.level
+       (List.nth goal.goal_ctx.types index)
+       goal.goal_type
+
+let goal_enter goal name =
+  match Core.force goal.goal_core goal.goal_type with
+  | VPi (binder, domain, closure) ->
+      let ctx = goal.goal_ctx in
+      {
+        goal with
+        goal_ctx =
+          {
+            level = ctx.level + 1;
+            env = VRigid (ctx.level, []) :: ctx.env;
+            types = domain :: ctx.types;
+            names = name :: ctx.names;
+            binders = { binder with name } :: ctx.binders;
+            telescope =
+              lazy (Core.quote goal.goal_core ctx.level domain) :: ctx.telescope;
+            bound = true :: ctx.bound;
+          };
+        goal_type =
+          Core.instantiate goal.goal_core closure (VRigid (ctx.level, []));
+      }
+  | _ -> invalid_arg "Elab.goal_enter: the goal is not a function type"
+
+let core (session : session) = session.core
 
 let check_source session ~path ~name tokens (file : Parse.t) =
   let e =
@@ -3064,6 +3134,7 @@ let () =
             match session.load name with
             | None -> fail e token ("module not found: " ^ name)
             | Some (path, text) ->
+                let before = session.definitions in
                 Hashtbl.replace session.modules name Checking;
                 let tokens = Lex.scan (Source.of_string text) in
                 if Lex.has_errors tokens then
@@ -3076,6 +3147,8 @@ let () =
                 in
                 let scope = check_source session ~path ~name tokens file in
                 Hashtbl.replace session.modules name (Checked scope);
+                session.imported <-
+                  session.imported + (session.definitions - before);
                 scope)
 
 let check session ~path (file : Parse.t) =
@@ -3193,6 +3266,17 @@ and core_check e ctx term expected =
               ^ show e ctx expected))
       | Meta _, _ -> ()
       | _ -> agree (core_infer e ctx term))
+
+let () =
+  verify_candidate :=
+    fun e ctx term expected ->
+      let depth = Core.depth e.core in
+      try
+        core_check e ctx term expected;
+        true
+      with Ill_typed _ | Internal _ ->
+        Core.restore_depth e.core depth;
+        false
 
 (* With-abstraction. *)
 
@@ -3829,7 +3913,7 @@ let rec strictly_positive e ~self is_global variable depth term =
 
 let () =
   positivity :=
-    fun e token id ->
+    fun e origins id ->
       let info = Option.get (datatype_of e id) in
       let pending other =
         other = id
@@ -3839,8 +3923,9 @@ let () =
         | None -> false
       in
       let positive = Array.make info.parameters true in
-      Array.iter
-        (fun constructor ->
+      Array.iteri
+        (fun ordinal constructor ->
+          let token = origins.(min ordinal (Array.length origins - 1)) in
           let fields = (constructor_of e constructor).fields in
           let rec skip count term =
             if count = 0 then term

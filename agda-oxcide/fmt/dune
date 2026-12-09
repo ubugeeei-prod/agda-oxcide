@@ -9,11 +9,7 @@
 (test
  (name fmt_test)
  (modules fmt_test)
- (libraries
-  agx-fmt
-  agx-semantics.structural
-  agx-syntax.lossless
-  agx-test-support))
+ (libraries agx-fmt agx-semantics.check agx-test-support))
 
 (install
  (section lib)

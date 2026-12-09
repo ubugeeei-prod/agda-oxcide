@@ -2,14 +2,28 @@ open Test_support
 
 let check text = Check.run (Source.of_string text)
 
-let owned_identity_fixture_checks_in_process () =
-  let source =
-    In_channel.with_open_bin "../../../.x/fixtures/owned/identity.agda"
-      In_channel.input_all
-  in
-  match check source with
-  | Ok result -> equal_int ~expected:2 (Check.declarations result)
+let fixture name =
+  In_channel.with_open_bin
+    ("../../../.x/fixtures/owned/" ^ name)
+    In_channel.input_all
+
+let definitions name expected =
+  match check (fixture name) with
+  | Ok result -> equal_int ~expected (Check.declarations result)
   | Error error -> fail error.message
+
+let owned_fixtures_check_in_process () =
+  definitions "identity.agda" 2;
+  definitions "nat.agda" 6;
+  definitions "recursive_nat.agda" 10;
+  definitions "sort_shadow.agda" 4
+
+let the_negative_fixture_fails_for_the_oracle_reason () =
+  match check (fixture "wrong_type.agda") with
+  | Error diagnostic ->
+      require (diagnostic.kind = Check.Typing) "wrong diagnostic category";
+      equal_string ~expected:"Bool !=< Nat" diagnostic.message
+  | Ok _ -> fail "a boolean checked as a natural"
 
 let diagnostics_keep_exact_byte_origins () =
   (match check "-- λ\r\n\t\xff" with
@@ -19,17 +33,30 @@ let diagnostics_keep_exact_byte_origins () =
       equal_int ~expected:9 diagnostic.column;
       equal_int ~expected:8 diagnostic.start
   | Ok _ -> fail "invalid UTF-8 checked");
-  match check "bad : Set\nbad = Set" with
+  (match check "bad : Set\nbad = Set" with
   | Error diagnostic ->
       require (diagnostic.kind = Check.Typing) "wrong typing category";
-      equal_string ~expected:"type mismatch" diagnostic.message
-  | Ok _ -> fail "type-in-type was accepted"
+      equal_string ~expected:"Set₁ !=< Set" diagnostic.message;
+      equal_int ~expected:2 diagnostic.line;
+      equal_int ~expected:7 diagnostic.column
+  | Ok _ -> fail "type-in-type was accepted");
+  match check "x : Set₁\nx = (y" with
+  | Error diagnostic ->
+      require (diagnostic.kind = Check.Syntax) "wrong syntax category";
+      equal_int ~expected:2 diagnostic.line
+  | Ok _ -> fail "an unclosed parenthesis parsed"
 
 let syntax_goals_and_resource_failures_are_not_success () =
   List.iter
     (fun text ->
       require (Result.is_error (check text)) "invalid source checked")
-    [ "postulate A : Set"; "x : Set\nx = ?"; "x : Set\nx = x" ];
+    [
+      "{-# OPTIONS --safe #-}\npostulate A : Set";
+      "x : Set\nx = ?";
+      "x : Set\nx = x";
+      "x : Set₁";
+      "x = do y";
+    ];
   match Check.run ~max_steps:0 (Source.of_string "U : Set₁\nU = Set") with
   | Error diagnostic ->
       require (diagnostic.kind = Check.Resource) "budget became a type error"
@@ -44,24 +71,15 @@ let suppressed_lexical_messages_do_not_become_clean () =
         "suppressed failure changed category"
   | None -> fail "suppressed lexical errors became clean"
 
-let checking_reuses_the_exact_lossless_owner () =
+let checking_reuses_the_exact_syntax_owner () =
   let tokens =
     Result.get_ok (Check.scan (Source.of_string "U : Set₁\nU = Set"))
   in
   let syntax = Result.get_ok (Check.parse tokens) in
-  let checked = Result.get_ok (Check.from_lossless syntax) in
+  let checked = Result.get_ok (Check.from_syntax syntax) in
   same syntax (Check.syntax checked);
-  same tokens (Lossless.tokens (Check.syntax checked));
+  same tokens (Parse.tokens (Check.syntax checked));
   equal_int ~expected:1 (Check.declarations checked)
-
-let owned_naturals_check_through_the_native_pipeline () =
-  let source =
-    In_channel.with_open_bin "../../../.x/fixtures/owned/nat.agda"
-      In_channel.input_all
-  in
-  match check source with
-  | Ok result -> equal_int ~expected:6 (Check.declarations result)
-  | Error diagnostic -> fail diagnostic.message
 
 let invalid_constructor_diagnostics_keep_their_source_location () =
   match check "data D : Set where\n  okay : D\n  bad : (D → D) → D\n" with
@@ -82,50 +100,52 @@ let duplicate_and_universe_invalid_datatypes_never_check () =
       "data D : Set where\n  c : D\n  c : D\n";
       "data D : Set where\n  D : D\n";
       "data D : Set where\n  c : D\nc : Set₁\nc = Set\n";
-      "data D : Set → Set where\n";
     ];
   require
     (Result.is_ok (check "U : Set₁\nU = Set\ndata D : U where\n  c : D\n"))
-    "a checked universe alias was rejected"
-
-let owned_recursive_arithmetic_checks_without_an_external_process () =
-  let source =
-    In_channel.with_open_bin "../../../.x/fixtures/owned/recursive_nat.agda"
-      In_channel.input_all
-  in
-  match check source with
-  | Ok result -> equal_int ~expected:10 (Check.declarations result)
-  | Error diagnostic -> fail diagnostic.message
-
-let locally_shadowed_sorts_keep_their_meaning () =
-  let source =
-    In_channel.with_open_bin "../../../.x/fixtures/owned/sort_shadow.agda"
-      In_channel.input_all
-  in
+    "a checked universe alias was rejected";
   require
-    (Result.is_ok (check source))
-    "a local sort spelling was interpreted as a builtin"
+    (Result.is_ok (check "data D : Set → Set₁ where\n  c : (A : Set) → D A\n"))
+    "an indexed family was rejected"
+
+let imports_resolve_through_the_loader_then_the_library () =
+  let load = function
+    | "Local" -> Some ("Local.agda", "module Local where\nU : Set₁\nU = Set\n")
+    | "Broken" -> Some ("Broken.agda", "module Broken where\nb : Set\nb = Set\n")
+    | _ -> None
+  in
+  let run text = Check.run ~load (Source.of_string text) in
+  require
+    (Result.is_ok
+       (run "open import Local\nopen import Agda.Builtin.Nat\nV : U\nV = Nat\n"))
+    "a loaded module and a builtin module did not resolve";
+  (match run "open import Broken\n" with
+  | Error diagnostic ->
+      require (diagnostic.file = Some "Broken.agda") "the failing file was lost";
+      equal_int ~expected:3 diagnostic.line
+  | Ok _ -> fail "an ill-typed import was accepted");
+  match check "open import Local\n" with
+  | Error diagnostic ->
+      equal_string ~expected:"module not found: Local" diagnostic.message
+  | Ok _ -> fail "a module resolved without a loader"
 
 let () =
   run "check"
     [
-      case "the owned identity fixture checks in process"
-        owned_identity_fixture_checks_in_process;
+      case "owned fixtures check in process" owned_fixtures_check_in_process;
+      case "the negative fixture fails for the oracle's reason"
+        the_negative_fixture_fails_for_the_oracle_reason;
       case "diagnostics retain byte origins" diagnostics_keep_exact_byte_origins;
       case "syntax, goals, and budgets never become success"
         syntax_goals_and_resource_failures_are_not_success;
       case "suppressed lexical messages do not become clean"
         suppressed_lexical_messages_do_not_become_clean;
-      case "checking reuses the exact lossless owner"
-        checking_reuses_the_exact_lossless_owner;
-      case "owned naturals check through the native pipeline"
-        owned_naturals_check_through_the_native_pipeline;
+      case "checking reuses the exact syntax owner"
+        checking_reuses_the_exact_syntax_owner;
       case "invalid constructors retain exact source locations"
         invalid_constructor_diagnostics_keep_their_source_location;
       case "duplicate and universe-invalid datatypes never check"
         duplicate_and_universe_invalid_datatypes_never_check;
-      case "owned recursive arithmetic checks natively"
-        owned_recursive_arithmetic_checks_without_an_external_process;
-      case "local sort shadowing retains its source meaning"
-        locally_shadowed_sorts_keep_their_meaning;
+      case "imports resolve through the loader, then the library"
+        imports_resolve_through_the_loader_then_the_library;
     ]

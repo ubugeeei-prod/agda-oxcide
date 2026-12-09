@@ -43,6 +43,9 @@ let report display (diagnostic : Check.diagnostic) =
     | Check.Typing -> ("typing", 1)
     | Check.Resource -> ("resource", 3)
   in
+  let display =
+    match diagnostic.file with Some file -> one_line file | None -> display
+  in
   Printf.eprintf "%s:%d:%d: %s: %s\n%!" display diagnostic.line
     diagnostic.column kind
     (one_line diagnostic.message);
@@ -50,7 +53,8 @@ let report display (diagnostic : Check.diagnostic) =
 
 let execute mode arguments =
   let max_bytes = ref (16 * 1024 * 1024) in
-  let remaining_steps = ref 1_000_000 in
+  let remaining_steps = ref 100_000_000 in
+  let includes = ref [] in
   let files = ref [] in
   let check_format = ref false in
   let remaining_search = ref 4096 in
@@ -81,6 +85,9 @@ let execute mode arguments =
         ( "--max-bytes",
           Arg.Int (nonnegative "max-bytes" max_bytes),
           " Maximum source bytes per file" );
+        ( "--include",
+          Arg.String (fun directory -> includes := directory :: !includes),
+          "DIR Also resolve imported modules under DIR" );
         ( "--max-steps",
           Arg.Int (nonnegative "max-steps" remaining_steps),
           " Shared typing work budget" );
@@ -97,6 +104,49 @@ let execute mode arguments =
   if List.length files > 1024 then
     raise (Arg.Bad "at most 1024 files per request");
   let remaining_bytes = ref (64 * 1024 * 1024) in
+  (* Imported modules are files below the checked file's module root or an
+     include directory. Their bytes count against the same input budget. *)
+  let load path source =
+    let depth =
+      match Check.scan source with
+      | Error _ -> 0
+      | Ok tokens -> (
+          match Check.parse tokens with
+          | Error _ -> 0
+          | Ok syntax -> (
+              match Parse.header syntax with
+              | Some (name, _) ->
+                  List.length
+                    (String.split_on_char '.' (Parse.name_text tokens name))
+                  - 1
+              | None -> 0))
+    in
+    let rec up directory count =
+      if count = 0 then directory
+      else up (Filename.dirname directory) (count - 1)
+    in
+    let directory = if path = "-" then "." else Filename.dirname path in
+    let roots = up directory depth :: List.rev !includes in
+    fun name ->
+      let relative =
+        String.concat Filename.dir_sep (String.split_on_char '.' name) ^ ".agda"
+      in
+      List.find_map
+        (fun root ->
+          let candidate = Filename.concat root relative in
+          if Sys.file_exists candidate then (
+            let text =
+              try read_source candidate (min !max_bytes !remaining_bytes)
+              with Input_limit ->
+                Printf.eprintf "%s: resource: source byte budget exhausted\n"
+                  (one_line candidate);
+                raise (Stop 3)
+            in
+            remaining_bytes := !remaining_bytes - Source.length text;
+            Some (candidate, Source.bytes text))
+          else None)
+        roots
+  in
   List.iter
     (fun path ->
       let display = if path = "-" then "<stdin>" else one_line path in
@@ -115,7 +165,8 @@ let execute mode arguments =
         match mode with
         | Checking -> (
             match
-              Check.run ~max_bytes:!max_bytes ~max_steps:!remaining_steps source
+              Check.run ~max_bytes:!max_bytes ~max_steps:!remaining_steps ~path
+                ~load:(load path source) source
             with
             | Ok result ->
                 remaining_steps := Check.remaining_steps result;
@@ -124,8 +175,9 @@ let execute mode arguments =
             | Error diagnostic -> report display diagnostic)
         | Proving -> (
             match
-              Prove.run ~max_bytes:!max_bytes ~max_steps:!remaining_steps
-                ~max_search:!remaining_search ~max_goals:!remaining_goals source
+              Prove.run ~max_bytes:!max_bytes ~max_steps:!remaining_steps ~path
+                ~load:(load path source) ~max_search:!remaining_search
+                ~max_goals:!remaining_goals source
             with
             | Error diagnostic -> report display diagnostic
             | Ok result ->
@@ -133,7 +185,7 @@ let execute mode arguments =
                 remaining_search := result.remaining_search;
                 remaining_goals :=
                   !remaining_goals - List.length result.solutions;
-                let tokens = Lossless.tokens (Check.syntax result.checked) in
+                let tokens = Parse.tokens (Check.syntax result.checked) in
                 List.iter
                   (fun (solution : Prove.solution) ->
                     let token = Lex.token tokens solution.token in

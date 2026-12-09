@@ -45,7 +45,7 @@ let input_diagnostics_and_exit_statuses_are_distinct () =
         path
       in
       let bad = file "bad.agda" "bad : Set\nbad = Set\n" in
-      containing (expect 1 [ "check"; bad ]).stderr "typing: type mismatch";
+      containing (expect 1 [ "check"; bad ]).stderr "typing: Set₁ !=< Set";
       let goal = file "goal.agda" "goal : Set\ngoal = ?\n" in
       containing (expect 1 [ "check"; goal ]).stderr "unsolved goal";
       let invalid = file "invalid.agda" "\255" in

@@ -9,7 +9,7 @@
   agx-incremental
   agx-text.index
   agx-syntax.lex
-  agx-syntax.lossless
+  agx-syntax.parse
   agx-semantics.check
   agx-fmt
   agx-lint

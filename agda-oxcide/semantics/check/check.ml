@@ -1,8 +1,9 @@
-type t = { syntax : Lossless.t; semantics : Structural.t }
+type t = { syntax : Parse.t; session : Elab.session }
 type kind = Lexical | Syntax | Typing | Resource
 
 type diagnostic = {
   kind : kind;
+  file : string option;
   start : int;
   length : int;
   line : int;
@@ -10,11 +11,11 @@ type diagnostic = {
   message : string;
 }
 
-let declarations result = Structural.declarations result.semantics
-let syntax result = result.syntax
+type loader = string -> (string * string) option
 
-let remaining_steps result =
-  Typing.remaining_steps (Structural.typing result.semantics)
+let declarations result = Elab.definitions result.session
+let syntax result = result.syntax
+let remaining_steps result = Core.remaining_steps (Elab.core result.session)
 
 (* Used only on a lexical failure, once per request. Normal checking reads the
    positions already stored on tokens. Byte offsets remain the diagnostic origin. *)
@@ -45,6 +46,7 @@ let at_token tokens kind index message =
   Error
     {
       kind;
+      file = None;
       start = token.#start;
       length = token.#length;
       line = token.#line;
@@ -67,6 +69,7 @@ let lexical_diagnostic tokens =
       Some
         {
           kind = Lexical;
+          file = None;
           start = diagnostic.start;
           length = diagnostic.length;
           line;
@@ -77,6 +80,7 @@ let lexical_diagnostic tokens =
       Some
         {
           kind = Lexical;
+          file = None;
           start = 0;
           length = 0;
           line = 1;
@@ -85,22 +89,25 @@ let lexical_diagnostic tokens =
         }
   | [] -> None
 
+let exhausted () =
+  Error
+    {
+      kind = Resource;
+      file = None;
+      start = 0;
+      length = 0;
+      line = 1;
+      column = 1;
+      message = "checking resource budget exhausted";
+    }
+
 let guard action =
   try action ()
   with
-  | Lex.Resource_exhausted _ | Lossless.Resource_exhausted
-  | Structural.Resource_exhausted | Typing.Resource_exhausted _
-  | Intern.Resource_exhausted _ | Intern.Capacity_exhausted
+  | Lex.Resource_exhausted _ | Parse.Resource_exhausted
+  | Core.Resource_exhausted _ | Stack_overflow | Out_of_memory
   ->
-    Error
-      {
-        kind = Resource;
-        start = 0;
-        length = 0;
-        line = 1;
-        column = 1;
-        message = "checking resource budget exhausted";
-      }
+    exhausted ()
 
 let scan ?max_bytes source = guard (fun () -> Ok (Lex.scan ?max_bytes source))
 
@@ -109,22 +116,57 @@ let parse tokens =
       match lexical_diagnostic tokens with
       | Some diagnostic -> Error diagnostic
       | None -> (
-          try Ok (Lossless.parse tokens)
-          with Lossless.Error diagnostic ->
+          try Ok (Parse.parse tokens)
+          with Parse.Error diagnostic ->
             at_token tokens Syntax diagnostic.token diagnostic.message))
 
-let from_lossless ?(max_steps = 1_000_000) ?solve syntax =
-  let tokens = Lossless.tokens syntax in
+(* Builtin modules come from the embedded library unless a loader overrides
+   them. No file is read unless the caller supplies a loader that does. *)
+let embedded name =
+  Option.map (fun text -> ("<builtin>/" ^ name, text)) (Library.find name)
+
+let from_syntax ?(max_steps = 100_000_000) ?solve ?(path = "<source>")
+    ?(load = fun _ -> None) syntax =
+  let tokens = Parse.tokens syntax in
   guard (fun () ->
       match lexical_diagnostic tokens with
       | Some diagnostic -> Error diagnostic
       | None -> (
+          let load name =
+            match load name with
+            | Some found -> Some found
+            | None -> embedded name
+          in
+          let session = Elab.session ~max_steps ?solve ~load () in
           try
-            let semantics = Structural.check ~max_steps ?solve syntax in
-            Ok { syntax; semantics }
-          with Structural.Error diagnostic ->
-            at_token tokens Typing diagnostic.token diagnostic.message))
+            Elab.check session ~path syntax;
+            Ok { syntax; session }
+          with
+          | Elab.Error diagnostic ->
+              Error
+                {
+                  kind = Typing;
+                  file =
+                    (if String.equal diagnostic.path path then None
+                     else Some diagnostic.path);
+                  start = diagnostic.start;
+                  length = diagnostic.length;
+                  line = diagnostic.line;
+                  column = diagnostic.column;
+                  message = diagnostic.message;
+                }
+          | Core.Internal message ->
+              Error
+                {
+                  kind = Typing;
+                  file = None;
+                  start = 0;
+                  length = 0;
+                  line = 1;
+                  column = 1;
+                  message = "internal error: " ^ message;
+                }))
 
-let run ?max_bytes ?max_steps ?solve source =
+let run ?max_bytes ?max_steps ?solve ?path ?load source =
   Result.bind (scan ?max_bytes source) (fun tokens ->
-      Result.bind (parse tokens) (from_lossless ?max_steps ?solve))
+      Result.bind (parse tokens) (from_syntax ?max_steps ?solve ?path ?load))

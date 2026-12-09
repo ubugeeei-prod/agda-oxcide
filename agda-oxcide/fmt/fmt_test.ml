@@ -29,8 +29,9 @@ let comments_literals_and_goals_are_opaque () =
 let checked_programs_remain_checked () =
   let source = "id : {A : Set} → A → A  \nid x = x  " in
   let check text =
-    text |> scan |> Lossless.parse |> Structural.check
-    |> Structural.declarations
+    match Check.run (Source.of_string text) with
+    | Ok checked -> Check.declarations checked
+    | Error diagnostic -> fail diagnostic.message
   in
   equal_int ~expected:(check source) (check (fmt source))
 

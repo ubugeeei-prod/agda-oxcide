@@ -5,11 +5,11 @@
  (libraries
   agx-text.source
   agx-text.utf8
-  agx-text.intern
   agx-syntax.lex
-  agx-syntax.lossless
-  agx-semantics.structural
-  agx-semantics.typing)
+  agx-syntax.parse
+  agx-semantics.core
+  agx-semantics.elab
+  agx-semantics.library)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
@@ -21,7 +21,8 @@
   ../../../.x/fixtures/owned/identity.agda
   ../../../.x/fixtures/owned/nat.agda
   ../../../.x/fixtures/owned/recursive_nat.agda
-  ../../../.x/fixtures/owned/sort_shadow.agda))
+  ../../../.x/fixtures/owned/sort_shadow.agda
+  ../../../.x/fixtures/owned/wrong_type.agda))
 
 (install
  (section lib)

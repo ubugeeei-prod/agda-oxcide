@@ -249,7 +249,7 @@ let workspace_workload name change source edited =
       (match change with
       | Warm | Noop -> ()
       | Edit ->
-          let current = Check.syntax result |> Lossless.tokens |> Lex.source in
+          let current = Check.syntax result |> Parse.tokens |> Lex.source in
           if current != requested then
             failwith (name ^ ": checked a stale document revision"));
       Check.declarations result
@@ -272,7 +272,16 @@ let agda_workloads () =
   let source = Source.of_string (agda_fixture ~edited:false) in
   let edited = Source.of_string (agda_fixture ~edited:true) in
   let tokens = scan source in
-  let lossless = checked (Check.parse tokens) in
+  let syntax = checked (Check.parse tokens) in
+  let signatures syntax =
+    List.fold_left
+      (fun count (declaration : Parse.declaration) ->
+        match declaration.decl with
+        | Parse.Signature _ -> count + 1
+        | _ -> count)
+      0
+      (Parse.declarations syntax)
+  in
   let stage name count operation =
     workload name
       (sum_operations (fun _ -> operation ()))
@@ -281,9 +290,9 @@ let agda_workloads () =
   [
     stage "agda_lex" (Lex.count tokens) (fun () -> Lex.count (scan source));
     stage "agda_parse" fixture_declarations (fun () ->
-        List.length (Lossless.declarations (checked (Check.parse tokens))));
+        signatures (checked (Check.parse tokens)));
     stage "agda_typing" fixture_declarations (fun () ->
-        Check.declarations (checked (Check.from_lossless lossless)));
+        Check.declarations (checked (Check.from_syntax syntax)));
     stage "agda_check" fixture_declarations (fun () ->
         Check.declarations (checked (Check.run source)));
     workspace_workload "agda_warm" Warm source edited;

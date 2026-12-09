@@ -6,9 +6,9 @@
   agx-text.build
   agx-text.source
   agx-syntax.lex
-  agx-syntax.lossless
-  agx-semantics.typing
-  agx-semantics.structural
+  agx-syntax.parse
+  agx-semantics.core
+  agx-semantics.elab
   agx-semantics.check)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))

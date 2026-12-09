@@ -22,7 +22,7 @@ val create :
   unit ->
   t
 (** Single-owner session. Defaults: 128 open documents, 4096 lifetime URI
-    identities, 16 MiB per source, 64 MiB current source bytes, and 1M typing
+    identities, 16 MiB per source, 64 MiB current source bytes, and 1M checking
     steps per check/proof query. Query caches have additional bounded overhead. *)
 
 val open_document : t -> uri:string -> version:int -> Source.t -> document
@@ -38,7 +38,7 @@ val uri : document -> string
 val version : document -> int
 val source : document -> Source.t
 val tokens : document -> (Lex.t, Check.diagnostic) result
-val lossless : document -> (Lossless.t, Check.diagnostic) result
+val syntax : document -> (Parse.t, Check.diagnostic) result
 val check : document -> (Check.t, Check.diagnostic) result
 val fmt : document -> (Fmt.edit list, Check.diagnostic) result
 val lint : document -> (Lint.report, Check.diagnostic) result

@@ -11,7 +11,7 @@ let queries_share_tokens_and_noop_changes_reuse_results () =
   let document = open_ workspace "file:///identity.agda" valid in
   let checked = Result.get_ok (Workspace.check document) in
   let tokens = Result.get_ok (Workspace.tokens document) in
-  same tokens (Lossless.tokens (Check.syntax checked));
+  same tokens (Parse.tokens (Check.syntax checked));
   ignore (Result.get_ok (Workspace.fmt document));
   ignore (Result.get_ok (Workspace.lint document));
   let before = Workspace.statistics document in
@@ -41,7 +41,7 @@ let invalid_changes_never_return_old_success () =
   require (Result.is_error (Workspace.check document)) "returned stale success";
   let proof = Result.get_ok (Workspace.prove document) in
   equal_int ~expected:1 (List.length proof.solutions);
-  let syntax = Result.get_ok (Workspace.lossless document) in
+  let syntax = Result.get_ok (Workspace.syntax document) in
   same syntax (Check.syntax proof.checked);
   Workspace.change workspace document ~version:3 (Source.of_string "\xff");
   require (Result.is_error (Workspace.check document)) "invalid bytes checked";

@@ -1,14 +1,19 @@
 # Source checking
 
-Compose the lossless lex, source-owned lossless views, canonical resolution,
-expected-type-guided elaboration, and independent type checking in memory.
-Successful reports retain syntax and checked semantics. Failures retain byte
-origins and distinguish lexical, lossless, typing, and resource errors.
+Compose scanning, layout-aware parsing, and elaboration in memory. A successful
+report retains the syntax tree and the checked session. Failures retain byte
+origins and distinguish lexical, syntax, typing, and resource errors. A failure
+inside an imported module names that module's file.
 
-The owned identity fixture is exercised through this path without invoking Agda.
-Imports and other unsupported declarations fail explicitly. Unsolved goals never
-become successful modules. Type-checking fuel can be carried across successful
-requests by a workspace caller. Source bytes and semantic work have separate limits.
+Imports resolve through the caller's loader first and then through the embedded
+builtin library. Without a loader no file is read, so in-memory callers such as
+the language server can only import builtin modules. The command-line tool
+supplies a loader over the module root and include directories.
+
+Unsolved goals never become successful modules. A proof-search callback may
+propose a term for a goal, but the elaborator accepts it only after its kernel
+checker confirms the type. Source bytes and kernel steps have separate limits;
+exhausting either is a resource diagnostic, not a typing result.
 
 The safe outcome model distinguishes checked results from failures. It is not a
 refinement of the source pipeline or a proof of full Agda compatibility.

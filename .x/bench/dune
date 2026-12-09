@@ -6,7 +6,7 @@
   agx-text.scan
   agx-text.source
   agx-syntax.lex
-  agx-syntax.lossless
+  agx-syntax.parse
   agx-semantics.check
   agx-workspace
   runtime_events)
