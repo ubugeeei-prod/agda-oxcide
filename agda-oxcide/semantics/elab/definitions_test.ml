@@ -66,7 +66,8 @@ let a_recursive_call_under_applied_lemmas_is_checked () =
   (* While a function is being defined its own calls are stuck. A lemma
      applied to such a call is stuck on it too, and stays so until the
      definition is complete. *)
-  accepts {|
+  accepts
+    {|
 sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
 sym refl = refl
 cong : ∀ {A B : Set} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y

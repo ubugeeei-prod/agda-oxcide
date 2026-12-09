@@ -124,9 +124,13 @@ let division_helpers_are_verified_like_the_other_builtins () =
   (* A function that ignores its arguments would disagree with the kernel's
      division on literals. *)
   rejects ~bare:true
-    (nat ^ "bad : N → N → N → N → N\nbad k m n j = z\n{-# BUILTIN NATDIVSUCAUX bad #-}\n")
+    (nat
+   ^ "bad : N → N → N → N → N\n\
+      bad k m n j = z\n\
+      {-# BUILTIN NATDIVSUCAUX bad #-}\n")
     "does not satisfy the defining equations";
-  rejects ~bare:true (nat ^ div ^ "{-# BUILTIN NATMODSUCAUX div-helper #-}\n")
+  rejects ~bare:true
+    (nat ^ div ^ "{-# BUILTIN NATMODSUCAUX div-helper #-}\n")
     "does not satisfy the defining equations";
   rejects ~bare:true
     (nat ^ "two : N → N → N\ntwo m n = n\n{-# BUILTIN NATDIVSUCAUX two #-}\n")
