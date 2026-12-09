@@ -117,6 +117,67 @@ let rec body context solve expected locals depth parameters
             "function parameter visibility does not match its type"
       | None -> fail expression.first "too many function parameters")
 
+let reserve context token =
+  let name = symbol context token in
+  let index = slot context name in
+  if context.globals.(index) <> -1 then fail token "duplicate declaration";
+  context.globals.(index) <- -2;
+  index
+
+let definition context typing solve (declaration : Surface.definition) =
+  let index = reserve context declaration.name in
+  let annotation = lower context [] 0 declaration.signature in
+  let expected =
+    try Typing.prepare typing annotation
+    with Typing.Error error ->
+      fail declaration.signature.first (Typing.error_message error)
+  in
+  let term =
+    body context solve expected [] 0 declaration.parameters declaration.body
+  in
+  let global =
+    try Typing.define_prepared expected ~body:term
+    with Typing.Error error ->
+      fail declaration.body.first (Typing.error_message error)
+  in
+  context.globals.(index) <- global
+
+let datatype context typing (declaration : Surface.datatype) =
+  let index = reserve context declaration.name in
+  let annotation = lower context [] 0 declaration.signature in
+  let level =
+    try Typing.sort_level typing annotation
+    with Typing.Error error ->
+      fail declaration.signature.first (Typing.error_message error)
+  in
+  let count = ref 0 in
+  let constructors =
+    List.map
+      (fun (constructor : Surface.constructor) ->
+        if !count = 1024 then raise Resource_exhausted;
+        incr count;
+        (constructor, reserve context constructor.name))
+      declaration.constructors
+  in
+  try
+    ignore
+      (Typing.define_data typing ~level ~constructors:(fun global ->
+           context.globals.(index) <- global;
+           List.iteri
+             (fun ordinal (_, index) ->
+               context.globals.(index) <- global + ordinal + 1)
+             constructors;
+           List.map
+             (fun ((constructor : Surface.constructor), _) ->
+               lower context [] 0 constructor.signature)
+             constructors))
+  with
+  | Typing.Error error ->
+      fail declaration.signature.first (Typing.error_message error)
+  | Typing.Constructor_error (ordinal, error) ->
+      let constructor, _ = List.nth constructors ordinal in
+      fail constructor.signature.first (Typing.error_message error)
+
 let check ?(max_steps = 1_000_000) ?solve file =
   let typing = Typing.create ~max_steps () in
   let context =
@@ -127,25 +188,9 @@ let check ?(max_steps = 1_000_000) ?solve file =
     }
   in
   List.iter
-    (fun (declaration : Surface.declaration) ->
-      let name = symbol context declaration.name in
-      let index = slot context name in
-      if context.globals.(index) >= 0 then
-        fail declaration.name "duplicate declaration";
-      let annotation = lower context [] 0 declaration.signature in
-      let expected =
-        try Typing.prepare typing annotation
-        with Typing.Error error ->
-          fail declaration.signature.first (Typing.error_message error)
-      in
-      let term =
-        body context solve expected [] 0 declaration.parameters declaration.body
-      in
-      let global =
-        try Typing.define_prepared expected ~body:term
-        with Typing.Error error ->
-          fail declaration.body.first (Typing.error_message error)
-      in
-      context.globals.(index) <- global)
+    (function
+      | Surface.Definition declaration ->
+          definition context typing solve declaration
+      | Surface.Datatype declaration -> datatype context typing declaration)
     (Surface.declarations file);
   { typing; declarations = Typing.globals typing }

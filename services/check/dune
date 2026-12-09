@@ -17,7 +17,9 @@
  (name check_test)
  (modules check_test)
  (libraries agx-services.check agx-test-support)
- (deps ../../tests/_fixtures/owned/identity.agda))
+ (deps
+  ../../tests/_fixtures/owned/identity.agda
+  ../../tests/_fixtures/owned/nat.agda))
 
 (install
  (section lib)

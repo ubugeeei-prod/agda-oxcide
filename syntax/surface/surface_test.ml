@@ -2,6 +2,10 @@ open Test_support
 
 let parse text = Surface.parse (Lexer.scan (Source.of_string text))
 
+let definition = function
+  | Surface.Definition declaration -> declaration
+  | Surface.Datatype _ -> fail "expected a function definition"
+
 let rejected text =
   raises ~expected:"surface diagnostic"
     ~matches:(function Surface.Error _ -> true | _ -> false)
@@ -20,7 +24,7 @@ let identity_views_keep_the_original_syntax () =
   same tree (Surface.tree file);
   equal_int ~expected:1 (List.length (Surface.declarations file));
   match Surface.declarations file with
-  | [ declaration ] -> (
+  | [ Surface.Definition declaration ] -> (
       equal_string ~expected:"identity"
         (Lexer.text (Surface.tokens file) declaration.name);
       equal_int ~expected:1 (List.length declaration.parameters);
@@ -34,7 +38,7 @@ let identity_views_keep_the_original_syntax () =
 
 let dependent_and_lambda_forms_preserve_roles () =
   let file = parse "id : (A : Set) → A → A\nid A x = (λ y → y) x\n" in
-  let declaration = List.hd (Surface.declarations file) in
+  let declaration = definition (List.hd (Surface.declarations file)) in
   equal_int ~expected:2 (List.length declaration.parameters);
   (match declaration.body.form with
   | Surface.Application (Surface.Explicit, _, _) -> ()
@@ -62,7 +66,8 @@ let unsupported_features_do_not_become_empty_successes () =
     [
       "open import X";
       "postulate A : Set";
-      "data A : Set where";
+      "record A : Set where";
+      "data A (B : Set) : Set where";
       "{-# OPTIONS --type-in-type #-}\nmodule M where";
       "{-# TERMINATING #-}\nf : Set\nf = f";
       "\xff";
@@ -70,13 +75,13 @@ let unsupported_features_do_not_become_empty_successes () =
 
 let goals_are_visible_to_tools () =
   let file = parse "goal : Set\ngoal = {! later !}\n" in
-  match (List.hd (Surface.declarations file)).body.form with
+  match (definition (List.hd (Surface.declarations file))).body.form with
   | Surface.Goal -> ()
   | _ -> fail "a goal became an ordinary name"
 
 let universes_and_resource_limits_are_checked () =
   let file = parse "U : Set₁\nU = Set\n" in
-  (match (List.hd (Surface.declarations file)).signature.form with
+  (match (definition (List.hd (Surface.declarations file))).signature.form with
   | Surface.Universe 1 -> ()
   | _ -> fail "subscript universe was lost");
   raises ~expected:"surface resource exhaustion"
@@ -87,6 +92,50 @@ let universes_and_resource_limits_are_checked () =
            (Lexer.scan (Source.of_string "x : Set\nx = Set"))));
   invalid_argument (fun () ->
       ignore (Surface.parse ~max_depth:(-1) (Lexer.scan (Source.of_string ""))))
+
+let datatype_views_preserve_constructor_order_and_source () =
+  let text =
+    "data Nat : Set where\n\
+    \  -- Constructors keep their trivia.\n\
+    \  zero : Nat\n\
+    \  suc : Nat → Nat\n\
+     one : Nat\n\
+     one = suc zero\n"
+  in
+  let file = parse text in
+  equal_string ~expected:text (Tree.to_string (Surface.tree file));
+  match Surface.declarations file with
+  | [ Surface.Datatype declaration; Surface.Definition _ ] ->
+      equal_string ~expected:"Nat"
+        (Lexer.text (Surface.tokens file) declaration.name);
+      let names =
+        List.map
+          (fun (constructor : Surface.constructor) ->
+            same (Surface.tokens file) constructor.signature.tokens;
+            Lexer.text (Surface.tokens file) constructor.name)
+          declaration.constructors
+      in
+      require
+        (names = [ "zero"; "suc" ])
+        "constructor order or source ownership changed"
+  | _ -> fail "datatype and function declaration order changed"
+
+let empty_datatypes_stop_at_the_next_declaration () =
+  match
+    Surface.declarations (parse "data Empty : Set where\nU : Set₁\nU = Set\n")
+  with
+  | [ Surface.Datatype { constructors = []; _ }; Surface.Definition _ ] -> ()
+  | _ -> fail "empty datatype swallowed the next declaration"
+
+let malformed_constructor_layout_is_rejected () =
+  List.iter rejected
+    [
+      "data D : Set";
+      "data : Set where";
+      "data D : Set where\n  c D";
+      "data D : Set where\n  c : D\n   other : D";
+      "data D : Set where { c : D }";
+    ]
 
 let () =
   run "surface"
@@ -102,4 +151,10 @@ let () =
       case "goals remain visible to tools" goals_are_visible_to_tools;
       case "universes and resource limits are checked"
         universes_and_resource_limits_are_checked;
+      case "datatype views retain constructor order and original source"
+        datatype_views_preserve_constructor_order_and_source;
+      case "empty datatypes stop at the next declaration"
+        empty_datatypes_stop_at_the_next_declaration;
+      case "malformed constructor layout is rejected"
+        malformed_constructor_layout_is_rejected;
     ]

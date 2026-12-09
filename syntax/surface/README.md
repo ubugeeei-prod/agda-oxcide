@@ -8,8 +8,9 @@ dump. Surface views are immutable and cannot be constructed by clients.
 
 This first grammar supports module headers, consecutive signature/definition
 pairs, dependent explicit/implicit function types, application, lambdas, grouped
-expressions, universe subscripts, and visible goals. Top-level indentation ends
-declarations; this is not complete Agda layout or mixfix support. Imports, data,
+expressions, universe subscripts, visible goals, and unparameterized datatype
+declarations with aligned constructor blocks. Top-level indentation ends
+declarations; this is not complete Agda layout or mixfix support. Imports,
 records, unsupported pragmas/options, and other unsupported declarations fail
 explicitly. Goals remain syntax views and must be rejected by checking services.
 

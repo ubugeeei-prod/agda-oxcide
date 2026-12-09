@@ -12,12 +12,22 @@ and form =
   | Lambda of binder * expression
   | Application of visibility * expression * expression
 
-type declaration = {
+type definition = {
   name : int;
   signature : expression;
   parameters : binder list;
   body : expression;
 }
+
+type constructor = { name : int; signature : expression }
+
+type datatype = {
+  name : int;
+  signature : expression;
+  constructors : constructor list;
+}
+
+type declaration = Definition of definition | Datatype of datatype
 
 type t = {
   tokens : Lexer.t;
@@ -248,6 +258,61 @@ let pragma cursor =
         (Error
            { token = index; message = "unsupported pragma or compiler option" })
 
+let definition cursor column =
+  let first = peek cursor in
+  if first.#kind <> Lexer.Name then fail cursor "unsupported declaration";
+  let name = take cursor in
+  expect cursor Lexer.Colon;
+  let signature = expression cursor 0 (Some column) first.#line in
+  let definition = peek cursor in
+  if
+    definition.#column <> column
+    || definition.#line <= first.#line
+    || not
+         (Lexer.matches cursor.tokens cursor.position
+            (Lexer.text cursor.tokens name))
+  then fail cursor "expected a matching definition after its signature";
+  ignore (take cursor);
+  let parameters = ref [] in
+  while (peek cursor).#kind <> Lexer.Equals do
+    if at_boundary cursor (Some column) definition.#line then
+      fail cursor "expected definition equals";
+    let parameter =
+      if accept cursor Lexer.Left_brace then (
+        let parameter = binder cursor Implicit in
+        expect cursor Lexer.Right_brace;
+        parameter)
+      else binder cursor Explicit
+    in
+    parameters := parameter :: !parameters
+  done;
+  ignore (take cursor);
+  let body = expression cursor 0 (Some column) definition.#line in
+  Definition { name; signature; parameters = List.rev !parameters; body }
+
+let datatype cursor column =
+  let first = peek cursor in
+  ignore (take cursor);
+  if (peek cursor).#kind <> Lexer.Name then
+    fail cursor "expected a datatype name";
+  let name = take cursor in
+  expect cursor Lexer.Colon;
+  let signature = expression cursor 0 (Some column) first.#line in
+  if not (word cursor "where") then fail cursor "expected datatype where";
+  ignore (take cursor);
+  let constructor_column = (peek cursor).#column in
+  let constructors = ref [] in
+  while not (at_boundary cursor (Some column) first.#line) do
+    let first = peek cursor in
+    if first.#column <> constructor_column || first.#kind <> Lexer.Name then
+      fail cursor "expected an aligned constructor declaration";
+    let name = take cursor in
+    expect cursor Lexer.Colon;
+    let signature = expression cursor 0 (Some constructor_column) first.#line in
+    constructors := { name; signature } :: !constructors
+  done;
+  Datatype { name; signature; constructors = List.rev !constructors }
+
 let parse ?(max_depth = 128) ?(max_nodes = 100_000) tokens =
   if max_depth < 0 || max_nodes < 0 then
     invalid_arg "Surface.parse: negative limit";
@@ -282,34 +347,11 @@ let parse ?(max_depth = 128) ?(max_nodes = 100_000) tokens =
     let first = peek cursor in
     if first.#column <> column then
       fail cursor "inconsistent top-level indentation";
-    if first.#kind <> Lexer.Name then fail cursor "unsupported declaration";
-    let name = take cursor in
-    expect cursor Lexer.Colon;
-    let signature = expression cursor 0 (Some column) first.#line in
-    let definition = peek cursor in
-    if
-      definition.#column <> column
-      || definition.#line <= first.#line
-      || not (Lexer.matches tokens cursor.position (Lexer.text tokens name))
-    then fail cursor "expected a matching definition after its signature";
-    ignore (take cursor);
-    let parameters = ref [] in
-    while (peek cursor).#kind <> Lexer.Equals do
-      if at_boundary cursor (Some column) definition.#line then
-        fail cursor "expected definition equals";
-      let parameter =
-        if accept cursor Lexer.Left_brace then (
-          let parameter = binder cursor Implicit in
-          expect cursor Lexer.Right_brace;
-          parameter)
-        else binder cursor Explicit
-      in
-      parameters := parameter :: !parameters
-    done;
-    ignore (take cursor);
-    let body = expression cursor 0 (Some column) definition.#line in
-    reversed :=
-      { name; signature; parameters = List.rev !parameters; body } :: !reversed
+    let declaration =
+      if word cursor "data" then datatype cursor column
+      else definition cursor column
+    in
+    reversed := declaration :: !reversed
   done;
   {
     tokens;

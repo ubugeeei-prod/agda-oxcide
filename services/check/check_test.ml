@@ -54,6 +54,40 @@ let checking_reuses_the_exact_surface_owner () =
   same tokens (Surface.tokens (Check.syntax checked));
   equal_int ~expected:1 (Check.declarations checked)
 
+let owned_naturals_check_through_the_native_pipeline () =
+  let source =
+    In_channel.with_open_bin "../../tests/_fixtures/owned/nat.agda"
+      In_channel.input_all
+  in
+  match check source with
+  | Ok result -> equal_int ~expected:6 (Check.declarations result)
+  | Error diagnostic -> fail diagnostic.message
+
+let invalid_constructor_diagnostics_keep_their_source_location () =
+  match check "data D : Set where\n  okay : D\n  bad : (D → D) → D\n" with
+  | Error diagnostic ->
+      require
+        (diagnostic.kind = Check.Typing)
+        "constructor failure lost its category";
+      equal_int ~expected:3 diagnostic.line;
+      equal_int ~expected:9 diagnostic.column
+  | Ok _ -> fail "negative constructor passed source checking"
+
+let duplicate_and_universe_invalid_datatypes_never_check () =
+  List.iter
+    (fun text ->
+      require (Result.is_error (check text)) "invalid datatype checked")
+    [
+      "data D : Set where\n  c : Set → D\n";
+      "data D : Set where\n  c : D\n  c : D\n";
+      "data D : Set where\n  D : D\n";
+      "data D : Set where\n  c : D\nc : Set₁\nc = Set\n";
+      "data D : Set → Set where\n";
+    ];
+  require
+    (Result.is_ok (check "U : Set₁\nU = Set\ndata D : U where\n  c : D\n"))
+    "a checked universe alias was rejected"
+
 let () =
   run "check"
     [
@@ -66,4 +100,10 @@ let () =
         suppressed_lexical_messages_do_not_become_clean;
       case "checking reuses the exact surface owner"
         checking_reuses_the_exact_surface_owner;
+      case "owned naturals check through the native pipeline"
+        owned_naturals_check_through_the_native_pipeline;
+      case "invalid constructors retain exact source locations"
+        invalid_constructor_diagnostics_keep_their_source_location;
+      case "duplicate and universe-invalid datatypes never check"
+        duplicate_and_universe_invalid_datatypes_never_check;
     ]

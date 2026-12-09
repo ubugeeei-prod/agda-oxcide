@@ -6,7 +6,7 @@ open import Agda.Builtin.Equality using (_≡_; refl)
 record Origin : Set where
   constructor origin
   field first last : Nat
-data Role : Set where name function lambda application goal : Role
+data Role : Set where name function lambda application goal datatype constructor-role : Role
 record View : Set where
   constructor view
   field source : Origin; role : Role

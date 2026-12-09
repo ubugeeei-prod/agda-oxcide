@@ -399,6 +399,25 @@ let resource_failures_are_distinct_from_absent_actions () =
   equal_int ~expected:(-32001)
     (error_code (call session "textDocument/formatting" format_params))
 
+let datatype_and_constructor_symbols_share_the_source_outline () =
+  let session = Lsp.create () in
+  ignore (initialize session);
+  ignore
+    (open_document session
+       "data Nat : Set where\n  zero : Nat\n  suc : Nat → Nat\n");
+  match result (call session "textDocument/documentSymbol" document_params) with
+  | Json.Array symbols ->
+      let actual =
+        List.map
+          (fun symbol ->
+            (Json.render (field symbol "name"), int_field symbol "kind"))
+          symbols
+      in
+      require
+        (actual = [ ("\"Nat\"", 10); ("\"zero\"", 9); ("\"suc\"", 9) ])
+        "datatype and constructor outlines lost source order or symbol kinds"
+  | _ -> fail "expected datatype outline symbols"
+
 let () =
   run "lsp"
     [
@@ -424,4 +443,6 @@ let () =
         full_text_batches_publish_only_the_last_valid_snapshot;
       case "resource failures differ from absent proof actions"
         resource_failures_are_distinct_from_absent_actions;
+      case "datatype and constructor symbols share source outlines"
+        datatype_and_constructor_symbols_share_the_source_outline;
     ]

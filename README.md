@@ -38,7 +38,8 @@ results. Semantic requests share reduction and proof-search budgets. Preemptive
 cancellation and a total process-memory limit remain future work.
 
 This repository is at the beginning of Phase 1. `agx check` implements an initial
-dependent-function subset, including the owned explicit/implicit identity fixture.
+dependent-function and first-order datatype subset, including the owned identity
+and natural-number fixtures.
 It is **not yet a full Agda compiler**.
 Package compatibility, self-hosting, and performance superiority have not been
 established. See [the roadmap](docs/roadmap.md) for acceptance criteria and

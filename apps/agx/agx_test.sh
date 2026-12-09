@@ -2,6 +2,7 @@
 set -eu
 agx=$1
 identity=$2
+nat=$3
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT HUP INT TERM
 
@@ -10,6 +11,8 @@ trap 'rm -rf "$scratch"' EXIT HUP INT TERM
 "$agx" check "$identity" | grep -q '(2 definitions)'
 PATH=/nonexistent "$agx" check "$identity" >"$scratch/standalone"
 grep -q '(2 definitions)' "$scratch/standalone"
+PATH=/nonexistent "$agx" check "$nat" >"$scratch/nat"
+grep -q '(6 definitions)' "$scratch/nat"
 printf 'module M where' >"$scratch/exact.agda"
 "$agx" check --max-bytes 14 "$scratch/exact.agda" >"$scratch/exact"
 

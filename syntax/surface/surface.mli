@@ -17,13 +17,22 @@ and form =
   | Lambda of binder * expression
   | Application of visibility * expression * expression
 
-type declaration = private {
+type definition = private {
   name : int;
   signature : expression;
   parameters : binder list;
   body : expression;
 }
 
+type constructor = private { name : int; signature : expression }
+
+type datatype = private {
+  name : int;
+  signature : expression;
+  constructors : constructor list;
+}
+
+type declaration = Definition of definition | Datatype of datatype
 type t
 type diagnostic = { token : int; message : string }
 

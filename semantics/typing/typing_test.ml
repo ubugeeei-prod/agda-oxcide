@@ -8,7 +8,9 @@ let identity visibility = Lam (visibility, Lam (Explicit, Var 0))
 
 let rejects expected exercise =
   raises ~expected:"typing rejection"
-    ~matches:(function Error actual -> actual = expected | _ -> false)
+    ~matches:(function
+      | Error actual | Constructor_error (_, actual) -> actual = expected
+      | _ -> false)
     exercise
 
 let explicit_and_implicit_dependent_identity_check () =

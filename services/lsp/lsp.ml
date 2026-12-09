@@ -275,32 +275,47 @@ let symbols session value =
   | Error _ -> Json.array []
   | Ok syntax ->
       let declarations = Surface.declarations syntax in
-      if List.length declarations > 1024 then resource ();
       let tokens = Surface.tokens syntax in
       let source = Workspace.source document in
       let remaining = ref (1024 * 1024) in
-      Json.array
-        (List.map
-           (fun (declaration : Surface.declaration) ->
-             let token = Lexer.token tokens declaration.name in
-             if token.#length > !remaining then resource ();
-             remaining := !remaining - token.#length;
-             let name =
-               Option.get
-                 (Source.slice source ~start:token.#start ~length:token.#length)
-             in
-             object_
-               [
-                 ("name", Json.string name);
-                 ("kind", Json.int 12);
-                 ( "location",
-                   object_
-                     [
-                       ("uri", Json.string (Workspace.uri document));
-                       ("range", range document token.#start token.#length);
-                     ] );
-               ])
-           declarations)
+      let count = ref 0 in
+      let pending = ref [] in
+      let emit name kind =
+        if !count = 1024 then resource ();
+        incr count;
+        let token = Lexer.token tokens name in
+        if token.#length > !remaining then resource ();
+        remaining := !remaining - token.#length;
+        let name =
+          Option.get
+            (Source.slice source ~start:token.#start ~length:token.#length)
+        in
+        let symbol =
+          object_
+            [
+              ("name", Json.string name);
+              ("kind", Json.int kind);
+              ( "location",
+                object_
+                  [
+                    ("uri", Json.string (Workspace.uri document));
+                    ("range", range document token.#start token.#length);
+                  ] );
+            ]
+        in
+        pending := symbol :: !pending
+      in
+      List.iter
+        (function
+          | Surface.Definition declaration -> emit declaration.name 12
+          | Surface.Datatype declaration ->
+              emit declaration.name 10;
+              List.iter
+                (fun (constructor : Surface.constructor) ->
+                  emit constructor.name 9)
+                declaration.constructors)
+        declarations;
+      Json.array (List.rev !pending)
 
 type selected_range = {
   first_line : int;

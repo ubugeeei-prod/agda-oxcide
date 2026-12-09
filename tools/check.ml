@@ -238,6 +238,7 @@ let check_oracle agda =
     (fixtures_from_manifest ());
   let owned = "tests/_fixtures/owned" in
   ignore (run [ agda; "--no-libraries"; "-i"; owned; owned ^ "/identity.agda" ]);
+  ignore (run [ agda; "--no-libraries"; "-i"; owned; owned ^ "/nat.agda" ]);
   let rejected =
     run ~expected:42
       [ agda; "--no-libraries"; "-i"; owned; owned ^ "/wrong_type.agda" ]
@@ -245,8 +246,8 @@ let check_oracle agda =
   if not (contains rejected "Bool !=< Nat") then
     fail "unexpected negative fixture failure";
   print_endline
-    "oracle: owned identity accepted; wrong_type rejected for the expected \
-     reason"
+    "oracle: owned identity and naturals accepted; wrong_type rejected for the \
+     expected reason"
 
 let check_naming () =
   let valid name =

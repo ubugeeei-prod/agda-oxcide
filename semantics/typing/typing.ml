@@ -33,6 +33,7 @@ type error =
   | Branch_count
 
 exception Error of error
+exception Constructor_error of int * error
 
 type resource = Steps | Depth | Globals | Constructors | Fields
 
@@ -567,6 +568,10 @@ let validated_type typing type_ =
   ignore (universe typing 0 (infer_value typing 0 [] [] 0 type_));
   evaluate typing 0 [] type_
 
+let sort_level typing type_ =
+  ensure_published typing;
+  universe typing 0 (validated_type typing type_)
+
 type expected = {
   typing : t;
   type_ : value;
@@ -723,12 +728,16 @@ let define_data typing ~level ~constructors =
       | annotation :: rest ->
           tick typing 0;
           if ordinal = 1024 then raise (Resource_exhausted Constructors);
-          let universe_level =
-            universe typing 0 (infer_value typing 0 [] [] 0 annotation)
+          let type_, fields =
+            try
+              let universe_level =
+                universe typing 0 (infer_value typing 0 [] [] 0 annotation)
+              in
+              if universe_level > level then raise (Error Constructor_universe);
+              let type_ = evaluate typing 0 [] annotation in
+              (type_, constructor_fields typing data type_)
+            with Error error -> raise (Constructor_error (ordinal, error))
           in
-          if universe_level > level then raise (Error Constructor_universe);
-          let type_ = evaluate typing 0 [] annotation in
-          let fields = constructor_fields typing data type_ in
           let global = typing.count in
           let constructor =
             {

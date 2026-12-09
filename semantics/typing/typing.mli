@@ -37,6 +37,7 @@ type error =
   | Branch_count
 
 exception Error of error
+exception Constructor_error of int * error
 
 type resource = Steps | Depth | Globals | Constructors | Fields
 
@@ -67,6 +68,10 @@ type constructor_view = private #{ datatype : int; ordinal : int; fields : int }
 type field_view = private #{ visibility : visibility; recursive : bool }
 
 val datatype_level : t -> int -> int
+
+val sort_level : t -> term -> int
+(** Validate a type expression that reduces to a universe, including aliases. *)
+
 val constructors : t -> int -> int list
 val constructor : t -> int -> constructor_view [@@zero_alloc]
 

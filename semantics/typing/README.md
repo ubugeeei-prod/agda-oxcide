@@ -20,8 +20,16 @@ Reduction, checking, conversion, and quotation share request fuel and depth
 limits. Global count is also bounded. These limits are not a preemptive timeout
 or a bound on total resident memory. Normalization first checks its input.
 
+Datatype declarations validate constructor telescopes and their universes in
+one signature transaction. Direct recursive fields support dependent induction;
+other recursive occurrences are conservatively rejected. Branch types use
+semantic closures, and recursive hypotheses are delayed and memoized. Empty
+elimination requires an empty scrutinee. Mutable signature/branch storage stays
+private; public terms and metadata views cannot mutate checked results.
+
 The safe specification establishes dependent identity examples and a universe
 successor law. It does not prove the OxCaml checker sound, complete, or equivalent
-to Agda. Data, records, metas, universe polymorphism, cubical primitives, and the
+to Agda. Parameterized/indexed families, records, metas, universe polymorphism,
+cubical primitives, and the
 rest of Agda are not implemented in this slice. Those features must not be
 silently accepted by a surface service.

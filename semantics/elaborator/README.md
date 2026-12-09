@@ -9,6 +9,10 @@ guide explicit parameters and insertion of omitted hidden lambdas. The type
 checker checks every completed definition before its global slot becomes visible.
 Unknown names, recursive references, duplicate declarations, and goals fail.
 
+Datatype and constructor names use the same canonical slots. Their annotations
+are lowered in source order and published only after the datatype transaction
+passes. Errors retain the failing constructor's source annotation.
+
 This slice does not implement metavariable solving, implicit application
-inference, patterns, imports, inductive declarations, or the rest of Agda.
+inference, patterns, imports, parameterized/indexed families, or the rest of Agda.
 The safe hidden-lambda example is a correspondence law, not elaborator refinement.
