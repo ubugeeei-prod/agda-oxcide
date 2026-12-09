@@ -148,8 +148,12 @@ let data e ctx token name params signature constructors =
         fail e name ("the datatype " ^ text e name ^ " has no signature")
   in
   match constructors with
-  | None -> ()
+  | None ->
+      (* A signature alone: the constructors must follow in this block. *)
+      if not (List.mem_assoc id e.pending) then
+        e.pending <- (id, name) :: e.pending
   | Some constructors ->
+      e.pending <- List.filter (fun (other, _) -> other <> id) e.pending;
       let info = Option.get (datatype_of e id) in
       let sort = data_sort e inner id in
       let ids = ref [] in

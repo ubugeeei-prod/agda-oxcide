@@ -28,8 +28,12 @@ let record e ctx token name params signature body =
         fail e name ("the record " ^ text e name ^ " has no signature")
   in
   match body with
-  | None -> ()
+  | None ->
+      (* A signature alone: the fields must follow in this block. *)
+      if not (List.mem_assoc id e.pending) then
+        e.pending <- (id, name) :: e.pending
   | Some body ->
+      e.pending <- List.filter (fun (other, _) -> other <> id) e.pending;
       let info = Option.get (datatype_of e id) in
       let sort = data_sort e inner id in
       let constructor_name = ref None in
