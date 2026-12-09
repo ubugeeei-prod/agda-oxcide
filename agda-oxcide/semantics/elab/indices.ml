@@ -60,8 +60,17 @@ let rec unify_indices e ctx ~flexible equations =
             Stuck
               (Printf.sprintf "%s ≟ %s" (show e ctx left) (show e ctx right)))
 
-(* A variable whose datatype has no constructor consistent with its indices. *)
-let uninhabited e p variable =
+type outcome =
+  | Excluded
+  | Undecided of string
+  | Refined of ctx * value
+      (** The context after unification and the constructor applied to its
+          fresh fields. *)
+
+(* What a split of [variable] would give for each constructor of its
+   datatype: [None] when its type is not a defined datatype. This only
+   unifies indices; it has no effect on the state. *)
+let constructor_cases e (p : problem) variable =
   match Core.force e.core (slot_type p.ctx variable) with
   | VDef (data, spine) -> (
       match datatype_of e data with
@@ -69,22 +78,25 @@ let uninhabited e p variable =
           let arguments = arguments_of_spine spine in
           let parameters = take info.parameters arguments in
           let indices = drop info.parameters arguments in
-          Array.for_all
-            (fun constructor ->
-              let type_ =
-                ref
-                  (List.fold_left (instantiate_pi e)
-                     (Core.global e.core constructor).type_value parameters)
-              in
-              let ctx = ref p.ctx in
-              for _ = 1 to (constructor_of e constructor).fields do
-                match Core.force e.core !type_ with
-                | VPi (binder, domain, closure) ->
-                    let field = VRigid (!ctx.level, []) in
-                    ctx := bind e !ctx "" binder domain;
-                    type_ := Core.instantiate e.core closure field
-                | _ -> raise (Internal "constructor field telescope")
-              done;
+          let case constructor =
+            let fields = (constructor_of e constructor).fields in
+            let type_ =
+              ref
+                (List.fold_left (instantiate_pi e)
+                   (Core.global e.core constructor).type_value parameters)
+            in
+            let ctx = ref p.ctx in
+            let values = ref [] in
+            for _ = 1 to fields do
+              match Core.force e.core !type_ with
+              | VPi (binder, domain, closure) ->
+                  let field = VRigid (!ctx.level, []) in
+                  ctx := bind e !ctx "" binder domain;
+                  values := field :: !values;
+                  type_ := Core.instantiate e.core closure field
+              | _ -> raise (Internal "constructor field telescope")
+            done;
+            let outcome =
               match Core.force e.core !type_ with
               | VDef (_, spine) -> (
                   let targets =
@@ -94,9 +106,26 @@ let uninhabited e p variable =
                     unify_indices e !ctx ~flexible:p.flexible
                       (List.combine indices targets)
                   with
-                  | Impossible -> true
-                  | Unified _ | Stuck _ -> false)
-              | _ -> false)
-            info.constructors
-      | _ -> false)
-  | _ -> false
+                  | Impossible -> Excluded
+                  | Stuck reason -> Undecided reason
+                  | Unified ctx ->
+                      let value =
+                        List.fold_left (Core.apply e.core)
+                          (Core.eval e.core [] (Con constructor))
+                          (List.rev !values)
+                      in
+                      Refined (ctx, refresh e ctx value))
+              | _ -> raise (Internal "constructor target")
+            in
+            (constructor, fields, outcome)
+          in
+          Some (data, Array.map case info.constructors)
+      | _ -> None)
+  | _ -> None
+
+(* A variable whose datatype has no constructor consistent with its indices. *)
+let uninhabited e p variable =
+  match constructor_cases e p variable with
+  | Some (_, cases) ->
+      Array.for_all (fun (_, _, outcome) -> outcome = Excluded) cases
+  | None -> false

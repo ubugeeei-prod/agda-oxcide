@@ -100,6 +100,39 @@ and core_check e ctx term expected =
                      Core.instantiate e.core closure (eval e ctx argument)
                  | _ -> raise (Ill_typed "too many constructor arguments"))
                type_ arguments)
+      | Con constructor, VPi _ -> (
+          (* A constructor that is not fully applied: its parameters are those
+             of the datatype the expected function type ends in. *)
+          let info = constructor_of e constructor in
+          let rec result level type_ =
+            match Core.force e.core type_ with
+            | VPi (_, _, closure) ->
+                result (level + 1)
+                  (Core.instantiate e.core closure (VRigid (level, [])))
+            | VDef (data, spine) when data = info.datatype ->
+                Some (take info.parameters (arguments_of_spine spine))
+            | _ -> None
+          in
+          match result ctx.level expected with
+          | Some parameters ->
+              let type_ =
+                List.fold_left (instantiate_pi e)
+                  (Core.global e.core constructor).type_value parameters
+              in
+              agree
+                (List.fold_left
+                   (fun type_ argument ->
+                     match Core.force e.core type_ with
+                     | VPi (_, domain, closure) ->
+                         core_check e ctx argument domain;
+                         Core.instantiate e.core closure (eval e ctx argument)
+                     | _ -> raise (Ill_typed "too many constructor arguments"))
+                   type_ arguments)
+          | None ->
+              raise
+                (Ill_typed
+                   (show_term e ctx term ^ " does not have the type "
+                  ^ show e ctx expected)))
       | Con _, _ ->
           raise
             (Ill_typed

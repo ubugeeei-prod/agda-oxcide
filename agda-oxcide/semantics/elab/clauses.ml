@@ -95,6 +95,8 @@ let name_slots e ctx (bindings : binding list) =
     bindings;
   { ctx with names = Array.to_list names; binders = Array.to_list binders }
 
+exception Undecided_split of int * string
+
 let rec compile e (p : problem) =
   let p, bounds = normalize e p [] in
   List.fold_right
@@ -156,20 +158,37 @@ and compile_normal e p =
                     (List.map (fun text -> "(" ^ text ^ ")") arguments))))
   | row :: _ -> (
       match row.active with
-      | (pattern, slot) :: _ -> (
-          let token, absurd =
-            match pattern with
-            | P_con (_, _, token) -> (token, false)
-            | P_absurd token -> (token, true)
-            | _ -> (row.rhs.node.token, false)
+      | [] -> if row.rest <> [] then introduce e p row else finish e p row
+      | active ->
+          (* Split on the first constrained variable whose index unification
+             is decided. An undecided split may become decided after another
+             one refines the context, so it is tried later. *)
+          let rec attempt first = function
+            | [] -> (
+                match first with
+                | Some (token, message) -> fail e token message
+                | None -> raise (Internal "no split to attempt"))
+            | (pattern, slot) :: rest -> (
+                let token, absurd =
+                  match pattern with
+                  | P_con (_, _, token) -> (token, false)
+                  | P_absurd token -> (token, true)
+                  | _ -> (row.rhs.node.token, false)
+                in
+                match Core.force e.core (slot_value p.ctx slot) with
+                | VRigid (variable, []) -> (
+                    match split e p row variable absurd token with
+                    | tree -> tree
+                    | exception Undecided_split (token, message) ->
+                        attempt
+                          (if first = None then Some (token, message) else first)
+                          rest)
+                | other ->
+                    fail e token
+                      ("cannot match on " ^ show e p.ctx other
+                     ^ ": it is not a variable or a constructor"))
           in
-          match Core.force e.core (slot_value p.ctx slot) with
-          | VRigid (variable, []) -> split e p row variable absurd token
-          | other ->
-              fail e token
-                ("cannot match on " ^ show e p.ctx other
-               ^ ": it is not a variable or a constructor"))
-      | [] -> if row.rest <> [] then introduce e p row else finish e p row)
+          attempt None active)
 
 and introduce e p (first : row) =
   match Core.force e.core p.target with
@@ -219,78 +238,50 @@ and split e p (row : row) variable absurd token =
   if variable < p.flexible then
     fail e token
       "cannot match on a variable that is bound outside this definition";
-  if
-    (List.nth p.ctx.binders (p.ctx.level - 1 - variable)).irrelevant
-    && not absurd
-  then fail e token "cannot match on an irrelevant argument";
-  match Core.force e.core (slot_type p.ctx variable) with
-  | VDef (data, spine) when datatype_of e data <> None ->
-      let info = Option.get (datatype_of e data) in
-      if not info.defined then
-        fail e token "cannot match on a datatype before it is defined";
-      let arguments = arguments_of_spine spine in
-      let parameters = take info.parameters arguments in
-      let indices = drop info.parameters arguments in
+  if (slot_binder p.ctx variable).irrelevant && not absurd then
+    fail e token "cannot match on an irrelevant argument";
+  match constructor_cases e p variable with
+  | None ->
+      fail e token
+        ("cannot match on a value of type "
+        ^ show e p.ctx (slot_type p.ctx variable)
+        ^ ": it is not a defined datatype")
+  | Some (data, cases) ->
+      let name constructor =
+        Core.short_name (Core.global e.core constructor).name
+      in
+      (* Decide every constructor before compiling any branch, so an
+         undecided split leaves no trace. *)
+      Array.iter
+        (fun (constructor, _, outcome) ->
+          match outcome with
+          | Undecided reason ->
+              raise
+                (Undecided_split
+                   ( token,
+                     Printf.sprintf
+                       "cannot decide whether the constructor %s applies: %s"
+                       (name constructor) reason ))
+          | Refined _ when absurd ->
+              fail e token
+                (Printf.sprintf
+                   "this pattern is not absurd: the constructor %s applies"
+                   (name constructor))
+          | Refined _ | Excluded -> ())
+        cases;
       let branches =
         Array.map
-          (fun constructor ->
-            let fields = (constructor_of e constructor).fields in
-            let type_ =
-              ref
-                (List.fold_left (instantiate_pi e)
-                   (Core.global e.core constructor).type_value parameters)
-            in
-            let ctx = ref p.ctx in
-            let values = ref [] in
-            for _ = 1 to fields do
-              match Core.force e.core !type_ with
-              | VPi (binder, domain, closure) ->
-                  let field = VRigid (!ctx.level, []) in
-                  ctx := bind e !ctx "" binder domain;
-                  values := field :: !values;
-                  type_ := Core.instantiate e.core closure field
-              | _ -> raise (Internal "constructor field telescope")
-            done;
-            let targets =
-              match Core.force e.core !type_ with
-              | VDef (_, spine) ->
-                  drop info.parameters (arguments_of_spine spine)
-              | _ -> raise (Internal "constructor target")
-            in
-            match
-              unify_indices e !ctx ~flexible:p.flexible
-                (List.combine indices targets)
-            with
-            | Impossible -> None
-            | Stuck reason ->
-                fail e token
-                  (Printf.sprintf
-                     "cannot decide whether the constructor %s applies: %s"
-                     (Core.short_name (Core.global e.core constructor).name)
-                     reason)
-            | Unified ctx ->
-                if absurd then
-                  fail e token
-                    (Printf.sprintf
-                       "this pattern is not absurd: the constructor %s applies"
-                       (Core.short_name (Core.global e.core constructor).name));
-                let value =
-                  List.fold_left (Core.apply e.core)
-                    (Core.eval e.core [] (Con constructor))
-                    (List.rev !values)
-                in
-                let value = refresh e ctx value in
+          (fun (_, fields, outcome) ->
+            match outcome with
+            | Excluded | Undecided _ -> None
+            | Refined (ctx, value) ->
                 let ctx = refine e ctx ~flexible:p.flexible variable value in
                 let target = refresh e ctx p.target in
                 Some (fields, compile e { p with ctx; target }))
-          info.constructors
+          cases
       in
       if absurd then row.rhs.node.used <- true;
       Split { slot = variable; data; branches }
-  | other ->
-      fail e token
-        ("cannot match on a value of type " ^ show e p.ctx other
-       ^ ": it is not a datatype")
 
 and finish e p (row : row) =
   let ctx = name_slots e p.ctx row.bindings in
