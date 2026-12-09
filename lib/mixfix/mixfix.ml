@@ -118,7 +118,10 @@ let resolve ?(max_steps = 1_000_000) (tokens : 'atom token array) =
     || (level = floor && same = Some notation.fixity.associativity))
     &&
     match last with
-    | Some (previous : notation) when previous.fixity.level = level ->
+    | Some (previous : notation)
+      when previous.fixity.level = level && previous.trailing ->
+        (* [a ∙ b ∘ c] at one level is only unambiguous to the left. After
+           a postfix operator there is nothing to regroup. *)
         previous.fixity.associativity = Left
         && notation.fixity.associativity = Left
     | _ -> true

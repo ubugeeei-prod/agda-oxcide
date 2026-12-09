@@ -114,6 +114,43 @@ let a_part_shared_with_an_inner_operator_ends_the_hole () =
     (resolve "Γ , [ k ↦ w ] ↦ v");
   equal_string ~expected:"[_∷_ [_↦_ k v] Γ]" (resolve "k ↦ v ∷ Γ")
 
+let one_level_needs_one_associativity () =
+  (* Non-associative operators do not chain. *)
+  require
+    (String.starts_with ~prefix:"error" (resolve "a ≡ b ≡ c"))
+    "a non-associative chain parsed";
+  (* Left and right associativity do not mix at one level. *)
+  let mixed =
+    notations
+    @ List.filter_map
+        (fun (name, fixity) -> Mixfix.notation name fixity)
+        [ ("_⊕_", fixity Mixfix.Left 5.0) ]
+  in
+  let resolve_mixed text =
+    let tokens =
+      Array.of_list
+        (List.map
+           (fun word ->
+             match
+               List.filter
+                 (fun (notation : Mixfix.notation) ->
+                   Array.exists (String.equal word) notation.parts)
+                 mixed
+             with
+             | [] -> Mixfix.Atom word
+             | candidates -> Mixfix.Part (word, word, candidates))
+           (String.split_on_char ' ' text))
+    in
+    match Mixfix.resolve tokens with Ok tree -> show tree | Error _ -> "error"
+  in
+  equal_string ~expected:"error" (resolve_mixed "a ∷ b ⊕ c");
+  equal_string ~expected:"error" (resolve_mixed "a ⊕ b ∷ c");
+  equal_string ~expected:"[_⊕_ [_⊕_ a b] c]" (resolve_mixed "a ⊕ b ⊕ c");
+  (* Postfix operators chain: there is only one way to group them. *)
+  equal_string ~expected:"[_! [_! a]]" (resolve "a ! !");
+  equal_string ~expected:"[_[_]≔_ [_[_]≔_ xs i v] j w]"
+    (resolve "xs [ i ]≔ v [ j ]≔ w")
+
 let unparsable_sequences_report_how_far_they_got () =
   equal_string ~expected:"error at 1" (resolve "a +");
   equal_string ~expected:"error at 0" (resolve "+ a");
@@ -154,6 +191,8 @@ let () =
       case "general mixfix operators resolve" general_mixfix_operators_resolve;
       case "a part shared with an inner operator ends the hole"
         a_part_shared_with_an_inner_operator_ends_the_hole;
+      case "one level needs one associativity"
+        one_level_needs_one_associativity;
       case "unparsable sequences report how far they got"
         unparsable_sequences_report_how_far_they_got;
       case "bound names are never operator parts"
