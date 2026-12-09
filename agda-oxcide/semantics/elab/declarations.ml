@@ -202,7 +202,23 @@ and declare_one e ctx (declaration : Parse.declaration) =
   | Parse.Record_constructor _ | Parse.Record_directive _ ->
       fail e token "this directive belongs in a record declaration"
   | Parse.Module { name; params; body } -> module_ e ctx token name params body
-  | Parse.Module_alias _ -> unsupported e token "module application"
+  | Parse.Module_alias { opened; name; params; target; directive } -> (
+      (* [module N = M directive] names what [M] holds after the directive.
+         Applying a module to arguments is not implemented. *)
+      (match (params, target.form) with
+      | [], Parse.Ident -> ()
+      | _ -> unsupported e token "module application");
+      match Scope.find_module e.scope (components e target) with
+      | Some contents ->
+          let contents = apply_directive e token contents directive in
+          let path = [ text e name ] in
+          e.scope <- Scope.add_module e.scope path contents;
+          if not e.private_ then
+            e.exports <- Scope.add_module e.exports path contents;
+          if opened then merge_scope e ~public:directive.public contents
+      | None ->
+          fail e target.first
+            ("no module " ^ Parse.name_text e.tokens target ^ " in scope"))
   | Parse.Pattern_synonym _ -> unsupported e token "pattern synonyms"
   | Parse.Syntax { name; arguments; notation } ->
       syntax_declaration e token name arguments notation

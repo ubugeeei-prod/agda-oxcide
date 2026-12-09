@@ -10,6 +10,10 @@ open Patterns
 let bind_parameters e ctx (params : Parse.binding list) =
   List.fold_left
     (fun ctx (binding : Parse.binding) ->
+      (match binding.pattern with
+      | Some pattern ->
+          unsupported e pattern.first "a pattern in a parameter telescope"
+      | None -> ());
       List.fold_left
         (fun ctx name ->
           Core.set_origin e.core name;

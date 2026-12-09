@@ -54,7 +54,9 @@ let rec check e ctx (expr : Parse.expr) expected =
 and check_lambda e ctx token names body expected =
   match names with
   | [] -> check e ctx body expected
-  | (name, spelling, visibility, annotation, _) :: rest -> (
+  | (name, _, _, _, _, Some _) :: _ ->
+      unsupported e name "a pattern in a lambda binder"
+  | (name, spelling, visibility, annotation, _, None) :: rest -> (
       match Core.force e.core expected with
       | VPi (binder, domain, closure) ->
           if binder.visibility = visibility then (
@@ -141,7 +143,7 @@ and check_type e ctx (expr : Parse.expr) =
 and pi_type e ctx names body =
   match names with
   | [] -> check_type e ctx body
-  | (name, spelling, visibility, annotation, irrelevant) :: rest ->
+  | (name, spelling, visibility, annotation, irrelevant, pattern) :: rest ->
       Core.set_origin e.core name;
       let domain_term, domain_sort =
         match annotation with
@@ -151,14 +153,95 @@ and pi_type e ctx names body =
             (typed_meta e ctx name (VSort sort), sort)
       in
       let binder = { name = spelling; visibility; irrelevant } in
+      let domain = eval e ctx domain_term in
       let inner =
-        bind e ctx
-          (if spelling = "_" then "" else spelling)
-          binder (eval e ctx domain_term)
+        bind e ctx (if spelling = "_" then "" else spelling) binder domain
       in
-      let codomain_term, codomain_sort = pi_type e inner rest body in
+      let codomain_term, codomain_sort =
+        match pattern with
+        | None -> pi_type e inner rest body
+        | Some pattern ->
+            (* The names of the pattern are definitions local to the rest of
+               the type. *)
+            let scope = e.scope and exports = e.exports in
+            let defined = e.defined and declared = e.declared in
+            let private_ = e.private_ in
+            e.private_ <- true;
+            e.defined <- [];
+            bind_pattern e inner
+              (tree_of ~sections:false e inner pattern)
+              (Var 0) domain;
+            (* They shadow variables of the same name, as a binder would. *)
+            let result = pi_type e (hide e.defined inner) rest body in
+            e.scope <- scope;
+            e.exports <- exports;
+            e.defined <- defined;
+            e.declared <- declared;
+            e.private_ <- private_;
+            result
+      in
       ( Pi (binder, domain_term, codomain_term),
         function_sort e ctx domain_sort codomain_sort )
+
+(* Take a value of a record type apart by a constructor pattern. A record
+   with eta is its constructor applied to its projections, so the pattern
+   cannot fail: each name it binds becomes a definition, local to what
+   follows, whose value is the projection. *)
+and bind_pattern e ctx (tree : Parse.expr Mixfix.tree) term type_ =
+  let variable (atom : Parse.expr) =
+    let spelling = text e atom.first in
+    let id = add_function e ctx spelling (quote e ctx type_) in
+    let rec wrap count tree =
+      if count = 0 then tree else wrap (count - 1) (Bind tree)
+    in
+    install e id (wrap ctx.level (Body term));
+    declare e spelling (Global (id, ctx.level))
+  in
+  let constructor token name arguments =
+    match (Scope.find e.scope name, Core.force e.core type_) with
+    | Some { entity = Constructors ids; _ }, VDef (data, _) -> (
+        match datatype_of e data with
+        | Some ({ record = true; eta = true; _ } as info)
+          when List.mem info.constructors.(0) ids ->
+            if List.length arguments <> Array.length info.projections then
+              unsupported e token
+                "a pattern binder that does not name every field";
+            let value = eval e ctx term in
+            List.iteri
+              (fun field argument ->
+                let projection = info.projections.(field) in
+                let part = Core.project e.core value field projection in
+                match type_of e ctx part with
+                | Some field_type ->
+                    bind_pattern e ctx argument
+                      (Proj (term, field, projection))
+                      field_type
+                | None -> fail e token "the type of this field is not known")
+              arguments
+        | _ ->
+            fail e token
+              "a pattern binder needs the constructor of a record with eta")
+    | Some { entity = Constructors _; _ }, _ ->
+        fail e token
+          "a pattern binder needs the constructor of a record with eta"
+    | _ -> fail e token ("not a constructor: " ^ name)
+  in
+  match tree with
+  | Mixfix.Leaf { form = Parse.Paren inner; _ } ->
+      bind_pattern e ctx (tree_of ~sections:false e ctx inner) term type_
+  | Mixfix.Leaf { form = Parse.Underscore; _ } -> ()
+  | Mixfix.Leaf ({ form = Parse.Ident; _ } as atom) when atom.first = atom.last
+    -> (
+      match Scope.find e.scope (text e atom.first) with
+      | Some { entity = Constructors _; _ } ->
+          constructor atom.first (text e atom.first) []
+      | _ -> variable atom)
+  | Mixfix.Operator (name, origin, arguments) ->
+      constructor origin.first name arguments
+  | Mixfix.Apply (Mixfix.Leaf ({ form = Parse.Ident; _ } as head), arguments)
+    when head.first = head.last ->
+      constructor head.first (text e head.first) arguments
+  | tree -> fail e (tree_token tree) "this is not a pattern for a binder"
 
 and infer e ctx (expr : Parse.expr) =
   Core.tick e.core;
@@ -200,7 +283,9 @@ and infer e ctx (expr : Parse.expr) =
 and infer_lambda e ctx names body =
   match names with
   | [] -> infer e ctx body
-  | (name, spelling, visibility, annotation, irrelevant) :: rest ->
+  | (name, _, _, _, _, Some _) :: _ ->
+      unsupported e name "a pattern in a lambda binder"
+  | (name, spelling, visibility, annotation, irrelevant, None) :: rest ->
       Core.set_origin e.core name;
       let domain_term =
         match annotation with

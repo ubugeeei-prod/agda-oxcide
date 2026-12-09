@@ -189,15 +189,28 @@ let closed_level_term level =
 
 let closed_level level = VLevel (level, [])
 
+(* One binder for every name of every binding: its token, its spelling, its
+   visibility, its type when written, whether it is irrelevant, and for
+   [((a , b) : T)] the pattern that takes the unnamed variable apart. *)
 let lambda_names e (bindings : Parse.binding list) =
   List.concat_map
     (fun (binding : Parse.binding) ->
-      List.map
-        (fun name ->
-          (name, binding.visibility, binding.type_, binding.irrelevant))
-        binding.names)
+      match binding.pattern with
+      | Some pattern ->
+          [
+            ( pattern.first,
+              binding.visibility,
+              binding.type_,
+              binding.irrelevant,
+              Some pattern );
+          ]
+      | None ->
+          List.map
+            (fun name ->
+              (name, binding.visibility, binding.type_, binding.irrelevant, None))
+            binding.names)
     bindings
-  |> List.map (fun (name, visibility, type_, irrelevant) ->
+  |> List.map (fun (name, visibility, type_, irrelevant, pattern) ->
          let visibility =
            match visibility with
            | Parse.Explicit -> Explicit
@@ -205,10 +218,12 @@ let lambda_names e (bindings : Parse.binding list) =
            | Parse.Instance -> Instance
          in
          let spelling =
-           if (Lex.token e.tokens name).#kind = Lex.Underscore then "_"
+           if
+             pattern <> None || (Lex.token e.tokens name).#kind = Lex.Underscore
+           then "_"
            else text e name
          in
-         (name, spelling, visibility, type_, irrelevant))
+         (name, spelling, visibility, type_, irrelevant, pattern))
 
 let visibility_of = function
   | Parse.Explicit -> Explicit

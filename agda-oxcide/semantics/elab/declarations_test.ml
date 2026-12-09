@@ -61,6 +61,39 @@ c = refl
   rejects "open Missing\n" "no module Missing in scope";
   rejects "module M where\n  x : ℕ\ny : ℕ\ny = 0\n" "missing definition of x"
 
+let a_module_can_be_given_another_name () =
+  let m =
+    "module M where\n\
+    \  x : ℕ\n\
+    \  x = 1\n\
+    \  y : ℕ\n\
+    \  y = 2\n\
+    \  module Inner where\n\
+    \    z : ℕ\n\
+    \    z = 3\n"
+  in
+  accepts
+    (m
+   ^ {|
+module N = M renaming (x to one) hiding (y)
+a : N.one ≡ 1
+a = refl
+b : N.Inner.z ≡ 3
+b = refl
+open module O = M using (y)
+c : y + O.y ≡ 4
+c = refl
+module P = M.Inner
+d : P.z ≡ 3
+d = refl
+|}
+    );
+  rejects (m ^ "module N = M hiding (y)\na : ℕ\na = N.y\n") "not in scope: N.y";
+  rejects (m ^ "module N = Missing\n") "no module Missing in scope";
+  (* Giving a module arguments is another matter. *)
+  rejects "module M (n : ℕ) where\n  x : ℕ\n  x = n\nmodule N = M 3\n"
+    "unsupported: module application"
+
 let private_names_stay_inside_their_module () =
   accepts
     {|
@@ -225,7 +258,7 @@ let unsupported_declarations_are_named () =
   rejects "abstract\n  x : ℕ\n  x = 0\n"
     "unsupported: abstract and opaque blocks";
   rejects "instance\n  x : ℕ\n  x = 0\n" "unsupported: instance declarations";
-  rejects "module M (A : Set) where\nmodule N = M ℕ\n"
+  rejects "module M (A : Set) where\n  x : Set\n  x = A\nmodule N = M ℕ\n"
     "unsupported: module application";
   rejects "pattern one = suc zero\n" "unsupported: pattern synonyms";
   rejects ".x : ℕ\n.x = 0\n" "unsupported"
@@ -237,6 +270,8 @@ let () =
         mutual_blocks_declare_before_they_define;
       case "modules qualify and parameterise their contents"
         modules_qualify_and_parameterise_their_contents;
+      case "a module can be given another name"
+        a_module_can_be_given_another_name;
       case "private names stay inside their module"
         private_names_stay_inside_their_module;
       case "a definition cannot reuse the name of a bound variable"

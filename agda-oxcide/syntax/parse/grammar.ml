@@ -33,9 +33,24 @@ let at_typed_binding cursor =
     done;
     !current > position && raw_kind cursor !current = Lex.Colon
   in
+  (* [((p) : A)]: a parenthesized pattern, then a colon. *)
+  let pattern position =
+    raw_kind cursor position = Lex.Left_paren
+    &&
+    let depth = ref 1 in
+    let current = ref (position + 1) in
+    while !depth > 0 && raw_kind cursor !current <> Lex.End do
+      (match raw_kind cursor !current with
+      | Lex.Left_paren -> incr depth
+      | Lex.Right_paren -> decr depth
+      | _ -> ());
+      incr current
+    done;
+    !depth = 0 && raw_kind cursor !current = Lex.Colon
+  in
   let after position =
     match raw_kind cursor position with
-    | Lex.Left_paren -> scan (position + 1)
+    | Lex.Left_paren -> scan (position + 1) || pattern (position + 1)
     | Lex.Left_brace ->
         if
           raw_kind cursor (position + 1) = Lex.Left_brace
@@ -113,6 +128,12 @@ and typed_binding cursor =
     | _ -> fail cursor "expected a binding"
   in
   let names = ref [] in
+  (* A parenthesized pattern in place of the names. *)
+  let pattern =
+    if visibility = Explicit && kind cursor = Lex.Left_paren then
+      Some (atom cursor)
+    else None
+  in
   while kind cursor <> Lex.Colon do
     names := binder_name cursor :: !names
   done;
@@ -124,7 +145,13 @@ and typed_binding cursor =
   | Instance ->
       expect cursor Lex.Right_brace;
       expect cursor Lex.Right_brace);
-  { visibility; names = List.rev !names; type_ = Some type_; irrelevant }
+  {
+    visibility;
+    names = List.rev !names;
+    type_ = Some type_;
+    irrelevant;
+    pattern;
+  }
 
 (* Binders after a lambda or quantifier: names, hidden names, typed groups. *)
 and binders cursor =
@@ -142,6 +169,7 @@ and binders cursor =
               names = [ take cursor ];
               type_ = None;
               irrelevant = false;
+              pattern = None;
             }
             :: !bindings
       | Lex.Left_brace ->
@@ -167,6 +195,7 @@ and binders cursor =
                   names = [ name ];
                   type_ = None;
                   irrelevant = false;
+                  pattern = None;
                 }
                 :: !bindings)
             (List.rev !names)

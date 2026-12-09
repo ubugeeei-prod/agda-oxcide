@@ -65,6 +65,26 @@ let using_hiding_and_renaming_filter_the_names () =
      c : Lib.Colour\n\
      c = favourite\n"
 
+let hiding_a_name_hides_its_module_too () =
+  let record =
+    ( "Rec",
+      "module Rec where\n\
+       open import Agda.Builtin.Nat renaming (Nat to ℕ)\n\
+       record R : Set where\n\
+      \  field\n\
+      \    n : ℕ\n" )
+  in
+  let modules = [ record ] in
+  (* The module alone can be hidden; the name stays. *)
+  accepts ~modules "open import Rec hiding (module R)\nx : Set\nx = R\n";
+  rejects ~modules "open import Rec hiding (module R)\nx : R → ℕ\nx = R.n\n"
+    "not in scope: R.n";
+  (* Hiding the name hides both. *)
+  rejects ~modules "open import Rec hiding (R)\nx : Set\nx = R\n"
+    "not in scope: R";
+  rejects ~modules "open import Rec hiding (R)\nx : Rec.R → ℕ\nx = R.n\n"
+    "not in scope: R.n"
+
 let directives_must_name_exported_things () =
   rejects ~modules "open import Lib using (purple)\n"
     "the module does not export purple";
@@ -123,6 +143,8 @@ let () =
         opening_brings_names_and_fixities_into_scope;
       case "using, hiding, and renaming filter the names"
         using_hiding_and_renaming_filter_the_names;
+      case "hiding a name hides its module too"
+        hiding_a_name_hides_its_module_too;
       case "directives must name exported things"
         directives_must_name_exported_things;
       case "public openings are exported again"

@@ -56,7 +56,20 @@ let apply_directive e token (contents : entity Scope.t)
       (fun (rename : Parse.rename) -> (find rename.from, rename))
       directive.renaming
   in
-  let hidden = List.map find directive.hiding in
+  (* [hiding (x)] hides the name [x] and the module [x]; [hiding (module x)]
+     hides the module only. *)
+  let hidden =
+    List.filter_map
+      (fun (item : Parse.item) ->
+        if item.module_ then None else Some (find item))
+      directive.hiding
+  in
+  let hidden_modules =
+    List.map (fun (item : Parse.item) -> text e item.name) directive.hiding
+  in
+  List.iter
+    (fun (item : Parse.item) -> if item.module_ then ignore (find item))
+    directive.hiding;
   ignore token;
   (* A notation comes and goes with the name it was declared for. *)
   let notations_of keep result =
@@ -93,7 +106,7 @@ let apply_directive e token (contents : entity Scope.t)
               if dropped then result else Scope.add result name entry)
         in
         Scope.fold_modules contents result (fun name inner result ->
-            if List.mem name hidden then result
+            if List.mem name hidden_modules then result
             else Scope.add_module result [ name ] inner)
   in
   List.fold_left

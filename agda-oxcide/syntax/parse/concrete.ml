@@ -29,6 +29,9 @@ and binding = {
   names : int list;
   type_ : expr option;
   irrelevant : bool;
+  (* [((a , b) : T)] binds one unnamed variable and takes it apart: then
+     [names] is empty and this is the pattern. *)
+  pattern : expr option;
 }
 
 and lam_clause = { patterns : expr list; body : expr option }

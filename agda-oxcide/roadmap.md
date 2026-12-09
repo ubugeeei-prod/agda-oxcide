@@ -32,8 +32,8 @@ failures and the number of modules each stops:
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 595 | a function type that binds a pattern, `((a , b) : Σ A P) → …` | `Data.Product.Base` |
-| 151 | a generalizable variable in a module telescope | `Relation.Nullary.Recomputable.Core` |
+| 598 | unification of a family applied to the projections of a record variable | `Data.Product.Base` |
+| 153 | a generalizable variable in a module telescope | `Relation.Nullary.Recomputable.Core` |
 | 86 | a pattern synonym with hidden arguments | `Data.Nat.Base` |
 | 56 | a named `where` module | `Data.List.Base` |
 | 35 | `Agda.Builtin.Size` | `Size` |
@@ -46,8 +46,9 @@ These counts say what to do next. They are not a measure of how much of the
 language is implemented.
 
 - [x] Operator sections, notations from `syntax` declarations, instance
-  arguments that are passed explicitly, `rewrite` followed by `with`, and the
-  universe of untyped binders. See decisions 0076 to 0079.
+  arguments that are passed explicitly, `rewrite` followed by `with`, the
+  universe of untyped binders, pattern binders in function types, and other
+  names for a module. See decisions 0076 to 0080.
 - [ ] The rows of the table, in order.
 
 ### Performance TODOs

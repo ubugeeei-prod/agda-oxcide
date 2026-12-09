@@ -131,7 +131,7 @@ then computes it on literals by machine arithmetic.
 
 ## Not implemented
 
-Instance arguments, module application, pattern synonyms, `abstract` and
+Instance search, applying a module to arguments, pattern synonyms, `abstract` and
 `opaque`, coinduction and copatterns, sized types, declarations after record
 fields, record updates, string and character literals, non-natural literal
 patterns, reflection, rewriting rules, and cubical features. Each is an
