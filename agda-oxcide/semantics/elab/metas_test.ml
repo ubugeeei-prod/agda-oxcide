@@ -74,8 +74,7 @@ pipe = flip app
 |};
   (* A family that is never given a type stays unsolved instead of looping. *)
   rejects "f : ∀ {A : Set} {B} (a : A) (b : B a) → A\nf a b = a\n"
-    "unsolved metavariable";
-  ignore fail
+    "unsolved metavariable"
 
 let () =
   run "metas"

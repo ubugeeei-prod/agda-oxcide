@@ -70,8 +70,7 @@ c = Set₁₀
 let literals_must_fit_a_machine_integer () =
   accepts "x : ℕ\nx = 4611686018427387903\n";
   rejects "x : ℕ\nx = 99999999999999999999999999\n"
-    "outside the supported range";
-  ignore fail
+    "outside the supported range"
 
 let () =
   run "operators"
