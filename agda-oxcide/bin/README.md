@@ -42,5 +42,8 @@ semantics without depending on CLI argument parsing.
 | `lsp` | `agx-lsp` |
 
 Exit statuses are 0 success, 1 rejected source or tooling diagnostics, 2 invalid usage or framing, 3 exhausted
-resource budget, 4 I/O failure, and 70 internal failure. The safe model records
-that protocol; it does not refine OS input or the entire executable.
+resource budget, 4 I/O failure, and 70 internal failure. The safe model proves
+that no two outcomes share an exit status, that only an exhausted budget
+yields status 3, that the argument parser returns the named files in order,
+that status 0 means every named file was accepted, and that naming no file is
+a usage error. It does not refine OS input or the entire executable.

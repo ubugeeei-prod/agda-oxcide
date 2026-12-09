@@ -15,3 +15,9 @@ bytes, query visits, and semantic work. Cache overhead is additional to the
 source-byte quota. Queries are sequential and invalidation is at document/stage
 granularity. Imports, declaration-level reuse, parallel scheduling, and a range
 edit buffer are not implemented yet.
+
+The safe model proves that a stale or equal version leaves a snapshot
+untouched, that versions never go back over any sequence of changes, that
+every read equals a fresh check of the current text, and that a second read or
+an equal-text change does not run the checker again. It is a model of one
+document and one query; it does not refine the dependency graph.
