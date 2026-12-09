@@ -143,10 +143,10 @@ and core_check e ctx term expected =
       | _ -> agree (core_infer e ctx term))
 
 let verify e ctx term expected =
-      let depth = Core.depth e.core in
-      try
-        core_check e ctx term expected;
-        true
-      with Ill_typed _ | Internal _ ->
-        Core.restore_depth e.core depth;
-        false
+  let depth = Core.depth e.core in
+  try
+    core_check e ctx term expected;
+    true
+  with Ill_typed _ | Internal _ ->
+    Core.restore_depth e.core depth;
+    false

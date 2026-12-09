@@ -3,7 +3,6 @@ open Context
 module Names = Scope.Names
 
 type ctx = Context.t
-
 type universe = Set_name | Prop_name | Omega_name
 
 type entity =
@@ -32,7 +31,6 @@ type generalizable = {
 }
 
 type module_state = Checking | Checked of entity Scope.t
-
 type goal = { goal_core : Core.t; goal_ctx : ctx; goal_type : value }
 
 type session = {
@@ -168,7 +166,6 @@ let fail e token message =
 
 let text e token = Lex.text e.tokens token
 let unsupported e token feature = fail e token ("unsupported: " ^ feature)
-
 let bind e ctx name binder type_ = Context.bind e.core ctx name binder type_
 
 let define e ctx name binder type_ value =

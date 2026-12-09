@@ -22,14 +22,17 @@ let trivia_is_skipped_and_positions_are_kept () =
   equal_string ~expected:"a" (Lex.text cursor.tokens first);
   equal_string ~expected:"b" (Lex.text cursor.tokens second);
   require (Cursor.kind cursor = Lex.End) "tokens remain after the last one";
-  require (Cursor.begins_line cursor 0 && Cursor.begins_line cursor 1)
+  require
+    (Cursor.begins_line cursor 0 && Cursor.begins_line cursor 1)
     "line starts were not recorded";
   equal_int ~expected:15 (Cursor.column_at cursor 1)
 
 let blocks_split_at_their_column () =
   let cursor = cursor "a b\n  c\nd\n  e f\ng" in
   let items = Cursor.block cursor words in
-  require (items = [ 3; 3; 1 ]) "siblings and continuations were grouped wrongly"
+  require
+    (items = [ 3; 3; 1 ])
+    "siblings and continuations were grouped wrongly"
 
 let a_shallower_line_closes_the_block () =
   let cursor = cursor "top\n  x\n  y z\nnext" in
@@ -43,7 +46,9 @@ let a_block_at_or_left_of_its_parent_is_empty () =
   let cursor = cursor "top\nnext" in
   ignore (Cursor.take cursor);
   cursor.indent <- 1;
-  require (Cursor.block cursor words = []) "a sibling was taken as a nested block";
+  require
+    (Cursor.block cursor words = [])
+    "a sibling was taken as a nested block";
   let ended = cursor_of_text "top" in
   ignore (Cursor.take ended);
   require (Cursor.block ended words = []) "the end of input started a block"
@@ -51,7 +56,9 @@ let a_block_at_or_left_of_its_parent_is_empty () =
 let semicolons_and_closers_end_items () =
   let stop_at_semicolon (cursor : Cursor.cursor) =
     let count = ref 0 in
-    while Cursor.kind cursor <> Lex.End && Cursor.kind cursor <> Lex.Semicolon do
+    while
+      Cursor.kind cursor <> Lex.End && Cursor.kind cursor <> Lex.Semicolon
+    do
       ignore (Cursor.take cursor);
       incr count
     done;

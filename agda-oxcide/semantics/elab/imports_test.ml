@@ -25,10 +25,12 @@ let an_import_alone_gives_qualified_names () =
   accepts ~modules "import Lib\nc : Lib.Colour\nc = Lib.red\n";
   rejects ~modules "import Lib\nc : Colour\nc = red\n" "not in scope: Colour";
   accepts ~modules "import Lib as L\nc : L.Colour\nc = L.Inner.favourite\n";
-  rejects ~modules "import Lib as L\nc : Lib.Colour\nc = Lib.red\n" "not in scope"
+  rejects ~modules "import Lib as L\nc : Lib.Colour\nc = Lib.red\n"
+    "not in scope"
 
 let opening_brings_names_and_fixities_into_scope () =
-  accepts ~modules {|
+  accepts ~modules
+    {|
 open import Lib
 c : Colour
 c = red then green then blue
@@ -40,19 +42,28 @@ d = Inner.favourite
 
 let using_hiding_and_renaming_filter_the_names () =
   accepts ~modules "open import Lib using (Colour; red)\nc : Colour\nc = red\n";
-  rejects ~modules "open import Lib using (Colour; red)\nc : Colour\nc = green\n"
+  rejects ~modules
+    "open import Lib using (Colour; red)\nc : Colour\nc = green\n"
     "not in scope: green";
   accepts ~modules "open import Lib hiding (red)\nc : Colour\nc = green\n";
   rejects ~modules "open import Lib hiding (red)\nc : Colour\nc = red\n"
     "not in scope: red";
   accepts ~modules
-    "open import Lib renaming (red to rouge)\nc : Colour\nc = rouge then green\n";
-  rejects ~modules "open import Lib renaming (red to rouge)\nc : Colour\nc = red\n"
+    "open import Lib renaming (red to rouge)\n\
+     c : Colour\n\
+     c = rouge then green\n";
+  rejects ~modules
+    "open import Lib renaming (red to rouge)\nc : Colour\nc = red\n"
     "not in scope: red";
   accepts ~modules
-    "open import Lib using (Colour) renaming (blue to bleu)\nc : Colour\nc = bleu\n";
+    "open import Lib using (Colour) renaming (blue to bleu)\n\
+     c : Colour\n\
+     c = bleu\n";
   accepts ~modules
-    "open import Lib using (module Inner)\nopen Inner\nc : Lib.Colour\nc = favourite\n"
+    "open import Lib using (module Inner)\n\
+     open Inner\n\
+     c : Lib.Colour\n\
+     c = favourite\n"
 
 let directives_must_name_exported_things () =
   rejects ~modules "open import Lib using (purple)\n"
@@ -73,7 +84,9 @@ let public_openings_are_exported_again () =
   let reexport =
     ("Again", "module Again where\nopen import Lib using (Colour; red) public\n")
   in
-  let quiet = ("Quiet", "module Quiet where\nopen import Lib using (Colour; red)\n") in
+  let quiet =
+    ("Quiet", "module Quiet where\nopen import Lib using (Colour; red)\n")
+  in
   accepts ~modules:[ lib; reexport ] "open import Again\nc : Colour\nc = red\n";
   rejects ~modules:[ lib; quiet ] "open import Quiet\nc : Colour\nc = red\n"
     "not in scope: Colour"
@@ -81,10 +94,15 @@ let public_openings_are_exported_again () =
 let modules_are_found_checked_once_and_acyclic () =
   rejects "open import Nowhere\n" "module not found: Nowhere";
   rejects
-    ~modules:[ ("A", "module A where\nopen import B\n"); ("B", "module B where\nopen import A\n") ]
+    ~modules:
+      [
+        ("A", "module A where\nopen import B\n");
+        ("B", "module B where\nopen import A\n");
+      ]
     "open import A\n" "cyclic module dependency";
   (* An error in an imported module is an error of the import. *)
-  rejects ~modules:[ ("Broken", "module Broken where\nx : Set\nx = Set\n") ]
+  rejects
+    ~modules:[ ("Broken", "module Broken where\nx : Set\nx = Set\n") ]
     "open import Broken\n" "!=<";
   (* A module reached twice is the same module. *)
   accepts
@@ -107,7 +125,8 @@ let () =
         using_hiding_and_renaming_filter_the_names;
       case "directives must name exported things"
         directives_must_name_exported_things;
-      case "public openings are exported again" public_openings_are_exported_again;
+      case "public openings are exported again"
+        public_openings_are_exported_again;
       case "modules are found, checked once, and acyclic"
         modules_are_found_checked_once_and_acyclic;
     ]

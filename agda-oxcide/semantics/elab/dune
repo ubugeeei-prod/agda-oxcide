@@ -447,7 +447,11 @@
 (test
  (name kernel_test)
  (modules kernel_test)
- (libraries agx-semantics.core agx-semantics.check agx-text.source agx-test-support))
+ (libraries
+  agx-semantics.core
+  agx-semantics.check
+  agx-text.source
+  agx-test-support))
 
 (test
  (name heads_test)

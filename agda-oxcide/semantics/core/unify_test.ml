@@ -16,7 +16,9 @@ let pattern_equations_are_solved_by_renaming () =
   let meta = fresh_meta st in
   let x = variable 0 in
   (* ?m x =?= x → x gives ?m := λ x. x → x *)
-  Unify.equate st 1 (VFlex (meta, [ EApp x ])) (eval st [ x ] (Pi (explicit "_", Var 0, Var 1)));
+  Unify.equate st 1
+    (VFlex (meta, [ EApp x ]))
+    (eval st [ x ] (Pi (explicit "_", Var 0, Var 1)));
   require (meta_solved st meta) "a pattern equation was not solved";
   require
     (Eval.quote st 0 (eval st [] (Meta meta))
@@ -53,7 +55,9 @@ let undecided_equations_are_postponed_not_guessed () =
   let st = create () in
   let meta = fresh_meta st in
   Unify.equate st 0 (VFlex (meta, [ EApp set_value ])) set_value;
-  Unify.equate st 0 (VFlex (meta, [])) (eval st [] (Lam (explicit "x", Def level_type)));
+  Unify.equate st 0
+    (VFlex (meta, []))
+    (eval st [] (Lam (explicit "x", Def level_type)));
   require (Unify.retry st <> None) "a false postponed equation was accepted"
 
 let two_metavariables_are_solved_from_either_side () =
@@ -63,13 +67,17 @@ let two_metavariables_are_solved_from_either_side () =
   let x = variable 0 in
   let y = variable 1 in
   (* ?narrow y =?= ?wide x y: only ?wide can hold the other side. *)
-  Unify.equate st 2 (VFlex (narrow, [ EApp y ])) (VFlex (wide, [ EApp y; EApp x ]));
+  Unify.equate st 2
+    (VFlex (narrow, [ EApp y ]))
+    (VFlex (wide, [ EApp y; EApp x ]));
   require (meta_solved st wide) "the wider metavariable was not solved";
   require (not (meta_solved st narrow)) "the narrower metavariable was solved";
   let st = create () in
   let narrow = fresh_meta st in
   let wide = fresh_meta st in
-  Unify.equate st 2 (VFlex (wide, [ EApp y; EApp x ])) (VFlex (narrow, [ EApp y ]));
+  Unify.equate st 2
+    (VFlex (wide, [ EApp y; EApp x ]))
+    (VFlex (narrow, [ EApp y ]));
   require (meta_solved st wide) "the order of the sides mattered"
 
 let conversion_does_not_solve_metavariables () =
@@ -79,7 +87,9 @@ let conversion_does_not_solve_metavariables () =
     (not (Unify.convertible st 0 (VFlex (meta, [])) set_value))
     "an unsolved metavariable is convertible with a sort";
   require (not (meta_solved st meta)) "a conversion test solved a metavariable";
-  require (Unify.convertible st 0 set_value set_value) "a sort differs from itself";
+  require
+    (Unify.convertible st 0 set_value set_value)
+    "a sort differs from itself";
   mismatch (fun () -> Unify.equate st 0 set_value (eval st [] (Def level_type)))
 
 let functions_are_equal_up_to_eta () =
@@ -88,7 +98,9 @@ let functions_are_equal_up_to_eta () =
   let expanded = eval st [ f ] (Lam (explicit "x", App (Var 1, Var 0))) in
   require (Unify.convertible st 1 expanded f) "eta expansion changed a function";
   require (Unify.convertible st 1 f expanded) "eta is not symmetric";
-  require (not (Unify.convertible st 2 f (variable 1))) "distinct variables are equal";
+  require
+    (not (Unify.convertible st 2 f (variable 1)))
+    "distinct variables are equal";
   let hidden = { (explicit "x") with visibility = Implicit } in
   mismatch (fun () ->
       Unify.equate st 0
@@ -102,7 +114,9 @@ let level_equations_are_inverted () =
   let meta = fresh_meta st in
   let applied = VFlex (meta, [ EApp a ]) in
   Unify.equate st 1 (suc applied) (suc (suc a));
-  require (Unify.convertible st 1 applied (suc a)) "a successor was not inverted";
+  require
+    (Unify.convertible st 1 applied (suc a))
+    "a successor was not inverted";
   let meta = fresh_meta st in
   let applied = VFlex (meta, [ EApp a ]) in
   (* ?m ⊔ a = lzero forces both to be lzero; a is a variable, so it fails. *)
@@ -115,17 +129,23 @@ let sorts_of_function_types_follow_their_levels () =
   let st = create () in
   let one = Eval.level_successor st zero_level in
   (match Unify.pi_sort st 0 (VUniverse zero_level) (VUniverse one) with
-  | VUniverse level -> require (Unify.convertible st 0 level one) "max of 0 and 1"
+  | VUniverse level ->
+      require (Unify.convertible st 0 level one) "max of 0 and 1"
   | _ -> fail "a small function type left the hierarchy");
   (match Unify.pi_sort st 0 (VUniverse zero_level) (VUniverse (variable 0)) with
   | VOmega 0 -> ()
   | _ -> fail "a level-polymorphic function type has a finite level");
-  require (Unify.sort_leq st 0 (VUniverse zero_level) (VUniverse one)) "Set ≤ Set₁";
-  require (not (Unify.sort_leq st 0 (VUniverse one) (VUniverse zero_level))) "Set₁ ≤ Set";
+  require
+    (Unify.sort_leq st 0 (VUniverse zero_level) (VUniverse one))
+    "Set ≤ Set₁";
+  require
+    (not (Unify.sort_leq st 0 (VUniverse one) (VUniverse zero_level)))
+    "Set₁ ≤ Set";
   require (Unify.sort_leq st 0 (VUniverse one) (VOmega 0)) "Set₁ ≤ Setω";
   require (not (Unify.sort_leq st 0 (VOmega 0) (VUniverse one))) "Setω ≤ Set₁";
   match Unify.successor_sort st (VUniverse zero_level) with
-  | VUniverse level -> require (Unify.convertible st 0 level one) "the sort of Set"
+  | VUniverse level ->
+      require (Unify.convertible st 0 level one) "the sort of Set"
   | _ -> fail "the sort of Set is not a universe"
 
 let () =

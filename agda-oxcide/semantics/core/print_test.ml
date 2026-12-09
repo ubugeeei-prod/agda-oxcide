@@ -14,14 +14,17 @@ let state () =
   let f = add "f" in
   (st, plus, cons, ite, neg, f)
 
-let app fn arguments = List.fold_left (fun fn argument -> App (fn, argument)) fn arguments
+let app fn arguments =
+  List.fold_left (fun fn argument -> App (fn, argument)) fn arguments
 
 let operators_print_in_mixfix_form () =
   let st, plus, cons, ite, neg, f = state () in
   let show = Print.print st [ "y"; "x" ] in
   equal_string ~expected:"x + y" (show (app (Def plus) [ Var 1; Var 0 ]));
-  equal_string ~expected:"f (x + y)" (show (App (Def f, app (Def plus) [ Var 1; Var 0 ])));
-  equal_string ~expected:"f x + y" (show (app (Def plus) [ App (Def f, Var 1); Var 0 ]));
+  equal_string ~expected:"f (x + y)"
+    (show (App (Def f, app (Def plus) [ Var 1; Var 0 ])));
+  equal_string ~expected:"f x + y"
+    (show (app (Def plus) [ App (Def f, Var 1); Var 0 ]));
   equal_string ~expected:"x ∷ (y ∷ x)"
     (show (app (Def cons) [ Var 1; app (Def cons) [ Var 0; Var 1 ] ]));
   equal_string ~expected:"if x then y else x"
@@ -67,8 +70,9 @@ let sorts_and_literals_print_compactly () =
     (show
        (Sort
           (Universe
-             (List.fold_left (fun level _ -> suc level) (Def level_zero)
-                (List.init 12 Fun.id)))));
+             (List.fold_left
+                (fun level _ -> suc level)
+                (Def level_zero) (List.init 12 Fun.id)))));
   equal_string ~expected:"Set ℓ" (show (Sort (Universe (Var 0))));
   equal_string ~expected:"Set (lsuc ℓ)" (show (Sort (Universe (suc (Var 0)))));
   equal_string ~expected:"Prop" (show (Sort (Proposition (Def level_zero))));
@@ -76,12 +80,16 @@ let sorts_and_literals_print_compactly () =
   equal_string ~expected:"Setω₁" (show (Sort (Omega 1)));
   equal_string ~expected:"42" (show (Lit (Nat 42)));
   equal_string ~expected:"_5" (show (Meta 5));
-  require (Print.closed_level (suc (suc (Def level_zero))) = Some 2) "closed level";
+  require
+    (Print.closed_level (suc (suc (Def level_zero))) = Some 2)
+    "closed level";
   require (Print.closed_level (suc (Var 0)) = None) "an open level is closed"
 
 let output_is_bounded () =
   let st, _, _, _, _, f = state () in
-  let rec deep count = if count = 0 then Var 0 else App (Def f, deep (count - 1)) in
+  let rec deep count =
+    if count = 0 then Var 0 else App (Def f, deep (count - 1))
+  in
   let text = Print.print st [ "x" ] (deep 100_000) in
   require (String.length text < 200_000) "an enormous term was printed in full"
 

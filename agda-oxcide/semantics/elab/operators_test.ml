@@ -2,7 +2,8 @@ open Test_support
 open Source_cases
 
 let fixities_decide_how_operators_group () =
-  accepts {|
+  accepts
+    {|
 infixl 6 _⊕_
 infixl 7 _⊗_
 _⊕_ : ℕ → ℕ → ℕ
@@ -15,7 +16,8 @@ b : 2 ⊗ 3 ⊕ 1 ≡ 7
 b = refl
 |};
   (* A fixity declared after its operator, in the same block, applies. *)
-  accepts {|
+  accepts
+    {|
 _⊕_ : ℕ → ℕ → ℕ
 m ⊕ n = m + n
 infixr 5 _⊕_
@@ -24,7 +26,8 @@ c = refl
 |}
 
 let mixfix_prefix_and_closed_operators_resolve () =
-  accepts {|
+  accepts
+    {|
 if_then_else_ : {A : Set} → Bool → A → A → A
 if true then x else y = x
 if false then x else y = y
@@ -38,7 +41,8 @@ a = refl
 |}
 
 let a_variable_can_be_an_operator () =
-  accepts {|
+  accepts
+    {|
 fold : (_∙_ : ℕ → ℕ → ℕ) → ℕ → List ℕ → ℕ
 fold _∙_ e [] = e
 fold _∙_ e (x ∷ xs) = x ∙ fold _∙_ e xs

@@ -306,8 +306,8 @@ and apply_arguments e ctx token term type_ arguments =
           else fail e argument_token "unexpected hidden argument"
       | VFlex _
         when argument.arg_visibility = Explicit
-             && refine_to_function e ctx argument_token (Core.explicit "_") type_
-        ->
+             && refine_to_function e ctx argument_token (Core.explicit "_")
+                  type_ ->
           apply_arguments e ctx token term type_ arguments
       | other ->
           fail e argument_token

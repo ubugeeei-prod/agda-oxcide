@@ -62,7 +62,9 @@ let record e ctx token name params signature body =
                       List.iter
                         (fun field_name ->
                           let mark = Core.meta_count e.core in
-                          let term, field_sort = Expression.check_type e !fielded type_ in
+                          let term, field_sort =
+                            Expression.check_type e !fielded type_
+                          in
                           finish_declaration e mark;
                           let spelling = text e field_name in
                           let binder =

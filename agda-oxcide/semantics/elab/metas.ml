@@ -209,7 +209,9 @@ let refine_to_function e ctx token binder type_ =
           (fun fn argument -> App (fn, argument))
           (Meta meta) (arguments level)
       in
-      let domain = Core.eval core ctx.env (apply (Core.fresh_meta core) ctx.level) in
+      let domain =
+        Core.eval core ctx.env (apply (Core.fresh_meta core) ctx.level)
+      in
       let codomain =
         App (apply (Core.fresh_meta core) (ctx.level + 1), Var 0)
       in

@@ -64,8 +64,8 @@ type outcome =
   | Excluded
   | Undecided of string
   | Refined of ctx * value
-      (** The context after unification and the constructor applied to its
-          fresh fields. *)
+      (** The context after unification and the constructor applied to its fresh
+          fields. *)
 
 (* What a split of [variable] would give for each constructor of its
    datatype: [None] when its type is not a defined datatype. This only

@@ -166,7 +166,9 @@ let data e ctx token name params signature constructors =
               List.iter
                 (fun constructor_name ->
                   let mark = Core.meta_count e.core in
-                  let term, constructor_sort = Expression.check_type e inner type_ in
+                  let term, constructor_sort =
+                    Expression.check_type e inner type_
+                  in
                   finish_declaration e mark;
                   let value = eval e inner term in
                   let rec peel level fields type_ =

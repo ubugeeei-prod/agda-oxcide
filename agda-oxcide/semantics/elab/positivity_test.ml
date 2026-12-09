@@ -2,7 +2,8 @@ open Test_support
 open Source_cases
 
 let strictly_positive_datatypes_are_accepted () =
-  accepts {|
+  accepts
+    {|
 data Tree : Set where
   leaf : Tree
   node : (ℕ → Tree) → Tree
@@ -24,15 +25,18 @@ let an_occurrence_under_an_unknown_function_is_rejected () =
   (* Nothing is known about how a variable uses its argument. *)
   rejects "data Bad (F : Set → Set) : Set where\n  bad : F (Bad F) → Bad F\n"
     "Bad is not strictly positive";
-  rejects {|
+  rejects
+    {|
 Not : Set → Set
 Not A = A → ⊥
 data Bad : Set where
   bad : Not Bad → Bad
-|} "Bad is not strictly positive"
+|}
+    "Bad is not strictly positive"
 
 let positivity_passes_through_positive_parameters () =
-  accepts {|
+  accepts
+    {|
 data Pair (A B : Set) : Set where
   _,_ : A → B → Pair A B
 data Maybe (A : Set) : Set where
@@ -44,15 +48,18 @@ data Term : Set where
   opt : Maybe (List Term) → Term
 |};
   (* The parameter of Neg is used negatively, so nesting through it is bad. *)
-  rejects {|
+  rejects
+    {|
 data Neg (A : Set) : Set where
   neg : (A → ℕ) → Neg A
 data Bad : Set where
   bad : Neg Bad → Bad
-|} "Bad is not strictly positive"
+|}
+    "Bad is not strictly positive"
 
 let mutual_datatypes_are_checked_together () =
-  accepts {|
+  accepts
+    {|
 data Even : Set
 data Odd : Set
 data Even where
@@ -61,23 +68,27 @@ data Even where
 data Odd where
   osuc : Even → Odd
 |};
-  rejects {|
+  rejects
+    {|
 data A : Set
 data B : Set
 data A where
   a : (B → ℕ) → A
 data B where
   b : A → B
-|} "is not strictly positive"
+|}
+    "is not strictly positive"
 
 let records_are_checked_like_datatypes () =
-  rejects {|
+  rejects
+    {|
 record Bad : Set where
   inductive
   constructor bad
   field
     out : Bad → ℕ
-|} "Bad is not strictly positive"
+|}
+    "Bad is not strictly positive"
 
 let () =
   run "positivity"
@@ -92,5 +103,6 @@ let () =
         positivity_passes_through_positive_parameters;
       case "mutual datatypes are checked together"
         mutual_datatypes_are_checked_together;
-      case "records are checked like datatypes" records_are_checked_like_datatypes;
+      case "records are checked like datatypes"
+        records_are_checked_like_datatypes;
     ]

@@ -191,8 +191,7 @@ let () =
       case "general mixfix operators resolve" general_mixfix_operators_resolve;
       case "a part shared with an inner operator ends the hole"
         a_part_shared_with_an_inner_operator_ends_the_hole;
-      case "one level needs one associativity"
-        one_level_needs_one_associativity;
+      case "one level needs one associativity" one_level_needs_one_associativity;
       case "unparsable sequences report how far they got"
         unparsable_sequences_report_how_far_they_got;
       case "bound names are never operator parts"

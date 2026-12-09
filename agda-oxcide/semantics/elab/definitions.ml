@@ -175,7 +175,9 @@ let define_function e ctx id token nodes =
       fail e node.token "this clause is unreachable and was not checked"
   | None -> ());
   (* Metavariables left open by the signature must be solved by now. *)
-  let own, others = List.partition (fun (other, _, _) -> other = id) e.deferred in
+  let own, others =
+    List.partition (fun (other, _, _) -> other = id) e.deferred
+  in
   e.deferred <- others;
   finish_declaration e mark
     ~also:(List.map (fun (_, first, limit) -> (first, limit)) own);

@@ -16,7 +16,9 @@ let nat = "data N : Set where\n  z : N\n  s : N → N\n"
 
 let a_variable_of_the_goal's_type_is_accepted () =
   require (propose (variable 0) "f : (A : Set) → A → A\nf A x = ?\n") "x : A";
-  require (not (propose (variable 1) "f : (A : Set) → A → A\nf A x = ?\n")) "A : A";
+  require
+    (not (propose (variable 1) "f : (A : Set) → A → A\nf A x = ?\n"))
+    "A : A";
   require
     (not (propose (variable 5) "f : (A : Set) → A → A\nf A x = ?\n"))
     "an unbound variable"
@@ -51,7 +53,9 @@ let applications_and_sorts_are_inferred () =
     "g x : A";
   let misapplied _ = Some (App (Var 0, Var 1)) in
   require
-    (not (propose misapplied "f : (A : Set) (g : A → A) (x : A) → A\nf A g x = ?\n"))
+    (not
+       (propose misapplied
+          "f : (A : Set) (g : A → A) (x : A) → A\nf A g x = ?\n"))
     "x g";
   let universe _ = Some (Sort (Universe (Def level_zero))) in
   require (propose universe "u : Set₁\nu = ?\n") "Set : Set₁";
@@ -63,7 +67,8 @@ let applications_and_sorts_are_inferred () =
 let a_goal_without_a_candidate_stays_unsolved () =
   require (not (propose (fun _ -> None) "x : Set₁\nx = ?\n")) "no candidate";
   match Check.run (Source.of_string "x : Set₁\nx = ?\n") with
-  | Error diagnostic -> equal_string ~expected:"unsolved goal" diagnostic.message
+  | Error diagnostic ->
+      equal_string ~expected:"unsolved goal" diagnostic.message
   | Ok _ -> fail "a goal checked without a solver"
 
 let () =

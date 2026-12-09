@@ -2,7 +2,8 @@ open Test_support
 open Source_cases
 
 let parameters_and_indices_are_distinguished () =
-  accepts {|
+  accepts
+    {|
 data Vec (A : Set) : ℕ → Set where
   [] : Vec A zero
   _∷ᵛ_ : ∀ {n} → A → Vec A n → Vec A (suc n)
@@ -15,7 +16,8 @@ two = s≤s z≤n
   rejects {|
 data Vec (A : Set) : ℕ → Set where
   [] : Vec ℕ zero
-|} "declared parameters"
+|}
+    "declared parameters"
 
 let a_constructor_must_build_its_datatype () =
   rejects "data D : Set where\n  c : ℕ\n" "a constructor must build D, not";
@@ -27,7 +29,8 @@ let a_datatype_lives_in_a_sort () =
   rejects "data D : ℕ where\n  c : D\n" "is not a sort";
   rejects "data D : ℕ → ℕ where\n" "is not a sort";
   accepts "data D : Set₁ where\n  c : Set → D\n";
-  accepts {|
+  accepts
+    {|
 open import Agda.Primitive using (Level; _⊔_)
 data Σ {a b} (A : Set a) (B : A → Set b) : Set (a ⊔ b) where
   _,_ : (x : A) → B x → Σ A B
@@ -36,16 +39,19 @@ data Σ {a b} (A : Set a) (B : A → Set b) : Set (a ⊔ b) where
 let constructors_must_fit_the_datatype's_universe () =
   rejects "data D : Set where\n  c : Set → D\n"
     "does not fit in the universe of its datatype";
-  rejects {|
+  rejects
+    {|
 open import Agda.Primitive using (Level; lsuc)
 data D {a} (A : Set a) : Set a where
   c : Set a → D A
-|} "does not fit in the universe of its datatype";
+|}
+    "does not fit in the universe of its datatype";
   (* A parameter is not stored, so its own level does not count. *)
   accepts "data D (A : Set₁) : Set where\n  c : D A\n"
 
 let a_signature_can_precede_the_constructors () =
-  accepts {|
+  accepts
+    {|
 data Tree : Set
 data Forest : Set
 data Tree where
@@ -65,7 +71,8 @@ sizes (cons t f) = size t + sizes f
 data D (A : Set) : Set
 data D A B where
   c : D A
-|} "too many parameters"
+|}
+    "too many parameters"
 
 let an_empty_datatype_has_no_constructors () =
   accepts {|

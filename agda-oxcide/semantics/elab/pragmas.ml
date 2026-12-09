@@ -37,7 +37,8 @@ let verify_builtin e token kind id =
      function of another type to two arguments need not make sense. *)
   let check result equations =
     let type_ =
-      Pi (Core.explicit "_", Def nat, Pi (Core.explicit "_", Def nat, Def result))
+      Pi
+        (Core.explicit "_", Def nat, Pi (Core.explicit "_", Def nat, Def result))
     in
     if
       not
@@ -145,8 +146,7 @@ let pragma e token =
                 || (constructor_of e suc).fields <> 1
                 || info.parameters <> 0 || info.indices <> 0
                 || not
-                     (Core.convertible core 0
-                        (Core.global core suc).type_value
+                     (Core.convertible core 0 (Core.global core suc).type_value
                         (Core.eval core []
                            (Pi (Core.explicit "_", Def id, Def id))))
               then fail e token "NATURAL needs zero and successor constructors";

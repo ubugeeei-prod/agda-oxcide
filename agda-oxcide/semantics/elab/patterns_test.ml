@@ -1,14 +1,17 @@
 open Test_support
 open Source_cases
 
-let vec = {|
+let vec =
+  {|
 data Vec (A : Set) : ℕ → Set where
   [] : Vec A zero
   _∷ᵛ_ : ∀ {n} → A → Vec A n → Vec A (suc n)
 |}
 
 let hidden_fields_get_wildcards_or_names () =
-  accepts (vec ^ {|
+  accepts
+    (vec
+   ^ {|
 head : ∀ {A n} → Vec A (suc n) → A
 head (x ∷ᵛ xs) = x
 length : ∀ {A n} → Vec A n → ℕ
@@ -17,8 +20,10 @@ length (_∷ᵛ_ {n} x xs) = suc n
 length′ : ∀ {A n} → Vec A n → ℕ
 length′ [] = 0
 length′ (_∷ᵛ_ {n = k} x xs) = suc k
-|});
-  rejects (vec ^ "f : ∀ {A n} → Vec A n → ℕ\nf (_∷ᵛ_ {m = k} x xs) = k\nf [] = 0\n")
+|}
+    );
+  rejects
+    (vec ^ "f : ∀ {A n} → Vec A n → ℕ\nf (_∷ᵛ_ {m = k} x xs) = k\nf [] = 0\n")
     "unexpected hidden pattern"
 
 let constructor_patterns_take_exactly_their_fields () =
@@ -29,7 +34,8 @@ let constructor_patterns_take_exactly_their_fields () =
   accepts "f : ℕ → ℕ\nf anything = anything\n"
 
 let hidden_arguments_of_a_function_can_be_matched () =
-  accepts {|
+  accepts
+    {|
 f : {n : ℕ} → ℕ
 f {zero} = 0
 f {suc n} = n
@@ -43,7 +49,8 @@ b = refl
   rejects "f : ℕ → ℕ\nf {n} = n\n" "unexpected hidden argument pattern"
 
 let literals_as_and_wildcards_are_patterns () =
-  accepts {|
+  accepts
+    {|
 f : ℕ → ℕ
 f 0 = 10
 f 1 = 11

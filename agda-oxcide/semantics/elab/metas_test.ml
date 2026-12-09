@@ -2,7 +2,8 @@ open Test_support
 open Source_cases
 
 let universe_levels_follow_from_the_types_of_solutions () =
-  accepts {|
+  accepts
+    {|
 open import Agda.Primitive using (Level; lsuc; _⊔_)
 id : ∀ {a} {A : Set a} → A → A
 id x = x
@@ -34,19 +35,22 @@ c = ℕ → ℕ
 
 let unsolved_metavariables_are_reported_where_they_arose () =
   rejects "u : Set₁\nu = _\n" "unsolved metavariable";
-  rejects {|
+  rejects
+    {|
 const : {A B : Set} → A → B → A
 const x _ = x
 bad : ℕ
 bad = const 0 _
-|} "unsolved metavariable";
+|}
+    "unsolved metavariable";
   rejects "f : {A : Set} → ℕ\nf = 0\nn : ℕ\nn = f\n" "unsolved metavariable";
   (* The variable's type is never determined. *)
   rejects "f : ∀ x → ℕ\nf x = 0\n" "unsolved metavariable"
 
 let clauses_may_determine_what_a_signature_left_open () =
   accepts "double : ∀ n → ℕ\ndouble n = n + n\n";
-  accepts {|
+  accepts
+    {|
 apply : ∀ {A : Set} (f : _) → A → ℕ
 apply {A} f x = f x
   where
@@ -57,13 +61,15 @@ apply {A} f x = f x
   rejects "postulate\n  p : ∀ x → ℕ\n" "unsolved metavariable"
 
 let an_unknown_function_type_is_refined_in_scope () =
-  accepts {|
+  accepts
+    {|
 compose : ∀ {A B C : Set} → (B → C) → (A → B) → A → C
 compose f g = λ x → f (g x)
 twice : ℕ → ℕ
 twice = compose suc suc
 |};
-  accepts {|
+  accepts
+    {|
 flip : ∀ {A B : Set} {C : A → B → Set} →
        ((x : A) (y : B) → C x y) → ((y : B) (x : A) → C x y)
 flip f = λ y x → f x y

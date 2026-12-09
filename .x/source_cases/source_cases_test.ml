@@ -5,7 +5,8 @@ let accepted_sources_pass_and_report_their_definitions () =
   (* The prelude's empty type counts as a definition of the case. *)
   equal_int ~expected:2 (Source_cases.definitions "two : ℕ\ntwo = 2\n");
   equal_int ~expected:1 (Source_cases.definitions "");
-  equal_int ~expected:1 (Source_cases.definitions ~bare:true "U : Set₁\nU = Set\n");
+  equal_int ~expected:1
+    (Source_cases.definitions ~bare:true "U : Set₁\nU = Set\n");
   Source_cases.accepts ~bare:true "U : Set₁\nU = Set\n"
 
 let a_rejection_must_be_for_the_stated_reason () =
@@ -21,8 +22,8 @@ let a_rejection_must_be_for_the_stated_reason () =
     (fun () -> Source_cases.accepts "bad : ℕ\nbad = true\n")
 
 let options_and_modules_reach_the_checker () =
-  Source_cases.rejects ~options:"{-# OPTIONS --safe #-}\n" "postulate\n  A : Set\n"
-    "--safe";
+  Source_cases.rejects ~options:"{-# OPTIONS --safe #-}\n"
+    "postulate\n  A : Set\n" "--safe";
   Source_cases.accepts
     ~modules:[ ("Lib", "module Lib where\nU : Set₁\nU = Set\n") ]
     "open import Lib\nV : U\nV = ℕ\n";

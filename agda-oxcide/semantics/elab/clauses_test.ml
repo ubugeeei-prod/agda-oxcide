@@ -2,14 +2,16 @@ open Test_support
 open Source_cases
 
 let every_case_needs_a_clause () =
-  accepts "f : Bool → Bool → ℕ\nf true true = 0\nf true false = 1\nf false _ = 2\n";
+  accepts
+    "f : Bool → Bool → ℕ\nf true true = 0\nf true false = 1\nf false _ = 2\n";
   rejects "f : Bool → Bool\nf true = false\n" "incomplete pattern matching";
   rejects "f : ℕ → ℕ → ℕ\nf zero zero = 0\nf (suc n) m = 1\n"
     "incomplete pattern matching";
   rejects "f : Bool → ℕ\n" "missing definition"
 
 let a_case_with_an_empty_argument_needs_no_clause () =
-  accepts {|
+  accepts
+    {|
 data Fin : ℕ → Set where
   fzero : ∀ {n} → Fin (suc n)
   fsuc : ∀ {n} → Fin n → Fin (suc n)
@@ -32,7 +34,8 @@ let clauses_that_cannot_be_reached_are_rejected () =
   rejects "f : Bool → ℕ\nf false = 0\nf true\n" "no right-hand side"
 
 let later_clauses_fill_the_remaining_cases () =
-  accepts {|
+  accepts
+    {|
 _==_ : ℕ → ℕ → Bool
 zero == zero = true
 suc m == suc n = m == n
@@ -46,7 +49,8 @@ c = refl
 |}
 
 let definitions_compute_by_their_clauses () =
-  accepts {|
+  accepts
+    {|
 _++_ : {A : Set} → List A → List A → List A
 [] ++ ys = ys
 (x ∷ xs) ++ ys = x ∷ (xs ++ ys)
@@ -56,17 +60,20 @@ left-identity : (xs : List ℕ) → [] ++ xs ≡ xs
 left-identity xs = refl
 |};
   (* The second argument is not inspected, so this is not by computation. *)
-  rejects {|
+  rejects
+    {|
 _++_ : {A : Set} → List A → List A → List A
 [] ++ ys = ys
 (x ∷ xs) ++ ys = x ∷ (xs ++ ys)
 right-identity : (xs : List ℕ) → xs ++ [] ≡ xs
 right-identity xs = refl
-|} "!=<"
+|}
+    "!=<"
 
 let an_undecided_split_waits_for_another () =
   (* Matching the equation first is undecided until the Boolean is known. *)
-  accepts {|
+  accepts
+    {|
 pick : Bool → ℕ
 pick true = 1
 pick false = 2
@@ -78,7 +85,8 @@ f false ()
 let arities_and_argument_counts_are_checked () =
   rejects "f : ℕ → ℕ\nf n m = n\n" "too many arguments";
   (* Clauses may take different numbers of arguments. *)
-  accepts {|
+  accepts
+    {|
 f : ℕ → ℕ → ℕ
 f zero = λ m → m
 f (suc n) m = n

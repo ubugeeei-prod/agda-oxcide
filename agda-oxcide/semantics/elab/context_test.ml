@@ -44,17 +44,27 @@ let refinement_replaces_a_variable_everywhere () =
   let core = state () in
   let ctx = three core in
   (* w is defined as y, then y is refined to x. *)
-  let ctx = Context.define core ctx "w" (binder "w") set (Context.slot_value ctx 1) in
-  let refined = Context.refine core ctx ~flexible:0 1 (Context.slot_value ctx 0) in
+  let ctx =
+    Context.define core ctx "w" (binder "w") set (Context.slot_value ctx 1)
+  in
+  let refined =
+    Context.refine core ctx ~flexible:0 1 (Context.slot_value ctx 0)
+  in
   equal_int ~expected:ctx.level refined.level;
-  require (not (Context.slot_bound refined 1)) "the refined slot is still a variable";
+  require
+    (not (Context.slot_bound refined 1))
+    "the refined slot is still a variable";
   require (Context.slot_value refined 1 = VRigid (0, [])) "the slot's own value";
-  require (Context.slot_value refined 3 = VRigid (0, [])) "a dependent definition";
+  require
+    (Context.slot_value refined 3 = VRigid (0, []))
+    "a dependent definition";
   require (Context.slot_value refined 2 = VRigid (2, [])) "an unrelated slot";
   require
     (Context.refresh core refined (VRigid (1, [])) = VRigid (0, []))
     "a stale value was not refreshed";
-  require (Context.mentions core ctx 1 (Context.slot_value ctx 3)) "an occurrence";
+  require
+    (Context.mentions core ctx 1 (Context.slot_value ctx 3))
+    "an occurrence";
   require
     (not (Context.mentions core refined 1 (Context.slot_value refined 3)))
     "a refined variable still occurs"
@@ -63,7 +73,9 @@ let slots_below_the_flexible_ones_are_not_touched () =
   let core = state () in
   let ctx = three core in
   let outer = Context.slot_value ctx 0 in
-  let refined = Context.refine core ctx ~flexible:2 2 (Context.slot_value ctx 0) in
+  let refined =
+    Context.refine core ctx ~flexible:2 2 (Context.slot_value ctx 0)
+  in
   require (Context.slot_value refined 0 == outer) "an outer slot was rebuilt"
 
 let hiding_and_truncation_keep_levels () =

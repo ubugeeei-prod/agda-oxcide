@@ -293,7 +293,8 @@ let rec equal_terms left right =
   | Lit left, Lit right -> left = right
   | Lam (left_binder, left), Lam (right_binder, right) ->
       left_binder.visibility = right_binder.visibility && equal_terms left right
-  | Pi (left_binder, left_domain, left), Pi (right_binder, right_domain, right) ->
+  | Pi (left_binder, left_domain, left), Pi (right_binder, right_domain, right)
+    ->
       left_binder.visibility = right_binder.visibility
       && left_binder.irrelevant = right_binder.irrelevant
       && equal_terms left_domain right_domain

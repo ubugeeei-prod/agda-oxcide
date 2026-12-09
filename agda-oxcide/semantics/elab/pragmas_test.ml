@@ -8,7 +8,8 @@ data N : Set where
 {-# BUILTIN NATURAL N #-}
 |}
 
-let bool = {|
+let bool =
+  {|
 data B : Set where
   ff tt : B
 {-# BUILTIN BOOL B #-}
@@ -37,9 +38,11 @@ let options_that_cannot_be_honoured_are_refused () =
   rejects ~options:"{-# OPTIONS --rewriting #-}\n" "" "unsupported: option";
   (* These change what must be rejected, which is not implemented. *)
   rejects ~options:"{-# OPTIONS --level-universe #-}\n" "" "unsupported: option";
-  rejects ~options:"{-# OPTIONS --no-import-sorts #-}\n" "" "unsupported: option";
+  rejects ~options:"{-# OPTIONS --no-import-sorts #-}\n" ""
+    "unsupported: option";
   rejects ~options:"{-# OPTIONS -Werror #-}\n" "" "unsupported: option";
-  accepts ~options:"{-# OPTIONS --warning=noUserWarning -WnoUnreachableClauses #-}\n"
+  accepts
+    ~options:"{-# OPTIONS --warning=noUserWarning -WnoUnreachableClauses #-}\n"
     ""
 
 let pragmas_that_weaken_checking_are_refused () =
@@ -47,11 +50,15 @@ let pragmas_that_weaken_checking_are_refused () =
     "unsupported: pragma TERMINATING";
   rejects "{-# NON_TERMINATING #-}\nloop : ℕ → ℕ\nloop n = loop n\n"
     "unsupported: pragma NON_TERMINATING";
-  rejects "{-# NO_POSITIVITY_CHECK #-}\ndata Bad : Set where\n  bad : (Bad → ℕ) → Bad\n"
+  rejects
+    "{-# NO_POSITIVITY_CHECK #-}\n\
+     data Bad : Set where\n\
+    \  bad : (Bad → ℕ) → Bad\n"
     "unsupported: pragma NO_POSITIVITY_CHECK";
   rejects "{-# REWRITE x #-}\n" "unsupported: pragma REWRITE";
   (* Pragmas for code generation do not affect checking. *)
-  accepts "id : ℕ → ℕ\nid n = n\n{-# INLINE id #-}\n{-# COMPILE GHC id = id #-}\n"
+  accepts
+    "id : ℕ → ℕ\nid n = n\n{-# INLINE id #-}\n{-# COMPILE GHC id = id #-}\n"
 
 let natural_literals_need_a_natural_number_type () =
   accepts ~bare:true (nat ^ equality ^ "a : s (s z) ≡ 2\na = refl\n");
@@ -62,7 +69,12 @@ let natural_literals_need_a_natural_number_type () =
     "NATURAL needs zero and successor constructors";
   (* The successor must take a number, not something else. *)
   rejects ~bare:true
-    "data U : Set where\n  u : U\ndata W : Set where\n  z : W\n  s : U → W\n{-# BUILTIN NATURAL W #-}\n"
+    "data U : Set where\n\
+    \  u : U\n\
+     data W : Set where\n\
+    \  z : W\n\
+    \  s : U → W\n\
+     {-# BUILTIN NATURAL W #-}\n"
     "NATURAL needs zero and successor constructors";
   rejects ~bare:true "{-# BUILTIN NATURAL Missing #-}\n" "expected a datatype"
 
@@ -76,7 +88,11 @@ let an_arithmetic_builtin_must_satisfy_its_equations () =
     (nat ^ "bad : N → N → N\nbad m n = z\n{-# BUILTIN NATPLUS bad #-}\n")
     "does not satisfy the defining equations";
   rejects ~bare:true
-    (nat ^ "bad : N → N → N\nbad z n = n\nbad (s m) n = bad m n\n{-# BUILTIN NATPLUS bad #-}\n")
+    (nat
+   ^ "bad : N → N → N\n\
+      bad z n = n\n\
+      bad (s m) n = bad m n\n\
+      {-# BUILTIN NATPLUS bad #-}\n")
     "does not satisfy the defining equations";
   rejects ~bare:true
     (nat ^ "one : N → N\none n = n\n{-# BUILTIN NATPLUS one #-}\n")
@@ -85,7 +101,8 @@ let an_arithmetic_builtin_must_satisfy_its_equations () =
     (nat ^ plus ^ "{-# BUILTIN NATPLUS _+_ #-}\n{-# BUILTIN NATTIMES _+_ #-}\n")
     "does not satisfy the defining equations";
   rejects ~bare:true
-    (nat ^ "_*_ : N → N → N\nz * n = z\ns m * n = n\n{-# BUILTIN NATTIMES _*_ #-}\n")
+    (nat
+   ^ "_*_ : N → N → N\nz * n = z\ns m * n = n\n{-# BUILTIN NATTIMES _*_ #-}\n")
     "needs the builtin NATPLUS first";
   rejects ~bare:true
     ("data N : Set where\n  z : N\n  s : N → N\n" ^ plus
@@ -93,20 +110,35 @@ let an_arithmetic_builtin_must_satisfy_its_equations () =
     "needs the builtin NATURAL first"
 
 let comparisons_need_the_booleans () =
-  let equal = "_==_ : N → N → B\nz == z = tt\ns m == s n = m == n\n_ == _ = ff\n" in
+  let equal =
+    "_==_ : N → N → B\nz == z = tt\ns m == s n = m == n\n_ == _ = ff\n"
+  in
   accepts ~bare:true
     (nat ^ bool ^ equality ^ equal
-   ^ "{-# BUILTIN NATEQUALS _==_ #-}\na : (7 == 7) ≡ tt\na = refl\nb : (7 == 8) ≡ ff\nb = refl\n");
-  rejects ~bare:true (nat ^ bool ^ equal ^ "{-# BUILTIN NATLESS _==_ #-}\n")
-    "does not satisfy the defining equations";
+   ^ "{-# BUILTIN NATEQUALS _==_ #-}\n\
+      a : (7 == 7) ≡ tt\n\
+      a = refl\n\
+      b : (7 == 8) ≡ ff\n\
+      b = refl\n");
   rejects ~bare:true
-    "data B : Set where\n  a b c : B\n{-# BUILTIN BOOL B #-}\n"
+    (nat ^ bool ^ equal ^ "{-# BUILTIN NATLESS _==_ #-}\n")
+    "does not satisfy the defining equations";
+  rejects ~bare:true "data B : Set where\n  a b c : B\n{-# BUILTIN BOOL B #-}\n"
     "BOOL needs exactly two constant constructors";
   rejects ~bare:true
-    "data B : Set where\n  ff tt : B\n{-# BUILTIN BOOL B #-}\n{-# BUILTIN TRUE tt #-}\n{-# BUILTIN FALSE tt #-}\n"
+    "data B : Set where\n\
+    \  ff tt : B\n\
+     {-# BUILTIN BOOL B #-}\n\
+     {-# BUILTIN TRUE tt #-}\n\
+     {-# BUILTIN FALSE tt #-}\n"
     "TRUE and FALSE need different constructors";
   rejects ~bare:true
-    "data B : Set where\n  ff tt : B\ndata C : Set where\n  c : C\n{-# BUILTIN BOOL B #-}\n{-# BUILTIN TRUE c #-}\n"
+    "data B : Set where\n\
+    \  ff tt : B\n\
+     data C : Set where\n\
+    \  c : C\n\
+     {-# BUILTIN BOOL B #-}\n\
+     {-# BUILTIN TRUE c #-}\n"
     "TRUE needs a constructor of BOOL"
 
 let malformed_and_unknown_pragmas_are_errors () =

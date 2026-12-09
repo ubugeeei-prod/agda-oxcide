@@ -91,17 +91,22 @@ let stores_and_work_are_bounded () =
 let terms_are_equal_up_to_binder_names () =
   let lam name body = Lam (explicit name, body) in
   require (equal_terms (lam "x" (Var 0)) (lam "y" (Var 0))) "names matter";
-  require (not (equal_terms (lam "x" (Var 0)) (lam "x" (Var 1)))) "bodies ignored";
+  require
+    (not (equal_terms (lam "x" (Var 0)) (lam "x" (Var 1))))
+    "bodies ignored";
   let hidden = { (explicit "x") with visibility = Implicit } in
   require
     (not (equal_terms (Pi (explicit "x", set, set)) (Pi (hidden, set, set))))
     "visibility ignored";
   let irrelevant = { (explicit "x") with irrelevant = true } in
   require
-    (not (equal_terms (Pi (explicit "x", set, set)) (Pi (irrelevant, set, set))))
+    (not
+       (equal_terms (Pi (explicit "x", set, set)) (Pi (irrelevant, set, set))))
     "relevance ignored";
   require (equal_terms (Lit (Nat 3)) (Lit (Nat 3))) "literals differ";
-  require (not (equal_terms (Def 1) (Con 1))) "a definition equals a constructor";
+  require
+    (not (equal_terms (Def 1) (Con 1)))
+    "a definition equals a constructor";
   require
     (equal_terms (Proj (Var 0, 1, 7)) (Proj (Var 0, 1, 8)))
     "the projection's display identity matters"
@@ -109,8 +114,12 @@ let terms_are_equal_up_to_binder_names () =
 let free_variables_respect_binders () =
   require (free_in 0 (Var 0)) "a variable is not free in itself";
   require (not (free_in 0 (Var 1))) "another variable is free";
-  require (not (free_in 0 (Lam (explicit "x", Var 0)))) "a bound variable is free";
-  require (free_in 0 (Lam (explicit "x", Var 1))) "a free variable under a binder";
+  require
+    (not (free_in 0 (Lam (explicit "x", Var 0))))
+    "a bound variable is free";
+  require
+    (free_in 0 (Lam (explicit "x", Var 1)))
+    "a free variable under a binder";
   require
     (free_in 0 (Pi (explicit "x", Var 0, Var 0)))
     "the domain is outside the binder";
@@ -119,7 +128,9 @@ let free_variables_respect_binders () =
 
 let spines_and_names_are_viewed_structurally () =
   let head, arguments = spine_view [] (App (App (Def 9, Var 0), Var 1)) in
-  require (head = Def 9 && arguments = [ Var 0; Var 1 ]) "the spine was reordered";
+  require
+    (head = Def 9 && arguments = [ Var 0; Var 1 ])
+    "the spine was reordered";
   let head, arguments = spine_view [] (Var 3) in
   require (head = Var 3 && arguments = []) "a head has arguments";
   equal_string ~expected:"c" (short_name "A.B.c");

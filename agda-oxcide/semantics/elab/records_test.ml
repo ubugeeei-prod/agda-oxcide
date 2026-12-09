@@ -1,7 +1,8 @@
 open Test_support
 open Source_cases
 
-let pair = {|
+let pair =
+  {|
 record Pair (A B : Set) : Set where
   constructor _,_
   field
@@ -11,7 +12,9 @@ open Pair
 |}
 
 let fields_become_projections () =
-  accepts (pair ^ {|
+  accepts
+    (pair
+   ^ {|
 p : Pair ℕ Bool
 p = 1 , true
 a : fst p ≡ 1
@@ -22,33 +25,42 @@ swap : ∀ {A B} → Pair A B → Pair B A
 swap q = snd q , fst q
 c : fst (swap p) ≡ true
 c = refl
-|});
+|}
+    );
   (* Projections are not in scope until the record module is opened. *)
-  rejects {|
+  rejects
+    {|
 record R : Set where
   field
     n : ℕ
 x : R → ℕ
 x r = n r
-|} "not in scope: n"
+|}
+    "not in scope: n"
 
 let records_have_eta () =
-  accepts (pair ^ {|
+  accepts
+    (pair
+   ^ {|
 η : ∀ {A B} (p : Pair A B) → p ≡ (fst p , snd p)
 η p = refl
 record Unit : Set where
   constructor tt
 one : (u : Unit) → u ≡ tt
 one u = refl
-|});
+|}
+    );
   (* A datatype with one constructor has no eta. *)
-  rejects {|
+  rejects
+    {|
 data Unit : Set where
   tt : Unit
 one : (u v : Unit) → u ≡ v
 one u v = refl
-|} "!=<";
-  rejects {|
+|}
+    "!=<";
+  rejects
+    {|
 record Box : Set where
   no-eta-equality
   constructor box
@@ -57,10 +69,12 @@ record Box : Set where
 open Box
 η : (b : Box) → b ≡ box (out b)
 η b = refl
-|} "!=<"
+|}
+    "!=<"
 
 let later_fields_may_depend_on_earlier_ones () =
-  accepts {|
+  accepts
+    {|
 record Σ (A : Set) (B : A → Set) : Set where
   constructor _,_
   field
@@ -76,7 +90,9 @@ q = record { fst = 2 ; snd = refl }
 |}
 
 let record_constructors_are_patterns_and_copatterns_are_not () =
-  accepts (pair ^ {|
+  accepts
+    (pair
+   ^ {|
 add : Pair ℕ ℕ → ℕ
 add (m , n) = m + n
 a : add (1 , 2) ≡ 3
@@ -91,7 +107,8 @@ let fields_must_fit_the_record's_universe () =
     "a record type cannot have indices"
 
 let unsupported_record_features_are_named () =
-  rejects "record R : Set where\n  coinductive\n  field\n    n : ℕ\n" "unsupported";
+  rejects "record R : Set where\n  coinductive\n  field\n    n : ℕ\n"
+    "unsupported";
   rejects "record R where\n  field\n    n : ℕ\n" "the record R has no signature";
   rejects "record R : Set\nx : ℕ\nx = 0\n" "missing definition of R"
 

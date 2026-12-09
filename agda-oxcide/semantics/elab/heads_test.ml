@@ -2,7 +2,8 @@ open Test_support
 open Source_cases
 
 let the_innermost_binding_of_a_name_wins () =
-  accepts {|
+  accepts
+    {|
 x : ℕ
 x = 1
 inner : ℕ → ℕ
@@ -26,12 +27,14 @@ a = refl
 |}
 
 let constructors_are_resolved_by_the_expected_type () =
-  let overloaded = {|
+  let overloaded =
+    {|
 data Colour : Set where
   red green : Colour
 data Light : Set where
   red amber : Light
-|} in
+|}
+  in
   accepts (overloaded ^ "c : Colour\nc = red\nl : Light\nl = red\n");
   accepts (overloaded ^ "c : List Colour\nc = red ∷ green ∷ []\n");
   rejects (overloaded ^ "bad = red\n") "ambiguous constructor";
@@ -39,7 +42,8 @@ data Light : Set where
   rejects (overloaded ^ "c : ℕ\nc = red\n") "no constructor of this name builds"
 
 let constructor_parameters_come_from_the_type_not_the_term () =
-  accepts {|
+  accepts
+    {|
 data Maybe (A : Set) : Set where
   nothing : Maybe A
   just : A → Maybe A
@@ -55,7 +59,8 @@ wrap = just
 
 let sorts_are_names_until_they_are_shadowed () =
   accepts "a : Set₁\na = Set\n";
-  accepts {|
+  accepts
+    {|
 open import Agda.Primitive using (Level; lzero; lsuc; Setω)
 u : (ℓ : Level) → Set (lsuc ℓ)
 u ℓ = Set ℓ
@@ -71,7 +76,8 @@ every = (ℓ : Level) → Set ℓ
   rejects "a : Set\na = Set ℕ ℕ\n" "at most one explicit level"
 
 let definitions_in_a_module_take_its_parameters () =
-  accepts {|
+  accepts
+    {|
 module M (A : Set) (a : A) where
   it : A
   it = a

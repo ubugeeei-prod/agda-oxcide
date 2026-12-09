@@ -240,47 +240,47 @@ let local_block e ctx (list : Parse.declaration list) continue =
 
 (* A pattern-matching lambda is an auxiliary function over the context. *)
 let extended_lambda e ctx (expr : Parse.expr) expected =
-      e.auxiliaries <- e.auxiliaries + 1;
-      let name = Printf.sprintf "λ-%d" e.auxiliaries in
-      let id = add_function e ctx name (quote e ctx expected) in
-      let node patterns body =
-        {
-          token = expr.first;
-          patterns;
-          with_patterns = [];
-          rewrites = [];
-          withs = [];
-          body;
-          where_ = None;
-          children = [];
-          used = false;
-        }
-      in
-      let nodes =
-        match expr.form with
-        | Parse.Absurd_lambda visibility ->
+  e.auxiliaries <- e.auxiliaries + 1;
+  let name = Printf.sprintf "λ-%d" e.auxiliaries in
+  let id = add_function e ctx name (quote e ctx expected) in
+  let node patterns body =
+    {
+      token = expr.first;
+      patterns;
+      with_patterns = [];
+      rewrites = [];
+      withs = [];
+      body;
+      where_ = None;
+      children = [];
+      used = false;
+    }
+  in
+  let nodes =
+    match expr.form with
+    | Parse.Absurd_lambda visibility ->
+        [
+          node
             [
-              node
-                [
-                  {
-                    visibility = visibility_of visibility;
-                    argument = None;
-                    pattern = P_absurd expr.first;
-                    origin = expr.first;
-                  };
-                ]
-                None;
+              {
+                visibility = visibility_of visibility;
+                argument = None;
+                pattern = P_absurd expr.first;
+                origin = expr.first;
+              };
             ]
-        | Parse.Ext_lambda clauses ->
-            List.map
-              (fun (clause : Parse.lam_clause) ->
-                node
-                  (List.map
-                     (fun atom -> argument_pattern e ctx (Mixfix.Leaf atom))
-                     clause.patterns)
-                  clause.body)
-              clauses
-        | _ -> raise (Internal "not a pattern-matching lambda")
-      in
-      define_function e ctx id expr.first nodes;
-      fst (Heads.global_reference e ctx id ctx.level)
+            None;
+        ]
+    | Parse.Ext_lambda clauses ->
+        List.map
+          (fun (clause : Parse.lam_clause) ->
+            node
+              (List.map
+                 (fun atom -> argument_pattern e ctx (Mixfix.Leaf atom))
+                 clause.patterns)
+              clause.body)
+          clauses
+    | _ -> raise (Internal "not a pattern-matching lambda")
+  in
+  define_function e ctx id expr.first nodes;
+  fst (Heads.global_reference e ctx id ctx.level)

@@ -185,7 +185,8 @@ and load_module e token name =
             Hashtbl.replace session.modules name Checking;
             let tokens = Lex.scan (Source.of_string text) in
             if Lex.has_errors tokens then
-              raise (source_error path tokens 0 "source contains lexical errors");
+              raise
+                (source_error path tokens 0 "source contains lexical errors");
             let file =
               try Parse.parse tokens
               with Parse.Error { token; message } ->

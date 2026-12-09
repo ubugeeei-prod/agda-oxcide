@@ -1,7 +1,7 @@
 (** Size-change termination analysis.
 
-    A call is described by a matrix that relates each argument of the callee
-    to each parameter of the caller. A set of functions terminates when, in the
+    A call is described by a matrix that relates each argument of the callee to
+    each parameter of the caller. A set of functions terminates when, in the
     closure of all calls under composition, every idempotent call from a
     function to itself strictly decreases some argument. The library knows
     nothing about terms: the caller supplies the comparisons. *)
@@ -12,8 +12,7 @@ type order =
   | Lt  (** The argument is strictly smaller than the parameter. *)
 
 type matrix
-(** Immutable. Rows are the callee's arguments, columns the caller's
-    parameters. *)
+(** Immutable. Rows are the callee's arguments, columns the caller's parameters. *)
 
 exception Resource_exhausted
 

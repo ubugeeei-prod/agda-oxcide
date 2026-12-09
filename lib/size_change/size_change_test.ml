@@ -22,8 +22,12 @@ let comparisons_compose_like_paths () =
     (fun a ->
       require (compose_order Le a = a) "≤ is not a left identity";
       require (compose_order a Le = a) "≤ is not a right identity";
-      require (compose_order Unknown a = Unknown) "? does not absorb on the left";
-      require (compose_order a Unknown = Unknown) "? does not absorb on the right";
+      require
+        (compose_order Unknown a = Unknown)
+        "? does not absorb on the left";
+      require
+        (compose_order a Unknown = Unknown)
+        "? does not absorb on the right";
       require (best a a = a) "best is not idempotent";
       List.iter
         (fun b ->
@@ -62,9 +66,7 @@ let matrices_compose_through_every_middle_argument () =
 let structural_recursion_terminates () =
   require (terminates [ (0, 0, [ [ Lt ] ]) ]) "f (suc n) = f n";
   require (terminates [ (0, 0, [ [ Lt; Unknown ] ]) ]) "an ignored argument";
-  require
-    (terminates [ (0, 1, [ [ Lt ] ]); (1, 0, [ [ Lt ] ]) ])
-    "even and odd";
+  require (terminates [ (0, 1, [ [ Lt ] ]); (1, 0, [ [ Lt ] ]) ]) "even and odd";
   require
     (terminates [ (0, 1, [ [ Le ] ]); (1, 0, [ [ Lt ] ]) ])
     "one decreasing step in a cycle"
@@ -73,8 +75,10 @@ let lexicographic_and_permuted_descent_terminate () =
   (* Ackermann: ack m (suc n) calls ack m n and ack (suc m) _ calls ack m _. *)
   require
     (terminates
-       [ (0, 0, [ [ Lt; Unknown ]; [ Unknown; Unknown ] ]);
-         (0, 0, [ [ Le; Unknown ]; [ Unknown; Lt ] ]) ])
+       [
+         (0, 0, [ [ Lt; Unknown ]; [ Unknown; Unknown ] ]);
+         (0, 0, [ [ Le; Unknown ]; [ Unknown; Lt ] ]);
+       ])
     "lexicographic descent";
   (* f (suc x) y = f y x: each call swaps, every two calls decrease both. *)
   require
@@ -94,8 +98,7 @@ let loops_without_descent_are_reported () =
   (* The least failing function is reported. *)
   require
     (check
-       (graph
-          [ (3, 3, [ [ Le ] ]); (1, 1, [ [ Le ] ]); (2, 2, [ [ Lt ] ]) ])
+       (graph [ (3, 3, [ [ Le ] ]); (1, 1, [ [ Le ] ]); (2, 2, [ [ Lt ] ]) ])
     = Some 1)
     "the wrong function was reported";
   require (terminates []) "an empty graph does not terminate"
@@ -119,7 +122,8 @@ let duplicate_calls_and_limits_are_bounded () =
     ~matches:(function Resource_exhausted -> true | _ -> false)
     (fun () -> ignore (check closing));
   invalid_argument (fun () -> ignore (create ~max_edges:(-1) ()));
-  invalid_argument (fun () -> ignore (matrix ~rows:(-1) ~columns:0 (fun _ _ -> Le)))
+  invalid_argument (fun () ->
+      ignore (matrix ~rows:(-1) ~columns:0 (fun _ _ -> Le)))
 
 let comparisons_do_not_allocate () =
   let call = of_rows [ [ Lt; Le ]; [ Unknown; Lt ] ] in
@@ -127,10 +131,10 @@ let comparisons_do_not_allocate () =
     (fun () ->
       let total = ref 0 in
       for _ = 1 to 100_000 do
-        (match compose_order (get call 0 0) (get call 1 1) with
+        match compose_order (get call 0 0) (get call 1 1) with
         | Lt -> total := !total + 2
         | Le -> total := !total + 1
-        | Unknown -> ())
+        | Unknown -> ()
       done;
       !total)
 

@@ -2,7 +2,8 @@ open Test_support
 open Source_cases
 
 let hidden_arguments_are_inserted_and_can_be_given () =
-  accepts {|
+  accepts
+    {|
 id : {A : Set} → A → A
 id x = x
 a : ℕ
@@ -27,10 +28,12 @@ f : ℕ → ℕ
 f x = x
 bad : ℕ
 bad = f {ℕ} 1
-|} "unexpected hidden argument"
+|}
+    "unexpected hidden argument"
 
 let hidden_lambdas_are_inserted_for_hidden_function_types () =
-  accepts {|
+  accepts
+    {|
 id : {A : Set} → A → A
 id = λ x → x
 id′ : {A : Set} → A → A
@@ -47,7 +50,8 @@ a = refl
 let functions_are_applied_to_as_many_arguments_as_they_take () =
   rejects "f : ℕ → ℕ\nf x = x\nbad : ℕ\nbad = f 1 2\n" "is not a function type";
   rejects "bad : ℕ\nbad = 1 2\n" "is not a function type";
-  accepts {|
+  accepts
+    {|
 apply : {A B : Set} → (A → B) → A → B
 apply f x = f x
 a : apply suc 1 ≡ 2
@@ -65,7 +69,8 @@ let lambdas_need_a_function_type () =
   accepts "a : (λ x → x + 1) 1 ≡ 2\na = refl\n"
 
 let let_and_underscore_are_checked () =
-  accepts {|
+  accepts
+    {|
 a : ℕ
 a = let x = 1 ; y = x + x in y * y
 b : a ≡ 4

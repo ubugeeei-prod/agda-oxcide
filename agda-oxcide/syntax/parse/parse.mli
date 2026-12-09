@@ -5,10 +5,10 @@
     belongs to semantic resolution. Unsupported constructs raise [Error]; they
     are never skipped. *)
 
+(** The concrete syntax, its accessors, and the parser's exceptions. *)
 include module type of struct
   include Concrete
 end
-(** The concrete syntax, its accessors, and the parser's exceptions. *)
 
 val parse : ?max_depth:int -> ?max_nodes:int -> Lex.t -> t
 (** Parse a whole file. Layout follows the column of the first token after a

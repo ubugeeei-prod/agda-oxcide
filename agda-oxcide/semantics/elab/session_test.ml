@@ -18,7 +18,8 @@ data D : Set where
   c : D
 c : ℕ
 c = 0
-|} "duplicate definition of c";
+|}
+    "duplicate definition of c";
   (* A nested block may reuse a name of an outer one. *)
   accepts {|
 f : ℕ
@@ -30,7 +31,8 @@ f = g
   f = 1
 |};
   (* Datatypes may share a constructor name. *)
-  accepts {|
+  accepts
+    {|
 data A : Set where
   c : A
 data B : Set where
@@ -44,7 +46,8 @@ b = c
 let unbound_and_qualified_names_are_resolved_or_reported () =
   rejects "x : ℕ\nx = y\n" "not in scope: y";
   rejects "x : ℕ\nx = M.y\n" "not in scope: M.y";
-  accepts {|
+  accepts
+    {|
 module M where
   module N where
     y : ℕ

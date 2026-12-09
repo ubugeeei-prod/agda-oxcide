@@ -14,15 +14,15 @@ let rejects text fragment =
 
 let arrows_associate_to_the_right () =
   match (expression "A → B → C").form with
-  | Concrete.Arrow (_, { form = Concrete.Arrow (_, { form = Concrete.Ident; _ }); _ })
-    ->
+  | Concrete.Arrow
+      (_, { form = Concrete.Arrow (_, { form = Concrete.Ident; _ }); _ }) ->
       ()
   | _ -> fail "A → B → C is not A → (B → C)"
 
 let a_parenthesized_arrow_is_one_domain () =
   match (expression "(A → B) → C").form with
-  | Concrete.Arrow ({ form = Concrete.Paren { form = Concrete.Arrow _; _ }; _ }, _)
-    ->
+  | Concrete.Arrow
+      ({ form = Concrete.Paren { form = Concrete.Arrow _; _ }; _ }, _) ->
       ()
   | _ -> fail "the parenthesized domain was flattened"
 
@@ -39,8 +39,12 @@ let telescopes_bind_before_their_codomain () =
 let quantifiers_allow_untyped_binders () =
   match (expression "∀ {n} m (k : A) → B").form with
   | Concrete.Pi ([ hidden; plain; typed ], _) ->
-      require (hidden.visibility = Concrete.Implicit && hidden.type_ = None) "hidden";
-      require (plain.visibility = Concrete.Explicit && plain.type_ = None) "plain";
+      require
+        (hidden.visibility = Concrete.Implicit && hidden.type_ = None)
+        "hidden";
+      require
+        (plain.visibility = Concrete.Explicit && plain.type_ = None)
+        "plain";
       require (typed.type_ <> None) "typed"
   | _ -> fail "the quantifier was not parsed"
 
@@ -49,8 +53,11 @@ let applications_stay_raw () =
   | Concrete.Raw_app atoms -> equal_int ~expected:5 (List.length atoms)
   | _ -> fail "an application was resolved by the grammar");
   match (expression "f λ x → x y").form with
-  | Concrete.Raw_app [ _; { form = Concrete.Lambda ([ _ ], { form = Concrete.Raw_app _; _ }); _ } ]
-    ->
+  | Concrete.Raw_app
+      [
+        _;
+        { form = Concrete.Lambda ([ _ ], { form = Concrete.Raw_app _; _ }); _ };
+      ] ->
       ()
   | _ -> fail "a trailing lambda did not extend to the end"
 
@@ -79,7 +86,9 @@ let atoms_keep_their_pattern_forms () =
   (match atom "{x = y}" with
   | Concrete.Braces { form = Concrete.Named (_, _); _ } -> ()
   | _ -> fail "named");
-  (match atom "{{x}}" with Concrete.Double_braces _ -> () | _ -> fail "instance");
+  (match atom "{{x}}" with
+  | Concrete.Double_braces _ -> ()
+  | _ -> fail "instance");
   (match atom "..." with Concrete.Ellipsis -> () | _ -> fail "ellipsis");
   (match atom "A.B.c" with Concrete.Ident -> () | _ -> fail "qualified");
   match atom "record { a = x ; b = y }" with

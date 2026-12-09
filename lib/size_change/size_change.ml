@@ -22,7 +22,8 @@ let[@zero_alloc] best left right =
   | Unknown, Unknown -> Unknown
 
 let matrix ~rows ~columns cell =
-  if rows < 0 || columns < 0 then invalid_arg "Size_change.matrix: negative size";
+  if rows < 0 || columns < 0 then
+    invalid_arg "Size_change.matrix: negative size";
   let cells = Bytes.create (rows * columns) in
   for row = 0 to rows - 1 do
     for column = 0 to columns - 1 do
@@ -39,7 +40,10 @@ let columns matrix = matrix.columns
 let[@zero_alloc] get matrix row column =
   if row < 0 || row >= matrix.rows || column < 0 || column >= matrix.columns
   then Unknown
-  else decode (Char.code (String.unsafe_get matrix.cells ((row * matrix.columns) + column)))
+  else
+    decode
+      (Char.code
+         (String.unsafe_get matrix.cells ((row * matrix.columns) + column)))
 
 (* [first] relates the middle function's arguments to the caller's parameters;
    [second] relates the callee's arguments to the middle function's
@@ -56,7 +60,8 @@ let compose ~first ~second =
       !result)
 
 let equal left right =
-  left.rows = right.rows && left.columns = right.columns
+  left.rows = right.rows
+  && left.columns = right.columns
   && String.equal left.cells right.cells
 
 let idempotent matrix = equal (compose ~first:matrix ~second:matrix) matrix
@@ -129,8 +134,7 @@ let check graph =
       List.iter
         (fun edge ->
           if
-            edge.caller = edge.callee
-            && idempotent edge.relation
+            edge.caller = edge.callee && idempotent edge.relation
             && not (decreases edge.relation)
           then
             match !failing with

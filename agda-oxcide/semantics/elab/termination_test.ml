@@ -2,7 +2,8 @@ open Test_support
 open Source_cases
 
 let structural_recursion_terminates () =
-  accepts {|
+  accepts
+    {|
 double : ℕ → ℕ
 double zero = zero
 double (suc n) = suc (suc (double n))
@@ -16,7 +17,8 @@ length (_ ∷ xs) = suc (length xs)
 |}
 
 let a_call_that_does_not_decrease_is_rejected () =
-  rejects "loop : ℕ → ℕ\nloop n = loop n\n" "termination checking failed for loop";
+  rejects "loop : ℕ → ℕ\nloop n = loop n\n"
+    "termination checking failed for loop";
   rejects "grow : ℕ → ℕ\ngrow n = grow (suc n)\n"
     "termination checking failed for grow";
   rejects "bad : ℕ → ℕ\nbad zero = zero\nbad (suc n) = bad (suc n)\n"
@@ -24,7 +26,8 @@ let a_call_that_does_not_decrease_is_rejected () =
   rejects "x : ℕ\nx = x\n" "termination checking failed for x"
 
 let lexicographic_descent_is_found () =
-  accepts {|
+  accepts
+    {|
 ack : ℕ → ℕ → ℕ
 ack zero n = suc n
 ack (suc m) zero = ack m (suc zero)
@@ -38,7 +41,8 @@ swap (suc m) n = swap n m
 |}
 
 let mutual_recursion_is_checked_as_a_group () =
-  accepts {|
+  accepts
+    {|
 even : ℕ → Bool
 odd : ℕ → Bool
 even zero = true
@@ -51,10 +55,12 @@ ping : ℕ → ℕ
 pong : ℕ → ℕ
 ping n = pong n
 pong n = ping n
-|} "termination checking failed"
+|}
+    "termination checking failed"
 
 let recursion_under_a_with_or_a_local_definition_is_tracked () =
-  accepts {|
+  accepts
+    {|
 _≤?_ : ℕ → ℕ → Bool
 zero ≤? _ = true
 suc m ≤? zero = false
@@ -79,19 +85,22 @@ f n with n
 
 let a_smaller_argument_must_come_from_a_pattern () =
   (* The predecessor is computed, not matched, so nothing is known about it. *)
-  rejects {|
+  rejects
+    {|
 pred : ℕ → ℕ
 pred zero = zero
 pred (suc n) = n
 f : ℕ → ℕ
 f zero = zero
 f (suc n) = f (pred (suc n))
-|} "termination checking failed for f";
+|}
+    "termination checking failed for f";
   (* Nor is a call argument simplified by computation. *)
   rejects "g : ℕ → ℕ\ng zero = zero\ng (suc n) = g (0 + n)\n"
     "termination checking failed for g";
   (* An argument solved by unification is looked through. *)
-  accepts {|
+  accepts
+    {|
 data Vec (A : Set) : ℕ → Set where
   [] : Vec A zero
   _∷ᵛ_ : ∀ {n} → A → Vec A n → Vec A (suc n)

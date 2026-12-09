@@ -12,7 +12,9 @@ let rec intervals (expr : Concrete.expr) =
   in
   match expr.form with
   | Concrete.Raw_app atoms -> List.iter inside atoms
-  | Concrete.Paren inner | Concrete.Braces inner | Concrete.Double_braces inner
+  | Concrete.Paren inner
+  | Concrete.Braces inner
+  | Concrete.Double_braces inner
   | Concrete.Dot inner
   | Concrete.Named (_, inner)
   | Concrete.As (_, inner) ->
@@ -21,7 +23,8 @@ let rec intervals (expr : Concrete.expr) =
       inside domain;
       inside codomain
   | Concrete.Lambda (_, body) | Concrete.Pi (_, body) -> inside body
-  | Concrete.Record_expr fields -> List.iter (fun (_, value) -> inside value) fields
+  | Concrete.Record_expr fields ->
+      List.iter (fun (_, value) -> inside value) fields
   | _ -> ()
 
 let signature text =
@@ -43,8 +46,10 @@ let spellings_are_copied_exactly () =
   let file = parse "open import Data.Nat.Base as ℕ\nx : ℕ.ℕ\n" in
   let tokens = Concrete.tokens file in
   match Concrete.declarations file with
-  | [ { decl = Concrete.Import { name; _ }; _ }; { decl = Concrete.Signature { type_; _ }; _ } ]
-    ->
+  | [
+   { decl = Concrete.Import { name; _ }; _ };
+   { decl = Concrete.Signature { type_; _ }; _ };
+  ] ->
       equal_string ~expected:"Data.Nat.Base" (Concrete.name_text tokens name);
       equal_string ~expected:"ℕ.ℕ" (Concrete.name_text tokens type_);
       require (type_.first < type_.last) "a qualified name is one token"
@@ -52,18 +57,22 @@ let spellings_are_copied_exactly () =
 
 let headers_split_the_preamble_from_the_body () =
   let file =
-    parse "{-# OPTIONS --safe #-}\nopen import A\nmodule M (X : Set) where\ny : X\n"
+    parse
+      "{-# OPTIONS --safe #-}\nopen import A\nmodule M (X : Set) where\ny : X\n"
   in
   equal_int ~expected:2 (List.length (Concrete.preamble file));
   equal_int ~expected:1 (List.length (Concrete.declarations file));
   (match Concrete.header file with
   | Some (name, [ parameter ]) ->
-      equal_string ~expected:"M" (Concrete.name_text (Concrete.tokens file) name);
+      equal_string ~expected:"M"
+        (Concrete.name_text (Concrete.tokens file) name);
       equal_int ~expected:1 (List.length parameter.names)
   | _ -> fail "the header was not kept");
   let plain = parse "y : X\n" in
   require (Concrete.header plain = None) "a file without a header has one";
-  require (Concrete.preamble plain = []) "a file without a header has a preamble"
+  require
+    (Concrete.preamble plain = [])
+    "a file without a header has a preamble"
 
 let declarations_point_at_their_first_token () =
   let file = parse "a : A\n\ndata D : Set where\n  c : D\n" in
@@ -71,7 +80,8 @@ let declarations_point_at_their_first_token () =
   List.iter2
     (fun (declaration : Concrete.declaration) spelling ->
       equal_string ~expected:spelling (Lex.text tokens declaration.token))
-    (Concrete.declarations file) [ "a"; "data" ]
+    (Concrete.declarations file)
+    [ "a"; "data" ]
 
 let () =
   run "concrete"

@@ -54,206 +54,201 @@ let rec tree_arity = function
    a case-tree leaf is compared with the caller's parameter patterns; the call
    graph is then closed and inspected by the size-change library. *)
 let check e group =
-      let core = e.core in
-      let functions =
-        List.filter_map
-          (fun (id, token) ->
-            match (Core.global core id).definition with
-            | Function ({ tree = Some tree; _ } as fn) ->
-                Some (id, token, fn, tree)
-            | _ -> None)
-          group
-      in
-      let member id =
-        List.exists (fun (other, _, _, _) -> other = id) functions
-      in
-      let arity id =
-        match List.find_opt (fun (other, _, _, _) -> other = id) functions with
-        | Some (_, _, _, tree) -> tree_arity tree
-        | None -> 0
-      in
-      (* Calls are compared without unfolding the functions being checked. *)
-      List.iter (fun (_, _, (fn : function_), _) -> fn.tree <- None) functions;
-      let restore () =
-        List.iter
-          (fun (_, _, (fn : function_), tree) -> fn.tree <- Some tree)
-          functions
-      in
-      let graph = Size_change.create () in
-      let record caller parameters size callee arguments =
-        let arguments = Array.of_list arguments in
-        let parameters = Array.of_list parameters in
-        Size_change.add graph ~caller ~callee
-          (Size_change.matrix ~rows:(arity callee)
-             ~columns:(Array.length parameters) (fun row column ->
-               if row >= Array.length arguments then Unknown
-               else compare_size core size arguments.(row) parameters.(column)))
-      in
-      let rec identity size =
-        if size = 0 then [] else VRigid (size - 1, []) :: identity (size - 1)
-      in
-      let rec meta_free = function
-        | Meta _ -> false
-        | App (fn, argument) -> meta_free fn && meta_free argument
-        | Lam (_, body) -> meta_free body
-        | Pi (_, domain, body) -> meta_free domain && meta_free body
-        | Proj (record, _, _) -> meta_free record
-        | Sort (Universe level | Proposition level) -> meta_free level
-        | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> true
-      in
-      (* The shape of a call argument: variables and constructors are kept,
+  let core = e.core in
+  let functions =
+    List.filter_map
+      (fun (id, token) ->
+        match (Core.global core id).definition with
+        | Function ({ tree = Some tree; _ } as fn) -> Some (id, token, fn, tree)
+        | _ -> None)
+      group
+  in
+  let member id = List.exists (fun (other, _, _, _) -> other = id) functions in
+  let arity id =
+    match List.find_opt (fun (other, _, _, _) -> other = id) functions with
+    | Some (_, _, _, tree) -> tree_arity tree
+    | None -> 0
+  in
+  (* Calls are compared without unfolding the functions being checked. *)
+  List.iter (fun (_, _, (fn : function_), _) -> fn.tree <- None) functions;
+  let restore () =
+    List.iter
+      (fun (_, _, (fn : function_), tree) -> fn.tree <- Some tree)
+      functions
+  in
+  let graph = Size_change.create () in
+  let record caller parameters size callee arguments =
+    let arguments = Array.of_list arguments in
+    let parameters = Array.of_list parameters in
+    Size_change.add graph ~caller ~callee
+      (Size_change.matrix ~rows:(arity callee)
+         ~columns:(Array.length parameters) (fun row column ->
+           if row >= Array.length arguments then Unknown
+           else compare_size core size arguments.(row) parameters.(column)))
+  in
+  let rec identity size =
+    if size = 0 then [] else VRigid (size - 1, []) :: identity (size - 1)
+  in
+  let rec meta_free = function
+    | Meta _ -> false
+    | App (fn, argument) -> meta_free fn && meta_free argument
+    | Lam (_, body) -> meta_free body
+    | Pi (_, domain, body) -> meta_free domain && meta_free body
+    | Proj (record, _, _) -> meta_free record
+    | Sort (Universe level | Proposition level) -> meta_free level
+    | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> true
+  in
+  (* The shape of a call argument: variables and constructors are kept,
          solved metavariables are looked through, and everything else is
          opaque. A call argument is never reduced, so [f (pred (suc n))] does
          not count as a call on [n]. *)
-      let opaque = Core.eval core [] (Def Core.erased) in
-      let rec shape env term =
-        match term with
-        | Var index -> List.nth env index
-        | Con _ | Lit _ | Meta _ -> Core.eval core env term
-        | App _ -> (
-            let head, arguments = Core.spine_view [] term in
-            match head with
-            | Var _ | Con _ ->
-                List.fold_left
-                  (fun fn argument -> Core.apply core fn (shape env argument))
-                  (shape env head) arguments
-            | Meta _ -> Core.eval core env term
-            | _ -> opaque)
-        | Proj (record, field, projection) -> (
-            match Core.force core (shape env record) with
-            | VCon _ as value -> Core.project core value field projection
-            | _ -> opaque)
-        | Def _ | Lam _ | Pi _ | Sort _ -> opaque
-      in
-      (* [parameters] are the caller's parameter patterns as values. *)
-      let rec calls caller parameters env size term =
-        match term with
-        | App _ | Def _ | Meta _ -> (
-            let head, arguments = Core.spine_view [] term in
-            match head with
-            | Def callee when member callee ->
-                record caller parameters size callee
-                  (List.map (shape env) arguments);
-                List.iter (calls caller parameters env size) arguments
-            | Meta _ ->
-                (* A solved metavariable may hide calls: inspect its value,
+  let opaque = Core.eval core [] (Def Core.erased) in
+  let rec shape env term =
+    match term with
+    | Var index -> List.nth env index
+    | Con _ | Lit _ | Meta _ -> Core.eval core env term
+    | App _ -> (
+        let head, arguments = Core.spine_view [] term in
+        match head with
+        | Var _ | Con _ ->
+            List.fold_left
+              (fun fn argument -> Core.apply core fn (shape env argument))
+              (shape env head) arguments
+        | Meta _ -> Core.eval core env term
+        | _ -> opaque)
+    | Proj (record, field, projection) -> (
+        match Core.force core (shape env record) with
+        | VCon _ as value -> Core.project core value field projection
+        | _ -> opaque)
+    | Def _ | Lam _ | Pi _ | Sort _ -> opaque
+  in
+  (* [parameters] are the caller's parameter patterns as values. *)
+  let rec calls caller parameters env size term =
+    match term with
+    | App _ | Def _ | Meta _ -> (
+        let head, arguments = Core.spine_view [] term in
+        match head with
+        | Def callee when member callee ->
+            record caller parameters size callee
+              (List.map (shape env) arguments);
+            List.iter (calls caller parameters env size) arguments
+        | Meta _ ->
+            (* A solved metavariable may hide calls: inspect its value,
                    which is a term over the variables in scope. *)
-                let expanded = Core.quote core size (Core.eval core env term) in
-                if meta_free expanded then
-                  calls caller parameters (identity size) size expanded
-            | Def _ -> List.iter (calls caller parameters env size) arguments
-            | _ ->
-                calls caller parameters env size head;
-                List.iter (calls caller parameters env size) arguments)
-        | Lam (_, body) ->
-            calls caller parameters (VRigid (size, []) :: env) (size + 1) body
-        | Pi (_, domain, body) ->
-            calls caller parameters env size domain;
-            calls caller parameters (VRigid (size, []) :: env) (size + 1) body
-        | Proj (record, _, _) -> calls caller parameters env size record
-        | Sort (Universe level | Proposition level) ->
-            calls caller parameters env size level
-        | Var _ | Con _ | Lit _ | Sort (Omega _) -> ()
+            let expanded = Core.quote core size (Core.eval core env term) in
+            if meta_free expanded then
+              calls caller parameters (identity size) size expanded
+        | Def _ -> List.iter (calls caller parameters env size) arguments
+        | _ ->
+            calls caller parameters env size head;
+            List.iter (calls caller parameters env size) arguments)
+    | Lam (_, body) ->
+        calls caller parameters (VRigid (size, []) :: env) (size + 1) body
+    | Pi (_, domain, body) ->
+        calls caller parameters env size domain;
+        calls caller parameters (VRigid (size, []) :: env) (size + 1) body
+    | Proj (record, _, _) -> calls caller parameters env size record
+    | Sort (Universe level | Proposition level) ->
+        calls caller parameters env size level
+    | Var _ | Con _ | Lit _ | Sort (Omega _) -> ()
+  in
+  let patterns env size parameters =
+    List.map (fun level -> List.nth env (size - 1 - level)) parameters
+  in
+  let rec walk caller tree env size parameters =
+    match tree with
+    | Bind rest ->
+        walk caller rest
+          (VRigid (size, []) :: env)
+          (size + 1) (parameters @ [ size ])
+    | Bound (term, rest) ->
+        calls caller (patterns env size parameters) env size term;
+        walk caller rest (shape env term :: env) (size + 1) parameters
+    | Unreachable -> ()
+    | Body term -> calls caller (patterns env size parameters) env size term
+    | Split { slot; data; branches } ->
+        let info = Option.get (datatype_of e data) in
+        Array.iteri
+          (fun ordinal branch ->
+            match branch with
+            | None -> ()
+            | Some (count, subtree) -> (
+                let constructor = info.constructors.(ordinal) in
+                match Core.force core (List.nth env (size - 1 - slot)) with
+                | VRigid (variable, []) ->
+                    let fields =
+                      List.init count (fun index -> VRigid (size + index, []))
+                    in
+                    let value =
+                      List.fold_left (Core.apply core)
+                        (Core.eval core [] (Con constructor))
+                        fields
+                    in
+                    let extended = List.rev_append fields env in
+                    let total = size + count in
+                    let index = total - 1 - variable in
+                    let substituted =
+                      List.mapi
+                        (fun position current ->
+                          if position = index then value else current)
+                        extended
+                    in
+                    let refined =
+                      List.map
+                        (fun current ->
+                          Core.eval core substituted
+                            (Core.quote core total current))
+                        substituted
+                    in
+                    walk caller subtree refined total parameters
+                | VCon (found, fields) when found = constructor ->
+                    walk caller subtree (fields @ env) (size + count) parameters
+                | VLit (Nat number) -> (
+                    match (builtin e "ZERO", builtin e "SUC") with
+                    | Some zero, _ when constructor = zero && number = 0 ->
+                        walk caller subtree env size parameters
+                    | _, Some suc when constructor = suc && number > 0 ->
+                        walk caller subtree
+                          (VLit (Nat (number - 1)) :: env)
+                          (size + 1) parameters
+                    | _ -> ())
+                | _ ->
+                    (* An eta-record split on a neutral value projects. *)
+                    let scrutinee = List.nth env (size - 1 - slot) in
+                    let fields = ref [] in
+                    Array.iteri
+                      (fun field projection ->
+                        fields :=
+                          Core.project core scrutinee field projection
+                          :: !fields)
+                      info.projections;
+                    if List.length !fields = count then
+                      walk caller subtree (!fields @ env) (size + count)
+                        parameters))
+          branches
+  in
+  (try List.iter (fun (id, _, _, tree) -> walk id tree [] 0 []) functions
+   with error ->
+     restore ();
+     raise
+       (match error with
+       | Size_change.Resource_exhausted -> Resource_exhausted Steps
+       | error -> error));
+  restore ();
+  let closed =
+    try Size_change.check graph
+    with Size_change.Resource_exhausted -> raise (Resource_exhausted Steps)
+  in
+  match closed with
+  | None -> ()
+  | Some caller ->
+      let token =
+        match List.find_opt (fun (id, _, _, _) -> id = caller) functions with
+        | Some (_, token, _, _) -> token
+        | None -> 0
       in
-      let patterns env size parameters =
-        List.map (fun level -> List.nth env (size - 1 - level)) parameters
-      in
-      let rec walk caller tree env size parameters =
-        match tree with
-        | Bind rest ->
-            walk caller rest
-              (VRigid (size, []) :: env)
-              (size + 1) (parameters @ [ size ])
-        | Bound (term, rest) ->
-            calls caller (patterns env size parameters) env size term;
-            walk caller rest (shape env term :: env) (size + 1) parameters
-        | Unreachable -> ()
-        | Body term -> calls caller (patterns env size parameters) env size term
-        | Split { slot; data; branches } ->
-            let info = Option.get (datatype_of e data) in
-            Array.iteri
-              (fun ordinal branch ->
-                match branch with
-                | None -> ()
-                | Some (count, subtree) -> (
-                    let constructor = info.constructors.(ordinal) in
-                    match Core.force core (List.nth env (size - 1 - slot)) with
-                    | VRigid (variable, []) ->
-                        let fields =
-                          List.init count (fun index ->
-                              VRigid (size + index, []))
-                        in
-                        let value =
-                          List.fold_left (Core.apply core)
-                            (Core.eval core [] (Con constructor))
-                            fields
-                        in
-                        let extended = List.rev_append fields env in
-                        let total = size + count in
-                        let index = total - 1 - variable in
-                        let substituted =
-                          List.mapi
-                            (fun position current ->
-                              if position = index then value else current)
-                            extended
-                        in
-                        let refined =
-                          List.map
-                            (fun current ->
-                              Core.eval core substituted
-                                (Core.quote core total current))
-                            substituted
-                        in
-                        walk caller subtree refined total parameters
-                    | VCon (found, fields) when found = constructor ->
-                        walk caller subtree (fields @ env) (size + count)
-                          parameters
-                    | VLit (Nat number) -> (
-                        match (builtin e "ZERO", builtin e "SUC") with
-                        | Some zero, _ when constructor = zero && number = 0 ->
-                            walk caller subtree env size parameters
-                        | _, Some suc when constructor = suc && number > 0 ->
-                            walk caller subtree
-                              (VLit (Nat (number - 1)) :: env)
-                              (size + 1) parameters
-                        | _ -> ())
-                    | _ ->
-                        (* An eta-record split on a neutral value projects. *)
-                        let scrutinee = List.nth env (size - 1 - slot) in
-                        let fields = ref [] in
-                        Array.iteri
-                          (fun field projection ->
-                            fields :=
-                              Core.project core scrutinee field projection
-                              :: !fields)
-                          info.projections;
-                        if List.length !fields = count then
-                          walk caller subtree (!fields @ env) (size + count)
-                            parameters))
-              branches
-      in
-      (try List.iter (fun (id, _, _, tree) -> walk id tree [] 0 []) functions
-       with error ->
-         restore ();
-         raise
-           (match error with
-           | Size_change.Resource_exhausted -> Resource_exhausted Steps
-           | error -> error));
-      restore ();
-      let closed =
-        try Size_change.check graph
-        with Size_change.Resource_exhausted -> raise (Resource_exhausted Steps)
-      in
-      match closed with
-      | None -> ()
-      | Some caller ->
-          let token =
-            match List.find_opt (fun (id, _, _, _) -> id = caller) functions with
-            | Some (_, token, _, _) -> token
-            | None -> 0
-          in
-          fail e token
-            (Printf.sprintf
-               "termination checking failed for %s: a recursive call does not \
-                decrease any argument"
-               (Core.short_name (Core.global core caller).name))
+      fail e token
+        (Printf.sprintf
+           "termination checking failed for %s: a recursive call does not \
+            decrease any argument"
+           (Core.short_name (Core.global core caller).name))

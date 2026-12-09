@@ -2,7 +2,8 @@ open Test_support
 open Source_cases
 
 let injectivity_peels_equal_constructors () =
-  accepts {|
+  accepts
+    {|
 suc-injective : ∀ {m n} → suc m ≡ suc n → m ≡ n
 suc-injective refl = refl
 ∷-injective : ∀ {x y : ℕ} {xs ys} → x ∷ xs ≡ y ∷ ys → xs ≡ ys
@@ -12,7 +13,8 @@ deep refl = refl
 |}
 
 let conflict_and_cycle_rule_a_case_out () =
-  accepts {|
+  accepts
+    {|
 zero≢suc : ∀ {n} → zero ≡ suc n → ⊥
 zero≢suc ()
 suc≢zero : ∀ {n} → suc n ≡ zero → ⊥
@@ -28,7 +30,8 @@ literal ()
   rejects "f : zero ≡ zero → ⊥\nf ()\n" "not absurd"
 
 let solution_instantiates_a_variable () =
-  accepts {|
+  accepts
+    {|
 subst : ∀ (P : ℕ → Set) {m n} → m ≡ n → P m → P n
 subst P refl p = p
 sym : ∀ {m n : ℕ} → m ≡ n → n ≡ m
@@ -44,7 +47,8 @@ let a_variable_bound_outside_the_clause_is_not_instantiated () =
 module M (n : ℕ) where
   f : n ≡ zero → ℕ
   f refl = 0
-|} "cannot decide whether the constructor refl applies"
+|}
+    "cannot decide whether the constructor refl applies"
 
 let reflexive_equations_need_k () =
   let uip = "uip : (x : ℕ) (p : x ≡ x) → p ≡ refl\nuip x refl = refl\n" in
@@ -53,7 +57,8 @@ let reflexive_equations_need_k () =
   rejects ~options:"{-# OPTIONS --cubical-compatible #-}\n" uip "without K";
   accepts ~options:"{-# OPTIONS --with-K #-}\n" uip;
   (* A variable on one side is solved, not deleted, so J is fine. *)
-  accepts ~options:"{-# OPTIONS --without-K #-}\n" {|
+  accepts ~options:"{-# OPTIONS --without-K #-}\n"
+    {|
 J : {A : Set} {x : A} (P : (y : A) → x ≡ y → Set) → P x refl →
     {y : A} (p : x ≡ y) → P y p
 J P base refl = base
@@ -63,14 +68,16 @@ let equations_between_stuck_terms_are_undecided () =
   rejects {|
 f : (g : ℕ → ℕ) (m n : ℕ) → g m ≡ g n → ℕ
 f g m n refl = 0
-|} "cannot decide whether the constructor refl applies"
+|}
+    "cannot decide whether the constructor refl applies"
 
 let () =
   run "indices"
     [
       case "injectivity peels equal constructors"
         injectivity_peels_equal_constructors;
-      case "conflict and cycle rule a case out" conflict_and_cycle_rule_a_case_out;
+      case "conflict and cycle rule a case out"
+        conflict_and_cycle_rule_a_case_out;
       case "solution instantiates a variable" solution_instantiates_a_variable;
       case "a variable bound outside the clause is not instantiated"
         a_variable_bound_outside_the_clause_is_not_instantiated;

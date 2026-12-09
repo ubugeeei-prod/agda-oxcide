@@ -305,7 +305,8 @@ and finish e p (row : row) =
 
 and body e p ctx (rhs : rhs) =
   match rhs.rewrites with
-  | equation :: rest -> e.hooks.rewriting e p ctx equation { rhs with rewrites = rest }
+  | equation :: rest ->
+      e.hooks.rewriting e p ctx equation { rhs with rewrites = rest }
   | [] ->
       let node = rhs.node in
       if node.withs <> [] then (
@@ -322,4 +323,5 @@ and body e p ctx (rhs : rhs) =
             let leaf ctx = Body (Expression.check e ctx expr p.target) in
             match node.where_ with
             | None -> leaf ctx
-            | Some declarations -> e.hooks.local_block_tree e ctx declarations leaf))
+            | Some declarations ->
+                e.hooks.local_block_tree e ctx declarations leaf))

@@ -25,7 +25,8 @@ f zero = 0
 g : ℕ
 g = 1
 f (suc n) = n
-|} "incomplete pattern matching"
+|}
+    "incomplete pattern matching"
 
 let anonymous_definitions_are_checked_and_not_named () =
   equal_int ~expected:1 (definitions "_ : 1 + 1 ≡ 2\n_ = refl\n" - 1);
@@ -34,7 +35,8 @@ let anonymous_definitions_are_checked_and_not_named () =
   rejects "_ : ℕ\n" "missing definition"
 
 let where_blocks_see_the_clause's_variables () =
-  accepts {|
+  accepts
+    {|
 f : ℕ → ℕ → ℕ
 f m n = helper + helper
   where
@@ -57,7 +59,8 @@ g zero = base
   where
   base = 7
 g (suc n) = base
-|} "not in scope: base"
+|}
+    "not in scope: base"
 
 let postulates_and_generalizable_variables_are_declared () =
   accepts {|
@@ -68,7 +71,8 @@ postulate
 x : A
 x = f (f a)
 |};
-  accepts {|
+  accepts
+    {|
 variable
   B : Set
   n : ℕ

@@ -20,7 +20,9 @@ let contains text fragment =
    prelude. [modules] are importable by name. *)
 let check ?(options = "") ?(modules = []) ?(bare = false) body =
   let load name =
-    Option.map (fun text -> (name ^ ".agda", text)) (List.assoc_opt name modules)
+    Option.map
+      (fun text -> (name ^ ".agda", text))
+      (List.assoc_opt name modules)
   in
   let text =
     if bare then options ^ body

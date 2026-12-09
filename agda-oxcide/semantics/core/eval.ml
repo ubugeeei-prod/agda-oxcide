@@ -17,7 +17,6 @@ let level_term constant atoms =
         first rest
   | [] -> Def level_zero
 
-
 let rec eval st env term =
   match term with
   | Var index -> lookup env index
@@ -285,8 +284,7 @@ and level_maximum st left right =
     match atoms with
     | [] -> [ (atom, offset) ]
     | (other, existing) :: rest ->
-        if same_atom st atom other then
-          (other, max existing offset) :: rest
+        if same_atom st atom other then (other, max existing offset) :: rest
         else (other, existing) :: insert rest atom offset
   in
   let atoms =

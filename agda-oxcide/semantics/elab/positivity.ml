@@ -67,53 +67,51 @@ let rec strictly_positive e ~self is_global variable depth term =
       | _ -> not (occurs depth term))
 
 let check e origins id =
-      let info = Option.get (datatype_of e id) in
-      let pending other =
-        other = id
-        ||
-        match datatype_of e other with
-        | Some info -> not info.defined
-        | None -> false
+  let info = Option.get (datatype_of e id) in
+  let pending other =
+    other = id
+    ||
+    match datatype_of e other with
+    | Some info -> not info.defined
+    | None -> false
+  in
+  let positive = Array.make info.parameters true in
+  Array.iteri
+    (fun ordinal constructor ->
+      let token = origins.(min ordinal (Array.length origins - 1)) in
+      let fields = (constructor_of e constructor).fields in
+      let rec skip count term =
+        if count = 0 then term
+        else
+          match term with
+          | Pi (_, _, body) -> skip (count - 1) body
+          | _ -> raise (Internal "constructor parameter telescope")
       in
-      let positive = Array.make info.parameters true in
-      Array.iteri
-        (fun ordinal constructor ->
-          let token = origins.(min ordinal (Array.length origins - 1)) in
-          let fields = (constructor_of e constructor).fields in
-          let rec skip count term =
-            if count = 0 then term
-            else
-              match term with
-              | Pi (_, _, body) -> skip (count - 1) body
-              | _ -> raise (Internal "constructor parameter telescope")
-          in
-          let rec each depth remaining term =
-            if remaining > 0 then
-              match term with
-              | Pi (_, domain, rest) ->
-                  if
-                    not (strictly_positive e ~self:id pending None depth domain)
-                  then
-                    fail e token
-                      (Printf.sprintf
-                         "%s is not strictly positive: it occurs to the left \
-                          of an arrow or under an unknown operator in the \
-                          constructor %s"
-                         (Core.short_name (Core.global e.core id).name)
-                         (Core.short_name (Core.global e.core constructor).name));
-                  for parameter = 0 to info.parameters - 1 do
-                    if
-                      not
-                        (strictly_positive e ~self:id
-                           (fun _ -> false)
-                           (Some (info.parameters - 1 - parameter))
-                           depth domain)
-                    then positive.(parameter) <- false
-                  done;
-                  each (depth + 1) (remaining - 1) rest
-              | _ -> raise (Internal "constructor field telescope")
-          in
-          each 0 fields
-            (skip info.parameters (Core.global e.core constructor).type_))
-        info.constructors;
-      info.positive <- positive
+      let rec each depth remaining term =
+        if remaining > 0 then
+          match term with
+          | Pi (_, domain, rest) ->
+              if not (strictly_positive e ~self:id pending None depth domain)
+              then
+                fail e token
+                  (Printf.sprintf
+                     "%s is not strictly positive: it occurs to the left of an \
+                      arrow or under an unknown operator in the constructor %s"
+                     (Core.short_name (Core.global e.core id).name)
+                     (Core.short_name (Core.global e.core constructor).name));
+              for parameter = 0 to info.parameters - 1 do
+                if
+                  not
+                    (strictly_positive e ~self:id
+                       (fun _ -> false)
+                       (Some (info.parameters - 1 - parameter))
+                       depth domain)
+                then positive.(parameter) <- false
+              done;
+              each (depth + 1) (remaining - 1) rest
+          | _ -> raise (Internal "constructor field telescope")
+      in
+      each 0 fields
+        (skip info.parameters (Core.global e.core constructor).type_))
+    info.constructors;
+  info.positive <- positive

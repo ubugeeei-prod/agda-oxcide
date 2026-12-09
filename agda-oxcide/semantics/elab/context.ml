@@ -80,7 +80,9 @@ let hide names ctx =
     {
       ctx with
       names =
-        List.map (fun name -> if List.mem name names then "" else name) ctx.names;
+        List.map
+          (fun name -> if List.mem name names then "" else name)
+          ctx.names;
     }
 
 (* Re-evaluate a value after slots were given definitions: variables that now
@@ -106,7 +108,8 @@ let mentions core ctx slot value =
 
 let rec take count list =
   if count = 0 then []
-  else match list with [] -> [] | head :: rest -> head :: take (count - 1) rest
+  else
+    match list with [] -> [] | head :: rest -> head :: take (count - 1) rest
 
 let rec drop count list =
   if count = 0 then list

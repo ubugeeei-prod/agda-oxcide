@@ -64,7 +64,8 @@ let naturals st =
                    Some (0, Body (Var 0));
                    Some
                      ( 1,
-                       Body (App (Con suc, App (App (Def plus, Var 0), Var 1))) );
+                       Body (App (Con suc, App (App (Def plus, Var 0), Var 1)))
+                     );
                  |];
              })));
   (nat, zero, suc, plus)
@@ -105,8 +106,11 @@ let a_match_on_a_variable_is_stuck_for_good () =
       equal_int ~expected:plus id;
       equal_int ~expected:rigid blocker
   | _ -> fail "a match on a variable reduced");
-  match Eval.eval st [ variable ] (App (App (Def plus, numeral zero suc 1), Var 0)) with
-  | VCon (constructor, [ VRigid (0, []) ]) -> equal_int ~expected:suc constructor
+  match
+    Eval.eval st [ variable ] (App (App (Def plus, numeral zero suc 1), Var 0))
+  with
+  | VCon (constructor, [ VRigid (0, []) ]) ->
+      equal_int ~expected:suc constructor
   | _ -> fail "a match on a constructor did not reduce"
 
 let a_match_on_a_metavariable_resumes () =
@@ -126,21 +130,28 @@ let a_match_on_a_metavariable_resumes () =
 let an_undefined_function_blocks_until_it_is_defined () =
   let st = create () in
   let nat, zero, _, _ = naturals st in
-  let later = add st "later" (Pi (explicit "n", Def nat, Def nat)) (function_ ()) in
+  let later =
+    add st "later" (Pi (explicit "n", Def nat, Def nat)) (function_ ())
+  in
   let waiting = Eval.eval st [] (App (Def later, Con zero)) in
   (match waiting with
   | VBlocked (_, _, blocker) -> equal_int ~expected:undefined blocker
   | _ -> fail "an undefined function reduced");
   install st later (Bind (Body (Var 0)));
-  require (Eval.quote st 0 waiting = Con zero) "the definition was not picked up"
+  require
+    (Eval.quote st 0 waiting = Con zero)
+    "the definition was not picked up"
 
 let literals_are_the_canonical_naturals () =
   let st = create () in
   let _, zero, suc, plus = naturals st in
   bind_naturals st ~zero ~suc;
-  require (normal st (numeral zero suc 3) = Lit (Nat 3)) "constructors did not fold";
   require
-    (normal st (App (App (Def plus, Lit (Nat 2)), numeral zero suc 3)) = Lit (Nat 5))
+    (normal st (numeral zero suc 3) = Lit (Nat 3))
+    "constructors did not fold";
+  require
+    (normal st (App (App (Def plus, Lit (Nat 2)), numeral zero suc 3))
+    = Lit (Nat 5))
     "the clauses do not compute on literals";
   (match (global st plus).definition with
   | Function fn -> fn.builtin <- Some Nat_plus
@@ -152,7 +163,8 @@ let literals_are_the_canonical_naturals () =
   raises ~expected:"literal overflow"
     ~matches:(function Resource_exhausted Literal -> true | _ -> false)
     (fun () ->
-      ignore (Eval.eval st [] (App (App (Def plus, Lit (Nat max_int)), Lit (Nat 1)))))
+      ignore
+        (Eval.eval st [] (App (App (Def plus, Lit (Nat max_int)), Lit (Nat 1)))))
 
 let an_eta_record_split_never_blocks () =
   let st = create () in
@@ -163,12 +175,18 @@ let an_eta_record_split_never_blocks () =
       (Pi (explicit "a", field_type, Pi (explicit "b", field_type, Def pair)))
       (Constructor { datatype = pair; ordinal = 0; parameters = 0; fields = 2 })
   in
-  let fst = add st "fst" (Pi (explicit "p", Def pair, field_type)) (function_ ()) in
-  let snd = add st "snd" (Pi (explicit "p", Def pair, field_type)) (function_ ()) in
+  let fst =
+    add st "fst" (Pi (explicit "p", Def pair, field_type)) (function_ ())
+  in
+  let snd =
+    add st "snd" (Pi (explicit "p", Def pair, field_type)) (function_ ())
+  in
   install st fst (Bind (Body (Proj (Var 0, 0, fst))));
   install st snd (Bind (Body (Proj (Var 0, 1, snd))));
   complete st pair [| mk |] [| fst; snd |];
-  let swap = add st "swap" (Pi (explicit "p", Def pair, Def pair)) (function_ ()) in
+  let swap =
+    add st "swap" (Pi (explicit "p", Def pair, Def pair)) (function_ ())
+  in
   (* swap (a , b) = b , a *)
   install st swap
     (Bind
@@ -180,7 +198,9 @@ let an_eta_record_split_never_blocks () =
           }));
   let variable = VRigid (0, []) in
   match Eval.eval st [ variable ] (App (Def swap, Var 0)) with
-  | VCon (constructor, [ VRigid (0, [ EProj (0, _) ]); VRigid (0, [ EProj (1, _) ]) ]) ->
+  | VCon
+      ( constructor,
+        [ VRigid (0, [ EProj (0, _) ]); VRigid (0, [ EProj (1, _) ]) ] ) ->
       equal_int ~expected:mk constructor
   | _ -> fail "a split on a variable of an eta record did not project"
 
@@ -194,8 +214,12 @@ let levels_evaluate_to_maxima () =
   require (quote (a ||| a) = Var 1) "⊔ is not idempotent";
   require (quote (zero_level ||| a) = Var 1) "lzero is not neutral";
   require (quote (a ||| suc a) = quote (suc a)) "a smaller offset survived";
-  require (quote (suc (a ||| b)) = quote (suc a ||| suc b)) "suc does not distribute";
-  require (quote (suc (suc zero_level)) = App (Def level_suc, App (Def level_suc, Def level_zero)))
+  require
+    (quote (suc (a ||| b)) = quote (suc a ||| suc b))
+    "suc does not distribute";
+  require
+    (quote (suc (suc zero_level))
+    = App (Def level_suc, App (Def level_suc, Def level_zero)))
     "a closed level is not a numeral";
   let max = App (App (Def level_max, Var 1), App (Def level_suc, Var 0)) in
   require
@@ -208,13 +232,15 @@ let evaluation_is_bounded () =
   raises ~expected:"step budget"
     ~matches:(function Resource_exhausted Steps -> true | _ -> false)
     (fun () ->
-      ignore (Eval.eval st [] (App (App (Def plus, numeral zero suc 50), Con zero))));
+      ignore
+        (Eval.eval st [] (App (App (Def plus, numeral zero suc 50), Con zero))));
   let st = create ~max_depth:8 () in
   let _, zero, suc, plus = naturals st in
   raises ~expected:"depth budget"
     ~matches:(function Resource_exhausted Depth -> true | _ -> false)
     (fun () ->
-      ignore (Eval.eval st [] (App (App (Def plus, numeral zero suc 50), Con zero))))
+      ignore
+        (Eval.eval st [] (App (App (Def plus, numeral zero suc 50), Con zero))))
 
 let () =
   run "eval"
