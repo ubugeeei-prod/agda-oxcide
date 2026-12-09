@@ -108,10 +108,25 @@ let resolve ?(max_steps = 1_000_000) (tokens : 'atom token array) =
      token with that spelling ends the current hole even when it could also
      continue it as an operator of its own. *)
   let stops stop position = stop <> None && spelling position = stop in
-  let rec expression ~stop minimum position =
+  (* [floor] is the level of the enclosing operator and [same] the only
+     associativity an operator at exactly that level may have here. [last]
+     is the operator just applied in this chain: another one at its level
+     must also be left-associative. *)
+  let admitted ~floor ~same ~last (notation : notation) =
+    let level = notation.fixity.level in
+    (level > floor
+    || (level = floor && same = Some notation.fixity.associativity))
+    &&
+    match last with
+    | Some (previous : notation) when previous.fixity.level = level ->
+        previous.fixity.associativity = Left
+        && notation.fixity.associativity = Left
+    | _ -> true
+  in
+  let rec expression ~stop ~floor ~same position =
     let left, position = prefix ~stop position in
-    infix ~stop minimum left position
-  and infix ~stop minimum left position =
+    infix ~stop ~floor ~same ~last:None left position
+  and infix ~stop ~floor ~same ~last left position =
     if position >= count || stops stop position then (left, position)
     else
       let attempts =
@@ -121,9 +136,9 @@ let resolve ?(max_steps = 1_000_000) (tokens : 'atom token array) =
             let tree =
               Operator (notation.name, origin position, left :: arguments)
             in
-            infix ~stop minimum tree next)
+            infix ~stop ~floor ~same ~last:(Some notation) tree next)
           (candidates position (fun notation ->
-               notation.leading && notation.fixity.level >= minimum))
+               notation.leading && admitted ~floor ~same ~last notation))
       in
       if attempts = [] then (left, position)
       else
@@ -138,21 +153,25 @@ let resolve ?(max_steps = 1_000_000) (tokens : 'atom token array) =
       (* Prefer ending the hole at the awaited part; fall back to letting the
          hole's expression consume a token with the same spelling. *)
       let attempt awaited () =
-        let argument, next = expression ~stop:awaited neg_infinity position in
+        let argument, next =
+          expression ~stop:awaited ~floor:neg_infinity ~same:None position
+        in
         if not (part_is next notation index) then fail next;
         inner ~stop notation (index + 1) (next + 1) (argument :: arguments)
       in
       first_success position
         [ attempt (Some notation.parts.(index)); attempt None ]
     else if notation.trailing then
-      let minimum =
-        if not notation.leading then notation.fixity.level
-        else
-          match notation.fixity.associativity with
-          | Right -> notation.fixity.level
-          | Left | Non -> Float.succ notation.fixity.level
+      (* The last operand admits tighter operators, and operators of the same
+         level only to the right of a right-associative operator. *)
+      let same =
+        if notation.leading && notation.fixity.associativity = Right then
+          Some Right
+        else None
       in
-      let argument, next = expression ~stop minimum position in
+      let argument, next =
+        expression ~stop ~floor:notation.fixity.level ~same position
+      in
       (List.rev (argument :: arguments), next)
     else (List.rev arguments, position)
   and operator_at ~stop position select =
@@ -199,7 +218,7 @@ let resolve ?(max_steps = 1_000_000) (tokens : 'atom token array) =
     if !arguments = [] then (head, !position)
     else (Apply (head, List.rev !arguments), !position)
   in
-  match expression ~stop:None neg_infinity 0 with
+  match expression ~stop:None ~floor:neg_infinity ~same:None 0 with
   | tree, position when position = count -> Ok tree
   | _, position -> Error (min (count - 1) (max position !furthest))
   | exception No_parse -> Error (min (count - 1) !furthest)
