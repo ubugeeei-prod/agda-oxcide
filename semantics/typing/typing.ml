@@ -7,6 +7,13 @@ type term =
   | Pi of visibility * term * term
   | Lam of visibility * term
   | App of visibility * term * term
+  | Elim of {
+      datatype : int;
+      universe : int;
+      motive : term;
+      branches : term list;
+      scrutinee : term;
+    }
 
 type error =
   | Unbound_variable of int
@@ -23,6 +30,7 @@ type error =
   | Constructor_universe
   | Recursive_field
   | Opaque_global
+  | Branch_count
 
 exception Error of error
 
@@ -35,15 +43,46 @@ type value =
   | Function of visibility * value * closure
   | Abstraction of visibility * closure
   | Neutral of neutral
+  | Delayed of {
+      datatype : int;
+      universe : int;
+      motive : value;
+      branches : value array;
+      scrutinee : value;
+      mutable result : value option;
+    }
 
-and closure = { environment : value list; body : term }
+and closure =
+  | Syntax of { environment : value list; body : term }
+  | Branch_argument of {
+      metadata : constructor;
+      field : int;
+      motive : value;
+      constructor : value;
+      visibility : visibility;
+      codomain : closure;
+    }
+  | Branch_hypothesis of {
+      metadata : constructor;
+      field : int;
+      motive : value;
+      constructor : value;
+      type_ : value;
+    }
 
 and neutral =
   | Local of int
   | Constant of int
   | Apply of visibility * neutral * value
+  | Eliminated of {
+      datatype : int;
+      universe : int;
+      motive : value;
+      branches : value array;
+      scrutinee : neutral;
+    }
 
-type datatype = {
+and datatype = {
   global : int;
   level : int;
   type_ : value;
@@ -187,10 +226,6 @@ let[@zero_alloc] field typing ~constructor:global index =
 let same_visibility expected actual =
   if expected <> actual then raise (Error Visibility_mismatch)
 
-let universe = function
-  | Universe level -> level
-  | _ -> raise (Error Expected_type)
-
 let rec evaluate typing depth environment term =
   tick typing depth;
   match term with
@@ -201,30 +236,154 @@ let rec evaluate typing depth environment term =
       Function
         ( visibility,
           evaluate typing (depth + 1) environment domain,
-          { environment; body } )
-  | Lam (visibility, body) -> Abstraction (visibility, { environment; body })
+          Syntax { environment; body } )
+  | Lam (visibility, body) ->
+      Abstraction (visibility, Syntax { environment; body })
   | App (visibility, fn, argument) ->
       let fn = evaluate typing (depth + 1) environment fn in
       let argument = evaluate typing (depth + 1) environment argument in
       apply typing (depth + 1) visibility fn argument
+  | Elim { datatype; universe; motive; branches; scrutinee } ->
+      let data = checked_data typing datatype in
+      let motive = evaluate typing (depth + 1) environment motive in
+      let remaining = ref branches in
+      let branches =
+        Array.init (Array.length data.constructors) (fun _ ->
+            tick typing depth;
+            match !remaining with
+            | [] -> raise (Error Branch_count)
+            | term :: rest ->
+                remaining := rest;
+                evaluate typing (depth + 1) environment term)
+      in
+      if !remaining <> [] then raise (Error Branch_count);
+      eliminate typing (depth + 1) datatype universe motive branches
+        (evaluate typing (depth + 1) environment scrutinee)
 
 and instantiate typing depth closure argument =
-  evaluate typing depth (argument :: closure.environment) closure.body
+  match closure with
+  | Syntax { environment; body } ->
+      evaluate typing depth (argument :: environment) body
+  | Branch_argument
+      { metadata; field; motive; constructor; visibility; codomain } ->
+      let type_ = instantiate typing (depth + 1) codomain argument in
+      let constructor =
+        apply typing (depth + 1) visibility constructor argument
+      in
+      if Char.code metadata.fields.[field] land 2 = 0 then
+        branch_type typing (depth + 1) metadata (field + 1) motive type_
+          constructor
+      else
+        Function
+          ( Explicit,
+            apply typing (depth + 1) Explicit motive argument,
+            Branch_hypothesis
+              { metadata; field = field + 1; motive; constructor; type_ } )
+  | Branch_hypothesis { metadata; field; motive; constructor; type_ } ->
+      branch_type typing depth metadata field motive type_ constructor
 
 and apply typing depth visibility fn argument =
   tick typing depth;
-  match fn with
+  match force typing depth fn with
   | Abstraction (expected, closure) ->
       same_visibility expected visibility;
       instantiate typing (depth + 1) closure argument
   | Neutral neutral -> Neutral (Apply (visibility, neutral, argument))
   | _ -> raise (Error Not_a_function)
 
+and branch_type typing depth metadata field motive type_ constructor =
+  tick typing depth;
+  match force typing depth type_ with
+  | Function (visibility, domain, codomain) ->
+      Function
+        ( visibility,
+          domain,
+          Branch_argument
+            { metadata; field; motive; constructor; visibility; codomain } )
+  | _ -> apply typing (depth + 1) Explicit motive constructor
+
+and constructor_spine typing depth arguments = function
+  | Constant global -> Some (global, arguments)
+  | Apply (visibility, fn, argument) ->
+      tick typing depth;
+      constructor_spine typing (depth + 1)
+        ((visibility, argument) :: arguments)
+        fn
+  | Local _ | Eliminated _ -> None
+
+and eliminate typing depth datatype universe motive branches scrutinee =
+  match force typing depth scrutinee with
+  | Neutral neutral -> (
+      tick typing depth;
+      let suspended () =
+        Neutral
+          (Eliminated
+             { datatype; universe; motive; branches; scrutinee = neutral })
+      in
+      match constructor_spine typing depth [] neutral with
+      | Some (global, arguments) -> (
+          match binding typing global with
+          | Constructor metadata when metadata.datatype = datatype ->
+              let rec reduce field result = function
+                | [] ->
+                    if field <> String.length metadata.fields then
+                      raise (Error Branch_count);
+                    result
+                | (visibility, argument) :: rest ->
+                    tick typing depth;
+                    if field = String.length metadata.fields then
+                      raise (Error Branch_count);
+                    let result =
+                      apply typing (depth + 1) visibility result argument
+                    in
+                    let result =
+                      if Char.code metadata.fields.[field] land 2 = 0 then
+                        result
+                      else
+                        apply typing (depth + 1) Explicit result
+                          (Delayed
+                             {
+                               datatype;
+                               universe;
+                               motive;
+                               branches;
+                               scrutinee = argument;
+                               result = None;
+                             })
+                    in
+                    reduce (field + 1) result rest
+              in
+              reduce 0 branches.(metadata.ordinal) arguments
+          | Constructor _ | Datatype _ -> raise (Error Type_mismatch)
+          | Defined _ -> suspended ())
+      | None -> suspended ())
+  | _ -> raise (Error Expected_datatype)
+
+and[@inline always] force typing depth = function
+  | Delayed delayed -> (
+      tick typing depth;
+      match delayed.result with
+      | Some result -> result
+      | None ->
+          let result =
+            force typing (depth + 1)
+              (eliminate typing (depth + 1) delayed.datatype delayed.universe
+                 delayed.motive delayed.branches delayed.scrutinee)
+          in
+          delayed.result <- Some result;
+          result)
+  | value -> value
+
+let universe typing depth value =
+  match force typing depth value with
+  | Universe level -> level
+  | _ -> raise (Error Expected_type)
+
 let rec convertible typing depth level left right =
   tick typing depth;
   left == right
   ||
-  match (left, right) with
+  match (force typing depth left, force typing depth right) with
   | Universe left, Universe right -> left = right
   | Function (lv, ld, lc), Function (rv, rd, rc) ->
       lv = rv
@@ -260,6 +419,22 @@ and neutral_equal typing depth level left right =
   match (left, right) with
   | Local left, Local right -> left = right
   | Constant left, Constant right -> left = right
+  | Eliminated left, Eliminated right ->
+      left.datatype = right.datatype
+      && left.universe = right.universe
+      && neutral_equal typing (depth + 1) level left.scrutinee right.scrutinee
+      && convertible typing (depth + 1) level left.motive right.motive
+      && Array.length left.branches = Array.length right.branches
+      &&
+      let equal = ref true in
+      let index = ref 0 in
+      while !equal && !index < Array.length left.branches do
+        equal :=
+          convertible typing (depth + 1) level left.branches.(!index)
+            right.branches.(!index);
+        incr index
+      done;
+      !equal
   | Apply (lv, lf, la), Apply (rv, rf, ra) ->
       lv = rv
       && neutral_equal typing (depth + 1) level lf rf
@@ -276,29 +451,63 @@ let rec infer_value typing depth types environment level term =
       Universe (universe + 1)
   | Pi (_, domain, codomain) ->
       let domain_level =
-        universe (infer_value typing (depth + 1) types environment level domain)
+        universe typing depth
+          (infer_value typing (depth + 1) types environment level domain)
       in
       let domain_type = evaluate typing (depth + 1) environment domain in
       let fresh = Neutral (Local level) in
       let codomain_level =
-        universe
+        universe typing depth
           (infer_value typing (depth + 1) (domain_type :: types)
              (fresh :: environment) (level + 1) codomain)
       in
       Universe (max domain_level codomain_level)
   | Lam _ -> raise (Error Cannot_infer_lambda)
   | App (visibility, fn, argument) -> (
-      match infer_value typing (depth + 1) types environment level fn with
+      match
+        force typing depth
+          (infer_value typing (depth + 1) types environment level fn)
+      with
       | Function (expected, domain, codomain) ->
           same_visibility expected visibility;
           check_value typing (depth + 1) types environment level argument domain;
           instantiate typing (depth + 1) codomain
             (evaluate typing (depth + 1) environment argument)
       | _ -> raise (Error Not_a_function))
+  | Elim { datatype; universe = target; motive; branches; scrutinee } ->
+      if target < 0 || target >= 1024 then raise (Error Invalid_universe);
+      let data = checked_data typing datatype in
+      check_value typing (depth + 1) types environment level scrutinee
+        data.value;
+      let motive_type =
+        Function
+          (Explicit, data.value, Syntax { environment = []; body = Sort target })
+      in
+      check_value typing (depth + 1) types environment level motive motive_type;
+      let motive = evaluate typing (depth + 1) environment motive in
+      let rec check_branches ordinal = function
+        | [] ->
+            if ordinal <> Array.length data.constructors then
+              raise (Error Branch_count)
+        | term :: rest ->
+            tick typing depth;
+            if ordinal = Array.length data.constructors then
+              raise (Error Branch_count);
+            let metadata = data.constructors.(ordinal) in
+            let expected =
+              branch_type typing (depth + 1) metadata 0 motive metadata.type_
+                metadata.value
+            in
+            check_value typing (depth + 1) types environment level term expected;
+            check_branches (ordinal + 1) rest
+      in
+      check_branches 0 branches;
+      apply typing (depth + 1) Explicit motive
+        (evaluate typing (depth + 1) environment scrutinee)
 
 and check_value typing depth types environment level term expected =
   tick typing depth;
-  match (term, expected) with
+  match (term, force typing depth expected) with
   | Lam (visibility, body), Function (required, domain, codomain) ->
       same_visibility required visibility;
       let fresh = Neutral (Local level) in
@@ -314,7 +523,7 @@ and check_value typing depth types environment level term expected =
 
 let rec quote typing depth level value =
   tick typing depth;
-  match value with
+  match force typing depth value with
   | Universe universe -> Sort universe
   | Function (visibility, domain, codomain) ->
       let fresh = Neutral (Local level) in
@@ -329,8 +538,20 @@ let rec quote typing depth level value =
           quote typing (depth + 1) (level + 1)
             (instantiate typing (depth + 1) closure (Neutral (Local level))) )
   | Neutral neutral -> quote_neutral typing (depth + 1) level neutral
+  | Delayed _ -> assert false
 
 and quote_neutral typing depth level = function
+  | Eliminated { datatype; universe; motive; branches; scrutinee } ->
+      tick typing depth;
+      Elim
+        {
+          datatype;
+          universe;
+          motive = quote typing (depth + 1) level motive;
+          branches =
+            Array.to_list (Array.map (quote typing (depth + 1) level) branches);
+          scrutinee = quote_neutral typing (depth + 1) level scrutinee;
+        }
   | Constant global -> Global global
   | Local local ->
       if local < 0 || local >= level then raise (Error (Unbound_variable local));
@@ -343,7 +564,7 @@ and quote_neutral typing depth level = function
           quote typing (depth + 1) level argument )
 
 let validated_type typing type_ =
-  ignore (universe (infer_value typing 0 [] [] 0 type_));
+  ignore (universe typing 0 (infer_value typing 0 [] [] 0 type_));
   evaluate typing 0 [] type_
 
 type expected = {
@@ -375,14 +596,15 @@ let accepts expected term =
   with Error _ -> false
 
 let visibility expected =
-  match expected.type_ with
+  ensure_published expected.typing;
+  match force expected.typing 0 expected.type_ with
   | Function (visibility, _, _) -> Some visibility
   | _ -> None
 
 let enter expected =
   ensure_published expected.typing;
   tick expected.typing expected.level;
-  match expected.type_ with
+  match force expected.typing 0 expected.type_ with
   | Function (_, domain, codomain) ->
       let fresh = Neutral (Local expected.level) in
       {
@@ -430,6 +652,12 @@ let definition typing index =
   | Datatype _ | Constructor _ -> raise (Error Opaque_global)
 
 let rec mentions typing depth global = function
+  | Elim { datatype; motive; branches; scrutinee; _ } ->
+      tick typing depth;
+      datatype = global
+      || mentions typing (depth + 1) global motive
+      || mentions typing (depth + 1) global scrutinee
+      || List.exists (mentions typing (depth + 1) global) branches
   | Global actual ->
       tick typing depth;
       actual = global
@@ -446,10 +674,12 @@ let rec mentions typing depth global = function
 
 let constructor_fields typing (data : datatype) type_ =
   let flags = Bytes.create 256 in
-  let rec fields count = function
+  let rec fields count type_ =
+    match force typing count type_ with
     | Function (visibility, domain, codomain) ->
         tick typing count;
         if count = 256 then raise (Resource_exhausted Fields);
+        let domain = force typing count domain in
         let recursive =
           match domain with
           | Neutral (Constant global) when global = data.global -> true
@@ -494,7 +724,7 @@ let define_data typing ~level ~constructors =
           tick typing 0;
           if ordinal = 1024 then raise (Resource_exhausted Constructors);
           let universe_level =
-            universe (infer_value typing 0 [] [] 0 annotation)
+            universe typing 0 (infer_value typing 0 [] [] 0 annotation)
           in
           if universe_level > level then raise (Error Constructor_universe);
           let type_ = evaluate typing 0 [] annotation in
@@ -543,3 +773,4 @@ let error_message = function
   | Constructor_universe -> "constructor fields exceed the datatype universe"
   | Recursive_field -> "only direct recursive datatype fields are supported"
   | Opaque_global -> "datatypes and constructors have no unfolding definition"
+  | Branch_count -> "eliminator branches do not match the datatype constructors"

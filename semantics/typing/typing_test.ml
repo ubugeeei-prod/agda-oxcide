@@ -276,6 +276,158 @@ let datatype_quotas_and_callback_failures_are_atomic () =
              failwith "expected failure")));
   equal_int ~expected:0 (globals typing)
 
+let eliminate ?(universe = 0) datatype motive branches scrutinee =
+  Elim { datatype; universe; motive; branches; scrutinee }
+
+let induction_reduces_through_recursive_hypotheses () =
+  let typing = create () in
+  let nat, zero, successor = natural typing in
+  let motive = Lam (Explicit, Global nat) in
+  let step =
+    Lam (Explicit, Lam (Explicit, App (Explicit, Global successor, Var 0)))
+  in
+  let body =
+    Lam (Explicit, eliminate nat motive [ Global zero; step ] (Var 0))
+  in
+  let fold =
+    define typing ~type_:(Pi (Explicit, Global nat, Global nat)) ~body
+  in
+  let current = ref (Global zero) in
+  for _ = 0 to 12 do
+    let result = App (Explicit, Global fold, !current) in
+    require
+      (normalize typing ~type_:(Global nat) result = !current)
+      "induction lost or duplicated a constructor";
+    current := App (Explicit, Global successor, !current)
+  done
+
+let dependent_elimination_checks_the_selected_result_type () =
+  let typing = create () in
+  let nat, zero, _ = natural typing in
+  let boolean, constructors =
+    define_data typing ~level:0 ~constructors:(fun data ->
+        [ Global data; Global data ])
+  in
+  let truth = List.nth constructors 0 in
+  let falsehood = List.nth constructors 1 in
+  let family_body scrutinee =
+    eliminate ~universe:1 boolean
+      (Lam (Explicit, Sort 0))
+      [ Global nat; Global boolean ]
+      scrutinee
+  in
+  let motive = Lam (Explicit, family_body (Var 0)) in
+  let branches = [ Global zero; Global truth ] in
+  let on_true = eliminate boolean motive branches (Global truth) in
+  let on_false = eliminate boolean motive branches (Global falsehood) in
+  require
+    (infer typing on_true = Global nat)
+    "dependent motive lost the true case";
+  require
+    (infer typing on_false = Global boolean)
+    "dependent motive lost the false case";
+  require
+    (normalize typing ~type_:(Global nat) on_true = Global zero)
+    "wrong true branch";
+  require
+    (normalize typing ~type_:(Global boolean) on_false = Global truth)
+    "wrong false branch";
+  rejects Type_mismatch (fun () ->
+      check typing ~type_:(Global nat)
+        (eliminate boolean motive [ Global zero; Global zero ] (Global truth)));
+  let family =
+    define typing ~type_:(Pi (Explicit, Global boolean, Sort 0)) ~body:motive
+  in
+  check typing
+    ~type_:(Pi (Explicit, Global boolean, App (Explicit, Global family, Var 0)))
+    (Lam (Explicit, eliminate boolean motive branches (Var 0)))
+
+let dependent_constructor_fields_open_without_capture () =
+  let typing = create () in
+  let packed, constructors =
+    define_data typing ~level:1 ~constructors:(fun data ->
+        [ Pi (Explicit, Sort 0, Pi (Explicit, Var 0, Global data)) ])
+  in
+  let nat, zero, _ = natural typing in
+  let value =
+    App
+      ( Explicit,
+        App (Explicit, Global (List.hd constructors), Global nat),
+        Global zero )
+  in
+  let projected =
+    eliminate ~universe:1 packed
+      (Lam (Explicit, Sort 0))
+      [ Lam (Explicit, Lam (Explicit, Var 1)) ]
+      value
+  in
+  require
+    (normalize typing ~type_:(Sort 0) projected = Global nat)
+    "dependent field scope was captured by a later binder"
+
+let empty_elimination_requires_an_empty_scrutinee () =
+  let typing = create () in
+  let empty, _ = define_data typing ~level:0 ~constructors:(fun _ -> []) in
+  let nat, zero, _ = natural typing in
+  let motive = Lam (Explicit, Global nat) in
+  check typing
+    ~type_:(Pi (Explicit, Global empty, Global nat))
+    (Lam (Explicit, eliminate empty motive [] (Var 0)));
+  rejects Type_mismatch (fun () ->
+      check typing ~type_:(Global nat) (eliminate empty motive [] (Global zero)))
+
+let branch_coverage_and_induction_hypotheses_are_mandatory () =
+  let typing = create () in
+  let nat, zero, _ = natural typing in
+  let motive = Lam (Explicit, Global nat) in
+  List.iter
+    (fun branches ->
+      rejects Branch_count (fun () ->
+          ignore (infer typing (eliminate nat motive branches (Global zero)))))
+    [
+      [];
+      [ Global zero ];
+      [ Global zero; Lam (Explicit, Lam (Explicit, Var 0)); Global zero ];
+    ];
+  rejects Type_mismatch (fun () ->
+      ignore
+        (infer typing
+           (eliminate nat motive
+              [ Global zero; Lam (Explicit, Var 0) ]
+              (Global zero))));
+  rejects Invalid_universe (fun () ->
+      ignore
+        (infer typing (eliminate ~universe:(-1) nat motive [] (Global zero))));
+  rejects Expected_datatype (fun () ->
+      ignore (infer typing (eliminate zero motive [] (Global zero))));
+  equal_int ~expected:3 (globals typing)
+
+let unused_induction_hypotheses_do_not_traverse_children () =
+  let typing = create () in
+  let nat, zero, successor = natural typing in
+  let deep = ref (Global zero) in
+  for _ = 1 to 60 do
+    deep := App (Explicit, Global successor, !deep)
+  done;
+  let deep = define typing ~type_:(Global nat) ~body:!deep in
+  let ignore_child =
+    [ Global zero; Lam (Explicit, Lam (Explicit, Global zero)) ]
+  in
+  let measured scrutinee =
+    let before = remaining_steps typing in
+    let actual =
+      normalize typing ~type_:(Global nat)
+        (eliminate nat (Lam (Explicit, Global nat)) ignore_child scrutinee)
+    in
+    require (actual = Global zero) "unused child changed the result";
+    before - remaining_steps typing
+  in
+  let shallow =
+    define typing ~type_:(Global nat)
+      ~body:(App (Explicit, Global successor, Global zero))
+  in
+  equal_int ~expected:(measured (Global shallow)) (measured (Global deep))
+
 let () =
   run "typing"
     [
@@ -310,4 +462,16 @@ let () =
         provisional_datatypes_cannot_escape_through_expected_cursors;
       case "datatype quotas and callback failures preserve prior state"
         datatype_quotas_and_callback_failures_are_atomic;
+      case "induction reduces through structurally smaller hypotheses"
+        induction_reduces_through_recursive_hypotheses;
+      case "dependent elimination checks the selected result type"
+        dependent_elimination_checks_the_selected_result_type;
+      case "dependent fields open without binder capture"
+        dependent_constructor_fields_open_without_capture;
+      case "empty elimination requires an empty scrutinee"
+        empty_elimination_requires_an_empty_scrutinee;
+      case "coverage and induction hypotheses are mandatory"
+        branch_coverage_and_induction_hypotheses_are_mandatory;
+      case "unused induction hypotheses never traverse recursive children"
+        unused_induction_hypotheses_do_not_traverse_children;
     ]

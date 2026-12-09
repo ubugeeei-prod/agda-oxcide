@@ -7,6 +7,17 @@ type term =
   | Pi of visibility * term * term
   | Lam of visibility * term
   | App of visibility * term * term
+  | Elim of {
+      datatype : int;
+      universe : int;
+      motive : term;
+      branches : term list;
+      scrutinee : term;
+    }
+      (** [Elim] branches follow declaration order. Each constructor field
+          introduces its original visibility; every direct recursive field is
+          followed by an explicit induction hypothesis. The motive maps the
+          datatype to [Sort universe]. *)
 
 type error =
   | Unbound_variable of int
@@ -23,6 +34,7 @@ type error =
   | Constructor_universe
   | Recursive_field
   | Opaque_global
+  | Branch_count
 
 exception Error of error
 
