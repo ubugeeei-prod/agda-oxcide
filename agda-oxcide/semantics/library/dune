@@ -1,0 +1,20 @@
+(library
+ (name library)
+ (public_name agx-semantics.library)
+ (modules library)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name library_test)
+ (modules library_test)
+ (libraries
+  agx-semantics.library
+  agx-text.source
+  agx-syntax.lex
+  agx-syntax.parse
+  agx-test-support))
+
+(install
+ (section lib)
+ (files library.agda))
