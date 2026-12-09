@@ -22,6 +22,34 @@ An upstream-Agda pass establishes the oracle baseline only. Tokenization,
 formatting, or parsing a package does not mean agx supports that package. Each
 stage records its own result; missing stages fail the completion gate.
 
+### Where the standard library fixture stands
+
+Measured on 2026-12-10 with `agx check --include src FILE` for each of the
+1,187 modules under `src` of the pinned standard library: 11 check. A module
+fails at the first thing that is not implemented, in itself or in a module it
+imports, so a few root modules account for nearly all failures. The first
+failures and the number of modules each stops:
+
+| Stops | First failure | Where |
+| ---: | --- | --- |
+| 578 | a function type that binds a pattern, `((a , b) : Σ A P) → …` | `Data.Product.Base` |
+| 140 | a generalizable variable in a module telescope | `Relation.Nullary.Recomputable.Core` |
+| 86 | a pattern synonym with hidden arguments | `Data.Nat.Base` |
+| 55 | a named `where` module | `Data.List.Base` |
+| 34 | `Agda.Builtin.Size` | `Size` |
+| 26 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
+
+Behind these are instance search, module application, `do` notation, record
+updates, the builtin modules for strings, characters, input and output, and
+reflection, and whatever each root module needs after its first failure.
+These counts say what to do next. They are not a measure of how much of the
+language is implemented.
+
+- [x] Operator sections, notations from `syntax` declarations, instance
+  arguments that are passed explicitly, `rewrite` followed by `with`, and the
+  universe of untyped binders. See decisions 0076 to 0079.
+- [ ] The rows of the table, in order.
+
 ### Performance TODOs
 
 - [x] Collect the initial CLI, checking-stage, same-revision, and single-edit
@@ -30,6 +58,10 @@ stage records its own result; missing stages fail the completion gate.
   same outcome on every file. See the
   [comparison](../.x/bench/history/2026_12_10_self_check/README.md); the inputs
   are small and it is not a package benchmark.
+- [x] Lex by byte class into packed token buffers, and check the files of one
+  request on several domains. See the measurements for the
+  [lexer](../.x/bench/history/2026_12_10_lexer/README.md) and for
+  [parallel checking](../.x/bench/history/2026_12_10_parallel_check/README.md).
 - [ ] Add selected pinned Agda packages after agx can check them. Record
   equivalent upstream outcomes separately. Measure cold and warm project runs,
   retained workspace memory, and recomputation across document dependencies.
