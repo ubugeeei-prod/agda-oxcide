@@ -25,18 +25,18 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-10 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library: 11 check. A module
+1,187 modules under `src` of the pinned standard library: 12 check. A module
 fails at the first thing that is not implemented, in itself or in a module it
 imports, so a few root modules account for nearly all failures. The first
 failures and the number of modules each stops:
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 578 | a function type that binds a pattern, `((a , b) : Σ A P) → …` | `Data.Product.Base` |
-| 140 | a generalizable variable in a module telescope | `Relation.Nullary.Recomputable.Core` |
+| 595 | a function type that binds a pattern, `((a , b) : Σ A P) → …` | `Data.Product.Base` |
+| 151 | a generalizable variable in a module telescope | `Relation.Nullary.Recomputable.Core` |
 | 86 | a pattern synonym with hidden arguments | `Data.Nat.Base` |
-| 55 | a named `where` module | `Data.List.Base` |
-| 34 | `Agda.Builtin.Size` | `Size` |
+| 56 | a named `where` module | `Data.List.Base` |
+| 35 | `Agda.Builtin.Size` | `Size` |
 | 26 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 
 Behind these are instance search, module application, `do` notation, record
