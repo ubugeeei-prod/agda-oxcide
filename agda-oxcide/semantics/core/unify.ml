@@ -1,0 +1,396 @@
+open Term
+open Eval
+
+let rec same st level left right =
+  let depth = st.depth in
+  try
+    unify st false level left right;
+    true
+  with Mismatch ->
+    st.depth <- depth;
+    false
+
+and postpone st solving level left right =
+  if solving then
+    st.postponed <- { level; left; right; origin = st.origin } :: st.postponed
+  else raise Mismatch
+
+and unify st solving level left right =
+  if left != right then (
+    tick st;
+    enter st;
+    (match (force st left, force st right) with
+    | VLam (_, left), VLam (_, right) ->
+        let fresh = VRigid (level, []) in
+        unify st solving (level + 1)
+          (instantiate st left fresh)
+          (instantiate st right fresh)
+    | VLam (_, closure), other ->
+        let fresh = VRigid (level, []) in
+        unify st solving (level + 1)
+          (instantiate st closure fresh)
+          (apply st other fresh)
+    | other, VLam (_, closure) ->
+        let fresh = VRigid (level, []) in
+        unify st solving (level + 1) (apply st other fresh)
+          (instantiate st closure fresh)
+    | ( VPi (left_binder, left_domain, left),
+        VPi (right_binder, right_domain, right) ) ->
+        if
+          left_binder.visibility <> right_binder.visibility
+          || left_binder.irrelevant <> right_binder.irrelevant
+        then raise Mismatch;
+        unify st solving level left_domain right_domain;
+        let fresh = VRigid (level, []) in
+        unify st solving (level + 1)
+          (instantiate st left fresh)
+          (instantiate st right fresh)
+    | VSort left, VSort right -> unify_sort st solving level left right
+    | (VLevel _ as left), right | left, (VLevel _ as right) ->
+        unify_level st solving level left right
+    | VLit left, VLit right -> if left <> right then raise Mismatch
+    | VLit (Nat number), VCon (constructor, [ argument ])
+      when constructor = st.nat_suc ->
+        if number = 0 then raise Mismatch;
+        unify st solving level (VLit (Nat (number - 1))) argument
+    | VCon (constructor, [ argument ]), VLit (Nat number)
+      when constructor = st.nat_suc ->
+        if number = 0 then raise Mismatch;
+        unify st solving level argument (VLit (Nat (number - 1)))
+    | VLit (Nat number), VCon (constructor, [])
+    | VCon (constructor, []), VLit (Nat number)
+      when constructor = st.nat_zero ->
+        if number <> 0 then raise Mismatch
+    | VCon (left, left_fields), VCon (right, right_fields) ->
+        if left <> right then raise Mismatch;
+        unify_values st solving level left_fields right_fields
+    | VRigid (left, left_spine), VRigid (right, right_spine) ->
+        if left <> right then raise Mismatch;
+        unify_spine st solving level left_spine right_spine
+    | VFlex (left_meta, left_spine), VFlex (right_meta, right_spine) ->
+        if left_meta = right_meta then (
+          if not (same_spine st level left_spine right_spine) then
+            postpone st solving level left right)
+        else if not solving then raise Mismatch
+        else if
+          (* Either side may be the one whose scope contains the other. *)
+          not
+            (assign st level left_meta left_spine (force st right)
+            || assign st level right_meta right_spine (force st left))
+        then postpone st true level left right
+    | VFlex (meta, spine), other ->
+        if not solving then raise Mismatch;
+        solve st level meta spine other left right
+    | other, VFlex (meta, spine) ->
+        if not solving then raise Mismatch;
+        solve st level meta spine other left right
+    | VCon (constructor, fields), other
+      when eta_record st (constructor_info st constructor).datatype ->
+        unify_eta st solving level constructor fields other true
+    | other, VCon (constructor, fields)
+      when eta_record st (constructor_info st constructor).datatype ->
+        unify_eta st solving level constructor fields other false
+    | ( VBlocked (left_id, left_spine, left_blocker),
+        VBlocked (right_id, right_spine, right_blocker) )
+      when left_id = right_id ->
+        if left_blocker = rigid && right_blocker = rigid then
+          unify_spine st solving level left_spine right_spine
+        else if not (same_spine st level left_spine right_spine) then
+          postpone st solving level left right
+    | VBlocked (_, _, blocker), _ when blocker <> rigid ->
+        postpone st solving level left right
+    | _, VBlocked (_, _, blocker) when blocker <> rigid ->
+        postpone st solving level left right
+    | VDef (left, left_spine), VDef (right, right_spine) ->
+        if left <> right then raise Mismatch;
+        unify_spine st solving level left_spine right_spine
+    | _ -> raise Mismatch);
+    st.depth <- st.depth - 1)
+
+and unify_eta st solving level constructor fields other constructor_left =
+  let info = datatype_info st (constructor_info st constructor).datatype in
+  let count = List.length fields in
+  List.iteri
+    (fun position field ->
+      let index = count - 1 - position in
+      let projected = project st other index info.projections.(index) in
+      if constructor_left then unify st solving level field projected
+      else unify st solving level projected field)
+    fields
+
+and same_spine st level left right =
+  let depth = st.depth in
+  try
+    unify_spine st false level left right;
+    true
+  with Mismatch ->
+    st.depth <- depth;
+    false
+
+and unify_values st solving level left right =
+  match (left, right) with
+  | [], [] -> ()
+  | left :: left_rest, right :: right_rest ->
+      unify_values st solving level left_rest right_rest;
+      unify st solving level left right
+  | _ -> raise Mismatch
+
+and unify_spine st solving level left right =
+  match (left, right) with
+  | [], [] -> ()
+  | EApp left :: left_rest, EApp right :: right_rest ->
+      unify_spine st solving level left_rest right_rest;
+      unify st solving level left right
+  | EProj (left, _) :: left_rest, EProj (right, _) :: right_rest ->
+      if left <> right then raise Mismatch;
+      unify_spine st solving level left_rest right_rest
+  | _ -> raise Mismatch
+
+and unify_sort st solving level left right =
+  match (left, right) with
+  | VUniverse left, VUniverse right | VProposition left, VProposition right ->
+      unify st solving level left right
+  | VOmega left, VOmega right -> if left <> right then raise Mismatch
+  | _ -> raise Mismatch
+
+and level_equal st level (left_constant, left_atoms)
+    (right_constant, right_atoms) =
+  left_constant = right_constant
+  && List.length left_atoms = List.length right_atoms
+  && List.for_all
+       (fun (atom, offset) ->
+         List.exists
+           (fun (other, other_offset) ->
+             offset = other_offset && same st level atom other)
+           right_atoms)
+       left_atoms
+
+and unify_level st solving level left right =
+  let left_view = level_view st left in
+  let right_view = level_view st right in
+  if not (level_equal st level left_view right_view) then
+    let flexible (atom, _) =
+      match force st atom with
+      | VFlex _ -> true
+      | VBlocked (_, _, blocker) -> blocker <> rigid
+      | _ -> false
+    in
+    let has_flexible (_, atoms) = List.exists flexible atoms in
+    (* [meta + offset = other] has the solution [other - offset] when every
+       component of the other level is at least [offset]. *)
+    let subtract (constant, atoms) offset =
+      if
+        List.for_all (fun (_, existing) -> existing >= offset) atoms
+        && (constant >= offset || (constant = 0 && atoms <> []))
+      then
+        Some
+          (level_make
+             (max 0 (constant - offset))
+             (List.map
+                (fun (atom, existing) -> (atom, existing - offset))
+                atoms))
+      else None
+    in
+    let assign (constant, atoms) other =
+      match atoms with
+      | [ (atom, offset) ] when constant = 0 || constant <= offset -> (
+          match force st atom with
+          | VFlex (meta, spine) -> (
+              match subtract other offset with
+              | Some value ->
+                  solve st level meta spine value left right;
+                  true
+              | None -> false)
+          | _ -> false)
+      | _ -> false
+    in
+    let all_zero (constant, atoms) =
+      constant = 0
+      && List.for_all (fun (_, offset) -> offset = 0) atoms
+      && List.for_all flexible atoms
+    in
+    if not solving then raise Mismatch
+    else if assign left_view right_view then ()
+    else if assign right_view left_view then ()
+    else if right_view = (0, []) && all_zero left_view then
+      List.iter
+        (fun (atom, _) -> unify st solving level atom zero_level)
+        (snd left_view)
+    else if left_view = (0, []) && all_zero right_view then
+      List.iter
+        (fun (atom, _) -> unify st solving level atom zero_level)
+        (snd right_view)
+    else if has_flexible left_view || has_flexible right_view then
+      postpone st solving level left right
+    else raise Mismatch
+
+and invert st spine =
+  match spine with
+  | [] -> Some (0, [])
+  | EApp argument :: rest -> (
+      match invert st rest with
+      | None -> None
+      | Some (domain, map) -> (
+          match force st argument with
+          | VRigid (variable, []) when not (List.mem_assoc variable map) ->
+              Some (domain + 1, (variable, domain) :: map)
+          | _ -> None))
+  | EProj _ :: _ -> None
+
+and solve st level meta spine value left right =
+  if not (assign st level meta spine value) then
+    postpone st true level left right
+
+(* Solve [meta spine := value] when the spine is a pattern and the value stays
+   within the metavariable's scope. *)
+and assign st level meta spine value =
+  match invert st spine with
+  | None -> false
+  | Some (domain, map) -> (
+      let depth = st.depth in
+      match rename st meta domain level map value with
+      | exception Exit ->
+          st.depth <- depth;
+          false
+      | body ->
+          let rec wrap count term =
+            if count = 0 then term
+            else wrap (count - 1) (Lam (explicit "x", term))
+          in
+          st.metas.(meta).solution <- Some (eval st [] (wrap domain body));
+          st.solved <- st.solved + 1;
+          true)
+
+(* Quote [value] from a context of [codomain] variables into the body of a
+   solution with [domain] parameters. [Exit] reports an escaping variable. *)
+and rename st meta domain codomain map value =
+  enter st;
+  let term =
+    match force st value with
+    | VRigid (variable, spine) -> (
+        match List.assoc_opt variable map with
+        | Some position ->
+            rename_spine st meta domain codomain map
+              (Var (domain - position - 1))
+              spine
+        | None -> raise Exit)
+    | VFlex (other, spine) ->
+        if other = meta then raise Mismatch;
+        rename_spine st meta domain codomain map (Meta other) spine
+    | VDef (id, spine) | VBlocked (id, spine, _) ->
+        rename_spine st meta domain codomain map (Def id) spine
+    | VCon (constructor, fields) ->
+        List.fold_right
+          (fun field head ->
+            App (head, rename st meta domain codomain map field))
+          fields (Con constructor)
+    | VLam (binder, closure) ->
+        Lam
+          ( binder,
+            rename st meta (domain + 1) (codomain + 1)
+              ((codomain, domain) :: map)
+              (instantiate st closure (VRigid (codomain, []))) )
+    | VPi (binder, type_, closure) ->
+        Pi
+          ( binder,
+            rename st meta domain codomain map type_,
+            rename st meta (domain + 1) (codomain + 1)
+              ((codomain, domain) :: map)
+              (instantiate st closure (VRigid (codomain, []))) )
+    | VSort (VUniverse level) ->
+        Sort (Universe (rename st meta domain codomain map level))
+    | VSort (VProposition level) ->
+        Sort (Proposition (rename st meta domain codomain map level))
+    | VSort (VOmega level) -> Sort (Omega level)
+    | VLit literal -> Lit literal
+    | VLevel (constant, atoms) ->
+        level_term constant
+          (List.map
+             (fun (atom, offset) ->
+               (rename st meta domain codomain map atom, offset))
+             atoms)
+  in
+  st.depth <- st.depth - 1;
+  term
+
+and rename_spine st meta domain codomain map head spine =
+  match spine with
+  | [] -> head
+  | EApp argument :: rest ->
+      let fn = rename_spine st meta domain codomain map head rest in
+      App (fn, rename st meta domain codomain map argument)
+  | EProj (field, projection) :: rest ->
+      Proj
+        (rename_spine st meta domain codomain map head rest, field, projection)
+
+let convertible st level left right = same st level left right
+
+let equate st level left right =
+  let depth = st.depth in
+  try unify st true level left right
+  with Mismatch ->
+    st.depth <- depth;
+    raise Mismatch
+
+(* Retry postponed equations until none makes progress. A definite failure
+   returns the offending equation; undecided ones stay postponed. *)
+let retry st =
+  let failed = ref None in
+  let progress = ref true in
+  while !progress && !failed = None && st.postponed <> [] do
+    let pending = List.rev st.postponed in
+    let solved = st.solved in
+    st.postponed <- [];
+    List.iter
+      (fun (equation : postponed) ->
+        if !failed = None then (
+          let origin = st.origin in
+          st.origin <- equation.origin;
+          (try equate st equation.level equation.left equation.right
+           with Mismatch -> failed := Some equation);
+          st.origin <- origin))
+      pending;
+    progress :=
+      st.solved <> solved || List.length st.postponed < List.length pending
+  done;
+  !failed
+
+let level_leq st level left right =
+  convertible st level (level_maximum st left right) right
+
+let sort_leq st level left right =
+  match (left, right) with
+  | (VUniverse left | VProposition left), VUniverse right ->
+      level_leq st level left right
+  | VProposition left, VProposition right -> level_leq st level left right
+  | VOmega left, VOmega right -> left <= right
+  | (VUniverse _ | VProposition _), VOmega _ -> true
+  | _ -> false
+
+let strengthen_level st level value =
+  (* The level does not mention the innermost variable; rebind it to a dummy. *)
+  let term = quote st (level + 1) value in
+  let rec environment count =
+    if count < 0 then [] else VRigid (count, []) :: environment (count - 1)
+  in
+  eval st (zero_level :: environment (level - 1)) term
+
+(* The sort of a function type whose codomain sort lives under the bound
+   variable. A codomain level that depends on that variable has no finite
+   level, so the function type lives in Setω. *)
+let pi_sort st level domain codomain =
+  let dependent value = free_in 0 (quote st (level + 1) value) in
+  match (domain, codomain) with
+  | VOmega left, VOmega right -> VOmega (max left right)
+  | VOmega omega, _ | _, VOmega omega -> VOmega omega
+  | (VUniverse left | VProposition left), VUniverse right ->
+      if dependent right then VOmega 0
+      else VUniverse (level_maximum st left (strengthen_level st level right))
+  | (VUniverse left | VProposition left), VProposition right ->
+      if dependent right then VOmega 0
+      else
+        VProposition (level_maximum st left (strengthen_level st level right))
+
+let successor_sort st = function
+  | VUniverse level | VProposition level -> VUniverse (level_successor st level)
+  | VOmega level -> VOmega (level + 1)

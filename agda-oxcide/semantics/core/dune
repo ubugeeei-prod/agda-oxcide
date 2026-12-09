@@ -1,7 +1,46 @@
+; The kernel is one library per module, in dependency order, behind the
+; [Core] interface.
+
+(library
+ (name term)
+ (public_name agx-semantics.term)
+ (modules term)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
+ (name eval)
+ (public_name agx-semantics.eval)
+ (modules eval)
+ (libraries agx-semantics.term)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
+ (name unify)
+ (public_name agx-semantics.unify)
+ (modules unify)
+ (libraries agx-semantics.term agx-semantics.eval)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
+ (name print)
+ (public_name agx-semantics.print)
+ (modules print)
+ (libraries agx-semantics.term)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
 (library
  (name core)
  (public_name agx-semantics.core)
  (modules core)
+ (libraries
+  agx-semantics.term
+  agx-semantics.eval
+  agx-semantics.unify
+  agx-semantics.print)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

@@ -1,0 +1,319 @@
+type visibility = Explicit | Implicit | Instance
+type binder = { name : string; visibility : visibility; irrelevant : bool }
+type literal = Nat of int | Text of string | Character of int
+
+type term =
+  | Var of int
+  | Def of int
+  | Con of int
+  | Meta of int
+  | Lam of binder * term
+  | Pi of binder * term * term
+  | App of term * term
+  | Proj of term * int * int
+  | Sort of sort
+  | Lit of literal
+
+and sort = Universe of term | Proposition of term | Omega of int
+
+type value =
+  | VRigid of int * spine
+  | VFlex of int * spine
+  | VDef of int * spine
+  | VBlocked of int * spine * int
+  | VCon of int * value list
+  | VLam of binder * closure
+  | VPi of binder * value * closure
+  | VSort of vsort
+  | VLit of literal
+  | VLevel of int * (value * int) list
+
+and vsort = VUniverse of value | VProposition of value | VOmega of int
+and spine = elim list
+and elim = EApp of value | EProj of int * int
+and closure = { env : value list; body : term }
+
+type tree =
+  | Body of term
+  | Bind of tree
+  | Bound of term * tree
+  | Split of { slot : int; data : int; branches : (int * tree) option array }
+  | Unreachable
+
+type builtin =
+  | Nat_plus
+  | Nat_minus
+  | Nat_times
+  | Nat_equal
+  | Nat_less
+  | Nat_div_helper
+  | Nat_mod_helper
+
+type primitive = Level_type | Level_zero | Level_suc | Level_max
+
+type function_ = {
+  mutable tree : tree option;
+  mutable constant : value option;
+  mutable builtin : builtin option;
+}
+
+type datatype = {
+  parameters : int;
+  indices : int;
+  mutable constructors : int array;
+  mutable record : bool;
+  mutable eta : bool;
+  mutable projections : int array;
+  mutable positive : bool array;
+  mutable defined : bool;
+}
+
+type constructor = {
+  datatype : int;
+  ordinal : int;
+  parameters : int;
+  fields : int;
+}
+
+type definition =
+  | Axiom
+  | Function of function_
+  | Datatype of datatype
+  | Constructor of constructor
+  | Primitive of primitive
+
+type global = {
+  name : string;
+  mutable type_ : term;
+  mutable type_value : value;
+  mutable definition : definition;
+}
+
+type meta = { mutable solution : value option; origin : int }
+type postponed = { level : int; left : value; right : value; origin : int }
+type resource = Steps | Depth | Globals | Metas | Literal
+
+exception Mismatch
+exception Resource_exhausted of resource
+exception Internal of string
+
+type t = {
+  mutable globals : global array;
+  mutable global_count : int;
+  max_globals : int;
+  mutable metas : meta array;
+  mutable meta_count : int;
+  max_metas : int;
+  mutable postponed : postponed list;
+  mutable solved : int;
+  mutable fuel : int;
+  mutable depth : int;
+  max_depth : int;
+  mutable origin : int;
+  mutable nat_zero : int;
+  mutable nat_suc : int;
+  mutable bool_true : int;
+  mutable bool_false : int;
+}
+
+let level_type = 0
+let level_zero = 1
+let level_suc = 2
+let level_max = 3
+let erased = 4
+let rigid = -1
+let undefined = -2
+let unknown_level = 1 lsl 40
+
+let dummy_global =
+  { name = ""; type_ = Var 0; type_value = VLit (Nat 0); definition = Axiom }
+
+let dummy_meta = { solution = None; origin = 0 }
+let zero_level = VLevel (0, [])
+let explicit name = { name; visibility = Explicit; irrelevant = false }
+
+let add_global st ~name ~type_ ~type_value definition =
+  if st.global_count = st.max_globals then raise (Resource_exhausted Globals);
+  if st.global_count = Array.length st.globals then (
+    let capacity = max 64 (2 * Array.length st.globals) in
+    let globals = Array.make (min capacity st.max_globals) dummy_global in
+    Array.blit st.globals 0 globals 0 st.global_count;
+    st.globals <- globals);
+  let id = st.global_count in
+  st.globals.(id) <- { name; type_; type_value; definition };
+  st.global_count <- id + 1;
+  id
+
+let create ?(max_steps = 100_000_000) ?(max_depth = 20_000)
+    ?(max_globals = 4_000_000) ?(max_metas = 16_000_000) () =
+  if max_steps < 0 || max_depth < 0 || max_globals < 5 || max_metas < 0 then
+    invalid_arg "Core.create: invalid resource limit";
+  let st =
+    {
+      globals = [||];
+      global_count = 0;
+      max_globals;
+      metas = [||];
+      meta_count = 0;
+      max_metas;
+      postponed = [];
+      solved = 0;
+      fuel = max_steps;
+      depth = 0;
+      max_depth;
+      origin = 0;
+      nat_zero = -1;
+      nat_suc = -1;
+      bool_true = -1;
+      bool_false = -1;
+    }
+  in
+  let level = Def level_type in
+  let set = Sort (Universe (Def level_zero)) in
+  let arrow domain codomain = Pi (explicit "_", domain, codomain) in
+  let level_value = VDef (level_type, []) in
+  let closure body = { env = []; body } in
+  let add name type_ type_value primitive =
+    ignore (add_global st ~name ~type_ ~type_value (Primitive primitive))
+  in
+  add "Level" set (VSort (VUniverse zero_level)) Level_type;
+  add "lzero" level level_value Level_zero;
+  add "lsuc" (arrow level level)
+    (VPi (explicit "_", level_value, closure level))
+    Level_suc;
+  add "_⊔_"
+    (arrow level (arrow level level))
+    (VPi (explicit "_", level_value, closure (arrow level level)))
+    Level_max;
+  (* The canonical stand-in for every irrelevant argument. It is never
+     inspected, so its recorded type is unused. *)
+  ignore
+    (add_global st ~name:"_" ~type_:set
+       ~type_value:(VSort (VUniverse zero_level)) Axiom);
+  st
+
+let bind_naturals st ~zero ~suc =
+  st.nat_zero <- zero;
+  st.nat_suc <- suc
+
+let bind_boolean st ~value id =
+  if value then st.bool_true <- id else st.bool_false <- id
+
+let global st id =
+  if id < 0 || id >= st.global_count then raise (Internal "unknown global");
+  st.globals.(id)
+
+let global_count st = st.global_count
+let remaining_steps st = st.fuel
+let depth st = st.depth
+let restore_depth st depth = st.depth <- depth
+
+let tick st =
+  if st.fuel = 0 then raise (Resource_exhausted Steps);
+  st.fuel <- st.fuel - 1
+
+let enter st =
+  if st.depth >= st.max_depth then raise (Resource_exhausted Depth);
+  st.depth <- st.depth + 1
+
+let fresh_meta st =
+  if st.meta_count = st.max_metas then raise (Resource_exhausted Metas);
+  if st.meta_count = Array.length st.metas then (
+    let capacity = max 64 (2 * Array.length st.metas) in
+    let metas = Array.make (min capacity st.max_metas) dummy_meta in
+    Array.blit st.metas 0 metas 0 st.meta_count;
+    st.metas <- metas);
+  let id = st.meta_count in
+  st.metas.(id) <- { solution = None; origin = st.origin };
+  st.meta_count <- id + 1;
+  id
+
+let meta_count st = st.meta_count
+let meta_origin st id = st.metas.(id).origin
+let meta_solved st id = st.metas.(id).solution <> None
+let set_origin st origin = st.origin <- origin
+let origin st = st.origin
+let postponed st = st.postponed
+let solved_count st = st.solved
+
+let rec lookup env index =
+  match env with
+  | value :: rest -> if index = 0 then value else lookup rest (index - 1)
+  | [] -> raise (Internal "unbound variable")
+
+let spine_of arguments = List.rev_map (fun value -> EApp value) arguments
+
+let constructor_info st id =
+  match st.globals.(id).definition with
+  | Constructor info -> info
+  | _ -> raise (Internal "expected a constructor")
+
+let datatype_info st id =
+  match st.globals.(id).definition with
+  | Datatype info -> info
+  | _ -> raise (Internal "expected a datatype")
+
+let eta_record st data =
+  match st.globals.(data).definition with
+  | Datatype { record = true; eta = true; _ } -> true
+  | _ -> false
+
+let checked_add left right =
+  if left > max_int - right then raise (Resource_exhausted Literal);
+  left + right
+
+let checked_mul left right =
+  if left <> 0 && right > max_int / left then raise (Resource_exhausted Literal);
+  left * right
+
+let rec field_at fields index =
+  (* Constructor fields are stored newest first. *)
+  match fields with
+  | value :: rest -> if index = 0 then value else field_at rest (index - 1)
+  | [] -> raise (Internal "missing constructor field")
+
+let rec free_in index = function
+  | Var other -> index = other
+  | Def _ | Con _ | Meta _ | Lit _ -> false
+  | Lam (_, body) -> free_in (index + 1) body
+  | Pi (_, domain, body) -> free_in index domain || free_in (index + 1) body
+  | App (fn, argument) -> free_in index fn || free_in index argument
+  | Proj (record, _, _) -> free_in index record
+  | Sort (Universe level | Proposition level) -> free_in index level
+  | Sort (Omega _) -> false
+
+(* Structural equality of terms up to the names of binders. *)
+let rec equal_terms left right =
+  match (left, right) with
+  | Var left, Var right
+  | Def left, Def right
+  | Con left, Con right
+  | Meta left, Meta right ->
+      left = right
+  | Lit left, Lit right -> left = right
+  | Lam (left_binder, left), Lam (right_binder, right) ->
+      left_binder.visibility = right_binder.visibility && equal_terms left right
+  | Pi (left_binder, left_domain, left), Pi (right_binder, right_domain, right) ->
+      left_binder.visibility = right_binder.visibility
+      && left_binder.irrelevant = right_binder.irrelevant
+      && equal_terms left_domain right_domain
+      && equal_terms left right
+  | App (left_fn, left), App (right_fn, right) ->
+      equal_terms left_fn right_fn && equal_terms left right
+  | Proj (left, left_field, _), Proj (right, right_field, _) ->
+      left_field = right_field && equal_terms left right
+  | Sort (Universe left), Sort (Universe right)
+  | Sort (Proposition left), Sort (Proposition right) ->
+      equal_terms left right
+  | Sort (Omega left), Sort (Omega right) -> left = right
+  | _ -> false
+
+let rec spine_view arguments = function
+  | App (fn, argument) -> spine_view (argument :: arguments) fn
+  | head -> (head, arguments)
+
+let short_name name =
+  match String.rindex_opt name '.' with
+  | Some index when index + 1 < String.length name ->
+      String.sub name (index + 1) (String.length name - index - 1)
+  | _ -> name

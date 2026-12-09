@@ -1,0 +1,347 @@
+open Term
+
+(* A level as a term: the maximum of its shifted atoms and its constant. *)
+let level_term constant atoms =
+  let rec successor term count =
+    if count = 0 then term else successor (App (Def level_suc, term)) (count - 1)
+  in
+  let parts =
+    (if constant > 0 || atoms = [] then [ successor (Def level_zero) constant ]
+     else [])
+    @ List.map (fun (atom, offset) -> successor atom offset) atoms
+  in
+  match parts with
+  | first :: rest ->
+      List.fold_left
+        (fun left right -> App (App (Def level_max, left), right))
+        first rest
+  | [] -> Def level_zero
+
+
+let rec eval st env term =
+  match term with
+  | Var index -> lookup env index
+  | Def id -> global_value st id
+  | Con id -> if id = st.nat_zero then VLit (Nat 0) else VCon (id, [])
+  | Meta id -> (
+      match st.metas.(id).solution with
+      | Some value -> value
+      | None -> VFlex (id, []))
+  | Lam (binder, body) -> VLam (binder, { env; body })
+  | Pi (binder, domain, body) -> VPi (binder, eval st env domain, { env; body })
+  | App (fn, argument) -> (
+      match fn with
+      | App _ | Def _ -> eval_application st env fn [ eval st env argument ]
+      | _ -> apply st (eval st env fn) (eval st env argument))
+  | Proj (record, field, projection) ->
+      project st (eval st env record) field projection
+  | Sort sort -> VSort (eval_sort st env sort)
+  | Lit literal -> VLit literal
+
+and eval_sort st env = function
+  | Universe level -> VUniverse (eval st env level)
+  | Proposition level -> VProposition (eval st env level)
+  | Omega level -> VOmega level
+
+and eval_application st env head arguments =
+  match head with
+  | App (fn, argument) ->
+      eval_application st env fn (eval st env argument :: arguments)
+  | Def id -> apply_global st id arguments
+  | _ -> List.fold_left (apply st) (eval st env head) arguments
+
+and global_value st id =
+  match st.globals.(id).definition with
+  | Function { constant = Some value; _ } -> value
+  | Function _ -> apply_global st id []
+  | Primitive Level_zero -> zero_level
+  | _ -> VDef (id, [])
+
+and apply_global st id arguments =
+  match st.globals.(id).definition with
+  | Function fn -> (
+      match fn.tree with
+      | None -> VBlocked (id, spine_of arguments, undefined)
+      | Some tree -> (
+          let fast =
+            match fn.builtin with
+            | Some builtin -> builtin_nat st builtin arguments
+            | None -> None
+          in
+          match fast with
+          | Some value -> value
+          | None ->
+              enter st;
+              let value = run st id tree [] 0 arguments arguments in
+              st.depth <- st.depth - 1;
+              value))
+  | Primitive primitive -> (
+      match (primitive, arguments) with
+      | Level_suc, [ level ] -> level_successor st level
+      | Level_max, [ left; right ] -> level_maximum st left right
+      | Level_zero, [] -> zero_level
+      | _ -> VDef (id, spine_of arguments))
+  | Axiom | Datatype _ -> VDef (id, spine_of arguments)
+  | Constructor _ -> raise (Internal "constructor used as a definition")
+
+and builtin_nat st builtin arguments =
+  let boolean value =
+    if st.bool_true < 0 || st.bool_false < 0 then None
+    else Some (VCon ((if value then st.bool_true else st.bool_false), []))
+  in
+  match (builtin, arguments) with
+  | (Nat_plus | Nat_minus | Nat_times | Nat_equal | Nat_less), [ left; right ]
+    -> (
+      match (force st left, force st right) with
+      | VLit (Nat left), VLit (Nat right) -> (
+          match builtin with
+          | Nat_plus -> Some (VLit (Nat (checked_add left right)))
+          | Nat_minus -> Some (VLit (Nat (max 0 (left - right))))
+          | Nat_times -> Some (VLit (Nat (checked_mul left right)))
+          | Nat_equal -> boolean (left = right)
+          | Nat_less -> boolean (left < right)
+          | Nat_div_helper | Nat_mod_helper -> None)
+      | _ -> None)
+  | (Nat_div_helper | Nat_mod_helper), [ k; m; n; j ] -> (
+      match (force st k, force st m, force st n, force st j) with
+      | VLit (Nat k), VLit (Nat m), VLit (Nat n), VLit (Nat j) ->
+          let divisor = checked_add m 1 in
+          if builtin = Nat_div_helper then
+            if n > j then
+              Some
+                (VLit
+                   (Nat
+                      (checked_add k
+                         (checked_add (n - j - 1) divisor / divisor))))
+            else Some (VLit (Nat k))
+          else if n > j then Some (VLit (Nat ((n - j - 1) mod divisor)))
+          else Some (VLit (Nat (checked_add k n)))
+      | _ -> None)
+  | _ -> None
+
+and run st id tree env size arguments all =
+  match tree with
+  | Body body ->
+      tick st;
+      let value = eval st env body in
+      List.fold_left (apply st) value arguments
+  | Bind rest -> (
+      match arguments with
+      | argument :: remaining ->
+          run st id rest (argument :: env) (size + 1) remaining all
+      | [] -> VDef (id, spine_of all))
+  | Bound (term, rest) ->
+      run st id rest (eval st env term :: env) (size + 1) arguments all
+  | Unreachable -> VBlocked (id, spine_of all, rigid)
+  | Split { slot; data; branches } -> (
+      let scrutinee = force st (lookup env (size - 1 - slot)) in
+      let branch ordinal fields =
+        match branches.(ordinal) with
+        | Some (count, subtree) ->
+            run st id subtree (fields @ env) (size + count) arguments all
+        | None -> VBlocked (id, spine_of all, rigid)
+      in
+      match scrutinee with
+      | VCon (constructor, fields) ->
+          branch (constructor_info st constructor).ordinal fields
+      | VLit (Nat number) when st.nat_zero >= 0 ->
+          if number = 0 then branch (constructor_info st st.nat_zero).ordinal []
+          else
+            branch (constructor_info st st.nat_suc).ordinal
+              [ VLit (Nat (number - 1)) ]
+      | _ when eta_record st data ->
+          let info = datatype_info st data in
+          let fields = ref [] in
+          Array.iteri
+            (fun field projection ->
+              fields := project st scrutinee field projection :: !fields)
+            info.projections;
+          branch 0 !fields
+      | VFlex (meta, _) -> VBlocked (id, spine_of all, meta)
+      | VBlocked (_, _, blocker) -> VBlocked (id, spine_of all, blocker)
+      | VRigid _ | VDef _ -> VBlocked (id, spine_of all, rigid)
+      | _ -> raise (Internal "split on a non-data value"))
+
+and instantiate st closure argument =
+  enter st;
+  let value = eval st (argument :: closure.env) closure.body in
+  st.depth <- st.depth - 1;
+  value
+
+and apply st fn argument =
+  match fn with
+  | VLam (_, closure) -> instantiate st closure argument
+  | VRigid (level, spine) -> VRigid (level, EApp argument :: spine)
+  | VCon (constructor, fields) ->
+      if constructor = st.nat_suc then
+        match force st argument with
+        | VLit (Nat number) -> VLit (Nat (checked_add number 1))
+        | _ -> VCon (constructor, [ argument ])
+      else VCon (constructor, argument :: fields)
+  | VDef (id, spine) -> (
+      match st.globals.(id).definition with
+      | Function _ | Primitive _ ->
+          apply_global st id (arguments_of (EApp argument :: spine))
+      | _ -> VDef (id, EApp argument :: spine))
+  | VFlex _ | VBlocked _ -> (
+      match force st fn with
+      | VFlex (meta, spine) -> VFlex (meta, EApp argument :: spine)
+      | VBlocked (id, spine, blocker) ->
+          VBlocked (id, EApp argument :: spine, blocker)
+      | reduced -> apply st reduced argument)
+  | VPi _ | VSort _ | VLit _ | VLevel _ ->
+      raise (Internal "applied a value that is not a function")
+
+and arguments_of spine =
+  List.rev_map
+    (function
+      | EApp value -> value
+      | EProj _ -> raise (Internal "projection in an argument spine"))
+    spine
+
+and project st record field projection =
+  match record with
+  | VCon (_, fields) -> field_at fields (List.length fields - 1 - field)
+  | VRigid (level, spine) -> VRigid (level, EProj (field, projection) :: spine)
+  | VDef (id, spine) -> VDef (id, EProj (field, projection) :: spine)
+  | VFlex _ | VBlocked _ -> (
+      match force st record with
+      | VFlex (meta, spine) -> VFlex (meta, EProj (field, projection) :: spine)
+      | VBlocked (id, spine, blocker) ->
+          VBlocked (id, EProj (field, projection) :: spine, blocker)
+      | reduced -> project st reduced field projection)
+  | _ -> raise (Internal "projected a value that is not a record")
+
+and apply_elim st value = function
+  | EApp argument -> apply st value argument
+  | EProj (field, projection) -> project st value field projection
+
+and apply_spine st value spine =
+  match spine with
+  | [] -> value
+  | elim :: rest -> apply_elim st (apply_spine st value rest) elim
+
+and reapply st id spine =
+  (* Run a stuck function again: leading applications, then the remainder. *)
+  let rec split arguments = function
+    | EApp value :: rest -> split (value :: arguments) rest
+    | rest -> (List.rev arguments, rest)
+  in
+  let arguments, rest = split [] (List.rev spine) in
+  List.fold_left (apply_elim st) (apply_global st id arguments) rest
+
+and force st value =
+  match value with
+  | VFlex (meta, spine) -> (
+      match st.metas.(meta).solution with
+      | Some solution -> force st (apply_spine st solution spine)
+      | None -> value)
+  | VBlocked (id, spine, blocker) ->
+      if blocker >= 0 then
+        if st.metas.(blocker).solution = None then value
+        else force st (reapply st id spine)
+      else if blocker = undefined then
+        match st.globals.(id).definition with
+        | Function { tree = Some _; _ } -> force st (reapply st id spine)
+        | _ -> value
+      else value
+  | VLevel (constant, atoms) ->
+      if List.for_all (fun (atom, _) -> force st atom == atom) atoms then value
+      else
+        List.fold_left
+          (fun level (atom, offset) ->
+            level_maximum st level (level_shift st (force st atom) offset))
+          (VLevel (constant, []))
+          atoms
+  | _ -> value
+
+and level_view st value =
+  match force st value with
+  | VLevel (constant, atoms) -> (constant, atoms)
+  | atom -> (0, [ (atom, 0) ])
+
+and level_make constant atoms =
+  let highest =
+    List.fold_left (fun highest (_, offset) -> max highest offset) (-1) atoms
+  in
+  let constant = if constant > highest then constant else 0 in
+  match atoms with
+  | [ (atom, 0) ] when constant = 0 -> atom
+  | _ -> VLevel (constant, atoms)
+
+and level_shift st value offset =
+  if offset = 0 then value
+  else
+    let constant, atoms = level_view st value in
+    level_make (constant + offset)
+      (List.map (fun (atom, existing) -> (atom, existing + offset)) atoms)
+
+and level_successor st value = level_shift st value 1
+
+and level_maximum st left right =
+  let left_constant, left_atoms = level_view st left in
+  let right_constant, right_atoms = level_view st right in
+  let rec insert atoms atom offset =
+    match atoms with
+    | [] -> [ (atom, offset) ]
+    | (other, existing) :: rest ->
+        if same_atom st atom other then
+          (other, max existing offset) :: rest
+        else (other, existing) :: insert rest atom offset
+  in
+  let atoms =
+    List.fold_left
+      (fun atoms (atom, offset) -> insert atoms atom offset)
+      left_atoms right_atoms
+  in
+  level_make (max left_constant right_constant) atoms
+
+(* Level atoms are neutral values. Comparing their normal forms keeps
+   evaluation independent of unification. *)
+and same_atom st left right =
+  left == right
+  || equal_terms (quote st unknown_level left) (quote st unknown_level right)
+
+and quote st level value =
+  enter st;
+  let term =
+    match force st value with
+    | VRigid (variable, spine) ->
+        quote_spine st level (Var (level - variable - 1)) spine
+    | VFlex (meta, spine) -> quote_spine st level (Meta meta) spine
+    | VDef (id, spine) | VBlocked (id, spine, _) ->
+        quote_spine st level (Def id) spine
+    | VCon (constructor, fields) ->
+        List.fold_right
+          (fun field head -> App (head, quote st level field))
+          fields (Con constructor)
+    | VLam (binder, closure) ->
+        Lam
+          ( binder,
+            quote st (level + 1) (instantiate st closure (VRigid (level, [])))
+          )
+    | VPi (binder, type_, closure) ->
+        Pi
+          ( binder,
+            quote st level type_,
+            quote st (level + 1) (instantiate st closure (VRigid (level, [])))
+          )
+    | VSort (VUniverse sort) -> Sort (Universe (quote st level sort))
+    | VSort (VProposition sort) -> Sort (Proposition (quote st level sort))
+    | VSort (VOmega sort) -> Sort (Omega sort)
+    | VLit literal -> Lit literal
+    | VLevel (constant, atoms) ->
+        level_term constant
+          (List.map (fun (atom, offset) -> (quote st level atom, offset)) atoms)
+  in
+  st.depth <- st.depth - 1;
+  term
+
+and quote_spine st level head spine =
+  match spine with
+  | [] -> head
+  | EApp argument :: rest ->
+      let fn = quote_spine st level head rest in
+      App (fn, quote st level argument)
+  | EProj (field, projection) :: rest ->
+      Proj (quote_spine st level head rest, field, projection)
