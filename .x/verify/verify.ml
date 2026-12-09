@@ -231,9 +231,9 @@ let check_self () =
     |> List.map (with_extension ".agda")
   in
   if specifications = [] then fail "no specifications discovered";
-  List.iter
-    (fun specification -> ignore (run [ agx; "check"; specification ]))
-    specifications;
+  (* One request: agx checks the files on every available domain and stops
+     at the first that fails. *)
+  ignore (run (agx :: "check" :: specifications));
   let owned = ".x/fixtures/owned" in
   List.iter
     (fun name -> ignore (run [ agx; "check"; Filename.concat owned name ]))
@@ -312,6 +312,10 @@ let parse_sexp ~what read text =
       fail (Printf.sprintf "%s: %s at byte %d" what message position)
   | Sexp.Resource_exhausted -> fail (what ^ ": too deep or too large to read")
 
+(* Libraries that ship with the compiler. Nothing else may come from outside
+   the repository. *)
+let bundled name = List.mem name [ "unix"; "runtime_events"; "threads.posix" ]
+
 let check_dependencies () =
   let public_names = ref [] in
   let declarations = ref [] in
@@ -360,9 +364,7 @@ let check_dependencies () =
               List.iter
                 (function
                   | Atom dependency
-                    when dependency = "unix"
-                         || dependency = "runtime_events"
-                         || List.mem dependency allowed ->
+                    when bundled dependency || List.mem dependency allowed ->
                       ()
                   | Atom dependency ->
                       fail
@@ -385,8 +387,7 @@ let check_dependencies () =
         List.iter
           (function
             | Group [ Atom name; Atom "required" ]
-              when name = "unix" || name = "runtime_events"
-                   || List.mem name !public_names ->
+              when bundled name || List.mem name !public_names ->
                 ()
             | Group (Atom name :: _) ->
                 fail ("forbidden external OCaml dependency: " ^ name)
