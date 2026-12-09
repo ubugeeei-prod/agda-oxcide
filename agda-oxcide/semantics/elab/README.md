@@ -47,6 +47,13 @@ agree, which is what determines universe levels. Constructors take their
 parameters from the expected datatype, so overloaded constructor names resolve
 by type.
 
+An operator section, `(_+ 1)` or `(1 +_)`, is the function of the operand that
+is left open. With the last operand open it is the operator applied to the
+others; with the first open it is a lambda, checked against the expected
+function type when there is one so that its result type still chooses between
+overloaded constructors. In a pattern a name such as `_+` is only ever a
+variable.
+
 ## Irrelevance
 
 A binder written with a dot, `.(x : A)` or `.A → B`, and a record field

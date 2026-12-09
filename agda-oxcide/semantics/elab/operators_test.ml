@@ -57,6 +57,140 @@ let applications_that_do_not_parse_are_errors () =
   rejects "x : Set\nx = 1 ≡ 1 ≡ 1\n" "could not parse this operator application";
   rejects "f : ℕ → ℕ\nf x + y = x\n" "missing type signature"
 
+let map =
+  "map : {A B : Set} → (A → B) → List A → List B\n\
+   map f [] = []\n\
+   map f (x ∷ xs) = f x ∷ map f xs\n"
+
+let sections_are_functions_of_the_open_operand () =
+  accepts
+    (map
+   ^ {|
+a : map (_+ 1) (1 ∷ 2 ∷ []) ≡ 2 ∷ 3 ∷ []
+a = refl
+b : map (10 *_) (1 ∷ 2 ∷ []) ≡ 10 ∷ 20 ∷ []
+b = refl
+c : map (_∷ []) (1 ∷ 2 ∷ []) ≡ (1 ∷ []) ∷ (2 ∷ []) ∷ []
+c = refl
+d : map (0 ∷_) ((1 ∷ []) ∷ []) ≡ (0 ∷ 1 ∷ []) ∷ []
+d = refl
+e : ℕ → ℕ
+e = _+ 1
+f : (2 +_) ≡ (λ n → suc (suc n))
+f = refl
+|}
+    );
+  (* The operand that is there keeps its side. *)
+  accepts
+    {|
+infixl 6 _∸_
+_∸_ : ℕ → ℕ → ℕ
+m ∸ zero = m
+zero ∸ suc n = zero
+suc m ∸ suc n = m ∸ n
+a : (_∸ 1) 5 ≡ 4
+a = refl
+b : (5 ∸_) 1 ≡ 4
+b = refl
+|};
+  rejects "a : ℕ\na = (_+ 1) 2 3\n" "is not a function type";
+  rejects "a : ℕ\na = _⊕ 1\n" "not in scope: _⊕"
+
+let sections_follow_the_precedence_of_their_operator () =
+  let compose =
+    "infixr 9 _∘_\n_∘_ : (ℕ → ℕ) → (ℕ → ℕ) → ℕ → ℕ\n(f ∘ g) x = f (g x)\n"
+  in
+  (* With the first hole open the rest is the right operand, which for a
+     right-associative operator takes operators of the same level. *)
+  accepts
+    (compose
+   ^ {|
+a : (ℕ → ℕ) → ℕ → ℕ
+a = _∘ suc ∘ suc
+b : a suc 0 ≡ 3
+b = refl
+c : (_+ 1 * 2) 3 ≡ 5
+c = refl
+d : (1 + 2 +_) 3 ≡ 6
+d = refl
+e : (2 * 3 +_) 1 ≡ 7
+e = refl
+|}
+    );
+  rejects "a : ℕ → ℕ\na = _+ 1 + 2\n"
+    "could not parse this operator application";
+  rejects "a : ℕ → ℕ\na = 1 +_ * 2\n"
+    "could not parse this operator application";
+  rejects
+    (compose ^ "a : (ℕ → ℕ) → ℕ → ℕ\na = suc ∘_ ∘ suc\n")
+    "could not parse this operator application";
+  rejects
+    (compose ^ "a : (ℕ → ℕ) → ℕ → ℕ\na = suc ∘ suc ∘_\n")
+    "could not parse this operator application"
+
+let operators_of_several_parts_have_sections_too () =
+  accepts
+    {|
+if_then_else_ : {A : Set} → ℕ → A → A → A
+if zero then x else y = y
+if suc n then x else y = x
+infix 5 _⟨_⟩_
+_⟨_⟩_ : ℕ → (ℕ → ℕ → ℕ) → ℕ → ℕ
+x ⟨ f ⟩ y = f x y
+a : (if 1 then 2 else_) 3 ≡ 2
+a = refl
+b : (_⟨ _+_ ⟩ 2) 3 ≡ 5
+b = refl
+c : (3 ⟨ _+_ ⟩_) 2 ≡ 5
+c = refl
+|}
+
+let a_name_with_an_underscore_is_still_a_name () =
+  (* In a pattern it is a variable, and in scope it is that variable. *)
+  accepts "a : ℕ → ℕ\na _+ = _+\nb : (_+ 1) 2 ≡ 3\nb = refl\n";
+  accepts "f : (ℕ → ℕ) → ℕ\nf _+ = _+ 1\nb : f suc ≡ 2\nb = refl\n";
+  rejects "f : List ℕ → ℕ\nf (_∷ xs) = 0\nf [] = 1\n"
+    "only a constructor can be applied"
+
+let prefix_and_postfix_operators_keep_to_their_form () =
+  let operators =
+    "infix 6 ⊖_\n\
+     ⊖_ : ℕ → ℕ\n\
+     ⊖ n = n\n\
+     infix 6 _‼\n\
+     _‼ : ℕ → ℕ\n\
+     n ‼ = n\n\
+     infixl 6 _⊕_\n\
+     _⊕_ : ℕ → ℕ → ℕ\n\
+     m ⊕ n = m + n\n\
+     infixr 6 _⊗_\n\
+     _⊗_ : ℕ → ℕ → ℕ\n\
+     m ⊗ n = m + n\n"
+  in
+  let parses expression =
+    accepts (operators ^ "a : ℕ\na = " ^ expression ^ "\n")
+  in
+  let fails expression =
+    rejects
+      (operators ^ "a : ℕ\na = " ^ expression ^ "\n")
+      "could not parse this operator application"
+  in
+  List.iter parses
+    [
+      "⊖ ⊖ 1";
+      "1 ‼ ‼";
+      "⊖ 1 ⊗ 2";
+      "1 ⊗ ⊖ 2";
+      "1 ‼ ⊕ 2";
+      "1 ⊕ 2 ‼";
+      "⊖ 1 * 2";
+      "1 * 2 ‼";
+    ];
+  List.iter fails
+    [
+      "⊖ 1 ⊕ 2"; "1 ⊕ ⊖ 2"; "1 ‼ ⊗ 2"; "1 ⊗ 2 ‼"; "⊖ 1 ‼"; "1 * ⊖ 2"; "1 ‼ * 2";
+    ]
+
 let subscripts_spell_universe_levels () =
   accepts {|
 a : Set₁
@@ -86,6 +220,16 @@ let () =
       case "a variable can be an operator" a_variable_can_be_an_operator;
       case "applications that do not parse are errors"
         applications_that_do_not_parse_are_errors;
+      case "sections are functions of the open operand"
+        sections_are_functions_of_the_open_operand;
+      case "sections follow the precedence of their operator"
+        sections_follow_the_precedence_of_their_operator;
+      case "operators of several parts have sections too"
+        operators_of_several_parts_have_sections_too;
+      case "a name with an underscore is still a name"
+        a_name_with_an_underscore_is_still_a_name;
+      case "prefix and postfix operators keep to their form"
+        prefix_and_postfix_operators_keep_to_their_form;
       case "subscripts spell universe levels" subscripts_spell_universe_levels;
       case "literals must fit a machine integer"
         literals_must_fit_a_machine_integer;

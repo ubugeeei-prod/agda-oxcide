@@ -29,10 +29,16 @@ val notation : string -> fixity -> notation option
 val holes : notation -> int
 (** The number of arguments the operator takes. *)
 
+type side = Before | After
+
 type 'atom token =
   | Atom of 'atom
   | Part of 'atom * string * notation list
       (** A name part with its spelling and the operators it may belong to. *)
+  | Opening of side * 'atom * string * notation list
+      (** A name part written with the hole on one side of it left open, as [_+]
+          ([Before]) and [+_] ([After]): the first part of the operators for
+          [Before], the last for [After]. *)
 
 type 'atom tree =
   | Leaf of 'atom
@@ -40,12 +46,22 @@ type 'atom tree =
   | Operator of string * 'atom * 'atom tree list
       (** The operator's name, the atom of its first part, and one argument per
           hole in order. *)
+  | Section of side * string * 'atom * 'atom tree list
+      (** An operator with its first ([Before]) or last ([After]) hole left
+          open, and the arguments of the other holes in order. *)
 
 val resolve : ?max_steps:int -> 'atom token array -> ('atom tree, int) result
-(** Parse the whole sequence. Application binds tighter than every operator;
-    inner holes accept any expression; the outer holes of an infix operator
-    follow its level and associativity; closed operators are atoms of
-    applications. Candidates that share a first part are tried longest first.
+(** Parse the whole sequence by the grammar of Danielsson and Norell. At a
+    precedence level an expression is one of three forms, where an operand is an
+    expression of a strictly higher level or an application: a non-associative
+    operator between two operands; operands joined to the right by
+    right-associative operators, behind any number of prefix operators; or an
+    operand followed by left-associative operators with their operands and by
+    postfix operators. Prefix and postfix operators belong to those forms
+    whatever associativity they declare, and a section is the prefix or postfix
+    operator that remains when an outer hole is left open. Inner holes accept
+    any expression; operators without outer holes are atoms of applications.
+    Candidates that share a first part are tried longest first.
 
     [Error position] is the furthest token at which no parse could continue.
     Backtracking is bounded by [max_steps] (default one million); exceeding it

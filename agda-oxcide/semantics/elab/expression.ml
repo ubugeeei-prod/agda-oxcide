@@ -224,7 +224,29 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
   | Mixfix.Apply (head, arguments) ->
       let head, earlier = head_of_tree e ctx head in
       (head, earlier @ List.map (argument_of e) arguments)
-  | Mixfix.Operator (name, origin, arguments) ->
+  | Mixfix.Section (Mixfix.Before, name, origin, arguments) ->
+      (* [(_∙ e)]: the function of the operand that is not there. The token
+         [_∙] itself names that operand inside the function, which cannot
+         clash: a variable of that name would not have been read as a
+         section. *)
+      let spelling = text e origin.first in
+      let binder = Core.explicit spelling in
+      let domain = eval e ctx (fresh_meta e ctx) in
+      let inner = bind e ctx spelling binder domain in
+      let body, body_type =
+        infer_tree e inner
+          (Mixfix.Operator (name, origin, Mixfix.Leaf origin :: arguments))
+      in
+      ( Head_term
+          ( Lam (binder, body),
+            VPi
+              (binder, domain, { env = ctx.env; body = quote e inner body_type })
+          ),
+        [] )
+  | Mixfix.Operator (name, origin, arguments)
+  | Mixfix.Section (Mixfix.After, name, origin, arguments) ->
+      (* With the last operand missing, [(e ∙_)], this is the operator applied
+         to the operands that are there. *)
       ( head_of_name e ctx origin.first name,
         List.map
           (fun tree ->
@@ -327,6 +349,25 @@ and check_tree e ctx (tree : Parse.expr Mixfix.tree) expected =
             ( binder,
               check_tree e inner tree
                 (Core.instantiate e.core closure (VRigid (ctx.level, []))) )
+      | VPi (binder, domain, closure)
+        when match tree with
+             | Mixfix.Section (Mixfix.Before, _, _, _) -> true
+             | _ -> false -> (
+          (* The expected type gives the type of the missing operand, and
+             its result type chooses between overloaded constructors. *)
+          match tree with
+          | Mixfix.Section (_, name, origin, arguments) ->
+              let spelling = text e origin.first in
+              let binder = { binder with name = spelling } in
+              let inner = bind e ctx spelling binder domain in
+              Lam
+                ( binder,
+                  check_tree e inner
+                    (Mixfix.Operator
+                       (name, origin, Mixfix.Leaf origin :: arguments))
+                    (Core.instantiate e.core closure (VRigid (ctx.level, [])))
+                )
+          | _ -> raise (Internal "not a section"))
       | expected -> (
           let token = tree_token tree in
           let head, arguments = head_of_tree e ctx tree in

@@ -18,7 +18,8 @@ let rec pattern_of e ctx (expr : Parse.expr) =
             fail e expr.first
               "a qualified name in a pattern must be a constructor"
           else P_var (text e expr.first, expr.first))
-  | Parse.Raw_app atoms -> pattern_of_tree e ctx (resolve_operators e ctx atoms)
+  | Parse.Raw_app atoms ->
+      pattern_of_tree e ctx (resolve_operators ~sections:false e ctx atoms)
   | Parse.Literal -> (
       match (Lex.token e.tokens expr.first).#kind with
       | Lex.Decimal -> (
@@ -76,6 +77,9 @@ and pattern_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
       | _ ->
           fail e origin.first
             ("the operator " ^ name ^ " is not a constructor in this pattern"))
+  | Mixfix.Section (_, _, origin, _) ->
+      (* Unreachable while patterns are resolved without sections. *)
+      fail e origin.first "an operator section is not a pattern"
 
 and argument_pattern e ctx (tree : Parse.expr Mixfix.tree) =
   let hidden visibility (inner : Parse.expr) =
@@ -119,7 +123,7 @@ let rec lhs_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
   | Mixfix.Leaf { form = Parse.Underscore; first; _ } ->
       Lhs_name ("_", first, [])
   | Mixfix.Leaf { form = Parse.Paren inner; _ } ->
-      lhs_of_tree e ctx (tree_of e ctx inner)
+      lhs_of_tree e ctx (tree_of ~sections:false e ctx inner)
   | Mixfix.Apply (head, arguments) -> (
       match lhs_of_tree e ctx head with
       | Lhs_name (name, token, earlier) ->
@@ -128,10 +132,12 @@ let rec lhs_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
           fail e (tree_token tree) "an ellipsis cannot take further patterns")
   | Mixfix.Operator (name, origin, arguments) ->
       Lhs_name (name, origin.first, arguments)
+  | Mixfix.Section (_, _, origin, _) ->
+      fail e origin.first "an operator section is not a pattern"
   | Mixfix.Leaf atom -> fail e atom.first "expected a function clause"
 
 let lhs e ctx (clause : Parse.clause) =
-  lhs_of_tree e ctx (tree_of e ctx clause.lhs)
+  lhs_of_tree e ctx (tree_of ~sections:false e ctx clause.lhs)
 
 (* Group with-clauses under their parent, expanding ellipses. A clause with
    [k] with-expressions owns the following clauses that are ellipses or carry

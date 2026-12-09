@@ -44,6 +44,14 @@ let rec show = function
       "(" ^ String.concat " " (show head :: List.map show arguments) ^ ")"
   | Mixfix.Operator (name, _, arguments) ->
       "[" ^ String.concat " " (name :: List.map show arguments) ^ "]"
+  | Mixfix.Section (side, name, _, arguments) ->
+      "<"
+      ^ String.concat " "
+          ((match side with
+           | Mixfix.Before -> "before"
+           | Mixfix.After -> "after")
+          :: name :: List.map show arguments)
+      ^ ">"
 
 let resolve ?bound text =
   match Mixfix.resolve (tokens ?bound (String.split_on_char ' ' text)) with
@@ -151,6 +159,97 @@ let one_level_needs_one_associativity () =
   equal_string ~expected:"[_[_]≔_ [_[_]≔_ xs i v] j w]"
     (resolve "xs [ i ]≔ v [ j ]≔ w")
 
+(* Operators of one level in every shape: [⊖_] prefix, [_‼] postfix, [_⊕_]
+   left, [_⊗_] right, [_≈_] not associative, all at level 6, and [_∘_] right
+   at level 9. A word [_p] or [p_] is the part [p] with that hole left open. *)
+let one_level =
+  List.filter_map
+    (fun (name, fixity) -> Mixfix.notation name fixity)
+    [
+      ("⊖_", fixity Mixfix.Non 6.0);
+      ("_‼", fixity Mixfix.Non 6.0);
+      ("_⊕_", fixity Mixfix.Left 6.0);
+      ("_⊗_", fixity Mixfix.Right 6.0);
+      ("_≈_", fixity Mixfix.Non 6.0);
+      ("_∘_", fixity Mixfix.Right 9.0);
+      ("_*_", fixity Mixfix.Left 7.0);
+      ("if_then_else_", fixity Mixfix.Non 0.0);
+      ("_⟨_⟩_", fixity Mixfix.Non 5.0);
+    ]
+
+let level text =
+  let having part =
+    List.filter
+      (fun (notation : Mixfix.notation) ->
+        Array.exists (String.equal part) notation.parts)
+      one_level
+  in
+  let token word =
+    let size = String.length word in
+    match having word with
+    | _ :: _ as candidates -> Mixfix.Part (word, word, candidates)
+    | [] ->
+        if size > 1 && word.[0] = '_' then
+          let part = String.sub word 1 (size - 1) in
+          Mixfix.Opening (Mixfix.Before, word, part, having part)
+        else if size > 1 && word.[size - 1] = '_' then
+          let part = String.sub word 0 (size - 1) in
+          Mixfix.Opening (Mixfix.After, word, part, having part)
+        else Mixfix.Atom word
+  in
+  match
+    Mixfix.resolve
+      (Array.of_list (List.map token (String.split_on_char ' ' text)))
+  with
+  | Ok tree -> show tree
+  | Error _ -> "error"
+
+let prefix_operators_join_the_right_form_of_their_level () =
+  equal_string ~expected:"[⊖_ [⊖_ a]]" (level "⊖ ⊖ a");
+  (* A prefix operator reaches over right-associative operators of its level… *)
+  equal_string ~expected:"[⊖_ [_⊗_ a b]]" (level "⊖ a ⊗ b");
+  equal_string ~expected:"[_⊗_ a [⊖_ b]]" (level "a ⊗ ⊖ b");
+  (* … and is no operand of a left-associative or non-associative one. *)
+  equal_string ~expected:"error" (level "⊖ a ⊕ b");
+  equal_string ~expected:"error" (level "a ⊕ ⊖ b");
+  equal_string ~expected:"error" (level "⊖ a ≈ b");
+  (* Under a tighter operator it needs parentheses; over one it does not. *)
+  equal_string ~expected:"error" (level "a * ⊖ b");
+  equal_string ~expected:"[⊖_ [_*_ a b]]" (level "⊖ a * b")
+
+let postfix_operators_join_the_left_form_of_their_level () =
+  equal_string ~expected:"[_‼ [_‼ a]]" (level "a ‼ ‼");
+  equal_string ~expected:"[_⊕_ [_‼ a] b]" (level "a ‼ ⊕ b");
+  equal_string ~expected:"[_‼ [_⊕_ a b]]" (level "a ⊕ b ‼");
+  equal_string ~expected:"error" (level "a ‼ ⊗ b");
+  equal_string ~expected:"error" (level "a ⊗ b ‼");
+  equal_string ~expected:"error" (level "a ‼ * b");
+  equal_string ~expected:"[_‼ [_*_ a b]]" (level "a * b ‼");
+  (* The right form and the left form of one level do not combine. *)
+  equal_string ~expected:"error" (level "⊖ a ‼")
+
+let a_section_is_the_prefix_or_postfix_operator_that_remains () =
+  equal_string ~expected:"<before _⊕_ a>" (level "_⊕ a");
+  equal_string ~expected:"<after _⊕_ a>" (level "a ⊕_");
+  (* The open side follows the rule of a prefix or postfix operator, the
+     other side the rule of the operator itself. *)
+  equal_string ~expected:"<before _∘_ [_∘_ f g]>" (level "_∘ f ∘ g");
+  equal_string ~expected:"error" (level "_⊕ a ⊕ b");
+  equal_string ~expected:"<after _⊕_ [_⊕_ a b]>" (level "a ⊕ b ⊕_");
+  equal_string ~expected:"error" (level "f ∘ g ∘_");
+  equal_string ~expected:"error" (level "f ∘_ ∘ g");
+  equal_string ~expected:"<before _⊕_ [_*_ a b]>" (level "_⊕ a * b");
+  equal_string ~expected:"<after _⊕_ [_*_ a b]>" (level "a * b ⊕_");
+  equal_string ~expected:"error" (level "a ⊕_ * b");
+  (* A section of an operator with several parts keeps its inner holes. *)
+  equal_string ~expected:"<before _⟨_⟩_ f b>" (level "_⟨ f ⟩ b");
+  equal_string ~expected:"<after _⟨_⟩_ a f>" (level "a ⟨ f ⟩_");
+  equal_string ~expected:"<after if_then_else_ c a>" (level "if c then a else_");
+  (* A hole can only be left open where the operator has one. *)
+  equal_string ~expected:"error" (level "_⊖ a");
+  equal_string ~expected:"error" (level "a ‼_");
+  equal_string ~expected:"error" (level "⊕_")
+
 let unparsable_sequences_report_how_far_they_got () =
   equal_string ~expected:"error at 1" (resolve "a +");
   equal_string ~expected:"error at 0" (resolve "+ a");
@@ -192,6 +291,12 @@ let () =
       case "a part shared with an inner operator ends the hole"
         a_part_shared_with_an_inner_operator_ends_the_hole;
       case "one level needs one associativity" one_level_needs_one_associativity;
+      case "prefix operators join the right form of their level"
+        prefix_operators_join_the_right_form_of_their_level;
+      case "postfix operators join the left form of their level"
+        postfix_operators_join_the_left_form_of_their_level;
+      case "a section is the prefix or postfix operator that remains"
+        a_section_is_the_prefix_or_postfix_operator_that_remains;
       case "unparsable sequences report how far they got"
         unparsable_sequences_report_how_far_they_got;
       case "bound names are never operator parts"

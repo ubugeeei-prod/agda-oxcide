@@ -38,18 +38,34 @@ let holes notation =
   + (if notation.leading then 1 else 0)
   + if notation.trailing then 1 else 0
 
-type 'atom token = Atom of 'atom | Part of 'atom * string * notation list
+type side = Before | After
+
+type 'atom token =
+  | Atom of 'atom
+  | Part of 'atom * string * notation list
+  | Opening of side * 'atom * string * notation list
 
 type 'atom tree =
   | Leaf of 'atom
   | Apply of 'atom tree * 'atom tree list
   | Operator of string * 'atom * 'atom tree list
+  | Section of side * string * 'atom * 'atom tree list
 
 exception No_parse
 
-(* Precedence climbing over a classified atom sequence. Application binds
-   tighter than every operator. Inner holes accept any expression. Candidates
-   that share a first part are tried longest first, then in scope order. *)
+(* The grammar of Danielsson and Norell. At a precedence level an expression
+   is one of three forms, where "tighter" is an expression of a strictly
+   higher level or an application:
+
+     tighter op tighter                       op not associative
+     (prefix | tighter op)* tighter           op right-associative
+     tighter (postfix | op tighter)*          op left-associative
+
+   Prefix and postfix operators of the level belong to the right and the left
+   form whatever associativity they declare. A section is the prefix or
+   postfix operator that remains when an outer hole is left open. Inner holes
+   take any expression. Candidates that share a first part are tried longest
+   first, then in scope order. *)
 let resolve ?(max_steps = 1_000_000) (tokens : 'atom token array) =
   if max_steps < 0 then invalid_arg "Mixfix.resolve: negative limit";
   let count = Array.length tokens in
@@ -64,30 +80,67 @@ let resolve ?(max_steps = 1_000_000) (tokens : 'atom token array) =
     if !remaining = 0 then raise Resource_exhausted;
     decr remaining
   in
-  (* Is the token at [position] the [index]th part of [notation]? *)
+  let named (notation : notation) candidates =
+    List.exists
+      (fun (candidate : notation) -> candidate.name = notation.name)
+      candidates
+  in
+  (* Is the token at [position] the [index]th part of [notation], written
+     plainly? *)
   let part_is position (notation : notation) index =
     position < count
     &&
     match tokens.(position) with
     | Part (_, spelling, candidates) ->
-        spelling = notation.parts.(index)
-        && List.exists
-             (fun (candidate : notation) -> candidate.name = notation.name)
-             candidates
-    | Atom _ -> false
+        spelling = notation.parts.(index) && named notation candidates
+    | Atom _ | Opening _ -> false
   in
-  let candidates position select =
+  (* Is it that part written with the hole on [side] left open? *)
+  let opening_is position side (notation : notation) index =
+    position < count
+    &&
     match tokens.(position) with
-    | Atom _ -> []
-    | Part (_, _, candidates) ->
-        List.filter
-          (fun notation -> select notation && part_is position notation 0)
-          candidates
-        |> List.stable_sort (fun (left : notation) (right : notation) ->
-               compare (Array.length right.parts) (Array.length left.parts))
+    | Opening (found, _, spelling, candidates) ->
+        found = side
+        && spelling = notation.parts.(index)
+        && named notation candidates
+    | Atom _ | Part _ -> false
+  in
+  let longest_first candidates =
+    List.stable_sort
+      (fun (left : notation) (right : notation) ->
+        compare (Array.length right.parts) (Array.length left.parts))
+      candidates
+  in
+  (* Operators whose first part is the plain token at [position]. *)
+  let starting position select =
+    if position >= count then []
+    else
+      match tokens.(position) with
+      | Part (_, _, candidates) ->
+          longest_first
+            (List.filter
+               (fun notation -> select notation && part_is position notation 0)
+               candidates)
+      | Atom _ | Opening _ -> []
+  in
+  (* Operators whose first part is the token at [position] with the hole on
+     [side] of it left open. *)
+  let opened position side select =
+    if position >= count then []
+    else
+      match tokens.(position) with
+      | Opening (found, _, _, candidates) when found = side ->
+          longest_first
+            (List.filter
+               (fun notation ->
+                 select notation && opening_is position side notation 0)
+               candidates)
+      | Atom _ | Part _ | Opening _ -> []
   in
   let origin position =
-    match tokens.(position) with Part (atom, _, _) | Atom atom -> atom
+    match tokens.(position) with
+    | Part (atom, _, _) | Atom atom | Opening (_, atom, _, _) -> atom
   in
   let rec first_success position = function
     | [] -> fail position
@@ -101,118 +154,224 @@ let resolve ?(max_steps = 1_000_000) (tokens : 'atom token array) =
     if position >= count then None
     else
       match tokens.(position) with
-      | Part (_, spelling, _) -> Some spelling
-      | Atom _ -> None
+      | Part (_, spelling, _) | Opening (After, _, spelling, _) -> Some spelling
+      | Atom _ | Opening (Before, _, _, _) -> None
   in
   (* [stop] is the name part that the enclosing operator is waiting for. A
      token with that spelling ends the current hole even when it could also
      continue it as an operator of its own. *)
   let stops stop position = stop <> None && spelling position = stop in
-  (* [floor] is the level of the enclosing operator and [same] the only
-     associativity an operator at exactly that level may have here. [last]
-     is the operator just applied in this chain: another one at its level
-     must also be left-associative. *)
-  let admitted ~floor ~same ~last (notation : notation) =
-    let level = notation.fixity.level in
-    (level > floor
-    || (level = floor && same = Some notation.fixity.associativity))
-    &&
-    match last with
-    | Some (previous : notation)
-      when previous.fixity.level = level && previous.trailing ->
-        (* [a ∙ b ∘ c] at one level is only unambiguous to the left. After
-           a postfix operator there is nothing to regroup. *)
-        previous.fixity.associativity = Left
-        && notation.fixity.associativity = Left
-    | _ -> true
-  in
-  let rec expression ~stop ~floor ~same position =
-    let left, position = prefix ~stop position in
-    infix ~stop ~floor ~same ~last:None left position
-  and infix ~stop ~floor ~same ~last left position =
-    if position >= count || stops stop position then (left, position)
+  let level (notation : notation) = notation.fixity.level in
+  (* An expression of a level above [floor]. *)
+  let rec expression ~stop floor position =
+    let tree, reached, position = start ~stop floor position in
+    continue ~stop floor tree reached false position
+  (* [tree] is complete at level [reached]. [chain] says that it is a
+     left-associative form at that level, which may go on. A following
+     operator takes it as its first operand if the operator is looser, or
+     continues the chain. *)
+  and continue ~stop floor tree reached chain position =
+    if position >= count || stops stop position then (tree, position)
     else
-      let attempts =
+      let admitted (notation : notation) =
+        notation.leading
+        && level notation > floor
+        && (level notation < reached || (chain && level notation = reached))
+      in
+      let plain =
         List.map
           (fun (notation : notation) () ->
-            let arguments, next = tail ~stop notation position in
-            let tree =
-              Operator (notation.name, origin position, left :: arguments)
-            in
-            infix ~stop ~floor ~same ~last:(Some notation) tree next)
-          (candidates position (fun notation ->
-               notation.leading && admitted ~floor ~same ~last notation))
+            let arguments, next, open_ = parts notation 1 (position + 1) [] in
+            let here = level notation in
+            let extended = here = reached in
+            if open_ then
+              (* The last hole is left open: a postfix operator. *)
+              continue ~stop floor
+                (Section
+                   ( After,
+                     notation.name,
+                     origin position,
+                     tree :: List.rev arguments ))
+                here true next
+            else if not notation.trailing then
+              continue ~stop floor
+                (Operator
+                   (notation.name, origin position, tree :: List.rev arguments))
+                here true next
+            else
+              let finish right next chain =
+                continue ~stop floor
+                  (Operator
+                     ( notation.name,
+                       origin position,
+                       tree :: List.rev_append arguments [ right ] ))
+                  here chain next
+              in
+              match notation.fixity.associativity with
+              | Left ->
+                  let right, next = expression ~stop here next in
+                  finish right next true
+              | Non ->
+                  if extended then fail position;
+                  let right, next = expression ~stop here next in
+                  finish right next false
+              | Right ->
+                  if extended then fail position;
+                  let right, next = right_form ~stop here next in
+                  finish right next false)
+          (starting position admitted)
       in
-      if attempts = [] then (left, position)
-      else
-        match first_success position attempts with
-        | result -> result
-        | exception No_parse -> (left, position)
-  and tail ~stop (notation : notation) position =
-    (* [position] is at the notation's first part. *)
-    inner ~stop notation 1 (position + 1) []
-  and inner ~stop (notation : notation) index position arguments =
-    if index < Array.length notation.parts then
+      (* [e ∙_]: an operator of one part with its last hole left open. *)
+      let sectioned =
+        List.map
+          (fun (notation : notation) () ->
+            continue ~stop floor
+              (Section (After, notation.name, origin position, [ tree ]))
+              (level notation) true (position + 1))
+          (opened position After (fun notation ->
+               admitted notation && notation.trailing
+               && Array.length notation.parts = 1))
+      in
+      match plain @ sectioned with
+      | [] -> (tree, position)
+      | attempts -> (
+          match first_success position attempts with
+          | result -> result
+          | exception No_parse -> (tree, position))
+  (* The rest of an operator after its part [index - 1]: the inner holes and
+     parts, in reverse, the position after the last part, and whether that
+     part was written with its hole left open. *)
+  and parts (notation : notation) index position arguments =
+    if index = Array.length notation.parts then (arguments, position, false)
+    else
+      let last = index = Array.length notation.parts - 1 in
       (* Prefer ending the hole at the awaited part; fall back to letting the
          hole's expression consume a token with the same spelling. *)
       let attempt awaited () =
-        let argument, next =
-          expression ~stop:awaited ~floor:neg_infinity ~same:None position
-        in
-        if not (part_is next notation index) then fail next;
-        inner ~stop notation (index + 1) (next + 1) (argument :: arguments)
+        let argument, next = expression ~stop:awaited neg_infinity position in
+        if part_is next notation index then
+          parts notation (index + 1) (next + 1) (argument :: arguments)
+        else if
+          last && notation.trailing && opening_is next After notation index
+        then (argument :: arguments, next + 1, true)
+        else fail next
       in
       first_success position
         [ attempt (Some notation.parts.(index)); attempt None ]
-    else if notation.trailing then
-      (* The last operand admits tighter operators, and operators of the same
-         level only to the right of a right-associative operator. *)
-      let same =
-        if notation.leading && notation.fixity.associativity = Right then
-          Some Right
-        else None
-      in
-      let argument, next =
-        expression ~stop ~floor:notation.fixity.level ~same position
-      in
-      (List.rev (argument :: arguments), next)
-    else (List.rev arguments, position)
-  and operator_at ~stop position select =
-    first_success position
-      (List.map
-         (fun (notation : notation) () ->
-           let arguments, next = tail ~stop notation position in
-           (Operator (notation.name, origin position, arguments), next))
-         (candidates position select))
-  and closed ~stop position =
-    (* A closed operator such as [[_]] is an atom of an application. *)
-    if stops stop position then fail position
+  (* What follows a prefix or a right-associative operator of [here]: more of
+     the same, then a tighter expression. *)
+  and right_form ~stop here position =
+    if position >= count || stops stop position then fail position
     else
-      operator_at ~stop position (fun notation ->
-          (not notation.leading) && not notation.trailing)
-  and prefix ~stop position =
+      let prefixes = prefix_forms ~stop (fun found -> found = here) position in
+      let tighter () =
+        let left, next = expression ~stop here position in
+        let infixes =
+          List.map
+            (fun (notation : notation) () ->
+              let arguments, after, open_ = parts notation 1 (next + 1) [] in
+              if open_ then fail next;
+              let right, after = right_form ~stop here after in
+              ( Operator
+                  ( notation.name,
+                    origin next,
+                    left :: List.rev_append arguments [ right ] ),
+                after ))
+            (if next >= count || stops stop next then []
+             else
+               starting next (fun notation ->
+                   notation.leading && notation.trailing
+                   && notation.fixity.associativity = Right
+                   && level notation = here))
+        in
+        match infixes with
+        | [] -> (left, next)
+        | attempts -> (
+            match first_success next attempts with
+            | result -> result
+            | exception No_parse -> (left, next))
+      in
+      first_success position
+        (List.map (fun attempt () -> fst2 (attempt ())) prefixes @ [ tighter ])
+  and fst2 (tree, _, position) = (tree, position)
+  (* Prefix operators, and operators whose first hole is left open, that
+     begin at [position] and whose level [fits]. *)
+  and prefix_forms ~stop fits position =
+    let build node (notation : notation) () =
+      let arguments, next, open_ = parts notation 1 (position + 1) [] in
+      if open_ then fail position;
+      let here = level notation in
+      let operand, next = right_form ~stop here next in
+      (node notation (List.rev_append arguments [ operand ]), here, next)
+    in
+    List.map
+      (build (fun notation arguments ->
+           Operator (notation.name, origin position, arguments)))
+      (starting position (fun notation ->
+           (not notation.leading) && notation.trailing && fits (level notation)))
+    @ List.map
+        (build (fun notation arguments ->
+             Section (Before, notation.name, origin position, arguments)))
+        (opened position Before (fun notation ->
+             notation.leading && notation.trailing && fits (level notation)))
+  (* A prefix form of a level above [floor], or an application. *)
+  and start ~stop floor position =
     spend ();
     if position >= count || stops stop position then fail position
     else
       match tokens.(position) with
-      | Atom atom -> application ~stop (Leaf atom) (position + 1)
-      | Part _ -> (
-          match closed ~stop position with
-          | head, next -> application ~stop head next
+      | Atom atom ->
+          let tree, next = application ~stop (Leaf atom) (position + 1) in
+          (tree, infinity, next)
+      | Part _ | Opening _ -> (
+          match closed position with
+          | head, next ->
+              let tree, next = application ~stop head next in
+              (tree, infinity, next)
           | exception No_parse ->
-              operator_at ~stop position (fun notation ->
-                  (not notation.leading) && notation.trailing))
+              first_success position
+                (prefix_forms ~stop (fun found -> found > floor) position))
+  (* An operator with no outer hole, or with its outer holes left open: an
+     atom of an application. *)
+  and closed position =
+    let build node select candidates =
+      List.map
+        (fun (notation : notation) () ->
+          let arguments, next, open_ = parts notation 1 (position + 1) [] in
+          if open_ <> select then fail position;
+          (node notation (List.rev arguments), next))
+        candidates
+    in
+    first_success position
+      (build
+         (fun notation arguments ->
+           Operator (notation.name, origin position, arguments))
+         false
+         (starting position (fun notation ->
+              (not notation.leading) && not notation.trailing))
+      @ build
+          (fun notation arguments ->
+            Section (After, notation.name, origin position, arguments))
+          true
+          (starting position (fun notation ->
+               (not notation.leading) && notation.trailing))
+      @ build
+          (fun notation arguments ->
+            Section (Before, notation.name, origin position, arguments))
+          false
+          (opened position Before (fun notation ->
+               notation.leading && not notation.trailing)))
   and application ~stop head position =
     let arguments = ref [] in
     let position = ref position in
     let running = ref true in
-    while !running && !position < count do
+    while !running && !position < count && not (stops stop !position) do
       match tokens.(!position) with
       | Atom atom ->
           arguments := Leaf atom :: !arguments;
           incr position
-      | Part _ -> (
-          match closed ~stop !position with
+      | Part _ | Opening _ -> (
+          match closed !position with
           | argument, next ->
               arguments := argument :: !arguments;
               position := next
@@ -221,7 +380,7 @@ let resolve ?(max_steps = 1_000_000) (tokens : 'atom token array) =
     if !arguments = [] then (head, !position)
     else (Apply (head, List.rev !arguments), !position)
   in
-  match expression ~stop:None ~floor:neg_infinity ~same:None 0 with
+  match expression ~stop:None neg_infinity 0 with
   | tree, position when position = count -> Ok tree
   | _, position -> Error (min (count - 1) (max position !furthest))
   | exception No_parse -> Error (min (count - 1) !furthest)

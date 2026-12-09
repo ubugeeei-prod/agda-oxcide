@@ -4,51 +4,92 @@ open Session
 
 (* Operators. *)
 
-let classify e ctx (atom : Parse.expr) =
+(* The operators a name part may belong to: those in scope, and local
+   variables whose names have holes. *)
+let notations_of e ctx part =
+  let locals =
+    List.filter_map
+      (fun candidate ->
+        if String.contains candidate '_' then
+          match Mixfix.notation candidate Mixfix.default_fixity with
+          | Some notation when Array.exists (String.equal part) notation.parts
+            ->
+              Some notation
+          | _ -> None
+        else None)
+      ctx.names
+  in
+  locals @ Scope.notations e.scope part
+
+(* [_∙] and [∙_] are a part of an operator written with the hole on that side
+   left open: its first part for the former, its last for the latter. *)
+let opening e ctx name =
+  let size = String.length name in
+  let candidates side part =
+    List.filter
+      (fun (notation : Mixfix.notation) ->
+        let parts = notation.parts in
+        match side with
+        | Mixfix.Before -> notation.leading && String.equal parts.(0) part
+        | Mixfix.After ->
+            notation.trailing
+            && String.equal parts.(Array.length parts - 1) part)
+      (notations_of e ctx part)
+  in
+  let found side part =
+    match candidates side part with
+    | [] -> None
+    | notations -> Some (side, part, notations)
+  in
+  if size < 2 then None
+  else if name.[0] = '_' then found Mixfix.Before (String.sub name 1 (size - 1))
+  else if name.[size - 1] = '_' then
+    found Mixfix.After (String.sub name 0 (size - 1))
+  else None
+
+(* In a pattern a name like [_∙] can only be a variable, so [sections] is
+   off there. *)
+let classify ~sections e ctx (atom : Parse.expr) =
   match atom.form with
-  | Parse.Ident when atom.first = atom.last ->
+  | Parse.Ident when atom.first = atom.last -> (
       let name = text e atom.first in
       if local 0 name ctx.names >= 0 then Mixfix.Atom atom
       else if Scope.find e.scope name <> None then Mixfix.Atom atom
       else
-        let notations = Scope.notations e.scope name in
-        let locals =
-          List.filter_map
-            (fun candidate ->
-              if String.contains candidate '_' then
-                match Mixfix.notation candidate Mixfix.default_fixity with
-                | Some notation
-                  when Array.exists (String.equal name) notation.parts ->
-                    Some notation
-                | _ -> None
-              else None)
-            ctx.names
-        in
-        if notations = [] && locals = [] then Mixfix.Atom atom
-        else Mixfix.Part (atom, name, locals @ notations)
+        match notations_of e ctx name with
+        | [] -> (
+            match if sections then opening e ctx name else None with
+            | Some (side, part, notations) ->
+                Mixfix.Opening (side, atom, part, notations)
+            | None -> Mixfix.Atom atom)
+        | notations -> Mixfix.Part (atom, name, notations))
   | _ -> Mixfix.Atom atom
 
-let resolve_operators e ctx (atoms : Parse.expr list) =
-  let tokens = Array.of_list (List.map (classify e ctx) atoms) in
+let resolve_operators ?(sections = true) e ctx (atoms : Parse.expr list) =
+  let tokens = Array.of_list (List.map (classify ~sections e ctx) atoms) in
   match Mixfix.resolve tokens with
   | Ok tree -> tree
   | Error position ->
       let atom =
         match tokens.(position) with
-        | Mixfix.Atom atom | Mixfix.Part (atom, _, _) -> atom
+        | Mixfix.Atom atom
+        | Mixfix.Part (atom, _, _)
+        | Mixfix.Opening (_, atom, _, _) ->
+            atom
       in
       fail e atom.first "could not parse this operator application"
 
-let tree_of e ctx (expr : Parse.expr) =
+let tree_of ?sections e ctx (expr : Parse.expr) =
   match expr.form with
-  | Parse.Raw_app atoms -> resolve_operators e ctx atoms
+  | Parse.Raw_app atoms -> resolve_operators ?sections e ctx atoms
   | _ -> Mixfix.Leaf expr
 
 let tree_token (tree : Parse.expr Mixfix.tree) =
   let rec first = function
     | Mixfix.Leaf (atom : Parse.expr) -> atom.first
     | Mixfix.Apply (head, _) -> first head
-    | Mixfix.Operator (_, (origin : Parse.expr), arguments) -> (
+    | Mixfix.Operator (_, (origin : Parse.expr), arguments)
+    | Mixfix.Section (_, _, (origin : Parse.expr), arguments) -> (
         match arguments with
         | argument :: _ -> min origin.first (first argument)
         | [] -> origin.first)

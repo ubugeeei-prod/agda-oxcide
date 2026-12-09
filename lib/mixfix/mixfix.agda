@@ -106,5 +106,96 @@ tighter-admitted non ℓ k = ≤ᵇ-step ℓ k
 ≤ᵇ-weaken zero n p = refl
 ≤ᵇ-weaken (suc m) (suc n) p = ≤ᵇ-weaken m n p
 
+------------------------------------------------------------------------
+-- The three forms of a level
+
+-- An operator of a level is used in one of five ways. At the top of one
+-- expression, operators of one level must all belong to one form: prefix
+-- operators and right-associative ones to the right form, postfix operators
+-- and left-associative ones to the left form, and a non-associative operator
+-- stands alone.
+data Use : Set where
+  prefix postfix infixˡ infixʳ infixⁿ : Use
+
+data Form : Set where
+  rightward leftward alone : Form
+
+form : Use → Form
+form prefix = rightward
+form infixʳ = rightward
+form postfix = leftward
+form infixˡ = leftward
+form infixⁿ = alone
+
+-- May two operators of one level meet at the top of an expression?
+together : Form → Form → Bool
+together rightward rightward = true
+together leftward leftward = true
+together rightward leftward = false
+together rightward alone = false
+together leftward rightward = false
+together leftward alone = false
+together alone f = false
+
+together-sym : ∀ f g → together f g ≡ together g f
+together-sym rightward rightward = refl
+together-sym rightward leftward = refl
+together-sym rightward alone = refl
+together-sym leftward rightward = refl
+together-sym leftward leftward = refl
+together-sym leftward alone = refl
+together-sym alone rightward = refl
+together-sym alone leftward = refl
+together-sym alone alone = refl
+
+-- Operators that meet belong to the same form, so an expression never has
+-- to choose between grouping to the left and to the right.
+together-same : ∀ f g → together f g ≡ true → f ≡ g
+together-same rightward rightward p = refl
+together-same leftward leftward p = refl
+
+-- A non-associative operator meets nothing at its level, itself included:
+-- x ≡ y ≡ z has no reading.
+alone-apart : ∀ (u : Use) → together (form infixⁿ) (form u) ≡ false
+alone-apart u = refl
+
+-- A prefix operator is never the operand of a left-associative operator of
+-- its level, on either side, and a postfix operator never that of a
+-- right-associative one.
+prefix-apart : together (form prefix) (form infixˡ) ≡ false
+prefix-apart = refl
+
+postfix-apart : together (form postfix) (form infixʳ) ≡ false
+postfix-apart = refl
+
+------------------------------------------------------------------------
+-- Sections
+
+-- Leaving the first hole of an infix operator open leaves a prefix operator;
+-- leaving the last open leaves a postfix operator.
+data Side : Set where
+  before after : Side
+
+open-hole : Side → Use
+open-hole before = prefix
+open-hole after = postfix
+
+-- So a section with its first hole open reaches over right-associative
+-- operators of its level, as in (_∘ f ∘ g), whatever the associativity of
+-- the operator it was made from …
+before-rightward : together (form (open-hole before)) (form infixʳ) ≡ true
+before-rightward = refl
+
+-- … and one with its last hole open continues a left-associative chain, as
+-- in (a + b +_), and nothing else.
+after-leftward : together (form (open-hole after)) (form infixˡ) ≡ true
+after-leftward = refl
+
+sections-apart : together (form (open-hole before)) (form (open-hole after)) ≡ false
+sections-apart = refl
+
 -- The native resolver uses floating-point levels and backtracks over
--- candidate notations within a step budget; neither is modeled here.
+-- candidate notations within a step budget; neither is modeled here. Nor is
+-- it proved that the resolver accepts exactly the expressions of this
+-- grammar: the executable cases compare it with the reference
+-- implementation on each combination above.
