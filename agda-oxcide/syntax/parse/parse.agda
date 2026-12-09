@@ -2,39 +2,45 @@
 
 module parse where
 
-open import Agda.Builtin.Nat using (Nat; zero; suc; _+_)
+open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
 open import Agda.Builtin.Equality using (_≡_; refl)
+
+data ⊥ : Set where
+
+infix 3 ¬_
+
+¬_ : Set → Set
+¬ A = A → ⊥
 
 -- The first token of a line continues the current item, starts a sibling item,
 -- or closes the block. Only its column and the block column decide.
 data Layout : Set where
   continue sibling close : Layout
 
-classify : (block column : Nat) → Layout
+classify : (block column : ℕ) → Layout
 classify zero zero = sibling
-classify zero (suc column) = continue
-classify (suc block) zero = close
-classify (suc block) (suc column) = classify block column
+classify zero (suc c) = continue
+classify (suc b) zero = close
+classify (suc b) (suc c) = classify b c
 
-same-column-starts-sibling : (column : Nat) → classify column column ≡ sibling
-same-column-starts-sibling zero = refl
-same-column-starts-sibling (suc column) = same-column-starts-sibling column
+-- A line at the block column starts a sibling item.
+≡-column⇒sibling : ∀ c → classify c c ≡ sibling
+≡-column⇒sibling zero = refl
+≡-column⇒sibling (suc c) = ≡-column⇒sibling c
 
-deeper-column-continues : (block extra : Nat) →
-  classify block (block + suc extra) ≡ continue
-deeper-column-continues zero extra = refl
-deeper-column-continues (suc block) extra = deeper-column-continues block extra
+-- A strictly deeper line continues the current item.
+>-column⇒continue : ∀ b k → classify b (b + suc k) ≡ continue
+>-column⇒continue zero k = refl
+>-column⇒continue (suc b) k = >-column⇒continue b k
 
-shallower-column-closes : (column extra : Nat) →
-  classify (column + suc extra) column ≡ close
-shallower-column-closes zero extra = refl
-shallower-column-closes (suc column) extra = shallower-column-closes column extra
+-- A strictly shallower line closes the block.
+<-column⇒close : ∀ c k → classify (c + suc k) c ≡ close
+<-column⇒close zero k = refl
+<-column⇒close (suc c) k = <-column⇒close c k
 
--- The three outcomes are exclusive: a sibling column is never a continuation.
-data Empty : Set where
-
-sibling-is-not-continue : sibling ≡ continue → Empty
-sibling-is-not-continue ()
+-- The outcomes are exclusive: a sibling column is never a continuation.
+sibling≢continue : ¬ (sibling ≡ continue)
+sibling≢continue ()
 
 -- This models the column rule only. Token visibility inside parentheses,
 -- explicit separators, and the parser's resource limits are covered by the
