@@ -9,6 +9,7 @@ data structures under `lib/`; do not depend on a native backend.
 | --- | --- | --- |
 | `lex` | Lossless tokens, source positions, lexical diagnostics | `agx-syntax.lex` |
 | `lossless` | Source-owned grammatical views for dependent functions | `agx-syntax.lossless` |
+| `parse` | Layout-aware concrete Agda syntax over token intervals | `agx-syntax.parse` |
 
 Semantic infrastructure belongs in the adjacent `semantics/`; tooling libraries
 consume both layers. The executable lives in the adjacent `bin/`; development

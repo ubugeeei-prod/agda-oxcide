@@ -1,0 +1,32 @@
+# Concrete syntax parser
+
+Parse a lossless token array into layout-aware concrete Agda syntax. Nodes keep
+inclusive token intervals in their owner, never copied spellings, so
+diagnostics, formatting, and elaboration share exact origins.
+
+Layout follows the column of the first token after a layout keyword. A later
+line at that column starts a sibling item, a deeper line continues the current
+item, and a shallower line closes the block. Closing delimiters and `in` also
+close a block. The top-level module owns unindented declarations.
+
+Operator applications stay raw atom sequences. Mixfix parsing depends on the
+fixities and names in scope, so it belongs to semantic resolution, not to this
+grammar. Clause left-hand sides, with-patterns, rewrites, and where blocks are
+kept together on their clause; ellipsis expansion and with-clause nesting are
+resolved later with the same scope information.
+
+Supported: module headers and nested or anonymous modules, module aliases,
+imports with `using`/`hiding`/`renaming`/`public`, data and record declarations,
+record directives, fields, fixities, `postulate`/`private`/`abstract`/
+`instance`/`mutual`/`variable`/`opaque` blocks, pattern synonyms, pragmas as
+opaque tokens, dependent telescopes, quantifiers, lambdas, absurd and extended
+lambdas, `let`, record expressions, dot/as/absurd patterns, named and instance
+arguments, with, rewrite, and where.
+
+Not yet parsed, and therefore explicit errors: `do` notation, idiom brackets,
+`syntax` declarations, record updates, pattern-matching lambda binders,
+floating-point literals, reflection declarations, named where modules, and
+modality annotations. Nesting depth and node count are bounded.
+
+The safe model states the column rule. It does not prove that this parser
+implements Agda's grammar; executable cases beside it cover each form.

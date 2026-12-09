@@ -1,0 +1,21 @@
+(library
+ (name parse)
+ (public_name agx-syntax.parse)
+ (modules parse)
+ (libraries agx-text.source agx-syntax.lex)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name parse_test)
+ (modules parse_test)
+ (libraries agx-syntax.parse agx-test-support)
+ (deps
+  ../../../.x/fixtures/owned/identity.agda
+  ../../../.x/fixtures/owned/nat.agda
+  ../../../.x/fixtures/owned/recursive_nat.agda
+  ../../../.x/fixtures/owned/sort_shadow.agda))
+
+(install
+ (section lib)
+ (files parse.agda))

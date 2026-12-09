@@ -1,0 +1,236 @@
+open Test_support
+
+let scan text = Lex.scan (Source.of_string text)
+let parse text = Parse.parse (scan text)
+let declarations text = Parse.declarations (parse text)
+
+let rejects text fragment =
+  match parse text with
+  | _ -> failf "accepted %S" text
+  | exception Parse.Error { message; _ } ->
+      let size = String.length fragment in
+      let rec search position =
+        position + size <= String.length message
+        && (String.sub message position size = fragment || search (position + 1))
+      in
+      require (search 0) (Printf.sprintf "unexpected message: %s" message)
+
+let clause (declaration : Parse.declaration) =
+  match declaration.decl with
+  | Parse.Clause clause -> clause
+  | _ -> fail "expected a clause"
+
+let layout_separates_siblings_and_continuations () =
+  equal_int ~expected:2 (List.length (declarations "f : Set₁\nf = Set\n"));
+  equal_int ~expected:2
+    (List.length (declarations "f :\n  Set₁\nf =\n    Set\n"));
+  match
+    declarations
+      "module T where\n\
+       module M where\n\
+      \  a : Set₁\n\
+      \  a = Set\n\
+       b : Set₁\n\
+       b = Set\n"
+  with
+  | [ { decl = Parse.Module { body; _ }; _ }; _; _ ] ->
+      equal_int ~expected:2 (List.length body)
+  | _ -> fail "a shallower line did not close the nested block"
+
+let a_top_level_header_owns_unindented_declarations () =
+  let file =
+    parse "{-# OPTIONS --safe #-}\nmodule A.B where\nx : Set₁\nx = Set\n"
+  in
+  (match Parse.header file with
+  | Some (name, []) ->
+      equal_string ~expected:"A.B" (Parse.name_text (Parse.tokens file) name)
+  | _ -> fail "missing module header");
+  equal_int ~expected:3 (List.length (Parse.declarations file))
+
+let empty_blocks_close_before_the_next_sibling () =
+  match declarations "data Empty : Set where\nx : Set₁\nx = Set\n" with
+  | [ { decl = Parse.Data { constructors = Some []; _ }; _ }; _; _ ] -> ()
+  | _ -> fail "an empty constructor block consumed its sibling"
+
+let operators_stay_raw_until_names_resolve () =
+  match declarations "(x ∷ xs) ++ ys = x ∷ (xs ++ ys)\n" with
+  | [ declaration ] -> (
+      let clause = clause declaration in
+      match (clause.lhs.form, clause.rhs) with
+      | Parse.Raw_app [ _; _; _ ], Some { form = Parse.Raw_app [ _; _; _ ]; _ }
+        ->
+          ()
+      | _ -> fail "operator application was not kept raw")
+  | _ -> fail "expected one clause"
+
+let with_rewrite_and_where_attach_to_their_clause () =
+  match
+    declarations
+      "f x with g x in eq | h x\n\
+       ... | a | b = a\n\
+       k x rewrite p x | q x = r\n\
+      \  where\n\
+      \  r = x\n"
+  with
+  | [ parent; child; rewritten ] ->
+      let parent = clause parent in
+      equal_int ~expected:2 (List.length parent.withs);
+      require
+        ((List.hd parent.withs).binder <> None)
+        "the equation binder was dropped";
+      require (parent.rhs = None) "a with parent has no body";
+      let child = clause child in
+      equal_int ~expected:2 (List.length child.with_patterns);
+      require (child.lhs.form = Parse.Ellipsis) "ellipsis was not retained";
+      let rewritten = clause rewritten in
+      equal_int ~expected:2 (List.length rewritten.rewrites);
+      require
+        (Option.map List.length rewritten.where_ = Some 1)
+        "the where block was not attached"
+  | _ -> fail "with clauses were not split into siblings"
+
+let telescopes_and_quantifiers_keep_their_binders () =
+  match declarations "f : {A : Set} (x y : A) → ∀ {n} m → A\n" with
+  | [
+   {
+     decl = Parse.Signature { type_ = { form = Parse.Pi (outer, inner); _ }; _ };
+     _;
+   };
+  ] -> (
+      equal_int ~expected:2 (List.length outer);
+      match inner.form with
+      | Parse.Pi (quantified, _) ->
+          equal_int ~expected:2 (List.length quantified)
+      | _ -> fail "the quantifier was not parsed")
+  | _ -> fail "expected one signature"
+
+let patterns_keep_dots_absurdity_and_aliases () =
+  match declarations "f .x () whole@(c y) {z} {w = v} = whole\n" with
+  | [ declaration ] -> (
+      match (clause declaration).lhs.form with
+      | Parse.Raw_app
+          [
+            _;
+            { form = Parse.Dot _; _ };
+            { form = Parse.Absurd; _ };
+            { form = Parse.As (_, _); _ };
+            { form = Parse.Braces _; _ };
+            { form = Parse.Braces { form = Parse.Named (_, _); _ }; _ };
+          ] ->
+          ()
+      | _ -> fail "pattern forms were not preserved")
+  | _ -> fail "expected one clause"
+
+let imports_keep_their_directives () =
+  match
+    declarations
+      "open import A.B using (x; module M) hiding (y) renaming (z to w) public\n\
+       import C as D\n"
+  with
+  | [
+   { decl = Parse.Import { opened = true; directive; _ }; _ };
+   { decl = Parse.Import { opened = false; alias = Some _; _ }; _ };
+  ] ->
+      equal_int ~expected:2
+        (List.length (Option.value directive.using ~default:[]));
+      equal_int ~expected:1 (List.length directive.hiding);
+      equal_int ~expected:1 (List.length directive.renaming);
+      require directive.public "public was dropped"
+  | _ -> fail "import directives were not parsed"
+
+let records_and_fixities_parse () =
+  match
+    declarations
+      "infixr 5 _∷_ _++_\n\
+       record R (A : Set) : Set where\n\
+      \  constructor r\n\
+      \  field\n\
+      \    a b : A\n\
+      \    c : A\n\
+       x = record { a = y; b = z }\n"
+  with
+  | [
+   { decl = Parse.Fixity { associativity = Parse.Right; level; names }; _ };
+   { decl = Parse.Record { body = Some body; _ }; _ };
+   declaration;
+  ] -> (
+      require (level = 5.0) "wrong fixity level";
+      equal_int ~expected:2 (List.length names);
+      equal_int ~expected:2 (List.length body);
+      match (clause declaration).rhs with
+      | Some { form = Parse.Record_expr [ _; _ ]; _ } -> ()
+      | _ -> fail "record expression was not parsed")
+  | _ -> fail "records or fixities were not parsed"
+
+let lambdas_distinguish_binders_from_clauses () =
+  match
+    declarations "f = λ {x} y → x\ng = λ { (c x) → x ; d → e }\nh = λ ()\n"
+  with
+  | [ f; g; h ] -> (
+      (match (clause f).rhs with
+      | Some { form = Parse.Lambda ([ _; _ ], _); _ } -> ()
+      | _ -> fail "hidden binder was not a binder");
+      (match (clause g).rhs with
+      | Some { form = Parse.Ext_lambda [ _; _ ]; _ } -> ()
+      | _ -> fail "clause block was not an extended lambda");
+      match (clause h).rhs with
+      | Some { form = Parse.Absurd_lambda Parse.Explicit; _ } -> ()
+      | _ -> fail "absurd lambda was not parsed")
+  | _ -> fail "expected three clauses"
+
+let unsupported_and_malformed_syntax_is_an_error () =
+  rejects "x = do y" "unsupported syntax";
+  rejects "syntax f x = x" "unsupported syntax";
+  rejects "x = (y" "expected right_paren";
+  rejects "x : Set y : Set" "unexpected token";
+  rejects "\xff" "lexical";
+  rejects "x = 1.5" "unsupported syntax"
+
+let nesting_and_node_limits_are_resources () =
+  let deep = String.make 64 '(' ^ "x" ^ String.make 64 ')' in
+  raises ~expected:"Parse.Resource_exhausted"
+    ~matches:(function Parse.Resource_exhausted -> true | _ -> false)
+    (fun () -> ignore (Parse.parse ~max_depth:16 (scan ("x = " ^ deep))));
+  raises ~expected:"Parse.Resource_exhausted"
+    ~matches:(function Parse.Resource_exhausted -> true | _ -> false)
+    (fun () -> ignore (Parse.parse ~max_nodes:2 (scan "x = a b c d")));
+  invalid_argument (fun () -> ignore (Parse.parse ~max_depth:(-1) (scan "")))
+
+let owned_fixtures_parse () =
+  List.iter
+    (fun name ->
+      let text =
+        In_channel.with_open_bin
+          ("../../../.x/fixtures/owned/" ^ name)
+          In_channel.input_all
+      in
+      require (declarations text <> []) ("no declarations in " ^ name))
+    [ "identity.agda"; "nat.agda"; "recursive_nat.agda"; "sort_shadow.agda" ]
+
+let () =
+  run "parse"
+    [
+      case "layout separates siblings and continuations"
+        layout_separates_siblings_and_continuations;
+      case "a top-level header owns unindented declarations"
+        a_top_level_header_owns_unindented_declarations;
+      case "empty blocks close before the next sibling"
+        empty_blocks_close_before_the_next_sibling;
+      case "operators stay raw until names resolve"
+        operators_stay_raw_until_names_resolve;
+      case "with, rewrite, and where attach to their clause"
+        with_rewrite_and_where_attach_to_their_clause;
+      case "telescopes and quantifiers keep their binders"
+        telescopes_and_quantifiers_keep_their_binders;
+      case "patterns keep dots, absurdity, and aliases"
+        patterns_keep_dots_absurdity_and_aliases;
+      case "imports keep their directives" imports_keep_their_directives;
+      case "records and fixities parse" records_and_fixities_parse;
+      case "lambdas distinguish binders from clauses"
+        lambdas_distinguish_binders_from_clauses;
+      case "unsupported and malformed syntax is an error"
+        unsupported_and_malformed_syntax_is_an_error;
+      case "nesting and node limits are resources"
+        nesting_and_node_limits_are_resources;
+      case "owned fixtures parse" owned_fixtures_parse;
+    ]
