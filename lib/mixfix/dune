@@ -1,0 +1,19 @@
+(library
+ (name mixfix)
+ (public_name agx-mixfix)
+ (modules mixfix)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name mixfix_test)
+ (modules mixfix_test)
+ (libraries agx-mixfix agx-test-support))
+
+(install
+ (section lib)
+ (files mixfix.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE))

@@ -9,7 +9,7 @@ services. Native lowering consumes checked terms after these stages succeed.
 | Component | Responsibility | Public library |
 | --- | --- | --- |
 | `core` | Terms, values, case trees, levels, conversion, and metavariables | `agx-semantics.core` |
-| `scope` | Namespaces, fixities, and mixfix operator resolution | `agx-semantics.scope` |
+| `scope` | Namespaces with fixities and the operators in scope | `agx-semantics.scope` |
 | `library` | Embedded sources of the builtin modules | `agx-semantics.library` |
 | `elab` | Implicit arguments, case trees, with/rewrite, positivity, and termination | `agx-semantics.elab` |
 

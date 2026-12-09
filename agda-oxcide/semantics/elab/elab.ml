@@ -123,7 +123,7 @@ type state = {
   tokens : Lex.t;
   mutable scope : entity Scope.t;
   mutable exports : entity Scope.t;
-  mutable fixities : Scope.fixity Names.t;
+  mutable fixities : Mixfix.fixity Names.t;
   mutable pending : (int * int) list;
   mutable group : (int * int) list;
   mutable defined : string list;
@@ -306,7 +306,7 @@ let find_entity e (expr : Parse.expr) =
 let pending_fixity e name =
   match Names.find_opt name e.fixities with
   | Some fixity -> fixity
-  | None -> Scope.default_fixity
+  | None -> Mixfix.default_fixity
 
 let declare e name entity =
   let entry = { Scope.entity; fixity = pending_fixity e name } in
@@ -337,15 +337,15 @@ let classify e ctx (atom : Parse.expr) =
   match atom.form with
   | Parse.Ident when atom.first = atom.last ->
       let name = text e atom.first in
-      if local 0 name ctx.names >= 0 then Scope.Atom atom
-      else if Scope.find e.scope name <> None then Scope.Atom atom
+      if local 0 name ctx.names >= 0 then Mixfix.Atom atom
+      else if Scope.find e.scope name <> None then Mixfix.Atom atom
       else
         let notations = Scope.notations e.scope name in
         let locals =
           List.filter_map
             (fun candidate ->
               if String.contains candidate '_' then
-                match Scope.notation candidate Scope.default_fixity with
+                match Mixfix.notation candidate Mixfix.default_fixity with
                 | Some notation
                   when Array.exists (String.equal name) notation.parts ->
                     Some notation
@@ -353,31 +353,31 @@ let classify e ctx (atom : Parse.expr) =
               else None)
             ctx.names
         in
-        if notations = [] && locals = [] then Scope.Atom atom
-        else Scope.Part (atom, name, locals @ notations)
-  | _ -> Scope.Atom atom
+        if notations = [] && locals = [] then Mixfix.Atom atom
+        else Mixfix.Part (atom, name, locals @ notations)
+  | _ -> Mixfix.Atom atom
 
 let resolve_operators e ctx (atoms : Parse.expr list) =
   let tokens = Array.of_list (List.map (classify e ctx) atoms) in
-  match Scope.resolve tokens with
+  match Mixfix.resolve tokens with
   | Ok tree -> tree
   | Error position ->
       let atom =
         match tokens.(position) with
-        | Scope.Atom atom | Scope.Part (atom, _, _) -> atom
+        | Mixfix.Atom atom | Mixfix.Part (atom, _, _) -> atom
       in
       fail e atom.first "could not parse this operator application"
 
 let tree_of e ctx (expr : Parse.expr) =
   match expr.form with
   | Parse.Raw_app atoms -> resolve_operators e ctx atoms
-  | _ -> Scope.Leaf expr
+  | _ -> Mixfix.Leaf expr
 
-let tree_token (tree : Parse.expr Scope.tree) =
+let tree_token (tree : Parse.expr Mixfix.tree) =
   let rec first = function
-    | Scope.Leaf (atom : Parse.expr) -> atom.first
-    | Scope.Apply (head, _) -> first head
-    | Scope.Operator (_, (origin : Parse.expr), arguments) -> (
+    | Mixfix.Leaf (atom : Parse.expr) -> atom.first
+    | Mixfix.Apply (head, _) -> first head
+    | Mixfix.Operator (_, (origin : Parse.expr), arguments) -> (
         match arguments with
         | argument :: _ -> min origin.first (first argument)
         | [] -> origin.first)
@@ -561,38 +561,38 @@ type head =
 type argument = {
   arg_visibility : visibility;
   arg_name : string option;
-  arg_tree : Parse.expr Scope.tree;
+  arg_tree : Parse.expr Mixfix.tree;
 }
 
-let argument_of e (tree : Parse.expr Scope.tree) =
+let argument_of e (tree : Parse.expr Mixfix.tree) =
   match tree with
-  | Scope.Leaf { form = Parse.Braces inner; _ } -> (
+  | Mixfix.Leaf { form = Parse.Braces inner; _ } -> (
       match inner.form with
       | Parse.Named (name, value) ->
           {
             arg_visibility = Implicit;
             arg_name = Some (text e name);
-            arg_tree = Scope.Leaf value;
+            arg_tree = Mixfix.Leaf value;
           }
       | _ ->
           {
             arg_visibility = Implicit;
             arg_name = None;
-            arg_tree = Scope.Leaf inner;
+            arg_tree = Mixfix.Leaf inner;
           })
-  | Scope.Leaf { form = Parse.Double_braces inner; _ } -> (
+  | Mixfix.Leaf { form = Parse.Double_braces inner; _ } -> (
       match inner.form with
       | Parse.Named (name, value) ->
           {
             arg_visibility = Instance;
             arg_name = Some (text e name);
-            arg_tree = Scope.Leaf value;
+            arg_tree = Mixfix.Leaf value;
           }
       | _ ->
           {
             arg_visibility = Instance;
             arg_name = None;
-            arg_tree = Scope.Leaf inner;
+            arg_tree = Mixfix.Leaf inner;
           })
   | _ -> { arg_visibility = Explicit; arg_name = None; arg_tree = tree }
 
@@ -953,18 +953,18 @@ and head_of_atom e ctx (atom : Parse.expr) =
           fail e atom.first ("not in scope: " ^ Parse.name_text e.tokens atom))
   | _ -> None
 
-and head_of_tree e ctx (tree : Parse.expr Scope.tree) =
+and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
   match tree with
-  | Scope.Leaf atom -> (
+  | Mixfix.Leaf atom -> (
       match head_of_atom e ctx atom with
       | Some head -> (head, [])
       | None ->
           let term, type_ = infer e ctx atom in
           (Head_term (term, type_), []))
-  | Scope.Apply (head, arguments) ->
+  | Mixfix.Apply (head, arguments) ->
       let head, earlier = head_of_tree e ctx head in
       (head, earlier @ List.map (argument_of e) arguments)
-  | Scope.Operator (name, origin, arguments) ->
+  | Mixfix.Operator (name, origin, arguments) ->
       ( head_of_name e ctx origin.first name,
         List.map
           (fun tree ->
@@ -1071,10 +1071,10 @@ and apply_arguments e ctx token term type_ arguments =
             (Printf.sprintf "%s is not a function type, but it is applied"
                (show e ctx other)))
 
-and check_tree e ctx (tree : Parse.expr Scope.tree) expected =
+and check_tree e ctx (tree : Parse.expr Mixfix.tree) expected =
   match tree with
-  | Scope.Leaf atom when match atom.form with Parse.Ident -> false | _ -> true
-    ->
+  | Mixfix.Leaf atom
+    when match atom.form with Parse.Ident -> false | _ -> true ->
       check e ctx atom expected
   | _ -> (
       match Core.force e.core expected with
@@ -1234,19 +1234,20 @@ let rec pattern_of e ctx (expr : Parse.expr) =
       | _ -> unsupported e expr.first "string and character literal patterns")
   | _ -> fail e expr.first "this is not a pattern"
 
-and pattern_of_tree e ctx (tree : Parse.expr Scope.tree) =
+and pattern_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
   match tree with
-  | Scope.Leaf atom -> pattern_of e ctx atom
-  | Scope.Apply (Scope.Leaf ({ form = Parse.Ident; _ } as head), arguments) -> (
+  | Mixfix.Leaf atom -> pattern_of e ctx atom
+  | Mixfix.Apply (Mixfix.Leaf ({ form = Parse.Ident; _ } as head), arguments)
+    -> (
       match find_entity e head with
       | Some (Constructors ids) ->
           P_con (ids, List.map (argument_pattern e ctx) arguments, head.first)
       | _ ->
           fail e head.first
             "only a constructor can be applied to arguments in a pattern")
-  | Scope.Apply (head, _) ->
+  | Mixfix.Apply (head, _) ->
       fail e (tree_token head) "this pattern is not a constructor application"
-  | Scope.Operator (name, origin, arguments) -> (
+  | Mixfix.Operator (name, origin, arguments) -> (
       match Scope.find e.scope name with
       | Some { entity = Constructors ids; _ } ->
           P_con
@@ -1265,7 +1266,7 @@ and pattern_of_tree e ctx (tree : Parse.expr Scope.tree) =
           fail e origin.first
             ("the operator " ^ name ^ " is not a constructor in this pattern"))
 
-and argument_pattern e ctx (tree : Parse.expr Scope.tree) =
+and argument_pattern e ctx (tree : Parse.expr Mixfix.tree) =
   let hidden visibility (inner : Parse.expr) =
     match inner.form with
     | Parse.Named (name, value) ->
@@ -1284,8 +1285,8 @@ and argument_pattern e ctx (tree : Parse.expr Scope.tree) =
         }
   in
   match tree with
-  | Scope.Leaf { form = Parse.Braces inner; _ } -> hidden Implicit inner
-  | Scope.Leaf { form = Parse.Double_braces inner; _ } -> hidden Instance inner
+  | Mixfix.Leaf { form = Parse.Braces inner; _ } -> hidden Implicit inner
+  | Mixfix.Leaf { form = Parse.Double_braces inner; _ } -> hidden Instance inner
   | _ ->
       {
         visibility = Explicit;
@@ -1296,26 +1297,27 @@ and argument_pattern e ctx (tree : Parse.expr Scope.tree) =
 
 type lhs =
   | Lhs_ellipsis
-  | Lhs_name of string * int * Parse.expr Scope.tree list
+  | Lhs_name of string * int * Parse.expr Mixfix.tree list
 
-let rec lhs_of_tree e ctx (tree : Parse.expr Scope.tree) =
+let rec lhs_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
   match tree with
-  | Scope.Leaf { form = Parse.Ellipsis; _ } -> Lhs_ellipsis
-  | Scope.Leaf ({ form = Parse.Ident; _ } as atom) when atom.first = atom.last
+  | Mixfix.Leaf { form = Parse.Ellipsis; _ } -> Lhs_ellipsis
+  | Mixfix.Leaf ({ form = Parse.Ident; _ } as atom) when atom.first = atom.last
     ->
       Lhs_name (text e atom.first, atom.first, [])
-  | Scope.Leaf { form = Parse.Underscore; first; _ } -> Lhs_name ("_", first, [])
-  | Scope.Leaf { form = Parse.Paren inner; _ } ->
+  | Mixfix.Leaf { form = Parse.Underscore; first; _ } ->
+      Lhs_name ("_", first, [])
+  | Mixfix.Leaf { form = Parse.Paren inner; _ } ->
       lhs_of_tree e ctx (tree_of e ctx inner)
-  | Scope.Apply (head, arguments) -> (
+  | Mixfix.Apply (head, arguments) -> (
       match lhs_of_tree e ctx head with
       | Lhs_name (name, token, earlier) ->
           Lhs_name (name, token, earlier @ arguments)
       | Lhs_ellipsis ->
           fail e (tree_token tree) "an ellipsis cannot take further patterns")
-  | Scope.Operator (name, origin, arguments) ->
+  | Mixfix.Operator (name, origin, arguments) ->
       Lhs_name (name, origin.first, arguments)
-  | Scope.Leaf atom -> fail e atom.first "expected a function clause"
+  | Mixfix.Leaf atom -> fail e atom.first "expected a function clause"
 
 let lhs e ctx (clause : Parse.clause) =
   lhs_of_tree e ctx (tree_of e ctx clause.lhs)
@@ -2263,15 +2265,15 @@ let rec collect_fixities e (declarations : Parse.declaration list) =
       | Parse.Fixity { associativity; level; names } ->
           let associativity =
             match associativity with
-            | Parse.Left -> Scope.Left
-            | Parse.Right -> Scope.Right
-            | Parse.Non -> Scope.Non
+            | Parse.Left -> Mixfix.Left
+            | Parse.Right -> Mixfix.Right
+            | Parse.Non -> Mixfix.Non
           in
           List.iter
             (fun name ->
               e.fixities <-
                 Names.add (text e name)
-                  { Scope.associativity; level }
+                  { Mixfix.associativity; level }
                   e.fixities)
             names
       | Parse.Block (_, inner) -> collect_fixities e inner
@@ -3103,7 +3105,7 @@ let () =
               (fun (clause : Parse.lam_clause) ->
                 node
                   (List.map
-                     (fun atom -> argument_pattern e ctx (Scope.Leaf atom))
+                     (fun atom -> argument_pattern e ctx (Mixfix.Leaf atom))
                      clause.patterns)
                   clause.body)
               clauses
@@ -3116,7 +3118,7 @@ let () =
 
 let primitive_names =
   let add scope name entity =
-    Scope.add scope name { Scope.entity; fixity = Scope.default_fixity }
+    Scope.add scope name { Scope.entity; fixity = Mixfix.default_fixity }
   in
   let scope = add Scope.empty "Set" (Sort_name Set_name) in
   let scope = add scope "Prop" (Sort_name Prop_name) in
@@ -3129,17 +3131,17 @@ let primitive_module =
   let scope =
     add primitive_names "Level"
       (Global (Core.level_type, 0))
-      Scope.default_fixity
+      Mixfix.default_fixity
   in
   let scope =
-    add scope "lzero" (Global (Core.level_zero, 0)) Scope.default_fixity
+    add scope "lzero" (Global (Core.level_zero, 0)) Mixfix.default_fixity
   in
   let scope =
-    add scope "lsuc" (Global (Core.level_suc, 0)) Scope.default_fixity
+    add scope "lsuc" (Global (Core.level_suc, 0)) Mixfix.default_fixity
   in
   add scope "_⊔_"
     (Global (Core.level_max, 0))
-    { Scope.associativity = Scope.Left; level = 6.0 }
+    { Mixfix.associativity = Mixfix.Left; level = 6.0 }
 
 let session ?max_steps ?max_depth ?solve ~load () =
   {

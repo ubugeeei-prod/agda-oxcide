@@ -2,13 +2,14 @@
  (name scope)
  (public_name agx-semantics.scope)
  (modules scope)
+ (libraries agx-mixfix)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (test
  (name scope_test)
  (modules scope_test)
- (libraries agx-semantics.scope agx-test-support))
+ (libraries agx-semantics.scope agx-mixfix agx-test-support))
 
 (install
  (section lib)

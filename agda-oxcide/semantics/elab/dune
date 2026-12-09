@@ -6,6 +6,7 @@
   agx-text.source
   agx-syntax.lex
   agx-syntax.parse
+  agx-mixfix
   agx-semantics.core
   agx-semantics.scope)
  (ocamlopt_flags

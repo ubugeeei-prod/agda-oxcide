@@ -2,55 +2,88 @@
 
 module scope where
 
-open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
+open import Agda.Builtin.Nat using (zero; suc; _==_) renaming (Nat to ℕ)
 open import Agda.Builtin.Bool using (Bool; true; false)
+open import Agda.Builtin.Maybe using (Maybe; just; nothing)
+open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Equality using (_≡_; refl)
 
-data Associativity : Set where
-  left right non : Associativity
+private
+  variable
+    A : Set
 
-infix 4 _≤ᵇ_
+-- A scope is a list of bindings, newest first. Names are numbers here; the
+-- implementation keys a balanced map by spelling.
+record Binding (A : Set) : Set where
+  constructor _↦_
+  field
+    name : ℕ
+    entity : A
 
-_≤ᵇ_ : ℕ → ℕ → Bool
-zero ≤ᵇ n = true
-suc m ≤ᵇ zero = false
-suc m ≤ᵇ suc n = m ≤ᵇ n
+Scope : Set → Set
+Scope A = List (Binding A)
 
--- The least level an operator needs to appear as the right operand of an
--- infix operator at level ℓ.
-right-minimum : Associativity → ℕ → ℕ
-right-minimum right ℓ = ℓ
-right-minimum left ℓ = suc ℓ
-right-minimum non ℓ = suc ℓ
+infixr 5 _,_↦_
 
-admits : (minimum level : ℕ) → Bool
-admits minimum level = minimum ≤ᵇ level
+_,_↦_ : Scope A → ℕ → A → Scope A
+Γ , k ↦ v = (k ↦ v) ∷ Γ
 
-≤ᵇ-refl : ∀ n → (n ≤ᵇ n) ≡ true
-≤ᵇ-refl zero = refl
-≤ᵇ-refl (suc n) = ≤ᵇ-refl n
+_⟨_⟩ : Scope A → ℕ → Maybe A
+[] ⟨ k ⟩ = nothing
+((k′ ↦ v) ∷ Γ) ⟨ k ⟩ with k == k′
+... | true = just v
+... | false = Γ ⟨ k ⟩
 
-suc-≰ : ∀ n → (suc n ≤ᵇ n) ≡ false
-suc-≰ zero = refl
-suc-≰ (suc n) = suc-≰ n
+remove : ℕ → Scope A → Scope A
+remove k [] = []
+remove k ((k′ ↦ v) ∷ Γ) with k == k′
+... | true = remove k Γ
+... | false = (k′ ↦ v) ∷ remove k Γ
 
--- x ∙ y ∙ z groups to the right exactly for right-associative operators.
-right-chains : ∀ ℓ → admits (right-minimum right ℓ) ℓ ≡ true
-right-chains = ≤ᵇ-refl
+==-refl : ∀ n → (n == n) ≡ true
+==-refl zero = refl
+==-refl (suc n) = ==-refl n
 
-left-stops : ∀ ℓ → admits (right-minimum left ℓ) ℓ ≡ false
-left-stops = suc-≰
+-- A new binding is found.
+bound : ∀ (Γ : Scope A) k v → (Γ , k ↦ v) ⟨ k ⟩ ≡ just v
+bound Γ k v rewrite ==-refl k = refl
 
-non-stops : ∀ ℓ → admits (right-minimum non ℓ) ℓ ≡ false
-non-stops = suc-≰
+-- A later binding shadows an earlier one of the same name.
+shadow : ∀ (Γ : Scope A) k v w → ((Γ , k ↦ w) , k ↦ v) ⟨ k ⟩ ≡ just v
+shadow Γ k v w = bound (Γ , k ↦ w) k v
 
--- A strictly tighter operator is always admitted as an operand.
-≤ᵇ-step : ∀ ℓ k → (ℓ ≤ᵇ ℓ + k) ≡ true
-≤ᵇ-step zero k = refl
-≤ᵇ-step (suc ℓ) k = ≤ᵇ-step ℓ k
+-- Binding one name does not change another.
+frame : ∀ (Γ : Scope A) k k′ v → (k == k′) ≡ false →
+  (Γ , k′ ↦ v) ⟨ k ⟩ ≡ Γ ⟨ k ⟩
+frame Γ k k′ v k≢k′ rewrite k≢k′ = refl
 
-tighter-admitted : ∀ ℓ k → admits (right-minimum left ℓ) (suc (ℓ + k)) ≡ true
-tighter-admitted = ≤ᵇ-step
+-- A removed name is unbound, however often it was bound.
+removed : ∀ (Γ : Scope A) k → remove k Γ ⟨ k ⟩ ≡ nothing
+removed [] k = refl
+removed ((k′ ↦ v) ∷ Γ) k with k == k′ in eq
+... | true = removed Γ k
+... | false rewrite eq = removed Γ k
 
--- The native resolver uses floating-point levels and backtracks over
--- candidate notations; neither is modeled here.
+-- Removing one name does not change another.
+remove-frame : ∀ (Γ : Scope A) k k′ → (k == k′) ≡ false →
+  remove k′ Γ ⟨ k ⟩ ≡ Γ ⟨ k ⟩
+remove-frame [] k k′ k≢k′ = refl
+remove-frame ((k″ ↦ v) ∷ Γ) k k′ k≢k′ with k′ == k″ in eq′ | k == k″ in eq
+... | true | true = absurd (==-trans k k″ k′ eq (==-sym k′ k″ eq′)) k≢k′
+  where
+  ==-sym : ∀ m n → (m == n) ≡ true → (n == m) ≡ true
+  ==-sym zero zero p = refl
+  ==-sym (suc m) (suc n) p = ==-sym m n p
+
+  ==-trans : ∀ l m n → (l == m) ≡ true → (m == n) ≡ true → (l == n) ≡ true
+  ==-trans zero zero zero p q = refl
+  ==-trans (suc l) (suc m) (suc n) p q = ==-trans l m n p q
+
+  absurd : ∀ {B : Set} {b : Bool} → b ≡ true → b ≡ false → B
+  absurd refl ()
+... | true | false = remove-frame Γ k k′ k≢k′
+... | false | true rewrite eq = refl
+... | false | false rewrite eq = remove-frame Γ k k′ k≢k′
+
+-- Nested modules, fixities, and the index from name parts to operators are
+-- covered by the executable cases, not by these laws.

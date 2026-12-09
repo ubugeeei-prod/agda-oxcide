@@ -9,6 +9,7 @@ model, and tests. Related text primitives share the `agx-text` package.
 | `incremental` | Typed dependency queries and result backdating | `agx-incremental` |
 | `json` | Bounded parsing and serialization | `agx-json` |
 | `json_rpc` | Bounded Content-Length transport and envelopes | `agx-json-rpc` |
+| `mixfix` | Operator names, fixities, and precedence-climbing resolution | `agx-mixfix` |
 | `text` | Storage, construction, interning, scanning, UTF-8, positions | `agx-text.*` |
 | `tree` | Lossless green/red storage and structural queries | `agx-tree` |
 
