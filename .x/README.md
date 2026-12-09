@@ -3,7 +3,7 @@
 Run development tasks through the owned native entrypoint:
 
 ```sh
-nix run .#x -- setup
+./x setup
 ./x check
 ./x oracle
 ```
@@ -18,17 +18,17 @@ Nix is optional. With OCaml and opam already installed, use the source entrypoin
 to initialize the pinned local switch:
 
 ```sh
-ocaml -I +unix unix.cma .x/x.ml --system setup
+./x setup
 ./x check
 ```
 
 The [root README](../README.md#development) lists the system prerequisites.
 `--system` preserves the caller's environment and never invokes Nix. It can be
-combined with `--plan` in either order. No shell wrapper or task-runner package
-is needed on this path.
+combined with `--plan` in either order. The platform wrapper only selects the bootstrap; task logic stays in OxCaml.
 
-Setup creates the native `./x` entrypoint. It uses Nix when available and the
-current system environment otherwise. `./x --system` explicitly avoids Nix. Avoid launching tasks through `dune exec`:
+The tracked `./x` launcher prefers the compiled native task executable and
+otherwise selects Nix, OCaml, or opam for bootstrap. `x.ps1` provides the
+PowerShell entrypoint. `./x --system` explicitly avoids Nix. Avoid launching tasks through `dune exec`:
 tasks may invoke Dune themselves and must not retain a parent Dune build session.
 
 | Task | Behavior |

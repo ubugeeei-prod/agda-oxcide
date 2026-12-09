@@ -34,8 +34,9 @@
   standard library and runtime are allowed. Keep the Rust Cranelift bridge and
   developer-only executables distinct from the production runtime dependency graph.
 - Keep development task logic and tests in OxCaml. Do not introduce a task-runner
-  dependency or authored shell/Python scripts. The owner requested `x.ps1` as a
-  thin PowerShell entrypoint; keep task logic in OxCaml. Nix and CI invoke native commands.
+  dependency or shell/Python task logic. The tracked `x` and owner-requested
+  `x.ps1` are thin platform bootstrap entrypoints; keep task logic in OxCaml.
+  Nix and CI invoke native commands.
 - Preserve all source bytes, including trivia and malformed input, in syntax storage.
 - Never accept unsupported syntax, unchecked declarations, or unresolved goals as success.
 - Distinguish specification proofs, executable conformance tests, and end-to-end

@@ -53,7 +53,7 @@ environment that fits your machine.
 With Nix, install Git and Nix with flakes enabled, then run:
 
 ```sh
-nix run .#x -- setup
+./x setup
 ./x check
 ./x oracle
 ```
@@ -61,13 +61,14 @@ nix run .#x -- setup
 The owned development command bootstraps without an existing opam switch.
 Setup installs pinned OxCaml `5.4.0-ox9`, Dune `3.22.2+ox`, and OCamlFormat
 `0.29.0+ox`. Nix supplies upstream Agda 2.8.0 and system build tools. No external
-task runner or authored shell script is required.
+task-runner package is required; the small platform launchers delegate tasks
+to the owned native implementation.
 
 Without Nix, provide Git, a C toolchain, OCaml, opam, autoconf, automake,
 pkg-config, and rsync. Bootstrap the same owned task command directly:
 
 ```sh
-ocaml -I +unix unix.cma .x/x.ml --system setup
+./x setup
 ./x build
 ```
 
@@ -82,7 +83,7 @@ verification suite, also provide Agda 2.8.0, `jq`, and `sha256sum`, then run:
 `--system` uses your current environment and never invokes Nix. Building and
 running agx does not require the upstream Agda oracle or benchmark tools.
 
-Setup creates the native `./x` entrypoint. Use `./x build`, `./x check`, and
+The tracked `./x` launcher works from a fresh checkout. Use `./x build`, `./x check`, and
 `./x fmt` without spelling opam switch paths. PowerShell users can use
 `./x.ps1 build`; the wrapper also supports the first `setup` invocation.
 

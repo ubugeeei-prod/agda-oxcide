@@ -14,3 +14,11 @@
 (install
  (section share)
  (files ../LICENSE))
+
+(test
+ (name entry_test)
+ (modules entry_test)
+ (libraries agx-dev.exec agx-test-support unix)
+ (deps ../x)
+ (action
+  (run %{test} %{dep:../x})))

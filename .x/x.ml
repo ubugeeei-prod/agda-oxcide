@@ -34,15 +34,6 @@ let build targets = opam ([ "dune"; "build" ] @ targets)
 let verifier = "_build/default/.x/verify/verify.exe"
 let benchmark = "_build/default/.x/bench/bench.exe"
 
-let install_entrypoint () =
-  let target = "_build/default/.x/x.exe" in
-  if !dry_run then Printf.printf "entrypoint: ./x -> %s\n" target
-  else
-    match Unix.lstat "x" with
-    | { Unix.st_kind = Unix.S_LNK; _ } when Unix.readlink "x" = target -> ()
-    | _ -> failwith "refusing to replace an existing x entrypoint"
-    | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Unix.symlink target "x"
-
 let verify action =
   build [ ".x/verify/verify.exe" ];
   opam [ verifier; action ]
@@ -91,7 +82,6 @@ let setup () =
       "ocamlformat.0.29.0+ox";
     ];
   build [ ".x/x.exe" ];
-  install_entrypoint ();
   toolchain ()
 
 let usage =
