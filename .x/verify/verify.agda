@@ -2,29 +2,127 @@
 
 module verify where
 
+open import Agda.Builtin.Nat using (zero; suc; _==_) renaming (Nat to ℕ)
 open import Agda.Builtin.Bool using (Bool; true; false)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Equality using (_≡_; refl)
 
+------------------------------------------------------------------------
+-- The aggregate fails closed
+
 data Result : Set where
   passed failed : Result
 
--- A development verification aggregate must fail closed. Process execution,
--- filesystem traversal, hashing, and executable refinement remain trusted here.
+-- Checks run in order; the aggregate passes only if every one does.
 aggregate : List Result → Result
 aggregate [] = passed
-aggregate (failed ∷ rest) = failed
-aggregate (passed ∷ rest) = aggregate rest
+aggregate (failed ∷ rs) = failed
+aggregate (passed ∷ rs) = aggregate rs
 
-all-passed : (results : List Result) → aggregate (passed ∷ results) ≡ aggregate results
-all-passed results = refl
+infixr 5 _++_
 
-append : List Result → List Result → List Result
-append [] ys = ys
-append (x ∷ xs) ys = x ∷ append xs ys
+_++_ : ∀ {A : Set} → List A → List A → List A
+[] ++ ys = ys
+(x ∷ xs) ++ ys = x ∷ (xs ++ ys)
 
-failure-dominates : (prefix suffix : List Result) →
-  aggregate (append prefix (failed ∷ suffix)) ≡ failed
-failure-dominates [] suffix = refl
-failure-dominates (failed ∷ prefix) suffix = refl
-failure-dominates (passed ∷ prefix) suffix = failure-dominates prefix suffix
+-- One failure anywhere fails the whole, whatever surrounds it.
+failure-dominates : ∀ before after → aggregate (before ++ failed ∷ after) ≡ failed
+failure-dominates [] after = refl
+failure-dominates (failed ∷ before) after = refl
+failure-dominates (passed ∷ before) after = failure-dominates before after
+
+data All {A : Set} (P : A → Set) : List A → Set where
+  [] : All P []
+  _∷_ : ∀ {x xs} → P x → All P xs → All P (x ∷ xs)
+
+-- A passing aggregate means every check passed: there is no way to pass by
+-- skipping one.
+aggregate-sound : ∀ rs → aggregate rs ≡ passed → All (λ r → r ≡ passed) rs
+aggregate-sound [] p = []
+aggregate-sound (passed ∷ rs) p = refl ∷ aggregate-sound rs p
+
+aggregate-complete : ∀ rs → All (λ r → r ≡ passed) rs → aggregate rs ≡ passed
+aggregate-complete [] [] = refl
+aggregate-complete (.passed ∷ rs) (refl ∷ ps) = aggregate-complete rs ps
+
+------------------------------------------------------------------------
+-- Every implementation has a specification
+
+infix 4 _∈ᵇ_
+
+_∈ᵇ_ : ℕ → List ℕ → Bool
+x ∈ᵇ [] = false
+x ∈ᵇ (y ∷ ys) with x == y
+... | true = true
+... | false = x ∈ᵇ ys
+
+infixr 6 _∧_
+
+_∧_ : Bool → Bool → Bool
+true ∧ b = b
+false ∧ b = false
+
+-- The rule: each implementation is among the specifications found.
+covered : (implementations specifications : List ℕ) → Bool
+covered [] specifications = true
+covered (i ∷ is) specifications = (i ∈ᵇ specifications) ∧ covered is specifications
+
+∧-true : ∀ a b → (a ∧ b) ≡ true → a ≡ true
+∧-true true b p = refl
+
+∧-trueʳ : ∀ a b → (a ∧ b) ≡ true → b ≡ true
+∧-trueʳ true b p = p
+
+-- When the rule holds, no implementation is left without one.
+covered-sound : ∀ is specifications → covered is specifications ≡ true →
+  All (λ i → (i ∈ᵇ specifications) ≡ true) is
+covered-sound [] specifications p = []
+covered-sound (i ∷ is) specifications p =
+  ∧-true (i ∈ᵇ specifications) (covered is specifications) p
+  ∷ covered-sound is specifications
+      (∧-trueʳ (i ∈ᵇ specifications) (covered is specifications) p)
+
+------------------------------------------------------------------------
+-- Library layers
+
+-- Generic libraries, the processor, and development tools. A library may
+-- depend on its own layer and on the layers before it.
+data Layer : Set where
+  generic processor development : Layer
+
+infix 4 _⊑_
+
+_⊑_ : (dependency dependent : Layer) → Bool
+generic ⊑ dependent = true
+processor ⊑ generic = false
+processor ⊑ processor = true
+processor ⊑ development = true
+development ⊑ generic = false
+development ⊑ processor = false
+development ⊑ development = true
+
+⊑-refl : ∀ a → (a ⊑ a) ≡ true
+⊑-refl generic = refl
+⊑-refl processor = refl
+⊑-refl development = refl
+
+-- Only direct dependencies are inspected. That is enough: if every direct
+-- dependency respects the layers, so does every indirect one.
+⊑-trans : ∀ a b c → (a ⊑ b) ≡ true → (b ⊑ c) ≡ true → (a ⊑ c) ≡ true
+⊑-trans generic b c p q = refl
+⊑-trans processor processor c p q = q
+⊑-trans processor development development p q = refl
+⊑-trans development development c p q = q
+
+-- So a generic library never reaches the processor, and nothing shipped
+-- reaches development code, through any chain of dependencies.
+generic-closed : ∀ a → (a ⊑ generic) ≡ true → a ≡ generic
+generic-closed generic p = refl
+
+shipped-closed : ∀ a → (a ⊑ processor) ≡ true → (development ⊑ a) ≡ false
+shipped-closed generic p = refl
+shipped-closed processor p = refl
+
+-- Running processes, traversing the file system, hashing, and that the
+-- native checker computes these rules are trusted, and covered by the
+-- executable cases.

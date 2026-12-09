@@ -1,7 +1,7 @@
 (executable
  (name verify)
  (modules verify)
- (libraries unix))
+ (libraries agx-sexp unix))
 
 (executable
  (name verify_test)

@@ -304,77 +304,19 @@ let check_naming () =
            then fail ("unaligned filename: " ^ path));
   print_endline "naming: authored filenames aligned"
 
-type sexp = Atom of string | Group of sexp list
-
-let parse_sexp text =
-  let position = ref 0 in
-  let size = String.length text in
-  let rec whitespace () =
-    if !position < size then
-      match text.[!position] with
-      | ' ' | '\t' | '\n' | '\r' ->
-          incr position;
-          whitespace ()
-      | ';' ->
-          while !position < size && text.[!position] <> '\n' do
-            incr position
-          done;
-          whitespace ()
-      | _ -> ()
-  and value () =
-    whitespace ();
-    if !position = size then fail "incomplete dependency report";
-    match text.[!position] with
-    | '(' ->
-        incr position;
-        group []
-    | ')' -> fail "unexpected closing parenthesis in dependency report"
-    | '"' ->
-        incr position;
-        let output = Buffer.create 32 in
-        let finished = ref false in
-        while not !finished do
-          if !position = size then fail "unterminated dependency atom";
-          let byte = text.[!position] in
-          incr position;
-          if byte = '"' then finished := true
-          else if byte = '\\' then (
-            if !position = size then fail "incomplete dependency escape";
-            Buffer.add_char output text.[!position];
-            incr position)
-          else Buffer.add_char output byte
-        done;
-        Atom (Buffer.contents output)
-    | _ ->
-        let start = !position in
-        while
-          !position < size
-          && not
-               (List.mem text.[!position]
-                  [ '('; ')'; ';'; ' '; '\t'; '\n'; '\r' ])
-        do
-          incr position
-        done;
-        Atom (String.sub text start (!position - start))
-  and group reversed =
-    whitespace ();
-    if !position = size then fail "unclosed dependency group";
-    if text.[!position] = ')' then (
-      incr position;
-      Group (List.rev reversed))
-    else
-      let next = value () in
-      group (next :: reversed)
-  in
-  let result = value () in
-  whitespace ();
-  if !position <> size then fail "trailing dependency report data";
-  result
+(* Dune files and dependency reports are read with the owned reader. A
+   report that cannot be read fails the check: it is never treated as empty. *)
+let parse_sexp ~what read text =
+  try read text with
+  | Sexp.Error { position; message } ->
+      fail (Printf.sprintf "%s: %s at byte %d" what message position)
+  | Sexp.Resource_exhausted -> fail (what ^ ": too deep or too large to read")
 
 let check_dependencies () =
   let public_names = ref [] in
   let declarations = ref [] in
   let current_path = ref "" in
+  let open Sexp in
   let rec libraries = function
     | Group (Atom "library" :: fields) ->
         List.iter
@@ -391,7 +333,8 @@ let check_dependencies () =
   |> List.filter (fun path -> Filename.basename path = "dune")
   |> List.iter (fun path ->
          current_path := path;
-         libraries (parse_sexp ("(" ^ read_file path ^ ")")));
+         List.iter libraries
+           (parse_sexp ~what:path Sexp.parse_many (read_file path)));
   let general =
     List.filter_map
       (fun (path, name, _) ->
@@ -431,7 +374,10 @@ let check_dependencies () =
           | _ -> ())
         fields)
     !declarations;
-  let report = run [ "dune"; "describe"; "external-lib-deps" ] |> parse_sexp in
+  let report =
+    run [ "dune"; "describe"; "external-lib-deps" ]
+    |> parse_sexp ~what:"dependency report" Sexp.parse
+  in
   let seen = ref 0 in
   let rec inspect = function
     | Group [ Atom "external_deps"; Group dependencies ] ->
