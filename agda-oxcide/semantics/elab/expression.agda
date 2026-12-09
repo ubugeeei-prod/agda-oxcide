@@ -1,0 +1,72 @@
+{-# OPTIONS --safe --without-K #-}
+
+module expression where
+
+open import Agda.Builtin.Nat using (zero; suc) renaming (Nat to ℕ)
+open import Agda.Builtin.List using (List; []; _∷_)
+open import Agda.Builtin.Maybe using (Maybe; just; nothing)
+open import Agda.Builtin.Equality using (_≡_; refl)
+
+-- Applying a function to explicit arguments consumes a prefix of its
+-- telescope: each hidden binder met on the way gets a metavariable, each
+-- explicit binder gets the next argument.
+
+data Visibility : Set where
+  explicit hidden : Visibility
+
+Telescope : Set
+Telescope = List Visibility
+
+map : (ℕ → ℕ) → Maybe ℕ → Maybe ℕ
+map f nothing = nothing
+map f (just x) = just (f x)
+
+-- The number of binders consumed by n explicit arguments, if there are enough.
+consume : Telescope → ℕ → Maybe ℕ
+consume Δ zero = just 0
+consume [] (suc n) = nothing
+consume (explicit ∷ Δ) (suc n) = map suc (consume Δ n)
+consume (hidden ∷ Δ) (suc n) = map suc (consume Δ (suc n))
+
+-- The explicit binders among the first k.
+explicits : Telescope → ℕ → ℕ
+explicits Δ zero = 0
+explicits [] (suc k) = 0
+explicits (explicit ∷ Δ) (suc k) = suc (explicits Δ k)
+explicits (hidden ∷ Δ) (suc k) = explicits Δ k
+
+-- The hidden binders among the first k: the metavariables inserted.
+hiddens : Telescope → ℕ → ℕ
+hiddens Δ zero = 0
+hiddens [] (suc k) = 0
+hiddens (explicit ∷ Δ) (suc k) = hiddens Δ k
+hiddens (hidden ∷ Δ) (suc k) = suc (hiddens Δ k)
+
+-- Every argument the user wrote fills an explicit binder, and no explicit
+-- binder in the consumed prefix is filled by anything else.
+consume-explicits : ∀ Δ n k → consume Δ n ≡ just k → explicits Δ k ≡ n
+consume-explicits Δ zero .0 refl = refl
+consume-explicits (explicit ∷ Δ) (suc n) k p with consume Δ n in rest
+consume-explicits (explicit ∷ Δ) (suc n) .(suc j) refl | just j
+  rewrite consume-explicits Δ n j rest = refl
+consume-explicits (hidden ∷ Δ) (suc n) k p with consume Δ (suc n) in rest
+consume-explicits (hidden ∷ Δ) (suc n) .(suc j) refl | just j =
+  consume-explicits Δ (suc n) j rest
+
+-- Too many arguments are an error, not a truncation.
+too-many : ∀ n → consume [] (suc n) ≡ nothing
+too-many n = refl
+
+-- No argument consumes nothing: trailing hidden binders are left for the
+-- expected type to decide.
+none : ∀ Δ → consume Δ 0 ≡ just 0
+none Δ = refl
+
+_ : consume (hidden ∷ explicit ∷ hidden ∷ explicit ∷ []) 2 ≡ just 4
+_ = refl
+
+_ : hiddens (hidden ∷ explicit ∷ hidden ∷ explicit ∷ []) 4 ≡ 2
+_ = refl
+
+-- Named arguments, instance arguments, and the types of the inserted
+-- metavariables are covered by the executable cases.
