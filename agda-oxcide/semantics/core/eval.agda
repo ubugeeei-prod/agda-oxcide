@@ -1,0 +1,63 @@
+{-# OPTIONS --safe --without-K #-}
+
+module eval where
+
+open import Agda.Builtin.Nat using (zero; suc; _+_; _-_) renaming (Nat to ℕ)
+open import Agda.Builtin.Equality using (_≡_; refl)
+
+-- Terms name a variable by its distance from the innermost binder (an index);
+-- values name it by its distance from the outermost (a level). With n
+-- variables in scope the two are related by ⌊ n , x ⌋ = n ∸ suc x.
+
+⌊_,_⌋ : (n x : ℕ) → ℕ
+⌊ n , x ⌋ = n - suc x
+
++-suc : ∀ m n → m + suc n ≡ suc (m + n)
++-suc zero n = refl
++-suc (suc m) n rewrite +-suc m n = refl
+
++-∸-cancelˡ : ∀ m n → (m + n) - m ≡ n
++-∸-cancelˡ zero n = refl
++-∸-cancelˡ (suc m) n = +-∸-cancelˡ m n
+
++-zero : ∀ m → m + 0 ≡ m
++-zero zero = refl
++-zero (suc m) rewrite +-zero m = refl
+
++-∸-cancelʳ : ∀ m n → (m + n) - n ≡ m
++-∸-cancelʳ m zero rewrite +-zero m = refl
++-∸-cancelʳ m (suc n) rewrite +-suc m n = +-∸-cancelʳ m n
+
+-- A scope of l + suc k variables has l variables outside the one at level l
+-- and k inside it.
+
+-- The variable at level l has index k …
+level⇒index : ∀ l k → ⌊ l + suc k , l ⌋ ≡ k
+level⇒index zero k = refl
+level⇒index (suc l) k = level⇒index l k
+
+-- … and the variable at index k has level l, so quoting a value and
+-- evaluating the result name the same variable.
+index⇒level : ∀ l k → ⌊ l + suc k , k ⌋ ≡ l
+index⇒level l k rewrite +-suc l k = +-∸-cancelʳ l k
+
+-- The conversion is an involution on variables in scope.
+⌊⌋-involutive : ∀ l k → ⌊ l + suc k , ⌊ l + suc k , l ⌋ ⌋ ≡ l
+⌊⌋-involutive l k rewrite level⇒index l k = index⇒level l k
+
+-- The innermost variable has index 0 and the highest level.
+innermost : ∀ n → ⌊ suc n , n ⌋ ≡ 0
+innermost zero = refl
+innermost (suc n) = innermost n
+
+-- Entering a binder shifts every existing index by one and leaves every
+-- level unchanged, which is why values need no shifting.
+under-binder : ∀ l k → ⌊ suc (l + suc k) , l ⌋ ≡ suc ⌊ l + suc k , l ⌋
+under-binder l k rewrite level⇒index l k | +-suc l k = shifted l k
+  where
+  shifted : ∀ l k → suc (l + k) - l ≡ suc k
+  shifted zero k = refl
+  shifted (suc l) k = shifted l k
+
+-- This is the arithmetic of variables only. Closures, case trees, and the
+-- level normal form are covered by the executable cases and by core.agda.

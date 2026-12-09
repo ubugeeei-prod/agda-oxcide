@@ -1,0 +1,148 @@
+open Test_support
+open Term
+
+let set = Sort (Universe (Def level_zero))
+let set_value = VSort (VUniverse zero_level)
+let eval st = Eval.eval st
+let variable level = VRigid (level, [])
+
+let mismatch action =
+  raises ~expected:"Term.Mismatch"
+    ~matches:(function Mismatch -> true | _ -> false)
+    action
+
+let pattern_equations_are_solved_by_renaming () =
+  let st = create () in
+  let meta = fresh_meta st in
+  let x = variable 0 in
+  (* ?m x =?= x → x gives ?m := λ x. x → x *)
+  Unify.equate st 1 (VFlex (meta, [ EApp x ])) (eval st [ x ] (Pi (explicit "_", Var 0, Var 1)));
+  require (meta_solved st meta) "a pattern equation was not solved";
+  require
+    (Eval.quote st 0 (eval st [] (Meta meta))
+    = Lam (explicit "x", Pi (explicit "_", Var 0, Var 1)))
+    "the wrong solution was recorded"
+
+let solutions_stay_in_scope_and_acyclic () =
+  let st = create () in
+  let meta = fresh_meta st in
+  (* ?m =?= x: the variable is not an argument of ?m, so it would escape. *)
+  Unify.equate st 1 (VFlex (meta, [])) (variable 0);
+  require (not (meta_solved st meta)) "a variable escaped its scope";
+  equal_int ~expected:1 (List.length (postponed st));
+  let st = create () in
+  let meta = fresh_meta st in
+  let x = variable 0 in
+  (* ?m x =?= ?m x → Set mentions ?m itself. *)
+  mismatch (fun () ->
+      Unify.equate st 1
+        (VFlex (meta, [ EApp x ]))
+        (VPi (explicit "_", VFlex (meta, [ EApp x ]), { env = []; body = set })))
+
+let undecided_equations_are_postponed_not_guessed () =
+  let st = create () in
+  let meta = fresh_meta st in
+  (* ?m Set =?= Set: both λ _. Set and λ x. x are solutions. *)
+  Unify.equate st 0 (VFlex (meta, [ EApp set_value ])) set_value;
+  require (not (meta_solved st meta)) "a non-pattern equation was guessed";
+  equal_int ~expected:1 (List.length (postponed st));
+  Unify.equate st 0 (VFlex (meta, [])) (eval st [] (Lam (explicit "x", Var 0)));
+  require (Unify.retry st = None) "the postponed equation failed";
+  equal_int ~expected:0 (List.length (postponed st));
+  (* A postponed equation that turns out false is reported by retry. *)
+  let st = create () in
+  let meta = fresh_meta st in
+  Unify.equate st 0 (VFlex (meta, [ EApp set_value ])) set_value;
+  Unify.equate st 0 (VFlex (meta, [])) (eval st [] (Lam (explicit "x", Def level_type)));
+  require (Unify.retry st <> None) "a false postponed equation was accepted"
+
+let two_metavariables_are_solved_from_either_side () =
+  let st = create () in
+  let narrow = fresh_meta st in
+  let wide = fresh_meta st in
+  let x = variable 0 in
+  let y = variable 1 in
+  (* ?narrow y =?= ?wide x y: only ?wide can hold the other side. *)
+  Unify.equate st 2 (VFlex (narrow, [ EApp y ])) (VFlex (wide, [ EApp y; EApp x ]));
+  require (meta_solved st wide) "the wider metavariable was not solved";
+  require (not (meta_solved st narrow)) "the narrower metavariable was solved";
+  let st = create () in
+  let narrow = fresh_meta st in
+  let wide = fresh_meta st in
+  Unify.equate st 2 (VFlex (wide, [ EApp y; EApp x ])) (VFlex (narrow, [ EApp y ]));
+  require (meta_solved st wide) "the order of the sides mattered"
+
+let conversion_does_not_solve_metavariables () =
+  let st = create () in
+  let meta = fresh_meta st in
+  require
+    (not (Unify.convertible st 0 (VFlex (meta, [])) set_value))
+    "an unsolved metavariable is convertible with a sort";
+  require (not (meta_solved st meta)) "a conversion test solved a metavariable";
+  require (Unify.convertible st 0 set_value set_value) "a sort differs from itself";
+  mismatch (fun () -> Unify.equate st 0 set_value (eval st [] (Def level_type)))
+
+let functions_are_equal_up_to_eta () =
+  let st = create () in
+  let f = variable 0 in
+  let expanded = eval st [ f ] (Lam (explicit "x", App (Var 1, Var 0))) in
+  require (Unify.convertible st 1 expanded f) "eta expansion changed a function";
+  require (Unify.convertible st 1 f expanded) "eta is not symmetric";
+  require (not (Unify.convertible st 2 f (variable 1))) "distinct variables are equal";
+  let hidden = { (explicit "x") with visibility = Implicit } in
+  mismatch (fun () ->
+      Unify.equate st 0
+        (eval st [] (Pi (explicit "x", set, set)))
+        (eval st [] (Pi (hidden, set, set))))
+
+let level_equations_are_inverted () =
+  let st = create () in
+  let a = variable 0 in
+  let suc = Eval.level_successor st in
+  let meta = fresh_meta st in
+  let applied = VFlex (meta, [ EApp a ]) in
+  Unify.equate st 1 (suc applied) (suc (suc a));
+  require (Unify.convertible st 1 applied (suc a)) "a successor was not inverted";
+  let meta = fresh_meta st in
+  let applied = VFlex (meta, [ EApp a ]) in
+  (* ?m ⊔ a = lzero forces both to be lzero; a is a variable, so it fails. *)
+  mismatch (fun () -> Unify.equate st 1 (suc a) zero_level);
+  Unify.equate st 1 applied zero_level;
+  require (Unify.convertible st 1 applied zero_level) "a level was not solved";
+  mismatch (fun () -> Unify.equate st 1 a (suc a))
+
+let sorts_of_function_types_follow_their_levels () =
+  let st = create () in
+  let one = Eval.level_successor st zero_level in
+  (match Unify.pi_sort st 0 (VUniverse zero_level) (VUniverse one) with
+  | VUniverse level -> require (Unify.convertible st 0 level one) "max of 0 and 1"
+  | _ -> fail "a small function type left the hierarchy");
+  (match Unify.pi_sort st 0 (VUniverse zero_level) (VUniverse (variable 0)) with
+  | VOmega 0 -> ()
+  | _ -> fail "a level-polymorphic function type has a finite level");
+  require (Unify.sort_leq st 0 (VUniverse zero_level) (VUniverse one)) "Set ≤ Set₁";
+  require (not (Unify.sort_leq st 0 (VUniverse one) (VUniverse zero_level))) "Set₁ ≤ Set";
+  require (Unify.sort_leq st 0 (VUniverse one) (VOmega 0)) "Set₁ ≤ Setω";
+  require (not (Unify.sort_leq st 0 (VOmega 0) (VUniverse one))) "Setω ≤ Set₁";
+  match Unify.successor_sort st (VUniverse zero_level) with
+  | VUniverse level -> require (Unify.convertible st 0 level one) "the sort of Set"
+  | _ -> fail "the sort of Set is not a universe"
+
+let () =
+  run "unify"
+    [
+      case "pattern equations are solved by renaming"
+        pattern_equations_are_solved_by_renaming;
+      case "solutions stay in scope and acyclic"
+        solutions_stay_in_scope_and_acyclic;
+      case "undecided equations are postponed, not guessed"
+        undecided_equations_are_postponed_not_guessed;
+      case "two metavariables are solved from either side"
+        two_metavariables_are_solved_from_either_side;
+      case "conversion does not solve metavariables"
+        conversion_does_not_solve_metavariables;
+      case "functions are equal up to eta" functions_are_equal_up_to_eta;
+      case "level equations are inverted" level_equations_are_inverted;
+      case "sorts of function types follow their levels"
+        sorts_of_function_types_follow_their_levels;
+    ]

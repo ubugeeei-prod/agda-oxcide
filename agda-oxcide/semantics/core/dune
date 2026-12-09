@@ -49,6 +49,30 @@
  (modules core_test)
  (libraries agx-semantics.core agx-test-support))
 
+(test
+ (name term_test)
+ (modules term_test)
+ (libraries agx-semantics.term agx-test-support))
+
+(test
+ (name eval_test)
+ (modules eval_test)
+ (libraries agx-semantics.term agx-semantics.eval agx-test-support))
+
+(test
+ (name unify_test)
+ (modules unify_test)
+ (libraries
+  agx-semantics.term
+  agx-semantics.eval
+  agx-semantics.unify
+  agx-test-support))
+
+(test
+ (name print_test)
+ (modules print_test)
+ (libraries agx-semantics.term agx-semantics.print agx-test-support))
+
 (install
  (section lib)
- (files core.agda))
+ (files core.agda term.agda eval.agda unify.agda print.agda))
