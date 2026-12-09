@@ -219,6 +219,36 @@ let check_native () =
   print_string (run [ tests; Sys.executable_name ]);
   flush stdout
 
+(* Phase 2: agx checks the same specifications that upstream Agda checks. Both
+   results are required; neither replaces the other. *)
+let check_self () =
+  let agx = "_build/default/agda-oxcide/bin/agx.exe" in
+  print_string (run [ "dune"; "build"; "agda-oxcide/bin/agx.exe" ]);
+  let specifications =
+    List.concat_map files implementation_roots
+    |> List.filter (fun path ->
+           suffix ".ml" path && not (suffix "_test.ml" path))
+    |> List.map (with_extension ".agda")
+  in
+  if specifications = [] then fail "no specifications discovered";
+  List.iter
+    (fun specification -> ignore (run [ agx; "check"; specification ]))
+    specifications;
+  let owned = ".x/fixtures/owned" in
+  List.iter
+    (fun name -> ignore (run [ agx; "check"; Filename.concat owned name ]))
+    [ "identity.agda"; "nat.agda"; "recursive_nat.agda"; "sort_shadow.agda" ];
+  let rejected =
+    run ~expected:1 [ agx; "check"; Filename.concat owned "wrong_type.agda" ]
+  in
+  if not (contains rejected "Bool !=< Nat") then
+    fail "agx rejected the negative fixture for an unexpected reason";
+  Printf.printf
+    "self: %d specifications checked by agx; wrong_type rejected for the \
+     oracle's reason\n\
+     %!"
+    (List.length specifications)
+
 let check_oracle agda =
   let version = String.trim (run [ agda; "--numeric-version" ]) in
   List.iter
@@ -429,7 +459,7 @@ let check_dependencies () =
      libraries"
 
 let usage =
-  "Usage: verify <all|native|proofs|fixtures|oracle|naming|dependencies> \
+  "Usage: verify <all|native|proofs|self|fixtures|oracle|naming|dependencies> \
    [--agda PATH]"
 
 let main () =
@@ -449,12 +479,16 @@ let main () =
       check_fixtures ();
       check_proofs agda;
       check_native ();
+      check_self ();
       0
   | "native" ->
       check_native ();
       0
   | "proofs" ->
       check_proofs agda;
+      0
+  | "self" ->
+      check_self ();
       0
   | "fixtures" ->
       check_fixtures ();

@@ -36,7 +36,7 @@ tasks may invoke Dune themselves and must not retain a parent Dune build session
 | `setup` | Initialize fixtures and the pinned development switch |
 | `build` | Compile all targets with development warnings |
 | `test` | Run native and integration tests |
-| `check` | Check formatting, dependency boundaries, licenses, specifications, and tests |
+| `check` | Check formatting, dependency boundaries, licenses, specifications (upstream Agda and agx), and tests |
 | `fmt` / `fmt-check` | Apply / verify source formatting |
 | `oracle` | Check compatibility fixtures with pinned upstream Agda |
 | `toolchain` | Print resolved developer tool versions |

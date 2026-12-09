@@ -37,12 +37,16 @@ dependency depth. These limits refuse work explicitly and preserve completed
 results. Semantic requests share reduction and proof-search budgets. Preemptive
 cancellation and a total process-memory limit remain future work.
 
-This repository is at the beginning of Phase 1. `agx check` implements an initial
-dependent-function and first-order datatype subset, including the owned identity
-and natural-number fixtures.
+This repository is in Phase 1. `agx check` elaborates a substantial core of
+Agda: implicit arguments, universe polymorphism, indexed families with
+dependent pattern matching, `with` and `rewrite`, records with eta, modules and
+imports, generalizable variables, and positivity, coverage, and termination
+checking. Every Agda specification colocated in this repository is checked by
+agx itself as part of `./x check`, alongside upstream Agda.
 Native code generation is not implemented yet. This is **not a full Agda compiler**.
-Package compatibility, self-hosting, and performance superiority have not been
-established. See [the roadmap](agda-oxcide/roadmap.md) for acceptance criteria and
+Instance arguments, module application, coinduction, reflection, and cubical
+features are not implemented, so the standard library does not check yet.
+Performance superiority over upstream has not been established. See [the roadmap](agda-oxcide/roadmap.md) for acceptance criteria and
 [the decision log](.x/decisions/0001_foundations.md) for the initial design.
 
 ## Development

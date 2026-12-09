@@ -40,6 +40,15 @@ Check every colocated Agda specification with agx. Retain independent upstream
 checking, negative soundness cases, and implementation correspondence evidence.
 Do not bootstrap by allowing unresolved goals or trusting saved interfaces.
 
+- [x] `./x check` runs agx over every colocated specification and the owned
+  fixtures, in addition to upstream Agda. The negative fixture must be rejected
+  for the reason the oracle reports.
+- [ ] Negative soundness cases exist for typing, coverage, termination,
+  positivity, universes, and `--without-K` reflexive equations; extend them
+  with the upstream failing-test corpus.
+- [ ] No correspondence evidence yet links a specification to its
+  implementation beyond the executable cases beside each one.
+
 ## Phase 3: measured optimization
 
 Optimize the established workloads with allocation control, compact arenas,
