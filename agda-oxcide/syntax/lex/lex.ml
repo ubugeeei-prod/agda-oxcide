@@ -55,11 +55,12 @@ type t = {
   max_tokens : int;
   max_depth : int;
   max_diagnostics : int;
-  mutable kinds : kind array;
-  mutable starts : int array;
-  mutable lengths : int array;
-  mutable lines : int array;
-  mutable columns : int array;
+  (* One byte per token, and four 32-bit words per token: start, length,
+     line, column. Byte storage is copied by a block move when it grows and
+     is never scanned by the collector. *)
+  mutable kinds : Bytes.t;
+  mutable fields : Bytes.t;
+  mutable capacity : int;
   mutable count : int;
   mutable position : int;
   mutable line : int;
@@ -76,6 +77,79 @@ let has_errors tokens = tokens.error_count <> 0
 let omitted_diagnostics tokens =
   max 0 (tokens.error_count - tokens.max_diagnostics)
 
+(* Kinds in declaration order, so that a kind and its byte convert by
+   position. *)
+let kind_table =
+  [|
+    Name;
+    Keyword;
+    Decimal;
+    String;
+    Character;
+    Whitespace;
+    Newline;
+    Bom;
+    Line_comment;
+    Block_comment;
+    Pragma;
+    Hole;
+    Underscore;
+    Left_paren;
+    Right_paren;
+    Left_brace;
+    Right_brace;
+    Dot;
+    Semicolon;
+    At;
+    Colon;
+    Equals;
+    Arrow;
+    Lambda;
+    Forall;
+    Bar;
+    Invalid;
+    End;
+  |]
+
+let[@zero_alloc] kind_code = function
+  | Name -> 0
+  | Keyword -> 1
+  | Decimal -> 2
+  | String -> 3
+  | Character -> 4
+  | Whitespace -> 5
+  | Newline -> 6
+  | Bom -> 7
+  | Line_comment -> 8
+  | Block_comment -> 9
+  | Pragma -> 10
+  | Hole -> 11
+  | Underscore -> 12
+  | Left_paren -> 13
+  | Right_paren -> 14
+  | Left_brace -> 15
+  | Right_brace -> 16
+  | Dot -> 17
+  | Semicolon -> 18
+  | At -> 19
+  | Colon -> 20
+  | Equals -> 21
+  | Arrow -> 22
+  | Lambda -> 23
+  | Forall -> 24
+  | Bar -> 25
+  | Invalid -> 26
+  | End -> 27
+
+external get32 : Bytes.t -> int -> int32 = "%caml_bytes_get32u"
+external set32 : Bytes.t -> int -> int32 -> unit = "%caml_bytes_set32u"
+
+let field_bytes = 16
+
+(* Offsets below 2^31 fit a 32-bit word; [scan] refuses longer sources. *)
+let[@inline] field tokens index slot =
+  Int32.to_int (get32 tokens.fields ((index * field_bytes) + (slot * 4)))
+
 let[@zero_alloc] token tokens index =
   if index < 0 || index > tokens.count then
     invalid_arg "Lex.token: invalid index";
@@ -89,11 +163,13 @@ let[@zero_alloc] token tokens index =
      }
   else
     #{
-       kind = tokens.kinds.(index);
-       start = tokens.starts.(index);
-       length = tokens.lengths.(index);
-       line = tokens.lines.(index);
-       column = tokens.columns.(index);
+       kind =
+         Array.unsafe_get kind_table
+           (Char.code (Bytes.unsafe_get tokens.kinds index));
+       start = field tokens index 0;
+       length = field tokens index 1;
+       line = field tokens index 2;
+       column = field tokens index 3;
      }
 
 let text tokens index =
@@ -174,32 +250,29 @@ let advance tokens =
   else tokens.column <- tokens.column + 1
 
 let grow tokens =
-  let capacity = Array.length tokens.kinds in
-  if tokens.count = tokens.max_tokens then raise (Resource_exhausted Tokens);
-  if tokens.count = capacity then (
-    let added = min (max 8 (capacity / 2)) (tokens.max_tokens - capacity) in
-    if added > Sys.max_array_length - capacity then
-      raise (Resource_exhausted Tokens);
-    let size = capacity + added in
-    let extend array default =
-      let output = Array.make size default in
-      Array.blit array 0 output 0 capacity;
-      output
-    in
-    tokens.kinds <- extend tokens.kinds Invalid;
-    tokens.starts <- extend tokens.starts 0;
-    tokens.lengths <- extend tokens.lengths 0;
-    tokens.lines <- extend tokens.lines 0;
-    tokens.columns <- extend tokens.columns 0)
+  let capacity = tokens.capacity in
+  if capacity = tokens.max_tokens then raise (Resource_exhausted Tokens);
+  let limit = min tokens.max_tokens (Sys.max_string_length / field_bytes) in
+  if capacity >= limit then raise (Resource_exhausted Tokens);
+  let size = min limit (max 64 (2 * capacity)) in
+  let kinds = Bytes.create size in
+  Bytes.blit tokens.kinds 0 kinds 0 capacity;
+  let fields = Bytes.create (size * field_bytes) in
+  Bytes.blit tokens.fields 0 fields 0 (capacity * field_bytes);
+  tokens.kinds <- kinds;
+  tokens.fields <- fields;
+  tokens.capacity <- size
 
-let emit tokens kind start line column =
-  grow tokens;
+let[@inline] emit tokens kind start line column =
   let index = tokens.count in
-  tokens.kinds.(index) <- kind;
-  tokens.starts.(index) <- start;
-  tokens.lengths.(index) <- tokens.position - start;
-  tokens.lines.(index) <- line;
-  tokens.columns.(index) <- column;
+  if index = tokens.capacity then grow tokens;
+  Bytes.unsafe_set tokens.kinds index (Char.unsafe_chr (kind_code kind));
+  let base = index * field_bytes in
+  let fields = tokens.fields in
+  set32 fields base (Int32.of_int start);
+  set32 fields (base + 4) (Int32.of_int (tokens.position - start));
+  set32 fields (base + 8) (Int32.of_int line);
+  set32 fields (base + 12) (Int32.of_int column);
   tokens.count <- index + 1
 
 let special = function
@@ -208,27 +281,93 @@ let special = function
 
 let control scalar = (scalar < 32 && not (Utf8.is_space scalar)) || scalar = 127
 
+(* What an ASCII byte is, decided once. A byte with [word_flag] continues a
+   name; one with [space_flag] continues horizontal whitespace; one with
+   [plain_flag] advances by one byte and one column wherever it stands, which
+   is every ASCII byte but tab, line feed, and carriage return. Bytes from
+   0x80 have no flag: they start a scalar that must be decoded. *)
+let word_flag = 1
+let space_flag = 2
+let plain_flag = 4
+let control_flag = 8
+
+let flags =
+  String.init 256 (fun scalar ->
+      if scalar >= 0x80 then '\000'
+      else
+        let word =
+          (not (control scalar))
+          && (not (Utf8.is_space scalar))
+          && not (special scalar)
+        in
+        let space = Utf8.is_space scalar && scalar <> 10 && scalar <> 13 in
+        let plain = scalar <> 9 && scalar <> 10 && scalar <> 13 in
+        Char.chr
+          ((if word then word_flag else 0)
+          lor (if space then space_flag else 0)
+          lor (if plain then plain_flag else 0)
+          lor if control scalar then control_flag else 0))
+
+let[@inline] flag bytes position =
+  Char.code
+    (String.unsafe_get flags (Char.code (String.unsafe_get bytes position)))
+
+(* Skip bytes that are plain and are neither [first] nor [second]. Each is
+   one column wide, so the column moves with the position. *)
+let skip_plain tokens first second =
+  let bytes = tokens.bytes in
+  let size = String.length bytes in
+  let start = tokens.position in
+  let position = ref start in
+  while
+    !position < size
+    &&
+    let byte = String.unsafe_get bytes !position in
+    Char.code (String.unsafe_get flags (Char.code byte)) land plain_flag <> 0
+    && byte <> first && byte <> second
+  do
+    incr position
+  done;
+  tokens.column <- tokens.column + (!position - start);
+  tokens.position <- !position
+
 let scan_nested tokens ~opening ~closing ~error start =
   if tokens.max_depth = 0 then raise (Resource_exhausted Nesting);
   let depth = ref 1 in
   for _ = 1 to String.length opening do
     advance tokens
   done;
+  (* Only the first byte of a delimiter, a tab, a line end, or a byte that
+     starts a longer scalar needs a closer look. *)
+  let first = opening.[0] and second = closing.[0] in
   while !depth > 0 && not (at_end tokens) do
-    if starts_with tokens opening then (
-      if !depth = tokens.max_depth then raise (Resource_exhausted Nesting);
-      incr depth;
-      for _ = 1 to String.length opening do
-        advance tokens
-      done)
-    else if starts_with tokens closing then (
-      decr depth;
-      for _ = 1 to String.length closing do
-        advance tokens
-      done)
-    else advance tokens
+    skip_plain tokens first second;
+    if not (at_end tokens) then
+      if starts_with tokens opening then (
+        if !depth = tokens.max_depth then raise (Resource_exhausted Nesting);
+        incr depth;
+        for _ = 1 to String.length opening do
+          advance tokens
+        done)
+      else if starts_with tokens closing then (
+        decr depth;
+        for _ = 1 to String.length closing do
+          advance tokens
+        done)
+      else advance tokens
   done;
   if !depth <> 0 then report tokens error start (tokens.position - start)
+
+let scan_line_comment tokens =
+  let finished = ref false in
+  while not !finished do
+    skip_plain tokens '\n' '\n';
+    if at_end tokens then finished := true
+    else
+      match String.unsafe_get tokens.bytes tokens.position with
+      | '\n' | '\r' -> finished := true
+      | _ -> advance tokens
+  done
 
 let scan_quoted tokens quote start =
   advance tokens;
@@ -242,15 +381,68 @@ let scan_quoted tokens quote start =
   if not !closed then
     report tokens Unterminated_literal start (tokens.position - start)
 
-let scan_while tokens predicate =
+(* A run of ASCII bytes with [mask] set, then any scalars from 0x80 that
+   [accept] admits, repeated. No byte with [word_flag] or [space_flag] is a
+   tab... except that a tab is horizontal space, so spaces take the slower
+   path for it. *)
+let scan_word tokens =
+  let bytes = tokens.bytes in
+  let size = String.length bytes in
+  let position = ref tokens.position in
+  let column = ref tokens.column in
   let scanning = ref true in
-  while !scanning && not (at_end tokens) do
-    let decoded = Utf8.decode tokens.bytes ~offset:tokens.position in
-    if predicate decoded.#scalar then advance tokens else scanning := false
+  while !scanning do
+    let run = !position in
+    while !position < size && flag bytes !position land word_flag <> 0 do
+      incr position
+    done;
+    column := !column + (!position - run);
+    if !position < size && Char.code (String.unsafe_get bytes !position) >= 0x80
+    then
+      let decoded = Utf8.decode bytes ~offset:!position in
+      if decoded.#scalar >= 0 && not (Utf8.is_space decoded.#scalar) then (
+        position := !position + decoded.#width;
+        incr column)
+      else scanning := false
+    else scanning := false
+  done;
+  tokens.position <- !position;
+  tokens.column <- !column
+
+let scan_space tokens =
+  let bytes = tokens.bytes in
+  let size = String.length bytes in
+  let scanning = ref true in
+  while !scanning do
+    (* Blanks first: they are nearly all of the horizontal space there is. *)
+    let start = tokens.position in
+    let position = ref start in
+    while !position < size && String.unsafe_get bytes !position = ' ' do
+      incr position
+    done;
+    tokens.position <- !position;
+    tokens.column <- tokens.column + (!position - start);
+    if !position = size then scanning := false
+    else if flag bytes !position land space_flag <> 0 then advance tokens
+    else if Char.code (String.unsafe_get bytes !position) >= 0x80 then
+      let decoded = Utf8.decode bytes ~offset:!position in
+      if Utf8.is_space decoded.#scalar then advance tokens
+      else scanning := false
+    else scanning := false
   done
 
-let keyword tokens start length =
-  let same word = equal_range tokens start length word in
+let[@inline] same bytes start length word =
+  length = String.length word
+  &&
+  let rec compare index =
+    index = length
+    || String.unsafe_get bytes (start + index) = String.unsafe_get word index
+       && compare (index + 1)
+  in
+  compare 0
+
+let keyword bytes start length =
+  let same word = same bytes start length word in
   match length with
   | 1 -> same "=" || same "|" || same ":" || same "?" || same "\\"
   | 2 -> same "->" || same "λ" || same ".." || same "do" || same "in"
@@ -279,120 +471,153 @@ let keyword tokens start length =
   | 15 -> same "no-eta-equality"
   | _ -> false
 
-let classify_word tokens start =
-  let length = tokens.position - start in
-  if equal_range tokens start length ":" then Colon
-  else if equal_range tokens start length "=" then Equals
-  else if
-    equal_range tokens start length "->" || equal_range tokens start length "→"
-  then Arrow
-  else if
-    equal_range tokens start length "\\" || equal_range tokens start length "λ"
-  then Lambda
-  else if
-    equal_range tokens start length "forall"
-    || equal_range tokens start length "∀"
-  then Forall
-  else if equal_range tokens start length "|" then Bar
-  else if equal_range tokens start length "?" then Hole
-  else if equal_range tokens start length "_" then Underscore
-  else if keyword tokens start length then Keyword
+(* A word that is no keyword: a number, a name, or a name with a part that
+   may not be one. Only names with underscores have parts to inspect. *)
+let classify_name tokens start length =
+  let bytes = tokens.bytes in
+  let stop = start + length in
+  let decimal = ref true in
+  let underscore = ref false in
+  for index = start to stop - 1 do
+    let byte = String.unsafe_get bytes index in
+    if byte < '0' || byte > '9' then decimal := false;
+    if byte = '_' then underscore := true
+  done;
+  if !decimal then Decimal
+  else if not !underscore then Name
   else
-    let decimal = ref true in
     let valid_name = ref true in
     let part = ref start in
-    for index = start to tokens.position - 1 do
-      let byte = tokens.bytes.[index] in
-      if byte < '0' || byte > '9' then decimal := false;
-      if byte = '_' then (
+    for index = start to stop - 1 do
+      if String.unsafe_get bytes index = '_' then (
         if index > start && !part = index then valid_name := false;
-        if keyword tokens !part (index - !part) then valid_name := false;
+        if keyword bytes !part (index - !part) then valid_name := false;
         part := index + 1)
     done;
-    if keyword tokens !part (tokens.position - !part) then valid_name := false;
-    if !decimal then Decimal
-    else if !valid_name then Name
+    if keyword bytes !part (stop - !part) then valid_name := false;
+    if !valid_name then Name
     else (
       report tokens Invalid_name start length;
       Invalid)
 
-let scan_one tokens =
-  let start = tokens.position in
-  let line = tokens.line in
-  let column = tokens.column in
-  let decoded = Utf8.decode tokens.bytes ~offset:start in
-  let kind =
-    if start = 0 && starts_with tokens "\xef\xbb\xbf" then (
-      tokens.position <- 3;
-      Bom)
-    else if decoded.#scalar < 0 then (
-      advance tokens;
-      Invalid)
-    else if decoded.#scalar = 10 || decoded.#scalar = 13 then (
-      advance tokens;
-      Newline)
-    else if Utf8.is_space decoded.#scalar then (
-      scan_while tokens (fun scalar ->
-          scalar <> 10 && scalar <> 13 && Utf8.is_space scalar);
-      Whitespace)
-    else if control decoded.#scalar then (
-      advance tokens;
-      report tokens Control_character start (tokens.position - start);
-      Invalid)
-    else if starts_with tokens "--" then (
-      while
-        (not (at_end tokens))
-        && tokens.bytes.[tokens.position] <> '\n'
-        && tokens.bytes.[tokens.position] <> '\r'
-      do
-        advance tokens
-      done;
-      Line_comment)
-    else if starts_with tokens "{-" then (
+let classify_word tokens start =
+  let bytes = tokens.bytes in
+  let length = tokens.position - start in
+  let same word = same bytes start length word in
+  let other () =
+    if keyword bytes start length then Keyword
+    else classify_name tokens start length
+  in
+  match length with
+  | 1 -> (
+      match String.unsafe_get bytes start with
+      | ':' -> Colon
+      | '=' -> Equals
+      | '\\' -> Lambda
+      | '|' -> Bar
+      | '?' -> Hole
+      | '_' -> Underscore
+      | _ -> other ())
+  | 2 -> if same "->" then Arrow else if same "λ" then Lambda else other ()
+  | 3 -> if same "→" then Arrow else if same "∀" then Forall else other ()
+  | 6 -> if same "forall" then Forall else other ()
+  | _ -> other ()
+
+(* One ASCII byte that is neither a tab nor a line end. *)
+let[@inline] bump tokens =
+  tokens.position <- tokens.position + 1;
+  tokens.column <- tokens.column + 1
+
+let scan_ascii tokens start first =
+  let bytes = tokens.bytes in
+  let next =
+    if start + 1 < String.length bytes then String.unsafe_get bytes (start + 1)
+    else '\000'
+  in
+  match first with
+  | '-' when next = '-' ->
+      scan_line_comment tokens;
+      Line_comment
+  | '{' when next = '-' ->
       let pragma = starts_with tokens "{-#" in
       scan_nested tokens ~opening:"{-" ~closing:"-}" ~error:Unterminated_comment
         start;
-      if pragma then Pragma else Block_comment)
-    else if starts_with tokens "{!" then (
+      if pragma then Pragma else Block_comment
+  | '{' when next = '!' ->
       scan_nested tokens ~opening:"{!" ~closing:"!}" ~error:Unterminated_hole
         start;
-      Hole)
+      Hole
+  | '(' ->
+      bump tokens;
+      Left_paren
+  | ')' ->
+      bump tokens;
+      Right_paren
+  | '{' ->
+      bump tokens;
+      Left_brace
+  | '}' ->
+      bump tokens;
+      Right_brace
+  | '.' ->
+      bump tokens;
+      Dot
+  | ';' ->
+      bump tokens;
+      Semicolon
+  | '@' ->
+      bump tokens;
+      At
+  | '"' ->
+      scan_quoted tokens '"' start;
+      String
+  | '\'' ->
+      scan_quoted tokens '\'' start;
+      Character
+  | _ ->
+      scan_word tokens;
+      classify_word tokens start
+
+let scan_one tokens =
+  let bytes = tokens.bytes in
+  let start = tokens.position in
+  let line = tokens.line in
+  let column = tokens.column in
+  let first = String.unsafe_get bytes start in
+  let kind =
+    if Char.code first < 0x80 then
+      (* An ASCII byte is its own scalar and its class is in the table. *)
+      let flags = flag bytes start in
+      if first = ' ' || flags land space_flag <> 0 then (
+        scan_space tokens;
+        Whitespace)
+      else if first = '\n' then (
+        tokens.position <- start + 1;
+        tokens.line <- line + 1;
+        tokens.column <- 1;
+        Newline)
+      else if first = '\r' then (
+        advance tokens;
+        Newline)
+      else if flags land control_flag <> 0 then (
+        advance tokens;
+        report tokens Control_character start (tokens.position - start);
+        Invalid)
+      else scan_ascii tokens start first
+    else if start = 0 && starts_with tokens "\xef\xbb\xbf" then (
+      tokens.position <- 3;
+      Bom)
     else
-      match tokens.bytes.[start] with
-      | '(' ->
-          advance tokens;
-          Left_paren
-      | ')' ->
-          advance tokens;
-          Right_paren
-      | '{' ->
-          advance tokens;
-          Left_brace
-      | '}' ->
-          advance tokens;
-          Right_brace
-      | '.' ->
-          advance tokens;
-          Dot
-      | ';' ->
-          advance tokens;
-          Semicolon
-      | '@' ->
-          advance tokens;
-          At
-      | '"' ->
-          scan_quoted tokens '"' start;
-          String
-      | '\'' ->
-          scan_quoted tokens '\'' start;
-          Character
-      | _ ->
-          scan_while tokens (fun scalar ->
-              scalar >= 0
-              && (not (control scalar))
-              && (not (Utf8.is_space scalar))
-              && not (special scalar));
-          classify_word tokens start
+      let scalar = (Utf8.decode bytes ~offset:start).#scalar in
+      if scalar < 0 then (
+        advance tokens;
+        Invalid)
+      else if Utf8.is_space scalar then (
+        scan_space tokens;
+        Whitespace)
+      else (
+        scan_word tokens;
+        classify_word tokens start)
   in
   emit tokens kind start line column
 
@@ -400,7 +625,8 @@ let scan ?(max_bytes = 16 * 1024 * 1024) ?(max_tokens = 1_000_000)
     ?(max_depth = 256) ?(max_diagnostics = 64) source =
   if max_bytes < 0 || max_tokens < 0 || max_depth < 0 || max_diagnostics < 0
   then invalid_arg "Lex.scan: negative limit";
-  if Source.length source > max_bytes then
+  (* Positions are stored in 32-bit words. *)
+  if Source.length source > max_bytes || Source.length source > 0x7fff_ffff then
     raise (Resource_exhausted Source_bytes);
   let tokens =
     {
@@ -409,11 +635,9 @@ let scan ?(max_bytes = 16 * 1024 * 1024) ?(max_tokens = 1_000_000)
       max_tokens;
       max_depth;
       max_diagnostics;
-      kinds = [||];
-      starts = [||];
-      lengths = [||];
-      lines = [||];
-      columns = [||];
+      kinds = Bytes.empty;
+      fields = Bytes.empty;
+      capacity = 0;
       count = 0;
       position = 0;
       line = 1;

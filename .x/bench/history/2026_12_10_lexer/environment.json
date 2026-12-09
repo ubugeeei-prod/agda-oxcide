@@ -1,0 +1,14 @@
+{
+  "before_commit": "1a0e6bc362ebb6d6337853129046e224fdf0330b",
+  "after": "the working tree that this record is committed with",
+  "captured_utc": "2026-12-09 17:54:16 UTC",
+  "platform": "Darwin 25.6.0 arm64",
+  "logical_cpus": 12,
+  "ocamlopt_version": "5.4.0+ox",
+  "dune_version": "3.22.2",
+  "profile": "dev",
+  "explicit_ocamlopt_flags": ["-g", "-O3", "-zero-alloc-check all"],
+  "command": ["bench", "bench-agda", "--iterations", "200", "--warmup", "2", "--runs", "7"],
+  "conditions": "Shared workstation; no CPU affinity or frequency control. Both builds were measured in process, one after the other, with three concurrent editing sessions on the machine. The CPU model could not be read from inside the sandbox. All samples retained.",
+  "scope": "The generated fixture of 128 dependent definitions (7,909 bytes). The corpus figures in the README were taken once with an untracked comparison tool and are not in samples.csv."
+}

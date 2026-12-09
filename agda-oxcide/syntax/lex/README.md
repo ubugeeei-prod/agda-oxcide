@@ -1,10 +1,17 @@
 # Lossless lex
 
-Store token kinds, byte ranges, and source positions in growing parallel arrays.
-Token access returns an unboxed product; spellings are copied only by the explicit
-text accessor. Green leaves borrow the same source snapshot. Concrete tokens
+Store token kinds, byte ranges, and source positions in two growing byte
+buffers: one byte per kind and four 32-bit words per token. The collector never
+scans them and growing is a block move. Positions are 32-bit, so sources of 2
+GiB or more are refused. Token access returns an unboxed product; spellings are
+copied only by the explicit text accessor. Green leaves borrow the same source snapshot. Concrete tokens
 partition every byte; EOF is a virtual zero-width token. Pragmas and holes stay
 semantically visible, while comments and whitespace remain available to tools.
+
+An ASCII byte is classified by one table lookup and never decoded. Names,
+blanks, and the insides of comments are skipped in runs; only a tab, a line
+end, the first byte of a delimiter, or a byte that starts a longer scalar is
+looked at more closely.
 
 Scanning is iterative, including nested comments and holes. Source bytes, token
 count, nesting, and retained diagnostic count have explicit limits. Suppressing

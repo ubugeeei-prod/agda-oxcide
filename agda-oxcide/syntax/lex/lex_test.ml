@@ -146,6 +146,78 @@ let scanning_long_runs_does_not_allocate_per_byte () =
         failf "one long token allocated %.0f bytes" allocated)
     [ String.make (1024 * 1024) 'x'; String.make (1024 * 1024) '_' ]
 
+(* The position of the token that follows a prefix. Bulk skipping must give
+   the same answer as advancing one scalar at a time. *)
+let after prefix =
+  let tokens = scan (prefix ^ "x") in
+  let last = Lex.token tokens (Lex.count tokens - 1) in
+  equal_int ~expected:(String.length prefix) last.#start;
+  (last.#line, last.#column)
+
+let positions_after_comments_count_scalars_tabs_and_lines () =
+  require (after "{- abc -}" = (1, 10)) "plain bytes";
+  (* A scalar of several bytes is one column. *)
+  require (after "{- λ→∀ -}" = (1, 10)) "scalars of several bytes";
+  (* A tab moves to the next multiple of eight, also inside a comment. *)
+  require (after "{-\t-}" = (1, 11)) "a tab in a comment";
+  require (after "{- a\tb\t-}" = (1, 19)) "two tabs";
+  require (after "{- a\nbc -}" = (2, 6)) "a line feed";
+  require (after "{- a\r\nbc -}" = (2, 6)) "a carriage return and line feed";
+  require (after "{- a\rbc -}" = (2, 6)) "a lone carriage return";
+  (* Bytes that only begin a delimiter are ordinary. *)
+  require (after "{- a-b{c}d -}" = (1, 14)) "lone delimiter bytes";
+  require (after "{- {- - -} } -}" = (1, 16)) "a nested comment";
+  require (after "{! a!b !}" = (1, 10)) "a hole";
+  require (after "-- λ\tz\n" = (2, 1)) "a line comment";
+  (* A comment that ends the input leaves the end where its last scalar is. *)
+  let tokens = scan "-- aλ\tb" in
+  let end_ = Lex.token tokens (Lex.count tokens) in
+  equal_int ~expected:1 end_.#line;
+  equal_int ~expected:10 end_.#column
+
+let names_and_spaces_mix_ascii_with_longer_scalars () =
+  let tokens = scan "aλb  \t\xc2\xa0 ∀x'" in
+  require
+    (List.init (Lex.count tokens) (fun index ->
+         let token = Lex.token tokens index in
+         (Lex.kind_name token.#kind, token.#start, token.#length, token.#column))
+    = [ ("name", 0, 4, 1); ("whitespace", 4, 6, 4); ("name", 10, 5, 11) ])
+    "a name, mixed whitespace, and a name";
+  (* A no-break space ends a name; an invalid byte ends it and is kept. *)
+  require (significant (scan "a\xc2\xa0b") = [ "a"; "b" ]) "a no-break space";
+  let broken = scan "ab\xffcd" in
+  equal_int ~expected:3 (Lex.count broken);
+  require ((Lex.token broken 1).#kind = Lex.Invalid) "the invalid byte";
+  require (Lex.has_errors broken) "the error state"
+
+let token_storage_keeps_every_token_as_it_grows () =
+  (* Far more tokens than the first block holds, of varying kinds and widths. *)
+  let count = 5000 in
+  let text =
+    String.concat ""
+      (List.init count (fun index ->
+           if index mod 3 = 0 then "(\n" else Printf.sprintf "x%d " index))
+  in
+  let tokens = scan text in
+  let position = ref 0 and line = ref 1 and column = ref 1 in
+  for index = 0 to Lex.count tokens - 1 do
+    let token = Lex.token tokens index in
+    equal_int ~expected:!position token.#start;
+    equal_int ~expected:!line token.#line;
+    equal_int ~expected:!column token.#column;
+    position := !position + token.#length;
+    if token.#kind = Lex.Newline then (
+      incr line;
+      column := 1)
+    else column := !column + token.#length
+  done;
+  equal_int ~expected:(String.length text) !position;
+  equal_int ~expected:(2 * count) (Lex.count tokens);
+  require ((Lex.token tokens 0).#kind = Lex.Left_paren) "the first token";
+  require
+    (Lex.text tokens (Lex.count tokens - 2) = Printf.sprintf "x%d" (count - 1))
+    "the last name"
+
 let () =
   run "lex"
     [
@@ -163,4 +235,10 @@ let () =
       case "resource limits fail distinctly" resource_limits_fail_distinctly;
       case "long runs do not allocate per byte"
         scanning_long_runs_does_not_allocate_per_byte;
+      case "positions after comments count scalars, tabs, and lines"
+        positions_after_comments_count_scalars_tabs_and_lines;
+      case "names and spaces mix ASCII with longer scalars"
+        names_and_spaces_mix_ascii_with_longer_scalars;
+      case "token storage keeps every token as it grows"
+        token_storage_keeps_every_token_as_it_grows;
     ]
