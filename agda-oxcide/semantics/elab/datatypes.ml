@@ -142,7 +142,11 @@ let data e ctx token name params signature constructors =
     | Some signature, None ->
         let id = data_header e ctx token name params signature in
         (id, reopen_parameters e ctx id params token)
-    | Some _, Some id -> (id, reopen_parameters e ctx id params token)
+    | Some _, Some id when List.mem id e.headers ->
+        (* A mutual block declared this header ahead of the declaration. *)
+        e.headers <- List.filter (fun other -> other <> id) e.headers;
+        (id, reopen_parameters e ctx id params token)
+    | Some _, Some _ -> fail e name ("duplicate definition of " ^ text e name)
     | None, Some id -> (id, reopen_parameters e ctx id params token)
     | None, None ->
         fail e name ("the datatype " ^ text e name ^ " has no signature")

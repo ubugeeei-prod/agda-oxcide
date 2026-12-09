@@ -33,12 +33,26 @@ let rec collect_fixities e (declarations : Parse.declaration list) =
       | _ -> ())
     declarations
 
-let rec declarations e ctx (list : Parse.declaration list) =
+(* Elaborate declarations in order. Returns the context in which the names
+   they define hide variables of the same name, and those names. *)
+let rec declarations_hiding e ctx (list : Parse.declaration list) =
   let fixities = e.fixities in
   collect_fixities e list;
   let ctx = ref ctx in
-  let step () =
+  let hidden = ref [] in
+  let step token =
+    (* Outside let, a definition cannot take the name of a variable that is
+       bound around it: a pattern variable or a module parameter. *)
+    if not e.shadowing then
+      List.iter
+        (fun name ->
+          if local 0 name !ctx.names >= 0 then
+            fail e token
+              ("duplicate definition of " ^ name
+             ^ ": it is a variable bound here"))
+        e.defined;
     ctx := hide e.defined !ctx;
+    hidden := e.defined @ !hidden;
     e.defined <- []
   in
   let rec loop (list : Parse.declaration list) =
@@ -53,16 +67,18 @@ let rec declarations e ctx (list : Parse.declaration list) =
         in
         let clauses, rest = run [] list in
         define_clauses e !ctx clauses;
-        step ();
+        (match clauses with (token, _, _) :: _ -> step token | [] -> ());
         loop rest
     | declaration :: rest ->
         declare_one e !ctx declaration;
-        step ();
+        step declaration.token;
         loop rest
   in
   loop list;
   e.fixities <- fixities;
-  !ctx
+  (!ctx, !hidden)
+
+and declarations e ctx list = fst (declarations_hiding e ctx list)
 
 and declare_one e ctx (declaration : Parse.declaration) =
   let token = declaration.token in
@@ -148,26 +164,44 @@ and declare_one e ctx (declaration : Parse.declaration) =
             ("no module " ^ Parse.name_text e.tokens name ^ " in scope"))
 
 and declarations_in_block e ctx inner =
-  (* Keyword blocks share the surrounding scope and pending signatures. *)
+  (* Keyword blocks share the surrounding scope and pending signatures. The
+     names they define hide variables after the block as well. *)
   let defined = e.defined in
-  let ctx = declarations e ctx inner in
-  e.defined <- e.defined @ defined;
+  e.defined <- [];
+  let ctx, hidden = declarations_hiding e ctx inner in
+  e.defined <- hidden @ defined;
   ctx
 
 and mutual e ctx (inner : Parse.declaration list) =
-  (* Declare every signature and datatype header first, then the bodies. *)
-  List.iter
-    (fun (declaration : Parse.declaration) ->
-      match declaration.decl with
-      | Parse.Data { name; params; signature = Some signature; _ } ->
-          ignore (data_header e ctx declaration.token name params signature)
-      | Parse.Record { name; params; signature = Some signature; _ } ->
-          ignore
-            (data_header e ctx declaration.token name params signature
-               ~is_record:true)
-      | _ -> ())
-    inner;
-  ignore (declarations_in_block e ctx inner)
+  (* Declare every signature and datatype header first, in source order, then
+     check the rest: a body may use a name whose signature comes later. *)
+  let fixities = e.fixities in
+  collect_fixities e inner;
+  let rest =
+    List.filter
+      (fun (declaration : Parse.declaration) ->
+        match declaration.decl with
+        | Parse.Signature _ ->
+            declare_one e ctx declaration;
+            false
+        | Parse.Data { name; params; signature = Some signature; _ } ->
+            let id =
+              data_header e ctx declaration.token name params signature
+            in
+            e.headers <- id :: e.headers;
+            true
+        | Parse.Record { name; params; signature = Some signature; _ } ->
+            let id =
+              data_header e ctx declaration.token name params signature
+                ~is_record:true
+            in
+            e.headers <- id :: e.headers;
+            true
+        | _ -> true)
+      inner
+  in
+  e.fixities <- fixities;
+  ignore (declarations_in_block e (hide e.defined ctx) rest)
 
 and module_ e ctx token name params body =
   let mark = Core.meta_count e.core in
@@ -211,7 +245,9 @@ and module_ e ctx token name params body =
   | None -> merge_scope e ~public:(not e.private_) contents
 
 (* Local definitions are lifted over the whole context and stay private. *)
-let local_block e ctx (list : Parse.declaration list) continue =
+let local_block ~shadowing e ctx (list : Parse.declaration list) continue =
+  let outer = e.shadowing in
+  e.shadowing <- shadowing;
   let scope = e.scope in
   let exports = e.exports in
   let pending = e.pending in
@@ -228,6 +264,7 @@ let local_block e ctx (list : Parse.declaration list) continue =
   | (_, missing) :: _ ->
       fail e missing ("missing definition of " ^ text e missing)
   | [] -> ());
+  e.shadowing <- outer;
   let result = continue inner in
   e.nesting <- e.nesting - 1;
   e.scope <- scope;

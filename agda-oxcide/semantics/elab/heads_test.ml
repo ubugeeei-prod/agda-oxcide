@@ -15,14 +15,17 @@ shadowed = refl
 nested : (λ (y : ℕ) → λ (y : Bool) → y) 0 false ≡ false
 nested = refl
 |};
-  (* A local definition shadows the variable it was written after. *)
-  accepts {|
+  (* A let-bound definition shadows a variable … *)
+  accepts "f : ℕ → ℕ\nf n = let n = 7 in n\na : f 0 ≡ 7\na = refl\n";
+  (* … and so does a variable of a local function. *)
+  accepts
+    {|
 f : ℕ → ℕ
-f n = n
+f n = g 1
   where
-  n : ℕ
-  n = 7
-a : f 0 ≡ 7
+  g : ℕ → ℕ
+  g n = n
+a : f 0 ≡ 1
 a = refl
 |}
 

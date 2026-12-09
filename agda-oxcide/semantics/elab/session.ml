@@ -129,6 +129,10 @@ type state = {
   mutable obligations : obligation list;
   mutable erasing : int;
   mutable deferred : (int * int * int) list;
+  (* Datatype headers a mutual block declared ahead of their declarations. *)
+  mutable headers : int list;
+  (* Inside let, a definition may reuse the name of a variable in scope. *)
+  mutable shadowing : bool;
   root : bool;
 }
 

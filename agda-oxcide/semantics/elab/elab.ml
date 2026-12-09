@@ -119,8 +119,8 @@ let source_error path tokens token message =
 let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
   let hooks =
     {
-      local_block_term = Declarations.local_block;
-      local_block_tree = Declarations.local_block;
+      local_block_term = Declarations.local_block ~shadowing:true;
+      local_block_tree = Declarations.local_block ~shadowing:false;
       extended_lambda = Declarations.extended_lambda;
       with_abstraction = Auxiliary.with_;
       rewriting = Auxiliary.rewrite;
@@ -150,6 +150,8 @@ let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
       obligations = [];
       erasing = 0;
       deferred = [];
+      headers = [];
+      shadowing = false;
       root;
     }
   in
