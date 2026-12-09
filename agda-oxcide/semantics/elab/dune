@@ -500,6 +500,16 @@
  (libraries agx-source-cases agx-semantics.check agx-test-support))
 
 (test
+ (name pragmas_test)
+ (modules pragmas_test)
+ (libraries agx-source-cases agx-semantics.check agx-test-support))
+
+(test
+ (name imports_test)
+ (modules imports_test)
+ (libraries agx-source-cases agx-semantics.check agx-test-support))
+
+(test
  (name elab_test)
  (modules elab_test)
  (libraries
