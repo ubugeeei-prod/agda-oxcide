@@ -22,7 +22,10 @@ val scan : ?max_bytes:int -> Source.t -> (Lex.t, diagnostic) result
 val parse : Lex.t -> (Lossless.t, diagnostic) result
 
 val from_lossless :
-  ?max_steps:int -> ?solve:Structural.solver -> Lossless.t -> (t, diagnostic) result
+  ?max_steps:int ->
+  ?solve:Structural.solver ->
+  Lossless.t ->
+  (t, diagnostic) result
 (** Check an existing source-owned view without lexing or parsing again. *)
 
 val syntax : t -> Lossless.t
