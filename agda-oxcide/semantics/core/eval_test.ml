@@ -169,7 +169,11 @@ let a_match_waits_for_the_function_it_is_stuck_on () =
   (* Nested deeper, the wait is still for the same function. *)
   let nested =
     Eval.eval st []
-      (App (App (Def plus, App (App (Def plus, App (Def later, Con zero)), Con zero)), Con zero))
+      (App
+         ( App
+             ( Def plus,
+               App (App (Def plus, App (Def later, Con zero)), Con zero) ),
+           Con zero ))
   in
   require (Eval.force st nested == nested) "a nested stuck match was rebuilt";
   install st later (Bind (Body (Var 0)));
