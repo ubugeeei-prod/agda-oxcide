@@ -401,6 +401,43 @@ let unify e ctx token inferred expected =
     fail e token
       (Printf.sprintf "%s !=< %s" (show e ctx inferred) (show e ctx expected))
 
+let rec term_has_meta = function
+  | Meta _ -> true
+  | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> false
+  | Lam (_, body) -> term_has_meta body
+  | Pi (_, domain, body) -> term_has_meta domain || term_has_meta body
+  | App (fn, argument) -> term_has_meta fn || term_has_meta argument
+  | Proj (record, _, _) -> term_has_meta record
+  | Sort (Universe level | Proposition level) -> term_has_meta level
+
+let sort_has_meta e level = function
+  | VUniverse value | VProposition value ->
+      term_has_meta (Core.quote e.core level value)
+  | VOmega _ -> false
+
+(* The sort of a function type. A codomain level that is still a metavariable
+   mentions the bound variable only because metavariables are applied to every
+   variable in scope; it is equated with one that cannot mention it. *)
+let function_sort e ctx domain codomain =
+  let core = e.core in
+  let codomain =
+    match codomain with
+    | (VUniverse level | VProposition level)
+      when term_has_meta (Core.quote core (ctx.level + 1) level) -> (
+        let outer = eval e ctx (fresh_meta e ctx) in
+        let depth = Core.depth core in
+        match Core.equate core (ctx.level + 1) level outer with
+        | () -> (
+            match codomain with
+            | VProposition _ -> VProposition outer
+            | _ -> VUniverse outer)
+        | exception Mismatch ->
+            Core.restore_depth core depth;
+            codomain)
+    | codomain -> codomain
+  in
+  Core.pi_sort core ctx.level domain codomain
+
 (* The type of a neutral value, read from its head and eliminations. Lambdas
    and constructors have no inferable type here. *)
 let rec type_of e ctx value =
@@ -427,6 +464,9 @@ let rec type_of e ctx value =
             Core.instantiate e.core closure (VRigid (ctx.level, []))
           in
           match Option.map (Core.force e.core) (type_of e inner codomain) with
+          | Some (VSort codomain_sort)
+            when sort_has_meta e (ctx.level + 1) codomain_sort ->
+              None
           | Some (VSort codomain_sort) ->
               Some
                 (VSort (Core.pi_sort e.core ctx.level domain_sort codomain_sort))
@@ -502,7 +542,13 @@ let settle e =
             | Some inferred ->
                 unify e obligation.obligation_ctx obligation.obligation_token
                   inferred obligation.obligation_type
-            | None -> ()))
+            | None ->
+                (* Not inferable yet when the solution still has unsolved
+                   parts; try again after more is known. *)
+                if
+                  term_has_meta
+                    (Core.quote e.core obligation.obligation_ctx.level solution)
+                then e.obligations <- obligation :: e.obligations))
       pending;
     progress := Core.solved_count e.core <> solved && e.obligations <> []
   done
@@ -747,7 +793,7 @@ and check_type e ctx (expr : Parse.expr) =
       let inner = bind e ctx "" binder (eval e ctx domain_term) in
       let codomain_term, codomain_sort = check_type e inner codomain in
       ( Pi (binder, domain_term, codomain_term),
-        Core.pi_sort e.core ctx.level domain_sort codomain_sort )
+        function_sort e ctx domain_sort codomain_sort )
   | _ -> (
       let term, type_ = infer e ctx expr in
       let term, type_ = insert_implicit e ctx term type_ in
@@ -779,7 +825,7 @@ and pi_type e ctx names body =
       in
       let codomain_term, codomain_sort = pi_type e inner rest body in
       ( Pi (binder, domain_term, codomain_term),
-        Core.pi_sort e.core ctx.level domain_sort codomain_sort )
+        function_sort e ctx domain_sort codomain_sort )
 
 and infer e ctx (expr : Parse.expr) =
   Core.tick e.core;
@@ -1258,6 +1304,7 @@ let rec lhs_of_tree e ctx (tree : Parse.expr Scope.tree) =
   | Scope.Leaf ({ form = Parse.Ident; _ } as atom) when atom.first = atom.last
     ->
       Lhs_name (text e atom.first, atom.first, [])
+  | Scope.Leaf { form = Parse.Underscore; first; _ } -> Lhs_name ("_", first, [])
   | Scope.Leaf { form = Parse.Paren inner; _ } ->
       lhs_of_tree e ctx (tree_of e ctx inner)
   | Scope.Apply (head, arguments) -> (
@@ -1576,10 +1623,11 @@ let finish_declaration e mark =
         (Core.meta_origin e.core meta)
         "unsolved metavariable: this implicit argument cannot be inferred"
   done;
-  if e.nesting = 0 then
+  if e.nesting = 0 then (
+    e.obligations <- [];
     match Core.postponed e.core with
     | equation :: _ -> fail e equation.origin "unsolved constraint"
-    | [] -> ()
+    | [] -> ())
 
 let install e id tree =
   match (Core.global e.core id).definition with
@@ -2009,10 +2057,16 @@ let signature e ctx (type_ : Parse.expr) =
   (wrap inner term, sort, inner.level - ctx.level)
 
 let function_of e name =
-  match Scope.find e.scope name with
-  | Some { entity = Global (id, _); _ } when List.mem_assoc id e.pending ->
-      Some id
-  | _ -> None
+  if String.equal name "_" then
+    Option.map fst
+      (List.find_opt
+         (fun (_, token) -> (Lex.token e.tokens token).#kind = Lex.Underscore)
+         e.pending)
+  else
+    match Scope.find e.scope name with
+    | Some { entity = Global (id, _); _ } when List.mem_assoc id e.pending ->
+        Some id
+    | _ -> None
 
 let pragma_words e token =
   let text = text e token in
@@ -2107,8 +2161,9 @@ let pragma e token =
           Hashtbl.replace builtins builtin id;
           Core.bind_boolean core ~value:false id
       | _ -> unsupported e token ("builtin " ^ builtin))
-  | ("INLINE" | "NOINLINE" | "COMPILE" | "FOREIGN" | "DISPLAY" | "STATIC") :: _
-    ->
+  | ( "INLINE" | "NOINLINE" | "COMPILE" | "FOREIGN" | "DISPLAY" | "STATIC"
+    | "WARNING_ON_USAGE" | "WARNING_ON_IMPORT" )
+    :: _ ->
       ()
   | word :: _ -> unsupported e token ("pragma " ^ word)
   | [] -> fail e token "empty pragma"
@@ -2359,13 +2414,15 @@ and declare_signature e ctx ~postulate name (type_ : Parse.expr) =
   let mark = Core.meta_count e.core in
   let term, _, _ = signature e ctx type_ in
   finish_declaration e mark;
-  let spelling = text e name in
-  if List.mem spelling e.declared then
+  let anonymous = (Lex.token e.tokens name).#kind = Lex.Underscore in
+  let spelling = if anonymous then "_" else text e name in
+  if (not anonymous) && List.mem spelling e.declared then
     fail e name ("duplicate definition of " ^ spelling);
   let id = add_function e ctx spelling term in
   if postulate then (Core.global e.core id).definition <- Axiom
   else e.pending <- (id, name) :: e.pending;
-  declare e spelling (Global (id, ctx.level))
+  (* [_ : T] followed by [_ = e] checks a term without naming it. *)
+  if not anonymous then declare e spelling (Global (id, ctx.level))
 
 and declare_one e ctx (declaration : Parse.declaration) =
   let token = declaration.token in
@@ -2373,8 +2430,10 @@ and declare_one e ctx (declaration : Parse.declaration) =
   | Parse.Clause _ -> raise (Internal "clauses are grouped by the caller")
   | Parse.Fixity _ -> ()
   | Parse.Pragma -> pragma e token
-  | Parse.Signature { names; type_; irrelevant } ->
+  | Parse.Signature { names; type_; irrelevant; visibility } ->
       if irrelevant then unsupported e token "irrelevant definitions";
+      if visibility <> Parse.Explicit then
+        fail e token "only record fields can be declared hidden";
       List.iter
         (fun name -> declare_signature e ctx ~postulate:false name type_)
         names
@@ -2778,7 +2837,7 @@ and record e ctx token name params signature body =
               List.iter
                 (fun (field : Parse.declaration) ->
                   match field.decl with
-                  | Parse.Signature { names; type_; irrelevant } ->
+                  | Parse.Signature { names; type_; irrelevant; visibility } ->
                       List.iter
                         (fun field_name ->
                           let mark = Core.meta_count e.core in
@@ -2786,7 +2845,11 @@ and record e ctx token name params signature body =
                           finish_declaration e mark;
                           let spelling = text e field_name in
                           let binder =
-                            { (Core.explicit spelling) with irrelevant }
+                            {
+                              name = spelling;
+                              visibility = visibility_of visibility;
+                              irrelevant;
+                            }
                           in
                           fields := (spelling, binder, term) :: !fields;
                           sorts := (field_sort, !fielded.level) :: !sorts;

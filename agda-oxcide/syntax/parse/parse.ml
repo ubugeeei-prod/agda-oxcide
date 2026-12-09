@@ -35,7 +35,12 @@ and lam_clause = { patterns : expr list; body : expr option }
 and declaration = { token : int; decl : decl }
 
 and decl =
-  | Signature of { names : int list; type_ : expr; irrelevant : bool }
+  | Signature of {
+      names : int list;
+      type_ : expr;
+      irrelevant : bool;
+      visibility : visibility;
+    }
   | Clause of clause
   | Data of {
       name : int;
@@ -824,23 +829,38 @@ and clause_or_signature cursor first =
     ignore (take cursor);
     (* A dotted name declares an irrelevant field or definition. *)
     let irrelevant = ref false in
-    let declared (atom : expr) =
+    let visibility = ref Explicit in
+    let rec declared (atom : expr) =
       match atom.form with
-      | Ident when atom.first = atom.last -> atom.first
+      | Ident when atom.first = atom.last -> [ atom.first ]
+      | Underscore -> [ atom.first ]
       | Dot { form = Ident; first; last } when first = last ->
           irrelevant := true;
-          first
+          [ first ]
+      (* [{x y} : A] and [{{x}} : A] declare hidden and instance fields. *)
+      | Braces inner ->
+          visibility := Implicit;
+          hidden inner
+      | Double_braces inner ->
+          visibility := Instance;
+          hidden inner
       | _ -> fail_at atom.first "expected a declared name"
+    and hidden (inner : expr) =
+      match inner.form with
+      | Raw_app atoms -> List.concat_map declared atoms
+      | _ -> declared inner
     in
     let names =
       match lhs.form with
-      | Raw_app atoms -> List.map declared atoms
-      | _ -> [ declared lhs ]
+      | Raw_app atoms -> List.concat_map declared atoms
+      | _ -> declared lhs
     in
     let type_ = expression cursor in
     {
       token = first;
-      decl = Signature { names; type_; irrelevant = !irrelevant };
+      decl =
+        Signature
+          { names; type_; irrelevant = !irrelevant; visibility = !visibility };
     })
   else
     let with_patterns = ref [] in

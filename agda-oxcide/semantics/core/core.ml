@@ -621,9 +621,12 @@ and unify st solving level left right =
           if not (same_spine st level left_spine right_spine) then
             postpone st solving level left right)
         else if not solving then raise Mismatch
-        else if invert st left_spine <> None then
-          solve st level left_meta left_spine (force st right) left right
-        else solve st level right_meta right_spine (force st left) left right
+        else if
+          (* Either side may be the one whose scope contains the other. *)
+          not
+            (assign st level left_meta left_spine (force st right)
+            || assign st level right_meta right_spine (force st left))
+        then postpone st true level left right
     | VFlex (meta, spine), other ->
         if not solving then raise Mismatch;
         solve st level meta spine other left right
@@ -784,18 +787,28 @@ and invert st spine =
   | EProj _ :: _ -> None
 
 and solve st level meta spine value left right =
+  if not (assign st level meta spine value) then
+    postpone st true level left right
+
+(* Solve [meta spine := value] when the spine is a pattern and the value stays
+   within the metavariable's scope. *)
+and assign st level meta spine value =
   match invert st spine with
-  | None -> postpone st true level left right
+  | None -> false
   | Some (domain, map) -> (
+      let depth = st.depth in
       match rename st meta domain level map value with
-      | exception Exit -> postpone st true level left right
+      | exception Exit ->
+          st.depth <- depth;
+          false
       | body ->
           let rec wrap count term =
             if count = 0 then term
             else wrap (count - 1) (Lam (explicit "x", term))
           in
           st.metas.(meta).solution <- Some (eval st [] (wrap domain body));
-          st.solved <- st.solved + 1)
+          st.solved <- st.solved + 1;
+          true)
 
 (* Quote [value] from a context of [codomain] variables into the body of a
    solution with [domain] parameters. [Exit] reports an escaping variable. *)

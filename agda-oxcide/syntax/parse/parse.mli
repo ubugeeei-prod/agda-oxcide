@@ -43,7 +43,12 @@ and lam_clause = private { patterns : expr list; body : expr option }
 and declaration = private { token : int; decl : decl }
 
 and decl =
-  | Signature of { names : int list; type_ : expr; irrelevant : bool }
+  | Signature of {
+      names : int list;
+      type_ : expr;
+      irrelevant : bool;
+      visibility : visibility;
+    }
   | Clause of clause
   | Data of {
       name : int;
