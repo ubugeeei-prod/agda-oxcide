@@ -1,0 +1,148 @@
+type visibility = Explicit | Implicit | Instance
+
+type expr = { first : int; last : int; form : form }
+
+and form =
+  | Ident
+  | Literal
+  | Question
+  | Underscore
+  | Raw_app of expr list
+  | Paren of expr
+  | Braces of expr
+  | Double_braces of expr
+  | Named of int * expr
+  | Lambda of binding list * expr
+  | Absurd_lambda of visibility
+  | Ext_lambda of lam_clause list
+  | Pi of binding list * expr
+  | Arrow of expr * expr
+  | Let of declaration list * expr
+  | Dot of expr
+  | As of int * expr
+  | Absurd
+  | Record_expr of (int * expr) list
+  | Ellipsis
+
+and binding = {
+  visibility : visibility;
+  names : int list;
+  type_ : expr option;
+  irrelevant : bool;
+}
+
+and lam_clause = { patterns : expr list; body : expr option }
+and declaration = { token : int; decl : decl }
+
+and decl =
+  | Signature of {
+      names : int list;
+      type_ : expr;
+      irrelevant : bool;
+      visibility : visibility;
+    }
+  | Clause of clause
+  | Data of {
+      name : int;
+      params : binding list;
+      signature : expr option;
+      constructors : declaration list option;
+    }
+  | Record of {
+      name : int;
+      params : binding list;
+      signature : expr option;
+      body : declaration list option;
+    }
+  | Record_constructor of int
+  | Record_directive of int
+  | Fixity of { associativity : associativity; level : float; names : int list }
+  | Import of {
+      opened : bool;
+      name : expr;
+      arguments : expr list;
+      alias : int option;
+      directive : directive;
+    }
+  | Open of { name : expr; arguments : expr list; directive : directive }
+  | Module of {
+      name : expr option;
+      params : binding list;
+      body : declaration list;
+    }
+  | Module_alias of {
+      opened : bool;
+      name : int;
+      params : binding list;
+      target : expr;
+      directive : directive;
+    }
+  | Block of block * declaration list
+  | Pragma
+  | Pattern_synonym of { name : int; parameters : int list; body : expr }
+
+and associativity = Left | Right | Non
+
+and block =
+  | Private
+  | Abstract
+  | Instance_block
+  | Mutual
+  | Postulate
+  | Variable
+  | Field
+  | Opaque
+
+and clause = {
+  lhs : expr;
+  with_patterns : expr list;
+  rewrites : expr list;
+  withs : with_expr list;
+  rhs : expr option;
+  where_ : declaration list option;
+}
+
+and with_expr = { expression : expr; binder : int option }
+
+and directive = {
+  using : item list option;
+  hiding : item list;
+  renaming : rename list;
+  public : bool;
+}
+
+and item = { module_ : bool; name : int }
+and rename = { from : item; to_ : int }
+
+type t = {
+  tokens : Lex.t;
+  preamble : declaration list;
+  header : (expr * binding list) option;
+  declarations : declaration list;
+}
+
+type diagnostic = { token : int; message : string }
+
+exception Error of diagnostic
+exception Resource_exhausted
+
+let tokens (file : t) = file.tokens
+
+(* The top-level module name and telescope, when the file declares one. *)
+let header file = file.header
+
+(* Pragmas and imports written before the module header. They are in scope of
+   the header's telescope. Empty when the file has no header. *)
+let preamble file = file.preamble
+
+(* The module's declarations, after the header when there is one. *)
+let declarations file = file.declarations
+
+(* Copy the exact source spelling of a node's token interval. *)
+let name_text tokens (expr : expr) =
+  let first = Lex.token tokens expr.first in
+  let last = Lex.token tokens expr.last in
+  String.sub
+    (Source.bytes (Lex.source tokens))
+    first.#start
+    (last.#start + last.#length - first.#start)

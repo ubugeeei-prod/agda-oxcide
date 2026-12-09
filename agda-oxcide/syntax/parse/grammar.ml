@@ -1,0 +1,394 @@
+open Concrete
+open Cursor
+
+let starts_atom cursor =
+  match kind cursor with
+  | Lex.Name | Lex.Underscore | Lex.Hole | Lex.Decimal | Lex.String
+  | Lex.Character | Lex.Left_paren | Lex.Left_brace | Lex.Dot ->
+      true
+  | Lex.Keyword -> word cursor "record"
+  | _ -> false
+
+let starts_tail cursor =
+  match kind cursor with
+  | Lex.Lambda | Lex.Forall -> true
+  | Lex.Keyword -> word cursor "let"
+  | _ -> false
+
+let binder_name cursor =
+  match kind cursor with
+  | Lex.Name | Lex.Underscore -> take cursor
+  | _ -> fail cursor "expected a binder name"
+
+(* [(x y : A)], [{x : A}], and [{{x : A}}] can only begin a telescope. *)
+let at_typed_binding cursor =
+  let scan position =
+    let current = ref position in
+    while
+      match raw_kind cursor !current with
+      | Lex.Name | Lex.Underscore -> true
+      | _ -> false
+    do
+      incr current
+    done;
+    !current > position && raw_kind cursor !current = Lex.Colon
+  in
+  let after position =
+    match raw_kind cursor position with
+    | Lex.Left_paren -> scan (position + 1)
+    | Lex.Left_brace ->
+        if
+          raw_kind cursor (position + 1) = Lex.Left_brace
+          && adjacent cursor position
+        then scan (position + 2)
+        else scan (position + 1)
+    | _ -> false
+  in
+  match kind cursor with
+  | Lex.Dot -> adjacent cursor cursor.position && after (cursor.position + 1)
+  | Lex.Left_paren | Lex.Left_brace -> after cursor.position
+  | _ -> false
+
+let qualified_name cursor =
+  let first = take cursor in
+  while
+    raw_kind cursor cursor.position = Lex.Dot
+    && adjacent cursor (cursor.position - 1)
+    && adjacent cursor cursor.position
+    &&
+    match raw_kind cursor (cursor.position + 1) with
+    | Lex.Name -> true
+    | _ -> false
+  do
+    cursor.position <- cursor.position + 2
+  done;
+  node cursor first Ident
+
+let rec expression cursor =
+  enter cursor;
+  let result =
+    match kind cursor with
+    | Lex.Lambda -> lambda cursor
+    | Lex.Forall -> forall cursor
+    | Lex.Keyword when word cursor "let" -> let_in cursor
+    | Lex.Keyword when word cursor "do" -> unsupported cursor "do notation"
+    | _ ->
+        if at_typed_binding cursor then (
+          let first = token_at cursor cursor.position in
+          let bindings = telescope cursor in
+          expect cursor Lex.Arrow;
+          let body = expression cursor in
+          node cursor first (Pi (bindings, body)))
+        else
+          let left = application cursor in
+          if kind cursor = Lex.Arrow then (
+            ignore (take cursor);
+            let right = expression cursor in
+            node cursor left.first (Arrow (left, right)))
+          else left
+  in
+  leave cursor;
+  result
+
+and telescope cursor =
+  let bindings = ref [] in
+  while at_typed_binding cursor do
+    bindings := typed_binding cursor :: !bindings
+  done;
+  List.rev !bindings
+
+and typed_binding cursor =
+  let irrelevant = accept cursor Lex.Dot in
+  let visibility =
+    match kind cursor with
+    | Lex.Left_paren ->
+        ignore (take cursor);
+        Explicit
+    | Lex.Left_brace ->
+        ignore (take cursor);
+        if kind cursor = Lex.Left_brace then (
+          ignore (take cursor);
+          Instance)
+        else Implicit
+    | _ -> fail cursor "expected a binding"
+  in
+  let names = ref [] in
+  while kind cursor <> Lex.Colon do
+    names := binder_name cursor :: !names
+  done;
+  ignore (take cursor);
+  let type_ = expression cursor in
+  (match visibility with
+  | Explicit -> expect cursor Lex.Right_paren
+  | Implicit -> expect cursor Lex.Right_brace
+  | Instance ->
+      expect cursor Lex.Right_brace;
+      expect cursor Lex.Right_brace);
+  { visibility; names = List.rev !names; type_ = Some type_; irrelevant }
+
+(* Binders after a lambda or quantifier: names, hidden names, typed groups. *)
+and binders cursor =
+  let bindings = ref [] in
+  let running = ref true in
+  while !running do
+    if at_typed_binding cursor then
+      bindings := typed_binding cursor :: !bindings
+    else
+      match kind cursor with
+      | Lex.Name | Lex.Underscore ->
+          bindings :=
+            {
+              visibility = Explicit;
+              names = [ take cursor ];
+              type_ = None;
+              irrelevant = false;
+            }
+            :: !bindings
+      | Lex.Left_brace ->
+          ignore (take cursor);
+          let visibility =
+            if kind cursor = Lex.Left_brace then (
+              ignore (take cursor);
+              Instance)
+            else Implicit
+          in
+          let names = ref [] in
+          while kind cursor <> Lex.Right_brace do
+            names := binder_name cursor :: !names
+          done;
+          ignore (take cursor);
+          if visibility = Instance then expect cursor Lex.Right_brace;
+          if !names = [] then fail cursor "expected a hidden binder name";
+          List.iter
+            (fun name ->
+              bindings :=
+                {
+                  visibility;
+                  names = [ name ];
+                  type_ = None;
+                  irrelevant = false;
+                }
+                :: !bindings)
+            (List.rev !names)
+      | Lex.Left_paren -> unsupported cursor "pattern-matching binder"
+      | _ -> running := false
+  done;
+  List.rev !bindings
+
+and forall cursor =
+  let first = take cursor in
+  let bindings = binders cursor in
+  if bindings = [] then fail cursor "a quantifier needs a binder";
+  expect cursor Lex.Arrow;
+  let body = expression cursor in
+  node cursor first (Pi (bindings, body))
+
+and extended_lambda_follows cursor =
+  (* After [λ], a brace group containing a top-level arrow or an absurd
+     pattern is a clause block; otherwise it is a hidden binder. *)
+  let depth = ref 0 in
+  let position = ref (cursor.position + 1) in
+  let found = ref false in
+  let running = ref true in
+  if
+    raw_kind cursor !position = Lex.Left_paren
+    && raw_kind cursor (!position + 1) = Lex.Right_paren
+  then found := true;
+  while !running && not !found do
+    (match raw_kind cursor !position with
+    | Lex.End -> running := false
+    | Lex.Left_paren | Lex.Left_brace -> incr depth
+    | Lex.Right_paren -> decr depth
+    | Lex.Right_brace -> if !depth = 0 then running := false else decr depth
+    | Lex.Arrow -> if !depth = 0 then found := true
+    | _ -> ());
+    incr position
+  done;
+  !found
+
+and lambda_clause cursor ~closing =
+  let patterns = ref [] in
+  while starts_atom cursor do
+    patterns := atom cursor :: !patterns
+  done;
+  if !patterns = [] then fail cursor "expected a lambda clause pattern";
+  let body =
+    if accept cursor Lex.Arrow then Some (expression cursor)
+    else if
+      kind cursor = closing
+      || kind cursor = Lex.Semicolon
+      || kind cursor = Lex.End
+    then None
+    else fail cursor "expected a lambda clause arrow"
+  in
+  { patterns = List.rev !patterns; body }
+
+and lambda cursor =
+  let first = take cursor in
+  if kind cursor = Lex.Left_brace && extended_lambda_follows cursor then (
+    ignore (take cursor);
+    let clauses = ref [ lambda_clause cursor ~closing:Lex.Right_brace ] in
+    while accept cursor Lex.Semicolon do
+      clauses := lambda_clause cursor ~closing:Lex.Right_brace :: !clauses
+    done;
+    expect cursor Lex.Right_brace;
+    node cursor first (Ext_lambda (List.rev !clauses)))
+  else if keyword cursor "where" then (
+    ignore (take cursor);
+    let clauses = block cursor (lambda_clause ~closing:Lex.End) in
+    if clauses = [] then fail cursor "expected lambda clauses";
+    node cursor first (Ext_lambda clauses))
+  else if
+    kind cursor = Lex.Left_paren
+    && raw_kind cursor (cursor.position + 1) = Lex.Right_paren
+  then (
+    ignore (take cursor);
+    ignore (take cursor);
+    node cursor first (Absurd_lambda Explicit))
+  else if
+    kind cursor = Lex.Left_brace
+    && raw_kind cursor (cursor.position + 1) = Lex.Right_brace
+  then (
+    ignore (take cursor);
+    ignore (take cursor);
+    node cursor first (Absurd_lambda Implicit))
+  else
+    let bindings = binders cursor in
+    if bindings = [] then fail cursor "a lambda needs a binder";
+    expect cursor Lex.Arrow;
+    let body = expression cursor in
+    node cursor first (Lambda (bindings, body))
+
+and let_in cursor =
+  let first = take cursor in
+  let declarations = block cursor cursor.declaration in
+  if not (keyword cursor "in") then fail cursor "expected in";
+  ignore (take cursor);
+  let body = expression cursor in
+  node cursor first (Let (declarations, body))
+
+and application cursor =
+  if starts_tail cursor then expression cursor
+  else if not (starts_atom cursor) then fail cursor "expected an expression"
+  else
+    let first = atom cursor in
+    if not (starts_atom cursor || starts_tail cursor) then first
+    else
+      let atoms = ref [ first ] in
+      let running = ref true in
+      while !running do
+        if starts_atom cursor then atoms := atom cursor :: !atoms
+        else if starts_tail cursor then (
+          atoms := expression cursor :: !atoms;
+          running := false)
+        else running := false
+      done;
+      node cursor first.first (Raw_app (List.rev !atoms))
+
+and atom cursor =
+  enter cursor;
+  let first = token_at cursor cursor.position in
+  let result =
+    match kind cursor with
+    | Lex.Name ->
+        let name = qualified_name cursor in
+        if kind cursor = Lex.At && name.first = name.last then (
+          ignore (take cursor);
+          let pattern = atom cursor in
+          node cursor first (As (name.first, pattern)))
+        else name
+    | Lex.Underscore ->
+        ignore (take cursor);
+        node cursor first Underscore
+    | Lex.Hole ->
+        ignore (take cursor);
+        node cursor first Question
+    | Lex.Decimal | Lex.String | Lex.Character ->
+        ignore (take cursor);
+        if
+          raw_kind cursor cursor.position = Lex.Dot
+          && adjacent cursor (cursor.position - 1)
+          && raw_kind cursor (cursor.position + 1) = Lex.Decimal
+          && adjacent cursor cursor.position
+        then unsupported cursor "floating-point literal";
+        node cursor first Literal
+    | Lex.Left_paren ->
+        ignore (take cursor);
+        if accept cursor Lex.Right_paren then node cursor first Absurd
+        else
+          let inner = expression cursor in
+          expect cursor Lex.Right_paren;
+          node cursor first (Paren inner)
+    | Lex.Left_brace ->
+        ignore (take cursor);
+        if kind cursor = Lex.Left_brace && adjacent cursor (cursor.position - 1)
+        then (
+          ignore (take cursor);
+          let inner = braced cursor in
+          expect cursor Lex.Right_brace;
+          expect cursor Lex.Right_brace;
+          node cursor first (Double_braces inner))
+        else if accept cursor Lex.Right_brace then
+          let absurd = { first; last = first; form = Absurd } in
+          node cursor first (Braces absurd)
+        else
+          let inner = braced cursor in
+          expect cursor Lex.Right_brace;
+          node cursor first (Braces inner)
+    | Lex.Dot ->
+        if
+          raw_kind cursor (cursor.position + 1) = Lex.Dot
+          && raw_kind cursor (cursor.position + 2) = Lex.Dot
+          && adjacent cursor cursor.position
+          && adjacent cursor (cursor.position + 1)
+        then (
+          cursor.position <- cursor.position + 3;
+          node cursor first Ellipsis)
+        else (
+          ignore (take cursor);
+          if not (starts_atom cursor) then fail cursor "expected a dotted term";
+          let inner = atom cursor in
+          node cursor first (Dot inner))
+    | Lex.Keyword when word cursor "record" ->
+        ignore (take cursor);
+        if kind cursor <> Lex.Left_brace then
+          unsupported cursor "record update expression";
+        ignore (take cursor);
+        let fields = ref [] in
+        while kind cursor <> Lex.Right_brace do
+          let name =
+            if kind cursor = Lex.Name then take cursor
+            else fail cursor "expected a record field name"
+          in
+          expect cursor Lex.Equals;
+          let value = expression cursor in
+          fields := (name, value) :: !fields;
+          if kind cursor <> Lex.Right_brace then expect cursor Lex.Semicolon
+        done;
+        ignore (take cursor);
+        node cursor first (Record_expr (List.rev !fields))
+    | _ -> fail cursor "expected an expression"
+  in
+  leave cursor;
+  result
+
+and braced cursor =
+  let first = token_at cursor cursor.position in
+  let inner = expression cursor in
+  if kind cursor = Lex.Equals then
+    match inner.form with
+    | Ident when inner.first = inner.last ->
+        ignore (take cursor);
+        let value = expression cursor in
+        node cursor first (Named (inner.first, value))
+    | _ -> fail cursor "expected a named argument"
+  else inner
+
+and name cursor =
+  match kind cursor with
+  | Lex.Name -> take cursor
+  | _ -> fail cursor "expected a name"
+
+and parameters cursor =
+  (* Declaration telescopes also allow bare and hidden untyped names. *)
+  binders cursor

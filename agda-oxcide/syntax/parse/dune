@@ -1,8 +1,39 @@
+; The parser is one library per module, in dependency order, behind [Parse].
+
+(library
+ (name concrete)
+ (public_name agx-syntax.concrete)
+ (modules concrete)
+ (libraries agx-text.source agx-syntax.lex)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
+ (name cursor)
+ (public_name agx-syntax.cursor)
+ (modules cursor)
+ (libraries agx-syntax.lex agx-syntax.concrete)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
+ (name grammar)
+ (public_name agx-syntax.grammar)
+ (modules grammar)
+ (libraries agx-syntax.lex agx-syntax.concrete agx-syntax.cursor)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
 (library
  (name parse)
  (public_name agx-syntax.parse)
  (modules parse)
- (libraries agx-text.source agx-syntax.lex)
+ (libraries
+  agx-text.source
+  agx-syntax.lex
+  agx-syntax.concrete
+  agx-syntax.cursor
+  agx-syntax.grammar)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
