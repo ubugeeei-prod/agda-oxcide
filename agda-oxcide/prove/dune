@@ -1,0 +1,27 @@
+(library
+ (name prove)
+ (public_name agx-prove)
+ (modules prove)
+ (libraries
+  agx-text.build
+  agx-text.source
+  agx-syntax.lex
+  agx-syntax.lossless
+  agx-semantics.typing
+  agx-semantics.elab
+  agx-semantics.check)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name prove_test)
+ (modules prove_test)
+ (libraries agx-prove agx-test-support))
+
+(install
+ (section lib)
+ (files prove.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE))

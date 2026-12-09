@@ -1,0 +1,16 @@
+(executable
+ (name x)
+ (public_name agx-x)
+ (package agx-dev)
+ (modules x)
+ (libraries unix))
+
+(test
+ (name x_test)
+ (modules x_test)
+ (libraries agx-dev.exec agx-test-support unix)
+ (deps x.exe ../dune-workspace))
+
+(install
+ (section share)
+ (files ../LICENSE))

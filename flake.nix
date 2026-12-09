@@ -4,7 +4,7 @@
   inputs.oxcaml.url = "github:oxcaml/oxcaml/5b5f19c242ee617ba50e88a43d89fb45afb744bd";
   inputs.nixpkgs.follows = "oxcaml/nixpkgs";
 
-  outputs = { nixpkgs, oxcaml, ... }:
+  outputs = { self, nixpkgs, oxcaml, ... }:
     let
       systems = [ "aarch64-darwin" "aarch64-linux" "x86_64-linux" ];
       forSystems = nixpkgs.lib.genAttrs systems;
@@ -18,6 +18,27 @@
         oxcaml_checked = checkedCompiler system;
         # Keep an explicit upstream compiler build with and without its suite.
         oxcaml = (checkedCompiler system).overrideAttrs (_: { doCheck = false; });
+        x =
+          let pkgs = nixpkgs.legacyPackages.${system};
+          in pkgs.ocamlPackages.buildDunePackage {
+            pname = "agx-dev";
+            version = "0.0.0";
+            duneVersion = "3";
+            doCheck = false;
+            src = pkgs.lib.fileset.toSource {
+              root = ./.;
+              fileset = pkgs.lib.fileset.unions [
+                ./dune-project ./dune-workspace ./LICENSE
+                ./x/dune-project ./x/dune ./x/x.ml ./x/x_test.ml ./x/exec
+              ];
+            };
+          };
+      });
+      apps = forSystems (system: {
+        x = {
+          type = "app";
+          program = "${self.packages.${system}.x}/bin/agx-x";
+        };
       });
       devShells = forSystems (system:
         let
@@ -26,7 +47,7 @@
           default = pkgs.mkShell {
             AGX_DEV_SHELL = "1";
             packages = with pkgs; [
-              agda autoconf automake coreutils jq just opam pkg-config rsync which
+              agda autoconf automake coreutils jq opam pkg-config rsync which
             ];
           };
         });

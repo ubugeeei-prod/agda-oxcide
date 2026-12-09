@@ -1,0 +1,20 @@
+(library
+ (name fmt)
+ (public_name agx-fmt)
+ (modules fmt)
+ (libraries agx-text.build agx-text.source agx-syntax.lex)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name fmt_test)
+ (modules fmt_test)
+ (libraries agx-fmt agx-semantics.elab agx-syntax.lossless agx-test-support))
+
+(install
+ (section lib)
+ (files fmt.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE))

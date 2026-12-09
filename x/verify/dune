@@ -1,0 +1,9 @@
+(executable
+ (name verify)
+ (modules verify)
+ (libraries unix))
+
+(executable
+ (name verify_test)
+ (modules verify_test)
+ (libraries agx-dev.exec agx-test-support unix))

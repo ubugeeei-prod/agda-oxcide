@@ -9,11 +9,11 @@ model, and tests. Related text primitives share the `agx-text` package.
 | `incremental` | Typed dependency queries and result backdating | `agx-incremental` |
 | `json` | Bounded parsing and serialization | `agx-json` |
 | `json_rpc` | Bounded Content-Length transport and envelopes | `agx-json-rpc` |
-| `test_support` | Named cases and assertions; test-only | `agx-test-support` |
 | `text` | Storage, construction, interning, scanning, UTF-8, positions | `agx-text.*` |
 | `tree` | Lossless green/red storage and structural queries | `agx-tree` |
 
 All libraries use the bundled OxCaml standard library and runtime, with no
 third-party OCaml dependencies. The root `dune-workspace` connects the packages.
-Cross-library tests and compatibility fixtures belong in `tests/`; developer
-orchestration belongs in `tools/`.
+Tests, including allocation checks, stay beside their implementation. Shared
+compatibility fixtures and developer orchestration belong in `x/`. These generic
+libraries never depend on the Agda-specific implementation in `agda-oxcide/`.

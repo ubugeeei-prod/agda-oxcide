@@ -1,0 +1,190 @@
+(* Development tasks use only the bundled standard library. Argument vectors
+   cross process boundaries directly; no command is interpreted by a shell. *)
+
+exception Child_failed of int
+
+let dry_run = ref false
+let system_environment = ref false
+
+let execute arguments =
+  match arguments with
+  | [] -> invalid_arg "x: empty command"
+  | program :: _ ->
+      if !dry_run then (
+        print_endline
+          (String.concat " " (List.map (Printf.sprintf "%S") arguments));
+        Unix.WEXITED 0)
+      else
+        let process =
+          Unix.create_process program (Array.of_list arguments) Unix.stdin
+            Unix.stdout Unix.stderr
+        in
+        snd (Unix.waitpid [] process)
+
+let run arguments =
+  match execute arguments with
+  | Unix.WEXITED 0 -> ()
+  | Unix.WEXITED code -> raise (Child_failed code)
+  | Unix.WSIGNALED signal | Unix.WSTOPPED signal ->
+      Printf.eprintf "x: child terminated by signal %d\n" signal;
+      raise (Child_failed 1)
+
+let opam arguments = run ([ "opam"; "exec"; "--switch=."; "--" ] @ arguments)
+let build targets = opam ([ "dune"; "build" ] @ targets)
+let verifier = "_build/default/x/verify/verify.exe"
+let benchmark = "_build/default/x/bench/bench.exe"
+
+let verify action =
+  build [ "x/verify/verify.exe" ];
+  opam [ verifier; action ]
+
+let toolchain () =
+  run
+    [
+      "opam";
+      "list";
+      "--switch=.";
+      "--installed";
+      "--columns=name,version";
+      "oxcaml-compiler";
+      "dune";
+      "ocamlformat";
+    ];
+  run [ "agda"; "--version" ]
+
+let setup () =
+  run [ "git"; "submodule"; "update"; "--init"; "--recursive" ];
+  (match execute [ "opam"; "switch"; "list"; "--short" ] with
+  | Unix.WEXITED 0 -> ()
+  | _ -> run [ "opam"; "init"; "--bare"; "--no-setup"; "--yes" ]);
+  if !dry_run || not (Sys.file_exists "_opam/.opam-switch/switch-config") then
+    run
+      [
+        "opam";
+        "switch";
+        "create";
+        ".";
+        "--yes";
+        "--no-switch";
+        "--assume-depexts";
+        "--packages=oxcaml-compiler.5.4.0-ox9";
+        "--repos=ox=git+https://github.com/oxcaml/opam-repository.git,default";
+      ];
+  run
+    [
+      "opam";
+      "install";
+      "--switch=.";
+      "--yes";
+      "--assume-depexts";
+      "oxcaml-compiler.5.4.0-ox9";
+      "dune.3.22.2+ox";
+      "ocamlformat.0.29.0+ox";
+    ];
+  build [ "x/x.exe" ];
+  toolchain ()
+
+let usage =
+  "Usage: x [--system] [--plan] \
+   <setup|build|test|check|fmt|fmt-check|oracle|toolchain|bench|bench-agda|profile|benchmark>\n\
+   Benchmark and profile arguments are forwarded unchanged.\n\
+   --plan prints argument vectors without executing commands.\n\
+   --system uses the current environment without invoking Nix."
+
+let valid = function
+  | [
+      ( "setup" | "build" | "test" | "check" | "fmt" | "fmt-check" | "oracle"
+      | "toolchain" );
+    ] ->
+      true
+  | ("bench" | "bench-agda" | "profile") :: _ -> true
+  | [ "benchmark" ] | [ "benchmark"; _ ] -> true
+  | _ -> false
+
+let enter_environment arguments =
+  if
+    (not !dry_run) && (not !system_environment)
+    && Sys.getenv_opt "AGX_DEV_SHELL" <> Some "1"
+  then
+    let executable =
+      if Filename.is_relative Sys.executable_name then
+        Filename.concat (Sys.getcwd ()) Sys.executable_name
+      else Sys.executable_name
+    in
+    Unix.execvp "nix"
+      (Array.of_list
+         ([ "nix"; "develop"; "--command"; executable ] @ arguments))
+
+let dispatch = function
+  | [ "setup" ] -> setup ()
+  | [ "toolchain" ] -> toolchain ()
+  | [ "build" ] -> build [ "--profile"; "dev"; "@all" ]
+  | [ "test" ] -> verify "native"
+  | [ "check" ] ->
+      build [ "@fmt" ];
+      verify "all"
+  | [ "fmt" ] -> opam [ "dune"; "fmt" ]
+  | [ "fmt-check" ] -> build [ "@fmt" ]
+  | [ "oracle" ] -> verify "oracle"
+  | (("bench" | "bench-agda" | "profile") as action) :: arguments ->
+      build [ "--profile"; "release"; "x/bench/bench.exe" ];
+      opam (benchmark :: action :: arguments)
+  | ([ "benchmark" ] | [ "benchmark"; _ ]) as arguments ->
+      let output =
+        match arguments with
+        | [ _; output ] -> output
+        | _ -> ".tools/benchmarks"
+      in
+      build
+        [
+          "--profile"; "release"; "agda-oxcide/bin/agx.exe"; "x/bench/bench.exe";
+        ];
+      run
+        [
+          "node";
+          "x/bench/collect.mjs";
+          "_build/default/agda-oxcide/bin/agx.exe";
+          benchmark;
+          output;
+        ]
+  | _ -> invalid_arg "x: invalid task"
+
+let main () =
+  let arguments = List.tl (Array.to_list Sys.argv) in
+  let rec options = function
+    | "--plan" :: rest ->
+        dry_run := true;
+        options rest
+    | "--system" :: rest ->
+        system_environment := true;
+        options rest
+    | rest -> rest
+  in
+  let arguments = options arguments in
+  match arguments with
+  | [] | [ "--help" ] | [ "help" ] ->
+      print_endline usage;
+      0
+  | arguments when valid arguments ->
+      if not (Sys.file_exists "dune-workspace") then
+        failwith "run x from the repository root";
+      enter_environment arguments;
+      dispatch arguments;
+      0
+  | _ ->
+      prerr_endline usage;
+      2
+
+let () =
+  let code =
+    try main () with
+    | Child_failed code -> code
+    | Failure message | Sys_error message ->
+        prerr_endline ("x: " ^ message);
+        1
+    | Unix.Unix_error (error, operation, path) ->
+        Printf.eprintf "x: %s %s: %s\n" operation path
+          (Unix.error_message error);
+        1
+  in
+  exit code

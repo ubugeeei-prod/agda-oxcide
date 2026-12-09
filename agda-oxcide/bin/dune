@@ -1,0 +1,42 @@
+(executable
+ (name agx)
+ (public_name agx)
+ (modules agx)
+ (modes native)
+ (libraries
+  agx-text.build
+  agx-text.source
+  agx-json-rpc
+  agx-syntax.lex
+  agx-syntax.lossless
+  agx-semantics.check
+  agx-fmt
+  agx-lint
+  agx-prove
+  agx-lsp)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name agx_test)
+ (modules agx_test)
+ (libraries agx-dev.exec agx-test-support unix)
+ (deps
+  ../../x/fixtures/owned/identity.agda
+  ../../x/fixtures/owned/nat.agda
+  ../../x/fixtures/owned/recursive_nat.agda)
+ (action
+  (run
+   %{test}
+   ./%{exe:agx.exe}
+   %{dep:../../x/fixtures/owned/identity.agda}
+   %{dep:../../x/fixtures/owned/nat.agda}
+   %{dep:../../x/fixtures/owned/recursive_nat.agda})))
+
+(install
+ (section lib)
+ (files agx.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE))

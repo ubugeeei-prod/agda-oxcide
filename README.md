@@ -1,4 +1,4 @@
-# agx
+# agda-oxcide (agx)
 
 An OxCaml implementation of an integrated Agda toolchain, designed around shared
 in-memory infrastructure, explicit resource ownership, and independently checked
@@ -40,76 +40,74 @@ cancellation and a total process-memory limit remain future work.
 This repository is at the beginning of Phase 1. `agx check` implements an initial
 dependent-function and first-order datatype subset, including the owned identity
 and natural-number fixtures.
-It is **not yet a full Agda compiler**.
+Native code generation is not implemented yet. This is **not a full Agda compiler**.
 Package compatibility, self-hosting, and performance superiority have not been
-established. See [the roadmap](docs/roadmap.md) for acceptance criteria and
-[the decision log](docs/logs/0001_foundations.md) for the initial design.
+established. See [the roadmap](agda-oxcide/roadmap.md) for acceptance criteria and
+[the decision log](x/decisions/0001_foundations.md) for the initial design.
 
 ## Development
 
-On Apple Silicon macOS or x86-64 and ARM64 Linux, install Git, Nix with flakes
-enabled, and `just`, then run the following from the checkout.
+Development supports Apple Silicon macOS and x86-64/ARM64 Linux. Choose the
+environment that fits your machine.
+
+With Nix, install Git and Nix with flakes enabled, then run:
 
 ```sh
-just setup
-just check
-just oracle
+nix run .#x -- setup
+nix run .#x -- check
+nix run .#x -- oracle
 ```
 
-`just setup` checks out the pinned fixture submodules and installs OxCaml
-`5.4.0-ox9`, Dune `3.22.2+ox`, and the OxCaml fork of OCamlFormat `0.29.0+ox`
-into the local `_opam/` switch. The first run builds OxCaml from source. Nix
-supplies Agda 2.8.0, opam, and the system tools for the build and verification.
-The setup retains the Nix environment in `.tools/dev-profile`. If `just` is absent
-from your shell, start with `nix develop --command just setup`.
+The owned development command bootstraps without an existing opam switch.
+Setup installs pinned OxCaml `5.4.0-ox9`, Dune `3.22.2+ox`, and OCamlFormat
+`0.29.0+ox`. Nix supplies upstream Agda 2.8.0 and system build tools. No external
+task runner or authored shell script is required.
 
-`just check` runs the development build, formatting check, and the OxCaml
-verifier under `tools/` for native and allocation tests, safe specifications,
-fixture provenance, filename checks, and the dependency policy. `just oracle`
-exercises the upstream Agda compatibility smoke baseline. CI uses the same
-recipes, and command logs are available under `.tools/check_logs/`.
-
-Use `just build` and `just test` for native iteration, and `just fmt` to apply
-formatting. For a targeted build, enter `nix develop` and run
-`opam exec --switch=. -- dune build lib/alloc/alloc_test.exe`. Dune reuses
-incremental outputs in `_build/`.
-`just toolchain` shows the resolved tools. All of these are development tools.
-Distributed `agx` executables must not require opam, Dune, Nix, Rust, or Agda.
-
-After `just build`, try the native entrypoint directly:
+Without Nix, provide Git, a C toolchain, OCaml, opam, autoconf, automake,
+pkg-config, and rsync. Bootstrap the same owned task command directly:
 
 ```sh
-_build/default/cli/agx.exe check tests/_fixtures/owned/identity.agda
+ocaml -I +unix unix.cma x/x.ml --system setup
+_build/default/x/x.exe --system build
 ```
 
-Use `-` for standard input. Source byte limits, shared type-checking work budgets, and
-distinct error exit statuses are documented in [the CLI](cli/README.md).
-Unsupported declarations and unresolved goals fail explicitly.
+Setup installs the pinned OxCaml tools in the local `_opam/` switch. For the full
+verification suite, also provide Agda 2.8.0, `jq`, and `sha256sum`, then run:
 
-Use `just bench` to collect benchmark samples and `just profile` to investigate
-heap allocations. See [allocation and timing measurements](docs/performance.md).
+```sh
+_build/default/x/x.exe --system check
+_build/default/x/x.exe --system oracle
+```
 
-`nix build .#oxcaml` builds the pinned upstream compiler revision for qualification.
-`nix build .#oxcaml_checked` also runs that revision's full upstream suite.
+`--system` uses your current environment and never invokes Nix. Building and
+running agx does not require the upstream Agda oracle or benchmark tools.
 
-All source and project documentation is written in English.
+After building, run the native product directly:
+
+```sh
+_build/default/agda-oxcide/bin/agx.exe check x/fixtures/owned/identity.agda
+```
+
+Distributed agx executables must not require Nix, opam, Dune, Rust, or Agda.
+See [the CLI](agda-oxcide/bin/README.md), [development tasks](x/README.md), and
+[measurements](x/bench/README.md) for usage and current limits.
 
 ## Workspace
 
-Shared infrastructure lives in [`lib/`](lib/README.md) as separate Dune packages.
-[`syntax/`](syntax/README.md) owns lossless language syntax; `semantics/` owns
-resolution, elaboration, the type checker, and semantic queries as implemented.
-The executable lives in `cli/`; reusable workflows live directly in `check/`,
-`format/`, `lint/`, `prove/`, `lsp/`, and `workspace/`.
-Checking, proof assistance, formatting, linting, language-server features, and
-native compilation share those layers. Native lowering consumes checked semantics.
-Each library keeps its implementation, interface, Agda specification, and unit
-tests together. [`tests/`](tests/_fixtures/README.md) contains cross-library tests
-and the pinned compatibility corpus; `tools/` contains developer orchestration.
-The root `dune-workspace` connects the packages and their declared dependencies.
+| Directory | Responsibility |
+| --- | --- |
+| [`agda-oxcide/`](agda-oxcide/README.md) | Agda-specific syntax, semantics, tooling, and entrypoint |
+| [`lib/`](lib/README.md) | Language-independent libraries used to implement the processor |
+| [`x/`](x/README.md) | Native development tasks, verification, benchmarks, fixtures, and decisions |
+
+The processor depends on generic libraries. Generic libraries do not depend on
+Agda syntax or types. Documentation, tests, allocation checks, and safe Agda
+specifications stay beside their implementations. The root `dune-workspace`
+connects independently declared packages. Decision records live under
+[`x/decisions/`](x/decisions/).
 
 ## License
 
 Original agx code is [MIT licensed](LICENSE). External fixtures and dependencies
 retain their own licenses, including file-level exceptions. See
-[licensing and provenance](docs/licensing.md).
+[licensing and provenance](x/verify/licensing.md).

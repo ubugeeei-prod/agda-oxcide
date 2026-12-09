@@ -5,21 +5,23 @@
   project owner changes this policy. Existing contributor pull requests can be
   reviewed and merged without changing that delivery policy.
 - Make small commits using Conventional Commits. Never prefix titles with `[codex]`.
-- Record decisions, rationale, evidence, and open questions in `docs/logs/`.
+- Record decisions, rationale, evidence, and open questions in `x/decisions/`.
 - Use lowercase `snake_case` for authored filenames, except standard names such
   as `README.md`, `AGENTS.md`, and tool-required names. Align module basenames:
   `source.ml`, `source.mli`, `source.agda`, and `source_test.ml`.
-- Name components by their concrete responsibility, such as `semantics/typing`.
+- Name components by their concrete responsibility, such as
+  `agda-oxcide/semantics/typing`.
 - Keep Agda specifications and proofs beside the implementation they describe.
   Do not create a root-level proof directory.
 - Keep language-independent libraries under `lib/`; group text primitives in
-  `lib/text/`. Put lexing and lossless syntax views under `syntax/`; put
-  resolution, elaboration, the type checker, and semantic queries under
-  `semantics/`. Put the executable in `cli/` and workflows in their own root
-  directories, such as `check/` and `format/`. `tools/` is developer orchestration
-  only. Use short component names such as `lex`, `alloc`,
-  `intern`, `build`, `elab`, `format`, `lint`, and `prove`.
-  Colocate unit tests with implementations; reserve `tests/` for integration and fixtures.
+  `lib/text/`. Put the Agda-specific implementation in `agda-oxcide/`, including
+  its `bin/` entrypoint and shared syntax, semantics, and tooling libraries.
+  Generic libraries must not depend on the processor; production libraries must
+  not depend on development code. `x/` owns native development tasks, verification,
+  benchmarks, decision records, and shared fixtures. Use short component names:
+  `lex`, `alloc`, `intern`, `build`, `elab`, `fmt`, `lint`, and `prove`.
+  Colocate documentation, unit tests, and allocation tests with implementations.
+  Preserve external fixture filenames and licenses under `x/fixtures/`.
 - Express tests as named behavioral cases with clear expected and actual values.
   Prefer small functions over long monolithic test blocks. Preserve exhaustive
   boundary coverage when improving readability.
@@ -31,6 +33,8 @@
 - Keep OxCaml code free of third-party OCaml/opam dependencies. The bundled
   standard library and runtime are allowed. Keep the Rust Cranelift bridge and
   developer-only executables distinct from the production runtime dependency graph.
+- Keep development task logic and tests in OxCaml. Do not introduce a task-runner
+  dependency or authored shell/Python scripts. Nix and CI invoke native commands.
 - Preserve all source bytes, including trivia and malformed input, in syntax storage.
 - Never accept unsupported syntax, unchecked declarations, or unresolved goals as success.
 - Distinguish specification proofs, executable conformance tests, and end-to-end

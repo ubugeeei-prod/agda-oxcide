@@ -4,4 +4,4 @@
 *.agda linguist-language=Agda
 
 # Upstream compatibility inputs retain their own provenance and language mix.
-tests/_fixtures/git/** linguist-vendored
+x/fixtures/git/** linguist-vendored

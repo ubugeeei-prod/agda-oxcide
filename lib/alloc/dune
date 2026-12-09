@@ -17,3 +17,8 @@
 (install
  (section share)
  (files ../../LICENSE))
+
+(test
+ (name allocation_test)
+ (modules allocation_test)
+ (libraries agx-alloc agx-test-support))

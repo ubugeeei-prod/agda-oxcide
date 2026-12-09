@@ -14,3 +14,8 @@
 (install
  (section lib)
  (files intern.agda))
+
+(test
+ (name allocation_test)
+ (modules allocation_test)
+ (libraries agx-text.intern agx-test-support))

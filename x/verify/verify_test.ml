@@ -1,0 +1,120 @@
+open Test_support
+
+let absolute path =
+  if Filename.is_relative path then Filename.concat (Sys.getcwd ()) path
+  else path
+
+let self = absolute Sys.executable_name
+
+let mock_child () =
+  match (Sys.getenv_opt "AGX_VERIFY_MOCK", Filename.basename Sys.argv.(0)) with
+  | Some _, "agda" ->
+      Array.iter print_endline Sys.argv;
+      exit 0
+  | Some mode, "dune" ->
+      print_endline
+        (match mode with
+        | "allowed" ->
+            "(default ((external_deps ((unix required) (runtime_events \
+             required) (agx-text.source required) (agx-syntax.lex \
+             required)))))"
+        | "malformed" -> "(default (external_deps ("
+        | "layer" -> "(default ((external_deps ((agx-specific required)))))"
+        | _ -> "(default ((external_deps ((third_party required)))))");
+      exit 0
+  | _ -> ()
+
+let checker = ref ""
+
+let expect ?environment code arguments =
+  let result = Exec.run ?environment (!checker :: arguments) in
+  require
+    (result.status = Exec.Exited code)
+    (Printf.sprintf "expected exit %d: %s%s" code result.stdout result.stderr);
+  result
+
+let environment directory mode =
+  let retained =
+    Unix.environment () |> Array.to_list
+    |> List.filter (fun value ->
+           (not (String.starts_with ~prefix:"PATH=" value))
+           && not (String.starts_with ~prefix:"AGX_VERIFY_MOCK=" value))
+  in
+  Array.of_list ([ "PATH=" ^ directory; "AGX_VERIFY_MOCK=" ^ mode ] @ retained)
+
+let cli_failures_remain_distinct () =
+  ignore (expect 0 [ "--help" ]);
+  ignore (expect 2 [ "unknown_action" ]);
+  ignore (expect 1 [ "proofs"; "--agda"; "/nonexistent/agx_test_agda" ])
+
+let dependency_reports_fail_closed () =
+  Exec.with_directory (fun directory ->
+      Unix.symlink self (Filename.concat directory "dune");
+      List.iter
+        (fun (mode, code) ->
+          ignore
+            (expect
+               ~environment:(environment directory mode)
+               code [ "dependencies" ]))
+        [ ("third_party", 1); ("allowed", 0); ("malformed", 1) ])
+
+let proof_discovery_includes_the_processing_package () =
+  Exec.with_directory (fun directory ->
+      let agda = Filename.concat directory "agda" in
+      Unix.symlink self agda;
+      let result =
+        expect
+          ~environment:(environment directory "allowed")
+          0
+          [ "proofs"; "--agda"; agda ]
+      in
+      require
+        (Exec.contains result.stdout "agda-oxcide/syntax/lex/lex.agda")
+        "syntax disappeared from proof discovery";
+      require
+        (Exec.contains result.stdout "x/x.agda")
+        "development tasks disappeared from proof discovery")
+
+let generic_libraries_cannot_depend_on_the_processor () =
+  Exec.with_directory (fun directory ->
+      Unix.mkdir (Filename.concat directory "lib") 0o700;
+      Unix.mkdir (Filename.concat directory "agda-oxcide") 0o700;
+      let write path text =
+        Out_channel.with_open_bin (Filename.concat directory path)
+          (fun channel -> output_string channel text)
+      in
+      write "lib/dune"
+        "(library (name general) (public_name agx-general) (libraries \
+         agx-specific))";
+      write "agda-oxcide/dune"
+        "(library (name specific) (public_name agx-specific))";
+      Unix.symlink self (Filename.concat directory "dune");
+      let previous = Sys.getcwd () in
+      Unix.chdir directory;
+      let result =
+        Fun.protect
+          ~finally:(fun () -> Unix.chdir previous)
+          (fun () ->
+            expect
+              ~environment:(environment directory "layer")
+              1 [ "dependencies" ])
+      in
+      require
+        (Exec.contains result.stderr "forbidden library direction")
+        "the library boundary was not enforced")
+
+let () =
+  mock_child ();
+  match Array.to_list Sys.argv with
+  | [ _; executable ] ->
+      checker := absolute executable;
+      run "verify"
+        [
+          case "CLI failures remain distinct" cli_failures_remain_distinct;
+          case "dependency reports fail closed" dependency_reports_fail_closed;
+          case "proof discovery includes the processor"
+            proof_discovery_includes_the_processing_package;
+          case "generic libraries cannot depend on the processor"
+            generic_libraries_cannot_depend_on_the_processor;
+        ]
+  | _ -> fail "verify_test expects the verifier executable"

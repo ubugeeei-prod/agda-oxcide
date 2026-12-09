@@ -13,3 +13,8 @@
 (install
  (section lib)
  (files build.agda))
+
+(test
+ (name allocation_test)
+ (modules allocation_test)
+ (libraries agx-text.build agx-test-support))

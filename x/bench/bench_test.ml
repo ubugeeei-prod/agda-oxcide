@@ -1,0 +1,179 @@
+open Test_support
+
+let executable = ref ""
+
+let invoke arguments =
+  let result = Exec.run (!executable :: arguments) in
+  require (result.status = Exec.Exited 0) (result.stdout ^ result.stderr);
+  result.stdout
+
+let rows text =
+  String.split_on_char '\n' text
+  |> List.filter (fun line -> line <> "")
+  |> List.map (fun line -> Array.of_list (String.split_on_char ',' line))
+
+let number row column = float_of_string row.(column)
+let integer row column = int_of_string row.(column)
+
+let samples text ~iterations ~runs ~workloads inspect =
+  match rows text with
+  | [] -> fail "missing CSV header"
+  | header :: rows ->
+      let counts = Hashtbl.create 16 in
+      List.iter
+        (fun row ->
+          equal_int ~expected:iterations (integer row 2);
+          require (number row 3 > 0.) "nonpositive wall measurement";
+          require (number row 4 >= 0.) "negative CPU measurement";
+          require (number row 5 >= 0.) "negative allocation measurement";
+          let previous =
+            Option.value ~default:0 (Hashtbl.find_opt counts row.(0))
+          in
+          Hashtbl.replace counts row.(0) (previous + 1);
+          inspect row)
+        rows;
+      equal_int ~expected:workloads (Hashtbl.length counts);
+      Hashtbl.iter (fun _ count -> equal_int ~expected:runs count) counts;
+      header
+
+let small_workloads_preserve_checksums_and_allocation () =
+  let output =
+    invoke [ "bench"; "--iterations"; "1024"; "--warmup"; "0"; "--runs"; "2" ]
+  in
+  let inspect row =
+    let name = row.(0) in
+    let checksum = integer row 7 in
+    if String.starts_with ~prefix:"scan_" name then (
+      let expected =
+        if String.ends_with ~suffix:"_early" name then 2560
+        else if String.ends_with ~suffix:"_late" name then 1046016
+        else if String.ends_with ~suffix:"_miss" name then 1048576
+        else fail "unknown scanner workload"
+      in
+      equal_int ~expected checksum;
+      require (number row 5 <= 512.) "scanner allocated per operation")
+    else if name = "source_equal" then (
+      equal_int ~expected:512 checksum;
+      require (number row 5 <= 512.) "source comparison allocated per operation")
+    else if name = "source_copy" then (
+      equal_int ~expected:512 checksum;
+      require (number row 6 > 8.) "copy allocation disappeared")
+    else if String.starts_with ~prefix:"check_" name then (
+      equal_int ~expected:2560 checksum;
+      if name = "check_cached" || name = "check_noop_update" then
+        require (number row 5 <= 512.) "cached checking allocated per operation"
+      else require (number row 6 > 8.) "fresh checking allocation disappeared")
+    else fail ("unknown workload: " ^ name)
+  in
+  let header = samples output ~iterations:1024 ~runs:2 ~workloads:12 inspect in
+  equal_string
+    ~expected:
+      "workload,sample,iterations,wall_ns,cpu_ns,allocated_bytes,bytes_per_op,checksum"
+    (String.concat "," (Array.to_list header))
+
+let partial_cycles_have_reference_checksums () =
+  match
+    rows
+      (invoke
+         [
+           "bench";
+           "scan_scalar_early";
+           "--iterations";
+           "5";
+           "--warmup";
+           "0";
+           "--runs";
+           "1";
+         ])
+  with
+  | [ _; row ] -> equal_int ~expected:11 (integer row 7)
+  | _ -> fail "unexpected partial-cycle sample count"
+
+let checking_stages_record_actual_query_work () =
+  let output =
+    invoke [ "bench-agda"; "--iterations"; "3"; "--warmup"; "0"; "--runs"; "2" ]
+  in
+  let names =
+    [
+      "agda_lex";
+      "agda_parse";
+      "agda_typing";
+      "agda_check";
+      "agda_warm";
+      "agda_noop";
+      "agda_edit";
+    ]
+  in
+  let inspect row =
+    let name = row.(0) in
+    require (List.mem name names) "unknown checking stage";
+    if name = "agda_lex" then
+      require (integer row 7 > 384) "missing token checksum"
+    else equal_int ~expected:384 (integer row 7);
+    if name = "agda_warm" || name = "agda_noop" then
+      List.iter
+        (fun column -> equal_int ~expected:0 (integer row column))
+        [ 8; 9; 10 ];
+    if name = "agda_edit" then (
+      require (integer row 8 >= 0 && integer row 9 >= 0) "negative query counts";
+      equal_int ~expected:3 (integer row 10))
+  in
+  let header = samples output ~iterations:3 ~runs:2 ~workloads:7 inspect in
+  equal_string ~expected:"scans" header.(8);
+  equal_string ~expected:"parses" header.(9);
+  equal_string ~expected:"checks" header.(10)
+
+let heap_profiles_retain_sampled_source_locations () =
+  let output =
+    invoke
+      [ "profile"; "source_copy"; "--iterations"; "64"; "--sampling-rate"; "1" ]
+  in
+  let prefix =
+    "profile: workload=source_copy iterations=64 sampling_rate=1 checksum=32 \
+     word_samples="
+  in
+  (match String.split_on_char '\n' output with
+  | header :: _ when String.starts_with ~prefix header ->
+      let count =
+        String.sub header (String.length prefix)
+          (String.length header - String.length prefix)
+        |> int_of_string
+      in
+      require (count > 0) "missing allocation samples"
+  | _ -> fail "missing profile header");
+  require
+    (Exec.contains output "source.ml" || Exec.contains output "copy_slice")
+    "sampled source locations disappeared"
+
+let invalid_arguments_do_not_become_measurements () =
+  List.iter
+    (fun arguments ->
+      require
+        ((Exec.run (!executable :: arguments)).status = Exec.Exited 2)
+        "invalid benchmark arguments succeeded")
+    [
+      [ "bench"; "missing_workload" ];
+      [ "bench"; "--iterations"; "0" ];
+      [ "bench-agda"; "scan_scalar_early" ];
+      [ "profile" ];
+      [ "profile"; "source_copy"; "--sampling-rate"; "nan" ];
+    ]
+
+let () =
+  match Array.to_list Sys.argv with
+  | [ _; path ] ->
+      executable :=
+        if Filename.is_relative path then Filename.concat (Sys.getcwd ()) path
+        else path;
+      run "bench"
+        [
+          case "small workloads"
+            small_workloads_preserve_checksums_and_allocation;
+          case "partial cycles" partial_cycles_have_reference_checksums;
+          case "incremental query work" checking_stages_record_actual_query_work;
+          case "sampled source locations"
+            heap_profiles_retain_sampled_source_locations;
+          case "invalid arguments fail"
+            invalid_arguments_do_not_become_measurements;
+        ]
+  | _ -> fail "bench_test expects the benchmark executable"

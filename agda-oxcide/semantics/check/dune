@@ -1,0 +1,28 @@
+(library
+ (name check)
+ (public_name agx-semantics.check)
+ (modules check)
+ (libraries
+  agx-text.source
+  agx-text.utf8
+  agx-text.intern
+  agx-syntax.lex
+  agx-syntax.lossless
+  agx-semantics.elab
+  agx-semantics.typing)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name check_test)
+ (modules check_test)
+ (libraries agx-semantics.check agx-test-support)
+ (deps
+  ../../../x/fixtures/owned/identity.agda
+  ../../../x/fixtures/owned/nat.agda
+  ../../../x/fixtures/owned/recursive_nat.agda
+  ../../../x/fixtures/owned/sort_shadow.agda))
+
+(install
+ (section lib)
+ (files check.agda))

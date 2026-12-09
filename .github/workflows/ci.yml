@@ -22,7 +22,7 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
-      - run: jq -e '.schema == 1 and (.fixtures | length > 0)' tests/_fixtures/manifest.json
+      - run: jq -e '.schema == 1 and (.fixtures | length > 0)' x/fixtures/manifest.json
       - run: git submodule foreach --recursive 'git diff --exit-code HEAD'
 
   verification:
@@ -64,15 +64,17 @@ jobs:
           path: |
             ~/.opam
             _opam
-          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/setup_switch.sh', 'flake.nix', 'flake.lock') }}
+          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('x/x.ml', 'flake.nix', 'flake.lock') }}
+          restore-keys: |
+            opam-${{ runner.os }}-${{ runner.arch }}-
       - name: Build and retain the pinned developer environment
         shell: bash
-        run: nix develop --command just setup 2>&1 | tee .tools/check_logs/toolchain.txt
+        run: nix run .#x -- setup
       - name: Check build, formatting, fixtures, specifications, and native tests
-        run: nix develop --command just check
+        run: nix run .#x -- check
       - name: Establish the upstream oracle smoke baseline
         if: matrix.arch == 'x64'
-        run: nix develop --command just oracle
+        run: nix run .#x -- oracle
       - uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.opam-cache.outputs.cache-hit != 'true'
         with:
@@ -89,7 +91,7 @@ jobs:
         if: matrix.arch == 'x64' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           AGX_BENCH_RUNNER: ${{ matrix.runner }}
-        run: nix develop --command just benchmark .tools/check_logs/benchmarks
+        run: nix run .#x -- benchmark .tools/check_logs/benchmarks
       - name: Retain verification and oracle evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

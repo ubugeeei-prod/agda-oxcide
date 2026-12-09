@@ -1,0 +1,22 @@
+open Test_support
+
+let iterations = 100000
+
+let alloc_handles_have_no_per_operation_allocation () =
+  let arena = Alloc.create ~capacity:64 in
+  measure_allocation "unboxed_alloc_handle" ~iterations
+    ~expected:(iterations * 8) (fun () ->
+      let checksum = ref 0 in
+      for _ = 1 to iterations do
+        Alloc.reset arena;
+        let allocation = Alloc.alloc arena ~size:8 ~alignment:8 in
+        checksum := !checksum + allocation.#length
+      done;
+      !checksum)
+
+let () =
+  run "agx-alloc allocation"
+    [
+      case "alloc handles have no per operation allocation"
+        alloc_handles_have_no_per_operation_allocation;
+    ]
