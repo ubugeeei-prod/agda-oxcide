@@ -7,6 +7,14 @@ checked proof code actions for clients supporting versioned document edits.
 Every feature reads the shared document queries. UTF-16 ranges come from the
 owned text index. Protocol output contains framed JSON only.
 
+| Module | Responsibility |
+| --- | --- |
+| `wire` | Request fields, protocol values, bounded message text |
+| `sync` | Open, full-text change, close, and published diagnostics |
+| `outline` | Flat document symbols in source order |
+| `edits` | Formatting edits and checked proof actions |
+| `lsp` | The session's phases, dispatch, and the serving loop |
+
 Full-text changes replace the source once, even when a notification contains
 several full snapshots. Stale versions are ignored. A rejected newer update
 invalidates the document's synchronized state: reopen it before requesting
@@ -28,6 +36,14 @@ range-edit synchronization, asynchronous scheduling, and preemptive cancellation
 are not implemented. The serial loop completes one bounded request before the
 next; it does not advertise or claim asynchronous cancellation.
 
-The colocated safe model records exit-state laws. Native protocol tests and the
-entrypoint's standalone subprocess test provide additional evidence, not a proof
-of protocol or I/O refinement.
+Each module has a safe model beside it. `lsp` proves that an exited session
+processes nothing, that exit code 0 is reached only from the shutdown phase,
+and that the code is 0 or 1. `sync` proves that versions never go back, that a
+stale or repeated message changes nothing, and that the last text of a batch
+wins. `wire` proves that bounded text stays within its budget, is a prefix of
+the text, and is the whole text when it fits. `outline` proves that the flat
+outline preserves source order and lists every declared name once. `edits`
+proves that editor positions are strictly ordered and that overlap is
+symmetric and excludes ranges that only meet. The named cases and the
+entrypoint's subprocess test are further evidence; none of this is a proof of
+protocol or I/O refinement.

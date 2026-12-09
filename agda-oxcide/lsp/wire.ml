@@ -1,0 +1,95 @@
+(* Request fields and protocol values shared by every handler. *)
+
+exception Request_error of int * string
+
+let invalid message = raise (Request_error (-32602, message))
+
+let resource () =
+  raise (Request_error (-32001, "request resource budget exhausted"))
+
+let object_ = Json.object_
+
+let require_object = function
+  | Json.Object _ as value -> value
+  | _ -> invalid "expected an object"
+
+let required value name =
+  match Json.member value name with
+  | Some value -> value
+  | None -> invalid ("missing field: " ^ name)
+
+let text = function
+  | Json.String value -> value
+  | _ -> invalid "expected a string"
+
+let integer value =
+  match Json.integer value with
+  | Some value when value >= -2147483648 && value <= 2147483647 -> value
+  | _ -> invalid "expected a signed 32-bit integer"
+
+let params (request : Json_rpc.request) =
+  match request.params with
+  | Some value -> require_object value
+  | None -> invalid "missing parameters"
+
+let bounded_text value =
+  let length = ref (min 4096 (String.length value)) in
+  if !length < String.length value then
+    while !length > 0 && Char.code value.[!length] land 0xc0 = 0x80 do
+      decr length
+    done;
+  if !length = String.length value then value else String.sub value 0 !length
+
+let point line character =
+  object_ [ ("line", Json.int line); ("character", Json.int character) ]
+
+let zero_range = object_ [ ("start", point 0 0); ("end", point 0 0) ]
+
+let range document start length =
+  let index = Workspace.positions document in
+  let first = Index.position index ~offset:start in
+  let last = Index.position index ~offset:(start + length) in
+  object_
+    [
+      ("start", point first.#line first.#character);
+      ("end", point last.#line last.#character);
+    ]
+
+let diagnostic document ~severity ~start ~length message =
+  object_
+    [
+      ("range", range document start length);
+      ("severity", Json.int severity);
+      ("source", Json.string "agx");
+      ("message", Json.string (bounded_text message));
+    ]
+
+let publish ~uri ?version diagnostics =
+  Json_rpc.notification ~method_:"textDocument/publishDiagnostics"
+    (object_
+       ([ ("uri", Json.string uri); ("diagnostics", Json.array diagnostics) ]
+       @
+       match version with
+       | None -> []
+       | Some version -> [ ("version", Json.int version) ]))
+
+let object_path value path =
+  List.fold_left
+    (fun value name ->
+      match Json.member value name with
+      | None -> object_ []
+      | Some value -> require_object value)
+    value path
+
+let log message =
+  Json_rpc.notification ~method_:"window/logMessage"
+    (object_
+       [ ("type", Json.int 1); ("message", Json.string (bounded_text message)) ])
+
+(* The open document a request names, with its identifier object. *)
+let document workspace value =
+  let identifier = require_object (required value "textDocument") in
+  let uri = text (required identifier "uri") in
+  match Workspace.find workspace ~uri with
+  | Some document -> (identifier, document)
+  | None -> invalid "document is not open; reopen it before requesting analysis"

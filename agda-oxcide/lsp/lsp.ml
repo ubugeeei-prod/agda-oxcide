@@ -1,3 +1,5 @@
+open Wire
+
 type phase = Created | Running | Shutdown | Exited of int
 
 type t = {
@@ -8,137 +10,11 @@ type t = {
 
 type step = { messages : Json.t list; exit_code : int option }
 
-exception Request_error of int * string
-
 let create ?workspace () =
   let workspace =
     match workspace with Some value -> value | None -> Workspace.create ()
   in
   { workspace; phase = Created; proof_actions = false }
-
-let invalid message = raise (Request_error (-32602, message))
-
-let resource () =
-  raise (Request_error (-32001, "request resource budget exhausted"))
-
-let object_ = Json.object_
-
-let require_object = function
-  | Json.Object _ as value -> value
-  | _ -> invalid "expected an object"
-
-let required value name =
-  match Json.member value name with
-  | Some value -> value
-  | None -> invalid ("missing field: " ^ name)
-
-let text = function
-  | Json.String value -> value
-  | _ -> invalid "expected a string"
-
-let integer value =
-  match Json.integer value with
-  | Some value when value >= -2147483648 && value <= 2147483647 -> value
-  | _ -> invalid "expected a signed 32-bit integer"
-
-let params (request : Json_rpc.request) =
-  match request.params with
-  | Some value -> require_object value
-  | None -> invalid "missing parameters"
-
-let bounded_text value =
-  let length = ref (min 4096 (String.length value)) in
-  if !length < String.length value then
-    while !length > 0 && Char.code value.[!length] land 0xc0 = 0x80 do
-      decr length
-    done;
-  if !length = String.length value then value else String.sub value 0 !length
-
-let point line character =
-  object_ [ ("line", Json.int line); ("character", Json.int character) ]
-
-let zero_range = object_ [ ("start", point 0 0); ("end", point 0 0) ]
-
-let range document start length =
-  let index = Workspace.positions document in
-  let first = Index.position index ~offset:start in
-  let last = Index.position index ~offset:(start + length) in
-  object_
-    [
-      ("start", point first.#line first.#character);
-      ("end", point last.#line last.#character);
-    ]
-
-let diagnostic document ~severity ~start ~length message =
-  object_
-    [
-      ("range", range document start length);
-      ("severity", Json.int severity);
-      ("source", Json.string "agx");
-      ("message", Json.string (bounded_text message));
-    ]
-
-let publish ~uri ?version diagnostics =
-  Json_rpc.notification ~method_:"textDocument/publishDiagnostics"
-    (object_
-       ([ ("uri", Json.string uri); ("diagnostics", Json.array diagnostics) ]
-       @
-       match version with
-       | None -> []
-       | Some version -> [ ("version", Json.int version) ]))
-
-let diagnostics document =
-  let messages =
-    try
-      let checked =
-        match Workspace.check document with
-        | Ok _ -> []
-        | Error (error : Check.diagnostic) ->
-            [
-              diagnostic document ~severity:1 ~start:error.start
-                ~length:error.length error.message;
-            ]
-      in
-      let linted =
-        match Workspace.lint document with
-        | Error _ -> []
-        | Ok report ->
-            List.map
-              (fun (error : Lint.diagnostic) ->
-                diagnostic document ~severity:2 ~start:error.start
-                  ~length:error.length error.message)
-              report.diagnostics
-      in
-      checked @ linted
-    with Index.Resource_exhausted ->
-      [
-        object_
-          [
-            ("range", zero_range);
-            ("severity", Json.int 1);
-            ("source", Json.string "agx");
-            ("message", Json.string "position index resource budget exhausted");
-          ];
-      ]
-  in
-  publish ~uri:(Workspace.uri document)
-    ~version:(Workspace.version document)
-    messages
-
-let document session value =
-  let identifier = require_object (required value "textDocument") in
-  let uri = text (required identifier "uri") in
-  match Workspace.find session.workspace ~uri with
-  | Some document -> (identifier, document)
-  | None -> invalid "document is not open; reopen it before requesting analysis"
-
-let object_path value path =
-  List.fold_left
-    (fun value name ->
-      match Json.member value name with
-      | None -> object_ []
-      | Some value -> require_object value)
-    value path
 
 let supports_proof_actions capabilities =
   let workspace = object_path capabilities [ "workspace"; "workspaceEdit" ] in
@@ -186,297 +62,7 @@ let initialize session request =
           ] );
     ]
 
-let did_open session value =
-  let item = require_object (required value "textDocument") in
-  let uri = text (required item "uri") in
-  let version = integer (required item "version") in
-  if text (required item "languageId") <> "agda" then
-    invalid "expected Agda document";
-  let source = Source.of_string (text (required item "text")) in
-  diagnostics (Workspace.open_document session.workspace ~uri ~version source)
-
-let did_change session value =
-  let identifier, document = document session value in
-  (* A rejected new snapshot cannot leave the old one available as if it were
-     synchronized. Stale older messages above leave the current snapshot alone. *)
-  try
-    let version = integer (required identifier "version") in
-    if version <= Workspace.version document then raise Workspace.Stale_version;
-    let changes =
-      match required value "contentChanges" with
-      | Json.Array changes -> changes
-      | _ -> invalid "expected contentChanges array"
-    in
-    let rec latest remaining last = function
-      | [] -> last
-      | change :: rest ->
-          if remaining = 0 then resource ();
-          let change = require_object change in
-          if
-            Json.member change "range" <> None
-            || Json.member change "rangeLength" <> None
-          then invalid "only full-text synchronization is supported";
-          latest (remaining - 1) (Some (text (required change "text"))) rest
-    in
-    let source =
-      match latest 4096 None changes with
-      | None -> Workspace.source document
-      | Some value -> Source.of_string value
-    in
-    Workspace.change session.workspace document ~version source;
-    diagnostics document
-  with
-  | Workspace.Stale_version -> raise Workspace.Stale_version
-  | Request_error (code, message) ->
-      Workspace.close session.workspace document;
-      raise (Request_error (code, message ^ "; reopen the document"))
-  | error ->
-      Workspace.close session.workspace document;
-      raise error
-
-let did_close session value =
-  let _, document = document session value in
-  let uri = Workspace.uri document in
-  Workspace.close session.workspace document;
-  publish ~uri []
-
-let checked_tool = function
-  | Ok value -> value
-  | Error (error : Check.diagnostic) ->
-      raise
-        (Request_error
-           ( (if error.kind = Check.Resource then -32001 else -32803),
-             bounded_text error.message ))
-
-let formatting session value =
-  let _, document = document session value in
-  let options = require_object (required value "options") in
-  if integer (required options "tabSize") <= 0 then
-    invalid "tabSize must be positive";
-  (match required options "insertSpaces" with
-  | Json.Bool _ -> ()
-  | _ -> invalid "expected insertSpaces boolean");
-  let edits = checked_tool (Workspace.fmt document) in
-  if List.length edits > 4096 then resource ();
-  Json.array
-    (List.map
-       (fun (edit : Fmt.edit) ->
-         object_
-           [
-             ("range", range document edit.start edit.removed);
-             ("newText", Json.string edit.inserted);
-           ])
-       edits)
-
-let symbols session value =
-  let _, document = document session value in
-  match Workspace.syntax document with
-  | Error error when error.kind = Check.Resource -> resource ()
-  | Error _ -> Json.array []
-  | Ok syntax ->
-      let declarations = Parse.declarations syntax in
-      let tokens = Parse.tokens syntax in
-      let source = Workspace.source document in
-      let remaining = ref (1024 * 1024) in
-      let count = ref 0 in
-      let pending = ref [] in
-      let emit name kind =
-        if !count = 1024 then resource ();
-        incr count;
-        let token = Lex.token tokens name in
-        if token.#length > !remaining then resource ();
-        remaining := !remaining - token.#length;
-        let name =
-          Option.get
-            (Source.slice source ~start:token.#start ~length:token.#length)
-        in
-        let symbol =
-          object_
-            [
-              ("name", Json.string name);
-              ("kind", Json.int kind);
-              ( "location",
-                object_
-                  [
-                    ("uri", Json.string (Workspace.uri document));
-                    ("range", range document token.#start token.#length);
-                  ] );
-            ]
-        in
-        pending := symbol :: !pending
-      in
-      (* Functions are 12, datatypes and records 10, constructors 9, fields
-         8, and modules 2 in the protocol's symbol kinds. *)
-      let rec visit (declaration : Parse.declaration) =
-        match declaration.decl with
-        | Parse.Signature { names; _ } ->
-            List.iter (fun name -> emit name 12) names
-        | Parse.Data { name; constructors; _ } ->
-            emit name 10;
-            List.iter
-              (fun (constructor : Parse.declaration) ->
-                match constructor.decl with
-                | Parse.Signature { names; _ } ->
-                    List.iter (fun name -> emit name 9) names
-                | Parse.Block (_, inner) ->
-                    List.iter
-                      (fun (inner : Parse.declaration) ->
-                        match inner.decl with
-                        | Parse.Signature { names; _ } ->
-                            List.iter (fun name -> emit name 9) names
-                        | _ -> ())
-                      inner
-                | _ -> ())
-              (Option.value constructors ~default:[])
-        | Parse.Record { name; body; _ } ->
-            emit name 10;
-            List.iter
-              (fun (member : Parse.declaration) ->
-                match member.decl with
-                | Parse.Record_constructor constructor -> emit constructor 9
-                | Parse.Block (Parse.Field, fields) ->
-                    List.iter
-                      (fun (field : Parse.declaration) ->
-                        match field.decl with
-                        | Parse.Signature { names; _ } ->
-                            List.iter (fun name -> emit name 8) names
-                        | _ -> ())
-                      fields
-                | _ -> ())
-              (Option.value body ~default:[])
-        | Parse.Module { name = Some name; body; _ } ->
-            emit name.last 2;
-            List.iter visit body
-        | Parse.Module { name = None; body; _ } -> List.iter visit body
-        | Parse.Block (_, inner) -> List.iter visit inner
-        | _ -> ()
-      in
-      List.iter visit declarations;
-      Json.array (List.rev !pending)
-
-type selected_range = {
-  first_line : int;
-  first_column : int;
-  last_line : int;
-  last_column : int;
-}
-
-let selected_range value =
-  let value = require_object value in
-  let position name =
-    let value = require_object (required value name) in
-    let line = integer (required value "line") in
-    let column = integer (required value "character") in
-    if line < 0 || column < 0 then invalid "negative editor position";
-    (line, column)
-  in
-  let first_line, first_column = position "start" in
-  let last_line, last_column = position "end" in
-  if
-    first_line > last_line
-    || (first_line = last_line && first_column > last_column)
-  then invalid "reversed editor range";
-  { first_line; first_column; last_line; last_column }
-
-let touches document selection (token : Lex.token) =
-  let index = Workspace.positions document in
-  let first = Index.position index ~offset:token.#start in
-  let last = Index.position index ~offset:(token.#start + token.#length) in
-  let before left_line left_column right_line right_column =
-    left_line < right_line
-    || (left_line = right_line && left_column < right_column)
-  in
-  if
-    selection.first_line = selection.last_line
-    && selection.first_column = selection.last_column
-  then
-    not
-      (before selection.last_line selection.last_column first.#line
-         first.#character
-      || before last.#line last.#character selection.first_line
-           selection.first_column)
-  else
-    before first.#line first.#character selection.last_line
-      selection.last_column
-    && before selection.first_line selection.first_column last.#line
-         last.#character
-
-let wants_quickfix context =
-  let context = require_object context in
-  (match required context "diagnostics" with
-  | Json.Array _ -> ()
-  | _ -> invalid "expected diagnostics array");
-  match Json.member context "only" with
-  | None -> true
-  | Some (Json.Array kinds) ->
-      List.fold_left
-        (fun accepts kind ->
-          let kind = text kind in
-          accepts || kind = "" || kind = "quickfix")
-        false kinds
-  | _ -> invalid "expected code action kinds array"
-
-let proof_actions session value =
-  let _, document = document session value in
-  let selection = selected_range (required value "range") in
-  if not (wants_quickfix (required value "context")) then Json.array []
-  else
-    match Workspace.prove document with
-    | Error error when error.kind = Check.Resource -> resource ()
-    | Error _ -> Json.array []
-    | Ok result ->
-        let tokens = Parse.tokens (Check.syntax result.checked) in
-        if
-          not
-            (List.exists
-               (fun (solution : Prove.solution) ->
-                 touches document selection (Lex.token tokens solution.token))
-               result.solutions)
-        then Json.array []
-        else
-          let remaining = ref (1024 * 1024) in
-          let edits =
-            List.map
-              (fun (solution : Prove.solution) ->
-                if String.length solution.replacement > !remaining then
-                  resource ();
-                remaining := !remaining - String.length solution.replacement;
-                let token = Lex.token tokens solution.token in
-                object_
-                  [
-                    ("range", range document token.#start token.#length);
-                    ("newText", Json.string solution.replacement);
-                  ])
-              result.solutions
-          in
-          let document_edit =
-            object_
-              [
-                ( "textDocument",
-                  object_
-                    [
-                      ("uri", Json.string (Workspace.uri document));
-                      ("version", Json.int (Workspace.version document));
-                    ] );
-                ("edits", Json.array edits);
-              ]
-          in
-          Json.array
-            [
-              object_
-                [
-                  ("title", Json.string "Fill checked goals in this document");
-                  ("kind", Json.string "quickfix");
-                  ( "edit",
-                    object_
-                      [ ("documentChanges", Json.array [ document_edit ]) ] );
-                ];
-            ]
-
-let log message =
-  Json_rpc.notification ~method_:"window/logMessage"
-    (object_
-       [ ("type", Json.int 1); ("message", Json.string (bounded_text message)) ])
+let open_document session value = snd (document session.workspace value)
 
 let is_notification = function
   | "initialized" | "exit" | "textDocument/didOpen" | "textDocument/didChange"
@@ -523,19 +109,24 @@ let dispatch session (request : Json_rpc.request) =
             raise (Request_error (-32600, "method requires a notification"));
           match request.method_ with
           | "initialized" | "$/cancelRequest" | "$/setTrace" -> []
-          | "textDocument/didOpen" -> [ did_open session (params request) ]
-          | "textDocument/didChange" -> [ did_change session (params request) ]
-          | "textDocument/didClose" -> [ did_close session (params request) ]
+          | "textDocument/didOpen" ->
+              [ Sync.did_open session.workspace (params request) ]
+          | "textDocument/didChange" ->
+              [ Sync.did_change session.workspace (params request) ]
+          | "textDocument/didClose" ->
+              [ Sync.did_close session.workspace (params request) ]
           | "shutdown" when not notification ->
               session.phase <- Shutdown;
               reply Json.null
           | "textDocument/formatting" when not notification ->
-              reply (formatting session (params request))
+              let value = params request in
+              reply (Edits.formatting (open_document session value) value)
           | "textDocument/documentSymbol" when not notification ->
-              reply (symbols session (params request))
+              reply (Outline.symbols (open_document session (params request)))
           | "textDocument/codeAction"
             when (not notification) && session.proof_actions ->
-              reply (proof_actions session (params request))
+              let value = params request in
+              reply (Edits.proof_actions (open_document session value) value)
           | "initialize" -> reject (-32600) "server is already initialized"
           | _ ->
               if notification then []

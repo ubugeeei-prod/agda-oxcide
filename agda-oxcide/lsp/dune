@@ -1,21 +1,118 @@
 (library
+ (name wire)
+ (public_name agx-lsp.wire)
+ (modules wire)
+ (libraries agx-json agx-json-rpc agx-text.index agx-workspace)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
+ (name sync)
+ (public_name agx-lsp.sync)
+ (modules sync)
+ (libraries
+  agx-json
+  agx-text.source
+  agx-text.index
+  agx-semantics.check
+  agx-lint
+  agx-workspace
+  agx-lsp.wire)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
+ (name outline)
+ (public_name agx-lsp.outline)
+ (modules outline)
+ (libraries
+  agx-json
+  agx-text.source
+  agx-syntax.lex
+  agx-syntax.parse
+  agx-semantics.check
+  agx-workspace
+  agx-lsp.wire)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
+ (name edits)
+ (public_name agx-lsp.edits)
+ (modules edits)
+ (libraries
+  agx-json
+  agx-text.index
+  agx-syntax.lex
+  agx-syntax.parse
+  agx-semantics.check
+  agx-fmt
+  agx-prove
+  agx-workspace
+  agx-lsp.wire)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
  (name lsp)
  (public_name agx-lsp)
  (modules lsp)
  (libraries
   agx-json
   agx-json-rpc
-  agx-text.source
   agx-text.index
-  agx-syntax.lex
-  agx-syntax.parse
-  agx-semantics.check
-  agx-fmt
-  agx-lint
-  agx-prove
-  agx-workspace)
+  agx-workspace
+  agx-lsp.wire
+  agx-lsp.sync
+  agx-lsp.outline
+  agx-lsp.edits)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name wire_test)
+ (modules wire_test)
+ (libraries
+  agx-lsp.wire
+  agx-json
+  agx-json-rpc
+  agx-text.source
+  agx-workspace
+  agx-test-support))
+
+(test
+ (name sync_test)
+ (modules sync_test)
+ (libraries
+  agx-lsp.sync
+  agx-lsp.wire
+  agx-json
+  agx-workspace
+  agx-source-cases
+  agx-test-support))
+
+(test
+ (name outline_test)
+ (modules outline_test)
+ (libraries
+  agx-lsp.outline
+  agx-lsp.wire
+  agx-json
+  agx-text.source
+  agx-workspace
+  agx-test-support))
+
+(test
+ (name edits_test)
+ (modules edits_test)
+ (libraries
+  agx-lsp.edits
+  agx-lsp.wire
+  agx-json
+  agx-text.source
+  agx-syntax.lex
+  agx-workspace
+  agx-test-support))
 
 (test
  (name lsp_test)
@@ -24,7 +121,7 @@
 
 (install
  (section lib)
- (files lsp.agda))
+ (files edits.agda lsp.agda outline.agda sync.agda wire.agda))
 
 (install
  (section share)
