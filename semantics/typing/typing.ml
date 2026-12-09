@@ -17,10 +17,16 @@ type error =
   | Visibility_mismatch
   | Type_mismatch
   | Invalid_universe
+  | Expected_datatype
+  | Expected_constructor
+  | Constructor_result
+  | Constructor_universe
+  | Recursive_field
+  | Opaque_global
 
 exception Error of error
 
-type resource = Steps | Depth | Globals
+type resource = Steps | Depth | Globals | Constructors | Fields
 
 exception Resource_exhausted of resource
 
@@ -31,9 +37,34 @@ type value =
   | Neutral of neutral
 
 and closure = { environment : value list; body : term }
-and neutral = Local of int | Apply of visibility * neutral * value
 
-type binding = { type_ : value; value : value; body : term }
+and neutral =
+  | Local of int
+  | Constant of int
+  | Apply of visibility * neutral * value
+
+type datatype = {
+  global : int;
+  level : int;
+  type_ : value;
+  value : value;
+  mutable constructors : constructor array;
+  mutable complete : bool;
+}
+
+and constructor = {
+  global : int;
+  datatype : int;
+  ordinal : int;
+  type_ : value;
+  value : value;
+  fields : string;
+}
+
+type binding =
+  | Defined of { type_ : value; value : value; body : term }
+  | Datatype of datatype
+  | Constructor of constructor
 
 type t = {
   mutable remaining : int;
@@ -41,13 +72,21 @@ type t = {
   max_globals : int;
   mutable bindings : binding option array;
   mutable count : int;
+  mutable declaring : bool;
 }
 
 let create ?(max_steps = 1_000_000) ?(max_depth = 256) ?(max_globals = 100_000)
     () =
   if max_steps < 0 || max_depth < 0 || max_globals < 0 then
     invalid_arg "Typing.create: negative resource limit";
-  { remaining = max_steps; max_depth; max_globals; bindings = [||]; count = 0 }
+  {
+    remaining = max_steps;
+    max_depth;
+    max_globals;
+    bindings = [||];
+    count = 0;
+    declaring = false;
+  }
 
 let globals typing = typing.count
 let remaining_steps typing = typing.remaining
@@ -74,6 +113,77 @@ let binding typing index =
   | Some binding -> binding
   | None -> assert false
 
+let binding_type = function
+  | Defined { type_; _ } -> type_
+  | Datatype data -> data.type_
+  | Constructor constructor -> constructor.type_
+
+let binding_value = function
+  | Defined { value; _ } -> value
+  | Datatype data -> data.value
+  | Constructor constructor -> constructor.value
+
+let ensure_published typing =
+  if typing.declaring then
+    invalid_arg "Typing: a datatype declaration is not published"
+
+let append_binding typing binding =
+  if typing.count = typing.max_globals then raise (Resource_exhausted Globals);
+  if typing.count = Array.length typing.bindings then (
+    let capacity = Array.length typing.bindings in
+    let added = min (max 8 capacity) (typing.max_globals - capacity) in
+    if added > Sys.max_array_length - capacity then
+      raise (Resource_exhausted Globals);
+    let bindings = Array.make (capacity + added) None in
+    Array.blit typing.bindings 0 bindings 0 capacity;
+    typing.bindings <- bindings);
+  let global = typing.count in
+  typing.bindings.(global) <- Some binding;
+  typing.count <- global + 1;
+  global
+
+let checked_data typing global =
+  match binding typing global with
+  | Datatype data when data.complete -> data
+  | _ -> raise (Error Expected_datatype)
+
+let checked_constructor typing global =
+  match binding typing global with
+  | Constructor constructor -> constructor
+  | _ -> raise (Error Expected_constructor)
+
+type constructor_view = #{ datatype : int; ordinal : int; fields : int }
+type field_view = #{ visibility : visibility; recursive : bool }
+
+let datatype_level typing global =
+  ensure_published typing;
+  (checked_data typing global).level
+
+let constructors typing global =
+  ensure_published typing;
+  Array.to_list (checked_data typing global).constructors
+  |> List.map (fun (constructor : constructor) -> constructor.global)
+
+let[@zero_alloc] constructor typing global =
+  ensure_published typing;
+  let constructor = checked_constructor typing global in
+  #{
+     datatype = constructor.datatype;
+     ordinal = constructor.ordinal;
+     fields = String.length constructor.fields;
+   }
+
+let[@zero_alloc] field typing ~constructor:global index =
+  ensure_published typing;
+  let constructor = checked_constructor typing global in
+  if index < 0 || index >= String.length constructor.fields then
+    invalid_arg "Typing.field: invalid field index";
+  let flags = Char.code constructor.fields.[index] in
+  #{
+     visibility = (if flags land 1 = 0 then Explicit else Implicit);
+     recursive = flags land 2 <> 0;
+   }
+
 let same_visibility expected actual =
   if expected <> actual then raise (Error Visibility_mismatch)
 
@@ -85,7 +195,7 @@ let rec evaluate typing depth environment term =
   tick typing depth;
   match term with
   | Var index -> lookup environment index
-  | Global index -> (binding typing index).value
+  | Global index -> binding_value (binding typing index)
   | Sort level -> Universe level
   | Pi (visibility, domain, body) ->
       Function
@@ -149,6 +259,7 @@ and neutral_equal typing depth level left right =
   tick typing depth;
   match (left, right) with
   | Local left, Local right -> left = right
+  | Constant left, Constant right -> left = right
   | Apply (lv, lf, la), Apply (rv, rf, ra) ->
       lv = rv
       && neutral_equal typing (depth + 1) level lf rf
@@ -159,7 +270,7 @@ let rec infer_value typing depth types environment level term =
   tick typing depth;
   match term with
   | Var index -> lookup types index
-  | Global index -> (binding typing index).type_
+  | Global index -> binding_type (binding typing index)
   | Sort universe ->
       if universe < 0 || universe >= 1024 then raise (Error Invalid_universe);
       Universe (universe + 1)
@@ -220,6 +331,7 @@ let rec quote typing depth level value =
   | Neutral neutral -> quote_neutral typing (depth + 1) level neutral
 
 and quote_neutral typing depth level = function
+  | Constant global -> Global global
   | Local local ->
       if local < 0 || local >= level then raise (Error (Unbound_variable local));
       Var (level - local - 1)
@@ -243,6 +355,7 @@ type expected = {
 }
 
 let prepare typing type_ =
+  ensure_published typing;
   {
     typing;
     type_ = validated_type typing type_;
@@ -254,6 +367,7 @@ let prepare typing type_ =
 let locals expected = expected.level
 
 let accepts expected term =
+  ensure_published expected.typing;
   try
     check_value expected.typing 0 expected.types expected.environment
       expected.level term expected.type_;
@@ -266,6 +380,7 @@ let visibility expected =
   | _ -> None
 
 let enter expected =
+  ensure_published expected.typing;
   tick expected.typing expected.level;
   match expected.type_ with
   | Function (_, domain, codomain) ->
@@ -280,15 +395,19 @@ let enter expected =
   | _ -> raise (Error Not_a_function)
 
 let check typing ~type_ term =
+  ensure_published typing;
   check_value typing 0 [] [] 0 term (validated_type typing type_)
 
-let infer typing term = quote typing 0 0 (infer_value typing 0 [] [] 0 term)
+let infer typing term =
+  ensure_published typing;
+  quote typing 0 0 (infer_value typing 0 [] [] 0 term)
 
 let normalize typing ~type_ term =
   check typing ~type_ term;
   quote typing 0 0 (evaluate typing 0 [] term)
 
 let define_prepared expected ~body =
+  ensure_published expected.typing;
   if expected.level <> 0 then
     invalid_arg "Typing.define_prepared: expected a closed root type";
   let typing = expected.typing in
@@ -296,22 +415,118 @@ let define_prepared expected ~body =
   let type_ = expected.type_ in
   check_value typing 0 [] [] 0 body type_;
   let value = evaluate typing 0 [] body in
-  if typing.count = Array.length typing.bindings then (
-    let capacity = Array.length typing.bindings in
-    let added = min (max 8 capacity) (typing.max_globals - capacity) in
-    if added > Sys.max_array_length - capacity then
-      raise (Resource_exhausted Globals);
-    let bindings = Array.make (capacity + added) None in
-    Array.blit typing.bindings 0 bindings 0 capacity;
-    typing.bindings <- bindings);
-  let id = typing.count in
-  typing.bindings.(id) <- Some { type_; value; body };
-  typing.count <- id + 1;
-  id
+  append_binding typing (Defined { type_; value; body })
 
 let define typing ~type_ ~body = define_prepared (prepare typing type_) ~body
-let global_type typing index = quote typing 0 0 (binding typing index).type_
-let definition typing index = (binding typing index).body
+
+let global_type typing index =
+  ensure_published typing;
+  quote typing 0 0 (binding_type (binding typing index))
+
+let definition typing index =
+  ensure_published typing;
+  match binding typing index with
+  | Defined { body; _ } -> body
+  | Datatype _ | Constructor _ -> raise (Error Opaque_global)
+
+let rec mentions typing depth global = function
+  | Global actual ->
+      tick typing depth;
+      actual = global
+  | Sort _ | Var _ ->
+      tick typing depth;
+      false
+  | Pi (_, domain, codomain) | App (_, domain, codomain) ->
+      tick typing depth;
+      mentions typing (depth + 1) global domain
+      || mentions typing (depth + 1) global codomain
+  | Lam (_, body) ->
+      tick typing depth;
+      mentions typing (depth + 1) global body
+
+let constructor_fields typing (data : datatype) type_ =
+  let flags = Bytes.create 256 in
+  let rec fields count = function
+    | Function (visibility, domain, codomain) ->
+        tick typing count;
+        if count = 256 then raise (Resource_exhausted Fields);
+        let recursive =
+          match domain with
+          | Neutral (Constant global) when global = data.global -> true
+          | _ ->
+              if mentions typing 0 data.global (quote typing 0 count domain)
+              then raise (Error Recursive_field);
+              false
+        in
+        let flag =
+          (if visibility = Implicit then 1 else 0)
+          lor if recursive then 2 else 0
+        in
+        Bytes.set flags count (Char.chr flag);
+        fields (count + 1)
+          (instantiate typing 0 codomain (Neutral (Local count)))
+    | Neutral (Constant global) when global = data.global ->
+        Bytes.sub_string flags 0 count
+    | _ -> raise (Error Constructor_result)
+  in
+  fields 0 type_
+
+let define_data typing ~level ~constructors =
+  ensure_published typing;
+  if level < 0 || level >= 1024 then raise (Error Invalid_universe);
+  let start = typing.count in
+  let data =
+    {
+      global = start;
+      level;
+      type_ = Universe level;
+      value = Neutral (Constant start);
+      constructors = [||];
+      complete = false;
+    }
+  in
+  typing.declaring <- true;
+  try
+    ignore (append_binding typing (Datatype data));
+    let rec validate ordinal pending = function
+      | [] -> List.rev pending
+      | annotation :: rest ->
+          tick typing 0;
+          if ordinal = 1024 then raise (Resource_exhausted Constructors);
+          let universe_level =
+            universe (infer_value typing 0 [] [] 0 annotation)
+          in
+          if universe_level > level then raise (Error Constructor_universe);
+          let type_ = evaluate typing 0 [] annotation in
+          let fields = constructor_fields typing data type_ in
+          let global = typing.count in
+          let constructor =
+            {
+              global;
+              datatype = start;
+              ordinal;
+              type_;
+              value = Neutral (Constant global);
+              fields;
+            }
+          in
+          ignore (append_binding typing (Constructor constructor));
+          validate (ordinal + 1) (constructor :: pending) rest
+    in
+    let checked = validate 0 [] (constructors start) in
+    data.constructors <- Array.of_list checked;
+    data.complete <- true;
+    typing.declaring <- false;
+    ( start,
+      List.map (fun (constructor : constructor) -> constructor.global) checked
+    )
+  with error ->
+    for index = start to typing.count - 1 do
+      typing.bindings.(index) <- None
+    done;
+    typing.count <- start;
+    typing.declaring <- false;
+    raise error
 
 let error_message = function
   | Unbound_variable _ -> "unbound de Bruijn variable"
@@ -322,3 +537,9 @@ let error_message = function
   | Visibility_mismatch -> "explicit and implicit arguments do not match"
   | Type_mismatch -> "type mismatch"
   | Invalid_universe -> "universe level is outside the supported range"
+  | Expected_datatype -> "expected a checked datatype"
+  | Expected_constructor -> "expected a checked constructor"
+  | Constructor_result -> "constructor result must be its datatype"
+  | Constructor_universe -> "constructor fields exceed the datatype universe"
+  | Recursive_field -> "only direct recursive datatype fields are supported"
+  | Opaque_global -> "datatypes and constructors have no unfolding definition"

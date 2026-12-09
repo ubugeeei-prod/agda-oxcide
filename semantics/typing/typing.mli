@@ -17,10 +17,16 @@ type error =
   | Visibility_mismatch
   | Type_mismatch
   | Invalid_universe
+  | Expected_datatype
+  | Expected_constructor
+  | Constructor_result
+  | Constructor_universe
+  | Recursive_field
+  | Opaque_global
 
 exception Error of error
 
-type resource = Steps | Depth | Globals
+type resource = Steps | Depth | Globals | Constructors | Fields
 
 exception Resource_exhausted of resource
 
@@ -34,6 +40,27 @@ val remaining_steps : t -> int
 val define : t -> type_:term -> body:term -> int
 (** Validate the annotation and body before publishing an acyclic definition.
     References can only name earlier checked globals. *)
+
+val define_data :
+  t -> level:int -> constructors:(int -> term list) -> int * int list
+(** Atomically validate an unparameterized datatype and its constructor types.
+    The callback builds types using the provisional datatype ID; public checking
+    APIs are unavailable until publication. Fields must fit the declared
+    universe. Recursive occurrences are currently restricted to direct fields.
+    Limits: 1024 constructors and 256 fields, in addition to shared work/depth
+    and global quotas. Failure rolls back all new bindings, preserving spent
+    fuel. *)
+
+type constructor_view = private #{ datatype : int; ordinal : int; fields : int }
+type field_view = private #{ visibility : visibility; recursive : bool }
+
+val datatype_level : t -> int -> int
+val constructors : t -> int -> int list
+val constructor : t -> int -> constructor_view [@@zero_alloc]
+
+val field : t -> constructor:int -> int -> field_view
+[@@zero_alloc]
+(** Read checked metadata without exposing mutable signature storage. *)
 
 val prepare : t -> term -> expected
 val visibility : expected -> visibility option

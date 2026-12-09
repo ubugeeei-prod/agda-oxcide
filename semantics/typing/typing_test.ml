@@ -142,6 +142,140 @@ let open_candidates_use_the_typed_context_and_shared_budget () =
         ignore (accepts expected (Var 0))
       done)
 
+let natural typing =
+  match
+    define_data typing ~level:0 ~constructors:(fun data ->
+        [ Global data; Pi (Explicit, Global data, Global data) ])
+  with
+  | data, [ zero; successor ] -> (data, zero, successor)
+  | _ -> fail "natural datatype registration changed constructor order"
+
+let datatypes_and_constructors_have_checked_opaque_types () =
+  let typing = create () in
+  let data, zero, successor = natural typing in
+  equal_int ~expected:0 (datatype_level typing data);
+  require
+    (constructors typing data = [ zero; successor ])
+    "constructor order changed";
+  let constructor = constructor typing successor in
+  equal_int ~expected:data constructor.#datatype;
+  equal_int ~expected:1 constructor.#ordinal;
+  equal_int ~expected:1 constructor.#fields;
+  let argument = field typing ~constructor:successor 0 in
+  require
+    (argument.#recursive && argument.#visibility = Explicit)
+    "recursive field metadata changed";
+  invalid_argument (fun () ->
+      let _ = field typing ~constructor:successor 1 in
+      ());
+  require (infer typing (Global data) = Sort 0) "datatype universe changed";
+  require
+    (infer typing (Global zero) = Global data)
+    "constructor result changed";
+  let one = App (Explicit, Global successor, Global zero) in
+  check typing ~type_:(Global data) one;
+  require
+    (normalize typing ~type_:(Global data) one = one)
+    "constructor value unfolded";
+  rejects Opaque_global (fun () -> ignore (definition typing data));
+  equal_int ~expected:3 (globals typing)
+
+let invalid_datatype_declarations_rollback_every_new_binding () =
+  let typing = create () in
+  let before = define typing ~type_:(Sort 1) ~body:(Sort 0) in
+  rejects Constructor_result (fun () ->
+      ignore
+        (define_data typing ~level:1 ~constructors:(fun data ->
+             [ Global data; Sort 0 ])));
+  equal_int ~expected:1 (globals typing);
+  require
+    (definition typing before = Sort 0)
+    "rollback damaged an earlier global";
+  rejects (Unknown_global 1) (fun () -> ignore (infer typing (Global 1)));
+  let data, _, _ = natural typing in
+  equal_int ~expected:1 data
+
+let constructor_universes_and_negative_fields_are_rejected () =
+  let typing = create () in
+  rejects Constructor_universe (fun () ->
+      ignore
+        (define_data typing ~level:0 ~constructors:(fun data ->
+             [ Pi (Explicit, Sort 0, Global data) ])));
+  rejects Recursive_field (fun () ->
+      ignore
+        (define_data typing ~level:0 ~constructors:(fun data ->
+             [
+               Pi
+                 (Explicit, Pi (Explicit, Global data, Global data), Global data);
+             ])));
+  let alias =
+    define typing
+      ~type_:(Pi (Explicit, Sort 0, Sort 0))
+      ~body:(Lam (Explicit, Pi (Explicit, Var 0, Var 1)))
+  in
+  rejects Recursive_field (fun () ->
+      ignore
+        (define_data typing ~level:0 ~constructors:(fun data ->
+             [
+               Pi
+                 ( Explicit,
+                   App (Explicit, Global alias, Global data),
+                   Global data );
+             ])));
+  equal_int ~expected:1 (globals typing)
+
+let dependent_constructor_fields_and_empty_types_are_valid () =
+  let typing = create () in
+  let empty, constructors =
+    define_data typing ~level:0 ~constructors:(fun _ -> [])
+  in
+  require (constructors = []) "empty datatype acquired an inhabitant";
+  let packed, constructors =
+    define_data typing ~level:1 ~constructors:(fun data ->
+        [ Pi (Explicit, Sort 0, Pi (Explicit, Var 0, Global data)) ])
+  in
+  let constructor = List.hd constructors in
+  let nat, zero, _ = natural typing in
+  let value =
+    App (Explicit, App (Explicit, Global constructor, Global nat), Global zero)
+  in
+  check typing ~type_:(Global packed) value;
+  rejects Type_mismatch (fun () -> check typing ~type_:(Global empty) value)
+
+let provisional_datatypes_cannot_escape_through_expected_cursors () =
+  let typing = create () in
+  invalid_argument (fun () ->
+      ignore
+        (define_data typing ~level:0 ~constructors:(fun data ->
+             ignore (prepare typing (Pi (Explicit, Global data, Global data)));
+             [])));
+  equal_int ~expected:0 (globals typing);
+  let _, _, _ = natural typing in
+  equal_int ~expected:3 (globals typing)
+
+let datatype_quotas_and_callback_failures_are_atomic () =
+  let typing = create ~max_globals:2 () in
+  raises ~expected:"datatype global budget"
+    ~matches:(function Resource_exhausted Globals -> true | _ -> false)
+    (fun () -> ignore (natural typing));
+  equal_int ~expected:0 (globals typing);
+  let typing = create () in
+  raises ~expected:"constructor budget"
+    ~matches:(function Resource_exhausted Constructors -> true | _ -> false)
+    (fun () ->
+      ignore
+        (define_data typing ~level:0 ~constructors:(fun data ->
+             List.init 1025 (fun _ -> Global data))));
+  equal_int ~expected:0 (globals typing);
+  raises ~expected:"callback failure"
+    ~matches:(function
+      | Failure message -> message = "expected failure" | _ -> false)
+    (fun () ->
+      ignore
+        (define_data typing ~level:0 ~constructors:(fun _ ->
+             failwith "expected failure")));
+  equal_int ~expected:0 (globals typing)
+
 let () =
   run "typing"
     [
@@ -164,4 +298,16 @@ let () =
         expected_type_cursors_share_checked_semantics;
       case "open candidates use typed context and shared fuel"
         open_candidates_use_the_typed_context_and_shared_budget;
+      case "datatypes and constructors retain checked opaque types"
+        datatypes_and_constructors_have_checked_opaque_types;
+      case "invalid datatype declarations roll back all new bindings"
+        invalid_datatype_declarations_rollback_every_new_binding;
+      case "universe overflow and hidden negative fields are rejected"
+        constructor_universes_and_negative_fields_are_rejected;
+      case "dependent constructor fields and empty datatypes are valid"
+        dependent_constructor_fields_and_empty_types_are_valid;
+      case "provisional datatypes cannot escape as expected cursors"
+        provisional_datatypes_cannot_escape_through_expected_cursors;
+      case "datatype quotas and callback failures preserve prior state"
+        datatype_quotas_and_callback_failures_are_atomic;
     ]
