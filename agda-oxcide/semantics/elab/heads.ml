@@ -40,6 +40,8 @@ let head_of_entity e ctx token = function
   | Generalizable _ ->
       fail e token
         "a generalizable variable can only be used in a type signature"
+  | Notation _ ->
+      fail e token "a notation can only be used with all of its parts"
 
 let head_of_name e ctx token name =
   let index = local 0 name ctx.names in

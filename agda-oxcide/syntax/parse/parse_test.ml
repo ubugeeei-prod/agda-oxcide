@@ -179,9 +179,28 @@ let lambdas_distinguish_binders_from_clauses () =
       | _ -> fail "absurd lambda was not parsed")
   | _ -> fail "expected three clauses"
 
+let syntax_declarations_keep_arguments_and_notation_apart () =
+  (match declarations "syntax Σ-syntax A (λ x → B) = Σ[ x ∈ A ] B" with
+  | [ { decl = Parse.Syntax { arguments; notation; _ }; _ } ] ->
+      (match arguments with
+      | [ Parse.Hole _; Parse.Binding ([ _ ], _) ] -> ()
+      | _ -> fail "a hole and a binding were expected");
+      (* Every token after the equals sign belongs to the notation. *)
+      equal_int ~expected:6 (List.length notation)
+  | _ -> fail "expected one syntax declaration");
+  (match declarations "syntax step x q p = x ≡⟨ p ⟩ q\ny : Set₁\ny = Set" with
+  | [
+   { decl = Parse.Syntax { arguments = [ _; _; _ ]; notation; _ }; _ }; _; _;
+  ] ->
+      equal_int ~expected:5 (List.length notation)
+  | _ -> fail "the notation ran into the next declaration");
+  rejects "syntax f (λ → b) = b" "expected a binder name";
+  rejects "syntax f (λ x → (b)) = x b" "expected the name of a hole";
+  rejects "syntax f x =" "expected a notation";
+  rejects "syntax f 1 = x" "expected an argument of the syntax declaration"
+
 let unsupported_and_malformed_syntax_is_an_error () =
   rejects "x = do y" "unsupported syntax";
-  rejects "syntax f x = x" "unsupported syntax";
   rejects "x = (y" "expected right_paren";
   rejects "x : Set y : Set" "unexpected token";
   rejects "\xff" "lexical";
@@ -229,6 +248,8 @@ let () =
       case "records and fixities parse" records_and_fixities_parse;
       case "lambdas distinguish binders from clauses"
         lambdas_distinguish_binders_from_clauses;
+      case "syntax declarations keep arguments and notation apart"
+        syntax_declarations_keep_arguments_and_notation_apart;
       case "unsupported and malformed syntax is an error"
         unsupported_and_malformed_syntax_is_an_error;
       case "nesting and node limits are resources"

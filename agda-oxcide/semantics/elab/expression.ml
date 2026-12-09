@@ -248,14 +248,76 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
           ),
         [] )
   | Mixfix.Operator (name, origin, arguments)
+    when local 0 name ctx.names < 0
+         &&
+         match Scope.find e.scope name with
+         | Some { entity = Notation _; _ } -> true
+         | _ -> false -> (
+      (* A notation from a [syntax] declaration: its target applied to the
+         holes in the target's order, with the names in binder holes bound in
+         the argument they belong to. *)
+      match Scope.find e.scope name with
+      | Some { entity = Notation notation; _ } ->
+          let holes = Array.of_list arguments in
+          let binder index =
+            match holes.(index) with
+            | Mixfix.Leaf
+                ({ form = Parse.Ident | Parse.Underscore; _ } as atom :
+                  Parse.expr)
+              when atom.first = atom.last ->
+                atom
+            | tree ->
+                fail e (tree_token tree)
+                  "this notation binds a variable here: a name is expected"
+          in
+          ( head_of_entity e ctx origin.first notation.target,
+            List.map
+              (fun (binders, body) ->
+                {
+                  arg_visibility = Explicit;
+                  arg_name = None;
+                  arg_tree = holes.(body);
+                  arg_binders = List.map binder binders;
+                })
+              notation.plan )
+      | _ -> raise (Internal "not a notation"))
+  | Mixfix.Operator (name, origin, arguments)
   | Mixfix.Section (Mixfix.After, name, origin, arguments) ->
       (* With the last operand missing, [(e ∙_)], this is the operator applied
          to the operands that are there. *)
       ( head_of_name e ctx origin.first name,
         List.map
           (fun tree ->
-            { arg_visibility = Explicit; arg_name = None; arg_tree = tree })
+            {
+              arg_visibility = Explicit;
+              arg_name = None;
+              arg_tree = tree;
+              arg_binders = [];
+            })
           arguments )
+
+(* An argument in which a notation binds names: a function of them. *)
+and check_argument e ctx (argument : argument) expected =
+  let rec bound ctx (binders : Parse.expr list) expected =
+    match binders with
+    | [] -> check_tree e ctx argument.arg_tree expected
+    | atom :: rest -> (
+        let spelling = text e atom.first in
+        match Core.force e.core expected with
+        | VPi (binder, domain, closure) when binder.visibility = Explicit ->
+            let binder = { binder with name = spelling } in
+            let inner =
+              bind e ctx (if spelling = "_" then "" else spelling) binder domain
+            in
+            Lam
+              ( binder,
+                bound inner rest
+                  (Core.instantiate e.core closure (VRigid (ctx.level, []))) )
+        | _ ->
+            fail e atom.first
+              "this notation binds a variable where no function is expected")
+  in
+  bound ctx argument.arg_binders expected
 
 and infer_tree e ctx tree =
   let token = tree_token tree in
@@ -303,14 +365,14 @@ and apply_arguments e ctx token term type_ arguments =
             (* Check the argument, then erase it: irrelevant arguments are
                all equal, so one canonical value stands for each of them. *)
             e.erasing <- e.erasing + 1;
-            ignore (check_tree e ctx argument.arg_tree domain);
+            ignore (check_argument e ctx argument domain);
             e.erasing <- e.erasing - 1;
             apply_arguments e ctx token
               (App (term, Def Core.erased))
               (Core.instantiate e.core closure (VDef (Core.erased, [])))
               rest)
           else if matches then
-            let value = check_tree e ctx argument.arg_tree domain in
+            let value = check_argument e ctx argument domain in
             apply_arguments e ctx token
               (App (term, value))
               (Core.instantiate e.core closure (eval e ctx value))

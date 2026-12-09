@@ -1,9 +1,13 @@
 open Session
 
 let retag level scope =
-  Scope.map scope (function
+  let rec entity = function
     | Global (id, prefix) -> Global (id, min prefix level)
-    | other -> other)
+    | Notation notation ->
+        Notation { notation with target = entity notation.target }
+    | other -> other
+  in
+  Scope.map scope entity
 
 let merge_scope e ~public (contents : entity Scope.t) =
   Scope.fold_names contents () (fun name (entry : entity Scope.entry) () ->
@@ -54,17 +58,39 @@ let apply_directive e token (contents : entity Scope.t)
   in
   let hidden = List.map find directive.hiding in
   ignore token;
+  (* A notation comes and goes with the name it was declared for. *)
+  let notations_of keep result =
+    Scope.fold_names contents result (fun name entry result ->
+        match entry.entity with
+        | Notation notation when keep notation.target_name ->
+            Scope.add result name entry
+        | _ -> result)
+  in
   let base =
     match directive.using with
     | Some items ->
-        List.fold_left
-          (fun result (item : Parse.item) -> add result item (text e item.name))
-          (Scope.empty ()) items
+        let chosen =
+          List.filter_map
+            (fun (item : Parse.item) ->
+              if item.module_ then None else Some (text e item.name))
+            items
+          @ List.map fst renamed
+        in
+        notations_of
+          (fun target -> List.mem target chosen)
+          (List.fold_left
+             (fun result (item : Parse.item) ->
+               add result item (text e item.name))
+             (Scope.empty ()) items)
     | None ->
         let result =
           Scope.fold_names contents (Scope.empty ()) (fun name entry result ->
-              if List.mem name hidden || List.mem_assoc name renamed then result
-              else Scope.add result name entry)
+              let dropped =
+                match entry.entity with
+                | Notation notation -> List.mem notation.target_name hidden
+                | _ -> List.mem name hidden || List.mem_assoc name renamed
+              in
+              if dropped then result else Scope.add result name entry)
         in
         Scope.fold_modules contents result (fun name inner result ->
             if List.mem name hidden then result

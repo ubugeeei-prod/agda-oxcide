@@ -10,6 +10,18 @@ type entity =
   | Constructors of int list
   | Generalizable of int
   | Sort_name of universe
+  | Notation of notation
+
+(* A notation from a [syntax] declaration. It is in scope under an operator
+   name made of its parts, and stands for [target] applied to arguments taken
+   from its holes: for each argument, the holes that name variables bound in
+   it, and the hole that holds it. Holes are numbered in the order of the
+   notation. *)
+and notation = {
+  target_name : string;
+  target : entity;
+  plan : (int list * int) list;
+}
 
 type diagnostic = {
   path : string;

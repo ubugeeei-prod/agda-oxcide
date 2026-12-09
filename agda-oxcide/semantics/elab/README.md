@@ -54,6 +54,13 @@ function type when there is one so that its result type still chooses between
 overloaded constructors. In a pattern a name such as `_+` is only ever a
 variable.
 
+A `syntax` declaration puts a notation in scope under an operator name made
+of its parts, with the fixity of the name it is declared for, and it is
+imported, hidden, and renamed with that name. Using it applies the name to
+the holes in the order of the name's arguments; a hole that the declaration
+puts under a λ binds its name in the hole it is bound in, as `x` in
+`Σ[ x ∈ A ] B`.
+
 ## Irrelevance
 
 A binder written with a dot, `.(x : A)` or `.A → B`, and a record field

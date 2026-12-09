@@ -323,6 +323,46 @@ and declaration cursor =
                 Pattern_synonym
                   { name; parameters = List.rev !parameters; body };
             })
+        else if word cursor "syntax" then (
+          ignore (take cursor);
+          let name = name cursor in
+          let arguments = ref [] in
+          while kind cursor <> Lex.Equals do
+            match kind cursor with
+            | Lex.Name | Lex.Underscore ->
+                arguments := Hole (take cursor) :: !arguments
+            | Lex.Left_paren ->
+                ignore (take cursor);
+                expect cursor Lex.Lambda;
+                let binders = ref [] in
+                while kind cursor = Lex.Name || kind cursor = Lex.Underscore do
+                  binders := take cursor :: !binders
+                done;
+                if !binders = [] then fail cursor "expected a binder name";
+                expect cursor Lex.Arrow;
+                if kind cursor <> Lex.Name then
+                  fail cursor "expected the name of a hole";
+                let body = take cursor in
+                expect cursor Lex.Right_paren;
+                arguments := Binding (List.rev !binders, body) :: !arguments
+            | _ -> fail cursor "expected an argument of the syntax declaration"
+          done;
+          expect cursor Lex.Equals;
+          let notation = ref [] in
+          while kind cursor <> Lex.End && kind cursor <> Lex.Semicolon do
+            notation := take cursor :: !notation
+          done;
+          if !notation = [] then fail cursor "expected a notation";
+          {
+            token = first;
+            decl =
+              Syntax
+                {
+                  name;
+                  arguments = List.rev !arguments;
+                  notation = List.rev !notation;
+                };
+          })
         else unsupported cursor ("declaration " ^ Lex.text cursor.tokens first)
     | Lex.End -> fail cursor "expected a declaration"
     | _ -> clause_or_signature cursor first

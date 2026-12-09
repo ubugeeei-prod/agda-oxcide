@@ -114,6 +114,8 @@ type argument = {
   arg_visibility : visibility;
   arg_name : string option;
   arg_tree : Parse.expr Mixfix.tree;
+  (* Names that a notation binds in this argument, outermost first. *)
+  arg_binders : Parse.expr list;
 }
 
 let argument_of e (tree : Parse.expr Mixfix.tree) =
@@ -125,12 +127,14 @@ let argument_of e (tree : Parse.expr Mixfix.tree) =
             arg_visibility = Implicit;
             arg_name = Some (text e name);
             arg_tree = Mixfix.Leaf value;
+            arg_binders = [];
           }
       | _ ->
           {
             arg_visibility = Implicit;
             arg_name = None;
             arg_tree = Mixfix.Leaf inner;
+            arg_binders = [];
           })
   | Mixfix.Leaf { form = Parse.Double_braces inner; _ } -> (
       match inner.form with
@@ -139,14 +143,22 @@ let argument_of e (tree : Parse.expr Mixfix.tree) =
             arg_visibility = Instance;
             arg_name = Some (text e name);
             arg_tree = Mixfix.Leaf value;
+            arg_binders = [];
           }
       | _ ->
           {
             arg_visibility = Instance;
             arg_name = None;
             arg_tree = Mixfix.Leaf inner;
+            arg_binders = [];
           })
-  | _ -> { arg_visibility = Explicit; arg_name = None; arg_tree = tree }
+  | _ ->
+      {
+        arg_visibility = Explicit;
+        arg_name = None;
+        arg_tree = tree;
+        arg_binders = [];
+      }
 
 let subscript_level name prefix =
   (* [Set₁₂] spells a universe level in subscript digits. *)

@@ -25,13 +25,14 @@ resolved later with the same scope information.
 Supported: module headers and nested or anonymous modules, module aliases,
 imports with `using`/`hiding`/`renaming`/`public`, data and record declarations,
 record directives, fields, fixities, `postulate`/`private`/`abstract`/
-`instance`/`mutual`/`variable`/`opaque` blocks, pattern synonyms, pragmas as
+`instance`/`mutual`/`variable`/`opaque` blocks, pattern synonyms, `syntax`
+declarations, pragmas as
 opaque tokens, dependent telescopes, quantifiers, lambdas, absurd and extended
 lambdas, `let`, record expressions, dot/as/absurd patterns, named and instance
 arguments, with, rewrite, and where.
 
 Not yet parsed, and therefore explicit errors: `do` notation, idiom brackets,
-`syntax` declarations, record updates, pattern-matching lambda binders,
+record updates, pattern-matching lambda binders,
 floating-point literals, reflection declarations, named where modules, and
 modality annotations. Nesting depth and node count are bounded.
 

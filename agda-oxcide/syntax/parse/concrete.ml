@@ -34,6 +34,10 @@ and binding = {
 and lam_clause = { patterns : expr list; body : expr option }
 and declaration = { token : int; decl : decl }
 
+(* An argument of the function a [syntax] declaration is for: a hole, or
+   [(λ x → B)], which binds the names [x] in the hole [B]. *)
+and syntax_argument = Hole of int | Binding of int list * int
+
 and decl =
   | Signature of {
       names : int list;
@@ -80,6 +84,11 @@ and decl =
   | Block of block * declaration list
   | Pragma
   | Pattern_synonym of { name : int; parameters : int list; body : expr }
+  | Syntax of {
+      name : int;
+      arguments : syntax_argument list;
+      notation : int list;
+    }
 
 and associativity = Left | Right | Non
 
