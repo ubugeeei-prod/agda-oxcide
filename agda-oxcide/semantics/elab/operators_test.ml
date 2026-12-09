@@ -191,6 +191,48 @@ let prefix_and_postfix_operators_keep_to_their_form () =
       "⊖ 1 ⊕ 2"; "1 ⊕ ⊖ 2"; "1 ‼ ⊗ 2"; "1 ⊗ 2 ‼"; "⊖ 1 ‼"; "1 * ⊖ 2"; "1 ‼ * 2";
     ]
 
+let a_shared_constructor_name_has_one_fixity () =
+  let own declaration =
+    declaration ^ "data V : Set where\n  [] : V\n  _∷_ : ℕ → V → V\n"
+  in
+  (* A declaration without a fixity takes the one the name already has, in
+     expressions and in patterns. *)
+  accepts
+    (own ""
+   ^ {|
+l : List ℕ
+l = 1 ∷ 2 ∷ []
+v : V
+v = 1 ∷ 2 ∷ []
+f : V → ℕ
+f [] = 0
+f (x ∷ y ∷ zs) = x
+f (x ∷ []) = x
+|}
+    );
+  accepts
+    (own "infixr 5 _∷_\n"
+   ^ "v : V\nv = 1 ∷ 2 ∷ []\nl : List ℕ\nl = 1 ∷ 2 ∷ []\n");
+  (* One level with two associativities is not associative. *)
+  accepts (own "infix 5 _∷_\n" ^ "l : List ℕ\nl = 1 ∷ []\n");
+  rejects
+    (own "infix 5 _∷_\n" ^ "l : List ℕ\nl = 1 ∷ 2 ∷ []\n")
+    "could not parse this operator application";
+  rejects
+    "infixl 5 _∷_\n\
+     data V : Set where\n\
+    \  [] : V\n\
+    \  _∷_ : V → ℕ → V\n\
+     v : V\n\
+     v = [] ∷ 1 ∷ 2\n"
+    "could not parse this operator application";
+  (* Two levels are ambiguous even for a single use. *)
+  rejects
+    (own "infixr 4 _∷_\n" ^ "v : V\nv = 1 ∷ []\n")
+    "different precedence levels";
+  (* The name itself is still usable. *)
+  accepts (own "infixr 4 _∷_\n" ^ "v : V\nv = _∷_ 1 []\n")
+
 let subscripts_spell_universe_levels () =
   accepts {|
 a : Set₁
@@ -230,6 +272,8 @@ let () =
         a_name_with_an_underscore_is_still_a_name;
       case "prefix and postfix operators keep to their form"
         prefix_and_postfix_operators_keep_to_their_form;
+      case "a shared constructor name has one fixity"
+        a_shared_constructor_name_has_one_fixity;
       case "subscripts spell universe levels" subscripts_spell_universe_levels;
       case "literals must fit a machine integer"
         literals_must_fit_a_machine_integer;

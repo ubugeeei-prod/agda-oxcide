@@ -243,22 +243,23 @@ let pending_fixity e name =
   | None -> Mixfix.default_fixity
 
 let declare e name entity =
-  let entry = { Scope.entity; fixity = pending_fixity e name } in
+  let own = pending_fixity e name in
   let entry =
     match (entity, Scope.find e.scope name) with
-    | Constructors added, Some { entity = Constructors existing; _ } ->
+    | Constructors added, Some { entity = Constructors existing; fixity } ->
+        (* The name now stands for all of these constructors, and has one
+           fixity for all of them. *)
         {
-          entry with
-          entity =
+          Scope.entity =
             Constructors
               (added @ List.filter (fun id -> not (List.mem id added)) existing);
+          fixity = Scope.merge_fixity own fixity;
         }
-    | _ -> entry
+    | _ -> { Scope.entity; fixity = own }
   in
   e.scope <- Scope.add e.scope name entry;
   if not e.private_ then
-    e.exports <-
-      Scope.add e.exports name { Scope.entity; fixity = entry.fixity };
+    e.exports <- Scope.add e.exports name { Scope.entity; fixity = own };
   e.defined <- name :: e.defined;
   e.declared <- name :: e.declared
 

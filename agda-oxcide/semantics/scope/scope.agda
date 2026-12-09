@@ -85,5 +85,105 @@ remove-frame ((k″ ↦ v) ∷ Γ) k k′ k≢k′ with k′ == k″ in eq′ | 
 ... | false | true rewrite eq = refl
 ... | false | false rewrite eq = remove-frame Γ k k′ k≢k′
 
--- Nested modules, fixities, and the index from name parts to operators are
--- covered by the executable cases, not by these laws.
+------------------------------------------------------------------------
+-- The fixity of a name that several constructors share
+
+-- Each constructor of that name brings what its declaration said: nothing,
+-- or a level with an associativity. Different levels leave no usable fixity.
+data Associativity : Set where
+  left right non : Associativity
+
+data Fixity : Set where
+  undeclared : Fixity
+  declared : (level : ℕ) → Associativity → Fixity
+  conflicting : Fixity
+
+-- Associativities that disagree cancel.
+infixl 6 _⊓_
+
+_⊓_ : Associativity → Associativity → Associativity
+left ⊓ left = left
+right ⊓ right = right
+left ⊓ right = non
+right ⊓ left = non
+non ⊓ a = non
+left ⊓ non = non
+right ⊓ non = non
+
+level-merge : Bool → ℕ → Associativity → Associativity → Fixity
+level-merge true l a b = declared l (a ⊓ b)
+level-merge false l a b = conflicting
+
+infixl 5 _⊔_
+
+_⊔_ : Fixity → Fixity → Fixity
+undeclared ⊔ g = g
+conflicting ⊔ g = conflicting
+declared l a ⊔ undeclared = declared l a
+declared l a ⊔ conflicting = conflicting
+declared l a ⊔ declared m b = level-merge (l == m) l a b
+
+-- A declaration without a fixity changes nothing, on either side.
+⊔-identityˡ : ∀ f → undeclared ⊔ f ≡ f
+⊔-identityˡ f = refl
+
+⊔-identityʳ : ∀ f → f ⊔ undeclared ≡ f
+⊔-identityʳ undeclared = refl
+⊔-identityʳ (declared l a) = refl
+⊔-identityʳ conflicting = refl
+
+-- Once the levels conflict, no further declaration repairs the name.
+⊔-zeroˡ : ∀ f → conflicting ⊔ f ≡ conflicting
+⊔-zeroˡ f = refl
+
+⊔-zeroʳ : ∀ f → f ⊔ conflicting ≡ conflicting
+⊔-zeroʳ undeclared = refl
+⊔-zeroʳ (declared l a) = refl
+⊔-zeroʳ conflicting = refl
+
+⊓-idem : ∀ a → a ⊓ a ≡ a
+⊓-idem left = refl
+⊓-idem right = refl
+⊓-idem non = refl
+
+⊓-comm : ∀ a b → a ⊓ b ≡ b ⊓ a
+⊓-comm left left = refl
+⊓-comm left right = refl
+⊓-comm left non = refl
+⊓-comm right left = refl
+⊓-comm right right = refl
+⊓-comm right non = refl
+⊓-comm non left = refl
+⊓-comm non right = refl
+⊓-comm non non = refl
+
+-- Declaring the same fixity twice is declaring it once: two datatypes may
+-- share a constructor name and its fixity.
+⊔-idem : ∀ f → f ⊔ f ≡ f
+⊔-idem undeclared = refl
+⊔-idem conflicting = refl
+⊔-idem (declared l a) rewrite ==-refl l | ⊓-idem a = refl
+
+==-comm : ∀ m n → (m == n) ≡ (n == m)
+==-comm zero zero = refl
+==-comm zero (suc n) = refl
+==-comm (suc m) zero = refl
+==-comm (suc m) (suc n) = ==-comm m n
+
+==-sound : ∀ m n → (m == n) ≡ true → m ≡ n
+==-sound zero zero p = refl
+==-sound (suc m) (suc n) p rewrite ==-sound m n p = refl
+
+-- The result does not depend on which declaration is met first, so it does
+-- not depend on the order of imports.
+⊔-comm : ∀ f g → f ⊔ g ≡ g ⊔ f
+⊔-comm undeclared g rewrite ⊔-identityʳ g = refl
+⊔-comm conflicting g rewrite ⊔-zeroʳ g = refl
+⊔-comm (declared l a) undeclared = refl
+⊔-comm (declared l a) conflicting = refl
+⊔-comm (declared l a) (declared m b) rewrite ==-comm m l with l == m in same
+... | false = refl
+... | true rewrite ==-sound l m same | ⊓-comm a b = refl
+
+-- Nested modules and the index from name parts to operators are covered by
+-- the executable cases, not by these laws.

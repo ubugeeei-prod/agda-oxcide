@@ -123,9 +123,38 @@ let resolution_uses_the_scope's_notations () =
       ()
   | _ -> fail "fixities from the scope did not decide the grouping"
 
+let shared_names_merge_their_fixities () =
+  let fixity associativity level = { Mixfix.associativity; level } in
+  let left5 = fixity Mixfix.Left 5.0 and right5 = fixity Mixfix.Right 5.0 in
+  let right4 = fixity Mixfix.Right 4.0 in
+  let none = Mixfix.default_fixity in
+  (* A declaration without a fixity says nothing. *)
+  require (Scope.merge_fixity none right5 = right5) "undeclared on the left";
+  require (Scope.merge_fixity right5 none = right5) "undeclared on the right";
+  require (Scope.merge_fixity none none = none) "both undeclared";
+  require (Scope.merge_fixity right5 right5 = right5) "the same fixity twice";
+  (* One level with two associativities keeps the level only. *)
+  require
+    (Scope.merge_fixity left5 right5 = fixity Mixfix.Non 5.0)
+    "disagreeing associativities";
+  require
+    (Scope.merge_fixity right5 left5 = fixity Mixfix.Non 5.0)
+    "the other order";
+  (* Two levels leave nothing usable, and nothing repairs that. *)
+  let broken = Scope.merge_fixity right4 right5 in
+  require (Scope.is_conflicting broken) "two levels";
+  require (not (Scope.is_conflicting right5)) "one level";
+  require
+    (Scope.is_conflicting (Scope.merge_fixity broken none))
+    "then undeclared";
+  require
+    (Scope.is_conflicting (Scope.merge_fixity right5 broken))
+    "then declared"
+
 let () =
   run "scope"
     [
+      case "shared names merge their fixities" shared_names_merge_their_fixities;
       case "later bindings shadow earlier ones"
         later_bindings_shadow_earlier_ones;
       case "scopes are persistent" scopes_are_persistent;

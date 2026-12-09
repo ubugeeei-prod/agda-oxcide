@@ -57,6 +57,15 @@ let classify ~sections e ctx (atom : Parse.expr) =
       else if Scope.find e.scope name <> None then Mixfix.Atom atom
       else
         match notations_of e ctx name with
+        | notations
+          when List.exists
+                 (fun (notation : Mixfix.notation) ->
+                   Scope.is_conflicting notation.fixity)
+                 notations ->
+            fail e atom.first
+              ("the operator part " ^ name
+             ^ " belongs to constructors declared with different precedence \
+                levels")
         | [] -> (
             match if sections then opening e ctx name else None with
             | Some (side, part, notations) ->

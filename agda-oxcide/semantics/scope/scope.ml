@@ -82,6 +82,22 @@ let map scope action =
 
 (* Operators currently in scope that contain [part]. Shadowed or removed names
    leave stale index entries, so every candidate is confirmed by lookup. *)
+(* The fixity of a name that several constructors share. A declaration
+   without a fixity says nothing. Declarations at one level merge, and lose
+   their associativity when they disagree on it. Declarations at different
+   levels leave the name with no usable fixity: [conflicting], which no
+   precedence admits. *)
+let conflicting = { Mixfix.associativity = Mixfix.Non; level = Float.nan }
+let is_conflicting (fixity : Mixfix.fixity) = Float.is_nan fixity.level
+
+let merge_fixity (left : Mixfix.fixity) (right : Mixfix.fixity) =
+  if is_conflicting left || is_conflicting right then conflicting
+  else if left = Mixfix.default_fixity then right
+  else if right = Mixfix.default_fixity then left
+  else if left.level <> right.level then conflicting
+  else if left.associativity = right.associativity then left
+  else { left with associativity = Mixfix.Non }
+
 let notations scope part =
   match Names.find_opt part scope.parts with
   | None -> []

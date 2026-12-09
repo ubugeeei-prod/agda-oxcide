@@ -11,11 +11,15 @@ let merge_scope e ~public (contents : entity Scope.t) =
         match (entry.entity, Scope.find e.scope name) with
         | Constructors added, Some { entity = Constructors existing; _ } ->
             {
-              entry with
-              entity =
+              Scope.entity =
                 Constructors
                   (added
                   @ List.filter (fun id -> not (List.mem id added)) existing);
+              fixity =
+                (match Scope.find e.scope name with
+                | Some existing ->
+                    Scope.merge_fixity entry.fixity existing.fixity
+                | None -> entry.fixity);
             }
         | _ -> entry
       in
