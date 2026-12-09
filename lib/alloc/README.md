@@ -12,8 +12,11 @@ immutable storage. The arena is single-owner and is not a concurrent alloc.
 It does not store OCaml objects or promise actual machine-address alignment for
 FFI/SIMD: alignment refers to byte offsets within the slab.
 
-`alloc.agda` models capacity evidence and proves that advancing a generation makes
-an old generation invalid. It does not yet derive the bitwise alignment formula,
+`alloc.agda` proves that the subtraction-only capacity check admits exactly the
+requests that fit, that the cursor never passes capacity, that a new handle is
+valid and disjoint from every handle still valid, and that a handle from before
+a reset is never valid again, whatever is allocated later. It does not yet
+derive the bitwise alignment formula,
 prove absence of machine-integer overflow, or refine the native implementation.
 Tests enumerate capacities, offsets, sizes, and alignments against an independent
 division-based reference and cover reset, ownership, failed-allocation atomicity,

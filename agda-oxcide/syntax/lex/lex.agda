@@ -1,30 +1,185 @@
 {-# OPTIONS --safe --without-K #-}
+
 module lex where
+
+open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
 open import Agda.Builtin.List using (List; []; _∷_)
-open import Agda.Builtin.Nat using (Nat; _+_; zero; suc)
+open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
 
-append : {A : Set} → List A → List A → List A
-append [] ys = ys
-append (x ∷ xs) ys = x ∷ append xs ys
+-- The lexer stores a length for every token and no text: a spelling is cut
+-- from the source when it is asked for. So the token lengths alone must
+-- account for every byte, whatever the bytes are.
 
-flatten : {A : Set} → List (List A) → List A
-flatten [] = []
-flatten (token ∷ rest) = append token (flatten rest)
+sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
+sym refl = refl
 
-record Lossless (source : List Nat) : Set where
-  field
-    tokens : List (List Nat)
-    reconstruction : flatten tokens ≡ source
+trans : ∀ {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+trans refl q = q
 
-singleton-lossless : (source : List Nat) → Lossless source
-singleton-lossless source = record { tokens = source ∷ []; reconstruction = append-empty source }
-  where
-  append-empty : (xs : List Nat) → append xs [] ≡ xs
-  append-empty [] = refl
-  append-empty (x ∷ xs) rewrite append-empty xs = refl
+cong : ∀ {A B : Set} (f : A → B) {x y} → x ≡ y → f x ≡ f y
+cong f refl = refl
 
--- Recovery emits the original malformed byte, never a normalized replacement.
-recover-byte : (byte : Nat) (rest : List Nat) →
-  append (byte ∷ []) rest ≡ byte ∷ rest
-recover-byte byte rest = refl
+suc-injective : ∀ {m n} → suc m ≡ suc n → m ≡ n
+suc-injective refl = refl
+
++-suc : ∀ m n → m + suc n ≡ suc (m + n)
++-suc zero n = refl
++-suc (suc m) n = cong suc (+-suc m n)
+
+infix 4 _≤_
+
+data _≤_ : ℕ → ℕ → Set where
+  z≤n : ∀ {n} → zero ≤ n
+  s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+
+m≤n⇒m≤1+n : ∀ {m n} → m ≤ n → m ≤ suc n
+m≤n⇒m≤1+n z≤n = z≤n
+m≤n⇒m≤1+n (s≤s p) = s≤s (m≤n⇒m≤1+n p)
+
+infixr 5 _++_
+
+_++_ : List ℕ → List ℕ → List ℕ
+[] ++ ys = ys
+(x ∷ xs) ++ ys = x ∷ (xs ++ ys)
+
+length : List ℕ → ℕ
+length [] = zero
+length (_ ∷ xs) = suc (length xs)
+
+sum : List ℕ → ℕ
+sum [] = zero
+sum (n ∷ ns) = n + sum ns
+
+concat : List (List ℕ) → List ℕ
+concat [] = []
+concat (xs ∷ xss) = xs ++ concat xss
+
+take : ℕ → List ℕ → List ℕ
+take zero xs = []
+take (suc n) [] = []
+take (suc n) (x ∷ xs) = x ∷ take n xs
+
+drop : ℕ → List ℕ → List ℕ
+drop zero xs = xs
+drop (suc n) [] = []
+drop (suc n) (x ∷ xs) = drop n xs
+
+take-++-drop : ∀ n xs → take n xs ++ drop n xs ≡ xs
+take-++-drop zero xs = refl
+take-++-drop (suc n) [] = refl
+take-++-drop (suc n) (x ∷ xs) = cong (λ r → x ∷ r) (take-++-drop n xs)
+
+-- Lengths that are all positive.
+data Positive : List ℕ → Set where
+  []⁺ : Positive []
+  suc∷ : ∀ {n ns} → Positive ns → Positive (suc n ∷ ns)
+
+------------------------------------------------------------------------
+-- Scanning
+
+-- A scanning rule keeps a state while it is inside a token. begin b is the
+-- state after a token's first byte b; extend s b is the state after one
+-- more byte, or nothing when b does not belong to the token. A comment
+-- depth or a pending escape is such a state. The laws hold for every rule.
+module Scan {S : Set} (begin : ℕ → S) (extend : S → ℕ → Maybe S) where
+
+  -- run s n bs: the current token already holds suc n bytes.
+  run : S → ℕ → List ℕ → List ℕ
+  run s n [] = suc n ∷ []
+  run s n (b ∷ bs) with extend s b
+  ... | just s′ = run s′ (suc n) bs
+  ... | nothing = suc n ∷ run (begin b) zero bs
+
+  -- The token lengths of a source, in order.
+  lex : List ℕ → List ℕ
+  lex [] = []
+  lex (b ∷ bs) = run (begin b) zero bs
+
+  -- Token lengths sum to the source length: the end of the last token is
+  -- the end of the source, where the virtual end token sits.
+  sum-run : ∀ s n bs → sum (run s n bs) ≡ suc n + length bs
+  sum-run s n [] = refl
+  sum-run s n (b ∷ bs) with extend s b
+  ... | just s′ =
+    trans (sum-run s′ (suc n) bs) (sym (+-suc (suc n) (length bs)))
+  ... | nothing = cong (λ k → suc n + k) (sum-run (begin b) zero bs)
+
+  sum-lex : ∀ bs → sum (lex bs) ≡ length bs
+  sum-lex [] = refl
+  sum-lex (b ∷ bs) = sum-run (begin b) zero bs
+
+  -- Every token is non-empty: each step of the scanner makes progress …
+  positive-run : ∀ s n bs → Positive (run s n bs)
+  positive-run s n [] = suc∷ []⁺
+  positive-run s n (b ∷ bs) with extend s b
+  ... | just s′ = positive-run s′ (suc n) bs
+  ... | nothing = suc∷ (positive-run (begin b) zero bs)
+
+  positive-lex : ∀ bs → Positive (lex bs)
+  positive-lex [] = []⁺
+  positive-lex (b ∷ bs) = positive-run (begin b) zero bs
+
+  -- … so there are never more tokens than bytes.
+  length-run : ∀ s n bs → length (run s n bs) ≤ suc (length bs)
+  length-run s n [] = s≤s z≤n
+  length-run s n (b ∷ bs) with extend s b
+  ... | just s′ = m≤n⇒m≤1+n (length-run s′ (suc n) bs)
+  ... | nothing = s≤s (length-run (begin b) zero bs)
+
+  length-lex : ∀ bs → length (lex bs) ≤ length bs
+  length-lex [] = z≤n
+  length-lex (b ∷ bs) = length-run (begin b) zero bs
+
+------------------------------------------------------------------------
+-- Spellings
+
+-- Cut a source into consecutive pieces of the given lengths. Each piece is
+-- the slice a token's start and length select.
+spellings : List ℕ → List ℕ → List (List ℕ)
+spellings [] bs = []
+spellings (n ∷ ns) bs = take n bs ∷ spellings ns (drop n bs)
+
+drop-length : ∀ n bs {m} → n + m ≡ length bs → m ≡ length (drop n bs)
+drop-length zero bs p = p
+drop-length (suc n) (b ∷ bs) p = drop-length n bs (suc-injective p)
+
+-- Lengths that sum to the source length cut it without loss: the pieces,
+-- concatenated, are the source.
+concat-spellings : ∀ ns bs → sum ns ≡ length bs →
+  concat (spellings ns bs) ≡ bs
+concat-spellings [] [] p = refl
+concat-spellings (n ∷ ns) bs p =
+  trans
+    (cong (λ r → take n bs ++ r)
+      (concat-spellings ns (drop n bs) (drop-length n bs p)))
+    (take-++-drop n bs)
+
+-- So lexing is lossless for every rule and every source, well-formed or
+-- not: concatenating the token spellings reproduces the source.
+lossless : ∀ {S : Set} (begin : ℕ → S) (extend : S → ℕ → Maybe S) bs →
+  concat (spellings (Scan.lex begin extend bs) bs) ≡ bs
+lossless begin extend bs =
+  concat-spellings (Scan.lex begin extend bs) bs (Scan.sum-lex begin extend bs)
+
+------------------------------------------------------------------------
+-- Recovery
+
+-- A rule that extends nothing gives every byte a token of its own. This is
+-- how a byte that fits no token is kept: it is emitted as it stands, never
+-- dropped or replaced.
+bytewise : List ℕ → List ℕ
+bytewise = Scan.lex (λ b → b) (λ s b → nothing)
+
+bytewise-ones : ∀ b bs → bytewise (b ∷ bs) ≡ 1 ∷ bytewise bs
+bytewise-ones b [] = refl
+bytewise-ones b (c ∷ bs) = refl
+
+bytewise-lossless : ∀ bs → concat (spellings (bytewise bs) bs) ≡ bs
+bytewise-lossless = lossless (λ b → b) (λ s b → nothing)
+
+-- This model decides byte by byte from a state. It does not model
+-- lookahead, token kinds, keywords, line and column positions, UTF-8
+-- decoding, diagnostics, or the token storage and budgets of the scanner,
+-- and it does not show that the OxCaml lexer follows such a rule. It is not
+-- a refinement proof.

@@ -39,9 +39,12 @@ stages already exist.
 Portable entrypoints allow each domain to create and use its own engine. Engines
 and mutable query cells retain single-owner lifetimes.
 
-`incremental.agda` proves value-preserving cache reuse and congruence of pure
-consumers under result backdating, plus unchanged-dependency aggregation. It does
-not prove the mutable stamp protocol or dependency capture implementation. A
+`incremental.agda` proves that publishing an equal result leaves value and
+stamp untouched, that an unmoved stamp implies an unmoved value, that a result
+whose dependencies all validate as unchanged equals what a pure function would
+recompute, and that dependencies recomputed to equal results do not rerun their
+dependents. It covers one publish step and one validation step, not the
+recursive refresh of a whole graph or dependency capture. A
 bounded-path model also proves that budgeted success preserves the evaluated
 value and that empty budgets refuse the relevant step. Tests
 compare edited results with fresh calculations and cover unrelated edits, equal

@@ -22,5 +22,8 @@ recoverable in comments and literals as well as ordinary source.
 The current lex recognizes decimal digit runs and retains other literal syntax
 without interpreting escapes, floats, or numeric separators. Literal validation,
 mixfix parsing, and complete layout conformance belong to later lossless passes;
-lexical success alone is never checking success. The safe model describes exact
-token reconstruction and bytewise recovery, not a refinement of array operations.
+lexical success alone is never checking success. The safe model proves, for
+every scanning rule and input, that token lengths sum to the source length,
+that every token is non-empty, that cutting the source at the token lengths and
+concatenating reproduces it, and that recovery gives each byte its own token.
+It does not refine the byte-class table or the token buffers.

@@ -13,7 +13,7 @@ request token text, which allocates a string only on that explicit request.
 
 `tree.agda` proves width/reconstruction agreement, sibling offsets, preservation
 under empty recovery nodes, and predicate evidence for successful model searches.
-Its binary concatenation model corresponds to array-child concatenation, but is
+Its model has a list of children per node, like the native arrays, but is
 not a verified implementation of hash consing, binary search, or the traversal
 cursor. Tests cover these representation choices, repeated green nodes at
 different red positions, ownership, bounded retention, and 20,000 levels of

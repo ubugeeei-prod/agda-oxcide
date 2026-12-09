@@ -10,3 +10,9 @@ Envelope helpers decode one request, distinguish notifications by an absent ID,
 and retain exact numeric ID lexemes. They do not dispatch batch calls or
 interpret response messages. JSON parsing is owned by `lib/json`; no third-party
 runtime package is involved.
+
+The safe model proves that reading inverts writing a frame, that a body that
+is returned has exactly the declared length and is followed by the rest of the
+stream, that a short stream is reported as broken and never as the end, and
+that concatenated frames split in exactly one way. It models bytes after the
+header has been parsed.
