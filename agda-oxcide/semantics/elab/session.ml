@@ -54,6 +54,9 @@ type session = {
   mutable generalizable_count : int;
   mutable definitions : int;
   irrelevant : (int, unit) Hashtbl.t;
+  (* For a datatype, how many of its first parameters were not written but
+     come from generalizable variables in the types of those that were. *)
+  generalized : (int, int) Hashtbl.t;
   solve : (goal -> Parse.expr -> term option) option;
 }
 

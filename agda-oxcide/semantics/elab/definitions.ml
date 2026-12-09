@@ -7,33 +7,6 @@ open Patterns
 
 (* Extend the context with a declaration telescope. Untyped binders get a
    metavariable type that the rest of the declaration must determine. *)
-let bind_parameters e ctx (params : Parse.binding list) =
-  List.fold_left
-    (fun ctx (binding : Parse.binding) ->
-      (match binding.pattern with
-      | Some pattern ->
-          unsupported e pattern.first "a pattern in a parameter telescope"
-      | None -> ());
-      List.fold_left
-        (fun ctx name ->
-          Core.set_origin e.core name;
-          let type_ =
-            match binding.type_ with
-            | Some type_ -> eval e ctx (fst (Expression.check_type e ctx type_))
-            | None -> eval e ctx (fresh_meta e ctx)
-          in
-          let spelling = binder_spelling e name in
-          bind e ctx
-            (if spelling = "_" then "" else spelling)
-            {
-              name = spelling;
-              visibility = visibility_of binding.visibility;
-              irrelevant = binding.irrelevant;
-            }
-            type_)
-        ctx binding.names)
-    ctx params
-
 (* Generalizable variables mentioned by a signature, in order of first use. *)
 let rec generalized e ctx bound (expr : Parse.expr) found =
   match expr.form with
@@ -98,6 +71,47 @@ let rec bind_generalized e ctx bound index =
     bind e ctx variable.variable
       { name = variable.variable; visibility = Implicit; irrelevant = false }
       (eval e ctx type_)
+
+(* Bind the parameters of a module or a datatype. With [generalize], the
+   generalizable variables that a parameter's type mentions become hidden
+   parameters before it, as they would become hidden arguments of a
+   signature. *)
+let bind_parameters ?(generalize = false) e ctx (params : Parse.binding list) =
+  List.fold_left
+    (fun ctx (binding : Parse.binding) ->
+      (match binding.pattern with
+      | Some pattern ->
+          unsupported e pattern.first "a pattern in a parameter telescope"
+      | None -> ());
+      let ctx =
+        match binding.type_ with
+        | Some type_ when generalize ->
+            let bound = ref [] in
+            List.fold_left
+              (fun ctx index -> bind_generalized e ctx bound index)
+              ctx
+              (List.rev (generalized e ctx [] type_ []))
+        | _ -> ctx
+      in
+      List.fold_left
+        (fun ctx name ->
+          Core.set_origin e.core name;
+          let type_ =
+            match binding.type_ with
+            | Some type_ -> eval e ctx (fst (Expression.check_type e ctx type_))
+            | None -> eval e ctx (fresh_meta e ctx)
+          in
+          let spelling = binder_spelling e name in
+          bind e ctx
+            (if spelling = "_" then "" else spelling)
+            {
+              name = spelling;
+              visibility = visibility_of binding.visibility;
+              irrelevant = binding.irrelevant;
+            }
+            type_)
+        ctx binding.names)
+    ctx params
 
 (* Elaborate a signature in the section context and return its type over that
    context, with used generalizable variables bound as hidden arguments. *)

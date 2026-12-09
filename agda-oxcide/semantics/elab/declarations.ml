@@ -290,7 +290,7 @@ and mutual e ctx (inner : Parse.declaration list) =
 
 and module_ e ctx token name params body =
   let mark = Core.meta_count e.core in
-  let inner = bind_parameters e ctx params in
+  let inner = bind_parameters ~generalize:true e ctx params in
   finish_declaration e mark;
   let scope = e.scope in
   let exports = e.exports in

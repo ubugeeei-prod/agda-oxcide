@@ -56,6 +56,7 @@ let session ?max_steps ?max_depth ?solve ~load () =
     generalizable_count = 0;
     definitions = 0;
     irrelevant = Hashtbl.create 16;
+    generalized = Hashtbl.create 16;
     solve;
   }
 
@@ -161,7 +162,10 @@ let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
     match Parse.header file with
     | Some (_, params) ->
         let mark = Core.meta_count e.core in
-        let ctx = Definitions.bind_parameters e (Context.empty ()) params in
+        let ctx =
+          Definitions.bind_parameters ~generalize:true e (Context.empty ())
+            params
+        in
         Metas.finish_declaration e mark;
         ctx
     | None -> Context.empty ()

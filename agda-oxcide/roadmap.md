@@ -25,17 +25,16 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-10 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library: 20 check. A module
+1,187 modules under `src` of the pinned standard library: 23 check. A module
 fails at the first thing that is not implemented, in itself or in a module it
 imports, so a few root modules account for nearly all failures. The first
 failures and the number of modules each stops:
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 662 | a generalizable variable in a module telescope | `Relation.Nullary.Recomputable.Core` |
+| 694 | a function defined by the projection of its result (a copattern) | `Data.Irrelevant` |
 | 93 | a pattern synonym with hidden arguments | `Data.Nat.Base` |
 | 64 | a named `where` module | `Data.List.Base` |
-| 40 | a generalizable variable in a module telescope | `Function.Definitions` |
 | 35 | `Agda.Builtin.Size` | `Size` |
 | 26 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 
@@ -48,8 +47,9 @@ language is implemented.
 - [x] Operator sections, notations from `syntax` declarations, instance
   arguments that are passed explicitly, `rewrite` followed by `with`, the
   universe of untyped binders, pattern binders in function types, other names
-  for a module, and projections of a variable as pattern arguments. See
-  decisions 0076 to 0081.
+  for a module, projections of a variable as pattern arguments, and
+  generalizable variables in parameter telescopes. See decisions 0076 to
+  0082.
 - [ ] The rows of the table, in order.
 
 ### Performance TODOs

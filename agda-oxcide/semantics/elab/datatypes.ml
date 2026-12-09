@@ -16,7 +16,12 @@ let rec flatten_instances (declarations : Parse.declaration list) =
 let data_header ?(is_record = false) e ctx token name params
     (signature : Parse.expr) =
   let mark = Core.meta_count e.core in
-  let inner = bind_parameters e ctx params in
+  let inner = bind_parameters ~generalize:true e ctx params in
+  let written =
+    List.fold_left
+      (fun count (binding : Parse.binding) -> count + List.length binding.names)
+      0 params
+  in
   let term, _ = Expression.check_type e inner signature in
   (* Count the indices and find the sort the datatype lives in. *)
   let rec peel level count type_ =
@@ -61,6 +66,7 @@ let data_header ?(is_record = false) e ctx token name params
          })
   in
   if e.root then e.session.definitions <- e.session.definitions + 1;
+  Hashtbl.replace e.session.generalized id (inner.level - ctx.level - written);
   declare e spelling (Global (id, ctx.level));
   ignore token;
   id
@@ -79,15 +85,22 @@ let reopen_parameters e ctx id (params : Parse.binding list) token =
   done;
   let inner = ref ctx in
   let names = ref names in
-  for _ = ctx.level to info.parameters - 1 do
+  (* Parameters that came from generalizable variables keep those names; the
+     names written here are for the parameters that were written there. *)
+  let generalized =
+    Option.value ~default:0 (Hashtbl.find_opt e.session.generalized id)
+  in
+  for position = ctx.level to info.parameters - 1 do
     match Core.force e.core !type_ with
     | VPi (binder, domain, closure) ->
         let name =
-          match !names with
-          | name :: rest ->
-              names := rest;
-              name
-          | [] -> binder.name
+          if position - ctx.level < generalized then binder.name
+          else
+            match !names with
+            | name :: rest ->
+                names := rest;
+                name
+            | [] -> binder.name
         in
         let variable = VRigid (!inner.level, []) in
         inner :=

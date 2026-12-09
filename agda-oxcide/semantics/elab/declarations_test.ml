@@ -94,6 +94,70 @@ d = refl
   rejects "module M (n : ℕ) where\n  x : ℕ\n  x = n\nmodule N = M 3\n"
     "unsupported: module application"
 
+let module_parameters_are_generalized () =
+  let variables =
+    "open import Agda.Primitive using (Level)\n\
+     variable\n\
+    \  a : Level\n\
+    \  A : Set a\n"
+  in
+  (* The variables a parameter's type mentions become hidden parameters of
+     the module, and of everything in it. *)
+  accepts
+    (variables
+   ^ {|
+module _ (f : A → A) where
+  twice : A → A
+  twice x = f (f x)
+  thrice : A → A
+  thrice x = f (twice x)
+t : twice suc 0 ≡ 2
+t = refl
+module Named (x : A) where
+  self : A
+  self = x
+u : Named.self 3 ≡ 3
+u = refl
+v : Named.self {A = ℕ} 4 ≡ 4
+v = refl
+|}
+    );
+  (* Inside the module the variable is that parameter, not a new one. *)
+  rejects
+    (variables
+   ^ {|
+module _ (x : A) where
+  other : A → ℕ
+  other y = 0
+bad : other 1 true ≡ 0
+bad = refl
+|}
+    )
+    "!=<";
+  (* The same holds for the parameters of a datatype or a record: the
+     variables come first, hidden, and the written names keep their places. *)
+  accepts
+    (variables
+   ^ {|
+data Box (x : A) : Set where
+  box : Box x
+b : Box 3
+b = box
+record Wrap (A : Set a) : Set a where
+  constructor wrap
+  field
+    unwrap : A
+open Wrap
+w : unwrap (wrap 5) ≡ 5
+w = refl
+data Later (A : Set a) : Set a
+data Later A where
+  now : A → Later A
+l : Later ℕ
+l = now 1
+|}
+    )
+
 let private_names_stay_inside_their_module () =
   accepts
     {|
@@ -272,6 +336,7 @@ let () =
         modules_qualify_and_parameterise_their_contents;
       case "a module can be given another name"
         a_module_can_be_given_another_name;
+      case "module parameters are generalized" module_parameters_are_generalized;
       case "private names stay inside their module"
         private_names_stay_inside_their_module;
       case "a definition cannot reuse the name of a bound variable"
