@@ -1,0 +1,20 @@
+{
+  "code_commit": "aff97adf50b1e653922ed90aa49713578623522d",
+  "note": "Measured on the working tree that this record is committed with: the commit above plus lib/parallel and the --jobs option.",
+  "captured_utc": "2026-12-09 18:12:15 UTC",
+  "platform": "Darwin 25.6.0 arm64",
+  "logical_cpus": 12,
+  "ocamlopt_version": "5.4.0+ox",
+  "dune_version": "3.22.2",
+  "profile": "dev",
+  "explicit_ocamlopt_flags": ["-O3", "-zero-alloc-check all"],
+  "commands": {
+    "jobs_N": ["agx", "check", "--jobs", "N", "FILE..."],
+    "jobs_default": ["agx", "check", "FILE..."],
+    "process_per_file": ["agx", "check", "FILE"]
+  },
+  "samples": { "jobs_N": 11, "jobs_default": 11, "process_per_file": 5 },
+  "files": 68,
+  "conditions": "Shared workstation; no CPU affinity or frequency control. Wall time of the whole process, or of all 68 processes in turn, measured from a Python driver, so each figure includes process start. The CPU model could not be read from inside the sandbox. All samples retained; every sample exited 0.",
+  "scope": "The tracked specifications of this repository at the recorded commit. Not a package benchmark."
+}
