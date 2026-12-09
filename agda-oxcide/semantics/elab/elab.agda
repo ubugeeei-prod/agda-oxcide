@@ -2,82 +2,73 @@
 
 module elab where
 
+open import Agda.Builtin.Nat using (zero; suc; _==_) renaming (Nat to ℕ)
+open import Agda.Builtin.Bool using (Bool; true; false)
+open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
 
--- Termination checking compares each argument of a recursive call with each
--- parameter of the caller: unrelated (⁇), not larger (≤), or smaller (<).
-data Order : Set where
-  ⁇ ≤ < : Order
+-- A session keeps the status of every module it has met. A module is checked
+-- at most once, and a module that imports itself, directly or through
+-- others, is an error.
 
--- Following one call and then another composes their comparisons.
-infixl 7 _∘_
+data Status : Set where
+  unseen checking checked : Status
 
-_∘_ : Order → Order → Order
-⁇ ∘ o = ⁇
-≤ ∘ o = o
-< ∘ ⁇ = ⁇
-< ∘ ≤ = <
-< ∘ < = <
+-- What a request for a module does: start checking it, refuse a cycle, or
+-- reuse the earlier result.
+data Action : Set where
+  start cycle reuse : Action
 
--- Two paths between the same arguments keep the better comparison.
-infixl 6 _⊔_
+request : Status → Action
+request unseen = start
+request checking = cycle
+request checked = reuse
 
-_⊔_ : Order → Order → Order
-⁇ ⊔ o = o
-≤ ⊔ ⁇ = ≤
-≤ ⊔ ≤ = ≤
-≤ ⊔ < = <
-< ⊔ o = <
+-- The status after the action completes.
+after : Status → Maybe Status
+after unseen = just checked
+after checking = nothing
+after checked = just checked
 
-∘-identityˡ : ∀ o → ≤ ∘ o ≡ o
-∘-identityˡ o = refl
+-- A module that is being checked cannot be requested again.
+cycle-refused : after checking ≡ nothing
+cycle-refused = refl
 
-∘-identityʳ : ∀ o → o ∘ ≤ ≡ o
-∘-identityʳ ⁇ = refl
-∘-identityʳ ≤ = refl
-∘-identityʳ < = refl
+-- A finished module is reused: a second request changes nothing.
+reuse-stable : ∀ s t → after s ≡ just t → after t ≡ just t
+reuse-stable unseen .checked refl = refl
+reuse-stable checked .checked refl = refl
 
-∘-zeroʳ : ∀ o → o ∘ ⁇ ≡ ⁇
-∘-zeroʳ ⁇ = refl
-∘-zeroʳ ≤ = refl
-∘-zeroʳ < = refl
+-- Only an unseen module is ever checked.
+start-only-unseen : ∀ s → request s ≡ start → s ≡ unseen
+start-only-unseen unseen p = refl
 
--- Closing the call graph under composition is well defined.
-∘-assoc : ∀ a b c → (a ∘ b) ∘ c ≡ a ∘ (b ∘ c)
-∘-assoc ⁇ b c = refl
-∘-assoc ≤ b c = refl
-∘-assoc < ⁇ c = refl
-∘-assoc < ≤ c = refl
-∘-assoc < < ⁇ = refl
-∘-assoc < < ≤ = refl
-∘-assoc < < < = refl
+-- The table of modules, keyed by name.
+Table : Set
+Table = ℕ → Status
 
--- A strict decrease survives any further related step, so a decreasing
--- argument of an idempotent loop decreases on every iteration.
-<-absorbsʳ : ∀ o → < ∘ (≤ ⊔ o) ≡ <
-<-absorbsʳ ⁇ = refl
-<-absorbsʳ ≤ = refl
-<-absorbsʳ < = refl
+_[_↦_] : Table → ℕ → Status → Table
+(τ [ k ↦ s ]) n with n == k
+... | true = s
+... | false = τ n
 
-<-idempotent : < ∘ < ≡ <
-<-idempotent = refl
+==-refl : ∀ n → (n == n) ≡ true
+==-refl zero = refl
+==-refl (suc n) = ==-refl n
 
-⊔-idem : ∀ o → o ⊔ o ≡ o
-⊔-idem ⁇ = refl
-⊔-idem ≤ = refl
-⊔-idem < = refl
+-- Marking a module records its status …
+marked : ∀ τ k s → (τ [ k ↦ s ]) k ≡ s
+marked τ k s rewrite ==-refl k = refl
 
-⊔-comm : ∀ a b → a ⊔ b ≡ b ⊔ a
-⊔-comm ⁇ ⁇ = refl
-⊔-comm ⁇ ≤ = refl
-⊔-comm ⁇ < = refl
-⊔-comm ≤ ⁇ = refl
-⊔-comm ≤ ≤ = refl
-⊔-comm ≤ < = refl
-⊔-comm < ⁇ = refl
-⊔-comm < ≤ = refl
-⊔-comm < < = refl
+-- … and leaves every other module as it was: checking an import never
+-- forgets or invents the result of another module.
+others : ∀ τ k s n → (n == k) ≡ false → (τ [ k ↦ s ]) n ≡ τ n
+others τ k s n n≢k rewrite n≢k = refl
 
--- This is the algebra of call matrices only. It does not prove the
--- size-change principle, and it does not establish that the native
--- elaborator, coverage checker, or unifier are sound or complete for Agda.
+-- While a module is being checked it is marked, so a request from one of its
+-- own imports is a cycle.
+self-import : ∀ τ k → request ((τ [ k ↦ checking ]) k) ≡ cycle
+self-import τ k rewrite marked τ k checking = refl
+
+-- Elaboration itself is specified by the modules beside this one; this file
+-- covers the session's module table.

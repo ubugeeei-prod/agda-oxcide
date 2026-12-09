@@ -1,0 +1,73 @@
+{-# OPTIONS --safe --without-K #-}
+
+module auxiliary where
+
+open import Agda.Builtin.Nat using (zero; suc) renaming (Nat to ℕ)
+open import Agda.Builtin.Bool using (Bool; true; false)
+open import Agda.Builtin.List using (List; []; _∷_)
+open import Agda.Builtin.Equality using (_≡_; refl)
+
+-- A clause that ends in with owns the clauses that follow it while they
+-- carry enough with-patterns; the first clause that does not ends the group.
+-- Clauses are represented by whether they qualify.
+
+infixr 5 _++_
+
+_++_ : List Bool → List Bool → List Bool
+[] ++ ys = ys
+(x ∷ xs) ++ ys = x ∷ (xs ++ ys)
+
+-- The clauses owned by the parent.
+owned : List Bool → List Bool
+owned [] = []
+owned (true ∷ cs) = true ∷ owned cs
+owned (false ∷ cs) = []
+
+-- The clauses left for the enclosing level.
+rest : List Bool → List Bool
+rest [] = []
+rest (true ∷ cs) = rest cs
+rest (false ∷ cs) = false ∷ cs
+
+-- Grouping loses no clause and reorders none.
+split-lossless : ∀ cs → owned cs ++ rest cs ≡ cs
+split-lossless [] = refl
+split-lossless (true ∷ cs) rewrite split-lossless cs = refl
+split-lossless (false ∷ cs) = refl
+
+infixr 6 _∧_
+
+_∧_ : Bool → Bool → Bool
+true ∧ b = b
+false ∧ b = false
+
+all : List Bool → Bool
+all [] = true
+all (c ∷ cs) = c ∧ all cs
+
+-- Every owned clause qualifies.
+owned-qualify : ∀ cs → all (owned cs) ≡ true
+owned-qualify [] = refl
+owned-qualify (true ∷ cs) = owned-qualify cs
+owned-qualify (false ∷ cs) = refl
+
+data Stops : List Bool → Set where
+  empty : Stops []
+  at-other : ∀ cs → Stops (false ∷ cs)
+
+-- The group ends at the end of the definition or at a clause that does not
+-- qualify: the parent never skips over a clause of another group.
+rest-stops : ∀ cs → Stops (rest cs)
+rest-stops [] = empty
+rest-stops (true ∷ cs) = rest-stops cs
+rest-stops (false ∷ cs) = at-other cs
+
+-- A group may be empty: then the with has no clauses and coverage fails.
+_ : owned (false ∷ true ∷ []) ≡ []
+_ = refl
+
+_ : owned (true ∷ true ∷ false ∷ true ∷ []) ≡ true ∷ true ∷ []
+_ = refl
+
+-- Ellipsis expansion and the alignment of with-patterns with the abstracted
+-- values are covered by the executable cases.
