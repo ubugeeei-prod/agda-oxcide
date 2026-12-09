@@ -9,5 +9,8 @@ The whitespace predicate uses the Unicode White_Space code points.
 Tests exhaust every valid scalar against the bundled standard encoder, compare
 seeded arbitrary byte sequences with its decoder, and reject overlong encodings,
 surrogates, truncation, and values outside Unicode. The safe Agda model proves
-progress for supported widths and bytewise recovery; it does not refine the
-bit-level decoder. This module depends only on the bundled runtime.
+that every decode consumes at least one byte and never reads past the input,
+that the widths of the validation loop tile the input, that decoding inverts
+encoding whatever follows, and that each byte of a truncated sequence is
+reported separately. It keeps only the class of a byte; payload bits, overlong
+forms, surrogates, and range checks are not modelled. This module depends only on the bundled runtime.

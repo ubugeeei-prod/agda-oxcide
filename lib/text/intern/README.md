@@ -26,8 +26,11 @@ error. There is no global symbol pool or reset that changes published meanings.
 Symbols expose owner-checked dense indices assigned on successful insertion.
 Resolution can use direct slots without introducing another name hash table.
 
-`intern.agda` proves canonical insertion and identity preservation in a list
-model, plus quota monotonicity and credit preservation on refusal. These are
+`intern.agda` proves, in a list model, that interning is canonical and leaves
+the store unchanged on a hit, that it never changes the identity of an existing
+spelling, that identities are dense and each names one spelling, and that
+comparing cached hashes first never changes a match, for any hash function. It
+also proves quota monotonicity and credit preservation on refusal. These are
 model laws, not a refinement proof of OxCaml machine arithmetic, bucket indexing,
 resizing, allocation failure behavior, or end-to-end denial-of-service resistance.
 Named tests cover byte preservation, owners, growth, quotas, collision refusal,

@@ -44,4 +44,8 @@ The design distinguishes bytes, scalars, ownership, and construction following
 [this discussion of string design](https://zenn.dev/mod_poppo/articles/strings-for-new-language).
 Native tests cover every Unicode scalar, malformed encodings, all slice
 boundaries, parent retention, publication, quotas, and allocation-free reads.
-The colocated Agda sequence model is not native implementation refinement.
+The colocated model proves that texts form a monoid under append, that folds
+traverse in order, that the one-byte boundary test accepts every cut between
+scalars and rejects every cut inside one, and that a view of a view is a view
+of the parent whose offsets add. It is a sequence model, not a refinement of
+the native implementation.

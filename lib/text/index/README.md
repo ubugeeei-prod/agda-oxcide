@@ -15,4 +15,8 @@ out-of-range policy before calling this strict API.
 Source bytes and line count are bounded. Tests check every byte alignment around
 checkpoints, seeded Unicode boundaries against the standard decoder, malformed
 bytes, empty lines, and 100,000 allocation-measured round trips. The safe model
-records unit/recovery conventions, not binary-search or checkpoint refinement.
+proves that offsets and UTF-16 columns are prefix sums, that resuming either
+conversion at a checkpoint agrees with walking the whole line, that the two
+conversions are inverse on scalar boundaries, and that a column inside a
+surrogate pair or past the end is rejected. It does not model the binary
+search over checkpoints.

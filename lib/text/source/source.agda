@@ -2,9 +2,12 @@
 
 module source where
 
-open import Agda.Builtin.Nat using (Nat; zero; suc; _+_)
+open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Equality using (_≡_; refl)
+
+-- A snapshot is an immutable sequence of bytes. No UTF-8 validity is assumed,
+-- so every law holds for an arbitrary element type.
 
 private
   variable
@@ -16,47 +19,136 @@ _++_ : List A → List A → List A
 [] ++ ys = ys
 (x ∷ xs) ++ ys = x ∷ (xs ++ ys)
 
-take : Nat → List A → List A
+length : List A → ℕ
+length [] = zero
+length (_ ∷ xs) = suc (length xs)
+
+take : ℕ → List A → List A
 take zero xs = []
 take (suc n) [] = []
 take (suc n) (x ∷ xs) = x ∷ take n xs
 
-drop : Nat → List A → List A
+drop : ℕ → List A → List A
 drop zero xs = xs
 drop (suc n) [] = []
 drop (suc n) (x ∷ xs) = drop n xs
 
-size : List A → Nat
-size [] = zero
-size (_ ∷ xs) = suc (size xs)
+------------------------------------------------------------------------
+-- Cuts lose nothing
 
--- A snapshot's slices reconstruct every byte, including invalid UTF-8 bytes.
-reconstruct : (n : Nat) (xs : List A) → take n xs ++ drop n xs ≡ xs
-reconstruct zero xs = refl
-reconstruct (suc n) [] = refl
-reconstruct (suc n) (x ∷ xs) rewrite reconstruct n xs = refl
+-- A snapshot's two sides reconstruct every byte, including invalid UTF-8.
+take-++-drop : ∀ n (xs : List A) → take n xs ++ drop n xs ≡ xs
+take-++-drop zero xs = refl
+take-++-drop (suc n) [] = refl
+take-++-drop (suc n) (x ∷ xs) rewrite take-++-drop n xs = refl
 
-replace : Nat → Nat → List A → List A → List A
+-- Cutting at the end of a prefix returns that prefix and what follows it.
+take-length-++ : ∀ (xs ys : List A) → take (length xs) (xs ++ ys) ≡ xs
+take-length-++ [] ys = refl
+take-length-++ (x ∷ xs) ys rewrite take-length-++ xs ys = refl
+
+drop-length-++ : ∀ (xs ys : List A) → drop (length xs) (xs ++ ys) ≡ ys
+drop-length-++ [] ys = refl
+drop-length-++ (x ∷ xs) ys = drop-length-++ xs ys
+
+drop-length : ∀ (xs : List A) → drop (length xs) xs ≡ []
+drop-length [] = refl
+drop-length (x ∷ xs) = drop-length xs
+
+++-identityʳ : ∀ (xs : List A) → xs ++ [] ≡ xs
+++-identityʳ [] = refl
+++-identityʳ (x ∷ xs) rewrite ++-identityʳ xs = refl
+
+-- `slice` copies `size` bytes starting at `start`.
+slice : ℕ → ℕ → List A → List A
+slice start size xs = take size (drop start xs)
+
+-- A slice is exactly the selected bytes, whatever surrounds them.
+slice-++ : ∀ (before selected after : List A) →
+  slice (length before) (length selected) (before ++ selected ++ after) ≡ selected
+slice-++ before selected after
+  rewrite drop-length-++ before (selected ++ after) = take-length-++ selected after
+
+-- Any range partitions the snapshot into prefix, slice, and suffix.
+slice-partition : ∀ start size (xs : List A) →
+  take start xs ++ slice start size xs ++ drop size (drop start xs) ≡ xs
+slice-partition start size xs
+  rewrite take-++-drop size (drop start xs) = take-++-drop start xs
+
+------------------------------------------------------------------------
+-- Replacement
+
+-- The reference the executable tests compare against: prefix, inserted bytes,
+-- suffix. Out-of-range cuts saturate here; the implementation rejects them.
+replace : ℕ → ℕ → List A → List A → List A
 replace start removed inserted source =
-  take start source ++ (inserted ++ drop removed (drop start source))
+  take start source ++ inserted ++ drop removed (drop start source)
 
--- The model saturates out-of-range cuts. The implementation instead rejects
--- them; implementation correspondence is asserted only for validated ranges.
-no-op : (start : Nat) (source : List A) → replace start zero [] source ≡ source
-no-op start source = reconstruct start source
+-- Replacing a range changes that range only: the bytes before and after it
+-- are preserved in place.
+replace-splice : ∀ (before old new after : List A) →
+  replace (length before) (length old) new (before ++ old ++ after)
+    ≡ before ++ new ++ after
+replace-splice before old new after
+  rewrite take-length-++ before (old ++ after)
+        | drop-length-++ before (old ++ after)
+        | drop-length-++ old after = refl
 
-replace-all : (inserted source : List A) →
-  replace zero (size source) inserted source ≡ inserted
-replace-all = helper
-  where
-  drop-all : (xs : List A) → drop (size xs) xs ≡ []
-  drop-all [] = refl
-  drop-all (_ ∷ xs) = drop-all xs
+-- Writing back the bytes already present changes nothing, which is why the
+-- implementation may return the same snapshot for such an edit.
+replace-same : ∀ (before old after : List A) →
+  replace (length before) (length old) old (before ++ old ++ after)
+    ≡ before ++ old ++ after
+replace-same before old after = replace-splice before old old after
 
-  append-empty : (xs : List A) → xs ++ [] ≡ xs
-  append-empty [] = refl
-  append-empty (x ∷ xs) rewrite append-empty xs = refl
+-- An edit is undone by replacing what it inserted with what it removed.
+replace-undo : ∀ (before old new after : List A) →
+  replace (length before) (length new) old
+    (replace (length before) (length old) new (before ++ old ++ after))
+    ≡ before ++ old ++ after
+replace-undo before old new after
+  rewrite replace-splice before old new after = replace-splice before new old after
 
-  helper : (inserted source : List A) →
-    replace zero (size source) inserted source ≡ inserted
-  helper inserted source rewrite drop-all source = append-empty inserted
+-- Removing and inserting nothing is the identity at every position.
+replace-no-op : ∀ start (source : List A) → replace start zero [] source ≡ source
+replace-no-op start source = take-++-drop start source
+
+-- Replacing the whole snapshot leaves only the inserted bytes.
+replace-all : ∀ (inserted source : List A) →
+  replace zero (length source) inserted source ≡ inserted
+replace-all inserted source rewrite drop-length source = ++-identityʳ inserted
+
+------------------------------------------------------------------------
+-- The range check
+
+infix 4 _≤_
+infixl 6 _∸_
+
+data _≤_ : ℕ → ℕ → Set where
+  z≤n : ∀ {n} → zero ≤ n
+  s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+
+_∸_ : ℕ → ℕ → ℕ
+m ∸ zero = m
+zero ∸ suc n = zero
+suc m ∸ suc n = m ∸ n
+
+-- `contains` tests start ≤ n and size ≤ n ∸ start, never forming start + size,
+-- which could overflow. The two tests accept exactly the ranges that fit.
+contains⇒fits : ∀ {start n} size → start ≤ n → size ≤ n ∸ start → start + size ≤ n
+contains⇒fits size z≤n q = q
+contains⇒fits size (s≤s p) q = s≤s (contains⇒fits size p q)
+
+fits⇒start : ∀ start {size n} → start + size ≤ n → start ≤ n
+fits⇒start zero q = z≤n
+fits⇒start (suc start) (s≤s q) = s≤s (fits⇒start start q)
+
+fits⇒size : ∀ start {size n} → start + size ≤ n → size ≤ n ∸ start
+fits⇒size zero q = q
+fits⇒size (suc start) (s≤s q) = fits⇒size start q
+
+-- These are laws of a sequence model. They do not prove that the OxCaml code
+-- refines it: `String.sub` and `Bytes.blit_string` offsets, machine integers,
+-- the `Too_large` result, snapshot identity for no-op edits, and bytewise
+-- `equal_slice` are covered by the executable tests, which enumerate valid
+-- and invalid ranges against this same take/insert/drop reference.
