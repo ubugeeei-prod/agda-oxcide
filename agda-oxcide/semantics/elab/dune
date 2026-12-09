@@ -514,6 +514,21 @@
  (libraries agx-source-cases agx-semantics.check agx-test-support))
 
 (test
+ (name abstraction_test)
+ (modules abstraction_test)
+ (libraries agx-source-cases agx-semantics.check agx-test-support))
+
+(test
+ (name auxiliary_test)
+ (modules auxiliary_test)
+ (libraries agx-source-cases agx-semantics.check agx-test-support))
+
+(test
+ (name declarations_test)
+ (modules declarations_test)
+ (libraries agx-source-cases agx-semantics.check agx-test-support))
+
+(test
  (name elab_test)
  (modules elab_test)
  (libraries
@@ -526,4 +541,25 @@
 
 (install
  (section lib)
- (files elab.agda))
+ (files
+  abstraction.agda
+  auxiliary.agda
+  clauses.agda
+  context.agda
+  datatypes.agda
+  declarations.agda
+  definitions.agda
+  elab.agda
+  expression.agda
+  heads.agda
+  imports.agda
+  indices.agda
+  kernel.agda
+  metas.agda
+  operators.agda
+  patterns.agda
+  positivity.agda
+  pragmas.agda
+  records.agda
+  session.agda
+  termination.agda))
