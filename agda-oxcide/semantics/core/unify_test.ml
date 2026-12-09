@@ -25,6 +25,49 @@ let pattern_equations_are_solved_by_renaming () =
     = Lam (explicit "x", Pi (explicit "_", Var 0, Var 1)))
     "the wrong solution was recorded"
 
+let projections_of_a_variable_are_pattern_arguments () =
+  let projected field = VRigid (0, [ EProj (field, 100 + field) ]) in
+  (* ?m (fst p) (snd p) =?= snd p → fst p gives ?m := λ a b. b → a *)
+  let st = create () in
+  let meta = fresh_meta st in
+  Unify.equate st 1
+    (VFlex (meta, [ EApp (projected 1); EApp (projected 0) ]))
+    (VPi
+       ( explicit "_",
+         projected 1,
+         { env = [ variable 0 ]; body = Proj (Var 1, 0, 100) } ));
+  require (meta_solved st meta) "projections were not taken as arguments";
+  require
+    (Eval.quote st 0 (eval st [] (Meta meta))
+    = Lam (explicit "x", Lam (explicit "x", Pi (explicit "_", Var 0, Var 2))))
+    "the wrong solution was recorded";
+  (* A projection that is not an argument cannot be mentioned. *)
+  let st = create () in
+  let meta = fresh_meta st in
+  Unify.equate st 1 (VFlex (meta, [ EApp (projected 0) ])) (projected 1);
+  require (not (meta_solved st meta)) "an absent projection escaped";
+  (* Nor can the variable itself: it is more than the projections given. *)
+  let st = create () in
+  let meta = fresh_meta st in
+  Unify.equate st 1 (VFlex (meta, [ EApp (projected 0) ])) (variable 0);
+  require (not (meta_solved st meta)) "the whole variable escaped";
+  (* The same projection twice, or the variable beside its projection, is
+     no pattern. *)
+  let st = create () in
+  let meta = fresh_meta st in
+  Unify.equate st 1
+    (VFlex (meta, [ EApp (projected 0); EApp (projected 0) ]))
+    (projected 0);
+  require (not (meta_solved st meta)) "a repeated projection was a pattern";
+  let st = create () in
+  let meta = fresh_meta st in
+  Unify.equate st 1
+    (VFlex (meta, [ EApp (projected 0); EApp (variable 0) ]))
+    (projected 0);
+  require
+    (not (meta_solved st meta))
+    "a variable beside its projection was a pattern"
+
 let solutions_stay_in_scope_and_acyclic () =
   let st = create () in
   let meta = fresh_meta st in
@@ -153,6 +196,8 @@ let () =
     [
       case "pattern equations are solved by renaming"
         pattern_equations_are_solved_by_renaming;
+      case "projections of a variable are pattern arguments"
+        projections_of_a_variable_are_pattern_arguments;
       case "solutions stay in scope and acyclic"
         solutions_stay_in_scope_and_acyclic;
       case "undecided equations are postponed, not guessed"

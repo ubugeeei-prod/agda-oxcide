@@ -224,6 +224,12 @@ and unify_level st solving level left right =
       postpone st solving level left right
     else raise Mismatch
 
+(* The arguments of a pattern are distinct variables. A projection of a
+   variable counts as a variable of its own, [fst p] and [snd p] being as
+   good as two variables, provided [p] itself is not also an argument. Such a
+   pair is kept in the map under a negative key. *)
+and projected_key variable field = -(1 + field + (4096 * variable))
+
 and invert st spine =
   match spine with
   | [] -> Some (0, [])
@@ -231,9 +237,21 @@ and invert st spine =
       match invert st rest with
       | None -> None
       | Some (domain, map) -> (
+          let projected variable =
+            List.exists
+              (fun (key, _) -> key < 0 && (-key - 1) / 4096 = variable)
+              map
+          in
           match force st argument with
-          | VRigid (variable, []) when not (List.mem_assoc variable map) ->
+          | VRigid (variable, [])
+            when (not (List.mem_assoc variable map)) && not (projected variable)
+            ->
               Some (domain + 1, (variable, domain) :: map)
+          | VRigid (variable, [ EProj (field, _) ])
+            when field < 4096
+                 && (not (List.mem_assoc variable map))
+                 && not (List.mem_assoc (projected_key variable field) map) ->
+              Some (domain + 1, (projected_key variable field, domain) :: map)
           | _ -> None))
   | EProj _ :: _ -> None
 
@@ -273,7 +291,18 @@ and rename st meta domain codomain map value =
             rename_spine st meta domain codomain map
               (Var (domain - position - 1))
               spine
-        | None -> raise Exit)
+        | None -> (
+            (* Not an argument itself, but perhaps its projection is: the
+               innermost elimination is the last of the spine. *)
+            match List.rev spine with
+            | EProj (field, _) :: outer when field < 4096 -> (
+                match List.assoc_opt (projected_key variable field) map with
+                | Some position ->
+                    rename_spine st meta domain codomain map
+                      (Var (domain - position - 1))
+                      (List.rev outer)
+                | None -> raise Exit)
+            | _ -> raise Exit))
     | VFlex (other, spine) ->
         if other = meta then raise Mismatch;
         rename_spine st meta domain codomain map (Meta other) spine

@@ -34,7 +34,10 @@ whose codomain level depends on its bound variable lives in `Setω`.
 
 Conversion is untyped and structural, with eta for functions and for records
 that have eta. Unification solves pattern equations for metavariables and
-postpones equations it cannot decide; it never guesses. Postponed equations are
+postpones equations it cannot decide; it never guesses. The arguments of a
+pattern are distinct variables, and a projection of a variable counts as a
+variable of its own, so a family applied to `fst p` and `snd p` is determined
+as a function of two arguments. Postponed equations are
 retried until none makes progress, and a definite failure reports the equation.
 
 Evaluation steps, recursion depth, globals, and metavariables are bounded.

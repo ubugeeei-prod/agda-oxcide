@@ -121,6 +121,28 @@ three = refl
 |}
     )
 
+let a_projection_of_a_variable_is_as_good_as_a_variable () =
+  (* The families of [dmap] are applied to [fst p] and [snd p]. They are
+     determined as functions of two arguments, because every pair of values
+     is the pair of projections of some [p]. *)
+  accepts
+    {|
+open import Agda.Builtin.Sigma using (Σ; _,_; fst; snd)
+_×_ : Set → Set → Set
+A × B = Σ A (λ _ → B)
+dmap : {A : Set} {B : A → Set} {P : A → Set} {Q : ∀ {a} → P a → B a → Set} →
+       (f : (a : A) → B a) → (∀ {a} (b : P a) → Q b (f a)) →
+       ((a , b) : Σ A P) → Σ (B a) (Q b)
+dmap f g (x , y) = f x , g y
+dmap′ : {A B : Set} {X : A → Set} {Y : B → Set} →
+        ((a : A) → X a) → ((b : B) → Y b) → ((a , b) : A × B) → X a × Y b
+dmap′ f g = dmap f g
+swap : {A B : Set} → A × B → B × A
+swap (x , y) = y , x
+pick : {A B : Set} {C : A → Set} → ((p : A × B) → C (fst p)) → (a : A) → B → C a
+pick f a b = f (a , b)
+|}
+
 let () =
   run "metas"
     [
@@ -136,6 +158,8 @@ let () =
         a_binder_without_a_type_takes_its_universe_from_its_use;
       case "a function-valued solution determines universe levels"
         a_function_valued_solution_determines_universe_levels;
+      case "a projection of a variable is as good as a variable"
+        a_projection_of_a_variable_is_as_good_as_a_variable;
       case "an unknown function type is refined in scope"
         an_unknown_function_type_is_refined_in_scope;
     ]
