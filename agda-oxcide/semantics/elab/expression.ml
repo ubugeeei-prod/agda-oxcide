@@ -111,14 +111,18 @@ and check_type e ctx (expr : Parse.expr) =
   | Parse.Paren inner -> check_type e ctx inner
   | Parse.Pi (bindings, body) -> pi_type e ctx (lambda_names e bindings) body
   | Parse.Arrow (domain, codomain) ->
-      (* [.A → B] is a function whose argument is irrelevant. *)
-      let domain, irrelevant =
+      (* [.A → B] is a function whose argument is irrelevant, and
+         [{{A}} → B] one whose argument is an instance of [A]. *)
+      let domain, irrelevant, visibility =
         match domain.form with
-        | Parse.Dot inner -> (inner, true)
-        | _ -> (domain, false)
+        | Parse.Dot inner -> (inner, true, Explicit)
+        | Parse.Double_braces ({ form; _ } as inner)
+          when match form with Parse.Named _ -> false | _ -> true ->
+            (inner, false, Instance)
+        | _ -> (domain, false, Explicit)
       in
       let domain_term, domain_sort = check_type e ctx domain in
-      let binder = { (Core.explicit "_") with irrelevant } in
+      let binder = { name = "_"; visibility; irrelevant } in
       let inner = bind e ctx "" binder (eval e ctx domain_term) in
       let codomain_term, codomain_sort = check_type e inner codomain in
       ( Pi (binder, domain_term, codomain_term),

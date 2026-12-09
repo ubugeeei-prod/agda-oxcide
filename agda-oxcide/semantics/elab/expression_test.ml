@@ -97,6 +97,25 @@ let record_expressions_need_a_record_type () =
   rejects (r ^ "x : R\nx = record { n = true ; b = true }\n") "!=<";
   rejects "x : ℕ\nx = record { n = 1 }\n" "is not a record type"
 
+let instance_arguments_are_declared_and_passed_but_not_searched () =
+  accepts
+    {|
+it : {A : Set} → {{A}} → A
+it {{x}} = x
+a : it {{3}} ≡ 3
+a = refl
+named : {A : Set} {{x : A}} → A
+named {{x = y}} = y
+b : named {{x = 4}} ≡ 4
+b = refl
+|};
+  (* Finding an instance is not implemented, so leaving one out is an error
+     even where a search would succeed. *)
+  rejects "it : {A : Set} → {{A}} → A\nit {{x}} = x\nn : ℕ\nn = it\n"
+    "unsupported: instance argument resolution";
+  rejects "it : {A : Set} → {{A}} → A\nit {{x}} = x\nn : ℕ\nn = it {{true}}\n"
+    "!=<"
+
 let () =
   run "expression"
     [
@@ -108,6 +127,8 @@ let () =
         functions_are_applied_to_as_many_arguments_as_they_take;
       case "lambdas need a function type" lambdas_need_a_function_type;
       case "let and underscore are checked" let_and_underscore_are_checked;
+      case "instance arguments are declared and passed but not searched"
+        instance_arguments_are_declared_and_passed_but_not_searched;
       case "record expressions need a record type"
         record_expressions_need_a_record_type;
     ]
