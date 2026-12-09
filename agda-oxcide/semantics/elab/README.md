@@ -9,7 +9,9 @@ and publishes a definition only after every check for it has passed.
 Each module is its own library with a safe model and named cases beside it.
 A module depends only on those above it; later stages reach earlier ones
 through a record of hooks in the elaboration state, never through global
-references, so separate states share nothing mutable.
+references, so separate states share nothing mutable. The compiler checks
+this: the interface of the checker is declared portable, which a module that
+reads or writes shared mutable state cannot satisfy.
 
 | Module | Responsibility |
 | --- | --- |

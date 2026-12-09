@@ -7,6 +7,15 @@ executable. Unsupported syntax, unknown names, and goals fail explicitly. See
 [the elaborator](../semantics/elab/README.md) for the implemented language;
 this is not yet a full Agda compiler or package checker.
 
+Several files in one request are checked on several domains, up to `--jobs N`
+and by default as many as the runtime offers. What is printed, and the file at
+which a failing request stops, are the same for every number of domains. With
+more than one domain each file has the whole step and source budget to itself,
+so the bound on a request is the per-file budget times the number of files;
+with `--jobs 1`, or when one of the files is standard input, the files are
+checked in turn and share one budget. The checker is declared portable, so the
+compiler has verified that files checked side by side share no mutable state.
+
 Input uses a reusable byte buffer and the owned text buffer without a temporary
 string per read. Defaults bound each file to 16 MiB, aggregate source to 64 MiB,
 file count to 1024, and shared checking work to one hundred million steps. Reading verifies

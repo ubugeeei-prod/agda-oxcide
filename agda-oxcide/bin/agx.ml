@@ -35,6 +35,136 @@ let read_source path limit =
   if path = "-" then read_channel stdin limit
   else In_channel.with_open_bin path (fun channel -> read_channel channel limit)
 
+(* Work that remains for one request, or for one file when files are checked
+   on several domains. *)
+type budget = { mutable steps : int; mutable bytes : int }
+
+(* What checking one file produced: an exit status and the text for each
+   stream. Immutable, so a worker domain can hand it back. *)
+type outcome = { status : int; out : string; err : string }
+
+exception Refused of int * string
+
+let read_file path limit =
+  In_channel.with_open_bin path (fun channel -> read_channel channel limit)
+
+(* Imported modules are files below the checked file's module root or an
+   include directory. Their bytes count against the same input budget. *)
+let loader ~max_bytes ~includes budget path source =
+  let depth =
+    match Check.scan source with
+    | Error _ -> 0
+    | Ok tokens -> (
+        match Check.parse tokens with
+        | Error _ -> 0
+        | Ok syntax -> (
+            match Parse.header syntax with
+            | Some (name, _) ->
+                List.length
+                  (String.split_on_char '.' (Parse.name_text tokens name))
+                - 1
+            | None -> 0))
+  in
+  let rec up directory count =
+    if count = 0 then directory else up (Filename.dirname directory) (count - 1)
+  in
+  let directory = if path = "-" then "." else Filename.dirname path in
+  let roots = up directory depth :: includes in
+  fun name ->
+    let relative =
+      String.concat Filename.dir_sep (String.split_on_char '.' name) ^ ".agda"
+    in
+    List.find_map
+      (fun root ->
+        let candidate = Filename.concat root relative in
+        if Sys.file_exists candidate then (
+          let text =
+            try read_file candidate (min max_bytes budget.bytes)
+            with Input_limit ->
+              raise
+                (Refused
+                   ( 3,
+                     Printf.sprintf
+                       "%s: resource: source byte budget exhausted\n"
+                       (one_line candidate) ))
+          in
+          budget.bytes <- budget.bytes - Source.length text;
+          Some (candidate, Source.bytes text))
+        else None)
+      roots
+
+let diagnostic_outcome display (diagnostic : Check.diagnostic) =
+  let kind, status =
+    match diagnostic.kind with
+    | Check.Lexical -> ("lexical", 1)
+    | Check.Syntax -> ("syntax", 1)
+    | Check.Typing -> ("typing", 1)
+    | Check.Resource -> ("resource", 3)
+  in
+  let display =
+    match diagnostic.file with Some file -> one_line file | None -> display
+  in
+  {
+    status;
+    out = "";
+    err =
+      Printf.sprintf "%s:%d:%d: %s: %s\n" display diagnostic.line
+        diagnostic.column kind
+        (one_line diagnostic.message);
+  }
+
+(* Check a source that has been read. Touches nothing but its arguments, so
+   it can run on any domain. *)
+let check_source ~max_bytes ~includes budget ~path ~display source =
+  budget.bytes <- budget.bytes - Source.length source;
+  match
+    Check.run ~max_bytes ~max_steps:budget.steps ~path
+      ~load:(loader ~max_bytes ~includes budget path source)
+      source
+  with
+  | Ok result ->
+      budget.steps <- Check.remaining_steps result;
+      {
+        status = 0;
+        out =
+          Printf.sprintf "checked %s (%d definitions)\n" display
+            (Check.declarations result);
+        err = "";
+      }
+  | Error diagnostic -> diagnostic_outcome display diagnostic
+  | exception Refused (status, err) -> { status; out = ""; err }
+
+let check_file ~max_bytes ~includes budget path =
+  let display = one_line path in
+  match read_file path (min max_bytes budget.bytes) with
+  | source -> check_source ~max_bytes ~includes budget ~path ~display source
+  | exception Input_limit ->
+      {
+        status = 3;
+        out = "";
+        err =
+          Printf.sprintf "%s: resource: source byte budget exhausted\n" display;
+      }
+  | exception Sys_error message ->
+      {
+        status = 4;
+        out = "";
+        err = Printf.sprintf "%s: io: %s\n" display (one_line message);
+      }
+
+let step_budget = 100_000_000
+let byte_budget = 64 * 1024 * 1024
+
+(* Check several files, each with a budget of its own, on up to [jobs]
+   domains. The outcomes come back in the order of the files. *)
+let check_files ~jobs ~max_bytes ~max_steps ~includes files =
+  Parallel.map ~max_workers:jobs
+    (fun path ->
+      check_file ~max_bytes ~includes
+        { steps = max_steps; bytes = byte_budget }
+        path)
+    files
+
 let report display (diagnostic : Check.diagnostic) =
   let kind, code =
     match diagnostic.kind with
@@ -53,12 +183,13 @@ let report display (diagnostic : Check.diagnostic) =
 
 let execute mode arguments =
   let max_bytes = ref (16 * 1024 * 1024) in
-  let remaining_steps = ref 100_000_000 in
+  let remaining_steps = ref step_budget in
   let includes = ref [] in
   let files = ref [] in
   let check_format = ref false in
   let remaining_search = ref 4096 in
   let remaining_goals = ref 64 in
+  let jobs = ref 0 in
   let nonnegative name target value =
     if value < 0 then raise (Arg.Bad (name ^ " must be nonnegative"));
     target := value
@@ -71,6 +202,16 @@ let execute mode arguments =
            " Shared proof search budget" );
        ]
      else [])
+    @ (if mode = Checking then
+         [
+           ( "--jobs",
+             Arg.Int
+               (fun value ->
+                 if value <= 0 then raise (Arg.Bad "jobs must be positive");
+                 jobs := value),
+             "N Check files on up to N domains (default: all available)" );
+         ]
+       else [])
     @ (if mode = Formatting then
          [
            ( "--check",
@@ -103,55 +244,34 @@ let execute mode arguments =
       (Arg.Bad "fmt writes one file to stdout; use --check for multiple files");
   if List.length files > 1024 then
     raise (Arg.Bad "at most 1024 files per request");
-  let remaining_bytes = ref (64 * 1024 * 1024) in
-  (* Imported modules are files below the checked file's module root or an
-     include directory. Their bytes count against the same input budget. *)
-  let load path source =
-    let depth =
-      match Check.scan source with
-      | Error _ -> 0
-      | Ok tokens -> (
-          match Check.parse tokens with
-          | Error _ -> 0
-          | Ok syntax -> (
-              match Parse.header syntax with
-              | Some (name, _) ->
-                  List.length
-                    (String.split_on_char '.' (Parse.name_text tokens name))
-                  - 1
-              | None -> 0))
-    in
-    let rec up directory count =
-      if count = 0 then directory
-      else up (Filename.dirname directory) (count - 1)
-    in
-    let directory = if path = "-" then "." else Filename.dirname path in
-    let roots = up directory depth :: List.rev !includes in
-    fun name ->
-      let relative =
-        String.concat Filename.dir_sep (String.split_on_char '.' name) ^ ".agda"
-      in
-      List.find_map
-        (fun root ->
-          let candidate = Filename.concat root relative in
-          if Sys.file_exists candidate then (
-            let text =
-              try read_source candidate (min !max_bytes !remaining_bytes)
-              with Input_limit ->
-                Printf.eprintf "%s: resource: source byte budget exhausted\n"
-                  (one_line candidate);
-                raise (Stop 3)
-            in
-            remaining_bytes := !remaining_bytes - Source.length text;
-            Some (candidate, Source.bytes text))
-          else None)
-        roots
+  let includes = List.rev !includes in
+  let max_bytes = !max_bytes in
+  let budget = { steps = !remaining_steps; bytes = byte_budget } in
+  let load path source = loader ~max_bytes ~includes budget path source in
+  let emit outcome =
+    print_string outcome.out;
+    prerr_string outcome.err;
+    flush stdout;
+    flush stderr;
+    if outcome.status <> 0 then raise (Stop outcome.status)
   in
+  let jobs = if !jobs = 0 then Parallel.available () else !jobs in
+  (* Several files, none of them standard input, are checked on several
+     domains. Each then has the whole budget to itself; what is printed, and
+     where it stops, is what checking them in turn prints. *)
+  if
+    mode = Checking && jobs > 1
+    && List.length files > 1
+    && not (List.mem "-" files)
+  then (
+    List.iter emit
+      (check_files ~jobs ~max_bytes ~max_steps:budget.steps ~includes files);
+    raise (Stop 0));
   List.iter
     (fun path ->
       let display = if path = "-" then "<stdin>" else one_line path in
       let source =
-        try read_source path (min !max_bytes !remaining_bytes) with
+        try read_source path (min max_bytes budget.bytes) with
         | Input_limit ->
             Printf.eprintf "%s: resource: source byte budget exhausted\n"
               display;
@@ -160,28 +280,21 @@ let execute mode arguments =
             Printf.eprintf "%s: io: %s\n" display (one_line message);
             raise (Stop 4)
       in
-      remaining_bytes := !remaining_bytes - Source.length source;
       try
         match mode with
-        | Checking -> (
-            match
-              Check.run ~max_bytes:!max_bytes ~max_steps:!remaining_steps ~path
-                ~load:(load path source) source
-            with
-            | Ok result ->
-                remaining_steps := Check.remaining_steps result;
-                Printf.printf "checked %s (%d definitions)\n%!" display
-                  (Check.declarations result)
-            | Error diagnostic -> report display diagnostic)
+        | Checking ->
+            emit
+              (check_source ~max_bytes ~includes budget ~path ~display source)
         | Proving -> (
+            budget.bytes <- budget.bytes - Source.length source;
             match
-              Prove.run ~max_bytes:!max_bytes ~max_steps:!remaining_steps ~path
+              Prove.run ~max_bytes ~max_steps:budget.steps ~path
                 ~load:(load path source) ~max_search:!remaining_search
                 ~max_goals:!remaining_goals source
             with
             | Error diagnostic -> report display diagnostic
             | Ok result ->
-                remaining_steps := Check.remaining_steps result.checked;
+                budget.steps <- Check.remaining_steps result.checked;
                 remaining_search := result.remaining_search;
                 remaining_goals :=
                   !remaining_goals - List.length result.solutions;
@@ -195,7 +308,8 @@ let execute mode arguments =
                 if result.solutions = [] then
                   Printf.printf "no goals %s\n%!" display)
         | Formatting | Linting ->
-            let tokens = Lex.scan ~max_bytes:!max_bytes source in
+            budget.bytes <- budget.bytes - Source.length source;
+            let tokens = Lex.scan ~max_bytes source in
             (match Check.lexical_diagnostic tokens with
             | Some diagnostic -> report display diagnostic
             | None -> ());
@@ -216,9 +330,13 @@ let execute mode arguments =
                 Printf.eprintf "%s: %d more diagnostics omitted\n%!" display
                   result.omitted;
               if not (Lint.clean result) then raise (Stop 1)
-      with Lex.Resource_exhausted _ | Fmt.Resource_exhausted ->
-        Printf.eprintf "%s: resource: tooling budget exhausted\n%!" display;
-        raise (Stop 3))
+      with
+      | Refused (status, message) ->
+          prerr_string message;
+          raise (Stop status)
+      | Lex.Resource_exhausted _ | Fmt.Resource_exhausted ->
+          Printf.eprintf "%s: resource: tooling budget exhausted\n%!" display;
+          raise (Stop 3))
     files
 
 let main () =

@@ -7,6 +7,7 @@
   agx-text.build
   agx-text.source
   agx-json-rpc
+  agx-parallel
   agx-syntax.lex
   agx-syntax.parse
   agx-semantics.check

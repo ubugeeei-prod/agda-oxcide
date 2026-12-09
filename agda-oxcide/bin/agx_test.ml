@@ -129,6 +129,80 @@ let language_server_uses_standalone_framed_io () =
     "protocol: invalid Content-Length";
   ignore (expect ~input:"" 1 [ "lsp" ])
 
+let several_files_are_checked_on_several_domains () =
+  Exec.with_directory (fun directory ->
+      let file name text =
+        let path = Filename.concat directory name in
+        write path text;
+        path
+      in
+      let good =
+        List.init 24 (fun index ->
+            file
+              (Printf.sprintf "good%02d.agda" index)
+              (String.concat ""
+                 (List.init (index + 1) (fun level ->
+                      Printf.sprintf "U%d : Set₁\nU%d = Set\n" level level))))
+      in
+      (* What is printed does not depend on the number of domains. *)
+      let in_turn = expect 0 ([ "check"; "--jobs"; "1" ] @ good) in
+      let together = expect 0 ([ "check"; "--jobs"; "8" ] @ good) in
+      let default = expect 0 ("check" :: good) in
+      equal_string ~expected:in_turn.stdout together.stdout;
+      equal_string ~expected:in_turn.stdout default.stdout;
+      equal_int ~expected:24
+        (List.length
+           (List.filter
+              (fun line -> line <> "")
+              (String.split_on_char '\n' together.stdout)));
+      containing together.stdout "good23.agda (24 definitions)";
+      (* The first failing file ends the output where it would in turn: the
+         files before it are reported, the ones after it are not. *)
+      let bad = file "bad.agda" "bad : Set\nbad = Set\n" in
+      let worse = file "worse.agda" "worse : Set\nworse = ?\n" in
+      let mixed =
+        List.filteri (fun index _ -> index < 3) good
+        @ [ bad ]
+        @ List.filteri (fun index _ -> index >= 3 && index < 6) good
+        @ [ worse ]
+      in
+      List.iter
+        (fun jobs ->
+          let result = expect 1 ([ "check"; "--jobs"; jobs ] @ mixed) in
+          containing result.stdout "good02.agda";
+          require
+            (not (Exec.contains result.stdout "good03.agda"))
+            "a file after the failure was reported";
+          containing result.stderr "bad.agda:2:7: typing: Set₁ !=< Set";
+          require
+            (not (Exec.contains result.stderr "worse.agda"))
+            "a later failure was reported")
+        [ "1"; "4" ];
+      (* A missing file is an I/O failure for that file only. *)
+      let missing = Filename.concat directory "missing.agda" in
+      let result =
+        expect 4 ([ "check"; "--jobs"; "4" ] @ [ List.hd good; missing; bad ])
+      in
+      containing result.stdout "good00.agda";
+      containing result.stderr "missing.agda: io:";
+      (* With several domains every file has the whole step budget. *)
+      ignore (expect 3 ([ "check"; "--jobs"; "4"; "--max-steps"; "0" ] @ good));
+      List.iter
+        (fun arguments -> ignore (expect 2 arguments))
+        [
+          [ "check"; "--jobs"; "0"; List.hd good ];
+          [ "check"; "--jobs"; "-2"; List.hd good ];
+          [ "lint"; "--jobs"; "2"; List.hd good ];
+        ]);
+  (* Standard input is read by the calling domain, so it is checked in turn
+     with the files around it. *)
+  let identity = List.hd !fixtures in
+  let result =
+    expect ~input:"U : Set₁\nU = Set\n" 0
+      [ "check"; "--jobs"; "4"; identity; "-"; identity ]
+  in
+  containing result.stdout "<stdin> (1 definitions)"
+
 let () =
   match Array.to_list Sys.argv with
   | [ _; agx; identity; naturals; recursion ] ->
@@ -144,6 +218,8 @@ let () =
             formatting_and_linting_share_source_behavior;
           case "rendered proofs check again"
             rendered_proofs_check_again_as_source;
+          case "several files on several domains"
+            several_files_are_checked_on_several_domains;
           case "standalone language server"
             language_server_uses_standalone_framed_io;
         ]
