@@ -1,0 +1,3 @@
+(lang dune 3.20)
+(name agx-parallel)
+(package (name agx-parallel) (license MIT))

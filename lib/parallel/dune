@@ -1,0 +1,20 @@
+(library
+ (name parallel)
+ (public_name agx-parallel)
+ (modules parallel)
+ (libraries threads.posix)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name parallel_test)
+ (modules parallel_test)
+ (libraries agx-parallel agx-test-support threads.posix))
+
+(install
+ (section lib)
+ (files parallel.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE))
