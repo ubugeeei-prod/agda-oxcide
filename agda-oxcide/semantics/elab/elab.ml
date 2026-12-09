@@ -50,7 +50,7 @@ type session = {
   mutable generalizables : generalizable array;
   mutable generalizable_count : int;
   mutable definitions : int;
-  mutable imported : int;
+  irrelevant : (int, unit) Hashtbl.t;
   solve : (goal -> Parse.expr -> term option) option;
 }
 
@@ -135,6 +135,8 @@ type state = {
   mutable nesting : int;
   mutable auxiliaries : int;
   mutable obligations : obligation list;
+  mutable erasing : int;
+  root : bool;
 }
 
 type unification = Unified of ctx | Impossible | Stuck of string
@@ -409,6 +411,7 @@ let rec type_of e ctx value =
         spine_type e (slot_type ctx variable)
           (VRigid (variable, []))
           (List.rev spine)
+  | VDef (id, _) when id = Core.erased -> None
   | VDef (id, spine) | VBlocked (id, spine, _) ->
       spine_type e (Core.global e.core id).type_value
         (Core.eval e.core [] (Def id))
@@ -652,10 +655,11 @@ and lambda_names e (bindings : Parse.binding list) =
   List.concat_map
     (fun (binding : Parse.binding) ->
       List.map
-        (fun name -> (name, binding.visibility, binding.type_))
+        (fun name ->
+          (name, binding.visibility, binding.type_, binding.irrelevant))
         binding.names)
     bindings
-  |> List.map (fun (name, visibility, type_) ->
+  |> List.map (fun (name, visibility, type_, irrelevant) ->
          let visibility =
            match visibility with
            | Parse.Explicit -> Explicit
@@ -666,12 +670,12 @@ and lambda_names e (bindings : Parse.binding list) =
            if (Lex.token e.tokens name).#kind = Lex.Underscore then "_"
            else text e name
          in
-         (name, spelling, visibility, type_))
+         (name, spelling, visibility, type_, irrelevant))
 
 and check_lambda e ctx token names body expected =
   match names with
   | [] -> check e ctx body expected
-  | (name, spelling, visibility, annotation) :: rest -> (
+  | (name, spelling, visibility, annotation, _) :: rest -> (
       match Core.force e.core expected with
       | VPi (binder, domain, closure) ->
           if binder.visibility = visibility then (
@@ -683,11 +687,11 @@ and check_lambda e ctx token names body expected =
             let inner =
               bind e ctx
                 (if spelling = "_" then "" else spelling)
-                { name = spelling; visibility }
+                { binder with name = spelling }
                 domain
             in
             Lam
-              ( { name = spelling; visibility },
+              ( { binder with name = spelling },
                 check_lambda e inner token rest body
                   (Core.instantiate e.core closure (VRigid (ctx.level, []))) ))
           else if binder.visibility <> Explicit then
@@ -700,7 +704,7 @@ and check_lambda e ctx token names body expected =
             fail e name "this binder is hidden but the expected argument is not"
       | VFlex _ ->
           let domain = eval e ctx (fresh_meta e ctx) in
-          let binder = { name = spelling; visibility } in
+          let binder = { name = spelling; visibility; irrelevant = false } in
           let inner = bind e ctx "" binder domain in
           let codomain = fresh_meta e inner in
           unify e ctx name
@@ -712,6 +716,11 @@ and check_lambda e ctx token names body expected =
 
 and insert_implicit e ctx term type_ =
   match Core.force e.core type_ with
+  | VPi (binder, _, closure)
+    when binder.visibility = Implicit && binder.irrelevant ->
+      insert_implicit e ctx
+        (App (term, Def Core.erased))
+        (Core.instantiate e.core closure (VDef (Core.erased, [])))
   | VPi (binder, domain, closure) when binder.visibility = Implicit ->
       let meta = typed_meta e ctx (Core.origin e.core) domain in
       insert_implicit e ctx
@@ -727,8 +736,14 @@ and check_type e ctx (expr : Parse.expr) =
   | Parse.Paren inner -> check_type e ctx inner
   | Parse.Pi (bindings, body) -> pi_type e ctx (lambda_names e bindings) body
   | Parse.Arrow (domain, codomain) ->
+      (* [.A → B] is a function whose argument is irrelevant. *)
+      let domain, irrelevant =
+        match domain.form with
+        | Parse.Dot inner -> (inner, true)
+        | _ -> (domain, false)
+      in
       let domain_term, domain_sort = check_type e ctx domain in
-      let binder = Core.explicit "_" in
+      let binder = { (Core.explicit "_") with irrelevant } in
       let inner = bind e ctx "" binder (eval e ctx domain_term) in
       let codomain_term, codomain_sort = check_type e inner codomain in
       ( Pi (binder, domain_term, codomain_term),
@@ -747,7 +762,7 @@ and check_type e ctx (expr : Parse.expr) =
 and pi_type e ctx names body =
   match names with
   | [] -> check_type e ctx body
-  | (name, spelling, visibility, annotation) :: rest ->
+  | (name, spelling, visibility, annotation, irrelevant) :: rest ->
       Core.set_origin e.core name;
       let domain_term, domain_sort =
         match annotation with
@@ -756,7 +771,7 @@ and pi_type e ctx names body =
             let sort = VUniverse (eval e ctx (fresh_meta e ctx)) in
             (typed_meta e ctx name (VSort sort), sort)
       in
-      let binder = { name = spelling; visibility } in
+      let binder = { name = spelling; visibility; irrelevant } in
       let inner =
         bind e ctx
           (if spelling = "_" then "" else spelling)
@@ -804,7 +819,7 @@ and infer e ctx (expr : Parse.expr) =
 and infer_lambda e ctx names body =
   match names with
   | [] -> infer e ctx body
-  | (name, spelling, visibility, annotation) :: rest ->
+  | (name, spelling, visibility, annotation, irrelevant) :: rest ->
       Core.set_origin e.core name;
       let domain_term =
         match annotation with
@@ -812,7 +827,7 @@ and infer_lambda e ctx names body =
         | None -> fresh_meta e ctx
       in
       let domain = eval e ctx domain_term in
-      let binder = { name = spelling; visibility } in
+      let binder = { name = spelling; visibility; irrelevant } in
       let inner =
         bind e ctx (if spelling = "_" then "" else spelling) binder domain
       in
@@ -821,8 +836,19 @@ and infer_lambda e ctx names body =
         VPi (binder, domain, { env = ctx.env; body = quote e inner body_type })
       )
 
+and relevant_use e ctx token index =
+  if e.erasing = 0 && (List.nth ctx.binders index).irrelevant then
+    fail e token
+      (Printf.sprintf
+         "%s is irrelevant, so it cannot be used in a relevant position"
+         (List.nth ctx.names index))
+
 and head_of_entity e ctx token = function
   | Global (id, prefix) ->
+      if e.erasing = 0 && Hashtbl.mem e.session.irrelevant id then
+        fail e token
+          "this projection of an irrelevant field can only be used in an \
+           irrelevant position";
       let term, type_ = global_reference e ctx id prefix in
       Head_term (term, type_)
   | Constructors ids -> Head_constructors ids
@@ -833,7 +859,9 @@ and head_of_entity e ctx token = function
 
 and head_of_name e ctx token name =
   let index = local 0 name ctx.names in
-  if index >= 0 then Head_term (Var index, List.nth ctx.types index)
+  if index >= 0 then (
+    relevant_use e ctx token index;
+    Head_term (Var index, List.nth ctx.types index))
   else
     match Scope.find e.scope name with
     | Some entry -> head_of_entity e ctx token entry.entity
@@ -844,7 +872,9 @@ and head_of_atom e ctx (atom : Parse.expr) =
   | Parse.Ident when atom.first = atom.last -> (
       let name = text e atom.first in
       let index = local 0 name ctx.names in
-      if index >= 0 then Some (Head_term (Var index, List.nth ctx.types index))
+      if index >= 0 then (
+        relevant_use e ctx atom.first index;
+        Some (Head_term (Var index, List.nth ctx.types index)))
       else
         match Scope.find e.scope name with
         | Some entry -> Some (head_of_entity e ctx atom.first entry.entity)
@@ -951,12 +981,27 @@ and apply_arguments e ctx token term type_ arguments =
             | None -> true
             | Some name -> String.equal name binder.name
           in
-          if matches then
+          if matches && binder.irrelevant then (
+            (* Check the argument, then erase it: irrelevant arguments are
+               all equal, so one canonical value stands for each of them. *)
+            e.erasing <- e.erasing + 1;
+            ignore (check_tree e ctx argument.arg_tree domain);
+            e.erasing <- e.erasing - 1;
+            apply_arguments e ctx token
+              (App (term, Def Core.erased))
+              (Core.instantiate e.core closure (VDef (Core.erased, [])))
+              rest)
+          else if matches then
             let value = check_tree e ctx argument.arg_tree domain in
             apply_arguments e ctx token
               (App (term, value))
               (Core.instantiate e.core closure (eval e ctx value))
               rest
+          else if binder.visibility = Implicit && binder.irrelevant then
+            apply_arguments e ctx token
+              (App (term, Def Core.erased))
+              (Core.instantiate e.core closure (VDef (Core.erased, [])))
+              arguments
           else if binder.visibility = Implicit then (
             Core.set_origin e.core token;
             let meta = typed_meta e ctx token domain in
@@ -1548,7 +1593,7 @@ let add_function e ctx name type_ =
       ~type_value:(Core.eval e.core [] closed)
       (Function { tree = None; constant = None; builtin = None })
   in
-  e.session.definitions <- e.session.definitions + 1;
+  if e.root then e.session.definitions <- e.session.definitions + 1;
   id
 
 let with_abstraction : (state -> problem -> ctx -> node -> tree) ref =
@@ -1726,6 +1771,10 @@ and split e p (row : row) variable absurd token =
   if variable < p.flexible then
     fail e token
       "cannot match on a variable that is bound outside this definition";
+  if
+    (List.nth p.ctx.binders (p.ctx.level - 1 - variable)).irrelevant
+    && not absurd
+  then fail e token "cannot match on an irrelevant argument";
   match Core.force e.core (slot_type p.ctx variable) with
   | VDef (data, spine) when datatype_of e data <> None ->
       let info = Option.get (datatype_of e data) in
@@ -1862,7 +1911,11 @@ let bind_parameters e ctx (params : Parse.binding list) =
           let spelling = binder_spelling e name in
           bind e ctx
             (if spelling = "_" then "" else spelling)
-            { name = spelling; visibility = visibility_of binding.visibility }
+            {
+              name = spelling;
+              visibility = visibility_of binding.visibility;
+              irrelevant = binding.irrelevant;
+            }
             type_)
         ctx binding.names)
     ctx params
@@ -1929,7 +1982,7 @@ let rec bind_generalized e ctx bound index =
     let type_, _ = check_type origin ctx variable.variable_type in
     bound := (index, ()) :: !bound;
     bind e ctx variable.variable
-      { name = variable.variable; visibility = Implicit }
+      { name = variable.variable; visibility = Implicit; irrelevant = false }
       (eval e ctx type_)
 
 (* Elaborate a signature in the section context and return its type over that
@@ -1977,10 +2030,15 @@ let pragma e token =
         (function
           | "--safe" -> e.safe <- true
           | "--without-K" | "--cubical-compatible" -> e.without_k <- true
+          | "--with-K" -> e.without_k <- false
           | "--no-sized-types" | "--no-guardedness" | "--level-universe"
           | "--no-universe-polymorphism" | "--exact-split" | "--no-import-sorts"
-            ->
+          (* These enable features. Their constructs are separate errors
+             until they are implemented, so the flag itself is harmless. *)
+          | "--guardedness" | "--sized-types" | "--erasure" ->
               ()
+          | option when String.starts_with ~prefix:"--warning=" option -> ()
+          | option when String.starts_with ~prefix:"-W" option -> ()
           | option -> unsupported e token ("option " ^ option))
         options
   | [ "BUILTIN"; builtin; name ] -> (
@@ -2315,7 +2373,8 @@ and declare_one e ctx (declaration : Parse.declaration) =
   | Parse.Clause _ -> raise (Internal "clauses are grouped by the caller")
   | Parse.Fixity _ -> ()
   | Parse.Pragma -> pragma e token
-  | Parse.Signature { names; type_ } ->
+  | Parse.Signature { names; type_; irrelevant } ->
+      if irrelevant then unsupported e token "irrelevant definitions";
       List.iter
         (fun name -> declare_signature e ctx ~postulate:false name type_)
         names
@@ -2326,7 +2385,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
           List.iter
             (fun (inner : Parse.declaration) ->
               match inner.decl with
-              | Parse.Signature { names; type_ } ->
+              | Parse.Signature { names; type_; _ } ->
                   List.iter
                     (fun name ->
                       declare_signature e ctx ~postulate:true name type_)
@@ -2337,7 +2396,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
           List.iter
             (fun (inner : Parse.declaration) ->
               match inner.decl with
-              | Parse.Signature { names; type_ } ->
+              | Parse.Signature { names; type_; _ } ->
                   List.iter (fun name -> declare_variable e name type_) names
               | _ ->
                   fail e inner.token
@@ -2486,7 +2545,7 @@ and data_header ?(is_record = false) e ctx token name params
            defined = false;
          })
   in
-  e.session.definitions <- e.session.definitions + 1;
+  if e.root then e.session.definitions <- e.session.definitions + 1;
   declare e spelling (Global (id, ctx.level));
   ignore token;
   id
@@ -2586,7 +2645,7 @@ and data e ctx token name params signature constructors =
       List.iter
         (fun (declaration : Parse.declaration) ->
           match declaration.decl with
-          | Parse.Signature { names = constructor_names; type_ } ->
+          | Parse.Signature { names = constructor_names; type_; _ } ->
               List.iter
                 (fun constructor_name ->
                   let mark = Core.meta_count e.core in
@@ -2649,7 +2708,8 @@ and data e ctx token name params signature constructors =
                            fields;
                          })
                   in
-                  e.session.definitions <- e.session.definitions + 1;
+                  if e.root then
+                    e.session.definitions <- e.session.definitions + 1;
                   ids := constructor :: !ids;
                   names := spelling :: !names)
                 constructor_names
@@ -2718,17 +2778,20 @@ and record e ctx token name params signature body =
               List.iter
                 (fun (field : Parse.declaration) ->
                   match field.decl with
-                  | Parse.Signature { names; type_ } ->
+                  | Parse.Signature { names; type_; irrelevant } ->
                       List.iter
                         (fun field_name ->
                           let mark = Core.meta_count e.core in
                           let term, field_sort = check_type e !fielded type_ in
                           finish_declaration e mark;
                           let spelling = text e field_name in
-                          fields := (spelling, field_name, term) :: !fields;
+                          let binder =
+                            { (Core.explicit spelling) with irrelevant }
+                          in
+                          fields := (spelling, binder, term) :: !fields;
                           sorts := (field_sort, !fielded.level) :: !sorts;
                           fielded :=
-                            bind e !fielded spelling (Core.explicit spelling)
+                            bind e !fielded spelling binder
                               (eval e !fielded term))
                         names
                   | _ -> fail e field.token "expected a field signature")
@@ -2773,8 +2836,7 @@ and record e ctx token name params signature body =
       in
       let constructor_type =
         List.fold_right
-          (fun (spelling, _, term) body ->
-            Pi (Core.explicit spelling, term, body))
+          (fun (_, binder, term) body -> Pi (binder, term, body))
           fields target
       in
       let closed = close_hidden inner constructor_type in
@@ -2794,7 +2856,7 @@ and record e ctx token name params signature body =
                fields = count;
              })
       in
-      e.session.definitions <- e.session.definitions + 1;
+      if e.root then e.session.definitions <- e.session.definitions + 1;
       info.constructors <- [| constructor |];
       (* Projections. *)
       let record_type =
@@ -2810,7 +2872,7 @@ and record e ctx token name params signature body =
       let values = ref [] in
       let space = ref Scope.empty in
       List.iteri
-        (fun index (spelling, _, term) ->
+        (fun index (spelling, (binder : binder), term) ->
           let field_type = Core.eval e.core (!values @ inner.env) term in
           let field_term = quote e with_record field_type in
           let closed =
@@ -2824,8 +2886,10 @@ and record e ctx token name params signature body =
               ~type_value:(Core.eval e.core [] closed)
               (Function { tree = None; constant = None; builtin = None })
           in
-          e.session.definitions <- e.session.definitions + 1;
+          if e.root then e.session.definitions <- e.session.definitions + 1;
           projections.(index) <- projection;
+          if binder.irrelevant then
+            Hashtbl.replace e.session.irrelevant projection ();
           let rec wrap count tree =
             if count = 0 then tree else wrap (count - 1) (Bind tree)
           in
@@ -3023,12 +3087,12 @@ let session ?max_steps ?max_depth ?solve ~load () =
     generalizables = [||];
     generalizable_count = 0;
     definitions = 0;
-    imported = 0;
+    irrelevant = Hashtbl.create 16;
     solve;
   }
 
 (* Definitions of the checked file itself, without its imports. *)
-let definitions session = session.definitions - session.imported
+let definitions session = session.definitions
 
 (* Goals, as seen by a proof search. *)
 let goal_names goal = goal.goal_ctx.names
@@ -3069,7 +3133,7 @@ let goal_enter goal name =
 
 let core (session : session) = session.core
 
-let check_source session ~path ~name tokens (file : Parse.t) =
+let check_source session ~root ~path ~name tokens (file : Parse.t) =
   let e =
     {
       session;
@@ -3090,8 +3154,12 @@ let check_source session ~path ~name tokens (file : Parse.t) =
       nesting = 0;
       auxiliaries = 0;
       obligations = [];
+      erasing = 0;
+      root;
     }
   in
+  ignore (declarations e empty_ctx (Parse.preamble file));
+  e.declared <- [];
   let ctx =
     match Parse.header file with
     | Some (_, params) ->
@@ -3134,7 +3202,6 @@ let () =
             match session.load name with
             | None -> fail e token ("module not found: " ^ name)
             | Some (path, text) ->
-                let before = session.definitions in
                 Hashtbl.replace session.modules name Checking;
                 let tokens = Lex.scan (Source.of_string text) in
                 if Lex.has_errors tokens then
@@ -3145,10 +3212,10 @@ let () =
                   with Parse.Error { token; message } ->
                     raise (source_error path tokens token message)
                 in
-                let scope = check_source session ~path ~name tokens file in
+                let scope =
+                  check_source session ~root:false ~path ~name tokens file
+                in
                 Hashtbl.replace session.modules name (Checked scope);
-                session.imported <-
-                  session.imported + (session.definitions - before);
                 scope)
 
 let check session ~path (file : Parse.t) =
@@ -3159,7 +3226,7 @@ let check session ~path (file : Parse.t) =
     | None -> Filename.remove_extension (Filename.basename path)
   in
   Hashtbl.replace session.modules name Checking;
-  let scope = check_source session ~path ~name tokens file in
+  let scope = check_source session ~root:true ~path ~name tokens file in
   Hashtbl.replace session.modules name (Checked scope)
 
 (* A checker for elaborated core terms. With-abstraction rewrites types
@@ -3265,6 +3332,7 @@ and core_check e ctx term expected =
                (show_term e ctx term ^ " does not have the type "
               ^ show e ctx expected))
       | Meta _, _ -> ()
+      | Def id, _ when id = Core.erased -> ()
       | _ -> agree (core_infer e ctx term))
 
 let () =

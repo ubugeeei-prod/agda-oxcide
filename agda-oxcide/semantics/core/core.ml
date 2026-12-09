@@ -1,5 +1,5 @@
 type visibility = Explicit | Implicit | Instance
-type binder = { name : string; visibility : visibility }
+type binder = { name : string; visibility : visibility; irrelevant : bool }
 type literal = Nat of int | Text of string | Character of int
 
 type term =
@@ -120,6 +120,7 @@ let level_type = 0
 let level_zero = 1
 let level_suc = 2
 let level_max = 3
+let erased = 4
 let rigid = -1
 let undefined = -2
 let unknown_level = 1 lsl 40
@@ -129,7 +130,7 @@ let dummy_global =
 
 let dummy_meta = { solution = None; origin = 0 }
 let zero_level = VLevel (0, [])
-let explicit name = { name; visibility = Explicit }
+let explicit name = { name; visibility = Explicit; irrelevant = false }
 
 let add_global st ~name ~type_ ~type_value definition =
   if st.global_count = st.max_globals then raise (Resource_exhausted Globals);
@@ -145,7 +146,7 @@ let add_global st ~name ~type_ ~type_value definition =
 
 let create ?(max_steps = 100_000_000) ?(max_depth = 20_000)
     ?(max_globals = 4_000_000) ?(max_metas = 16_000_000) () =
-  if max_steps < 0 || max_depth < 0 || max_globals < 4 || max_metas < 0 then
+  if max_steps < 0 || max_depth < 0 || max_globals < 5 || max_metas < 0 then
     invalid_arg "Core.create: invalid resource limit";
   let st =
     {
@@ -184,6 +185,11 @@ let create ?(max_steps = 100_000_000) ?(max_depth = 20_000)
     (arrow level (arrow level level))
     (VPi (explicit "_", level_value, closure (arrow level level)))
     Level_max;
+  (* The canonical stand-in for every irrelevant argument. It is never
+     inspected, so its recorded type is unused. *)
+  ignore
+    (add_global st ~name:"_" ~type_:set
+       ~type_value:(VSort (VUniverse zero_level)) Axiom);
   st
 
 let bind_naturals st ~zero ~suc =
@@ -579,7 +585,10 @@ and unify st solving level left right =
           (instantiate st closure fresh)
     | ( VPi (left_binder, left_domain, left),
         VPi (right_binder, right_domain, right) ) ->
-        if left_binder.visibility <> right_binder.visibility then raise Mismatch;
+        if
+          left_binder.visibility <> right_binder.visibility
+          || left_binder.irrelevant <> right_binder.irrelevant
+        then raise Mismatch;
         unify st solving level left_domain right_domain;
         let fresh = VRigid (level, []) in
         unify st solving (level + 1)
@@ -1059,6 +1068,7 @@ let print st names term =
               go (name :: names) 0 body)
       | Pi (binder, domain, codomain) ->
           parenthesize precedence 0 (fun () ->
+              if binder.irrelevant then add ".";
               if binder.visibility = Explicit && not (free_in 0 codomain) then (
                 go names 1 domain;
                 add " → ";

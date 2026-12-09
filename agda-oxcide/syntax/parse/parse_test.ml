@@ -45,7 +45,8 @@ let a_top_level_header_owns_unindented_declarations () =
   | Some (name, []) ->
       equal_string ~expected:"A.B" (Parse.name_text (Parse.tokens file) name)
   | _ -> fail "missing module header");
-  equal_int ~expected:3 (List.length (Parse.declarations file))
+  equal_int ~expected:1 (List.length (Parse.preamble file));
+  equal_int ~expected:2 (List.length (Parse.declarations file))
 
 let empty_blocks_close_before_the_next_sibling () =
   match declarations "data Empty : Set where\nx : Set₁\nx = Set\n" with

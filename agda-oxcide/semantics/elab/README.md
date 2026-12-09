@@ -14,6 +14,15 @@ agree, which is what determines universe levels. Constructors take their
 parameters from the expected datatype, so overloaded constructor names resolve
 by type.
 
+## Irrelevance
+
+A binder written with a dot, `.(x : A)` or `.A → B`, and a record field
+declared `.f : A`, are irrelevant. An irrelevant argument is checked like any
+other and then replaced by one canonical value, so all irrelevant arguments are
+convertible without the kernel knowing about relevance. An irrelevant variable,
+and the projection of an irrelevant field, can only be used inside another
+irrelevant argument. Clauses cannot match on an irrelevant argument.
+
 ## Clauses
 
 A definition's clauses are elaborated together into one case tree. Patterns are

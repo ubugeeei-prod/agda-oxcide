@@ -343,6 +343,35 @@ let literals_compute () =
      g = refl\n";
   rejects "a : 2 + 2 ≡ 5\na = refl\n" "!=<"
 
+let irrelevant_arguments_are_checked_then_erased () =
+  let box =
+    "record Irrelevant (A : Set) : Set where\n\
+    \  constructor [_]\n\
+    \  field .irrelevant : A\n"
+  in
+  accepts
+    (box
+   ^ "const′ : {A B : Set} → A → .B → A\n\
+      const′ x _ = x\n\
+      irrelevant-arguments-agree : {A B : Set} (x : A) (y z : B) →\n\
+     \  const′ x y ≡ const′ x z\n\
+      irrelevant-arguments-agree x y z = refl\n\
+      boxes-agree : {A : Set} (x y : A) → [ x ] ≡ [ y ]\n\
+      boxes-agree x y = refl\n\
+      map : {A B : Set} → (A → B) → Irrelevant A → Irrelevant B\n\
+      map f [ x ] = [ f x ]\n\
+      relax : {A : Set} {B : .A → Set} → (.(x : A) → B x) → ((x : A) → B x)\n\
+      relax f = λ x → f x\n");
+  rejects "leak : {A : Set} → .A → A\nleak x = x\n" "x is irrelevant";
+  rejects
+    (box
+   ^ "open Irrelevant\n\
+      unbox : {A : Set} → Irrelevant A → A\n\
+      unbox b = irrelevant b\n")
+    "irrelevant field";
+  rejects "f : .ℕ → ℕ\nf zero = 0\nf (suc n) = 1\n" "irrelevant argument";
+  rejects "f : (ℕ → ℕ) → ℕ\ng : (.ℕ → ℕ) → ℕ\nf h = 0\ng h = f h\n" "!=<"
+
 let () =
   run "elab"
     [
@@ -366,4 +395,6 @@ let () =
       case "modules scope and generalize" modules_scope_and_generalize;
       case "unchecked declarations never pass" unchecked_declarations_never_pass;
       case "literals compute" literals_compute;
+      case "irrelevant arguments are checked, then erased"
+        irrelevant_arguments_are_checked_then_erased;
     ]

@@ -36,13 +36,14 @@ and binding = private {
   visibility : visibility;
   names : int list;
   type_ : expr option;
+  irrelevant : bool;  (** Written with a leading dot: [.(x : A)]. *)
 }
 
 and lam_clause = private { patterns : expr list; body : expr option }
 and declaration = private { token : int; decl : decl }
 
 and decl =
-  | Signature of { names : int list; type_ : expr }
+  | Signature of { names : int list; type_ : expr; irrelevant : bool }
   | Clause of clause
   | Data of {
       name : int;
@@ -133,7 +134,12 @@ val tokens : t -> Lex.t
 val header : t -> (expr * binding list) option
 (** The top-level module name and telescope, when the file declares one. *)
 
+val preamble : t -> declaration list
+(** Pragmas and imports written before the module header. They are in scope of
+    the header's telescope. Empty when the file has no header. *)
+
 val declarations : t -> declaration list
+(** The module's declarations, after the header when there is one. *)
 
 val name_text : Lex.t -> expr -> string
 (** Copy the exact source spelling of a node's token interval. *)

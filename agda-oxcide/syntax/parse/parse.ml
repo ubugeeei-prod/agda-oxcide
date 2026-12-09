@@ -24,12 +24,18 @@ and form =
   | Record_expr of (int * expr) list
   | Ellipsis
 
-and binding = { visibility : visibility; names : int list; type_ : expr option }
+and binding = {
+  visibility : visibility;
+  names : int list;
+  type_ : expr option;
+  irrelevant : bool;
+}
+
 and lam_clause = { patterns : expr list; body : expr option }
 and declaration = { token : int; decl : decl }
 
 and decl =
-  | Signature of { names : int list; type_ : expr }
+  | Signature of { names : int list; type_ : expr; irrelevant : bool }
   | Clause of clause
   | Data of {
       name : int;
@@ -105,6 +111,7 @@ and rename = { from : item; to_ : int }
 
 type t = {
   tokens : Lex.t;
+  preamble : declaration list;
   header : (expr * binding list) option;
   declarations : declaration list;
 }
@@ -130,6 +137,7 @@ type cursor = {
 
 let tokens (file : t) = file.tokens
 let header file = file.header
+let preamble file = file.preamble
 let declarations file = file.declarations
 
 let token_at cursor position =
@@ -288,14 +296,20 @@ let at_typed_binding cursor =
     done;
     !current > position && raw_kind cursor !current = Lex.Colon
   in
+  let after position =
+    match raw_kind cursor position with
+    | Lex.Left_paren -> scan (position + 1)
+    | Lex.Left_brace ->
+        if
+          raw_kind cursor (position + 1) = Lex.Left_brace
+          && adjacent cursor position
+        then scan (position + 2)
+        else scan (position + 1)
+    | _ -> false
+  in
   match kind cursor with
-  | Lex.Left_paren -> scan (cursor.position + 1)
-  | Lex.Left_brace ->
-      if
-        raw_kind cursor (cursor.position + 1) = Lex.Left_brace
-        && adjacent cursor cursor.position
-      then scan (cursor.position + 2)
-      else scan (cursor.position + 1)
+  | Lex.Dot -> adjacent cursor cursor.position && after (cursor.position + 1)
+  | Lex.Left_paren | Lex.Left_brace -> after cursor.position
   | _ -> false
 
 let qualified_name cursor =
@@ -347,6 +361,7 @@ and telescope cursor =
   List.rev !bindings
 
 and typed_binding cursor =
+  let irrelevant = accept cursor Lex.Dot in
   let visibility =
     match kind cursor with
     | Lex.Left_paren ->
@@ -372,7 +387,7 @@ and typed_binding cursor =
   | Instance ->
       expect cursor Lex.Right_brace;
       expect cursor Lex.Right_brace);
-  { visibility; names = List.rev !names; type_ = Some type_ }
+  { visibility; names = List.rev !names; type_ = Some type_; irrelevant }
 
 (* Binders after a lambda or quantifier: names, hidden names, typed groups. *)
 and binders cursor =
@@ -385,7 +400,12 @@ and binders cursor =
       match kind cursor with
       | Lex.Name | Lex.Underscore ->
           bindings :=
-            { visibility = Explicit; names = [ take cursor ]; type_ = None }
+            {
+              visibility = Explicit;
+              names = [ take cursor ];
+              type_ = None;
+              irrelevant = false;
+            }
             :: !bindings
       | Lex.Left_brace ->
           ignore (take cursor);
@@ -405,7 +425,13 @@ and binders cursor =
           List.iter
             (fun name ->
               bindings :=
-                { visibility; names = [ name ]; type_ = None } :: !bindings)
+                {
+                  visibility;
+                  names = [ name ];
+                  type_ = None;
+                  irrelevant = false;
+                }
+                :: !bindings)
             (List.rev !names)
       | Lex.Left_paren -> unsupported cursor "pattern-matching binder"
       | _ -> running := false
@@ -796,20 +822,26 @@ and clause_or_signature cursor first =
   let lhs = application cursor in
   if kind cursor = Lex.Colon then (
     ignore (take cursor);
+    (* A dotted name declares an irrelevant field or definition. *)
+    let irrelevant = ref false in
+    let declared (atom : expr) =
+      match atom.form with
+      | Ident when atom.first = atom.last -> atom.first
+      | Dot { form = Ident; first; last } when first = last ->
+          irrelevant := true;
+          first
+      | _ -> fail_at atom.first "expected a declared name"
+    in
     let names =
       match lhs.form with
-      | Ident when lhs.first = lhs.last -> [ lhs.first ]
-      | Raw_app atoms ->
-          List.map
-            (fun (atom : expr) ->
-              match atom.form with
-              | Ident when atom.first = atom.last -> atom.first
-              | _ -> fail_at atom.first "expected a declared name")
-            atoms
-      | _ -> fail_at lhs.first "expected a declared name"
+      | Raw_app atoms -> List.map declared atoms
+      | _ -> [ declared lhs ]
     in
     let type_ = expression cursor in
-    { token = first; decl = Signature { names; type_ } })
+    {
+      token = first;
+      decl = Signature { names; type_; irrelevant = !irrelevant };
+    })
   else
     let with_patterns = ref [] in
     while accept cursor Lex.Bar do
@@ -1066,14 +1098,20 @@ let parse ?max_depth ?max_nodes tokens =
       let body = block cursor declaration in
       {
         tokens;
+        preamble = List.rev !leading;
         header = Some (name, params);
-        declarations = List.rev_append !leading body;
+        declarations = body;
       })
     else
       let body =
         if cursor.position < cursor.count then block cursor declaration else []
       in
-      { tokens; header = None; declarations = List.rev_append !leading body }
+      {
+        tokens;
+        preamble = [];
+        header = None;
+        declarations = List.rev_append !leading body;
+      }
   in
   if cursor.position < cursor.count then
     fail cursor "unexpected token after the module";

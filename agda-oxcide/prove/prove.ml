@@ -43,7 +43,8 @@ let rec synthesize remaining goal =
       | Some visibility ->
           let name = fresh names in
           Option.map
-            (fun body -> Core.Lam ({ Core.name; visibility }, body))
+            (fun body ->
+              Core.Lam ({ Core.name; visibility; irrelevant = false }, body))
             (synthesize remaining (Elab.goal_enter goal name)))
 
 let render names term =
