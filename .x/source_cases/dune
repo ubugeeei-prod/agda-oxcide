@@ -1,0 +1,14 @@
+(library
+ (name source_cases)
+ (public_name agx-source-cases)
+ (modules source_cases)
+ (libraries agx-text.source agx-semantics.check agx-test-support))
+
+(test
+ (name source_cases_test)
+ (modules source_cases_test)
+ (libraries agx-source-cases agx-test-support))
+
+(install
+ (section lib)
+ (files source_cases.agda))
