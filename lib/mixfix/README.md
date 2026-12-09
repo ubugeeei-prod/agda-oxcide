@@ -17,9 +17,10 @@ even when it could also continue the hole as an operator of its own; if that
 choice fails, the other is tried. Backtracking is bounded by a step budget, and
 exceeding it is `Resource_exhausted`, distinct from a parse error.
 
-Not enforced: chains of non-associative operators and mixed associativity at
-one level are grouped to the left rather than rejected. Operator sections are
-not resolved.
+An operand at the operator's own level is admitted only on the side its
+associativity names, so a chain of non-associative operators and a chain that
+mixes left and right at one level do not parse. Operator sections are not
+resolved.
 
 The safe model proves how many holes a name has and which operands a level
 admits. It does not model backtracking or floating-point levels.

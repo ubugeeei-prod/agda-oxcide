@@ -4,6 +4,13 @@ Parse a lossless token array into layout-aware concrete Agda syntax. Nodes keep
 inclusive token intervals in their owner, never copied spellings, so
 diagnostics, formatting, and elaboration share exact origins.
 
+| Module | Responsibility |
+| --- | --- |
+| `concrete` | The syntax tree, its token intervals, and accessors |
+| `cursor` | A position in the token array and layout blocks |
+| `grammar` | Expressions, binders, patterns, and atoms |
+| `parse` | Declarations and the entry point |
+
 Layout follows the column of the first token after a layout keyword. A later
 line at that column starts a sibling item, a deeper line continues the current
 item, and a shallower line closes the block. Closing delimiters and `in` also

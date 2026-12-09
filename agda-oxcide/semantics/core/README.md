@@ -4,6 +4,14 @@ Own the core term language, its values, evaluation, conversion, and the
 metavariable store. Elaboration produces these terms; nothing here reads
 source syntax.
 
+| Module | Responsibility |
+| --- | --- |
+| `term` | Terms, values, case trees, the state and its stores, limits |
+| `eval` | Evaluation, case-tree matching, level normal forms, quoting |
+| `unify` | Conversion, pattern unification, postponement, sort comparison |
+| `print` | Terms as text for diagnostics |
+| `core` | The four above as one interface |
+
 Terms use de Bruijn indices. Values use levels, shared closures, and reversed
 elimination spines. Constructors do not store datatype parameters. Functions
 defined by clauses evaluate through a case tree: `Bind` takes an argument,

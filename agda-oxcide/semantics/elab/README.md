@@ -4,6 +4,37 @@ Turn concrete syntax into checked kernel terms. Elaboration resolves names and
 mixfix operators, infers implicit arguments, compiles clauses to case trees,
 and publishes a definition only after every check for it has passed.
 
+## Modules
+
+Each module is its own library with a safe model and named cases beside it.
+A module depends only on those above it; later stages reach earlier ones
+through a record of hooks in the elaboration state, never through global
+references, so separate states share nothing mutable.
+
+| Module | Responsibility |
+| --- | --- |
+| `context` | Slots, their names and values, refinement, hiding, closing |
+| `session` | Elaboration state, scope entities, diagnostics, declaring names |
+| `operators` | Mixfix resolution of raw applications, literals, sort subscripts |
+| `metas` | Typed metavariables, level obligations, finishing a declaration |
+| `kernel` | A checker for kernel terms: generated types and goal candidates |
+| `heads` | What a name refers to, constructor overloading, sorts |
+| `expression` | Bidirectional checking, implicit insertion, let, record expressions |
+| `patterns` | Patterns as constraints, clause heads, clause grouping |
+| `indices` | Index unification for one constructor of a split |
+| `clauses` | Clause compilation to case trees and coverage |
+| `positivity` | Strict positivity of datatypes and records |
+| `termination` | Call matrices from case trees for `lib/size_change` |
+| `definitions` | Signatures, function definitions, postulates, generalizable variables |
+| `datatypes` | Datatype headers, parameters, constructors, universe fit |
+| `records` | Fields, projections, eta, record modules |
+| `pragmas` | `OPTIONS` and `BUILTIN`, with verified arithmetic builtins |
+| `imports` | Opening modules, `using`/`hiding`/`renaming`, re-export |
+| `abstraction` | Abstracting a value out of a goal and context (`with`) |
+| `auxiliary` | `with` and `rewrite` clauses as auxiliary functions |
+| `declarations` | Declaration blocks, modules, mutual blocks, local blocks |
+| `elab` | The session's module table and the entry point |
+
 ## Expressions
 
 Checking is bidirectional. Hidden arguments are inserted as metavariables when
@@ -59,9 +90,28 @@ pragmas the embedded library uses.
 
 A datatype must be strictly positive and its constructors must fit its
 universe. A group of functions must pass size-change termination checking over
-structural orderings before anything else may depend on it. Missing
-definitions, duplicate definitions, unsolved metavariables, unsolved
-constraints, and goals are errors.
+structural orderings before anything else may depend on it. Call arguments are
+compared as written: variables, constructors, and solved metavariables are
+looked through, and nothing is reduced. Missing definitions, duplicate
+definitions, unsolved metavariables, unsolved constraints, and goals are
+errors.
+
+A `mutual` block declares every signature and datatype header in source order
+before it checks any body. A `data` or `record` signature alone must be
+followed by its definition in the same block, and a second signature for it is
+a duplicate. Outside `let`, a definition cannot take the name of a variable
+bound around it, such as a pattern variable of the clause that owns a `where`
+block or a parameter of the enclosing module. A function's clauses may solve
+metavariables its signature left open; a postulate's must be solved by the
+signature alone.
+
+Only `Set` is always in scope. `Setω` is a name of `Agda.Primitive`, and
+`Prop` needs an option that is not supported. Options that would require
+rejecting more, such as `--level-universe`, `--no-import-sorts`, and turning
+warnings into errors, are refused rather than ignored. A function is bound to
+an arithmetic builtin only if it has the builtin's type and its clauses
+satisfy the builtin's defining equations on open terms, because the kernel
+then computes it on literals by machine arithmetic.
 
 ## Not implemented
 
@@ -73,6 +123,12 @@ explicit error. Known gaps against Agda that are *not* errors yet: injectivity
 of indexed constructors is not restricted under `--without-K`, and the sorts
 of datatype indices are not checked against the datatype's sort.
 
-The safe model proves laws of the comparison algebra that termination checking
-composes. It does not prove the size-change principle or that this elaborator
-is sound or complete for Agda.
+Unit-like eta between two neutral values and `Setω₁` and above are not
+implemented; both reject programs that Agda accepts.
+
+Each safe model proves laws of a small model of its module: for example
+soundness of a bidirectional checker for simple types, that abstracting a
+value and putting it back restores a goal, and that grouping with-clauses
+loses none. None of them proves that this elaborator is sound or complete for
+Agda. The named cases compare outcomes on sources; every rejection is asserted
+together with its reason.
