@@ -1,0 +1,58 @@
+{-# OPTIONS --safe --without-K #-}
+
+module records where
+
+open import Agda.Builtin.Equality using (_≡_; refl)
+
+-- A record is a datatype with one constructor whose fields are projected.
+-- These are the laws the checker gives a record with eta, stated for the
+-- dependent pair.
+
+record Σ (A : Set) (B : A → Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B fst
+
+open Σ
+
+infixr 4 _,_
+
+-- Projections compute on the constructor.
+β-fst : ∀ {A B} (a : A) (b : B a) → fst {A} {B} (a , b) ≡ a
+β-fst a b = refl
+
+β-snd : ∀ {A B} (a : A) (b : B a) → snd {A} {B} (a , b) ≡ b
+β-snd a b = refl
+
+-- Eta: every value is the constructor applied to its projections. This holds
+-- definitionally, so a function matching on the constructor computes on
+-- any argument.
+η : ∀ {A B} (p : Σ A B) → (fst p , snd p) ≡ p
+η p = refl
+
+swap : ∀ {A B : Set} → Σ A (λ _ → B) → Σ B (λ _ → A)
+swap (a , b) = b , a
+
+-- With eta, swap reduces on a variable, and is an involution by computation.
+swap-involutive : ∀ {A B : Set} (p : Σ A (λ _ → B)) → swap (swap p) ≡ p
+swap-involutive p = refl
+
+-- The type of a later field mentions earlier fields through projections.
+second : ∀ {A B} (p : Σ A B) → B (fst p)
+second = snd
+
+-- Two values with equal projections are equal.
+ext : ∀ {A : Set} {B : Set} (p q : Σ A (λ _ → B)) →
+  fst p ≡ fst q → snd p ≡ snd q → p ≡ q
+ext (a , b) (.a , .b) refl refl = refl
+
+-- A record without fields has exactly one value up to computation.
+record ⊤ : Set where
+  constructor tt
+
+unique : ∀ (x : ⊤) → x ≡ tt
+unique x = refl
+
+-- Records without eta, and irrelevant fields, are covered by the executable
+-- cases.
