@@ -37,6 +37,13 @@ let append_slice buffer source ~start ~length =
 let append buffer source =
   append_slice buffer source ~start:0 ~length:(String.length source)
 
+let append_scalar buffer scalar =
+  let width = Uchar.utf_8_byte_length scalar in
+  reserve buffer width;
+  ignore
+    (Utf8.encode_into buffer.storage ~offset:buffer.used (Uchar.to_int scalar));
+  buffer.used <- buffer.used + width
+
 let contents buffer = Bytes.sub_string buffer.storage 0 buffer.used
 
 let append_bytes_slice buffer source ~start ~length =

@@ -34,7 +34,7 @@ jobs:
           path: |
             ~/.opam
             _opam
-          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('x/x.ml', 'flake.nix', 'flake.lock') }}
+          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.x/x.ml', 'flake.nix', 'flake.lock') }}
           restore-keys: |
             opam-${{ runner.os }}-${{ runner.arch }}-
       - name: Hydrate the exact toolchain and compile the test tools

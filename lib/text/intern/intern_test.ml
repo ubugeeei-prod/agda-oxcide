@@ -16,7 +16,7 @@ let equal_spellings_share_one_symbol () =
   let source = Source.of_string "xxλ\000\255yy" in
   let first = Intern.intern table source ~start:2 ~length:4 in
   same first (intern table "λ\000\255");
-  equal_string ~expected:"λ\000\255" (Intern.text table first);
+  equal_string ~expected:"λ\000\255" (Intern.spelling table first);
   equal_int ~expected:1 (Intern.length table);
   equal_int ~expected:4 (Intern.retained_bytes table)
 
@@ -26,7 +26,7 @@ let all_byte_values_preserve_their_spelling () =
     Array.init 256 (fun byte ->
         let spelling = String.make 1 (Char.chr byte) in
         let symbol = intern table spelling in
-        equal_string ~expected:spelling (Intern.text table symbol);
+        equal_string ~expected:spelling (Intern.spelling table symbol);
         same symbol (intern table spelling);
         symbol)
   in
@@ -58,7 +58,7 @@ let byte_budget_counts_only_new_spellings () =
   ignore (intern table "");
   equal_int ~expected:2 (Intern.length table);
   equal_int ~expected:3 (Intern.retained_bytes table);
-  equal_string ~expected:"abc" (Intern.text table original)
+  equal_string ~expected:"abc" (Intern.spelling table original)
 
 let spelling_budget_is_checked_before_insertion () =
   let table =
@@ -85,7 +85,7 @@ let collision_failure_preserves_the_table () =
   same original (intern table "a");
   equal_int ~expected:1 (Intern.length table);
   equal_int ~expected:1 (Intern.retained_bytes table);
-  equal_string ~expected:"b" (Intern.text table (intern table "b"));
+  equal_string ~expected:"b" (Intern.spelling table (intern table "b"));
   same original (intern table "a")
 
 let zero_limits_have_explicit_meaning () =
@@ -116,7 +116,7 @@ let default_spelling_limit_is_enforced () =
 let owners_ranges_and_limits_are_checked () =
   let table = Intern.create ~capacity:1 in
   let foreign = intern (Intern.create ~capacity:1) "x" in
-  invalid_argument (fun () -> ignore (Intern.text table foreign));
+  invalid_argument (fun () -> ignore (Intern.spelling table foreign));
   List.iter
     (fun (start, length) ->
       invalid_argument (fun () ->
@@ -166,6 +166,30 @@ let lookup_misses_do_not_consume_capacity_or_identity () =
   require (lookup "missing" = None) "a full table inserted a miss";
   equal_int ~expected:0 (Intern.index table symbol)
 
+let[@inline never] intern_small_view table weak =
+  let parent = String.make 1048576 'x' in
+  Weak.set weak 0 (Some parent);
+  let value = Text.of_string parent in
+  Intern.intern_text table (Text.slice value ~byte_start:31 ~byte_length:3)
+
+let validated_views_preserve_spelling_without_retaining_parents () =
+  let table = Intern.create ~capacity:3 in
+  let weak = Weak.create 1 in
+  let symbol = intern_small_view table weak in
+  Gc.full_major ();
+  require (not (Weak.check weak 0)) "interning retained the view's large parent";
+  equal_string ~expected:"xxx" (Intern.spelling table symbol);
+  let store value =
+    let value = Text.of_string value in
+    Intern.intern_text table
+      (Text.slice value ~byte_start:0 ~byte_length:(Text.byte_length value))
+  in
+  let composed = store "é" in
+  same composed (store "é");
+  require
+    (not (Intern.same composed (store "é")))
+    "interning silently normalized Unicode"
+
 let () =
   run "intern"
     [
@@ -191,4 +215,6 @@ let () =
         dense_identities_are_canonical_and_owner_scoped;
       case "lookup misses do not consume capacity or identity"
         lookup_misses_do_not_consume_capacity_or_identity;
+      case "validated views preserve ownership and spelling"
+        validated_views_preserve_spelling_without_retaining_parents;
     ]

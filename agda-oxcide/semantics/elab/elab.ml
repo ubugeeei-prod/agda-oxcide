@@ -32,7 +32,7 @@ let sort_spelling tokens index =
   if not (sort_prefix tokens index) then None
   else
     let token = Lex.token tokens index in
-    let bytes = Source.text (Lex.source tokens) in
+    let bytes = Source.bytes (Lex.source tokens) in
     let position = ref (token.#start + 3) in
     let level = ref 0 in
     let valid = ref true in
@@ -240,7 +240,7 @@ let rec body context solve expected locals depth parameters
       | None -> fail expression.first "unsolved goal"
       | Some solve -> (
           let names =
-            List.map (Option.map (Intern.text context.names)) locals
+            List.map (Option.map (Intern.spelling context.names)) locals
           in
           match solve expected names expression with
           | Some term -> term

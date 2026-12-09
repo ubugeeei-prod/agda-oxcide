@@ -14,9 +14,25 @@ let intern_hits_have_no_per_operation_allocation () =
       done;
       !checksum)
 
+let typed_views_have_no_per_operation_allocation () =
+  let table = Intern.create ~capacity:1 in
+  let text = Text.of_string "identifier" in
+  let view = Text.slice text ~byte_start:0 ~byte_length:10 in
+  let expected = Intern.intern_text table view in
+  measure_allocation "validated_utf8_intern_hit" ~iterations
+    ~expected:iterations (fun () ->
+      let checksum = ref 0 in
+      for _ = 1 to iterations do
+        if Intern.same expected (Intern.intern_text table view) then
+          incr checksum
+      done;
+      !checksum)
+
 let () =
   run "agx-text.intern allocation"
     [
       case "intern hits have no per operation allocation"
         intern_hits_have_no_per_operation_allocation;
+      case "typed views have no per operation allocation"
+        typed_views_have_no_per_operation_allocation;
     ]

@@ -1,6 +1,6 @@
-[submodule "x/fixtures/git/standard-library"]
-	path = x/fixtures/git/standard_library
+[submodule ".x/fixtures/git/standard-library"]
+	path = .x/fixtures/git/standard_library
 	url = https://github.com/agda/agda-stdlib.git
-[submodule "x/fixtures/git/cubical"]
-	path = x/fixtures/git/cubical
+[submodule ".x/fixtures/git/cubical"]
+	path = .x/fixtures/git/cubical
 	url = https://github.com/agda/cubical.git

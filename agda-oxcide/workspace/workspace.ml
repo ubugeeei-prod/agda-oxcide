@@ -121,7 +121,7 @@ let open_document workspace ~uri ~version source =
   let max_steps = workspace.max_steps in
   let input =
     Incremental.input engine
-      ~equal:(fun left right -> Source.text left = Source.text right)
+      ~equal:(fun left right -> Source.bytes left = Source.bytes right)
       source
   in
   let derive compute = Incremental.derive engine ~equal:( == ) compute in
@@ -162,7 +162,7 @@ let open_document workspace ~uri ~version source =
     {
       owner = workspace.owner;
       engine;
-      uri = Intern.text workspace.uris symbol;
+      uri = Intern.spelling workspace.uris symbol;
       identity = Intern.index workspace.uris symbol;
       version;
       open_ = true;

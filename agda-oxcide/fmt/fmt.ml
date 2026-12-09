@@ -6,7 +6,7 @@ exception Resource_exhausted
 let plan ?(max_edits = 100_000) tokens =
   if max_edits < 0 then invalid_arg "Fmt.plan: negative edit limit";
   if Lex.has_errors tokens then raise Invalid_source;
-  let source = Source.text (Lex.source tokens) in
+  let source = Source.bytes (Lex.source tokens) in
   let edits = ref [] in
   let count = ref 0 in
   let retained = ref 0 in
@@ -41,7 +41,7 @@ let plan ?(max_edits = 100_000) tokens =
 
 let render ?max_edits tokens =
   let edits = plan ?max_edits tokens in
-  let source = Source.text (Lex.source tokens) in
+  let source = Source.bytes (Lex.source tokens) in
   match edits with
   | [] -> source
   | _ ->

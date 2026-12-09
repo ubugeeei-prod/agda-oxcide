@@ -2,7 +2,7 @@
  (name intern)
  (public_name agx-text.intern)
  (modules intern)
- (libraries agx-text.source)
+ (libraries agx-text.source agx-text)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

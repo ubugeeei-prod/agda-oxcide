@@ -229,7 +229,8 @@ let workspace_workload name change source edited =
   in
   ignore (checked (Workspace.check document));
   let same_bytes =
-    Source.text source |> Bytes.of_string |> Bytes.to_string |> Source.of_string
+    Source.bytes source |> Bytes.of_string |> Bytes.to_string
+    |> Source.of_string
   in
   let run iterations =
     let start = Workspace.version document in

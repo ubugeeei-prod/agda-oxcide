@@ -27,7 +27,7 @@ let ending_width bytes position =
 let create ?(max_bytes = 16 * 1024 * 1024) ?(max_lines = 1_000_000) source =
   if max_bytes < 0 || max_lines < 0 then
     invalid_arg "Index.create: negative limit";
-  let bytes = Source.text source in
+  let bytes = Source.bytes source in
   if String.length bytes > max_bytes || max_lines = 0 then
     raise Resource_exhausted;
   let count = ref 1 in

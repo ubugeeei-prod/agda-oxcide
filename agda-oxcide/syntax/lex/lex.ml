@@ -405,7 +405,7 @@ let scan ?(max_bytes = 16 * 1024 * 1024) ?(max_tokens = 1_000_000)
   let tokens =
     {
       source;
-      bytes = Source.text source;
+      bytes = Source.bytes source;
       max_tokens;
       max_depth;
       max_diagnostics;

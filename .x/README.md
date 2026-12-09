@@ -4,8 +4,8 @@ Run development tasks through the owned native entrypoint:
 
 ```sh
 nix run .#x -- setup
-nix run .#x -- check
-nix run .#x -- oracle
+./x check
+./x oracle
 ```
 
 Nix bootstraps the small standard-library-only executable without an existing
@@ -18,8 +18,8 @@ Nix is optional. With OCaml and opam already installed, use the source entrypoin
 to initialize the pinned local switch:
 
 ```sh
-ocaml -I +unix unix.cma x/x.ml --system setup
-_build/default/x/x.exe --system check
+ocaml -I +unix unix.cma .x/x.ml --system setup
+./x check
 ```
 
 The [root README](../README.md#development) lists the system prerequisites.
@@ -27,8 +27,8 @@ The [root README](../README.md#development) lists the system prerequisites.
 combined with `--plan` in either order. No shell wrapper or task-runner package
 is needed on this path.
 
-After setup, `_build/default/x/x.exe` is also directly callable. It enters the
-pinned Nix environment when necessary. Avoid launching tasks through `dune exec`:
+Setup creates the native `./x` entrypoint. It uses Nix when available and the
+current system environment otherwise. `./x --system` explicitly avoids Nix. Avoid launching tasks through `dune exec`:
 tasks may invoke Dune themselves and must not retain a parent Dune build session.
 
 | Task | Behavior |

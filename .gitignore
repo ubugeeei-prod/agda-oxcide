@@ -8,3 +8,4 @@
 *.cmx
 *.o
 __pycache__/
+/x

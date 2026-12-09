@@ -1,3 +1,20 @@
+(library
+ (name text)
+ (public_name agx-text)
+ (modules text)
+ (libraries agx-text.build agx-text.utf8)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name text_test)
+ (modules text_test)
+ (libraries agx-text agx-test-support))
+
+(install
+ (section lib)
+ (files text.agda))
+
 (install
  (section share)
  (files ../../LICENSE))

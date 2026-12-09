@@ -20,7 +20,7 @@ let inspect ?(max_diagnostics = 64) tokens =
   let edits = ref (Fmt.plan tokens) in
   let diagnostics = ref [] in
   let total = ref 0 in
-  let source = Source.text (Lex.source tokens) in
+  let source = Source.bytes (Lex.source tokens) in
   let add index code start length message fix =
     if !total < max_diagnostics then (
       let token = Lex.token tokens index in

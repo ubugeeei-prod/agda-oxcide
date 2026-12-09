@@ -18,10 +18,10 @@
  (modules check_test)
  (libraries agx-semantics.check agx-test-support)
  (deps
-  ../../../x/fixtures/owned/identity.agda
-  ../../../x/fixtures/owned/nat.agda
-  ../../../x/fixtures/owned/recursive_nat.agda
-  ../../../x/fixtures/owned/sort_shadow.agda))
+  ../../../.x/fixtures/owned/identity.agda
+  ../../../.x/fixtures/owned/nat.agda
+  ../../../.x/fixtures/owned/recursive_nat.agda
+  ../../../.x/fixtures/owned/sort_shadow.agda))
 
 (install
  (section lib)

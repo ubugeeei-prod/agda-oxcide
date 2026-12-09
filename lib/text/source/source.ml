@@ -2,7 +2,7 @@ type t = string
 type error = Invalid_range | Too_large
 
 let[@zero_alloc] of_string text = text
-let text source = source
+let[@zero_alloc] bytes source = source
 let[@zero_alloc] length source = String.length source
 let[@zero_alloc] byte source index = String.get source index
 

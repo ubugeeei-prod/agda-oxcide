@@ -116,8 +116,9 @@ let intern store source ~start ~length =
       store.bytes <- store.bytes + length;
       symbol
 
-let text store (symbol : symbol) =
-  if symbol.owner != store.owner then invalid_arg "Intern.text: foreign owner";
+let spelling store (symbol : symbol) =
+  if symbol.owner != store.owner then
+    invalid_arg "Intern.spelling: foreign owner";
   symbol.spelling
 
 let same left right = left == right
@@ -125,3 +126,8 @@ let same left right = left == right
 let[@zero_alloc] index store (symbol : symbol) =
   if symbol.owner != store.owner then invalid_arg "Intern.index: foreign owner";
   symbol.index
+
+let intern_text store (view : Text.slice) =
+  intern store
+    (Source.of_string (Text.to_string view.#text))
+    ~start:view.#byte_start ~length:view.#byte_length

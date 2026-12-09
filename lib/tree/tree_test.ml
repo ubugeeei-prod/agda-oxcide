@@ -31,7 +31,7 @@ let reconstruction_preserves_bytes_and_owns_child_arrays () =
   let example = example () in
   example.children.(0) <- example.unicode;
   equal_string
-    ~expected:(Source.text example.source)
+    ~expected:(Source.bytes example.source)
     (Tree.to_string example.tree);
   equal_int ~expected:(Source.length example.source) (Tree.width example.tree)
 

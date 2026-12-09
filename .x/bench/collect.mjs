@@ -131,7 +131,7 @@ function collect(agx, performance, output) {
   const generated = join(directory, "dependent128.agda");
   writeFileSync(generated, run(performance, ["fixture"]).stdout);
   const fixtures = {
-    cli_identity: { path: join(repository, "x/fixtures/owned/identity.agda"), declarations: 2 },
+    cli_identity: { path: join(repository, ".x/fixtures/owned/identity.agda"), declarations: 2 },
     cli_dependent_128: { path: generated, declarations: 128 },
   };
   const metadata = {
@@ -182,7 +182,7 @@ function collect(agx, performance, output) {
 
 const args = process.argv.slice(2);
 try {
-  if (args.length !== 3) throw new Error("usage: node x/bench/collect.mjs AGX PERFORMANCE OUTPUT");
+  if (args.length !== 3) throw new Error("usage: node .x/bench/collect.mjs AGX PERFORMANCE OUTPUT");
   collect(...args.map((path) => resolve(path)));
 } catch (error) {
   console.error(`benchmark: ${error.message}`);

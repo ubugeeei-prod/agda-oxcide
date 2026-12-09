@@ -31,11 +31,20 @@ let run arguments =
 
 let opam arguments = run ([ "opam"; "exec"; "--switch=."; "--" ] @ arguments)
 let build targets = opam ([ "dune"; "build" ] @ targets)
-let verifier = "_build/default/x/verify/verify.exe"
-let benchmark = "_build/default/x/bench/bench.exe"
+let verifier = "_build/default/.x/verify/verify.exe"
+let benchmark = "_build/default/.x/bench/bench.exe"
+
+let install_entrypoint () =
+  let target = "_build/default/.x/x.exe" in
+  if !dry_run then Printf.printf "entrypoint: ./x -> %s\n" target
+  else
+    match Unix.lstat "x" with
+    | { Unix.st_kind = Unix.S_LNK; _ } when Unix.readlink "x" = target -> ()
+    | _ -> failwith "refusing to replace an existing x entrypoint"
+    | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Unix.symlink target "x"
 
 let verify action =
-  build [ "x/verify/verify.exe" ];
+  build [ ".x/verify/verify.exe" ];
   opam [ verifier; action ]
 
 let toolchain () =
@@ -81,7 +90,8 @@ let setup () =
       "dune.3.22.2+ox";
       "ocamlformat.0.29.0+ox";
     ];
-  build [ "x/x.exe" ];
+  build [ ".x/x.exe" ];
+  install_entrypoint ();
   toolchain ()
 
 let usage =
@@ -101,10 +111,28 @@ let valid = function
   | [ "benchmark" ] | [ "benchmark"; _ ] -> true
   | _ -> false
 
+let on_path program =
+  let directories =
+    match Sys.getenv_opt "PATH" with
+    | None -> []
+    | Some paths -> String.split_on_char ':' paths
+  in
+  List.exists
+    (fun directory ->
+      let file =
+        Filename.concat (if directory = "" then "." else directory) program
+      in
+      try
+        Unix.access file [ Unix.X_OK ];
+        not (Sys.is_directory file)
+      with Unix.Unix_error _ | Sys_error _ -> false)
+    directories
+
 let enter_environment arguments =
   if
     (not !dry_run) && (not !system_environment)
     && Sys.getenv_opt "AGX_DEV_SHELL" <> Some "1"
+    && on_path "nix"
   then
     let executable =
       if Filename.is_relative Sys.executable_name then
@@ -127,7 +155,7 @@ let dispatch = function
   | [ "fmt-check" ] -> build [ "@fmt" ]
   | [ "oracle" ] -> verify "oracle"
   | (("bench" | "bench-agda" | "profile") as action) :: arguments ->
-      build [ "--profile"; "release"; "x/bench/bench.exe" ];
+      build [ "--profile"; "release"; ".x/bench/bench.exe" ];
       opam (benchmark :: action :: arguments)
   | ([ "benchmark" ] | [ "benchmark"; _ ]) as arguments ->
       let output =
@@ -137,12 +165,15 @@ let dispatch = function
       in
       build
         [
-          "--profile"; "release"; "agda-oxcide/bin/agx.exe"; "x/bench/bench.exe";
+          "--profile";
+          "release";
+          "agda-oxcide/bin/agx.exe";
+          ".x/bench/bench.exe";
         ];
       run
         [
           "node";
-          "x/bench/collect.mjs";
+          ".x/bench/collect.mjs";
           "_build/default/agda-oxcide/bin/agx.exe";
           benchmark;
           output;

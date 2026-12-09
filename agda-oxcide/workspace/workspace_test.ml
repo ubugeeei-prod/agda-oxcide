@@ -64,7 +64,7 @@ let rejected_versions_and_sizes_preserve_the_previous_snapshot () =
       Workspace.change workspace document ~version:2
         (Source.of_string (valid ^ " ")));
   equal_int ~expected:1 (Workspace.version document);
-  equal_string ~expected:valid (Source.text (Workspace.source document))
+  equal_string ~expected:valid (Source.bytes (Workspace.source document))
 
 let close_reopen_and_unknown_queries_have_bounded_identity () =
   let workspace = Workspace.create ~max_documents:1 ~max_uris:1 () in

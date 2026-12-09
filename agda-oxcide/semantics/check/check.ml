@@ -19,7 +19,7 @@ let remaining_steps result =
 (* Used only on a lexical failure, once per request. Normal checking reads the
    positions already stored on tokens. Byte offsets remain the diagnostic origin. *)
 let location source offset =
-  let bytes = Source.text source in
+  let bytes = Source.bytes source in
   let position = ref 0 in
   let line = ref 1 in
   let column = ref 1 in

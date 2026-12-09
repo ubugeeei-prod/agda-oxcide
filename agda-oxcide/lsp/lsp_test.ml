@@ -153,7 +153,7 @@ let changed_goals_invalidate_success_and_stale_messages_do_not_rewind () =
   let ignored = only (replace session 1 valid) in
   require (Json.member ignored "id" = None) "notification received an RPC reply";
   equal_int ~expected:2 (Workspace.version document);
-  equal_string ~expected:goal (Source.text (Workspace.source document))
+  equal_string ~expected:goal (Source.bytes (Workspace.source document))
 
 let rejected_changes_remove_unsynchronized_documents () =
   let workspace = Workspace.create () in
@@ -327,7 +327,7 @@ let checked_proof_actions_reuse_queries_and_recheck_as_source () =
   equal_int ~expected:2 (int_field (field refreshed "textDocument") "version");
   equal_int ~expected:1 (Workspace.statistics document).proofs;
   equal_int ~expected:1 (Workspace.statistics document).parses;
-  ignore (replace session 3 (Source.text replacement));
+  ignore (replace session 3 (Source.bytes replacement));
   require
     (Result.is_ok (Workspace.check document))
     "accepted edit did not clear the goal"

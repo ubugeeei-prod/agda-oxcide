@@ -23,7 +23,7 @@ let planning_does_not_execute_commands () =
     (Exec.contains result.stdout "\"dune\" \"build\" \"@fmt\"")
     "format verification disappeared";
   require
-    (Exec.contains result.stdout "x/verify/verify.exe")
+    (Exec.contains result.stdout ".x/verify/verify.exe")
     "native verifier disappeared"
 
 let forwarded_arguments_remain_literal () =
@@ -53,11 +53,14 @@ let system_mode_does_not_require_nix () =
         (fun name -> Unix.symlink self (Filename.concat directory name))
         [ "opam"; "agda" ];
       let environment = [| "PATH=" ^ directory; "AGX_X_MOCK=1" |] in
-      let result = invoke ~environment [ "--system"; "toolchain" ] in
-      require (result.status = Exec.Exited 0) (result.stdout ^ result.stderr);
-      require
-        (Exec.contains result.stdout "--columns=name,version")
-        "system toolchain invocation disappeared";
+      List.iter
+        (fun arguments ->
+          let result = invoke ~environment arguments in
+          require (result.status = Exec.Exited 0) (result.stdout ^ result.stderr);
+          require
+            (Exec.contains result.stdout "--columns=name,version")
+            "system toolchain invocation disappeared")
+        [ [ "toolchain" ]; [ "--system"; "toolchain" ] ];
       List.iter
         (fun arguments ->
           require

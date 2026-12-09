@@ -43,7 +43,7 @@ and natural-number fixtures.
 Native code generation is not implemented yet. This is **not a full Agda compiler**.
 Package compatibility, self-hosting, and performance superiority have not been
 established. See [the roadmap](agda-oxcide/roadmap.md) for acceptance criteria and
-[the decision log](x/decisions/0001_foundations.md) for the initial design.
+[the decision log](.x/decisions/0001_foundations.md) for the initial design.
 
 ## Development
 
@@ -54,8 +54,8 @@ With Nix, install Git and Nix with flakes enabled, then run:
 
 ```sh
 nix run .#x -- setup
-nix run .#x -- check
-nix run .#x -- oracle
+./x check
+./x oracle
 ```
 
 The owned development command bootstraps without an existing opam switch.
@@ -67,30 +67,34 @@ Without Nix, provide Git, a C toolchain, OCaml, opam, autoconf, automake,
 pkg-config, and rsync. Bootstrap the same owned task command directly:
 
 ```sh
-ocaml -I +unix unix.cma x/x.ml --system setup
-_build/default/x/x.exe --system build
+ocaml -I +unix unix.cma .x/x.ml --system setup
+./x build
 ```
 
 Setup installs the pinned OxCaml tools in the local `_opam/` switch. For the full
 verification suite, also provide Agda 2.8.0, `jq`, and `sha256sum`, then run:
 
 ```sh
-_build/default/x/x.exe --system check
-_build/default/x/x.exe --system oracle
+./x check
+./x oracle
 ```
 
 `--system` uses your current environment and never invokes Nix. Building and
 running agx does not require the upstream Agda oracle or benchmark tools.
 
+Setup creates the native `./x` entrypoint. Use `./x build`, `./x check`, and
+`./x fmt` without spelling opam switch paths. PowerShell users can use
+`./x.ps1 build`; the wrapper also supports the first `setup` invocation.
+
 After building, run the native product directly:
 
 ```sh
-_build/default/agda-oxcide/bin/agx.exe check x/fixtures/owned/identity.agda
+_build/default/agda-oxcide/bin/agx.exe check .x/fixtures/owned/identity.agda
 ```
 
 Distributed agx executables must not require Nix, opam, Dune, Rust, or Agda.
-See [the CLI](agda-oxcide/bin/README.md), [development tasks](x/README.md), and
-[measurements](x/bench/README.md) for usage and current limits.
+See [the CLI](agda-oxcide/bin/README.md), [development tasks](.x/README.md), and
+[measurements](.x/bench/README.md) for usage and current limits.
 
 ## Workspace
 
@@ -98,16 +102,16 @@ See [the CLI](agda-oxcide/bin/README.md), [development tasks](x/README.md), and
 | --- | --- |
 | [`agda-oxcide/`](agda-oxcide/README.md) | Agda-specific syntax, semantics, tooling, and entrypoint |
 | [`lib/`](lib/README.md) | Language-independent libraries used to implement the processor |
-| [`x/`](x/README.md) | Native development tasks, verification, benchmarks, fixtures, and decisions |
+| [`.x/`](.x/README.md) | Native development tasks, verification, benchmarks, fixtures, and decisions |
 
 The processor depends on generic libraries. Generic libraries do not depend on
 Agda syntax or types. Documentation, tests, allocation checks, and safe Agda
 specifications stay beside their implementations. The root `dune-workspace`
 connects independently declared packages. Decision records live under
-[`x/decisions/`](x/decisions/).
+[`.x/decisions/`](.x/decisions/).
 
 ## License
 
 Original agx code is [MIT licensed](LICENSE). External fixtures and dependencies
 retain their own licenses, including file-level exceptions. See
-[licensing and provenance](x/verify/licensing.md).
+[licensing and provenance](.x/verify/licensing.md).

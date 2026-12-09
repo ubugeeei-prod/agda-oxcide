@@ -141,9 +141,9 @@ For CPU stacks, use the optimized binary with debug information. On Linux, for
 example, record a sufficiently long batch directly with `perf`.
 
 ```sh
-nix develop --command opam exec --switch=. -- dune build --profile release x/bench/bench.exe
+nix develop --command opam exec --switch=. -- dune build --profile release .x/bench/bench.exe
 perf record --call-graph dwarf -o .tools/performance_cpu.data -- \
-  _build/default/x/bench/bench.exe bench scan_scalar_late \
+  _build/default/.x/bench/bench.exe bench scan_scalar_late \
   --iterations 2000000 --warmup 0 --runs 3
 ```
 

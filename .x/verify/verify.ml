@@ -55,7 +55,7 @@ let contains text fragment =
   in
   search 0
 
-let manifest = "x/fixtures/manifest.json"
+let manifest = ".x/fixtures/manifest.json"
 let jq expression = lines (run [ "jq"; "-r"; expression; manifest ])
 
 type fixture = {
@@ -103,7 +103,7 @@ let fixtures_from_manifest () =
       })
 
 let rec files path =
-  if path = "x/fixtures" then []
+  if path = ".x/fixtures" then []
   else if Sys.is_directory path then
     Sys.readdir path |> Array.to_list |> List.sort String.compare
     |> List.concat_map (fun name ->
@@ -115,7 +115,7 @@ let with_extension extension path = Filename.remove_extension path ^ extension
 let suffix extension path = Filename.check_suffix path extension
 
 let implementation_roots =
-  [ "lib"; "agda-oxcide"; "x" ] |> List.filter Sys.file_exists
+  [ "lib"; "agda-oxcide"; ".x" ] |> List.filter Sys.file_exists
 
 let check_fixtures () =
   List.iter
@@ -239,7 +239,7 @@ let check_oracle agda =
             "oracle: %s accepted (not an agx compatibility result)\n%!" target)
         fixture.entrypoints)
     (fixtures_from_manifest ());
-  let owned = "x/fixtures/owned" in
+  let owned = ".x/fixtures/owned" in
   ignore (run [ agda; "--no-libraries"; "-i"; owned; owned ^ "/identity.agda" ]);
   ignore (run [ agda; "--no-libraries"; "-i"; owned; owned ^ "/nat.agda" ]);
   ignore
@@ -263,9 +263,9 @@ let check_naming () =
          (function 'a' .. 'z' | '0' .. '9' | '_' | '.' -> true | _ -> false)
          name
   in
-  List.concat_map files (implementation_roots @ [ "x/fixtures/owned" ])
+  List.concat_map files (implementation_roots @ [ ".x/fixtures/owned" ])
   |> List.iter (fun path ->
-         if not (String.starts_with ~prefix:"x/fixtures/git/" path) then
+         if not (String.starts_with ~prefix:".x/fixtures/git/" path) then
            let name = Filename.basename path in
            if
              (not (List.mem name [ "README.md"; "dune"; "dune-project" ]))
@@ -371,7 +371,7 @@ let check_dependencies () =
   let production =
     List.filter_map
       (fun (path, name, _) ->
-        if String.starts_with ~prefix:"x/" path then None else Some name)
+        if String.starts_with ~prefix:".x/" path then None else Some name)
       !declarations
   in
   List.iter

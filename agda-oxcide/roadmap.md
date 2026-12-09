@@ -4,8 +4,8 @@
 
 1. Establish pinned developer tools, deterministic test discovery, a source and
    syntax foundation, and colocated safe Agda proofs.
-2. Vendor pinned forks/snapshots under `x/fixtures/git/`; keep project-authored
-   positive and negative cases under `x/fixtures/owned/`. Preserve licenses,
+2. Vendor pinned forks/snapshots under `.x/fixtures/git/`; keep project-authored
+   positive and negative cases under `.x/fixtures/owned/`. Preserve licenses,
    provenance, upstream revisions, entrypoints, options, and dependency versions.
 3. Implement Agda syntax and layout, imports, dependent elaboration, conversion,
    unification, universe solving, coverage, positivity, termination, records,
@@ -25,7 +25,7 @@ stage records its own result; missing stages fail the completion gate.
 ### Performance TODOs
 
 - [x] Collect the initial CLI, checking-stage, same-revision, and single-edit
-  benchmarks on owned inputs. See [performance measurements](../x/bench/README.md).
+  benchmarks on owned inputs. See [performance measurements](../.x/bench/README.md).
 - [ ] Add selected pinned Agda packages after agx can check them. Record
   equivalent upstream outcomes separately. Measure cold and warm project runs,
   retained workspace memory, and recomputation across document dependencies.

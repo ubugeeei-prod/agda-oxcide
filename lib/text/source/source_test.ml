@@ -52,8 +52,8 @@ let replacement_preserves_surrounding_bytes_and_old_snapshots () =
                   equal_string
                     ~expected:
                       (reference_replacement bytes ~start ~removed ~inserted)
-                    (Source.text edited);
-                  equal_string ~expected:bytes (Source.text snapshot)
+                    (Source.bytes edited);
+                  equal_string ~expected:bytes (Source.bytes snapshot)
               | _ ->
                   failf
                     "replacement range disagrees: source=%S start=%d \

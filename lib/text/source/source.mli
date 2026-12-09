@@ -4,7 +4,7 @@ type t
 type error = Invalid_range | Too_large
 
 val of_string : string -> t [@@zero_alloc]
-val text : t -> string
+val bytes : t -> string [@@zero_alloc]
 val length : t -> int [@@zero_alloc]
 val byte : t -> int -> char [@@zero_alloc]
 

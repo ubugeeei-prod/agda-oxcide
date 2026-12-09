@@ -22,7 +22,7 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
-      - run: jq -e '.schema == 1 and (.fixtures | length > 0)' x/fixtures/manifest.json
+      - run: jq -e '.schema == 1 and (.fixtures | length > 0)' .x/fixtures/manifest.json
       - run: git submodule foreach --recursive 'git diff --exit-code HEAD'
 
   verification:
@@ -64,7 +64,7 @@ jobs:
           path: |
             ~/.opam
             _opam
-          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('x/x.ml', 'flake.nix', 'flake.lock') }}
+          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.x/x.ml', 'flake.nix', 'flake.lock') }}
           restore-keys: |
             opam-${{ runner.os }}-${{ runner.arch }}-
       - name: Build and retain the pinned developer environment

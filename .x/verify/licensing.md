@@ -8,7 +8,7 @@ production implementation has been copied from upstream Agda or from the fixture
 
 ## Compatibility fixtures
 
-Keep external repositories in `x/fixtures/git/` as revision-pinned gitlinks.
+Keep external repositories in `.x/fixtures/git/` as revision-pinned gitlinks.
 Preserve original filenames, license texts, copyright notices, and per-file
 exceptions. The manifest records the inspected revision and notice digests.
 Reassess notices when a revision changes. A repository's headline license is

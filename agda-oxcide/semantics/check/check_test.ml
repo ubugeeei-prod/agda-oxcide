@@ -4,7 +4,7 @@ let check text = Check.run (Source.of_string text)
 
 let owned_identity_fixture_checks_in_process () =
   let source =
-    In_channel.with_open_bin "../../../x/fixtures/owned/identity.agda"
+    In_channel.with_open_bin "../../../.x/fixtures/owned/identity.agda"
       In_channel.input_all
   in
   match check source with
@@ -56,7 +56,7 @@ let checking_reuses_the_exact_lossless_owner () =
 
 let owned_naturals_check_through_the_native_pipeline () =
   let source =
-    In_channel.with_open_bin "../../../x/fixtures/owned/nat.agda"
+    In_channel.with_open_bin "../../../.x/fixtures/owned/nat.agda"
       In_channel.input_all
   in
   match check source with
@@ -90,7 +90,7 @@ let duplicate_and_universe_invalid_datatypes_never_check () =
 
 let owned_recursive_arithmetic_checks_without_an_external_process () =
   let source =
-    In_channel.with_open_bin "../../../x/fixtures/owned/recursive_nat.agda"
+    In_channel.with_open_bin "../../../.x/fixtures/owned/recursive_nat.agda"
       In_channel.input_all
   in
   match check source with
@@ -99,7 +99,7 @@ let owned_recursive_arithmetic_checks_without_an_external_process () =
 
 let locally_shadowed_sorts_keep_their_meaning () =
   let source =
-    In_channel.with_open_bin "../../../x/fixtures/owned/sort_shadow.agda"
+    In_channel.with_open_bin "../../../.x/fixtures/owned/sort_shadow.agda"
       In_channel.input_all
   in
   require

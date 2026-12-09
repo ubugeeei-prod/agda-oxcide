@@ -27,7 +27,11 @@ val intern : t -> Source.t -> start:int -> length:int -> symbol
     valid at capacity and byte limits. New entries can be refused by a chain
     limit even when other limits have space. *)
 
-val text : t -> symbol -> string
+val intern_text : t -> Text.slice -> symbol
+(** Intern a validated UTF-8 view with exact scalar-sequence equality. Misses
+    copy only the selected spelling and do not retain the source's full parent. *)
+
+val spelling : t -> symbol -> string
 
 val lookup : t -> Source.t -> start:int -> length:int -> symbol option
 (** Read without inserting or consuming retained-byte or identity budgets. Range

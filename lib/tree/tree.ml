@@ -151,7 +151,7 @@ let iter_tokens consume tree =
 let write channel tree =
   iter_tokens
     (fun source start length ->
-      output_substring channel (Source.text source) start length)
+      output_substring channel (Source.bytes source) start length)
     tree
 
 let to_string tree =
@@ -161,7 +161,7 @@ let to_string tree =
   let position = ref 0 in
   iter_tokens
     (fun source start length ->
-      Bytes.blit_string (Source.text source) start output !position length;
+      Bytes.blit_string (Source.bytes source) start output !position length;
       position := !position + length)
     tree;
   Bytes.unsafe_to_string output

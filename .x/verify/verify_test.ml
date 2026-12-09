@@ -72,7 +72,7 @@ let proof_discovery_includes_the_processing_package () =
         (Exec.contains result.stdout "agda-oxcide/syntax/lex/lex.agda")
         "syntax disappeared from proof discovery";
       require
-        (Exec.contains result.stdout "x/x.agda")
+        (Exec.contains result.stdout ".x/x.agda")
         "development tasks disappeared from proof discovery")
 
 let generic_libraries_cannot_depend_on_the_processor () =

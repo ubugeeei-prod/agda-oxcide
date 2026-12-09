@@ -3,7 +3,7 @@
   "fixtures": [
     {
       "name": "standard_library",
-      "path": "x/fixtures/git/standard_library",
+      "path": ".x/fixtures/git/standard_library",
       "upstream": "https://github.com/agda/agda-stdlib",
       "revision": "2a5a0dec0a3cb5c87468ce101388a513d39dbf10",
       "release": "v2.4",
@@ -17,14 +17,14 @@
         "src/Data/List/Properties.agda"
       ],
       "include": [
-        "x/fixtures/git/standard_library/src"
+        ".x/fixtures/git/standard_library/src"
       ],
       "flags": [],
       "agx_status": "not_implemented"
     },
     {
       "name": "cubical",
-      "path": "x/fixtures/git/cubical",
+      "path": ".x/fixtures/git/cubical",
       "upstream": "https://github.com/agda/cubical",
       "revision": "b150186d2544e7efeddd31e5d14a8b9ecbb100f7",
       "release": "v0.9",
@@ -39,7 +39,7 @@
         "Cubical/Data/Nat/Properties.agda"
       ],
       "include": [
-        "x/fixtures/git/cubical"
+        ".x/fixtures/git/cubical"
       ],
       "flags": [
         "--cubical",

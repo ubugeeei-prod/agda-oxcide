@@ -22,16 +22,16 @@
  (modules agx_test)
  (libraries agx-dev.exec agx-test-support unix)
  (deps
-  ../../x/fixtures/owned/identity.agda
-  ../../x/fixtures/owned/nat.agda
-  ../../x/fixtures/owned/recursive_nat.agda)
+  ../../.x/fixtures/owned/identity.agda
+  ../../.x/fixtures/owned/nat.agda
+  ../../.x/fixtures/owned/recursive_nat.agda)
  (action
   (run
    %{test}
    ./%{exe:agx.exe}
-   %{dep:../../x/fixtures/owned/identity.agda}
-   %{dep:../../x/fixtures/owned/nat.agda}
-   %{dep:../../x/fixtures/owned/recursive_nat.agda})))
+   %{dep:../../.x/fixtures/owned/identity.agda}
+   %{dep:../../.x/fixtures/owned/nat.agda}
+   %{dep:../../.x/fixtures/owned/recursive_nat.agda})))
 
 (install
  (section lib)
