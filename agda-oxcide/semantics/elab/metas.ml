@@ -16,29 +16,6 @@ let sort_has_meta e level = function
       term_has_meta (Core.quote e.core level value)
   | VOmega _ -> false
 
-(* The sort of a function type. A codomain level that is still a metavariable
-   mentions the bound variable only because metavariables are applied to every
-   variable in scope; it is equated with one that cannot mention it. *)
-let function_sort e ctx domain codomain =
-  let core = e.core in
-  let codomain =
-    match codomain with
-    | (VUniverse level | VProposition level)
-      when term_has_meta (Core.quote core (ctx.level + 1) level) -> (
-        let outer = eval e ctx (fresh_meta e ctx) in
-        let depth = Core.depth core in
-        match Core.equate core (ctx.level + 1) level outer with
-        | () -> (
-            match codomain with
-            | VProposition _ -> VProposition outer
-            | _ -> VUniverse outer)
-        | exception Mismatch ->
-            Core.restore_depth core depth;
-            codomain)
-    | codomain -> codomain
-  in
-  Core.pi_sort core ctx.level domain codomain
-
 (* The type of a neutral value, read from its head and eliminations. Lambdas
    and constructors have no inferable type here. *)
 let rec type_of e ctx value =
@@ -128,6 +105,30 @@ let typed_meta e ctx token type_ =
     :: e.obligations;
   term
 
+(* Make the type of a solution agree with the type its position demands.
+   A solution that is a function has no type to read off, but against a
+   function type its body can be examined under the bound variable: that is
+   how [λ x → B x] tells the level of [B]. [false] when nothing could be
+   read. *)
+let rec conform e ctx token solution expected =
+  match Core.force e.core solution with
+  | VLam _ as solution -> (
+      match Core.force e.core expected with
+      | VPi (binder, domain, closure) ->
+          let variable = VRigid (ctx.level, []) in
+          conform e
+            (bind e ctx "" binder domain)
+            token
+            (Core.apply e.core solution variable)
+            (Core.instantiate e.core closure variable)
+      | _ -> false)
+  | solution -> (
+      match type_of e ctx solution with
+      | Some inferred ->
+          unify e ctx token inferred expected;
+          true
+      | None -> false)
+
 let settle e =
   let progress = ref true in
   while !progress do
@@ -138,21 +139,52 @@ let settle e =
       (fun obligation ->
         match Core.force e.core obligation.obligation_meta with
         | VFlex _ -> e.obligations <- obligation :: e.obligations
-        | solution -> (
-            match type_of e obligation.obligation_ctx solution with
-            | Some inferred ->
-                unify e obligation.obligation_ctx obligation.obligation_token
-                  inferred obligation.obligation_type
-            | None ->
-                (* Not inferable yet when the solution still has unsolved
-                   parts; try again after more is known. *)
-                if
-                  term_has_meta
-                    (Core.quote e.core obligation.obligation_ctx.level solution)
-                then e.obligations <- obligation :: e.obligations))
+        | solution ->
+            if
+              (not
+                 (conform e obligation.obligation_ctx
+                    obligation.obligation_token solution
+                    obligation.obligation_type))
+              (* Not readable yet when the solution still has unsolved
+                 parts; try again after more is known. *)
+              && term_has_meta
+                   (Core.quote e.core obligation.obligation_ctx.level solution)
+            then e.obligations <- obligation :: e.obligations)
       pending;
     progress := Core.solved_count e.core <> solved && e.obligations <> []
   done
+
+(* The sort of a function type. A codomain level that still has a
+   metavariable is first given the chance to be known: a binder written
+   without a type has usually been determined by the codomain already, and
+   only the obligation that fixes its universe is outstanding. What remains a
+   metavariable after that mentions the bound variable only because
+   metavariables are applied to every variable in scope; it is equated with
+   one that cannot mention it. *)
+let function_sort e ctx domain codomain =
+  let core = e.core in
+  let open_level = function
+    | VUniverse level | VProposition level ->
+        term_has_meta (Core.quote core (ctx.level + 1) level)
+    | VOmega _ -> false
+  in
+  if open_level codomain then settle e;
+  let codomain =
+    match codomain with
+    | (VUniverse level | VProposition level) when open_level codomain -> (
+        let outer = eval e ctx (fresh_meta e ctx) in
+        let depth = Core.depth core in
+        match Core.equate core (ctx.level + 1) level outer with
+        | () -> (
+            match codomain with
+            | VProposition _ -> VProposition outer
+            | _ -> VUniverse outer)
+        | exception Mismatch ->
+            Core.restore_depth core depth;
+            codomain)
+    | codomain -> codomain
+  in
+  Core.pi_sort core ctx.level domain codomain
 
 let unsolved e first limit =
   for meta = first to limit - 1 do

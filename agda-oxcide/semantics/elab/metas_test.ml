@@ -82,6 +82,45 @@ pipe = flip app
   rejects "f : ∀ {A : Set} {B} (a : A) (b : B a) → A\nf a b = a\n"
     "unsolved metavariable"
 
+let polymorphism = "open import Agda.Primitive using (Level; _⊔_)\n"
+
+let a_binder_without_a_type_takes_its_universe_from_its_use () =
+  (* The type of [y] is found from [B y]; its universe is the variable [a],
+     and the function type then lives where that puts it. *)
+  accepts
+    (polymorphism
+   ^ {|
+apply : ∀ {a b} {A : Set a} {B : A → Set b} → (x : A) → (∀ y → B y) → B x
+apply x f = f x
+through : ∀ {a b} {A : Set a} {B : A → Set b} → ((y : _) → B y) → (x : A) → B x
+through f x = f x
+|}
+    );
+  (* A binder that nothing determines is still an error. *)
+  rejects
+    (polymorphism ^ "f : ∀ {a} {A : Set a} → (∀ y → A) → A → A\nf g x = x\n")
+    "unsolved metavariable"
+
+let a_function_valued_solution_determines_universe_levels () =
+  (* The family of [_$_] is solved by [λ x → B x]. Its level is read under
+     the binder, since a function has no type to read off. *)
+  accepts
+    (polymorphism
+   ^ {|
+flip : ∀ {a b c} {A : Set a} {B : Set b} {C : A → B → Set c} →
+       ((x : A) (y : B) → C x y) → ((y : B) (x : A) → C x y)
+flip f = λ y x → f x y
+infixr -1 _$_
+_$_ : ∀ {a b} {A : Set a} {B : A → Set b} →
+      ((x : A) → B x) → ((x : A) → B x)
+f $ x = f x
+_|>_ : ∀ {a b} {A : Set a} {B : A → Set b} → (x : A) → (∀ x → B x) → B x
+_|>_ = flip _$_
+three : (2 |> suc) ≡ 3
+three = refl
+|}
+    )
+
 let () =
   run "metas"
     [
@@ -93,6 +132,10 @@ let () =
         unsolved_metavariables_are_reported_where_they_arose;
       case "clauses may determine what a signature left open"
         clauses_may_determine_what_a_signature_left_open;
+      case "a binder without a type takes its universe from its use"
+        a_binder_without_a_type_takes_its_universe_from_its_use;
+      case "a function-valued solution determines universe levels"
+        a_function_valued_solution_determines_universe_levels;
       case "an unknown function type is refined in scope"
         an_unknown_function_type_is_refined_in_scope;
     ]
