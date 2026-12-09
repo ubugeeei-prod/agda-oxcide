@@ -1,0 +1,36 @@
+# Kernel
+
+Own the core term language, its values, evaluation, conversion, and the
+metavariable store. Elaboration produces these terms; nothing here reads
+source syntax.
+
+Terms use de Bruijn indices. Values use levels, shared closures, and reversed
+elimination spines. Constructors do not store datatype parameters. Functions
+defined by clauses evaluate through a case tree: `Bind` takes an argument,
+`Split` branches on a slot's constructor, `Bound` defines a slot, and `Body`
+is a term over all slots. A match on a neutral value stays stuck; a match
+blocked on a metavariable or an undefined function is retried when that
+blocker is resolved. A split on an eta record never blocks: fields are bound
+to projections.
+
+Naturals have one representation. After the `NATURAL` builtin is bound, `zero`
+evaluates to a literal and `suc` of a literal folds. Arithmetic builtins take a
+literal fast path and otherwise fall back to their clauses. Overflow of machine
+integers is refused as a resource limit, never wrapped.
+
+Universe levels are maxima of atoms with offsets. `_⊔_`, `lsuc`, and `lzero`
+evaluate to this normal form, so level equality is structural. A function type
+whose codomain level depends on its bound variable lives in `Setω`.
+
+Conversion is untyped and structural, with eta for functions and for records
+that have eta. Unification solves pattern equations for metavariables and
+postpones equations it cannot decide; it never guesses. Postponed equations are
+retried until none makes progress, and a definite failure reports the equation.
+
+Evaluation steps, recursion depth, globals, and metavariables are bounded.
+Exhaustion raises `Resource_exhausted`, distinct from `Mismatch`.
+
+The safe model proves the laws of `⊔` that the level normal form assumes. It
+does not prove this evaluator, conversion checker, or solver sound for Agda's
+type theory. Unit-like eta between two neutral values is not implemented, and
+conversion does not use types.

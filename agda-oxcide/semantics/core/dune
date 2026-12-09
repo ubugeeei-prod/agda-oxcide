@@ -1,0 +1,15 @@
+(library
+ (name core)
+ (public_name agx-semantics.core)
+ (modules core)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name core_test)
+ (modules core_test)
+ (libraries agx-semantics.core agx-test-support))
+
+(install
+ (section lib)
+ (files core.agda))
