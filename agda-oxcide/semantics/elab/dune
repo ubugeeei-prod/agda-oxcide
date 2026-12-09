@@ -330,9 +330,9 @@
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (library
- (name with_clauses)
- (public_name agx-semantics.with_clauses)
- (modules with_clauses)
+ (name auxiliary)
+ (public_name agx-semantics.auxiliary)
+ (modules auxiliary)
  (libraries
   agx-mixfix
   agx-syntax.lex
@@ -385,7 +385,7 @@
   agx-semantics.pragmas
   agx-semantics.imports
   agx-semantics.abstraction
-  agx-semantics.with_clauses)
+  agx-semantics.auxiliary)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
@@ -418,7 +418,7 @@
   agx-semantics.pragmas
   agx-semantics.imports
   agx-semantics.abstraction
-  agx-semantics.with_clauses
+  agx-semantics.auxiliary
   agx-semantics.declarations
   agx-text.source)
  (ocamlopt_flags

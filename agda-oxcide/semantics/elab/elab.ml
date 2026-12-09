@@ -121,8 +121,8 @@ let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
       local_block_term = Declarations.local_block;
       local_block_tree = Declarations.local_block;
       extended_lambda = Declarations.extended_lambda;
-      with_abstraction = With_clauses.with_;
-      rewriting = With_clauses.rewrite;
+      with_abstraction = Auxiliary.with_;
+      rewriting = Auxiliary.rewrite;
       load = load_module;
     }
   in
