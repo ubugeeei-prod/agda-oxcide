@@ -19,6 +19,59 @@ data Vec (A : Set) : ℕ → Set where
 |}
     "declared parameters"
 
+let constructor_indices_become_hidden_fields () =
+  accepts
+    {|
+private
+  variable
+    n : ℕ
+
+data Bounded : ℕ → Set where
+  first : Bounded (suc n)
+  next : Bounded n → Bounded (suc n)
+
+value : Bounded n → ℕ
+value first = 0
+value (next i) = suc (value i)
+
+two : Bounded 3
+two = next (next first)
+
+explicit-index : value (next (first {n = 0})) ≡ 1
+explicit-index = refl
+
+recursive-value : value two ≡ 2
+recursive-value = refl
+
+data Fixed (n : ℕ) : ℕ → Set where
+  same : Fixed n n
+
+fixed : (k : ℕ) → Fixed k k
+fixed k = same
+|}
+
+let generalized_constructors_must_pass_the_same_checks () =
+  rejects {|
+variable n : ℕ
+data Bad (m : ℕ) : ℕ → Set where
+  pack : Bad n 0
+|}
+    "declared parameters";
+  rejects {|
+variable T : Set
+data Small : Set where
+  pack : T → Small
+|}
+    "does not fit in the universe of its datatype";
+  rejects
+    {|
+variable n : ℕ
+data Other : ℕ → Set where
+data Bad : ℕ → Set where
+  pack : Other n
+|}
+    "a constructor must build Bad, not"
+
 let a_constructor_must_build_its_datatype () =
   rejects "data D : Set where\n  c : ℕ\n" "a constructor must build D, not";
   rejects "data D : Set where\n  c : D → ℕ\n" "a constructor must build D, not";
@@ -86,6 +139,10 @@ let () =
     [
       it "should ensure that parameters and indices are distinguished"
         parameters_and_indices_are_distinguished;
+      it "should make generalized indices hidden constructor fields"
+        constructor_indices_become_hidden_fields;
+      it "should check the target, parameters, and sort after generalization"
+        generalized_constructors_must_pass_the_same_checks;
       it "should ensure that a constructor must build its datatype"
         a_constructor_must_build_its_datatype;
       it "should ensure that a datatype lives in a sort"

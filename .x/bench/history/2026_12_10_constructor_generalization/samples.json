@@ -1,0 +1,104 @@
+{
+  "results": [
+    {
+      "mode": "before",
+      "wallNs": 21528125,
+      "maxRssBytes": 13615104,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 21093334,
+      "maxRssBytes": 13746176,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 22352500,
+      "maxRssBytes": 13746176,
+      "definitions": 900
+    },
+    {
+      "mode": "before",
+      "wallNs": 18315750,
+      "maxRssBytes": 13615104,
+      "definitions": 900
+    },
+    {
+      "mode": "before",
+      "wallNs": 19168167,
+      "maxRssBytes": 13598720,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 17947417,
+      "maxRssBytes": 13762560,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 16551125,
+      "maxRssBytes": 13713408,
+      "definitions": 900
+    },
+    {
+      "mode": "before",
+      "wallNs": 16431708,
+      "maxRssBytes": 13598720,
+      "definitions": 900
+    },
+    {
+      "mode": "before",
+      "wallNs": 15798042,
+      "maxRssBytes": 13598720,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 16437750,
+      "maxRssBytes": 13729792,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 13649417,
+      "maxRssBytes": 13713408,
+      "definitions": 900
+    },
+    {
+      "mode": "before",
+      "wallNs": 13976209,
+      "maxRssBytes": 13598720,
+      "definitions": 900
+    },
+    {
+      "mode": "before",
+      "wallNs": 15923709,
+      "maxRssBytes": 13598720,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 14718166,
+      "maxRssBytes": 13713408,
+      "definitions": 900
+    }
+  ],
+  "summary": [
+    {
+      "mode": "before",
+      "groups": 300,
+      "definitions": 900,
+      "wallMs": 16.431708,
+      "maxRssMiB": 12.96875
+    },
+    {
+      "mode": "after",
+      "groups": 300,
+      "definitions": 900,
+      "wallMs": 16.551125,
+      "maxRssMiB": 13.09375
+    }
+  ]
+}

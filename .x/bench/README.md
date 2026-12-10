@@ -263,3 +263,13 @@ with OxCaml 5.4.0-ox9 had median times of 17.39 ms before the scope fix
 and 17.28 ms after. Median peak RSS was 17.55 MiB and 17.58 MiB. The elapsed
 ranges overlap.
 [Raw paired samples](history/2026_12_10_with_pattern_scope/samples.json)
+
+## Generalizing constructor signatures
+
+A paired CLI workload checks 300 indexed families with two explicitly
+bound constructor signatures each. Both binaries check 900 definitions.
+Seven alternating direct samples on Darwin arm64 with OxCaml 5.4.0-ox9 had
+median times of 16.43 ms before constructor generalization and 16.55 ms
+after. Median peak RSS was 12.97 MiB and 13.09 MiB. The elapsed ranges
+overlap.
+[Raw paired samples](history/2026_12_10_constructor_generalization/samples.json)

@@ -71,3 +71,19 @@ _ = λ d → refl
 
 -- Levels with variables are compared by the kernel's level normal form; the
 -- parameter and index telescopes are covered by the executable cases.
+
+-- The same generalized index can constrain a constructor field and result.
+private
+  variable
+    n : ℕ
+
+data Bounded : ℕ → Set where
+  first : Bounded (suc n)
+  next : Bounded n → Bounded (suc n)
+
+value : Bounded n → ℕ
+value first = zero
+value (next i) = suc (value i)
+
+count-steps : value (next (next (first {n = zero}))) ≡ 2
+count-steps = refl

@@ -185,7 +185,18 @@ let data e ctx token name params signature constructors =
                 (fun constructor_name ->
                   let mark = Core.meta_count e.core in
                   let term, constructor_sort =
-                    Expression.check_type e inner type_
+                    match
+                      Generalization.signature ~sorts:true e inner type_
+                    with
+                    | term, sort, 0 -> (term, sort)
+                    | term, _, _ -> (
+                        (* The added hidden arguments are constructor fields.
+                           Include their domains in the universe check. *)
+                        try (term, Kernel.core_sort e inner term)
+                        with Kernel.Ill_typed reason ->
+                          fail e constructor_name
+                            ("the constructor type is not well-formed after \
+                              generalization: " ^ reason))
                   in
                   finish_declaration e mark;
                   let value = eval e inner term in
