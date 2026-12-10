@@ -1,0 +1,212 @@
+open Test
+
+let within_directory run =
+  let parent = Unix.realpath (Filename.get_temp_dir_name ()) in
+  let root = Filename.temp_file ~temp_dir:parent "agx-snap-test-" "" in
+  Unix.unlink root;
+  Unix.mkdir root 0o700;
+  let rec remove path =
+    match (Unix.lstat path).st_kind with
+    | Unix.S_DIR ->
+        Array.iter
+          (fun name -> remove (Filename.concat path name))
+          (Sys.readdir path);
+        Unix.rmdir path
+    | _ -> Unix.unlink path
+  in
+  Fun.protect
+    ~finally:(fun () -> remove root)
+    (fun () -> run root (Filename.concat root "pending"))
+
+let with_store directory run =
+  let previous = Sys.getenv_opt "AGX_SNAP_DIR" |> Option.value ~default:"" in
+  (* Tests set the variable before starting any workers and restore it after
+     joining them. *)
+  let putenv = Unix.putenv [@alert "-unsafe_multidomain"] in
+  putenv "AGX_SNAP_DIR" directory;
+  Fun.protect ~finally:(fun () -> putenv "AGX_SNAP_DIR" previous) run
+
+let write path contents =
+  Out_channel.with_open_bin path (fun channel -> output_string channel contents)
+
+let read path = In_channel.with_open_bin path In_channel.input_all
+
+let fails ~expected run =
+  raises ~expected
+    ~matches:(function
+      | Failure message -> String.ends_with ~suffix:expected message
+      | _ -> false)
+    run
+
+let stage ~directory ~file ~path contents =
+  with_store directory (fun () ->
+      fails ~expected:"proposal staged, review it before accepting" (fun () ->
+          Snap.check ~file ~path contents))
+
+let () =
+  describe "agx-snap" @@ fun it ->
+  it "should compare every byte while ordinary checks stay read-only" (fun () ->
+      within_directory (fun root directory ->
+          let path = "example.snap" in
+          let file = Filename.concat root path in
+          write file "one\r\ntwo\000\n";
+          with_store "" (fun () ->
+              Snap.check ~file ~path "one\r\ntwo\000\n";
+              fails ~expected:"mismatch, set AGX_SNAP_DIR to stage it"
+                (fun () -> Snap.check ~file ~path "one\r\ntwo\000");
+              fails ~expected:"mismatch, set AGX_SNAP_DIR to stage it"
+                (fun () ->
+                  Snap.check
+                    ~file:(Filename.concat root "absent.snap")
+                    ~path:"absent.snap" ""));
+          equal_string ~expected:"one\r\ntwo\000\n" (read file);
+          require (not (Sys.file_exists directory)) "a store was created"));
+  it "should stage binary data and accept it without rewriting other snapshots"
+    (fun () ->
+      within_directory (fun root directory ->
+          let path = "example.snap" in
+          let file = Filename.concat root path in
+          write file "";
+          stage ~directory ~file ~path "\000\255\r\n";
+          stage ~directory
+            ~file:(Filename.concat root "new.snap")
+            ~path:"new.snap" "new\n";
+          expect (Snap.pending ~directory) |> to_equal [ path; "new.snap" ];
+          expect (Snap.read ~directory ~path)
+          |> to_equal (Some { Snap.before = Some ""; after = "\000\255\r\n" });
+          equal_string ~expected:"" (read file);
+          Snap.accept ~directory ~root ~path;
+          equal_string ~expected:"\000\255\r\n" (read file);
+          expect (Snap.pending ~directory) |> to_equal [ "new.snap" ]));
+  it "should create a nested baseline that was missing" (fun () ->
+      within_directory (fun root directory ->
+          let path = "fixtures/first.snap" in
+          let file = Filename.concat root path in
+          stage ~directory ~file ~path "";
+          expect (Snap.read ~directory ~path)
+          |> to_equal (Some { Snap.before = None; after = "" });
+          Snap.accept ~directory ~root ~path;
+          equal_string ~expected:"" (read file);
+          expect (Snap.pending ~directory) |> to_equal []));
+  it "should refuse an edited or newly created baseline" (fun () ->
+      within_directory (fun root directory ->
+          List.iter
+            (fun before ->
+              let path = "example.snap" in
+              let file = Filename.concat root path in
+              Option.iter (write file) before;
+              stage ~directory ~file ~path "proposed";
+              write file "edited";
+              fails ~expected:"baseline changed, stage a new proposal"
+                (fun () -> Snap.accept ~directory ~root ~path);
+              equal_string ~expected:"edited" (read file);
+              expect (Snap.read ~directory ~path)
+              |> to_equal (Some { Snap.before; after = "proposed" });
+              Unix.unlink file)
+            [ None; Some "old" ]));
+  it "should discard the proposal without changing the baseline" (fun () ->
+      within_directory (fun root directory ->
+          let path = "example.snap" in
+          let file = Filename.concat root path in
+          write file "old";
+          stage ~directory ~file ~path "new";
+          Snap.discard ~directory ~path;
+          Snap.discard ~directory ~path;
+          equal_string ~expected:"old" (read file);
+          expect (Snap.read ~directory ~path) |> to_equal None));
+  it "should reject traversal, empty components, and non-snapshot paths"
+    (fun () ->
+      within_directory (fun root directory ->
+          List.iter
+            (fun path ->
+              invalid_argument (fun () -> Snap.discard ~directory ~path);
+              invalid_argument (fun () -> Snap.check ~file:root ~path "unused"))
+            [
+              "/absolute.snap";
+              "a/../escape.snap";
+              "a/./ambiguous.snap";
+              "a//empty.snap";
+              "a\\native.snap";
+              "C:drive.snap";
+              "anything.txt";
+              "line\nbreak.snap";
+            ]));
+  it "should reject symlinked write locations and list no symlink proposals"
+    (fun () ->
+      within_directory (fun root directory ->
+          Unix.mkdir directory 0o700;
+          let real = Filename.concat root "real" in
+          let linked = Filename.concat root "linked" in
+          Unix.mkdir real 0o700;
+          Unix.symlink ~to_dir:true real linked;
+          let file = Filename.concat root "example.snap" in
+          write file "old";
+          with_store (linked ^ "/") (fun () ->
+              fails ~expected:"expected a real directory" (fun () ->
+                  Snap.check ~file ~path:"example.snap" "new"));
+          stage ~directory ~file ~path:"example.snap" "new";
+          Unix.symlink file (Filename.concat directory "other.snap.new");
+          expect (Snap.pending ~directory) |> to_equal [ "example.snap" ];
+          fails ~expected:"expected a real directory" (fun () ->
+              Snap.accept ~directory ~root:linked ~path:"example.snap");
+          Unix.unlink file;
+          let outside = Filename.concat real "outside.snap" in
+          write outside "old";
+          Unix.symlink outside file;
+          fails ~expected:"expected a regular file" (fun () ->
+              Snap.accept ~directory ~root ~path:"example.snap");
+          equal_string ~expected:"old" (read outside)));
+  it "should bound snapshots and reject invalid proposal records" (fun () ->
+      within_directory (fun root directory ->
+          let path = "example.snap" in
+          let file = Filename.concat root path in
+          let limit = 1024 * 1024 in
+          let at_limit = String.make limit 'x' in
+          write file at_limit;
+          Snap.check ~file ~path at_limit;
+          let oversized = at_limit ^ "x" in
+          fails ~expected:"snapshot exceeds 1 MiB" (fun () ->
+              Snap.check ~file ~path oversized);
+          write file oversized;
+          fails ~expected:"snapshot exceeds 1 MiB" (fun () ->
+              Snap.check ~file ~path at_limit);
+          Unix.mkdir directory 0o700;
+          let record = Filename.concat directory (path ^ ".new") in
+          List.iter
+            (fun contents ->
+              write record contents;
+              fails ~expected:"invalid proposal record" (fun () ->
+                  ignore (Snap.read ~directory ~path)))
+            [
+              "truncated";
+              "AGX-SNAP\001\003\000\000\000\000\000\000\000\000";
+              "AGX-SNAP\001\000\000\000\000\000\255\255\255\255";
+              "AGX-SNAP\001\000\000\000\000\000\000\000\000\000extra";
+            ]));
+  it "should bound traversal of the proposal store" (fun () ->
+      within_directory (fun _ directory ->
+          Unix.mkdir directory 0o700;
+          let parent = ref directory in
+          for _ = 1 to 64 do
+            parent := Filename.concat !parent "nested";
+            Unix.mkdir !parent 0o700
+          done;
+          fails ~expected:"proposal directory is too deep" (fun () ->
+              ignore (Snap.pending ~directory))));
+  it "should stage different IDs in the same directory concurrently" (fun () ->
+      within_directory (fun root directory ->
+          let run path =
+            let file = Filename.concat root path in
+            fails ~expected:"proposal staged, review it before accepting"
+              (fun () -> Snap.check ~file ~path path)
+          in
+          with_store directory (fun () ->
+              let spawn =
+                Domain.spawn [@alert "-do_not_spawn_domains-unsafe_multidomain"]
+              in
+              let first = spawn (fun () -> run "nested/first.snap") in
+              Fun.protect
+                ~finally:(fun () -> Domain.join first)
+                (fun () -> run "nested/second.snap"));
+          expect (Snap.pending ~directory)
+          |> to_equal [ "nested/first.snap"; "nested/second.snap" ]))

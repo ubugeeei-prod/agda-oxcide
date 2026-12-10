@@ -1,0 +1,18 @@
+(library
+ (name snap)
+ (public_name agx-snap)
+ (modules snap)
+ (libraries unix))
+
+(test
+ (name snap_test)
+ (modules snap_test)
+ (libraries agx-snap agx-test unix))
+
+(install
+ (section lib)
+ (files snap.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE))
