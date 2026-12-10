@@ -4,6 +4,10 @@
 - Work directly on `main` with small commits and frequent pushes until the
   project owner changes this policy. Existing contributor pull requests can be
   reviewed and merged without changing that delivery policy.
+- For parallel work, give each lane a bounded file scope and an observable
+  verification target. Use short-lived worktrees from current `main` when
+  builds or commits would interfere. Bring each verified increment back to
+  `main` as soon as it is ready and check the combined head.
 - Make small commits using Conventional Commits. Never prefix titles with `[codex]`.
 - Record decisions, rationale, evidence, and open questions in `.x/decisions/`.
 - Use lowercase `snake_case` for authored filenames, except standard names such
