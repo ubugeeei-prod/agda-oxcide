@@ -15,10 +15,66 @@ let rec mentions_global id = function
   | Sort (Universe level | Proposition level) -> mentions_global id level
   | Sort (Omega _) -> false
 
+(* Before its last field a record may only open a module, name one, and give
+   a simple definition: one clause that matches nothing, with a body and
+   without local definitions. Upstream binds these by let in the type of
+   the constructor, and a let takes nothing else. *)
+let rec before_field e (list : Parse.declaration list) =
+  let simple (clause : Parse.clause) =
+    clause.withs = [] && clause.rewrites = [] && clause.with_patterns = []
+    && clause.where_ = None && clause.rhs <> None
+  in
+  let variable (atom : Parse.expr) =
+    match atom.form with
+    | Parse.Underscore -> true
+    | Parse.Ident -> (
+        atom.first = atom.last
+        &&
+        match Scope.find e.scope (text e atom.first) with
+        | Some { entity = Constructors _ | Synonym _; _ } -> false
+        | _ -> true)
+    | _ -> false
+  in
+  let defines (clause : Parse.clause) =
+    match clause.lhs.form with
+    | Parse.Ident -> clause.lhs.first = clause.lhs.last
+    | _ -> false
+  in
+  let applies (clause : Parse.clause) =
+    match clause.lhs.form with
+    | Parse.Raw_app atoms -> List.for_all variable atoms
+    | _ -> defines clause
+  in
+  match list with
+  | [] -> ()
+  | {
+      decl =
+        ( Parse.Open _ | Parse.Module_alias _ | Parse.Fixity _ | Parse.Pragma
+        | Parse.Syntax _ );
+      _;
+    }
+    :: rest ->
+      before_field e rest
+  | { decl = Parse.Block (Parse.Private, inner); _ } :: rest ->
+      before_field e inner;
+      before_field e rest
+  | { decl = Parse.Signature { names = [ _ ]; _ }; _ }
+    :: { decl = Parse.Clause clause; _ }
+    :: rest
+    when simple clause && applies clause ->
+      before_field e rest
+  | { decl = Parse.Clause clause; _ } :: rest
+    when simple clause && defines clause ->
+      before_field e rest
+  | declaration :: _ ->
+      fail e declaration.token
+        "this declaration cannot stand before the last field of a record"
+
 (* [body] elaborates the declarations that follow the fields: the body of the
    record's module, in a context and with the fields put in scope by
-   [prepare], and answers what that body exports. *)
-let record ~body:elaborate e ctx token name params signature body =
+   [prepare], and answers what that body exports. [between] elaborates
+   declarations that stand before a field, for the fields after them. *)
+let record ~body:elaborate ~between e ctx token name params signature body =
   let id, inner =
     match (signature, existing_datatype e name) with
     | Some signature, None ->
@@ -49,8 +105,34 @@ let record ~body:elaborate e ctx token name params signature body =
       let total = ref sort in
       let sorts = ref [] in
       let rest = ref [] in
-      List.iter
-        (fun (declaration : Parse.declaration) ->
+      (* A declaration before a field is elaborated twice. Here it is known
+         to the fields that follow, over the fields so far as variables and
+         without being exported; with the rest of the body it is elaborated
+         again over a value of the record, as what the module holds. *)
+      let body = flatten_instances body in
+      let last_field =
+        List.fold_left
+          (fun (index, last) (declaration : Parse.declaration) ->
+            ( index + 1,
+              match declaration.decl with
+              | Parse.Block (Parse.Field, _) -> index
+              | _ -> last ))
+          (0, -1) body
+        |> snd
+      in
+      let scope = e.scope and exports = e.exports in
+      let declared = e.declared and defined = e.defined in
+      let before = ref [] in
+      let flush () =
+        match List.rev !before with
+        | [] -> ()
+        | declarations ->
+            before := [];
+            before_field e declarations;
+            between !fielded declarations
+      in
+      List.iteri
+        (fun index (declaration : Parse.declaration) ->
           match declaration.decl with
           | Parse.Record_constructor constructor ->
               constructor_name := Some constructor
@@ -62,11 +144,7 @@ let record ~body:elaborate e ctx token name params signature body =
               | "coinductive" -> unsupported e directive "coinductive records"
               | other -> unsupported e directive ("record directive " ^ other))
           | Parse.Block (Parse.Field, signatures) ->
-              (match !rest with
-              | (other : Parse.declaration) :: _ ->
-                  unsupported e other.token
-                    "a declaration between the fields of a record"
-              | [] -> ());
+              flush ();
               List.iter
                 (fun (field : Parse.declaration) ->
                   match field.decl with
@@ -108,8 +186,14 @@ let record ~body:elaborate e ctx token name params signature body =
                   | _ -> fail e field.token "expected a field signature")
                 signatures
           | Parse.Fixity _ | Parse.Pragma -> ()
-          | _ -> rest := declaration :: !rest)
-        (flatten_instances body);
+          | _ ->
+              if index < last_field then before := declaration :: !before;
+              rest := declaration :: !rest)
+        body;
+      e.scope <- scope;
+      e.exports <- exports;
+      e.declared <- declared;
+      e.defined <- defined;
       let fields = List.rev !fields in
       List.iter
         (fun (field_sort, level) ->

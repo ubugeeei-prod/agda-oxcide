@@ -258,18 +258,88 @@ a : Pair′.swap (1 ,′ true) ≡ (true ,′ 1)
 a = refl
 |}
 
+let declarations_may_stand_between_the_fields () =
+  let defs = "module Defs (A : Set) where\n  Op : Set\n  Op = A → A → A\n" in
+  (* A later field may use what stands before it, and so may the rest of
+     the record's module, which also holds a definition given there. *)
+  accepts
+    (defs
+   ^ {|
+record Magma : Set₁ where
+  field
+    Carrier : Set
+  open Defs Carrier
+  Unary : Set
+  Unary = Carrier → Carrier
+  field
+    _∙_ : Op
+    inv : Unary
+  twice : Unary
+  twice x = x ∙ x
+nat : Magma
+nat = record { Carrier = ℕ ; _∙_ = _+_ ; inv = suc }
+a : Magma.twice nat 2 ≡ 4
+a = refl
+b : Magma.Unary nat ≡ (ℕ → ℕ)
+b = refl
+c : Magma.inv nat 1 ≡ 2
+c = refl
+|}
+    );
+  (* A module may be named there, a definition may take arguments and may
+     be private, *)
+  accepts
+    (defs
+   ^ {|
+record R : Set₁ where
+  field
+    A : Set
+  module D = Defs A
+  private
+    id′ : A → A
+    id′ y = y
+  same = id′
+  field
+    op : D.Op
+    x : A
+  y : A
+  y = same (op x x)
+r : R
+r = record { A = ℕ ; op = _+_ ; x = 2 }
+t : R.y r ≡ 4
+t = refl
+|}
+    );
+  (* What a module opened there holds is not the record's, *)
+  rejects
+    (defs
+   ^ {|
+record Magma : Set₁ where
+  field
+    Carrier : Set
+  open Defs Carrier
+  field
+    _∙_ : Op
+x : Magma → Set
+x m = Magma.Op m
+|}
+    )
+    "not in scope: Magma.Op";
+  (* and nothing but these may stand before the last field. *)
+  let refused declaration =
+    rejects
+      ("record R : Set₁ where\n  field\n    A : Set\n" ^ declaration
+     ^ "  field\n    x : A\n")
+      "this declaration cannot stand before the last field of a record"
+  in
+  refused "  data D : Set where\n    d : D\n";
+  refused "  f : ℕ → ℕ\n  f zero = zero\n  f (suc n) = n\n";
+  refused "  postulate\n    p : A\n";
+  refused "  B : Set\n  B = A\n    where\n    C = A\n"
+
 let unsupported_record_features_are_named () =
   rejects "record R : Set where\n  coinductive\n  field\n    n : ℕ\n"
     "unsupported";
-  rejects
-    "record R : Set where\n\
-    \  field\n\
-    \    n : ℕ\n\
-    \  double : ℕ\n\
-    \  double = n + n\n\
-    \  field\n\
-    \    m : ℕ\n"
-    "unsupported: a declaration between the fields of a record";
   rejects "record R where\n  field\n    n : ℕ\n" "the record R has no signature";
   rejects "record R : Set\nx : ℕ\nx = 0\n" "missing definition of R"
 
@@ -285,6 +355,8 @@ let () =
         fields_must_fit_the_record's_universe;
       case "declarations after the fields belong to the record's module"
         declarations_after_the_fields_belong_to_the_record's_module;
+      case "declarations may stand between the fields"
+        declarations_may_stand_between_the_fields;
       case "a field's type is generalized like a signature"
         a_field's_type_is_generalized_like_a_signature;
       case "the constructor is not in scope inside its record"

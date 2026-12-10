@@ -202,6 +202,17 @@ and declare_one e ctx (declaration : Parse.declaration) =
       record
         ~body:(fun over ~prepare qualifier list ->
           enclosed e ~outer:ctx.level ~qualifier ~prepare over list)
+        ~between:(fun fielded list ->
+          let private_ = e.private_ and pending = e.pending in
+          e.private_ <- true;
+          e.pending <- [];
+          ignore (declarations e fielded list);
+          (match e.pending with
+          | (_, missing) :: _ ->
+              fail e missing ("missing definition of " ^ text e missing)
+          | [] -> ());
+          e.pending <- pending;
+          e.private_ <- private_)
         e ctx token name params signature body
   | Parse.Record_constructor _ | Parse.Record_directive _ ->
       fail e token "this directive belongs in a record declaration"

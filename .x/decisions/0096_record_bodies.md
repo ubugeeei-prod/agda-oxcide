@@ -48,6 +48,35 @@ expression is found.
 
 ## Open questions
 
-- Definitions between fields, which upstream allows.
 - Opening a record's module for one value, `open R r`, which is how the
   standard library uses most of these declarations.
+
+## Addition: declarations before the last field
+
+Upstream lets three kinds of declaration stand before a field: the opening
+of a module, the naming of one, and a simple definition, which is one clause
+that matches nothing, has a body, and has no local definitions. It binds
+them by `let` in the type of the constructor and checks them a second time
+as declarations of the record's module. Anything else is its
+`NotValidBeforeField`.
+
+The same is done here. Such a declaration is elaborated once over the
+fields before it as variables, so that the fields after it can use it; what
+it declares is then forgotten. With the rest of the body it is elaborated
+again over a value of the record, and that is what the record's module
+holds. A module opened there is therefore not the record's, and a definition
+given there is. The first elaboration leaves definitions behind that only
+the types of later fields mention. A module application before a field is
+copied twice; the cost is not measured.
+
+Refused before the last field: datatypes, records, postulates, functions of
+more than one clause or with a pattern that is not a variable, and clauses
+with `where`, `with`, or `rewrite`.
+
+`Effect.Functor`, `Algebra.Module.Structures`,
+`Relation.Binary.Lattice.Structures`, and `Relation.Binary.Morphism.Bundles`
+use it. A named case in `records_test` covers an opening, a naming, a
+definition with and without arguments and in a private block, what the
+record's module holds afterwards, and four declarations that are refused.
+Upstream Agda 2.8.0 agrees on eleven sources.
+
