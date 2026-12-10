@@ -62,35 +62,38 @@ let place ~root path text =
 let git_metadata path =
   String.starts_with ~prefix:".git" (Filename.basename path)
 
-let synchronize ~root =
-  let submodules =
-    git [ "ls-files"; "--stage" ]
-    |> non_empty_lines
-    |> List.filter_map (fun line ->
-           if String.starts_with ~prefix:"160000 " line then
-             match String.index_opt line '\t' with
-             | Some tab ->
-                 Some (String.sub line (tab + 1) (String.length line - tab - 1))
-             | None -> None
-           else None)
-  in
+let submodules () =
+  git [ "ls-files"; "--stage" ]
+  |> non_empty_lines
+  |> List.filter_map (fun line ->
+         if String.starts_with ~prefix:"160000 " line then
+           match String.index_opt line '\t' with
+           | Some tab ->
+               Some (String.sub line (tab + 1) (String.length line - tab - 1))
+           | None -> None
+         else None)
+
+let sources () =
+  let submodules = submodules () in
   git [ "ls-files"; "--cached"; "--others"; "--exclude-standard" ]
   |> non_empty_lines
-  |> List.iter (fun path ->
-         if
-           (not (List.mem path submodules))
-           && (not (String.starts_with ~prefix:"_build" path))
-           && (not (git_metadata path))
-           && Sys.file_exists path
-           && not (Sys.is_directory path)
-         then
-           let text = read_file path in
-           place ~root path
-             (if String.equal path "dune-workspace" then
-                text ^ unchecked_allocation
-              else if String.equal (Filename.basename path) "dune" then
-                without_allocation_check text
-              else text));
+  |> List.filter (fun path ->
+         (not (List.mem path submodules))
+         && (not (String.starts_with ~prefix:"_build" path))
+         && (not (git_metadata path))
+         && Sys.file_exists path
+         && not (Sys.is_directory path))
+
+let synchronize ~root =
+  List.iter
+    (fun path ->
+      let text = read_file path in
+      place ~root path
+        (if String.equal path "dune-workspace" then text ^ unchecked_allocation
+         else if String.equal (Filename.basename path) "dune" then
+           without_allocation_check text
+         else text))
+    (sources ());
   List.iter
     (fun path ->
       let target = Filename.concat root path in
@@ -99,7 +102,7 @@ let synchronize ~root =
       | exception Unix.Unix_error (Unix.ENOENT, _, _) ->
           make_directories (Filename.dirname target);
           Unix.symlink (Filename.concat (Sys.getcwd ()) path) target)
-    submodules
+    (submodules ())
 
 (* [File "path", line 3, characters 4-9:] or [lines 3-5, characters 4-9:]. *)
 let header text =

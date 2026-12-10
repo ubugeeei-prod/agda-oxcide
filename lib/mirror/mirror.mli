@@ -16,11 +16,16 @@ type file = { path : string; text : string; regions : region list }
 (** A file of the mirror, by its path from the root of the working tree. *)
 
 val synchronize : root:string -> unit
-(** Copy the tracked and the unignored files of the current directory's
-    repository below [root], writing only those that differ so that the mirror's
-    build stays incremental, and link its submodules. Allocation checks are
-    turned off in the copy: a rewritten function may allocate where the source
-    does not. Raises [Failed] when Git does not answer. *)
+(** Copy the [sources] below [root], writing only those that differ so that the
+    mirror's build stays incremental, and link the submodules. Allocation checks
+    are turned off in the copy: a rewritten function may allocate where the
+    source does not. Raises [Failed] when Git does not answer. *)
+
+val sources : unit -> string list
+(** The tracked and the unignored files of the current directory's repository,
+    by their paths from its root. Submodules, build directories, and the files
+    that describe the repository to Git are left out: the copy is not one.
+    Raises [Failed] when Git does not answer. *)
 
 val build :
   root:string ->
