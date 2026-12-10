@@ -128,7 +128,7 @@ let constructor_fields ~check e ctx id known (arguments : argument list) =
             | Some argument, _ ->
                 let value = eval e ctx (check e ctx argument domain) in
                 Option.iter
-                  (unify e ctx (tree_token argument.arg_tree) value)
+                  (unify e ctx (tree_token e argument.arg_tree) value)
                   expected;
                 value
             | None, Some value -> value
