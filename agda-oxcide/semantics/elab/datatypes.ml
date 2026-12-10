@@ -3,7 +3,7 @@ open Context
 open Session
 open Operators
 open Metas
-open Definitions
+open Generalization
 
 let rec flatten_instances (declarations : Parse.declaration list) =
   List.concat_map

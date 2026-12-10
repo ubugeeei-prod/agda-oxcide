@@ -21,6 +21,7 @@ reads or writes shared mutable state cannot satisfy.
 | `metas` | Typed metavariables, level obligations, finishing a declaration |
 | `kernel` | A checker for kernel terms: generated types and goal candidates |
 | `heads` | What a name refers to, constructor overloading, sorts, record expressions, postfix projections |
+| `synonym_terms` | Pattern synonyms read as terms |
 | `binders` | Pattern binders: names for the fields of a bound record |
 | `expression` | Bidirectional checking, application, lambdas, function types, let |
 | `synonyms` | Pattern synonyms: matching arguments to parameters, expansion |
@@ -30,7 +31,8 @@ reads or writes shared mutable state cannot satisfy.
 | `copatterns` | Definitions by the fields of a record result |
 | `positivity` | Strict positivity of datatypes and records |
 | `termination` | Call matrices from case trees for `lib/size_change` |
-| `definitions` | Signatures, function definitions, postulates, generalizable variables |
+| `generalization` | Generalizable variables as metavariables, hidden arguments, parameters |
+| `definitions` | Signatures, function definitions, postulates |
 | `datatypes` | Datatype headers, parameters, constructors, universe fit |
 | `records` | Fields, projections, eta, record modules |
 | `pragmas` | `OPTIONS` and `BUILTIN`, with verified arithmetic builtins |

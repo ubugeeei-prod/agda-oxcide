@@ -91,6 +91,11 @@ type session = {
   irrelevant : (int, unit) Hashtbl.t;
   (* For the projection of a record field, the record and the field's index. *)
   fields : (int, int * int) Hashtbl.t;
+  (* For a metavariable that stands for a generalizable variable: over how
+     many variables it was made, and its type. Such a metavariable is never
+     solved once it has become an argument, so its type cannot be read off
+     a solution. *)
+  kept_types : (int, int * value) Hashtbl.t;
   (* For a datatype, how many of its first parameters were not written but
      come from generalizable variables in the types of those that were. *)
   generalized : (int, int) Hashtbl.t;
@@ -144,6 +149,22 @@ type obligation = {
   obligation_token : int;
 }
 
+(* While a signature is elaborated, a generalizable variable it mentions is
+   a metavariable over the context the signature stands in. Those that are
+   still unsolved when the signature is done become hidden arguments. The
+   variables that the type of such a variable mentions are its own: [A] and
+   [B] of type [Set a] each have a level. *)
+type generalization = {
+  outer : ctx;
+  token : int;
+  (* The variables the signature, or the type now being elaborated, names. *)
+  mutable instances : (int * value * value) list;
+  (* Every metavariable made, newest first: its name and type. *)
+  mutable created : (int * string * value) list;
+  (* The variable whose type is being elaborated, [""] for the signature. *)
+  mutable owner : string;
+}
+
 type state = {
   session : session;
   hooks : hooks;
@@ -173,6 +194,7 @@ type state = {
   (* While the function types of a signature are formed: the sort of the
      whole type is not asked for, only that it is a type. *)
   mutable sorts_unused : bool;
+  mutable generalizing : generalization option;
   (* The first token of operator trees, by the token of their first part.
      Checking an operator chain asks for it at every level. *)
   mutable first_tokens : (Parse.expr Mixfix.tree * int) option array;
@@ -194,6 +216,8 @@ and hooks = {
   with_abstraction : state -> problem -> ctx -> node -> tree;
   rewriting : state -> problem -> ctx -> Parse.expr -> rhs -> tree;
   load : state -> int -> string -> entity Scope.t;
+  (* The metavariable for a generalizable variable, and its type. *)
+  generalize : state -> int -> value * value;
 }
 
 type unification = Unified of ctx | Impossible | Stuck of string

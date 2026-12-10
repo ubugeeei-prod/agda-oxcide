@@ -4,6 +4,7 @@ open Session
 open Operators
 open Metas
 open Heads
+open Synonym_terms
 
 let rec check e ctx (expr : Parse.expr) expected =
   Core.tick e.core;
@@ -360,27 +361,11 @@ and infer_tree e ctx tree =
       apply_arguments e ctx token (Con id) type_ arguments
   | Head_constructors _ ->
       fail e token "ambiguous constructor: its datatype cannot be inferred here"
-  | Head_sort universe -> sort_application e ctx token universe arguments
+  | Head_sort universe ->
+      sort_application ~check:check_tree e ctx token universe arguments
   | Head_synonym synonym ->
       infer_synonym ~apply:apply_arguments ~check:check_argument e ctx tree
         synonym arguments
-
-and sort_application e ctx token universe arguments =
-  match (universe, arguments) with
-  | Set_name, [] ->
-      (Sort (Universe (Def Core.level_zero)), VSort (VUniverse (closed_level 1)))
-  | Prop_name, [] ->
-      ( Sort (Proposition (Def Core.level_zero)),
-        VSort (VUniverse (closed_level 1)) )
-  | Omega_name, [] -> (Sort (Omega 0), VSort (VOmega 1))
-  | (Set_name | Prop_name), [ { arg_visibility = Explicit; arg_tree; _ } ] ->
-      let level = check_tree e ctx arg_tree (VDef (Core.level_type, [])) in
-      let successor =
-        VSort (VUniverse (Core.level_successor e.core (eval e ctx level)))
-      in
-      if universe = Set_name then (Sort (Universe level), successor)
-      else (Sort (Proposition level), successor)
-  | _ -> fail e token "a sort takes at most one explicit level argument"
 
 and apply_arguments e ctx token term type_ arguments =
   match arguments with
@@ -503,7 +488,8 @@ and check_tree e ctx (tree : Parse.expr Mixfix.tree) expected =
                 ctx token term type_ arguments expected
           | Head_sort universe ->
               let term, type_ =
-                sort_application e ctx token universe arguments
+                sort_application ~check:check_tree e ctx token universe
+                  arguments
               in
               unify e ctx token type_ expected;
               term

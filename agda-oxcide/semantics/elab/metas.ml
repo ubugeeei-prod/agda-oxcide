@@ -2,18 +2,20 @@ open Core
 open Context
 open Session
 
-let rec term_has_meta = function
-  | Meta _ -> true
+(* Whether a term has a metavariable that is still to be solved. One that
+   stands for a generalizable variable is not: it is what it will stay. *)
+let rec term_has_meta e = function
+  | Meta meta -> not (Hashtbl.mem e.session.kept_types meta)
   | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> false
-  | Lam (_, body) -> term_has_meta body
-  | Pi (_, domain, body) -> term_has_meta domain || term_has_meta body
-  | App (fn, argument) -> term_has_meta fn || term_has_meta argument
-  | Proj (record, _, _) -> term_has_meta record
-  | Sort (Universe level | Proposition level) -> term_has_meta level
+  | Lam (_, body) -> term_has_meta e body
+  | Pi (_, domain, body) -> term_has_meta e domain || term_has_meta e body
+  | App (fn, argument) -> term_has_meta e fn || term_has_meta e argument
+  | Proj (record, _, _) -> term_has_meta e record
+  | Sort (Universe level | Proposition level) -> term_has_meta e level
 
 let sort_has_meta e level = function
   | VUniverse value | VProposition value ->
-      term_has_meta (Core.quote e.core level value)
+      term_has_meta e (Core.quote e.core level value)
   | VOmega _ -> false
 
 (* The type of a neutral value, read from its head and eliminations. Lambdas
@@ -50,7 +52,17 @@ let rec type_of e ctx value =
                 (VSort (Core.pi_sort e.core ctx.level domain_sort codomain_sort))
           | _ -> None)
       | _ -> None)
-  | VFlex _ | VLam _ | VCon _ | VLit _ -> None
+  | VFlex (meta, spine) -> (
+      match Hashtbl.find_opt e.session.kept_types meta with
+      | Some (arity, type_) when List.length spine >= arity ->
+          (* The metavariable over the variables it was made over, then
+             whatever it is applied to beyond those. *)
+          let own = List.rev spine in
+          spine_type e type_
+            (VFlex (meta, List.rev (take arity own)))
+            (drop arity own)
+      | _ -> None)
+  | VLam _ | VCon _ | VLit _ -> None
 
 and spine_type e type_ head = function
   | [] -> Some type_
@@ -175,11 +187,16 @@ let settle e =
     e.obligations <- [];
     List.iter
       (fun obligation ->
-        match Core.force e.core obligation.obligation_meta with
-        | VFlex _ ->
+        match
+          ( Core.force e.core obligation.obligation_meta,
+            obligation.obligation_meta )
+        with
+        | VFlex (found, _), VFlex (original, _) when Int.equal found original ->
             expand_record e obligation;
             e.obligations <- obligation :: e.obligations
-        | solution ->
+        | solution, _ ->
+            (* Solved, if only to another metavariable: one that stands for
+               a generalizable variable has a type to compare with. *)
             if
               (not
                  (conform e obligation.obligation_ctx
@@ -187,7 +204,7 @@ let settle e =
                     obligation.obligation_type))
               (* Not readable yet when the solution still has unsolved
                  parts; try again after more is known. *)
-              && term_has_meta
+              && term_has_meta e
                    (Core.quote e.core obligation.obligation_ctx.level solution)
             then e.obligations <- obligation :: e.obligations)
       pending;
@@ -209,9 +226,12 @@ let settle e =
    elsewhere the level is taken not to depend on the variable, as before. *)
 let function_sort ?(over_level = false) e ctx domain codomain =
   let core = e.core in
+  (* Only a level that could mention the bound variable is in question: a
+     metavariable made outside the binder cannot. *)
   let open_level = function
     | VUniverse level | VProposition level ->
-        term_has_meta (Core.quote core (ctx.level + 1) level)
+        let term = Core.quote core (ctx.level + 1) level in
+        term_has_meta e term && Core.free_in 0 term
     | VOmega _ -> false
   in
   if open_level codomain then settle e;

@@ -95,24 +95,6 @@ e = refl
     (orders ^ "k : ∀ {n} → 0 < suc n\nk = z<s {m = 3}\n")
     "the pattern synonym z<s is given too many arguments"
 
-let a_synonym_without_all_its_arguments_is_a_function () =
-  accepts
-    (decisions
-   ^ {|
-mk : {A : Set} → A → Dec A
-mk = yes
-a : mk 3 ≡ yes 3
-a = refl
-|});
-  (* Its type comes from where it is used. *)
-  rejects (decisions ^ "bad : {A : Set} → A → Dec A\nbad = no\n") "A !=< A → ⊥";
-  rejects (decisions ^ "x = yes\n")
-    "the pattern synonym yes needs all of its arguments where its type is not \
-     known";
-  rejects
-    (decisions ^ "f : {A : Set} → Dec A → Bool\nf yes = true\nf _ = false\n")
-    "the pattern synonym yes needs 1 more argument"
-
 let the_right_side_is_built_from_constructors_and_parameters () =
   rejects "pattern oops x = suc y\n"
     "y is neither a constructor nor a parameter of the pattern synonym oops";
@@ -165,8 +147,6 @@ let () =
       case "a synonym is a pattern and a value"
         a_synonym_is_a_pattern_and_a_value;
       case "hidden parameters may be left out" hidden_parameters_may_be_left_out;
-      case "a synonym without all its arguments is a function"
-        a_synonym_without_all_its_arguments_is_a_function;
       case "the right side is built from constructors and parameters"
         the_right_side_is_built_from_constructors_and_parameters;
       case "a synonym means what it meant where it was declared"

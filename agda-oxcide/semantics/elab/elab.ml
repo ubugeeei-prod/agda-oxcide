@@ -57,6 +57,7 @@ let session ?max_steps ?max_depth ?solve ~load () =
     definitions = 0;
     irrelevant = Hashtbl.create 16;
     generalized = Hashtbl.create 16;
+    kept_types = Hashtbl.create 16;
     fields = Hashtbl.create 64;
     solve;
   }
@@ -127,6 +128,7 @@ let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
       with_abstraction = Auxiliary.with_;
       rewriting = Auxiliary.rewrite;
       load = load_module;
+      generalize = Generalization.instance;
     }
   in
   let e =
@@ -155,6 +157,7 @@ let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
       headers = [];
       shadowing = false;
       sorts_unused = false;
+      generalizing = None;
       first_tokens = [||];
       root;
     }
@@ -166,7 +169,7 @@ let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
     | Some (_, params) ->
         let mark = Core.meta_count e.core in
         let ctx =
-          Definitions.bind_parameters ~generalize:true e (Context.empty ())
+          Generalization.bind_parameters ~generalize:true e (Context.empty ())
             params
         in
         Metas.finish_declaration e mark;

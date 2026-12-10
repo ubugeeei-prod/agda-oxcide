@@ -4,6 +4,7 @@ open Session
 open Operators
 open Metas
 open Patterns
+open Generalization
 open Definitions
 open Datatypes
 open Records

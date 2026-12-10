@@ -1,0 +1,123 @@
+open Core
+open Context
+open Session
+open Operators
+open Metas
+open Heads
+
+(* A pattern synonym in an expression is the pattern it stands for, read as a
+   term: constructors applied to what the synonym was applied to. A hidden
+   parameter that was left out, and a wildcard, are to be inferred. [place]
+   is the synonym where it is used. *)
+let rec synonym_term ~apply ~check e ctx (place : Parse.expr Mixfix.tree) given
+    pattern expected =
+  let token = tree_token e place in
+  match pattern with
+  | P_con (ids, arguments, _) ->
+      check_constructor ~apply ~check e ctx token ids
+        (synonym_operands ~apply ~check e place given arguments)
+        expected
+  | P_var (name, _) -> (
+      match List.assoc_opt name given with
+      | Some (Some (argument : argument)) -> check e ctx argument expected
+      | Some None | None -> typed_meta e ctx token expected)
+  | P_wild -> typed_meta e ctx token expected
+  | P_absurd _ | P_dot _ | P_as _ ->
+      fail e token "this pattern synonym cannot be used in an expression"
+
+and synonym_operands ~apply ~check e place given (arguments : arg_pattern list)
+    =
+  List.map
+    (fun (argument : arg_pattern) ->
+      {
+        arg_visibility = argument.visibility;
+        arg_name = argument.argument;
+        arg_tree = place;
+        arg_binders = [];
+        arg_checker =
+          Some
+            (fun ctx expected ->
+              synonym_term ~apply ~check e ctx place given argument.pattern
+                expected);
+      })
+    arguments
+
+let aligned e place (synonym : synonym) (arguments : argument list) =
+  match
+    Synonyms.align
+      ~visibility:(fun (argument : argument) -> argument.arg_visibility)
+      ~name:(fun (argument : argument) -> argument.arg_name)
+      synonym arguments
+  with
+  | Ok result -> result
+  | Error reason ->
+      fail e (tree_token e place)
+        (Printf.sprintf "the pattern synonym %s %s" synonym.synonym_name reason)
+
+(* Checked against a type, a synonym without all of its arguments is the
+   function of those that are not there. *)
+let check_synonym ~apply ~check e ctx place (synonym : synonym) arguments
+    expected =
+  let token = tree_token e place in
+  let given, missing = aligned e place synonym arguments in
+  let rec under (ctx : ctx) given missing expected =
+    match missing with
+    | [] ->
+        synonym_term ~apply ~check e ctx place given synonym.stands_for expected
+    | parameter :: rest -> (
+        match Core.force e.core expected with
+        | VPi (binder, domain, closure) when binder.visibility = Explicit ->
+            let level = ctx.level in
+            let binder = { binder with name = parameter } in
+            let variable =
+              {
+                arg_visibility = Explicit;
+                arg_name = None;
+                arg_tree = place;
+                arg_binders = [];
+                arg_checker =
+                  Some
+                    (fun (ctx : ctx) expected ->
+                      let index = ctx.level - 1 - level in
+                      unify e ctx token (List.nth ctx.types index) expected;
+                      Var index);
+              }
+            in
+            Lam
+              ( binder,
+                under
+                  (bind e ctx "" binder domain)
+                  ((parameter, Some variable) :: given)
+                  rest
+                  (Core.instantiate e.core closure (VRigid (level, []))) )
+        | other ->
+            fail e token
+              (Printf.sprintf
+                 "the pattern synonym %s needs %d more argument%s to have the \
+                  type %s"
+                 synonym.synonym_name (List.length missing)
+                 (if List.length missing = 1 then "" else "s")
+                 (show e ctx other)))
+  in
+  under ctx given missing expected
+
+(* Without a type to check against, the constructor at the top of the
+   pattern gives one, provided it is the only constructor of its name. *)
+let infer_synonym ~apply ~check e ctx place (synonym : synonym) arguments =
+  let token = tree_token e place in
+  match (aligned e place synonym arguments, synonym.stands_for) with
+  | (given, []), P_con ([ id ], operands, _) ->
+      let operands = synonym_operands ~apply ~check e place given operands in
+      let type_, operands = constructor_fields ~check e ctx id [] operands in
+      apply e ctx token (Con id) type_ operands
+  | (_, []), _ ->
+      fail e token
+        (Printf.sprintf
+           "the type of the pattern synonym %s cannot be inferred here"
+           synonym.synonym_name)
+  | (_, _ :: _), _ ->
+      fail e token
+        (Printf.sprintf
+           "the pattern synonym %s needs all of its arguments where its type \
+            is not known"
+           synonym.synonym_name)

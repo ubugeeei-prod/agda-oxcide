@@ -1,0 +1,139 @@
+open Test_support
+open Source_cases
+
+let levels =
+  {|
+open import Agda.Primitive using (Level; lzero; lsuc; _⊔_)
+variable
+  a b : Level
+  A B : Set a
+  x y : A
+|}
+
+let the_variables_in_a_variable's_type_are_its_own () =
+  (* [A] and [B] each have a level, in that order before them. *)
+  accepts
+    (levels
+   ^ {|
+conv : (A → B) → A → B
+conv f z = f z
+t : (Set → ℕ) → Set → ℕ
+t = conv
+u : (Set → ℕ) → Set → ℕ
+u = conv {lsuc lzero} {Set} {lzero} {ℕ}
+|}
+    );
+  rejects
+    (levels
+   ^ {|
+conv : (A → B) → A → B
+conv f z = f z
+u : (Set → ℕ) → Set → ℕ
+u = conv {lsuc lzero} {lzero} {Set} {ℕ}
+|}
+    )
+    "Level !=< Set₁";
+  (* Where the signature makes two of them equal they are one argument. *)
+  accepts
+    (levels
+   ^ {|
+same : x ≡ y → y ≡ x
+same refl = refl
+t : 1 ≡ 1
+t = same {lzero} {ℕ} {1} {1} refl
+|}
+    );
+  (* A level that the signature names is another one than the level of a
+     variable's type, *)
+  accepts
+    (levels
+   ^ {|
+both : (A → Set a) → A → Set a
+both P z = P z
+t : (ℕ → Set₁) → ℕ → Set₁
+t = both
+|}
+    );
+  rejects
+    (levels ^ "pair : A → B → Set (a ⊔ b)\npair {A = A} {B = B} _ _ = A → B\n")
+    "Set (A.a ⊔ B.a) !=< Set (a ⊔ b)";
+  (* and the level of a variable's type has no name to give it by. *)
+  rejects
+    (levels ^ "lvl : A → Level\nlvl {a = ℓ} _ = ℓ\n")
+    "unexpected hidden argument pattern";
+  (* Binders of the signature may be typed by the variables. *)
+  accepts
+    (levels
+   ^ {|
+cong-app : ∀ {A : Set a} {B : A → Set b} {f g : (x : A) → B x} →
+           f ≡ g → (x : A) → f x ≡ g x
+cong-app refl x = refl
+|}
+    )
+
+let a_level_left_open_by_a_variable's_type_is_generalized_too () =
+  accepts
+    {|
+open import Agda.Primitive using (Level; lzero; lsuc)
+variable
+  Whatever : Set _
+elim : ⊥ → Whatever
+elim ()
+a : ⊥ → ℕ
+a = elim
+b : ⊥ → Set
+b = elim
+-- The level stands before the variable it belongs to.
+c : ⊥ → Set₁
+c = elim {lsuc (lsuc lzero)}
+d : {x : Whatever} → x ≡ x
+d = refl
+|};
+  (* A level that the type fixes is not a new argument. *)
+  rejects
+    {|
+open import Agda.Primitive using (Level; lzero; lsuc)
+variable
+  Small : Set
+elim : ⊥ → Small
+elim ()
+c : ⊥ → ℕ
+c = elim {lzero}
+|}
+    "!=<"
+
+let a_variable_is_an_argument_only_where_it_is_used () =
+  accepts
+    {|
+variable
+  A : Set
+  n : ℕ
+-- One that the signature does not mention is no argument.
+plain : ℕ → ℕ
+plain m = m
+a : plain 2 ≡ 2
+a = refl
+-- One mentioned twice is one argument.
+twice : A → A → A
+twice u v = u
+b : twice {ℕ} 1 2 ≡ 1
+b = refl
+-- A postulate is generalized like a definition.
+postulate
+  axiom : n ≡ n
+c : 3 ≡ 3
+c = axiom
+|};
+  (* Outside a signature a variable is no value. *)
+  rejects "variable\n  A : Set\nf : ℕ\nf = A\n" "generalizable variable"
+
+let () =
+  run "generalization"
+    [
+      case "the variables in a variable's type are its own"
+        the_variables_in_a_variable's_type_are_its_own;
+      case "a level left open by a variable's type is generalized too"
+        a_level_left_open_by_a_variable's_type_is_generalized_too;
+      case "a variable is an argument only where it is used"
+        a_variable_is_an_argument_only_where_it_is_used;
+    ]
