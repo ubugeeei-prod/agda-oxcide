@@ -22,13 +22,38 @@ let constructor_equations e ctx id left right rest =
     in
     equations 0 left right
 
+(* [λ x → F x] is the same index as [F]. Contract only a variable whose
+   entire spine applies it to the fresh binders in their original order. *)
+let eta_index_variable e ctx value =
+  let rec binders level = function
+    | EApp (VRigid (slot, [])) :: rest
+      when level > ctx.level && slot = level - 1 ->
+        Core.tick e.core;
+        binders (level - 1) rest
+    | [] -> level = ctx.level
+    | _ -> false
+  in
+  let rec open_lambdas level = function
+    | VLam (_, closure) ->
+        Core.tick e.core;
+        let body = Core.instantiate e.core closure (VRigid (level, [])) in
+        open_lambdas (level + 1) (Core.force e.core body)
+    | VRigid (slot, spine) when slot < ctx.level && binders level spine ->
+        VRigid (slot, [])
+    | _ -> value
+  in
+  match value with VLam _ -> open_lambdas ctx.level value | _ -> value
+
 (* First-order unification of datatype indices over the flexible slots. *)
 let rec unify_indices e ctx ~flexible equations =
   match equations with
   | [] -> Unified ctx
   | (left, right) :: rest -> (
-      let left = Core.force e.core (refresh e ctx left) in
-      let right = Core.force e.core (refresh e ctx right) in
+      let read value =
+        eta_index_variable e ctx (Core.force e.core (refresh e ctx value))
+      in
+      let left = read left in
+      let right = read right in
       let solve slot value =
         if mentions e ctx slot value then
           match value with

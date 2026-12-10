@@ -12,6 +12,14 @@ infix 3 ¬_
 ¬_ : Set → Set
 ¬ A = A → ⊥
 
+-- Eta expansion introduces no new information about the two families.
+eta-index : (F G : ℕ → ℕ → Set) →
+            (λ x y → F x y) ≡ (λ x y → G x y) → F 0 1 ≡ G 0 1
+eta-index F G refl = refl
+
+eta-index-β : eta-index (λ _ _ → ℕ) (λ _ _ → ℕ) refl ≡ refl
+eta-index-β = refl
+
 -- Matching on a value of an indexed family unifies the family's indices with
 -- those of each constructor. The unifier uses four rules; these are the facts
 -- about constructors that justify them, stated for ℕ.

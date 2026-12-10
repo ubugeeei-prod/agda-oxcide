@@ -191,6 +191,24 @@ J : {A : Set} {x : A} (P : (y : A) → x ≡ y → Set) → P x refl →
     {y : A} (p : x ≡ y) → P y p
 J P base refl = base
 |});
+  it "should refine eta-expanded function indices without K" (fun () ->
+      let options = "{-# OPTIONS --without-K #-}\n" in
+      accepts ~options
+        {|
+eta-index : (F G : ℕ → ℕ → Set) →
+            (λ x y → F x y) ≡ (λ x y → G x y) → F 0 1 ≡ G 0 1
+eta-index F G refl = refl
+
+computed : eta-index (λ _ _ → ℕ) (λ _ _ → ℕ) refl ≡ refl
+computed = refl
+|};
+      rejects ~options
+        {|
+bad : (F : ℕ → ℕ → Set) →
+      (p : (λ x y → F x y) ≡ (λ x y → F x y)) → p ≡ refl
+bad F refl = refl
+|}
+        "without K");
   it "should ensure that equations between stuck terms are undecided" (fun () ->
       rejects {|
 f : (g : ℕ → ℕ) (m n : ℕ) → g m ≡ g n → ℕ
