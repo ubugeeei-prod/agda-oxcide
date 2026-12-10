@@ -165,9 +165,36 @@ and unify st solving level left right =
           postpone st solving level left right
     | VDef (left, left_spine), VDef (right, right_spine) ->
         if left <> right then raise Mismatch;
-        unify_spine st solving level left_spine right_spine
+        if left <> erased then
+          unify_spine st solving level left_spine right_spine
+        else if solving then
+          reuse_erased_evidence st level left_spine right_spine
     | _ -> raise Mismatch);
     st.depth <- st.depth - 1)
+
+(* The erased applications agree regardless of their witnesses. During
+   elaboration, a checked witness can solve an underscore whose scope admits
+   it. A failed assignment adds no equation. *)
+and reuse_erased_evidence st level left right =
+  let rec evidence value =
+    match force st value with
+    | VDef (id, [ EApp inner ]) when id = erased ->
+        tick st;
+        evidence inner
+    | other -> other
+  in
+  match (left, right) with
+  | [ EApp left ], [ EApp right ] ->
+      let left = evidence left and right = evidence right in
+      let reuse proof = function
+        | VFlex (meta, spine) when st.metas.(meta).irrelevant_goal -> (
+            match proof with
+            | VDef (id, _) when id = erased -> false
+            | _ -> assign st level meta spine proof)
+        | _ -> false
+      in
+      if not (reuse right left) then ignore (reuse left right)
+  | _ -> ()
 
 (* Peel successors out of a known addition result when the second addend
    is stuck on a rigid head. Zero would return that neutral unchanged;

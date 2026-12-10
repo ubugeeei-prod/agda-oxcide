@@ -291,4 +291,18 @@ pipe = flip app
 |};
       (* A family that is never given a type stays unsolved instead of looping. *)
       rejects "f : ∀ {A : Set} {B} (a : A) (b : B a) → A\nf a b = a\n"
+        "unsolved metavariable");
+  it "should require checked evidence for an irrelevant underscore" (fun () ->
+      rejects
+        {|
+data Evidence : ℕ → Set where
+  step : (n : ℕ) → Evidence (suc n)
+
+probe : (n : ℕ) → .(Evidence n) → ℕ
+probe zero _ = zero
+probe (suc n) _ = n
+
+bad : (n : ℕ) → ℕ
+bad n = probe n _
+|}
         "unsolved metavariable")

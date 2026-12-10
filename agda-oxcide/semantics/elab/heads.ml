@@ -290,9 +290,9 @@ let check_application ~check ~apply e ctx token term type_
         Def Core.erased
     | Waiting (argument, domain, true) ->
         e.erasing <- e.erasing + 1;
-        ignore (check e ctx argument domain);
+        let proof = check e ctx argument domain in
         e.erasing <- e.erasing - 1;
-        Def Core.erased
+        App (Def Core.erased, proof)
     | Waiting (argument, domain, false) -> check e ctx argument domain
     | Constrained (argument, domain, placeholder) -> (
         let term = check e ctx argument domain in

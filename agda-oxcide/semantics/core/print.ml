@@ -82,6 +82,7 @@ let print st names term =
               add (short_name (global st projection).name);
               add " ";
               go names 2 record)
+      | App (Def id, _) when id = erased -> add (short_name (global st id).name)
       | App _ -> (
           let head, arguments = spine_view [] term in
           let name =

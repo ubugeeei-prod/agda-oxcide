@@ -96,7 +96,11 @@ let rec check e ctx (expr : Parse.expr) expected =
                 (Core.instantiate e.core closure (VRigid (ctx.level, []))) )
       | expected -> (
           match expr.form with
-          | Parse.Underscore -> typed_meta e ctx expr.first expected
+          | Parse.Underscore ->
+              let meta = Core.meta_count e.core in
+              let term = typed_meta e ctx expr.first expected in
+              if e.erasing <> 0 then Core.mark_irrelevant_goal e.core meta;
+              term
           | Parse.Absurd_lambda _ | Parse.Ext_lambda _ ->
               e.hooks.extended_lambda e ctx expr expected
           | Parse.Record_expr fields ->
@@ -573,14 +577,19 @@ and apply_with_instances e ctx token pending term type_ arguments =
             | Some name -> String.equal name binder.name
           in
           if matches && binder.irrelevant then (
-            (* Check the argument, then erase it: irrelevant arguments are
-               all equal, so one canonical value stands for each of them. *)
+            (* Keep checked evidence with the erased argument so conversion
+               can use it to fill an irrelevant underscore. *)
             e.erasing <- e.erasing + 1;
-            ignore (check_argument e ctx argument domain);
+            let proof = check_argument e ctx argument domain in
             e.erasing <- e.erasing - 1;
+            let erased = App (Def Core.erased, proof) in
+            let argument_value =
+              if Core.free_in 0 closure.body then eval e ctx erased
+              else VDef (Core.erased, [])
+            in
             apply_with_instances e ctx token pending
-              (App (term, Def Core.erased))
-              (Core.instantiate e.core closure (VDef (Core.erased, [])))
+              (App (term, erased))
+              (Core.instantiate e.core closure argument_value)
               rest)
           else if matches then
             let value = check_argument e ctx argument domain in

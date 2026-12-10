@@ -118,6 +118,9 @@ type meta = {
   (* Between two metavariables, one that is kept is the one left unsolved:
      the other is solved to it. *)
   mutable kept : bool;
+  (* An underscore checked in an irrelevant position can use evidence from
+     the other side of a conversion. *)
+  mutable irrelevant_goal : bool;
 }
 
 type postponed = { level : int; left : value; right : value; origin : int }
@@ -170,7 +173,13 @@ let dummy_global () =
   { name = ""; type_ = Var 0; type_value = VLit (Nat 0); definition = Axiom }
 
 let dummy_meta () =
-  { solution = None; origin = 0; frozen = false; kept = false }
+  {
+    solution = None;
+    origin = 0;
+    frozen = false;
+    kept = false;
+    irrelevant_goal = false;
+  }
 
 let zero_level = VLevel (0, [])
 let explicit name = { name; visibility = Explicit; irrelevant = false }
@@ -269,7 +278,13 @@ let fresh_meta st =
     st.metas <- metas);
   let id = st.meta_count in
   st.metas.(id) <-
-    { solution = None; origin = st.origin; frozen = false; kept = false };
+    {
+      solution = None;
+      origin = st.origin;
+      frozen = false;
+      kept = false;
+      irrelevant_goal = false;
+    };
   st.meta_count <- id + 1;
   id
 
@@ -279,6 +294,7 @@ let meta_solved st id = st.metas.(id).solution <> None
 let meta_frozen st id = st.metas.(id).frozen
 let freeze_meta st id = st.metas.(id).frozen <- true
 let keep_meta st id = st.metas.(id).kept <- true
+let mark_irrelevant_goal st id = st.metas.(id).irrelevant_goal <- true
 let set_origin st origin = st.origin <- origin
 let origin st = st.origin
 let postponed st = st.postponed

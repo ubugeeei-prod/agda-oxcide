@@ -5,6 +5,23 @@ module metas where
 open import Agda.Builtin.Nat using (zero; suc) renaming (Nat to ℕ)
 open import Agda.Builtin.Equality using (_≡_; refl)
 
+module IrrelevantEvidence where
+  data Evidence : ℕ → Set where
+    step : (n : ℕ) → Evidence (suc n)
+
+  probe : (n : ℕ) → .(Evidence n) → ℕ
+  probe zero _ = zero
+  probe (suc n) _ = n
+
+  inherit : (n : ℕ) (witness : Evidence n) → probe n _ ≡ probe n witness
+  inherit n witness = refl
+
+  insensitive : (n : ℕ) (left right : Evidence n) → probe n left ≡ probe n right
+  insensitive n left right = refl
+
+  reduction : probe 4 (step 3) ≡ 3
+  reduction = refl
+
 -- A function type (x : A) → B lives in the least universe above those of A
 -- and B. When an implicit argument is solved, the universe of its solution
 -- must fit the universe its position demands; these are the order facts used.
