@@ -6,8 +6,9 @@ case "$0" in
     */*) CDPATH= cd -- "${0%/*}" ;;
 esac
 
-if [ -f _build/default/.x/x.exe ] && [ -x _build/default/.x/x.exe ]; then
-    exec _build/default/.x/x.exe "$@"
+task=_build/default/.x/x.exe
+if [ -f "$task" ] && [ -x "$task" ] && [ ! .x/x.ml -nt "$task" ]; then
+    exec "$task" "$@"
 elif command -v nix >/dev/null 2>&1; then
     exec nix run .#x -- "$@"
 elif command -v ocaml >/dev/null 2>&1; then

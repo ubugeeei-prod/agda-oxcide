@@ -182,9 +182,17 @@ system-avoids-nix pre post m inside found =
 plan-avoids-nix : ∀ h inside found → enters-nix (mode true h) inside found ≡ false
 plan-avoids-nix h inside found = refl
 
+-- The wrappers can reuse a native binary when the source is no newer.
+uses-cache : (available source-newer : Bool) → Bool
+uses-cache true false = true
+uses-cache available source-newer = false
+
+stale-cache-is-bypassed : ∀ available → uses-cache available true ≡ false
+stale-cache-is-bypassed true = refl
+stale-cache-is-bypassed false = refl
+
 -- A child is modelled as a pure function from its argument vector to a
 -- status. This does not prove which vectors each task plans, that a task which
 -- probes a command and branches on its status is such a plan, that arguments
--- reach the child unchanged, or anything about the bootstrap wrappers. It is
--- not a refinement proof of the OxCaml code; the executable cases cover real
--- processes.
+-- reach the child unchanged, or that the wrappers read timestamps correctly.
+-- The executable cases cover real processes.

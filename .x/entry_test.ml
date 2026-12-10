@@ -59,6 +59,26 @@ let native_tasks_are_preferred_without_path_dependencies () =
       Unix.symlink self native;
       expect_forwarding entry path [])
 
+let stale_native_tasks_use_the_bootstrap () =
+  fixture (fun root entry path ->
+      let native = Filename.concat root "_build/default/.x/x.exe" in
+      let source = Filename.concat root ".x/x.ml" in
+      directory (Filename.dirname native);
+      directory (Filename.dirname source);
+      Out_channel.with_open_bin native (fun channel ->
+          output_string channel "#!/bin/sh\nexit 24\n");
+      Unix.chmod native 0o700;
+      Out_channel.with_open_bin source (fun _ -> ());
+      Unix.utimes native 100. 100.;
+      Unix.utimes source 200. 200.;
+      Unix.symlink self (Filename.concat path "nix");
+      expect_forwarding entry path [ "run"; ".#x"; "--" ];
+      Unix.utimes native 300. 300.;
+      let result =
+        Exec.run ~environment:(environment path) (entry :: arguments)
+      in
+      require (result.status = Exec.Exited 24) "the fresh binary was bypassed")
+
 let each_bootstrap_preserves_arguments_and_exit_codes () =
   List.iter
     (fun (program, prefix) ->
@@ -101,6 +121,10 @@ let () =
         [
           it "should ensure that native execution needs no PATH tools"
             native_tasks_are_preferred_without_path_dependencies;
+          it
+            "should bootstrap when the task source is newer than the native \
+             binary"
+            stale_native_tasks_use_the_bootstrap;
           it "should ensure that every bootstrap preserves argv and exit status"
             each_bootstrap_preserves_arguments_and_exit_codes;
           it "should ensure that missing tools fail clearly"

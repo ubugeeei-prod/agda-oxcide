@@ -7,10 +7,14 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandArgumentPassing = 'Standard'
 $NativeTask = Join-Path $PSScriptRoot '_build/default/.x/x.exe'
+$TaskSource = Join-Path $PSScriptRoot '.x/x.ml'
 
 Push-Location -LiteralPath $PSScriptRoot
 try {
-    if (Test-Path -LiteralPath $NativeTask -PathType Leaf) {
+    if ((Test-Path -LiteralPath $NativeTask -PathType Leaf) -and
+        (-not (Test-Path -LiteralPath $TaskSource -PathType Leaf) -or
+         (Get-Item -LiteralPath $NativeTask).LastWriteTimeUtc -ge
+         (Get-Item -LiteralPath $TaskSource).LastWriteTimeUtc)) {
         & $NativeTask @TaskArguments
     } elseif (Get-Command nix -CommandType Application -ErrorAction SilentlyContinue) {
         & nix run '.#x' -- @TaskArguments
