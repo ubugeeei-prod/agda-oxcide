@@ -214,6 +214,7 @@
  (public_name agx-semantics.clauses)
  (modules clauses)
  (libraries
+  agx-bitset
   agx-mixfix
   agx-syntax.lex
   agx-syntax.parse

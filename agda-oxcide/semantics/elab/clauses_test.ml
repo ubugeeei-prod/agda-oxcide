@@ -33,11 +33,8 @@ no-fin : Fin zero → ℕ
 no-fin ()
 |};
       rejects "f : ℕ → ⊥\nf ()\n" "not absurd");
-  it
-    "should refine coverage using a constructor pattern from a discarded clause"
-    (fun () ->
-      let fin =
-        {|
+  let fin =
+    {|
 data Fin : ℕ → Set where
   fzero : {n : ℕ} → Fin (suc n)
   fsuc : {n : ℕ} → Fin n → Fin (suc n)
@@ -46,7 +43,10 @@ rank : {n : ℕ} → Fin n → ℕ
 rank fzero = 0
 rank (fsuc i) = suc (rank i)
 |}
-      in
+  in
+  it
+    "should refine coverage using a constructor pattern from a discarded clause"
+    (fun () ->
       accepts
         (fin
        ^ {|
@@ -96,6 +96,17 @@ blocked g true (fsuc i) j = 1
 |}
         )
         "incomplete pattern matching");
+  it "should refine a missing branch across packed word boundaries" (fun () ->
+      let earlier =
+        List.init 130 (fun slot -> "b" ^ string_of_int slot)
+        |> String.concat " "
+      in
+      accepts
+        (fin
+        ^ Printf.sprintf
+            "wide : (%s : Bool) → (n : ℕ) → (i : Fin (suc n)) → Fin (rank i) → ℕ\n\
+             wide %s (suc n) (fsuc i) j = 1\n"
+            earlier earlier));
   it "should ensure that a record with an empty field is empty" (fun () ->
       let records =
         {|

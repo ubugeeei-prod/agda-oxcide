@@ -1,0 +1,19 @@
+{
+  "baseline_revision": "0e6f6a49af64e338202b8ff55614816d179993ea",
+  "platform": "Apple M5 Pro, arm64, macOS 26.4.1",
+  "compiler": "OxCaml 5.4.0-ox9",
+  "build_profile": "release -O3",
+  "process_pairs": 11,
+  "cli_fixture_sha256": {
+    "narrow": "8e2b5b3b4635d60ffb3842752430a521f5dba11eafd5554976cdbb3b2eef73c9",
+    "wide": "bb9e22d6abe895ed73165835539d0f43d183b610a20df463575e5e766c3c4098"
+  },
+  "cli_binary_sha256": {
+    "baseline": "b9c5e99bcdd0e79e200f7115e58a93c9fba7afb7c17c4a52cc01f9dd0e54e74d",
+    "candidate": "b209f9e0ba7f840d62e976aa1e8f295f1b8b959f6066b8b17e1d7817deaa88bf"
+  },
+  "flags_harness_sha256": "03274550c79dce9c5a72ac22a7c36d314ce0072455a86138b4a5635af3393ff4",
+  "flags_binary_sha256": "23db001ac3f040a86401e08013ccdd9545826f745136ff71215b361a95cc64d1",
+  "cli_batched_process_pairs": 7,
+  "cli_batched_files": 16
+}

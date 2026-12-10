@@ -149,11 +149,12 @@ let empty_argument e (p : problem) =
    one refinement of the types of the remaining arguments. *)
 let prove_empty_branch e (p : problem) frontier discarded =
   let exception Covered_branch of tree in
-  let conditioned = Array.make (p.ctx.level - p.flexible) false in
+  let conditioned = Bitset.create ~capacity:(p.ctx.level - p.flexible) in
   let rec mark slot pattern =
     Core.tick e.core;
     match pattern with
-    | P_con _ when slot >= p.flexible -> conditioned.(slot - p.flexible) <- true
+    | P_con _ when slot >= p.flexible ->
+        Bitset.insert conditioned (slot - p.flexible)
     | P_as (_, _, pattern) -> mark slot pattern
     | _ -> ()
   in
@@ -211,12 +212,13 @@ let prove_empty_branch e (p : problem) frontier discarded =
   in
   let try_dependency owner slot =
     Core.tick e.core;
-    if slot >= p.flexible && slot < owner && conditioned.(slot - p.flexible)
-    then (
-      conditioned.(slot - p.flexible) <- false;
+    if
+      slot >= p.flexible && slot < owner
+      && Bitset.remove conditioned (slot - p.flexible)
+    then
       match split ~indexed:false slot with
       | Some tree -> raise (Covered_branch tree)
-      | None -> ())
+      | None -> ()
   in
   let rec later_argument slot types bound =
     if slot > p.flexible then
@@ -233,14 +235,14 @@ let prove_empty_branch e (p : problem) frontier discarded =
      used by a later argument, even when its value is never mentioned. *)
   let rec by_index slot =
     if slot >= p.ctx.level then None
-    else if conditioned.(slot - p.flexible) then (
+    else if Bitset.contains conditioned (slot - p.flexible) then (
       Core.tick e.core;
       match split ~indexed:true slot with
       | Some _ as proof -> proof
       | None -> by_index (slot + 1))
     else by_index (slot + 1)
   in
-  if Array.exists Fun.id conditioned then
+  if not (Bitset.is_empty conditioned) then
     match later_argument (p.ctx.level - 1) p.ctx.types p.ctx.bound with
     | () -> by_index p.flexible
     | exception Covered_branch tree -> Some tree

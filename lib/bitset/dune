@@ -1,0 +1,19 @@
+(library
+ (name bitset)
+ (public_name agx-bitset)
+ (modules bitset)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name bitset_test)
+ (modules bitset_test)
+ (libraries agx-bitset agx-test))
+
+(install
+ (section lib)
+ (files bitset.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE))
