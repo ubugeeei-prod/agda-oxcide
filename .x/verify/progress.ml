@@ -165,3 +165,51 @@ let finish ?(detail = "") progress =
 let fail progress =
   clear progress;
   progress.write (paint progress "1;31" ("✗ " ^ progress.label) ^ "\n")
+
+let diagnostic_markers = [ "Error:"; "Fatal error:"; "error:"; "error[" ]
+
+let diagnostic_offset text =
+  let length = String.length text in
+  let matches offset marker =
+    let size = String.length marker in
+    let rec equal index =
+      index = size
+      || (text.[offset + index] = marker.[index] && equal (index + 1))
+    in
+    size <= length - offset && equal 0
+  in
+  let rec find start =
+    if List.exists (matches start) diagnostic_markers then Some start
+    else
+      match String.index_from_opt text start '\n' with
+      | Some stop -> find (stop + 1)
+      | None -> None
+  in
+  find 0
+
+let failure_excerpt ~limit ~stdout ~stderr =
+  let limit = max 0 limit in
+  let slice text start count =
+    let length = String.length text in
+    let continuation index =
+      index < length && Char.code text.[index] land 0xc0 = 0x80
+    in
+    let stop = start + min count (length - start) in
+    let rec first index =
+      if index < stop && continuation index then first (index + 1) else index
+    in
+    let start = first start in
+    let rec last index =
+      if index > start && continuation index then last (index - 1) else index
+    in
+    String.sub text start (last stop - start)
+  in
+  let tail text count = slice text (max 0 (String.length text - count)) count in
+  match diagnostic_offset stderr with
+  | Some start -> slice stderr start limit
+  | None -> (
+      match diagnostic_offset stdout with
+      | Some start -> slice stdout start limit
+      | None ->
+          let remaining = limit - min limit (String.length stderr) in
+          tail stdout remaining ^ tail stderr limit)

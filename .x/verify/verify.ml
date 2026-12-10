@@ -81,12 +81,14 @@ let command_output ~expected arguments status path =
   match status with
   | Unix.WEXITED code when code = expected -> output
   | _ ->
-      let tail = max 0 (String.length output - excerpt_limit ()) in
+      let excerpt =
+        Progress.failure_excerpt ~limit:(excerpt_limit ()) ~stdout:output
+          ~stderr:""
+      in
       fail
         (Printf.sprintf "%s failed; expected exit %d; full log: %s\n%s"
            (String.concat " " arguments)
-           expected path
-           (String.sub output tail (String.length output - tail)))
+           expected path excerpt)
 
 let run ?(expected = 0) arguments =
   let process, path = spawn_logged (Array.of_list arguments) in
@@ -113,7 +115,9 @@ let run_stdout arguments =
       fail
         (Printf.sprintf "%s failed; full logs: %s.*.log\n%s"
            (String.concat " " arguments)
-           base result.stderr)
+           base
+           (Progress.failure_excerpt ~limit:(excerpt_limit ())
+              ~stdout:result.stdout ~stderr:result.stderr))
 
 let run_live progress label arguments =
   Progress.start progress label;
@@ -138,14 +142,13 @@ let run_live progress label arguments =
         Out_channel.with_open_bin (base ^ suffix) (fun channel ->
             output_string channel text))
       [ (".stdout.log", result.stdout); (".stderr.log", result.stderr) ];
-    (if result.status <> Exec.Exited 0 then
-       let output = result.stdout ^ result.stderr in
-       let start = max 0 (String.length output - excerpt_limit ()) in
-       fail
-         (Printf.sprintf "%s failed; full logs: %s.*.log\n%s"
-            (String.concat " " arguments)
-            base
-            (String.sub output start (String.length output - start))));
+    if result.status <> Exec.Exited 0 then
+      fail
+        (Printf.sprintf "%s failed; full logs: %s.*.log\n%s"
+           (String.concat " " arguments)
+           base
+           (Progress.failure_excerpt ~limit:(excerpt_limit ())
+              ~stdout:result.stdout ~stderr:result.stderr));
     Progress.finish progress;
     result.stdout ^ result.stderr
   with error ->

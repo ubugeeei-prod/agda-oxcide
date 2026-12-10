@@ -60,3 +60,23 @@ total-append (tests ∷ rest) right rewrite total-append rest right =
 
 -- Process statuses and complete logs are preserved by the owned subprocess
 -- capture. Native tests cover split chunks, live delivery, and compact views.
+
+-- A display window admits at most its byte budget. Moving either boundary
+-- inward to keep a code point intact can only shorten that window.
+take : ∀ {A : Set} → Nat → List A → List A
+take zero xs = []
+take (suc n) [] = []
+take (suc n) (x ∷ xs) = x ∷ take n xs
+
+length : ∀ {A : Set} → List A → Nat
+length [] = zero
+length (x ∷ xs) = suc (length xs)
+
+data _≤_ : Nat → Nat → Set where
+  z≤n : ∀ {n} → zero ≤ n
+  s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+
+excerpt-bounded : ∀ {A : Set} n (xs : List A) → length (take n xs) ≤ n
+excerpt-bounded zero xs = z≤n
+excerpt-bounded (suc n) [] = z≤n
+excerpt-bounded (suc n) (x ∷ xs) = s≤s (excerpt-bounded n xs)

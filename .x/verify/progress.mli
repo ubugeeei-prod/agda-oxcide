@@ -23,3 +23,7 @@ val feed : t -> Exec.stream -> string -> unit
 
 val finish : ?detail:string -> t -> unit
 val fail : t -> unit
+
+val failure_excerpt : limit:int -> stdout:string -> stderr:string -> string
+(** Prefer the first compiler or test diagnostic. Keep the excerpt within
+    [limit] bytes. The caller retains both complete streams. *)

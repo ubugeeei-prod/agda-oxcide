@@ -158,6 +158,29 @@ let phase_counts_keep_compact_summary_and_hide_file_activity () =
     "compact output leaked activity";
   equal_int ~expected:2 (List.length (String.split_on_char '\n' text))
 
+let failure_excerpts_find_the_diagnostic_before_the_noise () =
+  let warnings = String.concat "" (List.init 100 (fun _ -> "ld: warning\n")) in
+  let error = "Fatal error: the compiler test failed\n" in
+  let excerpt =
+    Progress.failure_excerpt ~limit:80 ~stdout:"test: compiler\n"
+      ~stderr:(warnings ^ error ^ warnings)
+  in
+  require (String.starts_with ~prefix:error excerpt) "the diagnostic was lost";
+  require (String.length excerpt <= 80) "the excerpt exceeded its budget";
+  equal_string ~expected:"error: invalid target\n"
+    (Progress.failure_excerpt ~limit:80 ~stdout:"error: invalid target\n"
+       ~stderr:warnings)
+
+let failure_excerpts_bound_the_fallback_and_keep_utf8_intact () =
+  equal_string ~expected:"seconderr"
+    (Progress.failure_excerpt ~limit:9 ~stdout:"first\nsecond" ~stderr:"err");
+  equal_string ~expected:"Error: "
+    (Progress.failure_excerpt ~limit:8 ~stdout:"Error: λ" ~stderr:"");
+  equal_string ~expected:"end"
+    (Progress.failure_excerpt ~limit:4 ~stdout:"λend" ~stderr:"");
+  equal_string ~expected:""
+    (Progress.failure_excerpt ~limit:0 ~stdout:"Error: bad" ~stderr:"")
+
 let () =
   describe "progress"
     [
@@ -179,4 +202,8 @@ let () =
         color_policy_respects_terminals_environment_and_explicit_choices;
       it "should keep compact phase output to one summary"
         phase_counts_keep_compact_summary_and_hide_file_activity;
+      it "should find a failure before subsequent linker output"
+        failure_excerpts_find_the_diagnostic_before_the_noise;
+      it "should bound excerpts without splitting UTF-8 code points"
+        failure_excerpts_bound_the_fallback_and_keep_utf8_intact;
     ]
