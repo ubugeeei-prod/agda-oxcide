@@ -17,6 +17,18 @@ second-projection :
   (A : Set) (B : A → Set) (p : Σ A B) → second A B p ≡ snd p
 second-projection A B p = refl
 
+at-two : ({n : ℕ} → ℕ) → ℕ
+at-two f = f {2}
+
+hidden-pattern : at-two (λ { {zero} → 0 ; {suc n} → n }) ≡ 1
+hidden-pattern = refl
+
+at-zero : ({n : ℕ} → ℕ → ℕ) → ℕ
+at-zero f = f {2} 0
+
+omitted-pattern : at-zero (λ { zero → 1 ; (suc n) → n }) ≡ 1
+omitted-pattern = refl
+
 -- The operators are arbitrary parameters. These equations fix the grouping
 -- and the scope of the name introduced by each ordinary bind.
 module _ (_>>=_ : ℕ → (ℕ → ℕ) → ℕ) (_>>_ : ℕ → ℕ → ℕ) where

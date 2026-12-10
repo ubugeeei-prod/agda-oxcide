@@ -69,6 +69,9 @@ let rec check e ctx (expr : Parse.expr) expected =
       check_do e ctx expr statements result expected
   | Parse.Lambda (bindings, body) ->
       check_lambda e ctx expr.first (lambda_names e bindings) body expected
+  | Parse.Absurd_lambda _ | Parse.Ext_lambda _ ->
+      (* Compile written hidden patterns before inserting any omitted ones. *)
+      e.hooks.extended_lambda e ctx expr expected
   | Parse.Question -> (
       (* A goal is never success by itself. A solver may propose a term; it
          is accepted only after the kernel checker confirms its type. *)
@@ -101,8 +104,6 @@ let rec check e ctx (expr : Parse.expr) expected =
               let term = typed_meta e ctx expr.first expected in
               if e.erasing <> 0 then Core.mark_irrelevant_goal e.core meta;
               term
-          | Parse.Absurd_lambda _ | Parse.Ext_lambda _ ->
-              e.hooks.extended_lambda e ctx expr expected
           | Parse.Record_expr fields ->
               check_record ~check ~check_member:check_record_member e ctx expr
                 fields [] expected
