@@ -1,13 +1,10 @@
-(executable
- (name agx)
- (public_name agx)
- (modules agx)
+(library
+ (name agx_cli)
+ (modules cli cli_io)
  (modes native)
  (libraries
-  agx-text-build
   agx-text-source
   agx-diag
-  unix
   agx-json-rpc
   agx-parallel
   agx-syntax.dump
@@ -17,10 +14,30 @@
   agx-semantics.dump
   agx-fmt
   agx-lint
-  agx-prove
-  agx-lsp)
+  agx-prove)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(executable
+ (name agx)
+ (public_name agx)
+ (modules agx)
+ (modes native)
+ (libraries agx_cli agx-text-build agx-text-source unix agx-lsp)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name cli_test)
+ (modules cli_test)
+ (modes native)
+ (libraries agx_cli agx-test agx-text-source))
+
+(test
+ (name cli_io_test)
+ (modules cli_io_test)
+ (modes native)
+ (libraries agx_cli agx-test))
 
 (test
  (name agx_test)

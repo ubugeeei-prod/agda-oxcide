@@ -252,6 +252,22 @@ let () =
           [ "check"; "--jobs"; "4"; identity; "-"; identity ]
       in
       containing result.stdout "<stdin> (1 definitions)");
+  it "should report import read failures in input order on every domain"
+    (fun () ->
+      Exec.with_directory (fun directory ->
+          let good = Filename.concat directory "Good.agda" in
+          let root = Filename.concat directory "Root.agda" in
+          write good "module Good where\n";
+          write root "module Root where\nopen import Broken\n";
+          Unix.mkdir (Filename.concat directory "Broken.agda") 0o700;
+          let serial = expect 4 [ "check"; "--jobs"; "1"; good; root ] in
+          let parallel = expect 4 [ "check"; "--jobs"; "2"; good; root ] in
+          equal_string
+            ~expected:(Printf.sprintf "checked %s (0 definitions)\n" good)
+            parallel.stdout;
+          equal_string ~expected:serial.stdout parallel.stdout;
+          containing serial.stderr "agx: io:";
+          equal_string ~expected:serial.stderr parallel.stderr));
   it "should handle standalone language server" (fun () ->
       let frame message =
         Printf.sprintf "Content-Length: %d\r\n\r\n%s" (String.length message)

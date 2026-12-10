@@ -557,14 +557,24 @@ let check_dependencies () =
   let declarations = ref [] in
   let current_path = ref "" in
   let open Sexp in
+  let field key fields =
+    List.find_map
+      (function
+        | Group [ Atom label; Atom value ] when label = key -> Some value
+        | _ -> None)
+      fields
+  in
   let rec libraries = function
-    | Group (Atom "library" :: fields) ->
-        List.iter
-          (function
-            | Group [ Atom "public_name"; Atom name ] ->
-                declarations := (!current_path, name, fields) :: !declarations
-            | _ -> ())
-          fields
+    | Group (Atom "library" :: fields) -> (
+        match field "public_name" fields with
+        | Some name ->
+            declarations := (!current_path, name, true, fields) :: !declarations
+        | None ->
+            Option.iter
+              (fun name ->
+                declarations :=
+                  (!current_path, name, false, fields) :: !declarations)
+              (field "name" fields))
     | Group children -> List.iter libraries children
     | Atom _ -> ()
   in
@@ -574,16 +584,19 @@ let check_dependencies () =
          current_path := path;
          List.iter libraries
            (parse_sexp ~what:path Sexp.parse_many (read_file path)));
-  let public_libraries =
-    List.map (fun (path, name, _) -> (name, path)) !declarations
-  in
-  let owned_library ~test path name =
-    match List.assoc_opt name public_libraries with
-    | Some dependency -> test || library_direction ~from:path ~dependency
-    | None -> false
+  (* Dune reports same-directory private libraries as external dependencies.
+     Resolve those names only in the directory that declares them. *)
+  let owned_library ~test directory name =
+    List.exists
+      (fun (path, declared, public, _) ->
+        let dependency = Filename.dirname path in
+        declared = name
+        && (public || directory = dependency)
+        && (test || library_direction ~from:directory ~dependency))
+      !declarations
   in
   List.iter
-    (fun (path, name, fields) ->
+    (fun (path, name, _, fields) ->
       List.iter
         (function
           | Group (Atom "libraries" :: dependencies) ->
@@ -591,7 +604,8 @@ let check_dependencies () =
                 (function
                   | Atom dependency
                     when bundled dependency
-                         || owned_library ~test:false path dependency
+                         || owned_library ~test:false (Filename.dirname path)
+                              dependency
                          || development_path path
                             && development_only dependency ->
                       ()

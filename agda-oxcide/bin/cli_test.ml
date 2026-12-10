@@ -1,0 +1,89 @@
+open Agx_cli
+open Cli_io
+
+let describe, equal_int, equal_string = Test.(describe, equal_int, equal_string)
+
+let () =
+  describe "CLI I/O" @@ fun it ->
+  it
+    "should check an in-memory import with the same limits and order in \
+     parallel" (fun () ->
+      let root = Filename.concat "virtual" "Root.agda" in
+      let other = Filename.concat "virtual" "Other.agda" in
+      let dependency = Filename.concat "include" "Dependency.agda" in
+      let fallback = Filename.concat "fallback" "Dependency.agda" in
+      let imported = "module Dependency where\nU : Set₁\nU = Set\n" in
+      let files =
+        [
+          (root, "module Root where\nimport Dependency\n");
+          (other, "module Other where\n");
+          (dependency, imported);
+          (fallback, "module Dependency where\nbad :\n");
+        ]
+      in
+      let read : type a. a input -> limit:int -> (a, read_error) result =
+       fun input ~limit ->
+        let source text =
+          if String.length text > limit then Error Input_limit
+          else Ok (Source.of_string text)
+        in
+        match input with
+        | Stdin -> Error (Io_error "unexpected standard input")
+        | File path -> (
+            match List.assoc_opt path files with
+            | Some text -> source text
+            | None -> Error (Io_error "missing in-memory file"))
+        | Import path -> (
+            match List.assoc_opt path files with
+            | Some text -> Result.map Option.some (source text)
+            | None -> Ok None)
+      in
+      let run jobs limit =
+        let out = Buffer.create 128 and err = Buffer.create 128 in
+        let console =
+          {
+            write =
+              (fun stream text ->
+                Buffer.add_string
+                  (match stream with Stdout -> out | Stderr -> err)
+                  text);
+            flush = (fun _ -> ());
+            stderr_is_terminal = (fun () -> false);
+            use_binary_streams = (fun () -> ());
+            serve_lsp = (fun () -> failwith "unexpected LSP session");
+          }
+        in
+        let status =
+          Cli.run ~reader:{ read } ~console
+            [|
+              "agx";
+              "check";
+              "--jobs";
+              jobs;
+              "--max-bytes";
+              string_of_int limit;
+              "--include";
+              "include";
+              "--include";
+              "fallback";
+              other;
+              root;
+            |]
+        in
+        (status, Buffer.contents out, Buffer.contents err)
+      in
+      let checked path = Printf.sprintf "checked %s (0 definitions)\n" path in
+      List.iter
+        (fun jobs ->
+          let exact = String.length imported in
+          let status, out, err = run jobs exact in
+          equal_int ~expected:0 status;
+          equal_string ~expected:(checked other ^ checked root) out;
+          equal_string ~expected:"" err;
+          let status, out, err = run jobs (exact - 1) in
+          equal_int ~expected:3 status;
+          equal_string ~expected:(checked other) out;
+          equal_string
+            ~expected:(dependency ^ ": resource: source byte budget exhausted\n")
+            err)
+        [ "1"; "2" ])

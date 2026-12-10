@@ -1,0 +1,28 @@
+open Agx_cli.Cli_io
+
+let describe, equal_string = Test.(describe, equal_string)
+
+let () =
+  describe "CLI effect handler" @@ fun it ->
+  it "should raise a backend error at the I/O call and keep serving requests"
+    (fun () ->
+      let reader = { read = (fun _ ~limit:_ -> failwith "unexpected read") } in
+      let err = Buffer.create 32 in
+      let console =
+        {
+          write =
+            (fun stream text ->
+              match stream with
+              | Stdout -> raise (Sys_error "broken pipe")
+              | Stderr -> Buffer.add_string err text);
+          flush = (fun _ -> ());
+          stderr_is_terminal = (fun () -> false);
+          use_binary_streams = (fun () -> ());
+          serve_lsp = (fun () -> failwith "unexpected LSP session");
+        }
+      in
+      handle ~reader ~console (fun () ->
+          match write Stdout "message" with
+          | () -> Test.fail "stdout should have raised"
+          | exception Sys_error message -> write Stderr message);
+      equal_string ~expected:"broken pipe" (Buffer.contents err))
