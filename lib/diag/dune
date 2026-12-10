@@ -9,7 +9,8 @@
 (test
  (name diag_test)
  (modules diag_test)
- (libraries agx-diag agx-text-source agx-json agx-test))
+ (libraries agx-diag agx-text-source agx-json agx-snap agx-test)
+ (deps rich.snap))
 
 (install
  (section lib)

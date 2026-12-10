@@ -7,6 +7,18 @@ open import Agda.Builtin.Bool using (Bool; true; false)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Equality using (_≡_; refl)
 
+-- Test commands choose proposal mode explicitly. An inherited setting has
+-- no effect on the child environment selected by the command.
+data TestCommand : Set where
+  test collect : TestCommand
+
+proposals : TestCommand → Bool → Bool
+proposals test inherited = false
+proposals collect inherited = true
+
+regular-read-only : (inherited : Bool) → proposals test inherited ≡ false
+regular-read-only inherited = refl
+
 -- A task is a plan: argument vectors run one after another, each as a child
 -- process. The first child that fails ends the task with that child's status.
 

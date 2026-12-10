@@ -50,6 +50,11 @@ tasks may invoke Dune themselves and must not retain a parent Dune build session
 | `benchmark` | Retain raw measurements and their environment |
 | `dashboard` | Render the README figure after a successful `check` |
 | `mutate` | Report mutants of a directory that its tests do not notice |
+| `snap` | Collect, review, and accept explicit test snapshot proposals |
+
+Run `./x snap test` to collect snapshot mismatches. Pass Dune aliases to limit
+the run. `./x snap review` displays pending changes, and `./x snap accept PATH`
+applies one selected proposal. [Snapshot tests](../lib/snap/README.md)
 
 Tests keep one bounded activity line with group and test counts on interactive
 terminals; redirected rich output emits at most one progress line per second.

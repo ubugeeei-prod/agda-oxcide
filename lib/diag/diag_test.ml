@@ -44,7 +44,8 @@ let () =
       contains report "help: raise";
       require
         (not (String.contains report '\027'))
-        "plain rendering emitted ANSI");
+        "plain rendering emitted ANSI";
+      Snap.check ~file:"rich.snap" ~path:"lib/diag/rich.snap" report);
   it "should ensure that compact reports have one line" (fun () ->
       equal_string ~expected:"sample.agda:2:9: typing: Set₁ !=< Set\n"
         (Diag.render Compact (example ())));

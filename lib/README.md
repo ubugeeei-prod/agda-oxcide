@@ -35,6 +35,7 @@ their implementation.
 | `bench` | Timing and allocation measurement | `agx-bench` |
 | `exec` | Bounded process execution and temporary directories | `agx-exec` |
 | `mutate` | OxCaml mutation sites and source instrumentation | `agx-mutate` |
+| `snap` | Byte-exact snapshot checks and review proposals | `agx-snap` |
 | `test` | Named suites and assertions | `agx-test` |
 
 The dependency audit keeps development libraries outside the runtime graph.

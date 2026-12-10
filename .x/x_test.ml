@@ -12,6 +12,8 @@ let mock_child () =
         (Option.value ~default:"missing" (Sys.getenv_opt "AGX_DEV_OUTPUT"));
       Printf.printf "color=%s\n"
         (Option.value ~default:"missing" (Sys.getenv_opt "AGX_DEV_COLOR"));
+      Printf.printf "snapshot=%s\n"
+        (Option.value ~default:"missing" (Sys.getenv_opt "AGX_SNAP_DIR"));
       exit 0
   | _ -> ()
 
@@ -51,6 +53,56 @@ let () =
       require
         (Exec.contains result.stdout "\"lib/size_change\"")
         "the directory was not forwarded");
+  it "should collect snapshots through native tests and forward review paths"
+    (fun () ->
+      let all = invoke [ "--plan"; "snap"; "test" ] in
+      require (all.status = Exec.Exited 0) "snapshot test planning failed";
+      require
+        (Exec.contains all.stdout
+           "\"_build/default/.x/verify/verify.exe\" \"native\"")
+        "snapshot collection bypassed the native test workflow";
+      let targeted = invoke [ "--plan"; "snap"; "test"; "@lib/diag/runtest" ] in
+      require (targeted.status = Exec.Exited 0) "targeted snapshot plan failed";
+      require
+        (Exec.contains targeted.stdout
+           "\"build\" \"--force\" \"@lib/diag/runtest\"")
+        "the test alias did not rerun";
+      let marker = "lib/diag/literal $(exit 97).snap" in
+      let review = invoke [ "--plan"; "snap"; "review"; marker ] in
+      require (review.status = Exec.Exited 0) "snapshot review plan failed";
+      require
+        (Exec.contains review.stdout
+           (Printf.sprintf
+              "\"_build/default/.x/snap/snap_run.exe\" \"review\" %S" marker))
+        "the review path changed before reaching the driver";
+      require
+        ((invoke [ "--plan"; "snap"; "test"; "--root" ]).status = Exec.Exited 2)
+        "a non-alias argument was accepted");
+  it "should enable proposals only during snapshot collection" (fun () ->
+      Exec.with_directory (fun directory ->
+          let self =
+            if Filename.is_relative Sys.executable_name then
+              Filename.concat (Sys.getcwd ()) Sys.executable_name
+            else Sys.executable_name
+          in
+          Unix.symlink self (Filename.concat directory "opam");
+          let environment =
+            [| "PATH=" ^ directory; "AGX_X_MOCK=1"; "AGX_SNAP_DIR=stale" |]
+          in
+          let normal = invoke ~environment [ "--system"; "test" ] in
+          require (normal.status = Exec.Exited 0) normal.stderr;
+          require
+            (Exec.contains normal.stdout "snapshot=missing")
+            "a regular test inherited proposal mode";
+          let capture = invoke ~environment [ "--system"; "snap"; "test" ] in
+          require (capture.status = Exec.Exited 0) capture.stderr;
+          require
+            (Exec.contains capture.stdout
+               ("snapshot="
+               ^ Filename.concat
+                   (Filename.dirname (Sys.getcwd ()))
+                   ".tools/snap"))
+            "snapshot tests did not receive the workspace proposal directory"));
   it "should build the exact executable passed to the corpus runner" (fun () ->
       let result =
         invoke [ "--plan"; "corpus"; "--fixture"; "agda"; "--jobs"; "3" ]

@@ -1,0 +1,7 @@
+error · typing: Set₁ !=< Set
+  ╭─ sample.agda:2:9
+  2 │ value = ⟦Set⟧
+    ╰─ this value has the larger universe
+  ╰─ note: A universe does not inhabit itself.
+  ╰─ help: raise the declared universe
+     replace sample.agda:2:9 with Set₁

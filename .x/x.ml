@@ -5,6 +5,7 @@ exception Child_failed of int
 
 let dry_run = ref false
 let system_environment = ref false
+let capture_snapshots = ref false
 
 let output_mode =
   ref
@@ -38,13 +39,22 @@ let child_environment () =
            (not (String.starts_with ~prefix entry))
            && not (String.starts_with ~prefix:"AGX_DEV_OUTPUT=" entry))
     |> List.filter (fun entry ->
-           not (String.starts_with ~prefix:"AGX_DEV_COLOR=" entry))
+           (not (String.starts_with ~prefix:"AGX_DEV_COLOR=" entry))
+           && not (String.starts_with ~prefix:"AGX_SNAP_DIR=" entry))
   in
-  Array.of_list
-    ((prefix ^ cache)
+  let environment =
+    (prefix ^ cache)
     :: ("AGX_DEV_OUTPUT=" ^ !output_mode)
     :: ("AGX_DEV_COLOR=" ^ !color_mode)
-    :: retained)
+    :: retained
+  in
+  let environment =
+    if !capture_snapshots then
+      ("AGX_SNAP_DIR=" ^ Filename.concat (Sys.getcwd ()) ".tools/snap")
+      :: environment
+    else environment
+  in
+  Array.of_list environment
 
 let execute arguments =
   match arguments with
@@ -74,6 +84,7 @@ let build targets = opam ([ "dune"; "build" ] @ targets)
 let verifier = "_build/default/.x/verify/verify.exe"
 let benchmark = "_build/default/.x/bench/bench.exe"
 let mutator = "_build/default/.x/mutate/mutate_run.exe"
+let snapshots = "_build/default/.x/snap/snap_run.exe"
 
 let verify action =
   if not !dry_run then heading "▶ Prepare verification runner";
@@ -130,8 +141,9 @@ let setup () =
 let usage =
   "Usage: x [--system] [--plan] [--output rich|compact] [--color \
    auto|always|never] \
-   <setup|build|test|check|fmt|fmt-check|oracle|corpus|toolchain|bench|bench-agda|profile|benchmark|dashboard|mutate>\n\
-   Benchmark, profile, corpus, and mutate arguments are forwarded unchanged.\n\
+   <setup|build|test|check|fmt|fmt-check|oracle|corpus|toolchain|bench|bench-agda|profile|benchmark|dashboard|mutate|snap>\n\
+   Benchmark, profile, corpus, mutate, and snapshot arguments are forwarded \
+   unchanged.\n\
    --plan prints argument vectors without executing commands.\n\
    --system uses the current environment without invoking Nix."
 
@@ -142,6 +154,7 @@ let valid = function
     ] ->
       true
   | ("bench" | "bench-agda" | "profile" | "corpus") :: _ -> true
+  | "snap" :: _ -> true
   | "mutate" :: _ :: _ -> true
   | [ "benchmark" ] | [ "benchmark"; _ ] -> true
   | _ -> false
@@ -211,6 +224,14 @@ let dispatch = function
   | "mutate" :: arguments ->
       build [ ".x/mutate/mutate_run.exe" ];
       opam (mutator :: arguments)
+  | "snap" :: "test" :: targets ->
+      if not (List.for_all (String.starts_with ~prefix:"@") targets) then
+        invalid_arg "x snap test: expected Dune aliases beginning with @";
+      capture_snapshots := true;
+      if targets = [] then verify "native" else build ("--force" :: targets)
+  | "snap" :: arguments ->
+      build [ ".x/snap/snap_run.exe" ];
+      opam (snapshots :: arguments)
   | ([ "benchmark" ] | [ "benchmark"; _ ]) as arguments ->
       let output =
         match arguments with

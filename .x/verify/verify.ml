@@ -543,7 +543,7 @@ let development_path path =
   (not (List.mem ".." (String.split_on_char '/' path)))
   && List.exists
        (fun directory -> under directory path)
-       [ ".x"; "lib/test"; "lib/mutate"; "lib/bench"; "lib/exec" ]
+       [ ".x"; "lib/test"; "lib/mutate"; "lib/bench"; "lib/exec"; "lib/snap" ]
 
 let library_direction ~from ~dependency =
   let development = development_path from in
