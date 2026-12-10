@@ -81,19 +81,39 @@ let () =
       equal_int ~expected:1 (Intern.length table);
       equal_int ~expected:3 (Intern.retained_bytes table));
   it "should ensure that collision failures preserve the table" (fun () ->
+      let initial = Random.State.make [| 42 |] in
+      let seed = Random.State.bits (Random.State.copy initial) in
+      let previous = Random.get_state () in
       let table =
-        Intern.create_with_limits ~capacity:4 ~max_bytes:64 ~max_length:8
-          ~max_bucket_length:1
+        Fun.protect
+          ~finally:(fun () -> Random.set_state previous)
+          (fun () ->
+            Random.set_state initial;
+            Intern.create_with_limits ~capacity:4 ~max_bytes:64 ~max_length:8
+              ~max_bucket_length:1)
       in
       let original = intern table "a" in
-      (* These spellings have the same parity for every seed. The second
-              insertion grows the table to two buckets before checking its cap. *)
+      let bucket spelling =
+        Hash.slice ~seed spelling ~start:0 ~length:1 land 1
+      in
+      let spellings =
+        List.init 256 (fun byte -> String.make 1 (Char.chr byte))
+      in
+      let collision =
+        List.find
+          (fun spelling -> spelling <> "a" && bucket spelling = bucket "a")
+          spellings
+      in
+      let vacant =
+        List.find (fun spelling -> bucket spelling <> bucket "a") spellings
+      in
       resource_exhausted Intern.Collision_chain (fun () ->
-          ignore (intern table "c"));
+          ignore (intern table collision));
       same original (intern table "a");
       equal_int ~expected:1 (Intern.length table);
       equal_int ~expected:1 (Intern.retained_bytes table);
-      equal_string ~expected:"b" (Intern.spelling table (intern table "b"));
+      equal_string ~expected:vacant
+        (Intern.spelling table (intern table vacant));
       same original (intern table "a"));
   it "should ensure that zero limits have explicit meaning" (fun () ->
       let table =

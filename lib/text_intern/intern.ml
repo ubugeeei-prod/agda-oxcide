@@ -76,11 +76,7 @@ let[@zero_alloc] hash_slice store source ~start ~length =
     || length > Source.length source - start
   then invalid_arg "Intern: invalid byte range";
   if length > store.max_length then raise (Resource_exhausted Spelling_bytes);
-  let hash = ref store.seed in
-  for index = start to start + length - 1 do
-    hash := !hash lxor Char.code (Source.byte source index) * 65599 land max_int
-  done;
-  !hash
+  Hash.slice ~seed:store.seed (Source.bytes source) ~start ~length
 
 let lookup store source ~start ~length =
   let hash = hash_slice store source ~start ~length in

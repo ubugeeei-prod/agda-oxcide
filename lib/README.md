@@ -7,6 +7,7 @@ model, and tests together. Each package exposes a specific contract.
 | --- | --- | --- |
 | `alloc` | Owned byte storage and generation-checked allocations | `agx-alloc` |
 | `diag` | Source ranges, diagnostics, and rendering | `agx-diag` |
+| `hash` | Seeded native-word and borrowed byte-range hashing | `agx-hash` |
 | `incremental` | Typed dependency queries and result backdating | `agx-incremental` |
 | `json` | Bounded parsing and serialization | `agx-json` |
 | `json_rpc` | Bounded Content-Length transport and envelopes | `agx-json-rpc` |
