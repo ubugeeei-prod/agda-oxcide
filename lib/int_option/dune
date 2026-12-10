@@ -1,0 +1,19 @@
+(library
+ (name int_option)
+ (public_name agx-int-option)
+ (modules int_option)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name int_option_test)
+ (modules int_option_test)
+ (libraries agx-int-option agx-test))
+
+(install
+ (section lib)
+ (files int_option.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE))

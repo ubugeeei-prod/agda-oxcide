@@ -14,7 +14,8 @@
   as `README.md`, `AGENTS.md`, and tool-required names. Align module basenames:
   `source.ml`, `source.mli`, `source.agda`, and `source_test.ml`.
 - Name components by their concrete responsibility, such as
-  `agda-oxcide/semantics/typing`.
+  `agda-oxcide/semantics/typing`. Use the responsibility of an owned library
+  to choose its name and cite external inspirations in the decision record.
 - Keep Agda specifications and proofs beside the implementation they describe.
   Do not create a root-level proof directory.
 - Keep language-independent libraries under `lib/`, including reusable development

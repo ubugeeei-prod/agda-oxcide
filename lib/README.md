@@ -6,15 +6,18 @@ model, and tests together. Each package exposes a specific contract.
 | Library | Responsibility | Public library |
 | --- | --- | --- |
 | `alloc` | Owned byte storage and generation-checked allocations | `agx-alloc` |
+| `bitset` | Bounded sets of flags packed into machine words | `agx-bitset` |
 | `diag` | Source ranges, diagnostics, and rendering | `agx-diag` |
 | `hash` | Seeded native-word and borrowed byte-range hashing | `agx-hash` |
 | `incremental` | Typed dependency queries and result backdating | `agx-incremental` |
+| `int_option` | Reserved-value integer options | `agx-int-option` |
 | `json` | Bounded parsing and serialization | `agx-json` |
 | `json_rpc` | Bounded Content-Length transport and envelopes | `agx-json-rpc` |
 | `mixfix` | Operator names, fixities, and precedence-climbing resolution | `agx-mixfix` |
 | `parallel` | Order-preserving map over domains for portable functions | `agx-parallel` |
 | `sexp` | Bounded, non-recursive reading of S-expressions | `agx-sexp` |
 | `size_change` | Size-change termination over caller-supplied call matrices | `agx-size-change` |
+| `static_map` | Bounded perfect-hash construction and borrowed string lookup | `agx-static-map` |
 | `text` | Validated UTF-8 values and borrowed views | `agx-text` |
 | `text_build` | Reusable, bounded byte-string construction | `agx-text-build` |
 | `text_index` | Bounded byte and UTF-16 position conversion | `agx-text-index` |
