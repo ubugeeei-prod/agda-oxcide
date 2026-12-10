@@ -54,6 +54,16 @@ unit-product ℓ A = inverse snd (lifted ,_) (λ _ → refl) (λ _ → refl)
 unit-product-back : Inverse.back (unit-product lzero ℕ) 3 ≡ (lifted , 3)
 unit-product-back = refl
 
+data One : Set where
+  one : One
+
+one-unit : Inverse One Unit
+one-unit = inverse (λ { one → unit }) (λ { unit → one })
+                   (λ { one → refl }) (λ { unit → refl })
+
+one-unit-back : Inverse.back one-unit unit ≡ one
+one-unit-back = refl
+
 -- A name refers to the innermost local variable of that spelling, and to a
 -- definition in scope only when no local variable has it.
 

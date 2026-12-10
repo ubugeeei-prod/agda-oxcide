@@ -55,7 +55,7 @@ from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 138 | the scrutinee type remains unknown in a pattern-matching lambda at line 84 | `Data.Fin.Properties` |
+| 138 | an irrelevant proof argument remains unsolved at line 274 | `Data.Fin.Properties` |
 | 43 | `Agda.Builtin.Size` | `Size` |
 | 39 | `Agda.Builtin.Char` | `Data.Char.Base` |
 | 36 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
