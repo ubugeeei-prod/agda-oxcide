@@ -56,10 +56,11 @@ let svg_keeps_metrics_and_their_limits_visible () =
       "<svg ";
       "4 / 4";
       "10 / 100";
-      "20 named cases";
+      "20</text>";
+      "named behavior tests";
       "Line/branch coverage: not measured";
       "refinement: open";
-      "1.00×";
+      "1.0×";
       "</svg>";
     ]
 

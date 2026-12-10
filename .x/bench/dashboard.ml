@@ -85,115 +85,54 @@ let render ~verification ~compatibility ~before ~after =
   if total = 0 || accepted > total then
     invalid_arg "Dashboard: inconsistent compatibility coverage";
   let baseline = samples before and optimized = samples after in
-  let buffer = Buffer.create 16384 in
+  let buffer = Buffer.create 8192 in
   let add format = Printf.bprintf buffer format in
-  let text x y size content =
-    add "<text x=\"%d\" y=\"%d\" font-size=\"%d\">%s</text>\n" x y size
-      (escape content)
+  let text ?(class_ = "") x y size content =
+    add "<text class=\"%s\" x=\"%d\" y=\"%d\" font-size=\"%d\">%s</text>\n"
+      class_ x y size (escape content)
   in
   add
-    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"960\" height=\"762\" \
-     viewBox=\"0 0 960 762\" role=\"img\" aria-labelledby=\"title \
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"960\" height=\"278\" \
+     viewBox=\"0 0 960 278\" role=\"img\" aria-labelledby=\"title \
      description\">\n";
+  add "<title id=\"title\">agx measured progress</title>\n";
   add
-    "<title id=\"title\">agx verification, compatibility, and \
-     performance</title>\n";
+    "<desc id=\"description\">Colocated safe specification models, named \
+     behavior tests, pinned standard library module acceptance, and a \
+     512-variable solver microbenchmark. Line/branch coverage: not measured. \
+     Native implementation refinement: open. Historical solver timing is not a \
+     whole-compiler or upstream Agda comparison.</desc>\n";
   add
-    "<desc id=\"description\">Source specification and test colocation, pinned \
-     standard library acceptance, and measured full-context solver \
-     performance. Line and branch coverage are not measured. Native refinement \
-     remains open.</desc>\n";
+    "<style>svg{background:#fff;color:#17212b;font-family:ui-sans-serif,system-ui,sans-serif}text{fill:currentColor}.muted{fill:#64717d}.number{font-weight:600;letter-spacing:-1px}.rule{stroke:#e4e8eb}.before{fill:#b7c0c8}.after{fill:#007f84}.accent{fill:#007f84}@media(prefers-color-scheme:dark){svg{background:#0d1117;color:#e6edf3}.muted{fill:#93a1ad}.rule{stroke:#29333d}.before{fill:#667582}.after,.accent{fill:#58d1cb}}</style>\n";
+  let date = string verification "date" in
+  text ~class_:"number" 28 31 22 "agx";
+  text ~class_:"muted" 735 29 12
+    ("Verified " ^ String.sub date 0 (min 10 (String.length date)));
+  add "<path class=\"rule\" d=\"M28 49H932 M28 151H932\"/>\n";
+  text ~class_:"number" 28 99 32 (Printf.sprintf "%d / %d" specs modules);
+  text ~class_:"muted" 28 126 13 "modules with safe specifications";
+  text ~class_:"number" 350 99 32 (string_of_int cases);
+  text ~class_:"muted" 350 126 13 "named behavior tests";
+  text ~class_:"number" 672 99 32 (Printf.sprintf "%d / %d" accepted total);
+  text ~class_:"muted" 672 126 13 "standard library modules accepted";
+  let old, _ = measurement baseline "agda_solve_512"
+  and now, _ = measurement optimized "agda_solve_512" in
+  let largest = max old now in
+  text 28 194 15 "512-variable metavariable solve";
+  text ~class_:"muted" 28 218 12 "Isolated workload · median time";
   add
-    "<style>svg{background:#fff;color:#172033;font-family:ui-sans-serif,system-ui,sans-serif}text{fill:currentColor}.card{fill:#f5f7fb;stroke:#d8deea}.track{fill:#dce3ef}.before{fill:#8493ad}.after{fill:#2563eb}.muted{fill:#58677c}@media(prefers-color-scheme:dark){svg{background:#0d1117;color:#e6edf3}.card{fill:#161d29;stroke:#303c50}.track{fill:#303c50}.muted{fill:#a5b4ca}.after{fill:#6fa4ff}}</style>\n";
-  text 28 39 26 "agx · measured progress";
-  text 28 65 13 ("Last verified source snapshot · " ^ string verification "date");
-  List.iter
-    (fun x ->
-      add
-        "<rect class=\"card\" x=\"%d\" y=\"86\" width=\"292\" height=\"182\" \
-         rx=\"12\"/>\n"
-        x)
-    [ 28; 334; 640 ];
-  text 46 113 15 "VERIFICATION";
-  text 46 145 25 (Printf.sprintf "%d / %d" specs modules);
-  text 46 167 13 "colocated safe Agda specifications";
-  add
-    "<rect class=\"track\" x=\"46\" y=\"180\" width=\"256\" height=\"7\" \
-     rx=\"3\"/><rect class=\"after\" x=\"46\" y=\"180\" width=\"%.2f\" \
-     height=\"7\" rx=\"3\"/>\n"
-    (256. *. float specs /. float modules);
-  text 46 213 13
-    (Printf.sprintf "%d/%d modules with tests · %d named cases" tests modules
-       cases);
-  text 46 238 12 "Line/branch coverage: not measured";
-  text 352 113 15 "WORKFLOWS";
-  text 352 145 17 "check · fmt · lint · prove · lsp";
-  text 352 169 13 "Available over the implemented subset";
-  text 352 201 15 "Native build / run: pending";
-  text 352 238 12 "Native implementation refinement: open";
-  text 658 113 15 "PINNED STANDARD LIBRARY";
-  text 658 145 25 (Printf.sprintf "%d / %d" accepted total);
-  text 658 167 13
-    (Printf.sprintf "modules accepted · %.1f%%"
-       (100. *. float accepted /. float total));
-  add
-    "<rect class=\"track\" x=\"658\" y=\"180\" width=\"256\" height=\"7\" \
-     rx=\"3\"/><rect class=\"after\" x=\"658\" y=\"180\" width=\"%.2f\" \
-     height=\"7\" rx=\"3\"/>\n"
-    (256. *. float accepted /. float total);
-  text 658 213 13 "Module acceptance, not language completion";
-  let date = string summary "date" in
-  text 658 238 12 ("Measured " ^ String.sub date 0 (min 10 (String.length date)));
-  text 28 307 20 "Full-context metavariable resolution";
-  text 28 330 13
-    "Median time per operation · shared Apple Silicon host · 11 batches × 128 \
-     operations";
-  add
-    "<rect class=\"before\" x=\"28\" y=\"346\" width=\"12\" \
-     height=\"8\"/><rect class=\"after\" x=\"146\" y=\"346\" width=\"12\" \
-     height=\"8\"/>\n";
-  text 46 355 12 "General lookup";
-  text 164 355 12 "Identity path";
-  let rows =
-    [
-      ("agda_solve_8", "Solve · 8 variables");
-      ("agda_solve_32", "Solve · 32 variables");
-      ("agda_solve_128", "Solve · 128 variables");
-      ("agda_solve_512", "Solve · 512 variables");
-      ("agda_implicit_32", "Source implicit · 32 variables");
-      ("agda_check", "Complete source check");
-    ]
-  in
-  List.iteri
-    (fun index (name, label) ->
-      let old, _ = measurement baseline name
-      and now, _ = measurement optimized name in
-      let y = 383 + (index * 45) in
-      text 28 (y + 10) 13 label;
-      let largest = max old now in
-      add
-        "<rect class=\"before\" x=\"264\" y=\"%d\" width=\"%.2f\" height=\"8\" \
-         rx=\"2\"/><rect class=\"after\" x=\"264\" y=\"%d\" width=\"%.2f\" \
-         height=\"8\" rx=\"2\"/>\n"
-        y
-        (old /. largest *. 360.)
-        (y + 12)
-        (now /. largest *. 360.);
-      text 644 (y + 8) 12 (time old);
-      text 644 (y + 23) 12 (time now);
-      text 799 (y + 14) 19 (Printf.sprintf "%.2f×" (old /. now)))
-    rows;
-  let _, old = measurement baseline "agda_solve_512"
-  and _, now = measurement optimized "agda_solve_512" in
-  text 28 690 15
+    "<rect class=\"before\" x=\"350\" y=\"184\" width=\"%.2f\" height=\"5\" \
+     rx=\"2\"/><rect class=\"after\" x=\"350\" y=\"209\" width=\"%.2f\" \
+     height=\"5\" rx=\"2\"/>\n"
+    (old /. largest *. 320.)
+    (now /. largest *. 320.);
+  text ~class_:"muted" 690 191 12 ("before " ^ time old);
+  text ~class_:"accent" 690 216 12 ("after " ^ time now);
+  text ~class_:"number accent" 834 207 27 (Printf.sprintf "%.1f×" (old /. now));
+  text ~class_:"muted" 28 258 11
     (Printf.sprintf
-       "512-variable heap allocation: %.0f → %.0f bytes/op (−%.1f%%)" old now
-       (100. *. (1. -. (now /. old))));
-  text 28 717 12
-    "Isolated solver gains are not whole-compiler or upstream Agda speedups. \
-     Full source timing is within noise.";
-  text 28 741 12
-    "Independent upstream proof checks remain required. Raw samples, source \
-     hashes, and limits are linked in README.";
+       "%d/%d modules have tests · Scoped models; native refinement remains \
+        open."
+       tests modules);
   add "</svg>\n";
   Buffer.contents buffer

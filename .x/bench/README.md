@@ -63,6 +63,11 @@ slower workloads. An isolated solver ratio is not a whole-compiler or upstream
 Agda speedup. CI rendering reuses those historical performance and compatibility
 observations; it does not relabel them as fresh measurements.
 
+The subsequent [local inverse comparison](history/2026_12_10_local_inverse/README.md)
+isolates OxCaml region allocation and nullable lookup on permuted contexts as
+well as the existing identity path. Paired process order alternates to reduce
+host-load bias. It reports GC allocation separately from local-region memory.
+
 ## Continuous collection
 
 From the checkout, run `nix run .#x -- benchmark` with Node.js 24 and `/usr/bin/time`
