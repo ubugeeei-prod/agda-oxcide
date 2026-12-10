@@ -110,6 +110,49 @@ b : Again.next (record { get = 1 }) ≡ 2
 b = refl
 |}
 
+let opened_aliases_keep_the_original_qualified_names () =
+  let definitions =
+    {|
+module M (n : ℕ) where
+  value : ℕ
+  value = n
+  next : ℕ
+  next = suc n
+
+module Outer where
+  open module Applied = M 2 public using () renaming (value to selected)
+|}
+  in
+  accepts
+    (definitions
+   ^ {|
+qualified : Outer.Applied.next ≡ 3
+qualified = refl
+original : Outer.Applied.value ≡ 2
+original = refl
+exported : Outer.selected ≡ 2
+exported = refl
+|}
+    );
+  rejects
+    (definitions ^ "bad : ℕ\nbad = Outer.next\n")
+    "not in scope: Outer.next";
+  rejects
+    (definitions ^ "bad : ℕ\nbad = Outer.Applied.selected\n")
+    "not in scope: Outer.Applied.selected";
+  accepts
+    {|
+module M (n : ℕ) where
+  next : ℕ
+  next = suc n
+
+private
+  open module Applied = M 4 using ()
+
+local : Applied.next ≡ 5
+local = refl
+|}
+
 let a_module_may_be_opened_in_a_telescope () =
   let definitions =
     {|
@@ -244,6 +287,8 @@ let () =
         modules_qualify_and_parameterise_their_contents;
       it "should ensure that a module can be given another name"
         a_module_can_be_given_another_name;
+      it "should filter an opening without filtering its qualified alias"
+        opened_aliases_keep_the_original_qualified_names;
       it "should ensure that a module may be opened in a telescope"
         a_module_may_be_opened_in_a_telescope;
       it "should ensure that private names stay inside their module"

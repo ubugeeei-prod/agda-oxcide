@@ -151,9 +151,8 @@ and declare_one e ctx (declaration : Parse.declaration) =
       fail e token "this directive belongs in a record declaration"
   | Parse.Module { name; params; body } -> module_ e ctx token name params body
   | Parse.Module_alias { opened; name; params; target; directive } -> (
-      (* [module N = M e directive] names what [M] applied to [e] holds after
-         the directive. With parameters of its own, [module N Δ = M e], the
-         arguments may mention them, and what [N] holds takes them first. *)
+      (* A plain alias is filtered by its directive. An opened alias names
+         the full application and uses the directive on the opening. *)
       let target, arguments =
         match target.form with
         | Parse.Ident -> (target, [])
@@ -163,18 +162,17 @@ and declare_one e ctx (declaration : Parse.declaration) =
       in
       match Scope.find_module e.scope (components e target) with
       | Some contents ->
-          let contents =
+          let selected =
+            if opened then contents
+            else apply_directive e token contents directive
+          in
+          let applied =
             match params with
             | [] ->
-                let applied =
-                  Applied_modules.apply e ctx token contents
-                    (apply_directive e token contents directive)
-                    arguments
-                in
-                if arguments = [] && directive.public && ctx.level > 0 then
-                  foreign applied
-                else applied
+                Applied_modules.apply e ctx token contents selected arguments
             | _ ->
+                (* The arguments of [M] may refer to this alias's own
+                   parameters, which its members take first. *)
                 let mark = Core.meta_count e.core in
                 let scope = e.scope and exports = e.exports in
                 let declared = e.declared in
@@ -183,8 +181,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
                 in
                 finish_declaration e mark;
                 let applied =
-                  Applied_modules.apply e inner token contents
-                    (apply_directive e token contents directive)
+                  Applied_modules.apply e inner token contents selected
                     arguments
                 in
                 e.scope <- scope;
@@ -193,10 +190,19 @@ and declare_one e ctx (declaration : Parse.declaration) =
                 retag ctx.level applied
           in
           let path = [ text e name ] in
-          e.scope <- Scope.add_module e.scope path contents;
+          e.scope <- Scope.add_module e.scope path applied;
           if not e.private_ then
-            e.exports <- Scope.add_module e.exports path contents;
-          if opened then merge_scope e token ~public:directive.public contents
+            e.exports <- Scope.add_module e.exports path applied;
+          if opened then
+            let selected = apply_directive e token applied directive in
+            let selected =
+              if
+                params = [] && arguments = [] && directive.public
+                && ctx.level > 0
+              then foreign selected
+              else selected
+            in
+            merge_scope e token ~public:directive.public selected
       | None ->
           fail e target.first
             ("no module " ^ Parse.name_text e.tokens target ^ " in scope"))
