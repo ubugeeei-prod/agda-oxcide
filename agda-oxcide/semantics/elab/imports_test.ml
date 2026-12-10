@@ -351,9 +351,132 @@ c = refl
   accepts ~modules:[ named ]
     "import Named as M\nimport Named as M\na : ℕ\na = M.val\n"
 
+let exported_constructor_overloads_follow_the_expected_type () =
+  let lib =
+    ( "Choices",
+      {|
+module Choices where
+open import Agda.Builtin.Nat renaming (Nat to ℕ)
+open import Agda.Builtin.Bool using (Bool)
+
+data Left : Set where
+  pack : ℕ → Left
+
+data Right : Set where
+  pack : Bool → Right
+|}
+    )
+  in
+  let modules = [ lib ] in
+  accepts ~modules
+    {|
+open import Choices using (Left; Right; pack)
+
+left : Left
+left = pack 3
+
+right : Right
+right = pack true
+
+amount : Left → ℕ
+amount (pack n) = n
+
+test : amount left ≡ 3
+test = refl
+|};
+  accepts ~modules
+    {|
+import Choices as C renaming (pack to tagged)
+
+left : C.Left
+left = C.tagged 3
+
+right : C.Right
+right = C.tagged true
+|}
+
+let exported_overloads_follow_each_constructor_privacy () =
+  let lib =
+    ( "Choices",
+      {|
+module Choices where
+open import Agda.Builtin.Nat renaming (Nat to ℕ)
+
+module Neighbors where
+  data Neighbor : Set where
+    pack : ℕ → Neighbor
+
+module Exported where
+  open Neighbors
+
+  private
+    data Hidden : Set where
+      pack : ℕ → Hidden
+
+  data Public : Set where
+    pack : ℕ → Public
+
+  HiddenAlias : Set
+  HiddenAlias = Hidden
+
+  NeighborAlias : Set
+  NeighborAlias = Neighbor
+
+  hidden-here : HiddenAlias
+  hidden-here = pack 1
+
+  neighbor-here : NeighborAlias
+  neighbor-here = pack 2
+|}
+    )
+  in
+  let modules = [ lib ] in
+  let imported = "import Choices as C\n" in
+  accepts ~modules
+    (imported ^ "good : C.Exported.Public\ngood = C.Exported.pack 3\n");
+  rejects ~modules
+    (imported ^ "bad : C.Exported.HiddenAlias\nbad = C.Exported.pack 3\n")
+    "!=<";
+  rejects ~modules
+    (imported ^ "bad : C.Exported.NeighborAlias\nbad = C.Exported.pack 3\n")
+    "!=<"
+
+let reexported_overloads_stand_beside_local_constructors () =
+  let lib =
+    ( "Choices",
+      {|
+module Choices where
+open import Agda.Builtin.Nat renaming (Nat to ℕ)
+
+module First where
+  data Left : Set where
+    pack : ℕ → Left
+
+module All where
+  open First public
+  data Right : Set where
+    pack : ℕ → Right
+|}
+    )
+  in
+  accepts ~modules:[ lib ]
+    {|
+import Choices as C
+left : C.All.Left
+left = C.All.pack 2
+right : C.All.Right
+right = C.All.pack 3
+|}
+
 let () =
   describe "imports"
     [
+      it "should export constructors with the same name together"
+        exported_constructor_overloads_follow_the_expected_type;
+      it "should preserve private constructors and openings"
+        exported_overloads_follow_each_constructor_privacy;
+      it "should keep re-exported constructors beside newly declared ones"
+        reexported_overloads_stand_beside_local_constructors;
       it "should ensure that an import alone gives qualified names"
         an_import_alone_gives_qualified_names;
       it "should ensure that opening brings names and fixities into scope"

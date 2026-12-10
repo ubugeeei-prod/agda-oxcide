@@ -368,24 +368,36 @@ let pending_fixity e name =
   | Some fixity -> fixity
   | None -> Mixfix.default_fixity
 
+let add_overloads (entry : entity Scope.entry) added = function
+  | Some { Scope.entity = Constructors existing; fixity } ->
+      {
+        Scope.entity =
+          Constructors
+            (added @ List.filter (fun id -> not (List.mem id added)) existing);
+        fixity = Scope.merge_fixity entry.fixity fixity;
+      }
+  | _ -> entry
+
 let declare e name entity =
-  let own = pending_fixity e name in
-  let entry =
-    match (entity, Scope.find e.scope name) with
-    | Constructors added, Some { entity = Constructors existing; fixity } ->
-        (* The name now stands for all of these constructors, and has one
-           fixity for all of them. *)
-        {
-          Scope.entity =
-            Constructors
-              (added @ List.filter (fun id -> not (List.mem id added)) existing);
-          fixity = Scope.merge_fixity own fixity;
-        }
-    | _ -> { Scope.entity; fixity = own }
-  in
-  e.scope <- Scope.add e.scope name entry;
-  if not e.private_ then
-    e.exports <- Scope.add e.exports name { Scope.entity; fixity = own };
+  let entry = { Scope.entity; fixity = pending_fixity e name } in
+  (match entity with
+  | Constructors added ->
+      let previous = Scope.find e.scope name in
+      let visible = add_overloads entry added previous in
+      e.scope <- Scope.add e.scope name visible;
+      if not e.private_ then
+        (* A public binding joins only the already exported constructors.
+           Most declarations share the visible and exported binding. *)
+        let published = Scope.find e.exports name in
+        let entry =
+          match (previous, published) with
+          | Some left, Some right when left == right -> visible
+          | _ -> add_overloads entry added published
+        in
+        e.exports <- Scope.add e.exports name entry
+  | _ ->
+      e.scope <- Scope.add e.scope name entry;
+      if not e.private_ then e.exports <- Scope.add e.exports name entry);
   e.defined <- name :: e.defined;
   e.declared <- Spellings.add name e.declared
 

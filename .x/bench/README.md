@@ -240,3 +240,12 @@ with OxCaml 5.4.0-ox9, the equality-first and absurd-first median elapsed
 times were 35.26 ms and 35.07 ms. Median peak RSS was 17.27 MiB and
 17.48 MiB. The elapsed ranges overlap.
 [Raw paired samples](history/2026_12_10_absurd_refinement/samples.json)
+
+## Exporting constructor overloads
+
+The same source builds 150 modules with two local constructors sharing a
+name in each. Both binaries check 900 definitions. Seven alternating direct
+CLI samples on Darwin arm64 with OxCaml 5.4.0-ox9 had median times of
+19.10 ms before the export fix and 19.61 ms after, with median peak RSS
+of 11.25 MiB and 11.23 MiB respectively. The elapsed ranges overlap.
+[Raw paired samples](history/2026_12_10_constructor_exports/samples.json)

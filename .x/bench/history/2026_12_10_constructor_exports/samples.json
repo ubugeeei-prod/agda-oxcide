@@ -1,0 +1,104 @@
+{
+  "results": [
+    {
+      "mode": "before",
+      "wallNs": 20117000,
+      "maxRssBytes": 11796480,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 24904875,
+      "maxRssBytes": 11780096,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 18409125,
+      "maxRssBytes": 11780096,
+      "definitions": 900
+    },
+    {
+      "mode": "before",
+      "wallNs": 18502667,
+      "maxRssBytes": 11812864,
+      "definitions": 900
+    },
+    {
+      "mode": "before",
+      "wallNs": 19179750,
+      "maxRssBytes": 11780096,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 20127500,
+      "maxRssBytes": 11780096,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 19610042,
+      "maxRssBytes": 11812864,
+      "definitions": 900
+    },
+    {
+      "mode": "before",
+      "wallNs": 16824542,
+      "maxRssBytes": 11894784,
+      "definitions": 900
+    },
+    {
+      "mode": "before",
+      "wallNs": 17717333,
+      "maxRssBytes": 11812864,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 17711458,
+      "maxRssBytes": 11796480,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 17299917,
+      "maxRssBytes": 11780096,
+      "definitions": 900
+    },
+    {
+      "mode": "before",
+      "wallNs": 22022000,
+      "maxRssBytes": 11780096,
+      "definitions": 900
+    },
+    {
+      "mode": "before",
+      "wallNs": 19104042,
+      "maxRssBytes": 11796480,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 24952041,
+      "maxRssBytes": 11812864,
+      "definitions": 900
+    }
+  ],
+  "summary": [
+    {
+      "mode": "before",
+      "modules": 150,
+      "definitions": 900,
+      "wallMs": 19.104042,
+      "maxRssMiB": 11.25
+    },
+    {
+      "mode": "after",
+      "modules": 150,
+      "definitions": 900,
+      "wallMs": 19.610042,
+      "maxRssMiB": 11.234375
+    }
+  ]
+}

@@ -189,3 +189,25 @@ incompatible-several (constructors cs) several p = refl
 incompatible-several several n p = refl
 
 -- Renaming and module names are covered by the executable cases.
+
+-- A single qualified spelling selects a constructor through its expected type.
+module ConstructorExports where
+  data Left : Set where
+    pack : ℕ → Left
+
+  data Right : Set where
+    pack : Bool → Right
+
+open ConstructorExports using (Left; Right; pack)
+
+read-left : Left → ℕ
+read-left (pack n) = n
+
+read-right : Right → Bool
+read-right (pack b) = b
+
+exported-left : read-left (ConstructorExports.pack 3) ≡ 3
+exported-left = refl
+
+exported-right : read-right (ConstructorExports.pack true) ≡ true
+exported-right = refl
