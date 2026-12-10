@@ -377,7 +377,8 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
           ),
         [] )
   | Mixfix.Operator (name, origin, arguments)
-    when local 0 name ctx.names < 0
+    when (not (qualified_operator origin))
+         && local 0 name ctx.names < 0
          &&
          match Scope.find e.scope name with
          | Some { entity = Notation _; _ } -> true
@@ -415,7 +416,19 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
   | Mixfix.Section (Mixfix.After, name, origin, arguments) ->
       (* With the last operand missing, [(e ∙_)], this is the operator applied
          to the operands that are there. *)
-      ( head_of_name e ctx origin.first name,
+      let head =
+        if qualified_operator origin then
+          match
+            Option.bind (qualifier e origin) (fun scope ->
+                Scope.find scope name)
+          with
+          | Some { entity = Notation _; _ } ->
+              unsupported e origin.first "qualified syntax declaration"
+          | Some entry -> head_of_entity e ctx origin.first entry.entity
+          | None -> fail e origin.first ("not in scope: " ^ name)
+        else head_of_name e ctx origin.first name
+      in
+      ( head,
         List.map
           (fun tree ->
             {

@@ -82,6 +82,59 @@ let a_notation_is_imported_with_its_name () =
   rejects ~modules "open import Lib hiding (plus)\na : ℕ\na = 1 ⊞ 2\n"
     "is not a function type"
 
+let a_qualified_operator_keeps_its_namespace_and_fixity () =
+  accepts
+    {|
+module Arithmetic where
+  module Left where
+    infixl 6 _⋄_
+    _⋄_ : ℕ → ℕ → ℕ
+    x ⋄ y = x + x + y
+
+  module Right where
+    infixr 6 _⋄_
+    _⋄_ : ℕ → ℕ → ℕ
+    x ⋄ y = x + x + y
+
+module Alias = Arithmetic
+
+module _ (_⋄_ : ℕ → ℕ → ℕ) where
+  left : (1 Alias.Left.⋄ 2 Alias.Left.⋄ 3) ≡ 11
+  left = refl
+  right : (1 Alias.Right.⋄ 2 Alias.Right.⋄ 3) ≡ 9
+  right = refl
+
+record Ops : Set where
+  infixl 1 _∘_
+  field _∘_ : ℕ → ℕ → ℕ
+
+module _ (o : Ops) where
+  module A = Ops o
+  equal : (1 A.∘ 2) ≡ A._∘_ 1 2
+  equal = refl
+|};
+  rejects
+    {|
+module Hidden where
+  private
+    _⋄_ : ℕ → ℕ → ℕ
+    x ⋄ y = x + y
+bad : ℕ
+bad = 1 Hidden.⋄ 2
+|}
+    "is not a function type";
+  rejects
+    {|
+module M where
+  op : ℕ
+  op = 1
+  _op_ : (ℕ → ℕ → ℕ) → ℕ → ℕ
+  f op n = f n n
+bad : ℕ
+bad = _+_ M.op 2
+|}
+    "ambiguous"
+
 let () =
   describe "notations"
     [
@@ -91,4 +144,6 @@ let () =
         a_notation_must_fit_its_name;
       it "should ensure that a notation is imported with its name"
         a_notation_is_imported_with_its_name;
+      it "should resolve a qualified operator through its module's fixity"
+        a_qualified_operator_keeps_its_namespace_and_fixity;
     ]

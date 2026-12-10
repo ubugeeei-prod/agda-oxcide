@@ -47,5 +47,33 @@ _ = refl
 _ : value [] ≡ 0
 _ = refl
 
--- Resolution of mixfix operators is specified in lib/mixfix; this covers the
--- numerals the elaborator reads from names.
+-- The qualifier selects the operator and fixity before elaboration. The
+-- right- and left-associated expressions below have different normal forms.
+module Arithmetic where
+  module Left where
+    infixl 6 _⋄_
+    _⋄_ : ℕ → ℕ → ℕ
+    x ⋄ y = x + x + y
+
+  module Right where
+    infixr 6 _⋄_
+    _⋄_ : ℕ → ℕ → ℕ
+    x ⋄ y = x + x + y
+
+module Alias = Arithmetic
+
+module _ (_⋄_ : ℕ → ℕ → ℕ) where
+  qualified-left : (1 Alias.Left.⋄ 2 Alias.Left.⋄ 3) ≡ 11
+  qualified-left = refl
+
+  qualified-right : (1 Alias.Right.⋄ 2 Alias.Right.⋄ 3) ≡ 9
+  qualified-right = refl
+
+record Ops : Set where
+  infixl 1 _∘_
+  field _∘_ : ℕ → ℕ → ℕ
+
+module _ (o : Ops) where
+  module A = Ops o
+  qualified-record-operator : (1 A.∘ 2) ≡ A._∘_ 1 2
+  qualified-record-operator = refl

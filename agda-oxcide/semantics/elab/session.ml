@@ -300,27 +300,28 @@ let components e (expr : Parse.expr) =
   in
   collect expr.first
 
+let qualifier e (expr : Parse.expr) =
+  let rec follow scope token =
+    if token >= expr.last then Some scope
+    else
+      match Scope.find_module scope [ text e token ] with
+      | None -> None
+      | Some nested -> follow nested (token + 2)
+  in
+  follow e.scope expr.first
+
 let find_entity e (expr : Parse.expr) =
   if expr.first = expr.last then
     Option.map
       (fun (entry : entity Scope.entry) -> entry.entity)
       (Scope.find e.scope (text e expr.first))
   else
-    let parts = components e expr in
-    let rec split = function
-      | [] -> ([], "")
-      | [ name ] -> ([], name)
-      | head :: rest ->
-          let path, name = split rest in
-          (head :: path, name)
-    in
-    let path, name = split parts in
-    match Scope.find_module e.scope path with
+    match qualifier e expr with
     | None -> None
     | Some scope ->
         Option.map
           (fun (entry : entity Scope.entry) -> entry.entity)
-          (Scope.find scope name)
+          (Scope.find scope (text e expr.last))
 
 (* A name that more than one opened module brings stands for none of them,
    and using it is an error. *)

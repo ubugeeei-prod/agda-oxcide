@@ -85,6 +85,14 @@ let section_operands side (origin : Parse.expr) arguments =
   in
   insert 0 arguments
 
+let qualified_operator (expr : Parse.expr) =
+  expr.first <> expr.last && match expr.form with Ident -> true | _ -> false
+
+let qualified_notations scope name =
+  Scope.notations scope name
+  |> List.filter (fun (notation : Mixfix.notation) ->
+         String.equal notation.parts.(0) name)
+
 (* In a pattern a name like [_∙] can only be a variable, so [sections] is
    off there. *)
 let classify ?(parts = []) ~sections e ctx (atom : Parse.expr) =
@@ -115,6 +123,27 @@ let classify ?(parts = []) ~sections e ctx (atom : Parse.expr) =
                     Mixfix.Joined (atom, first, second, notations)
                 | None -> Mixfix.Atom atom))
         | notations -> Mixfix.Part (atom, name, notations))
+  | Parse.Ident when sections -> (
+      match qualifier e atom with
+      | None -> Mixfix.Atom atom
+      | Some scope -> (
+          let part = text e atom.last in
+          if Scope.find scope part <> None && not (List.memq atom parts) then
+            Mixfix.Atom atom
+          else
+            match qualified_notations scope part with
+            | [] -> Mixfix.Atom atom
+            | notations ->
+                List.iter
+                  (fun (notation : Mixfix.notation) ->
+                    if Scope.is_conflicting notation.fixity then
+                      fail e atom.first
+                        "conflicting fixities for a qualified operator";
+                    if Array.length notation.parts <> 1 then
+                      unsupported e atom.first
+                        "qualified operators with multiple name parts")
+                  notations;
+                Mixfix.Part (atom, part, notations)))
   | _ -> Mixfix.Atom atom
 
 (* A token that is a name in scope and also a part of an operator in scope
@@ -127,6 +156,12 @@ let dual e ctx (atom : Parse.expr) =
       local 0 name ctx.names < 0
       && Scope.find e.scope name <> None
       && Scope.notations e.scope name <> []
+  | Parse.Ident -> (
+      match qualifier e atom with
+      | None -> false
+      | Some scope ->
+          let part = text e atom.last in
+          Scope.find scope part <> None && qualified_notations scope part <> [])
   | _ -> false
 
 (* The other readings of a sequence: every way of taking at least one such
