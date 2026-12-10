@@ -114,6 +114,18 @@ let invalid_ranges_capacities_and_owners_are_rejected () =
           ignore
             (Tree.token example.store Tree.Text example.source ~start ~length)))
     [ (0, 0); (-1, 1); (0, -1); (1, max_int); (max_int, 1) ];
+  (* The range check rejects ranges past the source, before reading it. *)
+  List.iter
+    (fun (start, length) ->
+      raises ~expected:"Tree.token: invalid or empty byte range"
+        ~matches:(function
+          | Invalid_argument message ->
+              String.equal message "Tree.token: invalid or empty byte range"
+          | _ -> false)
+        (fun () ->
+          ignore
+            (Tree.token example.store Tree.Text example.source ~start ~length)))
+    [ (1, 9); (3, 7); (9, 1); (10, 1) ];
   invalid_argument (fun () -> ignore (Tree.create_store ~capacity:(-1)));
   let other = Tree.create_store ~capacity:0 in
   invalid_argument (fun () ->
@@ -144,12 +156,69 @@ let deep_queries_do_not_use_the_native_call_stack () =
     (Tree.Query.find_first (Tree.Query.kind_is Tree.Comment) root = None)
     "a missing kind matched"
 
+(* Byte lookup ends at a leaf, searches stop at the first match in preorder,
+   and range predicates include exactly the nodes inside their range. *)
+let queries_reach_leaves_and_stop_at_the_first_match () =
+  let example = example () in
+  let root = Tree.root example.tree in
+  for position = 0 to Source.length example.source - 1 do
+    let leaf = Tree.Query.at_byte position root |> unwrap in
+    equal_int ~expected:0 (Tree.child_count leaf);
+    require
+      (Option.is_some (Tree.token_text leaf))
+      "byte lookup stopped above a leaf"
+  done;
+  let first_text =
+    Tree.Query.find_first (Tree.Query.kind_is Tree.Text) root |> unwrap
+  in
+  equal_int ~expected:0 (Tree.offset first_text);
+  let comment =
+    Tree.Query.find_first (Tree.Query.kind_is Tree.Comment) root |> unwrap
+  in
+  let within start length = Tree.Query.within ~start ~length comment in
+  require (within 2 3) "the exact range";
+  require (within 0 5) "a range from the first byte";
+  require (within 2 (max_int - 2)) "the widest range that does not overflow";
+  require (not (within 3 2)) "a range that starts inside the node";
+  require (not (within 2 2)) "a range that ends inside the node";
+  let empty = Tree.root (Tree.node example.store Tree.Error [||]) in
+  require
+    (Tree.Query.within ~start:0 ~length:0 empty)
+    "an empty range holds an empty node";
+  require
+    (Tree.Query.find_first
+       (Tree.Query.both
+          (Tree.Query.kind_is Tree.Comment)
+          (Tree.Query.within ~start:0 ~length:2))
+       root
+    = None)
+    "both matched with only one of its predicates"
+
+(* Interior nodes are shared by kind and children; a token is never a node. *)
+let interior_nodes_are_shared_by_kind_and_children () =
+  let example = example () in
+  require
+    (Tree.same example.tree
+       (Tree.node example.store Tree.Root (Array.copy example.children)))
+    "equal interior nodes were not shared";
+  require
+    (not
+       (Tree.same
+          (Tree.node example.store Tree.Group [| example.unicode |])
+          (Tree.node example.store Tree.Group [| example.name; example.name |])))
+    "nodes of equal width but different children were shared";
+  require
+    (not
+       (Tree.same example.name
+          (Tree.node example.store Tree.Text [| example.name |])))
+    "a token and a node of its kind and width were shared"
+
 let missing_children_have_no_view () =
   let root = Tree.root (example ()).tree in
   List.iter
     (fun index ->
       require (Tree.child root index = None) "an invalid child index has a view")
-    [ -1; max_int ]
+    [ -1; 4; max_int ]
 
 let () =
   run "tree"
@@ -173,4 +242,8 @@ let () =
       case "20,000 nested groups avoid the native call stack"
         deep_queries_do_not_use_the_native_call_stack;
       case "missing children have no view" missing_children_have_no_view;
+      case "queries reach leaves and stop at the first match"
+        queries_reach_leaves_and_stop_at_the_first_match;
+      case "interior nodes are shared by kind and children"
+        interior_nodes_are_shared_by_kind_and_children;
     ]

@@ -74,6 +74,12 @@ let branch_changes_replace_obsolete_dependencies () =
   equal_int ~expected:0 (Incremental.get p.engine conditional);
   equal_int ~expected:calls (Incremental.executions conditional)
 
+let rejected message exercise =
+  raises ~expected:message
+    ~matches:(function
+      | Invalid_argument found -> String.equal found message | _ -> false)
+    exercise
+
 let readers_expire_when_their_evaluation_finishes () =
   let p = pipeline () in
   let saved = ref None in
@@ -85,7 +91,9 @@ let readers_expire_when_their_evaluation_finishes () =
   ignore (Incremental.get p.engine query);
   match !saved with
   | Some reader ->
-      invalid_argument (fun () -> ignore (Incremental.read reader p.parity))
+      (* It is refused as expired, not merely as some other evaluation's. *)
+      rejected "Incremental.read: expired reader" (fun () ->
+          ignore (Incremental.read reader p.parity))
   | None -> fail "the query did not save its reader"
 
 let computation_failures_do_not_poison_the_cache () =
@@ -172,6 +180,15 @@ let cross_engine_access_cannot_bypass_the_reader () =
         0)
   in
   invalid_argument (fun () -> ignore (Incremental.get p.engine hidden_write));
+  (* Outside any evaluation, the engine check itself refuses the mix. *)
+  rejected "Incremental: mixed engines" (fun () ->
+      Incremental.set p.engine input 43);
+  let mixed_read =
+    Incremental.derive p.engine ~equal:Int.equal (fun reader ->
+        Incremental.read reader (Incremental.source input))
+  in
+  rejected "Incremental: mixed engines" (fun () ->
+      ignore (Incremental.get p.engine mixed_read));
   equal_int ~expected:42 (Incremental.get other (Incremental.source input))
 
 let independent_domains_have_independent_evaluation_guards () =
@@ -280,6 +297,34 @@ let default_depth_bounds_cached_dependency_revalidation () =
   done;
   equal_int ~expected:1 (Incremental.get engine (Incremental.source input))
 
+(* The documented default depth is 256: the default engine accepts exactly the
+   chains of fresh queries that an engine created with 256 accepts. *)
+let default_depth_is_256 () =
+  let deepest create =
+    let fits length =
+      let engine = create () in
+      let input = Incremental.input engine ~equal:Int.equal 0 in
+      let previous = ref (Incremental.source input) in
+      for _ = 1 to length do
+        let dependency = !previous in
+        previous :=
+          Incremental.derive engine ~equal:Int.equal (fun reader ->
+              Incremental.read reader dependency)
+      done;
+      match Incremental.get engine !previous with
+      | _ -> true
+      | exception Incremental.Resource_exhausted Incremental.Dependency_depth ->
+          false
+    in
+    let rec search length =
+      if fits (length + 1) then search (length + 1) else length
+    in
+    search 0
+  in
+  let explicit = deepest (fun () -> Incremental.create ~max_depth:256 ()) in
+  require (explicit < 300) "a depth of 256 did not bound the chain";
+  equal_int ~expected:explicit (deepest (fun () -> Incremental.create ()))
+
 let saturated_dependency_memo_keeps_all_reads_tracked () =
   let engine = Incremental.create () in
   let inputs =
@@ -334,6 +379,7 @@ let () =
         depth_exhaustion_unwinds_the_active_chain;
       case "zero and negative query limits are explicit"
         zero_and_negative_query_limits_are_explicit;
+      case "the default depth is 256" default_depth_is_256;
       case "default depth bounds 5,000 cached dependencies"
         default_depth_bounds_cached_dependency_revalidation;
       case "a saturated dependency memo retains every read"

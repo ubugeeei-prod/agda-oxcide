@@ -45,6 +45,52 @@ let capacity_must_fit_the_limit () =
   invalid_argument (fun () ->
       ignore (Build.create ~initial_capacity:4 ~limit:3))
 
+let limits_are_checked_against_the_largest_string () =
+  ignore (Build.create ~initial_capacity:0 ~limit:Sys.max_string_length);
+  invalid_argument (fun () ->
+      ignore
+        (Build.create ~initial_capacity:0 ~limit:(Sys.max_string_length + 1)))
+
+(* Storage doubles while doubling fits, then stops at the limit; a large
+   limit is never reserved ahead of use. *)
+let capacity_grows_by_doubling_within_the_limit () =
+  let build = Build.create ~initial_capacity:4 ~limit:10 in
+  Build.append build "12345";
+  equal_int ~expected:8 (Build.capacity build);
+  Build.append build "6789";
+  equal_int ~expected:10 (Build.capacity build);
+  Build.append build "0";
+  equal_int ~expected:10 (Build.capacity build);
+  invalid_argument (fun () -> Build.append build "x");
+  let large = Build.create ~initial_capacity:4 ~limit:(1 lsl 20) in
+  Build.append large "12345";
+  equal_int ~expected:8 (Build.capacity large)
+
+(* Ranges that touch either end are accepted; the rest are rejected by the
+   range check itself, before any byte is read. *)
+let slice_ranges_are_checked_before_reading () =
+  let rejected message append =
+    raises ~expected:message
+      ~matches:(function
+        | Invalid_argument found -> String.equal found message | _ -> false)
+      append
+  in
+  List.iter
+    (fun (start, length, expected) ->
+      let build = Build.create ~initial_capacity:0 ~limit:8 in
+      Build.append_slice build "abc" ~start ~length;
+      Build.append_bytes_slice build (Bytes.of_string "abc") ~start ~length;
+      equal_string ~expected:(expected ^ expected) (Build.contents build))
+    [ (0, 0, ""); (0, 3, "abc"); (3, 0, ""); (1, 2, "bc") ];
+  List.iter
+    (fun (start, length) ->
+      let build = Build.create ~initial_capacity:0 ~limit:8 in
+      rejected "Build.append_slice: invalid byte range" (fun () ->
+          Build.append_slice build "abc" ~start ~length);
+      rejected "Build.append_bytes_slice: invalid byte range" (fun () ->
+          Build.append_bytes_slice build (Bytes.of_string "abc") ~start ~length))
+    [ (-1, 1); (0, -1); (1, 3); (3, 1); (4, 0) ]
+
 let byte_appends_copy_the_input_before_it_changes () =
   let build = Build.create ~initial_capacity:0 ~limit:8 in
   let input = Bytes.of_string "01234" in
@@ -69,6 +115,12 @@ let () =
       case "limit failures preserve contents"
         exceeding_the_limit_leaves_contents_unchanged;
       case "capacity fits the configured limit" capacity_must_fit_the_limit;
+      case "limits are checked against the largest string"
+        limits_are_checked_against_the_largest_string;
+      case "capacity grows by doubling within the limit"
+        capacity_grows_by_doubling_within_the_limit;
+      case "slice ranges are checked before reading"
+        slice_ranges_are_checked_before_reading;
       case "byte appends copy before input mutation"
         byte_appends_copy_the_input_before_it_changes;
     ]
