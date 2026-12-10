@@ -314,6 +314,28 @@ and instances e ctx token (inner : Parse.declaration list) =
   if (not local) && (ctx.level <> 0 || e.nesting <> 0) then
     unsupported e token
       "instance declarations in a parameterized or local context";
+  let nested (declaration : Parse.declaration) =
+    match declaration.decl with
+    | Parse.Block (Parse.Instance_block, _) -> true
+    | _ -> false
+  in
+  (* An inline let can place the next instance keyword inside the implicit
+     layout block of the preceding one. Its declarations use the same scope. *)
+  let[@tail_mod_cons] rec flatten pending
+      (declarations : Parse.declaration list) =
+    match declarations with
+    | [] -> (
+        match pending with [] -> [] | rest :: pending -> flatten pending rest)
+    | { decl = Parse.Block (Parse.Instance_block, children); _ } :: rest ->
+        Core.tick e.core;
+        flatten (rest :: pending) children
+    | declaration :: rest ->
+        Core.tick e.core;
+        declaration :: flatten pending rest
+  in
+  let inner =
+    if local && List.exists nested inner then flatten [] inner else inner
+  in
   List.iter
     (fun (declaration : Parse.declaration) ->
       match declaration.decl with

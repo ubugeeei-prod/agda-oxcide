@@ -92,3 +92,21 @@ module ExpectedResult where
   module _ (commute : (m n : ℕ) → m + n ≡ n + m) where
     right : (m : ℕ) {n d : ℕ} .{{_ : Permit d}} → Box d → Holds (m + n) d
     right m {n} rewrite commute m n = left {n} m
+
+module ConsecutiveBlocks where
+  record First : Set where
+    constructor first
+    field first-number : ℕ
+
+  record Second : Set where
+    constructor second
+    field second-number : ℕ
+
+  combine : {{a : First}} → {{b : Second}} → ℕ
+  combine {{a}} {{b}} = First.first-number a + Second.second-number b
+
+  together : ℕ
+  together = let instance _ = first 2 ; instance _ = second 5 in combine
+
+  together-value : together ≡ 7
+  together-value = refl
