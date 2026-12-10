@@ -17,3 +17,4 @@ The benchmark comparison preserved the workload, run count, checksum, allocated
 bytes, and work counters in all 196 rows from `bench` and `bench-agda`. The
 full-rate `source_copy` profile preserved checksum 32 and 512 sampled words.
 Wall and CPU times vary between runs.
+[Benchmark samples](../bench/history/2026_12_10_bench_extraction/README.md)

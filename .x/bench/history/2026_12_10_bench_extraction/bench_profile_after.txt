@@ -1,0 +1,19 @@
+profile: workload=source_copy iterations=64 sampling_rate=1 checksum=32 word_samples=512
+heap=minor word_samples=384
+Raised by primitive operation at Stdlib__Bytes.sub in file "bytes.ml" (inlined), line 86, characters 12-22
+Called from Stdlib__String.sub in file "string.ml" (inlined), line 52, characters 2-23
+Called from Source.slice in file "lib/text/source/source.ml", line 16, characters 46-78
+Called from Workloads.source_copy.(fun) in file ".x/bench/workloads.ml" (inlined), line 74, characters 12-47
+Called from Workloads.repeat in file ".x/bench/workloads.ml" (inlined), line 22, characters 28-65
+Called from Workloads.source_copy in file ".x/bench/workloads.ml", lines 72-77, characters 2-221
+Called from Bench.sample_allocations in file "lib/bench/bench.ml", line 57, characters 19-33
+Called from Measure.profile in file ".x/bench/measure.ml", line 57, characters 4-68
+Called from Dune__exe__Bench.parse_and_run in file ".x/bench/bench.ml", line 121, characters 6-71
+heap=minor word_samples=128
+Raised by primitive operation at Source.slice in file "lib/text/source/source.ml", line 16, characters 41-78
+Called from Workloads.source_copy.(fun) in file ".x/bench/workloads.ml" (inlined), line 74, characters 12-47
+Called from Workloads.repeat in file ".x/bench/workloads.ml" (inlined), line 22, characters 28-65
+Called from Workloads.source_copy in file ".x/bench/workloads.ml", lines 72-77, characters 2-221
+Called from Bench.sample_allocations in file "lib/bench/bench.ml", line 57, characters 19-33
+Called from Measure.profile in file ".x/bench/measure.ml", line 57, characters 4-68
+Called from Dune__exe__Bench.parse_and_run in file ".x/bench/bench.ml", line 121, characters 6-71
