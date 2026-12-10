@@ -81,16 +81,22 @@ let () =
       let identity = List.hd fixtures in
       let input = In_channel.with_open_bin identity In_channel.input_all in
       List.iter
-        (fun (stage, heading) ->
+        (fun (stage, heading, fragments) ->
           let file = expect 0 [ "dump"; stage; identity ] in
           let piped = expect ~input 0 [ "dump"; stage; "-" ] in
           require
             (String.starts_with ~prefix:heading file.stdout)
             "missing versioned IR header";
+          List.iter (containing file.stdout) fragments;
           equal_string ~expected:file.stdout piped.stdout;
           equal_string ~expected:"" file.stderr;
           equal_string ~expected:"" piped.stderr)
-        [ ("lossless", "agx-ir lossless v1\n"); ("hir", "agx-ir hir v1\n") ]);
+        [
+          ("lossless", "agx-ir lossless v1\n", [ "\nconcrete\n" ]);
+          ( "hir",
+            "agx-ir hir v2\n",
+            [ "\nfn @identity.identity :"; " → "; "return %0" ] );
+        ]);
   it "should show recoverable syntax and withhold rejected checked HIR"
     (fun () ->
       let malformed =
