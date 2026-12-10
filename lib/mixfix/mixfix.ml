@@ -67,8 +67,7 @@ exception No_parse
    postfix operator that remains when an outer hole is left open. Inner holes
    take any expression. Candidates that share a first part are tried longest
    first, then in scope order. *)
-let resolve_plain ?(max_steps = 1_000_000) (tokens : 'atom token array) =
-  if max_steps < 0 then invalid_arg "Mixfix.resolve: negative limit";
+let resolve_plain ~max_steps (tokens : 'atom token array) =
   let count = Array.length tokens in
   let furthest = ref 0 in
   let remaining = ref max_steps in
@@ -390,13 +389,35 @@ let resolve_plain ?(max_steps = 1_000_000) (tokens : 'atom token array) =
   | _, position -> Error (min (count - 1) (max position !furthest))
   | exception No_parse -> Error (min (count - 1) !furthest)
 
+(* Every token is an atom. Build the arguments from right to left so the
+   application already owns its final list when it leaves the loop. *)
+let resolve_atoms tokens =
+  let leaf index =
+    match tokens.(index) with
+    | Atom atom -> Leaf atom
+    | Part _ | Opening _ | Joined _ -> assert false
+  in
+  match Array.length tokens with
+  | 0 -> Error (-1)
+  | 1 -> Ok (leaf 0)
+  | count ->
+      let mutable arguments = [] in
+      for index = count - 1 downto 1 do
+        arguments <- leaf index :: arguments
+      done;
+      Ok (Apply (leaf 0, arguments))
+
 (* A [Joined] token is two parts around a hole that is left open. The hole is
    filled with the token's own atom, which marks it; the sequence is resolved
    as if it had been written out; and the operator that holds a marked atom
    as an argument becomes a section with that hole open. *)
-let resolve ?max_steps (tokens : 'atom token array) =
-  if not (Array.exists (function Joined _ -> true | _ -> false) tokens) then
-    resolve_plain ?max_steps tokens
+let resolve ?(max_steps = 1_000_000) (tokens : 'atom token array) =
+  if max_steps < 0 then invalid_arg "Mixfix.resolve: negative limit";
+  if max_steps = 0 then raise Resource_exhausted;
+  if Array.for_all (function Atom _ -> true | _ -> false) tokens then
+    resolve_atoms tokens
+  else if not (Array.exists (function Joined _ -> true | _ -> false) tokens)
+  then resolve_plain ~max_steps tokens
   else
     let expanded = ref [] in
     let positions = ref [] in
@@ -439,7 +460,7 @@ let resolve ?max_steps (tokens : 'atom token array) =
                     (List.filteri (fun other _ -> other <> index) arguments) )
           | None -> Operator (name, origin, List.map close arguments))
     in
-    match resolve_plain ?max_steps (Array.of_list (List.rev !expanded)) with
+    match resolve_plain ~max_steps (Array.of_list (List.rev !expanded)) with
     | Ok tree -> Ok (close tree)
     | Error position ->
         Error positions.(min position (Array.length positions - 1))

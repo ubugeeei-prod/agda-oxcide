@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "baseline_revision": "35d3e3030ba1727fb2253a7a253db4fb36e70795",
+  "final_source_sha256": {
+    "lib/mixfix/mixfix.ml": "19ada2d32f8165764abeffaec29cbcecdcc8f6d8a12b528d9ff1289490b26c39"
+  },
+  "executable_sha256": {
+    "before": "9e23b29b21c748364615e8ec0f7411f56e41351c0c303553ef960f9e800c73c9",
+    "after": "50a73c48c0231d45bfc59eaf894fb42114856291e81d67d30a81d6abe15f0a9d"
+  },
+  "comparison": "Same checkout. Compare ordinary application resolution before integrating the next compatibility commits.",
+  "platform": "Darwin 25.4.0",
+  "architecture": "arm64",
+  "cpu": "Apple M5 Pro",
+  "logical_cpus": 15,
+  "memory_bytes": 51539607552,
+  "compiler": "5.4.0+ox",
+  "profile": "release",
+  "arguments": [
+    "bench-agda",
+    "--iterations",
+    "128",
+    "--warmup",
+    "3",
+    "--runs",
+    "1"
+  ],
+  "batches": 11,
+  "schedule": "Alternating order within each pair",
+  "ocamlrunparam": null
+}

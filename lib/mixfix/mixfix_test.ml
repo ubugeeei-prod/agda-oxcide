@@ -120,6 +120,23 @@ let application_binds_tighter_than_operators () =
   equal_string ~expected:"(f a)" (resolve "f a");
   equal_string ~expected:"a" (resolve "a")
 
+let ordinary_applications_preserve_order_and_budget () =
+  require (Mixfix.resolve [||] = Error (-1)) "the empty token array parsed";
+  let tokens = Array.init 1024 (fun index -> Mixfix.Atom index) in
+  raises ~expected:"Mixfix.Resource_exhausted"
+    ~matches:(function Mixfix.Resource_exhausted -> true | _ -> false)
+    (fun () -> ignore (Mixfix.resolve ~max_steps:0 tokens));
+  invalid_argument (fun () -> ignore (Mixfix.resolve ~max_steps:(-1) tokens));
+  match Mixfix.resolve ~max_steps:1 tokens with
+  | Ok (Mixfix.Apply (Mixfix.Leaf 0, arguments)) ->
+      equal_int ~expected:1023 (List.length arguments);
+      List.iteri
+        (fun index -> function
+          | Mixfix.Leaf value -> equal_int ~expected:(index + 1) value
+          | _ -> fail "an argument changed shape")
+        arguments
+  | _ -> fail "the head of an ordinary application changed"
+
 let prefix_postfix_and_closed_operators_resolve () =
   equal_string ~expected:"[¬_ [_≡_ a b]]" (resolve "¬ a ≡ b");
   equal_string ~expected:"[_+_ [-_ a] b]" (resolve "- a + b");
@@ -375,6 +392,8 @@ let () =
         precedence_and_associativity_group_operands;
       it "should ensure that application binds tighter than operators"
         application_binds_tighter_than_operators;
+      it "should keep ordinary applications in source order within their budget"
+        ordinary_applications_preserve_order_and_budget;
       it "should ensure that prefix, postfix, and closed operators resolve"
         prefix_postfix_and_closed_operators_resolve;
       it "should ensure that general mixfix operators resolve"
