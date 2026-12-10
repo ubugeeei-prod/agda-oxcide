@@ -61,7 +61,7 @@ from imports. These are the largest groups by diagnostic location.
 | 39 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 | 35 | termination checking fails for `<₋-accessible[_]` at line 88 | `Relation.Binary.Construct.Add.Infimum.Strict` |
 | 31 | implicit function types in a sum fail conversion at line 54 | `Relation.Binary.Construct.Intersection` |
-| 26 | `Agda.Builtin.Int` | `Data.Integer.Base` |
+| 26 | a with-expression cannot find an instance of `NonZero` at line 283 | `Data.Integer.Base` |
 | 17 | an implicit argument remains unsolved at line 107 | `Data.Vec.N-ary` |
 | 14 | an implicit argument remains unsolved at line 52 | `Data.List.Relation.Binary.Pointwise.Base` |
 | 12 | `Agda.Builtin.Word` | `Data.Word64.Base` |

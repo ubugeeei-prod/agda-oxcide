@@ -9,6 +9,7 @@ open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.Maybe using (Maybe)
 open import Agda.Builtin.Char using (Char; primCharToNat; primNatToChar; primCharEquality)
 open import Agda.Builtin.String using (String; primStringAppend; primStringEquality; primShowNat)
+open import Agda.Builtin.Int using (Int; pos; negsuc; primShowInteger)
 
 -- The kernel evaluates these builtins directly on literals. The clauses in
 -- the embedded modules remain the definition; these laws are consequences the
@@ -61,6 +62,15 @@ append-number = refl
 
 same-string : primStringEquality "😀" "\x1f600" ≡ true
 same-string = refl
+
+show-integer-zero : primShowInteger (pos 0) ≡ "0"
+show-integer-zero = refl
+
+show-integer-negative : primShowInteger (negsuc 41) ≡ "-42"
+show-integer-negative = refl
+
+show-integer-limit : primShowInteger (negsuc 4611686018427387903) ≡ "-4611686018427387904"
+show-integer-limit = refl
 
 -- Machine integers are bounded; a literal result outside that range is
 -- refused as a resource limit instead of wrapping.

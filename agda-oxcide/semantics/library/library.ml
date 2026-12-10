@@ -205,6 +205,27 @@ primitive
   primShowNat : Nat → String
 |}
 
+let int =
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+
+module Agda.Builtin.Int where
+
+open import Agda.Builtin.Nat using (Nat)
+open import Agda.Builtin.String using (String)
+
+infix 8 pos
+
+data Int : Set where
+  pos : Nat → Int
+  negsuc : Nat → Int
+
+{-# BUILTIN INTEGER Int #-}
+{-# BUILTIN INTEGERPOS pos #-}
+{-# BUILTIN INTEGERNEGSUC negsuc #-}
+
+primitive primShowInteger : Int → String
+|}
+
 let modules =
   [
     ("Agda.Builtin.Bool", bool);
@@ -217,6 +238,7 @@ let modules =
     ("Agda.Builtin.Strict", strict);
     ("Agda.Builtin.Char", char);
     ("Agda.Builtin.String", string);
+    ("Agda.Builtin.Int", int);
   ]
 
 let find : string -> string option =

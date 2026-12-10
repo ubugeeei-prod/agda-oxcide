@@ -195,11 +195,12 @@ let strict_primitive e token name type_ =
   Primitive (Strict strict)
 
 let primitive e token name expected =
-  let known name =
+  let builtin_id name =
     match builtin e name with
-    | Some id -> Def id
+    | Some id -> id
     | None -> fail e token ("primitive needs the " ^ name ^ " builtin")
   in
+  let known name = Def (builtin_id name) in
   let arrow domain codomain = Pi (Core.explicit "", domain, codomain) in
   let validate expected_type definition =
     if
@@ -233,6 +234,12 @@ let primitive e token name expected =
       operation String_equal (arrow string (arrow string (known "BOOL")))
   | "primShowNat" ->
       operation Show_nat (arrow (known "NATURAL") (known "STRING"))
+  | "primShowInteger" ->
+      let positive = builtin_id "INTEGERPOS" in
+      let negative = builtin_id "INTEGERNEGSUC" in
+      operation
+        (Show_int { positive; negative })
+        (arrow (known "INTEGER") (known "STRING"))
   | _ -> strict_primitive e token name expected
 
 let pragma e token =
@@ -313,6 +320,40 @@ let pragma e token =
       | "NATLESS" -> function_ Nat_less
       | "NATDIVSUCAUX" -> function_ Nat_div_helper
       | "NATMODSUCAUX" -> function_ Nat_mod_helper
+      | "INTEGER" ->
+          let id, info = datatype () in
+          let nat =
+            match Session.builtin e "NATURAL" with
+            | Some nat -> nat
+            | None -> fail e token "INTEGER needs the NATURAL builtin"
+          in
+          let type_ =
+            Core.eval core [] (Pi (Core.explicit "", Def nat, Def id))
+          in
+          if
+            info.parameters <> 0 || info.indices <> 0 || info.record
+            || Array.length info.constructors <> 2
+            || not
+                 (Array.for_all
+                    (fun constructor ->
+                      (constructor_of e constructor).fields = 1
+                      && Core.convertible core 0
+                           (Core.global core constructor).type_value type_)
+                    info.constructors)
+          then fail e token "INTEGER needs two constructors from NATURAL";
+          bind builtin id
+      | "INTEGERPOS" | "INTEGERNEGSUC" ->
+          let id = constructor () in
+          (match Session.builtin e "INTEGER" with
+          | Some integer when (constructor_of e id).datatype = integer -> ()
+          | _ -> fail e token (builtin ^ " needs a constructor of INTEGER"));
+          let other =
+            if builtin = "INTEGERPOS" then "INTEGERNEGSUC" else "INTEGERPOS"
+          in
+          if Session.builtin e other = Some id then
+            fail e token
+              "INTEGERPOS and INTEGERNEGSUC need different constructors";
+          bind builtin id
       | "CHAR" | "STRING" -> (
           let kind = if builtin = "CHAR" then Character_type else String_type in
           match Scope.find e.scope name with

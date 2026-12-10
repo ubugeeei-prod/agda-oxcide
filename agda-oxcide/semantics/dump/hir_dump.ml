@@ -398,6 +398,12 @@ let primitive out (node : Core.primitive) =
   | Text_operation String_append -> add out "string-append"
   | Text_operation String_equal -> add out "string-equal"
   | Text_operation Show_nat -> add out "show-nat"
+  | Text_operation (Show_int { positive; negative }) ->
+      add out "show-int[";
+      con out positive;
+      add out ",";
+      con out negative;
+      add out "]"
   | Strict Force -> add out "force"
   | Strict (Force_lemma id) ->
       add out "force-lemma[";

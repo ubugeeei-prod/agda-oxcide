@@ -133,7 +133,7 @@ and apply_text st id operation arguments =
   in
   tick st;
   match (operation, arguments) with
-  | (Char_to_nat | Nat_to_char | Show_nat), [ input ] -> (
+  | (Char_to_nat | Nat_to_char | Show_nat | Show_int _), [ input ] -> (
       let input = force st input in
       match (operation, input) with
       | Char_to_nat, VLit (Character scalar) -> VLit (Nat scalar)
@@ -143,6 +143,15 @@ and apply_text st id operation arguments =
             (Character
                (if scalar >= 0xd800 && scalar <= 0xdfff then 0xfffd else scalar))
       | Show_nat, VLit (Nat number) -> VLit (Text (string_of_int number))
+      | Show_int { positive; negative }, VCon (constructor, [ magnitude ])
+        when constructor = positive || constructor = negative -> (
+          match force st magnitude with
+          | VLit (Nat number) ->
+              let value =
+                if constructor = positive then number else -1 - number
+              in
+              VLit (Text (string_of_int value))
+          | magnitude -> blocked magnitude magnitude)
       | _ -> blocked input input)
   | (Char_equal | String_append | String_equal), [ left; right ] -> (
       let left = force st left and right = force st right in

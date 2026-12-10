@@ -66,6 +66,7 @@ type text_operation =
   | String_append
   | String_equal
   | Show_nat
+  | Show_int of { positive : int; negative : int }
 
 type primitive =
   | Level_type
