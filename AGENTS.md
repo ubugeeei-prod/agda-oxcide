@@ -32,7 +32,7 @@
   semantic errors; never cache an incomplete check as successful.
 - Keep production OxCaml code free of third-party OCaml/opam dependencies. The
   bundled standard library and runtime are allowed. Tests may use the pinned
-  test-only packages that `.x/decisions/0097_test_only_dependencies.md`
+  test-only packages that `.x/decisions/0101_test_only_dependencies.md`
   admits; production libraries must never depend on them. Keep the Rust Cranelift bridge and
   developer-only executables distinct from the production runtime dependency graph.
 - Keep development task logic and tests in OxCaml. Do not introduce a task-runner
