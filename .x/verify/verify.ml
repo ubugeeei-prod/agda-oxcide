@@ -317,7 +317,7 @@ let parse_sexp ~what read text =
 let bundled name = List.mem name [ "unix"; "runtime_events"; "threads.posix" ]
 
 (* Pinned packages that tests alone may use; see
-   .x/decisions/0101_test_only_dependencies.md. *)
+   .x/decisions/0105_test_only_dependencies.md. *)
 let test_only name = List.mem name [ "qcheck-core" ]
 
 let check_dependencies () =
