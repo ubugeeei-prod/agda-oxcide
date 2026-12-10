@@ -187,24 +187,30 @@ let step session messages =
   }
 
 let handle session value =
-  let messages =
-    try dispatch session (Json_rpc.request value)
-    with Json_rpc.Invalid_request ->
-      [ Json_rpc.error ~id:Json.null ~code:(-32600) "invalid request" ]
-  in
-  step session messages
+  match session.phase with
+  | Exited _ -> step session []
+  | Created | Running | Shutdown ->
+      let messages =
+        try dispatch session (Json_rpc.request value)
+        with Json_rpc.Invalid_request ->
+          [ Json_rpc.error ~id:Json.null ~code:(-32600) "invalid request" ]
+      in
+      step session messages
 
 let receive session body =
-  try handle session (Json.parse body) with
-  | Json.Error _ ->
-      step session
-        [ Json_rpc.error ~id:Json.null ~code:(-32700) "invalid JSON" ]
-  | Json.Resource_exhausted ->
-      step session
-        [
-          Json_rpc.error ~id:Json.null ~code:(-32001)
-            "message resource budget exhausted";
-        ]
+  match session.phase with
+  | Exited _ -> step session []
+  | Created | Running | Shutdown -> (
+      try handle session (Json.parse body) with
+      | Json.Error _ ->
+          step session
+            [ Json_rpc.error ~id:Json.null ~code:(-32700) "invalid JSON" ]
+      | Json.Resource_exhausted ->
+          step session
+            [
+              Json_rpc.error ~id:Json.null ~code:(-32001)
+                "message resource budget exhausted";
+            ])
 
 let encode message =
   try Json.render message
@@ -233,4 +239,6 @@ let run session ~(next @ local) ~(send @ local) =
         send_messages result.messages;
         match result.exit_code with Some code -> code | None -> loop ())
   in
-  loop () [@nontail]
+  match session.phase with
+  | Exited code -> code
+  | Created | Running | Shutdown -> loop () [@nontail]

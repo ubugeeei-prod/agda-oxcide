@@ -96,6 +96,24 @@ let () =
       require (exit.exit_code = Some 0) "graceful exit status changed";
       let premature = notify (Lsp.create ()) "exit" (object_ []) in
       require (premature.exit_code = Some 1) "premature exit succeeded");
+  it "should ignore every input after exit and retain the original status"
+    (fun () ->
+      let session = Lsp.create () in
+      ignore (initialize session);
+      ignore (call session "shutdown" (object_ []));
+      let stopped (step : Lsp.step) =
+        require (step.exit_code = Some 0) "graceful exit status changed";
+        require (step.messages = []) "exited session emitted a message"
+      in
+      stopped (notify session "exit" (object_ []));
+      stopped (notify session "exit" (object_ []));
+      stopped (initialize session);
+      stopped (Lsp.handle session Json.null);
+      stopped (Lsp.receive session "{");
+      equal_int ~expected:0
+        (Lsp.run session
+           ~next:(fun () -> fail "exited session read from transport")
+           ~send:(fun _ -> fail "exited session wrote to transport")));
   it "should ensure that diagnostics retain UTF-16 origins and signed versions"
     (fun () ->
       let session = Lsp.create () in
