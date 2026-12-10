@@ -49,7 +49,7 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-11 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library. Of those, 543 check.
+1,187 modules under `src` of the pinned standard library. Of those, 555 check.
 Each failure is recorded at its first diagnostic, including those that come
 from imports. These are the largest groups by diagnostic location.
 
@@ -64,8 +64,8 @@ from imports. These are the largest groups by diagnostic location.
 | 26 | `Agda.Builtin.Int` | `Data.Integer.Base` |
 | 17 | an implicit argument remains unsolved at line 107 | `Data.Vec.N-ary` |
 | 14 | an implicit argument remains unsolved at line 52 | `Data.List.Relation.Binary.Pointwise.Base` |
-| 12 | a local pair pattern reports a missing type signature at line 37 | `Relation.Binary.Lattice.Properties.JoinSemilattice` |
 | 11 | termination checking fails for `map+` at line 130 | `Data.List.Kleene.Base` |
+| 9 | `Agda.Builtin.Word` | `Data.Word64.Base` |
 
 Behind these are instance search, module application, `do` notation, record
 updates, the builtin modules for strings, characters, input and output, and

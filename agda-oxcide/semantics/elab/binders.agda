@@ -4,6 +4,7 @@ module binders where
 
 open import Agda.Builtin.Sigma using (Σ; _,_; fst; snd)
 open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.Nat using (_+_) renaming (Nat to ℕ)
 
 -- A binder ((a , b) : Σ A B) binds one variable p and lets a and b stand for
 -- fst p and snd p in what follows. This is sound because a record with
@@ -57,3 +58,12 @@ bind-unbind g p = refl
 nested : ∀ {A B C : Set} (p : Σ A (λ _ → Σ B (λ _ → C))) →
          p ≡ (fst p , (fst (snd p) , snd (snd p)))
 nested p = refl
+
+-- Each let pattern can use the names bound by the preceding pattern.
+sum-three : Σ ℕ (λ _ → Σ ℕ (λ _ → ℕ)) → ℕ
+sum-three p = let a , rest = p
+                  b , c    = rest
+              in a + b + c
+
+sum-three-example : sum-three (1 , (2 , 3)) ≡ 6
+sum-three-example = refl

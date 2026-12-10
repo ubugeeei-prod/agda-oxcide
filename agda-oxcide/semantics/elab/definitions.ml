@@ -148,12 +148,24 @@ let rec define_group ?(allow_named = true) e ctx id name head mine =
     e.group <- (id, head) :: e.group;
     end_group e
 
+let let_pattern e ctx name (clause : Parse.clause) =
+  e.shadowing && clause.withs = [] && clause.rewrites = [] && clause.using_ = []
+  && clause.with_patterns = [] && clause.where_ = None && clause.rhs <> None
+  &&
+  match Scope.find e.scope name with
+  | Some { entity = Constructors _; _ } -> lookup ctx name < 0
+  | _ -> false
+
 let rec define_clauses e ctx clauses (on_anonymous @ local) =
   match clauses with
   | [] -> ()
-  | (token, (clause : Parse.clause), first) :: _ -> (
+  | (token, (clause : Parse.clause), first) :: following -> (
       match lhs_root first with
       | None -> fail e token "an ellipsis needs a preceding with clause"
+      | Some (name, head) when let_pattern e ctx name clause ->
+          (* Consecutive bindings can destructure with the same constructor. *)
+          pattern_binding e ctx head clause;
+          define_clauses e ctx following on_anonymous
       | Some (name, head) ->
           let plain_underscore =
             match first with Lhs_name ("_", _, []) -> true | _ -> false
@@ -174,16 +186,6 @@ let rec define_clauses e ctx clauses (on_anonymous @ local) =
           | Some id ->
               define_group e ctx id name head mine;
               if name = "_" then on_anonymous head id
-          | None
-            when e.shadowing
-                 && (match Scope.find e.scope name with
-                    | Some { entity = Constructors _; _ } -> lookup ctx name < 0
-                    | _ -> false)
-                 && List.length mine = 1
-                 && clause.withs = [] && clause.rewrites = []
-                 && clause.using_ = [] && clause.with_patterns = []
-                 && clause.where_ = None && clause.rhs <> None ->
-              pattern_binding e ctx head clause
           | None ->
               if Spellings.mem name e.declared then
                 fail e head ("duplicate definition of " ^ name)

@@ -60,6 +60,12 @@ both n = let x , y = (n , suc n)
          in z
 v : both 2 ≡ 5
 v = refl
+consecutive : ℕ × (ℕ × ℕ) → ℕ
+consecutive p = let a , rest = p
+                    b , c    = rest
+                in a + b + c
+w : consecutive (1 , (2 , 3)) ≡ 6
+w = refl
 |}
         );
       (* Only a pattern that cannot fail is a binding, *)
