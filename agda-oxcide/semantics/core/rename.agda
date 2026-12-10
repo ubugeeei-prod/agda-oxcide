@@ -273,3 +273,96 @@ position-bounded key (entry name slot ∷ rest) with same-key key name
 -- and nullable layout are checked by OxCaml modes and zero_alloc contracts;
 -- these theorems do not certify the compiler, runtime, closure evaluator,
 -- occurs check, or the complete native solver.
+
+------------------------------------------------------------------------
+-- Dense inverse for raw variables
+
+data Cell : Set where
+  absent repeated : Cell
+  single : ℕ → Cell
+
+insert : ℕ → Cell → Cell
+insert slot absent = single slot
+insert slot (single _) = repeated
+insert slot repeated = repeated
+
+insert-commutes : ∀ left right cell →
+  insert left (insert right cell) ≡ insert right (insert left cell)
+insert-commutes left right absent = refl
+insert-commutes left right (single _) = refl
+insert-commutes left right repeated = refl
+
+record Argument : Set where
+  constructor argument
+  field
+    level position : ℕ
+
+visit : ℕ → Argument → Cell → Cell
+visit key (argument level slot) cell with key == level
+... | true = insert slot cell
+... | false = cell
+
+visit-commutes : ∀ key first second cell →
+  visit key first (visit key second cell) ≡ visit key second (visit key first cell)
+visit-commutes key (argument x i) (argument y j) cell with key == x | key == y
+... | true | true = insert-commutes i j cell
+... | true | false = refl
+... | false | true = refl
+... | false | false = refl
+
+-- The sparse inverse walks the tail first. Each argument carries the
+-- position of its occurrence, even when the variable appears again.
+sparse-cell : ℕ → List Argument → Cell
+sparse-cell key [] = absent
+sparse-cell key (first ∷ rest) = visit key first (sparse-cell key rest)
+
+-- A functional view of the array after each write. For any in-bounds key,
+-- the write changes precisely the addressed cell.
+Table : Set
+Table = ℕ → Cell
+
+write : Table → Argument → Table
+write before arg key = visit key arg (before key)
+
+fill : List Argument → Table → Table
+fill [] table = table
+fill (arg ∷ rest) table = fill rest (write table arg)
+
+fill-after-write : ∀ args table arg key →
+  fill args (write table arg) key ≡ visit key arg (fill args table key)
+fill-after-write [] table arg key = refl
+fill-after-write (first ∷ rest) table arg key =
+  trans (fill-after-write rest (write table arg) first key)
+    (trans
+      (cong (visit key first) (fill-after-write rest table arg key))
+      (trans
+        (visit-commutes key first arg (fill rest table key))
+        (cong (visit key arg)
+          (sym (fill-after-write rest table first key)))))
+
+-- Filling newest first gives the same missing, distinct, and repeated
+-- positions as the tail-first reference, for every sequence of bindings.
+dense-agrees : ∀ args key →
+  fill args (λ _ → absent) key ≡ sparse-cell key args
+dense-agrees [] key = refl
+dense-agrees (arg ∷ rest) key =
+  trans (fill-after-write rest (λ _ → absent) arg key)
+    (cong (visit key arg) (dense-agrees rest key))
+
+-- A well-scoped argument has its own in-bounds cell. Every write in a
+-- well-scoped spine touches only such a cell.
+data Fits (size : ℕ) : List Argument → Set where
+  empty : Fits size []
+  extend : ∀ {level slot rest} → level < size → Fits size rest →
+    Fits size (argument level slot ∷ rest)
+
+data Occurs (arg : Argument) : List Argument → Set where
+  first : ∀ {rest} → Occurs arg (arg ∷ rest)
+  later : ∀ {head rest} → Occurs arg rest → Occurs arg (head ∷ rest)
+
+address-in-bounds : ∀ {size level slot args} →
+  Fits size args → Occurs (argument level slot) args → level < size
+address-in-bounds (extend bound _) first = bound
+address-in-bounds (extend _ fits) (later occurs) = address-in-bounds fits occurs
+
+-- This models array contents and bounds, not OxCaml's machine layout.

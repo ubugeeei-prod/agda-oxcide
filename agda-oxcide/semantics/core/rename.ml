@@ -70,6 +70,53 @@ let rec invert st spine = exclave_
           | _ -> None))
   | EProj _ :: _ -> None
 
+let absent = -2
+let min_dense_width = 32
+let max_dense_width = 4096
+
+(* A dense table is worthwhile only when both the argument count and the
+   addressable context justify it. Inspect raw values without forcing them:
+   anything that needs reduction or uses a projected key takes the slow path. *)
+let[@zero_alloc strict] rec dense_width level width = function
+  | [] -> if width >= min_dense_width && level <= 4 * width then width else 0
+  | EApp (VRigid (variable, [])) :: rest
+    when width < max_dense_width && variable >= 0 && variable < level ->
+      dense_width level (width + 1) rest
+  | _ -> 0
+
+external make_positions : int -> int -> int array @ local @@ portable
+  = "%makearray_dynamic"
+
+let[@zero_alloc] rec fill_positions (positions : int array @ local) slot =
+  function
+  | [] -> ()
+  | EApp (VRigid (variable, [])) :: rest ->
+      positions.(variable) <-
+        (if positions.(variable) = absent then slot else repeated);
+      fill_positions positions (slot - 1) rest
+  | _ -> raise (Internal "non-variable argument in a dense inverse")
+
+type inverse = Identity | Sparse of (int * int) list | Dense of int array
+
+let[@zero_alloc strict] rigid_position domain codomain (inverse @ local)
+    variable =
+  match inverse with
+  | Identity ->
+      if variable >= 0 && variable < codomain then This variable else Null
+  | Sparse map -> position variable map
+  | Dense positions ->
+      let level = Array.length positions in
+      if variable < 0 || variable >= codomain then Null
+      else if variable >= level then This (domain - (codomain - variable))
+      else
+        let slot = positions.(variable) in
+        if slot = absent then Null else This slot
+
+let extend domain codomain (inverse @ local) @ local =
+  match inverse with
+  | Sparse map -> exclave_ Sparse ((codomain, domain) :: map)
+  | Identity | Dense _ -> inverse
+
 (* The variables of a context of [level] slots that a term mentions. *)
 let free_variables level term =
   let rec go depth found = function
@@ -90,105 +137,120 @@ let free_variables level term =
 
 (* Quote [value] from a context of [codomain] variables into the body of a
    solution with [domain] parameters. [Exit] reports an escaping variable. *)
-let rec rename_with identity st meta domain codomain (map @ local) value =
+let rec rename_with st meta domain codomain (inverse @ local) value =
   enter st;
   let term =
     match force st value with
     | VRigid (variable, spine) -> (
-        match
-          if identity then
-            if variable >= 0 && variable < codomain then This variable else Null
-          else position variable map
-        with
+        match rigid_position domain codomain inverse variable with
         | This position when position = repeated -> raise Exit
         | This position ->
-            rename_spine identity st meta domain codomain map
+            rename_spine st meta domain codomain inverse
               (Var (domain - position - 1))
               spine
         | Null -> (
             (* Not an argument itself, but perhaps its projection is: the
                innermost elimination is the last of the spine. *)
-            match List.rev spine with
-            | EProj (field, _) :: outer when field < 4096 -> (
-                match position (projected_key variable field) map with
-                | This position ->
-                    rename_spine identity st meta domain codomain map
-                      (Var (domain - position - 1))
-                      (List.rev outer)
-                | Null -> raise Exit)
-            | _ -> raise Exit))
+            match inverse with
+            | Identity | Dense _ -> raise Exit
+            | Sparse map -> (
+                match List.rev spine with
+                | EProj (field, _) :: outer when field < 4096 -> (
+                    match position (projected_key variable field) map with
+                    | This position ->
+                        rename_spine st meta domain codomain inverse
+                          (Var (domain - position - 1))
+                          (List.rev outer)
+                    | Null -> raise Exit)
+                | _ -> raise Exit)))
     | VFlex (other, spine) -> (
         if other = meta then raise Mismatch;
         match
-          if st.metas.(other).frozen then position (frozen_key other) map
-          else Null
+          match inverse with
+          | Sparse map when st.metas.(other).frozen ->
+              position (frozen_key other) map
+          | _ -> Null
         with
         | This position -> Var (domain - position - 1)
         | Null ->
-            rename_spine identity st meta domain codomain map (Meta other) spine
-        )
+            rename_spine st meta domain codomain inverse (Meta other) spine)
     | VDef (id, spine) | VBlocked (id, spine, _) ->
-        rename_spine identity st meta domain codomain map (Def id) spine
+        rename_spine st meta domain codomain inverse (Def id) spine
     | VCon (constructor, fields) ->
-        rename_fields identity st meta domain codomain map constructor fields
+        rename_fields st meta domain codomain inverse constructor fields
     | VLam (binder, closure) ->
         Lam
           ( binder,
-            rename_with identity st meta (domain + 1) (codomain + 1)
-              (if identity then map
-               else stack_ (stack_ (codomain, domain) :: map))
+            rename_with st meta (domain + 1) (codomain + 1)
+              (extend domain codomain inverse)
               (instantiate st closure (VRigid (codomain, []))) )
     | VPi (binder, type_, closure) ->
         Pi
           ( binder,
-            rename_with identity st meta domain codomain map type_,
-            rename_with identity st meta (domain + 1) (codomain + 1)
-              (if identity then map
-               else stack_ (stack_ (codomain, domain) :: map))
+            rename_with st meta domain codomain inverse type_,
+            rename_with st meta (domain + 1) (codomain + 1)
+              (extend domain codomain inverse)
               (instantiate st closure (VRigid (codomain, []))) )
     | VSort (VUniverse level) ->
-        Sort (Universe (rename_with identity st meta domain codomain map level))
+        Sort (Universe (rename_with st meta domain codomain inverse level))
     | VSort (VProposition level) ->
-        Sort
-          (Proposition (rename_with identity st meta domain codomain map level))
+        Sort (Proposition (rename_with st meta domain codomain inverse level))
     | VSort (VOmega level) -> Sort (Omega level)
     | VLit literal -> Lit literal
     | VLevel (constant, atoms) ->
-        level_term constant
-          (rename_atoms identity st meta domain codomain map atoms)
+        level_term constant (rename_atoms st meta domain codomain inverse atoms)
   in
   st.depth <- st.depth - 1;
   term
 
-and rename_spine identity st meta domain codomain (map @ local) head spine =
+and rename_spine st meta domain codomain (inverse @ local) head spine =
   match spine with
   | [] -> head
   | EApp argument :: rest ->
-      let fn = rename_spine identity st meta domain codomain map head rest in
-      App (fn, rename_with identity st meta domain codomain map argument)
+      let fn = rename_spine st meta domain codomain inverse head rest in
+      App (fn, rename_with st meta domain codomain inverse argument)
   | EProj (field, projection) :: rest ->
       Proj
-        ( rename_spine identity st meta domain codomain map head rest,
+        ( rename_spine st meta domain codomain inverse head rest,
           field,
           projection )
 
-and rename_fields identity st meta domain codomain (map @ local) constructor =
+and rename_fields st meta domain codomain (inverse @ local) constructor =
   function
   | [] -> Con constructor
   | field :: rest ->
       let head =
-        rename_fields identity st meta domain codomain map constructor rest
+        rename_fields st meta domain codomain inverse constructor rest
       in
-      App (head, rename_with identity st meta domain codomain map field)
+      App (head, rename_with st meta domain codomain inverse field)
 
-and rename_atoms identity st meta domain codomain (map @ local) = function
+and rename_atoms st meta domain codomain (inverse @ local) = function
   | [] -> []
   | (atom, offset) :: rest ->
-      (rename_with identity st meta domain codomain map atom, offset)
-      :: rename_atoms identity st meta domain codomain map rest
+      (rename_with st meta domain codomain inverse atom, offset)
+      :: rename_atoms st meta domain codomain inverse rest
 
 let rename st meta domain codomain (map @ local) value =
-  rename_with false st meta domain codomain map value
+  rename_with st meta domain codomain (stack_ Sparse map) value [@nontail]
 
 let rename_full st meta level value =
-  rename_with true st meta level level [] value
+  rename_with st meta level level Identity value
+
+type solution = { arity : int; body : term @@ global }
+
+let rename_pattern st meta level spine value @ local =
+  let width =
+    if level < min_dense_width || level > max_dense_width then 0
+    else dense_width level 0 spine
+  in
+  if width <> 0 then (
+    let positions = make_positions level absent in
+    fill_positions positions (width - 1) spine;
+    let body = rename_with st meta width level (stack_ Dense positions) value in
+    exclave_ Some { arity = width; body })
+  else
+    match invert st spine with
+    | None -> None
+    | Some (arity, map) ->
+        let body = rename st meta arity level map value in
+        exclave_ Some { arity; body }

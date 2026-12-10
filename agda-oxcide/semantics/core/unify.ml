@@ -348,10 +348,9 @@ and assign st level meta spine value =
       if full_context level spine then
         install st meta level (rename_full st meta level value)
       else
-        match invert st spine with
+        match rename_pattern st meta level spine value with
         | None -> false
-        | Some (domain, map) ->
-            install st meta domain (rename st meta domain level map value)
+        | Some { arity; body } -> install st meta arity body
     with Exit ->
       st.depth <- depth;
       false

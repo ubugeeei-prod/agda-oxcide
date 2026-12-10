@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "baseline_revision": "16ff599ba5f102ebf2ad8a515673f6897aeb2818",
+  "final_source_sha256": {
+    "agda-oxcide/semantics/core/rename.ml": "35fb96d76a28201aacd28134278752e662c1ae6b6347e8cc95d5d01bbdc665ef",
+    "agda-oxcide/semantics/core/rename.mli": "062c7d34bc2085d15099e2df2a588f34c3fe0200957be55898d47272a2cc288b",
+    "agda-oxcide/semantics/core/unify.ml": "ebac96eaf79791be6df5ab01c3f196be5e8537b91edcd89d4f288fd18b1b8650",
+    ".x/bench/solve.ml": "93d006d0619133f873d53a635d9b53deb8463c9a0478bc9f0ade082889f92342"
+  },
+  "executable_sha256": {
+    "before": "b54a482a4b8cfa91ba9c9d8d81ec1dbf94793601d609a3e09533b01b3507c9f5",
+    "after": "0f9877f6c1e4d08ecf6eb02ae5be557d8f77dc1832605e5ea07f085540aa5b14"
+  },
+  "comparison": "Release executables built in the same checkout. The optimized executable precedes formatting and interface documentation edits.",
+  "platform": "Darwin 25.4.0",
+  "architecture": "arm64",
+  "cpu": "Apple M5 Pro",
+  "logical_cpus": 15,
+  "memory_bytes": 51539607552,
+  "compiler": "OxCaml 5.4.0-ox9",
+  "profile": "release",
+  "arguments": [
+    "bench-agda",
+    "--iterations",
+    "128",
+    "--warmup",
+    "3",
+    "--runs",
+    "1"
+  ],
+  "batches": 11,
+  "schedule": "Alternating order within each pair",
+  "ocamlrunparam": null
+}

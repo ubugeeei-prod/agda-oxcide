@@ -268,9 +268,87 @@ let constructor_fields_and_level_atoms_keep_their_order () =
        (VLevel (2, [ (variable 3, 3); (variable 1, 1) ])))
   |> to_equal expected
 
+let compare_pattern ~level arguments values =
+  let spine = spine arguments in
+  let expected = create () and actual = create () in
+  let expected_meta = fresh_meta expected and actual_meta = fresh_meta actual in
+  let outcome state attempt value =
+    state.depth <- 0;
+    try Ok (attempt value) with
+    | Exit -> Error `Escape
+    | Mismatch -> Error `Occurs
+  in
+  let reference value =
+    match Rename.invert expected spine with
+    | None -> None
+    | Some (arity, map) ->
+        Some (arity, Rename.rename expected expected_meta arity level map value)
+  in
+  let candidate value =
+    match Rename.rename_pattern actual actual_meta level spine value with
+    | None -> None
+    | Some { arity; body } -> Some (arity, body)
+  in
+  List.iter
+    (fun value ->
+      expect (outcome actual candidate value)
+      |> to_equal (outcome expected reference value))
+    values
+
+let dense_contexts_preserve_positions_and_scope () =
+  let reverse width =
+    List.init width (fun index -> variable (width - index - 1))
+  in
+  List.iter
+    (fun (level, width) ->
+      compare_pattern ~level (reverse width)
+        [ variable 0; variable (width - 1); variable width; variable level ])
+    [ (31, 31); (32, 32); (128, 32); (129, 32); (4096, 1024); (4097, 1024) ];
+  let arguments = reverse 32 in
+  let binder = explicit "x" in
+  let lambda =
+    VLam
+      ( binder,
+        { env = [ variable 31 ]; body = Lam (binder, App (Var 1, Var 2)) } )
+  in
+  compare_pattern ~level:36 arguments
+    [
+      lambda;
+      VRigid (31, [ EProj (0, 100) ]);
+      VRigid (32, [ EProj (0, 100) ]);
+      VFlex (0, []);
+    ];
+  compare_pattern ~level:36 (variable 31 :: arguments)
+    [ set_value; variable 31; variable 0 ];
+  let projection = VRigid (35, [ EProj (1, 101) ]) in
+  compare_pattern ~level:36 (projection :: arguments)
+    [ projection; variable 35; variable 0 ]
+
+let dense_scratch_stays_off_the_heap () =
+  let st = create () in
+  let meta = fresh_meta st in
+  let size = 512 and iterations = 2000 in
+  let arguments = spine (List.init size (fun n -> variable (size - n - 1))) in
+  let value = VLit (Nat 42) in
+  let before = Gc.allocated_bytes () in
+  for _ = 1 to iterations do
+    match Rename.rename_pattern st meta size arguments value with
+    | Some { arity; body = Lit (Nat 42) } when arity = size -> ()
+    | _ -> fail "dense renaming changed the closed body"
+  done;
+  let bytes = Gc.allocated_bytes () -. before in
+  (* A small result term can allocate. A 512-slot heap array cannot fit. *)
+  require
+    (bytes < 128. *. float iterations)
+    "dense position scratch was allocated on the GC heap"
+
 let () =
   describe "rename"
     [
+      it "should agree with sparse renaming at dense context boundaries"
+        dense_contexts_preserve_positions_and_scope;
+      it "should keep the dense position table off the GC heap"
+        dense_scratch_stays_off_the_heap;
       it "should keep inverse scratch and lookup off the GC heap"
         inverse_scratch_and_lookup_do_not_allocate_on_the_heap;
       it "should preserve first-match lookup for signed machine keys"

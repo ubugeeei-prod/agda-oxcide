@@ -25,3 +25,10 @@ val rename :
   Term.term
 
 val rename_full : Term.t -> int -> int -> Term.value -> Term.term
+
+type solution = { arity : int; body : Term.term @@ global }
+
+val rename_pattern :
+  Term.t -> int -> int -> Term.spine -> Term.value -> solution option @ local
+(** Rename a supported pattern. The inverse is reclaimed before this call
+    returns. The returned term can be retained. *)

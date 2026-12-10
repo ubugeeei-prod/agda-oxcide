@@ -64,9 +64,15 @@ The signed-key lookup proof establishes equivalence with boxed lookup for all
 tables, including duplicate and negative keys, proves that a reported position
 comes from a matching entry, and bounds visits by table length. These are
 algorithm-level theorems, not automatic refinement of native source or a proof
-of the whole solver. The full-context identity path is linear; general
-association-table inversion still has quadratic worst-case work. See the
-[allocation and timing evidence](../../../.x/bench/history/2026_12_10_local_inverse/README.md).
+of the whole solver. The full-context identity path is linear. A raw rigid
+spine with 32 to 4,096 arguments can use a dense local inverse when its
+context addresses at most four slots per argument and at most 4,096 slots
+overall. Initialization is linear in the context and spine sizes. Each
+subsequent rigid lookup takes constant time. Projections, forced arguments,
+and out-of-range contexts use the general association-table inversion.
+The dense cell model proves agreement with the association table, including
+duplicates and absent levels. See the
+[allocation and timing evidence](../../../.x/bench/history/2026_12_10_dense_inverse/README.md).
 
 The safe model proves the laws of `⊔` that the level normal form assumes. It
 does not prove this evaluator, conversion checker, or solver sound for Agda's
