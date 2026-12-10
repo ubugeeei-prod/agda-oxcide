@@ -170,6 +170,9 @@ type state = {
   mutable headers : int list;
   (* Inside let, a definition may reuse the name of a variable in scope. *)
   mutable shadowing : bool;
+  (* While the function types of a signature are formed: the sort of the
+     whole type is not asked for, only that it is a type. *)
+  mutable sorts_unused : bool;
   (* The first token of operator trees, by the token of their first part.
      Checking an operator chain asks for it at every level. *)
   mutable first_tokens : (Parse.expr Mixfix.tree * int) option array;

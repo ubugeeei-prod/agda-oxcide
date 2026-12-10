@@ -154,6 +154,7 @@ let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
       deferred = [];
       headers = [];
       shadowing = false;
+      sorts_unused = false;
       first_tokens = [||];
       root;
     }

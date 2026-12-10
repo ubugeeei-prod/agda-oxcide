@@ -116,7 +116,11 @@ and check_type e ctx (expr : Parse.expr) =
       ( Pi (binder, domain_term, codomain_term),
         function_sort e ctx domain_sort codomain_sort )
   | _ -> (
+      (* What is not a function type is a term; the sorts in it are used. *)
+      let unused = e.sorts_unused in
+      e.sorts_unused <- false;
       let term, type_ = infer e ctx expr in
+      e.sorts_unused <- unused;
       let term, type_ = insert_implicit e ctx term type_ in
       match Core.force e.core type_ with
       | VSort sort -> (term, sort)
@@ -167,7 +171,12 @@ and pi_type e ctx names body =
             result
       in
       ( Pi (binder, domain_term, codomain_term),
-        function_sort e ctx domain_sort codomain_sort )
+        function_sort
+          ~over_level:
+            (match Core.force e.core domain with
+            | VDef (id, []) -> id = Core.level_type
+            | _ -> false)
+          e ctx domain_sort codomain_sort )
 
 and infer e ctx (expr : Parse.expr) =
   Core.tick e.core;

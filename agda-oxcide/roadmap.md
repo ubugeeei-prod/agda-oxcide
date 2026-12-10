@@ -25,15 +25,15 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-10 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library: 56 check. A module
+1,187 modules under `src` of the pinned standard library: 66 check. A module
 fails at the first thing that is not implemented, in itself or in a module it
 imports, so a few root modules account for nearly all failures. The first
 failures and the number of modules each stops:
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 705 | an implicit argument that is not inferred | `Relation.Binary.Definitions` |
-| 89 | a named `where` module | `Data.List.Base` |
+| 694 | an implicit argument that is not inferred | `Relation.Binary.PropositionalEquality.Core` |
+| 91 | a named `where` module | `Data.List.Base` |
 | 35 | `Agda.Builtin.Size` | `Size` |
 | 26 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 | 16 | a generalizable variable in a `let` or `where` signature | `Effect.Choice` |
@@ -67,6 +67,8 @@ language is implemented.
 - [x] Modules applied to arguments, names in directives that take their
   module along, and obligations settled after late equations. See decisions
   0097 to 0099.
+- [x] Signatures whose level depends on a level they bind. See decision
+  0100.
 - [ ] The rows of the table, in order.
 
 ### Performance TODOs

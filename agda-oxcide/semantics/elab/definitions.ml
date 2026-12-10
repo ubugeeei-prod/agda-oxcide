@@ -133,7 +133,10 @@ let signature e ctx (type_ : Parse.expr) =
       (fun ctx index -> bind_generalized e ctx bound index)
       ctx variables
   in
+  let unused = e.sorts_unused in
+  e.sorts_unused <- true;
   let term, sort = Expression.check_type e inner type_ in
+  e.sorts_unused <- unused;
   (close_above ctx.level inner term, sort, inner.level - ctx.level)
 
 let function_of e name =

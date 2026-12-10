@@ -191,6 +191,45 @@ a = f _
 |}
     "unsolved metavariable"
 
+let a_signature's_level_may_depend_on_a_level_it_binds () =
+  accepts
+    {|
+open import Agda.Primitive using (Level; _⊔_; lsuc; lzero)
+variable
+  a ℓ₁ ℓ₂ : Level
+  A : Set a
+Rel : Set a → (ℓ : Level) → Set (a ⊔ lsuc ℓ)
+Rel A ℓ = A → A → Set ℓ
+_Respects_ : (A → Set ℓ₁) → Rel A ℓ₂ → Set _
+P Respects _∼_ = ∀ {x y} → x ∼ y → P x → P y
+Substitutive : Rel A ℓ₁ → (ℓ₂ : Level) → Set _
+Substitutive {A = A} _∼_ p = (P : A → Set p) → P Respects _∼_
+-- The underscore depends on the level,
+F : (ℓ : Level) → Set _
+F ℓ = Set ℓ
+-- or it does not,
+G : (ℓ : Level) → Set _
+G ℓ = ℕ
+x : G lzero
+x = 1
+-- under a hidden binder and under further binders alike.
+H : ∀ {ℓ} → Set ℓ → Set _
+H {ℓ} X = X → Set ℓ
+K : (ℓ : Level) → (X : Set ℓ) → (X → X) → Set _
+K ℓ X f = X
+|};
+  (* Used as a term, a type that quantifies over the level it lives at is
+     in Setω. *)
+  rejects
+    {|
+open import Agda.Primitive using (Level)
+F : (ℓ : Level) → Set _
+F ℓ = Set ℓ
+bad : Set₁
+bad = (ℓ : Level) → F ℓ
+|}
+    "Setω !=< Set₁"
+
 let an_equation_solved_late_still_settles_its_levels () =
   (* The family [C] of the composition is found only when a postponed
      equation is retried at the end; its universe level is an obligation
@@ -241,6 +280,8 @@ let () =
         a_projection_of_a_variable_is_as_good_as_a_variable;
       case "a metavariable of a record type is its constructor"
         a_metavariable_of_a_record_type_is_its_constructor;
+      case "a signature's level may depend on a level it binds"
+        a_signature's_level_may_depend_on_a_level_it_binds;
       case "an equation solved late still settles its levels"
         an_equation_solved_late_still_settles_its_levels;
       case "an unknown function type is refined in scope"
