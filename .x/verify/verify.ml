@@ -207,10 +207,36 @@ let check_proofs agda =
      %!"
     (List.length implementations)
 
+let check_licenses () =
+  let metadata =
+    run
+      [
+        "cargo";
+        "metadata";
+        "--manifest-path";
+        "agda-oxcide/native/cranelift/Cargo.toml";
+        "--locked";
+        "--format-version";
+        "1";
+      ]
+  in
+  let notices = read_file "agda-oxcide/native/cranelift/notices.md" in
+  match
+    Cargo.check ~read:read_file
+      ~files:(fun directory -> Sys.readdir directory |> Array.to_list)
+      ~metadata ~notices
+  with
+  | Ok count ->
+      Printf.printf
+        "licenses: %d locked packages and retained source grants verified\n%!"
+        count
+  | Error message -> fail ("Cranelift license audit: " ^ message)
+
 let check_native () =
   if not (contains (run [ "ocamlopt"; "-help" ]) "-extension-universe") then
     fail "native checks require OxCaml. Run nix run .#x -- setup.";
   Printf.printf "OxCaml %s%!" (run [ "ocamlopt"; "-version" ]);
+  check_licenses ();
   print_string
     (run
        [
@@ -445,7 +471,8 @@ let check_dependencies () =
      tools"
 
 let usage =
-  "Usage: verify <all|native|proofs|self|fixtures|oracle|naming|dependencies> \
+  "Usage: verify \
+   <all|native|proofs|self|fixtures|oracle|naming|dependencies|licenses> \
    [--agda PATH]"
 
 let main () =
@@ -487,6 +514,9 @@ let main () =
       0
   | "dependencies" ->
       check_dependencies ();
+      0
+  | "licenses" ->
+      check_licenses ();
       0
   | _ ->
       prerr_endline usage;

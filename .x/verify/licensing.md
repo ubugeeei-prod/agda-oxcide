@@ -36,6 +36,13 @@ for unicode-ident. Some published Wasmtime crates omit a license file; their
 declared common license is retained from the pinned cranelift-codegen archive.
 An artifact-specific inventory remains required before shipping a native release.
 
+Native verification compares the complete locked Cargo metadata with these
+notices and the grants in the downloaded source archives. The owned
+[Cargo check](cargo.ml) rejects unreviewed direct dependencies, registries,
+license expressions, missing inventory rows, and missing license text. Unicode
+grants and source NOTICE files are checked separately. The explicit shared-license
+exceptions name reviewed package versions; they do not apply to arbitrary crates.
+
 Upstream Agda is an independent test oracle. Do not copy its implementation into
 agx. Its role as an external development tool must stay separate from distributed
 runtime components.

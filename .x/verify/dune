@@ -1,7 +1,18 @@
 (executable
  (name verify)
  (modules verify)
- (libraries agx-sexp unix))
+ (libraries agx-sexp agx-dev.cargo unix))
+
+(library
+ (name cargo)
+ (public_name agx-dev.cargo)
+ (modules cargo)
+ (libraries agx-json))
+
+(test
+ (name cargo_test)
+ (modules cargo_test)
+ (libraries agx-dev.cargo agx-json agx-test-support))
 
 (executable
  (name verify_test)
