@@ -17,6 +17,15 @@ using-pair n using pair x y ← pair n (suc zero) | total ← x + y = total
 using-pair-β : using-pair (suc zero) ≡ suc (suc zero)
 using-pair-β = refl
 
+data At : ℕ → Set where
+  at : (k : ℕ) → At k
+
+forced-name : ∀ {k} → At k → At k → ℕ
+forced-name (at k) (at k) = k
+
+forced-name-β : forced-name (at zero) (at zero) ≡ zero
+forced-name-β = refl
+
 private
   variable
     A : Set

@@ -80,6 +80,12 @@ let rec normalize e (p : problem) bounds =
 
 type binding_status = Visible | Shadowed | Repeated
 
+let[@zero_alloc strict] rec bare_rigid_at index (env @ local) =
+  match env with
+  | VRigid (slot, []) :: _ when index = 0 -> slot
+  | _ :: rest when index > 0 -> bare_rigid_at (index - 1) rest
+  | _ -> -1
+
 (* Ellipses retain the source tokens of the inherited patterns. Names
    written in the clause take precedence over those inherited from earlier
    clauses, regardless of how the auxiliary telescope orders their slots.
@@ -91,6 +97,13 @@ let name_slots e (p : problem) (row : row) =
   | bindings ->
       let written : string or_null array = Array.make ctx.level Null in
       let clause = row.rhs.node.token in
+      let[@zero_alloc strict] same_forced_variable left right =
+        left <> right
+        &&
+        let from_left = bare_rigid_at (ctx.level - 1 - left) ctx.env in
+        from_left >= 0
+        && from_left = bare_rigid_at (ctx.level - 1 - right) ctx.env
+      in
       let rec binding_status (binding : binding) = function
         | [] -> Visible
         | other :: rest
@@ -103,7 +116,12 @@ let name_slots e (p : problem) (row : row) =
               binding.token = other.token
               || (not inherited) && binding.token >= clause
                  && other.token >= clause
-            then Repeated
+            then
+              (* The constructor indices can force two slots to be the same
+                 variable before checking the clause body. *)
+              if same_forced_variable binding.slot other.slot then
+                binding_status binding rest
+              else Repeated
             else if other.token > binding.token then Shadowed
             else binding_status binding rest
         | _ :: rest -> binding_status binding rest

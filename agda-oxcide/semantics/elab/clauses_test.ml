@@ -60,6 +60,20 @@ choose-law = refl
         "repeated pattern variable";
       rejects "bad : ℕ → ℕ\nbad n using suc n ← n = n\n"
         "a pattern binder needs the constructor of a record with eta");
+  it "should allow a repeated name when the indices force one variable"
+    (fun () ->
+      accepts
+        {|
+data At : ℕ → Set where
+  at : (k : ℕ) → At k
+
+value : ∀ {k} → At k → At k → ℕ
+value (at k) (at k) = k
+
+law : value (at 3) (at 3) ≡ 3
+law = refl
+|};
+      rejects "bad : ℕ → ℕ → ℕ\nbad k k = k\n" "repeated pattern variable");
   it "should ensure that a case with an empty argument needs no clause"
     (fun () ->
       accepts

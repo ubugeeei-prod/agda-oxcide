@@ -183,6 +183,8 @@ The [deferred constructor application comparison](history/2026_12_11_deferred_co
 checks overloads with written arguments in the standard library and agda-categories.
 The [overloaded pattern synonym comparison](history/2026_12_11_overloaded_synonyms/README.md)
 checks matching and constructing values through the same synonym.
+The [forced pattern variable comparison](history/2026_12_11_repeated_forced_patterns/README.md)
+checks names whose slots agree after constructor refinement.
 The [JSON string comparison](history/2026_12_10_json_string_allocation/README.md)
 tracks the heap and timing cost of string decoding in these editor workloads.
 The [parsed import experiment](history/2026_12_11_parsed_import_reuse/README.md)
