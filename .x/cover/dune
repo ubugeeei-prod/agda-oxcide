@@ -1,0 +1,16 @@
+(executable
+ (name cover_run)
+ (modules cover_run)
+ (libraries agx-cover agx-exec agx-json agx-mirror unix))
+
+(test
+ (name cover_run_test)
+ (modules cover_run_test)
+ (libraries agx-exec agx-test unix)
+ (deps cover_run.exe)
+ (action
+  (run %{test} %{dep:cover_run.exe})))
+
+(install
+ (section lib)
+ (files cover_run.agda))

@@ -50,11 +50,21 @@ tasks may invoke Dune themselves and must not retain a parent Dune build session
 | `benchmark` | Retain raw measurements and their environment |
 | `dashboard` | Render the README figure after a successful `check` |
 | `mutate` | Report mutants of a directory that its tests do not notice |
+| `cover` | Report the lines and decision outcomes that no test reaches |
 | `snap` | Collect, review, and accept explicit test snapshot proposals |
 
 Run `./x snap test` to collect snapshot mismatches. Pass Dune aliases to limit
 the run. `./x snap review` displays pending changes, and `./x snap accept PATH`
 applies one selected proposal. [Snapshot tests](../lib/snap/README.md)
+
+`./x cover` builds the implementations under `lib/` and `agda-oxcide/` with
+every region counted, runs the whole suite, and prints line and outcome
+coverage for each file. Name directories to measure fewer files, and pass
+`--tests DIRECTORY` to run only the tests below it. `--missed` lists what no
+test reached; `.tools/coverage/report.txt` always has that list and
+`.tools/coverage/coverage.json` has the counts. The build happens in
+`_build_cover/`, so the working tree is never changed.
+[Coverage regions](../lib/cover/cover.mli)
 
 Tests keep one bounded activity line with group and test counts on interactive
 terminals; redirected rich output emits at most one progress line per second.

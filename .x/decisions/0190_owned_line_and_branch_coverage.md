@@ -63,11 +63,48 @@ The first version put the added `else` at the end of the `if`. Nine files
 failed to parse: the location of an `if` written in parentheses includes the
 parentheses. The `else` now follows the arm.
 
+## The task
+
+`./x cover [--missed] [--tests DIRECTORY]... [DIRECTORY...]` copies the
+working tree into `_build_cover/src`, builds it with the points of every
+implementation below the directories wrapped, and runs the tests with
+`AGX_COVER` naming one file for all their records. The copy, the located
+compiler errors, and the retry that leaves out a point that does not compile
+moved from the mutation driver into `lib/mirror`, which both tasks now use.
+The report goes to the terminal, to `.tools/coverage/report.txt` with every
+missed line and outcome, and to `.tools/coverage/coverage.json`.
+
+Tests that passed before are run again with `--force`: a run records only what
+it reaches. A failing test fails the task, so a number is never printed for a
+suite that does not pass with the counters in place.
+
+Measured at `a14b938` on Apple Silicon, with the implementations under `lib/`
+and `agda-oxcide/` and every test of the workspace:
+
+| Implementations | Lines reached | Outcomes reached |
+| ---: | ---: | ---: |
+| 90 | 13,363 / 14,351 (93.1%) | 6,233 / 7,275 (85.7%) |
+
+Every test passes with the counters in place, allocation tests included. The
+first run takes 77 s, most of it building the mirror; a run after a small
+change takes 8 s to 36 s. Two runs in a row gave the same counts.
+
+In the first run three points did not compile and were left out: bodies of
+the form `f (stack_ x) [@nontail]`. The location of an expression stops
+before its attributes, so the wrapper closed before `[@nontail]` and the
+attribute no longer stood on a call. A wrapper now goes around the attributes
+as well, and no point is left out.
+
+Nine files are at 100% of both measures, among them `lib/json`, `lib/sexp`,
+`lib/text_scan`, and `lib/text_utf8`, where mutation testing had already
+found the gaps. The lowest in lines are `agda-oxcide/semantics/library` at
+75.0% and `agda-oxcide/semantics/dump/hir_dump.ml` at 76.5%.
+
 ## Open questions
 
-- A task that builds the instrumented workspace in a mirror, runs the tests,
-  and prints the report comes next, with the numbers it measures.
 - A call that raises in the middle of a multi-line expression still counts the
   lines after it. Wrapping every argument would cost more than it tells.
 - Whether the measured numbers should replace "not measured" in the
   verification report, and whether any threshold should gate `./x check`.
+- A record is appended by every process that links a module, so the file of a
+  run grows with the number of processes. It was 1 MiB for the whole suite.

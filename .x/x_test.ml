@@ -53,6 +53,18 @@ let () =
       require
         (Exec.contains result.stdout "\"lib/size_change\"")
         "the directory was not forwarded");
+  it "should ensure that coverage plans build and forward" (fun () ->
+      let result = invoke [ "--plan"; "cover"; "--missed"; "lib/json" ] in
+      require (result.status = Exec.Exited 0) "planning failed";
+      require
+        (Exec.contains result.stdout ".x/cover/cover_run.exe")
+        "the coverage runner is not built";
+      require
+        (Exec.contains result.stdout "\"--missed\" \"lib/json\"")
+        "the arguments were not forwarded";
+      require
+        ((invoke [ "--plan"; "cover" ]).status = Exec.Exited 0)
+        "the default directories were refused");
   it "should collect snapshots through native tests and forward review paths"
     (fun () ->
       let all = invoke [ "--plan"; "snap"; "test" ] in

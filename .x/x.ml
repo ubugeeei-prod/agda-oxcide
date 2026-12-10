@@ -84,6 +84,7 @@ let build targets = opam ([ "dune"; "build" ] @ targets)
 let verifier = "_build/default/.x/verify/verify.exe"
 let benchmark = "_build/default/.x/bench/bench.exe"
 let mutator = "_build/default/.x/mutate/mutate_run.exe"
+let coverage = "_build/default/.x/cover/cover_run.exe"
 let snapshots = "_build/default/.x/snap/snap_run.exe"
 
 let verify action =
@@ -141,9 +142,9 @@ let setup () =
 let usage =
   "Usage: x [--system] [--plan] [--output rich|compact] [--color \
    auto|always|never] \
-   <setup|build|test|check|fmt|fmt-check|oracle|corpus|toolchain|bench|bench-agda|profile|benchmark|dashboard|mutate|snap>\n\
-   Benchmark, profile, corpus, mutate, and snapshot arguments are forwarded \
-   unchanged.\n\
+   <setup|build|test|check|fmt|fmt-check|oracle|corpus|toolchain|bench|bench-agda|profile|benchmark|dashboard|mutate|cover|snap>\n\
+   Benchmark, profile, corpus, mutate, cover, and snapshot arguments are \
+   forwarded unchanged.\n\
    --plan prints argument vectors without executing commands.\n\
    --system uses the current environment without invoking Nix."
 
@@ -154,7 +155,7 @@ let valid = function
     ] ->
       true
   | ("bench" | "bench-agda" | "profile" | "corpus") :: _ -> true
-  | "snap" :: _ -> true
+  | ("snap" | "cover") :: _ -> true
   | "mutate" :: _ :: _ -> true
   | [ "benchmark" ] | [ "benchmark"; _ ] -> true
   | _ -> false
@@ -224,6 +225,9 @@ let dispatch = function
   | "mutate" :: arguments ->
       build [ ".x/mutate/mutate_run.exe" ];
       opam (mutator :: arguments)
+  | "cover" :: arguments ->
+      build [ ".x/cover/cover_run.exe" ];
+      opam (coverage :: arguments)
   | "snap" :: "test" :: targets ->
       if not (List.for_all (String.starts_with ~prefix:"@") targets) then
         invalid_arg "x snap test: expected Dune aliases beginning with @";

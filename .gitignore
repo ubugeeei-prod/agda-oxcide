@@ -9,3 +9,4 @@
 *.o
 __pycache__/
 /_build_mut/
+/_build_cover/
