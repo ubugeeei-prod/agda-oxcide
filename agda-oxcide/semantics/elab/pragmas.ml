@@ -246,6 +246,9 @@ let primitive e token name expected =
   | "primToLower" -> char_case Char_lower
   | "primShowChar" ->
       operation Show_char (arrow (known "CHAR") (known "STRING"))
+  | "primShowString" ->
+      let string = known "STRING" in
+      operation Show_string (arrow string string)
   | "primStringAppend" ->
       let string = known "STRING" in
       operation String_append (arrow string (arrow string string))

@@ -46,3 +46,47 @@ let[@zero_alloc] swar source needle ~start ~length =
     incr position
   done;
   !position
+
+external load64 : (string[@local_opt]) -> int -> (int64[@local_opt]) @@ portable
+  = "%caml_string_get64u"
+
+let[@inline always] contains_byte (word @ local) (repeated @ local) =
+  let open Int64 in
+  let difference = logxor word repeated in
+  let low = sub difference 0x0101_0101_0101_0101L in
+  logand (logand low (logxor difference (-1L))) 0x8080_8080_8080_8080L <> 0L
+
+let[@zero_alloc] printable_ascii (source @ local) ~start ~stop ~first ~second =
+  if start < 0 || stop < start || stop > String.length source then
+    invalid_arg "Scan: invalid byte range";
+  let mutable position = start in
+  let last_word = stop - 8 in
+  (if position <= last_word then
+     let open Int64 in
+     let repeated character =
+       mul (of_int (Char.code character)) 0x0101_0101_0101_0101L
+     in
+     let first_word = repeated first in
+     let second_word = repeated second in
+     while
+       position <= last_word
+       &&
+       let word = load64 source position in
+       logand word 0x8080_8080_8080_8080L = 0L
+       && logand (logor word (shift_left word 1)) 0x4040_4040_4040_4040L
+          = 0x4040_4040_4040_4040L
+       && (not (contains_byte word 0x7f7f_7f7f_7f7f_7f7fL))
+       && (not (contains_byte word first_word))
+       && not (contains_byte word second_word)
+     do
+       position <- position + 8
+     done);
+  while
+    position < stop
+    &&
+    let byte = String.unsafe_get source position in
+    byte >= ' ' && byte < '\x7f' && byte <> first && byte <> second
+  do
+    position <- position + 1
+  done;
+  position

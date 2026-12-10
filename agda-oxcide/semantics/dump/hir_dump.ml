@@ -409,6 +409,7 @@ let primitive out (node : Core.primitive) =
   | Text_operation Char_upper -> add out "char-to-upper"
   | Text_operation Char_lower -> add out "char-to-lower"
   | Text_operation Show_char -> add out "show-char"
+  | Text_operation Show_string -> add out "show-string"
   | Text_operation String_append -> add out "string-append"
   | Text_operation String_equal -> add out "string-equal"
   | Text_operation Show_nat -> add out "show-nat"

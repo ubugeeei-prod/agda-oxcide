@@ -59,6 +59,31 @@ let () =
           equal_int ~expected:2 (search "bbab" 'a' ~start:0 ~length:2);
           equal_int ~expected:4 (search "bbbb" 'a' ~start:1 ~length:3))
         [ Scan.scalar; Scan.swar ]);
+  it "should stop printable ASCII runs at each exceptional byte and lane"
+    (fun () ->
+      for code = 0 to 255 do
+        let byte = Char.chr code in
+        for lane = 0 to 16 do
+          let source =
+            String.init 21 (fun position ->
+                if position = lane then byte else 'x')
+          in
+          for start = 0 to lane do
+            for stop = start to 21 do
+              let expected =
+                if
+                  lane < stop
+                  && (code < 32 || code >= 127 || byte = '"' || byte = '\\')
+                then lane
+                else stop
+              in
+              equal_int ~expected
+                (Scan.printable_ascii source ~start ~stop ~first:'"'
+                   ~second:'\\')
+            done
+          done
+        done
+      done);
   it "should ensure that invalid ranges are rejected" (fun () ->
       List.iter
         (fun search ->

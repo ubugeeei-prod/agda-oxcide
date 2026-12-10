@@ -77,6 +77,7 @@ type text_operation =
   | Char_upper
   | Char_lower
   | Show_char
+  | Show_string
   | String_append
   | String_equal
   | Show_nat

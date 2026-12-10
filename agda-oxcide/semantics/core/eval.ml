@@ -15,26 +15,26 @@ let character_property property scalar =
       let lowered = scalar lor 0x20 in
       ascii_digit scalar || (lowered >= 0x61 && lowered <= 0x66)
 
+let character_escape scalar =
+  match scalar with
+  | 7 -> Some "\\a"
+  | 8 -> Some "\\b"
+  | 9 -> Some "\\t"
+  | 10 -> Some "\\n"
+  | 11 -> Some "\\v"
+  | 12 -> Some "\\f"
+  | 13 -> Some "\\r"
+  | 34 -> Some "\\\""
+  | 92 -> Some "\\\\"
+  | 127 -> Some "\\DEL"
+  | scalar when scalar < 32 ->
+      Some ("\\" ^ Iarray.get Unicode.ascii_control_names scalar)
+  | scalar when scalar > 127 && not (Unicode.is_print scalar) ->
+      Some ("\\" ^ string_of_int scalar)
+  | _ -> None
+
 let display_character scalar =
-  let escape =
-    match scalar with
-    | 7 -> Some "\\a"
-    | 8 -> Some "\\b"
-    | 9 -> Some "\\t"
-    | 10 -> Some "\\n"
-    | 11 -> Some "\\v"
-    | 12 -> Some "\\f"
-    | 13 -> Some "\\r"
-    | 34 -> Some "\\\""
-    | 92 -> Some "\\\\"
-    | 127 -> Some "\\DEL"
-    | scalar when scalar < 32 ->
-        Some ("\\" ^ Iarray.get Unicode.ascii_control_names scalar)
-    | scalar when not (Unicode.is_print scalar) ->
-        Some ("\\" ^ string_of_int scalar)
-    | _ -> None
-  in
-  match escape with
+  match character_escape scalar with
   | Some escaped -> "'" ^ escaped ^ "'"
   | None ->
       let width =
@@ -46,6 +46,80 @@ let display_character scalar =
       let output = Bytes.make (width + 2) '\'' in
       ignore (Utf8.encode_into output ~offset:1 scalar);
       Bytes.unsafe_to_string output
+
+let display_string st text =
+  let length = String.length text in
+  charge st 2;
+  charge st length;
+  let skip position =
+    if position >= length then position
+    else
+      let byte = String.unsafe_get text position in
+      if byte >= ' ' && byte < '\x7f' && byte <> '"' && byte <> '\\' then
+        Scan.printable_ascii text ~start:position ~stop:length ~first:'"'
+          ~second:'\\'
+      else position
+  in
+  let needs_separator scalar next =
+    next < length
+    &&
+    let following = String.unsafe_get text next in
+    if scalar = 14 then following = 'H'
+    else scalar > 127 && ascii_digit (Char.code following)
+  in
+  let rec size position extra =
+    let position = skip position in
+    if position = length then extra
+    else
+      let decoded = Utf8.decode text ~offset:position in
+      let next = position + decoded.#width in
+      match character_escape decoded.#scalar with
+      | None -> size next extra
+      | Some escape ->
+          let added =
+            String.length escape - decoded.#width
+            + if needs_separator decoded.#scalar next then 2 else 0
+          in
+          charge st added;
+          size next (extra + added)
+  in
+  let extra = size 0 0 in
+  if length > Sys.max_string_length - extra - 2 then
+    raise (Resource_exhausted Literal);
+  let output = Bytes.create (length + extra + 2) in
+  Bytes.unsafe_set output 0 '"';
+  let rec copy position start target =
+    let position = skip position in
+    let flush () =
+      let span = position - start in
+      Bytes.blit_string text start output target span;
+      target + span
+    in
+    if position = length then Bytes.unsafe_set output (flush ()) '"'
+    else
+      let decoded = Utf8.decode text ~offset:position in
+      let next = position + decoded.#width in
+      match character_escape decoded.#scalar with
+      | None -> copy next start target
+      | Some escape ->
+          let target = flush () in
+          let width = String.length escape in
+          Bytes.blit_string escape 0 output target width;
+          let target = target + width in
+          let target =
+            if needs_separator decoded.#scalar next then (
+              Bytes.unsafe_set output target '\\';
+              Bytes.unsafe_set output (target + 1) '&';
+              target + 2)
+            else target
+          in
+          copy next next target
+  in
+  if extra = 0 then (
+    Bytes.blit_string text 0 output 1 length;
+    Bytes.unsafe_set output (length + 1) '"')
+  else copy 0 0 1;
+  Bytes.unsafe_to_string output
 
 (* A level as a term: the maximum of its shifted atoms and its constant. *)
 let level_term constant atoms =
@@ -181,7 +255,7 @@ and apply_text st id operation arguments =
   tick st;
   match (operation, arguments) with
   | ( ( Char_to_nat | Nat_to_char | Char_property _ | Char_upper | Char_lower
-      | Show_char | Show_nat | Show_int _ ),
+      | Show_char | Show_string | Show_nat | Show_int _ ),
       [ input ] ) -> (
       let input = force st input in
       match (operation, input) with
@@ -200,6 +274,7 @@ and apply_text st id operation arguments =
           VLit (Character (Unicode.to_lower scalar))
       | Show_char, VLit (Character scalar) ->
           VLit (Text (display_character scalar))
+      | Show_string, VLit (Text text) -> VLit (Text (display_string st text))
       | Show_int { positive; negative }, VCon (constructor, [ magnitude ])
         when constructor = positive || constructor = negative -> (
           match force st magnitude with

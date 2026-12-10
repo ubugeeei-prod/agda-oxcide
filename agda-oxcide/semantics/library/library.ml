@@ -208,6 +208,7 @@ primitive
   primStringEquality : String → String → Bool
   primShowNat : Nat → String
   primShowChar : Char → String
+  primShowString : String → String
 |}
 
 let int =

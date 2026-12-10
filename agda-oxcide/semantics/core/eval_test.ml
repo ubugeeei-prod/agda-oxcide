@@ -397,6 +397,15 @@ let () =
       raises ~expected:"step budget"
         ~matches:(function Resource_exhausted Steps -> true | _ -> false)
         (fun () -> ignore (Eval.eval st [] (strict_call force set identity))));
+  it "should charge for string escapes and quotation marks" (fun () ->
+      let st = create ~max_steps:4 () in
+      let show =
+        add st "primShowString" set (Primitive (Text_operation Show_string))
+      in
+      let call = App (Def show, Lit (Text "\t")) in
+      raises ~expected:"step budget"
+        ~matches:(function Resource_exhausted Steps -> true | _ -> false)
+        (fun () -> ignore (Eval.eval st [] call)));
   it "should ensure that evaluation is bounded" (fun () ->
       let st = create ~max_steps:3 () in
       let _, zero, suc, plus = naturals st in

@@ -12,7 +12,7 @@ open import Agda.Builtin.Char using
    primIsAlpha; primIsSpace; primIsAscii; primIsLatin1; primIsPrint; primIsHexDigit;
    primToUpper; primToLower)
 open import Agda.Builtin.String using
-  (String; primStringAppend; primStringEquality; primShowNat; primShowChar)
+  (String; primStringAppend; primStringEquality; primShowNat; primShowChar; primShowString)
 open import Agda.Builtin.Int using (Int; pos; negsuc; primShowInteger)
 
 -- The kernel evaluates these builtins directly on literals. The clauses in
@@ -102,6 +102,21 @@ show-newline-character = refl
 
 show-apostrophe-character : primShowChar '\'' ≡ "'''"
 show-apostrophe-character = refl
+
+show-empty-string : primShowString "" ≡ "\"\""
+show-empty-string = refl
+
+show-printable-string : primShowString "猫😀" ≡ "\"猫😀\""
+show-printable-string = refl
+
+show-escaped-string : primShowString "\\\"\DEL\n" ≡ "\"\\\\\\\"\\DEL\\n\""
+show-escaped-string = refl
+
+show-decimal-escape : primShowString "\x2028\&1" ≡ "\"\\8232\\&1\""
+show-decimal-escape = refl
+
+show-control-escape : primShowString "\SO\&H" ≡ "\"\\SO\\&H\""
+show-control-escape = refl
 
 append-number : primStringAppend "猫" (primShowNat 42) ≡ "猫42"
 append-number = refl

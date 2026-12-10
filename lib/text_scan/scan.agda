@@ -134,3 +134,20 @@ always-sound n block ()
 -- That the zero-lane mask of the word search is a sound test for machine
 -- integers is not proved here; the executable cases compare it with the
 -- scalar search over every byte value, lane, and range.
+
+-- A printable run is a prefix whose bytes all pass the ASCII and delimiter
+-- predicate. Use the same model for any choice of delimiters.
+prefix : (ℕ → Bool) → List ℕ → ℕ
+prefix plain [] = 0
+prefix plain (byte ∷ rest) with plain byte
+... | false = 0
+... | true = suc (prefix plain rest)
+
+prefix-bounded : ∀ plain bytes → prefix plain bytes ≤ length bytes
+prefix-bounded plain [] = z≤n
+prefix-bounded plain (byte ∷ rest) with plain byte
+... | false = z≤n
+... | true = s≤s (prefix-bounded plain rest)
+
+prefix-stops : ∀ plain byte rest → plain byte ≡ false → prefix plain (byte ∷ rest) ≡ 0
+prefix-stops plain byte rest rejected rewrite rejected = refl
