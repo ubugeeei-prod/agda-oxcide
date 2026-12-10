@@ -2,6 +2,7 @@
  (name library)
  (public_name agx-semantics.library)
  (modules library)
+ (libraries agx-phf)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

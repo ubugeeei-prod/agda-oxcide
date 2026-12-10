@@ -1,0 +1,20 @@
+(library
+ (name phf)
+ (public_name agx-phf)
+ (modules phf)
+ (libraries agx-hash)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name phf_test)
+ (modules phf_test)
+ (libraries agx-phf agx-test))
+
+(install
+ (section lib)
+ (files phf.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE))

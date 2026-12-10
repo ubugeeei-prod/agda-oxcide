@@ -21,10 +21,12 @@ let () =
               require (Parse.declarations file <> []) (name ^ " is empty"))
         Library.names);
   it "should ensure that unknown modules are not invented" (fun () ->
-      require
-        (Library.find "Agda.Builtin.Missing" = None)
-        "an unknown module resolved";
-      require (Library.find "" = None) "the empty name resolved");
+      List.iter
+        (fun name ->
+          require (Library.find name = None) (name ^ " unexpectedly resolved"))
+        [
+          ""; "Agda.Builtin.Missing"; "Agda.Builtin.Nas"; "Agda.Builtin.Nat\000";
+        ]);
   it "should ensure that the builtin set is explicit" (fun () ->
       List.iter
         (fun name ->

@@ -173,5 +173,9 @@ let modules =
     ("Agda.Builtin.Strict", strict);
   ]
 
-let find name = List.assoc_opt name modules
+let find : string -> string option =
+  match Phf.build (Array.of_list modules) with
+  | Ok table -> fun name -> Phf.find table name
+  | Error _ -> fun name -> List.assoc_opt name modules
+
 let names = List.map fst modules
