@@ -163,6 +163,8 @@ The [function telescope opening comparison](history/2026_12_11_function_telescop
 checks scoped module openings and independent import constraints.
 The [record module comparison](history/2026_12_11_record_module_fields/README.md)
 checks record fields supplied by an applied module.
+The [parallel standard library comparison](history/2026_12_11_parallel_stdlib_roots/README.md)
+measures checking 46 roots with one, two, four, or eight workers.
 The [JSON string comparison](history/2026_12_10_json_string_allocation/README.md)
 tracks the heap and timing cost of string decoding in these editor workloads.
 The [parsed import experiment](history/2026_12_11_parsed_import_reuse/README.md)
