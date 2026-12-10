@@ -165,13 +165,53 @@ and unify st solving level left right =
         if not (solving && invert_successor_sum st level id spine other) then
           postpone st solving level left right
     | VDef (left, left_spine), VDef (right, right_spine) ->
-        if left <> right then raise Mismatch;
-        if left <> erased then
+        if left <> right then
+          unify_partial_functions st solving level left left_spine right
+            right_spine
+        else if left <> erased then
           unify_spine st solving level left_spine right_spine
         else if solving then
           reuse_erased_evidence st level left_spine right_spine
     | _ -> raise Mismatch);
     st.depth <- st.depth - 1)
+
+(* A partially applied definition remains a neutral head until enough
+   arguments reach its case tree. Its checked telescope supplies the type
+   needed to compare two such functions on a fresh argument. *)
+and unify_partial_functions st solving level left left_spine right right_spine =
+  let function_type id spine =
+    let entry = global st id in
+    match entry.definition with
+    | Function { tree = Some _; _ } ->
+        let consume type_ = function
+          | EApp argument -> (
+              tick st;
+              match force st type_ with
+              | VPi (_, _, closure) -> instantiate st closure argument
+              | _ -> raise Mismatch)
+          | EProj _ -> raise Mismatch
+        in
+        force st (List.fold_left consume entry.type_value (List.rev spine))
+    | _ -> raise Mismatch
+  in
+  match (function_type left left_spine, function_type right right_spine) with
+  | ( VPi (left_binder, left_domain, left_codomain),
+      VPi (right_binder, right_domain, right_codomain) )
+    when left_binder.visibility = right_binder.visibility
+         && (not (left_binder.irrelevant || right_binder.irrelevant))
+         && same st level left_domain right_domain ->
+      let fresh = VRigid (level, []) in
+      let inner = level + 1 in
+      if
+        not
+          (same st inner
+             (instantiate st left_codomain fresh)
+             (instantiate st right_codomain fresh))
+      then raise Mismatch;
+      unify st solving inner
+        (apply st (VDef (left, left_spine)) fresh)
+        (apply st (VDef (right, right_spine)) fresh)
+  | _ -> raise Mismatch
 
 (* The erased applications agree regardless of their witnesses. During
    elaboration, a checked witness can solve an underscore whose scope admits

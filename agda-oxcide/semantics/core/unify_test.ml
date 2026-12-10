@@ -264,6 +264,30 @@ let () =
       let st, meta, _, _ = run record in
       assert_eq ~expected:false (Unify.try_stuck_family st ~recover);
       assert_eq ~expected:false (meta_solved st meta));
+  it "should compare partial functions using their checked telescopes"
+    (fun () ->
+      let st = create () in
+      let binder = explicit "" in
+      let partial name domain body =
+        let type_ = Pi (binder, set, Pi (binder, domain, set)) in
+        let id =
+          add_global st ~name ~type_ ~type_value:(eval st [] type_)
+            (Function
+               {
+                 tree = Some (Bind (Bind (Body body)));
+                 constant = None;
+                 builtin = None;
+               })
+        in
+        Eval.apply st (VDef (id, [])) (variable 0)
+      in
+      let left = partial "left" set (Var 1) in
+      let same = partial "same" set (Var 1) in
+      let different = partial "different" set (Var 0) in
+      let other_domain = partial "other_domain" (Var 0) (Var 1) in
+      assert_eq ~expected:true (Unify.convertible st 1 left same);
+      assert_eq ~expected:false (Unify.convertible st 1 left different);
+      assert_eq ~expected:false (Unify.convertible st 1 left other_domain));
   it
     "should ensure that a repeated variable is an argument the solution ignores"
     (fun () ->

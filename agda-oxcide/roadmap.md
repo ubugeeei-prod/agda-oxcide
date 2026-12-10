@@ -49,13 +49,13 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-11 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library. Of those, 565 check.
+1,187 modules under `src` of the pinned standard library. Of those, 566 check.
 Each failure is recorded at its first diagnostic, including those that come
 from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 109 | partially applied compositions fail conversion at line 58 | `Data.Nat.GeneralisedArithmetic` |
+| 108 | an implicit argument in a concatenation proof remains unsolved at line 174 | `Data.List.Properties` |
 | 43 | `Agda.Builtin.Size` | `Size` |
 | 39 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 | 35 | termination checking fails for `<₋-accessible[_]` at line 88 | `Relation.Binary.Construct.Add.Infimum.Strict` |

@@ -9,6 +9,19 @@ open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.Unit using (⊤)
 
+add-left add-right : ℕ → ℕ → ℕ
+add-left k n = k + n
+add-right k n = k + n
+
+iterate : (ℕ → ℕ) → ℕ → ℕ
+iterate f zero = zero
+iterate f (suc n) = f (iterate f n)
+
+-- The calls to iterate remain blocked on n. Their function arguments agree
+-- when the checked argument telescopes are applied to a fresh variable.
+partial-functions-agree : ∀ k n → iterate (add-left k) n ≡ iterate (add-right k) n
+partial-functions-agree k n = refl
+
 -- Two different variables of a fieldless eta record have the same
 -- record expansion. The domain, including its parameters, matters.
 unit-eta : (x y : ⊤) → x ≡ y
