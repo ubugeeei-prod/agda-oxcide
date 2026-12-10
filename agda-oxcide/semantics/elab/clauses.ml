@@ -177,6 +177,7 @@ let empty_argument e (p : problem) =
                  slot;
                  data;
                  branches = Array.make (Array.length info.constructors) None;
+                 index_refinements = None;
                })
       | _ -> raise (Internal "empty slot type")
     else find (slot + 1)
@@ -243,7 +244,10 @@ let prove_empty_branch e (p : problem) frontier discarded =
                         | None -> raise Unproved_branch)
                   in
                   match Array.map branch cases with
-                  | branches -> Some (Split { slot; data; branches })
+                  | branches ->
+                      Some
+                        (Split
+                           { slot; data; branches; index_refinements = None })
                   | exception Unproved_branch -> None)
               | None -> None)
           | _ -> None)
@@ -286,6 +290,43 @@ let prove_empty_branch e (p : problem) frontier discarded =
     | () -> by_index p.flexible
     | exception Covered_branch tree -> Some tree
   else None
+
+(* Keep data shapes determined by index equations on variables that were
+   already in scope. Newly introduced fields have their own branch slots. *)
+let index_refinements e (before : ctx) split (after : ctx) =
+  let fields = after.level - before.level in
+  let rec structural value =
+    Core.tick e.core;
+    match Core.force e.core value with
+    | VLit (Nat _) | VRigid (_, []) -> true
+    | VCon (id, args) -> (
+        let constructor = constructor_of e id in
+        match datatype_of e constructor.datatype with
+        | Some { record = false; _ } ->
+            List.length args = constructor.fields
+            && List.for_all structural args
+        | _ -> false)
+    | _ -> false
+  in
+  let rec collect index found before_bound after_bound values =
+    match (before_bound, after_bound, values) with
+    | [], [], [] -> List.rev found
+    | was_bound :: before, bound :: after_bound, value :: values ->
+        Core.tick e.core;
+        let found =
+          if was_bound && (not bound) && index <> split then
+            match Core.force e.core value with
+            | (VLit (Nat _) | VCon _) as shape when structural shape ->
+                (index, quote e after shape) :: found
+            | _ -> found
+          else found
+        in
+        collect (index + 1) found before after_bound values
+    | _ -> raise (Internal "index refinement context")
+  in
+  let after_bound = drop fields after.bound in
+  if after_bound == before.bound then []
+  else collect fields [] before.bound after_bound (drop fields after.env)
 
 let rec compile e (p : problem) =
   let normalized, bounds = normalize e p [] in
@@ -465,20 +506,42 @@ and split e p (row : row) variable absurd token =
                        (name constructor) ))
           | Refined _ | Excluded -> ())
         cases;
+      let indexed =
+        match datatype_of e data with
+        | Some { indices; _ } -> indices > 0 && not absurd
+        | None -> false
+      in
+      let index_shapes = ref None in
+      let remember ordinal (ctx : ctx) =
+        match index_refinements e p.ctx (ctx.level - 1 - variable) ctx with
+        | [] -> ()
+        | facts ->
+            let shapes =
+              match !index_shapes with
+              | Some shapes -> shapes
+              | None ->
+                  let shapes = Array.make (Array.length cases) [] in
+                  index_shapes := Some shapes;
+                  shapes
+            in
+            shapes.(ordinal) <- facts
+      in
       let branches =
-        Array.map
-          (fun (_, fields, outcome) ->
+        Array.mapi
+          (fun ordinal (_, fields, outcome) ->
             match outcome with
             | Excluded | Undecided _ -> None
             | Refined _ when absurd -> None
             | Refined (ctx, value) ->
+                if indexed then remember ordinal ctx;
                 let ctx = refine e ctx ~flexible:p.flexible variable value in
                 let target = refresh e ctx p.target in
                 Some (fields, compile e { p with ctx; target }))
           cases
       in
       if absurd then row.rhs.node.used <- true;
-      Split { slot = variable; data; branches }
+      Split
+        { slot = variable; data; branches; index_refinements = !index_shapes }
 
 and finish e p (row : row) =
   let ctx = name_slots e p row in

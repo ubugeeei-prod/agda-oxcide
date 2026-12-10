@@ -348,7 +348,7 @@ let rec tree out depth indent (node @ shared) =
       add out "bind = ";
       term out (depth + 1) Arrow bound;
       tree out (depth + 1) indent rest
-  | Split { slot; data; branches } ->
+  | Split { slot; data; branches; _ } ->
       add out "split ";
       numbered out "$" slot;
       add out " : ";

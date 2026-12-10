@@ -78,6 +78,7 @@ let () =
                      {
                        slot = 0;
                        data = nat;
+                       index_refinements = None;
                        branches =
                          [|
                            Some (0, Body (Var 0));

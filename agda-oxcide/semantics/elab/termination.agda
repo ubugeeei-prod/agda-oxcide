@@ -55,3 +55,20 @@ fix P step x = recurse P step x (<-wf x)
 
 -- The analysis of whole call graphs is specified in lib/size_change. The
 -- native comparison works on values of every datatype, not only ℕ.
+
+module HiddenIndex where
+  data Counter : ℕ → Set where
+    finish : Counter zero
+    step : {n : ℕ} → Counter n → Counter (suc n)
+
+  copy : {n : ℕ} → Counter n → Counter n
+  copy x = x
+
+  -- Matching step gives the caller index suc n. The recursive call has n
+  -- even though its explicit argument is an application.
+  count : {n : ℕ} → Counter n → ℕ
+  count finish = zero
+  count (step rest) = suc (count (copy rest))
+
+  example : count (step (step finish)) ≡ 2
+  example = refl

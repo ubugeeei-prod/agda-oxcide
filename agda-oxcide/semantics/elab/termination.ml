@@ -3,11 +3,32 @@ open Session
 
 type order = Size_change.order = Unknown | Le | Lt
 
+let is_opaque = function VDef (id, []) -> id = Core.erased | _ -> false
+
+(* Matrix rows and columns may have different types. Compare their shapes
+   without typed conversion rules such as record eta. *)
+let same_shape core size left right =
+  left == right
+  ||
+  match (left, right) with
+  | VRigid (left, []), VRigid (right, []) -> left = right
+  | VLit left, VLit right -> left = right
+  | VRigid (a, _), VRigid (b, _)
+  | VCon (a, _), VCon (b, _)
+  | (VDef (a, _) | VBlocked (a, _, _)), (VDef (b, _) | VBlocked (b, _, _))
+  | VFlex (a, _), VFlex (b, _) ->
+      a = b
+      && Core.equal_terms
+           (Core.quote core size left)
+           (Core.quote core size right)
+  | _ -> false
+
 (* How a call argument relates to a parameter pattern of the caller. *)
 let rec compare_size core size argument pattern =
   let argument = Core.force core argument in
   let pattern = Core.force core pattern in
-  if Core.convertible core size argument pattern then Le
+  if is_opaque argument || is_opaque pattern then Unknown
+  else if same_shape core size argument pattern then Le
   else
     let applied () =
       match argument with
@@ -166,8 +187,34 @@ let check e group =
         walk caller rest (shape env term :: env) (size + 1) parameters
     | Unreachable -> ()
     | Body term -> calls caller (patterns env size parameters) env size term
-    | Split { slot; data; branches } ->
+    | Split { slot; data; branches; index_refinements } ->
         let info = Option.get (datatype_of e data) in
+        let descend ordinal subtree ~refresh env size =
+          let refinements =
+            match index_refinements with
+            | None -> []
+            | Some branches -> branches.(ordinal)
+          in
+          let rec update index values = function
+            | [] -> values
+            | (next, term) :: remaining as refinements -> (
+                match values with
+                | value :: tail ->
+                    if index = next then
+                      shape env term :: update (index + 1) tail remaining
+                    else value :: update (index + 1) tail refinements
+                | [] -> raise (Internal "termination index refinement"))
+          in
+          let env = update 0 env refinements in
+          let env =
+            if refresh || refinements <> [] then
+              List.map
+                (fun value -> Core.eval core env (Core.quote core size value))
+                env
+            else env
+          in
+          walk caller subtree env size parameters
+        in
         Array.iteri
           (fun ordinal branch ->
             match branch with
@@ -193,24 +240,18 @@ let check e group =
                           if position = index then value else current)
                         extended
                     in
-                    let refined =
-                      List.map
-                        (fun current ->
-                          Core.eval core substituted
-                            (Core.quote core total current))
-                        substituted
-                    in
-                    walk caller subtree refined total parameters
+                    descend ordinal subtree ~refresh:true substituted total
                 | VCon (found, fields) when found = constructor ->
-                    walk caller subtree (fields @ env) (size + count) parameters
+                    descend ordinal subtree ~refresh:false (fields @ env)
+                      (size + count)
                 | VLit (Nat number) -> (
                     match (builtin e "ZERO", builtin e "SUC") with
                     | Some zero, _ when constructor = zero && number = 0 ->
-                        walk caller subtree env size parameters
+                        descend ordinal subtree ~refresh:false env size
                     | _, Some suc when constructor = suc && number > 0 ->
-                        walk caller subtree
+                        descend ordinal subtree ~refresh:false
                           (VLit (Nat (number - 1)) :: env)
-                          (size + 1) parameters
+                          (size + 1)
                     | _ -> ())
                 | _ ->
                     (* An eta-record split on a neutral value projects. *)
@@ -223,8 +264,8 @@ let check e group =
                           :: !fields)
                       info.projections;
                     if List.length !fields = count then
-                      walk caller subtree (!fields @ env) (size + count)
-                        parameters))
+                      descend ordinal subtree ~refresh:false (!fields @ env)
+                        (size + count)))
           branches
   in
   (try List.iter (fun (id, _, _, tree) -> walk id tree [] 0 []) functions

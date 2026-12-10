@@ -37,7 +37,14 @@ type tree =
   | Body of term
   | Bind of tree
   | Bound of term * tree
-  | Split of { slot : int; data : int; branches : (int * tree) option array }
+  | Split of {
+      slot : int;
+      data : int;
+      branches : (int * tree) option array;
+      (* Forced shapes of existing slots, by branch and de Bruijn index.
+         Only termination checking reads these. *)
+      index_refinements : (int * term) list array option;
+    }
   | Unreachable
 
 type builtin =

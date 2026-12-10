@@ -53,7 +53,13 @@ let () =
     let tree =
       Bind
         (Bind
-           (Split { slot = 0; data; branches = [| Some (0, Body (Var 0)) |] }))
+           (Split
+              {
+                slot = 0;
+                data;
+                branches = [| Some (0, Body (Var 0)) |];
+                index_refinements = None;
+              }))
     in
     let result = result_type data in
     let type_ =

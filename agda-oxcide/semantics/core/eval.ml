@@ -166,7 +166,7 @@ and run st id tree env size arguments all =
   | Bound (term, rest) ->
       run st id rest (eval st env term :: env) (size + 1) arguments all
   | Unreachable -> VBlocked (id, spine_of all, rigid)
-  | Split { slot; data; branches } -> (
+  | Split { slot; data; branches; _ } -> (
       let scrutinee = force st (lookup env (size - 1 - slot)) in
       let branch ordinal fields =
         match branches.(ordinal) with

@@ -26,6 +26,36 @@ length (_ ∷ xs) = suc (length xs)
       rejects "bad : ℕ → ℕ\nbad zero = zero\nbad (suc n) = bad (suc n)\n"
         "termination checking failed for bad";
       rejects "x : ℕ\nx = x\n" "termination checking failed for x");
+  it "should use the index shape established by an indexed pattern" (fun () ->
+      let options = "{-# OPTIONS --without-K #-}\n" in
+      let counter =
+        {|
+data Counter : ℕ → Set where
+  finish : Counter zero
+  step : {n : ℕ} → Counter n → Counter (suc n)
+
+copy : {n : ℕ} → Counter n → Counter n
+copy x = x
+
+count : {n : ℕ} → Counter n → ℕ
+count finish = zero
+|}
+      in
+      accepts ~options
+        (counter
+       ^ {|
+count (step rest) = suc (count (copy rest))
+
+example : count (step (step finish)) ≡ 2
+example = refl
+|}
+        );
+      rejects ~options
+        (counter ^ "count (step rest) = count (copy (step rest))\n")
+        "termination checking failed for count";
+      rejects ~options
+        (counter ^ "count (step rest) = count (copy (step (step rest)))\n")
+        "termination checking failed for count");
   it "should ensure that lexicographic descent is found" (fun () ->
       accepts
         {|
