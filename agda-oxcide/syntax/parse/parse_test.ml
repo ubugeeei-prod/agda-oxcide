@@ -294,11 +294,28 @@ let syntax_declarations_keep_arguments_and_notation_apart () =
   rejects "syntax f 1 = x" "expected an argument of the syntax declaration"
 
 let unsupported_and_malformed_syntax_is_an_error () =
-  rejects "x = do y" "unsupported syntax";
+  rejects "x = do { y }" "unsupported syntax: explicit braces in a do block";
   rejects "x = (y" "expected right_paren";
   rejects "x : Set y : Set" "unexpected token";
   rejects "\xff" "lexical";
   rejects "x = 1.5" "unsupported syntax"
+
+let one_do_expression_preserves_its_source () =
+  let parsed = parse "x = do y" in
+  let tokens = Parse.tokens parsed in
+  match Parse.declarations parsed with
+  | [
+   {
+     decl =
+       Parse.Clause
+         { rhs = Some { form = Parse.Do ([], result); first; last }; _ };
+     _;
+   };
+  ] ->
+      require (Lex.matches tokens first "do") "the block lost its keyword";
+      require (Lex.matches tokens last "y") "the block lost its result";
+      equal_int ~expected:last result.first
+  | _ -> fail "a single expression should form the result of the do block"
 
 let nesting_and_node_limits_are_resources () =
   let deep = String.make 64 '(' ^ "x" ^ String.make 64 ')' in
@@ -358,6 +375,8 @@ let () =
         syntax_declarations_keep_arguments_and_notation_apart;
       it "should ensure that unsupported and malformed syntax is an error"
         unsupported_and_malformed_syntax_is_an_error;
+      it "should parse a do block with just a result expression"
+        one_do_expression_preserves_its_source;
       it "should ensure that nesting and node limits are resources"
         nesting_and_node_limits_are_resources;
       it "should ensure that owned fixtures parse" owned_fixtures_parse;

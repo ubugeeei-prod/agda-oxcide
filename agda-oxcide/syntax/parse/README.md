@@ -34,11 +34,13 @@ record directives, fields, fixities, `postulate`/`private`/`abstract`/
 declarations, pragmas as
 opaque tokens, dependent telescopes, quantifiers, lambdas, absurd and extended
 lambdas, `let`, record expressions, dot/as/absurd patterns, named and instance
-arguments, with, rewrite, and where.
+arguments, with, rewrite, where blocks, and layout-delimited `do` blocks with
+ordinary binds and sequencing.
 
-Not yet parsed, and therefore explicit errors: `do` notation, idiom brackets,
+The parser rejects `let` statements, pattern binds, and explicit braces within
+`do` blocks. Other forms that report a syntax error include idiom brackets,
 record updates, pattern-matching lambda binders,
-floating-point literals, reflection declarations, named where modules, and
+floating-point literals, reflection declarations, and
 modality annotations. Nesting depth and node count are bounded.
 
 The safe cursor model proves the column rule and the packed entry round trip.
