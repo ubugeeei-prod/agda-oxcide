@@ -5,13 +5,13 @@ interface presents the main operation before supporting operations. A test file
 opens with its suite and presents each behavior and its assertions together.
 
 ```ocaml
-let describe, expect, to_equal = Test.(describe, expect, to_equal)
+let describe, assert_eq = Test.(describe, assert_eq)
 
 let () =
   describe "parallel" @@ fun it ->
   it "should keep the caller's input order" (fun () ->
       let input = [ 3; 1; 2 ] in
-      expect (Parallel.map succ input) |> to_equal [ 4; 2; 3 ])
+      assert_eq ~expected:[ 4; 2; 3 ] (Parallel.map succ input))
 ```
 
 Setup for one case belongs in that case. A fixture shared by several cases can

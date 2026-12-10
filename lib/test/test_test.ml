@@ -1,5 +1,5 @@
-let describe, expect, to_equal = Test.(describe, expect, to_equal)
-let to_be, require, equal_int = Test.(to_be, require, equal_int)
+let describe, assert_eq = Test.(describe, assert_eq)
+let same, require, equal_int = Test.(same, require, equal_int)
 let equal_string, raises = Test.(equal_string, raises)
 let invalid_argument = Test.invalid_argument
 let measure_allocation, fail = Test.(measure_allocation, fail)
@@ -8,19 +8,19 @@ let () =
   describe "test" @@ fun it ->
   let is_assertion = function Test.Assertion_failed _ -> true | _ -> false in
   it "should accept matching values" (fun () ->
-      expect 42 |> to_equal ~show:string_of_int 42;
-      expect "λ\000" |> to_equal ~show:(Printf.sprintf "%S") "λ\000";
+      assert_eq ~show:string_of_int ~expected:42 42;
+      assert_eq ~show:(Printf.sprintf "%S") ~expected:"λ\000" "λ\000";
       let value = ref 1 in
-      expect value |> to_be value);
+      same value value);
   it "should reject mismatched values" (fun () ->
       raises ~expected:"Assertion_failed" ~matches:is_assertion (fun () ->
-          expect [ 1; 2 ] |> to_equal [ 1; 3 ]);
+          assert_eq ~expected:[ 1; 3 ] [ 1; 2 ]);
       raises ~expected:"rendered mismatch"
         ~matches:(function
           | Test.Assertion_failed "expected 1, got 2" -> true | _ -> false)
-        (fun () -> expect 2 |> to_equal ~show:string_of_int 1);
+        (fun () -> assert_eq ~show:string_of_int ~expected:1 2);
       raises ~expected:"distinct identity" ~matches:is_assertion (fun () ->
-          expect (ref 1) |> to_be (ref 1));
+          same (ref 1) (ref 1));
       raises ~expected:"Assertion_failed" ~matches:is_assertion (fun () ->
           equal_int ~expected:1 2);
       raises ~expected:"Assertion_failed" ~matches:is_assertion (fun () ->
@@ -60,11 +60,12 @@ let () =
           it "should have a valid name" (fun () -> ran := true);
           it "unnamed" (fun () -> ()));
       require (not !ran) "ran a case before the suite was fully registered");
-  it "should construct expectations without allocation" (fun () ->
-      measure_allocation "expect" ~iterations:100000 ~expected:100000 (fun () ->
+  it "should compare matching values without allocation" (fun () ->
+      measure_allocation "assert_eq" ~iterations:100000 ~expected:100000
+        (fun () ->
           let count = ref 0 in
           for i = 1 to 100000 do
-            expect (Sys.opaque_identity i) |> to_equal i;
+            Test.assert_eq ~expected:i (Sys.opaque_identity i);
             incr count
           done;
           !count));
@@ -86,4 +87,4 @@ let () =
               record "second";
               fail "second case failed");
           it "should never run" (fun () -> record "third"));
-      expect (List.rev !trace) |> to_equal [ "setup"; "first"; "second" ])
+      assert_eq ~expected:[ "setup"; "first"; "second" ] (List.rev !trace))

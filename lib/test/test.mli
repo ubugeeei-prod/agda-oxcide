@@ -2,9 +2,6 @@ val describe : string -> ((string -> (unit -> unit) -> unit) -> unit) -> unit
 (** The callback registers cases through [it]. After registration, run them in
     the order declared and stop at the first failure. *)
 
-type 'a expectation
-(** An observed value with dependency-free assertion helpers. *)
-
 exception Assertion_failed of string
 
 val fail : string -> 'a
@@ -13,9 +10,9 @@ val require : bool -> string -> unit
 val equal_int : expected:int -> int -> unit
 val equal_string : expected:string -> string -> unit
 val same : 'a -> 'a -> unit
-val expect : 'a -> 'a expectation [@@zero_alloc]
-val to_equal : ?show:('a -> string) -> 'a -> 'a expectation -> unit
-val to_be : 'a -> 'a expectation -> unit
+
+val assert_eq : ?show:('a -> string) -> expected:'a -> 'a -> unit
+(** Assert structural equality. Use [show] to render both values on a mismatch. *)
 
 val measure_allocation :
   string -> iterations:int -> expected:int -> (unit -> int) -> unit

@@ -1,4 +1,4 @@
-let describe, expect, to_equal = Test.(describe, expect, to_equal)
+let describe, assert_eq = Test.(describe, assert_eq)
 let require, raises = Test.(require, raises)
 let measure_allocation, fail = Test.(measure_allocation, fail)
 
@@ -52,8 +52,9 @@ let () =
     in
     List.iter
       (fun value ->
-        expect (outcome actual candidate value)
-        |> to_equal (outcome expected reference value))
+        assert_eq
+          ~expected:(outcome expected reference value)
+          (outcome actual candidate value))
       values
   in
   it "should agree with sparse renaming at dense context boundaries" (fun () ->
@@ -132,7 +133,7 @@ let () =
                 (List.assoc_opt needle entries, Rename.position needle entries)
               with
               | None, Null -> ()
-              | Some expected, This actual -> expect actual |> to_equal expected
+              | Some expected, This actual -> assert_eq ~expected actual
               | _ -> fail "nullable lookup changed the first matching entry")
             (2 :: keys))
         keys);
@@ -140,14 +141,13 @@ let () =
       let st = create () in
       let meta = fresh_meta st in
       let map = [ (3, 0); (1, 1) ] in
-      expect
-        (Rename.rename st meta 2 4 map (VCon (7, [ variable 1; variable 3 ])))
-      |> to_equal (App (App (Con 7, Var 1), Var 0));
+      assert_eq
+        ~expected:(App (App (Con 7, Var 1), Var 0))
+        (Rename.rename st meta 2 4 map (VCon (7, [ variable 1; variable 3 ])));
       let expected = Eval.level_term 2 [ (Var 1, 3); (Var 0, 1) ] in
-      expect
+      assert_eq ~expected
         (Rename.rename st meta 2 4 map
-           (VLevel (2, [ (variable 3, 3); (variable 1, 1) ])))
-      |> to_equal expected);
+           (VLevel (2, [ (variable 3, 3); (variable 1, 1) ]))));
   it
     "should ensure that distinct variables take the positions they are given in"
     (fun () ->

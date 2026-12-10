@@ -1,5 +1,5 @@
-let describe, equal_string, expect, raises, require, to_equal =
-  Test.(describe, equal_string, expect, raises, require, to_equal)
+let describe, equal_string, raises, require, assert_eq =
+  Test.(describe, equal_string, raises, require, assert_eq)
 
 let repository action =
   Exec.with_directory (fun root ->
@@ -37,7 +37,7 @@ let () =
   in
   let run ?(status = 0) arguments =
     let result = Exec.run (executable :: arguments) in
-    expect result.status |> to_equal (Exec.Exited status);
+    assert_eq ~expected:(Exec.Exited status) result.status;
     result
   in
   describe "snap" @@ fun it ->

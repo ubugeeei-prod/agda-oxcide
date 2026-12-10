@@ -71,23 +71,25 @@ let () =
           stage ~directory
             ~file:(Filename.concat root "new.snap")
             ~path:"new.snap" "new\n";
-          expect (Snap.pending ~directory) |> to_equal [ path; "new.snap" ];
-          expect (Snap.read ~directory ~path)
-          |> to_equal (Some { Snap.before = Some ""; after = "\000\255\r\n" });
+          assert_eq ~expected:[ path; "new.snap" ] (Snap.pending ~directory);
+          assert_eq
+            ~expected:(Some { Snap.before = Some ""; after = "\000\255\r\n" })
+            (Snap.read ~directory ~path);
           equal_string ~expected:"" (read file);
           Snap.accept ~directory ~root ~path;
           equal_string ~expected:"\000\255\r\n" (read file);
-          expect (Snap.pending ~directory) |> to_equal [ "new.snap" ]));
+          assert_eq ~expected:[ "new.snap" ] (Snap.pending ~directory)));
   it "should create a nested baseline that was missing" (fun () ->
       within_directory (fun root directory ->
           let path = "fixtures/first.snap" in
           let file = Filename.concat root path in
           stage ~directory ~file ~path "";
-          expect (Snap.read ~directory ~path)
-          |> to_equal (Some { Snap.before = None; after = "" });
+          assert_eq
+            ~expected:(Some { Snap.before = None; after = "" })
+            (Snap.read ~directory ~path);
           Snap.accept ~directory ~root ~path;
           equal_string ~expected:"" (read file);
-          expect (Snap.pending ~directory) |> to_equal []));
+          assert_eq ~expected:[] (Snap.pending ~directory)));
   it "should refuse an edited or newly created baseline" (fun () ->
       within_directory (fun root directory ->
           List.iter
@@ -100,8 +102,9 @@ let () =
               fails ~expected:"baseline changed, stage a new proposal"
                 (fun () -> Snap.accept ~directory ~root ~path);
               equal_string ~expected:"edited" (read file);
-              expect (Snap.read ~directory ~path)
-              |> to_equal (Some { Snap.before; after = "proposed" });
+              assert_eq
+                ~expected:(Some { Snap.before; after = "proposed" })
+                (Snap.read ~directory ~path);
               Unix.unlink file)
             [ None; Some "old" ]));
   it "should discard the proposal without changing the baseline" (fun () ->
@@ -113,7 +116,7 @@ let () =
           Snap.discard ~directory ~path;
           Snap.discard ~directory ~path;
           equal_string ~expected:"old" (read file);
-          expect (Snap.read ~directory ~path) |> to_equal None));
+          assert_eq ~expected:None (Snap.read ~directory ~path)));
   it "should reject traversal, empty components, and non-snapshot paths"
     (fun () ->
       within_directory (fun root directory ->
@@ -146,7 +149,7 @@ let () =
                   Snap.check ~file ~path:"example.snap" "new"));
           stage ~directory ~file ~path:"example.snap" "new";
           Unix.symlink file (Filename.concat directory "other.snap.new");
-          expect (Snap.pending ~directory) |> to_equal [ "example.snap" ];
+          assert_eq ~expected:[ "example.snap" ] (Snap.pending ~directory);
           fails ~expected:"expected a real directory" (fun () ->
               Snap.accept ~directory ~root:linked ~path:"example.snap");
           Unix.unlink file;
@@ -208,5 +211,6 @@ let () =
               Fun.protect
                 ~finally:(fun () -> Domain.join first)
                 (fun () -> run "nested/second.snap"));
-          expect (Snap.pending ~directory)
-          |> to_equal [ "nested/first.snap"; "nested/second.snap" ]))
+          assert_eq
+            ~expected:[ "nested/first.snap"; "nested/second.snap" ]
+            (Snap.pending ~directory)))

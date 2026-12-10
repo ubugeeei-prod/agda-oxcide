@@ -1,6 +1,5 @@
 type test = { name : string; exercise : unit -> unit }
 type registration = Collecting of test list | Closed
-type 'a expectation = Expect of 'a [@@unboxed]
 
 exception Assertion_failed of string
 
@@ -18,15 +17,11 @@ let equal_string ~expected actual =
 let same expected actual =
   require (expected == actual) "expected the same object"
 
-let[@zero_alloc] expect actual = Expect actual
-
-let to_equal ?show expected (Expect actual) =
+let assert_eq ?show ~expected actual =
   if expected <> actual then
     match show with
     | Some show -> failf "expected %s, got %s" (show expected) (show actual)
     | None -> fail "expected structurally equal values"
-
-let to_be expected (Expect actual) = same expected actual
 
 let measure_allocation name ~iterations ~expected action =
   Gc.full_major ();

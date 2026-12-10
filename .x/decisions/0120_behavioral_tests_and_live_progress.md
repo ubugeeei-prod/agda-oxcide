@@ -1,5 +1,7 @@
 # Behavioral tests and live progress
 
+[Decision 0199](0199_direct_test_assertions.md) supersedes the original assertion syntax.
+
 Use the owned test helper's `describe "group" [ it "should …" exercise ]` and
 `expect actual |> to_equal expected` vocabulary across native tests. Retain
 small named exercises for substantial cases, existing boundary matrices, narrow

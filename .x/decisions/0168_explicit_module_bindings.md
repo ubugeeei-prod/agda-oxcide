@@ -5,12 +5,12 @@ several frequently used values together while keeping each name visible at the
 top of the file.
 
 ```ocaml
-let describe, expect, to_equal = Test.(describe, expect, to_equal)
+let describe, assert_eq = Test.(describe, assert_eq)
 
 let () =
   describe "text" @@ fun it ->
   it "should preserve embedded zero bytes" (fun () ->
-      expect (String.length "a\000b") |> to_equal 3)
+      assert_eq ~expected:3 (String.length "a\000b"))
 ```
 
 The local open applies to the tuple expression. The binding introduces only

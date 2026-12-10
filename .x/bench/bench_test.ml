@@ -1,4 +1,4 @@
-let describe, expect, to_equal = Test.(describe, expect, to_equal)
+let describe, assert_eq = Test.(describe, assert_eq)
 let require, equal_int, equal_string = Test.(require, equal_int, equal_string)
 let fail = Test.fail
 
@@ -202,7 +202,7 @@ let () =
           in
           write "source" "verified source";
           let hashes = Exec.run [ "sha256sum"; path "source" ] in
-          expect hashes.status |> to_equal (Exec.Exited 0);
+          assert_eq ~expected:(Exec.Exited 0) hashes.status;
           write "verification.json"
             (Printf.sprintf
                "{\"schema\":1,\"date\":\"2026-12-10\",\"modules\":1,\"specifications\":1,\"tested_modules\":1,\"native_cases\":1,\"source_hashes\":%S}"
@@ -244,11 +244,11 @@ let () =
           require (Exec.contains published "<svg ") "missing SVG publication";
           write "source" "changed source";
           let result = Exec.run (executable :: arguments) in
-          expect result.status |> to_equal (Exec.Exited 1);
-          expect (Exec.contains result.stderr "snapshot changed")
-          |> to_equal true;
-          expect (read ()) |> to_equal ~show:Fun.id published;
+          assert_eq ~expected:(Exec.Exited 1) result.status;
+          assert_eq ~expected:true
+            (Exec.contains result.stderr "snapshot changed");
+          assert_eq ~show:Fun.id ~expected:published (read ());
           write "verification.json" "{";
-          expect (Exec.run (executable :: arguments)).status
-          |> to_equal (Exec.Exited 1);
-          expect (read ()) |> to_equal ~show:Fun.id published))
+          assert_eq ~expected:(Exec.Exited 1)
+            (Exec.run (executable :: arguments)).status;
+          assert_eq ~show:Fun.id ~expected:published (read ())))

@@ -77,7 +77,7 @@ let mock_child () =
 
 let checker = ref ""
 
-let expect ?environment code arguments =
+let run_with_exit ?environment code arguments =
   let result = Exec.run ?environment (!checker :: arguments) in
   require
     (result.status = Exec.Exited code)
@@ -114,7 +114,7 @@ let with_dependency_reports action =
           Unix.mkdir "lib" 0o700;
           Unix.mkdir "agda-oxcide" 0o700;
           action (fun mode code ->
-              expect
+              run_with_exit
                 ~environment:(environment directory mode)
                 code [ "dependencies" ])))
 
@@ -158,11 +158,12 @@ let () =
       checker := absolute executable;
       describe "verify" @@ fun it ->
       it "should ensure that CLI failures remain distinct" (fun () ->
-          ignore (expect 0 [ "--help" ]);
-          ignore (expect 2 [ "unknown_action" ]);
+          ignore (run_with_exit 0 [ "--help" ]);
+          ignore (run_with_exit 2 [ "unknown_action" ]);
           with_specifications (fun _ ->
               ignore
-                (expect 1 [ "proofs"; "--agda"; "/nonexistent/agx_test_agda" ])));
+                (run_with_exit 1
+                   [ "proofs"; "--agda"; "/nonexistent/agx_test_agda" ])));
       it "should allow process handles only at the production root" (fun () ->
           with_specifications (fun _ ->
               Unix.mkdir "lib" 0o700;
@@ -183,10 +184,10 @@ let () =
                 ("let name path = Printf.sprintf \"%s\" (Filename.basename path)\n"
                ^ "let literal = \"Unix.getcwd\"\n"
                ^ "let sample state = Random.State.bits state\n");
-              ignore (expect 0 [ "io-boundaries" ]);
+              ignore (run_with_exit 0 [ "io-boundaries" ]);
               let refuses path source operation =
                 write path source;
-                let result = expect 1 [ "io-boundaries" ] in
+                let result = run_with_exit 1 [ "io-boundaries" ] in
                 require
                   (Exec.contains result.stderr (path ^ ":1:"))
                   ("missing source location: " ^ result.stderr);
@@ -246,7 +247,7 @@ let () =
               in
               let check path text problem =
                 write path text;
-                let result = expect 1 [ "io-boundaries" ] in
+                let result = run_with_exit 1 [ "io-boundaries" ] in
                 require
                   (Exec.contains result.stderr (path ^ ":"))
                   ("missing source location: " ^ result.stderr);
@@ -260,7 +261,7 @@ let () =
                  let read = Json_rpc.read_length\n";
               write lsp lsp_state;
               write elab elab_state;
-              ignore (expect 0 [ "io-boundaries" ]);
+              ignore (run_with_exit 0 [ "io-boundaries" ]);
               check lsp "let read = Json_rpc.read_length"
                 "Json_rpc.read_length belongs at the production I/O boundary";
               check lsp "module Rpc = Json_rpc"
@@ -335,7 +336,7 @@ let () =
               let agda = Filename.concat directory "agda" in
               Unix.symlink self agda;
               ignore
-                (expect
+                (run_with_exit
                    ~environment:(environment directory "allowed")
                    0
                    [ "proofs"; "--agda"; agda ]);
@@ -354,7 +355,7 @@ let () =
               let agda = Filename.concat directory "agda" in
               Unix.symlink self agda;
               let result =
-                expect
+                run_with_exit
                   ~environment:(environment directory "proof_parallel")
                   0
                   [ "proofs"; "--agda"; agda ]
@@ -383,7 +384,7 @@ let () =
                 Fun.protect
                   ~finally:(fun () -> Unix.chdir previous)
                   (fun () ->
-                    expect
+                    run_with_exit
                       ~environment:(environment directory "layer")
                       1 [ "dependencies" ])
               in
@@ -414,9 +415,9 @@ let () =
                   in
                   write "agda-oxcide/native/cranelift/Cargo.toml";
                   write "agda-oxcide/native/cranelift/Cargo.lock";
-                  ignore (expect 0 [ "naming" ]);
+                  ignore (run_with_exit 0 [ "naming" ]);
                   write "lib/Cargo.toml";
-                  ignore (expect 1 [ "naming" ]))));
+                  ignore (run_with_exit 1 [ "naming" ]))));
       it
         "should ensure that Cargo JSON excludes progress and preserves failures"
         (fun () ->
@@ -437,7 +438,7 @@ let () =
                   Out_channel.with_open_bin
                     "agda-oxcide/native/cranelift/notices.md" (fun _ -> ());
                   let result =
-                    expect
+                    run_with_exit
                       ~environment:(environment directory "cargo_progress")
                       1 [ "licenses" ]
                   in
@@ -445,7 +446,7 @@ let () =
                     (Exec.contains result.stderr "expected one owned Cargo root")
                     "progress output corrupted Cargo's JSON";
                   let result =
-                    expect
+                    run_with_exit
                       ~environment:(environment directory "cargo_error")
                       1 [ "licenses" ]
                   in

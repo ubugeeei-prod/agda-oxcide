@@ -1,4 +1,4 @@
-let describe, expect, to_equal = Test.(describe, expect, to_equal)
+let describe, assert_eq = Test.(describe, assert_eq)
 let require, equal_int, equal_string = Test.(require, equal_int, equal_string)
 let raises = Test.raises
 
@@ -90,9 +90,10 @@ let () =
                     Out_channel.with_open_bin marker (fun _ -> ())))
               [ self; "--progress"; marker ]
           in
-          expect result.status |> to_equal (Exec.Exited 0);
-          expect result.stdout |> to_equal ~show:Fun.id "ready\nfinished\n";
-          expect (Buffer.contents chunks) |> to_equal ~show:Fun.id result.stdout));
+          assert_eq ~expected:(Exec.Exited 0) result.status;
+          assert_eq ~show:Fun.id ~expected:"ready\nfinished\n" result.stdout;
+          assert_eq ~show:Fun.id ~expected:result.stdout
+            (Buffer.contents chunks)));
   it "should preserve separate streams and exit statuses while streaming"
     (fun () ->
       let stdout = Buffer.create 32 and stderr = Buffer.create 32 in
@@ -104,7 +105,7 @@ let () =
               bytes)
           [ self; "--echo" ]
       in
-      expect (Buffer.contents stdout) |> to_equal ~show:Fun.id result.stdout;
-      expect (Buffer.contents stderr) |> to_equal ~show:Fun.id result.stderr;
+      assert_eq ~show:Fun.id ~expected:result.stdout (Buffer.contents stdout);
+      assert_eq ~show:Fun.id ~expected:result.stderr (Buffer.contents stderr);
       let result = Exec.run ~on_output:(fun _ _ -> ()) [ self; "--exit" ] in
-      expect result.status |> to_equal (Exec.Exited 17))
+      assert_eq ~expected:(Exec.Exited 17) result.status)

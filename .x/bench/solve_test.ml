@@ -1,4 +1,4 @@
-let describe, expect, to_equal = Test.(describe, expect, to_equal)
+let describe, assert_eq = Test.(describe, assert_eq)
 let equal_int, fail = Test.(equal_int, fail)
 
 let () =
@@ -10,7 +10,7 @@ let () =
           let workload = Solve.pattern width in
           equal_int ~expected:3 (workload.run 3);
           let permuted = Solve.pattern ~permuted:true width in
-          expect (permuted.run 3) |> to_equal 3)
+          assert_eq ~expected:3 (permuted.run 3))
         [ 1; 2; 8; 32; 128; 512 ]);
   it "should ensure that the source fixture solves an implicit argument"
     (fun () ->

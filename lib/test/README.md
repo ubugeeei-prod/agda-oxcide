@@ -6,24 +6,22 @@ expected values and narrow exception expectations. Keep large boundary matrices
 inside a named property case.
 
 ```ocaml
-let describe, expect, to_equal = Test.(describe, expect, to_equal)
+let describe, assert_eq, same = Test.(describe, assert_eq, same)
 
 let () =
   describe "text" @@ fun it ->
   it "should preserve embedded zero bytes" (fun () ->
-      expect (String.length "a\000b") |> to_equal 3);
+      assert_eq ~expected:3 (String.length "a\000b"));
   it "should preserve object identity" (fun () ->
       let value = ref 1 in
-      expect value |> to_be value)
+      same value value)
 ```
 
 The callback registers cases with `it`. Cases run in declaration order after
-registration completes. `to_equal` compares values structurally, and `to_be`
-checks object identity. Supply `~show` to `to_equal` when
-the value needs a useful failure rendering. The expectation wrapper is unboxed,
-and its constructor has a compiler-checked zero-allocation contract. `it` requires
-a description starting with `should `. Existing explicit assertions remain
-available for matrix checks and specialized diagnostics.
+registration completes. `assert_eq ~expected actual` compares values
+structurally. Supply `~show` to render both values on a mismatch, or use
+`equal_int` and `equal_string` for built-in diagnostics. `same` checks object
+identity. `it` requires a description starting with `should `.
 
 `./x test` summarizes live counts on one terminal line, then retains phase totals.
 `./x --output compact --color never test` keeps concise phase summaries for AI

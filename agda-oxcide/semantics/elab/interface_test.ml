@@ -1,4 +1,4 @@
-let describe, expect, to_equal = Test.(describe, expect, to_equal)
+let describe, assert_eq = Test.(describe, assert_eq)
 
 let () =
   describe "interface" @@ fun it ->
@@ -16,10 +16,12 @@ let () =
     snd (check ?steps ?looks ~loaded id events)
   in
   let numbers =
-    to_equal ~show:(fun values ->
+    assert_eq ~show:(fun values ->
         String.concat " " (List.map string_of_int values))
   in
-  let binding = to_equal ~show:(Option.fold ~none:"none" ~some:string_of_int) in
+  let binding =
+    assert_eq ~show:(Option.fold ~none:"none" ~some:string_of_int)
+  in
 
   it "should keep what a module did in the order it happened" (fun () ->
       let loaded = Interface.view () in
@@ -31,17 +33,17 @@ let () =
             Instance { head = 3; candidate = 20 };
           ]
       in
-      expect (List.length nat.events) |> to_equal 3;
-      expect nat.id |> to_equal 0;
-      expect nat.scope |> to_equal 0;
-      expect nat.path |> to_equal "M.agda";
-      expect nat.reusable |> to_equal true;
+      assert_eq ~expected:3 (List.length nat.events);
+      assert_eq ~expected:0 nat.id;
+      assert_eq ~expected:0 nat.scope;
+      assert_eq ~expected:"M.agda" nat.path;
+      assert_eq ~expected:true nat.reusable;
       let user =
         interface ~loaded 1 [ Imported ("Nat", nat); Bound ("X", 1) ]
       in
       match user.events with
       | [ Imported ("Nat", imported); Bound ("X", 1) ] ->
-          expect imported.id |> to_equal 0
+          assert_eq ~expected:0 imported.id
       | _ -> Test.fail "the events are not those that happened");
   it "should bring what an import and its imports bound" (fun () ->
       let loaded = Interface.view () in
@@ -54,11 +56,11 @@ let () =
           [ Imported ("Nat", nat); Boolean { value = true; constructor = 4 } ]
       in
       let view, _ = check ~loaded 2 [ Imported ("Middle", middle) ] in
-      expect (Interface.builtin ~loaded view "NATURAL") |> binding (Some 7);
-      expect (Interface.naturals view) |> to_equal (Some (8, 9));
-      expect (Interface.boolean view true) |> binding (Some 4);
-      expect (Interface.boolean view false) |> binding None;
-      expect (Interface.naturals (Interface.view ())) |> to_equal None);
+      binding ~expected:(Some 7) (Interface.builtin ~loaded view "NATURAL");
+      assert_eq ~expected:(Some (8, 9)) (Interface.naturals view);
+      binding ~expected:(Some 4) (Interface.boolean view true);
+      binding ~expected:None (Interface.boolean view false);
+      assert_eq ~expected:None (Interface.naturals (Interface.view ())));
   it "should bring a module that two imports share only once" (fun () ->
       let loaded = Interface.view () in
       let base =
@@ -77,10 +79,10 @@ let () =
             Imported ("Base", base);
           ]
       in
-      expect (Interface.candidates view 3) |> numbers [ 21; 20 ];
-      expect (Interface.candidates loaded 3) |> numbers [ 21; 20 ];
-      expect (Interface.candidates view 4) |> numbers [];
-      expect top.reusable |> to_equal true);
+      numbers ~expected:[ 21; 20 ] (Interface.candidates view 3);
+      numbers ~expected:[ 21; 20 ] (Interface.candidates loaded 3);
+      numbers ~expected:[] (Interface.candidates view 4);
+      assert_eq ~expected:true top.reusable);
   it "should let a later binding of a builtin replace an earlier one" (fun () ->
       let loaded = Interface.view () in
       let first = interface ~loaded 0 [ Bound ("NATURAL", 7) ] in
@@ -89,8 +91,8 @@ let () =
         check ~loaded 2 ~looks:[ "NATURAL" ]
           [ Imported ("First", first); Imported ("Second", second) ]
       in
-      expect (Interface.builtin ~loaded view "NATURAL") |> binding (Some 30);
-      expect both.reusable |> to_equal true);
+      binding ~expected:(Some 30) (Interface.builtin ~loaded view "NATURAL");
+      assert_eq ~expected:true both.reusable);
   it "should stay reusable while the session answers as the imports do"
     (fun () ->
       let loaded = Interface.view () in
@@ -100,7 +102,7 @@ let () =
           ~looks:[ "NATURAL"; "NATURAL"; "MISSING" ]
           [ Imported ("Nat", nat) ]
       in
-      expect user.reusable |> to_equal true);
+      assert_eq ~expected:true user.reusable);
   it "should not be reusable after seeing a builtin that no import brought"
     (fun () ->
       let loaded = Interface.view () in
@@ -108,10 +110,10 @@ let () =
       (* The session knows NATURAL from a module that this one does not
          import: alone, the lookup would have found nothing. *)
       let view, leaky = check ~loaded 1 ~looks:[ "NATURAL" ] [] in
-      expect (Interface.builtin ~loaded view "NATURAL") |> binding (Some 7);
-      expect leaky.reusable |> to_equal false;
+      binding ~expected:(Some 7) (Interface.builtin ~loaded view "NATURAL");
+      assert_eq ~expected:false leaky.reusable;
       let untouched = interface ~loaded 2 ~looks:[ "MISSING" ] [] in
-      expect untouched.reusable |> to_equal true);
+      assert_eq ~expected:true untouched.reusable);
   it "should not be reusable when the session binds a builtin otherwise"
     (fun () ->
       let loaded = Interface.view () in
@@ -120,14 +122,14 @@ let () =
       let user =
         interface ~loaded 2 ~looks:[ "NATURAL" ] [ Imported ("First", first) ]
       in
-      expect user.reusable |> to_equal false);
+      assert_eq ~expected:false user.reusable);
   it "should not be reusable when the kernel folds literals otherwise"
     (fun () ->
       let loaded = Interface.view () in
       let first = interface ~loaded 0 [ Naturals { zero = 8; suc = 9 } ] in
       let _second = interface ~loaded 1 [ Naturals { zero = 40; suc = 41 } ] in
       let naturals = interface ~loaded 2 [ Imported ("First", first) ] in
-      expect naturals.reusable |> to_equal false;
+      assert_eq ~expected:false naturals.reusable;
       let loaded = Interface.view () in
       let first =
         interface ~loaded 0 [ Boolean { value = false; constructor = 5 } ]
@@ -136,18 +138,18 @@ let () =
         interface ~loaded 1 [ Boolean { value = false; constructor = 6 } ]
       in
       let booleans = interface ~loaded 2 [ Imported ("First", first) ] in
-      expect booleans.reusable |> to_equal false;
+      assert_eq ~expected:false booleans.reusable;
       (* Bindings that the module does not bring itself do not count. *)
       let unrelated = interface ~loaded 3 [] in
-      expect unrelated.reusable |> to_equal true);
+      assert_eq ~expected:true unrelated.reusable);
   it "should not be reusable when a module it imports is not" (fun () ->
       let loaded = Interface.view () in
       let _nat = interface ~loaded 0 [ Bound ("NATURAL", 7) ] in
       let leaky = interface ~loaded 1 ~looks:[ "NATURAL" ] [] in
       let direct = interface ~loaded 2 [ Imported ("Leaky", leaky) ] in
       let indirect = interface ~loaded 3 [ Imported ("Direct", direct) ] in
-      expect direct.reusable |> to_equal false;
-      expect indirect.reusable |> to_equal false);
+      assert_eq ~expected:false direct.reusable;
+      assert_eq ~expected:false indirect.reusable);
   it "should count the steps of a module without those of its imports"
     (fun () ->
       let loaded = Interface.view () in
@@ -158,12 +160,12 @@ let () =
         Interface.finish ~loaded view ~id:0 ~path:"M.agda" ~source ~scope:()
           ~steps:100
       in
-      expect checked.cost |> to_equal 58;
+      assert_eq ~expected:58 checked.cost;
       let alone =
         Interface.finish ~loaded (Interface.view ()) ~id:1 ~path:"M.agda"
           ~source ~scope:() ~steps:7
       in
-      expect alone.cost |> to_equal 7);
+      assert_eq ~expected:7 alone.cost);
   it "should not bring to the session again what a finished module did"
     (fun () ->
       let loaded = Interface.view () in
@@ -172,7 +174,7 @@ let () =
       in
       let _user = interface ~loaded 1 [ Imported ("Base", base) ] in
       let _again = interface ~loaded 2 [ Imported ("Base", base) ] in
-      expect (Interface.candidates loaded 3) |> numbers [ 20 ]);
+      numbers ~expected:[ 20 ] (Interface.candidates loaded 3));
   it "should bring a module that another session checked to this one" (fun () ->
       let other = Interface.view () in
       let base =
@@ -185,6 +187,6 @@ let () =
       let view, user =
         check ~loaded 2 ~looks:[ "NATURAL" ] [ Imported ("Kept", kept) ]
       in
-      expect (Interface.candidates loaded 3) |> numbers [ 20 ];
-      expect (Interface.builtin ~loaded view "NATURAL") |> binding (Some 7);
-      expect user.reusable |> to_equal true)
+      numbers ~expected:[ 20 ] (Interface.candidates loaded 3);
+      binding ~expected:(Some 7) (Interface.builtin ~loaded view "NATURAL");
+      assert_eq ~expected:true user.reusable)

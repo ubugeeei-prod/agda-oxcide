@@ -1,7 +1,7 @@
 let describe, require = Test.(describe, require)
 let cover = ref ""
 
-let expect code arguments =
+let run_with_exit code arguments =
   let result = Exec.run ~timeout:300. (!cover :: arguments) in
   require
     (result.status = Exec.Exited code)
@@ -48,14 +48,15 @@ let () =
     else Sys.argv.(1);
   describe "cover command" @@ fun it ->
   it "should print help" (fun () ->
-      let result = expect 0 [ "--help" ] in
+      let result = run_with_exit 0 [ "--help" ] in
       require
         (Exec.contains result.stdout "DIRECTORY")
         "the usage names the directory");
   it "should treat invalid invocations as usage errors" (fun () ->
-      ignore (expect 2 [ "--unknown" ]);
-      ignore (expect 2 [ "/nonexistent/agx_cover_target" ]);
-      ignore (expect 2 [ "--tests"; "/nonexistent/agx_cover_tests"; "." ]));
+      ignore (run_with_exit 2 [ "--unknown" ]);
+      ignore (run_with_exit 2 [ "/nonexistent/agx_cover_target" ]);
+      ignore
+        (run_with_exit 2 [ "--tests"; "/nonexistent/agx_cover_tests"; "." ]));
   it "should count the lines and outcomes that the tests reach" (fun () ->
       with_project
         [
@@ -69,7 +70,7 @@ let () =
           );
         ]
         (fun () ->
-          let result = expect 0 [ "." ] in
+          let result = run_with_exit 0 [ "." ] in
           require
             (Exec.contains result.stdout "subject.ml"
             && Exec.contains result.stdout "lines     2/4"
@@ -78,7 +79,7 @@ let () =
           require
             (not (Exec.contains result.stdout "subject_test.ml"))
             "a test was measured";
-          let listed = expect 0 [ "--missed"; "--tests"; "."; "." ] in
+          let listed = run_with_exit 0 [ "--missed"; "--tests"; "."; "." ] in
           List.iter
             (fun line ->
               require (Exec.contains listed.stdout line) listed.stdout)
@@ -110,7 +111,7 @@ let () =
           ("subject_test.ml", "let () = ()\n");
         ]
         (fun () ->
-          let result = expect 0 [ "." ] in
+          let result = run_with_exit 0 [ "." ] in
           require
             (Exec.contains result.stdout "lines     0/4"
             && Exec.contains result.stdout "outcomes     0/4")
@@ -123,7 +124,7 @@ let () =
           ("subject_test.ml", "let () = failwith \"broken test\"\n");
         ]
         (fun () ->
-          let result = expect 1 [ "." ] in
+          let result = run_with_exit 1 [ "." ] in
           require
             (Exec.contains result.stderr "the tests do not pass")
             result.stderr));
@@ -134,7 +135,7 @@ let () =
           ("only_test.ml", "let () = ()\n");
         ]
         (fun () ->
-          let result = expect 1 [ "." ] in
+          let result = run_with_exit 1 [ "." ] in
           require
             (Exec.contains result.stderr "no implementations below .")
             result.stderr))

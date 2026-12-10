@@ -16,9 +16,9 @@ let () =
       let singleton = Static_map.build [| ("", 9) |] |> built in
       equal_int ~expected:0 (Static_map.length empty);
       equal_int ~expected:1 (Static_map.length singleton);
-      expect (Static_map.find empty "") |> to_equal None;
-      expect (Static_map.find_slice singleton "data" ~start:4 ~length:0)
-      |> to_equal (Some 9));
+      assert_eq ~expected:None (Static_map.find empty "");
+      assert_eq ~expected:(Some 9)
+        (Static_map.find_slice singleton "data" ~start:4 ~length:0));
   it "should return mapped values from borrowed ranges of arbitrary bytes"
     (fun () ->
       let first = String.make 8 '\000' in
@@ -28,10 +28,9 @@ let () =
       Array.iter
         (fun (key, value) ->
           let source = "[[" ^ key ^ "]]" in
-          expect
+          assert_eq ~expected:(Some value)
             (Static_map.find_slice table source ~start:2
-               ~length:(String.length key))
-          |> to_equal (Some value))
+               ~length:(String.length key)))
         values);
   it "should reject nonmembers even when every lookup addresses the same slot"
     (fun () ->
@@ -78,28 +77,28 @@ let () =
       Array.iteri
         (fun index (key, value) ->
           equal_int ~expected:index value;
-          expect (Static_map.find table key) |> to_equal (Some value))
+          assert_eq ~expected:(Some value) (Static_map.find table key))
         entries;
       require
         (not (Static_map.mem table "Agda.Builtin.Example.Name-8192"))
         "false hit");
   it "should reject duplicates independently of their values" (fun () ->
-      expect (Static_map.build [| ("z", 0); ("same", 1); ("same", 2) |])
-      |> to_equal (Error (Static_map.Duplicate "same"));
-      expect (Static_map.build_set [| ""; "z"; "" |])
-      |> to_equal (Error (Static_map.Duplicate "")));
+      assert_eq ~expected:(Error (Static_map.Duplicate "same"))
+        (Static_map.build [| ("z", 0); ("same", 1); ("same", 2) |]);
+      assert_eq ~expected:(Error (Static_map.Duplicate ""))
+        (Static_map.build_set [| ""; "z"; "" |]));
   it "should enforce input and placement budgets" (fun () ->
       let longest = String.make 4096 'x' in
       let table = Static_map.build_set [| longest |] |> built in
       require (Static_map.mem table longest) "maximum-size key was lost";
-      expect (Static_map.build_set [| longest ^ "y" |])
-      |> to_equal (Error Static_map.Key_too_long);
-      expect (Static_map.build_set (Array.make 257 longest))
-      |> to_equal (Error Static_map.Too_many_key_bytes);
-      expect (Static_map.build_set (Array.make 32_769 "k"))
-      |> to_equal (Error Static_map.Too_many_keys);
-      expect (Static_map.build_set ~max_probes:0 [| "one"; "two" |])
-      |> to_equal (Error Static_map.Search_exhausted);
+      assert_eq ~expected:(Error Static_map.Key_too_long)
+        (Static_map.build_set [| longest ^ "y" |]);
+      assert_eq ~expected:(Error Static_map.Too_many_key_bytes)
+        (Static_map.build_set (Array.make 257 longest));
+      assert_eq ~expected:(Error Static_map.Too_many_keys)
+        (Static_map.build_set (Array.make 32_769 "k"));
+      assert_eq ~expected:(Error Static_map.Search_exhausted)
+        (Static_map.build_set ~max_probes:0 [| "one"; "two" |]);
       require
         (Static_map.mem
            (Static_map.build_set ~max_probes:0 [| "one" |] |> built)

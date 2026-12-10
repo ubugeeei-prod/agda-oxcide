@@ -1,4 +1,4 @@
-let describe, expect, to_equal = Test.(describe, expect, to_equal)
+let describe, assert_eq = Test.(describe, assert_eq)
 let require, raises = Test.(require, raises)
 
 let () =
@@ -32,17 +32,17 @@ let () =
         List.map (fun (id, start, stop) -> { Mirror.id; start; stop }) regions;
     }
   in
-  let region = to_equal ~show:(Option.fold ~none:"none" ~some:string_of_int) in
+  let region = assert_eq ~show:(Option.fold ~none:"none" ~some:string_of_int) in
 
   it "should blame the innermost region around a position" (fun () ->
       let nested = file "let f x = (a (b c))\n" [ (1, 10, 19); (2, 13, 18) ] in
-      expect (Mirror.region_at nested ~line:1 ~column:14) |> region (Some 2);
-      expect (Mirror.region_at nested ~line:1 ~column:13) |> region (Some 2);
-      expect (Mirror.region_at nested ~line:1 ~column:18) |> region (Some 1);
-      expect (Mirror.region_at nested ~line:1 ~column:10) |> region (Some 1));
+      region ~expected:(Some 2) (Mirror.region_at nested ~line:1 ~column:14);
+      region ~expected:(Some 2) (Mirror.region_at nested ~line:1 ~column:13);
+      region ~expected:(Some 1) (Mirror.region_at nested ~line:1 ~column:18);
+      region ~expected:(Some 1) (Mirror.region_at nested ~line:1 ~column:10));
   it "should keep the first of two regions of one width" (fun () ->
       let same = file "let f x = (a b)\n" [ (4, 10, 15); (9, 10, 15) ] in
-      expect (Mirror.region_at same ~line:1 ~column:11) |> region (Some 4));
+      region ~expected:(Some 4) (Mirror.region_at same ~line:1 ~column:11));
   (* An error may start before the wrapper it is about, at the expression that
      encloses it on the same line. *)
   it "should blame the next region of the line for an earlier position"
@@ -51,16 +51,16 @@ let () =
         file "let f x = g (a) (b)\nlet y = (c)\n"
           [ (3, 16, 19); (2, 12, 15); (5, 28, 31) ]
       in
-      expect (Mirror.region_at later ~line:1 ~column:10) |> region (Some 2);
-      expect (Mirror.region_at later ~line:1 ~column:15) |> region (Some 3);
-      expect (Mirror.region_at later ~line:1 ~column:19) |> region None;
-      expect (Mirror.region_at later ~line:2 ~column:0) |> region (Some 5));
+      region ~expected:(Some 2) (Mirror.region_at later ~line:1 ~column:10);
+      region ~expected:(Some 3) (Mirror.region_at later ~line:1 ~column:15);
+      region ~expected:None (Mirror.region_at later ~line:1 ~column:19);
+      region ~expected:(Some 5) (Mirror.region_at later ~line:2 ~column:0));
   it "should blame nothing outside the text" (fun () ->
       let one = file "let a = (b)\n" [ (1, 8, 11) ] in
-      expect (Mirror.region_at one ~line:2 ~column:0) |> region None;
-      expect (Mirror.region_at one ~line:3 ~column:0) |> region None;
-      expect (Mirror.region_at (file "let a = b\n" []) ~line:1 ~column:8)
-      |> region None);
+      region ~expected:None (Mirror.region_at one ~line:2 ~column:0);
+      region ~expected:None (Mirror.region_at one ~line:3 ~column:0);
+      region ~expected:None
+        (Mirror.region_at (file "let a = b\n" []) ~line:1 ~column:8));
   it "should locate errors and no warnings in a build's output" (fun () ->
       let output =
         "File \"lib/a/a.ml\", line 4, characters 2-9:\n\
@@ -75,20 +75,19 @@ let () =
          File lib/d/d.ml, line 1, characters 0-1:\n\
          Error: no quotes\n"
       in
-      expect
+      assert_eq ~show:(String.concat " ")
+        ~expected:[ "lib/a/a.ml:75:40"; "lib/b/b.ml:3:0" ]
         (List.map
            (fun (location : Mirror.location) ->
              Printf.sprintf "%s:%d:%d" location.file location.line
                location.column)
-           (Mirror.errors output))
-      |> to_equal ~show:(String.concat " ")
-           [ "lib/a/a.ml:75:40"; "lib/b/b.ml:3:0" ];
-      expect (List.length (Mirror.errors "")) |> to_equal 0);
+           (Mirror.errors output));
+      assert_eq ~expected:0 (List.length (Mirror.errors "")));
   it "should write a file only when its text differs" (fun () ->
       Exec.with_directory (fun root ->
           Mirror.place ~root "deep/er/a.ml" "one\n";
           let target = Filename.concat root "deep/er/a.ml" in
-          expect (read target) |> to_equal ~show:Fun.id "one\n";
+          assert_eq ~show:Fun.id ~expected:"one\n" (read target);
           Unix.chmod target 0o444;
           Mirror.place ~root "deep/er/a.ml" "one\n";
           raises ~expected:"Sys_error"
@@ -96,7 +95,7 @@ let () =
             (fun () -> Mirror.place ~root "deep/er/a.ml" "two\n");
           Unix.chmod target 0o644;
           Mirror.place ~root "deep/er/a.ml" "two\n";
-          expect (read target) |> to_equal ~show:Fun.id "two\n"));
+          assert_eq ~show:Fun.id ~expected:"two\n" (read target)));
   it "should copy tracked and unignored files without allocation checks"
     (fun () ->
       with_repository
@@ -114,11 +113,12 @@ let () =
           let add = Exec.run [ "git"; "add"; "lib/dune" ] in
           require (add.status = Exec.Exited 0) add.stderr;
           Mirror.synchronize ~root:"copy";
-          expect (read "copy/lib/a.ml") |> to_equal ~show:Fun.id "let a = 1\n";
-          expect (read "copy/lib/dune")
-          |> to_equal ~show:Fun.id
-               "(library (name a) (ocamlopt_flags (:standard -zero-alloc-check \
-                none)))\n";
+          assert_eq ~show:Fun.id ~expected:"let a = 1\n" (read "copy/lib/a.ml");
+          assert_eq ~show:Fun.id
+            ~expected:
+              "(library (name a) (ocamlopt_flags (:standard -zero-alloc-check \
+               none)))\n"
+            (read "copy/lib/dune");
           require
             (Exec.contains
                (read "copy/dune-workspace")
@@ -128,12 +128,12 @@ let () =
             (String.starts_with ~prefix:"(lang dune 3.0)\n"
                (read "copy/dune-workspace"))
             "the workspace lost its own text";
-          expect (Sys.file_exists "copy/ignored.ml") |> to_equal false;
-          expect (Sys.file_exists "copy/.gitignore") |> to_equal false;
-          expect (Sys.file_exists "copy/_build") |> to_equal false;
+          assert_eq ~expected:false (Sys.file_exists "copy/ignored.ml");
+          assert_eq ~expected:false (Sys.file_exists "copy/.gitignore");
+          assert_eq ~expected:false (Sys.file_exists "copy/_build");
           write "lib/a.ml" "let a = 3\n";
           Mirror.synchronize ~root:"copy";
-          expect (read "copy/lib/a.ml") |> to_equal ~show:Fun.id "let a = 3\n"));
+          assert_eq ~show:Fun.id ~expected:"let a = 3\n" (read "copy/lib/a.ml")));
   it "should fail when Git does not answer" (fun () ->
       Exec.with_directory (fun root ->
           let cwd = Sys.getcwd () in
@@ -173,17 +173,17 @@ let () =
             ]
           in
           let skipped = Mirror.build ~root:"copy" [ "@all" ] render in
-          expect skipped
-          |> to_equal
-               ~show:(fun regions ->
-                 String.concat " "
-                   (List.map
-                      (fun (path, id) -> Printf.sprintf "%s#%d" path id)
-                      regions))
-               [ ("subject.ml", 7) ];
-          expect (read "copy/subject.ml")
-          |> to_equal ~show:Fun.id "let value = 1\nlet other = (2)\n";
-          expect !renders |> to_equal 2));
+          assert_eq
+            ~show:(fun regions ->
+              String.concat " "
+                (List.map
+                   (fun (path, id) -> Printf.sprintf "%s#%d" path id)
+                   regions))
+            ~expected:[ ("subject.ml", 7) ]
+            skipped;
+          assert_eq ~show:Fun.id ~expected:"let value = 1\nlet other = (2)\n"
+            (read "copy/subject.ml");
+          assert_eq ~expected:2 !renders));
   it "should fail when the build breaks outside every region" (fun () ->
       with_repository
         [

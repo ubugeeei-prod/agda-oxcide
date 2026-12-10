@@ -1,7 +1,7 @@
 let describe, require = Test.(describe, require)
 let mutate = ref ""
 
-let expect code arguments =
+let run_with_exit code arguments =
   let result = Exec.run (!mutate :: arguments) in
   require
     (result.status = Exec.Exited code)
@@ -35,16 +35,16 @@ let () =
     else Sys.argv.(1);
   describe "mutate command" @@ fun it ->
   it "should ensure that help is printed" (fun () ->
-      let result = expect 0 [ "--help" ] in
+      let result = run_with_exit 0 [ "--help" ] in
       require
         (Exec.contains result.stdout "DIRECTORY")
         "the usage names the directory");
   it "should ensure that invalid invocations are usage errors" (fun () ->
-      ignore (expect 2 []);
-      ignore (expect 2 [ "--timeout"; "0"; "." ]);
-      ignore (expect 2 [ "--timeout"; "soon"; "." ]);
-      ignore (expect 2 [ "/nonexistent/agx_mutate_target" ]);
-      ignore (expect 2 [ "."; "/nonexistent/agx_mutate_tests" ]));
+      ignore (run_with_exit 2 []);
+      ignore (run_with_exit 2 [ "--timeout"; "0"; "." ]);
+      ignore (run_with_exit 2 [ "--timeout"; "soon"; "." ]);
+      ignore (run_with_exit 2 [ "/nonexistent/agx_mutate_target" ]);
+      ignore (run_with_exit 2 [ "."; "/nonexistent/agx_mutate_tests" ]));
   it "should compare mutants against a colocated snapshot on a clean build"
     (fun () ->
       with_project
@@ -63,7 +63,7 @@ let () =
           ("expected.snap", "true\n");
         ]
         (fun () ->
-          let result = expect 0 [ "." ] in
+          let result = run_with_exit 0 [ "." ] in
           require
             (Exec.contains result.stdout
                "1 mutants: 1 killed, 0 timed out, 0 survived")
@@ -86,7 +86,7 @@ let () =
           );
         ]
         (fun () ->
-          let result = expect 0 [ "." ] in
+          let result = run_with_exit 0 [ "." ] in
           require
             (Exec.contains result.stdout
                "1 mutants: 1 killed, 0 timed out, 0 survived")

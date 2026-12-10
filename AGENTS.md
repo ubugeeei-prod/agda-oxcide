@@ -42,6 +42,7 @@
   essential shared setup. Register cases in reading order and put each
   `it "should …"` next to the code that exercises the behavior. Keep inputs,
   actions, and assertions in order, with case-specific setup inside the case.
+  Use direct assertions such as `assert_eq ~expected actual` for structural equality.
   Keep shared fixtures short and preserve exhaustive boundary coverage.
 - Own performance-critical data structures and algorithms in this repository.
   Bound externally driven work, retained memory, collision chains, recursion,

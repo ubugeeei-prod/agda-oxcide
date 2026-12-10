@@ -1,9 +1,6 @@
 let describe, equal_string, equal_int = Test.(describe, equal_string, equal_int)
 let fail, failf = Test.(fail, failf)
-
-let expect, to_equal, invalid_argument =
-  Test.(expect, to_equal, invalid_argument)
-
+let assert_eq, invalid_argument = Test.(assert_eq, invalid_argument)
 let require = Test.require
 
 let sample =
@@ -219,36 +216,36 @@ answer = 42
       (* Fixed budgets for the checked snapshot above, including its imported
          definitions, case branches, and metavariable solutions. *)
       let nodes = 191 and depth = 13 in
-      expect
+      assert_eq ~expected:(Ok actual)
         (Hir_dump.render ~max_bytes:bytes ~max_nodes:nodes ~max_depth:depth
-           result)
-      |> to_equal (Ok actual);
+           result);
       List.iter
         (fun max_bytes ->
-          expect (Hir_dump.render ~max_bytes result)
-          |> to_equal (Error Hir_dump.Output_limit))
+          assert_eq ~expected:(Error Hir_dump.Output_limit)
+            (Hir_dump.render ~max_bytes result))
         [ 0; bytes - 1 ];
       List.iter
         (fun max_nodes ->
-          expect (Hir_dump.render ~max_nodes result)
-          |> to_equal (Error Hir_dump.Node_limit))
+          assert_eq ~expected:(Error Hir_dump.Node_limit)
+            (Hir_dump.render ~max_nodes result))
         [ 0; nodes - 1 ];
       List.iter
         (fun max_depth ->
-          expect (Hir_dump.render ~max_depth result)
-          |> to_equal (Error Hir_dump.Depth_limit))
+          assert_eq ~expected:(Error Hir_dump.Depth_limit)
+            (Hir_dump.render ~max_depth result))
         [ 0; depth - 1 ]);
   it "should accept the exact node and depth limits of a single axiom"
     (fun () ->
       let result = checked "module Demo where\npostulate T : Set\n" in
       (* The traversal visits the definition, its sort, and the sort's level.
          The level is at depth two. *)
-      expect (Hir_dump.render ~max_nodes:3 ~max_depth:2 result)
-      |> to_equal (Ok (rendered result));
-      expect (Hir_dump.render ~max_nodes:2 result)
-      |> to_equal (Error Hir_dump.Node_limit);
-      expect (Hir_dump.render ~max_depth:1 result)
-      |> to_equal (Error Hir_dump.Depth_limit));
+      assert_eq
+        ~expected:(Ok (rendered result))
+        (Hir_dump.render ~max_nodes:3 ~max_depth:2 result);
+      assert_eq ~expected:(Error Hir_dump.Node_limit)
+        (Hir_dump.render ~max_nodes:2 result);
+      assert_eq ~expected:(Error Hir_dump.Depth_limit)
+        (Hir_dump.render ~max_depth:1 result));
   it "should reject invalid budget overrides" (fun () ->
       let result = checked "module Demo where\n" in
       invalid_argument (fun () ->

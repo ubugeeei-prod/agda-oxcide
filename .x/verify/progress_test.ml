@@ -1,4 +1,4 @@
-let describe, expect, to_equal = Test.(describe, expect, to_equal)
+let describe, assert_eq = Test.(describe, assert_eq)
 let require, equal_int, equal_string = Test.(require, equal_int, equal_string)
 
 let () =
@@ -11,7 +11,7 @@ let () =
           ()
       in
       Progress.start progress "Native behavior";
-      expect (Buffer.length out > 0) |> to_equal true;
+      assert_eq ~expected:true (Buffer.length out > 0);
       Progress.feed progress Exec.Stdout "core: 12 named ca";
       Progress.feed progress Exec.Stdout
         "ses passed\nparse: 16 named cases passed\n";
@@ -21,7 +21,7 @@ let () =
       require
         (Exec.contains text "2 groups · 28 tests")
         "split output was double-counted or lost";
-      expect (String.contains text '\027') |> to_equal false);
+      assert_eq ~expected:false (String.contains text '\027'));
   it "should keep compact output concise and informative" (fun () ->
       let out = Buffer.create 64 in
       let progress =
@@ -34,7 +34,7 @@ let () =
         "test: core / should preserve values\ncore: 12 named cases passed\n";
       Progress.finish progress;
       let text = Buffer.contents out in
-      expect (Exec.contains text "should preserve values") |> to_equal false;
+      assert_eq ~expected:false (Exec.contains text "should preserve values");
       require
         (Exec.contains text "1 group · 12 tests")
         "the compact summary lost test counts");
@@ -63,8 +63,8 @@ let () =
       Progress.feed progress Exec.Stderr "parse: 3 named cases passed\n";
       Progress.feed progress Exec.Stdout "cases passed\n";
       Progress.finish progress;
-      expect (Exec.contains (Buffer.contents out) "2 groups · 5 tests")
-      |> to_equal true);
+      assert_eq ~expected:true
+        (Exec.contains (Buffer.contents out) "2 groups · 5 tests"));
   it "should preserve failure status in the terminal view" (fun () ->
       let out = Buffer.create 64 in
       let progress =
@@ -76,8 +76,8 @@ let () =
       Progress.feed progress Exec.Stdout "test: core / should preserve values\n";
       Progress.fail progress;
       let text = Buffer.contents out in
-      expect (Exec.contains text "✗ Native behavior") |> to_equal true;
-      expect (Exec.contains text "✓ Native behavior") |> to_equal false);
+      assert_eq ~expected:true (Exec.contains text "✗ Native behavior");
+      assert_eq ~expected:false (Exec.contains text "✓ Native behavior"));
   it "should keep terminal activity on one bounded line" (fun () ->
       let out = Buffer.create 64 in
       let progress =
@@ -92,12 +92,12 @@ let () =
           ("test: " ^ String.make 500 'g' ^ " / should preserve values\n")
       done;
       let text = Buffer.contents out in
-      expect (String.contains text '\n') |> to_equal false;
-      expect (Exec.contains text "should preserve values") |> to_equal false;
-      expect (Exec.contains text "test:") |> to_equal false;
-      expect (Exec.contains text (String.make 29 'g')) |> to_equal false;
-      expect (Exec.contains text "\027[36m") |> to_equal true;
-      expect (Exec.contains text "\027[0m") |> to_equal true);
+      assert_eq ~expected:false (String.contains text '\n');
+      assert_eq ~expected:false (Exec.contains text "should preserve values");
+      assert_eq ~expected:false (Exec.contains text "test:");
+      assert_eq ~expected:false (Exec.contains text (String.make 29 'g'));
+      assert_eq ~expected:true (Exec.contains text "\027[36m");
+      assert_eq ~expected:true (Exec.contains text "\027[0m"));
   it "should rate-limit progress in redirected output" (fun () ->
       let out = Buffer.create 64 and now = ref 0. in
       let progress =
@@ -115,28 +115,25 @@ let () =
       Progress.feed progress Exec.Stdout "parse: 2 named cases passed\n";
       Progress.finish progress;
       let text = Buffer.contents out in
-      expect (String.split_on_char '\n' text |> List.length) |> to_equal 5;
-      expect (Exec.contains text "101 groups · 102 tests") |> to_equal true;
-      expect (String.contains text '\027') |> to_equal false);
+      assert_eq ~expected:5 (String.split_on_char '\n' text |> List.length);
+      assert_eq ~expected:true (Exec.contains text "101 groups · 102 tests");
+      assert_eq ~expected:false (String.contains text '\027'));
   it "should honor terminal color preferences" (fun () ->
       let enabled preference ~interactive ~no_color ~term =
         Progress.color_enabled preference ~interactive ~no_color ~term
       in
-      expect
-        (enabled Auto ~interactive:true ~no_color:false ~term:(Some "xterm"))
-      |> to_equal true;
-      expect (enabled Auto ~interactive:false ~no_color:false ~term:None)
-      |> to_equal false;
-      expect (enabled Auto ~interactive:true ~no_color:true ~term:None)
-      |> to_equal false;
-      expect
-        (enabled Auto ~interactive:true ~no_color:false ~term:(Some "dumb"))
-      |> to_equal false;
-      expect (enabled Never ~interactive:true ~no_color:false ~term:None)
-      |> to_equal false;
-      expect
-        (enabled Always ~interactive:false ~no_color:true ~term:(Some "dumb"))
-      |> to_equal true);
+      assert_eq ~expected:true
+        (enabled Auto ~interactive:true ~no_color:false ~term:(Some "xterm"));
+      assert_eq ~expected:false
+        (enabled Auto ~interactive:false ~no_color:false ~term:None);
+      assert_eq ~expected:false
+        (enabled Auto ~interactive:true ~no_color:true ~term:None);
+      assert_eq ~expected:false
+        (enabled Auto ~interactive:true ~no_color:false ~term:(Some "dumb"));
+      assert_eq ~expected:false
+        (enabled Never ~interactive:true ~no_color:false ~term:None);
+      assert_eq ~expected:true
+        (enabled Always ~interactive:false ~no_color:true ~term:(Some "dumb")));
   it "should keep compact phase output to one summary" (fun () ->
       let out = Buffer.create 64 in
       let progress =

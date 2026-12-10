@@ -1,4 +1,4 @@
-let describe, expect, to_equal = Test.(describe, expect, to_equal)
+let describe, assert_eq = Test.(describe, assert_eq)
 let require, equal_int, raises = Test.(require, equal_int, raises)
 let invalid_argument = Test.invalid_argument
 
@@ -11,7 +11,7 @@ let () =
             calls := iterations :: !calls;
             Bytes.make (iterations * 32) 'x' |> Sys.opaque_identity)
       in
-      expect !calls |> to_equal [ 21 ];
+      assert_eq ~expected:[ 21 ] !calls;
       equal_int ~expected:672 (Bytes.length measured.result);
       require (measured.wall_ns >= 0L) "negative wall time";
       require (measured.cpu_ns >= 0.) "negative CPU time";
@@ -47,7 +47,7 @@ let () =
             calls := iterations :: !calls;
             Bytes.make iterations 'x' |> Sys.opaque_identity)
       in
-      expect !calls |> to_equal [ 64 ];
+      assert_eq ~expected:[ 64 ] !calls;
       equal_int ~expected:64 (Bytes.length result);
       require
         (List.exists
