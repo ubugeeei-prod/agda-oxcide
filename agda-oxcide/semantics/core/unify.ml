@@ -145,7 +145,7 @@ and unify st solving level left right =
           solving
           && (left_blocker = rigid || right_blocker = rigid)
           && (constructor_headed st left_id
-             || returns_rigid_argument st left_id
+             || returns_distinct_argument_head st left_id
                   (if left_blocker = rigid then right_spine else left_spine))
         then unify_spine st solving level left_spine right_spine
         else if not (same_spine st level left_spine right_spine) then
@@ -195,20 +195,34 @@ and constructor_headed st id =
   | Function { tree = Some tree; builtin = None; _ } -> leaves tree [] 0
   | _ -> false
 
-(* A clause can also return one of its original arguments. If that argument
-   is headed by a rigid variable, the reduction still cannot return this
-   function's head. Track only the arguments introduced by [Bind]: a field
-   exposed by matching or an alias computed in the clause is unknown here.
-   A further application or projection after the body would need its own
-   head analysis. *)
-and returns_rigid_argument st id spine =
+(* A clause returning an original argument cannot return this function's
+   head if that argument is a rigid variable or a saturated constructor
+   without record eta. Track the arguments introduced by [Bind]. A field
+   exposed by matching, an alias computed in the clause, or an elimination
+   after the body would need its own head analysis. *)
+and returns_distinct_argument_head st id spine =
+  let rec saturated fields arity =
+    match (fields, arity) with
+    | [], 0 -> true
+    | _ :: rest, count when count > 0 ->
+        tick st;
+        saturated rest (count - 1)
+    | _ -> false
+  in
+  let distinct argument =
+    match force st argument with
+    | VRigid _ -> true
+    | VCon (constructor, fields) ->
+        let info = constructor_info st constructor in
+        (not (eta_record st info.datatype)) && saturated fields info.fields
+    | _ -> false
+  in
   let rec leaves env arguments tree =
     tick st;
     match (tree, arguments) with
     | Body (Var index), [] -> (
         match List.nth_opt env index with
-        | Some (Some argument) -> (
-            match force st argument with VRigid _ -> true | _ -> false)
+        | Some (Some argument) -> distinct argument
         | _ -> false)
     | Bind rest, EApp argument :: arguments ->
         leaves (Some argument :: env) arguments rest

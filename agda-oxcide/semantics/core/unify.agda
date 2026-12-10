@@ -197,6 +197,28 @@ cong-trans : ∀ {A : Set} {x y : A} (p : x ≡ x) (q r : x ≡ y) →
              q ≡ r → trans p q ≡ trans p r
 cong-trans p q r equality = cong (trans _) equality
 
+-- A second returned argument can determine the missing proof. The nested
+-- trans on the left has the same head, so that equation alone cannot
+-- identify the proof. The equation at refl can do so.
+cong-trans-refl : ∀ {A : Set} {x : A} (p q r : x ≡ x) →
+                  trans q r ≡ refl → trans p (trans q r) ≡ trans p refl
+cong-trans-refl p q r equality = cong (trans _) equality
+
+-- An eta record result can agree with a stuck call at every field without
+-- the scrutinees agreeing. A constructor return leaves this possibility open.
+record ErasedResult : Set where
+  constructor hide-result
+  field
+    .number : ℕ
+
+select-result : Bool → ErasedResult → ErasedResult
+select-result true value = value
+select-result false value = value
+
+eta-result : ∀ b → select-result true (hide-result 0) ≡
+                   select-result b (hide-result 0)
+eta-result b = refl
+
 -- Substituting refl can leave exactly the stuck application on the other
 -- side. Inferring that the first arguments are equal would lose a solution.
 trans-returns-same-head : ∀ {A : Set} {x y : A} (p : x ≡ x) (q : x ≡ y) →

@@ -284,7 +284,7 @@ let undecided_equations_are_postponed_not_guessed () =
   require (Unify.retry st <> None) "a false postponed equation was accepted"
 
 (* A case function with one constructor case, [select chosen x = x]. *)
-let selection st =
+let selection ?(result_type = fun _ -> set) st =
   let add name type_ definition =
     add_global st ~name ~type_ ~type_value:(eval st [] type_) definition
   in
@@ -311,7 +311,10 @@ let selection st =
     Bind
       (Bind (Split { slot = 0; data; branches = [| Some (0, Body (Var 0)) |] }))
   in
-  let type_ = Pi (explicit "choice", Def data, Pi (explicit "x", set, set)) in
+  let result = result_type data in
+  let type_ =
+    Pi (explicit "choice", Def data, Pi (explicit "x", result, result))
+  in
   let select =
     add "select" type_
       (Function { tree = Some tree; constant = None; builtin = None })
@@ -703,6 +706,38 @@ let () =
         a_rigid_argument_distinguishes_a_reduction_from_a_blocked_call;
       it "should postpone when reduction can return the same blocked call"
         a_reduction_can_return_the_same_blocked_call;
+      it "should infer a blocked argument when reduction returns a constructor"
+        (fun () ->
+          let check reversed =
+            let st = create () in
+            let select, chosen = selection ~result_type:(fun id -> Def id) st in
+            let choice = variable 0 in
+            let hole = VFlex (fresh_meta st, [ EApp choice ]) in
+            let blocked = select hole chosen and stuck = select choice chosen in
+            if reversed then Unify.equate st 1 stuck blocked
+            else Unify.equate st 1 blocked stuck;
+            require
+              (Unify.convertible st 1 hole choice)
+              "expected the rigid choice";
+            require (postponed st = []) "the equation remained postponed"
+          in
+          check false;
+          check true);
+      it "should keep a reducing choice possible for an eta record result"
+        (fun () ->
+          let st = create () in
+          let constructor, _, _ = pair st ~irrelevant:true in
+          let data = (constructor_info st constructor).datatype in
+          (datatype_info st data).irrelevant <- [| true; true |];
+          let select, chosen = selection ~result_type:(fun _ -> Def data) st in
+          let choice = variable 0 and meta = fresh_meta st in
+          let result = VCon (constructor, [ set_value; set_value ]) in
+          let hole = VFlex (meta, []) in
+          Unify.equate st 1 (select hole result) (select choice result);
+          require (not (meta_solved st meta)) "the choice was guessed";
+          Unify.equate st 1 hole chosen;
+          require (Unify.retry st = None) "the eta-equal reduction was rejected";
+          require (postponed st = []) "the equality did not resume");
       it "should preserve arguments when another argument can be matched"
         arguments_that_can_be_matched_prevent_pruning;
       it "should infer a datatype and keep its parameter in scope"
