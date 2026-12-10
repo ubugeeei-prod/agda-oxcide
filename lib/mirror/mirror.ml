@@ -57,6 +57,11 @@ let place ~root path text =
     make_directories (Filename.dirname target);
     write_file target text)
 
+(* The copy is not a repository: Dune reads none of the files that describe
+   one, and a stray [.gitmodules] would name submodules that are only links. *)
+let git_metadata path =
+  String.starts_with ~prefix:".git" (Filename.basename path)
+
 let synchronize ~root =
   let submodules =
     git [ "ls-files"; "--stage" ]
@@ -75,6 +80,7 @@ let synchronize ~root =
          if
            (not (List.mem path submodules))
            && (not (String.starts_with ~prefix:"_build" path))
+           && (not (git_metadata path))
            && Sys.file_exists path
            && not (Sys.is_directory path)
          then

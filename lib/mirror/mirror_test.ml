@@ -129,6 +129,7 @@ let () =
                (read "copy/dune-workspace"))
             "the workspace lost its own text";
           expect (Sys.file_exists "copy/ignored.ml") |> to_equal false;
+          expect (Sys.file_exists "copy/.gitignore") |> to_equal false;
           expect (Sys.file_exists "copy/_build") |> to_equal false;
           write "lib/a.ml" "let a = 3\n";
           Mirror.synchronize ~root:"copy";
