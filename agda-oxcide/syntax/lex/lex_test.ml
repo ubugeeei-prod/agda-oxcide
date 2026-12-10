@@ -363,6 +363,13 @@ let () =
           equal_int ~expected:1 f;
           equal_int ~expected:0xd800 g
       | _ -> failf "expected three strings and four characters");
+  it "should copy UTF-8 spans between and after escapes" (fun () ->
+      let ascii = String.make 37 'a' in
+      let input = "\"" ^ ascii ^ "\\n猫" ^ ascii ^ "\\&😀" ^ ascii ^ "\"" in
+      let expected = ascii ^ "\n猫" ^ ascii ^ "😀" ^ ascii in
+      match Lex.literal (scan input) 0 with
+      | Ok (Lex.Text decoded) -> equal_string ~expected decoded
+      | _ -> failf "expected a string literal");
   it "should reject malformed quoted values during decoding" (fun () ->
       List.iter
         (fun text ->
@@ -376,4 +383,5 @@ let () =
           {|'\x'|};
           {|'\x110000'|};
           {|"unfinished|};
+          "\"\\nvalid-prefix\xff\"";
         ])

@@ -588,21 +588,25 @@ let literal tokens index =
         else
           let output = Bytes.create (stop - start) in
           Bytes.blit_string bytes start output 0 (escape - start);
-          let rec decode position offset =
-            if position = stop then Ok (Text (Bytes.sub_string output 0 offset))
-            else
-              let value = read position in
-              let offset =
-                if value.#scalar < 0 then offset
-                else
-                  let scalar =
-                    if value.#scalar >= 0xd800 && value.#scalar <= 0xdfff then
-                      0xfffd
-                    else value.#scalar
-                  in
-                  offset + Utf8.encode_into output ~offset scalar
-              in
-              decode value.#next offset
+          let rec decode escape offset =
+            let value = literal_escape bytes stop (escape + 1) in
+            let offset =
+              if value.#scalar < 0 then offset
+              else
+                let scalar =
+                  if value.#scalar >= 0xd800 && value.#scalar <= 0xdfff then
+                    0xfffd
+                  else value.#scalar
+                in
+                offset + Utf8.encode_into output ~offset scalar
+            in
+            let plain = value.#next in
+            let escape = find_escape plain in
+            let count = escape - plain in
+            if count <> 0 then Bytes.blit_string bytes plain output offset count;
+            let offset = offset + count in
+            if escape = stop then Ok (Text (Bytes.sub_string output 0 offset))
+            else decode escape offset
           in
           decode escape (escape - start)
     | Character | String -> Error "unterminated literal"
