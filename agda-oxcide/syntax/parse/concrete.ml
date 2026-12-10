@@ -1,4 +1,5 @@
 type visibility = Explicit | Implicit | Instance
+type erasure = { at : int; annotation : int }
 
 type expr = { first : int; last : int; form : form }
 
@@ -17,6 +18,7 @@ and form =
   | Ext_lambda of lam_clause list
   | Pi of binding list * expr
   | Arrow of expr * expr
+  | Erased_arrow of erasure * expr * expr
   | Let of declaration list * expr
   | Dot of expr
   | As of int * expr
@@ -36,6 +38,7 @@ and binding = {
   names : int list;
   type_ : expr option;
   irrelevant : bool;
+  erasure : erasure option;
   (* [((a , b) : T)] binds one unnamed variable and takes it apart: then
      [names] is empty and this is the pattern. [(p@(a , b) : T)] names the
      variable as well: then [names] is that one name. *)
@@ -58,6 +61,7 @@ and decl =
       type_ : expr;
       irrelevant : bool;
       visibility : visibility;
+      erasure : erasure option;
     }
   | Clause of clause
   | Data of {
@@ -157,6 +161,7 @@ type t = {
   preamble : declaration list;
   header : (expr * binding list) option;
   declarations : declaration list;
+  first_erasure : int option;
 }
 
 type diagnostic = { token : int; message : string }
@@ -175,6 +180,7 @@ let preamble file = file.preamble
 
 (* The module's declarations, after the header when there is one. *)
 let declarations file = file.declarations
+let first_erasure file = file.first_erasure
 
 (* Copy the exact source spelling of a node's token interval. *)
 let name_text tokens (expr : expr) =

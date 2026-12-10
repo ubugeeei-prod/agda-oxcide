@@ -87,7 +87,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
   | Parse.Clause _ -> raise (Internal "clauses are grouped by the caller")
   | Parse.Fixity _ -> ()
   | Parse.Pragma -> pragma e token
-  | Parse.Signature { names; type_; irrelevant; visibility } ->
+  | Parse.Signature { names; type_; irrelevant; visibility; _ } ->
       if irrelevant then unsupported e token "irrelevant definitions";
       if visibility <> Parse.Explicit then
         fail e token "only record fields can be declared hidden";
@@ -121,6 +121,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
                     type_;
                     irrelevant = false;
                     visibility = Parse.Explicit;
+                    erasure = None;
                   } ->
                   List.iter
                     (fun token ->

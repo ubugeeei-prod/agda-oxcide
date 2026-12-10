@@ -134,6 +134,41 @@ let imports_resolve_through_the_loader_then_the_library () =
       equal_string ~expected:"module not found: Local" diagnostic.message
   | Ok _ -> fail "a module resolved without a loader"
 
+let erasure_is_preserved_before_checking_refuses_it () =
+  let text = "variable\n  @0 ℓ : Level\nf : Set\nf = f" in
+  let assert_refusal result =
+    match result with
+    | Error diagnostic ->
+        require
+          (diagnostic.Check.kind = Check.Typing)
+          "erasure became a syntax error";
+        equal_string ~expected:"unsupported: erasure checking"
+          diagnostic.message;
+        diagnostic
+    | Ok _ -> fail "an erasure annotation became a checked declaration"
+  in
+  let tokens = Result.get_ok (Check.scan (Source.of_string text)) in
+  let syntax = Result.get_ok (Check.parse tokens) in
+  let diagnostic = assert_refusal (Check.from_syntax syntax) in
+  equal_int ~expected:2 diagnostic.line;
+  equal_int ~expected:3 diagnostic.column;
+  let load name =
+    if name = "Erased" then
+      Some ("Erased.agda", "module Erased where\n  f : (@0 A : Set) → A\n")
+    else None
+  in
+  let imported =
+    assert_refusal (Check.run ~load (Source.of_string "open import Erased"))
+  in
+  require (imported.file = Some "Erased.agda") "erasure lost its import origin";
+  equal_int ~expected:2 imported.line;
+  match
+    check "{-# OPTIONS --erasure #-}\ndata One : Set where\n  unit : One"
+  with
+  | Error diagnostic ->
+      equal_string ~expected:"unsupported: option --erasure" diagnostic.message
+  | Ok _ -> fail "the erasure mode was silently ignored"
+
 let () =
   describe "check"
     [
@@ -159,4 +194,6 @@ let () =
         "should ensure that imports resolve through the loader, then the \
          library"
         imports_resolve_through_the_loader_then_the_library;
+      it "should keep erasure available to syntax consumers and refuse checking"
+        erasure_is_preserved_before_checking_refuses_it;
     ]

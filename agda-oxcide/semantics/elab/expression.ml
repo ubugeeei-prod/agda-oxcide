@@ -251,6 +251,8 @@ and infer e ctx (expr : Parse.expr) =
   | Parse.Pi _ | Parse.Arrow _ ->
       let term, sort = check_type e ctx expr in
       (term, VSort sort)
+  | Parse.Erased_arrow (erasure, _, _) ->
+      unsupported e erasure.at "erasure checking"
   | Parse.Underscore ->
       (* The type of an underscore is unknown too, but the two stay linked:
          the type of its solution determines it. *)

@@ -201,7 +201,7 @@ let pragma e token =
           | "--no-sized-types" | "--no-guardedness" | "--exact-split"
           (* These enable features. Their constructs are separate errors
              until they are implemented, so the flag itself is harmless. *)
-          | "--guardedness" | "--sized-types" | "--erasure" ->
+          | "--guardedness" | "--sized-types" ->
               ()
           (* Silencing a warning accepts nothing new; turning warnings into
              errors would need the warnings themselves. *)

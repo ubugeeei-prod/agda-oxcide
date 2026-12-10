@@ -4,6 +4,8 @@ module concrete where
 
 open import Agda.Builtin.Nat using (zero; suc) renaming (Nat to ℕ)
 open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.List using (List; []; _∷_)
+open import Agda.Builtin.Maybe using (Maybe; nothing; just)
 
 -- Every syntax node covers an inclusive interval of tokens in its owner. A
 -- node built from two others covers the smallest interval containing both.
@@ -89,3 +91,39 @@ span-idem ⟦ a , b ⟧ rewrite ⊓-idem a | ⊔-idem b = refl
 
 -- The native nodes store token indices and are built by the parser in source
 -- order; that they are well-formed intervals is checked by executable cases.
+
+-- Erasure annotations are recorded in token order. A checker without
+-- quantity rules may proceed only when the marker stays empty.
+record-erasure : Maybe ℕ → ℕ → Maybe ℕ
+record-erasure nothing token = just token
+record-erasure (just first-token) token = just first-token
+
+scan-erasures : Maybe ℕ → List (Maybe ℕ) → Maybe ℕ
+scan-erasures marker [] = marker
+scan-erasures marker (nothing ∷ rest) = scan-erasures marker rest
+scan-erasures marker (just token ∷ rest) =
+  scan-erasures (record-erasure marker token) rest
+
+keeps-first : ∀ token annotations →
+  scan-erasures (just token) annotations ≡ just token
+keeps-first token [] = refl
+keeps-first token (nothing ∷ rest) = keeps-first token rest
+keeps-first token (just _ ∷ rest) = keeps-first token rest
+
+data Unannotated : List (Maybe ℕ) → Set where
+  empty : Unannotated []
+  plain : ∀ {rest} → Unannotated rest → Unannotated (nothing ∷ rest)
+
+replace-left : ∀ {left middle right : Maybe ℕ} →
+  middle ≡ left → middle ≡ right → left ≡ right
+replace-left refl proof = proof
+
+contradict-erasure : ∀ {A : Set} {token : ℕ} → just token ≡ nothing → A
+contradict-erasure ()
+
+no-erasure : ∀ annotations →
+  scan-erasures nothing annotations ≡ nothing → Unannotated annotations
+no-erasure [] proof = empty
+no-erasure (nothing ∷ rest) proof = plain (no-erasure rest proof)
+no-erasure (just token ∷ rest) proof =
+  contradict-erasure (replace-left (keeps-first token rest) proof)

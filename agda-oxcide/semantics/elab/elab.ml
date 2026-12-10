@@ -123,6 +123,10 @@ let source_error path tokens token message =
    earlier stages reach indirectly: local blocks, pattern-matching lambdas,
    with and rewrite, and loading of imported modules. *)
 let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
+  (match Parse.first_erasure file with
+  | Some token ->
+      raise (source_error path tokens token "unsupported: erasure checking")
+  | None -> ());
   let hooks =
     {
       local_block_term = Declarations.local_block ~shadowing:true;

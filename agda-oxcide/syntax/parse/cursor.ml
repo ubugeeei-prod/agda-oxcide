@@ -45,6 +45,7 @@ type cursor = {
   mutable item : int;
   mutable nodes : int;
   mutable depth : int;
+  mutable first_erasure : int option;
   max_nodes : int;
   max_depth : int;
   mutable declaration : cursor -> declaration;
@@ -195,6 +196,7 @@ let cursor_of ?(max_depth = 1024) ?(max_nodes = 16_000_000) tokens =
     item = -1;
     nodes = 0;
     depth = 0;
+    first_erasure = None;
     max_nodes;
     max_depth;
     declaration = (fun _ -> raise Resource_exhausted);

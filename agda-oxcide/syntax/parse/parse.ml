@@ -27,6 +27,7 @@ let rec module_telescope cursor =
             names = [];
             type_ = None;
             irrelevant = false;
+            erasure = None;
             pattern = None;
             local =
               Some { token = first; decl = Open { name; arguments; directive } };
@@ -141,7 +142,7 @@ and fixity cursor first associativity =
     decl = Fixity { associativity; level; names = List.rev !names };
   }
 
-and clause_or_signature cursor first =
+and clause_or_signature ?(erasure = None) cursor first =
   let lhs = application cursor in
   if kind cursor = Lex.Colon then (
     ignore (take cursor);
@@ -178,9 +179,19 @@ and clause_or_signature cursor first =
       token = first;
       decl =
         Signature
-          { names; type_; irrelevant = !irrelevant; visibility = !visibility };
+          {
+            names;
+            type_;
+            irrelevant = !irrelevant;
+            visibility = !visibility;
+            erasure;
+          };
     })
-  else
+  else (
+    Option.iter
+      (fun annotation ->
+        fail_at annotation.at "unsupported syntax: erasure on a clause")
+      erasure;
     let with_patterns = ref [] in
     while accept cursor Lex.Bar do
       with_patterns := application cursor :: !with_patterns
@@ -239,7 +250,7 @@ and clause_or_signature cursor first =
             rhs;
             where_;
           };
-    }
+    })
 
 and declaration cursor =
   enter cursor;
@@ -254,6 +265,9 @@ and declaration cursor =
     | Lex.Pragma ->
         ignore (take cursor);
         { token = first; decl = Pragma }
+    | Lex.At ->
+        let erasure = erased cursor in
+        clause_or_signature ~erasure:(Some erasure) cursor first
     | Lex.Keyword ->
         if word cursor "data" then data cursor first
         else if word cursor "record" then record cursor first
@@ -469,6 +483,7 @@ let parse ?max_depth ?max_nodes tokens =
         preamble = List.rev !leading;
         header = Some (name, params);
         declarations = body;
+        first_erasure = cursor.first_erasure;
       })
     else
       let body =
@@ -479,6 +494,7 @@ let parse ?max_depth ?max_nodes tokens =
         preamble = [];
         header = None;
         declarations = List.rev_append !leading body;
+        first_erasure = cursor.first_erasure;
       }
   in
   if cursor.position < cursor.count then

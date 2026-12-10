@@ -176,6 +176,26 @@ let malformed_expressions_are_errors () =
   rejects "λ (x , y)" "expected arrow";
   rejects "∀ (x , y) → x" "unsupported syntax: pattern-matching binder"
 
+let erasure_in_domain_free_binders () =
+  match (expression "λ (@erased x) {@0 y z} {{@0 instanceArg}} → x").form with
+  | Concrete.Lambda
+      ( [
+          { visibility = Explicit; erasure = Some _; irrelevant = false; _ };
+          { visibility = Implicit; erasure = Some both; _ };
+          { visibility = Implicit; erasure = Some other; _ };
+          { visibility = Instance; erasure = Some _; _ };
+        ],
+        _ ) ->
+      same both other
+  | _ -> fail "erased domain-free binders were lost or reclassified"
+
+let unexpected_at_annotations_are_errors () =
+  rejects "@1 A → A" "unsupported syntax: expected @0 or @erased";
+  rejects "(@linear x : A) → A" "unsupported syntax: expected @0 or @erased";
+  rejects "@0 A" "expected arrow";
+  rejects "λ {@0} → A" "expected a hidden binder name";
+  rejects "λ (@erased) → A" "expected a hidden binder name"
+
 let () =
   describe "grammar"
     [
@@ -203,4 +223,8 @@ let () =
         do_reports_unsupported_forms_and_resource_limits;
       it "should ensure that malformed expressions are errors"
         malformed_expressions_are_errors;
+      it "should retain erasure on visible, hidden, and instance binders"
+        erasure_in_domain_free_binders;
+      it "should reject unknown quantities and incomplete annotations"
+        unexpected_at_annotations_are_errors;
     ]

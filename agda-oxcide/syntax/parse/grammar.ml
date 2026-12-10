@@ -24,9 +24,23 @@ let binder_name cursor =
   | Lex.Name | Lex.Underscore -> take cursor
   | _ -> fail cursor "expected a binder name"
 
+let erased cursor =
+  let at = take cursor in
+  if not (word cursor "0" || word cursor "erased") then
+    fail_at at "unsupported syntax: expected @0 or @erased";
+  let annotation = take cursor in
+  if cursor.first_erasure = None then cursor.first_erasure <- Some at;
+  { at; annotation }
+
+let optional_erasure cursor =
+  if kind cursor = Lex.At then Some (erased cursor) else None
+
 (* [(x y : A)], [{x : A}], and [{{x : A}}] can only begin a telescope. *)
 let at_typed_binding cursor =
   let scan position =
+    let position =
+      if raw_kind cursor position = Lex.At then position + 2 else position
+    in
     let current = ref position in
     while
       match raw_kind cursor !current with
@@ -96,6 +110,12 @@ let rec expression cursor =
     match kind cursor with
     | Lex.Lambda -> lambda cursor
     | Lex.Forall -> forall cursor
+    | Lex.At ->
+        let erasure = erased cursor in
+        let domain = application cursor in
+        expect cursor Lex.Arrow;
+        let codomain = expression cursor in
+        node cursor erasure.at (Erased_arrow (erasure, domain, codomain))
     | Lex.Keyword when word cursor "let" -> let_in cursor
     | Lex.Keyword when word cursor "do" -> do_block cursor
     | _ ->
@@ -138,6 +158,7 @@ and typed_binding cursor =
         else Implicit
     | _ -> fail cursor "expected a binding"
   in
+  let erasure = optional_erasure cursor in
   let names = ref [] in
   (* A parenthesized pattern in place of the names, or after one name and
      [@]. *)
@@ -170,6 +191,7 @@ and typed_binding cursor =
     names = List.rev !names;
     type_ = Some type_;
     irrelevant;
+    erasure;
     pattern;
     local = None;
   }
@@ -190,6 +212,7 @@ and binders ?(lambda_patterns = false) cursor =
               names = [ take cursor ];
               type_ = None;
               irrelevant = false;
+              erasure = None;
               pattern = None;
               local = None;
             }
@@ -202,26 +225,11 @@ and binders ?(lambda_patterns = false) cursor =
               Instance)
             else Implicit
           in
-          let names = ref [] in
-          while kind cursor <> Lex.Right_brace do
-            names := binder_name cursor :: !names
-          done;
+          bindings := free_group cursor visibility Lex.Right_brace !bindings;
+          if visibility = Instance then expect cursor Lex.Right_brace
+      | Lex.Left_paren when raw_kind cursor (cursor.position + 1) = Lex.At ->
           ignore (take cursor);
-          if visibility = Instance then expect cursor Lex.Right_brace;
-          if !names = [] then fail cursor "expected a hidden binder name";
-          List.iter
-            (fun name ->
-              bindings :=
-                {
-                  visibility;
-                  names = [ name ];
-                  type_ = None;
-                  irrelevant = false;
-                  pattern = None;
-                  local = None;
-                }
-                :: !bindings)
-            (List.rev !names)
+          bindings := free_group cursor Explicit Lex.Right_paren !bindings
       | Lex.Left_paren when matches cursor (cursor.position + 1) "open" ->
           (* [(open M e)]: left to the module header, which knows
              declarations. *)
@@ -234,6 +242,7 @@ and binders ?(lambda_patterns = false) cursor =
               names = [];
               type_ = None;
               irrelevant = false;
+              erasure = None;
               pattern = Some pattern;
               local = None;
             }
@@ -242,6 +251,29 @@ and binders ?(lambda_patterns = false) cursor =
       | _ -> running := false
   done;
   List.rev !bindings
+
+and free_group cursor visibility closing bindings =
+  let erasure = optional_erasure cursor in
+  let rec read bindings =
+    if kind cursor = closing then bindings
+    else
+      let name = binder_name cursor in
+      read
+        ({
+           visibility;
+           names = [ name ];
+           type_ = None;
+           irrelevant = false;
+           erasure;
+           pattern = None;
+           local = None;
+         }
+        :: bindings)
+  in
+  let group = read bindings in
+  expect cursor closing;
+  if group == bindings then fail cursor "expected a hidden binder name";
+  group
 
 and forall cursor =
   let first = take cursor in

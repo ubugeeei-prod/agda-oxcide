@@ -19,7 +19,8 @@ let rec intervals (expr : Concrete.expr) =
   | Concrete.Named (_, inner)
   | Concrete.As (_, inner) ->
       inside inner
-  | Concrete.Arrow (domain, codomain) ->
+  | Concrete.Arrow (domain, codomain)
+  | Concrete.Erased_arrow (_, domain, codomain) ->
       inside domain;
       inside codomain
   | Concrete.Lambda (_, body) | Concrete.Pi (_, body) -> inside body
@@ -40,6 +41,7 @@ let child_intervals_lie_inside_their_parent () =
       "f : {x y : A} → (g (h x) y ≡ z) → .(w : B) → C";
       "f : ∀ {n} m → P (λ k → k + m) n";
       "f : R (record { a = x ; b = y z })";
+      "f : {@0 A : Set} → @erased {{ A }} → A";
     ]
 
 let spellings_are_copied_exactly () =
@@ -83,6 +85,51 @@ let declarations_point_at_their_first_token () =
     (Concrete.declarations file)
     [ "a"; "data" ]
 
+let erasure_keeps_its_own_tokens_and_relevance () =
+  let file =
+    parse "variable\n  @0 ℓ : Level\nf : .(@erased A : Set ℓ) → @0 {{ A }} → A"
+  in
+  let tokens = Concrete.tokens file in
+  match Concrete.declarations file with
+  | [
+   {
+     decl =
+       Concrete.Block
+         ( Concrete.Variable,
+           [ { decl = Signature { erasure = Some level; _ }; _ } ] );
+     _;
+   };
+   {
+     decl =
+       Signature
+         {
+           erasure = None;
+           type_ =
+             {
+               form =
+                 Pi
+                   ( [ { irrelevant = true; erasure = Some parameter; _ } ],
+                     {
+                       form =
+                         Erased_arrow (domain, { form = Double_braces _; _ }, _);
+                       _;
+                     } );
+               _;
+             };
+           _;
+         };
+     _;
+   };
+  ] ->
+      equal_int ~expected:level.at (Option.get (Concrete.first_erasure file));
+      List.iter
+        (fun (annotation, spelling) ->
+          equal_string ~expected:"@" (Lex.text tokens annotation.Concrete.at);
+          equal_string ~expected:spelling
+            (Lex.text tokens annotation.Concrete.annotation))
+        [ (level, "0"); (parameter, "erased"); (domain, "0") ]
+  | _ -> fail "erasure annotations or their binder modes were lost"
+
 let () =
   describe "concrete"
     [
@@ -94,4 +141,6 @@ let () =
         headers_split_the_preamble_from_the_body;
       it "should ensure that declarations point at their first token"
         declarations_point_at_their_first_token;
+      it "should retain erasure independently of visibility and relevance"
+        erasure_keeps_its_own_tokens_and_relevance;
     ]

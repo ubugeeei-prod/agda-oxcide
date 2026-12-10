@@ -148,7 +148,8 @@ let record ~body:elaborate ~between e ctx token name params signature body =
               List.iter
                 (fun (field : Parse.declaration) ->
                   match field.decl with
-                  | Parse.Signature { names; type_; irrelevant; visibility } ->
+                  | Parse.Signature { names; type_; irrelevant; visibility; _ }
+                    ->
                       List.iter
                         (fun field_name ->
                           let spelling = text e field_name in
