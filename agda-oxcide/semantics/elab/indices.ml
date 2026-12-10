@@ -89,6 +89,13 @@ let constructor_cases e (p : problem) variable =
             let values = ref [] in
             for _ = 1 to fields do
               match Core.force e.core !type_ with
+              | VPi (binder, domain, closure) when binder.irrelevant ->
+                  (* An irrelevant field holds the one erased value: the
+                     pattern names it, but it is no unknown. *)
+                  let field = VDef (Core.erased, []) in
+                  ctx := define e !ctx "" binder domain field;
+                  values := field :: !values;
+                  type_ := Core.instantiate e.core closure field
               | VPi (binder, domain, closure) ->
                   let field = VRigid (!ctx.level, []) in
                   ctx := bind e !ctx "" binder domain;
@@ -123,9 +130,26 @@ let constructor_cases e (p : problem) variable =
       | _ -> None)
   | _ -> None
 
-(* A variable whose datatype has no constructor consistent with its indices. *)
-let uninhabited e p variable =
+(* Whether a constructor gives no value of the type it is tried for. Either
+   its indices cannot be those of the type, or it is the constructor of a
+   record with eta-equality one of whose fields has no value: a value of the
+   record would give a value of that field. *)
+let rec excluded ?(depth = 0) e (p : problem) data (_, fields, outcome) =
+  match outcome with
+  | Excluded -> true
+  | Undecided _ -> false
+  | Refined (ctx, _) -> (
+      match datatype_of e data with
+      | Some info when info.record && info.eta && depth < 32 ->
+          let rec any slot =
+            slot < p.ctx.level + fields
+            && (uninhabited ~depth:(depth + 1) e { p with ctx } slot
+               || any (slot + 1))
+          in
+          any p.ctx.level
+      | _ -> false)
+
+and uninhabited ?(depth = 0) e (p : problem) variable =
   match constructor_cases e p variable with
-  | Some (_, cases) ->
-      Array.for_all (fun (_, _, outcome) -> outcome = Excluded) cases
   | None -> false
+  | Some (data, cases) -> Array.for_all (excluded ~depth e p data) cases

@@ -232,3 +232,18 @@ let visibility_of = function
 
 let binder_spelling e name =
   if (Lex.token e.tokens name).#kind = Lex.Underscore then "_" else text e name
+
+(* [⦇ f a b ⦈] is [pure f <*> a <*> b], for whatever [pure] and [_<*>_] are
+   in scope where it stands. *)
+let idiom e ctx (origin : Parse.expr) (inner : Parse.expr) =
+  let head, arguments =
+    match tree_of e ctx inner with
+    | Mixfix.Apply (head, arguments) -> (head, arguments)
+    | Mixfix.Operator (name, operator, arguments) ->
+        (Mixfix.Operator (name, operator, []), arguments)
+    | tree -> (tree, [])
+  in
+  List.fold_left
+    (fun left argument -> Mixfix.Operator ("_<*>_", origin, [ left; argument ]))
+    (Mixfix.Operator ("pure", origin, [ head ]))
+    arguments

@@ -95,6 +95,22 @@ let atoms_keep_their_pattern_forms () =
   | Concrete.Record_expr [ _; _ ] -> ()
   | _ -> fail "record"
 
+let idiom_brackets_stand_alone () =
+  let atom text = (Grammar.atom (cursor text)).form in
+  (match atom "⦇ f a b ⦈" with
+  | Concrete.Idiom { form = Concrete.Raw_app [ _; _; _ ]; _ } -> ()
+  | _ -> fail "an idiom bracket around an application");
+  (match atom "⦇ f ⦈" with
+  | Concrete.Idiom { form = Concrete.Ident; _ } -> ()
+  | _ -> fail "an idiom bracket around a name");
+  (* Joined to other characters the brackets are part of a name. *)
+  (match atom "⦇f" with Concrete.Ident -> () | _ -> fail "a name with ⦇");
+  (match (expression "f ⦇ g a ⦈ b").form with
+  | Concrete.Raw_app [ _; { form = Concrete.Idiom _; _ }; _ ] -> ()
+  | _ -> fail "an idiom bracket as an argument");
+  rejects "⦇ f a" "expected ⦈ to close the idiom bracket";
+  rejects "⦇ ⦈" "expected an expression"
+
 let malformed_expressions_are_errors () =
   rejects "" "expected an expression";
   rejects "(x" "expected right_paren";
@@ -118,5 +134,6 @@ let () =
       case "lambdas distinguish binders, clauses, and absurdity"
         lambdas_distinguish_binders_clauses_and_absurdity;
       case "atoms keep their pattern forms" atoms_keep_their_pattern_forms;
+      case "idiom brackets stand alone" idiom_brackets_stand_alone;
       case "malformed expressions are errors" malformed_expressions_are_errors;
     ]

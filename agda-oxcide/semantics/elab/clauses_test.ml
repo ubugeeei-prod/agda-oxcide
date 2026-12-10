@@ -28,6 +28,76 @@ no-fin ()
 |};
   rejects "f : ℕ → ⊥\nf ()\n" "not absurd"
 
+let a_record_with_an_empty_field_is_empty () =
+  let records =
+    {|
+data Empty : Set where
+record Irr (A : Set) : Set where
+  constructor [_]
+  field .irr : A
+record _×_ (A B : Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B
+|}
+  in
+  accepts
+    (records
+   ^ {|
+a : {W : Set} → Irr Empty → W
+a ()
+b : {W : Set} → .(Irr Empty) → W
+b ()
+c : {W : Set} → ℕ × (ℕ × Irr Empty) → W
+c ()
+d : {W : Set} → ℕ × (1 ≡ 2) → W
+d ()
+e : {W : Set} → (n : ℕ) → (n ≡ 1) × (n ≡ 2) → W
+e n (refl , ())
+-- A case with such an argument needs no clause.
+f : Bool → Irr Empty → ℕ
+f true x = 1
+|}
+    );
+  rejects (records ^ "a : {W : Set} → ℕ × ℕ → W\na ()\n") "not absurd";
+  (* A datatype is empty only when no constructor applies, whatever the
+     constructors take. *)
+  rejects
+    (records
+   ^ "data Box : Set where\n\
+     \  box : Empty → Box\n\
+      a : {W : Set} → Box → W\n\
+      a ()\n")
+    "this pattern is not absurd: the constructor box applies";
+  (* A record without eta-equality is not looked into. *)
+  rejects
+    (records
+   ^ {|
+record R : Set where
+  no-eta-equality
+  constructor mk
+  field x : Empty
+a : {W : Set} → R → W
+a ()
+|}
+    )
+    "this pattern is not absurd: the constructor mk applies";
+  rejects
+    (records
+   ^ {|
+record R : Set where
+  inductive
+  constructor mk
+  field
+    x : Empty
+    next : R
+a : {W : Set} → R → W
+a ()
+|}
+    )
+    "this pattern is not absurd: the constructor mk applies"
+
 let clauses_that_cannot_be_reached_are_rejected () =
   rejects "f : ℕ → ℕ\nf n = n\nf zero = 1\n" "unreachable";
   rejects "f : Bool → ℕ\nf true = 0\nf false = 1\nf _ = 2\n" "unreachable";
@@ -102,6 +172,8 @@ let () =
       case "every case needs a clause" every_case_needs_a_clause;
       case "a case with an empty argument needs no clause"
         a_case_with_an_empty_argument_needs_no_clause;
+      case "a record with an empty field is empty"
+        a_record_with_an_empty_field_is_empty;
       case "clauses that cannot be reached are rejected"
         clauses_that_cannot_be_reached_are_rejected;
       case "later clauses fill the remaining cases"

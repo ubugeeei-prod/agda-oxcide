@@ -57,3 +57,26 @@ invert-head x σ rewrite ==-refl x = refl
 
 -- Distinctness of the spine, the occurs check, and postponement are covered
 -- by the executable cases; this proves only that a found position is right.
+
+-- Records. A record with eta-equality is compared field by field against the
+-- projections of the other side, and an irrelevant field is not compared at
+-- all: every two values of it are equal.
+
+record Box (A B : Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    .snd : B
+
+-- A value is its constructor applied to its fields,
+η : ∀ {A B : Set} (p : Box A B) .(b : B) → p ≡ (Box.fst p , b)
+η p b = refl
+
+-- so two values that agree on the relevant field are equal,
+relevant-decides : ∀ {A B : Set} (a : A) .(b b′ : B) →
+                   _≡_ {A = Box A B} (a , b) (a , b′)
+relevant-decides a b b′ = refl
+
+-- and that field is all there is to tell them apart.
+ext : ∀ {A B : Set} (p q : Box A B) → Box.fst p ≡ Box.fst q → p ≡ q
+ext (a , _) (.a , _) refl = refl

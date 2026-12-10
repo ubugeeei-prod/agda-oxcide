@@ -361,7 +361,20 @@ let irrelevant_arguments_are_checked_then_erased () =
       map : {A B : Set} → (A → B) → Irrelevant A → Irrelevant B\n\
       map f [ x ] = [ f x ]\n\
       relax : {A : Set} {B : .A → Set} → (.(x : A) → B x) → ((x : A) → B x)\n\
-      relax f = λ x → f x\n");
+      relax f = λ x → f x\n\
+      keep : {A : Set} → Irrelevant A → Irrelevant A\n\
+      keep [ x ] = [ x ]\n\
+      keep-is-identity : {A : Set} (b : Irrelevant A) → keep b ≡ b\n\
+      keep-is-identity b = refl\n\
+      data D : Set where\n\
+     \  c : .ℕ → ℕ → D\n\
+      bump : D → D\n\
+      bump (c x n) = c (suc x) n\n\
+      bump-is-identity : (d : D) → bump d ≡ d\n\
+      bump-is-identity (c x n) = refl\n\
+      written-out : {A : Set} (x y : A) →\n\
+     \  _≡_ {A = Irrelevant A} (record { irrelevant = x }) [ y ]\n\
+      written-out x y = refl\n");
   rejects "leak : {A : Set} → .A → A\nleak x = x\n" "x is irrelevant";
   rejects
     (box
@@ -369,6 +382,13 @@ let irrelevant_arguments_are_checked_then_erased () =
       unbox : {A : Set} → Irrelevant A → A\n\
       unbox b = irrelevant b\n")
     "irrelevant field";
+  (* Not even where the value would be erased: there is no such function. *)
+  rejects
+    (box
+   ^ "open Irrelevant\n\
+      rebox : {A : Set} → Irrelevant A → Irrelevant A\n\
+      rebox b = [ irrelevant b ]\n")
+    "the projection of an irrelevant field cannot be used";
   rejects "f : .ℕ → ℕ\nf zero = 0\nf (suc n) = 1\n" "irrelevant argument";
   rejects "f : (ℕ → ℕ) → ℕ\ng : (.ℕ → ℕ) → ℕ\nf h = 0\ng h = f h\n" "!=<"
 

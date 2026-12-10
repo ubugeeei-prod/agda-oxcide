@@ -124,17 +124,7 @@ let signature e ctx (type_ : Parse.expr) =
       ctx variables
   in
   let term, sort = Expression.check_type e inner type_ in
-  let rec wrap (inner : ctx) term =
-    if inner.level = ctx.level then term
-    else
-      match (inner.binders, inner.telescope) with
-      | binder :: binders, type_ :: telescope ->
-          wrap
-            { inner with level = inner.level - 1; binders; telescope }
-            (Pi (binder, Lazy.force type_, term))
-      | _ -> raise (Internal "generalized telescope")
-  in
-  (wrap inner term, sort, inner.level - ctx.level)
+  (close_above ctx.level inner term, sort, inner.level - ctx.level)
 
 let function_of e name =
   if String.equal name "_" then
@@ -223,30 +213,49 @@ let infer_definition e ctx name token (clause : Parse.clause) =
       end_group e
   | _ -> fail e token ("missing type signature for " ^ name)
 
+(* Define a function from its clauses. Clauses that project the result
+   define it field by field, each field as a function of its own. *)
+let rec define_group e ctx id name head mine =
+  if not (List.exists Copatterns.projected mine) then
+    define_function e ctx id head (build_nodes e ctx name mine None)
+  else
+    let mark = Core.meta_count e.core in
+    let parts = Copatterns.plan e ctx id name head mine in
+    Copatterns.define e parts (fun (part : Copatterns.part) ->
+        define_group e ctx part.auxiliary part.name part.token part.clauses);
+    let own, others =
+      List.partition (fun (other, _, _) -> other = id) e.deferred
+    in
+    e.deferred <- others;
+    finish_declaration e mark
+      ~also:(List.map (fun (_, first, limit) -> (first, limit)) own);
+    e.pending <- List.filter (fun (other, _) -> other <> id) e.pending;
+    e.group <- (id, head) :: e.group;
+    end_group e
+
 let rec define_clauses e ctx clauses =
   match clauses with
   | [] -> ()
   | (token, (clause : Parse.clause), first) :: _ -> (
-      match first with
-      | Lhs_ellipsis -> fail e token "an ellipsis needs a preceding with clause"
-      | Lhs_name (name, head, arguments) ->
+      match lhs_root first with
+      | None -> fail e token "an ellipsis needs a preceding with clause"
+      | Some (name, head) ->
           let rec own taken = function
-            | ((_, _, Lhs_ellipsis) as entry) :: rest ->
-                own (entry :: taken) rest
-            | ((_, _, Lhs_name (other, _, _)) as entry) :: rest
-              when String.equal other name ->
+            | ((_, _, lhs) as entry) :: rest
+              when match lhs_root lhs with
+                   | None -> true
+                   | Some (other, _) -> String.equal other name ->
                 own (entry :: taken) rest
             | rest -> (List.rev taken, rest)
           in
           let mine, rest = own [] clauses in
           (match function_of e name with
-          | Some id ->
-              define_function e ctx id head (build_nodes e ctx name mine None)
+          | Some id -> define_group e ctx id name head mine
           | None ->
               if Spellings.mem name e.declared then
                 fail e head ("duplicate definition of " ^ name)
               else if
-                arguments = []
+                (match first with Lhs_name (_, _, []) -> true | _ -> false)
                 && List.length mine = 1
                 && clause.withs = [] && clause.rewrites = []
                 && clause.with_patterns = []

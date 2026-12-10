@@ -116,43 +116,92 @@ b = refl
   rejects "it : {A : Set} → {{A}} → A\nit {{x}} = x\nn : ℕ\nn = it {{true}}\n"
     "!=<"
 
-let sigma = "open import Agda.Builtin.Sigma using (Σ; _,_; fst; snd)\n"
+let a_field_is_projected_after_a_dot () =
+  let records =
+    {|
+record _×_ (A B : Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B
+open _×_
+record Irr (A : Set) : Set where
+  constructor [_]
+  field .irr : A
+open Irr
+|}
+  in
+  accepts
+    (records
+   ^ {|
+p : ℕ × (Bool × ℕ)
+p = 1 , (true , 3)
+a : p .fst ≡ 1
+a = refl
+b : p .snd .snd ≡ 3
+b = refl
+c : (p .snd) .fst ≡ snd p .fst
+c = refl
+make : {A : Set} → A → A × A
+make x = x , x
+d : make 2 .fst + make 3 .snd ≡ 5
+d = refl
+swap : ℕ × Bool → Bool × ℕ
+swap q = q .snd , q .fst
+|}
+    );
+  rejects (records ^ "p : ℕ\np = 1 .fst\n") "fst is not a field of Nat";
+  rejects
+    (records ^ "f : ℕ → ℕ × ℕ\nf n = n , n\np : ℕ\np = f .fst\n")
+    "fst is not a field of";
+  (* An irrelevant field has no projection function, in any position. *)
+  rejects
+    (records ^ "bad : {A : Set} → Irr A → Irr A\nbad r = [ r .irr ]\n")
+    "the projection of an irrelevant field cannot be used";
+  rejects
+    (records ^ "bad : {A : Set} → Irr A → Irr A\nbad r = [ irr r ]\n")
+    "the projection of an irrelevant field cannot be used"
 
-let a_binder_may_take_a_record_apart () =
-  (* The names of the pattern stand for the projections in the rest of the
-     type. *)
+let idiom_brackets_apply_through_pure_and_ap () =
+  let maybe =
+    {|
+data Maybe (A : Set) : Set where
+  nothing : Maybe A
+  just : A → Maybe A
+pure : {A : Set} → A → Maybe A
+pure = just
+infixl 4 _<*>_
+_<*>_ : {A B : Set} → Maybe (A → B) → Maybe A → Maybe B
+just f <*> just x = just (f x)
+_ <*> _ = nothing
+|}
+  in
   accepts
-    (sigma
+    (maybe
    ^ {|
-second : {A : Set} {B : A → Set} → ((a , b) : Σ A B) → B a
-second (x , y) = y
-use : second {B = λ _ → ℕ} (1 , 2) ≡ 2
-use = refl
-sum : ((m , n) : Σ ℕ (λ _ → ℕ)) → Σ ℕ (λ k → k ≡ m + n)
-sum (m , n) = m + n , refl
-nested : ((a , (b , c)) : Σ ℕ (λ _ → Σ ℕ (λ _ → ℕ))) → a + b + c ≡ c + b + a → ℕ
-nested (a , (b , c)) eq = a
+a : ⦇ suc (just 2) ⦈ ≡ just 3
+a = refl
+b : ⦇ just 1 + just 2 ⦈ ≡ just 3
+b = refl
+c : ⦇ 5 ⦈ ≡ just 5
+c = refl
+d : ⦇ (just 1) + nothing ⦈ ≡ nothing
+d = refl
+e : Maybe ℕ
+e = ⦇ _+_ (just 1) (just 2) ⦈
 |}
     );
-  (* They shadow variables of the same name. *)
+  (* The brackets mean whatever [pure] and [_<*>_] are where they stand. *)
   accepts
-    (sigma
-   ^ {|
-open import Agda.Primitive using (Level)
-f : {a : Level} {A : Set a} {B : A → Set a} → ((a , b) : Σ A B) → B a
-f (x , y) = y
-|}
-    );
-  (* And they are gone after the type. *)
-  rejects
-    (sigma ^ "g : ((m , n) : Σ ℕ (λ _ → ℕ)) → ℕ\ng p = m\n")
-    "not in scope: m";
-  (* Only a record with eta is its constructor applied to its projections. *)
-  rejects "g : ((suc n) : ℕ) → n ≡ n\ng m = refl\n"
-    "a pattern binder needs the constructor of a record with eta";
-  rejects
-    (sigma ^ "g : ((a , b , c) : Σ ℕ (λ _ → ℕ)) → ℕ\ng p = 0\n")
-    "a pattern binder needs the constructor of a record with eta"
+    {|
+pure : ℕ → ℕ
+pure n = suc n
+_<*>_ : ℕ → ℕ → ℕ
+m <*> n = m + n
+a : ⦇ 1 2 3 ⦈ ≡ 7
+a = refl
+|};
+  rejects "t : ℕ\nt = ⦇ suc 2 ⦈\n" "not in scope"
 
 let () =
   run "expression"
@@ -167,7 +216,9 @@ let () =
       case "let and underscore are checked" let_and_underscore_are_checked;
       case "instance arguments are declared and passed but not searched"
         instance_arguments_are_declared_and_passed_but_not_searched;
-      case "a binder may take a record apart" a_binder_may_take_a_record_apart;
+      case "a field is projected after a dot" a_field_is_projected_after_a_dot;
+      case "idiom brackets apply through pure and ap"
+        idiom_brackets_apply_through_pure_and_ap;
       case "record expressions need a record type"
         record_expressions_need_a_record_type;
     ]

@@ -89,6 +89,23 @@
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (library
+ (name binders)
+ (public_name agx-semantics.binders)
+ (modules binders)
+ (libraries
+  agx-mixfix
+  agx-syntax.lex
+  agx-syntax.parse
+  agx-semantics.core
+  agx-semantics.scope
+  agx-semantics.context
+  agx-semantics.session
+  agx-semantics.operators
+  agx-semantics.metas)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
  (name expression)
  (public_name agx-semantics.expression)
  (modules expression)
@@ -103,6 +120,7 @@
   agx-semantics.operators
   agx-semantics.metas
   agx-semantics.heads
+  agx-semantics.binders
   agx-semantics.kernel)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
@@ -194,6 +212,23 @@
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (library
+ (name copatterns)
+ (public_name agx-semantics.copatterns)
+ (modules copatterns)
+ (libraries
+  agx-mixfix
+  agx-syntax.lex
+  agx-syntax.parse
+  agx-semantics.core
+  agx-semantics.scope
+  agx-semantics.context
+  agx-semantics.session
+  agx-semantics.operators
+  agx-semantics.patterns)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
  (name definitions)
  (public_name agx-semantics.definitions)
  (modules definitions)
@@ -213,6 +248,7 @@
   agx-semantics.kernel
   agx-semantics.expression
   agx-semantics.clauses
+  agx-semantics.copatterns
   agx-size-change
   agx-semantics.termination)
  (ocamlopt_flags
@@ -494,6 +530,16 @@
  (libraries agx-source-cases agx-semantics.check agx-test-support))
 
 (test
+ (name binders_test)
+ (modules binders_test)
+ (libraries agx-source-cases agx-semantics.check agx-test-support))
+
+(test
+ (name copatterns_test)
+ (modules copatterns_test)
+ (libraries agx-source-cases agx-semantics.check agx-test-support))
+
+(test
  (name datatypes_test)
  (modules datatypes_test)
  (libraries agx-source-cases agx-semantics.check agx-test-support))
@@ -544,8 +590,10 @@
  (files
   abstraction.agda
   auxiliary.agda
+  binders.agda
   clauses.agda
   context.agda
+  copatterns.agda
   datatypes.agda
   declarations.agda
   definitions.agda

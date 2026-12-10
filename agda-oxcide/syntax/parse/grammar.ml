@@ -1,10 +1,14 @@
 open Concrete
 open Cursor
 
+(* [⦇] and [⦈] standing alone are idiom brackets, never names. *)
+let closes_idiom cursor = kind cursor = Lex.Name && word cursor "⦈"
+
 let starts_atom cursor =
   match kind cursor with
-  | Lex.Name | Lex.Underscore | Lex.Hole | Lex.Decimal | Lex.String
-  | Lex.Character | Lex.Left_paren | Lex.Left_brace | Lex.Dot ->
+  | Lex.Name -> not (closes_idiom cursor)
+  | Lex.Underscore | Lex.Hole | Lex.Decimal | Lex.String | Lex.Character
+  | Lex.Left_paren | Lex.Left_brace | Lex.Dot ->
       true
   | Lex.Keyword -> word cursor "record"
   | _ -> false
@@ -319,6 +323,13 @@ and atom cursor =
   let first = token_at cursor cursor.position in
   let result =
     match kind cursor with
+    | Lex.Name when word cursor "⦇" ->
+        ignore (take cursor);
+        let inner = expression cursor in
+        if not (closes_idiom cursor) then
+          fail cursor "expected ⦈ to close the idiom bracket";
+        ignore (take cursor);
+        node cursor first (Idiom inner)
     | Lex.Name ->
         let name = qualified_name cursor in
         if kind cursor = Lex.At && name.first = name.last then (

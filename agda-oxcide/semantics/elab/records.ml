@@ -178,6 +178,7 @@ let record e ctx token name params signature body =
           in
           if e.root then e.session.definitions <- e.session.definitions + 1;
           projections.(index) <- projection;
+          Hashtbl.replace e.session.fields projection (id, index);
           if binder.irrelevant then
             Hashtbl.replace e.session.irrelevant projection ();
           let rec wrap count tree =
@@ -194,6 +195,9 @@ let record e ctx token name params signature body =
               })
         fields;
       info.projections <- projections;
+      info.irrelevant <-
+        Array.of_list
+          (List.map (fun (_, (binder : binder), _) -> binder.irrelevant) fields);
       Positivity.check e [| token |] id;
       let recursive =
         List.exists (fun (_, _, term) -> mentions_global id term) fields

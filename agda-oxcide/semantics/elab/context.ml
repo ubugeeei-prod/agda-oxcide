@@ -134,6 +134,18 @@ let close ctx term =
     (fun body binder type_ -> Pi (binder, Lazy.force type_, body))
     term ctx.binders ctx.telescope
 
+(* Abstract a type over the slots from [level] up. *)
+let close_above level ctx term =
+  let rec go count binders telescope term =
+    if count = 0 then term
+    else
+      match (binders, telescope) with
+      | binder :: binders, type_ :: telescope ->
+          go (count - 1) binders telescope (Pi (binder, Lazy.force type_, term))
+      | _ -> term
+  in
+  go (ctx.level - level) ctx.binders ctx.telescope term
+
 (* The same with every slot hidden, as constructors and projections take
    their parameters. *)
 let close_hidden ctx term =

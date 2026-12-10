@@ -23,6 +23,8 @@ and form =
   | Absurd
   | Record_expr of (int * expr) list
   | Ellipsis
+  (* [⦇ f a b ⦈]: an application read through [pure] and [_<*>_]. *)
+  | Idiom of expr
 
 and binding = {
   visibility : visibility;

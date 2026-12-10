@@ -89,7 +89,7 @@ q : Σ ℕ (λ n → n ≡ 2)
 q = record { fst = 2 ; snd = refl }
 |}
 
-let record_constructors_are_patterns_and_copatterns_are_not () =
+let record_constructors_are_patterns () =
   accepts
     (pair
    ^ {|
@@ -119,8 +119,7 @@ let () =
       case "records have eta" records_have_eta;
       case "later fields may depend on earlier ones"
         later_fields_may_depend_on_earlier_ones;
-      case "record constructors are patterns"
-        record_constructors_are_patterns_and_copatterns_are_not;
+      case "record constructors are patterns" record_constructors_are_patterns;
       case "fields must fit the record's universe"
         fields_must_fit_the_record's_universe;
       case "unsupported record features are named"

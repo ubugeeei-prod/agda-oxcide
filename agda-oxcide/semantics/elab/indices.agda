@@ -56,3 +56,29 @@ Deletion = ∀ (A : Set) (x : A) (p : x ≡ x) → p ≡ refl
 
 -- This file is checked with --without-K, so no proof of Deletion is given.
 -- The executable cases check that such a match is rejected under the flag.
+
+-- A record with eta-equality has a value exactly when each field has one, so
+-- one empty field makes the record empty and an absurd pattern may stand for
+-- it. A datatype is different: its constructors are looked at, not what they
+-- take.
+record _×_ (A B : Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B
+
+open _×_
+
+empty-field₁ : ∀ {A B : Set} → ¬ A → ¬ (A × B)
+empty-field₁ ¬a p = ¬a (fst p)
+
+empty-field₂ : ∀ {A B : Set} → ¬ B → ¬ (A × B)
+empty-field₂ ¬b p = ¬b (snd p)
+
+-- The rule reaches through records nested in records.
+empty-nested : ∀ {A B C : Set} → ¬ C → ¬ (A × (B × C))
+empty-nested ¬c = empty-field₂ (empty-field₂ ¬c)
+
+-- The converse: a record whose fields all have values has one.
+inhabited : ∀ {A B : Set} → A → B → A × B
+inhabited a b = a , b

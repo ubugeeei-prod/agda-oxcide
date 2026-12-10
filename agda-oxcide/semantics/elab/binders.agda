@@ -1,0 +1,59 @@
+{-# OPTIONS --safe --without-K #-}
+
+module binders where
+
+open import Agda.Builtin.Sigma using (Σ; _,_; fst; snd)
+open import Agda.Builtin.Equality using (_≡_; refl)
+
+-- A binder ((a , b) : Σ A B) binds one variable p and lets a and b stand for
+-- fst p and snd p in what follows. This is sound because a record with
+-- eta-equality is its constructor applied to its projections: the pattern
+-- matches every value and names nothing but its parts.
+
+sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
+sym refl = refl
+
+cong : ∀ {A B : Set} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+cong f refl = refl
+
+-- Every value is the pair of its projections.
+η : ∀ {A : Set} {B : A → Set} (p : Σ A B) → p ≡ (fst p , snd p)
+η p = refl
+
+-- A function of a pattern binder: what is written with the names,
+named : ∀ {A : Set} {B : A → Set} (C : (a : A) → B a → Set) →
+        ((a : A) (b : B a) → C a b) → Set
+named {A} {B} C f = (p : Σ A B) → C (fst p) (snd p)
+
+-- and its meaning, the body with the projections put for the names.
+bind : ∀ {A : Set} {B : A → Set} {C : (a : A) → B a → Set}
+       (f : (a : A) (b : B a) → C a b) → named C f
+bind f p = f (fst p) (snd p)
+
+-- On a pair the names are the components, so the binder behaves as the
+-- pattern reads.
+bind-pair : ∀ {A : Set} {B : A → Set} {C : (a : A) → B a → Set}
+            (f : (a : A) (b : B a) → C a b) (a : A) (b : B a) →
+            bind {C = C} f (a , b) ≡ f a b
+bind-pair f a b = refl
+
+-- Nothing about the value is lost: the names determine it.
+unbind : ∀ {A : Set} {B : A → Set} {C : (a : A) → B a → Set} →
+         ((p : Σ A B) → C (fst p) (snd p)) → (a : A) (b : B a) → C a b
+unbind g a b = g (a , b)
+
+unbind-bind : ∀ {A : Set} {B : A → Set} {C : (a : A) → B a → Set}
+              (f : (a : A) (b : B a) → C a b) (a : A) (b : B a) →
+              unbind {C = C} (bind {C = C} f) a b ≡ f a b
+unbind-bind f a b = refl
+
+bind-unbind : ∀ {A : Set} {B : A → Set} {C : (a : A) → B a → Set}
+              (g : (p : Σ A B) → C (fst p) (snd p)) (p : Σ A B) →
+              bind {C = C} (unbind {C = C} g) p ≡ g p
+bind-unbind g p = refl
+
+-- Patterns nest: the names of an inner pattern are projections of a
+-- projection.
+nested : ∀ {A B C : Set} (p : Σ A (λ _ → Σ B (λ _ → C))) →
+         p ≡ (fst p , (fst (snd p) , snd (snd p)))
+nested p = refl

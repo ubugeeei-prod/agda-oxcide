@@ -10,6 +10,7 @@ let rec check e ctx (expr : Parse.expr) expected =
   Core.set_origin e.core expr.first;
   match expr.form with
   | Parse.Paren inner -> check e ctx inner expected
+  | Parse.Idiom inner -> check_tree e ctx (idiom e ctx expr inner) expected
   | Parse.Lambda (bindings, body) ->
       check_lambda e ctx expr.first (lambda_names e bindings) body expected
   | Parse.Question -> (
@@ -42,7 +43,8 @@ let rec check e ctx (expr : Parse.expr) expected =
           | Parse.Underscore -> typed_meta e ctx expr.first expected
           | Parse.Absurd_lambda _ | Parse.Ext_lambda _ ->
               e.hooks.extended_lambda e ctx expr expected
-          | Parse.Record_expr fields -> check_record e ctx expr fields expected
+          | Parse.Record_expr fields ->
+              check_record ~check e ctx expr fields expected
           | Parse.Ident | Parse.Raw_app _ ->
               check_tree e ctx (tree_of e ctx expr) expected
           | _ ->
@@ -90,22 +92,6 @@ and check_lambda e ctx token names body expected =
           check_lambda e ctx token names body expected
       | other ->
           fail e name ("a lambda cannot have the type " ^ show e ctx other))
-
-and insert_implicit e ctx term type_ =
-  match Core.force e.core type_ with
-  | VPi (binder, _, closure)
-    when binder.visibility = Implicit && binder.irrelevant ->
-      insert_implicit e ctx
-        (App (term, Def Core.erased))
-        (Core.instantiate e.core closure (VDef (Core.erased, [])))
-  | VPi (binder, domain, closure) when binder.visibility = Implicit ->
-      let meta = typed_meta e ctx (Core.origin e.core) domain in
-      insert_implicit e ctx
-        (App (term, meta))
-        (Core.instantiate e.core closure (eval e ctx meta))
-  | VPi (binder, _, _) when binder.visibility = Instance ->
-      unsupported e (Core.origin e.core) "instance argument resolution"
-  | type_ -> (term, type_)
 
 and check_type e ctx (expr : Parse.expr) =
   Core.set_origin e.core expr.first;
@@ -168,7 +154,7 @@ and pi_type e ctx names body =
             let private_ = e.private_ in
             e.private_ <- true;
             e.defined <- [];
-            bind_pattern e inner
+            Binders.bind_pattern e inner
               (tree_of ~sections:false e inner pattern)
               (Var 0) domain;
             (* They shadow variables of the same name, as a binder would. *)
@@ -183,71 +169,12 @@ and pi_type e ctx names body =
       ( Pi (binder, domain_term, codomain_term),
         function_sort e ctx domain_sort codomain_sort )
 
-(* Take a value of a record type apart by a constructor pattern. A record
-   with eta is its constructor applied to its projections, so the pattern
-   cannot fail: each name it binds becomes a definition, local to what
-   follows, whose value is the projection. *)
-and bind_pattern e ctx (tree : Parse.expr Mixfix.tree) term type_ =
-  let variable (atom : Parse.expr) =
-    let spelling = text e atom.first in
-    let id = add_function e ctx spelling (quote e ctx type_) in
-    let rec wrap count tree =
-      if count = 0 then tree else wrap (count - 1) (Bind tree)
-    in
-    install e id (wrap ctx.level (Body term));
-    declare e spelling (Global (id, ctx.level))
-  in
-  let constructor token name arguments =
-    match (Scope.find e.scope name, Core.force e.core type_) with
-    | Some { entity = Constructors ids; _ }, VDef (data, _) -> (
-        match datatype_of e data with
-        | Some ({ record = true; eta = true; _ } as info)
-          when List.mem info.constructors.(0) ids ->
-            if List.length arguments <> Array.length info.projections then
-              unsupported e token
-                "a pattern binder that does not name every field";
-            let value = eval e ctx term in
-            List.iteri
-              (fun field argument ->
-                let projection = info.projections.(field) in
-                let part = Core.project e.core value field projection in
-                match type_of e ctx part with
-                | Some field_type ->
-                    bind_pattern e ctx argument
-                      (Proj (term, field, projection))
-                      field_type
-                | None -> fail e token "the type of this field is not known")
-              arguments
-        | _ ->
-            fail e token
-              "a pattern binder needs the constructor of a record with eta")
-    | Some { entity = Constructors _; _ }, _ ->
-        fail e token
-          "a pattern binder needs the constructor of a record with eta"
-    | _ -> fail e token ("not a constructor: " ^ name)
-  in
-  match tree with
-  | Mixfix.Leaf { form = Parse.Paren inner; _ } ->
-      bind_pattern e ctx (tree_of ~sections:false e ctx inner) term type_
-  | Mixfix.Leaf { form = Parse.Underscore; _ } -> ()
-  | Mixfix.Leaf ({ form = Parse.Ident; _ } as atom) when atom.first = atom.last
-    -> (
-      match Scope.find e.scope (text e atom.first) with
-      | Some { entity = Constructors _; _ } ->
-          constructor atom.first (text e atom.first) []
-      | _ -> variable atom)
-  | Mixfix.Operator (name, origin, arguments) ->
-      constructor origin.first name arguments
-  | Mixfix.Apply (Mixfix.Leaf ({ form = Parse.Ident; _ } as head), arguments)
-    when head.first = head.last ->
-      constructor head.first (text e head.first) arguments
-  | tree -> fail e (tree_token tree) "this is not a pattern for a binder"
-
 and infer e ctx (expr : Parse.expr) =
   Core.tick e.core;
   Core.set_origin e.core expr.first;
   match expr.form with
   | Parse.Paren inner -> infer e ctx inner
+  | Parse.Idiom inner -> infer_tree e ctx (idiom e ctx expr inner)
   | Parse.Ident | Parse.Raw_app _ -> infer_tree e ctx (tree_of e ctx expr)
   | Parse.Literal -> (
       match (Lex.token e.tokens expr.first).#kind with
@@ -435,6 +362,20 @@ and sort_application e ctx token universe arguments =
 and apply_arguments e ctx token term type_ arguments =
   match arguments with
   | [] -> (term, type_)
+  | {
+      arg_visibility = Explicit;
+      arg_tree = Mixfix.Leaf { form = Parse.Dot field; _ };
+      _;
+    }
+    :: rest
+    when field_of e ctx field <> None ->
+      (* [r .π] is the field [π] of [r]. *)
+      let term, type_ = insert_implicit e ctx term type_ in
+      let term, type_ =
+        postfix_projection e ctx field.first term type_
+          (Option.get (field_of e ctx field))
+      in
+      apply_arguments e ctx token term type_ rest
   | argument :: rest -> (
       let argument_token = tree_token argument.arg_tree in
       match Core.force e.core type_ with
@@ -524,7 +465,8 @@ and check_tree e ctx (tree : Parse.expr Mixfix.tree) expected =
           let head, arguments = head_of_tree e ctx tree in
           match head with
           | Head_constructors ids ->
-              check_constructor e ctx token ids arguments expected
+              check_constructor ~apply:apply_arguments e ctx token ids arguments
+                expected
           | Head_term (term, type_) ->
               let term, type_ =
                 apply_arguments e ctx token term type_ arguments
@@ -538,89 +480,3 @@ and check_tree e ctx (tree : Parse.expr Mixfix.tree) expected =
               in
               unify e ctx token type_ expected;
               term))
-
-and check_constructor e ctx token ids arguments expected =
-  let generic id =
-    let term, type_ =
-      apply_arguments e ctx token (Con id) (constructor_type e ctx id) arguments
-    in
-    let term, type_ = insert_implicit e ctx term type_ in
-    unify e ctx token type_ expected;
-    term
-  in
-  match Core.force e.core expected with
-  | VDef (data, spine) when datatype_of e data <> None -> (
-      match
-        List.filter (fun id -> (constructor_of e id).datatype = data) ids
-      with
-      | [ id ] ->
-          let info = constructor_of e id in
-          let parameters = take info.parameters (arguments_of_spine spine) in
-          let type_ =
-            List.fold_left (instantiate_pi e) (Core.global e.core id).type_value
-              parameters
-          in
-          let term, type_ =
-            apply_arguments e ctx token (Con id) type_ arguments
-          in
-          let term, type_ = insert_implicit e ctx term type_ in
-          unify e ctx token type_ expected;
-          term
-      | [] -> (
-          match ids with
-          | [ id ] -> generic id
-          | _ ->
-              fail e token
-                ("no constructor of this name builds " ^ show e ctx expected))
-      | _ -> fail e token "ambiguous constructor")
-  | _ -> (
-      match ids with
-      | [ id ] -> generic id
-      | _ ->
-          fail e token
-            "ambiguous constructor: the expected type is not yet known")
-
-and check_record e ctx (expr : Parse.expr) fields expected =
-  match Core.force e.core expected with
-  | VDef (data, spine) -> (
-      match datatype_of e data with
-      | Some ({ record = true; _ } as info) ->
-          let constructor = info.constructors.(0) in
-          let parameters = take info.parameters (arguments_of_spine spine) in
-          let type_ =
-            ref
-              (List.fold_left (instantiate_pi e)
-                 (Core.global e.core constructor).type_value parameters)
-          in
-          let term = ref (Con constructor) in
-          let remaining = ref fields in
-          Array.iter
-            (fun projection ->
-              let name = Core.short_name (Core.global e.core projection).name in
-              let value =
-                match
-                  List.partition
-                    (fun (field, _) -> String.equal (text e field) name)
-                    !remaining
-                with
-                | [ (_, value) ], rest ->
-                    remaining := rest;
-                    value
-                | [], _ -> fail e expr.first ("missing record field: " ^ name)
-                | (field, _) :: _, _ ->
-                    fail e field ("duplicate record field: " ^ name)
-              in
-              match Core.force e.core !type_ with
-              | VPi (_, domain, closure) ->
-                  let checked = check e ctx value domain in
-                  term := App (!term, checked);
-                  type_ := Core.instantiate e.core closure (eval e ctx checked)
-              | _ -> raise (Internal "record constructor arity"))
-            info.projections;
-          (match !remaining with
-          | (field, _) :: _ ->
-              fail e field ("not a field of this record: " ^ text e field)
-          | [] -> ());
-          !term
-      | _ -> fail e expr.first (show e ctx expected ^ " is not a record type"))
-  | other -> fail e expr.first (show e ctx other ^ " is not a record type")

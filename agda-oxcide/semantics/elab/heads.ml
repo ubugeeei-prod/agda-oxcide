@@ -27,12 +27,17 @@ let relevant_use e ctx token index =
          "%s is irrelevant, so it cannot be used in a relevant position"
          (List.nth ctx.names index))
 
+(* The projection of an irrelevant field is no function: upstream gives it
+   only with --irrelevant-projections, which is not safe. The field is
+   reached by matching on the record's constructor. *)
+let irrelevant_projection e token =
+  fail e token
+    "the projection of an irrelevant field cannot be used: match on the \
+     record's constructor instead"
+
 let head_of_entity e ctx token = function
   | Global (id, prefix) ->
-      if e.erasing = 0 && Hashtbl.mem e.session.irrelevant id then
-        fail e token
-          "this projection of an irrelevant field can only be used in an \
-           irrelevant position";
+      if Hashtbl.mem e.session.irrelevant id then irrelevant_projection e token;
       let term, type_ = global_reference e ctx id prefix in
       Head_term (term, type_)
   | Constructors ids -> Head_constructors ids
@@ -106,3 +111,135 @@ let constructor_type e ctx id =
     | _ -> raise (Internal "constructor parameter telescope")
   done;
   !type_
+
+(* Apply a term to metavariables for the hidden arguments it still takes. *)
+let rec insert_implicit e ctx term type_ =
+  match Core.force e.core type_ with
+  | VPi (binder, _, closure)
+    when binder.visibility = Implicit && binder.irrelevant ->
+      insert_implicit e ctx
+        (App (term, Def Core.erased))
+        (Core.instantiate e.core closure (VDef (Core.erased, [])))
+  | VPi (binder, domain, closure) when binder.visibility = Implicit ->
+      let meta = typed_meta e ctx (Core.origin e.core) domain in
+      insert_implicit e ctx
+        (App (term, meta))
+        (Core.instantiate e.core closure (eval e ctx meta))
+  | VPi (binder, _, _) when binder.visibility = Instance ->
+      unsupported e (Core.origin e.core) "instance argument resolution"
+  | type_ -> (term, type_)
+
+(* [r .π]: the field [π] of a value of a record type. *)
+let postfix_projection e ctx token term type_ projection =
+  let name = Core.short_name (Core.global e.core projection).name in
+  match
+    (Core.force e.core type_, Hashtbl.find_opt e.session.fields projection)
+  with
+  | VDef (data, spine), Some (record, index) when record = data ->
+      if Hashtbl.mem e.session.irrelevant projection then
+        irrelevant_projection e token;
+      let info = Option.get (datatype_of e data) in
+      let parameters = take info.parameters (arguments_of_spine spine) in
+      ( Proj (term, index, projection),
+        List.fold_left (instantiate_pi e)
+          (Core.global e.core projection).type_value
+          (parameters @ [ eval e ctx term ]) )
+  | other, _ ->
+      fail e token
+        (Printf.sprintf "%s is not a field of %s" name (show e ctx other))
+
+(* A constructor applied to arguments, checked against the type it is to
+   build: that type chooses among constructors of one name and supplies the
+   parameters. [apply] applies a term of a type to arguments. *)
+let check_constructor ~apply e ctx token ids arguments expected =
+  let generic id =
+    let term, type_ =
+      apply e ctx token (Con id) (constructor_type e ctx id) arguments
+    in
+    let term, type_ = insert_implicit e ctx term type_ in
+    unify e ctx token type_ expected;
+    term
+  in
+  match Core.force e.core expected with
+  | VDef (data, spine) when datatype_of e data <> None -> (
+      match
+        List.filter (fun id -> (constructor_of e id).datatype = data) ids
+      with
+      | [ id ] ->
+          let info = constructor_of e id in
+          let parameters = take info.parameters (arguments_of_spine spine) in
+          let type_ =
+            List.fold_left (instantiate_pi e) (Core.global e.core id).type_value
+              parameters
+          in
+          let term, type_ = apply e ctx token (Con id) type_ arguments in
+          let term, type_ = insert_implicit e ctx term type_ in
+          unify e ctx token type_ expected;
+          term
+      | [] -> (
+          match ids with
+          | [ id ] -> generic id
+          | _ ->
+              fail e token
+                ("no constructor of this name builds " ^ show e ctx expected))
+      | _ -> fail e token "ambiguous constructor")
+  | _ -> (
+      match ids with
+      | [ id ] -> generic id
+      | _ ->
+          fail e token
+            "ambiguous constructor: the expected type is not yet known")
+
+(* A record expression, checked field by field in the order of the record's
+   declaration. [check] checks an expression against a type. *)
+let check_record ~check e ctx (expr : Parse.expr) fields expected =
+  match Core.force e.core expected with
+  | VDef (data, spine) -> (
+      match datatype_of e data with
+      | Some ({ record = true; _ } as info) ->
+          let constructor = info.constructors.(0) in
+          let parameters = take info.parameters (arguments_of_spine spine) in
+          let type_ =
+            ref
+              (List.fold_left (instantiate_pi e)
+                 (Core.global e.core constructor).type_value parameters)
+          in
+          let term = ref (Con constructor) in
+          let remaining = ref fields in
+          Array.iter
+            (fun projection ->
+              let name = Core.short_name (Core.global e.core projection).name in
+              let value =
+                match
+                  List.partition
+                    (fun (field, _) -> String.equal (text e field) name)
+                    !remaining
+                with
+                | [ (_, value) ], rest ->
+                    remaining := rest;
+                    value
+                | [], _ -> fail e expr.first ("missing record field: " ^ name)
+                | (field, _) :: _, _ ->
+                    fail e field ("duplicate record field: " ^ name)
+              in
+              match Core.force e.core !type_ with
+              | VPi (binder, domain, closure) when binder.irrelevant ->
+                  e.erasing <- e.erasing + 1;
+                  ignore (check e ctx value domain);
+                  e.erasing <- e.erasing - 1;
+                  term := App (!term, Def Core.erased);
+                  type_ :=
+                    Core.instantiate e.core closure (VDef (Core.erased, []))
+              | VPi (_, domain, closure) ->
+                  let checked = check e ctx value domain in
+                  term := App (!term, checked);
+                  type_ := Core.instantiate e.core closure (eval e ctx checked)
+              | _ -> raise (Internal "record constructor arity"))
+            info.projections;
+          (match !remaining with
+          | (field, _) :: _ ->
+              fail e field ("not a field of this record: " ^ text e field)
+          | [] -> ());
+          !term
+      | _ -> fail e expr.first (show e ctx expected ^ " is not a record type"))
+  | other -> fail e expr.first (show e ctx other ^ " is not a record type")

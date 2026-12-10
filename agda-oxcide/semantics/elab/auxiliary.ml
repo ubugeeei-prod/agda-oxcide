@@ -9,7 +9,7 @@ let rewrite e p ctx (equation : Parse.expr) rhs =
   let token = equation.first in
   let equality = equality_type e token in
   let term, type_ = Expression.infer e ctx equation in
-  let term, type_ = Expression.insert_implicit e ctx term type_ in
+  let term, type_ = Heads.insert_implicit e ctx term type_ in
   settle e;
   match Core.force e.core type_ with
   | VDef (id, spine) when id = equality -> (
@@ -64,7 +64,7 @@ let with_ e p ctx node =
       (fun (with_ : Parse.with_expr) ->
         let expr = with_.expression in
         let term, type_ = Expression.infer e ctx expr in
-        let term, type_ = Expression.insert_implicit e ctx term type_ in
+        let term, type_ = Heads.insert_implicit e ctx term type_ in
         settle e;
         let equation =
           match with_.binder with

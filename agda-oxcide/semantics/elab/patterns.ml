@@ -110,9 +110,27 @@ and argument_pattern e ctx (tree : Parse.expr Mixfix.tree) =
         origin = tree_token tree;
       }
 
+(* The head of a clause: a function applied to patterns, an ellipsis, or the
+   projection of such a head by a record field, applied to further patterns.
+   [fst (pair n)] and [pair n .fst] are the same head. *)
 type lhs =
   | Lhs_ellipsis
   | Lhs_name of string * int * Parse.expr Mixfix.tree list
+  | Lhs_field of lhs * int * int * Parse.expr Mixfix.tree list
+
+let rec lhs_root = function
+  | Lhs_ellipsis -> None
+  | Lhs_name (name, head, _) -> Some (name, head)
+  | Lhs_field (inner, _, _, _) -> lhs_root inner
+
+let extend_lhs e lhs argument =
+  match lhs with
+  | Lhs_name (name, token, earlier) ->
+      Lhs_name (name, token, earlier @ [ argument ])
+  | Lhs_field (inner, field, token, after) ->
+      Lhs_field (inner, field, token, after @ [ argument ])
+  | Lhs_ellipsis ->
+      fail e (tree_token argument) "an ellipsis cannot take further patterns"
 
 let rec lhs_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
   match tree with
@@ -124,17 +142,33 @@ let rec lhs_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
       Lhs_name ("_", first, [])
   | Mixfix.Leaf { form = Parse.Paren inner; _ } ->
       lhs_of_tree e ctx (tree_of ~sections:false e ctx inner)
-  | Mixfix.Apply (head, arguments) -> (
-      match lhs_of_tree e ctx head with
-      | Lhs_name (name, token, earlier) ->
-          Lhs_name (name, token, earlier @ arguments)
-      | Lhs_ellipsis ->
-          fail e (tree_token tree) "an ellipsis cannot take further patterns")
+  | Mixfix.Apply
+      ( Mixfix.Leaf atom,
+        (Mixfix.Leaf { form = Parse.Paren _ | Parse.Ident; _ } as record)
+        :: after )
+    when field_of e ctx atom <> None ->
+      let field = Option.get (field_of e ctx atom) in
+      applied e ctx
+        (Lhs_field (lhs_of_tree e ctx record, field, atom.first, []))
+        after
+  | Mixfix.Apply (head, arguments) ->
+      applied e ctx (lhs_of_tree e ctx head) arguments
   | Mixfix.Operator (name, origin, arguments) ->
       Lhs_name (name, origin.first, arguments)
   | Mixfix.Section (_, _, origin, _) ->
       fail e origin.first "an operator section is not a pattern"
   | Mixfix.Leaf atom -> fail e atom.first "expected a function clause"
+
+(* Apply a head to its arguments. [.π] with [π] a field projects what stands
+   before it; any other argument is a pattern. *)
+and applied e ctx lhs arguments =
+  match arguments with
+  | [] -> lhs
+  | Mixfix.Leaf { form = Parse.Dot inner; _ } :: rest
+    when field_of e ctx inner <> None ->
+      let field = Option.get (field_of e ctx inner) in
+      applied e ctx (Lhs_field (lhs, field, inner.first, [])) rest
+  | argument :: rest -> applied e ctx (extend_lhs e lhs argument) rest
 
 let lhs e ctx (clause : Parse.clause) =
   lhs_of_tree e ctx (tree_of ~sections:false e ctx clause.lhs)
@@ -157,6 +191,8 @@ let rec build_nodes e ctx name (clauses : (int * Parse.clause * lhs) list)
             if not (String.equal found name) then
               fail e head ("this clause does not define " ^ name);
             (List.map (argument_pattern e ctx) arguments, [])
+        | Lhs_field (_, _, field, _), _ ->
+            fail e field ("this projection does not define " ^ name)
       in
       let with_patterns =
         inherited @ List.map (pattern_of e ctx) clause.with_patterns

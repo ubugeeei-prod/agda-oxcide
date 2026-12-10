@@ -238,8 +238,10 @@ and split e p (row : row) variable absurd token =
   if variable < p.flexible then
     fail e token
       "cannot match on a variable that is bound outside this definition";
-  if (slot_binder p.ctx variable).irrelevant && not absurd then
-    fail e token "cannot match on an irrelevant argument";
+  (* Under an irrelevant field nothing is used relevantly, so an irrelevant
+     argument may be matched there as any other. *)
+  if (slot_binder p.ctx variable).irrelevant && (not absurd) && e.erasing = 0
+  then fail e token "cannot match on an irrelevant argument";
   match constructor_cases e p variable with
   | None ->
       fail e token
@@ -253,7 +255,7 @@ and split e p (row : row) variable absurd token =
       (* Decide every constructor before compiling any branch, so an
          undecided split leaves no trace. *)
       Array.iter
-        (fun (constructor, _, outcome) ->
+        (fun ((constructor, _, outcome) as case) ->
           match outcome with
           | Undecided reason ->
               raise
@@ -262,7 +264,7 @@ and split e p (row : row) variable absurd token =
                      Printf.sprintf
                        "cannot decide whether the constructor %s applies: %s"
                        (name constructor) reason ))
-          | Refined _ when absurd ->
+          | Refined _ when absurd && not (excluded e p data case) ->
               fail e token
                 (Printf.sprintf
                    "this pattern is not absurd: the constructor %s applies"
@@ -274,6 +276,7 @@ and split e p (row : row) variable absurd token =
           (fun (_, fields, outcome) ->
             match outcome with
             | Excluded | Undecided _ -> None
+            | Refined _ when absurd -> None
             | Refined (ctx, value) ->
                 let ctx = refine e ctx ~flexible:p.flexible variable value in
                 let target = refresh e ctx p.target in

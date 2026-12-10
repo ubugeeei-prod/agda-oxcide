@@ -57,6 +57,7 @@ let session ?max_steps ?max_depth ?solve ~load () =
     definitions = 0;
     irrelevant = Hashtbl.create 16;
     generalized = Hashtbl.create 16;
+    fields = Hashtbl.create 64;
     solve;
   }
 

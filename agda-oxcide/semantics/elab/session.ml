@@ -57,6 +57,8 @@ type session = {
   mutable generalizable_count : int;
   mutable definitions : int;
   irrelevant : (int, unit) Hashtbl.t;
+  (* For the projection of a record field, the record and the field's index. *)
+  fields : (int, int * int) Hashtbl.t;
   (* For a datatype, how many of its first parameters were not written but
      come from generalizable variables in the types of those that were. *)
   generalized : (int, int) Hashtbl.t;
@@ -283,6 +285,19 @@ let declare e name entity =
 
 let qualified e name =
   if e.qualifier = "" then name else e.qualifier ^ "." ^ name
+
+(* The record field that a name projects, in a clause head or after a dot. A
+   name bound in the context, or declared again as a function, is not the
+   field. *)
+let field_of e ctx (atom : Parse.expr) =
+  match atom.form with
+  | Parse.Ident
+    when atom.first <> atom.last || local 0 (text e atom.first) ctx.names < 0
+    -> (
+      match find_entity e atom with
+      | Some (Global (id, _)) when Hashtbl.mem e.session.fields id -> Some id
+      | _ -> None)
+  | _ -> None
 
 let builtin e name = Hashtbl.find_opt e.session.builtins name
 

@@ -20,11 +20,13 @@ reads or writes shared mutable state cannot satisfy.
 | `operators` | Mixfix resolution of raw applications, literals, sort subscripts |
 | `metas` | Typed metavariables, level obligations, finishing a declaration |
 | `kernel` | A checker for kernel terms: generated types and goal candidates |
-| `heads` | What a name refers to, constructor overloading, sorts |
-| `expression` | Bidirectional checking, implicit insertion, let, record expressions |
+| `heads` | What a name refers to, constructor overloading, sorts, record expressions, postfix projections |
+| `binders` | Pattern binders: names for the fields of a bound record |
+| `expression` | Bidirectional checking, application, lambdas, function types, let |
 | `patterns` | Patterns as constraints, clause heads, clause grouping |
 | `indices` | Index unification for one constructor of a split |
 | `clauses` | Clause compilation to case trees and coverage |
+| `copatterns` | Definitions by the fields of a record result |
 | `positivity` | Strict positivity of datatypes and records |
 | `termination` | Call matrices from case trees for `lib/size_change` |
 | `definitions` | Signatures, function definitions, postulates, generalizable variables |
@@ -66,9 +68,12 @@ puts under a λ binds its name in the hole it is bound in, as `x` in
 A binder written with a dot, `.(x : A)` or `.A → B`, and a record field
 declared `.f : A`, are irrelevant. An irrelevant argument is checked like any
 other and then replaced by one canonical value, so all irrelevant arguments are
-convertible without the kernel knowing about relevance. An irrelevant variable,
-and the projection of an irrelevant field, can only be used inside another
-irrelevant argument. Clauses cannot match on an irrelevant argument.
+convertible. An irrelevant variable can only be used inside another irrelevant
+argument. The projection of an irrelevant field cannot be used at all, as
+upstream gives it only with an unsafe option; the field is reached by matching
+on the record's constructor, and the kernel holds the canonical value in it,
+so eta-equality does not compare it. Clauses cannot match on an irrelevant
+argument, except in the clauses that define an irrelevant field of the result.
 
 ## Clauses
 
@@ -132,7 +137,8 @@ then computes it on literals by machine arithmetic.
 ## Not implemented
 
 Instance search, applying a module to arguments, pattern synonyms, `abstract` and
-`opaque`, coinduction and copatterns, sized types, declarations after record
+`opaque`, coinduction, definitions by projection for records without
+eta-equality or mixed with ordinary clauses, sized types, declarations after record
 fields, record updates, string and character literals, non-natural literal
 patterns, reflection, rewriting rules, and cubical features. Each is an
 explicit error. Known gaps against Agda that are *not* errors yet: injectivity
