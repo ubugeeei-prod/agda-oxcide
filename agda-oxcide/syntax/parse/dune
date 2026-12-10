@@ -4,7 +4,7 @@
  (name concrete)
  (public_name agx-syntax.concrete)
  (modules concrete)
- (libraries agx-source agx-syntax.lex)
+ (libraries agx-text-source agx-syntax.lex)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
@@ -41,7 +41,7 @@
  (public_name agx-syntax.parse)
  (modules parse)
  (libraries
-  agx-source
+  agx-text-source
   agx-syntax.lex
   agx-syntax.concrete
   agx-syntax.cursor

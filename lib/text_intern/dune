@@ -1,15 +1,15 @@
 (library
  (name intern)
- (public_name agx-intern)
+ (public_name agx-text-intern)
  (modules intern)
- (libraries agx-source agx-text)
+ (libraries agx-text-source agx-text)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (test
  (name intern_test)
  (modules intern_test)
- (libraries agx-intern agx-test))
+ (libraries agx-text-intern agx-test))
 
 (install
  (section lib)
@@ -22,4 +22,4 @@
 (test
  (name allocation_test)
  (modules allocation_test)
- (libraries agx-intern agx-test))
+ (libraries agx-text-intern agx-test))

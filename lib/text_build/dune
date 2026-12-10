@@ -1,15 +1,15 @@
 (library
  (name build)
- (public_name agx-build)
+ (public_name agx-text-build)
  (modules build)
- (libraries agx-utf8)
+ (libraries agx-text-utf8)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (test
  (name build_test)
  (modules build_test)
- (libraries agx-build agx-test))
+ (libraries agx-text-build agx-test))
 
 (install
  (section lib)
@@ -22,4 +22,4 @@
 (test
  (name allocation_test)
  (modules allocation_test)
- (libraries agx-build agx-test))
+ (libraries agx-text-build agx-test))

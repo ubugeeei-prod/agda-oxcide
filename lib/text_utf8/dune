@@ -1,6 +1,6 @@
 (library
  (name utf8)
- (public_name agx-utf8)
+ (public_name agx-text-utf8)
  (modules utf8)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
@@ -8,7 +8,7 @@
 (test
  (name utf8_test)
  (modules utf8_test)
- (libraries agx-utf8 agx-test))
+ (libraries agx-text-utf8 agx-test))
 
 (install
  (section lib)

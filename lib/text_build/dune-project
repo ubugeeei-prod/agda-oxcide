@@ -1,0 +1,7 @@
+(lang dune 3.20)
+
+(name agx-text-build)
+
+(package
+ (name agx-text-build)
+ (license MIT))

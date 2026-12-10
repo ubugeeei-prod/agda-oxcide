@@ -28,12 +28,12 @@ not redefine Agda's target-language `String` or `Char` semantics.
 
 | Module | Responsibility | Public library |
 | --- | --- | --- |
-| [`Build`](../build/README.md) | Reusable, bounded byte-string construction | `agx-build` |
-| [`Intern`](../intern/README.md) | Owner-scoped exact byte spellings and validated text identities | `agx-intern` |
-| [`Source`](../source/README.md) | Immutable snapshots and borrowed byte ranges | `agx-source` |
-| [`Scan`](../scan/README.md) | Scalar and SWAR byte search | `agx-scan` |
-| [`Utf8`](../utf8/README.md) | Scalar decoding, encoding, and malformed-byte recovery | `agx-utf8` |
-| [`Index`](../index/README.md) | Bounded byte/UTF-16 position conversion | `agx-index` |
+| [`Build`](../text_build/README.md) | Reusable, bounded byte-string construction | `agx-text-build` |
+| [`Intern`](../text_intern/README.md) | Owner-scoped exact byte spellings and validated text identities | `agx-text-intern` |
+| [`Source`](../text_source/README.md) | Immutable snapshots and borrowed byte ranges | `agx-text-source` |
+| [`Scan`](../text_scan/README.md) | Scalar and SWAR byte search | `agx-text-scan` |
+| [`Utf8`](../text_utf8/README.md) | Scalar decoding, encoding, and malformed-byte recovery | `agx-text-utf8` |
+| [`Index`](../text_index/README.md) | Bounded byte/UTF-16 position conversion | `agx-text-index` |
 
 The design distinguishes bytes, scalars, ownership, and construction following
 [this discussion of string design](https://zenn.dev/mod_poppo/articles/strings-for-new-language).

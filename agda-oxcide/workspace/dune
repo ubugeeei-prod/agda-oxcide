@@ -3,11 +3,11 @@
  (public_name agx-workspace)
  (modules workspace)
  (libraries
-  agx-source
-  agx-utf8
-  agx-intern
+  agx-text-source
+  agx-text-utf8
+  agx-text-intern
   agx-incremental
-  agx-index
+  agx-text-index
   agx-syntax.lex
   agx-syntax.parse
   agx-semantics.check

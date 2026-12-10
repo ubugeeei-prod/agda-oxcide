@@ -49,7 +49,8 @@ let mock_child () =
         (match mode with
         | "allowed" ->
             "(default ((external_deps ((unix required) (runtime_events \
-             required) (agx-source required) (agx-syntax.lex required)))))"
+             required) (agx-text-source required) (agx-syntax.lex \
+             required)))))"
         | "malformed" -> "(default (external_deps ("
         | "layer" -> "(default ((external_deps ((agx-specific required)))))"
         | "test_only" ->
@@ -164,7 +165,7 @@ let () =
                 (expect 1 [ "proofs"; "--agda"; "/nonexistent/agx_test_agda" ])));
       it "should ensure that dependency reports fail closed" (fun () ->
           with_dependency_reports (fun report ->
-              library "lib/dune" "agx-source";
+              library "lib/dune" "agx-text-source";
               library "agda-oxcide/dune" "agx-syntax.lex";
               List.iter
                 (fun (mode, code) -> ignore (report mode code))

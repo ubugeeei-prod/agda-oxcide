@@ -1,7 +1,7 @@
 let describe, measure_allocation = Test.(describe, measure_allocation)
 
 let () =
-  describe "agx-intern allocation" @@ fun it ->
+  describe "agx-text-intern allocation" @@ fun it ->
   let iterations = 100000 in
   it "should ensure that intern hits have no per operation allocation"
     (fun () ->

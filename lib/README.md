@@ -6,22 +6,22 @@ model, and tests together. Each package exposes a specific contract.
 | Library | Responsibility | Public library |
 | --- | --- | --- |
 | `alloc` | Owned byte storage and generation-checked allocations | `agx-alloc` |
-| `build` | Reusable, bounded byte-string construction | `agx-build` |
 | `diag` | Source ranges, diagnostics, and rendering | `agx-diag` |
 | `incremental` | Typed dependency queries and result backdating | `agx-incremental` |
-| `index` | Bounded byte and UTF-16 position conversion | `agx-index` |
-| `intern` | Owner-scoped byte spellings and validated text identities | `agx-intern` |
 | `json` | Bounded parsing and serialization | `agx-json` |
 | `json_rpc` | Bounded Content-Length transport and envelopes | `agx-json-rpc` |
 | `mixfix` | Operator names, fixities, and precedence-climbing resolution | `agx-mixfix` |
 | `parallel` | Order-preserving map over domains for portable functions | `agx-parallel` |
-| `scan` | Scalar and word-at-a-time byte search | `agx-scan` |
 | `sexp` | Bounded, non-recursive reading of S-expressions | `agx-sexp` |
 | `size_change` | Size-change termination over caller-supplied call matrices | `agx-size-change` |
-| `source` | Immutable byte snapshots and borrowed ranges | `agx-source` |
 | `text` | Validated UTF-8 values and borrowed views | `agx-text` |
+| `text_build` | Reusable, bounded byte-string construction | `agx-text-build` |
+| `text_index` | Bounded byte and UTF-16 position conversion | `agx-text-index` |
+| `text_intern` | Owner-scoped byte spellings and validated text identities | `agx-text-intern` |
+| `text_scan` | Scalar and word-at-a-time byte search | `agx-text-scan` |
+| `text_source` | Immutable byte snapshots and borrowed ranges | `agx-text-source` |
+| `text_utf8` | Byte-level Unicode scalar decoding and encoding | `agx-text-utf8` |
 | `tree` | Lossless green/red storage and structural queries | `agx-tree` |
-| `utf8` | Byte-level Unicode scalar decoding and encoding | `agx-utf8` |
 
 Runtime libraries use the bundled OxCaml standard library and runtime. Interfaces
 that cross domains carry the corresponding portability guarantees. The root

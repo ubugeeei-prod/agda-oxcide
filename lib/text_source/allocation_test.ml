@@ -1,7 +1,7 @@
 let describe, measure_allocation = Test.(describe, measure_allocation)
 
 let () =
-  describe "agx-source allocation" @@ fun it ->
+  describe "agx-text-source allocation" @@ fun it ->
   let iterations = 100000 in
   (* Keep calls observable so the compiler cannot fold away the measured work. *)
   let[@inline never] compare_sources left right =

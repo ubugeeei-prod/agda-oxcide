@@ -1,15 +1,15 @@
 (library
  (name index)
- (public_name agx-index)
+ (public_name agx-text-index)
  (modules index)
- (libraries agx-source agx-utf8)
+ (libraries agx-text-source agx-text-utf8)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (test
  (name index_test)
  (modules index_test)
- (libraries agx-index agx-test))
+ (libraries agx-text-index agx-test))
 
 (install
  (section lib)

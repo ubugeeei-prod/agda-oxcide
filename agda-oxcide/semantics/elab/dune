@@ -597,7 +597,7 @@
   agx-semantics.abstraction
   agx-semantics.auxiliary
   agx-semantics.declarations
-  agx-source)
+  agx-text-source)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
@@ -624,7 +624,7 @@
 (test
  (name kernel_test)
  (modules kernel_test)
- (libraries agx-semantics.core agx-semantics.check agx-source agx-test))
+ (libraries agx-semantics.core agx-semantics.check agx-text-source agx-test))
 
 (test
  (name heads_test)
@@ -752,7 +752,7 @@
  (libraries
   agx-semantics.elab
   agx-semantics.library
-  agx-source
+  agx-text-source
   agx-syntax.lex
   agx-syntax.parse
   agx-test))

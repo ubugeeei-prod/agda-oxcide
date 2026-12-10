@@ -1,6 +1,6 @@
 # Byte-string construction
 
-`agx-build` exposes `Build`, a reusable bounded buffer for constructing byte
+`agx-text-build` exposes `Build`, a reusable bounded buffer for constructing byte
 strings in source rendering, JSON output, and CLI input.
 Appending borrowed string or byte slices copies directly into owned storage.
 Capacity grows geometrically within the immutable byte limit; clearing retains

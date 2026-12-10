@@ -3,8 +3,8 @@
  (public_name agx-semantics.check)
  (modules check)
  (libraries
-  agx-source
-  agx-utf8
+  agx-text-source
+  agx-text-utf8
   agx-syntax.lex
   agx-syntax.parse
   agx-semantics.core
