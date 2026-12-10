@@ -25,3 +25,19 @@ val map :
     [Worker_failed] is raised for the first failing item in list order.
 
     @raise Invalid_argument if [max_workers] is not positive. *)
+
+val map_with :
+  ('a : immutable_data) ('b : immutable_data) 's.
+  ?max_workers:int ->
+  init:(unit -> 's) @ portable ->
+  ('s -> 'a -> 'b) @ portable ->
+  'a list ->
+  'b list
+(** [map_with ~init f items] is [map] where every worker first makes a state
+    with [init] and passes it to each of its applications of [f]. A state is
+    used only by the domain that made it, so it may be mutable: a cache or a
+    scratch buffer that the items of one worker share.
+
+    Which items share a state depends on scheduling, so a result must not depend
+    on what the state held. With one worker there is one state. If [init]
+    raises, the items that its worker claims fail with that exception. *)

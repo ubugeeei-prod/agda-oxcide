@@ -216,3 +216,41 @@ published (suc index) x (s ∷ ss) (later bound) = published index x ss bound
 -- The model assumes the atomic counter linearizes claims and that accepted
 -- claims publish before completion is observed. The native runtime provides
 -- these operations. Executable cases check the resulting map behavior.
+
+------------------------------------------------------------------------
+-- A state for each worker
+
+-- A worker passes its own state through the items it claims. Which items
+-- share a state depends on scheduling.
+data Step (S B : Set) : Set where
+  step : S → B → Step S B
+
+after : ∀ {S B : Set} → Step S B → S
+after (step s _) = s
+
+result : ∀ {S B : Set} → Step S B → B
+result (step _ y) = y
+
+run : ∀ {S A B : Set} → (S → A → Step S B) → S → List A → List B
+run f s [] = []
+run f s (x ∷ xs) = result (f s x) ∷ run f (after (f s x)) xs
+
+cong₂ : ∀ {A B C : Set} (f : A → B → C) {a a′ b b′} → a ≡ a′ → b ≡ b′ → f a b ≡ f a′ b′
+cong₂ f refl refl = refl
+
+-- When no result depends on the state, a worker computes what the plain map
+-- computes, whatever state it started from and whatever it kept on the way.
+run-map : ∀ {S A B : Set} (f : S → A → Step S B) (g : A → B) →
+  (∀ s x → result (f s x) ≡ g x) → ∀ s xs → run f s xs ≡ map g xs
+run-map f g oblivious s [] = refl
+run-map f g oblivious s (x ∷ xs) =
+  cong₂ _∷_ (oblivious s x) (run-map f g oblivious (after (f s x)) xs)
+
+-- So the items of one worker may be split among several states: the results
+-- of the parts, put together, are the results of the whole.
+run-++ : ∀ {S A B : Set} (f : S → A → Step S B) (g : A → B) →
+  (∀ s x → result (f s x) ≡ g x) → ∀ s t xs ys →
+  run f s xs ++ run f t ys ≡ map g (xs ++ ys)
+run-++ f g oblivious s t [] ys = run-map f g oblivious t ys
+run-++ f g oblivious s t (x ∷ xs) ys =
+  cong₂ _∷_ (oblivious s x) (run-++ f g oblivious (after (f s x)) t xs ys)

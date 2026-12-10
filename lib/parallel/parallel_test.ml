@@ -96,7 +96,75 @@ let () =
                  n)
                items));
       equal_int ~expected:100 (Atomic.get calls));
+  it "should give every worker a state that no other worker touches" (fun () ->
+      (* A state counts the items its worker has taken. If two domains shared
+         one, the counts seen on some domain would skip or repeat a number. *)
+      let items = List.init 400 Fun.id in
+      let seen =
+        Parallel.map_with
+          ~init:(fun () -> ref 0)
+          (fun count n : (int * int) ->
+            ignore (busy n);
+            incr count;
+            ((Multicore.current_domain () :> int), !count))
+          items
+      in
+      equal_int ~expected:400 (List.length seen);
+      let domains = List.sort_uniq Int.compare (List.map fst seen) in
+      List.iter
+        (fun domain ->
+          let counts =
+            List.filter_map
+              (fun (other, count) ->
+                if other = domain then Some count else None)
+              seen
+            |> List.sort Int.compare
+          in
+          require
+            (counts = List.init (List.length counts) (fun index -> index + 1))
+            "a state was shared between domains")
+        domains;
+      if Parallel.available () >= 2 then
+        require (List.length domains >= 2) "one domain did all the work");
+  it "should keep one state when there is one worker" (fun () ->
+      require
+        (Parallel.map_with ~max_workers:1
+           ~init:(fun () -> ref 0)
+           (fun count n ->
+             count := !count + n;
+             !count)
+           [ 1; 2; 3; 4 ]
+        = [ 1; 3; 6; 10 ])
+        "the items of one worker did not share its state";
+      require
+        (Parallel.map_with ~init:(fun () -> ref 0) (fun _ n -> n) [] = [])
+        "the empty list");
+  it "should fail the items of a worker whose state cannot be made" (fun () ->
+      let calls = Atomic.make 0 in
+      List.iter
+        (fun max_workers ->
+          raises ~expected:"the failure of the state"
+            ~matches:(function
+              | Parallel.Worker_failed message ->
+                  message = {|Failure("no state")|}
+              | _ -> false)
+            (fun () ->
+              ignore
+                (Parallel.map_with ~max_workers
+                   ~init:(fun () -> failwith "no state")
+                   (fun () n ->
+                     Atomic.incr calls;
+                     n)
+                   (List.init 50 Fun.id))))
+        [ 1; 4 ];
+      equal_int ~expected:0 (Atomic.get calls));
   it "should ensure that the number of workers is validated" (fun () ->
+      invalid_argument (fun () ->
+          ignore
+            (Parallel.map_with ~max_workers:0
+               ~init:(fun () -> ())
+               (fun () n -> n)
+               [ 1; 2 ]));
       invalid_argument (fun () ->
           ignore (Parallel.map ~max_workers:0 (fun n -> n) [ 1; 2 ]));
       invalid_argument (fun () ->
