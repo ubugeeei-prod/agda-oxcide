@@ -238,4 +238,20 @@ test : ℕ
 test = value 3
 |}
         )
-        "ambiguous instances")
+        "ambiguous instances");
+  it "should require erased evidence after the result determines the index"
+    (fun () ->
+      rejects
+        {|
+data Permit (n : ℕ) : Set where permit : Permit n
+data Box (n : ℕ) : Set where box : Box n
+data Holds (sum divisor : ℕ) : Set where witness : Holds sum divisor
+
+left : {m : ℕ} (n : ℕ) {d : ℕ} .{{_ : Permit d}} → Box d → Holds (m + n) d
+left n _ = witness
+
+module _ (commute : (m n : ℕ) → m + n ≡ n + m) where
+  right : (m : ℕ) {n d : ℕ} → Box d → Holds (m + n) d
+  right m {n} rewrite commute m n = left {n} m
+|}
+        "no instance found for Permit")

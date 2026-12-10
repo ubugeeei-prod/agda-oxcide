@@ -150,24 +150,50 @@ let insert_instance e ctx token term (binder : binder) domain closure =
 
 (* Apply a term to metavariables and instance solutions for the hidden
    arguments it still takes. *)
-let rec insert_implicit e ctx term type_ =
+let rec insert_hidden ~delay_erased e ctx pending term type_ =
   match Core.force e.core type_ with
   | VPi (binder, _, closure)
     when binder.visibility = Implicit && binder.irrelevant ->
-      insert_implicit e ctx
+      insert_hidden ~delay_erased e ctx pending
         (App (term, Def Core.erased))
         (Core.instantiate e.core closure (VDef (Core.erased, [])))
   | VPi (binder, domain, closure) when binder.visibility = Implicit ->
       let meta = typed_meta e ctx (Core.origin e.core) domain in
-      insert_implicit e ctx
+      insert_hidden ~delay_erased e ctx pending
         (App (term, meta))
         (Core.instantiate e.core closure (eval e ctx meta))
+  | VPi (binder, domain, closure)
+    when delay_erased && binder.visibility = Instance && binder.irrelevant ->
+      let request = (Core.origin e.core, domain) in
+      insert_hidden ~delay_erased e ctx (request :: pending)
+        (App (term, Def Core.erased))
+        (Core.instantiate e.core closure (VDef (Core.erased, [])))
   | VPi (binder, domain, closure) when binder.visibility = Instance ->
       let term, type_ =
         insert_instance e ctx (Core.origin e.core) term binder domain closure
       in
-      insert_implicit e ctx term type_
-  | type_ -> (term, type_)
+      insert_hidden ~delay_erased e ctx pending term type_
+  | type_ -> #(term, type_, pending)
+
+let insert_implicit e ctx term type_ =
+  let #(term, type_, _) =
+    insert_hidden ~delay_erased:false e ctx [] term type_
+  in
+  (term, type_)
+
+let check_implicit e ctx token term type_ expected =
+  let #(term, type_, pending) =
+    insert_hidden ~delay_erased:true e ctx [] term type_
+  in
+  unify e ctx token type_ expected;
+  (match pending with
+  | [] -> ()
+  | requests ->
+      List.iter
+        (fun (token, domain) ->
+          ignore (Instances.resolve e ctx token ~irrelevant:true domain))
+        (List.rev requests));
+  term
 
 (* [r .π]: the field [π] of a value of a record type. *)
 let postfix_projection e ctx token term type_ projection =
@@ -346,9 +372,7 @@ let check_application ~check ~apply e ctx token term type_
   in
   let in_order operands type_ arguments =
     let term, type_ = apply e ctx token (build term operands) type_ arguments in
-    let term, type_ = insert_implicit e ctx term type_ in
-    unify e ctx token type_ expected;
-    term
+    check_implicit e ctx token term type_ expected
   in
   (* Every argument was set aside and the result is not rigid: the arguments
      that do not wait are checked, then the result is compared, then those
@@ -356,8 +380,7 @@ let check_application ~check ~apply e ctx token term type_
   let result_between operands type_ =
     let prepared = prepare operands in
     let hole = Def Core.erased in
-    let applied, type_ = insert_implicit e ctx hole type_ in
-    unify e ctx token type_ expected;
+    let applied = check_implicit e ctx token hole type_ expected in
     let rec hidden term arguments =
       if term == hole then arguments
       else
@@ -604,9 +627,7 @@ let check_constructor ~apply ~check e ctx token ids arguments expected =
       constructor_fields ~check e ctx id parameters arguments
     in
     let term, type_ = apply e ctx token (Con id) type_ arguments in
-    let term, type_ = insert_implicit e ctx term type_ in
-    unify e ctx token type_ expected;
-    term
+    check_implicit e ctx token term type_ expected
   in
   let choose message = function
     | [ id ] -> id

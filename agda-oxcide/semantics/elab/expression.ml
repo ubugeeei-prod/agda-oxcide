@@ -115,9 +115,7 @@ let rec check e ctx (expr : Parse.expr) expected =
               check_tree e ctx (tree_of e ctx expr) expected
           | _ ->
               let term, inferred = infer e ctx expr in
-              let term, inferred = insert_implicit e ctx term inferred in
-              unify e ctx expr.first inferred expected;
-              term))
+              check_implicit e ctx expr.first term inferred expected))
 
 and check_lambda ?continuation ?(shared = None) e ctx token names body expected
     =

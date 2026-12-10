@@ -3,7 +3,7 @@
 module instances where
 
 open import Agda.Builtin.Equality using (_≡_; refl)
-open import Agda.Builtin.Nat using (suc) renaming (Nat to ℕ)
+open import Agda.Builtin.Nat using (suc; _+_) renaming (Nat to ℕ)
 open import Agda.Builtin.Unit using (⊤)
 
 record Ready (n : ℕ) : Set where
@@ -80,3 +80,15 @@ anonymous-result n = read-regional (suc n)
 
 anonymous-result-β : anonymous-result 0 ≡ suc 0
 anonymous-result-β = refl
+
+module ExpectedResult where
+  data Permit (n : ℕ) : Set where permit : Permit n
+  data Box (n : ℕ) : Set where box : Box n
+  data Holds (sum divisor : ℕ) : Set where witness : Holds sum divisor
+
+  left : {m : ℕ} (n : ℕ) {d : ℕ} .{{_ : Permit d}} → Box d → Holds (m + n) d
+  left n _ = witness
+
+  module _ (commute : (m n : ℕ) → m + n ≡ n + m) where
+    right : (m : ℕ) {n d : ℕ} .{{_ : Permit d}} → Box d → Holds (m + n) d
+    right m {n} rewrite commute m n = left {n} m
