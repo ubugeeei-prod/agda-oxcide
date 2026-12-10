@@ -2,7 +2,7 @@
 
 module auxiliary where
 
-open import Agda.Builtin.Nat using (zero; suc) renaming (Nat to ℕ)
+open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
 open import Agda.Builtin.Bool using (Bool; true; false)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Equality using (_≡_; refl)
@@ -71,3 +71,13 @@ _ = refl
 
 -- Ellipsis expansion and the alignment of with-patterns with the abstracted
 -- values are covered by the executable cases.
+
+-- The nested ellipsis selects the newest inherited n, while the equation
+-- binder yields to the pattern in its own scope.
+shadowed : ℕ → ℕ
+shadowed n with suc n in n
+... | n with suc n
+...   | w = n + w
+
+shadowed-value : shadowed 3 ≡ 9
+shadowed-value = refl

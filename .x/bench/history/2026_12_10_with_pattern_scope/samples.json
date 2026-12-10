@@ -1,0 +1,104 @@
+{
+  "results": [
+    {
+      "mode": "before",
+      "wallNs": 18661625,
+      "maxRssBytes": 18399232,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 18587250,
+      "maxRssBytes": 18432000,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 18507250,
+      "maxRssBytes": 18448384,
+      "definitions": 900
+    },
+    {
+      "mode": "before",
+      "wallNs": 17642042,
+      "maxRssBytes": 18399232,
+      "definitions": 900
+    },
+    {
+      "mode": "before",
+      "wallNs": 17175042,
+      "maxRssBytes": 18399232,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 17424083,
+      "maxRssBytes": 18432000,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 17075959,
+      "maxRssBytes": 18432000,
+      "definitions": 900
+    },
+    {
+      "mode": "before",
+      "wallNs": 16992833,
+      "maxRssBytes": 18399232,
+      "definitions": 900
+    },
+    {
+      "mode": "before",
+      "wallNs": 17312583,
+      "maxRssBytes": 18399232,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 16883000,
+      "maxRssBytes": 18432000,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 17276708,
+      "maxRssBytes": 18432000,
+      "definitions": 900
+    },
+    {
+      "mode": "before",
+      "wallNs": 17756083,
+      "maxRssBytes": 18399232,
+      "definitions": 900
+    },
+    {
+      "mode": "before",
+      "wallNs": 17386625,
+      "maxRssBytes": 18399232,
+      "definitions": 900
+    },
+    {
+      "mode": "after",
+      "wallNs": 16281833,
+      "maxRssBytes": 18432000,
+      "definitions": 900
+    }
+  ],
+  "summary": [
+    {
+      "mode": "before",
+      "functions": 300,
+      "definitions": 900,
+      "wallMs": 17.386625,
+      "maxRssMiB": 17.546875
+    },
+    {
+      "mode": "after",
+      "functions": 300,
+      "definitions": 900,
+      "wallMs": 17.276708,
+      "maxRssMiB": 17.578125
+    }
+  ]
+}

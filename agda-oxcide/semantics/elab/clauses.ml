@@ -78,22 +78,42 @@ let rec normalize e (p : problem) bounds =
       in
       normalize e { p with ctx = !ctx; rows } !bounds
 
-let name_slots e ctx (bindings : binding list) =
-  let names = Array.of_list ctx.names in
-  let binders = Array.of_list ctx.binders in
-  List.iter
-    (fun (binding : binding) ->
-      if
-        List.exists
-          (fun (other : binding) ->
-            other != binding && String.equal other.name binding.name)
-          bindings
-      then fail e binding.token ("repeated pattern variable: " ^ binding.name);
-      let index = ctx.level - 1 - binding.slot in
-      names.(index) <- binding.name;
-      binders.(index) <- { (binders.(index)) with name = binding.name })
-    bindings;
-  { ctx with names = Array.to_list names; binders = Array.to_list binders }
+(* Ellipses retain the source tokens of the inherited patterns. Names
+   written in the clause take precedence over those inherited from earlier
+   clauses, regardless of how the auxiliary telescope orders their slots.
+   Equation names from [with ... in] yield to pattern variables. *)
+let name_slots e (p : problem) (row : row) =
+  let ctx = p.ctx in
+  match row.bindings with
+  | [] -> ctx
+  | bindings ->
+      let names = Array.of_list ctx.names in
+      let binders = Array.of_list ctx.binders in
+      let clause = row.rhs.node.token in
+      let rec shadowed (binding : binding) = function
+        | [] -> false
+        | other :: rest
+          when other != binding && String.equal binding.name other.name ->
+            let equation = List.memq binding p.equations in
+            let other_equation = List.memq other p.equations in
+            if equation <> other_equation then equation || shadowed binding rest
+            else if
+              binding.token = other.token
+              || (not equation) && binding.token >= clause
+                 && other.token >= clause
+            then
+              fail e binding.token ("repeated pattern variable: " ^ binding.name)
+            else other.token > binding.token || shadowed binding rest
+        | _ :: rest -> shadowed binding rest
+      in
+      List.iter
+        (fun binding ->
+          if not (shadowed binding bindings) then (
+            let index = ctx.level - 1 - binding.slot in
+            names.(index) <- binding.name;
+            binders.(index) <- { (binders.(index)) with name = binding.name }))
+        bindings;
+      { ctx with names = Array.to_list names; binders = Array.to_list binders }
 
 exception Undecided_split of int * string
 
@@ -305,7 +325,7 @@ and split e p (row : row) variable absurd token =
       Split { slot = variable; data; branches }
 
 and finish e p (row : row) =
-  let ctx = name_slots e p.ctx row.bindings in
+  let ctx = name_slots e p row in
   List.iter
     (fun ((expr : Parse.expr), slot) ->
       match expr.form with

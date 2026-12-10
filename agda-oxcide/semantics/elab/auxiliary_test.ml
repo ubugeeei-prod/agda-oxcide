@@ -123,6 +123,74 @@ a : pred? 5 true ≡ 4
 a = refl
 |}
 
+let an_ellipsis_binds_the_newest_pattern_name () =
+  accepts
+    {|
+choose : ℕ → Bool → ℕ
+choose n b with b | suc n
+... | true | n = n
+... | false | _ = n
+
+new : choose 3 true ≡ 4
+new = refl
+
+old : choose 3 false ≡ 3
+old = refl
+
+nested : ℕ → ℕ
+nested n with suc n
+... | n with suc n
+...   | w = n + w
+
+newest : nested 3 ≡ 9
+newest = refl
+|}
+
+let explicit_with_prefixes_keep_their_same_clause_constraint () =
+  accepts
+    {|
+f : ℕ → ℕ
+f n with suc n
+f old | n = old + n
+
+test : f 3 ≡ 7
+test = refl
+|};
+  rejects "f : ℕ → ℕ\nf n with suc n\nf n | n = n\n"
+    "repeated pattern variable: n";
+  rejects "f : ℕ → ℕ\nf n with n | suc n\n... | k | k = k\n"
+    "repeated pattern variable: k";
+  rejects "f : ℕ → ℕ → ℕ\nf n n with suc n\n... | n = n\n"
+    "repeated pattern variable: n"
+
+let with_equation_names_follow_pattern_scope () =
+  accepts
+    {|
+from : {m n : ℕ} → m ≡ n → ℕ
+from {m} _ = m
+
+parent : ℕ → ℕ
+parent n with suc n in n
+... | x = n
+
+child : ℕ → ℕ
+child n with suc n in n
+... | n = n
+
+last : ℕ → ℕ
+last n with suc n in eq | suc (suc n) in eq
+... | x | y = from eq
+
+parent-value : parent 3 ≡ 3
+parent-value = refl
+
+child-value : child 3 ≡ 4
+child-value = refl
+
+last-value : last 3 ≡ 5
+last-value = refl
+|}
+
 let an_ellipsis_needs_a_parent () =
   rejects "f : ℕ → ℕ\n... | zero = 0\n" "ellipsis"
 
@@ -142,6 +210,12 @@ let () =
         with_patterns_match_the_abstracted_values_in_number;
       it "should ensure that a with-clause may refine the parent's patterns"
         a_with_clause_may_refine_the_parent's_patterns;
+      it "should resolve an ellipsis binder in lexical scope"
+        an_ellipsis_binds_the_newest_pattern_name;
+      it "should keep the constraint on repeated names written in one clause"
+        explicit_with_prefixes_keep_their_same_clause_constraint;
+      it "should apply the precedence of patterns and equations"
+        with_equation_names_follow_pattern_scope;
       it "should ensure that an ellipsis needs a parent"
         an_ellipsis_needs_a_parent;
     ]

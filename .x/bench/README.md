@@ -253,3 +253,13 @@ CLI samples on Darwin arm64 with OxCaml 5.4.0-ox9 had median times of
 19.10 ms before the export fix and 19.61 ms after, with median peak RSS
 of 11.25 MiB and 11.23 MiB respectively. The elapsed ranges overlap.
 [Raw paired samples](history/2026_12_10_constructor_exports/samples.json)
+
+## Resolving inherited with-pattern binders
+
+A paired CLI workload checks 300 functions with two with-expressions and
+one reduction witness each, in a source accepted by both binaries. Each
+reports 900 definitions. Seven alternating direct samples on Darwin arm64
+with OxCaml 5.4.0-ox9 had median times of 17.39 ms before the scope fix
+and 17.28 ms after. Median peak RSS was 17.55 MiB and 17.58 MiB. The elapsed
+ranges overlap.
+[Raw paired samples](history/2026_12_10_with_pattern_scope/samples.json)
