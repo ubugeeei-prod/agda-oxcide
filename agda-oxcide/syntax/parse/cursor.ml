@@ -83,6 +83,11 @@ let take cursor =
   cursor.position <- cursor.position + 1;
   token
 
+let name cursor =
+  match kind cursor with
+  | Lex.Name -> take cursor
+  | _ -> fail cursor "expected a name"
+
 let matches cursor position text =
   position < cursor.count
   && Lex.matches cursor.tokens (Entries.token cursor.significant position) text

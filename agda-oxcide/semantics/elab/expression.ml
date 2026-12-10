@@ -100,7 +100,12 @@ let rec check e ctx (expr : Parse.expr) expected =
           | Parse.Absurd_lambda _ | Parse.Ext_lambda _ ->
               e.hooks.extended_lambda e ctx expr expected
           | Parse.Record_expr fields ->
-              check_record ~check e ctx expr fields expected
+              check_record ~check ~check_member:check_record_member e ctx expr
+                fields [] expected
+          | Parse.Record_from_modules (fields, modules) ->
+              let modules = List.map (record_module e ctx) modules in
+              check_record ~check ~check_member:check_record_member e ctx expr
+                fields modules expected
           | Parse.Ident | Parse.Raw_app _ ->
               check_tree e ctx (tree_of e ctx expr) expected
           | _ ->
@@ -295,7 +300,7 @@ and infer e ctx (expr : Parse.expr) =
   | Parse.Question -> fail e expr.first "unsolved goal"
   | Parse.Absurd_lambda _ | Parse.Ext_lambda _ ->
       fail e expr.first "a pattern-matching lambda needs an expected type"
-  | Parse.Record_expr _ ->
+  | Parse.Record_expr _ | Parse.Record_from_modules _ ->
       fail e expr.first "a record expression needs an expected record type"
   | Parse.Braces _ | Parse.Double_braces _ | Parse.Named _ ->
       fail e expr.first "a hidden argument is not expected here"
@@ -682,26 +687,55 @@ and check_tree ?(as_operand = false) e ctx (tree : Parse.expr Mixfix.tree)
                     (Core.instantiate e.core closure (VRigid (ctx.level, [])))
                 )
           | _ -> raise (Internal "not a section"))
-      | expected -> (
+      | expected ->
           let token = tree_token e tree in
           let head, arguments = head_of_tree e ctx tree in
-          match head with
-          | Head_constructors ids ->
-              check_constructor ~apply:apply_arguments ~check:check_argument e
-                ctx token ids arguments expected
-          | Head_term (term, type_) ->
-              check_application ~check:check_argument ~apply:apply_arguments e
-                ctx token term type_ arguments expected
-          | Head_sort universe ->
-              let term, type_ =
-                sort_application ~check:check_tree e ctx token universe
-                  arguments
-              in
-              unify e ctx token type_ expected;
-              term
-          | Head_synonym synonym ->
-              check_synonym ~apply:apply_arguments ~check:check_argument e ctx
-                tree synonym arguments expected))
+          check_application_head e ctx tree token head arguments expected)
+
+and check_application_head e ctx tree token head arguments expected =
+  match head with
+  | Head_constructors ids ->
+      check_constructor ~apply:apply_arguments ~check:check_argument e ctx token
+        ids arguments expected
+  | Head_term (term, type_) ->
+      check_application ~check:check_argument ~apply:apply_arguments e ctx token
+        term type_ arguments expected
+  | Head_sort universe ->
+      let term, type_ =
+        sort_application ~check:check_tree e ctx token universe arguments
+      in
+      unify e ctx token type_ expected;
+      term
+  | Head_synonym synonym ->
+      check_synonym ~apply:apply_arguments ~check:check_argument e ctx tree
+        synonym arguments expected
+
+and record_module e ctx (entry : Parse.module_assignment) =
+  let name = entry.module_name in
+  let token = name.first in
+  match Scope.find_module e.scope (components e name) with
+  | Some contents ->
+      let filtered = Imports.apply_directive e token contents entry.directive in
+      let fields =
+        Applied_modules.apply ~apply_arguments e ctx token contents filtered
+          entry.arguments
+      in
+      (token, fields)
+  | None ->
+      fail e token ("no module " ^ Parse.name_text e.tokens name ^ " in scope")
+
+and check_record_member e ctx token member expected =
+  match Core.force e.core expected with
+  | VPi (binder, domain, closure) when binder.visibility <> Explicit ->
+      let inner = bind e ctx "" binder domain in
+      let result = Core.instantiate e.core closure (VRigid (ctx.level, [])) in
+      Lam (binder, check_record_member e inner token member result)
+  | expected ->
+      let head = head_of_entity e ctx token member in
+      let origin =
+        Mixfix.Leaf { Parse.first = token; last = token; form = Ident }
+      in
+      check_application_head e ctx origin token head [] expected
 
 let resolve_constructor e obligation =
   let ctx = obligation.constructor_ctx in

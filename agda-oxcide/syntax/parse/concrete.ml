@@ -24,6 +24,7 @@ and form =
   | As of int * expr
   | Absurd
   | Record_expr of (int * expr) list
+  | Record_from_modules of (int * expr) list * module_assignment list
   | Ellipsis
   (* [⦇ f a b ⦈]: an application read through [pure] and [_<*>_]. *)
   | Idiom of expr
@@ -32,6 +33,12 @@ and form =
 and do_statement =
   | Do_then of expr
   | Do_bind of { name : int; arrow : int; value : expr }
+
+and module_assignment = {
+  module_name : expr;
+  arguments : expr list;
+  directive : directive;
+}
 
 and binding = {
   visibility : visibility;

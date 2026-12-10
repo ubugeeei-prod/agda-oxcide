@@ -166,7 +166,9 @@
   agx-semantics.heads
   agx-semantics.synonym_terms
   agx-semantics.binders
-  agx-semantics.kernel)
+  agx-semantics.kernel
+  agx-semantics.imports
+  agx-semantics.applied_modules)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
@@ -533,8 +535,7 @@
   agx-semantics.session
   agx-semantics.operators
   agx-semantics.metas
-  agx-semantics.heads
-  agx-semantics.expression)
+  agx-semantics.heads)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

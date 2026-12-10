@@ -1,6 +1,8 @@
 open Concrete
 open Cursor
 
+let name = Cursor.name
+
 type telescope_part =
   | Parameters of int * binding list
   | Local_declarations of int * declaration list
@@ -675,18 +677,32 @@ and atom cursor =
           unsupported cursor "record update expression";
         ignore (take cursor);
         let fields = ref [] in
+        let modules = ref [] in
         while kind cursor <> Lex.Right_brace do
-          let name =
-            if kind cursor = Lex.Name then take cursor
-            else fail cursor "expected a record field name"
-          in
-          expect cursor Lex.Equals;
-          let value = expression cursor in
-          fields := (name, value) :: !fields;
+          if kind cursor <> Lex.Name then
+            fail cursor "expected a record field or module name";
+          (if raw_kind cursor (cursor.position + 1) = Lex.Equals then (
+             let field = take cursor in
+             expect cursor Lex.Equals;
+             let value = expression cursor in
+             fields := (field, value) :: !fields)
+           else
+             let name = qualified_name cursor in
+             if kind cursor = Lex.Equals then
+               fail_at name.first "expected an unqualified field name";
+             let arguments = module_arguments cursor in
+             let directive = Directives.directive cursor in
+             modules := { module_name = name; arguments; directive } :: !modules);
           if kind cursor <> Lex.Right_brace then expect cursor Lex.Semicolon
         done;
         ignore (take cursor);
-        node cursor first (Record_expr (List.rev !fields))
+        let fields = List.rev !fields in
+        let form =
+          match !modules with
+          | [] -> Record_expr fields
+          | modules -> Record_from_modules (fields, List.rev modules)
+        in
+        node cursor first form
     | _ -> fail cursor "expected an expression"
   in
   leave cursor;
@@ -704,10 +720,12 @@ and braced cursor =
     | _ -> fail cursor "expected a named argument"
   else inner
 
-and name cursor =
-  match kind cursor with
-  | Lex.Name -> take cursor
-  | _ -> fail cursor "expected a name"
+and module_arguments cursor =
+  let arguments = ref [] in
+  while starts_atom cursor && not (word cursor "as") do
+    arguments := atom cursor :: !arguments
+  done;
+  List.rev !arguments
 
 and parameters cursor =
   (* Declaration telescopes also allow bare and hidden untyped names. *)

@@ -684,9 +684,34 @@ let check_constructor ~apply ~check e ctx token ids arguments expected =
               in
               check_id id []))
 
-(* A record expression, checked field by field in the order of the record's
-   declaration. [check] checks an expression against a type. *)
-let check_record ~check e ctx (expr : Parse.expr) fields expected =
+type record_value = Written_field of Parse.expr | Module_field of int * entity
+
+(* A record expression, checked field by field in declaration order.
+   Explicit assignments take precedence over fields supplied by a module. *)
+let check_record ~check ~check_member e ctx (expr : Parse.expr) fields modules
+    expected =
+  let module_field name =
+    let rec find found = function
+      | [] -> found
+      | (token, scope) :: rest -> (
+          Core.tick e.core;
+          match Scope.find scope name with
+          | None | Some { entity = Ambiguous _ | Constructors (_ :: _ :: _); _ }
+            ->
+              find found rest
+          | Some { entity; _ } -> (
+              match found with
+              | None -> find (Some (Module_field (token, entity))) rest
+              | Some _ ->
+                  fail e token ("ambiguous record field from modules: " ^ name))
+          )
+    in
+    find None modules
+  in
+  let check_field domain = function
+    | Written_field value -> check e ctx value domain
+    | Module_field (token, member) -> check_member e ctx token member domain
+  in
   match Core.force e.core expected with
   | VDef (data, spine) -> (
       match datatype_of e data with
@@ -711,11 +736,8 @@ let check_record ~check e ctx (expr : Parse.expr) fields expected =
                 with
                 | [ (_, value) ], rest ->
                     remaining := rest;
-                    Some value
-                | [], _ ->
-                    (* A field that is not given is to be inferred, as an
-                       underscore in its place would be. *)
-                    None
+                    Some (Written_field value)
+                | [], _ -> module_field name
                 | (field, _) :: _, _ ->
                     fail e field ("duplicate record field: " ^ name)
               in
@@ -724,7 +746,7 @@ let check_record ~check e ctx (expr : Parse.expr) fields expected =
                   (match value with
                   | Some value ->
                       e.erasing <- e.erasing + 1;
-                      ignore (check e ctx value domain);
+                      ignore (check_field domain value);
                       e.erasing <- e.erasing - 1
                   | None -> ());
                   term := App (!term, Def Core.erased);
@@ -733,7 +755,7 @@ let check_record ~check e ctx (expr : Parse.expr) fields expected =
               | VPi (_, domain, closure), value ->
                   let checked =
                     match value with
-                    | Some value -> check e ctx value domain
+                    | Some value -> check_field domain value
                     | None ->
                         Core.set_origin e.core expr.first;
                         typed_meta e ctx expr.first domain

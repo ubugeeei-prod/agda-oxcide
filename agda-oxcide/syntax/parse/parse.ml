@@ -37,13 +37,6 @@ let rec module_telescope cursor =
   done;
   !params
 
-and module_arguments cursor =
-  let arguments = ref [] in
-  while starts_atom cursor && not (word cursor "as") do
-    arguments := atom cursor :: !arguments
-  done;
-  List.rev !arguments
-
 and signatures cursor = block cursor declaration
 
 and data cursor first =

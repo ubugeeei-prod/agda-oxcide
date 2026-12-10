@@ -50,6 +50,13 @@ let () =
         | Concrete.Lambda (_, body) | Concrete.Pi (_, body) -> inside body
         | Concrete.Record_expr fields ->
             List.iter (fun (_, value) -> inside value) fields
+        | Concrete.Record_from_modules (fields, modules) ->
+            List.iter (fun (_, value) -> inside value) fields;
+            List.iter
+              (fun (entry : Concrete.module_assignment) ->
+                inside entry.module_name;
+                List.iter inside entry.arguments)
+              modules
         | _ -> ()
       in
       let signature text =

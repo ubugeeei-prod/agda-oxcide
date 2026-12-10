@@ -260,6 +260,32 @@ let rec expression output depth role (value : Parse.expr) =
           token_ref output (depth + 1) "field" name;
           expression output (depth + 2) "value" body)
         fields
+  | Record_from_modules (fields, modules) ->
+      node "record_expr";
+      let field (name, body) =
+        token_ref output (depth + 1) "field" name;
+        expression output (depth + 2) "value" body
+      in
+      let module_fields (entry : Parse.module_assignment) =
+        row output (depth + 1) "module_fields";
+        expression output (depth + 2) "module" entry.module_name;
+        List.iter (expression output (depth + 2) "argument") entry.arguments;
+        directive output (depth + 2) entry.directive
+      in
+      let rec entries fields modules =
+        match (fields, modules) with
+        | [], _ -> List.iter module_fields modules
+        | _, [] -> List.iter field fields
+        | ( ((name, _) as written) :: rest,
+            (source : Parse.module_assignment) :: _ )
+          when name < source.module_name.first ->
+            field written;
+            entries rest modules
+        | _, source :: rest ->
+            module_fields source;
+            entries fields rest
+      in
+      entries fields modules
   | Ellipsis -> node "ellipsis"
   | Idiom body -> wrap "idiom" body
   | Do (statements, body) ->

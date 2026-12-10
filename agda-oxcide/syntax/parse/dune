@@ -17,22 +17,22 @@
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (library
- (name grammar)
- (public_name agx-syntax.grammar)
- (modules grammar)
+ (name directives)
+ (public_name agx-syntax.directives)
+ (modules directives)
  (libraries agx-syntax.lex agx-syntax.concrete agx-syntax.cursor)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (library
- (name directives)
- (public_name agx-syntax.directives)
- (modules directives)
+ (name grammar)
+ (public_name agx-syntax.grammar)
+ (modules grammar)
  (libraries
   agx-syntax.lex
   agx-syntax.concrete
   agx-syntax.cursor
-  agx-syntax.grammar)
+  agx-syntax.directives)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

@@ -11,6 +11,10 @@ open Records
 open Pragmas
 open Imports
 
+let apply_module e ctx token contents filtered arguments =
+  Applied_modules.apply ~apply_arguments:Expression.apply_arguments e ctx token
+    contents filtered arguments
+
 (* Elaborate declarations in order. Returns the context in which the names
    they define hide variables of the same name, and those names. *)
 let rec declarations_hiding e ctx (list : Parse.declaration list) =
@@ -182,8 +186,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
           in
           let applied =
             match params with
-            | [] ->
-                Applied_modules.apply e ctx token contents selected arguments
+            | [] -> apply_module e ctx token contents selected arguments
             | _ ->
                 (* The arguments of [M] may refer to this alias's own
                    parameters, which its members take first. *)
@@ -195,8 +198,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
                 in
                 finish_declaration e mark;
                 let applied =
-                  Applied_modules.apply e inner token contents selected
-                    arguments
+                  apply_module e inner token contents selected arguments
                 in
                 e.scope <- scope;
                 e.exports <- exports;
@@ -265,9 +267,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
               "an import with arguments needs open, or as and a name for the \
                applied module"
         | _, Some alias ->
-            let applied =
-              Applied_modules.apply e ctx token loaded loaded arguments
-            in
+            let applied = apply_module e ctx token loaded loaded arguments in
             bind
               [ text e alias ]
               (if opened then applied
@@ -277,14 +277,14 @@ and declare_one e ctx (declaration : Parse.declaration) =
                 (apply_directive e token applied directive)
         | true, None ->
             merge_scope e token ~public:directive.public
-              (Applied_modules.apply e ctx token loaded
+              (apply_module e ctx token loaded
                  (apply_directive e token loaded directive)
                  arguments))
   | Parse.Open { name; arguments; directive } -> (
       match Scope.find_module e.scope (components e name) with
       | Some contents ->
           let opened =
-            Applied_modules.apply e ctx token contents
+            apply_module e ctx token contents
               (apply_directive e token contents directive)
               arguments
           in

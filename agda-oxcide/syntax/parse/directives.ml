@@ -1,6 +1,5 @@
 open Concrete
 open Cursor
-open Grammar
 
 (* One name of a directive: [x], or [module M] for the module alone. *)
 let import_item cursor =

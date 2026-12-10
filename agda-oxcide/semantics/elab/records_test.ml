@@ -148,6 +148,52 @@ record Sub (R : ℕ → ℕ → Set) : Set₁ where
 
 let () =
   describe "records" @@ fun it ->
+  it "should fill record fields from applied modules" (fun () ->
+      let prefix =
+        {|
+record Package : Set₁ where
+  field
+    Carrier : Set
+    item : Carrier
+
+module Numbers (n : ℕ) where
+  Carrier : Set
+  Carrier = ℕ
+  item : Carrier
+  item = n
+|}
+      in
+      accepts
+        (prefix
+       ^ {|
+from-module : Package
+from-module = record { Numbers 4 }
+
+overridden : Package
+overridden = record { Numbers 4 ; item = 7 }
+
+selected : Package
+selected = record { Numbers 4 using (Carrier) ; item = 8 }
+
+supplied : Package.item from-module ≡ 4
+supplied = refl
+
+override : Package.item overridden ≡ 7
+override = refl
+
+selection : Package.item selected ≡ 8
+selection = refl
+|}
+        );
+      rejects
+        (prefix ^ "bad : Package\nbad = record { Numbers 4 ; Numbers 5 }\n")
+        "ambiguous record field from modules";
+      rejects
+        (prefix ^ "bad : Package\nbad = record { Numbers 4 ; item = true }\n")
+        "Bool !=< Nat";
+      rejects
+        (prefix ^ "bad : Package\nbad = record { Numbers 4 ; item = item }\n")
+        "not in scope: item");
   it "should ensure that fields become projections" (fun () ->
       accepts
         (pair

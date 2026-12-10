@@ -5,6 +5,30 @@ module records where
 open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.Nat using (Nat; _+_)
 
+module SuppliedFields where
+  record Package : Set₁ where
+    field
+      Carrier : Set
+      item : Carrier
+
+  module Numbers (n : Nat) where
+    Carrier : Set
+    Carrier = Nat
+    item : Carrier
+    item = n
+
+  filled : Package
+  filled = record { Numbers 4 }
+
+  overridden : Package
+  overridden = record { Numbers 4 ; item = 7 }
+
+  from-module : Package.item filled ≡ 4
+  from-module = refl
+
+  from-explicit-field : Package.item overridden ≡ 7
+  from-explicit-field = refl
+
 -- These laws elaborate over earlier fields before those fields become
 -- projections. The constructors below require each written association.
 record LeftComposition : Set where

@@ -27,8 +27,9 @@ let parameters (contents : entity Scope.t) =
 
 (* [filtered] is what of [contents] the application is to give names to; the
    arguments are read against all of [contents]. *)
-let apply e (ctx : ctx) token (contents : entity Scope.t)
-    (filtered : entity Scope.t) (arguments : Parse.expr list) =
+let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
+    (contents : entity Scope.t) (filtered : entity Scope.t)
+    (arguments : Parse.expr list) =
   if arguments = [] then filtered
   else
     match parameters contents with
@@ -41,7 +42,7 @@ let apply e (ctx : ctx) token (contents : entity Scope.t)
         let mark = Core.meta_count e.core in
         let head, head_type = global_reference e ctx witness prefix in
         let applied, _ =
-          Expression.apply_arguments e ctx token head head_type
+          apply_arguments e ctx token head head_type
             (List.map
                (fun (argument : Parse.expr) ->
                  argument_of e (Mixfix.Leaf argument))
