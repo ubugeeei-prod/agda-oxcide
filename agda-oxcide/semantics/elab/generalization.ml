@@ -286,6 +286,106 @@ let rescope e (ctx : ctx) generalized term =
   in
   go [] term
 
+(* Each index can enter the frontier once. The heap capacity is therefore
+   the number of variables, and its operations need no additional storage. *)
+let[@zero_alloc] rec heap_push (heap @ local) slot (index : int) =
+  let parent = (slot - 1) / 2 in
+  if slot > 0 && heap.(parent) > index then (
+    heap.(slot) <- heap.(parent);
+    heap_push heap parent index)
+  else heap.(slot) <- index
+
+let[@zero_alloc] rec heap_sink (heap @ local) size (last : int) slot =
+  let left = (2 * slot) + 1 in
+  if left >= size then heap.(slot) <- last
+  else
+    let right = left + 1 in
+    let child =
+      if right < size && heap.(right) < heap.(left) then right else left
+    in
+    if heap.(child) >= last then heap.(slot) <- last
+    else (
+      heap.(slot) <- heap.(child);
+      heap_sink heap size last child)
+
+let[@zero_alloc] heap_pop (heap @ local) size =
+  let first : int = heap.(0) in
+  heap_sink heap size heap.(size) 0;
+  first
+
+(* Quote each variable's type once and collect its dependencies. Creation
+   order is already valid unless a type mentions itself or a later variable.
+   In that case choose the earliest ready variable, preserving the binding
+   order that signatures expose to callers. *)
+let order_variables e ctx variables =
+  match variables with
+  | [] | [ _ ] -> variables
+  | _ ->
+      let entries = Array.of_list variables in
+      let count = Array.length entries in
+      let positions = Hashtbl.create count in
+      Array.iteri
+        (fun index (meta, _, _) -> Hashtbl.add positions meta index)
+        entries;
+      let outgoing = Array.make count [] in
+      let incoming = Array.make count 0 in
+      let seen = Array.make count (-1) in
+      let already_ordered = ref true in
+      let rec visit owner term =
+        Core.tick e.core;
+        match term with
+        | Meta meta -> (
+            match Hashtbl.find_opt positions meta with
+            | Some dependency when seen.(dependency) <> owner ->
+                seen.(dependency) <- owner;
+                outgoing.(dependency) <- owner :: outgoing.(dependency);
+                incoming.(owner) <- incoming.(owner) + 1;
+                if dependency >= owner then already_ordered := false
+            | _ -> ())
+        | App (left, right) | Pi (_, left, right) ->
+            visit owner left;
+            visit owner right
+        | Lam (_, body)
+        | Proj (body, _, _)
+        | Sort (Universe body | Proposition body) ->
+            visit owner body
+        | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> ()
+      in
+      Array.iteri
+        (fun index (_, _, type_) -> visit index (quote e ctx type_))
+        entries;
+      if !already_ordered then variables
+      else
+        let ready = Array.make count 0 in
+        let size = ref 0 in
+        let push index =
+          heap_push ready !size index;
+          incr size
+        in
+        Array.iteri
+          (fun index dependencies -> if dependencies = 0 then push index)
+          incoming;
+        let ordered = ref [] in
+        while !size > 0 do
+          Core.tick e.core;
+          decr size;
+          let index = heap_pop ready !size in
+          incoming.(index) <- -1;
+          ordered := entries.(index) :: !ordered;
+          List.iter
+            (fun dependent ->
+              Core.tick e.core;
+              incoming.(dependent) <- incoming.(dependent) - 1;
+              if incoming.(dependent) = 0 then push dependent)
+            outgoing.(index)
+        done;
+        (* Preserve creation order among the entries left by a cycle. *)
+        Array.iteri
+          (fun index dependencies ->
+            if dependencies > 0 then ordered := entries.(index) :: !ordered)
+          incoming;
+        List.rev !ordered
+
 (* Make hidden arguments of the metavariables for generalizable variables
    that the signature left unsolved, in the order they were made: a variable
    after the variables its type mentions. *)
@@ -298,27 +398,7 @@ let generalize e (ctx : ctx) (g : generalization) term =
   match variables with
   | [] -> (term, 0)
   | _ ->
-      (* A variable comes after those its type mentions. They were made in
-         that order, but an equation may have made an earlier type mention a
-         later variable. *)
-      let variables =
-        let mentions (_, _, type_) (other, _, _) =
-          find_meta e (Int.equal other) (quote e ctx type_) <> None
-        in
-        let rec order placed waiting =
-          match
-            List.partition
-              (fun variable -> not (List.exists (mentions variable) waiting))
-              waiting
-          with
-          | [], _ -> List.rev_append placed waiting
-          | ready, [] -> List.rev_append placed ready
-          | first :: _, _ ->
-              order (first :: placed)
-                (List.filter (fun variable -> variable != first) waiting)
-        in
-        order [] variables
-      in
+      let variables = order_variables e ctx variables in
       let metas = List.map (fun (meta, _, _) -> meta) variables in
       let term = rescope e ctx metas term in
       let arity = ctx.level in

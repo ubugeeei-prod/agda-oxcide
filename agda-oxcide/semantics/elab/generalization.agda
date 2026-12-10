@@ -100,6 +100,22 @@ two-universes = conv
 in-order : (Set → ℕ) → Set → ℕ
 in-order = conv {lsuc lzero} {Set} {lzero} {ℕ}
 
+-- An equation can make an earlier variable depend on a later one.
+module Dependency where
+  data Cell (n : ℕ) : Set where
+    box : Cell n
+
+  variable
+    T : Set
+    x : T
+    n : ℕ
+
+  swap : x ≡ box {n = n} → box {n = n} ≡ x
+  swap refl = refl
+
+  ordered : box {n = 0} ≡ box {n = 0}
+  ordered = swap {0} {box} refl
+
 -- A nested section's parameter of the same spelling does not change an
 -- earlier variable's type. The variable still takes a natural number
 -- when the nested section's parameter is Bool.

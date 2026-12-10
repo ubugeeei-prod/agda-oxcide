@@ -130,6 +130,24 @@ module Chain (R : A → B → Set ℓ) {S : A → B → Set ℓ}
     "should ensure that a level left open by a variable's type is generalized \
      too"
     a_level_left_open_by_a_variable's_type_is_generalized_too;
+  it "should move a later dependency before the variable that needs it"
+    (fun () ->
+      accepts
+        {|
+data Cell (n : ℕ) : Set where
+  box : Cell n
+
+variable
+  A : Set
+  x : A
+  n : ℕ
+
+swap : x ≡ box {n = n} → box {n = n} ≡ x
+swap refl = refl
+
+use : box {n = 0} ≡ box {n = 0}
+use = swap {0} {box} refl
+|});
   it
     "should ensure that a variable's type means what it meant where it was \
      declared"
