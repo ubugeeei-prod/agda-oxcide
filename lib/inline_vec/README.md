@@ -1,0 +1,20 @@
+# Inline vectors
+
+`Inline_vec` carries fixed-length vectors of non-float values through unboxed
+records. Zero to two elements fit in nullable inline fields. Three or more
+elements share a pointer to an owned immutable array. Use `of_array` to capture
+a shallow snapshot of mutable input.
+
+Construction through `empty`, `singleton`, and `pair` and access through
+`length` and `get` have checked allocation-free contracts. The kind tracks
+the modes of the element type, so vectors of immutable values can cross
+domains. The non-float kind keeps immutable-array reads free of float boxing.
+Indexed access returns `Null` for invalid positions.
+
+An enclosing record stores three fields for each vector. Compare the full
+record size and its workload's length distribution before replacing a
+single array reference with a vector.
+
+The [Agda model](inline_vec.agda) proves sequence order, length, lookup, and
+out-of-range results. The [native tests](inline_vec_test.ml) also
+exercise input mutation, portable access, and allocation.
