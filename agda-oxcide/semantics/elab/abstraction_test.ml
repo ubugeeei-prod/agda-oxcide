@@ -105,6 +105,14 @@ bad x p q with f x
 ... | y = y
 |}
         "the type of the generated with-function is not well-formed");
+  it "should reject a rewrite that would erase a used binder" (fun () ->
+      rejects
+        {|
+bad : (g : (ℕ → ℕ) → ℕ) (f : ℕ → ℕ → ℕ) (n k : ℕ) →
+      g (λ x → f x x) ≡ k → suc (g (f n)) ≡ suc k
+bad g f n k p rewrite p = refl
+|}
+        "!=<");
   it "should ensure that keeping an equation needs the EQUALITY builtin"
     (fun () ->
       rejects ~bare:true

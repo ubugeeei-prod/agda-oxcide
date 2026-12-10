@@ -5,6 +5,17 @@ module abstraction where
 open import Agda.Builtin.Nat using (zero; suc; _==_) renaming (Nat to ℕ)
 open import Agda.Builtin.Bool using (Bool; true; false)
 open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.List using (List; []; _∷_)
+
+fold : (ℕ → ℕ → ℕ) → List ℕ → ℕ
+fold f [] = zero
+fold f (x ∷ xs) = f x (fold f xs)
+
+-- The rewritten expression carries the eta-expanded function in the
+-- equality proof and the bare function in the target.
+rewrite-expanded : (f : ℕ → ℕ → ℕ) (xs : List ℕ) (k : ℕ) →
+  fold (λ x y → f x y) xs ≡ k → suc (fold f xs) ≡ suc k
+rewrite-expanded f xs k equal rewrite equal = refl
 
 -- with e replaces every occurrence of e in the goal by a fresh variable and
 -- moves the rest of the clause into a helper applied to e. The call site is

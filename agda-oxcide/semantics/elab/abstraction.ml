@@ -9,6 +9,39 @@ let free_levels size term =
     term;
   !found
 
+(* Remove a range of binders from a term that does not use them. *)
+let rec lower count depth = function
+  | Var index when index >= depth ->
+      if index < depth + count then raise Exit else Var (index - count)
+  | (Var _ | Def _ | Con _ | Meta _ | Lit _ | Sort (Omega _)) as term -> term
+  | Lam (binder, body) -> Lam (binder, lower count (depth + 1) body)
+  | Pi (binder, domain, body) ->
+      Pi (binder, lower count depth domain, lower count (depth + 1) body)
+  | App (fn, argument) -> App (lower count depth fn, lower count depth argument)
+  | Proj (record, field, projection) ->
+      Proj (lower count depth record, field, projection)
+  | Sort (Universe level) -> Sort (Universe (lower count depth level))
+  | Sort (Proposition level) -> Sort (Proposition (lower count depth level))
+
+(* [λ x y → f x y] and [f] can occur in two quotations of the same
+   expression. Peel binders and their matching applications in one pass
+   before lowering the head. *)
+let eta_head term =
+  let rec arguments count index term =
+    if index = count then lower count 0 term
+    else
+      match term with
+      | App (fn, Var argument) when argument = index ->
+          arguments count (index + 1) fn
+      | _ -> raise Exit
+  in
+  let rec binders count = function
+    | Lam (binder, body) when not binder.irrelevant -> binders (count + 1) body
+    | Lam _ -> raise Exit
+    | body -> arguments count 0 body
+  in
+  binders 0 term
+
 (* Is [term], found under [depth] more binders, the same as [needle]?
    Placeholders are negative indices and are never shifted. *)
 let rec same_shifted depth inner term needle =
@@ -17,8 +50,12 @@ let rec same_shifted depth inner term needle =
       if right < 0 || right < inner then left = right else left = right + depth
   | Def left, Def right | Con left, Con right | Meta left, Meta right ->
       left = right
-  | Lit left, Lit right -> left = right
+  | Lit left, Lit right -> equal_literals left right
   | Lam (_, left), Lam (_, right) -> same_shifted depth (inner + 1) left right
+  | Lam _, _ -> (
+      try same_shifted depth inner (eta_head term) needle with Exit -> false)
+  | _, Lam _ -> (
+      try same_shifted depth inner term (eta_head needle) with Exit -> false)
   | Pi (left_binder, left_domain, left), Pi (right_binder, right_domain, right)
     ->
       left_binder.visibility = right_binder.visibility

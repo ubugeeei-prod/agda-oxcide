@@ -55,7 +55,7 @@ from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 108 | the rewrite in `foldr-cong` fails conversion at line 608 | `Data.List.Properties` |
+| 108 | an implicit argument constraint in `take-suc` remains unsolved at line 1043 | `Data.List.Properties` |
 | 43 | `Agda.Builtin.Size` | `Size` |
 | 39 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 | 35 | termination checking fails for `<₋-accessible[_]` at line 88 | `Relation.Binary.Construct.Add.Infimum.Strict` |
