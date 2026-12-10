@@ -14,3 +14,7 @@
 (install
  (section lib)
  (files snap_run.agda))
+
+(install
+ (section doc)
+ (files unicode_license.txt))

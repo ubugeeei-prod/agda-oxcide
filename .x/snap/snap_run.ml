@@ -4,8 +4,7 @@ let usage =
 
 (* Unicode 18.0.0 controls, separators, format characters, and default
    ignorables. Keep invisible formatting explicit when reviewing a change.
-   https://www.unicode.org/Public/18.0.0/ucd/extracted/DerivedGeneralCategory.txt
-   https://www.unicode.org/Public/18.0.0/ucd/DerivedCoreProperties.txt *)
+   See unicode_license.txt for the source and notice. *)
 let unicode_control scalar =
   let between low high = low <= scalar && scalar <= high in
   match scalar with
