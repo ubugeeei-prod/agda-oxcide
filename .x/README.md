@@ -1,5 +1,9 @@
 # Development workspace
 
+This directory owns agx development workflows, pinned fixtures, and benchmark
+workloads. Reusable test, measurement, mutation, and process libraries live
+under `lib/`. [Workspace libraries](../lib/README.md)
+
 Run development tasks through the owned native entrypoint:
 
 ```sh

@@ -1,5 +1,5 @@
-let describe, require, equal_int = Test.(describe, require, equal_int)
-let equal_string, raises = Test.(equal_string, raises)
+let describe, require, equal_string = Test.(describe, require, equal_string)
+let raises = Test.raises
 
 let () =
   describe "measure" @@ fun it ->

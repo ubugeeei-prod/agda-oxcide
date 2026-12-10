@@ -17,12 +17,15 @@
   `agda-oxcide/semantics/typing`.
 - Keep Agda specifications and proofs beside the implementation they describe.
   Do not create a root-level proof directory.
-- Keep language-independent libraries under `lib/`; group text primitives in
-  `lib/text/`. Put the Agda-specific implementation in `agda-oxcide/`, including
+- Keep language-independent libraries under `lib/`, including reusable development
+  libraries and low-level primitives. Extract operations as their inputs and
+  contracts become independent of Agda and the repository. Group text primitives
+  in `lib/text/`. Put the Agda-specific implementation in `agda-oxcide/`, including
   its `bin/` entrypoint and shared syntax, semantics, and tooling libraries.
-  Generic libraries must not depend on the processor; production libraries must
-  not depend on development code. `.x/` owns native development tasks, verification,
-  benchmarks, decision records, and shared fixtures. Use short component names:
+  Generic libraries must not depend on the processor. Keep development-only
+  libraries outside the production dependency graph. `.x/` owns project-specific
+  task entrypoints, verification, workloads, decision records, and fixtures.
+  Use short component names:
   `lex`, `alloc`, `intern`, `build`, `elab`, `fmt`, `lint`, and `prove`.
   Colocate documentation, unit tests, and allocation tests with implementations.
   Preserve external fixture filenames and licenses under `.x/fixtures/`.
@@ -30,6 +33,10 @@
   the operations a caller needs. Keep implementation details near their first use
   when the dependency order permits. Preserve allocation and inlining contracts
   when choosing where to define a helper.
+- Make module dependencies explicit. Group ordinary, frequently used values as
+  `let a, b = Module.(a, b)`. Qualify occasional references and constructors.
+  Keep call-site qualification for layout-polymorphic functions and callees
+  relied on by `[@zero_alloc]` checks.
 - Begin test files with `describe "…" @@ fun it ->` after imports and any
   essential shared setup. Register cases in reading order and put each
   `it "should …"` next to the code that exercises the behavior. Keep inputs,

@@ -1,4 +1,6 @@
-open Test_support
+let describe, expect, to_equal = Test.(describe, expect, to_equal)
+let require, equal_int, raises = Test.(require, equal_int, raises)
+let invalid_argument = Test.invalid_argument
 
 let () =
   describe "agx-bench" @@ fun it ->

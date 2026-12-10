@@ -9,7 +9,7 @@
 (test
  (name bench_test)
  (modules bench_test)
- (libraries agx-bench agx-test-support))
+ (libraries agx-bench agx-test))
 
 (install
  (section lib)
