@@ -243,13 +243,16 @@ let abstract ?(inline_count = 0) ?(captures = []) e (p : problem) ctx token
          value in a way that cannot be reordered"
   in
   let binder_of level = List.nth ctx.binders (size - 1 - level) in
+  let parameter level =
+    let binder = binder_of level in
+    let binder =
+      if binder.visibility = Instance then binder
+      else { binder with visibility = Explicit }
+    in
+    (of_parent.(level), binder, types.(level))
+  in
   let entries =
-    List.map
-      (fun level ->
-        ( of_parent.(level),
-          { (binder_of level) with visibility = Explicit },
-          types.(level) ))
-      first
+    List.map parameter first
     @ List.concat
         (List.init count (fun index ->
              (value_slots.(index), Core.explicit "w", item_types.(index))
@@ -258,12 +261,7 @@ let abstract ?(inline_count = 0) ?(captures = []) e (p : problem) ctx token
              | Some type_ ->
                  [ (equation_slots.(index), Core.explicit "eq", type_) ]
              | None -> [])))
-    @ List.map
-        (fun level ->
-          ( of_parent.(level),
-            { (binder_of level) with visibility = Explicit },
-            types.(level) ))
-        second
+    @ List.map parameter second
   in
   let auxiliary_type =
     List.fold_right

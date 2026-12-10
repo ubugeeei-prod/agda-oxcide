@@ -7,6 +7,23 @@ open import Agda.Builtin.Bool using (Bool; true; false)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Equality using (_≡_; refl)
 
+record Permit (n : ℕ) : Set where
+  constructor permit
+
+select : (n : ℕ) .{{_ : Permit n}} → Bool
+select n = true
+
+use-permit : (n : ℕ) .{{_ : Permit n}} → ℕ
+use-permit n = n
+
+with-instance : (n : ℕ) .{{_ : Permit n}} → ℕ
+with-instance n with select n
+... | true = use-permit n
+... | false = zero
+
+with-instance-value : with-instance 5 {{permit}} ≡ 5
+with-instance-value = refl
+
 -- A clause that ends in with owns the clauses that follow it while they
 -- carry enough with-patterns; the first clause that does not ends the group.
 -- Clauses are represented by whether they qualify.

@@ -398,7 +398,17 @@ and cover_missing e p frontier discarded =
 
 and compile_normal e p row =
   match row.active with
-  | [] -> if row.rest <> [] then introduce e p row else finish e p row
+  | [] ->
+      if row.rest <> [] then introduce e p row
+      else
+        let needs_hidden =
+          (row.rhs.rewrites <> [] || row.rhs.node.withs <> [])
+          &&
+          match Core.force e.core p.target with
+          | VPi (binder, _, _) -> binder.visibility <> Explicit
+          | _ -> false
+        in
+        if needs_hidden then introduce e p row else finish e p row
   | active ->
       (* Try another split when its refinements can settle an earlier
          one. An absurd pattern can also need a constraint from an
