@@ -59,6 +59,39 @@ and directive cursor =
     public = !public;
   }
 
+(* The telescope of a module: parameters, and between them [(open M e)],
+   which opens a module for the parameters after it and for the body. *)
+and module_telescope cursor =
+  let params = ref (parameters cursor) in
+  while
+    kind cursor = Lex.Left_paren && matches cursor (cursor.position + 1) "open"
+  do
+    ignore (take cursor);
+    let first = take cursor in
+    let name =
+      if kind cursor = Lex.Name then qualified_name cursor
+      else fail cursor "expected a module name"
+    in
+    let arguments = module_arguments cursor in
+    let directive = directive cursor in
+    expect cursor Lex.Right_paren;
+    params :=
+      !params
+      @ [
+          {
+            visibility = Explicit;
+            names = [];
+            type_ = None;
+            irrelevant = false;
+            pattern = None;
+            local =
+              Some { token = first; decl = Open { name; arguments; directive } };
+          };
+        ]
+      @ parameters cursor
+  done;
+  !params
+
 and module_arguments cursor =
   let arguments = ref [] in
   while starts_atom cursor && not (word cursor "as") do
@@ -112,7 +145,7 @@ and module_ cursor first ~opened =
     | Lex.Name -> Some (qualified_name cursor)
     | _ -> fail cursor "expected a module name"
   in
-  let params = parameters cursor in
+  let params = module_telescope cursor in
   if accept cursor Lex.Equals then
     let name =
       match name with
@@ -475,7 +508,7 @@ let parse ?max_depth ?max_nodes tokens =
       in
       cursor.item <- -1;
       cursor.indent <- 0;
-      let params = parameters cursor in
+      let params = module_telescope cursor in
       expect_word cursor "where";
       let body = block cursor declaration in
       {

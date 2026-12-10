@@ -32,8 +32,12 @@ and binding = {
   type_ : expr option;
   irrelevant : bool;
   (* [((a , b) : T)] binds one unnamed variable and takes it apart: then
-     [names] is empty and this is the pattern. *)
+     [names] is empty and this is the pattern. [(p@(a , b) : T)] names the
+     variable as well: then [names] is that one name. *)
   pattern : expr option;
+  (* [(open M e)] in a module's telescope binds nothing: it is this
+     declaration, in force for the rest of the telescope and the body. *)
+  local : declaration option;
 }
 
 and lam_clause = { patterns : expr list; body : expr option }

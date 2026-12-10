@@ -52,9 +52,16 @@ let at_typed_binding cursor =
     done;
     !depth = 0 && raw_kind cursor !current = Lex.Colon
   in
+  (* [(x@(p) : A)]: a name for the value the pattern takes apart. *)
+  let aliased position =
+    raw_kind cursor position = Lex.Name
+    && raw_kind cursor (position + 1) = Lex.At
+    && pattern (position + 2)
+  in
   let after position =
     match raw_kind cursor position with
-    | Lex.Left_paren -> scan (position + 1) || pattern (position + 1)
+    | Lex.Left_paren ->
+        scan (position + 1) || pattern (position + 1) || aliased (position + 1)
     | Lex.Left_brace ->
         if
           raw_kind cursor (position + 1) = Lex.Left_brace
@@ -132,10 +139,19 @@ and typed_binding cursor =
     | _ -> fail cursor "expected a binding"
   in
   let names = ref [] in
-  (* A parenthesized pattern in place of the names. *)
+  (* A parenthesized pattern in place of the names, or after one name and
+     [@]. *)
   let pattern =
     if visibility = Explicit && kind cursor = Lex.Left_paren then
       Some (atom cursor)
+    else if
+      visibility = Explicit
+      && kind cursor = Lex.Name
+      && raw_kind cursor (cursor.position + 1) = Lex.At
+    then (
+      names := [ take cursor ];
+      ignore (take cursor);
+      Some (atom cursor))
     else None
   in
   while kind cursor <> Lex.Colon do
@@ -155,6 +171,7 @@ and typed_binding cursor =
     type_ = Some type_;
     irrelevant;
     pattern;
+    local = None;
   }
 
 (* Binders after a lambda or quantifier: names, hidden names, typed groups. *)
@@ -174,6 +191,7 @@ and binders cursor =
               type_ = None;
               irrelevant = false;
               pattern = None;
+              local = None;
             }
             :: !bindings
       | Lex.Left_brace ->
@@ -200,9 +218,14 @@ and binders cursor =
                   type_ = None;
                   irrelevant = false;
                   pattern = None;
+                  local = None;
                 }
                 :: !bindings)
             (List.rev !names)
+      | Lex.Left_paren when matches cursor (cursor.position + 1) "open" ->
+          (* [(open M e)]: left to the module header, which knows
+             declarations. *)
+          running := false
       | Lex.Left_paren -> unsupported cursor "pattern-matching binder"
       | _ -> running := false
   done;

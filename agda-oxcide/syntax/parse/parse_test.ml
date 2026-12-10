@@ -179,6 +179,37 @@ let lambdas_distinguish_binders_from_clauses () =
       | _ -> fail "absurd lambda was not parsed")
   | _ -> fail "expected three clauses"
 
+let a_module_telescope_may_open_a_module () =
+  match
+    declarations
+      "module T where\n\
+       module M (A : Set) (open N A using (x)) (y : x) where\n\
+      \  z : x\n\
+      \  z = y"
+  with
+  | [
+   {
+     decl =
+       Parse.Module
+         {
+           params =
+             [
+               { local = None; _ };
+               {
+                 names = [];
+                 local = Some { decl = Parse.Open { arguments = [ _ ]; _ }; _ };
+                 _;
+               };
+               { local = None; _ };
+             ];
+           _;
+         };
+     _;
+   };
+  ] ->
+      ()
+  | _ -> fail "the telescope did not keep the open declaration in its place"
+
 let pattern_synonyms_keep_their_parameters () =
   (match declarations "pattern yes a = true because ofʸ a" with
   | [
@@ -282,6 +313,8 @@ let () =
       case "records and fixities parse" records_and_fixities_parse;
       case "lambdas distinguish binders from clauses"
         lambdas_distinguish_binders_from_clauses;
+      case "a module telescope may open a module"
+        a_module_telescope_may_open_a_module;
       case "pattern synonyms keep their parameters"
         pattern_synonyms_keep_their_parameters;
       case "syntax declarations keep arguments and notation apart"

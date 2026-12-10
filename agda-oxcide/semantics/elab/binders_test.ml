@@ -39,6 +39,52 @@ f (x , y) = y
     (sigma ^ "g : ((a , b , c) : Σ ℕ (λ _ → ℕ)) → ℕ\ng p = 0\n")
     "a pattern binder needs the constructor of a record with eta"
 
+let a_pattern_binder_may_name_the_whole_and_stand_in_a_module_telescope () =
+  let product = sigma ^ "_×_ : Set → Set → Set\nA × B = Σ A (λ _ → B)\n" in
+  accepts
+    (product
+   ^ {|
+f : (p@(a , b) : ℕ × ℕ) → a + b ≡ fst p + snd p
+f q = refl
+module M (p@(a , b) : ℕ × ℕ) where
+  sum : ℕ
+  sum = a + b
+  whole : ℕ × ℕ
+  whole = p
+module N ((a , b) : ℕ × ℕ) where
+  second : ℕ
+  second = b
+t₁ : M.sum (1 , 2) ≡ 3
+t₁ = refl
+t₂ : M.whole (1 , 2) ≡ (1 , 2)
+t₂ = refl
+t₃ : N.second (1 , 2) ≡ 2
+t₃ = refl
+|}
+    );
+  (* The names of the pattern are known inside the module only, and are not
+     among what it exports. *)
+  rejects
+    (product
+   ^ "module M (p@(a , b) : ℕ × ℕ) where\n\
+     \  sum : ℕ\n\
+     \  sum = a + b\n\
+      leak : ℕ\n\
+      leak = a\n")
+    "not in scope: a";
+  rejects
+    (product
+   ^ "module M (p@(a , b) : ℕ × ℕ) where\n\
+     \  sum : ℕ\n\
+     \  sum = a + b\n\
+      x : ℕ\n\
+      x = M.a (1 , 2)\n")
+    "not in scope: M.a"
+
 let () =
   run "binders"
-    [ case "a binder may take a record apart" a_binder_may_take_a_record_apart ]
+    [
+      case "a binder may take a record apart" a_binder_may_take_a_record_apart;
+      case "a pattern binder may name the whole and stand in a module telescope"
+        a_pattern_binder_may_name_the_whole_and_stand_in_a_module_telescope;
+    ]

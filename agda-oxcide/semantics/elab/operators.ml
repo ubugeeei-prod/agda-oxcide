@@ -307,10 +307,18 @@ let closed_level level = VLevel (level, [])
 let lambda_names e (bindings : Parse.binding list) =
   List.concat_map
     (fun (binding : Parse.binding) ->
+      (match binding.local with
+      | Some declaration ->
+          unsupported e declaration.token
+            "a declaration in a telescope that is not a module's"
+      | None -> ());
       match binding.pattern with
       | Some pattern ->
           [
-            ( pattern.first,
+            ( (match binding.names with
+              | name :: _ -> name
+              | [] -> pattern.first),
+              binding.names <> [],
               binding.visibility,
               binding.type_,
               binding.irrelevant,
@@ -319,10 +327,15 @@ let lambda_names e (bindings : Parse.binding list) =
       | None ->
           List.map
             (fun name ->
-              (name, binding.visibility, binding.type_, binding.irrelevant, None))
+              ( name,
+                true,
+                binding.visibility,
+                binding.type_,
+                binding.irrelevant,
+                None ))
             binding.names)
     bindings
-  |> List.map (fun (name, visibility, type_, irrelevant, pattern) ->
+  |> List.map (fun (name, named, visibility, type_, irrelevant, pattern) ->
          let visibility =
            match visibility with
            | Parse.Explicit -> Explicit
@@ -330,8 +343,7 @@ let lambda_names e (bindings : Parse.binding list) =
            | Parse.Instance -> Instance
          in
          let spelling =
-           if
-             pattern <> None || (Lex.token e.tokens name).#kind = Lex.Underscore
+           if (not named) || (Lex.token e.tokens name).#kind = Lex.Underscore
            then "_"
            else text e name
          in

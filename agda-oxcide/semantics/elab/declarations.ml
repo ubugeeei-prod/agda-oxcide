@@ -392,7 +392,17 @@ and enclosed e ~outer ?qualifier ?(prepare = fun () -> ()) inner body =
 
 and module_ e ctx token name params body =
   let mark = Core.meta_count e.core in
-  let inner = bind_parameters ~generalize:true e ctx params in
+  (* The names a pattern in the telescope binds are known inside the module
+     and nowhere else. *)
+  let scope = e.scope and exports = e.exports in
+  let declared = e.declared in
+  let inner =
+    bind_parameters ~generalize:true ~patterns:true
+      ~local:(fun ctx declaration ->
+        declare_one e ctx declaration;
+        ctx)
+      e ctx params
+  in
   finish_declaration e mark;
   let contents =
     enclosed e ~outer:ctx.level
@@ -402,6 +412,9 @@ and module_ e ctx token name params body =
            name)
       inner body
   in
+  e.scope <- scope;
+  e.exports <- exports;
+  e.declared <- declared;
   ignore token;
   match name with
   | Some name ->

@@ -280,6 +280,7 @@
   agx-semantics.operators
   agx-semantics.metas
   agx-semantics.heads
+  agx-semantics.binders
   agx-semantics.expression)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))

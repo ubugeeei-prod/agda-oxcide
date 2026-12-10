@@ -36,6 +36,21 @@ let telescopes_bind_before_their_codomain () =
       require (third.type_ <> None) "a typed binder lost its type"
   | _ -> fail "the telescope was not parsed"
 
+let a_binder_may_be_a_pattern_with_or_without_a_name () =
+  (match (expression "((a , b) : A) → B").form with
+  | Concrete.Pi ([ { names = []; pattern = Some _; _ } ], _) -> ()
+  | _ -> fail "a pattern in place of the names");
+  (match (expression "(p@(a , b) : A) → B").form with
+  | Concrete.Pi
+      ( [ { names = [ _ ]; pattern = Some { form = Concrete.Paren _; _ }; _ } ],
+        _ ) ->
+      ()
+  | _ -> fail "a name and a pattern");
+  (* An as-pattern that is no binder is an application argument. *)
+  match (expression "f p@(a , b)").form with
+  | Concrete.Raw_app [ _; { form = Concrete.As _; _ } ] -> ()
+  | _ -> fail "an as-pattern among arguments"
+
 let quantifiers_allow_untyped_binders () =
   match (expression "∀ {n} m (k : A) → B").form with
   | Concrete.Pi ([ hidden; plain; typed ], _) ->
@@ -129,6 +144,8 @@ let () =
         a_parenthesized_arrow_is_one_domain;
       case "telescopes bind before their codomain"
         telescopes_bind_before_their_codomain;
+      case "a binder may be a pattern, with or without a name"
+        a_binder_may_be_a_pattern_with_or_without_a_name;
       case "quantifiers allow untyped binders" quantifiers_allow_untyped_binders;
       case "applications stay raw" applications_stay_raw;
       case "lambdas distinguish binders, clauses, and absurdity"

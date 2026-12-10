@@ -419,7 +419,8 @@ let rec bind_generalized e ctx bound index =
    generalizable variables that the parameters' types mention become hidden
    parameters before all of them, as they would become hidden arguments of a
    signature. A name that an earlier parameter binds is that parameter. *)
-let bind_parameters ?(generalize = false) e ctx (params : Parse.binding list) =
+let bind_parameters ?(generalize = false) ?(patterns = false) ?local e ctx
+    (params : Parse.binding list) =
   let ctx =
     if not generalize then ctx
     else
@@ -441,28 +442,58 @@ let bind_parameters ?(generalize = false) e ctx (params : Parse.binding list) =
   in
   List.fold_left
     (fun ctx (binding : Parse.binding) ->
-      (match binding.pattern with
-      | Some pattern ->
+      let bind_one ctx spelling type_ =
+        bind e ctx
+          (if spelling = "_" then "" else spelling)
+          {
+            name = spelling;
+            visibility = visibility_of binding.visibility;
+            irrelevant = binding.irrelevant;
+          }
+          type_
+      in
+      let type_of_binding ctx =
+        match binding.type_ with
+        | Some type_ -> eval e ctx (fst (Expression.check_type e ctx type_))
+        | None -> eval e ctx (fresh_meta e ctx)
+      in
+      match (binding.local, binding.pattern) with
+      | Some declaration, _ -> (
+          (* [(open M e)]: [local] elaborates it where it stands. *)
+          match local with
+          | Some elaborate -> elaborate ctx declaration
+          | None ->
+              unsupported e declaration.token "a declaration in this telescope")
+      | None, Some pattern when not patterns ->
           unsupported e pattern.first "a pattern in a parameter telescope"
-      | None -> ());
-      List.fold_left
-        (fun ctx name ->
-          Core.set_origin e.core name;
-          let type_ =
-            match binding.type_ with
-            | Some type_ -> eval e ctx (fst (Expression.check_type e ctx type_))
-            | None -> eval e ctx (fresh_meta e ctx)
+      | None, Some pattern ->
+          (* [((a , b) : T)] and [(p@(a , b) : T)]: one parameter, and names
+             for its parts that are definitions inside the module. *)
+          Core.set_origin e.core pattern.first;
+          let type_ = type_of_binding ctx in
+          let inner =
+            bind_one ctx
+              (match binding.names with
+              | name :: _ -> binder_spelling e name
+              | [] -> "_")
+              type_
           in
-          let spelling = binder_spelling e name in
-          bind e ctx
-            (if spelling = "_" then "" else spelling)
-            {
-              name = spelling;
-              visibility = visibility_of binding.visibility;
-              irrelevant = binding.irrelevant;
-            }
-            type_)
-        ctx binding.names)
+          let private_ = e.private_ and defined = e.defined in
+          e.private_ <- true;
+          e.defined <- [];
+          Binders.bind_pattern e inner
+            (tree_of ~sections:false e inner pattern)
+            (Var 0) type_;
+          let inner = hide e.defined inner in
+          e.private_ <- private_;
+          e.defined <- defined;
+          inner
+      | None, None ->
+          List.fold_left
+            (fun ctx name ->
+              Core.set_origin e.core name;
+              bind_one ctx (binder_spelling e name) (type_of_binding ctx))
+            ctx binding.names)
     ctx params
 
 (* Elaborate a signature in the section context and return its type over that

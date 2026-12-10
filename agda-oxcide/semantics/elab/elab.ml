@@ -169,8 +169,11 @@ let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
     | Some (_, params) ->
         let mark = Core.meta_count e.core in
         let ctx =
-          Generalization.bind_parameters ~generalize:true e (Context.empty ())
-            params
+          Generalization.bind_parameters ~generalize:true ~patterns:true
+            ~local:(fun ctx declaration ->
+              Declarations.declare_one e ctx declaration;
+              ctx)
+            e (Context.empty ()) params
         in
         Metas.finish_declaration e mark;
         ctx

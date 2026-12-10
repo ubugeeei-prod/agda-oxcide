@@ -25,21 +25,21 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-10 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library: 108 check. A module
+1,187 modules under `src` of the pinned standard library: 110 check. A module
 fails at the first thing that is not implemented, in itself or in a module it
 imports, so a few root modules account for nearly all failures. The first
 failures and the number of modules each stops:
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 200 | a pattern in a lambda binder | `Algebra.Consequences.Setoid` |
-| 168 | an `instance` block | `Data.Nat.Base` |
+| 219 | two types that are not made equal | `Relation.Binary.Reasoning.Syntax` |
+| 172 | an `instance` block | `Data.Nat.Base` |
 | 143 | a named `where` module | `Data.List.Base` |
-| 89 | two types that must share a universe | `Function.Structures` |
+| 90 | two types that must share a universe | `Function.Structures` |
 | 56 | a definition without a signature that takes arguments | `Relation.Binary.Construct.Composition` and others |
 | 43 | a generalizable variable in a field's type | `Effect.Functor`, `Effect.Choice` |
-| 36 | `Agda.Builtin.Size` | `Size` |
-| 26 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
+| 37 | `Agda.Builtin.Size` | `Size` |
+| 28 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 
 Behind these are instance search, module application, `do` notation, record
 updates, the builtin modules for strings, characters, input and output, and
@@ -77,6 +77,7 @@ language is implemented.
 - [x] Names that are also parts of operators. See decision 0103.
 - [x] Generalizable variables as metavariables: each variable with its own
   nested variables. See decision 0104.
+- [x] Patterns and openings in a module's telescope. See decision 0105.
 - [ ] The rows of the table, in order.
 
 ### Performance TODOs

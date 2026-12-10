@@ -209,6 +209,46 @@ l = now 1
 |}
     )
 
+let a_module_may_be_opened_in_a_telescope () =
+  let definitions =
+    {|
+module Definitions (A : Set) (x : A) where
+  Self : Set
+  Self = x ≡ x
+  twice : A → A
+  twice y = y
+|}
+  in
+  (* What it brings into scope is known to the parameters after it and to
+     the body, *)
+  accepts
+    (definitions
+   ^ {|
+module Use (A : Set) (x : A) (open Definitions A x) (p : Self) where
+  it : Self
+  it = p
+  again : A
+  again = twice x
+t : Use.it ℕ 3 refl ≡ refl
+t = refl
+u : Use.again ℕ 3 refl ≡ 3
+u = refl
+|}
+    );
+  (* and is not among what the module exports. *)
+  rejects
+    (definitions
+   ^ {|
+module Use (A : Set) (x : A) (open Definitions A x) (p : Self) where
+  it : Self
+  it = p
+leak : Set
+leak = Use.Self ℕ 3 refl
+|}
+    )
+    "not in scope: Use.Self";
+  rejects "f : (open M) → ℕ\nf = 0\n" "expected"
+
 let private_names_stay_inside_their_module () =
   accepts
     {|
@@ -385,6 +425,8 @@ let () =
       case "a module can be given another name"
         a_module_can_be_given_another_name;
       case "module parameters are generalized" module_parameters_are_generalized;
+      case "a module may be opened in a telescope"
+        a_module_may_be_opened_in_a_telescope;
       case "private names stay inside their module"
         private_names_stay_inside_their_module;
       case "a definition cannot reuse the name of a bound variable"
