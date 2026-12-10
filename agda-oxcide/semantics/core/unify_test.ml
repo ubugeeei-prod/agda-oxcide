@@ -473,6 +473,20 @@ let () =
         (Eval.quote st 0 (eval st [] (Meta solvable))
         = Lam (explicit "x", Lam (explicit "x", Var 1)))
         "the wrong solution was recorded");
+  it "should solve an argument equation once its common head is frozen"
+    (fun () ->
+      let st = create () in
+      let family = fresh_meta st and index = fresh_meta st in
+      let variable = variable 0 in
+      let hole = VFlex (index, [ EApp variable ]) in
+      let apply argument = VFlex (family, [ EApp argument ]) in
+      Unify.equate st 1 (apply hole) (apply variable);
+      assert_eq ~expected:false (meta_solved st index);
+      freeze_meta st family;
+      assert_eq ~expected:None (Unify.retry st);
+      assert_eq ~expected:[] (postponed st);
+      assert_eq ~expected:true (Unify.convertible st 1 hole variable);
+      assert_eq ~expected:false (meta_solved st family));
   it "should ensure that solutions stay in scope and acyclic" (fun () ->
       let st = create () in
       let meta = fresh_meta st in

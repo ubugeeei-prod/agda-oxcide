@@ -400,6 +400,12 @@ let generalize e (ctx : ctx) (g : generalization) term =
   | _ ->
       let variables = order_variables e ctx variables in
       let metas = List.map (fun (meta, _, _) -> meta) variables in
+      (* These metavariables now stand for universally quantified arguments.
+         Their applications can determine the remaining indices before those
+         metavariables are moved into the generalized telescope. *)
+      List.iter (Core.freeze_meta e.core) metas;
+      if Core.postponed e.core <> [] then
+        finish_declaration ~defer:true e (Core.meta_count e.core);
       let term = rescope e ctx metas term in
       let arity = ctx.level in
       let rec binders earlier = function
@@ -410,8 +416,6 @@ let generalize e (ctx : ctx) (g : generalization) term =
             :: binders (meta :: earlier) rest
       in
       let body = abstract_metas ~arity metas term in
-      (* From here on such a metavariable stands for the argument. *)
-      List.iter (Core.freeze_meta e.core) metas;
       ( List.fold_right
           (fun (binder, type_) body -> Pi (binder, type_, body))
           (binders [] variables) body,

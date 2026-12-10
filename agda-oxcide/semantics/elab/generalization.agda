@@ -2,10 +2,35 @@
 
 module generalization where
 
-open import Agda.Primitive using (Level; lzero; lsuc)
+open import Agda.Primitive using (Level; lzero; lsuc; _⊔_)
 open import Agda.Builtin.Nat using (zero; suc; _+_; _<_) renaming (Nat to ℕ)
 open import Agda.Builtin.Bool using (Bool; true; false)
 open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.List using (List; []; _∷_)
+
+module IndexedRelation where
+  private
+    variable
+      a b c ℓ : Level
+      A : Set a
+      B : Set b
+      R : A → B → Set ℓ
+
+  infixr 5 _∷_
+
+  data Pointwise {A : Set a} {B : Set b} (R : A → B → Set ℓ) : List A → List B → Set (a ⊔ b ⊔ ℓ) where
+    [] : Pointwise R [] []
+    _∷_ : ∀ {x y xs ys} → R x y → Pointwise R xs ys → Pointwise R (x ∷ xs) (y ∷ ys)
+
+  -- Once R is generalized, the head R determines the indices of rel.
+  fold : (P : ∀ {xs ys} → Pointwise R xs ys → Set c) →
+         (∀ {x y xs ys} {tail : Pointwise R xs ys} → (rel : R x y) → P tail → P (rel ∷ tail)) →
+         P [] → ∀ {xs ys} (proof : Pointwise R xs ys) → P proof
+  fold P step base [] = base
+  fold P step base (rel ∷ tail) = step rel (fold P step base tail)
+
+  one : fold {R = _≡_} (λ _ → ℕ) (λ _ count → suc count) 0 ((refl {x = 3}) ∷ []) ≡ 1
+  one = refl
 
 -- A signature is elaborated with a metavariable for each generalizable
 -- variable it mentions. Those that are left unsolved become hidden

@@ -109,7 +109,9 @@ and unify st solving level left right =
         unify_spine st solving level left_spine right_spine
     | VFlex (left_meta, left_spine), VFlex (right_meta, right_spine) ->
         if left_meta = right_meta then (
-          if not (same_spine st level left_spine right_spine) then
+          if meta_frozen st left_meta then
+            unify_spine st solving level left_spine right_spine
+          else if not (same_spine st level left_spine right_spine) then
             postpone st solving level left right)
         else if not solving then raise Mismatch
         else if
