@@ -148,6 +148,25 @@ record Sub (R : ℕ → ℕ → Set) : Set₁ where
 
 let () =
   describe "records" @@ fun it ->
+  it "should check wide record assignments in declaration order" (fun () ->
+      let names = List.init 40 (Printf.sprintf "f%02d") in
+      let declarations =
+        List.map (fun name -> "    " ^ name ^ " : ℕ\n") names
+      in
+      let prefix =
+        "record Wide : Set where\n  field\n" ^ String.concat "" declarations
+      in
+      let assignments = List.rev_map (fun name -> name ^ " = 0") names in
+      let record extra =
+        prefix ^ "value : Wide\nvalue = record { "
+        ^ String.concat " ; " (assignments @ extra)
+        ^ " }\n"
+      in
+      accepts (record [] ^ "computed : Wide.f00 value ≡ 0\ncomputed = refl\n");
+      rejects (record [ "f00 = 1" ]) "duplicate record field: f00";
+      rejects
+        (record [ "bogus = 1"; "missing = 2" ])
+        "not a field of this record: bogus");
   it "should fill record fields from applied modules" (fun () ->
       let prefix =
         {|

@@ -167,6 +167,8 @@ The [parallel standard library comparison](history/2026_12_11_parallel_stdlib_ro
 measures checking 46 roots with one, two, four, or eight workers.
 The [nested singleton record comparison](history/2026_12_11_nested_eta_units/README.md)
 checks eta for records with singleton fields.
+The [record assignment comparison](history/2026_12_11_indexed_record_assignments/README.md)
+measures checking explicit assignments out of order in wide records.
 The [JSON string comparison](history/2026_12_10_json_string_allocation/README.md)
 tracks the heap and timing cost of string decoding in these editor workloads.
 The [parsed import experiment](history/2026_12_11_parsed_import_reuse/README.md)

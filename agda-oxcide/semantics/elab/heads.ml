@@ -686,6 +686,74 @@ let check_constructor ~apply ~check e ctx token ids arguments expected =
 
 type record_value = Written_field of Parse.expr | Module_field of int * entity
 
+type indexed_record_field = {
+  name_token : int;
+  value : Parse.expr;
+  mutable duplicate : bool;
+  mutable used : bool;
+}
+
+type written_record_fields =
+  | Short_fields of (int * Parse.expr) list ref
+  | Indexed_fields of indexed_record_field Scope.Names.t
+
+let index_record_fields e fields =
+  if List.length fields < 32 then Short_fields (ref fields)
+  else
+    let add index (name_token, value) =
+      Core.tick e.core;
+      let spelling = text e name_token in
+      match Scope.Names.find_opt spelling index with
+      | Some field ->
+          field.duplicate <- true;
+          index
+      | None ->
+          Scope.Names.add spelling
+            { name_token; value; duplicate = false; used = false }
+            index
+    in
+    Indexed_fields (List.fold_left add (Scope.no_names ()) fields)
+
+let consume_record_field e fields spelling =
+  match fields with
+  | Short_fields remaining -> (
+      match
+        List.partition
+          (fun (token, _) -> Lex.matches e.tokens token spelling)
+          !remaining
+      with
+      | [ (_, value) ], rest ->
+          remaining := rest;
+          Some (Written_field value)
+      | [], _ -> None
+      | (token, _) :: _, _ ->
+          fail e token ("duplicate record field: " ^ spelling))
+  | Indexed_fields index -> (
+      match Scope.Names.find_opt spelling index with
+      | None -> None
+      | Some { duplicate = true; name_token; _ } ->
+          fail e name_token ("duplicate record field: " ^ spelling)
+      | Some field ->
+          field.used <- true;
+          Some (Written_field field.value))
+
+let check_unused_record_fields e = function
+  | Short_fields remaining -> (
+      match !remaining with
+      | (field, _) :: _ ->
+          fail e field ("not a field of this record: " ^ text e field)
+      | [] -> ())
+  | Indexed_fields index ->
+      let first =
+        Scope.Names.fold
+          (fun _ field first ->
+            Core.tick e.core;
+            if field.used then first else min field.name_token first)
+          index max_int
+      in
+      if first <> max_int then
+        fail e first ("not a field of this record: " ^ text e first)
+
 (* A record expression, checked field by field in declaration order.
    Explicit assignments take precedence over fields supplied by a module. *)
 let check_record ~check ~check_member e ctx (expr : Parse.expr) fields modules
@@ -724,22 +792,14 @@ let check_record ~check ~check_member e ctx (expr : Parse.expr) fields modules
                  (Core.global e.core constructor).type_value parameters)
           in
           let term = ref (Con constructor) in
-          let remaining = ref fields in
+          let fields = index_record_fields e fields in
           Array.iter
             (fun projection ->
               let name = Core.short_name (Core.global e.core projection).name in
               let value =
-                match
-                  List.partition
-                    (fun (field, _) -> String.equal (text e field) name)
-                    !remaining
-                with
-                | [ (_, value) ], rest ->
-                    remaining := rest;
-                    Some (Written_field value)
-                | [], _ -> module_field name
-                | (field, _) :: _, _ ->
-                    fail e field ("duplicate record field: " ^ name)
+                match consume_record_field e fields name with
+                | Some _ as written -> written
+                | None -> module_field name
               in
               match (Core.force e.core !type_, value) with
               | VPi (binder, domain, closure), value when binder.irrelevant ->
@@ -764,10 +824,7 @@ let check_record ~check ~check_member e ctx (expr : Parse.expr) fields modules
                   type_ := Core.instantiate e.core closure (eval e ctx checked)
               | _ -> raise (Internal "record constructor arity"))
             info.projections;
-          (match !remaining with
-          | (field, _) :: _ ->
-              fail e field ("not a field of this record: " ^ text e field)
-          | [] -> ());
+          check_unused_record_fields e fields;
           !term
       | _ -> fail e expr.first (show e ctx expected ^ " is not a record type"))
   | other -> fail e expr.first (show e ctx other ^ " is not a record type")
