@@ -22,6 +22,21 @@ iterate f (suc n) = f (iterate f n)
 partial-functions-agree : ∀ k n → iterate (add-left k) n ≡ iterate (add-right k) n
 partial-functions-agree k n = refl
 
+length : List ℕ → ℕ
+length [] = zero
+length (_ ∷ xs) = suc (length xs)
+
+offset : ∀ m {n} → suc (n + m) ≡ suc (n + m) → ℕ
+offset m {n} _ = n
+
+-- Addition may return a list length that is itself blocked. A different
+-- rigid head lets conversion recover the first addend from two sums.
+get-offset : List ℕ → List ℕ → ℕ
+get-offset xs zs = offset (length xs) (refl {x = length (zero ∷ zs) + length xs})
+
+blocked-addends : get-offset (1 ∷ []) (2 ∷ 3 ∷ []) ≡ 2
+blocked-addends = refl
+
 -- Two different variables of a fieldless eta record have the same
 -- record expansion. The domain, including its parameters, matters.
 unit-eta : (x y : ⊤) → x ≡ y

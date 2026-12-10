@@ -341,6 +341,12 @@ and returns_distinct_head st id spine =
   let distinct argument =
     match force st argument with
     | VRigid _ | VLit _ -> true
+    | VBlocked (head, _, blocker) when head <> id && blocker = rigid -> (
+        (* A zero left addend returns the right neutral. Its different
+           stable head cannot equal a blocked addition of naturals. *)
+        match (global st id).definition with
+        | Function { builtin = Some Nat_plus; _ } -> true
+        | _ -> false)
     | VCon (constructor, fields) ->
         let info = constructor_info st constructor in
         (not (eta_record st info.datatype)) && saturated fields info.fields
