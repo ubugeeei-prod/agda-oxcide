@@ -331,56 +331,61 @@ and solve st level meta spine value left right =
     prune st level meta spine value;
     postpone st true level left right)
 
-(* [?m x … x … = t] where [t] mentions the repeated [x] has no one solution.
-   What can be said is that a solution has no use for an argument whose
-   variable [t] does not mention, and the metavariable is restricted to the
-   others: [?m := λ … . ?n (those kept)]. Another equation on [?m] may then
-   be a pattern: of [?g … x y x = f x] and [?g … x y y = f y], the first
-   drops [y] and the second then reads [?n f x y = f y]. Upstream prunes in
-   the same case, and not without it. *)
+(* If every argument is headed by a rigid variable, a solution cannot
+   inspect one with a pattern match. Drop arguments whose head is absent
+   from the right-hand side. With [?g f y y = f y] and
+   [?g f y (to x) = f (to x)], the latter drops the second argument; the
+   former then becomes a pattern and solves the restricted metavariable. *)
 and prune st level meta spine value =
-  let variables =
-    List.map
-      (function
-        | EApp argument -> (
-            match force st argument with
-            | VRigid (variable, []) -> variable
-            | _ -> -1)
-        | EProj _ -> -1)
-      spine
-  in
-  let rec repeated = function
-    | [] -> false
-    | variable :: rest -> List.mem variable rest || repeated rest
-  in
-  if
-    (not st.metas.(meta).frozen)
-    && (not (List.mem (-1) variables))
-    && repeated variables
-  then
-    let mentioned = free_variables level (quote st level value) in
-    (* The spine is innermost first; the solution binds outermost first. *)
-    let arguments = List.rev variables in
-    let count = List.length arguments in
-    if List.exists (fun variable -> not (List.mem variable mentioned)) arguments
-    then (
-      let origin = st.origin in
-      st.origin <- st.metas.(meta).origin;
-      let restricted = fresh_meta st in
-      st.origin <- origin;
-      let body, _ =
-        List.fold_left
-          (fun (body, position) variable ->
-            ( (if List.mem variable mentioned then
-                 App (body, Var (count - 1 - position))
-               else body),
-              position + 1 ))
-          (Meta restricted, 0) arguments
-      in
-      let rec wrap count term =
-        if count = 0 then term else wrap (count - 1) (Lam (explicit "x", term))
-      in
-      set_solution st meta (eval st [] (wrap count body)))
+  if not st.metas.(meta).frozen then
+    let rec contains variable (heads @ local) =
+      match heads with
+      | [] -> false
+      | head :: rest ->
+          tick st;
+          head = variable || contains variable rest
+    in
+    let rec collect (heads @ local) arity non_pattern spine @ local =
+      match spine with
+      | [] -> if non_pattern then exclave_ Some (arity, heads) else None
+      | EApp argument :: rest -> (
+          tick st;
+          match force st argument with
+          | VRigid (variable, eliminations) ->
+              let non_pattern =
+                non_pattern || eliminations <> [] || contains variable heads
+              in
+              exclave_ collect (variable :: heads) (arity + 1) non_pattern rest
+          | _ -> None)
+      | EProj _ :: _ -> None
+    in
+    match collect [] 0 false spine with
+    | None -> ()
+    | Some (arity, arguments) ->
+        (* Prepending the heads above puts the outermost argument first. *)
+        let mentioned = free_variables level (quote st level value) in
+        let rec drops (arguments @ local) =
+          match arguments with
+          | [] -> false
+          | head :: rest -> (not (contains head mentioned)) || drops rest
+        in
+        if drops arguments then (
+          let origin = st.origin in
+          st.origin <- st.metas.(meta).origin;
+          let restricted = fresh_meta st in
+          st.origin <- origin;
+          let rec keep body index (arguments @ local) =
+            match arguments with
+            | [] -> body
+            | head :: rest ->
+                let body =
+                  if contains head mentioned then App (body, Var index)
+                  else body
+                in
+                keep body (index - 1) rest
+          in
+          let body = keep (Meta restricted) (arity - 1) arguments in
+          ignore (install st meta arity body))
 
 (* Solve [meta spine := value] when the spine is a pattern and the value stays
    within the metavariable's scope. *)

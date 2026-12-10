@@ -161,6 +161,26 @@ let a_repetition_restricts_the_metavariable_to_what_is_mentioned () =
     (not (meta_solved st meta))
     "a metavariable was restricted for nothing"
 
+let a_rigid_application_permits_pruning () =
+  let st = create () in
+  let meta = fresh_meta st in
+  let from = variable 0 and y = variable 1 and x = variable 2 in
+  let to_x = VRigid (3, [ EApp x ]) in
+  let inverse argument = VRigid (0, [ EApp argument ]) in
+  let unknown argument = VFlex (meta, [ EApp argument; EApp y; EApp from ]) in
+  Unify.equate st 4 (unknown y) (inverse y);
+  require (not (meta_solved st meta)) "the duplicate position was chosen";
+  Unify.equate st 4 (unknown to_x) (inverse to_x);
+  require (meta_solved st meta) "the unused argument was kept";
+  require (Unify.retry st = None) "the pruned equations did not solve";
+  require (postponed st = []) "the pruned equations remained postponed";
+  require
+    (Unify.convertible st 4 (unknown y) (inverse y))
+    "the solution does not satisfy the first equation";
+  require
+    (Unify.convertible st 4 (unknown to_x) (inverse to_x))
+    "the solution does not satisfy the second equation"
+
 let a_kept_metavariable_is_the_one_left_unsolved () =
   let x = variable 0 in
   let either order =
@@ -324,6 +344,21 @@ let a_reduction_can_return_the_same_blocked_call () =
   Unify.equate st 2 hole chosen;
   require (Unify.retry st = None) "a valid reducing choice was rejected";
   require (postponed st = []) "the equation did not resume"
+
+let arguments_that_can_be_matched_prevent_pruning () =
+  let st = create () in
+  let _, chosen = selection st in
+  let x = variable 0 in
+  let check argument =
+    let meta = fresh_meta st in
+    Unify.equate st 1 (VFlex (meta, [ EApp argument; EApp x ])) chosen;
+    require
+      (not (meta_solved st meta))
+      "a potentially needed argument was dropped"
+  in
+  check chosen;
+  check (VFlex (fresh_meta st, []));
+  equal_int ~expected:2 (List.length (postponed st))
 
 let two_metavariables_are_solved_from_either_side () =
   let st = create () in
@@ -496,6 +531,10 @@ let () =
         "should ensure that a repetition restricts the metavariable to what is \
          mentioned"
         a_repetition_restricts_the_metavariable_to_what_is_mentioned;
+      it
+        "should prune beside a rigid application and solve the remaining \
+         equations"
+        a_rigid_application_permits_pruning;
       it "should ensure that a kept metavariable is the one left unsolved"
         a_kept_metavariable_is_the_one_left_unsolved;
       it "should ensure that a frozen metavariable is not solved"
@@ -510,6 +549,8 @@ let () =
         a_rigid_argument_distinguishes_a_reduction_from_a_blocked_call;
       it "should postpone when reduction can return the same blocked call"
         a_reduction_can_return_the_same_blocked_call;
+      it "should preserve arguments when another argument can be matched"
+        arguments_that_can_be_matched_prevent_pruning;
       it "should ensure that two metavariables are solved from either side"
         two_metavariables_are_solved_from_either_side;
       it "should ensure that conversion does not solve metavariables"

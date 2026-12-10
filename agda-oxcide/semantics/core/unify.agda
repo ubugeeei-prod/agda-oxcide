@@ -96,6 +96,31 @@ other-solves₁ f x y = refl
 other-fails₂ : other suc 0 1 1 ≡ suc 1 → 1 ≡ 2
 other-fails₂ p = p
 
+-- The second equation ?g from y (to x) = from (to x) lets us remove the
+-- middle slot. With it gone, ?g from y y = from y determines the inverse
+-- function. The application to x has a rigid head just as y does.
+expose-inverse : (to : ℕ → ℕ) {from : ℕ → ℕ} →
+                 ((x : ℕ) → from (to x) ≡ x) →
+                 (y : ℕ) → from y ≡ from y
+expose-inverse to inverse y = refl
+
+infer-inverse : (to from : ℕ → ℕ) →
+                ((x : ℕ) → from (to x) ≡ x) →
+                (y : ℕ) → from y ≡ from y
+infer-inverse to from inverse y = expose-inverse to inverse y
+
+-- A matchable argument changes the reasoning: mask x zero mentions no x
+-- after reduction, but its other branch still needs x.
+mask : ℕ → ℕ → ℕ
+mask x zero = zero
+mask x (suc n) = x
+
+mask-at-zero : ∀ x → mask x zero ≡ zero
+mask-at-zero x = refl
+
+mask-at-successor : ∀ x n → mask x (suc n) ≡ x
+mask-at-successor x n = refl
+
 -- A function applied to a metavariable against the same function stuck on
 -- a variable, f ?m = f x. If every clause of f gives a constructor, f ?m
 -- can never reduce to the stuck f x, so the two are equal only as the same
