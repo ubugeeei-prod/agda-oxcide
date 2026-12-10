@@ -45,6 +45,27 @@ let capacities_and_marked_code_are_skipped () =
     (descriptions "let k = (65599 [@no_mutation]) + 1\n"
     |> List.filter (fun description -> description <> "+ -> -"))
 
+(* [assert false] has any type only while its argument is the literal. *)
+let assert_false_is_left_alone () =
+  equal_strings ~expected:[ "true flipped" ]
+    (descriptions
+       "let f = function Some x -> x | None -> assert false\n\
+        let g = assert true\n")
+
+(* An error may start before the wrapper it is about, at the expression that
+   encloses it on the same line. *)
+let errors_before_a_wrapper_map_to_the_next_site () =
+  let source = "let f x = g (x = 0)\n" in
+  let sites = Mutants.sites ~first:0 source in
+  let result = Mutants.instrument source sites in
+  let lines = String.split_on_char '\n' result.text in
+  let line = List.length lines - 1 in
+  let text = List.nth lines (line - 1) in
+  require (String.starts_with ~prefix:"let f x = g " text) text;
+  match Mutants.site_at result ~line ~column:10 with
+  | Some id -> equal_int ~expected:(List.hd sites).id id
+  | None -> fail "no site after the error position"
+
 let identifiers_are_numbered_from_first () =
   let ids =
     List.map
@@ -159,6 +180,9 @@ let () =
       case "sites follow the source" sites_follow_the_source;
       case "capacities and marked code are skipped"
         capacities_and_marked_code_are_skipped;
+      case "assert false is left alone" assert_false_is_left_alone;
+      case "errors before a wrapper map to the next site"
+        errors_before_a_wrapper_map_to_the_next_site;
       case "identifiers are numbered from first"
         identifiers_are_numbered_from_first;
       case "positions are lines and byte columns"

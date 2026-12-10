@@ -78,7 +78,16 @@ let sites ~first source =
   in
   let operand (expression : expression) = span_of expression.pexp_loc in
   let expr (iterator : Ast_iterator.iterator) (expression : expression) =
-    if not (marked expression.pexp_attributes) then (
+    let assert_false =
+      match expression.pexp_desc with
+      | Pexp_assert
+          { pexp_desc = Pexp_construct ({ txt = Lident "false"; _ }, None); _ }
+        ->
+          true
+      | _ -> false
+    in
+    (* [assert false] has any type only while its argument is the literal. *)
+    if (not assert_false) && not (marked expression.pexp_attributes) then (
       (match expression.pexp_desc with
       | Pexp_constant { pconst_desc = Pconst_integer (text, None); _ } -> (
           match int_of_string_opt text with
@@ -314,6 +323,24 @@ let site_at instrumented ~line ~column =
             | _ -> Some (id, span)
           else best)
         None instrumented.regions
+      |> (function
+           | Some _ as found -> found
+           | None ->
+               (* An error that starts before every wrapper around its
+                  position is about the first wrapper after it on its line. *)
+               let line_end =
+                 Option.value
+                   (String.index_from_opt instrumented.text position '\n')
+                   ~default:(String.length instrumented.text)
+               in
+               List.fold_left
+                 (fun best (id, span) ->
+                   if position <= span.start && span.start < line_end then
+                     match best with
+                     | Some (_, other) when other.start <= span.start -> best
+                     | _ -> Some (id, span)
+                   else best)
+                 None instrumented.regions)
       |> Option.map fst
 
 type location = { file : string; line : int; column : int }

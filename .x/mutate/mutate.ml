@@ -35,7 +35,8 @@ let git arguments =
 (* Wrappers bind operands to names, which an allocation check may reject;
    the mirror builds without it. *)
 let without_allocation_check text =
-  let marker = "-zero-alloc-check all" in
+  let marker = "-zero-alloc-check all"
+  and replacement = "-zero-alloc-check none" in
   let length = String.length marker in
   let output = Buffer.create (String.length text) in
   let rec go index =
@@ -43,13 +44,20 @@ let without_allocation_check text =
     else if
       index + length <= String.length text
       && String.equal (String.sub text index length) marker
-    then go (index + length)
+    then (
+      Buffer.add_string output replacement;
+      go (index + length))
     else (
       Buffer.add_char output text.[index];
       go (index + 1))
   in
   go 0;
   Buffer.contents output
+
+(* Functions marked [@zero_alloc] are checked even without the flag, so the
+   whole workspace turns the check off. *)
+let unchecked_allocation =
+  "\n(env\n (_\n  (ocamlopt_flags\n   (:standard -zero-alloc-check none))))\n"
 
 let place path text =
   let target = Filename.concat mirror path in
@@ -82,7 +90,9 @@ let synchronize () =
          then
            let text = read_file path in
            place path
-             (if String.equal (Filename.basename path) "dune" then
+             (if String.equal path "dune-workspace" then
+                text ^ unchecked_allocation
+              else if String.equal (Filename.basename path) "dune" then
                 without_allocation_check text
               else text));
   List.iter
@@ -95,11 +105,14 @@ let synchronize () =
           Unix.symlink (Filename.concat (Sys.getcwd ()) path) target)
     submodules
 
+(* Allocation tests measure the compiled code, which the wrappers change; they
+   are not run against mutants. *)
 let modules suffix directory =
   Sys.readdir directory |> Array.to_list
   |> List.filter (fun name ->
          Filename.check_suffix name ".ml"
-         && Bool.equal (Filename.check_suffix name "_test.ml") suffix)
+         && Bool.equal (Filename.check_suffix name "_test.ml") suffix
+         && not (String.equal name "allocation_test.ml"))
   |> List.sort String.compare
   |> List.map (Filename.concat directory)
 
@@ -251,7 +264,22 @@ let main () =
      run_tests ~environment:(environment None) ~timeout:600. executables
    with
   | Survived -> ()
-  | Killed | Timed_out -> fail "the tests fail with every mutant switched off");
+  | Killed | Timed_out ->
+      List.iter
+        (fun test ->
+          let previous = Sys.getcwd () in
+          Sys.chdir (Filename.dirname test);
+          let result =
+            Fun.protect
+              ~finally:(fun () -> Sys.chdir previous)
+              (fun () ->
+                Exec.run ~environment:(environment None) ~timeout:600. [ test ])
+          in
+          if result.status <> Exited 0 then
+            fail
+              (Printf.sprintf "%s fails with every mutant switched off:\n%s%s"
+                 test result.stdout result.stderr))
+        executables);
   let timeout =
     match timeout with
     | Some seconds -> seconds
