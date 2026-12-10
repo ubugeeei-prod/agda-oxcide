@@ -91,6 +91,30 @@ let infer_definition e ctx name token (clause : Parse.clause) =
       end_group e
   | _ -> fail e token ("missing type signature for " ^ name)
 
+(* [let (a , b) = e]: the value is taken apart by the constructor of a
+   record with eta-equality, which cannot fail to match; the names are
+   definitions that project it. *)
+let pattern_binding e (ctx : ctx) token (clause : Parse.clause) =
+  let mark = Core.meta_count e.core in
+  let term, type_ = Expression.infer e ctx (Option.get clause.rhs) in
+  let term, type_ = Heads.insert_implicit e ctx term type_ in
+  finish_declaration e mark;
+  e.auxiliaries <- e.auxiliaries + 1;
+  let value =
+    add_function e ctx
+      (Printf.sprintf "let-%d" e.auxiliaries)
+      (quote e ctx type_)
+  in
+  let rec bound count tree =
+    if count = 0 then tree else bound (count - 1) (Bind tree)
+  in
+  install e value (bound ctx.level (Body term));
+  Binders.bind_pattern e ctx
+    (Operators.tree_of ~sections:false e ctx clause.lhs)
+    (fst (Heads.global_reference e ctx value ctx.level))
+    type_;
+  ignore token
+
 (* Define a function from its clauses. Clauses that project the result
    define it field by field, each field as a function of its own. *)
 let rec define_group e ctx id name head mine =
@@ -129,6 +153,17 @@ let rec define_clauses e ctx clauses =
           let mine, rest = own [] clauses in
           (match function_of e name with
           | Some id -> define_group e ctx id name head mine
+          | None
+            when e.shadowing
+                 && (match Scope.find e.scope name with
+                    | Some { entity = Constructors _; _ } ->
+                        local 0 name ctx.names < 0
+                    | _ -> false)
+                 && List.length mine = 1
+                 && clause.withs = [] && clause.rewrites = []
+                 && clause.with_patterns = [] && clause.where_ = None
+                 && clause.rhs <> None ->
+              pattern_binding e ctx head clause
           | None ->
               if Spellings.mem name e.declared then
                 fail e head ("duplicate definition of " ^ name)

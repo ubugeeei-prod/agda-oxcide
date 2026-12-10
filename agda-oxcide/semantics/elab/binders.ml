@@ -2,7 +2,6 @@ open Core
 open Context
 open Session
 open Operators
-open Metas
 
 (* Take a value of a record type apart by a constructor pattern. A record
    with eta is its constructor applied to its projections, so the pattern
@@ -20,7 +19,7 @@ let rec bind_pattern e ctx (tree : Parse.expr Mixfix.tree) term type_ =
   in
   let constructor token name arguments =
     match (Scope.find e.scope name, Core.force e.core type_) with
-    | Some { entity = Constructors ids; _ }, VDef (data, _) -> (
+    | Some { entity = Constructors ids; _ }, VDef (data, spine) -> (
         match datatype_of e data with
         | Some ({ record = true; eta = true; _ } as info)
           when List.mem info.constructors.(0) ids ->
@@ -30,14 +29,17 @@ let rec bind_pattern e ctx (tree : Parse.expr Mixfix.tree) term type_ =
             let value = eval e ctx term in
             List.iteri
               (fun field argument ->
+                (* The type of a field is its projection's type at the
+                   record's parameters and at the value. *)
                 let projection = info.projections.(field) in
-                let part = Core.project e.core value field projection in
-                match type_of e ctx part with
-                | Some field_type ->
-                    bind_pattern e ctx argument
-                      (Proj (term, field, projection))
-                      field_type
-                | None -> fail e token "the type of this field is not known")
+                let field_type =
+                  List.fold_left (instantiate_pi e)
+                    (Core.global e.core projection).type_value
+                    (take info.parameters (arguments_of_spine spine) @ [ value ])
+                in
+                bind_pattern e ctx argument
+                  (Proj (term, field, projection))
+                  field_type)
               arguments
         | _ ->
             fail e token

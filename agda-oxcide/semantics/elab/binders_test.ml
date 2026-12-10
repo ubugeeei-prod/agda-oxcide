@@ -81,10 +81,41 @@ t₃ = refl
       x = M.a (1 , 2)\n")
     "not in scope: M.a"
 
+let a_let_may_take_a_record_apart () =
+  let product = sigma ^ "_×_ : Set → Set → Set\nA × B = Σ A (λ _ → B)\n" in
+  accepts
+    (product
+   ^ {|
+sum : ℕ × (ℕ × ℕ) → ℕ
+sum p = let a , b , c = p in a + b + c
+t : sum (1 , (2 , 3)) ≡ 6
+t = refl
+swap : ℕ × ℕ → ℕ × ℕ
+swap p = let (a , b) = p in b , a
+u : swap (1 , 2) ≡ (2 , 1)
+u = refl
+-- The value need not be a variable, and later bindings see the names.
+both : ℕ → ℕ
+both n = let x , y = (n , suc n)
+             z = x + y
+         in z
+v : both 2 ≡ 5
+v = refl
+|}
+    );
+  (* Only a pattern that cannot fail is a binding, *)
+  rejects "bad : ℕ → ℕ\nbad n = let suc m = n in m\n"
+    "a pattern binder needs the constructor of a record with eta";
+  (* and only in a let. *)
+  rejects
+    (product ^ "bad : ℕ × ℕ → ℕ\nbad p = a\n  where\n  a , b = p\n")
+    "missing type signature for _,_"
+
 let () =
   run "binders"
     [
       case "a binder may take a record apart" a_binder_may_take_a_record_apart;
+      case "a let may take a record apart" a_let_may_take_a_record_apart;
       case "a pattern binder may name the whole and stand in a module telescope"
         a_pattern_binder_may_name_the_whole_and_stand_in_a_module_telescope;
     ]

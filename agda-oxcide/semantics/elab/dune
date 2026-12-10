@@ -324,6 +324,7 @@
   agx-semantics.indices
   agx-semantics.heads
   agx-semantics.kernel
+  agx-semantics.binders
   agx-semantics.expression
   agx-semantics.generalization
   agx-semantics.clauses

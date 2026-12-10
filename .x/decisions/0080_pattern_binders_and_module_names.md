@@ -53,3 +53,23 @@ projections of a variable, by treating that variable as a pair.
 - Each name of a pattern binder is a global definition over the whole
   context and is counted among a file's definitions.
 - A pattern must name every field; hidden fields cannot be skipped.
+
+## Addition: pattern bindings in let
+
+`let (a , b) = e in …`, with or without the parentheses, takes the value of
+`e` apart in the same way: the value is kept as a local definition and the
+names of the pattern are definitions that project it. As for a binder, the
+pattern must be the constructor of a record with eta-equality. A `where`
+block has no such binding; there the clause is a definition of `_,_` without
+a signature, as upstream reports it.
+
+The type of a name bound by a pattern is now read from the record's type,
+the projection's type at the record's parameters and at the value. It was
+read off the projected value, which has no readable type when the value is
+a pair written out.
+
+`Relation.Binary.Construct.Composition` and
+`Relation.Binary.Lattice.Structures` use it; a named case in `binders_test`
+covers a nested pattern, a parenthesized one, a value that is not a
+variable, a pattern that can fail, and a `where` block.
+
