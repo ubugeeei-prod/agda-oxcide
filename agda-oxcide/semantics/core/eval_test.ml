@@ -402,7 +402,7 @@ let () =
       let show =
         add st "primShowString" set (Primitive (Text_operation Show_string))
       in
-      let call = App (Def show, Lit (Text "\t")) in
+      let call = App (Def show, Lit (text "\t")) in
       raises ~expected:"step budget"
         ~matches:(function Resource_exhausted Steps -> true | _ -> false)
         (fun () -> ignore (Eval.eval st [] call)));
@@ -423,7 +423,7 @@ let () =
       let blocked = Eval.force st blocked in
       equal_int ~expected:tail (blocker blocked);
       st.metas.(tail).solution <- Some (VCon (nil, []));
-      assert_eq ~expected:(VLit (Text "😀")) (Eval.force st blocked));
+      assert_eq ~expected:(VLit (text "😀")) (Eval.force st blocked));
   it "should charge for constructing the character list" (fun () ->
       let st = create ~max_steps:17 () in
       let nil = add st "nil" set Axiom and cons = add st "cons" set Axiom in
@@ -433,7 +433,32 @@ let () =
       in
       raises ~expected:"step budget"
         ~matches:(function Resource_exhausted Steps -> true | _ -> false)
-        (fun () -> ignore (Eval.eval st [] (App (Def to_list, Lit (Text "A"))))));
+        (fun () -> ignore (Eval.eval st [] (App (Def to_list, Lit (text "A"))))));
+  it "should share string tails until half the backing bytes are consumed"
+    (fun () ->
+      let st = create () in
+      let nothing = add st "nothing" set Axiom in
+      let just = add st "just" set Axiom and pair = add st "pair" set Axiom in
+      let split =
+        add st "primStringUncons" set
+          (Primitive (Text_operation (String_uncons { nothing; just; pair })))
+      in
+      let input = "a猫bcdef" in
+      let next value =
+        match Eval.apply st (VDef (split, [])) value with
+        | VCon (outer, [ VCon (inner, [ tail; _ ]) ])
+          when outer = just && inner = pair ->
+            tail
+        | _ -> fail "expected a character and a suffix"
+      in
+      let tail = next (VLit (text input)) in
+      (match tail with
+      | VLit (Text (bytes, start)) ->
+          require (bytes == input) "the suffix did not share the backing bytes";
+          equal_int ~expected:1 start
+      | _ -> fail "expected a string literal");
+      let short = next (next tail) in
+      assert_eq ~expected:(VLit (text "cdef")) short);
   it "should ensure that evaluation is bounded" (fun () ->
       let st = create ~max_steps:3 () in
       let _, zero, suc, plus = naturals st in

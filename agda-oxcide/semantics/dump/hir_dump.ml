@@ -159,7 +159,7 @@ let binding out (binder : Core.binder) annotation =
 let literal out (node : Core.literal) =
   match node with
   | Nat number -> int out number
-  | Text text -> quote out text
+  | Text (bytes, start) -> quote out (Core.text_contents bytes start)
   | Character code ->
       add out "char[";
       int out code;
@@ -412,6 +412,7 @@ let primitive out (node : Core.primitive) =
   | Text_operation Show_string -> add out "show-string"
   | Text_operation (String_to_list _) -> add out "string-to-list"
   | Text_operation (String_from_list _) -> add out "string-from-list"
+  | Text_operation (String_uncons _) -> add out "string-uncons"
   | Text_operation String_append -> add out "string-append"
   | Text_operation String_equal -> add out "string-equal"
   | Text_operation Show_nat -> add out "show-nat"

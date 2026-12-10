@@ -6,15 +6,16 @@ open import Agda.Builtin.Nat using (zero; suc; _+_; _-_; _*_; _==_)
   renaming (Nat to ℕ)
 open import Agda.Builtin.Bool using (Bool; false; true)
 open import Agda.Builtin.Equality using (_≡_; refl)
-open import Agda.Builtin.Maybe using (Maybe)
+open import Agda.Builtin.Maybe using (Maybe; nothing; just)
 open import Agda.Builtin.List using ([]; _∷_)
+open import Agda.Builtin.Sigma using (_,_)
 open import Agda.Builtin.Char using
   (Char; primCharToNat; primNatToChar; primCharEquality; primIsLower; primIsDigit;
    primIsAlpha; primIsSpace; primIsAscii; primIsLatin1; primIsPrint; primIsHexDigit;
    primToUpper; primToLower)
 open import Agda.Builtin.String using
   (String; primStringAppend; primStringEquality; primShowNat; primShowChar;
-   primShowString; primStringToList; primStringFromList)
+   primShowString; primStringToList; primStringFromList; primStringUncons)
 open import Agda.Builtin.Int using (Int; pos; negsuc; primShowInteger)
 
 -- The kernel evaluates these builtins directly on literals. The clauses in
@@ -134,6 +135,35 @@ string-from-unicode-list = refl
 
 string-list-roundtrip : primStringFromList (primStringToList "猫😀") ≡ "猫😀"
 string-list-roundtrip = refl
+
+uncons-empty-string : primStringUncons "" ≡ nothing
+uncons-empty-string = refl
+
+uncons-single-character : primStringUncons "Σ" ≡ just ('Σ' , "")
+uncons-single-character = refl
+
+uncons-supplementary-character : primStringUncons "😀猫" ≡ just ('😀' , "猫")
+uncons-supplementary-character = refl
+
+suffix : String → String
+suffix value with primStringUncons value
+... | nothing = ""
+... | just (_ , rest) = rest
+
+shared-suffix : suffix "a猫abcdef" ≡ "猫abcdef"
+shared-suffix = refl
+
+append-suffix : primStringAppend (suffix "a猫abc") (suffix "b😀def") ≡ "猫abc😀def"
+append-suffix = refl
+
+compare-suffix : primStringEquality (suffix "a猫abcdef") (suffix "b猫abcdef") ≡ true
+compare-suffix = refl
+
+display-suffix : primShowString (suffix "a猫abcdef\n") ≡ "\"猫abcdef\\n\""
+display-suffix = refl
+
+list-from-suffix : primStringToList (suffix "a猫ab") ≡ '猫' ∷ 'a' ∷ 'b' ∷ []
+list-from-suffix = refl
 
 append-number : primStringAppend "猫" (primShowNat 42) ≡ "猫42"
 append-number = refl

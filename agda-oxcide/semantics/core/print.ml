@@ -39,7 +39,8 @@ let print st names term =
       | Def id | Con id -> add (short_name (global st id).name)
       | Meta id -> add ("_" ^ string_of_int id)
       | Lit (Nat number) -> add (string_of_int number)
-      | Lit (Text text) -> add (Printf.sprintf "%S" text)
+      | Lit (Text (bytes, start)) ->
+          add (Printf.sprintf "%S" (text_contents bytes start))
       | Lit (Character code) -> add (Printf.sprintf "'\\x%x'" code)
       | Sort (Universe level) -> sort names precedence "Set" level
       | Sort (Proposition level) -> sort names precedence "Prop" level

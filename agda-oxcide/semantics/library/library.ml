@@ -195,6 +195,8 @@ open import Agda.Builtin.Nat using (Nat)
 open import Agda.Builtin.Bool using (Bool)
 open import Agda.Builtin.Char using (Char)
 open import Agda.Builtin.List using (List)
+open import Agda.Builtin.Maybe using (Maybe)
+open import Agda.Builtin.Sigma using (Σ)
 
 private
   primitive primStringType : Set
@@ -212,6 +214,7 @@ primitive
   primShowString : String → String
   primStringToList : String → List Char
   primStringFromList : List Char → String
+  primStringUncons : String → Maybe (Σ Char (λ _ → String))
 |}
 
 let int =

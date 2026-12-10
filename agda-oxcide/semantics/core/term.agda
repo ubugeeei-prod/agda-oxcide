@@ -2,7 +2,7 @@
 
 module term where
 
-open import Agda.Builtin.Nat using (zero; suc) renaming (Nat to ℕ)
+open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
@@ -54,3 +54,20 @@ beyond (y ∷ ys) = beyond ys
 
 -- The native stores are growable arrays with a capacity limit; resizing and
 -- the limit are covered by the executable cases.
+
+-- Moving the offset in an immutable string and detaching a shorter backing
+-- range describe the same tail. Bytes stand for the UTF-8 storage here.
+drop : ℕ → List A → List A
+drop zero bytes = bytes
+drop (suc count) [] = []
+drop (suc count) (_ ∷ bytes) = drop count bytes
+
+drop-empty : ∀ count → drop {A = A} count [] ≡ []
+drop-empty zero = refl
+drop-empty (suc count) = refl
+
+drop-offset : ∀ {B : Set} first second (bytes : List B) →
+  drop (first + second) bytes ≡ drop second (drop first bytes)
+drop-offset zero second bytes = refl
+drop-offset {B = B} (suc first) second [] rewrite drop-empty {A = B} second = refl
+drop-offset (suc first) second (_ ∷ bytes) = drop-offset first second bytes

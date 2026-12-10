@@ -1,6 +1,31 @@
 type visibility = Explicit | Implicit | Instance
 type binder = { name : string; visibility : visibility; irrelevant : bool }
-type literal = Nat of int | Text of string | Character of int
+
+(* A text literal can share the suffix of a UTF-8 string. The offset is a
+   byte boundary and the suffix always ends with the backing string. *)
+type literal = Nat of int | Text of string * int | Character of int
+
+let text bytes = Text (bytes, 0)
+
+let text_contents bytes start =
+  if start = 0 then bytes
+  else String.sub bytes start (String.length bytes - start)
+
+let[@zero_alloc strict] equal_text left left_start right right_start =
+  if left_start = 0 && right_start = 0 then String.equal left right
+  else
+    let length = String.length left - left_start in
+    length = String.length right - right_start
+    && ((left == right && left_start = right_start)
+       || Source.equal_slice (Source.of_string left) ~start:left_start
+            (Source.of_string right) ~other_start:right_start ~length)
+
+let equal_literals left right =
+  match (left, right) with
+  | Nat left, Nat right | Character left, Character right -> left = right
+  | Text (left, left_start), Text (right, right_start) ->
+      equal_text left left_start right right_start
+  | _ -> false
 
 type term =
   | Var of int
@@ -70,6 +95,7 @@ type character_property =
   | Hex_digit
 
 type char_list = { nil : int; cons : int }
+type string_split = { nothing : int; just : int; pair : int }
 
 type text_operation =
   | Char_to_nat
@@ -82,6 +108,7 @@ type text_operation =
   | Show_string
   | String_to_list of char_list
   | String_from_list of char_list
+  | String_uncons of string_split
   | String_append
   | String_equal
   | Show_nat
@@ -431,7 +458,7 @@ let rec equal_terms left right =
   | Con left, Con right
   | Meta left, Meta right ->
       left = right
-  | Lit left, Lit right -> left = right
+  | Lit left, Lit right -> equal_literals left right
   | Lam (left_binder, left), Lam (right_binder, right) ->
       left_binder.visibility = right_binder.visibility && equal_terms left right
   | Pi (left_binder, left_domain, left), Pi (right_binder, right_domain, right)

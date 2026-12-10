@@ -47,31 +47,31 @@ let display_character scalar =
       ignore (Utf8.encode_into output ~offset:1 scalar);
       Bytes.unsafe_to_string output
 
-let display_string st text =
-  let length = String.length text in
+let display_string st bytes ~start =
+  let stop = String.length bytes in
+  let length = stop - start in
   charge st 2;
   charge st length;
   let skip position =
-    if position >= length then position
+    if position >= stop then position
     else
-      let byte = String.unsafe_get text position in
+      let byte = String.unsafe_get bytes position in
       if byte >= ' ' && byte < '\x7f' && byte <> '"' && byte <> '\\' then
-        Scan.printable_ascii text ~start:position ~stop:length ~first:'"'
-          ~second:'\\'
+        Scan.printable_ascii bytes ~start:position ~stop ~first:'"' ~second:'\\'
       else position
   in
   let needs_separator scalar next =
-    next < length
+    next < stop
     &&
-    let following = String.unsafe_get text next in
+    let following = String.unsafe_get bytes next in
     if scalar = 14 then following = 'H'
     else scalar > 127 && ascii_digit (Char.code following)
   in
   let rec size position extra =
     let position = skip position in
-    if position = length then extra
+    if position = stop then extra
     else
-      let decoded = Utf8.decode text ~offset:position in
+      let decoded = Utf8.decode bytes ~offset:position in
       let next = position + decoded.#width in
       match character_escape decoded.#scalar with
       | None -> size next extra
@@ -83,7 +83,7 @@ let display_string st text =
           charge st added;
           size next (extra + added)
   in
-  let extra = size 0 0 in
+  let extra = size start 0 in
   if length > Sys.max_string_length - extra - 2 then
     raise (Resource_exhausted Literal);
   let output = Bytes.create (length + extra + 2) in
@@ -92,12 +92,12 @@ let display_string st text =
     let position = skip position in
     let copy_span () =
       let span = position - start in
-      Bytes.blit_string text start output target span;
+      Bytes.blit_string bytes start output target span;
       target + span
     in
-    if position = length then Bytes.unsafe_set output (copy_span ()) '"'
+    if position = stop then Bytes.unsafe_set output (copy_span ()) '"'
     else
-      let decoded = Utf8.decode text ~offset:position in
+      let decoded = Utf8.decode bytes ~offset:position in
       let next = position + decoded.#width in
       match character_escape decoded.#scalar with
       | None -> copy next start target
@@ -116,28 +116,28 @@ let display_string st text =
           copy next next target
   in
   if extra = 0 then (
-    Bytes.blit_string text 0 output 1 length;
+    Bytes.blit_string bytes start output 1 length;
     Bytes.unsafe_set output (length + 1) '"')
-  else copy 0 0 1;
+  else copy start start 1;
   Bytes.unsafe_to_string output
 
-let string_to_list st { nil; cons } text =
-  let length = String.length text in
-  charge st length;
+let string_to_list st { nil; cons } bytes ~start =
+  let length = String.length bytes in
+  charge st (length - start);
   let rec first_byte position =
     if
-      position > 0
-      && Char.code (String.unsafe_get text position) land 0xc0 = 0x80
+      position > start
+      && Char.code (String.unsafe_get bytes position) land 0xc0 = 0x80
     then first_byte (position - 1)
     else position
   in
   let rec prepend stop tail =
-    if stop = 0 then tail
+    if stop = start then tail
     else (
       (* Each scalar retains a kernel literal, a constructor and its fields. *)
       charge st 16;
       let position = first_byte (stop - 1) in
-      let decoded = Utf8.decode text ~offset:position in
+      let decoded = Utf8.decode bytes ~offset:position in
       if decoded.#scalar < 0 || position + decoded.#width <> stop then
         raise (Internal "invalid UTF-8 in a checked string");
       prepend position (VCon (cons, [ tail; VLit (Character decoded.#scalar) ])))
@@ -279,7 +279,7 @@ and apply_text st id operation arguments =
   match (operation, arguments) with
   | ( ( Char_to_nat | Nat_to_char | Char_property _ | Char_upper | Char_lower
       | Show_char | Show_string | String_to_list _ | String_from_list _
-      | Show_nat | Show_int _ ),
+      | String_uncons _ | Show_nat | Show_int _ ),
       [ input ] ) -> (
       let input = force st input in
       match (operation, input) with
@@ -289,7 +289,7 @@ and apply_text st id operation arguments =
           VLit
             (Character
                (if scalar >= 0xd800 && scalar <= 0xdfff then 0xfffd else scalar))
-      | Show_nat, VLit (Nat number) -> VLit (Text (string_of_int number))
+      | Show_nat, VLit (Nat number) -> VLit (text (string_of_int number))
       | Char_property property, VLit (Character scalar) ->
           boolean (character_property property scalar)
       | Char_upper, VLit (Character scalar) ->
@@ -297,14 +297,30 @@ and apply_text st id operation arguments =
       | Char_lower, VLit (Character scalar) ->
           VLit (Character (Unicode.to_lower scalar))
       | Show_char, VLit (Character scalar) ->
-          VLit (Text (display_character scalar))
-      | Show_string, VLit (Text text) -> VLit (Text (display_string st text))
-      | String_to_list constructors, VLit (Text text) ->
-          string_to_list st constructors text
+          VLit (text (display_character scalar))
+      | Show_string, VLit (Text (bytes, start)) ->
+          VLit (text (display_string st bytes ~start))
+      | String_to_list constructors, VLit (Text (bytes, start)) ->
+          string_to_list st constructors bytes ~start
       | String_from_list constructors, value -> (
           match string_from_list st constructors value with
-          | Ok text -> VLit (Text text)
+          | Ok bytes -> VLit (text bytes)
           | Error stuck -> blocked stuck stuck)
+      | String_uncons { nothing; _ }, VLit (Text ("", _)) -> VCon (nothing, [])
+      | String_uncons { just; pair; _ }, VLit (Text (bytes, start)) ->
+          let head = Utf8.decode bytes ~offset:start in
+          if head.#scalar < 0 then
+            raise (Internal "invalid UTF-8 in a checked string");
+          let start = start + head.#width in
+          let suffix = String.length bytes - start in
+          let tail =
+            if start >= suffix then (
+              charge st suffix;
+              text (String.sub bytes start suffix))
+            else Text (bytes, start)
+          in
+          let tail = VLit tail in
+          VCon (just, [ VCon (pair, [ tail; VLit (Character head.#scalar) ]) ])
       | Show_int { positive; negative }, VCon (constructor, [ magnitude ])
         when constructor = positive || constructor = negative -> (
           match force st magnitude with
@@ -312,7 +328,7 @@ and apply_text st id operation arguments =
               let value =
                 if constructor = positive then number else -1 - number
               in
-              VLit (Text (string_of_int value))
+              VLit (text (string_of_int value))
           | magnitude -> blocked magnitude magnitude)
       | _ -> blocked input input)
   | (Char_equal | String_append | String_equal), [ left; right ] -> (
@@ -320,20 +336,34 @@ and apply_text st id operation arguments =
       match (operation, left, right) with
       | Char_equal, VLit (Character left), VLit (Character right) ->
           boolean (left = right)
-      | String_append, VLit (Text ""), (VLit (Text _) as right) -> right
-      | String_append, (VLit (Text _) as left), VLit (Text "") -> left
-      | String_append, VLit (Text left), VLit (Text right) ->
-          let size = String.length left in
-          if String.length right > Sys.max_string_length - size then
+      | String_append, VLit (Text ("", _)), (VLit (Text _) as right) -> right
+      | String_append, (VLit (Text _) as left), VLit (Text ("", _)) -> left
+      | ( String_append,
+          VLit (Text (left, left_start)),
+          VLit (Text (right, right_start)) ) ->
+          let size = String.length left - left_start in
+          let added = String.length right - right_start in
+          if added > Sys.max_string_length - size then
             raise (Resource_exhausted Literal);
-          charge st (size + String.length right);
-          VLit (Text (left ^ right))
-      | String_equal, VLit (Text left), VLit (Text right) ->
-          if left == right then boolean true
-          else if String.length left <> String.length right then boolean false
+          charge st (size + added);
+          let joined =
+            if left_start = 0 && right_start = 0 then left ^ right
+            else
+              let output = Bytes.create (size + added) in
+              Bytes.blit_string left left_start output 0 size;
+              Bytes.blit_string right right_start output size added;
+              Bytes.unsafe_to_string output
+          in
+          VLit (text joined)
+      | ( String_equal,
+          VLit (Text (left, left_start)),
+          VLit (Text (right, right_start)) ) ->
+          let size = String.length left - left_start in
+          if left == right && left_start = right_start then boolean true
+          else if size <> String.length right - right_start then boolean false
           else (
-            charge st (String.length left);
-            boolean (String.equal left right))
+            charge st size;
+            boolean (equal_text left left_start right right_start))
       | _ -> blocked left right)
   | _ -> VDef (id, spine_of arguments)
 

@@ -87,7 +87,8 @@ and unify st solving level left right =
     | VSort left, VSort right -> unify_sort st solving level left right
     | (VLevel _ as left), right | left, (VLevel _ as right) ->
         unify_level st solving level left right
-    | VLit left, VLit right -> if left <> right then raise Mismatch
+    | VLit left, VLit right ->
+        if not (equal_literals left right) then raise Mismatch
     | VLit (Nat number), VCon (constructor, [ argument ])
       when constructor = st.nat_suc ->
         if number = 0 then raise Mismatch;

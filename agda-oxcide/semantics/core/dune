@@ -5,6 +5,7 @@
  (name term)
  (public_name agx-semantics.term)
  (modules term)
+ (libraries agx-text-source)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

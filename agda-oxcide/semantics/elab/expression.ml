@@ -293,7 +293,7 @@ and infer e ctx (expr : Parse.expr) =
           | Ok decoded -> (
               let name, term =
                 match decoded with
-                | Lex.Text text -> ("STRING", Text text)
+                | Lex.Text bytes -> ("STRING", Core.text bytes)
                 | Lex.Scalar scalar ->
                     if scalar >= 0xd800 && scalar <= 0xdfff then
                       fail e expr.first

@@ -222,39 +222,83 @@ let primitive e token name expected =
     let char = known "CHAR" in
     operation kind (arrow char char)
   in
-  let char_list () =
-    let list = builtin_id "LIST" in
-    let info = Core.datatype_info e.core list in
-    let at level element = App (App (Def list, level), element) in
-    let hidden name domain body =
-      Pi ({ (Core.explicit name) with visibility = Implicit }, domain, body)
+  let hidden name domain body =
+    Pi ({ (Core.explicit name) with visibility = Implicit }, domain, body)
+  in
+  let level = Def Core.level_type in
+  let set index = Sort (Universe (Var index)) in
+  let quantify_item body = hidden "a" level (hidden "A" (set 0) body) in
+  let has_type id type_ =
+    Core.convertible e.core 0 (Core.global e.core id).type_value
+      (Core.eval e.core [] type_)
+  in
+  let two_constructors name fields absent_type present_type =
+    let data = builtin_id name in
+    let info = Core.datatype_info e.core data in
+    let malformed () =
+      fail e token ("primitive needs the standard " ^ name ^ " shape")
     in
-    let quantified body =
-      hidden "a" (Def Core.level_type)
-        (hidden "A" (Sort (Universe (Var 0))) body)
-    in
-    let has_type id type_ =
-      Core.convertible e.core 0 (Core.global e.core id).type_value
-        (Core.eval e.core [] (quantified type_))
-    in
-    let malformed () = fail e token "primitive needs the standard LIST shape" in
     match info.constructors with
     | [| first; second |]
       when info.parameters = 2 && info.indices = 0 && not info.record ->
-        let nil, cons =
+        let absent, present =
           if (Core.constructor_info e.core first).fields = 0 then (first, second)
           else (second, first)
         in
         if
-          (not (has_type nil (at (Var 1) (Var 0))))
-          || (Core.constructor_info e.core cons).fields <> 2
-          || not
-               (has_type cons
-                  (arrow (Var 0)
-                     (arrow (at (Var 2) (Var 1)) (at (Var 3) (Var 2)))))
+          (Core.constructor_info e.core present).fields <> fields
+          || (not (has_type absent (quantify_item absent_type)))
+          || not (has_type present (quantify_item present_type))
         then malformed ();
-        ({ nil; cons }, at (Def Core.level_zero) (known "CHAR"))
+        (absent, present)
     | _ -> malformed ()
+  in
+  let char_list () =
+    let list = known "LIST" in
+    let at level element = App (App (list, level), element) in
+    let nil, cons =
+      two_constructors "LIST" 2 (at (Var 1) (Var 0))
+        (arrow (Var 0) (arrow (at (Var 2) (Var 1)) (at (Var 3) (Var 2))))
+    in
+    ({ nil; cons }, at (Def Core.level_zero) (known "CHAR"))
+  in
+  let uncons_type () =
+    let sigma = builtin_id "SIGMA" in
+    let info = Core.datatype_info e.core sigma in
+    let product a b item family =
+      App (App (App (App (Def sigma, a), b), item), family)
+    in
+    let constructor_type =
+      hidden "a" level
+        (hidden "b" level
+           (hidden "A" (set 1)
+              (hidden "B"
+                 (arrow (Var 0) (set 2))
+                 (arrow (Var 1)
+                    (arrow
+                       (App (Var 1, Var 0))
+                       (product (Var 5) (Var 4) (Var 3) (Var 2)))))))
+    in
+    let pair =
+      match info.constructors with
+      | [| pair |]
+        when info.record && info.parameters = 4 && info.indices = 0
+             && (Core.constructor_info e.core pair).fields = 2
+             && has_type pair constructor_type ->
+          pair
+      | _ -> fail e token "primitive needs the standard SIGMA shape"
+    in
+    let maybe = known "MAYBE" in
+    let at level item = App (App (maybe, level), item) in
+    let nothing, just =
+      two_constructors "MAYBE" 1 (at (Var 1) (Var 0))
+        (arrow (Var 0) (at (Var 2) (Var 1)))
+    in
+    let zero = Def Core.level_zero and string = known "STRING" in
+    let payload =
+      product zero zero (known "CHAR") (Lam (Core.explicit "", string))
+    in
+    ({ nothing; just; pair }, arrow string (at zero payload))
   in
   match name with
   | "primCharType" | "primStringType" ->
@@ -289,6 +333,9 @@ let primitive e token name expected =
   | "primStringFromList" ->
       let constructors, chars = char_list () in
       operation (String_from_list constructors) (arrow chars (known "STRING"))
+  | "primStringUncons" ->
+      let constructors, type_ = uncons_type () in
+      operation (String_uncons constructors) type_
   | "primStringAppend" ->
       let string = known "STRING" in
       operation String_append (arrow string (arrow string string))
