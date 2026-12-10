@@ -127,6 +127,7 @@ let bind_pattern ?(lambda = false) e ctx tree term type_ =
         if count = 0 then tree else wrap (count - 1) (Bind tree)
       in
       install e id (wrap ctx.level (Body term));
+      capture_let_value e id;
       declare e spelling (global_entity id ctx.level 0))
 
 (* Projection names live only in the rest of this binder's scope. The

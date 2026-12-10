@@ -70,15 +70,6 @@ let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
         let rec bound count tree =
           if count = 0 then tree else bound (count - 1) (Bind tree)
         in
-        let aliases =
-          match e.generalizing with
-          | None -> None
-          | Some { applied_aliases = Some _ as aliases; _ } -> aliases
-          | Some generalizing ->
-              let aliases = Some (Hashtbl.create 16) in
-              generalizing.applied_aliases <- aliases;
-              aliases
-        in
         let rec entity name = function
           | Global
               {
@@ -109,8 +100,8 @@ let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
               in
               let copy = add_function e ctx name (quote e ctx type_) in
               install e copy (bound ctx.level (Body term));
-              (match aliases with
-              | Some aliases -> Hashtbl.add aliases copy ()
+              (match e.generalizing with
+              | Some generalizing -> capture_reference generalizing copy
               | None -> ());
               if Hashtbl.mem e.session.irrelevant member then
                 Hashtbl.replace e.session.irrelevant copy ();

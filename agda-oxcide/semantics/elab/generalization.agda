@@ -175,3 +175,30 @@ module RetryIndex where
 
   sample : known {2} {here 2} {here 2} {refl} {refl} refl ≡ refl
   sample = refl
+
+module CapturedValues where
+  data Tagged (T : Set a) : Set a where
+    tag : T → ℕ → Tagged T
+
+  observe : Tagged A → ℕ
+  observe (tag _ n) = n
+
+  inferred : (x : Tagged A) → let n = observe x in suc n ≡ suc (observe x)
+  inferred x = refl
+
+  annotated : (x : Tagged A) →
+    let n : ℕ
+        n = observe x
+    in suc n ≡ suc (observe x)
+  annotated x = refl
+
+  record Pair : Set where
+    constructor pair
+    field first second : ℕ
+
+  both : Tagged A → Pair
+  both x = pair (observe x) zero
+
+  projected : (x : Tagged A) →
+    let (pair n _) = both x in suc n ≡ suc (observe x)
+  projected x = refl

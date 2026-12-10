@@ -78,6 +78,7 @@ let define_function e ctx id token nodes =
     if count = 0 then tree else wrap (count - 1) (Bind tree)
   in
   install e id (wrap ctx.level tree);
+  (match tree with Body _ -> capture_let_value e id | _ -> ());
   List.iter
     (fun (_, name, contents, public) ->
       e.scope <- Scope.add_module e.scope [ name ] contents;
@@ -105,6 +106,7 @@ let infer_definition e ctx name token (clause : Parse.clause) =
         if count = 0 then tree else wrap (count - 1) (Bind tree)
       in
       install e id (wrap ctx.level (Body term));
+      capture_let_value e id;
       if name <> "_" then declare e name (global_entity id ctx.level 0);
       e.group <- (id, token) :: e.group;
       end_group e;
@@ -129,6 +131,7 @@ let pattern_binding e (ctx : ctx) token (clause : Parse.clause) =
     if count = 0 then tree else bound (count - 1) (Bind tree)
   in
   install e value (bound ctx.level (Body term));
+  capture_let_value e value;
   Binders.bind_pattern e ctx
     (Operators.tree_of ~sections:false e ctx clause.lhs)
     (fst (Heads.global_reference e ctx value ctx.level))

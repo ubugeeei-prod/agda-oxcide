@@ -216,9 +216,8 @@ type generalization = {
   mutable created : (int * string * value) list;
   (* The variable whose type is being elaborated, [""] for the signature. *)
   mutable owner : string;
-  (* Module applications made while checking this signature can capture its
-     generalizable metavariables in their alias bodies. *)
-  mutable applied_aliases : (int, unit) Hashtbl.t option;
+  (* Lifted local definitions can capture this signature's metavariables. *)
+  mutable captured_references : (int, unit) Hashtbl.t option;
 }
 
 type state = {
@@ -342,6 +341,25 @@ let instantiate_pi e type_ argument =
   | VPi (_, _, closure) -> Core.instantiate e.core closure argument
   | _ -> raise (Internal "expected a function type")
 
+let capture_reference g id =
+  let references =
+    match g.captured_references with
+    | Some references -> references
+    | None ->
+        let references = Hashtbl.create 16 in
+        g.captured_references <- Some references;
+        references
+  in
+  Hashtbl.add references id ()
+
+(* A let value in a signature must expose the variables that will become
+   hidden arguments of the signature. *)
+let capture_let_value e id =
+  match e.generalizing with
+  | Some ({ created = _ :: _; _ } as generalizing) when e.shadowing ->
+      capture_reference generalizing id
+  | _ -> ()
+
 let global_reference e ctx id prefix =
   let global = Core.global e.core id in
   let prefix = min prefix ctx.level in
@@ -353,7 +371,8 @@ let global_reference e ctx id prefix =
   done;
   let term =
     match e.generalizing with
-    | Some { applied_aliases = Some aliases; _ } when Hashtbl.mem aliases id ->
+    | Some { captured_references = Some references; _ }
+      when Hashtbl.mem references id ->
         (* Expose captured metavariables before the signature abstracts them.
            A reference to the wrapper alone would retain the frozen metas. *)
         quote e ctx (eval e ctx !term)
