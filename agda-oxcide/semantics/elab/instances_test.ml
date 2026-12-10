@@ -117,6 +117,39 @@ relay : .{{local : Witness 2}} → ℕ
 relay = value 0
 |})
         "no instance found");
+  it "should check later operands before asking for erased evidence" (fun () ->
+      let prefix =
+        witness ^ successor
+        ^ {|
+data Tagged (n : ℕ) : Set where
+  tagged : Tagged n
+
+read-tag : ∀ {n} → .{{Witness n}} → Tagged n → ℕ
+read-tag {n} _ = n
+
+make-tag : ∀ {n} → .{{Witness n}} → Tagged n
+make-tag = tagged
+|}
+      in
+      accepts
+        (prefix
+       ^ {|
+read-local : ∀ n → .{{Witness n}} → ℕ
+read-local n = read-tag (tagged {n})
+
+make-local : ∀ n → .{{Witness n}} → Tagged n
+make-local n = make-tag
+
+computed : read-local 3 ≡ 3
+computed = refl
+|}
+        );
+      rejects
+        (prefix ^ "missing : ℕ\nmissing = read-tag (tagged {0})\n")
+        "no instance found";
+      rejects
+        (prefix ^ "missing : Tagged 0\nmissing = make-tag\n")
+        "no instance found");
   it "should follow the lexical visibility of qualified candidates" (fun () ->
       let lib =
         ( "Choices",

@@ -204,6 +204,7 @@ type operand =
   | Ready of term
   | Waiting of argument * value * bool  (** the domain, and irrelevance *)
   | Constrained of argument * value * value  (** the domain and placeholder *)
+  | Erased_instance of int * value  (** the call site and instance domain *)
 
 type prepared_operands =
   | End
@@ -280,7 +281,7 @@ let check_application ~check ~apply e ctx token term type_
     | _ -> false
   in
   let waits = function
-    | Constrained _ -> true
+    | Constrained _ | Erased_instance _ -> true
     | Waiting ({ arg_tree = Mixfix.Leaf atom; arg_checker = None; _ }, domain, _)
       ->
         (written_function atom && unknown_domain ctx domain)
@@ -293,6 +294,9 @@ let check_application ~check ~apply e ctx token term type_
   let checked operand =
     match operand with
     | Ready argument -> argument
+    | Erased_instance (token, domain) ->
+        ignore (Instances.resolve e ctx token ~irrelevant:true domain);
+        Def Core.erased
     | Waiting (argument, domain, true) ->
         e.erasing <- e.erasing + 1;
         ignore (check e ctx argument domain);
@@ -450,6 +454,12 @@ let check_application ~check ~apply e ctx token term type_
         plan
           (Core.instantiate e.core closure (eval e ctx meta))
           arguments (Ready meta :: operands)
+    | VPi (binder, domain, closure), []
+      when binder.visibility = Instance && binder.irrelevant ->
+        plan
+          (Core.instantiate e.core closure (VDef (Core.erased, [])))
+          arguments
+          (Erased_instance (token, domain) :: operands)
     | (VPi _ | VFlex _), [] ->
         (* A result that is still unknown, or a function, says nothing yet:
            comparing it first would fix it before the arguments have had

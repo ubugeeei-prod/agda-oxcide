@@ -27,6 +27,18 @@ use-local n = use (suc n)
 use-local-β : use-local 4 {{ready}} ≡ 5
 use-local-β = refl
 
+data Tagged (n : ℕ) : Set where
+  tagged : Tagged n
+
+read-tag : ∀ {n} → .{{Ready n}} → Tagged n → ℕ
+read-tag {n} _ = n
+
+read-local : ∀ n → .{{Ready n}} → ℕ
+read-local n = read-tag (tagged {n})
+
+read-local-β : read-local 3 ≡ 3
+read-local-β = refl
+
 record Witness (n : ℕ) : Set where
   field
     amount : ℕ

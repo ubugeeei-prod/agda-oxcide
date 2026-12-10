@@ -532,8 +532,16 @@ and infer_tree e ctx tree =
         synonym arguments
 
 and apply_arguments e ctx token term type_ arguments =
+  apply_with_instances e ctx token [] term type_ arguments
+
+and apply_with_instances e ctx token pending term type_ arguments =
   match arguments with
-  | [] -> (term, type_)
+  | [] ->
+      List.iter
+        (fun (token, domain) ->
+          ignore (Instances.resolve e ctx token ~irrelevant:true domain))
+        (List.rev pending);
+      (term, type_)
   | {
       arg_visibility = Explicit;
       arg_tree = Mixfix.Leaf { form = Parse.Dot field; _ };
@@ -547,7 +555,7 @@ and apply_arguments e ctx token term type_ arguments =
         postfix_projection e ctx field.first term type_
           (Option.get (field_of e ctx field))
       in
-      apply_arguments e ctx token term type_ rest
+      apply_with_instances e ctx token pending term type_ rest
   | argument :: rest -> (
       let argument_token = tree_token e argument.arg_tree in
       match Core.force e.core type_ with
@@ -565,7 +573,7 @@ and apply_arguments e ctx token term type_ arguments =
             e.erasing <- e.erasing + 1;
             ignore (check_argument e ctx argument domain);
             e.erasing <- e.erasing - 1;
-            apply_arguments e ctx token
+            apply_with_instances e ctx token pending
               (App (term, Def Core.erased))
               (Core.instantiate e.core closure (VDef (Core.erased, [])))
               rest)
@@ -578,33 +586,41 @@ and apply_arguments e ctx token term type_ arguments =
               if Core.free_in 0 closure.body then eval e ctx value
               else VDef (Core.erased, [])
             in
-            apply_arguments e ctx token
+            apply_with_instances e ctx token pending
               (App (term, value))
               (Core.instantiate e.core closure argument_value)
               rest
           else if binder.visibility = Implicit && binder.irrelevant then
-            apply_arguments e ctx token
+            apply_with_instances e ctx token pending
               (App (term, Def Core.erased))
               (Core.instantiate e.core closure (VDef (Core.erased, [])))
               arguments
           else if binder.visibility = Implicit then (
             Core.set_origin e.core token;
             let meta = typed_meta e ctx token domain in
-            apply_arguments e ctx token
+            apply_with_instances e ctx token pending
               (App (term, meta))
               (Core.instantiate e.core closure (eval e ctx meta))
               arguments)
+          else if binder.visibility = Instance && binder.irrelevant then
+            (* The value is erased, but its type can depend on operands that
+               come later. Require evidence after checking those operands. *)
+            apply_with_instances e ctx token
+              ((argument_token, domain) :: pending)
+              (App (term, Def Core.erased))
+              (Core.instantiate e.core closure (VDef (Core.erased, [])))
+              arguments
           else if binder.visibility = Instance then
             let term, type_ =
               insert_instance e ctx argument_token term binder domain closure
             in
-            apply_arguments e ctx token term type_ arguments
+            apply_with_instances e ctx token pending term type_ arguments
           else fail e argument_token "unexpected hidden argument"
       | VFlex _
         when argument.arg_visibility = Explicit
              && refine_to_function e ctx argument_token (Core.explicit "_")
                   type_ ->
-          apply_arguments e ctx token term type_ arguments
+          apply_with_instances e ctx token pending term type_ arguments
       | other ->
           fail e argument_token
             (Printf.sprintf "%s is not a function type, but it is applied"
