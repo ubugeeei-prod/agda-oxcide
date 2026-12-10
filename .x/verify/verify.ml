@@ -211,6 +211,15 @@ let check_native () =
   if not (contains (run [ "ocamlopt"; "-help" ]) "-extension-universe") then
     fail "native checks require OxCaml. Run nix run .#x -- setup.";
   Printf.printf "OxCaml %s%!" (run [ "ocamlopt"; "-version" ]);
+  print_string
+    (run
+       [
+         "cargo";
+         "fmt";
+         "--manifest-path";
+         "agda-oxcide/native/cranelift/Cargo.toml";
+         "--check";
+       ]);
   print_string (run [ "dune"; "build"; "@all" ]);
   print_string (run [ "dune"; "runtest"; "--force" ]);
   let tests =
