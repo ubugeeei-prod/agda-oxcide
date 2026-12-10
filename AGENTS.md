@@ -26,9 +26,15 @@
   `lex`, `alloc`, `intern`, `build`, `elab`, `fmt`, `lint`, and `prove`.
   Colocate documentation, unit tests, and allocation tests with implementations.
   Preserve external fixture filenames and licenses under `.x/fixtures/`.
-- Express tests as named behavioral cases with clear expected and actual values.
-  Prefer small functions over long monolithic test blocks. Preserve exhaustive
-  boundary coverage when improving readability.
+- Organize code from purpose to detail. Lead interfaces and documentation with
+  the operations a caller needs. Keep implementation details near their first use
+  when the dependency order permits. Preserve allocation and inlining contracts
+  when choosing where to define a helper.
+- Begin test files with `describe` after imports and any essential shared setup.
+  Put each `it "should …"` next to the code that exercises the behavior. Keep
+  inputs, actions, and assertions in reading order, with case-specific setup
+  inside the case. Keep shared fixtures short and preserve exhaustive boundary
+  coverage.
 - Own performance-critical data structures and algorithms in this repository.
   Bound externally driven work, retained memory, collision chains, recursion,
   queues, and output. Treat resource exhaustion and cancellation as distinct from
