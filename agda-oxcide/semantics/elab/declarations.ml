@@ -28,7 +28,7 @@ let rec declarations_hiding e ctx (list : Parse.declaration list) =
     if not e.shadowing then
       List.iter
         (fun name ->
-          if local 0 name !ctx.names >= 0 then
+          if lookup !ctx name >= 0 then
             fail e token
               ("duplicate definition of " ^ name
              ^ ": it is a variable bound here"))

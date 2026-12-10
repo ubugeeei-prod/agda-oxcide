@@ -102,16 +102,7 @@ let goal_enter goal name =
       {
         goal with
         goal_ctx =
-          {
-            level = ctx.level + 1;
-            env = VRigid (ctx.level, []) :: ctx.env;
-            types = domain :: ctx.types;
-            names = name :: ctx.names;
-            binders = { binder with name } :: ctx.binders;
-            telescope =
-              lazy (Core.quote goal.goal_core ctx.level domain) :: ctx.telescope;
-            bound = true :: ctx.bound;
-          };
+          Context.bind goal.goal_core ctx name { binder with name } domain;
         goal_type =
           Core.instantiate goal.goal_core closure (VRigid (ctx.level, []));
       }

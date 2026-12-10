@@ -57,7 +57,7 @@ let head_of_entity e ctx token = function
   | Ambiguous candidates -> ambiguous e token candidates
 
 let head_of_name e ctx token name =
-  let index = local 0 name ctx.names in
+  let index = lookup ctx name in
   if index >= 0 then (
     relevant_use e ctx token index;
     Head_term (Var index, List.nth ctx.types index))
@@ -70,7 +70,7 @@ let head_of_atom e ctx (atom : Parse.expr) =
   match atom.form with
   | Parse.Ident when atom.first = atom.last -> (
       let name = text e atom.first in
-      let index = local 0 name ctx.names in
+      let index = lookup ctx name in
       if index >= 0 then (
         relevant_use e ctx atom.first index;
         Some (Head_term (Var index, List.nth ctx.types index)))
@@ -404,7 +404,7 @@ let check_application ~check ~apply e ctx token term type_
     | Mixfix.Operator (name, origin, _) | Mixfix.Section (_, name, origin, _) ->
         let scope =
           if qualified_operator origin then qualifier e origin
-          else if local 0 name ctx.names < 0 then Some e.scope
+          else if lookup ctx name < 0 then Some e.scope
           else None
         in
         is_overloaded
@@ -417,8 +417,8 @@ let check_application ~check ~apply e ctx token term type_
         | Parse.Paren inner -> overloaded ~bare (tree_of e ctx inner)
         | Parse.Ident
           when bare
-               && (atom.first <> atom.last
-                  || local 0 (text e atom.first) ctx.names < 0) ->
+               && (atom.first <> atom.last || lookup ctx (text e atom.first) < 0)
+          ->
             is_overloaded (find_entity e atom)
         | _ -> false)
   in
@@ -508,7 +508,7 @@ let constructor_from_arguments e ctx ids (arguments : argument list) =
   in
   let named_head expr =
     let index =
-      if expr.Parse.first = expr.last then local 0 (text e expr.first) ctx.names
+      if expr.Parse.first = expr.last then lookup ctx (text e expr.first)
       else -1
     in
     if index >= 0 then operand_head ctx.level (List.nth ctx.types index)

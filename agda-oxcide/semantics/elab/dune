@@ -5,7 +5,7 @@
  (name context)
  (public_name agx-semantics.context)
  (modules context)
- (libraries agx-semantics.core)
+ (libraries agx-semantics.core agx-semantics.scope)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

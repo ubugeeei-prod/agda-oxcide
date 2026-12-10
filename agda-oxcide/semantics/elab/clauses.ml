@@ -152,7 +152,8 @@ let name_slots e (p : problem) (row : row) =
               in
               binder :: binders (index + 1) rest
       in
-      { ctx with names = names 0 ctx.names; binders = binders 0 ctx.binders }
+      let ctx = with_names ctx (names 0 ctx.names) in
+      { ctx with binders = binders 0 ctx.binders }
 
 exception Undecided_split of int * string
 exception Unproved_branch

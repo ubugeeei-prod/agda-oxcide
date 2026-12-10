@@ -168,8 +168,7 @@ let rec define_clauses e ctx clauses =
           | None
             when e.shadowing
                  && (match Scope.find e.scope name with
-                    | Some { entity = Constructors _; _ } ->
-                        local 0 name ctx.names < 0
+                    | Some { entity = Constructors _; _ } -> lookup ctx name < 0
                     | _ -> false)
                  && List.length mine = 1
                  && clause.withs = [] && clause.rewrites = []

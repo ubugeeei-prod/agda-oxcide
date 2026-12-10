@@ -477,8 +477,7 @@ let qualified e name =
 let field_of e ctx (atom : Parse.expr) =
   match atom.form with
   | Parse.Ident
-    when atom.first <> atom.last || local 0 (text e atom.first) ctx.names < 0
-    -> (
+    when atom.first <> atom.last || lookup ctx (text e atom.first) < 0 -> (
       match find_entity e atom with
       | Some (Global { id; _ }) when Hashtbl.mem e.session.fields id -> Some id
       | _ -> None)

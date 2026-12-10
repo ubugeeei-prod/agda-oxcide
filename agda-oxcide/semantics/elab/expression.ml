@@ -34,7 +34,7 @@ let do_operators e ctx (origin : Parse.expr) statements =
       | Parse.Do_bind { name; _ } -> (
           bind := true;
           let spelling = binder_spelling e name in
-          if spelling <> "_" && local 0 spelling ctx.names < 0 then
+          if spelling <> "_" && lookup ctx spelling < 0 then
             match
               pattern_entity e name
                 (Scope.find e.scope spelling
@@ -45,8 +45,8 @@ let do_operators e ctx (origin : Parse.expr) statements =
             | _ -> ()))
     statements;
   let require used name =
-    if !used && local 0 name ctx.names < 0 && Scope.find e.scope name = None
-    then fail e origin.first ("not in scope for do notation: " ^ name)
+    if !used && lookup ctx name < 0 && Scope.find e.scope name = None then
+      fail e origin.first ("not in scope for do notation: " ^ name)
   in
   require bind "_>>=_";
   require sequence "_>>_"
@@ -420,7 +420,7 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
         [] )
   | Mixfix.Operator (name, origin, arguments)
     when (not (qualified_operator origin))
-         && local 0 name ctx.names < 0
+         && lookup ctx name < 0
          &&
          match Scope.find e.scope name with
          | Some { entity = Notation _; _ } -> true

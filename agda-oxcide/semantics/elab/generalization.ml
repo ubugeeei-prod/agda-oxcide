@@ -12,8 +12,7 @@ open Metas
 (* Generalizable variables mentioned by a signature, with the spelling of
    their first use. *)
 let generalized_name e ctx bound name found =
-  if List.exists (String.equal name) bound || local 0 name ctx.names >= 0 then
-    found
+  if List.exists (String.equal name) bound || lookup ctx name >= 0 then found
   else
     match Scope.find e.scope name with
     | Some { entity = Generalizable index; _ }
@@ -106,7 +105,7 @@ let captured_context ?(dependencies = []) e variable (ctx : ctx) =
           dependencies;
         Array.to_list names
   in
-  { ctx with names = newer @ variable.variable_names }
+  with_names ctx (newer @ variable.variable_names)
 
 (* A level that the type of a generalizable variable leaves open, made since
    [mark], as a metavariable over the variables of [outer] alone. One made

@@ -99,7 +99,7 @@ let with_ e p ctx (rhs : rhs) =
   let captures =
     List.filter_map
       (fun (name, token) ->
-        let index = local 0 name ctx.names in
+        let index = lookup ctx name in
         if index < 0 then None
         else Some { name; token; slot = ctx.level - 1 - index })
       rhs.inline_names

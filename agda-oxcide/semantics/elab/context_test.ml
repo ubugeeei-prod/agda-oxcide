@@ -9,6 +9,31 @@ let () =
 
   let binder name = Core.explicit name in
 
+  it "should resolve shadowed names through index creation and truncation"
+    (fun () ->
+      let lookup = Context.lookup in
+      let core = Core.create () in
+      let ctx = Context.empty () in
+      let outer = Context.bind core ctx "x" (binder "x") set in
+      let middle =
+        List.fold_left
+          (fun ctx name -> Context.bind core ctx name (binder name) set)
+          outer
+          (List.init 39 (fun index -> "field" ^ string_of_int index))
+      in
+      let inner = Context.bind core middle "x" (binder "x") set in
+      equal_int ~expected:0 (lookup inner "x");
+      equal_int ~expected:39 (lookup inner "field0");
+      equal_int ~expected:(-1) (lookup inner "absent");
+      equal_int ~expected:39 (lookup (Context.truncate inner 40) "x");
+      equal_int ~expected:29 (lookup (Context.truncate inner 30) "x");
+      let renamed = Context.with_names inner ("y" :: List.tl inner.names) in
+      equal_int ~expected:0 (lookup renamed "y");
+      equal_int ~expected:40 (lookup renamed "x");
+      let hidden = Context.hide [ "x" ] inner in
+      equal_int ~expected:(-1) (lookup hidden "x");
+      equal_int ~expected:(-1) (lookup (Context.truncate hidden 40) "x"));
+
   let state () = Core.create () in
 
   (* A context of three variables x, y, z of type Set. *)

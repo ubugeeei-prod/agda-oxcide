@@ -5,6 +5,7 @@ type t = {
   env : value list;
   types : value list;
   names : string list;
+  name_indices : int Scope.Names.t list;
   binders : binder list;
   telescope : term Lazy.t list;
   bound : bool list;
@@ -16,10 +17,46 @@ let empty () =
     env = [];
     types = [];
     names = [];
+    name_indices = [];
     binders = [];
     telescope = [];
     bound = [];
   }
+
+let index_threshold = 32
+
+let push_name level name names indices =
+  match indices with
+  | index :: _ -> Scope.Names.add name level index :: indices
+  | [] when level + 1 = index_threshold ->
+      let _, index =
+        List.fold_left
+          (fun (slot, index) name ->
+            (slot + 1, Scope.Names.add name slot index))
+          (0, Scope.no_names ())
+          (List.rev names)
+      in
+      [ Scope.Names.add name level index ]
+  | [] -> []
+
+let with_names ctx names =
+  if names == ctx.names then ctx
+  else
+    let name_indices =
+      if ctx.level < index_threshold then []
+      else
+        let rec rebuild level previous indices = function
+          | [] -> indices
+          | name :: rest ->
+              let indices = push_name level name previous indices in
+              let previous =
+                if level + 1 < index_threshold then name :: previous else []
+              in
+              rebuild (level + 1) previous indices rest
+        in
+        rebuild 0 [] [] (List.rev names)
+    in
+    { ctx with names; name_indices }
 
 (* A variable: the new slot evaluates to itself. *)
 let bind core ctx name binder type_ =
@@ -28,6 +65,7 @@ let bind core ctx name binder type_ =
     env = VRigid (ctx.level, []) :: ctx.env;
     types = type_ :: ctx.types;
     names = name :: ctx.names;
+    name_indices = push_name ctx.level name ctx.names ctx.name_indices;
     binders = binder :: ctx.binders;
     telescope = lazy (Core.quote core ctx.level type_) :: ctx.telescope;
     bound = true :: ctx.bound;
@@ -40,6 +78,7 @@ let define core ctx name binder type_ value =
     env = value :: ctx.env;
     types = type_ :: ctx.types;
     names = name :: ctx.names;
+    name_indices = push_name ctx.level name ctx.names ctx.name_indices;
     binders = binder :: ctx.binders;
     telescope = lazy (Core.quote core ctx.level type_) :: ctx.telescope;
     bound = false :: ctx.bound;
@@ -73,17 +112,22 @@ let rec local index name = function
   | candidate :: rest ->
       if String.equal candidate name then index else local (index + 1) name rest
 
+let lookup ctx name =
+  match ctx.name_indices with
+  | [] -> local 0 name ctx.names
+  | index :: _ -> (
+      match Scope.Names.find_opt name index with
+      | None -> -1
+      | Some slot -> ctx.level - 1 - slot)
+
 (* Names defined by an inner declaration shadow variables of the same name. *)
 let hide names ctx =
   if names = [] then ctx
   else
-    {
-      ctx with
-      names =
-        List.map
-          (fun name -> if List.mem name names then "" else name)
-          ctx.names;
-    }
+    with_names ctx
+      (List.map
+         (fun name -> if List.mem name names then "" else name)
+         ctx.names)
 
 (* Re-evaluate a value after slots were given definitions: variables that now
    have definitions are replaced by them. *)
@@ -154,6 +198,7 @@ let truncate ctx level =
     env = drop count ctx.env;
     types = drop count ctx.types;
     names = drop count ctx.names;
+    name_indices = drop count ctx.name_indices;
     binders = drop count ctx.binders;
     telescope = drop count ctx.telescope;
     bound = drop count ctx.bound;

@@ -161,7 +161,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
                       List.iter
                         (fun field_name ->
                           let spelling = text e field_name in
-                          if local 0 spelling !fielded.names >= 0 then
+                          if lookup !fielded spelling >= 0 then
                             fail e field_name
                               ("duplicate definition of " ^ spelling
                              ^ ": it is a variable bound here");

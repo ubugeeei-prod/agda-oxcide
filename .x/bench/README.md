@@ -173,6 +173,8 @@ The [record environment comparison](history/2026_12_11_shared_record_environment
 measures sharing the environment of dependent projections and field sorts.
 The [singleton function comparison](history/2026_12_11_singleton_functions/README.md)
 checks inference of functions whose result is an eta singleton.
+The [local name index comparison](history/2026_12_11_indexed_local_names/README.md)
+measures lookups in deep contexts and the cumulative 4,096-field speedup.
 The [JSON string comparison](history/2026_12_10_json_string_allocation/README.md)
 tracks the heap and timing cost of string decoding in these editor workloads.
 The [parsed import experiment](history/2026_12_11_parsed_import_reuse/README.md)

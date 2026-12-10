@@ -179,7 +179,7 @@ let classify ?(parts = []) ~tails ~sections e ctx (atom : Parse.expr) =
   match atom.form with
   | Parse.Ident when atom.first = atom.last -> (
       let name = text e atom.first in
-      if local 0 name ctx.names >= 0 then Mixfix.Atom atom
+      if lookup ctx name >= 0 then Mixfix.Atom atom
       else if Scope.find e.scope name <> None && not (List.memq atom parts) then
         Mixfix.Atom atom
       else
@@ -241,7 +241,7 @@ let dual ~tails e ctx (atom : Parse.expr) =
   match atom.form with
   | Parse.Ident when atom.first = atom.last ->
       let name = text e atom.first in
-      local 0 name ctx.names < 0
+      lookup ctx name < 0
       && Scope.find e.scope name <> None
       && (Spellings.mem name tails
          || Scope.notations e.scope name <> []
