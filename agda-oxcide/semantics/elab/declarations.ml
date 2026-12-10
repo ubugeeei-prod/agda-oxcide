@@ -11,73 +11,6 @@ open Records
 open Pragmas
 open Imports
 
-(* [syntax f a (λ x → b) = p₁ x p₂ a p₃ b] puts a notation in scope under the
-   operator name [p₁_p₂_p₃_]. Each token of the notation that names an
-   argument or a bound variable is a hole; every other token is a name part.
-   The notation has the fixity of [f]. *)
-let syntax_declaration e token name arguments notation =
-  let target_name = text e name in
-  let target, fixity =
-    match Scope.find e.scope target_name with
-    | Some { entity = (Global _ | Constructors _) as entity; fixity } ->
-        (entity, fixity)
-    | Some _ -> fail e name "a notation needs a defined name"
-    | None -> fail e name ("not in scope: " ^ target_name)
-  in
-  let holes =
-    List.concat_map
-      (function
-        | Parse.Hole hole -> [ hole ]
-        | Parse.Binding (binders, body) -> binders @ [ body ])
-      arguments
-  in
-  let names = List.map (text e) holes in
-  List.iteri
-    (fun index hole ->
-      if List.mem (text e hole) (take index names) then
-        fail e hole "this name is used for two holes")
-    holes;
-  let position = Hashtbl.create 8 in
-  let previous_part = ref false in
-  let pieces =
-    List.map
-      (fun part ->
-        let spelling = text e part in
-        if List.mem spelling names then (
-          if Hashtbl.mem position spelling then
-            fail e part "this hole occurs twice in the notation";
-          Hashtbl.add position spelling (Hashtbl.length position);
-          previous_part := false;
-          "_")
-        else (
-          if !previous_part then
-            unsupported e part "two name parts in a row in a notation";
-          previous_part := true;
-          spelling))
-      notation
-  in
-  List.iter
-    (fun hole ->
-      if not (Hashtbl.mem position (text e hole)) then
-        fail e hole "the notation does not mention this hole")
-    holes;
-  let spelling = String.concat "" pieces in
-  if Mixfix.notation spelling fixity = None then
-    fail e token "a notation needs a name part, and one between any two holes";
-  let index hole = Hashtbl.find position (text e hole) in
-  let plan =
-    List.map
-      (function
-        | Parse.Hole hole -> ([], index hole)
-        | Parse.Binding (binders, body) -> (List.map index binders, index body))
-      arguments
-  in
-  let entry =
-    { Scope.entity = Notation { target_name; target; plan }; fixity }
-  in
-  e.scope <- Scope.add e.scope spelling entry;
-  if not e.private_ then e.exports <- Scope.add e.exports spelling entry
-
 let rec collect_fixities e (declarations : Parse.declaration list) =
   List.iter
     (fun (declaration : Parse.declaration) ->
@@ -284,7 +217,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
       Synonyms.validate e token synonym;
       declare e spelling (Synonym synonym)
   | Parse.Syntax { name; arguments; notation } ->
-      syntax_declaration e token name arguments notation
+      Notations.declare e token name arguments notation
   | Parse.Import { opened; name; arguments; alias; directive } -> (
       let module_name = Parse.name_text e.tokens name in
       let loaded = e.hooks.load e token module_name in

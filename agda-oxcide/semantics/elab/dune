@@ -424,6 +424,21 @@
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (library
+ (name notations)
+ (public_name agx-semantics.notations)
+ (modules notations)
+ (libraries
+  agx-mixfix
+  agx-syntax.lex
+  agx-syntax.parse
+  agx-semantics.core
+  agx-semantics.scope
+  agx-semantics.context
+  agx-semantics.session)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
  (name abstraction)
  (public_name agx-semantics.abstraction)
  (modules abstraction)
@@ -527,6 +542,7 @@
   agx-semantics.records
   agx-semantics.pragmas
   agx-semantics.imports
+  agx-semantics.notations
   agx-semantics.abstraction
   agx-semantics.applied_modules
   agx-semantics.auxiliary)
@@ -707,6 +723,11 @@
 (test
  (name declarations_test)
  (modules declarations_test)
+ (libraries agx-source-cases agx-semantics.check agx-test-support))
+
+(test
+ (name notations_test)
+ (modules notations_test)
  (libraries agx-source-cases agx-semantics.check agx-test-support))
 
 (test

@@ -44,6 +44,10 @@ exactly when its name is imported, under any new name. Three named cases in
 declarations, and imports. `Data.Product.Base` now gets from line 58 to line
 111, where a function type binds a pattern.
 
+The elaboration of a `syntax` declaration has since moved from
+`declarations` into `notations`, with these cases in `notations_test` and a
+specification of holes and name parts in `notations.agda`.
+
 ## Open questions
 
 - The operator name of a notation shares the namespace of ordinary names. A

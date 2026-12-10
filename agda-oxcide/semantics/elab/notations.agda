@@ -1,0 +1,89 @@
+{-# OPTIONS --safe --without-K #-}
+
+module notations where
+
+open import Agda.Builtin.Nat using (zero; suc; _==_) renaming (Nat to ℕ)
+open import Agda.Builtin.Bool using (Bool; true; false)
+open import Agda.Builtin.List using (List; []; _∷_)
+open import Agda.Builtin.Equality using (_≡_; refl)
+
+-- A `syntax` declaration gives a notation as a row of tokens. A token that
+-- names an argument of the declaration is a hole; every other token is a
+-- part of the notation's name. Tokens and names are numbers here.
+
+infix 4 _∈ᵇ_
+
+_∈ᵇ_ : ℕ → List ℕ → Bool
+x ∈ᵇ [] = false
+x ∈ᵇ (y ∷ ys) with x == y
+... | true = true
+... | false = x ∈ᵇ ys
+
+data Piece : Set where
+  hole part : ℕ → Piece
+
+pieces : List ℕ → List ℕ → List Piece
+pieces names [] = []
+pieces names (t ∷ ts) with t ∈ᵇ names
+... | true = hole t ∷ pieces names ts
+... | false = part t ∷ pieces names ts
+
+length : {A : Set} → List A → ℕ
+length [] = zero
+length (_ ∷ xs) = suc (length xs)
+
+-- Every token is one piece of the notation: a hole or a name part.
+pieces-length : ∀ names ts → length (pieces names ts) ≡ length ts
+pieces-length names [] = refl
+pieces-length names (t ∷ ts) with t ∈ᵇ names
+... | true rewrite pieces-length names ts = refl
+... | false rewrite pieces-length names ts = refl
+
+-- The holes of a notation, in its order.
+holes : List Piece → List ℕ
+holes [] = []
+holes (hole x ∷ ps) = x ∷ holes ps
+holes (part _ ∷ ps) = holes ps
+
+==-sound : ∀ m n → (m == n) ≡ true → m ≡ n
+==-sound zero zero r = refl
+==-sound (suc m) (suc n) r rewrite ==-sound m n r = refl
+
+==-refl : ∀ n → (n == n) ≡ true
+==-refl zero = refl
+==-refl (suc n) = ==-refl n
+
+-- A hole is a name of the declaration,
+holes-named : ∀ names ts x →
+  (x ∈ᵇ holes (pieces names ts)) ≡ true → (x ∈ᵇ names) ≡ true
+holes-named names (t ∷ ts) x q with t ∈ᵇ names in known
+holes-named names (t ∷ ts) x q | true with x == t in same
+holes-named names (t ∷ ts) x q | true | true rewrite ==-sound x t same = known
+holes-named names (t ∷ ts) x q | true | false = holes-named names ts x q
+holes-named names (t ∷ ts) x q | false = holes-named names ts x q
+
+-- and a name of the declaration that the notation mentions is a hole of it.
+named-hole : ∀ names ts x → (x ∈ᵇ names) ≡ true → (x ∈ᵇ ts) ≡ true →
+  (x ∈ᵇ holes (pieces names ts)) ≡ true
+named-hole names (t ∷ ts) x named q with x == t in same
+named-hole names (t ∷ ts) x named q | true
+  rewrite ==-sound x t same | named | ==-refl t = refl
+named-hole names (t ∷ ts) x named q | false with t ∈ᵇ names
+... | true rewrite same = named-hole names ts x named q
+... | false = named-hole names ts x named q
+
+-- Two name parts in a row are refused: between two parts stands a hole.
+separated : List Piece → Bool
+separated [] = true
+separated (hole _ ∷ ps) = separated ps
+separated (part _ ∷ []) = true
+separated (part _ ∷ hole _ ∷ ps) = separated ps
+separated (part _ ∷ part _ ∷ ps) = false
+
+separated-tail : ∀ p ps → separated (p ∷ ps) ≡ true → separated ps ≡ true
+separated-tail (hole _) ps q = q
+separated-tail (part _) [] q = refl
+separated-tail (part _) (hole _ ∷ ps) q = q
+
+-- That every hole occurs once, the fixity of the notation, and its use in
+-- expressions are covered by the executable cases.
