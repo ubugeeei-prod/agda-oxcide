@@ -4,6 +4,7 @@ open Session
 
 type diagnostic = Session.diagnostic = {
   path : string;
+  source : Source.t;
   start : int;
   length : int;
   line : int;
@@ -110,6 +111,7 @@ let source_error path tokens token message =
   Error
     {
       path;
+      source = Lex.source tokens;
       start = position.#start;
       length = position.#length;
       line = position.#line;

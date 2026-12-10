@@ -6,6 +6,8 @@
  (libraries
   agx-text.build
   agx-text.source
+  agx-diag
+  unix
   agx-json-rpc
   agx-parallel
   agx-syntax.lex

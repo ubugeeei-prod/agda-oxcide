@@ -93,7 +93,8 @@ let loader ~max_bytes ~includes budget path source =
         else None)
       roots
 
-let diagnostic_outcome display (diagnostic : Check.diagnostic) =
+let diagnostic_outcome ?(mode = Diag.Rich) ?(color = false) display
+    (diagnostic : Check.diagnostic) =
   let kind, status =
     match diagnostic.kind with
     | Check.Lexical -> ("lexical", 1)
@@ -104,18 +105,38 @@ let diagnostic_outcome display (diagnostic : Check.diagnostic) =
   let display =
     match diagnostic.file with Some file -> one_line file | None -> display
   in
-  {
-    status;
-    out = "";
-    err =
-      Printf.sprintf "%s:%d:%d: %s: %s\n" display diagnostic.line
-        diagnostic.column kind
-        (one_line diagnostic.message);
-  }
+  let span =
+    Diag.span ?source:diagnostic.source ~path:display ~start:diagnostic.start
+      ~length:diagnostic.length ~line:diagnostic.line ~column:diagnostic.column
+      ()
+  in
+  let diagnosis =
+    {
+      Diag.severity = Error;
+      code = kind;
+      message = diagnostic.message;
+      primary = { span; message = "" };
+      related = [];
+      notes = [];
+      fixes = [];
+    }
+  in
+  let err =
+    try Diag.render ~color mode diagnosis
+    with Diag.Resource_exhausted ->
+      Diag.render ~color mode
+        {
+          diagnosis with
+          message = one_line diagnostic.message ^ "…";
+          notes = [ "Diagnostic text was truncated to the output budget." ];
+        }
+  in
+  { status; out = ""; err }
 
 (* Check a source that has been read. Touches nothing but its arguments, so
    it can run on any domain. *)
-let check_source ~max_bytes ~includes budget ~path ~display source =
+let check_source ~mode ~color ~max_bytes ~includes budget ~path ~display source
+    =
   budget.bytes <- budget.bytes - Source.length source;
   match
     Check.run ~max_bytes ~max_steps:budget.steps ~path
@@ -131,13 +152,15 @@ let check_source ~max_bytes ~includes budget ~path ~display source =
             (Check.declarations result);
         err = "";
       }
-  | Error diagnostic -> diagnostic_outcome display diagnostic
+  | Error diagnostic -> diagnostic_outcome ~mode ~color display diagnostic
   | exception Refused (status, err) -> { status; out = ""; err }
 
-let check_file ~max_bytes ~includes budget path =
+let check_file ~mode ~color ~max_bytes ~includes budget path =
   let display = one_line path in
   match read_file path (min max_bytes budget.bytes) with
-  | source -> check_source ~max_bytes ~includes budget ~path ~display source
+  | source ->
+      check_source ~mode ~color ~max_bytes ~includes budget ~path ~display
+        source
   | exception Input_limit ->
       {
         status = 3;
@@ -157,29 +180,19 @@ let byte_budget = 64 * 1024 * 1024
 
 (* Check several files, each with a budget of its own, on up to [jobs]
    domains. The outcomes come back in the order of the files. *)
-let check_files ~jobs ~max_bytes ~max_steps ~includes files =
+let check_files ~mode ~color ~jobs ~max_bytes ~max_steps ~includes files =
   Parallel.map ~max_workers:jobs
     (fun path ->
-      check_file ~max_bytes ~includes
+      check_file ~mode ~color ~max_bytes ~includes
         { steps = max_steps; bytes = byte_budget }
         path)
     files
 
-let report display (diagnostic : Check.diagnostic) =
-  let kind, code =
-    match diagnostic.kind with
-    | Check.Lexical -> ("lexical", 1)
-    | Check.Syntax -> ("syntax", 1)
-    | Check.Typing -> ("typing", 1)
-    | Check.Resource -> ("resource", 3)
-  in
-  let display =
-    match diagnostic.file with Some file -> one_line file | None -> display
-  in
-  Printf.eprintf "%s:%d:%d: %s: %s\n%!" display diagnostic.line
-    diagnostic.column kind
-    (one_line diagnostic.message);
-  raise (Stop code)
+let report ~mode ~color display diagnostic =
+  let outcome = diagnostic_outcome ~mode ~color display diagnostic in
+  prerr_string outcome.err;
+  flush stderr;
+  raise (Stop outcome.status)
 
 let execute mode arguments =
   let max_bytes = ref (16 * 1024 * 1024) in
@@ -190,6 +203,8 @@ let execute mode arguments =
   let remaining_search = ref 4096 in
   let remaining_goals = ref 64 in
   let jobs = ref 0 in
+  let diagnostic_mode = ref Diag.Rich in
+  let color_mode = ref "auto" in
   let nonnegative name target value =
     if value < 0 then raise (Arg.Bad (name ^ " must be nonnegative"));
     target := value
@@ -220,6 +235,18 @@ let execute mode arguments =
          ]
        else [])
     @ [
+        ( "--diagnostics",
+          Arg.Symbol
+            ( [ "rich"; "compact"; "json" ],
+              function
+              | "rich" -> diagnostic_mode := Rich
+              | "compact" -> diagnostic_mode := Compact
+              | _ -> diagnostic_mode := Json ),
+          "MODE Diagnostic presentation: rich, compact, or json" );
+        ( "--color",
+          Arg.Symbol
+            ([ "auto"; "always"; "never" ], fun mode -> color_mode := mode),
+          "MODE ANSI styling for rich diagnostics" );
         ( "-",
           Arg.Unit (fun () -> files := "-" :: !files),
           " Read standard input" );
@@ -246,6 +273,11 @@ let execute mode arguments =
     raise (Arg.Bad "at most 1024 files per request");
   let includes = List.rev !includes in
   let max_bytes = !max_bytes in
+  let diagnostic_mode = !diagnostic_mode in
+  let color =
+    !color_mode = "always" || (!color_mode = "auto" && Unix.isatty Unix.stderr)
+  in
+  let report = report ~mode:diagnostic_mode ~color in
   let budget = { steps = !remaining_steps; bytes = byte_budget } in
   let load path source = loader ~max_bytes ~includes budget path source in
   let emit outcome =
@@ -265,7 +297,8 @@ let execute mode arguments =
     && not (List.mem "-" files)
   then (
     List.iter emit
-      (check_files ~jobs ~max_bytes ~max_steps:budget.steps ~includes files);
+      (check_files ~mode:diagnostic_mode ~color ~jobs ~max_bytes
+         ~max_steps:budget.steps ~includes files);
     raise (Stop 0));
   List.iter
     (fun path ->
@@ -284,7 +317,8 @@ let execute mode arguments =
         match mode with
         | Checking ->
             emit
-              (check_source ~max_bytes ~includes budget ~path ~display source)
+              (check_source ~mode:diagnostic_mode ~color ~max_bytes ~includes
+                 budget ~path ~display source)
         | Proving -> (
             budget.bytes <- budget.bytes - Source.length source;
             match
@@ -323,8 +357,39 @@ let execute mode arguments =
               let result = Lint.inspect tokens in
               List.iter
                 (fun (diagnostic : Lint.diagnostic) ->
-                  Printf.eprintf "%s:%d:%d: lint: %s\n%!" display
-                    diagnostic.line diagnostic.column diagnostic.message)
+                  let span =
+                    Diag.span ~source ~path:display ~start:diagnostic.start
+                      ~length:diagnostic.length ~line:diagnostic.line
+                      ~column:diagnostic.column ()
+                  in
+                  let fixes =
+                    match diagnostic.fix with
+                    | None -> []
+                    | Some edit ->
+                        let span =
+                          Diag.span ~source ~path:display ~start:edit.start
+                            ~length:edit.removed ~line:diagnostic.line
+                            ~column:diagnostic.column ()
+                        in
+                        [
+                          {
+                            Diag.span;
+                            replacement = edit.inserted;
+                            message = "apply the formatting fix";
+                          };
+                        ]
+                  in
+                  prerr_string
+                    (Diag.render ~color diagnostic_mode
+                       {
+                         severity = Warning;
+                         code = "lint";
+                         message = diagnostic.message;
+                         primary = { span; message = "" };
+                         related = [];
+                         notes = [];
+                         fixes;
+                       }))
                 result.diagnostics;
               if result.omitted <> 0 then
                 Printf.eprintf "%s: %d more diagnostics omitted\n%!" display

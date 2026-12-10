@@ -3,6 +3,7 @@ type kind = Lexical | Syntax | Typing | Resource
 
 type diagnostic = {
   kind : kind;
+  source : Source.t option;
   file : string option;
   start : int;
   length : int;
@@ -46,6 +47,7 @@ let at_token tokens kind index message =
   Error
     {
       kind;
+      source = Some (Lex.source tokens);
       file = None;
       start = token.#start;
       length = token.#length;
@@ -69,6 +71,7 @@ let lexical_diagnostic tokens =
       Some
         {
           kind = Lexical;
+          source = Some (Lex.source tokens);
           file = None;
           start = diagnostic.start;
           length = diagnostic.length;
@@ -80,6 +83,7 @@ let lexical_diagnostic tokens =
       Some
         {
           kind = Lexical;
+          source = Some (Lex.source tokens);
           file = None;
           start = 0;
           length = 0;
@@ -93,6 +97,7 @@ let exhausted () =
   Error
     {
       kind = Resource;
+      source = None;
       file = None;
       start = 0;
       length = 0;
@@ -146,6 +151,7 @@ let from_syntax ?(max_steps = 100_000_000) ?solve ?(path = "<source>")
               Error
                 {
                   kind = Typing;
+                  source = Some diagnostic.source;
                   file =
                     (if String.equal diagnostic.path path then None
                      else Some diagnostic.path);
@@ -159,6 +165,7 @@ let from_syntax ?(max_steps = 100_000_000) ?solve ?(path = "<source>")
               Error
                 {
                   kind = Typing;
+                  source = Some (Lex.source tokens);
                   file = None;
                   start = 0;
                   length = 0;

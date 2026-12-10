@@ -173,7 +173,8 @@ let several_files_are_checked_on_several_domains () =
           require
             (not (Exec.contains result.stdout "good03.agda"))
             "a file after the failure was reported";
-          containing result.stderr "bad.agda:2:7: typing: Set₁ !=< Set";
+          containing result.stderr "bad.agda:2:7";
+          containing result.stderr "typing: Set₁ !=< Set";
           require
             (not (Exec.contains result.stderr "worse.agda"))
             "a later failure was reported")
@@ -203,6 +204,37 @@ let several_files_are_checked_on_several_domains () =
   in
   containing result.stdout "<stdin> (1 definitions)"
 
+let diagnostic_views_preserve_failures_and_imported_sources () =
+  Exec.with_directory (fun directory ->
+      let broken = Filename.concat directory "Broken.agda" in
+      let root = Filename.concat directory "Root.agda" in
+      write broken "module Broken where\nbad : Set\nbad = Set\n";
+      write root "module Root where\nopen import Broken\n";
+      let rich =
+        expect 1 [ "check"; "--diagnostics"; "rich"; "--color"; "never"; root ]
+      in
+      containing rich.stderr "bad = ⟦Set⟧";
+      containing rich.stderr "Broken.agda:3:7";
+      let compact = expect 1 [ "check"; "--diagnostics"; "compact"; root ] in
+      equal_int ~expected:2
+        (List.length (String.split_on_char '\n' compact.stderr));
+      containing compact.stderr "typing: Set₁ !=< Set";
+      let json = expect 1 [ "check"; "--diagnostics"; "json"; root ] in
+      containing json.stderr "\"schema\":1";
+      containing json.stderr "\"message\":\"Set₁ !=< Set\"";
+      require
+        (not (String.contains json.stderr '\027'))
+        "JSON contains terminal color";
+      let style = Filename.concat directory "Style.agda" in
+      write style "U : Set₁  \nU = Set\n";
+      containing (expect 1 [ "lint"; "--diagnostics"; "json"; style ]).stderr
+        "\"replacement\":\"\"";
+      let colored = expect 1 [ "check"; "--color"; "always"; root ] in
+      require
+        (String.contains colored.stderr '\027')
+        "explicit rich color was ignored";
+      ignore (expect 2 [ "check"; "--diagnostics"; "unknown"; root ]))
+
 let () =
   match Array.to_list Sys.argv with
   | [ _; agx; identity; naturals; recursion ] ->
@@ -222,5 +254,7 @@ let () =
             several_files_are_checked_on_several_domains;
           case "standalone language server"
             language_server_uses_standalone_framed_io;
+          case "rich, compact, and JSON diagnostics share source ownership"
+            diagnostic_views_preserve_failures_and_imported_sources;
         ]
   | _ -> fail "agx_test expects the executable and three fixtures"

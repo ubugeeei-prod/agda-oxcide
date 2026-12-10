@@ -88,6 +88,7 @@ let tooling_limit () =
   Error
     {
       Check.kind = Check.Resource;
+      source = None;
       file = None;
       start = 0;
       length = 0;

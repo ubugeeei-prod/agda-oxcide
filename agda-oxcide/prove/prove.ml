@@ -101,6 +101,7 @@ let search ?(max_search = 4096) ?(max_goals = 64) check =
     Error
       {
         Check.kind = Check.Resource;
+        source = None;
         file = None;
         start = 0;
         length = 0;

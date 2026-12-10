@@ -1,3 +1,5 @@
+@@ portable
+
 type t = private
   | Null
   | Bool of bool

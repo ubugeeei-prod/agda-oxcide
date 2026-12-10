@@ -122,6 +122,11 @@ let imports_resolve_through_the_loader_then_the_library () =
   (match run "open import Broken\n" with
   | Error diagnostic ->
       require (diagnostic.file = Some "Broken.agda") "the failing file was lost";
+      (match diagnostic.source with
+      | Some source ->
+          equal_string ~expected:"module Broken where\nb : Set\nb = Set\n"
+            (Source.bytes source)
+      | None -> fail "the imported diagnostic lost its source owner");
       equal_int ~expected:3 diagnostic.line
   | Ok _ -> fail "an ill-typed import was accepted");
   match check "open import Local\n" with

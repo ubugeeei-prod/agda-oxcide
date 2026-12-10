@@ -61,6 +61,7 @@ and synonym = {
 
 type diagnostic = {
   path : string;
+  source : Source.t;
   start : int;
   length : int;
   line : int;
@@ -232,6 +233,7 @@ let fail e token message =
     (Error
        {
          path = e.path;
+         source = Lex.source e.tokens;
          start = position.#start;
          length = position.#length;
          line = position.#line;

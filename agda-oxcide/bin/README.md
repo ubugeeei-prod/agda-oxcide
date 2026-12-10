@@ -19,8 +19,21 @@ compiler has verified that files checked side by side share no mutable state.
 Input uses a reusable byte buffer and the owned text buffer without a temporary
 string per read. Defaults bound each file to 16 MiB, aggregate source to 64 MiB,
 file count to 1024, and shared checking work to one hundred million steps. Reading verifies
-EOF even at the exact byte limit. Diagnostics retain byte origins and print
-bounded single-line messages. No developer executable is invoked by agx.
+EOF even at the exact byte limit. No developer executable is invoked by agx.
+
+Source diagnostics default to the owned rich renderer. Use `--diagnostics compact`
+for a single-line, low-token view or `--diagnostics json` for schema-1 records
+on stderr. The same byte origins, source owners, and exit codes back every view.
+`--color auto|always|never` controls rich ANSI styling; compact and JSON never
+contain ANSI. Imported errors show the original imported snapshot without
+re-reading it. Lint diagnostics include their proposed edits in the same model.
+See [diagnostic rendering](../../lib/diag/README.md) for bounds and the schema.
+
+```sh
+agx check --diagnostics rich --color always Example.agda
+agx check --diagnostics compact Example.agda
+agx lint --diagnostics json Example.agda
+```
 
 `agx fmt FILE` writes the initial format's output to stdout. `agx fmt --check
 FILE...` checks without modifying input. `agx lint FILE...` reports style issues

@@ -5,6 +5,8 @@ type kind = Lexical | Syntax | Typing | Resource
 
 type diagnostic = {
   kind : kind;
+  source : Source.t option;
+      (** The exact source snapshot that owns the byte range, including imports. *)
   file : string option;
       (** The imported module's path when the failure is not in the checked
           source itself. Positions then refer to that file. *)

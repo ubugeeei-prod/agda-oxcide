@@ -1,0 +1,16 @@
+(library
+ (name diag)
+ (public_name agx-diag)
+ (modules diag)
+ (libraries agx-text.source agx-text.utf8 agx-text.build agx-json)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name diag_test)
+ (modules diag_test)
+ (libraries agx-diag agx-text.source agx-json agx-test-support))
+
+(install
+ (section lib)
+ (files diag.agda))

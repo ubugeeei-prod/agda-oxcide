@@ -1,6 +1,6 @@
 @@ portable
 
-type t
+type t : immutable_data
 (** Immutable, byte-addressed source snapshots. No UTF-8 validity is assumed. *)
 
 type error = Invalid_range | Too_large
