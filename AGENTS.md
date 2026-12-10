@@ -113,18 +113,24 @@ See `/Users/nishimura/.codex/RTK.md` for the local shell convention.
   link the guides for each area. Compile a small probe with the workspace's
   pinned OxCaml before relying on an unfamiliar extension or layout.
 - Design hot paths around work, lifetime, and representation from the first
-  implementation. Use locality modes for borrowed inputs and bounded scratch,
-  and expose those guarantees in `.mli` files. Use concrete kinds and flat or
-  unboxed layouts where they eliminate boxes, copies, or GC scanning. Use
-  checked `[@zero_alloc]` contracts for allocation-free paths and use `strict`
-  when the guarantee includes escaping exceptions.
-- Partition mutable work by owner and share portable immutable data across
-  domains. Measure scaling and synchronization costs before increasing worker
-  counts. In byte-heavy paths, measure copying, batching, and owned SWAR or SIMD
-  against scalar code with the same bounds and tail behavior.
+  implementation. Use the ownership and allocation contracts below in `.mli`
+  files where callers rely on them.
 - Verify hot-path changes on the pinned compiler with a representative workload
   through the affected entry point. Compare equivalent results and record the
   relevant time, allocation, peak memory, or scaling measurements in the
   [benchmark history](.x/bench/README.md). Include regressions and keep the
   corresponding correctness and resource-bound checks. Apply the same standard
   when assigning and integrating parallel work.
+
+### OxCaml cheat sheet
+
+| Need | Feature and local example |
+| --- | --- |
+| Check a heap allocation budget | `let[@zero_alloc]` and `val … [@@zero_alloc]` check the native path. Use `strict` for exceptional paths too. See [JSON string scanning](lib/json/json.ml). |
+| Lend a value or a callback | `@ local` prevents escape. Use `borrow_ owner` for a temporary alias when the caller needs the owner's `unique` mode afterward. See [LSP transport](agda-oxcide/lsp/lsp.mli) for ordinary `@ local` callbacks. |
+| Allocate bounded scratch | `stack_` allocates in the current region. Keep it live with `[@nontail]` where needed, or use `exclave_` to build a local result in the caller's region. See the [JSON cursor](lib/json/json.ml) and [operand preparation](agda-oxcide/semantics/elab/heads.ml). |
+| Remove boxes | Use `#(…)` or `#{ … }` for a small product, and `or_null` for an optional non-null value. See the [UTF-8 decoder](lib/text_utf8/utf8.mli) and [clause slots](agda-oxcide/semantics/elab/clauses.ml). |
+| Run work across domains | Pass `@ portable` workers and immutable inputs. Keep scratch in [`Parallel.map_with`](lib/parallel/parallel.mli) per worker. The documented `Capsule` library protects shared mutable state and is outside the pinned Stdlib. |
+| Scan many bytes at once | Start with the [scalar oracle and SWAR](lib/text_scan/README.md). For hardware SIMD, check intrinsic code generation on the target, fence full-width loads, and keep identical scalar tails and fallbacks. |
+
+[Practical OxCaml reference](https://github.com/mizchi/skills/blob/main/ocaml/references/oxcaml.md)
