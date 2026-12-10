@@ -212,8 +212,16 @@ let prove_empty_branch e (p : problem) frontier discarded =
   let rec mark slot pattern =
     Core.tick e.core;
     match pattern with
-    | P_con _ when slot >= p.flexible ->
-        Bitset.insert conditioned (slot - p.flexible)
+    | P_con _ ->
+        (* Decomposing a known constructor introduces aliases for its fields.
+           A coverage split must use the original bound field. *)
+        let source =
+          match slot_value p.ctx slot with
+          | VRigid (source, []) -> source
+          | _ -> slot
+        in
+        if source >= p.flexible then
+          Bitset.insert conditioned (source - p.flexible)
     | P_as (_, _, pattern) -> mark slot pattern
     | _ -> ()
   in

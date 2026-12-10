@@ -2,10 +2,34 @@
 
 module clauses where
 
-open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
+open import Agda.Builtin.Nat using (zero; suc; _+_; _*_) renaming (Nat to ℕ)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.Unit using (⊤)
+
+module AliasedEvidence where
+  data Empty : Set where
+
+  Positive : ℕ → Set
+  Positive zero = Empty
+  Positive (suc _) = ⊤
+
+  record NonZero (n : ℕ) : Set where
+    field positive : Positive n
+
+  record Multiple (m n : ℕ) : Set where
+    constructor multiple
+    field
+      factor : ℕ
+      equation : n ≡ factor * m
+
+  -- A zero factor would force n to zero through the equation field.
+  preceding-factor : ∀ {n m} → .{{_ : NonZero n}} → Multiple m n → ℕ
+  preceding-factor {.(suc q * m)} {m} (multiple (suc q) refl) = q
+
+  factor-value : preceding-factor {6} {2} {{record {}}} (multiple 3 refl) ≡ 2
+  factor-value = refl
 
 record Pair : Set where
   constructor pair

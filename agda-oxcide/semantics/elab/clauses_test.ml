@@ -156,6 +156,24 @@ blocked g true (fsuc i) j = 1
 |}
         )
         "incomplete pattern matching");
+  it
+    "should reject an omitted factor when its equation leaves every premise \
+     inhabited" (fun () ->
+      rejects
+        {|
+data Positive : ℕ → Set where
+  positive : ∀ n → Positive (suc n)
+
+record Multiple (m n : ℕ) : Set where
+  constructor multiple
+  field
+    factor : ℕ
+    equation : n ≡ factor * m
+
+bad : ∀ {n m} → .{{_ : Positive m}} → Multiple m n → ℕ
+bad {.(suc q * m)} {m} (multiple (suc q) refl) = q
+|}
+        "incomplete pattern matching");
   it "should refine a missing branch across packed word boundaries" (fun () ->
       let earlier =
         List.init 130 (fun slot -> "b" ^ string_of_int slot)
