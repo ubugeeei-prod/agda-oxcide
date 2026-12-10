@@ -106,10 +106,44 @@ let slice_equality_agrees_with_independent_copies () =
         [ ""; "a"; "aba"; "\000\255"; "λ" ])
     [ ""; "a"; "aba"; "\000\255"; "λ" ]
 
+let word_comparison_preserves_each_byte_at_every_alignment () =
+  for start = 0 to 7 do
+    for other_start = 0 to 7 do
+      for length = 0 to 33 do
+        let selected = String.init length (fun index -> Char.chr (index * 7)) in
+        let left = Source.of_string (String.make start 'a' ^ selected ^ "x") in
+        let right =
+          Bytes.of_string (String.make other_start 'b' ^ selected ^ "y")
+        in
+        let matches other =
+          Source.equal_slice left ~start (Source.of_string other) ~other_start
+            ~length
+        in
+        require
+          (matches (Bytes.to_string right))
+          "equal unaligned ranges differ";
+        for index = 0 to length - 1 do
+          let at = other_start + index in
+          let original = Bytes.get right at in
+          Bytes.set right at (Char.chr (Char.code original lxor 1));
+          require
+            (not (matches (Bytes.to_string right)))
+            "a differing byte did not change equality";
+          Bytes.set right at original
+        done
+      done
+    done
+  done
+
 let overflowing_ranges_are_rejected () =
   let snapshot = Source.of_string "abc" in
   List.iter
     (fun (start, removed) ->
+      require
+        (not
+           (Source.equal_slice snapshot ~start snapshot ~other_start:0
+              ~length:removed))
+        "an overflowing comparison range was accepted";
       match Source.replace snapshot ~start ~removed ~inserted:"" with
       | Error Source.Invalid_range -> ()
       | _ ->
@@ -129,6 +163,8 @@ let () =
         no_op_edits_preserve_snapshot_identity;
       it "should ensure that slice equality agrees with independent copies"
         slice_equality_agrees_with_independent_copies;
+      it "should detect differing bytes at every word alignment and tail length"
+        word_comparison_preserves_each_byte_at_every_alignment;
       it "should ensure that overflowing ranges are rejected"
         overflowing_ranges_are_rejected;
     ]

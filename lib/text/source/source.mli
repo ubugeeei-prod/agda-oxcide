@@ -13,9 +13,10 @@ val byte : t -> int -> char [@@zero_alloc]
 val slice : t -> start:int -> length:int -> string option
 (** Return a copied slice, or [None] for an invalid half-open byte range. *)
 
-val equal_slice : t -> start:int -> t -> other_start:int -> length:int -> bool
-[@@zero_alloc]
-(** Compare byte ranges without allocating token strings. *)
+val equal_slice :
+  t @ local -> start:int -> t @ local -> other_start:int -> length:int -> bool
+[@@zero_alloc strict]
+(** Compare borrowed byte ranges without copying or heap allocation. *)
 
 val replace :
   t -> start:int -> removed:int -> inserted:string -> (t, error) result

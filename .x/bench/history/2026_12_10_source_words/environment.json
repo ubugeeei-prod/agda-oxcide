@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "baseline_revision": "e39a1051ae1211039c08ad1893384f3605a57f76",
+  "final_source_sha256": {
+    "lib/text/source/source.ml": "46894f99fb8f58e462fe221bad78a3e907a2a8f1005e6e2e5c965ccc4cda2aef",
+    "lib/text/source/source.mli": "406dcbb3cf558d22971b70f28872e891bdb64de61acda10861a77a88c4f4e695"
+  },
+  "executable_sha256": {
+    "before": "ee13c920bd1f1532fbbd3d1483523b275de65706cc07a19f15a92abf04c8948f",
+    "after": "0dfb72bb48785028306728e810bfb9ff740e4c8f2e27f1551492e41224cd5f62"
+  },
+  "platform": "Darwin 25.4.0",
+  "architecture": "arm64",
+  "cpu": "Apple M5 Pro",
+  "compiler": "5.4.0+ox",
+  "profile": "release",
+  "workloads": [
+    [
+      "bench",
+      "source_equal",
+      262144
+    ],
+    [
+      "bench",
+      "source_copy",
+      262144
+    ],
+    [
+      "bench",
+      "check_changed",
+      4096
+    ],
+    [
+      "bench-agda",
+      "agda_lex",
+      512
+    ],
+    [
+      "bench-agda",
+      "agda_parse",
+      512
+    ],
+    [
+      "bench-agda",
+      "agda_check",
+      256
+    ]
+  ],
+  "warmups": 3,
+  "pairs": 11,
+  "ocamlrunparam": null
+}

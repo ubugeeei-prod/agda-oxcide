@@ -1,0 +1,926 @@
+[
+  {
+    "pair": 1,
+    "variant": "before",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:34:05.063Z",
+    "end": "2026-12-10T09:34:06.603Z"
+  },
+  {
+    "pair": 1,
+    "variant": "after",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:34:06.603Z",
+    "end": "2026-12-10T09:34:07.491Z"
+  },
+  {
+    "pair": 1,
+    "variant": "before",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:34:07.491Z",
+    "end": "2026-12-10T09:34:07.872Z"
+  },
+  {
+    "pair": 1,
+    "variant": "after",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:34:07.872Z",
+    "end": "2026-12-10T09:34:08.153Z"
+  },
+  {
+    "pair": 1,
+    "variant": "before",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:34:08.153Z",
+    "end": "2026-12-10T09:34:09.010Z"
+  },
+  {
+    "pair": 1,
+    "variant": "after",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:34:09.011Z",
+    "end": "2026-12-10T09:34:09.785Z"
+  },
+  {
+    "pair": 1,
+    "variant": "before",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:34:09.785Z",
+    "end": "2026-12-10T09:34:11.679Z"
+  },
+  {
+    "pair": 1,
+    "variant": "after",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:34:11.679Z",
+    "end": "2026-12-10T09:34:14.037Z"
+  },
+  {
+    "pair": 1,
+    "variant": "before",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:34:14.037Z",
+    "end": "2026-12-10T09:34:15.740Z"
+  },
+  {
+    "pair": 1,
+    "variant": "after",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:34:15.741Z",
+    "end": "2026-12-10T09:34:17.213Z"
+  },
+  {
+    "pair": 1,
+    "variant": "before",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:34:17.213Z",
+    "end": "2026-12-10T09:34:23.134Z"
+  },
+  {
+    "pair": 1,
+    "variant": "after",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:34:23.134Z",
+    "end": "2026-12-10T09:34:28.314Z"
+  },
+  {
+    "pair": 2,
+    "variant": "after",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:34:28.333Z",
+    "end": "2026-12-10T09:34:28.475Z"
+  },
+  {
+    "pair": 2,
+    "variant": "before",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:34:28.475Z",
+    "end": "2026-12-10T09:34:29.230Z"
+  },
+  {
+    "pair": 2,
+    "variant": "after",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:34:29.230Z",
+    "end": "2026-12-10T09:34:29.430Z"
+  },
+  {
+    "pair": 2,
+    "variant": "before",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:34:29.430Z",
+    "end": "2026-12-10T09:34:29.633Z"
+  },
+  {
+    "pair": 2,
+    "variant": "after",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:34:29.633Z",
+    "end": "2026-12-10T09:34:30.504Z"
+  },
+  {
+    "pair": 2,
+    "variant": "before",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:34:30.504Z",
+    "end": "2026-12-10T09:34:31.060Z"
+  },
+  {
+    "pair": 2,
+    "variant": "after",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:34:31.060Z",
+    "end": "2026-12-10T09:34:32.510Z"
+  },
+  {
+    "pair": 2,
+    "variant": "before",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:34:32.510Z",
+    "end": "2026-12-10T09:34:34.436Z"
+  },
+  {
+    "pair": 2,
+    "variant": "after",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:34:34.436Z",
+    "end": "2026-12-10T09:34:36.047Z"
+  },
+  {
+    "pair": 2,
+    "variant": "before",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:34:36.047Z",
+    "end": "2026-12-10T09:34:38.066Z"
+  },
+  {
+    "pair": 2,
+    "variant": "after",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:34:38.066Z",
+    "end": "2026-12-10T09:34:42.082Z"
+  },
+  {
+    "pair": 2,
+    "variant": "before",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:34:42.082Z",
+    "end": "2026-12-10T09:34:46.348Z"
+  },
+  {
+    "pair": 3,
+    "variant": "before",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:34:46.349Z",
+    "end": "2026-12-10T09:34:46.990Z"
+  },
+  {
+    "pair": 3,
+    "variant": "after",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:34:46.990Z",
+    "end": "2026-12-10T09:34:47.211Z"
+  },
+  {
+    "pair": 3,
+    "variant": "before",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:34:47.211Z",
+    "end": "2026-12-10T09:34:47.713Z"
+  },
+  {
+    "pair": 3,
+    "variant": "after",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:34:47.713Z",
+    "end": "2026-12-10T09:34:47.919Z"
+  },
+  {
+    "pair": 3,
+    "variant": "before",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:34:47.919Z",
+    "end": "2026-12-10T09:34:48.425Z"
+  },
+  {
+    "pair": 3,
+    "variant": "after",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:34:48.425Z",
+    "end": "2026-12-10T09:34:48.975Z"
+  },
+  {
+    "pair": 3,
+    "variant": "before",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:34:48.975Z",
+    "end": "2026-12-10T09:34:50.220Z"
+  },
+  {
+    "pair": 3,
+    "variant": "after",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:34:50.220Z",
+    "end": "2026-12-10T09:34:51.726Z"
+  },
+  {
+    "pair": 3,
+    "variant": "before",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:34:51.726Z",
+    "end": "2026-12-10T09:34:53.737Z"
+  },
+  {
+    "pair": 3,
+    "variant": "after",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:34:53.737Z",
+    "end": "2026-12-10T09:34:55.512Z"
+  },
+  {
+    "pair": 3,
+    "variant": "before",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:34:55.512Z",
+    "end": "2026-12-10T09:35:00.234Z"
+  },
+  {
+    "pair": 3,
+    "variant": "after",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:35:00.234Z",
+    "end": "2026-12-10T09:35:05.756Z"
+  },
+  {
+    "pair": 4,
+    "variant": "after",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:35:05.758Z",
+    "end": "2026-12-10T09:35:05.883Z"
+  },
+  {
+    "pair": 4,
+    "variant": "before",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:35:05.883Z",
+    "end": "2026-12-10T09:35:06.523Z"
+  },
+  {
+    "pair": 4,
+    "variant": "after",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:35:06.523Z",
+    "end": "2026-12-10T09:35:06.785Z"
+  },
+  {
+    "pair": 4,
+    "variant": "before",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:35:06.785Z",
+    "end": "2026-12-10T09:35:06.895Z"
+  },
+  {
+    "pair": 4,
+    "variant": "after",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:35:06.895Z",
+    "end": "2026-12-10T09:35:07.450Z"
+  },
+  {
+    "pair": 4,
+    "variant": "before",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:35:07.450Z",
+    "end": "2026-12-10T09:35:08.183Z"
+  },
+  {
+    "pair": 4,
+    "variant": "after",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:35:08.183Z",
+    "end": "2026-12-10T09:35:09.362Z"
+  },
+  {
+    "pair": 4,
+    "variant": "before",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:35:09.362Z",
+    "end": "2026-12-10T09:35:11.017Z"
+  },
+  {
+    "pair": 4,
+    "variant": "after",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:35:11.017Z",
+    "end": "2026-12-10T09:35:12.042Z"
+  },
+  {
+    "pair": 4,
+    "variant": "before",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:35:12.042Z",
+    "end": "2026-12-10T09:35:13.397Z"
+  },
+  {
+    "pair": 4,
+    "variant": "after",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:35:13.397Z",
+    "end": "2026-12-10T09:35:17.228Z"
+  },
+  {
+    "pair": 4,
+    "variant": "before",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:35:17.228Z",
+    "end": "2026-12-10T09:35:21.474Z"
+  },
+  {
+    "pair": 5,
+    "variant": "before",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:35:21.477Z",
+    "end": "2026-12-10T09:35:21.981Z"
+  },
+  {
+    "pair": 5,
+    "variant": "after",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:35:21.981Z",
+    "end": "2026-12-10T09:35:22.144Z"
+  },
+  {
+    "pair": 5,
+    "variant": "before",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:35:22.144Z",
+    "end": "2026-12-10T09:35:22.264Z"
+  },
+  {
+    "pair": 5,
+    "variant": "after",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:35:22.264Z",
+    "end": "2026-12-10T09:35:22.430Z"
+  },
+  {
+    "pair": 5,
+    "variant": "before",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:35:22.430Z",
+    "end": "2026-12-10T09:35:22.894Z"
+  },
+  {
+    "pair": 5,
+    "variant": "after",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:35:22.894Z",
+    "end": "2026-12-10T09:35:23.402Z"
+  },
+  {
+    "pair": 5,
+    "variant": "before",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:35:23.402Z",
+    "end": "2026-12-10T09:35:24.425Z"
+  },
+  {
+    "pair": 5,
+    "variant": "after",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:35:24.426Z",
+    "end": "2026-12-10T09:35:25.176Z"
+  },
+  {
+    "pair": 5,
+    "variant": "before",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:35:25.176Z",
+    "end": "2026-12-10T09:35:26.646Z"
+  },
+  {
+    "pair": 5,
+    "variant": "after",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:35:26.647Z",
+    "end": "2026-12-10T09:35:28.026Z"
+  },
+  {
+    "pair": 5,
+    "variant": "before",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:35:28.026Z",
+    "end": "2026-12-10T09:35:31.237Z"
+  },
+  {
+    "pair": 5,
+    "variant": "after",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:35:31.237Z",
+    "end": "2026-12-10T09:35:34.711Z"
+  },
+  {
+    "pair": 6,
+    "variant": "after",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:35:34.716Z",
+    "end": "2026-12-10T09:35:34.975Z"
+  },
+  {
+    "pair": 6,
+    "variant": "before",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:35:34.975Z",
+    "end": "2026-12-10T09:35:35.574Z"
+  },
+  {
+    "pair": 6,
+    "variant": "after",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:35:35.574Z",
+    "end": "2026-12-10T09:35:35.777Z"
+  },
+  {
+    "pair": 6,
+    "variant": "before",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:35:35.777Z",
+    "end": "2026-12-10T09:35:35.920Z"
+  },
+  {
+    "pair": 6,
+    "variant": "after",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:35:35.920Z",
+    "end": "2026-12-10T09:35:36.499Z"
+  },
+  {
+    "pair": 6,
+    "variant": "before",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:35:36.499Z",
+    "end": "2026-12-10T09:35:37.098Z"
+  },
+  {
+    "pair": 6,
+    "variant": "after",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:35:37.099Z",
+    "end": "2026-12-10T09:35:38.635Z"
+  },
+  {
+    "pair": 6,
+    "variant": "before",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:35:38.635Z",
+    "end": "2026-12-10T09:35:40.277Z"
+  },
+  {
+    "pair": 6,
+    "variant": "after",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:35:40.277Z",
+    "end": "2026-12-10T09:35:41.797Z"
+  },
+  {
+    "pair": 6,
+    "variant": "before",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:35:41.797Z",
+    "end": "2026-12-10T09:35:43.627Z"
+  },
+  {
+    "pair": 6,
+    "variant": "after",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:35:43.627Z",
+    "end": "2026-12-10T09:35:47.498Z"
+  },
+  {
+    "pair": 6,
+    "variant": "before",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:35:47.498Z",
+    "end": "2026-12-10T09:35:51.341Z"
+  },
+  {
+    "pair": 7,
+    "variant": "before",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:35:51.341Z",
+    "end": "2026-12-10T09:35:51.824Z"
+  },
+  {
+    "pair": 7,
+    "variant": "after",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:35:51.824Z",
+    "end": "2026-12-10T09:35:52.086Z"
+  },
+  {
+    "pair": 7,
+    "variant": "before",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:35:52.086Z",
+    "end": "2026-12-10T09:35:52.267Z"
+  },
+  {
+    "pair": 7,
+    "variant": "after",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:35:52.267Z",
+    "end": "2026-12-10T09:35:52.498Z"
+  },
+  {
+    "pair": 7,
+    "variant": "before",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:35:52.498Z",
+    "end": "2026-12-10T09:35:53.126Z"
+  },
+  {
+    "pair": 7,
+    "variant": "after",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:35:53.126Z",
+    "end": "2026-12-10T09:35:53.493Z"
+  },
+  {
+    "pair": 7,
+    "variant": "before",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:35:53.493Z",
+    "end": "2026-12-10T09:35:54.440Z"
+  },
+  {
+    "pair": 7,
+    "variant": "after",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:35:54.440Z",
+    "end": "2026-12-10T09:35:55.259Z"
+  },
+  {
+    "pair": 7,
+    "variant": "before",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:35:55.259Z",
+    "end": "2026-12-10T09:35:56.152Z"
+  },
+  {
+    "pair": 7,
+    "variant": "after",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:35:56.152Z",
+    "end": "2026-12-10T09:35:57.292Z"
+  },
+  {
+    "pair": 7,
+    "variant": "before",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:35:57.293Z",
+    "end": "2026-12-10T09:35:59.827Z"
+  },
+  {
+    "pair": 7,
+    "variant": "after",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:35:59.827Z",
+    "end": "2026-12-10T09:36:02.863Z"
+  },
+  {
+    "pair": 8,
+    "variant": "after",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:36:02.863Z",
+    "end": "2026-12-10T09:36:02.948Z"
+  },
+  {
+    "pair": 8,
+    "variant": "before",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:36:02.948Z",
+    "end": "2026-12-10T09:36:03.210Z"
+  },
+  {
+    "pair": 8,
+    "variant": "after",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:36:03.210Z",
+    "end": "2026-12-10T09:36:03.309Z"
+  },
+  {
+    "pair": 8,
+    "variant": "before",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:36:03.309Z",
+    "end": "2026-12-10T09:36:03.399Z"
+  },
+  {
+    "pair": 8,
+    "variant": "after",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:36:03.399Z",
+    "end": "2026-12-10T09:36:03.693Z"
+  },
+  {
+    "pair": 8,
+    "variant": "before",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:36:03.693Z",
+    "end": "2026-12-10T09:36:04.061Z"
+  },
+  {
+    "pair": 8,
+    "variant": "after",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:36:04.061Z",
+    "end": "2026-12-10T09:36:04.792Z"
+  },
+  {
+    "pair": 8,
+    "variant": "before",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:36:04.792Z",
+    "end": "2026-12-10T09:36:05.376Z"
+  },
+  {
+    "pair": 8,
+    "variant": "after",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:36:05.376Z",
+    "end": "2026-12-10T09:36:06.412Z"
+  },
+  {
+    "pair": 8,
+    "variant": "before",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:36:06.412Z",
+    "end": "2026-12-10T09:36:07.421Z"
+  },
+  {
+    "pair": 8,
+    "variant": "after",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:36:07.421Z",
+    "end": "2026-12-10T09:36:10.494Z"
+  },
+  {
+    "pair": 8,
+    "variant": "before",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:36:10.494Z",
+    "end": "2026-12-10T09:36:13.348Z"
+  },
+  {
+    "pair": 9,
+    "variant": "before",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:36:13.349Z",
+    "end": "2026-12-10T09:36:13.613Z"
+  },
+  {
+    "pair": 9,
+    "variant": "after",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:36:13.614Z",
+    "end": "2026-12-10T09:36:13.650Z"
+  },
+  {
+    "pair": 9,
+    "variant": "before",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:36:13.650Z",
+    "end": "2026-12-10T09:36:13.701Z"
+  },
+  {
+    "pair": 9,
+    "variant": "after",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:36:13.701Z",
+    "end": "2026-12-10T09:36:13.761Z"
+  },
+  {
+    "pair": 9,
+    "variant": "before",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:36:13.761Z",
+    "end": "2026-12-10T09:36:14.060Z"
+  },
+  {
+    "pair": 9,
+    "variant": "after",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:36:14.060Z",
+    "end": "2026-12-10T09:36:14.325Z"
+  },
+  {
+    "pair": 9,
+    "variant": "before",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:36:14.325Z",
+    "end": "2026-12-10T09:36:14.921Z"
+  },
+  {
+    "pair": 9,
+    "variant": "after",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:36:14.921Z",
+    "end": "2026-12-10T09:36:15.447Z"
+  },
+  {
+    "pair": 9,
+    "variant": "before",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:36:15.447Z",
+    "end": "2026-12-10T09:36:16.121Z"
+  },
+  {
+    "pair": 9,
+    "variant": "after",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:36:16.121Z",
+    "end": "2026-12-10T09:36:16.783Z"
+  },
+  {
+    "pair": 9,
+    "variant": "before",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:36:16.784Z",
+    "end": "2026-12-10T09:36:18.292Z"
+  },
+  {
+    "pair": 9,
+    "variant": "after",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:36:18.292Z",
+    "end": "2026-12-10T09:36:19.520Z"
+  },
+  {
+    "pair": 10,
+    "variant": "after",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:36:19.520Z",
+    "end": "2026-12-10T09:36:19.569Z"
+  },
+  {
+    "pair": 10,
+    "variant": "before",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:36:19.569Z",
+    "end": "2026-12-10T09:36:19.795Z"
+  },
+  {
+    "pair": 10,
+    "variant": "after",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:36:19.795Z",
+    "end": "2026-12-10T09:36:19.824Z"
+  },
+  {
+    "pair": 10,
+    "variant": "before",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:36:19.825Z",
+    "end": "2026-12-10T09:36:19.892Z"
+  },
+  {
+    "pair": 10,
+    "variant": "after",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:36:19.892Z",
+    "end": "2026-12-10T09:36:20.054Z"
+  },
+  {
+    "pair": 10,
+    "variant": "before",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:36:20.054Z",
+    "end": "2026-12-10T09:36:20.201Z"
+  },
+  {
+    "pair": 10,
+    "variant": "after",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:36:20.201Z",
+    "end": "2026-12-10T09:36:20.560Z"
+  },
+  {
+    "pair": 10,
+    "variant": "before",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:36:20.560Z",
+    "end": "2026-12-10T09:36:21.153Z"
+  },
+  {
+    "pair": 10,
+    "variant": "after",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:36:21.155Z",
+    "end": "2026-12-10T09:36:21.645Z"
+  },
+  {
+    "pair": 10,
+    "variant": "before",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:36:21.645Z",
+    "end": "2026-12-10T09:36:22.138Z"
+  },
+  {
+    "pair": 10,
+    "variant": "after",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:36:22.138Z",
+    "end": "2026-12-10T09:36:23.558Z"
+  },
+  {
+    "pair": 10,
+    "variant": "before",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:36:23.558Z",
+    "end": "2026-12-10T09:36:24.981Z"
+  },
+  {
+    "pair": 11,
+    "variant": "before",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:36:24.981Z",
+    "end": "2026-12-10T09:36:25.132Z"
+  },
+  {
+    "pair": 11,
+    "variant": "after",
+    "workload": "source_equal",
+    "start": "2026-12-10T09:36:25.132Z",
+    "end": "2026-12-10T09:36:25.158Z"
+  },
+  {
+    "pair": 11,
+    "variant": "before",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:36:25.158Z",
+    "end": "2026-12-10T09:36:25.189Z"
+  },
+  {
+    "pair": 11,
+    "variant": "after",
+    "workload": "source_copy",
+    "start": "2026-12-10T09:36:25.189Z",
+    "end": "2026-12-10T09:36:25.220Z"
+  },
+  {
+    "pair": 11,
+    "variant": "before",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:36:25.220Z",
+    "end": "2026-12-10T09:36:25.361Z"
+  },
+  {
+    "pair": 11,
+    "variant": "after",
+    "workload": "check_changed",
+    "start": "2026-12-10T09:36:25.361Z",
+    "end": "2026-12-10T09:36:25.580Z"
+  },
+  {
+    "pair": 11,
+    "variant": "before",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:36:25.580Z",
+    "end": "2026-12-10T09:36:26.000Z"
+  },
+  {
+    "pair": 11,
+    "variant": "after",
+    "workload": "agda_lex",
+    "start": "2026-12-10T09:36:26.000Z",
+    "end": "2026-12-10T09:36:26.417Z"
+  },
+  {
+    "pair": 11,
+    "variant": "before",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:36:26.417Z",
+    "end": "2026-12-10T09:36:26.877Z"
+  },
+  {
+    "pair": 11,
+    "variant": "after",
+    "workload": "agda_parse",
+    "start": "2026-12-10T09:36:26.877Z",
+    "end": "2026-12-10T09:36:27.369Z"
+  },
+  {
+    "pair": 11,
+    "variant": "before",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:36:27.369Z",
+    "end": "2026-12-10T09:36:29.262Z"
+  },
+  {
+    "pair": 11,
+    "variant": "after",
+    "workload": "agda_check",
+    "start": "2026-12-10T09:36:29.262Z",
+    "end": "2026-12-10T09:36:32.103Z"
+  }
+]

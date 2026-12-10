@@ -7,7 +7,7 @@ let[@zero_alloc] length source = String.length source
 let[@zero_alloc] byte source index = String.get source index
 
 (* Subtraction after the lower-bound checks avoids overflow in [start + length]. *)
-let[@zero_alloc] contains source ~start ~length =
+let[@zero_alloc strict] contains (source @ local) ~start ~length =
   start >= 0 && length >= 0
   && start <= String.length source
   && length <= String.length source - start
@@ -16,18 +16,36 @@ let slice source ~start ~length =
   if contains source ~start ~length then Some (String.sub source start length)
   else None
 
-let[@zero_alloc] equal_slice source ~start other ~other_start ~length =
+external load64 : (string[@local_opt]) -> int -> (int64[@local_opt]) @@ portable
+  = "%caml_string_get64u"
+
+let[@zero_alloc strict] equal_slice (source @ local) ~start (other @ local)
+    ~other_start ~length =
   if
     (not (contains source ~start ~length))
     || not (contains other ~start:other_start ~length)
   then false
   else
-    let rec compare index =
-      index = length
-      || source.[start + index] = other.[other_start + index]
-         && compare (index + 1)
-    in
-    compare 0
+    (* Both ranges fit. Native-endian loads compare the same bytes in both
+       operands, and the tail consumes exactly the remaining bytes. *)
+    let mutable offset = 0 in
+    let last_word = length - 8 in
+    while
+      offset <= last_word
+      && load64 source (start + offset) = load64 other (other_start + offset)
+    do
+      offset <- offset + 8
+    done;
+    if offset <= last_word then false
+    else (
+      while
+        offset < length
+        && String.unsafe_get source (start + offset)
+           = String.unsafe_get other (other_start + offset)
+      do
+        offset <- offset + 1
+      done;
+      offset = length)
 
 let replace source ~start ~removed ~inserted =
   if not (contains source ~start ~length:removed) then Error Invalid_range

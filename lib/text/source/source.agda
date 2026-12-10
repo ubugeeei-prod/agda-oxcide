@@ -147,8 +147,26 @@ fits⇒size : ∀ start {size n} → start + size ≤ n → size ≤ n ∸ start
 fits⇒size zero q = q
 fits⇒size (suc start) (s≤s q) = fits⇒size start q
 
+------------------------------------------------------------------------
+-- Comparison can consume a whole word of bytes at each step.
+
+sym : ∀ {X : Set} {x y : X} → x ≡ y → y ≡ x
+sym refl = refl
+
+trans : ∀ {X : Set} {x y z : X} → x ≡ y → y ≡ z → x ≡ z
+trans refl q = q
+
+append-≡ : ∀ {xs ys us vs : List A} → xs ≡ us → ys ≡ vs → xs ++ ys ≡ us ++ vs
+append-≡ refl refl = refl
+
+equal-after-cut : ∀ n (xs ys : List A) →
+  take n xs ≡ take n ys → drop n xs ≡ drop n ys → xs ≡ ys
+equal-after-cut n xs ys head tail =
+  trans (sym (take-++-drop n xs))
+    (trans (append-≡ head tail) (take-++-drop n ys))
+
 -- These are laws of a sequence model. They do not prove that the OxCaml code
 -- refines it: `String.sub` and `Bytes.blit_string` offsets, machine integers,
--- the `Too_large` result, snapshot identity for no-op edits, and bytewise
--- `equal_slice` are covered by the executable tests, which enumerate valid
--- and invalid ranges against this same take/insert/drop reference.
+-- the `Too_large` result, snapshot identity for no-op edits, and unaligned
+-- word loads are covered by the executable tests, which enumerate valid and
+-- invalid ranges against this same take/insert/drop reference.
