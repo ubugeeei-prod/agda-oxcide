@@ -5,7 +5,27 @@ exception Child_failed of int
 
 let dry_run = ref false
 let system_environment = ref false
-let output_mode = ref "rich"
+
+let output_mode =
+  ref
+    (if Sys.getenv_opt "AGX_DEV_OUTPUT" = Some "compact" then "compact"
+     else "rich")
+
+let color_mode =
+  ref
+    (match Sys.getenv_opt "AGX_DEV_COLOR" with
+    | Some (("always" | "never") as color) -> color
+    | _ -> "auto")
+
+let heading text =
+  let color =
+    !color_mode = "always"
+    || !color_mode = "auto" && Unix.isatty Unix.stdout
+       && Sys.getenv_opt "NO_COLOR" = None
+       && Sys.getenv_opt "TERM" <> Some "dumb"
+  in
+  Printf.printf "%s\n%!"
+    (if color then "\027[1;34m" ^ text ^ "\027[0m" else text)
 
 let child_environment () =
   (* Keep Cargo's cache outside Dune's cleaned action directories without
@@ -17,9 +37,14 @@ let child_environment () =
     |> List.filter (fun entry ->
            (not (String.starts_with ~prefix entry))
            && not (String.starts_with ~prefix:"AGX_DEV_OUTPUT=" entry))
+    |> List.filter (fun entry ->
+           not (String.starts_with ~prefix:"AGX_DEV_COLOR=" entry))
   in
   Array.of_list
-    ((prefix ^ cache) :: ("AGX_DEV_OUTPUT=" ^ !output_mode) :: retained)
+    ((prefix ^ cache)
+    :: ("AGX_DEV_OUTPUT=" ^ !output_mode)
+    :: ("AGX_DEV_COLOR=" ^ !color_mode)
+    :: retained)
 
 let execute arguments =
   match arguments with
@@ -51,7 +76,7 @@ let benchmark = "_build/default/.x/bench/bench.exe"
 let mutator = "_build/default/.x/mutate/mutate.exe"
 
 let verify action =
-  if not !dry_run then Printf.printf "▶ Prepare verification runner\n%!";
+  if not !dry_run then heading "▶ Prepare verification runner";
   build [ ".x/verify/verify.exe" ];
   opam [ verifier; action ]
 
@@ -103,7 +128,8 @@ let setup () =
   toolchain ()
 
 let usage =
-  "Usage: x [--system] [--plan] [--output rich|compact] \
+  "Usage: x [--system] [--plan] [--output rich|compact] [--color \
+   auto|always|never] \
    <setup|build|test|check|fmt|fmt-check|oracle|toolchain|bench|bench-agda|profile|benchmark|dashboard|mutate>\n\
    Benchmark, profile, and mutate arguments are forwarded unchanged.\n\
    --plan prints argument vectors without executing commands.\n\
@@ -215,6 +241,9 @@ let main () =
         options rest
     | "--output" :: (("rich" | "compact") as mode) :: rest ->
         output_mode := mode;
+        options rest
+    | "--color" :: (("auto" | "always" | "never") as color) :: rest ->
+        color_mode := color;
         options rest
     | rest -> rest
   in

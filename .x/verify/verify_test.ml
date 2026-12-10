@@ -15,6 +15,18 @@ let mock_child () =
       print_endline "{\"packages\":[]}";
       exit (if mode = "cargo_error" then 9 else 0)
   | Some _, "agda" ->
+      (match Sys.getenv_opt "AGX_VERIFY_TRACE" with
+      | None -> ()
+      | Some path ->
+          let channel =
+            open_out_gen [ Open_creat; Open_append; Open_text ] 0o600 path
+          in
+          Fun.protect
+            ~finally:(fun () -> close_out channel)
+            (fun () ->
+              Array.iter
+                (fun arg -> output_string channel (arg ^ "\n"))
+                Sys.argv));
       Array.iter print_endline Sys.argv;
       exit 0
   | Some mode, "dune" ->
@@ -58,7 +70,13 @@ let environment directory mode =
            (not (String.starts_with ~prefix:"PATH=" value))
            && not (String.starts_with ~prefix:"AGX_VERIFY_MOCK=" value))
   in
-  Array.of_list ([ "PATH=" ^ directory; "AGX_VERIFY_MOCK=" ^ mode ] @ retained)
+  Array.of_list
+    ([
+       "PATH=" ^ directory;
+       "AGX_VERIFY_MOCK=" ^ mode;
+       "AGX_VERIFY_TRACE=" ^ Filename.concat directory "trace.log";
+     ]
+    @ retained)
 
 let cli_failures_remain_distinct () =
   ignore (expect 0 [ "--help" ]);
@@ -88,17 +106,21 @@ let proof_discovery_includes_the_processing_package () =
   Exec.with_directory (fun directory ->
       let agda = Filename.concat directory "agda" in
       Unix.symlink self agda;
-      let result =
-        expect
-          ~environment:(environment directory "allowed")
-          0
-          [ "proofs"; "--agda"; agda ]
+      ignore
+        (expect
+           ~environment:(environment directory "allowed")
+           0
+           [ "proofs"; "--agda"; agda ]);
+      let invoked =
+        In_channel.with_open_bin
+          (Filename.concat directory "trace.log")
+          In_channel.input_all
       in
       require
-        (Exec.contains result.stdout "agda-oxcide/syntax/lex/lex.agda")
+        (Exec.contains invoked "agda-oxcide/syntax/lex/lex.agda")
         "syntax disappeared from proof discovery";
       require
-        (Exec.contains result.stdout ".x/x.agda")
+        (Exec.contains invoked ".x/x.agda")
         "development tasks disappeared from proof discovery")
 
 let generic_libraries_cannot_depend_on_the_processor () =

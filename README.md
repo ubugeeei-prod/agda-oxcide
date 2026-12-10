@@ -106,9 +106,10 @@ The tracked `./x` launcher works from a fresh checkout. Use `./x build`, `./x ch
 `./x fmt` without spelling opam switch paths. PowerShell users can use
 `./x.ps1 build`; the wrapper also supports the first `setup` invocation.
 
-`./x test` reports groups as they complete and the running behavior on interactive
-terminals. `./x --output compact test` keeps concise phase summaries. Full logs
-are retained in `.tools/check_logs/`. Native tests use the owned
+`./x test` shows colored phase summaries and one bounded progress line on
+interactive terminals. AI agents can use `./x --output compact --color never test`
+for concise totals. Full named logs are retained in `.tools/check_logs/`.
+Native tests use the owned
 [`describe` / `it "should …"` / `expect` helpers](.x/test_support/README.md).
 
 After building, run the native product directly:

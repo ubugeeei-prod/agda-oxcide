@@ -11,6 +11,8 @@ let mock_child () =
            (Sys.getenv_opt "AGX_CARGO_TARGET_DIR"));
       Printf.printf "output=%s\n"
         (Option.value ~default:"missing" (Sys.getenv_opt "AGX_DEV_OUTPUT"));
+      Printf.printf "color=%s\n"
+        (Option.value ~default:"missing" (Sys.getenv_opt "AGX_DEV_COLOR"));
       exit 0
   | _ -> ()
 
@@ -60,6 +62,8 @@ let invalid_tasks_are_rejected () =
       [ "check"; "unexpected" ];
       [ "benchmark"; "a"; "b" ];
       [ "mutate" ];
+      [ "--color"; "rainbow"; "test" ];
+      [ "--output"; "verbose"; "test" ];
     ]
 
 let system_mode_does_not_require_nix () =
@@ -84,6 +88,9 @@ let system_mode_does_not_require_nix () =
             (Exec.contains result.stdout "output=compact")
             "the child did not receive the selected output mode";
           require
+            (Exec.contains result.stdout "color=never")
+            "the child did not receive the selected color mode";
+          require
             (Exec.contains result.stdout
                ("cargo-cache="
                ^ Filename.concat
@@ -91,8 +98,8 @@ let system_mode_does_not_require_nix () =
                    ".tools/cranelift"))
             "the child did not receive the persistent Cargo cache")
         [
-          [ "--output"; "compact"; "toolchain" ];
-          [ "--system"; "--output"; "compact"; "toolchain" ];
+          [ "--output"; "compact"; "--color"; "never"; "toolchain" ];
+          [ "--system"; "--output"; "compact"; "--color"; "never"; "toolchain" ];
         ];
       List.iter
         (fun arguments ->

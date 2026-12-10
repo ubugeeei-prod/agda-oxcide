@@ -5,6 +5,30 @@ module progress where
 open import Agda.Builtin.Nat using (Nat; zero; suc; _+_)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.Bool using (Bool; true; false)
+
+data Color : Set where
+  auto always never : Color
+
+enabled : Color → Bool → Bool → Bool → Bool
+enabled always terminal no-color dumb = true
+enabled never terminal no-color dumb = false
+enabled auto false no-color dumb = false
+enabled auto true true dumb = false
+enabled auto true false dumb = not dumb
+  where
+  not : Bool → Bool
+  not true = false
+  not false = true
+
+pipe-plain : ∀ no-color dumb → enabled auto false no-color dumb ≡ false
+pipe-plain no-color dumb = refl
+
+forced-color : ∀ terminal no-color dumb → enabled always terminal no-color dumb ≡ true
+forced-color terminal no-color dumb = refl
+
+forced-plain : ∀ terminal no-color dumb → enabled never terminal no-color dumb ≡ false
+forced-plain terminal no-color dumb = refl
 
 -- A live view summarizes passed suites; it never decides a command's status.
 total : List Nat → Nat

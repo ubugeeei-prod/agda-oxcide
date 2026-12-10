@@ -1,7 +1,19 @@
 type mode = Rich | Compact
+type color = Auto | Always | Never
 type t
 
-val create : mode:mode -> interactive:bool -> write:(string -> unit) -> t
+val color_enabled :
+  color -> interactive:bool -> no_color:bool -> term:string option -> bool
+
+val create :
+  ?clock:(unit -> float) ->
+  mode:mode ->
+  interactive:bool ->
+  color:bool ->
+  write:(string -> unit) ->
+  unit ->
+  t
+
 val start : t -> string -> unit
 
 val feed : t -> Exec.stream -> string -> unit

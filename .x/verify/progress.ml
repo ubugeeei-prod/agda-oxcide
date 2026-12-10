@@ -1,9 +1,18 @@
 type mode = Rich | Compact
+type color = Auto | Always | Never
+
+let color_enabled preference ~interactive ~no_color ~term =
+  match preference with
+  | Always -> true
+  | Never -> false
+  | Auto -> interactive && (not no_color) && term <> Some "dumb"
 
 type t = {
   mode : mode;
   interactive : bool;
+  color : bool;
   write : string -> unit;
+  clock : unit -> float;
   stdout : Buffer.t;
   stderr : Buffer.t;
   mutable label : string;
@@ -11,13 +20,16 @@ type t = {
   mutable suites : int;
   mutable tests : int;
   mutable active : bool;
+  mutable refreshed : float;
 }
 
-let create ~mode ~interactive ~write =
+let create ?(clock = Unix.gettimeofday) ~mode ~interactive ~color ~write () =
   {
     mode;
     interactive;
+    color;
     write;
+    clock;
     stdout = Buffer.create 128;
     stderr = Buffer.create 128;
     label = "";
@@ -25,7 +37,11 @@ let create ~mode ~interactive ~write =
     suites = 0;
     tests = 0;
     active = false;
+    refreshed = neg_infinity;
   }
+
+let paint progress code text =
+  if progress.color then "\027[" ^ code ^ "m" ^ text ^ "\027[0m" else text
 
 let clear progress =
   if progress.active then (
@@ -37,15 +53,48 @@ let safe text =
     (fun byte -> if Char.code byte < 32 || byte = '\127' then ' ' else byte)
     text
 
+let activity progress name =
+  if progress.mode = Rich then
+    let now = progress.clock () in
+    if progress.interactive || now -. progress.refreshed >= 1. then (
+      let prefix =
+        Printf.sprintf "  · %d groups · %d tests passed · " progress.suites
+          progress.tests
+      in
+      let label = safe name in
+      let rec boundary index =
+        if
+          index > 0
+          && index < String.length label
+          && Char.code label.[index] land 0xc0 = 0x80
+        then boundary (index - 1)
+        else index
+      in
+      let label =
+        String.sub label 0
+          (boundary
+             (min
+                (max 0 (min 28 (72 - String.length prefix)))
+                (String.length label)))
+      in
+      let status = prefix ^ label in
+      if progress.interactive then (
+        clear progress;
+        progress.write (paint progress "36" status);
+        progress.active <- true)
+      else progress.write (status ^ "\n");
+      progress.refreshed <- now)
+
 let start progress label =
   clear progress;
   Buffer.clear progress.stdout;
   Buffer.clear progress.stderr;
   progress.label <- label;
-  progress.started <- Unix.gettimeofday ();
+  progress.started <- progress.clock ();
+  progress.refreshed <- neg_infinity;
   progress.suites <- 0;
   progress.tests <- 0;
-  progress.write ("▶ " ^ label ^ "\n")
+  progress.write (paint progress "1;34" ("▶ " ^ label) ^ "\n")
 
 let line progress text =
   let text = String.trim text in
@@ -56,23 +105,14 @@ let line progress text =
         when count >= 0 && count <= max_int - progress.tests ->
           progress.suites <- progress.suites + 1;
           progress.tests <- progress.tests + count;
-          if progress.mode = Rich then (
-            clear progress;
-            progress.write
-              (Printf.sprintf "  ✓ %-24s %3d tests\n"
-                 (safe (String.sub text 0 colon))
-                 count))
+          activity progress (String.sub text 0 colon)
       | _ -> ())
-  | _ ->
-      if progress.mode = Rich then
-        if String.starts_with ~prefix:"test: " text then (
-          if progress.interactive then (
-            clear progress;
-            progress.write ("  · " ^ safe text);
-            progress.active <- true))
-        else if String.starts_with ~prefix:"Compiling " text then (
-          clear progress;
-          progress.write ("  · " ^ safe text ^ "\n"))
+  | _ -> (
+      if String.starts_with ~prefix:"test: " text && progress.interactive then
+        match String.index_from_opt text 6 '/' with
+        | Some finish ->
+            activity progress (String.trim (String.sub text 6 (finish - 6)))
+        | None -> ())
 
 let feed progress stream chunk =
   let pending =
@@ -97,14 +137,17 @@ let finish progress =
   let detail =
     if progress.suites = 0 then ""
     else
-      Printf.sprintf " · %d %s · %d tests" progress.suites
-        (if progress.suites = 1 then "suite" else "suites")
+      Printf.sprintf " · %d %s · %d %s" progress.suites
+        (if progress.suites = 1 then "group" else "groups")
         progress.tests
+        (if progress.tests = 1 then "test" else "tests")
   in
   progress.write
-    (Printf.sprintf "✓ %s%s · %.2fs\n" progress.label detail
-       (max 0. (Unix.gettimeofday () -. progress.started)))
+    (paint progress "1;32"
+       (Printf.sprintf "✓ %s%s · %.2fs" progress.label detail
+          (max 0. (progress.clock () -. progress.started)))
+    ^ "\n")
 
 let fail progress =
   clear progress;
-  progress.write ("✗ " ^ progress.label ^ "\n")
+  progress.write (paint progress "1;31" ("✗ " ^ progress.label) ^ "\n")

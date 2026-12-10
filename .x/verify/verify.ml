@@ -7,6 +7,12 @@ let fail message = raise (Failed message)
 let log_number = ref 0
 let native_cases = ref 0
 
+let excerpt_limit () =
+  if Sys.getenv_opt "AGX_DEV_OUTPUT" = Some "compact" then 1600 else 8000
+
+let print_detail text =
+  if Sys.getenv_opt "AGX_DEV_OUTPUT" <> Some "compact" then print_string text
+
 let count_cases text =
   String.split_on_char '\n' text
   |> List.fold_left
@@ -48,7 +54,7 @@ let run ?(expected = 0) arguments =
   match status with
   | Unix.WEXITED code when code = expected -> output
   | _ ->
-      let tail = max 0 (String.length output - 8000) in
+      let tail = max 0 (String.length output - excerpt_limit ()) in
       fail
         (Printf.sprintf "%s failed; expected exit %d; full log: %s\n%s"
            (String.concat " " arguments)
@@ -79,15 +85,11 @@ let run_stdout arguments =
 
 let run_live progress label arguments =
   Progress.start progress label;
-  let mode = Sys.getenv_opt "AGX_DEV_OUTPUT" in
-  let cases = Unix.isatty Unix.stdout && mode <> Some "compact" in
   let environment =
     Unix.environment () |> Array.to_list
     |> List.filter (fun entry ->
            not (String.starts_with ~prefix:"AGX_TEST_PROGRESS=" entry))
-    |> fun entries ->
-    Array.of_list
-      (("AGX_TEST_PROGRESS=" ^ if cases then "1" else "0") :: entries)
+    |> fun entries -> Array.of_list ("AGX_TEST_PROGRESS=1" :: entries)
   in
   try
     let result =
@@ -106,7 +108,7 @@ let run_live progress label arguments =
       [ (".stdout.log", result.stdout); (".stderr.log", result.stderr) ];
     (if result.status <> Exec.Exited 0 then
        let output = result.stdout ^ result.stderr in
-       let start = max 0 (String.length output - 8000) in
+       let start = max 0 (String.length output - excerpt_limit ()) in
        fail
          (Printf.sprintf "%s failed; full logs: %s.*.log\n%s"
             (String.concat " " arguments)
@@ -262,7 +264,7 @@ let check_proofs agda =
       then fail ("missing module tests: " ^ implementation);
       if not (contains (read_file specification) "--safe") then
         fail ("specification does not declare --safe: " ^ specification);
-      print_string
+      print_detail
         (run
            [
              agda;
@@ -312,10 +314,23 @@ let check_native () =
     else Rich
   in
   let progress =
-    Progress.create ~mode ~interactive:(Unix.isatty Unix.stdout)
+    let interactive = Unix.isatty Unix.stdout in
+    let preference =
+      match Sys.getenv_opt "AGX_DEV_COLOR" with
+      | Some "always" -> Progress.Always
+      | Some "never" -> Never
+      | _ -> Auto
+    in
+    let color =
+      Progress.color_enabled preference ~interactive
+        ~no_color:(Sys.getenv_opt "NO_COLOR" <> None)
+        ~term:(Sys.getenv_opt "TERM")
+    in
+    Progress.create ~mode ~interactive ~color
       ~write:(fun text ->
         print_string text;
         flush stdout)
+      ()
   in
   if not (contains (run [ "ocamlopt"; "-help" ]) "-extension-universe") then
     fail "native checks require OxCaml. Run nix run .#x -- setup.";
@@ -345,6 +360,7 @@ let check_native () =
       [ tests; Sys.executable_name ]
   in
   native_cases := count_cases native + count_cases verifier;
+  Printf.printf "logs: .tools/check_logs/%d/\n%!" (Unix.getpid ());
   flush stdout
 
 (* Phase 2: agx checks the same specifications that upstream Agda checks. Both

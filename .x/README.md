@@ -46,10 +46,17 @@ tasks may invoke Dune themselves and must not retain a parent Dune build session
 | `dashboard` | Render the README figure after a successful `check` |
 | `mutate` | Report mutants of a directory that its tests do not notice |
 
-Tests report live phase and group progress, with the running `should …` behavior
-on interactive terminals. Use `./x --output compact test` for concise phase
-summaries. Complete child stdout and stderr remain in `.tools/check_logs/`, and
-failures include the log paths and a bounded excerpt.
+Tests keep one bounded activity line with group and test counts on interactive
+terminals; redirected rich output emits at most one progress line per second.
+Color is automatic on terminals and respects `NO_COLOR` and `TERM=dumb`.
+Use `--color auto|always|never` to override it.
+
+For AI agents and concise logs, use `./x --output compact --color never test`.
+Compact mode keeps phase totals, suppresses proof chatter, and bounds failure
+excerpts to 1,600 characters. Complete child stdout and stderr, including named
+behaviors, remain in `.tools/check_logs/`. Successful runs also print the log
+directory. `AGX_DEV_OUTPUT=compact` and `AGX_DEV_COLOR=never` set defaults;
+explicit flags take precedence.
 
 `--plan` prints exact argument vectors without executing commands. Tasks do not
 interpret command text through a shell. Child failures stop the task and retain

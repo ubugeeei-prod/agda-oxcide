@@ -29,9 +29,10 @@ and its constructor has a compiler-checked zero-allocation contract. `it` requir
 a description starting with `should `. Existing explicit assertions remain
 available for matrix checks and specialized diagnostics.
 
-`./x test` displays completed groups as they finish and the current behavior on
-interactive terminals. `./x --output compact test` keeps phase summaries. Both
-retain full stdout and stderr separately under `.tools/check_logs/`.
+`./x test` summarizes live counts on one terminal line, then retains phase totals.
+`./x --output compact --color never test` keeps concise phase summaries for AI
+agents. Both retain every named behavior in full stdout and stderr logs under
+`.tools/check_logs/`.
 
 The runner adds the suite and case name to failures while preserving the original
 backtrace. Unexpected infrastructure errors fail the suite. The safe Agda model
