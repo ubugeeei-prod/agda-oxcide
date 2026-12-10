@@ -30,3 +30,22 @@ median RSS, 30.66 MiB. The short wall samples vary in both directions.
 
 [Standard-library samples](stdlib_samples.csv) and
 [decimal workload samples](decimal_samples.csv)
+
+## Fresh comparison with Agda 2.8.0
+
+Both tools read the same decimal workload described above, with SHA-256
+`0666a402a1133d2ae68f1bf3f680e2c2a8716ec30dba9a374689d71272751621`.
+The agx build is `34b1763`. Agda runs with
+`--no-libraries --ignore-interfaces -i .tools` so that each process rechecks
+the source. Each lane runs three fresh processes in each order; every
+process successfully checks the complete source.
+
+| Order | Median wall ms, agx / Agda | Median peak RSS MiB, agx / Agda |
+| --- | ---: | ---: |
+| Agda first | 53.73 / 6,339.83 | 30.67 / 715.02 |
+| agx first | 53.95 / 6,344.18 | 30.67 / 715.02 |
+
+The wall-time ratio is 117.6–118.0×. The source uses ordinary decimal
+literals that both agx builds support.
+
+[Agda and agx samples](upstream_samples.csv)
