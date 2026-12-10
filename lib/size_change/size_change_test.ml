@@ -124,6 +124,96 @@ let composition_agrees_with_its_cell_definition () =
     done
   done
 
+(* Calls between four functions of two parameters, cells as order codes. *)
+type call = { from : int; into : int; codes : int list }
+
+let order_of_code = function 0 -> Unknown | 1 -> Le | _ -> Lt
+
+let call_matrix call =
+  let codes = Array.of_list call.codes in
+  matrix ~rows:2 ~columns:2 (fun row column ->
+      order_of_code codes.((row * 2) + column))
+
+(* The closure by its definition: compose every adjacent pair until nothing
+   new appears, then find the least function with an idempotent self-call
+   that decreases nothing. *)
+let reference_check calls =
+  let edges =
+    ref (List.map (fun call -> (call.from, call.into, call_matrix call)) calls)
+  in
+  let known (caller, callee, relation) =
+    List.exists
+      (fun (other_caller, other_callee, other) ->
+        other_caller = caller && other_callee = callee && equal other relation)
+      !edges
+  in
+  let changed = ref true in
+  while !changed do
+    changed := false;
+    List.iter
+      (fun (caller, middle, first) ->
+        List.iter
+          (fun (other, callee, second) ->
+            let edge = (caller, callee, compose ~first ~second) in
+            if other = middle && not (known edge) then (
+              edges := edge :: !edges;
+              changed := true))
+          !edges)
+      !edges
+  done;
+  List.fold_left
+    (fun failing (caller, callee, relation) ->
+      if caller = callee && idempotent relation && not (decreases relation) then
+        match failing with
+        | Some other when other <= caller -> failing
+        | _ -> Some caller
+      else failing)
+    None !edges
+
+let checked calls =
+  let graph = create () in
+  List.iter
+    (fun call ->
+      add graph ~caller:call.from ~callee:call.into (call_matrix call))
+    calls;
+  check graph
+
+let call_generator =
+  let open QCheck2.Gen in
+  map3
+    (fun from into codes -> { from; into; codes })
+    (int_range 0 3) (int_range 0 3)
+    (list_size (return 4) (int_range 0 2))
+
+let print_calls calls =
+  String.concat "; "
+    (List.map
+       (fun call ->
+         Printf.sprintf "%d->%d [%s]" call.from call.into
+           (String.concat " " (List.map string_of_int call.codes)))
+       calls)
+
+(* Every position around a matrix of known cells, including the first one
+   past each edge, reads as unknown. *)
+let cells_outside_the_matrix_are_unknown () =
+  let known = matrix ~rows:2 ~columns:3 (fun _ _ -> Lt) in
+  for row = -2 to 4 do
+    for column = -2 to 5 do
+      let outside = row < 0 || row >= 2 || column < 0 || column >= 3 in
+      if outside then
+        require
+          (get known row column = Unknown)
+          (Printf.sprintf "cell %d,%d outside a 2x3 matrix is known" row column)
+    done
+  done
+
+let check_agrees_with_the_closure_by_definition () =
+  QCheck2.Test.check_exn
+    ~rand:(Random.State.make [| 0x5c7 |])
+    (QCheck2.Test.make ~name:"closure" ~count:2000 ~print:print_calls
+       QCheck2.Gen.(list_size (int_range 0 7) call_generator)
+       (fun calls -> checked calls = reference_check calls))
+
 let structural_recursion_terminates () =
   require (terminates [ (0, 0, [ [ Lt ] ]) ]) "f (suc n) = f n";
   require (terminates [ (0, 0, [ [ Lt; Unknown ] ]) ]) "an ignored argument";
@@ -219,9 +309,17 @@ let duplicate_calls_and_limits_are_bounded () =
   raises ~expected:"Size_change.Resource_exhausted"
     ~matches:(function Resource_exhausted -> true | _ -> false)
     (fun () -> ignore (check closing));
+  (* A limit of zero is a graph that accepts no call. *)
+  let empty = create ~max_edges:0 () in
+  equal_int ~expected:0 (edges empty);
+  raises ~expected:"Size_change.Resource_exhausted"
+    ~matches:(function Resource_exhausted -> true | _ -> false)
+    (fun () -> add empty ~caller:0 ~callee:0 call);
   invalid_argument (fun () -> ignore (create ~max_edges:(-1) ()));
   invalid_argument (fun () ->
-      ignore (matrix ~rows:(-1) ~columns:0 (fun _ _ -> Le)))
+      ignore (matrix ~rows:(-1) ~columns:0 (fun _ _ -> Le)));
+  invalid_argument (fun () ->
+      ignore (matrix ~rows:0 ~columns:(-1) (fun _ _ -> Le)))
 
 let comparisons_do_not_allocate () =
   let call = of_rows [ [ Lt; Le ]; [ Unknown; Lt ] ] in
@@ -240,6 +338,10 @@ let () =
   run "size_change"
     [
       case "comparisons compose like paths" comparisons_compose_like_paths;
+      case "cells outside the matrix are unknown"
+        cells_outside_the_matrix_are_unknown;
+      case "check agrees with the closure by its definition"
+        check_agrees_with_the_closure_by_definition;
       case "matrices compose through every middle argument"
         matrices_compose_through_every_middle_argument;
       case "composition agrees with its cell definition"

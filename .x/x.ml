@@ -33,6 +33,7 @@ let opam arguments = run ([ "opam"; "exec"; "--switch=."; "--" ] @ arguments)
 let build targets = opam ([ "dune"; "build" ] @ targets)
 let verifier = "_build/default/.x/verify/verify.exe"
 let benchmark = "_build/default/.x/bench/bench.exe"
+let mutator = "_build/default/.x/mutate/mutate.exe"
 
 let verify action =
   build [ ".x/verify/verify.exe" ];
@@ -80,14 +81,15 @@ let setup () =
       "oxcaml-compiler.5.4.0-ox9";
       "dune.3.22.2+ox";
       "ocamlformat.0.29.0+ox";
+      "qcheck-core.0.91";
     ];
   build [ ".x/x.exe" ];
   toolchain ()
 
 let usage =
   "Usage: x [--system] [--plan] \
-   <setup|build|test|check|fmt|fmt-check|oracle|toolchain|bench|bench-agda|profile|benchmark>\n\
-   Benchmark and profile arguments are forwarded unchanged.\n\
+   <setup|build|test|check|fmt|fmt-check|oracle|toolchain|bench|bench-agda|profile|benchmark|mutate>\n\
+   Benchmark, profile, and mutate arguments are forwarded unchanged.\n\
    --plan prints argument vectors without executing commands.\n\
    --system uses the current environment without invoking Nix."
 
@@ -98,6 +100,7 @@ let valid = function
     ] ->
       true
   | ("bench" | "bench-agda" | "profile") :: _ -> true
+  | "mutate" :: _ :: _ -> true
   | [ "benchmark" ] | [ "benchmark"; _ ] -> true
   | _ -> false
 
@@ -147,6 +150,9 @@ let dispatch = function
   | (("bench" | "bench-agda" | "profile") as action) :: arguments ->
       build [ "--profile"; "release"; ".x/bench/bench.exe" ];
       opam (benchmark :: action :: arguments)
+  | "mutate" :: arguments ->
+      build [ ".x/mutate/mutate.exe" ];
+      opam (mutator :: arguments)
   | ([ "benchmark" ] | [ "benchmark"; _ ]) as arguments ->
       let output =
         match arguments with

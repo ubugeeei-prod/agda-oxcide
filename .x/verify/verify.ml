@@ -316,6 +316,14 @@ let parse_sexp ~what read text =
    the repository. *)
 let bundled name = List.mem name [ "unix"; "runtime_events"; "threads.posix" ]
 
+(* Pinned packages that tests alone may use; see
+   .x/decisions/0105_test_only_dependencies.md. *)
+let test_only name = List.mem name [ "qcheck-core" ]
+
+(* Compiler libraries that ship with the compiler, for development tools under
+   .x/ that read OCaml source. *)
+let development_only name = List.mem name [ "compiler-libs.common" ]
+
 let check_dependencies () =
   let public_names = ref [] in
   let declarations = ref [] in
@@ -364,7 +372,10 @@ let check_dependencies () =
               List.iter
                 (function
                   | Atom dependency
-                    when bundled dependency || List.mem dependency allowed ->
+                    when bundled dependency
+                         || List.mem dependency allowed
+                         || String.starts_with ~prefix:".x/" path
+                            && development_only dependency ->
                       ()
                   | Atom dependency ->
                       fail
@@ -381,13 +392,17 @@ let check_dependencies () =
     |> parse_sexp ~what:"dependency report" Sexp.parse
   in
   let seen = ref 0 in
-  let rec inspect = function
+  let rec inspect ~test ~development = function
+    | Group [ Atom "tests"; body ] -> inspect ~test:true ~development body
     | Group [ Atom "external_deps"; Group dependencies ] ->
         incr seen;
         List.iter
           (function
             | Group [ Atom name; Atom "required" ]
-              when bundled name || List.mem name !public_names ->
+              when bundled name
+                   || List.mem name !public_names
+                   || (test && test_only name)
+                   || (development && development_only name) ->
                 ()
             | Group (Atom name :: _) ->
                 fail ("forbidden external OCaml dependency: " ^ name)
@@ -395,15 +410,27 @@ let check_dependencies () =
           dependencies
     | Group (Atom "external_deps" :: _) ->
         fail "invalid external dependency report"
-    | Group children -> List.iter inspect children
+    | Group children ->
+        let development =
+          development
+          || List.exists
+               (function
+                 | Group [ Atom "source_dir"; Atom directory ] ->
+                     directory = ".x"
+                     || String.starts_with ~prefix:".x/" directory
+                 | _ -> false)
+               children
+        in
+        List.iter (inspect ~test ~development) children
     | Atom _ -> ()
   in
-  inspect report;
+  inspect ~test:false ~development:false report;
   if !seen = 0 then
     fail "dependency report contained no dependency declarations";
   print_endline
-    "dependencies: only bundled runtime libraries and repository-owned OCaml \
-     libraries"
+    "dependencies: only bundled runtime libraries, repository-owned OCaml \
+     libraries, test-only pins in tests, and compiler libraries in development \
+     tools"
 
 let usage =
   "Usage: verify <all|native|proofs|self|fixtures|oracle|naming|dependencies> \

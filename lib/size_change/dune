@@ -8,7 +8,7 @@
 (test
  (name size_change_test)
  (modules size_change_test)
- (libraries agx-size-change agx-test-support))
+ (libraries agx-size-change agx-test-support qcheck-core))
 
 (install
  (section lib)
