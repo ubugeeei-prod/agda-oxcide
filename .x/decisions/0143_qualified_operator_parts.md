@@ -1,5 +1,7 @@
 # Resolve qualified operator parts in their module
 
+[Decision 0208](0208_qualified_operator_sections.md) adds single-part sections.
+
 A token such as `A.⊛` can name a part of the single-part operator
 `A._⊛_`. Classify it using the namespace selected by its qualifier and
 that namespace's fixity. Preserve the token interval on the resolved

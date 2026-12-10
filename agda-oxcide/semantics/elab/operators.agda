@@ -62,6 +62,12 @@ module Arithmetic where
 
 module Alias = Arithmetic
 
+qualified-left-section : (Alias.Left._⋄ 2) 1 ≡ 4
+qualified-left-section = refl
+
+qualified-right-section : (1 Alias.Right.⋄_) 2 ≡ 4
+qualified-right-section = refl
+
 module _ (_⋄_ : ℕ → ℕ → ℕ) where
   qualified-left : (1 Alias.Left.⋄ 2 Alias.Left.⋄ 3) ≡ 11
   qualified-left = refl

@@ -368,7 +368,7 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
          there. The token that left the hole open names that operand inside
          the function, which cannot clash: a variable of that name would not
          have been read as a section. *)
-      let spelling = text e origin.first in
+      let spelling = text e origin.last in
       let binder = Core.explicit spelling in
       let domain = eval e ctx (fresh_meta e ctx) in
       let inner = bind e ctx spelling binder domain in
@@ -624,7 +624,7 @@ and check_tree ?(as_operand = false) e ctx (tree : Parse.expr Mixfix.tree)
              its result type chooses between overloaded constructors. *)
           match tree with
           | Mixfix.Section (side, name, origin, arguments) ->
-              let spelling = text e origin.first in
+              let spelling = text e origin.last in
               let binder = { binder with name = spelling } in
               let inner = bind e ctx spelling binder domain in
               Lam

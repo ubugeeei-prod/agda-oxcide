@@ -147,6 +147,42 @@ e = refl
       rejects
         (compose ^ "a : (ℕ → ℕ) → ℕ → ℕ\na = suc ∘ suc ∘_\n")
         "could not parse this operator application");
+  it "should resolve qualified sections in their module" (fun () ->
+      accepts
+        {|
+open import Agda.Builtin.Nat using (_-_)
+
+module Outer where
+  module Ops where
+    infixl 6 _⊖_
+    _⊖_ : ℕ → ℕ → ℕ
+    x ⊖ y = x - y
+
+module Q = Outer
+
+left : (Q.Ops._⊖ 2) 5 ≡ 3
+left = refl
+right : (5 Q.Ops.⊖_) 2 ≡ 3
+right = refl
+
+subtract-two : ℕ → ℕ
+subtract-two = Q.Ops._⊖ 2
+applied : subtract-two 5 ≡ 3
+applied = refl
+|};
+      rejects
+        {|
+open import Agda.Builtin.Nat using (_-_)
+
+module Hidden where
+  private
+    _⊖_ : ℕ → ℕ → ℕ
+    x ⊖ y = x - y
+
+bad : ℕ → ℕ
+bad = Hidden._⊖ 2
+|}
+        "not in scope: Hidden._⊖");
   it "should ensure that operators of several parts have sections too"
     (fun () ->
       accepts

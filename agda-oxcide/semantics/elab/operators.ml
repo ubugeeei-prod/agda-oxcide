@@ -68,19 +68,26 @@ let notations_of e ctx part =
 
 (* [_∙] and [∙_] are a part of an operator written with the hole on that side
    left open: its first part for the former, its last for the latter. *)
-let opening e ctx name =
+let opening ?scope e ctx name =
   let size = String.length name in
   let candidates side part =
+    let notations =
+      match scope with
+      | None -> notations_of e ctx part
+      | Some scope -> Scope.notations scope part
+    in
     List.filter
       (fun (notation : Mixfix.notation) ->
         let parts = notation.parts in
+        (Option.is_none scope || Array.length parts = 1)
+        &&
         match side with
         | Mixfix.Before -> notation.leading && String.equal parts.(0) part
         | Mixfix.After ->
             notation.trailing
             && String.equal parts.(Array.length parts - 1) part
         | Mixfix.Within _ -> false)
-      (notations_of e ctx part)
+      notations
   in
   let found side part =
     match candidates side part with
@@ -117,6 +124,12 @@ let joined e ctx name =
    in that hole: inside the function the section is, the token names the
    operand that is not there. *)
 let section_operands side (origin : Parse.expr) arguments =
+  (* The operator keeps its qualifier. The synthesized operand is a local
+     variable and uses the last token of the section's spelling. *)
+  let local =
+    if origin.first = origin.last then origin
+    else { origin with first = origin.last }
+  in
   let hole =
     match side with
     | Mixfix.Before -> 0
@@ -124,9 +137,9 @@ let section_operands side (origin : Parse.expr) arguments =
     | Mixfix.Within hole -> hole
   in
   let rec insert index = function
-    | rest when index = hole -> Mixfix.Leaf origin :: rest
+    | rest when index = hole -> Mixfix.Leaf local :: rest
     | argument :: rest -> argument :: insert (index + 1) rest
-    | [] -> [ Mixfix.Leaf origin ]
+    | [] -> [ Mixfix.Leaf local ]
   in
   insert 0 arguments
 
@@ -177,7 +190,17 @@ let classify ?(parts = []) ~sections e ctx (atom : Parse.expr) =
             Mixfix.Atom atom
           else
             match qualified_notations scope part with
-            | [] -> Mixfix.Atom atom
+            | [] -> (
+                match opening ~scope e ctx part with
+                | Some (side, part, notations) ->
+                    List.iter
+                      (fun (notation : Mixfix.notation) ->
+                        if Scope.is_conflicting notation.fixity then
+                          fail e atom.first
+                            "conflicting fixities for a qualified operator")
+                      notations;
+                    Mixfix.Opening (side, atom, part, notations)
+                | None -> Mixfix.Atom atom)
             | notations ->
                 List.iter
                   (fun (notation : Mixfix.notation) ->

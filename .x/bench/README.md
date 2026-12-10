@@ -115,6 +115,8 @@ The [constructor parameter comparison](history/2026_12_11_constructor_parameters
 records the new accepts from determining omitted parameters before settling a constructor.
 The [nested operator comparison](history/2026_12_11_nested_operator_delimiters/README.md)
 measures a bounded retry when two operators share a delimiter.
+The [qualified section comparison](history/2026_12_11_qualified_sections/README.md)
+checks sections through a module qualifier and measures the cost on existing workloads.
 The [JSON string comparison](history/2026_12_10_json_string_allocation/README.md)
 tracks the heap and timing cost of string decoding in these editor workloads.
 The [parsed import experiment](history/2026_12_11_parsed_import_reuse/README.md)
