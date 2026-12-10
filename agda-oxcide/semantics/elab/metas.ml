@@ -333,7 +333,7 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
     if
       resolved
       || Core.solved_count e.core <> solved
-      || ((not defer) && Core.try_constant_family e.core)
+      || ((not defer) && Core.try_stuck_family e.core)
     then settle_and_retry ()
   in
   settle_and_retry ();

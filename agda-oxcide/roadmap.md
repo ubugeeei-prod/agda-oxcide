@@ -55,7 +55,7 @@ from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 149 | the result family for a sum eliminator remains unsolved at line 1083 | `Data.Fin.Properties` |
+| 149 | a named clause module with matching is unsupported at line 1091 | `Data.Fin.Properties` |
 | 43 | `Agda.Builtin.Size` | `Size` |
 | 39 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 | 35 | termination checking fails for `<₋-accessible[_]` at line 88 | `Relation.Binary.Construct.Add.Infimum.Strict` |

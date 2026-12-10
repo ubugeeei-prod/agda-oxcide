@@ -1,5 +1,5 @@
 let describe, require, equal_int = Test.(describe, require, equal_int)
-let raises, fail = Test.(raises, fail)
+let raises, fail, assert_eq = Test.(raises, fail, assert_eq)
 
 open Term
 
@@ -235,6 +235,34 @@ let () =
       require
         (not (meta_solved st meta))
         "a variable beside its projection was a pattern");
+  it "should choose the explicit field for a postponed result family" (fun () ->
+      let record = variable 0 in
+      let field = VRigid (0, [ EProj (0, 100) ]) in
+      let run domain =
+        let st = create () in
+        let meta = fresh_meta st in
+        let left = VFlex (meta, [ EApp field; EApp record ]) in
+        let right =
+          VPi
+            ( explicit "_",
+              domain,
+              { env = [ record ]; body = Proj (Var 1, 0, 100) } )
+        in
+        Unify.equate st 1 left right;
+        assert_eq ~expected:false (meta_solved st meta);
+        (st, meta, left, right)
+      in
+      let st, meta, left, right = run field in
+      assert_eq ~expected:true (Unify.try_stuck_family st);
+      assert_eq
+        ~expected:
+          (Lam
+             (explicit "x", Lam (explicit "x", Pi (explicit "_", Var 0, Var 1))))
+        (Eval.quote st 0 (eval st [] (Meta meta)));
+      assert_eq ~expected:true (Unify.convertible st 1 left right);
+      let st, meta, _, _ = run record in
+      assert_eq ~expected:false (Unify.try_stuck_family st);
+      assert_eq ~expected:false (meta_solved st meta));
   it
     "should ensure that a repeated variable is an argument the solution ignores"
     (fun () ->

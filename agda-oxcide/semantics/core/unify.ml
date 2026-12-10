@@ -920,25 +920,51 @@ let retry st =
   done;
   !failed
 
-(* Once the ordinary equations have settled, a family applied to a
-   constructor may have a constant solution. For example, the result of
-   [uncurry _+_] can be [Nat] for every pair. Renaming against the preceding
-   arguments must succeed without the constructor or its fields. *)
-let try_constant_family st =
+(* Once the ordinary equations have settled, check two ways a result family
+   can use fewer dependencies than its arguments suggest. *)
+let try_stuck_family st =
   let candidate level meta spine value =
     if st.metas.(meta).kept || st.metas.(meta).frozen then false
     else
       match (spine, value) with
-      | EApp argument :: rest, VDef (data, _) -> (
-          match ((global st data).definition, force st argument) with
-          | Datatype _, VCon (constructor, fields)
+      | EApp argument :: rest, (VDef _ | VPi _) -> (
+          match (force st argument, value) with
+          | VCon (constructor, fields), VDef (data, _)
             when List.length fields = (constructor_info st constructor).fields
-            -> (
+                 &&
+                 match (global st data).definition with
+                 | Datatype _ -> true
+                 | _ -> false -> (
+              (* The result of [uncurry _+_] can be [Nat] for every pair. *)
               match invert st rest with
               | Some (arity, map) ->
                   install st meta (arity + 1)
                     (rename st meta (arity + 1) level map value)
               | None -> false)
+          | VRigid (source, [ EProj (field, _) ]), VPi _
+            when field < 4096
+                 && List.exists
+                      (function
+                        | EApp (VRigid (whole, [])) -> whole = source
+                        | _ -> false)
+                      rest -> (
+              (* Prefer the explicit field argument when the result can be
+                 renamed without referring to the whole record. *)
+              match invert st rest with
+              | None -> false
+              | Some (arity, map) ->
+                  let rec remove_record (map @ local) = exclave_
+                    match map with
+                    | [] -> []
+                    | (key, _) :: rest when key = source -> remove_record rest
+                    | entry :: rest -> entry :: remove_record rest
+                  in
+                  let map =
+                    stack_
+                      ((projected_key source field, arity) :: remove_record map)
+                  in
+                  install st meta (arity + 1)
+                    (rename st meta (arity + 1) level map value))
           | _ -> false)
       | _ -> false
   in
