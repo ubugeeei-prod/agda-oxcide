@@ -114,6 +114,78 @@ k x rewrite p x = r
         rhs/ident 94..95
 |}
         (concrete source));
+  it "should retain do statements in order with their byte ranges" (fun () ->
+      let source = {|main = do
+  x ← f y
+  _ <- g x
+  h x
+  x
+|} in
+      equal_string
+        ~expected:
+          {|  clause anchor 0..4
+    lhs/ident 0..4
+    rhs/do 7..42
+      bind 12..13
+        arrow 14..17
+        value/raw_app 18..21
+          argument/ident 18..19
+          argument/ident 20..21
+      bind 24..25
+        arrow 26..28
+        value/raw_app 29..32
+          argument/ident 29..30
+          argument/ident 31..32
+      then/raw_app 35..38
+        argument/ident 35..36
+        argument/ident 37..38
+      result/ident 41..42
+|}
+        (concrete source));
+  it "should retain the parameters and members of data and record declarations"
+    (fun () ->
+      let source =
+        {|data D (A : Set) : Set where
+  mk : A → D A
+record R (A : Set) : Set where
+  constructor r
+  inductive
+  field value : A
+|}
+      in
+      equal_string
+        ~expected:
+          {|  data anchor 0..4
+    name 5..6
+    binding explicit
+      name 8..9
+      type/ident 12..15
+    type/ident 19..22
+    constructors
+      signature explicit anchor 31..33
+        name 31..33
+        type/arrow 36..45
+          domain/ident 36..37
+          codomain/raw_app 42..45
+            argument/ident 42..43
+            argument/ident 44..45
+  record anchor 46..52
+    name 53..54
+    binding explicit
+      name 56..57
+      type/ident 60..63
+    type/ident 67..70
+    record_body
+      record_constructor anchor 79..90
+        name 91..92
+      record_directive anchor 95..104
+        name 95..104
+      block field anchor 107..112
+        signature explicit anchor 113..118
+          name 113..118
+          type/ident 121..122
+|}
+        (concrete source));
   it "should snapshot original malformed bytes and lexical recovery" (fun () ->
       let tokens = scan "\239\187\191x = \255\000\t\r\n{- unfinished" in
       let dump = Lossless_dump.render_tokens tokens in

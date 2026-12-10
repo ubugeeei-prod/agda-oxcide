@@ -34,3 +34,23 @@ The remaining report includes missing cases such as `do` notation in the
 syntax dump and metavariable output in HIR, as well as guards whose effect is
 duplicated by a later bound check. Further cases can target those output
 forms as their fixtures become available.
+
+## Follow-up on surviving render mutations
+
+The reports at `c5dd020` exposed three observable gaps covered in this round.
+The test for HIR names isolates each reserved character so a second character
+cannot force quoting and hide a defect. The lossless tests cover the ranges
+and order of `do` statements and the parameters and members of `data` and
+`record` declarations.
+
+| Renderer | Sites | Killed before → after | Survived before → after |
+| --- | ---: | ---: | ---: |
+| Lossless syntax | 287 | 169 → 190 | 118 → 97 |
+| Checked HIR | 394 | 264 → 290 | 130 → 104 |
+
+All sites compiled and none timed out. Comparing the surviving locations and
+operators accounts for all 47 new detections. The lossless tests detect ten
+mutations in `do` rendering, ten in `data` and `record` rendering, and one
+in field block rendering. The HIR test detects 26 of the 33 mutations that
+survived in bare-name classification and rendering. Both sides of the ASCII
+cutoff require quotes for U+0080, where two of the remaining mutations differ.

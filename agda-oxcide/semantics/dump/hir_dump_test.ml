@@ -115,6 +115,36 @@ second = same
            (String.split_on_char '\n' text))
         "the quoted name did not preserve visible text and escape controls";
       require (not (String.contains text '\027')) "raw escape byte in dump");
+  it "should quote a name for each reserved character on its own" (fun () ->
+      let examples =
+        [
+          ("AZaz09'-_", "@AZaz09'-_.id");
+          ("x[", "@\"x[.id\"");
+          ("x{", "@\"x{.id\"");
+          ("x:", "@\"x:.id\"");
+          ("xλ", "@\"xλ.id\"");
+          ("xμ", "@xμ.id");
+          ("x←", "@\"x←.id\"");
+          ("x⇿", "@\"x⇿.id\"");
+          ("x∀", "@x∀.id");
+          ("x⟨", "@\"x⟨.id\"");
+          ("x⟩", "@\"x⟩.id\"");
+          ("x\u{00a0}", "@\"x\u{00a0}.id\"");
+        ]
+      in
+      List.iter
+        (fun (name, reference) ->
+          let text =
+            checked ~path:(name ^ ".agda") "id : {A : Set} → A → A\nid x = x\n"
+            |> rendered
+          in
+          let prefix = "fn " ^ reference ^ " : " in
+          require
+            (List.exists
+               (String.starts_with ~prefix)
+               (String.split_on_char '\n' text))
+            (Printf.sprintf "expected %S for %S, got:\n%s" prefix name text))
+        examples);
   it
     "should group application arguments, binder domains, and projection \
      receivers" (fun () ->
