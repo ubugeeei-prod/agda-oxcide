@@ -48,6 +48,42 @@ both-commutes passed failed = refl
 both-commutes failed passed = refl
 both-commutes failed failed = refl
 
+------------------------------------------------------------------------
+-- The proof scheduler claims each directory once per outstanding process.
+
+data Directory : Set where
+  available checking : Directory
+
+data Transition : Directory → Directory → Set where
+  start : Transition available checking
+  reap : Transition checking available
+
+-- A second start requires reaping the current process first.
+cannot-start-twice : Transition checking checking → ∀ {A : Set} → A
+cannot-start-twice ()
+
+data Workers : ℕ → ℕ → Set where
+  empty : ∀ limit → Workers zero limit
+  occupy : ∀ {running limit} → Workers running limit →
+    Workers (suc running) (suc limit)
+  reserve : ∀ {running limit} → Workers running limit →
+    Workers running (suc limit)
+
+data _≤_ : ℕ → ℕ → Set where
+  z≤n : ∀ {n} → zero ≤ n
+  s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+
+weaken : ∀ {m n} → m ≤ n → m ≤ suc n
+weaken z≤n = z≤n
+weaken (s≤s p) = s≤s (weaken p)
+
+bounded-workers : ∀ {running limit} → Workers running limit → running ≤ limit
+bounded-workers (empty limit) = z≤n
+bounded-workers (occupy workers) = s≤s (bounded-workers workers)
+bounded-workers (reserve workers) = weaken (bounded-workers workers)
+
+------------------------------------------------------------------------
+
 data All {A : Set} (P : A → Set) : List A → Set where
   [] : All P []
   _∷_ : ∀ {x xs} → P x → All P xs → All P (x ∷ xs)

@@ -6,6 +6,19 @@ let absolute path =
 
 let self = absolute Sys.executable_name
 
+let meet_other_proof trace =
+  let name = Filename.basename Sys.argv.(Array.length Sys.argv - 1) in
+  let marker file = trace ^ "." ^ file in
+  let peer = if name = "x.agda" then "lex.agda" else "x.agda" in
+  Out_channel.with_open_bin (marker name) (fun _ -> ());
+  let deadline = Unix.gettimeofday () +. 5. in
+  while not (Sys.file_exists (marker peer)) do
+    if Unix.gettimeofday () >= deadline then (
+      prerr_endline "the other proof did not start";
+      exit 9);
+    Unix.sleepf 0.01
+  done
+
 let mock_child () =
   match (Sys.getenv_opt "AGX_VERIFY_MOCK", Filename.basename Sys.argv.(0)) with
   | Some mode, "cargo" ->
@@ -14,10 +27,11 @@ let mock_child () =
          else "Downloading crates ...");
       print_endline "{\"packages\":[]}";
       exit (if mode = "cargo_error" then 9 else 0)
-  | Some _, "agda" ->
+  | Some mode, "agda" ->
       (match Sys.getenv_opt "AGX_VERIFY_TRACE" with
       | None -> ()
       | Some path ->
+          if mode = "proof_parallel" then meet_other_proof path;
           let channel =
             open_out_gen [ Open_creat; Open_append; Open_text ] 0o600 path
           in
@@ -68,13 +82,16 @@ let environment directory mode =
     Unix.environment () |> Array.to_list
     |> List.filter (fun value ->
            (not (String.starts_with ~prefix:"PATH=" value))
-           && not (String.starts_with ~prefix:"AGX_VERIFY_MOCK=" value))
+           && (not (String.starts_with ~prefix:"AGX_VERIFY_MOCK=" value))
+           && (not (String.starts_with ~prefix:"AGX_VERIFY_TRACE=" value))
+           && not (String.starts_with ~prefix:"AGX_PROOF_JOBS=" value))
   in
   Array.of_list
     ([
        "PATH=" ^ directory;
        "AGX_VERIFY_MOCK=" ^ mode;
        "AGX_VERIFY_TRACE=" ^ Filename.concat directory "trace.log";
+       "AGX_PROOF_JOBS=2";
      ]
     @ retained)
 
@@ -155,10 +172,24 @@ let proof_discovery_includes_the_processing_package () =
           (Filename.concat directory "trace.log")
           In_channel.input_all
       in
-      equal_string ~expected:"agda-oxcide/syntax/lex/lex.agda\n.x/x.agda"
+      equal_string ~expected:".x/x.agda\nagda-oxcide/syntax/lex/lex.agda"
         (String.split_on_char '\n' invoked
         |> List.filter (fun path -> Filename.check_suffix path ".agda")
-        |> String.concat "\n"))
+        |> List.sort String.compare |> String.concat "\n"))
+
+let independent_proof_directories_run_together () =
+  with_specifications (fun directory ->
+      let agda = Filename.concat directory "agda" in
+      Unix.symlink self agda;
+      let result =
+        expect
+          ~environment:(environment directory "proof_parallel")
+          0
+          [ "proofs"; "--agda"; agda ]
+      in
+      require
+        (Exec.contains result.stdout "2 safe specifications")
+        "the summary did not report both completed proofs")
 
 let generic_libraries_cannot_depend_on_the_processor () =
   Exec.with_directory (fun directory ->
@@ -260,6 +291,8 @@ let () =
             dependency_reports_fail_closed;
           it "should ensure that proof discovery includes the processor"
             proof_discovery_includes_the_processing_package;
+          it "should check proof directories concurrently"
+            independent_proof_directories_run_together;
           it
             "should ensure that generic libraries cannot depend on the \
              processor"

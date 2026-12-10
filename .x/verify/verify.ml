@@ -10,8 +10,36 @@ let native_cases = ref 0
 let excerpt_limit () =
   if Sys.getenv_opt "AGX_DEV_OUTPUT" = Some "compact" then 1600 else 8000
 
-let print_detail text =
-  if Sys.getenv_opt "AGX_DEV_OUTPUT" <> Some "compact" then print_string text
+let make_progress () =
+  let mode =
+    if Sys.getenv_opt "AGX_DEV_OUTPUT" = Some "compact" then Progress.Compact
+    else Rich
+  in
+  let interactive = Unix.isatty Unix.stdout in
+  let preference =
+    match Sys.getenv_opt "AGX_DEV_COLOR" with
+    | Some "always" -> Progress.Always
+    | Some "never" -> Never
+    | _ -> Auto
+  in
+  let color =
+    Progress.color_enabled preference ~interactive
+      ~no_color:(Sys.getenv_opt "NO_COLOR" <> None)
+      ~term:(Sys.getenv_opt "TERM")
+  in
+  Progress.create ~mode ~interactive ~color
+    ~write:(fun text ->
+      print_string text;
+      flush stdout)
+    ()
+
+let phase ?(announce = false) progress label action =
+  Progress.start ~announce progress label;
+  match action () with
+  | detail -> Progress.finish ~detail progress
+  | exception error ->
+      Progress.fail progress;
+      raise error
 
 let count_cases text =
   String.split_on_char '\n' text
@@ -29,10 +57,11 @@ let rec make_directory path =
     Unix.mkdir path 0o755)
 
 let read_file path = In_channel.with_open_bin path In_channel.input_all
+let log_directory () = Printf.sprintf ".tools/check_logs/%d" (Unix.getpid ())
 
-let run_status arguments =
+let spawn_logged arguments =
   incr log_number;
-  let directory = Printf.sprintf ".tools/check_logs/%d" (Unix.getpid ()) in
+  let directory = log_directory () in
   make_directory directory;
   let path = Printf.sprintf "%s/command_%04d.log" directory !log_number in
   let descriptor =
@@ -45,11 +74,9 @@ let run_status arguments =
         Unix.create_process arguments.(0) arguments Unix.stdin descriptor
           descriptor)
   in
-  let _, status = Unix.waitpid [] process in
-  (status, path)
+  (process, path)
 
-let run ?(expected = 0) arguments =
-  let status, path = run_status (Array.of_list arguments) in
+let command_output ~expected arguments status path =
   let output = read_file path in
   match status with
   | Unix.WEXITED code when code = expected -> output
@@ -61,12 +88,17 @@ let run ?(expected = 0) arguments =
            expected path
            (String.sub output tail (String.length output - tail)))
 
+let run ?(expected = 0) arguments =
+  let process, path = spawn_logged (Array.of_list arguments) in
+  let _, status = Unix.waitpid [] process in
+  command_output ~expected arguments status path
+
 (* Machine-readable output must never include progress messages from stderr.
    Keep both streams as evidence, including failed and cold-cache requests. *)
 let run_stdout arguments =
   let result = Exec.run ~timeout:300. ~max_output:8_388_608 arguments in
   incr log_number;
-  let directory = Printf.sprintf ".tools/check_logs/%d" (Unix.getpid ()) in
+  let directory = log_directory () in
   make_directory directory;
   let base = Printf.sprintf "%s/command_%04d" directory !log_number in
   let save suffix text =
@@ -98,7 +130,7 @@ let run_live progress label arguments =
         ~on_output:(Progress.feed progress) arguments
     in
     incr log_number;
-    let directory = Printf.sprintf ".tools/check_logs/%d" (Unix.getpid ()) in
+    let directory = log_directory () in
     make_directory directory;
     let base = Printf.sprintf "%s/command_%04d" directory !log_number in
     List.iter
@@ -120,9 +152,6 @@ let run_live progress label arguments =
     Progress.fail progress;
     raise error
 
-let lines text =
-  String.split_on_char '\n' text |> List.filter (fun line -> line <> "")
-
 let contains text fragment =
   let size = String.length fragment in
   let rec search position =
@@ -132,7 +161,6 @@ let contains text fragment =
   search 0
 
 let manifest = ".x/fixtures/manifest.json"
-let jq expression = lines (run [ "jq"; "-r"; expression; manifest ])
 
 type fixture = {
   name : string;
@@ -147,38 +175,50 @@ type fixture = {
 }
 
 let fixtures_from_manifest () =
-  ignore
-    (run [ "jq"; "-e"; ".schema == 1 and (.fixtures | length > 0)"; manifest ]);
-  let count =
-    int_of_string
-      (run [ "jq"; "-r"; ".fixtures | length"; manifest ] |> String.trim)
+  let invalid name = fail ("invalid fixture manifest field: " ^ name) in
+  let field object_ name =
+    match Json.member object_ name with
+    | Some value -> value
+    | None -> invalid name
   in
-  List.init count (fun index ->
-      let prefix = Printf.sprintf ".fixtures[%d]" index in
-      let fields suffix = jq (prefix ^ suffix) in
-      let field suffix =
-        match fields suffix with
-        | [ value ] -> value
-        | _ -> fail ("invalid fixture field: " ^ prefix ^ suffix)
-      in
-      let notices =
-        fields ".notices | to_entries[] | [.key, .value] | @tsv"
-        |> List.map (fun row ->
-               match String.split_on_char '\t' row with
-               | [ path; hash ] -> (path, hash)
-               | _ -> fail "invalid notice entry")
-      in
-      {
-        name = field ".name";
-        path = field ".path";
-        revision = field ".revision";
-        oracle = field ".oracle_version";
-        entrypoints = fields ".entrypoints[]";
-        includes = fields ".include[]";
-        coverage_roots = fields ".coverage_roots[]";
-        flags = fields ".flags[]? // empty";
-        notices;
-      })
+  let text name = function Json.String s -> s | _ -> invalid name in
+  try
+    let root = Json.parse (read_file manifest) in
+    if Json.integer (field root "schema") <> Some 1 then invalid "schema";
+    match field root "fixtures" with
+    | Json.Array (_ :: _ as fixtures) ->
+        List.map
+          (fun fixture ->
+            let string name = text name (field fixture name) in
+            let strings name =
+              match field fixture name with
+              | Json.Array values -> List.map (text name) values
+              | _ -> invalid name
+            in
+            let notices =
+              match field fixture "notices" with
+              | Json.Object (_ :: _ as notices) ->
+                  List.map (fun (path, hash) -> (path, text path hash)) notices
+              | _ -> invalid "notices"
+            in
+            {
+              name = string "name";
+              path = string "path";
+              revision = string "revision";
+              oracle = string "oracle_version";
+              entrypoints = strings "entrypoints";
+              includes = strings "include";
+              coverage_roots = strings "coverage_roots";
+              flags = strings "flags";
+              notices;
+            })
+          fixtures
+    | _ -> invalid "fixtures"
+  with
+  | Json.Error { offset; message } ->
+      fail (Printf.sprintf "%s at byte %d: %s" manifest offset message)
+  | Json.Duplicate_member name -> fail ("duplicate fixture field: " ^ name)
+  | Json.Resource_exhausted -> fail ("manifest exceeds JSON limits: " ^ manifest)
 
 let rec files path =
   if path = ".x/fixtures" then []
@@ -196,6 +236,7 @@ let implementation_roots =
   [ "lib"; "agda-oxcide"; ".x" ] |> List.filter Sys.file_exists
 
 let check_fixtures () =
+  let fixtures = fixtures_from_manifest () in
   List.iter
     (fun fixture ->
       let git arguments =
@@ -240,19 +281,18 @@ let check_fixtures () =
              let source = Filename.concat fixture.path relative in
              if contains (read_file source) "SPDX-License-Identifier:" then
                if not (List.mem_assoc relative fixture.notices) then
-                 fail ("unreviewed file-level license: " ^ source));
-      Printf.printf "fixtures: %s revision and notices verified\n%!"
-        fixture.name)
-    (fixtures_from_manifest ())
+                 fail ("unreviewed file-level license: " ^ source)))
+    fixtures;
+  List.length fixtures
 
-let check_proofs agda =
+let proof_targets () =
   let implementations =
     List.concat_map files implementation_roots
     |> List.filter (fun path ->
            suffix ".ml" path && not (suffix "_test.ml" path))
   in
   if implementations = [] then fail "no implementations discovered";
-  List.iter
+  List.map
     (fun implementation ->
       let specification = with_extension ".agda" implementation in
       if not (Sys.file_exists specification) then
@@ -269,24 +309,81 @@ let check_proofs agda =
       then fail ("missing module tests: " ^ implementation);
       if not (contains (read_file specification) "--safe") then
         fail ("specification does not declare --safe: " ^ specification);
-      print_detail
-        (run
-           [
-             agda;
-             "--no-libraries";
-             "--ignore-interfaces";
-             "--safe";
-             "--without-K";
-             "-i";
-             Filename.dirname specification;
-             specification;
-           ]);
-      flush stdout)
-    implementations;
-  Printf.printf
-    "proofs: %d safe specifications checked; refinement claims remain scoped\n\
-     %!"
-    (List.length implementations)
+      specification)
+    implementations
+
+let proof_workers () =
+  match Sys.getenv_opt "AGX_PROOF_JOBS" with
+  | None -> min 8 (Domain.recommended_domain_count ())
+  | Some text -> (
+      match int_of_string_opt text with
+      | Some jobs when jobs >= 1 && jobs <= 16 -> jobs
+      | _ -> fail "AGX_PROOF_JOBS must be between 1 and 16")
+
+let check_proofs progress agda =
+  phase ~announce:true progress "Check specifications with Agda" (fun () ->
+      let module Directories = Map.Make (String) in
+      let targets = proof_targets () in
+      let total = List.length targets in
+      let completed = ref 0 in
+      let pending =
+        List.fold_right
+          (fun path groups ->
+            Directories.update (Filename.dirname path)
+              (function
+                | None -> Some [ path ] | Some paths -> Some (path :: paths))
+              groups)
+          targets Directories.empty
+        |> Directories.bindings |> List.map snd
+        |> List.sort (fun left right ->
+               Int.compare (List.length right) (List.length left))
+        |> List.to_seq |> Queue.of_seq
+      in
+      let workers = proof_workers () in
+      let active = Hashtbl.create workers in
+      let stop () =
+        Hashtbl.iter
+          (fun pid _ ->
+            try Unix.kill pid Sys.sigkill
+            with Unix.Unix_error (Unix.ESRCH, _, _) -> ())
+          active;
+        Hashtbl.iter (fun pid _ -> ignore (Unix.waitpid [] pid)) active
+      in
+      Fun.protect ~finally:stop (fun () ->
+          (* Check one source per directory at a time. Agda resolves local
+             imports there and can write their interface files as well. *)
+          while !completed < total do
+            while
+              Hashtbl.length active < workers && not (Queue.is_empty pending)
+            do
+              match Queue.take pending with
+              | [] -> assert false
+              | path :: rest ->
+                  let arguments =
+                    [
+                      agda;
+                      "--no-libraries";
+                      "--ignore-interfaces";
+                      "--safe";
+                      "--without-K";
+                      "-i";
+                      Filename.dirname path;
+                      path;
+                    ]
+                  in
+                  let pid, log = spawn_logged (Array.of_list arguments) in
+                  Hashtbl.add active pid (path, rest, arguments, log)
+            done;
+            let pid, status = Unix.waitpid [] (-1) in
+            let path, rest, arguments, log = Hashtbl.find active pid in
+            Hashtbl.remove active pid;
+            ignore (command_output ~expected:0 arguments status log);
+            incr completed;
+            Progress.update progress ~completed:!completed ~total
+              (Filename.basename path);
+            if rest <> [] then Queue.add rest pending
+          done);
+      Printf.sprintf "%d safe specifications" total)
 
 let check_licenses () =
   let metadata =
@@ -307,62 +404,37 @@ let check_licenses () =
       ~files:(fun directory -> Sys.readdir directory |> Array.to_list)
       ~metadata ~notices
   with
-  | Ok count ->
-      Printf.printf
-        "licenses: %d locked packages and retained source grants verified\n%!"
-        count
+  | Ok count -> count
   | Error message -> fail ("Cranelift license audit: " ^ message)
 
-let check_native () =
-  let mode =
-    if Sys.getenv_opt "AGX_DEV_OUTPUT" = Some "compact" then Progress.Compact
-    else Rich
-  in
-  let progress =
-    let interactive = Unix.isatty Unix.stdout in
-    let preference =
-      match Sys.getenv_opt "AGX_DEV_COLOR" with
-      | Some "always" -> Progress.Always
-      | Some "never" -> Never
-      | _ -> Auto
-    in
-    let color =
-      Progress.color_enabled preference ~interactive
-        ~no_color:(Sys.getenv_opt "NO_COLOR" <> None)
-        ~term:(Sys.getenv_opt "TERM")
-    in
-    Progress.create ~mode ~interactive ~color
-      ~write:(fun text ->
-        print_string text;
-        flush stdout)
-      ()
-  in
-  if not (contains (run [ "ocamlopt"; "-help" ]) "-extension-universe") then
-    fail "native checks require OxCaml. Run nix run .#x -- setup.";
-  Printf.printf "OxCaml %s%!" (run [ "ocamlopt"; "-version" ]);
-  check_licenses ();
-  print_string
-    (run
-       [
-         "cargo";
-         "fmt";
-         "--manifest-path";
-         "agda-oxcide/native/cranelift/Cargo.toml";
-         "--check";
-       ]);
+let check_native progress ~format =
+  phase progress "Check toolchain and licenses" (fun () ->
+      if not (contains (run [ "ocamlopt"; "-help" ]) "-extension-universe") then
+        fail "native checks require OxCaml. Run nix run .#x -- setup.";
+      let compiler = String.trim (run [ "ocamlopt"; "-version" ]) in
+      let packages = check_licenses () in
+      ignore
+        (run
+           [
+             "cargo";
+             "fmt";
+             "--manifest-path";
+             "agda-oxcide/native/cranelift/Cargo.toml";
+             "--check";
+           ]);
+      Printf.sprintf "OxCaml %s · %d locked packages" compiler packages);
   let output =
     run_live progress "Build and test native targets"
-      [ "dune"; "build"; "--no-buffer"; "--force"; "@all"; "@runtest" ]
+      ([ "dune"; "build"; "--no-buffer"; "--force"; "@all"; "@runtest" ]
+      @ if format then [ "@fmt" ] else [])
   in
-  native_cases := count_cases output;
-  Printf.printf "logs: .tools/check_logs/%d/\n%!" (Unix.getpid ());
-  flush stdout
+  native_cases := count_cases output
 
 (* Phase 2: agx checks the same specifications that upstream Agda checks. Both
    results are required; neither replaces the other. *)
-let check_self () =
+let check_self ~build =
   let agx = "_build/default/agda-oxcide/bin/agx.exe" in
-  print_string (run [ "dune"; "build"; "agda-oxcide/bin/agx.exe" ]);
+  if build then ignore (run [ "dune"; "build"; "agda-oxcide/bin/agx.exe" ]);
   let specifications =
     List.concat_map files implementation_roots
     |> List.filter (fun path ->
@@ -382,10 +454,7 @@ let check_self () =
   in
   if not (contains rejected "Bool !=< Nat") then
     fail "agx rejected the negative fixture for an unexpected reason";
-  Printf.printf
-    "self: %d specifications checked by agx; wrong_type rejected for the \
-     oracle's reason\n\
-     %!"
+  Printf.sprintf "%d specifications · expected rejection verified"
     (List.length specifications)
 
 let check_oracle agda =
@@ -443,8 +512,7 @@ let check_naming () =
                    (Filename.dirname path = "agda-oxcide/native/cranelift"
                    && List.mem name [ "Cargo.toml"; "Cargo.lock" ]))
              && not (valid name)
-           then fail ("unaligned filename: " ^ path));
-  print_endline "naming: authored filenames aligned"
+           then fail ("unaligned filename: " ^ path))
 
 (* Dune files and dependency reports are read with the owned reader. A
    report that cannot be read fails the check: it is never treated as empty. *)
@@ -568,11 +636,7 @@ let check_dependencies () =
   in
   inspect ~test:false ~development:false report;
   if !seen = 0 then
-    fail "dependency report contained no dependency declarations";
-  print_endline
-    "dependencies: only bundled runtime libraries, repository-owned OCaml \
-     libraries, test-only pins in tests, and compiler libraries in development \
-     tools"
+    fail "dependency report contained no dependency declarations"
 
 let usage =
   "Usage: verify \
@@ -631,8 +695,9 @@ let record_verification () =
   in
   make_directory ".tools/check_logs";
   Out_channel.with_open_bin ".tools/check_logs/verification.json"
-    (fun channel -> output_string channel (Json.render report));
-  print_endline "verification: retained source hashes and coverage metadata"
+    (fun channel -> output_string channel (Json.render report))
+
+let print_logs () = Printf.printf "Logs  %s/\n%!" (log_directory ())
 
 let main () =
   let action, agda =
@@ -641,42 +706,56 @@ let main () =
     | [ _; action; "--agda"; path ] -> (action, path)
     | _ -> ("invalid", "agda")
   in
+  let progress = make_progress () in
   match action with
   | "--help" | "help" ->
       print_endline usage;
       0
   | "all" ->
-      check_naming ();
-      check_dependencies ();
-      check_fixtures ();
-      check_proofs agda;
-      check_native ();
-      check_self ();
+      phase ~announce:true progress "Audit workspace inputs" (fun () ->
+          check_naming ();
+          check_dependencies ();
+          Printf.sprintf "%d pinned fixtures" (check_fixtures ()));
+      check_proofs progress agda;
+      check_native progress ~format:true;
+      phase progress "Check specifications with agx" (fun () ->
+          check_self ~build:false);
       record_verification ();
+      print_logs ();
       0
   | "native" ->
-      check_native ();
+      check_native progress ~format:false;
+      print_logs ();
       0
   | "proofs" ->
-      check_proofs agda;
+      check_proofs progress agda;
+      print_logs ();
       0
   | "self" ->
-      check_self ();
+      phase ~announce:true progress "Check specifications with agx" (fun () ->
+          check_self ~build:true);
+      print_logs ();
       0
   | "fixtures" ->
-      check_fixtures ();
+      phase progress "Check fixture revisions and notices" (fun () ->
+          Printf.sprintf "%d pinned fixtures" (check_fixtures ()));
       0
   | "oracle" ->
       check_oracle agda;
       0
   | "naming" ->
-      check_naming ();
+      phase progress "Check authored filenames" (fun () ->
+          check_naming ();
+          "");
       0
   | "dependencies" ->
-      check_dependencies ();
+      phase progress "Check dependency boundaries" (fun () ->
+          check_dependencies ();
+          "");
       0
   | "licenses" ->
-      check_licenses ();
+      phase progress "Check crate licenses" (fun () ->
+          Printf.sprintf "%d locked packages" (check_licenses ()));
       0
   | _ ->
       prerr_endline usage;

@@ -183,9 +183,7 @@ let dispatch = function
   | [ "toolchain" ] -> toolchain ()
   | [ "build" ] -> build [ "--profile"; "dev"; "@all" ]
   | [ "test" ] -> verify "native"
-  | [ "check" ] ->
-      build [ "@fmt" ];
-      verify "all"
+  | [ "check" ] -> verify "all"
   | [ "fmt" ] -> opam [ "dune"; "fmt" ]
   | [ "fmt-check" ] -> build [ "@fmt" ]
   | [ "oracle" ] -> verify "oracle"

@@ -14,11 +14,12 @@ val create :
   unit ->
   t
 
-val start : t -> string -> unit
+val start : ?announce:bool -> t -> string -> unit
+val update : t -> completed:int -> total:int -> string -> unit
 
 val feed : t -> Exec.stream -> string -> unit
 (** Accept arbitrary output chunks. Complete lines are formatted once; raw
     process capture remains the caller's responsibility. *)
 
-val finish : t -> unit
+val finish : ?detail:string -> t -> unit
 val fail : t -> unit

@@ -139,6 +139,25 @@ let color_policy_respects_terminals_environment_and_explicit_choices () =
   expect (enabled Always ~interactive:false ~no_color:true ~term:(Some "dumb"))
   |> to_equal true
 
+let phase_counts_keep_compact_summary_and_hide_file_activity () =
+  let out = Buffer.create 64 in
+  let progress =
+    Progress.create ~mode:Compact ~interactive:false ~color:false
+      ~write:(fun text -> Buffer.add_string out text)
+      ()
+  in
+  Progress.start ~announce:false progress "Check specifications";
+  Progress.update progress ~completed:1 ~total:2 "current.agda";
+  Progress.finish ~detail:"2 safe specifications" progress;
+  let text = Buffer.contents out in
+  require
+    (Exec.contains text "✓ Check specifications · 2 safe specifications")
+    "the phase total disappeared";
+  require
+    (not (Exec.contains text "current.agda"))
+    "compact output leaked activity";
+  equal_int ~expected:2 (List.length (String.split_on_char '\n' text))
+
 let () =
   describe "progress"
     [
@@ -158,4 +177,6 @@ let () =
         redirected_progress_is_rate_limited;
       it "should honor terminal color preferences"
         color_policy_respects_terminals_environment_and_explicit_choices;
+      it "should keep compact phase output to one summary"
+        phase_counts_keep_compact_summary_and_hide_file_activity;
     ]

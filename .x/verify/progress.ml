@@ -53,14 +53,11 @@ let safe text =
     (fun byte -> if Char.code byte < 32 || byte = '\127' then ' ' else byte)
     text
 
-let activity progress name =
+let activity progress prefix name =
   if progress.mode = Rich then
     let now = progress.clock () in
-    if progress.interactive || now -. progress.refreshed >= 1. then (
-      let prefix =
-        Printf.sprintf "  · %d groups · %d tests passed · " progress.suites
-          progress.tests
-      in
+    let interval = if progress.interactive then 0.1 else 1. in
+    if now -. progress.refreshed >= interval then (
       let label = safe name in
       let rec boundary index =
         if
@@ -85,7 +82,17 @@ let activity progress name =
       else progress.write (status ^ "\n");
       progress.refreshed <- now)
 
-let start progress label =
+let test_activity progress group =
+  let prefix =
+    Printf.sprintf "  · %d groups · %d tests passed · " progress.suites
+      progress.tests
+  in
+  activity progress prefix group
+
+let update progress ~completed ~total name =
+  activity progress (Printf.sprintf "  · %d/%d · " completed total) name
+
+let start ?(announce = true) progress label =
   clear progress;
   Buffer.clear progress.stdout;
   Buffer.clear progress.stderr;
@@ -94,7 +101,12 @@ let start progress label =
   progress.refreshed <- neg_infinity;
   progress.suites <- 0;
   progress.tests <- 0;
-  progress.write (paint progress "1;34" ("▶ " ^ label) ^ "\n")
+  if announce then
+    let heading = paint progress "1;34" ("▶ " ^ label) in
+    if progress.interactive && progress.mode = Rich then (
+      progress.write heading;
+      progress.active <- true)
+    else progress.write (heading ^ "\n")
 
 let line progress text =
   let text = String.trim text in
@@ -105,13 +117,14 @@ let line progress text =
         when count >= 0 && count <= max_int - progress.tests ->
           progress.suites <- progress.suites + 1;
           progress.tests <- progress.tests + count;
-          activity progress (String.sub text 0 colon)
+          test_activity progress (String.sub text 0 colon)
       | _ -> ())
   | _ -> (
       if String.starts_with ~prefix:"test: " text && progress.interactive then
         match String.index_from_opt text 6 '/' with
         | Some finish ->
-            activity progress (String.trim (String.sub text 6 (finish - 6)))
+            test_activity progress
+              (String.trim (String.sub text 6 (finish - 6)))
         | None -> ())
 
 let feed progress stream chunk =
@@ -126,7 +139,7 @@ let feed progress stream chunk =
       else if Buffer.length pending < 4096 then Buffer.add_char pending byte)
     chunk
 
-let finish progress =
+let finish ?(detail = "") progress =
   List.iter
     (fun pending ->
       if Buffer.length pending > 0 then (
@@ -135,7 +148,8 @@ let finish progress =
     [ progress.stdout; progress.stderr ];
   clear progress;
   let detail =
-    if progress.suites = 0 then ""
+    if detail <> "" then " · " ^ detail
+    else if progress.suites = 0 then ""
     else
       Printf.sprintf " · %d %s · %d %s" progress.suites
         (if progress.suites = 1 then "group" else "groups")

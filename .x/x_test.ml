@@ -27,8 +27,9 @@ let planning_does_not_execute_commands () =
   let result = invoke [ "--plan"; "check" ] in
   require (result.status = Exec.Exited 0) "planning failed";
   require
-    (Exec.contains result.stdout "\"dune\" \"build\" \"@fmt\"")
-    "format verification disappeared";
+    (Exec.contains result.stdout
+       "\"_build/default/.x/verify/verify.exe\" \"all\"")
+    "the full verification action disappeared";
   require
     (Exec.contains result.stdout ".x/verify/verify.exe")
     "native verifier disappeared"

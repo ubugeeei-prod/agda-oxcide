@@ -51,8 +51,14 @@ terminals; redirected rich output emits at most one progress line per second.
 Color is automatic on terminals and respects `NO_COLOR` and `TERM=dumb`.
 Use `--color auto|always|never` to override it.
 
+Full checks use the same view for workspace audits, Agda proofs, and native
+tests. The proof phase reports completed specifications and retains the output
+of every invocation. Agda checks independent directories concurrently, with
+up to eight workers by default. Set `AGX_PROOF_JOBS` to a value from 1 to 16 to
+change the bound. Set `DUNE_JOBS` to control the separate native build graph.
+
 For AI agents and concise logs, use `./x --output compact --color never test`.
-Compact mode keeps phase totals, suppresses proof chatter, and bounds failure
+Compact mode keeps phase totals, hides live activity, and bounds failure
 excerpts to 1,600 characters. Complete child stdout and stderr, including named
 behaviors, remain in `.tools/check_logs/`. Successful runs also print the log
 directory. `AGX_DEV_OUTPUT=compact` and `AGX_DEV_COLOR=never` set defaults;
