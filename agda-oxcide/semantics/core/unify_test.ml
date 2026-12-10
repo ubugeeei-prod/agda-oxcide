@@ -92,6 +92,38 @@ let a_repeated_variable_is_an_argument_the_solution_ignores () =
   require (not (meta_solved st meta)) "a position was chosen for a repetition";
   require (postponed st <> []) "the equation was dropped"
 
+let a_repetition_restricts_the_metavariable_to_what_is_mentioned () =
+  (* ?g f x y x =?= f x cannot be solved, but it shows that y is of no use;
+     ?g f x y y =?= f y is then ?n f x y =?= f y, a pattern. *)
+  let st = create () in
+  let meta = fresh_meta st in
+  let f = variable 0 and x = variable 1 and y = variable 2 in
+  let applied argument = VRigid (0, [ EApp argument ]) in
+  let spine last = [ EApp last; EApp y; EApp x; EApp f ] in
+  Unify.equate st 3 (VFlex (meta, spine x)) (applied x);
+  require (meta_solved st meta) "the metavariable was not restricted";
+  (match Eval.force st (VFlex (meta, spine x)) with
+  | VFlex (restricted, [ EApp _; EApp _; EApp _ ]) ->
+      require (restricted <> meta) "the same metavariable"
+  | _ -> fail "the restricted metavariable keeps f, x, and the last argument");
+  Unify.equate st 3 (VFlex (meta, spine y)) (applied y);
+  require
+    (Eval.quote st 3 (Eval.force st (VFlex (meta, spine y)))
+    = App (Var 2, Var 0))
+    "the second equation did not solve it";
+  (* Both equations hold of the solution. *)
+  require
+    (Eval.quote st 3 (Eval.force st (VFlex (meta, spine x)))
+    = App (Var 2, Var 1))
+    "the first equation fails for the solution";
+  (* With nothing to drop, nothing is restricted. *)
+  let st = create () in
+  let meta = fresh_meta st in
+  Unify.equate st 2 (VFlex (meta, [ EApp x; EApp x; EApp f ])) (applied x);
+  require
+    (not (meta_solved st meta))
+    "a metavariable was restricted for nothing"
+
 let solutions_stay_in_scope_and_acyclic () =
   let st = create () in
   let meta = fresh_meta st in
@@ -288,6 +320,8 @@ let () =
         projections_of_a_variable_are_pattern_arguments;
       case "a repeated variable is an argument the solution ignores"
         a_repeated_variable_is_an_argument_the_solution_ignores;
+      case "a repetition restricts the metavariable to what is mentioned"
+        a_repetition_restricts_the_metavariable_to_what_is_mentioned;
       case "solutions stay in scope and acyclic"
         solutions_stay_in_scope_and_acyclic;
       case "undecided equations are postponed, not guessed"

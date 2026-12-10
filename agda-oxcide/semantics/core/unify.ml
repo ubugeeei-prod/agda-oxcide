@@ -271,8 +271,75 @@ and invert st spine =
   | EProj _ :: _ -> None
 
 and solve st level meta spine value left right =
-  if not (assign st level meta spine value) then
-    postpone st true level left right
+  if not (assign st level meta spine value) then (
+    prune st level meta spine value;
+    postpone st true level left right)
+
+(* [?m x … x … = t] where [t] mentions the repeated [x] has no one solution.
+   What can be said is that a solution has no use for an argument whose
+   variable [t] does not mention, and the metavariable is restricted to the
+   others: [?m := λ … . ?n (those kept)]. Another equation on [?m] may then
+   be a pattern: of [?g … x y x = f x] and [?g … x y y = f y], the first
+   drops [y] and the second then reads [?n f x y = f y]. Upstream prunes in
+   the same case, and not without it. *)
+and prune st level meta spine value =
+  let variables =
+    List.map
+      (function
+        | EApp argument -> (
+            match force st argument with
+            | VRigid (variable, []) -> variable
+            | _ -> -1)
+        | EProj _ -> -1)
+      spine
+  in
+  let rec repeated = function
+    | [] -> false
+    | variable :: rest -> List.mem variable rest || repeated rest
+  in
+  if (not (List.mem (-1) variables)) && repeated variables then
+    let mentioned = free_variables level (quote st level value) in
+    (* The spine is innermost first; the solution binds outermost first. *)
+    let arguments = List.rev variables in
+    let count = List.length arguments in
+    if List.exists (fun variable -> not (List.mem variable mentioned)) arguments
+    then (
+      let origin = st.origin in
+      st.origin <- st.metas.(meta).origin;
+      let restricted = fresh_meta st in
+      st.origin <- origin;
+      let body, _ =
+        List.fold_left
+          (fun (body, position) variable ->
+            ( (if List.mem variable mentioned then
+                 App (body, Var (count - 1 - position))
+               else body),
+              position + 1 ))
+          (Meta restricted, 0) arguments
+      in
+      let rec wrap count term =
+        if count = 0 then term else wrap (count - 1) (Lam (explicit "x", term))
+      in
+      st.metas.(meta).solution <- Some (eval st [] (wrap count body));
+      st.solved <- st.solved + 1)
+
+(* The variables of a context of [level] slots that a term mentions. *)
+and free_variables level term =
+  let rec go depth found = function
+    | Var index ->
+        if index >= depth then
+          let variable = level - 1 - (index - depth) in
+          if List.mem variable found then found else variable :: found
+        else found
+    | Def _ | Con _ | Meta _ | Lit _ -> found
+    | Lam (_, body) -> go (depth + 1) found body
+    | Pi (_, domain, body) -> go (depth + 1) (go depth found domain) body
+    | App (fn, argument) -> go depth (go depth found fn) argument
+    | Proj (record, _, _) -> go depth found record
+    | Sort (Universe level | Proposition level) -> go depth found level
+    | Sort (Omega _) -> found
+  in
+  go 0 [] term
 
 (* Solve [meta spine := value] when the spine is a pattern and the value stays
    within the metavariable's scope. *)

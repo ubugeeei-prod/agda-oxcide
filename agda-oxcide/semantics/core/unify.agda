@@ -81,6 +81,29 @@ differ p = p
 -- So such an equation is solved only when t does not mention x, and is
 -- postponed otherwise.
 
+-- Postponed, it still says something: ?g f x y x = f x has no use for y.
+-- With y dropped, a second equation ?g f x y y = f y is a pattern, and its
+-- solution satisfies both.
+solution : {A B : Set} → (A → B) → A → A → A → B
+solution f x y z = f z
+
+solves₁ : ∀ {A B : Set} (f : A → B) x y → solution f x y x ≡ f x
+solves₁ f x y = refl
+
+solves₂ : ∀ {A B : Set} (f : A → B) x y → solution f x y y ≡ f y
+solves₂ f x y = refl
+
+-- The first equation alone would not do: this function satisfies it too,
+-- and fails the second.
+other : (ℕ → ℕ) → ℕ → ℕ → ℕ → ℕ
+other f x y z = f x
+
+other-solves₁ : ∀ f x y → other f x y x ≡ f x
+other-solves₁ f x y = refl
+
+other-fails₂ : other suc 0 1 1 ≡ suc 1 → 1 ≡ 2
+other-fails₂ p = p
+
 -- Records. A record with eta-equality is compared field by field against the
 -- projections of the other side, and an irrelevant field is not compared at
 -- all: every two values of it are equal.

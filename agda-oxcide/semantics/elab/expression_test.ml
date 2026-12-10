@@ -212,6 +212,27 @@ good : (n : ℕ) → 3 ≡ 3
 good n = pick n refl
 |}
     );
+  (* Two equations that each repeat a variable can settle the matter between
+     them: [?g x = f x] shows that [y] is of no use, and [?g y = f y] is then
+     a pattern. *)
+  accepts
+    {|
+cong : ∀ {A B : Set} (f : A → B) {x y} → x ≡ y → f x ≡ f y
+cong f refl = refl
+icong : ∀ {A B : Set} {f : A → B} {x y} → x ≡ y → f x ≡ f y
+icong = cong _
+icong′ : ∀ {A B : Set} {f : A → B} {x y} → x ≡ y → f x ≡ f y
+icong′ {f = f} {x} {y} p = cong _ p
+|};
+  (* One such equation alone does not. *)
+  rejects
+    {|
+u : (f : ℕ → ℕ) (x : ℕ) → f x ≡ f x → ℕ
+u f x q = x
+v : (f : ℕ → ℕ) (x : ℕ) → ℕ
+v f x = u _ x (refl {x = f x})
+|}
+    "unsolved metavariable";
   (* A family that must mention the repeated variable is not guessed. *)
   rejects
     {|
