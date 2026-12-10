@@ -127,6 +127,11 @@ let () =
       |> text "let k = fun x -> fun y -> (#0; x + y)\n";
       expect (wrapped "let k ?(n = g ()) x = n + x\n")
       |> text "let k ?(n = g ()) x = (#0; n + x)\n");
+  it "should wrap an expression together with its attributes" (fun () ->
+      expect (wrapped "let f x = g (stack_ x) [@nontail]\n")
+      |> text "let f x = (#0; g (stack_ x) [@nontail])\n";
+      expect (wrapped "let f r c = if c then incr r [@nontail]\n")
+      |> text "let f r c = (#0; if c then (#1; incr r [@nontail]) else (#2))\n");
   it "should count top-level computations and no constants" (fun () ->
       expect
         (wrapped

@@ -63,6 +63,16 @@ let rec simple (expression : expression) =
       fields entries base
   | _ -> false
 
+(* The location of an expression stops before the attributes written after
+   it. A wrapper goes around both: [f x [@nontail]] must stay one call. *)
+let extent (expression : expression) =
+  List.fold_left
+    (fun (location : Location.t) (attribute : attribute) ->
+      if location.loc_end.pos_cnum < attribute.attr_loc.loc_end.pos_cnum then
+        { location with loc_end = attribute.attr_loc.loc_end }
+      else location)
+    expression.pexp_loc expression.pexp_attributes
+
 let plan source =
   let lexbuf = Lexing.from_string source in
   let structure =
@@ -128,9 +138,9 @@ let plan source =
           (* The [else] goes right after the arm: the [if] itself may be
              written in parentheses, which its location includes. *)
           | None ->
-              if located consequent.pexp_loc then
+              if located (extent consequent) then
                 ignore
-                  (add ~at:expression.pexp_loc consequent.pexp_loc Absent_else
+                  (add ~at:expression.pexp_loc (extent consequent) Absent_else
                      (Some "else, not written")))
       | Pexp_match (scrutinee, [ only ]) ->
           iterator.expr iterator scrutinee;
@@ -196,8 +206,8 @@ let plan source =
             if String.equal operator "&&" then (Left_false, "&& left false")
             else (Left_true, "|| left true")
           in
-          if (not (excluded left)) && located left.pexp_loc then
-            ignore (add left.pexp_loc shape (Some outcome));
+          if (not (excluded left)) && located (extent left) then
+            ignore (add (extent left) shape (Some outcome));
           iterator.expr iterator left;
           region iterator (Some (operator ^ " right")) right
       | _ -> Ast_iterator.default_iterator.expr iterator expression)
@@ -206,11 +216,11 @@ let plan source =
     region iterator outcome case.pc_rhs
   and region iterator outcome (expression : expression) =
     if excluded expression then ()
-    else if not (located expression.pexp_loc) then
+    else if not (located (extent expression)) then
       iterator.expr iterator expression
     else
       let outer = !owner in
-      owner := Some (add expression.pexp_loc Region outcome);
+      owner := Some (add (extent expression) Region outcome);
       iterator.expr iterator expression;
       owner := outer
   in
