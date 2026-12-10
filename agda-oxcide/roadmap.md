@@ -49,13 +49,13 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-11 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library. Of those, 573 check.
+1,187 modules under `src` of the pinned standard library. Of those, 574 check.
 Each failure is recorded at its first diagnostic, including those that come
 from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 134 | addition by zero fails conversion in the division helper proof at line 257 | `Data.Nat.DivMod.Core` |
+| 134 | the irrelevant instance field at line 62 fails to parse | `Data.Nat.Divisibility.Core` |
 | 45 | `Agda.Builtin.Size` | `Size` |
 | 39 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 | 36 | an implicit argument remains unsolved at line 52 | `Data.List.Relation.Binary.Pointwise.Base` |

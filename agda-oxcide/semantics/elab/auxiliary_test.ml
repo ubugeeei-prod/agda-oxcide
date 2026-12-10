@@ -296,4 +296,25 @@ last-value : last 3 ≡ 5
 last-value = refl
 |});
   it "should ensure that an ellipsis needs a parent" (fun () ->
-      rejects "f : ℕ → ℕ\n... | zero = 0\n" "ellipsis")
+      rejects "f : ℕ → ℕ\n... | zero = 0\n" "ellipsis");
+  it "should check termination through a separately checked clause" (fun () ->
+      rejects
+        {|
+loop : ℕ → ℕ → ℕ
+loop (suc o) (suc p) = 0
+loop o zero with true
+... | b rewrite refl {x = o} = loop o zero
+loop zero (suc p) = 0
+|}
+        "termination checking failed for loop");
+  it "should reject a separately checked clause that no branch selects"
+    (fun () ->
+      rejects
+        {|
+choose : ℕ → ℕ → ℕ
+choose (suc o) (suc p) = 0
+choose _ _ = 0
+choose o zero with true
+... | b rewrite refl {x = o} = 1
+|}
+        "this clause is unreachable and was not checked")

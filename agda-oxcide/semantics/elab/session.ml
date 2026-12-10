@@ -162,6 +162,11 @@ type problem = {
   owner_token : int;
 }
 
+type clause_mode =
+  | Complete
+  | Partial of int
+  | Uses_clause_functions of int * (int * int) list
+
 type obligation = {
   obligation_ctx : ctx;
   obligation_meta : value;
@@ -250,6 +255,7 @@ type state = {
   (* Collect checked modules until the function's case tree is complete.
      Constructor order does not determine source scope. *)
   mutable clause_modules : (int * string * entity Scope.t * bool) list;
+  mutable clause_mode : clause_mode;
   (* Where definitions can learn their types from the enclosing clause. *)
   mutable defer_local_types : bool;
   (* Datatype headers a mutual block declared ahead of their declarations. *)

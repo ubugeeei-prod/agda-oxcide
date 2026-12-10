@@ -159,3 +159,25 @@ mixed-true = refl
 
 mixed-false : mixed 3 false ≡ 4
 mixed-false = refl
+
+module ClauseContext where
+  right-zero : (k : ℕ) → k + 0 ≡ k
+  right-zero zero = refl
+  right-zero (suc k) rewrite right-zero k = refl
+
+  data Holds : ℕ → ℕ → Set where
+    witness : (x y : ℕ) → Holds x y
+
+  choose : (k o p : ℕ) → Holds (k + o) (k + p)
+  choose k (suc o) (suc p) = witness _ _
+  choose k o zero with true
+  ... | b rewrite right-zero k = witness (k + o) k
+  choose k zero (suc p) = witness _ _
+
+  rewritten : (k o p : ℕ) → Holds (k + o) (k + p)
+  rewritten k (suc o) (suc p) = witness _ _
+  rewritten k o zero rewrite right-zero k = witness (k + o) k
+  rewritten k zero (suc p) = witness _ _
+
+  result : choose 2 0 0 ≡ witness 2 2
+  result = refl

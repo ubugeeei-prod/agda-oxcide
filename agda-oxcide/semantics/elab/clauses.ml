@@ -351,7 +351,10 @@ let rec compile e (p : problem) =
   let normalized, bounds = normalize e p [] in
   let tree =
     match normalized.rows with
-    | [] -> cover_missing e normalized normalized.ctx.level p.rows
+    | [] -> (
+        match e.clause_mode with
+        | Partial owner when owner = normalized.owner -> Unreachable
+        | _ -> cover_missing e normalized normalized.ctx.level p.rows)
     | row :: _ -> compile_normal e normalized row
   in
   List.fold_right (fun term tree -> Bound (term, tree)) bounds tree
@@ -606,7 +609,34 @@ and finish_clause e p (row : row) =
                  (show_term e ctx term)
                  (show e ctx (slot_value ctx slot)))))
     (List.rev row.dots);
-  body e p ctx row.rhs
+  let helper =
+    match e.clause_mode with
+    | Uses_clause_functions (owner, helpers) when owner = p.owner ->
+        List.assoc_opt row.rhs.node.token helpers
+    | _ -> None
+  in
+  match helper with
+  | None -> body e p ctx row.rhs
+  | Some helper ->
+      let rec used (node : node) =
+        node.used <- true;
+        List.iter used node.children
+      in
+      used row.rhs.node;
+      let add term slot = App (term, Var (ctx.level - 1 - slot)) in
+      let base = ref (Def helper) in
+      for slot = 0 to p.flexible - 1 do
+        base := add !base slot
+      done;
+      let call =
+        List.fold_right
+          (fun exposed call -> add call exposed.exposed_slot)
+          p.exposed !base
+      in
+      if not (Kernel.verify e ctx call p.target) then
+        fail e row.rhs.node.token
+          "the checked clause does not have the branch's type";
+      Body call
 
 and body e p ctx (rhs : rhs) =
   match rhs.rewrites with

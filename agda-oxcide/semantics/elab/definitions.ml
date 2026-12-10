@@ -25,6 +25,109 @@ let end_group e =
 let[@zero_alloc strict] where_deferral e =
   if e.defer_local_types then Some true else None
 
+type overlap = More_patterns | Specialized | Disjoint
+
+let rec compare_patterns core earlier later =
+  match (earlier, later) with
+  | P_as (_, _, earlier), _ -> compare_patterns core earlier later
+  | _, P_as (_, _, later) -> compare_patterns core earlier later
+  | P_con (left, left_fields, _), P_con (right, right_fields, _) ->
+      if List.exists (fun id -> List.mem id right) left then
+        compare_arguments core left_fields right_fields
+      else Disjoint
+  | P_con _, (P_var _ | P_wild | P_dot _) -> Specialized
+  | P_absurd _, _ | _, P_absurd _ -> Disjoint
+  | _ -> More_patterns
+
+and compare_arguments core (earlier : arg_pattern list)
+    (later : arg_pattern list) =
+  Core.tick core;
+  match (earlier, later) with
+  | first :: earlier, second :: later
+    when first.visibility = second.visibility
+         && first.argument = second.argument -> (
+      match compare_patterns core first.pattern second.pattern with
+      | More_patterns -> compare_arguments core earlier later
+      | (Specialized | Disjoint) as result -> result)
+  | _ -> More_patterns
+
+let rec copy_clause (node : node) =
+  { node with used = false; children = List.map copy_clause node.children }
+
+let rec wrap count tree =
+  if count = 0 then tree else wrap (count - 1) (Bind tree)
+
+let compile_with_mode e mode problem =
+  let outer = e.clause_mode in
+  e.clause_mode <- mode;
+  Fun.protect
+    (fun () -> Clauses.compile e problem)
+    ~finally:(fun () -> e.clause_mode <- outer)
+
+(* A later rewrite can capture a variable that the decision tree already
+   specialized for an earlier clause. Check the source clause in the
+   context of its own patterns and invoke it from the selected branches. *)
+let clause_helpers e (p : problem) (global : Core.global) =
+  let rec rewrites (node : node) =
+    node.rewrites <> [] || List.exists rewrites node.children
+  in
+  let rec scan prior helpers = function
+    | [] -> helpers
+    | row :: rest -> (
+        let node = row.rhs.node in
+        match node.where_ with
+        | Some (Parse.Named_where _) -> helpers
+        | _ ->
+            let helpers =
+              if
+                rewrites node
+                && List.exists
+                     (fun earlier ->
+                       compare_arguments e.core earlier node.patterns
+                       = Specialized)
+                     prior
+              then (
+                let cloned = copy_clause node in
+                let row = { row with rhs = { row.rhs with node = cloned } } in
+                e.auxiliaries <- e.auxiliaries + 1;
+                let name =
+                  Printf.sprintf "%s-clause-%d"
+                    (Core.short_name global.name)
+                    e.auxiliaries
+                in
+                let helper =
+                  Core.add_global e.core ~name:(qualified e name)
+                    ~type_:global.type_ ~type_value:global.type_value
+                    (Function { tree = None; constant = None; builtin = None })
+                in
+                let tree =
+                  compile_with_mode e (Partial helper)
+                    {
+                      p with
+                      rows = [ row ];
+                      owner = helper;
+                      owner_token = node.token;
+                    }
+                in
+                (match unused_node [ cloned ] with
+                | Some node ->
+                    fail e node.token
+                      "this clause is unreachable and was not checked"
+                | None -> ());
+                install e helper (wrap p.ctx.level tree);
+                e.group <- (helper, node.token) :: e.group;
+                (node.token, helper) :: helpers)
+              else helpers
+            in
+            scan (node.patterns :: prior) helpers rest)
+  in
+  match p.rows with
+  | [] | [ _ ] -> []
+  | rows ->
+      if List.exists (fun row -> rewrites row.rhs.node) rows then
+        scan [] [] rows
+      else []
+
 let define_function e ctx id token nodes =
   let mark = Core.meta_count e.core in
   let global = Core.global e.core id in
@@ -47,18 +150,22 @@ let define_function e ctx id token nodes =
   e.nesting <- e.nesting + 1;
   let outer_modules = e.clause_modules in
   e.clause_modules <- [];
+  let p =
+    {
+      ctx;
+      flexible = ctx.level;
+      target = !target;
+      rows;
+      exposed = [];
+      inherited = [];
+      owner = id;
+      owner_token = token;
+    }
+  in
   let tree =
-    Clauses.compile e
-      {
-        ctx;
-        flexible = ctx.level;
-        target = !target;
-        rows;
-        exposed = [];
-        inherited = [];
-        owner = id;
-        owner_token = token;
-      }
+    match clause_helpers e p global with
+    | [] -> Clauses.compile e p
+    | helpers -> compile_with_mode e (Uses_clause_functions (id, helpers)) p
   in
   let clause_modules = List.rev e.clause_modules in
   e.clause_modules <- outer_modules;
@@ -74,9 +181,6 @@ let define_function e ctx id token nodes =
   e.deferred <- others;
   finish_declaration ?defer:(where_deferral e) e mark
     ~also:(List.map (fun (_, first, limit) -> (first, limit)) own);
-  let rec wrap count tree =
-    if count = 0 then tree else wrap (count - 1) (Bind tree)
-  in
   install e id (wrap ctx.level tree);
   (match tree with Body _ -> capture_let_value e id | _ -> ());
   List.iter
