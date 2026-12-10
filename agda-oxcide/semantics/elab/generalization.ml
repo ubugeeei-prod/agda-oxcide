@@ -497,8 +497,11 @@ let signature ?(sorts = false) e (ctx : ctx) (type_ : Parse.expr) =
   let constructors = e.constructor_obligations in
   let term, sort = Expression.check_type e ctx type_ in
   e.sorts_unused <- unused;
-  if e.constructor_obligations == constructors then settle e
-  else finish_declaration ~defer:true e (Core.meta_count e.core);
+  if e.constructor_obligations == constructors then settle e;
+  (* A later argument may have removed a dependency that made an earlier
+     equation wait. Retry it while the generalized metas are still writable. *)
+  if e.constructor_obligations != constructors || Core.postponed e.core <> []
+  then finish_declaration ~defer:true e (Core.meta_count e.core);
   e.generalizing <- enclosing;
   let term, count = generalize e ctx g term in
   (term, sort, count)

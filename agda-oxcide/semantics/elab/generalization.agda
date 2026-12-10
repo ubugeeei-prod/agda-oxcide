@@ -152,3 +152,26 @@ module Records where
 
   gets-value : get {R = example} (record { value = 7 }) ≡ 7
   gets-value = refl
+
+module RetryIndex where
+  data At : ℕ → Set where
+    here : (n : ℕ) → At (suc n)
+
+  position : ∀ {n} → At n → ℕ
+  position (here n) = n
+
+  lower : ∀ {n} (i : At (suc n)) → n ≡ position i → ℕ
+  lower (here n) _ = n
+
+  variable
+    n : ℕ
+    i j : At n
+
+  -- The proofs determine the index after the occurrences of i and j in
+  -- lower. The two indices therefore use suc n with no new argument.
+  known : ∀ {p : n ≡ position i} {q : n ≡ position j} →
+          lower i p ≡ lower j q → n ≡ position i
+  known {n} {i} {j} {p} {q} _ = p
+
+  sample : known {2} {here 2} {here 2} {refl} {refl} refl ≡ refl
+  sample = refl
