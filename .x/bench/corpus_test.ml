@@ -19,22 +19,6 @@ let mock_checker () =
         Printf.eprintf "%s: internal failure\n" file;
         exit 70
 
-let outcome_statuses_remain_distinct () =
-  let file = "A.agda" in
-  let check status stdout stderr expected =
-    let result = { Exec.status; stdout; stderr } in
-    equal_string ~expected (Corpus.label (Corpus.classify file result))
-  in
-  check (Exited 0) "checked A.agda (0 definitions)\n" "" "accepted";
-  check (Exited 0) "checked B.agda (0 definitions)\n" "" "process_failure";
-  check (Exited 1) "" "typing error" "rejected";
-  check (Exited 2) "" "usage" "process_failure";
-  check (Exited 3) "" "budget" "resource";
-  check (Exited 4) "" "I/O error" "io";
-  check (Exited 70) "" "internal error" "internal";
-  check (Signaled Sys.sigkill) "" "" "process_failure";
-  check Timed_out "" "" "timeout"
-
 let write path content =
   Out_channel.with_open_bin path (fun channel -> output_string channel content)
 
@@ -110,57 +94,70 @@ let with_fixture sources action =
           Unix.symlink self executable;
           action executable revision path))
 
-let snapshot_follows_pinned_scope_and_order () =
-  with_fixture [ "src/B.agda"; "src/A.agda" ] (fun executable revision path ->
-      Corpus.run ~jobs:2 ~fixture:(Some "example") ~output:(Some "results")
-        executable;
-      let report = read "results/results.json" in
-      let summary = field "summary" report in
-      equal_int ~expected:2 (integer "total" summary);
-      equal_int ~expected:1 (integer "accepted" summary);
-      equal_int ~expected:0 (integer "incomplete" summary);
-      (match field "fixtures" report with
-      | Json.Array [ fixture ] ->
-          equal_string ~expected:revision (text "revision" fixture)
-      | _ -> fail "expected one fixture in snapshot");
-      (match read "results/example.json" with
-      | Json.Array [ accepted; rejected ] ->
-          equal_string ~expected:(path ^ "/src/A.agda") (text "file" accepted);
-          equal_string ~expected:"accepted" (text "outcome" accepted);
-          equal_string ~expected:(path ^ "/src/B.agda") (text "file" rejected);
-          equal_string ~expected:"rejected" (text "outcome" rejected)
-      | _ -> fail "expected two source outcomes");
-      write (path ^ "/src/B.agda") "changed";
-      raises ~expected:"modified fixture"
-        ~matches:(function
-          | Failure message -> Exec.contains message "has changes" | _ -> false)
-        (fun () ->
-          Corpus.run ~jobs:2 ~fixture:None ~output:(Some "dirty") executable);
-      require (not (Sys.file_exists "dirty")) "dirty inputs left a snapshot")
-
-let incomplete_runs_keep_per_file_evidence () =
-  with_fixture [ "src/A.agda"; "src/Crash.agda" ] (fun executable _ _ ->
-      raises ~expected:"incomplete run"
-        ~matches:(function
-          | Failure message -> String.equal message "1 incomplete checks"
-          | _ -> false)
-        (fun () ->
-          Corpus.run ~jobs:2 ~fixture:None ~output:(Some "results") executable);
-      let summary = read "results/results.json" |> field "summary" in
-      equal_int ~expected:1 (integer "incomplete" summary);
-      match read "results/example.json" with
-      | Json.Array [ accepted; crash ] ->
-          equal_string ~expected:"accepted" (text "outcome" accepted);
-          equal_int ~expected:70 (integer "code" crash);
-          equal_string ~expected:"internal" (text "outcome" crash)
-      | _ -> fail "expected both completed rows")
-
 let () =
   mock_checker ();
   describe "corpus" @@ fun it ->
-  it "should distinguish rejection from incomplete execution"
-    outcome_statuses_remain_distinct;
+  it "should distinguish rejection from incomplete execution" (fun () ->
+      let file = "A.agda" in
+      let check status stdout stderr expected =
+        let result = { Exec.status; stdout; stderr } in
+        equal_string ~expected (Corpus.label (Corpus.classify file result))
+      in
+      check (Exited 0) "checked A.agda (0 definitions)\n" "" "accepted";
+      check (Exited 0) "checked B.agda (0 definitions)\n" "" "process_failure";
+      check (Exited 1) "" "typing error" "rejected";
+      check (Exited 2) "" "usage" "process_failure";
+      check (Exited 3) "" "budget" "resource";
+      check (Exited 4) "" "I/O error" "io";
+      check (Exited 70) "" "internal error" "internal";
+      check (Signaled Sys.sigkill) "" "" "process_failure";
+      check Timed_out "" "" "timeout");
   it "should report tracked sources in order and refuse modified inputs"
-    snapshot_follows_pinned_scope_and_order;
-  it "should retain every row when a check is incomplete"
-    incomplete_runs_keep_per_file_evidence
+    (fun () ->
+      with_fixture [ "src/B.agda"; "src/A.agda" ]
+        (fun executable revision path ->
+          Corpus.run ~jobs:2 ~fixture:(Some "example") ~output:(Some "results")
+            executable;
+          let report = read "results/results.json" in
+          let summary = field "summary" report in
+          equal_int ~expected:2 (integer "total" summary);
+          equal_int ~expected:1 (integer "accepted" summary);
+          equal_int ~expected:0 (integer "incomplete" summary);
+          (match field "fixtures" report with
+          | Json.Array [ fixture ] ->
+              equal_string ~expected:revision (text "revision" fixture)
+          | _ -> fail "expected one fixture in snapshot");
+          (match read "results/example.json" with
+          | Json.Array [ accepted; rejected ] ->
+              equal_string ~expected:(path ^ "/src/A.agda")
+                (text "file" accepted);
+              equal_string ~expected:"accepted" (text "outcome" accepted);
+              equal_string ~expected:(path ^ "/src/B.agda")
+                (text "file" rejected);
+              equal_string ~expected:"rejected" (text "outcome" rejected)
+          | _ -> fail "expected two source outcomes");
+          write (path ^ "/src/B.agda") "changed";
+          raises ~expected:"modified fixture"
+            ~matches:(function
+              | Failure message -> Exec.contains message "has changes"
+              | _ -> false)
+            (fun () ->
+              Corpus.run ~jobs:2 ~fixture:None ~output:(Some "dirty") executable);
+          require (not (Sys.file_exists "dirty")) "dirty inputs left a snapshot"));
+  it "should retain every row when a check is incomplete" (fun () ->
+      with_fixture [ "src/A.agda"; "src/Crash.agda" ] (fun executable _ _ ->
+          raises ~expected:"incomplete run"
+            ~matches:(function
+              | Failure message -> String.equal message "1 incomplete checks"
+              | _ -> false)
+            (fun () ->
+              Corpus.run ~jobs:2 ~fixture:None ~output:(Some "results")
+                executable);
+          let summary = read "results/results.json" |> field "summary" in
+          equal_int ~expected:1 (integer "incomplete" summary);
+          match read "results/example.json" with
+          | Json.Array [ accepted; crash ] ->
+              equal_string ~expected:"accepted" (text "outcome" accepted);
+              equal_int ~expected:70 (integer "code" crash);
+              equal_string ~expected:"internal" (text "outcome" crash)
+          | _ -> fail "expected both completed rows"))

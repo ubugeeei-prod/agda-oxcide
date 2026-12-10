@@ -1,9 +1,8 @@
 open Test_support
 
-let is_assertion = function Assertion_failed _ -> true | _ -> false
-
 let () =
   describe "test_support" @@ fun it ->
+  let is_assertion = function Assertion_failed _ -> true | _ -> false in
   it "should accept matching values" (fun () ->
       expect 42 |> to_equal ~show:string_of_int 42;
       expect "λ\000" |> to_equal ~show:(Printf.sprintf "%S") "λ\000";
