@@ -151,6 +151,56 @@ let shared_names_merge_their_fixities () =
     (Scope.is_conflicting (Scope.merge_fixity right5 broken))
     "then declared"
 
+let modules_of_one_name_stand_side_by_side () =
+  (* The same entity is one binding; a number in both that differs is not. *)
+  let merge (left : int Scope.entry) (right : int Scope.entry) =
+    if left.entity = right.entity then Some left else None
+  in
+  let first =
+    Scope.add (Scope.add (Scope.empty ()) "shared" (entry 1)) "left" (entry 2)
+  in
+  let second =
+    Scope.add
+      (Scope.add
+         (Scope.add (Scope.empty ()) "shared" (entry 1))
+         "right" (entry 3))
+      "_+_" (entry 4)
+  in
+  let scope = Scope.add_module (Scope.empty ()) [ "M" ] first in
+  let scope = Scope.join_module ~merge scope "M" second in
+  let inner = Option.get (Scope.find_module scope [ "M" ]) in
+  let bound name =
+    Option.map
+      (fun (entry : int Scope.entry) -> entry.entity)
+      (Scope.find inner name)
+  in
+  require (bound "left" = Some 2) "a name of the first module was lost";
+  require (bound "right" = Some 3) "a name of the second module is missing";
+  require (bound "shared" = Some 1) "a binding that both have was dropped";
+  require
+    (List.length (Scope.notations inner "+") = 1)
+    "an operator of the second module has no parts";
+  (* A name that the two bind differently means neither. *)
+  let clashing = Scope.add (Scope.empty ()) "left" (entry 9) in
+  let scope = Scope.join_module ~merge scope "M" clashing in
+  let inner = Option.get (Scope.find_module scope [ "M" ]) in
+  require (Scope.find inner "left" = None) "an ambiguous name resolved";
+  require (Scope.find inner "right" <> None) "an unrelated name was dropped";
+  (* Modules inside are joined in the same way. *)
+  let nested name value =
+    Scope.add_module (Scope.empty ()) [ "N" ]
+      (Scope.add (Scope.empty ()) name (entry value))
+  in
+  let scope = Scope.add_module (Scope.empty ()) [ "M" ] (nested "a" 1) in
+  let scope = Scope.join_module ~merge scope "M" (nested "b" 2) in
+  let deep = Option.get (Scope.find_module scope [ "M"; "N" ]) in
+  require
+    (Scope.find deep "a" <> None && Scope.find deep "b" <> None)
+    "nested modules were not joined";
+  (* Without an earlier module of the name it is simply bound. *)
+  let scope = Scope.join_module ~merge (Scope.empty ()) "M" first in
+  require (Scope.find_module scope [ "M" ] <> None) "the module was not bound"
+
 let () =
   run "scope"
     [
@@ -158,6 +208,8 @@ let () =
       case "later bindings shadow earlier ones"
         later_bindings_shadow_earlier_ones;
       case "scopes are persistent" scopes_are_persistent;
+      case "modules of one name stand side by side"
+        modules_of_one_name_stand_side_by_side;
       case "modules nest without replacing siblings"
         modules_nest_without_replacing_siblings;
       case "entities map through nested modules"

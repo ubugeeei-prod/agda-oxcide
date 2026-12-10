@@ -185,5 +185,58 @@ declared l a ⊔ declared m b = level-merge (l == m) l a b
 ... | false = refl
 ... | true rewrite ==-sound l m same | ⊓-comm a b = refl
 
+------------------------------------------------------------------------
+-- Modules of one name
+
+-- Two modules may go by one name: a file imported under the name of a
+-- datatype it declares, or two files imported under one name. A qualified
+-- name is looked up in both.
+
+data Found : Set where
+  none : Found
+  one : ℕ → Found
+  several : Found
+
+decide : Bool → ℕ → Found
+decide true n = one n
+decide false n = several
+
+infixl 6 _&_
+
+_&_ : Found → Found → Found
+none & g = g
+several & g = several
+one m & none = one m
+one m & several = several
+one m & one n = decide (m == n) m
+
+-- A module that does not have the name changes nothing.
+&-identityʳ : ∀ f → f & none ≡ f
+&-identityʳ none = refl
+&-identityʳ (one m) = refl
+&-identityʳ several = refl
+
+-- A name that is ambiguous stays ambiguous.
+&-zeroʳ : ∀ f → f & several ≡ several
+&-zeroʳ none = refl
+&-zeroʳ (one m) = refl
+&-zeroʳ several = refl
+
+-- The same definition reached twice is that definition.
+&-idem : ∀ f → f & f ≡ f
+&-idem none = refl
+&-idem (one m) rewrite ==-refl m = refl
+&-idem several = refl
+
+-- The answer does not depend on which module was bound first.
+&-comm : ∀ f g → f & g ≡ g & f
+&-comm none g rewrite &-identityʳ g = refl
+&-comm several g rewrite &-zeroʳ g = refl
+&-comm (one m) none = refl
+&-comm (one m) several = refl
+&-comm (one m) (one n) rewrite ==-comm n m with m == n in same
+... | false = refl
+... | true rewrite ==-sound m n same = refl
+
 -- Nested modules and the index from name parts to operators are covered by
 -- the executable cases, not by these laws.

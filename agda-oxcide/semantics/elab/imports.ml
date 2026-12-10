@@ -9,6 +9,33 @@ let retag level scope =
   in
   Scope.map scope entity
 
+(* Whether two bindings of one name are one binding. Constructors of one name
+   are, whatever datatypes they build; a definition is itself however it was
+   reached. *)
+let same_binding (left : entity Scope.entry) (right : entity Scope.entry) =
+  match (left.entity, right.entity) with
+  | Global (left_id, _), Global (right_id, _) when left_id = right_id ->
+      Some left
+  | Constructors existing, Constructors added ->
+      Some
+        {
+          Scope.entity =
+            Constructors
+              (existing
+              @ List.filter (fun id -> not (List.mem id existing)) added);
+          fixity = Scope.merge_fixity left.fixity right.fixity;
+        }
+  | left_entity, right_entity when left_entity = right_entity -> Some left
+  | _ -> None
+
+(* Modules of one name stand side by side: [Reflects.recompute] is looked up
+   in the module a file was imported as and in the module of the datatype
+   that the file declares under the same name. *)
+let bind_module e ~public name contents =
+  e.scope <- Scope.join_module ~merge:same_binding e.scope name contents;
+  if public then
+    e.exports <- Scope.join_module ~merge:same_binding e.exports name contents
+
 let merge_scope e ~public (contents : entity Scope.t) =
   Scope.fold_names contents () (fun name (entry : entity Scope.entry) () ->
       let merged =
@@ -30,8 +57,7 @@ let merge_scope e ~public (contents : entity Scope.t) =
       e.scope <- Scope.add e.scope name merged;
       if public then e.exports <- Scope.add e.exports name entry);
   Scope.fold_modules contents () (fun name inner () ->
-      e.scope <- Scope.add_module e.scope [ name ] inner;
-      if public then e.exports <- Scope.add_module e.exports [ name ] inner)
+      bind_module e ~public name inner)
 
 let apply_directive e token (contents : entity Scope.t)
     (directive : Parse.directive) =

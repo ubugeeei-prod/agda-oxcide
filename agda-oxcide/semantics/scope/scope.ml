@@ -57,6 +57,40 @@ let rec add_module scope path contents =
         modules = Names.add name (add_module inner rest contents) scope.modules;
       }
 
+(* The union of two modules that go by one name. A name bound in both stays
+   when [merge] makes one binding of the two, and is dropped otherwise:
+   which of the two is meant could not be told. *)
+let rec union ~merge left right =
+  let scope =
+    Names.fold
+      (fun name entry scope ->
+        match Names.find_opt name scope.names with
+        | None -> add scope name entry
+        | Some existing -> (
+            match merge existing entry with
+            | Some merged -> add scope name merged
+            | None -> remove scope name))
+      right.names left
+  in
+  {
+    scope with
+    modules =
+      Names.union
+        (fun _ left right -> Some (union ~merge left right))
+        scope.modules right.modules;
+  }
+
+(* Bind a module beside one of the same name that is already there: a
+   qualified name is then looked up in both. *)
+let join_module ~merge scope name contents =
+  match Names.find_opt name scope.modules with
+  | Some existing when existing != contents ->
+      {
+        scope with
+        modules = Names.add name (union ~merge existing contents) scope.modules;
+      }
+  | _ -> { scope with modules = Names.add name contents scope.modules }
+
 let fold_names scope initial action =
   Names.fold
     (fun name entry state -> action name entry state)
