@@ -142,4 +142,4 @@ See `/Users/nishimura/.codex/RTK.md` for the local shell convention.
 | Trace a native execution point | Check `ocamlopt -config-var probes` before using `[%probe "name" handler]`. Keep handlers observational and process I/O at the root. [Target checks and example](.x/decisions/0200_oxcaml_probes_contracts_and_functors.md#check-tracing-support-before-instrumenting). |
 | Compose module interfaces | Put the inputs before `include functor F`. Use `S with M` when a view must keep the original module's type identity. [Functor example](.x/decisions/0200_oxcaml_probes_contracts_and_functors.md#derive-operations-from-the-enclosing-module) · [Type equality example](.x/decisions/0201_oxcaml_layouts_and_interfaces.md#check-interface-behavior). |
 
-[Practical OxCaml reference](https://github.com/mizchi/skills/blob/main/ocaml/references/oxcaml.md)
+[OxCaml skill](https://github.com/mizchi/skills/tree/main/oxcaml) · [Practical OxCaml reference](https://github.com/mizchi/skills/blob/main/oxcaml/references/oxcaml.md)

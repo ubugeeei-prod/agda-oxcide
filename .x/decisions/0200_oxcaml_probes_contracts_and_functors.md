@@ -3,7 +3,7 @@
 Verified with `5.4.0-ox9` (`5b5f19c`) on macOS arm64. The
 [cheat sheet](../../AGENTS.md#oxcaml-cheat-sheet) points here for project
 examples. Copy the runnable examples from the
-[skill reference](https://github.com/mizchi/skills/blob/main/ocaml/references/oxcaml_extensions.md)
+[skill reference](https://github.com/mizchi/skills/blob/main/oxcaml/references/oxcaml_extensions.md)
 into a scratch directory.
 
 ## Check a caller's allocation contract

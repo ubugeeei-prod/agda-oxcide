@@ -1,7 +1,7 @@
 # OxCaml cheat sheet and pin-specific probes
 
 Use the [cheat sheet](../../AGENTS.md#oxcaml-cheat-sheet) during implementation
-and the [OCaml skill reference](https://github.com/mizchi/skills/blob/main/ocaml/references/oxcaml.md)
+and the [OxCaml skill reference](https://github.com/mizchi/skills/blob/main/oxcaml/references/oxcaml.md)
 for examples and diagnostics. The current compiler pin is `5b5f19c`
 (`5.4.0-ox9`, reported as `5.4.0+ox` by `ocamlopt`). These probes ran on
 macOS arm64 with the workspace switch.

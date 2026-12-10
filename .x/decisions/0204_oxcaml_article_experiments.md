@@ -1,6 +1,6 @@
 # OxCaml optimization experiments from published case studies
 
-Use the [measured optimization guide](https://github.com/mizchi/skills/blob/main/ocaml/references/oxcaml_performance.md)
+Use the [measured optimization guide](https://github.com/mizchi/skills/blob/main/oxcaml/references/oxcaml_performance.md)
 for runnable examples and the [benchmark record](../bench/history/2026_12_11_oxcaml_article_checks/README.md)
 for local results. The local runs use OxCaml `5.4.0-ox9` on macOS arm64.
 

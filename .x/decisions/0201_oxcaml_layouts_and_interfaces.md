@@ -6,8 +6,8 @@ sections on small numbers, kinds, block indices, comprehensions, labeled
 tuples, immutable arrays, mutable variables, polymorphic parameters, module
 strengthening, and diagnostics using the project compiler pin `5.4.0-ox9`
 (`5b5f19c`) on arm64 macOS. Runnable snippets live in
-[Data layouts and iteration](https://github.com/mizchi/skills/blob/main/ocaml/references/oxcaml_layouts.md)
-and [Compiler checks and module composition](https://github.com/mizchi/skills/blob/main/ocaml/references/oxcaml_extensions.md).
+[Data layouts and iteration](https://github.com/mizchi/skills/blob/main/oxcaml/references/oxcaml_layouts.md)
+and [Compiler checks and module composition](https://github.com/mizchi/skills/blob/main/oxcaml/references/oxcaml_extensions.md).
 
 ## Measure the actual buffer and construction
 
