@@ -543,7 +543,15 @@ let development_path path =
   (not (List.mem ".." (String.split_on_char '/' path)))
   && List.exists
        (fun directory -> under directory path)
-       [ ".x"; "lib/test"; "lib/mutate"; "lib/bench"; "lib/exec"; "lib/snap" ]
+       [
+         ".x";
+         "lib/test";
+         "lib/mutate";
+         "lib/cover";
+         "lib/bench";
+         "lib/exec";
+         "lib/snap";
+       ]
 
 let check_io_boundaries () =
   let root = "agda-oxcide/bin/agx.ml" in

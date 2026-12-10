@@ -1,0 +1,18 @@
+(library
+ (name cover)
+ (public_name agx-cover)
+ (modules cover)
+ (libraries compiler-libs.common))
+
+(test
+ (name cover_test)
+ (modules cover_test)
+ (libraries agx-cover agx-test compiler-libs.common))
+
+(install
+ (section lib)
+ (files cover.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE))

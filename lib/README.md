@@ -39,6 +39,7 @@ their implementation.
 | Library | Responsibility | Public library |
 | --- | --- | --- |
 | `bench` | Timing and allocation measurement | `agx-bench` |
+| `cover` | OxCaml coverage regions, instrumentation, and reports | `agx-cover` |
 | `exec` | Bounded process execution and temporary directories | `agx-exec` |
 | `mutate` | OxCaml mutation sites and source instrumentation | `agx-mutate` |
 | `snap` | Byte-exact snapshot checks and review proposals | `agx-snap` |
