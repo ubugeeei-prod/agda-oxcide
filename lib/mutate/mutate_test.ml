@@ -1,5 +1,5 @@
 let describe, require, equal_int = Test.(describe, require, equal_int)
-let equal_string, raises, fail = Test.(equal_string, raises, fail)
+let equal_string, raises = Test.(equal_string, raises)
 let failf = Test.failf
 
 let () =
@@ -56,20 +56,6 @@ let () =
         (descriptions
            "let f = function Some x -> x | None -> assert false\n\
             let g = assert true\n"));
-  (* An error may start before the wrapper it is about, at the expression that
-   encloses it on the same line. *)
-  it "should ensure that errors before a wrapper map to the next site"
-    (fun () ->
-      let source = "let f x = g (x = 0)\n" in
-      let sites = Mutate.sites ~first:0 source in
-      let result = Mutate.instrument source sites in
-      let lines = String.split_on_char '\n' result.text in
-      let line = List.length lines - 1 in
-      let text = List.nth lines (line - 1) in
-      require (String.starts_with ~prefix:"let f x = g " text) text;
-      match Mutate.site_at result ~line ~column:10 with
-      | Some id -> equal_int ~expected:(List.hd sites).id id
-      | None -> fail "no site after the error position");
   it "should ensure that identifiers are numbered from first" (fun () ->
       let ids =
         List.map
@@ -134,44 +120,4 @@ let () =
         (Printf.sprintf "text grows faster than the chain: %d then %d" small
            large);
       parses
-        (Mutate.instrument (chain 40) (Mutate.sites ~first:0 (chain 40))).text);
-  it "should ensure that errors map to the innermost site" (fun () ->
-      let source = "let f x = if x < 3 then 1 else 2\n" in
-      let sites = Mutate.sites ~first:0 source in
-      let result = Mutate.instrument source sites in
-      let lines = String.split_on_char '\n' result.text in
-      let line, column =
-        let rec find index = function
-          | [] -> fail "literal 3 not found"
-          | text :: rest -> (
-              match String.index_opt text '3' with
-              | Some column -> (index, column)
-              | None -> find (index + 1) rest)
-        in
-        find 1 lines
-      in
-      let literal =
-        List.find
-          (fun (site : Mutate.site) -> site.description = "3 -> 4")
-          sites
-      in
-      match Mutate.site_at result ~line ~column with
-      | Some id -> equal_int ~expected:literal.id id
-      | None -> fail "no site at the literal");
-  it "should ensure that only errors are located" (fun () ->
-      let output =
-        "File \"lib/a/a.ml\", line 4, characters 2-9:\n\
-         Warning 26 [unused-var]: unused variable x.\n\
-         File \"lib/a/a.ml\", lines 75-81, characters 40-79:\n\
-         75 | ....\n\
-         Error: This expression has type int\n\
-         File \"lib/b/b.ml\", line 3, characters 0-5:\n\
-         Error: Unbound value y\n"
-      in
-      equal_strings
-        ~expected:[ "lib/a/a.ml:75:40"; "lib/b/b.ml:3:0" ]
-        (List.map
-           (fun (location : Mutate.location) ->
-             Printf.sprintf "%s:%d:%d" location.file location.line
-               location.column)
-           (Mutate.errors output)))
+        (Mutate.instrument (chain 40) (Mutate.sites ~first:0 (chain 40))).text)

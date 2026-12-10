@@ -42,11 +42,3 @@ type instrumented = { text : string; regions : (int * span) list }
 val instrument : string -> site list -> instrumented
 (** Wrap the given sites of a source. Sites that do not nest properly inside the
     others are left out. Without sites the source is returned unchanged. *)
-
-val site_at : instrumented -> line:int -> column:int -> int option
-(** The innermost site whose wrapper contains a position of the program. *)
-
-type location = { file : string; line : int; column : int }
-
-val errors : string -> location list
-(** The positions of compiler errors, not warnings, in a build's output. *)

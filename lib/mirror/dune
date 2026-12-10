@@ -1,0 +1,18 @@
+(library
+ (name mirror)
+ (public_name agx-mirror)
+ (modules mirror)
+ (libraries agx-exec unix))
+
+(test
+ (name mirror_test)
+ (modules mirror_test)
+ (libraries agx-exec agx-mirror agx-test unix))
+
+(install
+ (section lib)
+ (files mirror.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE))

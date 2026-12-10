@@ -547,6 +547,7 @@ let development_path path =
          ".x";
          "lib/test";
          "lib/mutate";
+         "lib/mirror";
          "lib/cover";
          "lib/bench";
          "lib/exec";

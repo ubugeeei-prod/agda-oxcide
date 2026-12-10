@@ -1,7 +1,7 @@
 (executable
  (name mutate_run)
  (modules mutate_run)
- (libraries agx-exec agx-mutate unix))
+ (libraries agx-exec agx-mirror agx-mutate unix))
 
 (test
  (name mutate_run_test)

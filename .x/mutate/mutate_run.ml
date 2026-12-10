@@ -9,101 +9,8 @@ let usage =
    and in each TEST_DIRECTORY. Mutants that no test notices are listed."
 
 let mirror = "_build_mut/src"
-
-exception Failed of string
-
-let fail message = raise (Failed message)
+let fail message = raise (Mirror.Failed message)
 let read_file path = In_channel.with_open_bin path In_channel.input_all
-
-let write_file path text =
-  Out_channel.with_open_bin path (fun channel ->
-      Out_channel.output_string channel text)
-
-let rec make_directories path =
-  if path <> "" && path <> "." && not (Sys.file_exists path) then (
-    make_directories (Filename.dirname path);
-    Sys.mkdir path 0o755)
-
-let non_empty_lines text =
-  String.split_on_char '\n' text |> List.filter (fun line -> line <> "")
-
-let git arguments =
-  match Exec.run ~timeout:120. ("git" :: arguments) with
-  | { status = Exited 0; stdout; _ } -> stdout
-  | { stderr; _ } -> fail ("git " ^ String.concat " " arguments ^ ": " ^ stderr)
-
-(* Wrappers bind operands to names, which an allocation check may reject;
-   the mirror builds without it. *)
-let without_allocation_check text =
-  let marker = "-zero-alloc-check all"
-  and replacement = "-zero-alloc-check none" in
-  let length = String.length marker in
-  let output = Buffer.create (String.length text) in
-  let rec go index =
-    if index >= String.length text then ()
-    else if
-      index + length <= String.length text
-      && String.equal (String.sub text index length) marker
-    then (
-      Buffer.add_string output replacement;
-      go (index + length))
-    else (
-      Buffer.add_char output text.[index];
-      go (index + 1))
-  in
-  go 0;
-  Buffer.contents output
-
-(* Functions marked [@zero_alloc] are checked even without the flag, so the
-   whole workspace turns the check off. *)
-let unchecked_allocation =
-  "\n(env\n (_\n  (ocamlopt_flags\n   (:standard -zero-alloc-check none))))\n"
-
-let place path text =
-  let target = Filename.concat mirror path in
-  if not (Sys.file_exists target && String.equal (read_file target) text) then (
-    make_directories (Filename.dirname target);
-    write_file target text)
-
-(* Copy tracked and unignored files, changing only those that differ so the
-   mirror's build stays incremental, and link submodules. *)
-let synchronize () =
-  let submodules =
-    git [ "ls-files"; "--stage" ]
-    |> non_empty_lines
-    |> List.filter_map (fun line ->
-           if String.starts_with ~prefix:"160000 " line then
-             match String.index_opt line '\t' with
-             | Some tab ->
-                 Some (String.sub line (tab + 1) (String.length line - tab - 1))
-             | None -> None
-           else None)
-  in
-  git [ "ls-files"; "--cached"; "--others"; "--exclude-standard" ]
-  |> non_empty_lines
-  |> List.iter (fun path ->
-         if
-           (not (List.mem path submodules))
-           && (not (String.starts_with ~prefix:"_build" path))
-           && Sys.file_exists path
-           && not (Sys.is_directory path)
-         then
-           let text = read_file path in
-           place path
-             (if String.equal path "dune-workspace" then
-                text ^ unchecked_allocation
-              else if String.equal (Filename.basename path) "dune" then
-                without_allocation_check text
-              else text));
-  List.iter
-    (fun path ->
-      let target = Filename.concat mirror path in
-      match Unix.lstat target with
-      | _ -> ()
-      | exception Unix.Unix_error (Unix.ENOENT, _, _) ->
-          make_directories (Filename.dirname target);
-          Unix.symlink (Filename.concat (Sys.getcwd ()) path) target)
-    submodules
 
 (* Allocation tests measure the compiled code, which the wrappers change; they
    are not run against mutants. *)
@@ -163,48 +70,26 @@ let environment mutant =
     | None -> inherited)
 
 let build targets files =
-  let excluded = Hashtbl.create 16 in
-  let rec attempt remaining =
-    List.iter
+  let render ~skip =
+    List.map
       (fun target ->
         target.instrumented <-
           Mutate.instrument target.source
             (List.filter
-               (fun (site : Mutate.site) -> not (Hashtbl.mem excluded site.id))
+               (fun (site : Mutate.site) -> not (skip target.path site.id))
                target.sites);
-        place target.path target.instrumented.text)
-      targets;
-    let result =
-      Exec.run ~timeout:3600.
-        ([ "dune"; "build"; "--root"; mirror; "--profile"; "release" ] @ files)
-    in
-    match result.status with
-    | Exited 0 -> ()
-    | _ ->
-        let output = result.stdout ^ result.stderr in
-        let located =
-          Mutate.errors output
-          |> List.filter_map (fun (location : Mutate.location) ->
-                 match
-                   List.find_opt
-                     (fun target -> String.equal target.path location.file)
-                     targets
-                 with
-                 | Some target ->
-                     Mutate.site_at target.instrumented ~line:location.line
-                       ~column:location.column
-                 | None -> None)
-        in
-        if located = [] || remaining = 0 then
-          fail ("the mirror does not build:\n" ^ output);
-        List.iter (fun id -> Hashtbl.replace excluded id ()) located;
-        attempt (remaining - 1)
+        {
+          Mirror.path = target.path;
+          text = target.instrumented.text;
+          regions =
+            List.map
+              (fun (id, (span : Mutate.span)) ->
+                { Mirror.id; start = span.start; stop = span.stop })
+              target.instrumented.regions;
+        })
+      targets
   in
-  attempt
-    (List.fold_left
-       (fun count target -> count + List.length target.sites)
-       0 targets);
-  Hashtbl.length excluded
+  List.length (Mirror.build ~root:mirror files render)
 
 let main () =
   let timeout, directories =
@@ -233,7 +118,7 @@ let main () =
         prerr_endline ("mutate: not a directory: " ^ directory);
         exit 2))
     test_directories;
-  synchronize ();
+  Mirror.synchronize ~root:mirror;
   let targets =
     List.fold_left
       (fun (first, targets) path ->
@@ -330,6 +215,6 @@ let main () =
 
 let () =
   try main ()
-  with Failed message ->
+  with Mirror.Failed message ->
     prerr_endline ("mutate: " ^ message);
     exit 1
