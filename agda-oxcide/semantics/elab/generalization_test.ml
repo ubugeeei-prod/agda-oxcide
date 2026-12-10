@@ -102,22 +102,6 @@ c = elim {lzero}
 |}
     "!=<"
 
-let a_telescope_gives_each_variable_its_own_levels () =
-  (* The parameters of a module are generalized before they are elaborated,
-     so the variables their types mention are shared, except levels. *)
-  accepts
-    (levels
-   ^ {|
-module M (f : A → B) where
-  apply : A → B
-  apply z = f z
-t : (Set → ℕ) → Set → ℕ
-t = M.apply
-u : (Set → ℕ) → Set → ℕ
-u = M.apply {lsuc lzero} {Set} {lzero} {ℕ}
-|}
-    )
-
 let a_variable's_type_means_what_it_meant_where_it_was_declared () =
   (* [y : A] was declared with the generalizable [A]. Inside a module that
      has a parameter of that name, the type of [y] is still its own, and
@@ -166,8 +150,6 @@ let () =
         the_variables_in_a_variable's_type_are_its_own;
       case "a level left open by a variable's type is generalized too"
         a_level_left_open_by_a_variable's_type_is_generalized_too;
-      case "a telescope gives each variable its own levels"
-        a_telescope_gives_each_variable_its_own_levels;
       case "a variable's type means what it meant where it was declared"
         a_variable's_type_means_what_it_meant_where_it_was_declared;
       case "a variable is an argument only where it is used"

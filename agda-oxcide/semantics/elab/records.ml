@@ -74,8 +74,21 @@ let record ~body:elaborate e ctx token name params signature body =
                       List.iter
                         (fun field_name ->
                           let mark = Core.meta_count e.core in
+                          (* A generalizable variable in a field's type is a
+                             hidden argument of that field. *)
                           let term, field_sort =
-                            Expression.check_type e !fielded type_
+                            match
+                              Generalization.signature ~sorts:true e !fielded
+                                type_
+                            with
+                            | term, sort, 0 -> (term, sort)
+                            | term, _, _ -> (
+                                try (term, Kernel.core_sort e !fielded term)
+                                with Kernel.Ill_typed reason ->
+                                  fail e field_name
+                                    ("the type of this field is not \
+                                      well-formed after generalization: "
+                                   ^ reason))
                           in
                           finish_declaration e mark;
                           let spelling = text e field_name in

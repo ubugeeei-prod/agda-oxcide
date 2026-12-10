@@ -31,7 +31,8 @@ reads or writes shared mutable state cannot satisfy.
 | `copatterns` | Definitions by the fields of a record result |
 | `positivity` | Strict positivity of datatypes and records |
 | `termination` | Call matrices from case trees for `lib/size_change` |
-| `generalization` | Generalizable variables as metavariables, hidden arguments, parameters |
+| `generalization` | Generalizable variables as metavariables, hidden arguments |
+| `telescopes` | Parameters of modules, datatypes, and records: generalized variables, patterns, openings |
 | `definitions` | Signatures, function definitions, postulates |
 | `datatypes` | Datatype headers, parameters, constructors, universe fit |
 | `records` | Fields, projections, eta, record modules |

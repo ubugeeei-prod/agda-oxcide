@@ -25,19 +25,18 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-10 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library: 114 check. A module
+1,187 modules under `src` of the pinned standard library: 119 check. A module
 fails at the first thing that is not implemented, in itself or in a module it
 imports, so a few root modules account for nearly all failures. The first
 failures and the number of modules each stops:
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 225 | a generalizable variable in a `syntax`-bound or local signature | `Relation.Binary.Reasoning.Syntax` |
+| 225 | an implicit argument that is not inferred | `Relation.Binary.Reasoning.Syntax` |
 | 173 | an `instance` block | `Data.Nat.Base` |
+| 145 | a definition without a signature that takes arguments | `Relation.Binary.Construct.Composition` and others |
 | 143 | a named `where` module | `Data.List.Base` |
-| 90 | a function given where one with hidden arguments is expected | `Function.Structures` |
-| 56 | a definition without a signature that takes arguments | `Relation.Binary.Construct.Composition` and others |
-| 43 | a generalizable variable in a field's type | `Effect.Functor`, `Effect.Choice` |
+| 47 | a declaration between the fields of a record | `Effect.Functor` and others |
 | 37 | `Agda.Builtin.Size` | `Size` |
 | 28 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 

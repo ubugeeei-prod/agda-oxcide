@@ -72,8 +72,9 @@ states the rule on a signature used at two universes.
 
 ## Open questions
 
-- Record fields and datatype constructors do not generalize: a variable in
-  their types is an error.
+- Datatype constructors do not generalize: a variable in their types is an
+  error. The type of a record field is generalized like a signature, and
+  the hidden arguments count towards the field's universe.
 - In a telescope, variables other than levels that a parameter's type
   mentions are shared, and the levels are never made equal: a telescope in
   which upstream would unify two of them is rejected.

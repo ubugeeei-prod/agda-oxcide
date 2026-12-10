@@ -286,6 +286,27 @@
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (library
+ (name telescopes)
+ (public_name agx-semantics.telescopes)
+ (modules telescopes)
+ (libraries
+  agx-mixfix
+  agx-syntax.lex
+  agx-syntax.parse
+  agx-semantics.core
+  agx-semantics.scope
+  agx-semantics.context
+  agx-semantics.session
+  agx-semantics.operators
+  agx-semantics.metas
+  agx-semantics.heads
+  agx-semantics.binders
+  agx-semantics.expression
+  agx-semantics.generalization)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
  (name definitions)
  (public_name agx-semantics.definitions)
  (modules definitions)
@@ -335,6 +356,7 @@
   agx-size-change
   agx-semantics.termination
   agx-semantics.generalization
+  agx-semantics.telescopes
   agx-semantics.definitions
   agx-semantics.positivity)
  (ocamlopt_flags
@@ -363,6 +385,7 @@
   agx-size-change
   agx-semantics.termination
   agx-semantics.generalization
+  agx-semantics.telescopes
   agx-semantics.definitions
   agx-semantics.positivity
   agx-semantics.datatypes)
@@ -496,6 +519,7 @@
   agx-size-change
   agx-semantics.termination
   agx-semantics.generalization
+  agx-semantics.telescopes
   agx-semantics.definitions
   agx-semantics.positivity
   agx-semantics.datatypes
@@ -531,6 +555,7 @@
   agx-size-change
   agx-semantics.termination
   agx-semantics.generalization
+  agx-semantics.telescopes
   agx-semantics.definitions
   agx-semantics.positivity
   agx-semantics.datatypes
@@ -639,6 +664,11 @@
  (libraries agx-source-cases agx-semantics.check agx-test-support))
 
 (test
+ (name telescopes_test)
+ (modules telescopes_test)
+ (libraries agx-source-cases agx-semantics.check agx-test-support))
+
+(test
  (name copatterns_test)
  (modules copatterns_test)
  (libraries agx-source-cases agx-semantics.check agx-test-support))
@@ -718,4 +748,5 @@
   session.agda
   synonym_terms.agda
   synonyms.agda
+  telescopes.agda
   termination.agda))

@@ -1,0 +1,83 @@
+{-# OPTIONS --safe --without-K #-}
+
+module telescopes where
+
+open import Agda.Primitive using (Level; lzero; lsuc)
+open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
+open import Agda.Builtin.Sigma using (Σ; _,_; fst; snd)
+open import Agda.Builtin.Equality using (_≡_; refl)
+
+-- The telescope of a module binds its parameters in order. Three things can
+-- stand in it besides a plain parameter.
+
+variable
+  a : Level
+  A B : Set a
+
+-- 1. A generalizable variable that a parameter's type mentions becomes a
+-- hidden parameter before all the written ones. A level that the type of
+-- such a variable mentions is that variable's own, so the module below can
+-- be used with A and B in different universes.
+module Apply (f : A → B) where
+  apply : A → B
+  apply x = f x
+
+two-universes : (Set → ℕ) → Set → ℕ
+two-universes = Apply.apply
+
+-- The hidden parameters stand in the order the variables are needed, each
+-- level directly before the variable it belongs to.
+in-order : (Set → ℕ) → Set → ℕ
+in-order = Apply.apply {lsuc lzero} {Set} {lzero} {ℕ}
+
+-- 2. A parameter may be a pattern, with or without a name for the whole.
+-- The names of the pattern are the projections of the parameter.
+_×_ : Set → Set → Set
+A × B = Σ A (λ _ → B)
+
+module Parts (p@(m , n) : ℕ × ℕ) where
+  sum : ℕ
+  sum = m + n
+
+  whole : ℕ × ℕ
+  whole = p
+
+parts-are-projections : ∀ (p : ℕ × ℕ) → Parts.sum p ≡ fst p + snd p
+parts-are-projections p = refl
+
+whole-is-the-parameter : ∀ (p : ℕ × ℕ) → Parts.whole p ≡ p
+whole-is-the-parameter p = refl
+
+-- 3. A module may be opened between parameters; what it brings into scope
+-- is known to the parameters after it and to the body.
+module Definitions (A : Set) (x : A) where
+  Self : Set
+  Self = x ≡ x
+
+module Use (A : Set) (x : A) (open Definitions A x) (p : Self) where
+  it : Self
+  it = p
+
+opened-in-the-telescope : Use.it ℕ 3 refl ≡ refl
+opened-in-the-telescope = refl
+
+-- How many hidden parameters a telescope gains: one for each variable its
+-- types mention, and one for each level that the type of such a variable
+-- mentions. Variables are counted once however often they are mentioned;
+-- levels are counted for each variable.
+gained : (variables levels-each : ℕ) → ℕ
+gained zero levels-each = zero
+gained (suc variables) levels-each = suc (levels-each + gained variables levels-each)
+
+-- Apply above gains four: A and B, with one level each.
+apply-gains : gained 2 1 ≡ 4
+apply-gains = refl
+
+-- With no levels in their types, the variables alone are gained.
++-zero : ∀ n → n + 0 ≡ n
++-zero zero = refl
++-zero (suc n) rewrite +-zero n = refl
+
+no-levels : ∀ n → gained n 0 ≡ n
+no-levels zero = refl
+no-levels (suc n) rewrite no-levels n = refl

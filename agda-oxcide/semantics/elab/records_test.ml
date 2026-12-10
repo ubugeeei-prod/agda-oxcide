@@ -194,6 +194,45 @@ b : M.R.plus {5} r ≡ 6
 b = refl
 |}
 
+let a_field's_type_is_generalized_like_a_signature () =
+  let variables =
+    {|
+open import Agda.Primitive using (Level; lzero; lsuc; _⊔_)
+variable
+  ℓ ℓ′ : Level
+  A B : Set ℓ
+  x y : A
+|}
+  in
+  accepts
+    (variables
+   ^ {|
+record RawFunctor (F : Set ℓ → Set ℓ′) : Set (lsuc ℓ ⊔ ℓ′) where
+  field
+    _<$>_ : (A → B) → F A → F B
+  ignore : A → F B → F A
+  ignore v w = (λ _ → v) <$> w
+data Maybe (A : Set) : Set where
+  nothing : Maybe A
+  just : A → Maybe A
+map : {A B : Set} → (A → B) → Maybe A → Maybe B
+map f nothing = nothing
+map f (just v) = just (f v)
+functor : RawFunctor Maybe
+functor = record { _<$>_ = map }
+t : RawFunctor._<$>_ functor suc (just 1) ≡ just 2
+t = refl
+record Sub (R : ℕ → ℕ → Set) : Set₁ where
+  field
+    IsS : R x y → Set
+    pick : ∀ (r : R x y) → IsS r → ℕ
+|}
+    );
+  (* The hidden arguments count towards the field's universe. *)
+  rejects
+    (variables ^ "record Bad : Set where\n  field\n    f : A → A\n")
+    "a field does not fit in the universe of its record"
+
 let the_constructor_is_not_in_scope_inside_its_record () =
   rejects
     {|
@@ -246,6 +285,8 @@ let () =
         fields_must_fit_the_record's_universe;
       case "declarations after the fields belong to the record's module"
         declarations_after_the_fields_belong_to_the_record's_module;
+      case "a field's type is generalized like a signature"
+        a_field's_type_is_generalized_like_a_signature;
       case "the constructor is not in scope inside its record"
         the_constructor_is_not_in_scope_inside_its_record;
       case "unsupported record features are named"

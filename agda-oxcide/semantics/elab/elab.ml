@@ -169,7 +169,7 @@ let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
     | Some (_, params) ->
         let mark = Core.meta_count e.core in
         let ctx =
-          Generalization.bind_parameters ~generalize:true ~patterns:true
+          Telescopes.bind_parameters ~generalize:true ~patterns:true
             ~local:(fun ctx declaration ->
               Declarations.declare_one e ctx declaration;
               ctx)

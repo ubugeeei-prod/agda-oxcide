@@ -1,0 +1,197 @@
+open Core
+open Context
+open Session
+open Operators
+open Metas
+open Generalization
+
+(* The parameters of a module, a datatype, or a record. The generalizable
+   variables their types mention are bound before them, as hidden
+   parameters. Unlike in a signature this is decided before the types are
+   elaborated: a variable is bound once for the telescope, except that a
+   level which a variable's type mentions is that variable's own. *)
+
+(* Whether a generalizable variable is declared to be a level. *)
+let is_level e (ctx : ctx) index =
+  let variable = e.session.generalizables.(index) in
+  match variable.variable_type.form with
+  | Parse.Ident -> (
+      let anonymous = { ctx with names = List.map (fun _ -> "") ctx.names } in
+      match
+        Core.force e.core
+          (eval e ctx
+             (in_source e variable (fun origin ->
+                  fst
+                    (Expression.check_type origin anonymous
+                       variable.variable_type))))
+      with
+      | VDef (id, []) -> id = Core.level_type
+      | _ -> false)
+  | _ -> false
+
+let rec bind_generalized e ctx bound index =
+  if List.exists (fun (other, _) -> Int.equal other index) !bound then ctx
+  else
+    let variable = e.session.generalizables.(index) in
+    let dependencies =
+      in_source e variable (fun origin ->
+          List.rev (generalized origin ctx [] variable.variable_type []))
+    in
+    (* A level that the type mentions is this variable's own: [A] and [B]
+       of type [Set a] each get one. It goes by its name while the type is
+       elaborated and has none afterwards. Other variables the type mentions
+       are shared with the rest of the telescope. *)
+    let own, shared = List.partition (is_level e ctx) dependencies in
+    let ctx =
+      List.fold_left
+        (fun ctx index -> bind_generalized e ctx bound index)
+        ctx shared
+    in
+    let first_own = ctx.level in
+    let ctx =
+      List.fold_left
+        (fun ctx index ->
+          let level = e.session.generalizables.(index) in
+          bind e ctx level.variable
+            {
+              name = variable.variable ^ "." ^ level.variable;
+              visibility = Implicit;
+              irrelevant = false;
+            }
+            (VDef (Core.level_type, [])))
+        ctx own
+    in
+    let mark = Core.meta_count e.core in
+    let type_ =
+      in_source e variable (fun origin ->
+          fst (Expression.check_type origin ctx variable.variable_type))
+    in
+    let ctx =
+      {
+        ctx with
+        names =
+          List.mapi
+            (fun position name ->
+              if ctx.level - 1 - position >= first_own then "" else name)
+            ctx.names;
+      }
+    in
+    settle e;
+    (* A level that the type leaves open, as in [Whatever : Set _], is
+       generalized as well: it becomes a hidden level before the variable. *)
+    let open_levels =
+      List.filter_map
+        (fun obligation ->
+          Option.map
+            (fun meta -> (meta, obligation))
+            (open_level e ctx mark obligation))
+        e.obligations
+      |> List.sort_uniq (fun (left, _) (right, _) -> Int.compare left right)
+    in
+    bound := (index, ()) :: !bound;
+    let binder name = { name; visibility = Implicit; irrelevant = false } in
+    match open_levels with
+    | [] ->
+        bind e ctx variable.variable (binder variable.variable)
+          (eval e ctx type_)
+    | levels ->
+        let term =
+          abstract_metas ~arity:ctx.level (List.map fst levels)
+            (quote e ctx (eval e ctx type_))
+        in
+        (* The metavariables themselves are of no further use. *)
+        List.iter
+          (fun (_, obligation) ->
+            Core.equate e.core obligation.obligation_ctx.level
+              (Core.force e.core obligation.obligation_meta)
+              Core.zero_level)
+          levels;
+        let ctx =
+          List.fold_left
+            (fun ctx _ ->
+              bind e ctx "" (binder "ℓ") (VDef (Core.level_type, [])))
+            ctx levels
+        in
+        bind e ctx variable.variable (binder variable.variable)
+          (eval e ctx term)
+
+(* Bind the parameters of a module or a datatype. With [generalize], the
+   generalizable variables that the parameters' types mention become hidden
+   parameters before all of them, as they would become hidden arguments of a
+   signature. A name that an earlier parameter binds is that parameter. *)
+let bind_parameters ?(generalize = false) ?(patterns = false) ?local e ctx
+    (params : Parse.binding list) =
+  let ctx =
+    if not generalize then ctx
+    else
+      let _, found =
+        List.fold_left
+          (fun (bound, found) (binding : Parse.binding) ->
+            let found =
+              match binding.type_ with
+              | Some type_ -> generalized e ctx bound type_ found
+              | None -> found
+            in
+            (List.map (text e) binding.names @ bound, found))
+          ([], []) params
+      in
+      let bound = ref [] in
+      List.fold_left
+        (fun ctx index -> bind_generalized e ctx bound index)
+        ctx (List.rev found)
+  in
+  List.fold_left
+    (fun ctx (binding : Parse.binding) ->
+      let bind_one ctx spelling type_ =
+        bind e ctx
+          (if spelling = "_" then "" else spelling)
+          {
+            name = spelling;
+            visibility = visibility_of binding.visibility;
+            irrelevant = binding.irrelevant;
+          }
+          type_
+      in
+      let type_of_binding ctx =
+        match binding.type_ with
+        | Some type_ -> eval e ctx (fst (Expression.check_type e ctx type_))
+        | None -> eval e ctx (fresh_meta e ctx)
+      in
+      match (binding.local, binding.pattern) with
+      | Some declaration, _ -> (
+          (* [(open M e)]: [local] elaborates it where it stands. *)
+          match local with
+          | Some elaborate -> elaborate ctx declaration
+          | None ->
+              unsupported e declaration.token "a declaration in this telescope")
+      | None, Some pattern when not patterns ->
+          unsupported e pattern.first "a pattern in a parameter telescope"
+      | None, Some pattern ->
+          (* [((a , b) : T)] and [(p@(a , b) : T)]: one parameter, and names
+             for its parts that are definitions inside the module. *)
+          Core.set_origin e.core pattern.first;
+          let type_ = type_of_binding ctx in
+          let inner =
+            bind_one ctx
+              (match binding.names with
+              | name :: _ -> binder_spelling e name
+              | [] -> "_")
+              type_
+          in
+          let private_ = e.private_ and defined = e.defined in
+          e.private_ <- true;
+          e.defined <- [];
+          Binders.bind_pattern e inner
+            (tree_of ~sections:false e inner pattern)
+            (Var 0) type_;
+          let inner = hide e.defined inner in
+          e.private_ <- private_;
+          e.defined <- defined;
+          inner
+      | None, None ->
+          List.fold_left
+            (fun ctx name ->
+              Core.set_origin e.core name;
+              bind_one ctx (binder_spelling e name) (type_of_binding ctx))
+            ctx binding.names)
+    ctx params
