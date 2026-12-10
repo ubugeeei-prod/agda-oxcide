@@ -10,6 +10,29 @@ open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.Sigma using (Σ; _,_; snd)
 open import Agda.Primitive using (Level; lzero; _⊔_)
 
+module DependentOperand where
+  data Choice (A B : Set) : Set where
+    left : A → Choice A B
+    right : B → Choice A B
+
+  choose : ∀ {A B : Set} {C : Choice A B → Set} →
+           ((x : A) → C (left x)) → ((y : B) → C (right y)) →
+           ((decision : Choice A B) → C decision)
+  choose f _ (left x) = f x
+  choose _ g (right y) = g y
+
+  data Tagged (n : ℕ) : Set where
+    tag : Tagged n
+
+  Poly : Set
+  Poly = {n : ℕ} → Tagged n → ℕ
+
+  apply-choice : Choice Poly Poly → ℕ
+  apply-choice decision = choose (λ f → f (tag {3})) (λ f → f (tag {4})) decision
+
+  finds-domain : apply-choice (right (λ {n} _ → n)) ≡ 4
+  finds-domain = refl
+
 data Box (A : Set) : Set where
   pack : A → Box A
 

@@ -494,6 +494,26 @@ let check_application ~check ~apply e ctx token term type_
             rest
             (Constrained (argument, domain, placeholder) :: operands))
         else in_order operands type_ arguments
+    | ( VPi (binder, domain, closure),
+        ({
+           arg_visibility = Explicit;
+           arg_name = None;
+           arg_tree = Mixfix.Leaf { form = Parse.Ident; first; last };
+           arg_binders = [];
+           arg_checker = None;
+         } as argument)
+        :: [] )
+      when binder.visibility = Explicit
+           && (not binder.irrelevant) && first = last
+           && List.exists
+                (function Waiting _ as operand -> waits operand | _ -> false)
+                operands
+           && lookup ctx (text e first) >= 0 ->
+        (* The final variable can determine the domains of earlier functions
+           even when the result type depends on that variable's value. *)
+        let argument = check e ctx argument domain in
+        let result = Core.instantiate e.core closure (eval e ctx argument) in
+        plan defer_functions result [] (Ready argument :: operands)
     | VPi (binder, _, closure), ([] | { arg_visibility = Explicit; _ } :: _)
       when binder.visibility = Implicit && binder.irrelevant ->
         plan defer_functions

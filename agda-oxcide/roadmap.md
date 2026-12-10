@@ -49,19 +49,19 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-11 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library. Of those, 583 check.
+1,187 modules under `src` of the pinned standard library. Of those, 590 check.
 Each failure is recorded at its first diagnostic, including those that come
 from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 82 | implicit function types in a sum fail conversion at line 54 | `Relation.Binary.Construct.Intersection` |
+| 89 | an implicit argument remains unsolved at line 52 | `Data.List.Relation.Binary.Pointwise.Base` |
 | 45 | `Agda.Builtin.Size` | `Size` |
-| 41 | an implicit argument remains unsolved at line 52 | `Data.List.Relation.Binary.Pointwise.Base` |
 | 39 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
-| 35 | termination checking fails for `<₋-accessible[_]` at line 88 | `Relation.Binary.Construct.Add.Infimum.Strict` |
-| 33 | elaboration stops in the applicative traversal at line 124 | `Data.List.Effectful` |
+| 37 | elaboration stops at the list monad alias at line 124 | `Data.List.Effectful` |
+| 36 | termination checking fails for `<₋-accessible[_]` at line 88 | `Relation.Binary.Construct.Add.Infimum.Strict` |
 | 23 | an implicit argument remains unsolved at line 107 | `Data.Vec.N-ary` |
+| 21 | a dependent pair type fails conversion at line 47 | `Data.Product.Nary.NonDependent` |
 | 17 | elaboration stops in the cast equality proof at line 75 | `Data.Vec.Relation.Binary.Equality.Cast` |
 | 13 | `Agda.Builtin.Word` | `Data.Word64.Base` |
 | 13 | termination checking fails for `map+` at line 130 | `Data.List.Kleene.Base` |
