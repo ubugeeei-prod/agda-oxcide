@@ -23,3 +23,20 @@ less than 0.1% on these controls.
 | `Algebra.Bundles` | 79.33 / 79.96 | 79.33 / 79.26 |
 
 [Standard-library samples](stdlib_samples.csv)
+
+## Fresh checks of Data.Nat.DivMod
+
+Agda 2.8.0 and agx both accepted `Data.Nat.DivMod` and its dependencies
+from the same standard library v2.4 source tree at `2a5a0dec`. Each lane
+used one warmup and three measured processes. Agda ran with
+`--no-libraries --ignore-interfaces`. agx ran at `a6aad3f` with the same
+include path. The hardware and compiler were the same as for the controls
+above. The upstream samples ran while other repository verification was
+also in progress. The median wall time differed by 117.5 times.
+
+| Checker | Median wall time | Median CPU time | Median instructions | Median peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| agx | 0.544 s | 0.542 s | 4.84 billion | 105.2 MiB |
+| Agda 2.8.0 | 63.89 s | 62.50 s | 514.07 billion | 918.8 MiB |
+
+[Fresh source samples](divmod_upstream_samples.csv)
