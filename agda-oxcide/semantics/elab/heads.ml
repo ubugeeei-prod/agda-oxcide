@@ -53,7 +53,7 @@ let head_of_entity e ctx token = function
             "a generalizable variable can only be used in a type signature")
   | Notation _ ->
       fail e token "a notation can only be used with all of its parts"
-  | Synonym synonym -> Head_synonym synonym
+  | Synonym candidates -> Head_synonym (Synonyms.resolve e token candidates)
   | Ambiguous candidates -> ambiguous e token candidates
 
 let head_of_name e ctx token name =

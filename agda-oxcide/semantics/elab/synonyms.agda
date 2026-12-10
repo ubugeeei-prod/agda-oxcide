@@ -8,6 +8,27 @@ open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
 
+data LeftBox : Set where
+  left-box : ℕ → LeftBox
+
+data RightBox : Set where
+  right-box : ℕ → RightBox
+
+pattern boxed x = left-box x
+pattern boxed y = right-box y
+
+unbox-left : LeftBox → ℕ
+unbox-left (boxed x) = x
+
+unbox-right : RightBox → ℕ
+unbox-right (boxed y) = y
+
+boxed-left-β : unbox-left (boxed (suc zero)) ≡ suc zero
+boxed-left-β = refl
+
+boxed-right-β : unbox-right (boxed zero) ≡ zero
+boxed-right-β = refl
+
 -- A pattern synonym stands for a pattern with a variable for each of its
 -- parameters. Using it puts what it is applied to in place of the variables.
 

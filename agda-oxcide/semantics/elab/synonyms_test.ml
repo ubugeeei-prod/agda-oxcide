@@ -72,6 +72,69 @@ c = refl
 d : g [ 5 ] ≡ 5
 d = refl
 |});
+  it "should merge synonyms with the same shape after parameter renaming"
+    (fun () ->
+      accepts
+        {|
+module Left where
+  data Box : Set where
+    left : ℕ → Box
+  pattern wrapped x = left x
+
+module Right where
+  data Box : Set where
+    right : ℕ → Box
+  pattern wrapped y = right y
+
+open Left using (wrapped)
+open Right using (wrapped)
+
+data Here : Set where
+  here : ℕ → Here
+pattern wrapped z = here z
+
+unleft : Left.Box → ℕ
+unleft (wrapped x) = x
+
+unright : Right.Box → ℕ
+unright (wrapped y) = y
+
+unhere : Here → ℕ
+unhere (wrapped z) = z
+
+law : unleft (wrapped 1) + unright (wrapped 2) + unhere (wrapped 3) ≡ 6
+law = refl
+|});
+  it "should reject different overload shapes when the synonym is used"
+    (fun () ->
+      let definitions =
+        {|
+data Pair : Set where
+  pair : ℕ → ℕ → Pair
+pattern both x y = pair x y
+pattern both u v = pair v u
+|}
+      in
+      accepts definitions;
+      rejects (definitions ^ "bad : Pair\nbad = both 1 2\n") "different shapes";
+      rejects
+        (definitions ^ "bad : Pair → ℕ\nbad (both x y) = x\n")
+        "different shapes");
+  it "should check each nested overload against its expected type" (fun () ->
+      rejects
+        {|
+data Leaf : Set where
+  a b : Leaf
+data Left : Set where
+  left : Leaf → Left
+data Right : Set where
+  right : Leaf → Right
+pattern both = left a
+pattern both = right b
+bad : Left
+bad = both
+|}
+        "ambiguous constructor");
   it "should ensure that hidden parameters may be left out" (fun () ->
       accepts
         (orders
@@ -105,8 +168,11 @@ e = refl
       rejects "pattern oops x = zero\n"
         "the parameter x of the pattern synonym oops is not used";
       rejects "pattern twice x = x + x\n" "is not a constructor in this pattern";
-      rejects "pattern both x = suc x\npattern both x = suc x\n"
-        "duplicate definition of both";
+      accepts
+        "pattern both x = suc x\n\
+         pattern both x = suc x\n\
+         law : both 2 ≡ 3\n\
+         law = refl\n";
       (* A synonym is one from its declaration on; before it the name is a
      variable, which matches everything. *)
       rejects "f : ℕ → ℕ\nf two = 1\nf _ = 0\npattern two = suc (suc zero)\n"

@@ -18,9 +18,8 @@ let retag level scope =
   in
   Scope.map scope entity
 
-(* Whether two bindings of one name are one binding. Constructors of one name
-   are, whatever datatypes they build; a definition is itself however it was
-   reached. *)
+(* Constructors and pattern synonyms of one name can be combined. A
+   definition is the same binding however the name was reached. *)
 let same_binding (left : entity Scope.entry) (right : entity Scope.entry) =
   match (left.entity, right.entity) with
   | Global { id = left_id; _ }, Global { id = right_id; _ }
@@ -33,6 +32,12 @@ let same_binding (left : entity Scope.entry) (right : entity Scope.entry) =
             Constructors
               (existing
               @ List.filter (fun id -> not (List.mem id existing)) added);
+          fixity = Scope.merge_fixity left.fixity right.fixity;
+        }
+  | Synonym existing, Synonym added ->
+      Some
+        {
+          Scope.entity = Synonym (merge_synonyms existing added);
           fixity = Scope.merge_fixity left.fixity right.fixity;
         }
   | left_entity, right_entity when left_entity = right_entity -> Some left
@@ -70,13 +75,15 @@ let compatible e (left : entity) (right : entity) =
   match (left, right) with
   | Global { id = left_id; _ }, Global { id = right_id; _ } ->
       left_id = right_id || (field left && field right)
-  | Constructors _, Constructors _ | Notation _, Notation _ -> true
+  | Constructors _, Constructors _
+  | Synonym _, Synonym _
+  | Notation _, Notation _ ->
+      true
   | left, right -> left = right
 
-(* What a name stands for when an opened module brings it where it already
-   stands for something. Constructors stand side by side, and of two
-   compatible entries the later is taken. Anything else leaves the name
-   ambiguous: it stands for neither, and only a use of it is an error. *)
+(* Opening joins constructors and pattern synonyms with existing overloads.
+   For other compatible entries the later binding is taken. Incompatible
+   entries produce an ambiguous name, reported when the name is used. *)
 let overlay e (existing : entity Scope.entry) (added : entity Scope.entry) =
   let candidates = function Ambiguous list -> list | entity -> [ entity ] in
   match (existing.entity, added.entity) with
@@ -85,6 +92,11 @@ let overlay e (existing : entity Scope.entry) (added : entity Scope.entry) =
         Scope.entity =
           Constructors
             (after @ List.filter (fun id -> not (List.mem id after)) before);
+        fixity = Scope.merge_fixity added.fixity existing.fixity;
+      }
+  | Synonym before, Synonym after ->
+      {
+        Scope.entity = Synonym (merge_synonyms after before);
         fixity = Scope.merge_fixity added.fixity existing.fixity;
       }
   | before, after when compatible e before after -> added

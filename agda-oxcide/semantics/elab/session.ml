@@ -33,7 +33,7 @@ type entity =
   | Generalizable of int
   | Sort_name of universe
   | Notation of notation
-  | Synonym of synonym
+  | Synonym of synonym list
   | Ambiguous of entity list
 
 (* A notation from a [syntax] declaration. It is in scope under an operator
@@ -429,12 +429,23 @@ let rec declared_fixities e initial (declarations : Parse.declaration list) =
       | _ -> fixities)
     initial declarations
 
-let add_overloads (entry : entity Scope.entry) added = function
-  | Some { Scope.entity = Constructors existing; fixity } ->
+let merge_synonyms added existing =
+  if added == existing then added
+  else
+    added @ List.filter (fun synonym -> not (List.memq synonym added)) existing
+
+let add_overloads (entry : entity Scope.entry) previous =
+  match (entry.entity, previous) with
+  | Constructors added, Some { Scope.entity = Constructors existing; fixity } ->
       {
         Scope.entity =
           Constructors
             (added @ List.filter (fun id -> not (List.mem id added)) existing);
+        fixity = Scope.merge_fixity entry.fixity fixity;
+      }
+  | Synonym added, Some { Scope.entity = Synonym existing; fixity } ->
+      {
+        Scope.entity = Synonym (added @ existing);
         fixity = Scope.merge_fixity entry.fixity fixity;
       }
   | _ -> entry
@@ -442,18 +453,18 @@ let add_overloads (entry : entity Scope.entry) added = function
 let declare e name entity =
   let entry = { Scope.entity; fixity = pending_fixity e name } in
   (match entity with
-  | Constructors added ->
+  | Constructors _ | Synonym _ ->
       let previous = Scope.find e.scope name in
-      let visible = add_overloads entry added previous in
+      let visible = add_overloads entry previous in
       e.scope <- Scope.add e.scope name visible;
       if not e.private_ then
-        (* A public binding joins only the already exported constructors.
+        (* A public binding joins only the already exported overloads.
            Most declarations share the visible and exported binding. *)
         let published = Scope.find e.exports name in
         let entry =
           match (previous, published) with
           | Some left, Some right when left == right -> visible
-          | _ -> add_overloads entry added published
+          | _ -> add_overloads entry published
         in
         e.exports <- Scope.add e.exports name entry
   | _ ->
@@ -463,18 +474,18 @@ let declare e name entity =
   e.declared <- Spellings.add name e.declared
 
 (* What a declaration gives a name to. *)
-type naming = Definition | Constructor | Field
+type naming = Definition | Constructor | Field | Pattern_synonym
 
 (* A declaration cannot take a name that already stands for something where
-   it is written, whether that was declared in this module, in a module
-   around it, or brought in by opening one. A constructor may share its name
-   with constructors and a field with fields. A let may shadow anything but
-   what the same let declared. *)
+   it is written, including names brought in by opening a module.
+   Constructors, pattern synonyms, and fields can share a name with
+   others of their kind. A let may shadow bindings from outside the let. *)
 let fresh e token name naming =
   let found = Scope.find e.scope name in
   let shared =
     match (found, naming) with
     | Some { entity = Constructors _; _ }, Constructor -> true
+    | Some { entity = Synonym _; _ }, Pattern_synonym -> true
     | Some { entity = Global { id; _ }; _ }, Field ->
         Hashtbl.mem e.session.field_names id
     | _ -> false

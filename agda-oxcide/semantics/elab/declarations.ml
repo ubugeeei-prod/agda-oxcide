@@ -224,7 +224,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
             ("no module " ^ Parse.name_text e.tokens target ^ " in scope"))
   | Parse.Pattern_synonym { name; parameters; body } ->
       let spelling = text e name in
-      fresh e name spelling Definition;
+      fresh e name spelling Pattern_synonym;
       let synonym =
         {
           synonym_name = spelling;
@@ -237,7 +237,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
         }
       in
       Synonyms.validate e token synonym;
-      declare e spelling (Synonym synonym)
+      declare e spelling (Synonym [ synonym ])
   | Parse.Syntax { name; arguments; notation } ->
       Notations.declare e token name arguments notation
   | Parse.Import { opened; name; arguments; alias; directive } -> (
