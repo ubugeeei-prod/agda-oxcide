@@ -122,6 +122,10 @@ See `/Users/nishimura/.codex/RTK.md` for the local shell convention.
   [benchmark history](.x/bench/README.md). Include regressions and keep the
   corresponding correctness and resource-bound checks. Apply the same standard
   when assigning and integrating parallel work.
+- Compare equal output and ownership when measuring a hot path. Include
+  setup and reuse where the caller pays for both. An allocation check and
+  elapsed time measure different properties. See the
+  [article experiments](.x/decisions/0204_oxcaml_article_experiments.md).
 
 ### OxCaml cheat sheet
 

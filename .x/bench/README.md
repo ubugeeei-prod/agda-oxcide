@@ -119,6 +119,8 @@ The [clause scope comparison](history/2026_12_11_clause_renames/README.md)
 measures sharing of unchanged scope tails during pattern name updates.
 The [JSON cursor comparison](history/2026_12_11_local_json_cursor/README.md)
 measures the allocation removed by scoping the reader to one parse.
+The [OxCaml article experiments](history/2026_12_11_oxcaml_article_checks/README.md)
+compare span representations, borrowed source ranges, and scan inputs.
 The [upstream standard library comparison](history/2026_12_11_stdlib_upstream/README.md)
 measures the same accepted roots from source and with existing upstream interfaces.
 
