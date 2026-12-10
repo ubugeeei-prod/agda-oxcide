@@ -207,29 +207,46 @@ and declare_one e ctx (declaration : Parse.declaration) =
       fail e token "this directive belongs in a record declaration"
   | Parse.Module { name; params; body } -> module_ e ctx token name params body
   | Parse.Module_alias { opened; name; params; target; directive } -> (
-      (* [module N = M directive] names what [M] holds after the directive.
-         Applying a module to arguments is not implemented. *)
+      (* [module N = M e directive] names what [M] applied to [e] holds after
+         the directive. With parameters of its own, [module N Δ = M e], the
+         arguments may mention them, and what [N] holds takes them first. *)
       let target, arguments =
-        match (params, target.form) with
-        | [], Parse.Ident -> (target, [])
-        | [], Parse.Raw_app (({ form = Parse.Ident; _ } as head) :: arguments)
-          ->
+        match target.form with
+        | Parse.Ident -> (target, [])
+        | Parse.Raw_app (({ form = Parse.Ident; _ } as head) :: arguments) ->
             (head, arguments)
-        | _ ->
-            unsupported e token
-              "a module with parameters of its own made by application"
+        | _ -> fail e target.first "expected a module and its arguments"
       in
       match Scope.find_module e.scope (components e target) with
       | Some contents ->
           let contents =
-            Applied_modules.apply e ctx token contents
-              (apply_directive e token contents directive)
-              arguments
-          in
-          let contents =
-            if arguments = [] && directive.public && ctx.level > 0 then
-              foreign contents
-            else contents
+            match params with
+            | [] ->
+                let applied =
+                  Applied_modules.apply e ctx token contents
+                    (apply_directive e token contents directive)
+                    arguments
+                in
+                if arguments = [] && directive.public && ctx.level > 0 then
+                  foreign applied
+                else applied
+            | _ ->
+                let mark = Core.meta_count e.core in
+                let scope = e.scope and exports = e.exports in
+                let declared = e.declared in
+                let inner =
+                  bind_parameters ~generalize:true ~patterns:true e ctx params
+                in
+                finish_declaration e mark;
+                let applied =
+                  Applied_modules.apply e inner token contents
+                    (apply_directive e token contents directive)
+                    arguments
+                in
+                e.scope <- scope;
+                e.exports <- exports;
+                e.declared <- declared;
+                retag ctx.level applied
           in
           let path = [ text e name ] in
           e.scope <- Scope.add_module e.scope path contents;

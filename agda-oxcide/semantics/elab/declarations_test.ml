@@ -90,9 +90,25 @@ d = refl
     );
   rejects (m ^ "module N = M hiding (y)\na : ℕ\na = N.y\n") "not in scope: N.y";
   rejects (m ^ "module N = Missing\n") "no module Missing in scope";
-  (* A new module cannot take parameters of its own that way. *)
-  rejects "module M (n : ℕ) where\n  x : ℕ\n  x = n\nmodule N (k : ℕ) = M k\n"
-    "unsupported: a module with parameters of its own made by application"
+  (* A new module may take parameters of its own, which the arguments may
+     mention; what it holds takes them first. *)
+  accepts
+    {|
+module M (n : ℕ) where
+  x : ℕ
+  x = n
+module N (k : ℕ) = M (suc k)
+a : N.x 2 ≡ 3
+a = refl
+record R : Set where
+  field
+    get : ℕ
+  next : ℕ
+  next = suc get
+module Again (r : R) = R r
+b : Again.next (record { get = 1 }) ≡ 2
+b = refl
+|}
 
 let a_module_may_be_opened_in_a_telescope () =
   let definitions =

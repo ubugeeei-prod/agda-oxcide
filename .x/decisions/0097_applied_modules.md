@@ -21,8 +21,12 @@ definitions over its parameters and stay as they are. Names passed on from
 a module that was opened without its parameters, inside a module with
 parameters, are marked; a module that holds such a name cannot be applied.
 
-Not implemented: `module N (x : A) = M x`, and applying a module none of
-whose own definitions takes its parameters.
+Not implemented: applying a module none of whose own definitions takes its
+parameters.
+
+`module N Δ = M e` gives the new module parameters of its own. They are
+bound first, the arguments may mention them, and the new definitions are
+made over them, so what `N` holds takes them as a module's parameters.
 
 A file with parameters can be given them where it is imported:
 `open import M e` opens the file applied to `e`, and `import M e as N` names
