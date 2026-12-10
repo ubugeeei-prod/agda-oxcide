@@ -124,6 +124,45 @@ let a_repetition_restricts_the_metavariable_to_what_is_mentioned () =
     (not (meta_solved st meta))
     "a metavariable was restricted for nothing"
 
+let a_kept_metavariable_is_the_one_left_unsolved () =
+  let x = variable 0 in
+  let either order =
+    let st = create () in
+    let kept = fresh_meta st in
+    let other = fresh_meta st in
+    keep_meta st kept;
+    let kept_value = VFlex (kept, [ EApp x ]) in
+    let other_value = VFlex (other, [ EApp x ]) in
+    if order then Unify.equate st 1 kept_value other_value
+    else Unify.equate st 1 other_value kept_value;
+    require (meta_solved st other) "the other metavariable was not solved";
+    require (not (meta_solved st kept)) "the kept metavariable was solved"
+  in
+  either true;
+  either false;
+  (* Of two that are kept, the older is left. *)
+  let both order =
+    let st = create () in
+    let older = fresh_meta st in
+    let younger = fresh_meta st in
+    keep_meta st older;
+    keep_meta st younger;
+    let older_value = VFlex (older, [ EApp x ]) in
+    let younger_value = VFlex (younger, [ EApp x ]) in
+    if order then Unify.equate st 1 older_value younger_value
+    else Unify.equate st 1 younger_value older_value;
+    require (meta_solved st younger) "the younger metavariable was not solved";
+    require (not (meta_solved st older)) "the older metavariable was solved"
+  in
+  both true;
+  both false;
+  (* Kept is not frozen: against a value it is solved. *)
+  let st = create () in
+  let kept = fresh_meta st in
+  keep_meta st kept;
+  Unify.equate st 1 (VFlex (kept, [ EApp x ])) set_value;
+  require (meta_solved st kept) "a kept metavariable was not solved to a value"
+
 let a_frozen_metavariable_is_not_solved () =
   let st = create () in
   let meta = fresh_meta st in
@@ -337,6 +376,8 @@ let () =
         a_repeated_variable_is_an_argument_the_solution_ignores;
       case "a repetition restricts the metavariable to what is mentioned"
         a_repetition_restricts_the_metavariable_to_what_is_mentioned;
+      case "a kept metavariable is the one left unsolved"
+        a_kept_metavariable_is_the_one_left_unsolved;
       case "a frozen metavariable is not solved"
         a_frozen_metavariable_is_not_solved;
       case "solutions stay in scope and acyclic"

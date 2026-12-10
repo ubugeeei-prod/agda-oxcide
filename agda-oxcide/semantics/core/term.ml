@@ -98,6 +98,9 @@ type meta = {
   mutable solution : value option;
   origin : int;
   mutable frozen : bool;
+  (* Between two metavariables, one that is kept is the one left unsolved:
+     the other is solved to it. *)
+  mutable kept : bool;
 }
 
 type postponed = { level : int; left : value; right : value; origin : int }
@@ -148,7 +151,9 @@ let unknown_level = 1 lsl 40
 let dummy_global () =
   { name = ""; type_ = Var 0; type_value = VLit (Nat 0); definition = Axiom }
 
-let dummy_meta () = { solution = None; origin = 0; frozen = false }
+let dummy_meta () =
+  { solution = None; origin = 0; frozen = false; kept = false }
+
 let zero_level = VLevel (0, [])
 let explicit name = { name; visibility = Explicit; irrelevant = false }
 
@@ -244,7 +249,8 @@ let fresh_meta st =
     Array.blit st.metas 0 metas 0 st.meta_count;
     st.metas <- metas);
   let id = st.meta_count in
-  st.metas.(id) <- { solution = None; origin = st.origin; frozen = false };
+  st.metas.(id) <-
+    { solution = None; origin = st.origin; frozen = false; kept = false };
   st.meta_count <- id + 1;
   id
 
@@ -253,6 +259,7 @@ let meta_origin st id = st.metas.(id).origin
 let meta_solved st id = st.metas.(id).solution <> None
 let meta_frozen st id = st.metas.(id).frozen
 let freeze_meta st id = st.metas.(id).frozen <- true
+let keep_meta st id = st.metas.(id).kept <- true
 let set_origin st origin = st.origin <- origin
 let origin st = st.origin
 let postponed st = st.postponed

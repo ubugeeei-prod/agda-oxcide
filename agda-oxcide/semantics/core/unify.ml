@@ -81,10 +81,19 @@ and unify st solving level left right =
             postpone st solving level left right)
         else if not solving then raise Mismatch
         else if
-          (* Either side may be the one whose scope contains the other. *)
+          (* Either side may be the one whose scope contains the other; a
+             metavariable that is kept is tried last, and of two that are
+             kept the older. *)
           not
-            (assign st level left_meta left_spine (force st right)
-            || assign st level right_meta right_spine (force st left))
+            (if
+               st.metas.(left_meta).kept
+               && ((not st.metas.(right_meta).kept) || right_meta > left_meta)
+             then
+               assign st level right_meta right_spine (force st left)
+               || assign st level left_meta left_spine (force st right)
+             else
+               assign st level left_meta left_spine (force st right)
+               || assign st level right_meta right_spine (force st left))
         then postpone st true level left right
     | VFlex (meta, spine), other ->
         if not solving then raise Mismatch;
