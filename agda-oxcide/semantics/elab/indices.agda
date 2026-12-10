@@ -82,3 +82,14 @@ empty-nested ¬c = empty-field₂ (empty-field₂ ¬c)
 -- The converse: a record whose fields all have values has one.
 inhabited : ∀ {A B : Set} → A → B → A × B
 inhabited a b = a , b
+
+-- Refining n through the equality makes the record's field empty.
+record ZeroOnly (n : ℕ) : Set where
+  field
+    evidence : n ≡ zero
+
+absurd-before-equality : ∀ {n} → .{{ZeroOnly n}} → n ≡ suc zero → ⊥
+absurd-before-equality {{()}} refl
+
+absurd-after-equality : ∀ {n} → n ≡ suc zero → ZeroOnly n → ⊥
+absurd-after-equality refl ()

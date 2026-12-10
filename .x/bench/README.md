@@ -230,3 +230,13 @@ on Darwin arm64 with OxCaml 5.4.0-ox9 had median times of 29.12 ms explicit and
 and 15.73 MiB respectively. The elapsed ranges overlap and include substantial
 host variation. This measures the direct, single-candidate path.
 [Raw paired samples](history/2026_12_10_instance_search/samples.json)
+
+## Reordering an absurd pattern after an index refinement
+
+Two CLI workloads check the same 600 contradictions with the record
+argument placed before or after the refining equality. Both inputs report
+604 checked definitions. Across seven alternating samples on Darwin arm64
+with OxCaml 5.4.0-ox9, the equality-first and absurd-first median elapsed
+times were 35.26 ms and 35.07 ms. Median peak RSS was 17.27 MiB and
+17.48 MiB. The elapsed ranges overlap.
+[Raw paired samples](history/2026_12_10_absurd_refinement/samples.json)

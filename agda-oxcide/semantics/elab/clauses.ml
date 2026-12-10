@@ -160,13 +160,21 @@ and compile_normal e p =
       match row.active with
       | [] -> if row.rest <> [] then introduce e p row else finish e p row
       | active ->
-          (* Split on the first constrained variable whose index unification
-             is decided. An undecided split may become decided after another
-             one refines the context, so it is tried later. *)
-          let rec attempt first = function
+          (* Try another split when its refinements can settle an earlier
+             one. An absurd pattern can also need a constraint from an
+             argument that has yet to be introduced. *)
+          let rec attempt first absurd_waiting = function
             | [] -> (
                 match first with
-                | Some (token, message) -> fail e token message
+                | Some (token, message) ->
+                    if
+                      absurd_waiting && row.rest <> []
+                      &&
+                      match Core.force e.core p.target with
+                      | VPi _ -> true
+                      | _ -> false
+                    then introduce e p row
+                    else fail e token message
                 | None -> raise (Internal "no split to attempt"))
             | (pattern, slot) :: rest -> (
                 let token, absurd =
@@ -182,13 +190,13 @@ and compile_normal e p =
                     | exception Undecided_split (token, message) ->
                         attempt
                           (if first = None then Some (token, message) else first)
-                          rest)
+                          (absurd_waiting || absurd) rest)
                 | other ->
                     fail e token
                       ("cannot match on " ^ show e p.ctx other
                      ^ ": it is not a variable or a constructor"))
           in
-          attempt None active)
+          attempt None false active)
 
 and introduce e p (first : row) =
   match Core.force e.core p.target with
@@ -235,6 +243,14 @@ and introduce e p (first : row) =
         ("too many arguments: the remaining type is " ^ show e p.ctx other)
 
 and split e p (row : row) variable absurd token =
+  if absurd && row.rhs.node.body <> None then
+    fail e token "an absurd clause cannot have a right-hand side";
+  if
+    absurd
+    && (row.rhs.node.where_ <> None
+       || row.rhs.node.rewrites <> []
+       || row.rhs.node.withs <> [])
+  then unsupported e token "an absurd clause with auxiliary declarations";
   if variable < p.flexible then
     fail e token
       "cannot match on a variable that is bound outside this definition";
@@ -265,10 +281,12 @@ and split e p (row : row) variable absurd token =
                        "cannot decide whether the constructor %s applies: %s"
                        (name constructor) reason ))
           | Refined _ when absurd && not (excluded e p data case) ->
-              fail e token
-                (Printf.sprintf
-                   "this pattern is not absurd: the constructor %s applies"
-                   (name constructor))
+              raise
+                (Undecided_split
+                   ( token,
+                     Printf.sprintf
+                       "this pattern is not absurd: the constructor %s applies"
+                       (name constructor) ))
           | Refined _ | Excluded -> ())
         cases;
       let branches =

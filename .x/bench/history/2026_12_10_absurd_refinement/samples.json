@@ -1,0 +1,102 @@
+{
+  "results": [
+    {
+      "mode": "equality_first",
+      "wallNs": 38882125,
+      "maxRssBytes": 18071552,
+      "definitions": 604
+    },
+    {
+      "mode": "absurd_first",
+      "wallNs": 40006875,
+      "maxRssBytes": 18350080,
+      "definitions": 604
+    },
+    {
+      "mode": "absurd_first",
+      "wallNs": 35070375,
+      "maxRssBytes": 18300928,
+      "definitions": 604
+    },
+    {
+      "mode": "equality_first",
+      "wallNs": 34208292,
+      "maxRssBytes": 18137088,
+      "definitions": 604
+    },
+    {
+      "mode": "equality_first",
+      "wallNs": 31537000,
+      "maxRssBytes": 18104320,
+      "definitions": 604
+    },
+    {
+      "mode": "absurd_first",
+      "wallNs": 33978167,
+      "maxRssBytes": 18317312,
+      "definitions": 604
+    },
+    {
+      "mode": "absurd_first",
+      "wallNs": 35881875,
+      "maxRssBytes": 18382848,
+      "definitions": 604
+    },
+    {
+      "mode": "equality_first",
+      "wallNs": 36955834,
+      "maxRssBytes": 18071552,
+      "definitions": 604
+    },
+    {
+      "mode": "equality_first",
+      "wallNs": 35264959,
+      "maxRssBytes": 18120704,
+      "definitions": 604
+    },
+    {
+      "mode": "absurd_first",
+      "wallNs": 31825542,
+      "maxRssBytes": 18300928,
+      "definitions": 604
+    },
+    {
+      "mode": "absurd_first",
+      "wallNs": 33138333,
+      "maxRssBytes": 18333696,
+      "definitions": 604
+    },
+    {
+      "mode": "equality_first",
+      "wallNs": 35993458,
+      "maxRssBytes": 18038784,
+      "definitions": 604
+    },
+    {
+      "mode": "equality_first",
+      "wallNs": 28628792,
+      "maxRssBytes": 18120704,
+      "definitions": 604
+    },
+    {
+      "mode": "absurd_first",
+      "wallNs": 40975792,
+      "maxRssBytes": 18399232,
+      "definitions": 604
+    }
+  ],
+  "summary": [
+    {
+      "mode": "equality_first",
+      "size": 600,
+      "wallMs": 35.264959,
+      "maxRssMiB": 17.265625
+    },
+    {
+      "mode": "absurd_first",
+      "size": 600,
+      "wallMs": 35.070375,
+      "maxRssMiB": 17.484375
+    }
+  ]
+}

@@ -29,6 +29,77 @@ literal ()
   rejects "f : ∀ n → n ≡ n → ⊥\nf n ()\n" "not absurd";
   rejects "f : zero ≡ zero → ⊥\nf ()\n" "not absurd"
 
+let an_absurd_record_pattern_can_wait_for_an_index_refinement () =
+  let record =
+    {|
+record ZeroOnly (n : ℕ) : Set where
+  field
+    evidence : n ≡ 0
+|}
+  in
+  accepts
+    (record
+   ^ {|
+absurd-first : ∀ {n} → .{{ZeroOnly n}} → n ≡ 1 → ⊥
+absurd-first {{()}} refl
+
+equality-first : ∀ {n} → n ≡ 1 → ZeroOnly n → ⊥
+equality-first refl ()
+|}
+    );
+  rejects
+    (record ^ {|
+inhabited : ∀ {n} → ZeroOnly n → n ≡ 0 → ⊥
+inhabited () refl
+|})
+    "not absurd";
+  rejects
+    (record ^ "absurd : ZeroOnly 1 → ℕ\nabsurd () = unknown\n")
+    "an absurd clause cannot have a right-hand side";
+  rejects
+    (record ^ {|
+absurd : ZeroOnly 1 → ℕ
+absurd ()
+  where
+    unchecked : ℕ
+|})
+    "unsupported: an absurd clause with auxiliary declarations"
+
+let absurd_patterns_keep_record_and_field_guards () =
+  rejects
+    {|
+record NoEta (n : ℕ) : Set where
+  no-eta-equality
+  field
+    evidence : n ≡ 0
+
+bad : ∀ {n} → NoEta n → n ≡ 1 → ⊥
+bad () refl
+|}
+    "not absurd";
+  rejects
+    {|
+record Coinductive (n : ℕ) : Set where
+  coinductive
+  field
+    evidence : n ≡ 0
+
+bad : ∀ {n} → Coinductive n → n ≡ 1 → ⊥
+bad () refl
+|}
+    "unsupported: coinductive records";
+  rejects
+    {|
+record Dependent (n : ℕ) : Set where
+  field
+    index : ℕ
+    evidence : index ≡ n
+
+bad : ∀ {n} → Dependent n → n ≡ 1 → ⊥
+bad () refl
+|}
+    "not absurd"
+
 let solution_instantiates_a_variable () =
   accepts
     {|
@@ -103,6 +174,10 @@ let () =
         injectivity_peels_equal_constructors;
       it "should ensure that conflict and cycle rule a case out"
         conflict_and_cycle_rule_a_case_out;
+      it "should use a later equality to decide an absurd record pattern"
+        an_absurd_record_pattern_can_wait_for_an_index_refinement;
+      it "should retain the guards on eta and dependent record fields"
+        absurd_patterns_keep_record_and_field_guards;
       it "should ensure that solution instantiates a variable"
         solution_instantiates_a_variable;
       it
