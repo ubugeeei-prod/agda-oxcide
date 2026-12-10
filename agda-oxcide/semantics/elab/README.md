@@ -19,6 +19,7 @@ reads or writes shared mutable state cannot satisfy.
 | `session` | Elaboration state, scope entities, diagnostics, declaring names |
 | `operators` | Mixfix resolution of raw applications, literals, sort subscripts |
 | `metas` | Typed metavariables, level obligations, finishing a declaration |
+| `instances` | Registration and lookup of checked instance candidates by their datatype head |
 | `kernel` | A checker for kernel terms: generated types and goal candidates |
 | `heads` | What a name refers to, constructor overloading, sorts, record expressions, postfix projections |
 | `synonym_terms` | Pattern synonyms read as terms |
@@ -53,6 +54,12 @@ the type its position requires; once solved, the type of the solution must
 agree, which is what determines universe levels. Constructors take their
 parameters from the expected datatype, so overloaded constructor names resolve
 by type.
+
+Instance search checks eligible local binders and checked declarations that
+are visible in the current scope. A registered declaration may take ordinary
+implicit parameters. The current search requires a known datatype or record
+head and a unique eligible candidate for it. An irrelevant instance argument
+still requires evidence before erasure.
 
 An operator section, `(_+ 1)` or `(1 +_)`, is the function of the operand that
 is left open. With the last operand open it is the operator applied to the
@@ -141,12 +148,12 @@ then computes it on literals by machine arithmetic.
 
 ## Not implemented
 
-Instance search, `abstract` and
-`opaque`, coinduction, definitions by projection for records without
-eta-equality or mixed with ordinary clauses, sized types, declarations between
-record fields, record updates, string and character literals, non-natural literal
-patterns, reflection, rewriting rules, and cubical features. Each is an
-explicit error. Known gaps against Agda that are *not* errors yet: injectivity
+General instance search with overlapping or recursive candidates, erasure
+quantities, `abstract` and `opaque`, coinduction, definitions by projection
+for records without eta-equality or mixed with ordinary clauses, sized types,
+declarations between record fields, record updates, string and character
+literals, non-natural literal patterns, reflection, rewriting rules, and
+cubical features. Each is an explicit error. Known gaps against Agda that are *not* errors yet: injectivity
 of indexed constructors is not restricted under `--without-K`, and the sorts
 of datatype indices are not checked against the datatype's sort.
 

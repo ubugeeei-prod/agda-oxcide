@@ -320,7 +320,8 @@ let unchecked_declarations_never_pass () =
   accepts "postulate\n  A : Set\n  a : A\nb : A\nb = a\n";
   rejects ~options:"{-# OPTIONS --type-in-type #-}\n" "" "unsupported: option";
   rejects "{-# TERMINATING #-}\nf : ℕ\nf = f\n" "unsupported: pragma";
-  rejects "instance\n  x : ℕ\n  x = 0\n" "unsupported"
+  accepts "instance\n  x : ℕ\n  x = 0\n";
+  rejects "instance\n  x : ℕ\n  x = ?\n" "unsolved goal"
 
 let literals_compute () =
   accepts

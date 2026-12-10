@@ -36,11 +36,13 @@ opaque tokens, dependent telescopes, quantifiers, lambdas, absurd and extended
 lambdas, `let`, record expressions, dot/as/absurd patterns, named and instance
 arguments, with, rewrite, where blocks, irrefutable lambda binder patterns,
 and layout-delimited `do` blocks with ordinary binds and sequencing.
+Written `@0` and `@erased` marks remain attached to supported binder and
+signature forms. Checking programs that use erasure requires quantity checking.
 
 The parser rejects `let` statements, pattern binds, and explicit braces within
 `do` blocks. Other forms that report a syntax error include idiom brackets,
-record updates, floating-point literals, reflection declarations, and modality
-annotations. Nesting depth and node count are bounded.
+record updates, floating-point literals, reflection declarations, and other
+modality annotations. Nesting depth and node count are bounded.
 
 The safe cursor model proves the column rule and the packed entry round trip.
 Executable cases exercise their use and check the behavior of supported forms.
