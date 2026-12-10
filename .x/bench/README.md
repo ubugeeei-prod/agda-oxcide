@@ -125,6 +125,8 @@ The [datatype index comparison](history/2026_12_11_generalized_datatype_indices/
 checks hidden generalized indices and measures the cost on existing modules.
 The [generalization ordering comparison](history/2026_12_11_generalization_dependency_order/README.md)
 scales one signature from eight to 512 independently generalized types.
+The [universe maximum comparison](history/2026_12_11_level_maximum/README.md)
+measures sharing in the same signature and in the standard library.
 The [JSON string comparison](history/2026_12_10_json_string_allocation/README.md)
 tracks the heap and timing cost of string decoding in these editor workloads.
 The [parsed import experiment](history/2026_12_11_parsed_import_reuse/README.md)

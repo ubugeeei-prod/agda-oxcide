@@ -328,6 +328,19 @@ let () =
       require
         (Eval.quote st 2 (Eval.eval st [ b; a ] max) = max)
         "a normal maximum changed");
+  it "should share an independent maximum and merge repeated atoms" (fun () ->
+      let st = create () in
+      let a = VRigid (0, []) and b = VRigid (1, []) and c = VRigid (2, []) in
+      let ( ||| ) = Eval.level_maximum st in
+      let suc = Eval.level_successor st in
+      let tail = b ||| c in
+      (match (a ||| tail, tail) with
+      | VLevel (0, _ :: rest), VLevel (0, atoms) -> assert (rest == atoms)
+      | _ -> fail "expected a maximum of distinct variables");
+      let same_a = VRigid (0, []) in
+      assert (
+        Eval.quote st 3 (a ||| (b ||| suc same_a))
+        = Eval.quote st 3 (suc a ||| b)));
   it "should wait for strict inputs and retain subsequent applications"
     (fun () ->
       let st = create () in

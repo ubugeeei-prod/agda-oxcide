@@ -69,3 +69,16 @@ under-binder l k rewrite level⇒index l k | +-suc l k = shifted l k
 
 -- This is the arithmetic of variables only. Closures, case trees, and the
 -- level normal form are covered by the executable cases and by core.agda.
+
+module Levels where
+  open import Agda.Primitive using (Level; lsuc; _⊔_)
+
+  -- Adding an independent atom to a maximum keeps the meaning of its tail.
+  independent : ∀ {a b c : Level} →
+    Set (a ⊔ (b ⊔ c)) → Set ((a ⊔ b) ⊔ c)
+  independent A = A
+
+  -- Repeated atoms still contribute the largest offset.
+  repeated : ∀ {a b : Level} →
+    Set (a ⊔ (b ⊔ lsuc a)) → Set (lsuc a ⊔ b)
+  repeated A = A

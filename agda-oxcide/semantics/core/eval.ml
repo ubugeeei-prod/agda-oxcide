@@ -303,10 +303,12 @@ and level_view st value =
   | atom -> (0, [ (atom, 0) ])
 
 and level_make constant atoms =
-  let highest =
-    List.fold_left (fun highest (_, offset) -> max highest offset) (-1) atoms
+  let constant =
+    if
+      constant <= 0 || List.exists (fun (_, offset) -> offset >= constant) atoms
+    then 0
+    else constant
   in
-  let constant = if constant > highest then constant else 0 in
   match atoms with
   | [ (atom, 0) ] when constant = 0 -> atom
   | _ -> VLevel (constant, atoms)
@@ -330,18 +332,40 @@ and level_maximum st left right =
         if same_atom st atom other then (other, max existing offset) :: rest
         else (other, existing) :: insert rest atom offset
   in
-  let atoms =
+  let merged () =
     List.fold_left
       (fun atoms (atom, offset) -> insert atoms atom offset)
       left_atoms right_atoms
   in
+  let atoms =
+    match (left_atoms, right_atoms) with
+    | [], atoms | atoms, [] -> atoms
+    | [ ((atom, _) as entry) ], _ ->
+        (* Function sorts commonly add one domain level to the codomain's
+           maximum. When it is new, keep the entire codomain tail. *)
+        if List.exists (fun (other, _) -> same_atom st atom other) right_atoms
+        then merged ()
+        else entry :: right_atoms
+    | _ -> merged ()
+  in
   level_make (max left_constant right_constant) atoms
 
-(* Level atoms are neutral values. Comparing their normal forms keeps
-   evaluation independent of unification. *)
+(* The views have already forced their atoms. Bare variable heads have
+   the same normal form exactly when their tag and identifier agree. *)
 and same_atom st left right =
   left == right
-  || equal_terms (quote st unknown_level left) (quote st unknown_level right)
+  ||
+  match (left, right) with
+  | VRigid (left, []), VRigid (right, []) | VFlex (left, []), VFlex (right, [])
+    ->
+      tick st;
+      left = right
+  | (VRigid (_, []) | VFlex (_, [])), (VRigid _ | VFlex _)
+  | (VRigid _ | VFlex _), (VRigid (_, []) | VFlex (_, [])) ->
+      tick st;
+      false
+  | _ ->
+      equal_terms (quote st unknown_level left) (quote st unknown_level right)
 
 and quote st level value =
   enter st;
