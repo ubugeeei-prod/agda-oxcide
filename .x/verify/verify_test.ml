@@ -23,6 +23,12 @@ let mock_child () =
         | "test_only" ->
             "(default ((tests ((names (t)) (external_deps ((qcheck-core \
              required)))))))"
+        | "compiler_in_development" ->
+            "(default ((library ((name m) (source_dir .x/mutate) \
+             (external_deps ((compiler-libs.common required)))))))"
+        | "compiler_in_production" ->
+            "(default ((library ((name m) (source_dir lib/m) (external_deps \
+             ((compiler-libs.common required)))))))"
         | "test_only_in_library" ->
             "(default ((library ((name l) (external_deps ((qcheck-core \
              required)))))))"
@@ -68,6 +74,8 @@ let dependency_reports_fail_closed () =
           ("malformed", 1);
           ("test_only", 0);
           ("test_only_in_library", 1);
+          ("compiler_in_development", 0);
+          ("compiler_in_production", 1);
         ])
 
 let proof_discovery_includes_the_processing_package () =

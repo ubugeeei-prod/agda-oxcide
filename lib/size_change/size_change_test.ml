@@ -193,6 +193,20 @@ let print_calls calls =
            (String.concat " " (List.map string_of_int call.codes)))
        calls)
 
+(* Every position around a matrix of known cells, including the first one
+   past each edge, reads as unknown. *)
+let cells_outside_the_matrix_are_unknown () =
+  let known = matrix ~rows:2 ~columns:3 (fun _ _ -> Lt) in
+  for row = -2 to 4 do
+    for column = -2 to 5 do
+      let outside = row < 0 || row >= 2 || column < 0 || column >= 3 in
+      if outside then
+        require
+          (get known row column = Unknown)
+          (Printf.sprintf "cell %d,%d outside a 2x3 matrix is known" row column)
+    done
+  done
+
 let check_agrees_with_the_closure_by_definition () =
   QCheck2.Test.check_exn
     ~rand:(Random.State.make [| 0x5c7 |])
@@ -303,7 +317,9 @@ let duplicate_calls_and_limits_are_bounded () =
     (fun () -> add empty ~caller:0 ~callee:0 call);
   invalid_argument (fun () -> ignore (create ~max_edges:(-1) ()));
   invalid_argument (fun () ->
-      ignore (matrix ~rows:(-1) ~columns:0 (fun _ _ -> Le)))
+      ignore (matrix ~rows:(-1) ~columns:0 (fun _ _ -> Le)));
+  invalid_argument (fun () ->
+      ignore (matrix ~rows:0 ~columns:(-1) (fun _ _ -> Le)))
 
 let comparisons_do_not_allocate () =
   let call = of_rows [ [ Lt; Le ]; [ Unknown; Lt ] ] in
@@ -322,6 +338,8 @@ let () =
   run "size_change"
     [
       case "comparisons compose like paths" comparisons_compose_like_paths;
+      case "cells outside the matrix are unknown"
+        cells_outside_the_matrix_are_unknown;
       case "check agrees with the closure by its definition"
         check_agrees_with_the_closure_by_definition;
       case "matrices compose through every middle argument"
