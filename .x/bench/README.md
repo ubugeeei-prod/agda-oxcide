@@ -131,6 +131,8 @@ The [indexed termination comparison](history/2026_12_11_indexed_termination/READ
 checks callers whose hidden index decreases through an indexed pattern.
 The [qualified operator part comparison](history/2026_12_11_qualified_operator_parts/README.md)
 checks mixfix applications selected by a qualified first part.
+The [level strengthening comparison](history/2026_12_11_flat_level_strengthening/README.md)
+measures reusing codomain levels and compares a generated wide signature with Agda.
 The [JSON string comparison](history/2026_12_10_json_string_allocation/README.md)
 tracks the heap and timing cost of string decoding in these editor workloads.
 The [parsed import experiment](history/2026_12_11_parsed_import_reuse/README.md)

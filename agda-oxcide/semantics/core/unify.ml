@@ -744,29 +744,56 @@ let sort_leq st level left right =
   | (VUniverse _ | VProposition _), VOmega _ -> true
   | _ -> false
 
-let strengthen_level st level value =
-  (* The level does not mention the innermost variable; rebind it to a dummy. *)
-  let term = quote st (level + 1) value in
+let[@zero_alloc strict] outer_level_atom level (value @ local) =
+  match value with
+  | VRigid (slot, []) -> slot < level
+  | VFlex (_, []) -> true
+  | _ -> false
+
+let[@zero_alloc strict] rec outer_level_atoms level (atoms @ local) =
+  match atoms with
+  | [] -> true
+  | (atom, _) :: rest ->
+      outer_level_atom level atom && outer_level_atoms level rest
+
+let eval_strengthened st level term =
   let rec environment count =
     if count < 0 then [] else VRigid (count, []) :: environment (count - 1)
   in
   eval st (zero_level :: environment (level - 1)) term
 
+let strengthen_level st level value =
+  eval_strengthened st level (quote st (level + 1) value)
+
+let strengthen_codomain_level st level value =
+  let value = force st value in
+  let independent =
+    match value with
+    | VLevel (_, atoms) -> outer_level_atoms level atoms
+    | atom -> outer_level_atom level atom
+  in
+  (* Absolute levels of bare outer variables survive removing the
+     innermost binder. Their maximum already belongs to the outer scope. *)
+  if independent then Some value
+  else
+    let term = quote st (level + 1) value in
+    if free_in 0 term then None else Some (eval_strengthened st level term)
+
 (* The sort of a function type whose codomain sort lives under the bound
    variable. A codomain level that depends on that variable has no finite
    level, so the function type lives in Setω. *)
 let pi_sort st level domain codomain =
-  let dependent value = free_in 0 (quote st (level + 1) value) in
   match (domain, codomain) with
   | VOmega left, VOmega right -> VOmega (max left right)
   | VOmega omega, _ | _, VOmega omega -> VOmega omega
-  | (VUniverse left | VProposition left), VUniverse right ->
-      if dependent right then VOmega 0
-      else VUniverse (level_maximum st left (strengthen_level st level right))
-  | (VUniverse left | VProposition left), VProposition right ->
-      if dependent right then VOmega 0
-      else
-        VProposition (level_maximum st left (strengthen_level st level right))
+  | (VUniverse left | VProposition left), VUniverse right -> (
+      match strengthen_codomain_level st level right with
+      | Some right -> VUniverse (level_maximum st left right)
+      | None -> VOmega 0)
+  | (VUniverse left | VProposition left), VProposition right -> (
+      match strengthen_codomain_level st level right with
+      | Some right -> VProposition (level_maximum st left right)
+      | None -> VOmega 0)
 
 let successor_sort st = function
   | VUniverse level | VProposition level -> VUniverse (level_successor st level)

@@ -826,4 +826,15 @@ let () =
       match Unify.successor_sort st (VUniverse zero_level) with
       | VUniverse level ->
           require (Unify.convertible st 0 level one) "the sort of Set"
-      | _ -> fail "the sort of Set is not a universe")
+      | _ -> fail "the sort of Set is not a universe");
+  it "should keep an outer maximum and detect a dependent level spine"
+    (fun () ->
+      let st = create () in
+      let meta = fresh_meta st in
+      let outer = Eval.level_maximum st (variable 0) (VFlex (meta, [])) in
+      let domain = VUniverse zero_level in
+      (match Unify.pi_sort st 1 domain (VProposition outer) with
+      | VProposition result -> assert (Unify.convertible st 1 result outer)
+      | _ -> fail "an outer level left its universe");
+      let dependent = VFlex (meta, [ EApp (variable 1) ]) in
+      assert (Unify.pi_sort st 1 domain (VUniverse dependent) = VOmega 0))

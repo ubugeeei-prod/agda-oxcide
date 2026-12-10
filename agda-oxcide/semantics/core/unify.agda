@@ -254,3 +254,14 @@ relevant-decides a b b′ = refl
 -- and that field is all there is to tell them apart.
 ext : ∀ {A B : Set} (p q : Box A B) → Box.fst p ≡ Box.fst q → p ≡ q
 ext (a , _) (.a , _) refl = refl
+
+module FunctionSorts where
+  open import Agda.Primitive using (Level; Setω; lsuc; _⊔_)
+
+  -- An inner binder leaves the levels of outer variables in scope.
+  independent : (a b : Level) → Set (lsuc (a ⊔ b))
+  independent a b = ℕ → Set (a ⊔ b)
+
+  -- A result that mentions the binder's level belongs to Setω.
+  dependent : Setω
+  dependent = (a : Level) → Set a

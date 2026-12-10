@@ -63,8 +63,8 @@ The table records direct `agx check` results at the pinned revisions on
 2026-12-11. [Compatibility run](.x/bench/history/2026_12_11_qualified_operator_parts/README.md)
 
 For a generated signature with 512 independently generalized types,
-the median fresh check took 0.45 s with agx and 8.69 s with Agda 2.8.0 on
-the same Apple M2 Max. [Timing conditions and samples](.x/bench/history/2026_12_11_level_maximum/README.md#agda-280-comparison)
+the median fresh check took 59 ms with agx and 8.67–8.78 s with Agda 2.8.0
+on the same Apple M2 Max. [Timing conditions and samples](.x/bench/history/2026_12_11_flat_level_strengthening/README.md#agda-280-comparison)
 
 ![Historical verification, compatibility, and performance snapshot](.x/bench/dashboard.svg)
 
