@@ -1,6 +1,14 @@
 open Term
 open Eval
 
+(* Renamings map variables to positions; compare their keys as integers. *)
+let rec position key = function
+  | [] -> None
+  | (other, found) :: rest ->
+      if Int.equal other key then Some found else position key rest
+
+let mapped key map = List.exists (fun (other, _) -> Int.equal other key) map
+
 let rec same st level left right =
   let depth = st.depth in
   try
@@ -247,8 +255,7 @@ and invert st spine =
           in
           match force st argument with
           | VRigid (variable, [])
-            when (not (List.mem_assoc variable map)) && not (projected variable)
-            ->
+            when (not (mapped variable map)) && not (projected variable) ->
               Some (domain + 1, (variable, domain) :: map)
           | VRigid (variable, []) when not (projected variable) ->
               (* The same variable again. Which of its positions a solution
@@ -257,8 +264,8 @@ and invert st spine =
               Some (domain + 1, (variable, repeated) :: map)
           | VRigid (variable, [ EProj (field, _) ])
             when field < 4096
-                 && (not (List.mem_assoc variable map))
-                 && not (List.mem_assoc (projected_key variable field) map) ->
+                 && (not (mapped variable map))
+                 && not (mapped (projected_key variable field) map) ->
               Some (domain + 1, (projected_key variable field, domain) :: map)
           | _ -> None))
   | EProj _ :: _ -> None
@@ -294,7 +301,7 @@ and rename st meta domain codomain map value =
   let term =
     match force st value with
     | VRigid (variable, spine) -> (
-        match List.assoc_opt variable map with
+        match position variable map with
         | Some position when position = repeated -> raise Exit
         | Some position ->
             rename_spine st meta domain codomain map
@@ -305,7 +312,7 @@ and rename st meta domain codomain map value =
                innermost elimination is the last of the spine. *)
             match List.rev spine with
             | EProj (field, _) :: outer when field < 4096 -> (
-                match List.assoc_opt (projected_key variable field) map with
+                match position (projected_key variable field) map with
                 | Some position ->
                     rename_spine st meta domain codomain map
                       (Var (domain - position - 1))

@@ -12,11 +12,12 @@ let rec generalized e ctx bound (expr : Parse.expr) found =
   match expr.form with
   | Parse.Ident when expr.first = expr.last -> (
       let name = text e expr.first in
-      if List.mem name bound || local 0 name ctx.names >= 0 then found
+      if List.exists (String.equal name) bound || local 0 name ctx.names >= 0
+      then found
       else
         match Scope.find e.scope name with
         | Some { entity = Generalizable index; _ }
-          when not (List.mem index found) ->
+          when not (List.exists (Int.equal index) found) ->
             index :: found
         | _ -> found)
   | Parse.Raw_app atoms ->
@@ -47,7 +48,7 @@ let rec generalized e ctx bound (expr : Parse.expr) found =
   | _ -> found
 
 let rec bind_generalized e ctx bound index =
-  if List.mem_assoc index !bound then ctx
+  if List.exists (fun (other, _) -> Int.equal other index) !bound then ctx
   else
     let variable = e.session.generalizables.(index) in
     let origin =
