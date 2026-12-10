@@ -309,16 +309,16 @@ and typed_bindings cursor reversed =
     | _ -> fail cursor "expected a binding"
   in
   let erasure = optional_erasure cursor in
-  let flush visibility names groups =
+  let append_names visibility names groups =
     if names = [] then groups else (visibility, List.rev names, None) :: groups
   in
   let rec group_names ~hidden visibility names groups =
     match kind cursor with
-    | Lex.Colon when not hidden -> flush visibility names groups
+    | Lex.Colon when not hidden -> append_names visibility names groups
     | (Lex.Right_brace | Lex.Right_instance) when hidden ->
-        flush visibility names groups
+        append_names visibility names groups
     | (Lex.Left_brace | Lex.Left_instance) when visibility = Explicit ->
-        let groups = flush visibility names groups in
+        let groups = append_names visibility names groups in
         let inner = hidden_open cursor in
         let groups = group_names ~hidden:true inner [] groups in
         close_group cursor inner;
@@ -326,7 +326,7 @@ and typed_bindings cursor reversed =
     | Lex.Left_paren ->
         let pattern = Some (atom cursor) in
         let groups =
-          (visibility, [], pattern) :: flush visibility names groups
+          (visibility, [], pattern) :: append_names visibility names groups
         in
         group_names ~hidden visibility [] groups
     | Lex.Name when raw_kind cursor (cursor.position + 1) = Lex.At ->
@@ -334,7 +334,8 @@ and typed_bindings cursor reversed =
         ignore (take cursor);
         let pattern = Some (atom cursor) in
         let groups =
-          (visibility, [ name ], pattern) :: flush visibility names groups
+          (visibility, [ name ], pattern)
+          :: append_names visibility names groups
         in
         group_names ~hidden visibility [] groups
     | _ -> group_names ~hidden visibility (binder_name cursor :: names) groups
