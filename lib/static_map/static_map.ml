@@ -19,7 +19,8 @@ type error =
 let[@zero_alloc strict] length table = table.count
 
 let[@inline always] bucket_index fingerprint mask =
-  fingerprint lxor (fingerprint lsr (Sys.int_size / 2)) land mask
+  let mixed = fingerprint lxor (fingerprint lsr (Sys.int_size / 2)) in
+  mixed land mask
 
 let[@inline always] slot_index fingerprint displacement shift =
   (* The upper bits incorporate the low bits of the word during multiplication. *)
