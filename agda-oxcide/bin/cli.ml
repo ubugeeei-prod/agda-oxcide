@@ -1,6 +1,7 @@
 open Cli_io
 
-exception Stop of int
+let ( let* ) = Result.bind
+let ( let+ ) result f = Result.map f result
 
 let usage =
   "Usage: agx <check|fmt|lint|prove> [OPTIONS] FILE...\n\
@@ -35,21 +36,37 @@ let one_line text =
    on several domains. *)
 type budget = { mutable steps : int; mutable bytes : int }
 
-(* What checking one file produced: an exit status and the text for each
-   stream. Immutable, so a worker domain can hand it back. *)
-type outcome = { status : int; out : string; err : string }
-
-exception Refused of outcome
-
-let error status err = { status; out = ""; err }
-let success out = { status = 0; out; err = "" }
+type failure =
+  | Source_limit of string
+  | Io_failure of string * string
+  | Diagnostic of {
+      display : string;
+      diagnostic : Check.diagnostic;
+      recovered_output : string;
+    }
+  | Tooling_limit of string
+  | Needs_formatting of string
+  | Lint_findings
+  | Usage of string
+  | Protocol of string
+  | Internal of string
 
 let read_failure display = function
-  | Input_limit ->
-      error 3
-        (Printf.sprintf "%s: resource: source byte budget exhausted\n" display)
-  | Io_error message ->
-      error 4 (Printf.sprintf "%s: io: %s\n" display (one_line message))
+  | Input_limit -> Source_limit display
+  | Io_error message -> Io_failure (display, message)
+
+let diagnostic_failure ?(recovered_output = "") display diagnostic =
+  Diagnostic { display; diagnostic; recovered_output }
+
+let with_source ~read_source ~max_bytes budget path use =
+  let display = if path = "-" then "<stdin>" else one_line path in
+  let input = if path = "-" then Stdin else File path in
+  let* source =
+    read_source input ~limit:(min max_bytes budget.bytes)
+    |> Result.map_error (read_failure display)
+  in
+  budget.bytes <- budget.bytes - Source.length source;
+  use ~display source
 
 (* Imported modules are files below the checked file's module root or an
    include directory. Their bytes count against the same input budget. *)
@@ -77,22 +94,34 @@ let loader ~read_import ~max_bytes ~includes budget path source =
     let relative =
       String.concat Filename.dir_sep (String.split_on_char '.' name) ^ ".agda"
     in
-    List.find_map
-      (fun root ->
-        let candidate = Filename.concat root relative in
-        match read_import candidate ~limit:(min max_bytes budget.bytes) with
-        | Ok None -> None
-        | Ok (Some text) ->
-            budget.bytes <- budget.bytes - Source.length text;
-            Some (candidate, Source.bytes text)
-        | Error Input_limit ->
-            raise (Refused (read_failure (one_line candidate) Input_limit))
-        | Error (Io_error _ as failure) ->
-            raise (Refused (read_failure "agx" failure)))
-      roots
+    let rec search = function
+      | [] -> Ok None
+      | root :: rest -> (
+          let candidate = Filename.concat root relative in
+          match read_import candidate ~limit:(min max_bytes budget.bytes) with
+          | Ok None -> search rest
+          | Ok (Some text) ->
+              budget.bytes <- budget.bytes - Source.length text;
+              Ok (Some (candidate, Source.bytes text))
+          | Error Input_limit -> Error (Source_limit (one_line candidate))
+          | Error (Io_error message) -> Error (Io_failure ("agx", message)))
+    in
+    search roots
 
-let diagnostic_outcome ?(mode = Diag.Rich) ?(color = false) display
-    (diagnostic : Check.diagnostic) =
+(* Check.loader has an optional reply. An import read failure aborts that
+   callback without being mistaken for a missing source. *)
+let with_loader ~display resolve run =
+  let exception Import_failure of failure in
+  let load name =
+    match resolve name with
+    | Ok source -> source
+    | Error failure -> raise (Import_failure failure)
+  in
+  match run load with
+  | result -> Result.map_error (diagnostic_failure display) result
+  | exception Import_failure failure -> Error failure
+
+let render_diagnostic ~mode ~color display (diagnostic : Check.diagnostic) =
   let kind, status =
     match diagnostic.kind with
     | Check.Lexical -> ("lexical", 1)
@@ -129,71 +158,103 @@ let diagnostic_outcome ?(mode = Diag.Rich) ?(color = false) display
           notes = [ "Diagnostic text was truncated to the output budget." ];
         }
   in
-  error status err
+  (status, err)
 
-let check_source ~read_import ~mode ~color ~max_bytes ~includes budget ~path
-    ~display source =
-  budget.bytes <- budget.bytes - Source.length source;
-  match
-    Check.run ~max_bytes ~max_steps:budget.steps ~path
-      ~load:(loader ~read_import ~max_bytes ~includes budget path source)
-      source
-  with
-  | Ok result ->
-      budget.steps <- Check.remaining_steps result;
-      success
-        (Printf.sprintf "checked %s (%d definitions)\n" display
-           (Check.declarations result))
-  | Error diagnostic -> diagnostic_outcome ~mode ~color display diagnostic
-  | exception Refused outcome -> outcome
+let check_source ~max_bytes ~max_steps ~path ~display resolve source =
+  with_loader ~display resolve (fun load ->
+      Check.run ~max_bytes ~max_steps ~path ~load source)
 
-let check_file ~reader ~mode ~color ~max_bytes ~includes budget path =
-  let display = one_line path in
-  match reader.read (File path) ~limit:(min max_bytes budget.bytes) with
-  | Ok source ->
+let check_summary budget display result =
+  budget.steps <- Check.remaining_steps result;
+  Printf.sprintf "checked %s (%d definitions)\n" display
+    (Check.declarations result)
+
+let check_file ~reader ~max_bytes ~includes budget path =
+  with_source ~read_source:reader.read ~max_bytes budget path
+    (fun ~display source ->
       let read_import path ~limit = reader.read (Import path) ~limit in
-      check_source ~read_import ~mode ~color ~max_bytes ~includes budget ~path
-        ~display source
-  | Error failure -> read_failure display failure
+      let resolve =
+        loader ~read_import ~max_bytes ~includes budget path source
+      in
+      let+ result =
+        check_source ~max_bytes ~max_steps:budget.steps ~path ~display resolve
+          source
+      in
+      check_summary budget display result)
 
 let step_budget = 100_000_000
 let byte_budget = 64 * 1024 * 1024
 
-(* Check several files, each with a budget of its own, on up to [jobs]
-   domains. The outcomes come back in the order of the files. *)
+let write_stdout text =
+  write Stdout text;
+  flush Stdout
+
+type report = { status : int; out : string; err : string }
+
+let format_failure ~mode ~color failure =
+  let stderr status err = { status; out = ""; err } in
+  match failure with
+  | Source_limit display ->
+      stderr 3
+        (Printf.sprintf "%s: resource: source byte budget exhausted\n" display)
+  | Io_failure (display, message) ->
+      stderr 4 (Printf.sprintf "%s: io: %s\n" display (one_line message))
+  | Diagnostic { display; diagnostic; recovered_output } ->
+      let status, err = render_diagnostic ~mode ~color display diagnostic in
+      { status; out = recovered_output; err }
+  | Tooling_limit display ->
+      stderr 3
+        (Printf.sprintf "%s: resource: tooling budget exhausted\n" display)
+  | Needs_formatting display ->
+      stderr 1 (Printf.sprintf "%s: needs formatting\n" display)
+  | Lint_findings -> stderr 1 ""
+  | Usage message -> stderr 2 (message ^ "\n")
+  | Protocol message -> stderr 2 ("agx: protocol: " ^ one_line message ^ "\n")
+  | Internal message ->
+      stderr 70 ("agx: internal error: " ^ one_line message ^ "\n")
+
+let write_failure { status; out; err } =
+  if out <> "" then write_stdout out;
+  if err <> "" then (
+    write Stderr err;
+    flush Stderr);
+  status
+
+(* Keep source and budget ownership on each worker. Return bounded diagnostic
+   text and publish the results in input order on the calling domain. *)
 let check_files ~reader ~mode ~color ~jobs ~max_bytes ~max_steps ~includes files
     =
   Parallel.map ~max_workers:jobs
     (fun path ->
-      check_file ~reader ~mode ~color ~max_bytes ~includes
+      check_file ~reader ~max_bytes ~includes
         { steps = max_steps; bytes = byte_budget }
-        path)
+        path
+      |> Result.map_error (format_failure ~mode ~color))
     files
 
-let stop outcome =
-  write Stderr outcome.err;
-  flush Stderr;
-  raise (Stop outcome.status)
-
-let report ~mode ~color display diagnostic =
-  stop (diagnostic_outcome ~mode ~color display diagnostic)
+let rec process_files process = function
+  | [] -> Ok ()
+  | file :: rest -> (
+      match process file with
+      | Ok () -> process_files process rest
+      | Error _ as failure -> failure)
 
 let dump_byte_limit = 1024 * 1024
 
-let dump_ir ~diagnostic ~path ~max_bytes ~load ~max_steps
-    { stage; max_dump_bytes } source =
+let dump_ir ~display ~max_bytes ~check { stage; max_dump_bytes } source =
   let dump_resource message =
-    diagnostic
-      {
-        Check.kind = Resource;
-        source = None;
-        file = None;
-        start = 0;
-        length = 0;
-        line = 1;
-        column = 1;
-        message;
-      }
+    Error
+      (diagnostic_failure display
+         {
+           Check.kind = Resource;
+           source = None;
+           file = None;
+           start = 0;
+           length = 0;
+           line = 1;
+           column = 1;
+           message;
+         })
   in
   match stage with
   | Lossless -> (
@@ -201,22 +262,64 @@ let dump_ir ~diagnostic ~path ~max_bytes ~load ~max_steps
       try
         match Check.parse tokens with
         | Ok parsed ->
-            success (Lossless_dump.render ~max_bytes:max_dump_bytes parsed)
+            Ok (Lossless_dump.render ~max_bytes:max_dump_bytes parsed)
         | Error failure ->
-            let out =
+            let recovered_output =
               if failure.kind = Check.Resource then ""
               else Lossless_dump.render_tokens ~max_bytes:max_dump_bytes tokens
             in
-            { (diagnostic failure) with out }
+            Error (diagnostic_failure ~recovered_output display failure)
       with Lossless_dump.Resource_exhausted _ ->
         dump_resource "lossless dump budget exhausted")
   | Hir -> (
-      match Check.run ~max_bytes ~max_steps ~path ~load source with
-      | Error failure -> diagnostic failure
-      | Ok checked -> (
-          match Hir_dump.render ~max_bytes:max_dump_bytes checked with
-          | Ok text -> success text
-          | Error error -> dump_resource (Hir_dump.error_message error)))
+      let* checked = check source in
+      match Hir_dump.render ~max_bytes:max_dump_bytes checked with
+      | Ok text -> Ok text
+      | Error error -> dump_resource (Hir_dump.error_message error))
+
+let lint_source ~mode ~color ~display ~source tokens =
+  let result = Lint.inspect tokens in
+  List.iter
+    (fun (diagnostic : Lint.diagnostic) ->
+      let span =
+        Diag.span ~source ~path:display ~start:diagnostic.start
+          ~length:diagnostic.length ~line:diagnostic.line
+          ~column:diagnostic.column ()
+      in
+      let fixes =
+        match diagnostic.fix with
+        | None -> []
+        | Some edit ->
+            let span =
+              Diag.span ~source ~path:display ~start:edit.start
+                ~length:edit.removed ~line:diagnostic.line
+                ~column:diagnostic.column ()
+            in
+            [
+              {
+                Diag.span;
+                replacement = edit.inserted;
+                message = "apply the formatting fix";
+              };
+            ]
+      in
+      write Stderr
+        (Diag.render ~color mode
+           {
+             severity = Warning;
+             code = "lint";
+             message = diagnostic.message;
+             primary = { span; message = "" };
+             related = [];
+             notes = [];
+             fixes;
+           }))
+    result.diagnostics;
+  if result.omitted <> 0 then (
+    write Stderr
+      (Printf.sprintf "%s: %d more diagnostics omitted\n" display result.omitted);
+    flush Stderr);
+  if Lint.clean result then Ok () else Error Lint_findings
 
 let execute ~reader mode arguments =
   let max_bytes = ref (16 * 1024 * 1024) in
@@ -318,151 +421,84 @@ let execute ~reader mode arguments =
   let color =
     !color_mode = "always" || (!color_mode = "auto" && stderr_is_terminal ())
   in
-  let report = report ~mode:diagnostic_mode ~color in
   let budget = { steps = !remaining_steps; bytes = byte_budget } in
   let read_import path ~limit = read (Import path) ~limit in
-  let load path source =
-    loader ~read_import ~max_bytes ~includes budget path source
-  in
-  let emit outcome =
-    if outcome.out <> "" then (
-      write Stdout outcome.out;
-      flush Stdout);
-    if outcome.err <> "" then (
-      write Stderr outcome.err;
-      flush Stderr);
-    if outcome.status <> 0 then raise (Stop outcome.status)
+  let process path =
+    with_source ~read_source:read ~max_bytes budget path (fun ~display source ->
+        let resolve () =
+          loader ~read_import ~max_bytes ~includes budget path source
+        in
+        let check source =
+          check_source ~max_bytes ~max_steps:budget.steps ~path ~display
+            (resolve ()) source
+        in
+        try
+          match mode with
+          | Checking ->
+              let+ checked = check source in
+              write_stdout (check_summary budget display checked)
+          | Dumping request ->
+              let+ text = dump_ir ~display ~max_bytes ~check request source in
+              write_stdout text
+          | Proving ->
+              let+ result =
+                with_loader ~display (resolve ()) (fun load ->
+                    Prove.run ~max_bytes ~max_steps:budget.steps ~path ~load
+                      ~max_search:!remaining_search ~max_goals:!remaining_goals
+                      source)
+              in
+              budget.steps <- Check.remaining_steps result.checked;
+              remaining_search := result.remaining_search;
+              remaining_goals := !remaining_goals - List.length result.solutions;
+              let tokens = Parse.tokens (Check.syntax result.checked) in
+              List.iter
+                (fun (solution : Prove.solution) ->
+                  let token = Lex.token tokens solution.token in
+                  write_stdout
+                    (Printf.sprintf "proof %s:%d:%d\n%s\n" display token.#line
+                       token.#column solution.replacement))
+                result.solutions;
+              if result.solutions = [] then
+                write_stdout (Printf.sprintf "no goals %s\n" display)
+          | Formatting | Linting ->
+              let tokens = Lex.scan ~max_bytes source in
+              let* () =
+                match Check.lexical_diagnostic tokens with
+                | None -> Ok ()
+                | Some diagnostic ->
+                    Error (diagnostic_failure display diagnostic)
+              in
+              if mode = Linting then
+                lint_source ~mode:diagnostic_mode ~color ~display ~source tokens
+              else if !check_format then
+                if Fmt.plan tokens = [] then Ok ()
+                else Error (Needs_formatting display)
+              else (
+                write Stdout (Fmt.render tokens);
+                Ok ())
+        with Lex.Resource_exhausted _ | Fmt.Resource_exhausted ->
+          Error (Tooling_limit display))
   in
   let jobs = if !jobs = 0 then Parallel.available () else !jobs in
-  (* Several files, none of them standard input, are checked on several
-     domains. Each then has the whole budget to itself; what is printed, and
-     where it stops, is what checking them in turn prints. *)
-  if
-    mode = Checking && jobs > 1
-    && List.length files > 1
-    && not (List.mem "-" files)
-  then (
-    List.iter emit
-      (check_files ~reader ~mode:diagnostic_mode ~color ~jobs ~max_bytes
-         ~max_steps:budget.steps ~includes files);
-    raise (Stop 0));
-  List.iter
-    (fun path ->
-      let display = if path = "-" then "<stdin>" else one_line path in
-      let input = if path = "-" then Stdin else File path in
-      let source =
-        match read input ~limit:(min max_bytes budget.bytes) with
-        | Ok source -> source
-        | Error failure -> stop (read_failure display failure)
-      in
-      try
-        match mode with
-        | Checking ->
-            emit
-              (check_source ~read_import ~mode:diagnostic_mode ~color ~max_bytes
-                 ~includes budget ~path ~display source)
-        | Dumping request ->
-            budget.bytes <- budget.bytes - Source.length source;
-            emit
-              (dump_ir
-                 ~diagnostic:
-                   (diagnostic_outcome ~mode:diagnostic_mode ~color display)
-                 ~path ~max_bytes ~load:(load path source)
-                 ~max_steps:budget.steps request source)
-        | Proving -> (
-            budget.bytes <- budget.bytes - Source.length source;
-            match
-              Prove.run ~max_bytes ~max_steps:budget.steps ~path
-                ~load:(load path source) ~max_search:!remaining_search
-                ~max_goals:!remaining_goals source
-            with
-            | Error diagnostic -> report display diagnostic
-            | Ok result ->
-                budget.steps <- Check.remaining_steps result.checked;
-                remaining_search := result.remaining_search;
-                remaining_goals :=
-                  !remaining_goals - List.length result.solutions;
-                let tokens = Parse.tokens (Check.syntax result.checked) in
-                List.iter
-                  (fun (solution : Prove.solution) ->
-                    let token = Lex.token tokens solution.token in
-                    write Stdout
-                      (Printf.sprintf "proof %s:%d:%d\n%s\n" display token.#line
-                         token.#column solution.replacement);
-                    flush Stdout)
-                  result.solutions;
-                if result.solutions = [] then (
-                  write Stdout (Printf.sprintf "no goals %s\n" display);
-                  flush Stdout))
-        | Formatting | Linting ->
-            budget.bytes <- budget.bytes - Source.length source;
-            let tokens = Lex.scan ~max_bytes source in
-            (match Check.lexical_diagnostic tokens with
-            | Some diagnostic -> report display diagnostic
-            | None -> ());
-            if mode = Formatting then
-              if !check_format then (
-                if Fmt.plan tokens <> [] then
-                  stop
-                    (error 1 (Printf.sprintf "%s: needs formatting\n" display)))
-              else write Stdout (Fmt.render tokens)
-            else
-              let result = Lint.inspect tokens in
-              List.iter
-                (fun (diagnostic : Lint.diagnostic) ->
-                  let span =
-                    Diag.span ~source ~path:display ~start:diagnostic.start
-                      ~length:diagnostic.length ~line:diagnostic.line
-                      ~column:diagnostic.column ()
-                  in
-                  let fixes =
-                    match diagnostic.fix with
-                    | None -> []
-                    | Some edit ->
-                        let span =
-                          Diag.span ~source ~path:display ~start:edit.start
-                            ~length:edit.removed ~line:diagnostic.line
-                            ~column:diagnostic.column ()
-                        in
-                        [
-                          {
-                            Diag.span;
-                            replacement = edit.inserted;
-                            message = "apply the formatting fix";
-                          };
-                        ]
-                  in
-                  write Stderr
-                    (Diag.render ~color diagnostic_mode
-                       {
-                         severity = Warning;
-                         code = "lint";
-                         message = diagnostic.message;
-                         primary = { span; message = "" };
-                         related = [];
-                         notes = [];
-                         fixes;
-                       }))
-                result.diagnostics;
-              if result.omitted <> 0 then (
-                write Stderr
-                  (Printf.sprintf "%s: %d more diagnostics omitted\n" display
-                     result.omitted);
-                flush Stderr);
-              if not (Lint.clean result) then raise (Stop 1)
-      with
-      | Refused outcome -> stop outcome
-      | Lex.Resource_exhausted _ | Fmt.Resource_exhausted ->
-          stop
-            (error 3
-               (Printf.sprintf "%s: resource: tooling budget exhausted\n"
-                  display)))
-    files
+  let result =
+    if
+      mode = Checking && jobs > 1
+      && List.length files > 1
+      && not (List.mem "-" files)
+    then
+      check_files ~reader ~mode:diagnostic_mode ~color ~jobs ~max_bytes
+        ~max_steps:budget.steps ~includes files
+      |> process_files (Result.map write_stdout)
+    else
+      process_files process files
+      |> Result.map_error (format_failure ~mode:diagnostic_mode ~color)
+  in
+  match result with Ok () -> 0 | Error failure -> write_failure failure
 
 let main ~reader arguments =
   let print_line text =
-    write Stdout (text ^ "\n");
-    flush Stdout
+    write_stdout (text ^ "\n");
+    0
   in
   match Array.to_list arguments with
   | [ _; "--help" ] | [ _; "-h" ] -> print_line usage
@@ -476,7 +512,7 @@ let main ~reader arguments =
         (Array.sub arguments 2 (Array.length arguments - 2))
   | [ _; "lsp" ] ->
       use_binary_streams ();
-      raise (Stop (serve_lsp ()))
+      serve_lsp ()
   | _ :: (("check" | "fmt" | "lint" | "prove") as command) :: _ ->
       let mode =
         match command with
@@ -490,21 +526,18 @@ let main ~reader arguments =
 
 let run ~reader ~console arguments =
   handle ~reader ~console (fun () ->
-      let fatal code message =
-        write Stderr (message ^ "\n");
-        flush Stderr;
-        code
+      let result =
+        match main ~reader arguments with
+        | status -> Ok status
+        | exception Arg.Help message ->
+            write Stdout message;
+            Ok 0
+        | exception Arg.Bad message -> Error (Usage message)
+        | exception Sys_error message -> Error (Io_failure ("agx", message))
+        | exception Json_rpc.Framing_error message -> Error (Protocol message)
+        | exception error -> Error (Internal (Printexc.to_string error))
       in
-      match main ~reader arguments with
-      | () -> 0
-      | exception Stop code -> code
-      | exception Arg.Help message ->
-          write Stdout message;
-          0
-      | exception Arg.Bad message -> fatal 2 message
-      | exception Sys_error message -> fatal 4 ("agx: io: " ^ one_line message)
-      | exception Json_rpc.Framing_error message ->
-          fatal 2 ("agx: protocol: " ^ one_line message)
-      | exception error ->
-          fatal 70
-            ("agx: internal error: " ^ one_line (Printexc.to_string error)))
+      match result with
+      | Ok status -> status
+      | Error failure ->
+          write_failure (format_failure ~mode:Diag.Rich ~color:false failure))

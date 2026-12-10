@@ -86,4 +86,23 @@ let () =
           equal_string
             ~expected:(dependency ^ ": resource: source byte budget exhausted\n")
             err)
-        [ "1"; "2" ])
+        [ "1"; "2" ]);
+  it "should report an output failure as an I/O error" (fun () ->
+      let reader = { read = (fun _ ~limit:_ -> failwith "unexpected read") } in
+      let err = Buffer.create 32 in
+      let console =
+        {
+          write =
+            (fun stream text ->
+              match stream with
+              | Stdout -> raise (Sys_error "output closed")
+              | Stderr -> Buffer.add_string err text);
+          flush = (fun _ -> ());
+          stderr_is_terminal = (fun () -> false);
+          use_binary_streams = (fun () -> ());
+          serve_lsp = (fun () -> failwith "unexpected LSP session");
+        }
+      in
+      let status = Cli.run ~reader ~console [| "agx"; "--version" |] in
+      equal_int ~expected:4 status;
+      equal_string ~expected:"agx: io: output closed\n" (Buffer.contents err))

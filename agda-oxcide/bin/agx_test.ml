@@ -257,17 +257,29 @@ let () =
       Exec.with_directory (fun directory ->
           let good = Filename.concat directory "Good.agda" in
           let root = Filename.concat directory "Root.agda" in
+          let fallback = Filename.concat directory "fallback" in
           write good "module Good where\n";
           write root "module Root where\nopen import Broken\n";
           Unix.mkdir (Filename.concat directory "Broken.agda") 0o700;
-          let serial = expect 4 [ "check"; "--jobs"; "1"; good; root ] in
-          let parallel = expect 4 [ "check"; "--jobs"; "2"; good; root ] in
+          Unix.mkdir fallback 0o700;
+          write (Filename.concat fallback "Broken.agda") "module Broken where\n";
+          let paths = [ "--include"; fallback; good; root; good ] in
+          let serial = expect 4 ([ "check"; "--jobs"; "1" ] @ paths) in
+          let parallel = expect 4 ([ "check"; "--jobs"; "2" ] @ paths) in
           equal_string
             ~expected:(Printf.sprintf "checked %s (0 definitions)\n" good)
             parallel.stdout;
           equal_string ~expected:serial.stdout parallel.stdout;
           containing serial.stderr "agx: io:";
-          equal_string ~expected:serial.stderr parallel.stderr));
+          equal_string ~expected:serial.stderr parallel.stderr;
+          List.iter
+            (fun command ->
+              let result =
+                expect 4 (command @ [ "--include"; fallback; root ])
+              in
+              equal_string ~expected:"" result.stdout;
+              equal_string ~expected:serial.stderr result.stderr)
+            [ [ "prove" ]; [ "dump"; "hir" ] ]));
   it "should handle standalone language server" (fun () ->
       let frame message =
         Printf.sprintf "Content-Length: %d\r\n\r\n%s" (String.length message)
