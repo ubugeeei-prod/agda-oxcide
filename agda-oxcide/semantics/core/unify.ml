@@ -231,6 +231,7 @@ and unify_level st solving level left right =
    good as two variables, provided [p] itself is not also an argument. Such a
    pair is kept in the map under a negative key. *)
 and projected_key variable field = -(1 + field + (4096 * variable))
+and repeated = -1
 
 and invert st spine =
   match spine with
@@ -249,6 +250,11 @@ and invert st spine =
             when (not (List.mem_assoc variable map)) && not (projected variable)
             ->
               Some (domain + 1, (variable, domain) :: map)
+          | VRigid (variable, []) when not (projected variable) ->
+              (* The same variable again. Which of its positions a solution
+                 would mean cannot be told, so it may not mention the
+                 variable at all; then the positions do not matter. *)
+              Some (domain + 1, (variable, repeated) :: map)
           | VRigid (variable, [ EProj (field, _) ])
             when field < 4096
                  && (not (List.mem_assoc variable map))
@@ -289,6 +295,7 @@ and rename st meta domain codomain map value =
     match force st value with
     | VRigid (variable, spine) -> (
         match List.assoc_opt variable map with
+        | Some position when position = repeated -> raise Exit
         | Some position ->
             rename_spine st meta domain codomain map
               (Var (domain - position - 1))

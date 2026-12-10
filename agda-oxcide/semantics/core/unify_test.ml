@@ -68,6 +68,30 @@ let projections_of_a_variable_are_pattern_arguments () =
     (not (meta_solved st meta))
     "a variable beside its projection was a pattern"
 
+let a_repeated_variable_is_an_argument_the_solution_ignores () =
+  (* ?m x x =?= y is solved by λ a b c. c when y is another argument … *)
+  let st = create () in
+  let meta = fresh_meta st in
+  let x = variable 0 and y = variable 1 in
+  Unify.equate st 2 (VFlex (meta, [ EApp y; EApp x; EApp x ])) y;
+  require (meta_solved st meta) "a repeated variable blocked the solution";
+  require
+    (Eval.quote st 0 (eval st [] (Meta meta))
+    = Lam (explicit "x", Lam (explicit "x", Lam (explicit "x", Var 0))))
+    "the wrong solution was recorded";
+  (* … and by a constant when the other side has no variable at all. *)
+  let st = create () in
+  let meta = fresh_meta st in
+  Unify.equate st 1 (VFlex (meta, [ EApp x; EApp x ])) set_value;
+  require (meta_solved st meta) "a constant was not a solution";
+  (* A solution that needs the repeated variable is not chosen: it could
+     mean either position. *)
+  let st = create () in
+  let meta = fresh_meta st in
+  Unify.equate st 1 (VFlex (meta, [ EApp x; EApp x ])) x;
+  require (not (meta_solved st meta)) "a position was chosen for a repetition";
+  require (postponed st <> []) "the equation was dropped"
+
 let solutions_stay_in_scope_and_acyclic () =
   let st = create () in
   let meta = fresh_meta st in
@@ -262,6 +286,8 @@ let () =
         pattern_equations_are_solved_by_renaming;
       case "projections of a variable are pattern arguments"
         projections_of_a_variable_are_pattern_arguments;
+      case "a repeated variable is an argument the solution ignores"
+        a_repeated_variable_is_an_argument_the_solution_ignores;
       case "solutions stay in scope and acyclic"
         solutions_stay_in_scope_and_acyclic;
       case "undecided equations are postponed, not guessed"

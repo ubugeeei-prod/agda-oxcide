@@ -58,6 +58,29 @@ invert-head x σ rewrite ==-refl x = refl
 -- Distinctness of the spine, the occurs check, and postponement are covered
 -- by the executable cases; this proves only that a found position is right.
 
+-- A variable that is given twice, ?m x x = t. A solution that does not
+-- mention x is right whichever position is meant,
+ignores : ∀ {A B : Set} (t : B) (x : A) → (λ (a b : A) → t) x x ≡ t
+ignores t x = refl
+
+-- but one that mentions it is not determined: both functions below satisfy
+-- ?m x x = x, and they are different functions.
+first second : ℕ → ℕ → ℕ
+first a b = a
+second a b = b
+
+first-solves : ∀ x → first x x ≡ x
+first-solves x = refl
+
+second-solves : ∀ x → second x x ≡ x
+second-solves x = refl
+
+differ : first 0 1 ≡ second 0 1 → 0 ≡ 1
+differ p = p
+
+-- So such an equation is solved only when t does not mention x, and is
+-- postponed otherwise.
+
 -- Records. A record with eta-equality is compared field by field against the
 -- projections of the other side, and an irrelevant field is not compared at
 -- all: every two values of it are equal.

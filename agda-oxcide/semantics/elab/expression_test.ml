@@ -162,6 +162,44 @@ swap q = q .snd , q .fst
     (records ^ "bad : {A : Set} → Irr A → Irr A\nbad r = [ irr r ]\n")
     "the projection of an irrelevant field cannot be used"
 
+let a_variable_given_twice_does_not_block_what_ignores_it () =
+  let compose =
+    {|
+infixr 9 _∘_
+infixr -1 _$_
+_$_ : ∀ {A : Set} {B : A → Set} → ((x : A) → B x) → ((x : A) → B x)
+f $ x = f x
+_∘_ : ∀ {A : Set} {B : A → Set} {C : {x : A} → B x → Set} →
+      (∀ {x} (y : B x) → C y) → (g : (x : A) → B x) → ((x : A) → C (g x))
+f ∘ g = λ x → f (g x)
+|}
+  in
+  (* The family of [_$ a] is a metavariable applied to [a] twice: once as a
+     variable in scope and once as the argument. It is constant, so it is
+     found. *)
+  accepts
+    (compose
+   ^ {|
+t : {A B : Set} → A → (B → ⊥) → (A → B) → ⊥
+t a ¬b = ¬b ∘ (_$ a)
+u : {A B : Set} → A → (B → ⊥) → (A → B) → ⊥
+u a ¬b = ¬b ∘ (λ f → f a)
+pick : {P : ℕ → ℕ → Set} (n : ℕ) → P n n → P n n
+pick n p = p
+good : (n : ℕ) → 3 ≡ 3
+good n = pick n refl
+|}
+    );
+  (* A family that must mention the repeated variable is not guessed. *)
+  rejects
+    {|
+pick : {P : ℕ → ℕ → Set} (n : ℕ) → P n n → P n n
+pick n p = p
+bad : (n : ℕ) → n ≡ n
+bad n = pick n refl
+|}
+    "unsolved metavariable"
+
 let idiom_brackets_apply_through_pure_and_ap () =
   let maybe =
     {|
@@ -217,6 +255,8 @@ let () =
       case "instance arguments are declared and passed but not searched"
         instance_arguments_are_declared_and_passed_but_not_searched;
       case "a field is projected after a dot" a_field_is_projected_after_a_dot;
+      case "a variable given twice does not block what ignores it"
+        a_variable_given_twice_does_not_block_what_ignores_it;
       case "idiom brackets apply through pure and ap"
         idiom_brackets_apply_through_pure_and_ap;
       case "record expressions need a record type"
