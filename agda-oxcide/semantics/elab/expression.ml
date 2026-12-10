@@ -743,9 +743,48 @@ let resolve_constructor e obligation =
   match constructor_result_head e ctx.level obligation.constructor_type with
   | None -> false
   | Some _ -> (
-      let term =
+      let check arguments =
         check_constructor ~apply:apply_arguments ~check:check_argument e ctx
-          token obligation.constructor_candidates [] obligation.constructor_type
+          token obligation.constructor_candidates arguments
+          obligation.constructor_type
+      in
+      let term =
+        match obligation.constructor_operands with
+        | Bare_constructor -> check []
+        | Written_constructor
+            {
+              operands;
+              operand_scope;
+              operand_fixities;
+              operand_notations;
+              operand_erasing;
+            } ->
+            let arguments =
+              List.map
+                (fun operand ->
+                  {
+                    arg_visibility = operand.constructor_visibility;
+                    arg_name = operand.constructor_name;
+                    arg_tree = operand.constructor_tree;
+                    arg_binders = operand.constructor_binders;
+                    arg_checker = None;
+                  })
+                operands
+            in
+            let scope, fixities, notations, erasing =
+              (e.scope, e.fixities, e.field_notations, e.erasing)
+            in
+            e.scope <- operand_scope;
+            e.fixities <- operand_fixities;
+            e.field_notations <- operand_notations;
+            e.erasing <- operand_erasing;
+            Fun.protect
+              (fun () -> check arguments)
+              ~finally:(fun () ->
+                e.scope <- scope;
+                e.fixities <- fixities;
+                e.field_notations <- notations;
+                e.erasing <- erasing)
       in
       Core.set_origin e.core token;
       match

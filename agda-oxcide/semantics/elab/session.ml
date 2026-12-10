@@ -168,6 +168,23 @@ type obligation = {
   obligation_token : int;
 }
 
+type constructor_operand = {
+  constructor_visibility : visibility;
+  constructor_name : string option;
+  constructor_tree : Parse.expr Mixfix.tree;
+  constructor_binders : Parse.expr list;
+}
+
+type constructor_operands =
+  | Bare_constructor
+  | Written_constructor of {
+      operands : constructor_operand list;
+      operand_scope : entity Scope.t;
+      operand_fixities : Mixfix.fixity Names.t;
+      operand_notations : (term Lazy.t list * Mixfix.notation) list;
+      operand_erasing : int;
+    }
+
 type constructor_obligation = {
   constructor_ctx : ctx;
   constructor_meta : int;
@@ -175,6 +192,7 @@ type constructor_obligation = {
   constructor_type : value;
   constructor_token : int;
   constructor_candidates : int list;
+  constructor_operands : constructor_operands;
 }
 
 (* While a signature is elaborated, a generalizable variable it mentions is

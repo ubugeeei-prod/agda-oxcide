@@ -627,10 +627,50 @@ let check_constructor ~apply ~check e ctx token ids arguments expected =
       | Pi (_, _, rest) when parameters > 0 -> fields (parameters - 1) rest
       | Pi ({ visibility = Instance; _ }, _, _) -> false
       | Pi ({ visibility = Implicit; _ }, _, rest) -> fields 0 rest
+      | Pi (_, _, rest) when arguments <> [] -> fields 0 rest
       | _ -> true
     in
     let constructor = constructor_of e id in
     fields constructor.parameters (Core.global e.core id).type_
+  in
+  let postpone () =
+    let operands =
+      match arguments with
+      | [] -> Bare_constructor
+      | arguments ->
+          Written_constructor
+            {
+              operands =
+                List.map
+                  (fun argument ->
+                    {
+                      constructor_visibility = argument.arg_visibility;
+                      constructor_name = argument.arg_name;
+                      constructor_tree = argument.arg_tree;
+                      constructor_binders = argument.arg_binders;
+                    })
+                  arguments;
+              operand_scope = e.scope;
+              operand_fixities = e.fixities;
+              operand_notations = e.field_notations;
+              operand_erasing = e.erasing;
+            }
+    in
+    Core.set_origin e.core token;
+    let constructor_meta = Core.meta_count e.core in
+    let term = typed_meta e ctx token expected in
+    e.constructor_obligations <-
+      {
+        constructor_ctx = ctx;
+        constructor_meta;
+        constructor_placeholder = eval e ctx term;
+        constructor_type = expected;
+        constructor_token = token;
+        constructor_candidates = ids;
+        constructor_operands = operands;
+      }
+      :: e.constructor_obligations;
+    term
   in
   match Core.force e.core expected with
   | VDef (data, spine) when datatype_of e data <> None ->
@@ -656,33 +696,25 @@ let check_constructor ~apply ~check e ctx token ids arguments expected =
               check_id
                 (choose "ambiguous constructor" (known_candidates data))
                 []
-          | None
-            when arguments = []
-                 && (match type_ with VFlex _ | VPi _ -> true | _ -> false)
-                 && List.for_all no_instance_arguments ids ->
-              (* A later operand can still determine the datatype of a bare
-                 constructor. Keep the candidates from this lexical scope. *)
-              Core.set_origin e.core token;
-              let constructor_meta = Core.meta_count e.core in
-              let term = typed_meta e ctx token expected in
-              e.constructor_obligations <-
-                {
-                  constructor_ctx = ctx;
-                  constructor_meta;
-                  constructor_placeholder = eval e ctx term;
-                  constructor_type = expected;
-                  constructor_token = token;
-                  constructor_candidates = ids;
-                }
-                :: e.constructor_obligations;
-              term
-          | None ->
-              let id =
-                choose
-                  "ambiguous constructor: the expected type is not yet known"
-                  ids
-              in
-              check_id id []))
+          | None -> (
+              match
+                if arguments = [] then None
+                else constructor_from_arguments e ctx ids arguments
+              with
+              | Some id -> check_id id []
+              | None
+                when (match type_ with VFlex _ | VPi _ -> true | _ -> false)
+                     && List.for_all
+                          (fun arg -> Option.is_none arg.arg_checker)
+                          arguments
+                     && List.for_all no_instance_arguments ids ->
+                  (* Later operands can determine which datatype this builds.
+                     The deferred work owns syntax and lexical data only. *)
+                  postpone ()
+              | None ->
+                  fail e token
+                    "ambiguous constructor: the expected type is not yet known")
+          ))
 
 type record_value = Written_field of Parse.expr | Module_field of int * entity
 

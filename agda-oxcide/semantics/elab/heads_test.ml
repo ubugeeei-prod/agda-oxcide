@@ -190,6 +190,50 @@ bad : Bool
 bad = judge red source
 |}
         "constructor conflicts with the expected result");
+  it "should check written constructor operands once the result is known"
+    (fun () ->
+      let wrappers =
+        {|
+data Box (A : Set) : Set where
+  pack : A → Box A
+
+data Other (A : Set) : Set where
+  pack : A → Other A
+
+map : {A B : Set} → (A → B) → Box A → Box B
+map f (pack x) = pack (f x)
+|}
+      in
+      accepts
+        (wrappers
+       ^ {|
+map-pack : ∀ {A B : Set} {f : A → B} {b a} →
+           b ≡ pack a → map f b ≡ pack (f a)
+map-pack refl = refl
+
+law : map suc (pack 2) ≡ pack 3
+law = map-pack {f = suc} {b = pack 2} {a = 2} refl
+|}
+        );
+      rejects
+        (wrappers
+       ^ {|
+bad : ∀ {f : ℕ → ℕ} {b} → b ≡ pack true → map f b ≡ pack 0
+bad refl = refl
+|}
+        )
+        "Bool";
+      rejects
+        (wrappers
+       ^ {|
+ignore : {A : Set} → A → Bool
+ignore _ = true
+
+bad : Bool
+bad = ignore (pack 0)
+|}
+        )
+        "ambiguous constructor");
   it "should settle constructors in the source of a generalizable variable"
     (fun () ->
       rejects

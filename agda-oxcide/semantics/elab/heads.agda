@@ -9,6 +9,20 @@ open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.Sigma using (Σ; _,_)
 
+data Box (A : Set) : Set where
+  pack : A → Box A
+
+data OtherBox (A : Set) : Set where
+  pack : A → OtherBox A
+
+map-box : ∀ {A B : Set} → (A → B) → Box A → Box B
+map-box f (pack x) = pack (f x)
+
+-- The call to map-box determines the type of the earlier constructor.
+map-pack : ∀ {A B : Set} {f : A → B} {b a} →
+           b ≡ pack a → map-box f b ≡ pack (f a)
+map-pack refl = refl
+
 -- A name refers to the innermost local variable of that spelling, and to a
 -- definition in scope only when no local variable has it.
 

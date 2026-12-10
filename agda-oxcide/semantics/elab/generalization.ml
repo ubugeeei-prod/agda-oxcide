@@ -493,9 +493,11 @@ let signature ?(sorts = false) e (ctx : ctx) (type_ : Parse.expr) =
   (* [sorts]: the sort of the type is wanted, as for a record's field. *)
   let unused = e.sorts_unused in
   e.sorts_unused <- not sorts;
+  let constructors = e.constructor_obligations in
   let term, sort = Expression.check_type e ctx type_ in
   e.sorts_unused <- unused;
-  settle e;
+  if e.constructor_obligations == constructors then settle e
+  else finish_declaration ~defer:true e (Core.meta_count e.core);
   e.generalizing <- enclosing;
   let term, count = generalize e ctx g term in
   (term, sort, count)

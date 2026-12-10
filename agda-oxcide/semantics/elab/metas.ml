@@ -279,13 +279,16 @@ let settle_constructors e =
   | [] -> false
   | pending ->
       let progressed = ref false in
-      e.constructor_obligations <-
+      e.constructor_obligations <- [];
+      let waiting =
         List.filter
           (fun obligation ->
             let resolved = e.hooks.resolve_constructor e obligation in
             if resolved then progressed := true;
             not resolved)
-          pending;
+          pending
+      in
+      e.constructor_obligations <- e.constructor_obligations @ waiting;
       !progressed
 
 let ambiguous_constructor e obligation =
