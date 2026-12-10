@@ -148,6 +148,7 @@ and with_expr = {
   expression : expr;
   binder : int option;
   inversion : (expr * int) option;
+  starts_group : bool;
 }
 
 and directive = {

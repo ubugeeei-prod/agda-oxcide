@@ -104,25 +104,24 @@ let with_ e p ctx (rhs : rhs) =
         else Some { name; token; slot = ctx.level - 1 - index })
       rhs.inline_names
   in
-  let rec inline_patterns patterns = function
-    | ({ Parse.inversion = Some (written, _); _ } : Parse.with_expr) :: rest ->
-        inline_patterns (pattern_of e ctx written :: patterns) rest
-    | ordinary -> (List.rev patterns, ordinary)
-  in
-  let patterns, ordinary = inline_patterns [] node.withs in
-  let inline_count = List.length patterns in
-  let items = List.map (with_item e ctx) node.withs in
-  let add_patterns slots row =
-    let rec add index row = function
-      | [] -> row
-      | pattern :: rest ->
-          add (index + 1) (absorb row (pattern, slots.(index))) rest
-    in
-    add 0 row patterns
-  in
-  match (ordinary, node.withs) with
-  | [], { inversion = Some (written, _); _ } :: _ ->
-      let continuation = { node with token = written.first; withs = [] } in
+  match node.withs with
+  | ({ inversion = Some (written, _); _ } as first) :: rest ->
+      let rec group items patterns = function
+        | ({ Parse.inversion = Some (written, _); starts_group = false; _ } as
+           item)
+          :: rest ->
+            group (item :: items) (pattern_of e ctx written :: patterns) rest
+        | rest -> (List.rev items, List.rev patterns, rest)
+      in
+      let items, patterns, rest =
+        group [ first ] [ pattern_of e ctx written ] rest
+      in
+      let items = List.map (with_item e ctx) items in
+      let inline_count = List.length patterns in
+      let inline_names =
+        if rest = [] then [] else List.fold_left (inline_names e) [] patterns
+      in
+      let continuation = { node with token = written.first; withs = rest } in
       abstract ~inline_count ~captures e p ctx node.token items
         (fun of_parent inherited _ slots _ ->
           let bindings = ref inherited in
@@ -145,18 +144,23 @@ let with_ e p ctx (rhs : rhs) =
             ctx.names;
           let row =
             {
-              rhs = { node = continuation; rewrites = []; inline_names = [] };
+              rhs = { node = continuation; rewrites = []; inline_names };
               active = [];
               bindings = !bindings;
               dots = [];
               rest = [];
             }
           in
-          [ add_patterns slots row ])
-  | _ ->
-      let inline_names = List.fold_left (inline_names e) [] patterns in
-      abstract ~inline_count ~captures e p ctx node.token items
-        (fun _ inherited _ slots exposed ->
+          let rec add index row = function
+            | [] -> row
+            | pattern :: rest ->
+                add (index + 1) (absorb row (pattern, slots.(index))) rest
+          in
+          [ add 0 row patterns ])
+  | ordinary ->
+      let items = List.map (with_item e ctx) ordinary in
+      abstract ~captures e p ctx node.token items
+        (fun _ inherited _ _ exposed ->
           List.map
             (fun (child : node) ->
               let patterns =
@@ -174,7 +178,11 @@ let with_ e p ctx (rhs : rhs) =
               let row =
                 {
                   rhs =
-                    { node = child; rewrites = child.rewrites; inline_names };
+                    {
+                      node = child;
+                      rewrites = child.rewrites;
+                      inline_names = [];
+                    };
                   active = [];
                   bindings = [];
                   dots = [];
@@ -207,6 +215,5 @@ let with_ e p ctx (rhs : rhs) =
                     fail e pattern.origin "unexpected hidden pattern"
               in
               let row = align row exposed patterns in
-              add_patterns slots
-                { row with bindings = inherited @ row.bindings })
+              { row with bindings = inherited @ row.bindings })
             node.children)

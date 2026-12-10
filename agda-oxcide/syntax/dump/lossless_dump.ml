@@ -317,7 +317,7 @@ and declaration output depth (value : Parse.declaration) =
       List.iter (expr "rewrite") clause.rewrites;
       List.iter
         (fun (entry : Parse.with_expr) ->
-          row output next "with";
+          row output next (if entry.starts_group then "with_group" else "with");
           Option.iter (token_ref output (next + 1) "binder") entry.binder;
           expression output (next + 1) "expression" entry.expression;
           Option.iter

@@ -85,6 +85,30 @@ bad n with captured ← n
 ... | m = m
 |}
         "an inline with does not take separate clauses");
+  it "should scope completed inline groups over following with expressions"
+    (fun () ->
+      accepts
+        {|
+chain : ℕ → ℕ
+chain n with first ← suc n
+        with second ← suc first
+        with third ← suc (first + second)
+        = third
+
+chain-result : chain 1 ≡ 6
+chain-result = refl
+
+ordinary : ℕ → Bool → ℕ
+ordinary n flag with x ← suc n | flag
+                with x
+... | true | y = x + y
+... | false | y = n
+
+ordinary-result : ordinary 1 true ≡ 4
+ordinary-result = refl
+|};
+      rejects "bad : ℕ → ℕ\nbad n with n\n      with m ← n\n... | k = k\n"
+        "an inline with item cannot follow an ordinary one");
   it "should ensure that a rewrite takes no pattern in the clauses below"
     (fun () ->
       let even =
@@ -215,16 +239,18 @@ chosen = refl
 otherwise : choose 3 false ≡ 4
 otherwise = refl
 |};
-      rejects
+      accepts
         {|
-bad : ℕ → Bool → ℕ
-bad n b with k ← suc n | suc k | b
-... | zero  | true  = n
-... | zero  | false = n
-... | suc _ | true  = n
-... | suc _ | false = n
-|}
-        "not in scope: k");
+from-inline : ℕ → Bool → ℕ
+from-inline n b with k ← suc n | suc k | b
+... | zero  | true  = 0
+... | zero  | false = 0
+... | suc j | true  = j
+... | suc j | false = n
+
+computed : from-inline 4 true ≡ 5
+computed = refl
+|});
   it "should keep the constraint on repeated names written in one clause"
     (fun () ->
       accepts

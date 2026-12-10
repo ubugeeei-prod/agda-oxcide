@@ -133,8 +133,18 @@ let () =
       | [ declaration ] -> (
           match (clause declaration).withs with
           | [
-           { expression; inversion = Some (pattern, arrow); binder = Some eq };
-           { expression = proof; inversion = Some (refl, ascii); binder = None };
+           {
+             expression;
+             inversion = Some (pattern, arrow);
+             binder = Some eq;
+             starts_group = false;
+           };
+           {
+             expression = proof;
+             inversion = Some (refl, ascii);
+             binder = None;
+             starts_group = false;
+           };
           ] ->
               matches pattern.first "box";
               matches pattern.last "x";
@@ -153,6 +163,20 @@ let () =
       rejects "f x with p <- = x\n" "needs a pattern and an expression";
       rejects "f x with g x | p ← h x = x\n"
         "an inline with item cannot follow an ordinary one");
+  it "should retain the start of each consecutive with group" (fun () ->
+      match
+        declarations "f x\n  with y ← g x | z ← h x\n  with v ← h y\n  = v\n"
+      with
+      | [ declaration ] -> (
+          match (clause declaration).withs with
+          | [
+           { starts_group = false; _ };
+           { starts_group = false; _ };
+           { starts_group = true; _ };
+          ] ->
+              ()
+          | _ -> fail "expected two groups with three inline items")
+      | _ -> fail "expected one clause");
   it "should preserve the position of a lambda binder pattern" (fun () ->
       match declarations "pick = λ offset (x , y) → offset + x\n" with
       | [ declaration ] -> (

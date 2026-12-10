@@ -87,6 +87,15 @@ inline-unbox-β n = refl
 inline-shadow : ℕ → ℕ
 inline-shadow n with n ← suc n = n
 
+-- A consecutive group can use names bound by the preceding group.
+inline-chain : ℕ → ℕ
+inline-chain n with first ← suc n
+               with second ← suc first
+               = second
+
+inline-chain-β : inline-chain 1 ≡ 3
+inline-chain-β = refl
+
 inline-shadow-β : ∀ n → inline-shadow n ≡ suc n
 inline-shadow-β n = refl
 

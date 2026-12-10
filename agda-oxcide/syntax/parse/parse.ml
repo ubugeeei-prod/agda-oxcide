@@ -204,9 +204,12 @@ and clause_or_signature ?(erasure = None) cursor first =
         rewrites := expression cursor :: !rewrites
       done);
     let withs = ref [] in
-    if keyword cursor "with" then (
+    let ordinary = ref false in
+    let depth = cursor.depth in
+    while keyword cursor "with" do
+      if !withs <> [] && not !ordinary then enter cursor;
       ignore (take cursor);
-      let with_expression () =
+      let with_expression ~starts_group =
         let written = expression cursor in
         let arrow (expr : expr) =
           expr.first = expr.last
@@ -250,20 +253,18 @@ and clause_or_signature ?(erasure = None) cursor first =
             Some (name cursor))
           else None
         in
-        { expression; binder; inversion }
-      in
-      let first = with_expression () in
-      let ordinary = ref (first.inversion = None) in
-      withs := [ first ];
-      while accept cursor Lex.Bar do
-        let next = with_expression () in
-        (match next.inversion with
+        (match inversion with
         | Some (_, arrow) when !ordinary ->
             fail_at arrow "an inline with item cannot follow an ordinary one"
         | None -> ordinary := true
         | Some _ -> ());
-        withs := next :: !withs
-      done);
+        { expression; binder; inversion; starts_group }
+      in
+      withs := with_expression ~starts_group:(!withs <> []) :: !withs;
+      while accept cursor Lex.Bar do
+        withs := with_expression ~starts_group:false :: !withs
+      done
+    done;
     let rhs =
       if accept cursor Lex.Equals then Some (expression cursor) else None
     in
@@ -282,6 +283,7 @@ and clause_or_signature ?(erasure = None) cursor first =
         Some (Named_where { module_name; module_token; body }))
       else None
     in
+    cursor.depth <- depth;
     {
       token = first;
       decl =
