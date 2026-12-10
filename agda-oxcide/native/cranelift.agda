@@ -1,6 +1,6 @@
 {-# OPTIONS --safe --without-K #-}
 
-module clif where
+module cranelift where
 
 open import Agda.Builtin.Nat using (Nat; zero; suc; _+_)
 open import Agda.Builtin.Bool using (Bool; true; false)

@@ -412,9 +412,13 @@ impl Output {
 
 /// # Safety
 /// `words` points to `length` immutable initialized I64 words for this call.
-/// The caller must release the returned buffer exactly once with `agx_clif_free`.
+/// The caller must release the returned buffer exactly once with `agx_cranelift_free`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn agx_clif_build(words: *const i64, length: usize, mode: i32) -> Output {
+pub unsafe extern "C" fn agx_cranelift_build(
+    words: *const i64,
+    length: usize,
+    mode: i32,
+) -> Output {
     let result = catch_unwind(AssertUnwindSafe(|| {
         if words.is_null() || length > MAX_WORDS || !(0..=1).contains(&mode) {
             return Err("invalid Cranelift FFI arguments".into());
@@ -432,9 +436,9 @@ pub unsafe extern "C" fn agx_clif_build(words: *const i64, length: usize, mode: 
 }
 
 /// # Safety
-/// `output` is an unmodified live result of `agx_clif_build`, consumed once.
+/// `output` is an unmodified live result of `agx_cranelift_build`, consumed once.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn agx_clif_free(output: Output) {
+pub unsafe extern "C" fn agx_cranelift_free(output: Output) {
     unsafe {
         drop(Vec::from_raw_parts(
             output.data,
@@ -464,16 +468,16 @@ mod tests {
     fn foreign_abi_rejects_unknown_modes_and_null_inputs() {
         let words = constant();
         for mode in [-1, 2, i32::MAX] {
-            let output = unsafe { agx_clif_build(words.as_ptr(), words.len(), mode) };
+            let output = unsafe { agx_cranelift_build(words.as_ptr(), words.len(), mode) };
             assert_ne!(output.status, 0);
             unsafe {
-                agx_clif_free(output);
+                agx_cranelift_free(output);
             }
         }
-        let output = unsafe { agx_clif_build(std::ptr::null(), 0, 0) };
+        let output = unsafe { agx_cranelift_build(std::ptr::null(), 0, 0) };
         assert_ne!(output.status, 0);
         unsafe {
-            agx_clif_free(output);
+            agx_cranelift_free(output);
         }
     }
 

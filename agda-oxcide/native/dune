@@ -25,13 +25,13 @@
    (echo "(-lpthread -ldl -lm)"))))
 
 (library
- (name clif)
- (public_name agx-native.clif)
- (modules clif)
+ (name cranelift)
+ (public_name agx-native.cranelift)
+ (modules cranelift)
  (modes native)
  (foreign_stubs
   (language c)
-  (names clif_stubs))
+  (names cranelift_stubs))
  (foreign_archives agx_cranelift)
  (c_library_flags
   (:include native_flags.sexp))
@@ -39,13 +39,13 @@
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (test
- (name clif_test)
- (modules clif_test)
- (libraries agx-native.clif agx-parallel agx-dev.exec agx-test-support))
+ (name cranelift_test)
+ (modules cranelift_test)
+ (libraries agx-native.cranelift agx-parallel agx-dev.exec agx-test-support))
 
 (install
  (section lib)
- (files clif.agda))
+ (files cranelift.agda))
 
 (rule
  (alias runtest)

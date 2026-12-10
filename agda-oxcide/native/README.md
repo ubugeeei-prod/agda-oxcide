@@ -1,6 +1,6 @@
 # Native code
 
-`Clif` batches Cranelift builder operations in memory. One foreign call compiles
+`Cranelift` batches Cranelift builder operations in memory. One foreign call compiles
 one module, either to executable JIT memory or a host object exporting
 `agx_entry`. Both routes use the same builder and always run the Cranelift
 verifier. The initial API exposes I64 constants, arithmetic, comparisons,
@@ -27,7 +27,7 @@ Construction is capped at one million words, 4096 functions, 4096 blocks per
 function, and 64 parameters per function or block. These are initial bounds,
 not evidence that adversarial compilation has constant memory or time.
 
-`clif.agda` proves capacity and branch laws for the stated model. Native tests
+`cranelift.agda` proves capacity and branch laws for the stated model. Native tests
 exercise machine-code execution, object output, calls, branches, verifier
 failures, boundaries, and concurrent ownership. They are not a refinement proof
 for the OxCaml/C/Rust implementation or Cranelift.

@@ -34,7 +34,7 @@ let fail message = raise (Error message)
 
 let create ?(max_words = 1_000_000) () =
   if max_words < 4 || max_words > 1_000_000 then
-    invalid_arg "Clif.create: word limit must be between 4 and 1000000";
+    invalid_arg "Cranelift.create: word limit must be between 4 and 1000000";
   { max_words; words = 4; count = 0; functions = [] }
 
 let reserve owner count =
@@ -44,7 +44,7 @@ let reserve owner count =
 
 let declare owner ~parameters =
   if parameters < 0 || parameters > 64 then
-    invalid_arg "Clif.declare: parameter count must be between 0 and 64";
+    invalid_arg "Cranelift.declare: parameter count must be between 0 and 64";
   if owner.count = 4096 then fail "Cranelift function limit exceeded";
   reserve owner 4;
   let func =
@@ -68,7 +68,7 @@ let fresh func =
 
 let block func ~parameters =
   if parameters < 0 || parameters > 64 then
-    invalid_arg "Clif.block: parameter count must be between 0 and 64";
+    invalid_arg "Cranelift.block: parameter count must be between 0 and 64";
   if func.block_count = 4096 then fail "Cranelift block limit exceeded";
   reserve func.owner (2 + parameters);
   let parameters = Array.init parameters (fun _ -> fresh func) in
@@ -162,7 +162,7 @@ let return block value =
   block.terminated <- true
 
 external compile : int -> int array -> int * int64 * string @@ portable
-  = "agx_clif_compile"
+  = "agx_cranelift_compile"
 
 let commands owner entry =
   if entry.owner != owner then fail "Cranelift entry belongs to another module";
