@@ -25,6 +25,26 @@ private
 
   let modules = [ lib ] in
 
+  it "should keep pending equations in the source that created them" (fun () ->
+      let modules =
+        [ ("Small", "module Small where\nseed : Set₁\nseed = Set\n") ]
+      in
+      rejects ~modules
+        {|
+data Choice : Set where first second : Choice
+Pick : Choice → Set
+Pick first = ℕ
+Pick second = Bool
+
+data Shape (A : Set) (x : A) : Set where
+  shape : Shape A x
+
+import-here : Shape (Pick _) zero → Set₁
+import-here _ = Small.seed
+  where import Small
+|}
+        "unsolved metavariable");
+
   let two_modules =
     {|
 module A where

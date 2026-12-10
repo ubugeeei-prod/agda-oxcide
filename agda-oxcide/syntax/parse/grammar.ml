@@ -3,11 +3,11 @@ open Cursor
 
 type telescope_part =
   | Parameters of int * binding list
-  | Local_let of int * declaration list
+  | Local_declarations of int * declaration list
 
-type parenthesized_let =
-  | No_let
-  | Let_part of int * declaration list
+type parenthesized_declaration =
+  | No_declaration
+  | Telescope_declaration of int * declaration list
   | Let_atom of expr
 
 (* [⦇] and [⦈] standing alone are idiom brackets, never names. *)
@@ -28,11 +28,11 @@ let starts_tail cursor =
   | Lex.Keyword -> word cursor "let" || word cursor "do"
   | _ -> false
 
-let starts_parenthesized_let cursor =
+let starts_parenthesized cursor spelling =
   let keyword = cursor.position + 1 in
   kind cursor = Lex.Left_paren
   && raw_kind cursor keyword = Lex.Keyword
-  && matches cursor keyword "let"
+  && matches cursor keyword spelling
 
 let binder_name cursor =
   match kind cursor with
@@ -201,13 +201,13 @@ let rec expression cursor =
           let bindings = telescope cursor in
           pi_after cursor first telescope bindings
         else
-          match parenthesized_let cursor with
-          | Let_part (first, declarations) ->
+          match parenthesized_declaration cursor with
+          | Telescope_declaration (first, declarations) ->
               pi_with_locals cursor first telescope 1
-                [ Local_let (first, declarations) ]
+                [ Local_declarations (first, declarations) ]
           | Let_atom first ->
               arrow_after cursor (application_after cursor first)
-          | No_let -> arrow_after cursor (application cursor))
+          | No_declaration -> arrow_after cursor (application cursor))
   in
   leave cursor;
   result
@@ -227,16 +227,24 @@ and telescope cursor =
 
 (* Read the declarations once. An [in] continues an expression and a
    closing parenthesis continues the telescope outside it. *)
-and parenthesized_let cursor =
-  if not (starts_parenthesized_let cursor) then No_let
-  else
+and parenthesized_declaration cursor =
+  if starts_parenthesized cursor "open" then (
+    let opening = take cursor in
+    let declaration = cursor.declaration cursor in
+    expect cursor Lex.Right_paren;
+    match declaration.decl with
+    | Open _ -> Telescope_declaration (opening, [ declaration ])
+    | _ ->
+        fail_at declaration.token "expected a module opening in the telescope")
+  else if starts_parenthesized cursor "let" then (
     let opening = take cursor in
     enter cursor;
     enter cursor;
     let first = take cursor in
     let declarations = block cursor cursor.declaration in
     let result =
-      if accept cursor Lex.Right_paren then Let_part (opening, declarations)
+      if accept cursor Lex.Right_paren then
+        Telescope_declaration (opening, declarations)
       else
         let inner = let_body cursor first declarations in
         expect cursor Lex.Right_paren;
@@ -244,17 +252,19 @@ and parenthesized_let cursor =
     in
     leave cursor;
     leave cursor;
-    result
+    result)
+  else No_declaration
 
-and telescope_let cursor =
-  match parenthesized_let cursor with
-  | No_let -> None
-  | Let_part (first, declarations) -> Some (Local_let (first, declarations))
+and telescope_declaration cursor =
+  match parenthesized_declaration cursor with
+  | No_declaration -> None
+  | Telescope_declaration (first, declarations) ->
+      Some (Local_declarations (first, declarations))
   | Let_atom expression ->
       fail_at expression.first "expected a telescope binding"
 
 and pi_after cursor first read_bindings bindings =
-  match telescope_let cursor with
+  match telescope_declaration cursor with
   | None ->
       if bindings = [] then fail cursor "a quantifier needs a binder";
       expect cursor Lex.Arrow;
@@ -277,7 +287,7 @@ and pi_with_locals cursor first read_bindings count reversed =
       if bindings = [] then (count, reversed)
       else (count + 1, Parameters (start, bindings) :: reversed)
     in
-    match telescope_let cursor with
+    match telescope_declaration cursor with
     | Some local -> collect (count + 1) (local :: reversed)
     | None -> (count, reversed)
   in
@@ -292,7 +302,7 @@ and pi_with_locals cursor first read_bindings count reversed =
       (fun body -> function
         | Parameters (first, bindings) ->
             node cursor first (Pi (bindings, body))
-        | Local_let (first, declarations) ->
+        | Local_declarations (first, declarations) ->
             node cursor first (Let (declarations, body)))
       body parts
   in
@@ -383,7 +393,7 @@ and binders ?(lambda_patterns = false) ?(stop_at_let = false) cursor =
           (* [(open M e)]: left to the module header, which knows
              declarations. *)
           running := false
-      | Lex.Left_paren when stop_at_let && starts_parenthesized_let cursor ->
+      | Lex.Left_paren when stop_at_let && starts_parenthesized cursor "let" ->
           running := false
       | Lex.Left_paren when lambda_patterns ->
           let pattern = atom cursor in

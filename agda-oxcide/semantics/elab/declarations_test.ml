@@ -203,7 +203,7 @@ leak = Use.Self ℕ 3 refl
 |}
         )
         "not in scope: Use.Self";
-      rejects "f : (open M) → ℕ\nf = 0\n" "expected");
+      rejects "f : (open M) → ℕ\nf = 0\n" "no module M in scope");
   it "should ensure that private names stay inside their module" (fun () ->
       accepts
         {|

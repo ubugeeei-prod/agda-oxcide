@@ -33,6 +33,16 @@ module Pairs {left@(a , b) right@(c , d) : Σ ℕ (λ _ → ℕ)} where
 endpoints-β : Pairs.endpoints {left = 1 , 2} {right = 3 , 4} ≡ (1 , 4)
 endpoints-β = refl
 
+module Family (A : Set) where
+  Carrier : Set
+  Carrier = A
+
+local-opening : (A : Set) (open Family A using (Carrier)) → Carrier → Carrier
+local-opening A value = value
+
+local-opening-β : local-opening ℕ 3 ≡ 3
+local-opening-β = refl
+
 -- Function arrows associate to the right: A → B → C is A → (B → C). A type is
 -- therefore a list of domains and a final result.
 infixr 5 _⇒_

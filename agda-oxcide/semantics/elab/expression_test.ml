@@ -91,6 +91,27 @@ normal x = x
       in
       accepts (prefix ^ "closed : project 2 refl ≡ refl\nclosed = refl\n");
       rejects (prefix ^ "outside : ℕ\noutside = b\n") "not in scope: b");
+  it "should scope an opening in a function telescope over later binders"
+    (fun () ->
+      let prefix =
+        {|
+module Family (A : Set) where
+  Carrier : Set
+  Carrier = A
+
+local-opening : ∀ (A : Set) (open Family A using (Carrier)) (x : Carrier) → Carrier
+local-opening A x = x
+
+head-opening : (open Family ℕ renaming (Carrier to Here)) → Here → Here
+head-opening x = x
+|}
+      in
+      accepts
+        (prefix
+       ^ "computed : local-opening ℕ 3 ≡ head-opening 3\ncomputed = refl\n");
+      rejects
+        (prefix ^ "outside : Carrier → Carrier\noutside x = x\n")
+        "not in scope: Carrier");
   it "should apply do operands through in-scope operators" (fun () ->
       accepts
         {|

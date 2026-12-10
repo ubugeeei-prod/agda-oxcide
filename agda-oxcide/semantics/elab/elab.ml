@@ -281,13 +281,33 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
 and check_module session ~load ~solve ~observe ~root ~path ~name tokens file =
   let outer = session.view in
   let view = Interface.view () in
-  let before = Core.remaining_steps session.core in
+  let core = session.core in
+  let before = Core.remaining_steps core in
+  let pending = Core.postponed core in
+  let origin = Core.origin core in
+  core.postponed <- [];
+  Core.set_origin core 0;
   session.view <- view;
   let scope =
-    check_source session ~load ~solve ~observe ~root ~path ~name tokens file
+    Fun.protect
+      (fun () ->
+        let scope =
+          check_source session ~load ~solve ~observe ~root ~path ~name tokens
+            file
+        in
+        (match Core.postponed core with
+        | [] -> ()
+        | equation :: _ ->
+            raise
+              (source_error path tokens equation.origin
+                 "unsolved module equation"));
+        scope)
+      ~finally:(fun () ->
+        session.view <- outer;
+        core.postponed <- pending;
+        Core.set_origin core origin)
   in
-  session.view <- outer;
-  let steps = before - Core.remaining_steps session.core in
+  let steps = before - Core.remaining_steps core in
   Interface.spend outer steps;
   let id = session.interfaces in
   session.interfaces <- id + 1;
