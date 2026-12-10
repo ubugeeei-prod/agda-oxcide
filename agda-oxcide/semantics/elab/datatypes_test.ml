@@ -34,6 +34,20 @@ data Vec (A : Set) : ℕ → Set where
   [] : Vec ℕ zero
 |}
         "declared parameters");
+  it "should infer constructor fields from omitted datatype parameters"
+    (fun () ->
+      accepts
+        {|
+module _ {A : Set} (equal : A → A → Set) where
+  data Related (x y : A) : Set where
+    proof : equal x y → Related x y
+
+  data IsEquality {x y} : Related x y → Set where
+    exact : ∀ evidence → IsEquality (proof evidence)
+
+  recover : {x y : A} {r : Related x y} → IsEquality r → equal x y
+  recover (exact evidence) = evidence
+|});
   it "should make generalized indices hidden constructor fields" (fun () ->
       accepts
         {|

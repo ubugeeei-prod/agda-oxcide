@@ -87,3 +87,15 @@ value (next i) = suc (value i)
 
 count-steps : value (next (next (first {n = zero}))) ≡ 2
 count-steps = refl
+
+-- The constructor's enclosing parameters determine the type of its
+-- untyped field through the dependent index of the returned datatype.
+module _ {A : Set} (equal : A → A → Set) where
+  data Related (x y : A) : Set where
+    proof : equal x y → Related x y
+
+  data IsEquality {x y} : Related x y → Set where
+    exact : ∀ evidence → IsEquality (proof evidence)
+
+  recover : {x y : A} {r : Related x y} → IsEquality r → equal x y
+  recover (exact evidence) = evidence

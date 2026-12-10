@@ -198,7 +198,6 @@ let data e ctx token name params signature constructors =
                             ("the constructor type is not well-formed after \
                               generalization: " ^ reason))
                   in
-                  finish_declaration e mark;
                   let value = eval e inner term in
                   let rec peel level fields type_ =
                     match Core.force e.core type_ with
@@ -209,15 +208,18 @@ let data e ctx token name params signature constructors =
                         let arguments = arguments_of_spine spine in
                         List.iteri
                           (fun slot argument ->
-                            if
-                              slot < info.parameters
-                              && not
-                                   (Core.convertible e.core level argument
-                                      (slot_value inner slot))
-                            then
-                              fail e type_position
-                                "a constructor must target its datatype \
-                                 applied to the declared parameters")
+                            if slot < info.parameters then
+                              let parameter = slot_value inner slot in
+                              if
+                                not
+                                  (Core.convertible e.core level argument
+                                     parameter
+                                  || Core.try_equate e.core level argument
+                                       parameter)
+                              then
+                                fail e type_position
+                                  "a constructor must target its datatype \
+                                   applied to the declared parameters")
                           arguments;
                         fields
                     | other ->
@@ -226,7 +228,10 @@ let data e ctx token name params signature constructors =
                           ^ Core.print e.core (generic_names level)
                               (Core.quote e.core level other))
                   and type_position = type_.first in
+                  (* The result fixes any omitted datatype parameters, which
+                     may still occur in the type of an inferred field. *)
                   let fields = peel inner.level 0 value in
+                  finish_declaration e mark;
                   if
                     not (Core.sort_leq e.core inner.level constructor_sort sort)
                   then
