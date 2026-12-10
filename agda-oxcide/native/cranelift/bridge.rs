@@ -1,8 +1,12 @@
 //! Cranelift builder commands, not a language runtime. Each call owns a module;
 //! no OCaml pointers, JIT allocations, or symbol tables survive that call.
 
+mod dump;
+
+use cranelift_codegen::Context;
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::{AbiParam, InstBuilder, UserFuncName, Value, types};
+use cranelift_codegen::isa::OwnedTargetIsa;
 use cranelift_codegen::settings::{self, Configurable};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_jit::{JITBuilder, JITModule};
@@ -11,6 +15,13 @@ use cranelift_object::{ObjectBuilder, ObjectModule};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 const MAX_WORDS: usize = 1_000_000;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Jit,
+    Object,
+    Dump,
+}
 
 struct Reader<'a> {
     words: &'a [i64],
@@ -213,7 +224,11 @@ fn arguments(r: &mut Reader<'_>, values: usize) -> Result<Vec<usize>, String> {
     (0..count).map(|_| r.count(values)).collect()
 }
 
-fn build<M: Module>(module: &mut M, program: &Program) -> Result<Vec<FuncId>, String> {
+fn build<M: Module>(
+    module: &mut M,
+    program: &Program,
+    mut verified: impl FnMut(&mut M, FuncId, &mut Context) -> Result<(), String>,
+) -> Result<Vec<FuncId>, String> {
     let mut ids = Vec::with_capacity(program.functions.len());
     for (index, function) in program.functions.iter().enumerate() {
         let mut signature = module.make_signature();
@@ -338,23 +353,36 @@ fn build<M: Module>(module: &mut M, program: &Program) -> Result<Vec<FuncId>, St
             b.seal_all_blocks();
             b.finalize(module.target_config());
         }
-        // Always verify, including release builds, before any machine code runs.
         cranelift_codegen::verify_function(&context.func, module.isa())
             .map_err(|e| e.to_string())?;
-        module
-            .define_function(ids[index], &mut context)
-            .map_err(|e| e.to_string())?;
+        verified(module, ids[index], &mut context)?;
         module.clear_context(&mut context);
     }
     Ok(ids)
 }
 
-fn compile(words: &[i64], object: bool) -> Result<(i64, Vec<u8>), String> {
+fn define_function<M: Module>(
+    module: &mut M,
+    id: FuncId,
+    context: &mut Context,
+) -> Result<(), String> {
+    module
+        .define_function(id, context)
+        .map_err(|e| e.to_string())
+}
+
+fn object_module(isa: OwnedTargetIsa) -> Result<ObjectModule, String> {
+    let builder =
+        ObjectBuilder::new(isa, "agx", default_libcall_names()).map_err(|e| e.to_string())?;
+    Ok(ObjectModule::new(builder))
+}
+
+fn compile(words: &[i64], mode: Mode) -> Result<(i64, Vec<u8>), String> {
     let program = Program::read(words)?;
     let mut flags = settings::builder();
     flags.set("opt_level", "speed").map_err(|e| e.to_string())?;
     flags
-        .set("is_pic", if object { "true" } else { "false" })
+        .set("is_pic", if mode == Mode::Jit { "false" } else { "true" })
         .map_err(|e| e.to_string())?;
     flags
         .set("use_colocated_libcalls", "false")
@@ -363,26 +391,36 @@ fn compile(words: &[i64], object: bool) -> Result<(i64, Vec<u8>), String> {
         .map_err(str::to_owned)?
         .finish(settings::Flags::new(flags))
         .map_err(|e| e.to_string())?;
-    if object {
-        let builder =
-            ObjectBuilder::new(isa, "agx", default_libcall_names()).map_err(|e| e.to_string())?;
-        let mut module = ObjectModule::new(builder);
-        build(&mut module, &program)?;
-        Ok((0, module.finish().emit().map_err(|e| e.to_string())?))
-    } else {
-        let mut memory = JitMemory(Some(JITModule::new(JITBuilder::with_isa(
-            isa,
-            default_libcall_names(),
-        ))));
-        let module = memory.0.as_mut().unwrap();
-        {
-            let ids = build(module, &program)?;
-            module.finalize_definitions().map_err(|e| e.to_string())?;
-            let pointer = module.get_finalized_function(ids[program.entry]);
-            // The verified exported entry has the host C ABI, no parameters,
-            // and one I64 result. Its memory is live until free_memory below.
-            let entry: extern "C" fn() -> i64 = unsafe { std::mem::transmute(pointer) };
-            Ok((entry(), Vec::new()))
+    match mode {
+        Mode::Jit => {
+            let mut memory = JitMemory(Some(JITModule::new(JITBuilder::with_isa(
+                isa,
+                default_libcall_names(),
+            ))));
+            let module = memory.0.as_mut().unwrap();
+            {
+                let ids = build(module, &program, define_function)?;
+                module.finalize_definitions().map_err(|e| e.to_string())?;
+                let pointer = module.get_finalized_function(ids[program.entry]);
+                // The verified exported entry has the host C ABI, no parameters,
+                // and one I64 result. Its memory is live until free_memory below.
+                let entry: extern "C" fn() -> i64 = unsafe { std::mem::transmute(pointer) };
+                Ok((entry(), Vec::new()))
+            }
+        }
+        Mode::Object => {
+            let mut module = object_module(isa)?;
+            build(&mut module, &program, define_function)?;
+            Ok((0, module.finish().emit().map_err(|e| e.to_string())?))
+        }
+        Mode::Dump => {
+            let mut module = object_module(isa)?;
+            let mut dump = dump::Dump::new();
+            build(&mut module, &program, |module, id, context| {
+                dump.function(module.declarations(), id, &context.func)
+                    .map_err(|e| e.message().to_owned())
+            })?;
+            Ok((0, dump.finish()))
         }
     }
 }
@@ -420,13 +458,16 @@ pub unsafe extern "C" fn agx_cranelift_build(
     mode: i32,
 ) -> Output {
     let result = catch_unwind(AssertUnwindSafe(|| {
-        if words.is_null() || length > MAX_WORDS || !(0..=1).contains(&mode) {
+        if words.is_null() || length > MAX_WORDS {
             return Err("invalid Cranelift FFI arguments".into());
         }
-        compile(
-            unsafe { std::slice::from_raw_parts(words, length) },
-            mode == 1,
-        )
+        let mode = match mode {
+            0 => Mode::Jit,
+            1 => Mode::Object,
+            2 => Mode::Dump,
+            _ => return Err("invalid Cranelift FFI arguments".into()),
+        };
+        compile(unsafe { std::slice::from_raw_parts(words, length) }, mode)
     }));
     match result {
         Ok(Ok((value, bytes))) => Output::new(0, value, bytes),
@@ -460,14 +501,16 @@ mod tests {
     fn truncated_commands_never_reach_codegen() {
         let words = constant();
         for end in 0..words.len() {
-            assert!(compile(&words[..end], false).is_err());
+            for mode in [Mode::Jit, Mode::Object, Mode::Dump] {
+                assert!(compile(&words[..end], mode).is_err());
+            }
         }
     }
 
     #[test]
     fn foreign_abi_rejects_unknown_modes_and_null_inputs() {
         let words = constant();
-        for mode in [-1, 2, i32::MAX] {
+        for mode in [-1, 3, i32::MAX] {
             let output = unsafe { agx_cranelift_build(words.as_ptr(), words.len(), mode) };
             assert_ne!(output.status, 0);
             unsafe {
@@ -485,14 +528,14 @@ mod tests {
     fn duplicate_values_and_out_of_range_operands_are_rejected() {
         let mut words = constant();
         words[11] = 1;
-        assert!(compile(&words, false).is_err());
+        assert!(compile(&words, Mode::Jit).is_err());
         let mut words = constant();
         words[14] = 1;
-        assert!(compile(&words, false).is_err());
+        assert!(compile(&words, Mode::Jit).is_err());
     }
 
     #[test]
     fn host_jit_really_executes_machine_code() {
-        assert_eq!(compile(&constant(), false).unwrap().0, 42);
+        assert_eq!(compile(&constant(), Mode::Jit).unwrap().0, 42);
     }
 }

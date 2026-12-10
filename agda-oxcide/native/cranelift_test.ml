@@ -1,5 +1,5 @@
 let describe, require, raises = Test.(describe, require, raises)
-let invalid_argument = Test.invalid_argument
+let equal_string, invalid_argument = Test.(equal_string, invalid_argument)
 
 let () =
   describe "cranelift" @@ fun it ->
@@ -136,6 +136,67 @@ let () =
           require (linked.status = Exec.Exited 0) linked.stderr;
           let ran = Exec.run [ executable ] in
           require (ran.status = Exec.Exited 0) ran.stderr));
+  it "should snapshot verified SSA, branch arguments, and function calls"
+    (fun () ->
+      let module_ = Cranelift.create () in
+      let add = Cranelift.declare module_ ~parameters:2 in
+      let entry = Cranelift.declare module_ ~parameters:0 in
+      let body, args = Cranelift.block add ~parameters:2 in
+      Cranelift.return body
+        (Cranelift.binary body Cranelift.Add args.(0) args.(1));
+      let first, _ = Cranelift.block entry ~parameters:0 in
+      let yes, _ = Cranelift.block entry ~parameters:0 in
+      let no, _ = Cranelift.block entry ~parameters:0 in
+      let merge, args = Cranelift.block entry ~parameters:1 in
+      let zero = Cranelift.iconst first 0 in
+      let one = Cranelift.iconst first 1 in
+      let condition = Cranelift.compare first Cranelift.Signed_less zero one in
+      Cranelift.branch first condition ~yes ~no;
+      Cranelift.jump yes merge [| Cranelift.iconst yes 40 |];
+      Cranelift.jump no merge [| Cranelift.iconst no 17 |];
+      let two = Cranelift.iconst merge 2 in
+      Cranelift.return merge (Cranelift.call merge add [| args.(0); two |]);
+      let snapshot = Cranelift.dump module_ ~entry in
+      equal_word ~expected:42 (Cranelift.run module_ ~entry);
+      equal_string ~expected:snapshot (Cranelift.dump module_ ~entry);
+      Snap.check ~file:"cranelift.snap"
+        ~path:"agda-oxcide/native/cranelift.snap" snapshot);
+  it "should detect a changed instruction in a separate module" (fun () ->
+      let dump number =
+        let module_, entry = constant number in
+        Cranelift.dump module_ ~entry
+      in
+      let first = dump 42 in
+      equal_string ~expected:first (dump 42);
+      require (first <> dump 43) "a changed constant produced identical IR";
+      require
+        (Exec.contains (dump min_int) (Printf.sprintf "iconst %d" min_int))
+        "the signed immediate changed in the dump");
+  it "should dump a verified loop without executing it" (fun () ->
+      let module_ = Cranelift.create () in
+      let entry = Cranelift.declare module_ ~parameters:0 in
+      let first, _ = Cranelift.block entry ~parameters:0 in
+      let loop, _ = Cranelift.block entry ~parameters:0 in
+      Cranelift.jump first loop [||];
+      Cranelift.jump loop loop [||];
+      require
+        (Exec.contains
+           (Cranelift.dump module_ ~entry)
+           "  b1():\n    jump b1()\n")
+        "the loop backedge is missing");
+  it "should refuse a dump larger than its snapshot limit" (fun () ->
+      let module_ = Cranelift.create () in
+      let entry = Cranelift.declare module_ ~parameters:0 in
+      let body, _ = Cranelift.block entry ~parameters:0 in
+      for _ = 1 to 50_000 do
+        ignore (Cranelift.iconst body 0)
+      done;
+      Cranelift.return body (Cranelift.iconst body 0);
+      raises ~expected:"Cranelift dump exceeds the byte limit"
+        ~matches:(function
+          | Cranelift.Error "Cranelift dump exceeds the byte limit" -> true
+          | _ -> false)
+        (fun () -> ignore (Cranelift.dump module_ ~entry)));
   it "should ensure that owners, arity, and termination are checked" (fun () ->
       let module_, entry = constant 42 in
       let foreign, other = constant 17 in
@@ -156,16 +217,17 @@ let () =
       errors (fun () -> ignore (Cranelift.iconst body 42));
       errors (fun () -> ignore (Cranelift.run module_ ~entry)));
   it "should ensure that the verifier rejects non-dominating values" (fun () ->
-      let module_ = Cranelift.create () in
-      let entry = Cranelift.declare module_ ~parameters:0 in
-      let first, _ = Cranelift.block entry ~parameters:0 in
-      let yes, _ = Cranelift.block entry ~parameters:0 in
-      let no, _ = Cranelift.block entry ~parameters:0 in
+      let module_, entry = constant 42 in
+      let invalid = Cranelift.declare module_ ~parameters:0 in
+      let first, _ = Cranelift.block invalid ~parameters:0 in
+      let yes, _ = Cranelift.block invalid ~parameters:0 in
+      let no, _ = Cranelift.block invalid ~parameters:0 in
       Cranelift.branch first (Cranelift.iconst first 1) ~yes ~no;
       let only_yes = Cranelift.iconst yes 42 in
       Cranelift.return yes only_yes;
       Cranelift.return no only_yes;
-      errors (fun () -> ignore (Cranelift.run module_ ~entry)));
+      errors (fun () -> ignore (Cranelift.run module_ ~entry));
+      errors (fun () -> ignore (Cranelift.dump module_ ~entry)));
   it "should ensure that independent domains own their JIT memory" (fun () ->
       let jobs =
         Parallel.map ~max_workers:4

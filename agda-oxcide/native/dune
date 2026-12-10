@@ -1,6 +1,10 @@
 (rule
  (targets libagx_cranelift.a)
- (deps cranelift/Cargo.toml cranelift/Cargo.lock cranelift/bridge.rs)
+ (deps
+  cranelift/Cargo.toml
+  cranelift/Cargo.lock
+  cranelift/bridge.rs
+  cranelift/dump.rs)
  (action
   (progn
    (run
@@ -41,11 +45,16 @@
 (test
  (name cranelift_test)
  (modules cranelift_test)
- (libraries agx-native.cranelift agx-parallel agx-exec agx-test))
+ (libraries agx-native.cranelift agx-parallel agx-exec agx-snap agx-test)
+ (deps cranelift.snap))
 
 (install
  (section lib)
  (files cranelift.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE cranelift/notices.md))
 
 (rule
  (alias runtest)
@@ -53,7 +62,8 @@
   libagx_cranelift.a
   cranelift/Cargo.toml
   cranelift/Cargo.lock
-  cranelift/bridge.rs)
+  cranelift/bridge.rs
+  cranelift/dump.rs)
  (action
   (run
    cargo

@@ -196,3 +196,4 @@ let invoke mode owner entry =
 
 let run owner ~entry = fst (invoke 0 owner entry)
 let object_code owner ~entry = snd (invoke 1 owner entry)
+let dump owner ~entry = snd (invoke 2 owner entry)

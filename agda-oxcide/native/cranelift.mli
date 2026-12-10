@@ -31,3 +31,8 @@ val run : t -> entry:func -> int64
 val object_code : t -> entry:func -> string
 (** Compile the same module to a host object exporting [agx_entry]. The result
     is binary object data, never textual or serialized intermediate code. *)
+
+val dump : t -> entry:func -> string
+(** Render the verified pre-codegen Cranelift IR as an [agx-ir cranelift v1]
+    snapshot. The output includes all declared functions. Raises [Error] if
+    verification fails or the snapshot exceeds 1 MiB. *)
