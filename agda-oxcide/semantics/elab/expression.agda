@@ -46,6 +46,25 @@ module LeftFixity where
     3) ≡ 2
   do-keeps-its-grouping = refl
 
+module OperatorShadowing where
+  _>>=_ : {A B : Set} → A → (A → B) → B
+  x >>= k = k x
+
+  _>>_ : ℕ → ℕ → ℕ
+  x >> y = x + y
+
+  sequence-shadowing : (do
+    _>>_ ← (λ (_ _ : ℕ) → 7)
+    1
+    2) ≡ 7
+  sequence-shadowing = refl
+
+  bind-shadowing : (do
+    _>>=_ ← (λ (_ : ℕ) (_ : ℕ → ℕ) → 8)
+    x ← 1
+    x) ≡ 8
+  bind-shadowing = refl
+
 -- The relation comes from the operation passed as an argument. Comparing
 -- its hidden binders directly leaves distinct rigid arguments for the
 -- unknown relation. Both checkers elaborate the omitted relation below.

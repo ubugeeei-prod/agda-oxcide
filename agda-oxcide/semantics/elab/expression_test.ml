@@ -496,11 +496,45 @@ apply F wrap _>>=_ mf mx = do
     \  zero\n"
     "constructor or pattern synonym in a do bind"
 
+let do_operators_can_be_shadowed_by_a_bind () =
+  let bind = {|
+_>>=_ : {A B : Set} → A → (A → B) → B
+x >>= k = k x
+|} in
+  let sequence_block =
+    {|
+sequence : ℕ
+sequence = do
+  _>>_ ← (λ (_ _ : ℕ) → 7)
+  1
+  2
+|}
+  in
+  accepts
+    (bind ^ {|
+_>>_ : ℕ → ℕ → ℕ
+x >> y = x + y
+|} ^ sequence_block
+   ^ {|
+sequence-result : sequence ≡ 7
+sequence-result = refl
+
+bind-result : (do
+  _>>=_ ← (λ (_ : ℕ) (_ : ℕ → ℕ) → 8)
+  x ← 1
+  x) ≡ 8
+bind-result = refl
+|}
+    );
+  rejects (bind ^ sequence_block) "not in scope for do notation: _>>_"
+
 let () =
   describe "expression"
     [
       it "should apply do operands through in-scope operators"
         do_uses_local_operators_and_lexical_binders;
+      it "should respect shadowing of generated operators under a do bind"
+        do_operators_can_be_shadowed_by_a_bind;
       it "should ensure that hidden arguments are inserted and can be given"
         hidden_arguments_are_inserted_and_can_be_given;
       it
