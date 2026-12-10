@@ -85,6 +85,37 @@ report-resource syntactic ()
 report-resource typing ()
 report-resource budget p = refl
 
+-- The dump entrypoint admits exactly one input. A rejected lossless parse may
+-- expose its retained bytes; checked HIR is published only after acceptance.
+one-input : List ℕ → Maybe ℕ
+one-input (p ∷ []) = just p
+one-input _ = nothing
+
+dump-input : ∀ ps p → one-input ps ≡ just p → ps ≡ p ∷ []
+dump-input [] p ()
+dump-input (p ∷ []) .p refl = refl
+dump-input (q ∷ r ∷ ps) p ()
+
+data Stage : Set where
+  lossless hir : Stage
+
+published : Stage → Outcome → Bool
+published lossless rejected = true
+published _ success = true
+published _ _ = false
+
+hir-published : ∀ o → published hir o ≡ true → o ≡ success
+hir-published success _ = refl
+hir-published rejected ()
+hir-published usage ()
+hir-published resource ()
+hir-published io ()
+hir-published internal ()
+
+resource-unpublished : ∀ stage → published stage resource ≡ false
+resource-unpublished lossless = refl
+resource-unpublished hir = refl
+
 ------------------------------------------------------------------------
 -- Every argument vector is a usage error or a request for at least one file
 

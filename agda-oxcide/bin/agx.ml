@@ -2,9 +2,19 @@ exception Input_limit
 exception Stop of int
 
 let usage =
-  "Usage: agx <check|fmt|lint|prove> [OPTIONS] FILE...\n       agx lsp"
+  "Usage: agx <check|fmt|lint|prove> [OPTIONS] FILE...\n\
+  \       agx dump <lossless|hir> [OPTIONS] FILE\n\
+  \       agx lsp"
 
-type workflow = Checking | Formatting | Linting | Proving
+type dump = Lossless | Hir
+type dump_request = { stage : dump; mutable max_dump_bytes : int }
+
+type workflow =
+  | Checking
+  | Formatting
+  | Linting
+  | Proving
+  | Dumping of dump_request
 
 let one_line text =
   let limit = ref (min 4096 (String.length text)) in
@@ -194,6 +204,49 @@ let report ~mode ~color display diagnostic =
   flush stderr;
   raise (Stop outcome.status)
 
+let dump_byte_limit = 1024 * 1024
+
+let dump_ir ~report ~path ~display ~max_bytes ~load ~max_steps
+    { stage; max_dump_bytes } source =
+  let dump_resource message =
+    report display
+      {
+        Check.kind = Resource;
+        source = None;
+        file = None;
+        start = 0;
+        length = 0;
+        line = 1;
+        column = 1;
+        message;
+      }
+  in
+  let write text =
+    output_string stdout text;
+    flush stdout
+  in
+  match stage with
+  | Lossless -> (
+      let tokens = Lex.scan ~max_bytes source in
+      try
+        match Check.parse tokens with
+        | Ok parsed ->
+            write (Lossless_dump.render ~max_bytes:max_dump_bytes parsed)
+        | Error diagnostic ->
+            if diagnostic.kind <> Check.Resource then
+              write
+                (Lossless_dump.render_tokens ~max_bytes:max_dump_bytes tokens);
+            report display diagnostic
+      with Lossless_dump.Resource_exhausted _ ->
+        dump_resource "lossless dump budget exhausted")
+  | Hir -> (
+      match Check.run ~max_bytes ~max_steps ~path ~load source with
+      | Error diagnostic -> report display diagnostic
+      | Ok checked -> (
+          match Hir_dump.render ~max_bytes:max_dump_bytes checked with
+          | Ok text -> write text
+          | Error error -> dump_resource (Hir_dump.error_message error)))
+
 let execute mode arguments =
   let max_bytes = ref (16 * 1024 * 1024) in
   let remaining_steps = ref step_budget in
@@ -234,6 +287,19 @@ let execute mode arguments =
              " Check formatting without writing output" );
          ]
        else [])
+    @ (match mode with
+      | Dumping request ->
+          [
+            ( "--max-dump-bytes",
+              Arg.Int
+                (fun value ->
+                  if value < 1 || value > dump_byte_limit then
+                    raise
+                      (Arg.Bad "--max-dump-bytes must be between 1 and 1048576");
+                  request.max_dump_bytes <- value),
+              "N Maximum dump bytes (up to 1 MiB)" );
+          ]
+      | Checking | Formatting | Linting | Proving -> [])
     @ [
         ( "--diagnostics",
           Arg.Symbol
@@ -266,6 +332,10 @@ let execute mode arguments =
     usage;
   let files = List.rev !files in
   if files = [] then raise (Arg.Bad "expected at least one file");
+  (match mode with
+  | Dumping _ when List.length files <> 1 ->
+      raise (Arg.Bad "dump expects exactly one file")
+  | _ -> ());
   if mode = Formatting && (not !check_format) && List.length files <> 1 then
     raise
       (Arg.Bad "fmt writes one file to stdout; use --check for multiple files");
@@ -319,6 +389,10 @@ let execute mode arguments =
             emit
               (check_source ~mode:diagnostic_mode ~color ~max_bytes ~includes
                  budget ~path ~display source)
+        | Dumping request ->
+            budget.bytes <- budget.bytes - Source.length source;
+            dump_ir ~report ~path ~display ~max_bytes ~load:(load path source)
+              ~max_steps:budget.steps request source
         | Proving -> (
             budget.bytes <- budget.bytes - Source.length source;
             match
@@ -408,6 +482,14 @@ let main () =
   match Array.to_list Sys.argv with
   | [ _; "--help" ] | [ _; "-h" ] -> print_endline usage
   | [ _; "--version" ] -> print_endline "agx (development)"
+  | [ _; "dump"; ("--help" | "-h") ] -> print_endline usage
+  | _ :: "dump" :: (("lossless" | "hir") as stage) :: _ ->
+      set_binary_mode_in stdin true;
+      set_binary_mode_out stdout true;
+      let stage = if stage = "lossless" then Lossless else Hir in
+      execute
+        (Dumping { stage; max_dump_bytes = dump_byte_limit })
+        (Array.sub Sys.argv 2 (Array.length Sys.argv - 2))
   | [ _; "lsp" ] ->
       set_binary_mode_in stdin true;
       set_binary_mode_out stdout true;

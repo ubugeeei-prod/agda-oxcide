@@ -10,9 +10,11 @@
   unix
   agx-json-rpc
   agx-parallel
+  agx-syntax.dump
   agx-syntax.lex
   agx-syntax.parse
   agx-semantics.check
+  agx-semantics.dump
   agx-fmt
   agx-lint
   agx-prove

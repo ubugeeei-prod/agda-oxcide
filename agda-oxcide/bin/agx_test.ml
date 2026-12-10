@@ -77,6 +77,60 @@ let () =
         "(0 definitions)";
       containing (expect ~input:"U : Set₁\nU = Set\n" 0 [ "check"; "-" ]).stdout
         "(1 definitions)");
+  it "should dump the same IR from a file and from standard input" (fun () ->
+      let identity = List.hd fixtures in
+      let input = In_channel.with_open_bin identity In_channel.input_all in
+      List.iter
+        (fun (stage, heading) ->
+          let file = expect 0 [ "dump"; stage; identity ] in
+          let piped = expect ~input 0 [ "dump"; stage; "-" ] in
+          require
+            (String.starts_with ~prefix:heading file.stdout)
+            "missing versioned IR header";
+          equal_string ~expected:file.stdout piped.stdout;
+          equal_string ~expected:"" file.stderr;
+          equal_string ~expected:"" piped.stderr)
+        [ ("lossless", "agx-ir lossless v1\n"); ("hir", "agx-ir hir v1\n") ]);
+  it "should show recoverable syntax and withhold rejected checked HIR"
+    (fun () ->
+      let malformed =
+        expect ~input:"\255" 1
+          [ "dump"; "lossless"; "--diagnostics"; "compact"; "-" ]
+      in
+      containing malformed.stdout "agx-ir lossless v1";
+      containing malformed.stdout "concrete unavailable";
+      containing malformed.stderr "lexical: invalid UTF-8";
+      let incomplete = expect ~input:"U :" 1 [ "dump"; "lossless"; "-" ] in
+      containing incomplete.stdout "agx-ir lossless v1";
+      containing incomplete.stdout "concrete unavailable";
+      containing incomplete.stderr "syntax";
+      let unchecked =
+        expect ~input:"bad : Set\nbad = Set\n" 1 [ "dump"; "hir"; "-" ]
+      in
+      equal_string ~expected:"" unchecked.stdout;
+      containing unchecked.stderr "typing");
+  it "should report a dump limit with no partial output" (fun () ->
+      let identity = List.hd fixtures in
+      List.iter
+        (fun stage ->
+          let bounded =
+            expect 3 [ "dump"; stage; "--max-dump-bytes"; "1"; identity ]
+          in
+          equal_string ~expected:"" bounded.stdout;
+          containing bounded.stderr "resource";
+          ignore
+            (expect 2
+               [ "dump"; stage; "--max-dump-bytes"; "1048577"; identity ]);
+          ignore (expect 2 [ "dump"; stage; identity; identity ]))
+        [ "lossless"; "hir" ];
+      let typing = expect 3 [ "dump"; "hir"; "--max-steps"; "0"; identity ] in
+      equal_string ~expected:"" typing.stdout;
+      let recovery =
+        expect ~input:"\255" 3
+          [ "dump"; "lossless"; "--max-dump-bytes"; "1"; "-" ]
+      in
+      equal_string ~expected:"" recovery.stdout;
+      containing recovery.stderr "resource");
   it "should handle formatting and linting" (fun () ->
       Exec.with_directory (fun directory ->
           let source = Filename.concat directory "style.agda" in
