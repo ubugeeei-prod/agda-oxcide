@@ -395,16 +395,32 @@ let check_application ~check ~apply e ctx token term type_
             ctx.level
             (Core.instantiate e.core closure (VRigid (ctx.level, []))))
   in
-  let rec overloaded (atom : Parse.expr) =
-    match atom.form with
-    | Parse.Paren inner -> overloaded inner
-    | Parse.Ident
-      when atom.first <> atom.last || local 0 (text e atom.first) ctx.names < 0
-      -> (
-        match find_entity e atom with
-        | Some (Constructors (_ :: _ :: _)) -> true
-        | _ -> false)
+  let is_overloaded = function
+    | Some (Constructors (_ :: _ :: _)) -> true
     | _ -> false
+  in
+  let rec overloaded ~bare = function
+    | Mixfix.Apply (head, _) -> overloaded ~bare:true head
+    | Mixfix.Operator (name, origin, _) | Mixfix.Section (_, name, origin, _) ->
+        let scope =
+          if qualified_operator origin then qualifier e origin
+          else if local 0 name ctx.names < 0 then Some e.scope
+          else None
+        in
+        is_overloaded
+          (Option.bind scope (fun scope ->
+               Option.map
+                 (fun entry -> entry.Scope.entity)
+                 (Scope.find scope name)))
+    | Mixfix.Leaf atom -> (
+        match atom.form with
+        | Parse.Paren inner -> overloaded ~bare (tree_of e ctx inner)
+        | Parse.Ident
+          when bare
+               && (atom.first <> atom.last
+                  || local 0 (text e atom.first) ctx.names < 0) ->
+            is_overloaded (find_entity e atom)
+        | _ -> false)
   in
   let rec plan type_ (arguments : argument list) operands =
     match (Core.force e.core type_, arguments) with
@@ -420,26 +436,26 @@ let check_application ~check ~apply e ctx token term type_
           rest
           (Waiting (argument, domain, binder.irrelevant) :: operands)
     | ( VPi (binder, domain, closure),
-        [
-          ({
-             arg_visibility = Explicit;
-             arg_name = None;
-             arg_tree = Mixfix.Leaf atom;
-             arg_binders = [];
-             arg_checker = None;
-             _;
-           } as argument);
-        ] )
+        ({
+           arg_visibility = Explicit;
+           arg_name = None;
+           arg_tree;
+           arg_binders = [];
+           arg_checker = None;
+           _;
+         } as argument)
+        :: rest )
       when binder.visibility = Explicit
-           && (not binder.irrelevant) && overloaded atom
-           && unknown_result ctx domain ->
-        (* In [cong suc], the proof's expected equality can determine which
-           [suc] builds both sides before the constructor itself is checked. *)
-        Core.set_origin e.core atom.first;
-        let placeholder = eval e ctx (typed_meta e ctx atom.first domain) in
+           && (not binder.irrelevant) && unknown_result ctx domain
+           && overloaded ~bare:(rest = []) arg_tree ->
+        (* In [cong (_ ,_) eq], later typing can identify the constructor
+           and the type of its supplied operand. *)
+        let origin = tree_token e arg_tree in
+        Core.set_origin e.core origin;
+        let placeholder = eval e ctx (typed_meta e ctx origin domain) in
         plan
           (Core.instantiate e.core closure placeholder)
-          []
+          rest
           (Constrained (argument, domain, placeholder) :: operands)
     | VPi (binder, _, closure), ([] | { arg_visibility = Explicit; _ } :: _)
       when binder.visibility = Implicit && binder.irrelevant ->

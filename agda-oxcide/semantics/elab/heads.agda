@@ -86,6 +86,22 @@ resolved-result : ∀ {A : Set} (B : A → Set) (placeholder actual : A) →
                   placeholder ≡ actual → B placeholder ≡ B actual
 resolved-result B placeholder .placeholder refl = refl
 
+data Numbers : Set where
+  _∙_ : ℕ → ℕ → Numbers
+
+data WithFlag : Set where
+  _∙_ : Bool → ℕ → WithFlag
+
+congruence : ∀ {A B : Set} (f : A → B) {x y} → x ≡ y → f x ≡ f y
+congruence f refl = refl
+
+-- The equality result chooses the overloaded section's constructor.
+number-section : ∀ {x y : ℕ} → x ≡ y → _≡_ {A = Numbers} (3 ∙ x) (3 ∙ y)
+number-section equality = congruence (3 ∙_) equality
+
+number-section-β : number-section {4} refl ≡ refl
+number-section-β = refl
+
 -- With ℕ for A, this family has different results at 0 and 1.
 Dependent : ℕ → Set
 Dependent zero = ℕ

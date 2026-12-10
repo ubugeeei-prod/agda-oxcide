@@ -69,6 +69,38 @@ data Light : Set where
       rejects
         (overloaded ^ "c : ℕ\nc = red\n")
         "no constructor of this name builds");
+  it "should check an overloaded constructor section after its result is known"
+    (fun () ->
+      let prefix =
+        {|
+data Numbers : Set where
+  _∙_ : ℕ → ℕ → Numbers
+
+data WithFlag : Set where
+  _∙_ : Bool → ℕ → WithFlag
+
+congruence : ∀ {A B : Set} (f : A → B) {x y} → x ≡ y → f x ≡ f y
+congruence f refl = refl
+|}
+      in
+      accepts
+        (prefix
+       ^ {|
+number-section : ∀ {x y : ℕ} → x ≡ y → _≡_ {A = Numbers} (3 ∙ x) (3 ∙ y)
+number-section equality = congruence (3 ∙_) equality
+
+compute : number-section {4} refl ≡ refl
+compute = refl
+|}
+        );
+      rejects
+        (prefix
+       ^ {|
+invalid : ∀ {x y : ℕ} → x ≡ y → _≡_ {A = Numbers} (3 ∙ x) (3 ∙ y)
+invalid equality = congruence (true ∙_) equality
+|}
+        )
+        "Bool !=< Nat");
   it "should infer an overload from typed names in visible arguments" (fun () ->
       accepts
         {|

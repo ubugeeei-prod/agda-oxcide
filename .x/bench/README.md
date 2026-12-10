@@ -149,6 +149,8 @@ The [successor sum comparison](history/2026_12_11_successor_sum_inference/README
 checks inference when the result of addition exposes a successor constructor.
 The [erased instance timing comparison](history/2026_12_11_erased_instance_timing/README.md)
 checks instance indices determined by later operands and the expected result.
+The [overloaded constructor section comparison](history/2026_12_11_overloaded_constructor_sections/README.md)
+records new coverage in the natural number and vector property modules.
 The [JSON string comparison](history/2026_12_10_json_string_allocation/README.md)
 tracks the heap and timing cost of string decoding in these editor workloads.
 The [parsed import experiment](history/2026_12_11_parsed_import_reuse/README.md)
