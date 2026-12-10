@@ -209,6 +209,34 @@ bad : (F : ℕ → ℕ → Set) →
 bad F refl = refl
 |}
         "without K");
+  it "should refine one field of an eta record and keep its other fields"
+    (fun () ->
+      let options = "{-# OPTIONS --without-K #-}\n" in
+      let prefix =
+        {|
+open import Agda.Builtin.Sigma
+
+transport-field : ∀ {A : Set} (B : A → Set) {x y} → x ≡ y → B x → B y
+transport-field B refl value = value
+|}
+      in
+      accepts ~options
+        (prefix
+       ^ {|
+module _ {A : Set} {B : A → Set} {p@(x , u) q@(y , v) : Σ A B} where
+  from-fields : Σ (x ≡ y) (λ eq → transport-field B eq u ≡ v) → p ≡ q
+  from-fields (refl , refl) = refl
+|}
+        );
+      rejects ~options
+        (prefix
+       ^ {|
+module _ {p@(x , u) q@(y , v) : Σ ℕ (λ _ → ℕ)} where
+  not-enough : x ≡ y → p ≡ q
+  not-enough refl = refl
+|}
+        )
+        "!=<");
   it "should ensure that equations between stuck terms are undecided" (fun () ->
       rejects {|
 f : (g : ℕ → ℕ) (m n : ℕ) → g m ≡ g n → ℕ

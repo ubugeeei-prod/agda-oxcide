@@ -91,17 +91,32 @@ let refresh core ctx value =
   Core.eval core ctx.env (Core.quote core ctx.level value)
 
 (* Give [slot] the definition [value] and re-evaluate the values and types of
-   the slots at or above [flexible], the only ones that can mention it. *)
-let refine core ctx ~flexible slot value =
+   the slots at or above [flexible], the only ones that can mention it.
+   A partial record refinement keeps the original slot available for the
+   projections it did not determine. *)
+let refine core ctx ?(keep_bound = false) ~flexible slot value =
   let index = ctx.level - 1 - slot in
   let env = List.mapi (fun i v -> if i = index then value else v) ctx.env in
-  let bound = List.mapi (fun i b -> if i = index then false else b) ctx.bound in
+  let bound =
+    if keep_bound then ctx.bound
+    else List.mapi (fun i b -> if i = index then false else b) ctx.bound
+  in
   let renew value = Core.eval core env (Core.quote core ctx.level value) in
   let recent = ctx.level - flexible in
-  let renew_recent values =
-    List.mapi (fun i value -> if i < recent then renew value else value) values
+  let renew_recent skip values =
+    List.mapi
+      (fun i value -> if i < recent && i <> skip then renew value else value)
+      values
   in
-  { ctx with env = renew_recent env; types = renew_recent ctx.types; bound }
+  (* A partial refinement can still refer to projections of the old slot.
+     Re-evaluating that slot's new value would just read those fields back. *)
+  let keep = if keep_bound then index else -1 in
+  {
+    ctx with
+    env = renew_recent keep env;
+    types = renew_recent (-1) ctx.types;
+    bound;
+  }
 
 let mentions core ctx slot value =
   Core.free_in (ctx.level - 1 - slot) (Core.quote core ctx.level value)

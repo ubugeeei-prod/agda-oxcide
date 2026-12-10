@@ -4,6 +4,7 @@ module indices where
 
 open import Agda.Builtin.Nat using (zero; suc) renaming (Nat to ℕ)
 open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.Sigma using (Σ; _,_)
 
 data ⊥ : Set where
 
@@ -19,6 +20,13 @@ eta-index F G refl = refl
 
 eta-index-β : eta-index (λ _ _ → ℕ) (λ _ _ → ℕ) refl ≡ refl
 eta-index-β = refl
+
+transport-field : ∀ {A : Set} (B : A → Set) {x y} → x ≡ y → B x → B y
+transport-field B refl value = value
+
+module PairEquality {A : Set} {B : A → Set} {p@(x , u) q@(y , v) : Σ A B} where
+  from-fields : Σ (x ≡ y) (λ eq → transport-field B eq u ≡ v) → p ≡ q
+  from-fields (refl , refl) = refl
 
 -- Matching on a value of an indexed family unifies the family's indices with
 -- those of each constructor. The unifier uses four rules; these are the facts

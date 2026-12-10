@@ -155,6 +155,8 @@ The [eta-expanded index comparison](history/2026_12_11_eta_function_indices/READ
 checks function-index refinement in the extensionality modules.
 The [pattern binder comparison](history/2026_12_11_grouped_pattern_binders/README.md)
 checks multiple patterns under a shared parameter type.
+The [record field index comparison](history/2026_12_11_record_field_indices/README.md)
+checks equality refinement in dependent pair properties.
 The [JSON string comparison](history/2026_12_10_json_string_allocation/README.md)
 tracks the heap and timing cost of string decoding in these editor workloads.
 The [parsed import experiment](history/2026_12_11_parsed_import_reuse/README.md)

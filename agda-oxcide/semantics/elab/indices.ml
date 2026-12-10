@@ -65,6 +65,63 @@ let rec unify_indices e ctx ~flexible equations =
                    (show e ctx value))
         else unify_indices e (refine e ctx ~flexible slot value) ~flexible rest
       in
+      let undecided () =
+        Stuck (Printf.sprintf "%s ≟ %s" (show e ctx left) (show e ctx right))
+      in
+      let solve_field slot other field projection replacement =
+        let type_ = Core.force e.core (slot_type ctx slot) in
+        match type_ with
+        | VDef (data, _) -> (
+            match datatype_of e data with
+            | Some
+                {
+                  record = true;
+                  eta = true;
+                  projections;
+                  constructors;
+                  irrelevant;
+                  _;
+                }
+              when field < Array.length projections
+                   && projections.(field) = projection
+                   && (not irrelevant.(field))
+                   && Core.convertible e.core ctx.level type_
+                        (slot_type ctx other) ->
+                let value = slot_value ctx slot in
+                let rec fields index reversed =
+                  if index = Array.length projections then reversed
+                  else (
+                    Core.tick e.core;
+                    let field_value =
+                      if index = field then replacement
+                      else if irrelevant.(index) then VDef (Core.erased, [])
+                      else Core.project e.core value index projections.(index)
+                    in
+                    fields (index + 1) (field_value :: reversed))
+                in
+                let constructor = constructors.(0) in
+                let rec replace remaining reversed = function
+                  | head :: rest when remaining > 0 ->
+                      Core.tick e.core;
+                      replace (remaining - 1) (head :: reversed) rest
+                  | _ :: rest -> List.rev_append reversed (replacement :: rest)
+                  | [] -> raise (Internal "refined record field")
+                in
+                let values =
+                  match value with
+                  | VCon (id, current) when id = constructor ->
+                      replace (Array.length projections - 1 - field) [] current
+                  | _ -> fields 0 []
+                in
+                let value = VCon (constructor, values) in
+                let ctx =
+                  Context.refine e.core ctx ~keep_bound:true ~flexible slot
+                    value
+                in
+                unify_indices e ctx ~flexible rest
+            | _ -> undecided ())
+        | _ -> undecided ()
+      in
       let reflexive () =
         if e.without_k then
           Stuck
@@ -79,6 +136,13 @@ let rec unify_indices e ctx ~flexible equations =
           if x > y then solve x right else solve y left
       | VRigid (x, []), _ when x >= flexible -> solve x right
       | _, VRigid (y, []) when y >= flexible -> solve y left
+      | ( VRigid (x, [ EProj (field, projection) ]),
+          VRigid (y, [ EProj (other_field, other_projection) ]) )
+        when x <> y && field = other_field
+             && projection = other_projection
+             && max x y >= flexible ->
+          if x > y then solve_field x y field projection right
+          else solve_field y x field projection left
       | VCon (left, left_fields), VCon (right, right_fields) ->
           if left <> right then Impossible
           else
@@ -105,9 +169,7 @@ let rec unify_indices e ctx ~flexible equations =
           | _ -> Impossible)
       | _ ->
           if Core.convertible e.core ctx.level left right then reflexive ()
-          else
-            Stuck
-              (Printf.sprintf "%s ≟ %s" (show e ctx left) (show e ctx right)))
+          else undecided ())
 
 type outcome =
   | Excluded
