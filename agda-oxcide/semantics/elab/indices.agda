@@ -48,6 +48,16 @@ solution′ P refl p = p
 injectivity₂ : ∀ {m n} → suc (suc m) ≡ suc (suc n) → m ≡ n
 injectivity₂ p = injectivity (injectivity p)
 
+-- The indices of these values already fix both arguments preceding the
+-- evidence. Matching their equality determines the evidence, without any
+-- reflexive equation on the fixed arguments.
+data _≤_ : ℕ → ℕ → Set where
+  z≤n : ∀ {n} → zero ≤ n
+  s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+
+evidence-injectivity : ∀ {m n} {p q : m ≤ n} → s≤s p ≡ s≤s q → p ≡ q
+evidence-injectivity refl = refl
+
 -- Deletion: a reflexive equation x = x carries no information, but removing
 -- it by matching is uniqueness of identity proofs. With --without-K the
 -- unifier refuses; the statement below is exactly what it would assume.

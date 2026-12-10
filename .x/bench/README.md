@@ -117,6 +117,8 @@ The [nested operator comparison](history/2026_12_11_nested_operator_delimiters/R
 measures a bounded retry when two operators share a delimiter.
 The [qualified section comparison](history/2026_12_11_qualified_sections/README.md)
 checks sections through a module qualifier and measures the cost on existing workloads.
+The [linear constructor index comparison](history/2026_12_11_linear_constructor_indices/README.md)
+checks injectivity without K and measures the added constructor analysis.
 The [JSON string comparison](history/2026_12_10_json_string_allocation/README.md)
 tracks the heap and timing cost of string decoding in these editor workloads.
 The [parsed import experiment](history/2026_12_11_parsed_import_reuse/README.md)

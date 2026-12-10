@@ -270,6 +270,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
                ordinal = 0;
                parameters = inner.level;
                fields = count;
+               index_fields = [||];
              })
       in
       if e.root then e.session.definitions <- e.session.definitions + 1;

@@ -2,6 +2,26 @@ open Core
 open Context
 open Session
 
+let constructor_equations e ctx id left right rest =
+  let index_fields = (constructor_of e id).index_fields in
+  let fields = Array.length index_fields in
+  if fields = 0 || List.length left <> fields || List.length right <> fields
+  then List.combine left right @ rest
+  else
+    let rec equations index left right =
+      match (left, right) with
+      | [], [] -> rest
+      | l :: ls, r :: rs ->
+          if
+            index_fields.(index)
+            && Core.convertible e.core ctx.level (refresh e ctx l)
+                 (refresh e ctx r)
+          then equations (index + 1) ls rs
+          else (l, r) :: equations (index + 1) ls rs
+      | _ -> raise (Internal "constructor equation arity")
+    in
+    equations 0 left right
+
 (* First-order unification of datatype indices over the flexible slots. *)
 let rec unify_indices e ctx ~flexible equations =
   match equations with
@@ -37,8 +57,12 @@ let rec unify_indices e ctx ~flexible equations =
       | VCon (left, left_fields), VCon (right, right_fields) ->
           if left <> right then Impossible
           else
-            unify_indices e ctx ~flexible
-              (List.combine left_fields right_fields @ rest)
+            let equations =
+              if e.without_k then
+                constructor_equations e ctx left left_fields right_fields rest
+              else List.combine left_fields right_fields @ rest
+            in
+            unify_indices e ctx ~flexible equations
       | VLit left, VLit right ->
           if left = right then unify_indices e ctx ~flexible rest
           else Impossible

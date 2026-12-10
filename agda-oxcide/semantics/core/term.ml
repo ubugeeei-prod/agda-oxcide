@@ -83,6 +83,9 @@ type constructor = {
   ordinal : int;
   parameters : int;
   fields : int;
+  (* An entry per de Bruijn field in a linear index pattern. An empty array
+     means there is no such pattern. *)
+  index_fields : bool array;
 }
 
 type definition =

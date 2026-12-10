@@ -37,12 +37,26 @@ let () =
     in
     let zero =
       add st "zero" (Def nat)
-        (Constructor { datatype = nat; ordinal = 0; parameters = 0; fields = 0 })
+        (Constructor
+           {
+             datatype = nat;
+             ordinal = 0;
+             parameters = 0;
+             fields = 0;
+             index_fields = [||];
+           })
     in
     let suc =
       add st "suc"
         (Pi (explicit "n", Def nat, Def nat))
-        (Constructor { datatype = nat; ordinal = 1; parameters = 0; fields = 1 })
+        (Constructor
+           {
+             datatype = nat;
+             ordinal = 1;
+             parameters = 0;
+             fields = 1;
+             index_fields = [||];
+           })
     in
     (match (global st nat).definition with
     | Datatype info ->

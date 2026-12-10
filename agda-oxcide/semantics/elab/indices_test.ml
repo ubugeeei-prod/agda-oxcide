@@ -14,6 +14,38 @@ suc-injective refl = refl
 deep : ∀ {m n} → suc (suc m) ≡ suc (suc n) → m ≡ n
 deep refl = refl
 |});
+  it "should use linear indices while preserving the restriction without K"
+    (fun () ->
+      let options = "{-# OPTIONS --safe --without-K #-}\n" in
+      accepts ~options
+        {|
+data _≤_ : ℕ → ℕ → Set where
+  z≤n : ∀ {n} → zero ≤ n
+  s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+
+injective : ∀ {m n} {p q : m ≤ n} → s≤s p ≡ s≤s q → p ≡ q
+injective refl = refl
+|};
+      rejects ~options
+        {|
+data Indexed : ℕ → Set where
+  bind : (index payload : ℕ) → Indexed index
+
+bad : {n x : ℕ} (P : bind n x ≡ bind n x → Set) →
+      P refl → (proof : bind n x ≡ bind n x) → P proof
+bad P base refl = base
+|}
+        "cannot eliminate the reflexive equation x = x without K";
+      rejects ~options
+        {|
+data Diagonal : ℕ → ℕ → Set where
+  diag : (n : ℕ) → Diagonal n n
+
+bad : {n : ℕ} (P : diag n ≡ diag n → Set) →
+      P refl → (proof : diag n ≡ diag n) → P proof
+bad P base refl = base
+|}
+        "cannot eliminate the reflexive equation n = n without K");
   it "should ensure that conflict and cycle rule a case out" (fun () ->
       accepts
         {|

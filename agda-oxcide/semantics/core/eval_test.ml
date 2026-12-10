@@ -50,12 +50,26 @@ let () =
     let nat = add st "ℕ" set (datatype ()) in
     let zero =
       add st "zero" (Def nat)
-        (Constructor { datatype = nat; ordinal = 0; parameters = 0; fields = 0 })
+        (Constructor
+           {
+             datatype = nat;
+             ordinal = 0;
+             parameters = 0;
+             fields = 0;
+             index_fields = [||];
+           })
     in
     let suc =
       add st "suc"
         (Pi (explicit "n", Def nat, Def nat))
-        (Constructor { datatype = nat; ordinal = 1; parameters = 0; fields = 1 })
+        (Constructor
+           {
+             datatype = nat;
+             ordinal = 1;
+             parameters = 0;
+             fields = 1;
+             index_fields = [||];
+           })
     in
     complete st nat [| zero; suc |] [||];
     let plus =
@@ -247,7 +261,13 @@ let () =
         add st "_,_"
           (Pi (explicit "a", field_type, Pi (explicit "b", field_type, Def pair)))
           (Constructor
-             { datatype = pair; ordinal = 0; parameters = 0; fields = 2 })
+             {
+               datatype = pair;
+               ordinal = 0;
+               parameters = 0;
+               fields = 2;
+               index_fields = [||];
+             })
       in
       let fst =
         add st "fst" (Pi (explicit "p", Def pair, field_type)) (function_ ())

@@ -149,6 +149,41 @@ let existing_datatype e name =
       | _ -> None)
   | _ -> None
 
+(* A linear pattern made of fields and ordinary unindexed constructors can
+   be inverted by the datatype indices. Repeated fields, fixed indices and
+   arbitrary applications require more than this first-order criterion. *)
+let linear_index_fields e (info : datatype) fields type_ =
+  if info.indices = 0 || fields = 0 then [||]
+  else
+    let seen = Array.make fields false in
+    let rec target = function Pi (_, _, body) -> target body | term -> term in
+    let rec application term args =
+      match term with
+      | App (fn, arg) -> application fn (arg :: args)
+      | _ -> (term, args)
+    in
+    let rec linear term =
+      Core.tick e.core;
+      match application term [] with
+      | Var index, [] when index < fields && not seen.(index) ->
+          seen.(index) <- true;
+          true
+      | Con id, arguments -> (
+          let constructor = constructor_of e id in
+          match datatype_of e constructor.datatype with
+          | Some { indices = 0; record = false; _ } ->
+              arguments <> []
+              && List.length arguments = constructor.fields
+              && List.for_all linear arguments
+          | _ -> false)
+      | _ -> false
+    in
+    let _, arguments = application (target type_) [] in
+    let indices = drop info.parameters arguments in
+    if List.length indices = info.indices && List.for_all linear indices then
+      seen
+    else [||]
+
 let data e ctx token name params signature constructors =
   let id, inner =
     match (signature, existing_datatype e name) with
@@ -243,7 +278,9 @@ let data e ctx token name params signature constructors =
                     fail e constructor_name ("duplicate constructor " ^ spelling);
                   fresh e constructor_name spelling Constructor;
                   origins := type_.first :: !origins;
-                  let closed = close_hidden inner (quote e inner value) in
+                  let type_ = quote e inner value in
+                  let index_fields = linear_index_fields e info fields type_ in
+                  let closed = close_hidden inner type_ in
                   let constructor =
                     Core.add_global e.core ~name:(qualified e spelling)
                       ~type_:closed
@@ -254,6 +291,7 @@ let data e ctx token name params signature constructors =
                            ordinal = !count;
                            parameters = inner.level;
                            fields;
+                           index_fields;
                          })
                   in
                   if e.root then

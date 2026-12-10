@@ -41,7 +41,13 @@ let () =
     let chosen =
       add "chosen" (Def data)
         (Constructor
-           { datatype = data; ordinal = 0; parameters = 0; fields = 0 })
+           {
+             datatype = data;
+             ordinal = 0;
+             parameters = 0;
+             fields = 0;
+             index_fields = [||];
+           })
     in
     info.constructors <- [| chosen |];
     let tree =
@@ -104,7 +110,13 @@ let () =
       add "_,_"
         (Pi (explicit "a", set, Pi (explicit "b", set, Def record)))
         (Constructor
-           { datatype = record; ordinal = 0; parameters = 0; fields = 2 })
+           {
+             datatype = record;
+             ordinal = 0;
+             parameters = 0;
+             fields = 2;
+             index_fields = [||];
+           })
     in
     let projection name =
       add name
@@ -684,7 +696,13 @@ let () =
         add_global st ~name:"unit" ~type_:(Def record)
           ~type_value:(VDef (record, []))
           (Constructor
-             { datatype = record; parameters = 0; fields = 0; ordinal = 0 })
+             {
+               datatype = record;
+               parameters = 0;
+               fields = 0;
+               ordinal = 0;
+               index_fields = [||];
+             })
       in
       unit.constructors <- [| constructor |];
       let family_type = Pi (explicit "x", Def record, set) in
@@ -732,7 +750,13 @@ let () =
       let answer =
         add "answer" constructor_type
           (Constructor
-             { datatype = outcome; ordinal = 0; parameters = 2; fields = 1 })
+             {
+               datatype = outcome;
+               ordinal = 0;
+               parameters = 2;
+               fields = 1;
+               index_fields = [||];
+             })
       in
       (datatype_info st outcome).constructors <- [| answer |];
       let compare carrier left right =
