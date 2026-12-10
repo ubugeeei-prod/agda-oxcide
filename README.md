@@ -76,6 +76,9 @@ For `Data.Fin.Properties` and its imports, the median source check took
 For `Data.Nat.DivMod` and its imports, the median source check took
 544 ms with agx and 63.89 s with Agda 2.8.0. [Timing conditions and samples](.x/bench/history/2026_12_11_local_instance_prerequisites/README.md#fresh-checks-of-datanatdivmod)
 
+For `Data.List.Properties` and its imports, the median source check took
+659 ms with agx and 75.47 s with Agda 2.8.0. [Timing conditions and samples](.x/bench/history/2026_12_11_aliased_coverage_fields/README.md#fresh-checks-of-datalistproperties)
+
 For 4,000 generated definitions using a renamed hexadecimal literal
 converter, fresh checks took 22.3–22.6 ms with agx and 7.72–7.74 s with
 Agda 2.8.0. [Timing conditions and samples](.x/bench/history/2026_12_11_literal_converters/README.md#fresh-comparison-with-agda-280)
