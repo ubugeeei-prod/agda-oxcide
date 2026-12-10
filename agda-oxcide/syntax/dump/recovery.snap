@@ -1,0 +1,17 @@
+agx-ir lossless v1
+tree
+  root 0..25
+    space/bom 0..3 "\xef\xbb\xbf"
+    text/name 3..4 "x"
+    space/whitespace 4..5 " "
+    text/equals 5..6 "="
+    space/whitespace 6..7 " "
+    error/invalid 7..8 "\xff"
+    error/invalid 8..9 "\x00"
+    space/whitespace 9..10 "\t"
+    space/newline 10..12 "\r\n"
+    comment/block_comment 12..25 "{- unfinished"
+lexical invalid_utf8 7..8
+lexical control_character 8..9
+lexical unterminated_comment 12..25
+concrete unavailable

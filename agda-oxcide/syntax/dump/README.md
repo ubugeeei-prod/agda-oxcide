@@ -1,0 +1,23 @@
+# Lossless syntax dumps
+
+`Lossless_dump.render` records the lexer-owned red/green tree and the parser's
+concrete structure. The token tree follows source order. The concrete section
+preserves parser child order. Both use half-open byte ranges. Declaration anchors
+point to the token the current parser records.
+Expressions expose their whole token intervals. Bindings and other concrete
+records without source ranges use indented roles and references to their
+constituent tokens.
+
+The header is `agx-ir lossless v1`. The tree section records every token, with
+its tree kind, lexer kind, and quoted original bytes. Byte escapes preserve
+malformed input, line endings, and trivia. The concrete section records
+expression forms, declaration forms, clause patterns, and syntax templates.
+Lexical recovery rows carry stable error kinds and byte ranges.
+
+`render_tokens` takes a lexed source and ends with `concrete unavailable`.
+Both entry points return a complete in-memory string or raise
+`Resource_exhausted` when the output or nesting budget is exhausted.
+
+The [Agda model](lossless_dump.agda) proves byte order and budget accounting over
+abstract output atoms. [Snapshots and native tests](lossless_dump_test.ml) check
+the rendered layout, recovery, and limits.

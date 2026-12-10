@@ -1,0 +1,26 @@
+(library
+ (name lossless_dump)
+ (public_name agx-syntax.dump)
+ (modules lossless_dump)
+ (libraries
+  agx-syntax.lex
+  agx-syntax.parse
+  agx-tree
+  agx-text-build
+  agx-text-source))
+
+(test
+ (name lossless_dump_test)
+ (modules lossless_dump_test)
+ (libraries
+  agx-syntax.dump
+  agx-syntax.lex
+  agx-syntax.parse
+  agx-text-source
+  agx-snap
+  agx-test)
+ (deps recovery.snap syntax.snap))
+
+(install
+ (section lib)
+ (files lossless_dump.agda))

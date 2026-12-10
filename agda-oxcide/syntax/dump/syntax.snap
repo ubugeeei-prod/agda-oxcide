@@ -1,0 +1,70 @@
+agx-ir lossless v1
+tree
+  root 0..76
+    text/name 0..2 "\xce\xb1"
+    space/whitespace 2..3 " "
+    text/colon 3..4 ":"
+    space/whitespace 4..5 " "
+    text/name 5..8 "Set"
+    space/whitespace 8..9 " "
+    text/arrow 9..12 "\xe2\x86\x92"
+    space/whitespace 12..13 " "
+    text/name 13..16 "Set"
+    space/newline 16..18 "\r\n"
+    text/name 18..20 "\xce\xb1"
+    space/whitespace 20..21 " "
+    text/name 21..22 "x"
+    space/whitespace 22..23 " "
+    text/equals 23..24 "="
+    space/whitespace 24..25 " "
+    text/left_paren 25..26 "("
+    text/lambda 26..28 "\xce\xbb"
+    space/whitespace 28..29 " "
+    text/name 29..30 "y"
+    space/whitespace 30..31 " "
+    text/arrow 31..34 "\xe2\x86\x92"
+    space/whitespace 34..35 " "
+    text/name 35..36 "y"
+    text/right_paren 36..37 ")"
+    space/whitespace 37..38 " "
+    text/name 38..39 "x"
+    space/whitespace 39..40 "\t"
+    comment/line_comment 40..50 "-- comment"
+    space/newline 50..52 "\r\n"
+    text/keyword 52..58 "syntax"
+    space/whitespace 58..59 " "
+    text/name 59..61 "\xce\xb1"
+    space/whitespace 61..62 " "
+    text/name 62..63 "x"
+    space/whitespace 63..64 " "
+    text/equals 64..65 "="
+    space/whitespace 65..66 " "
+    text/name 66..69 "\xe2\x9f\xa8"
+    space/whitespace 69..70 " "
+    text/name 70..71 "x"
+    space/whitespace 71..72 " "
+    text/name 72..75 "\xe2\x9f\xa9"
+    space/newline 75..76 "\n"
+concrete
+  signature explicit anchor 0..2
+    name 0..2
+    type/arrow 5..16
+      domain/ident 5..8
+      codomain/ident 13..16
+  clause anchor 18..20
+    lhs/raw_app 18..22
+      argument/ident 18..20
+      argument/ident 21..22
+    rhs/raw_app 25..39
+      argument/paren 25..37
+        body/lambda 26..36
+          binding explicit
+            name 29..30
+          body/ident 35..36
+      argument/ident 38..39
+  syntax anchor 52..58
+    name 59..61
+    hole 62..63
+    notation 66..69
+    notation 70..71
+    notation 72..75
