@@ -2,6 +2,21 @@ open Test_support
 
 let create text = Index.create (Source.of_string text)
 
+let rejected message exercise =
+  raises ~expected:message
+    ~matches:(function
+      | Invalid_argument actual -> String.equal actual message | _ -> false)
+    exercise
+
+let exhausted exercise =
+  raises ~expected:"Index.Resource_exhausted"
+    ~matches:(function Index.Resource_exhausted -> true | _ -> false)
+    exercise
+
+let at index offset =
+  let point = Index.position index ~offset in
+  (point.#line, point.#character)
+
 let positions_cover_unicode_crlf_and_empty_lines () =
   let index = create "aλ😀\r\nβ\n" in
   equal_int ~expected:3 (Index.lines index);
@@ -95,11 +110,77 @@ let invalid_positions_and_limits_fail_before_mutation () =
       invalid_argument (fun () ->
           ignore (Index.byte_offset index ~line ~character)))
     [ (-1, 0); (1, 0); (0, -1); (0, max_int) ];
+  rejected "Index.byte_offset: invalid position" (fun () ->
+      ignore (Index.byte_offset index ~line:0 ~character:(-1)));
   raises ~expected:"line budget exhaustion"
     ~matches:(function Index.Resource_exhausted -> true | _ -> false)
     (fun () -> ignore (Index.create ~max_lines:1 (Source.of_string "\n")));
   let malformed = create "\xff" in
   equal_int ~expected:1 (Index.byte_offset malformed ~line:0 ~character:1)
+
+(* A lone carriage return ends a line by itself, even as the last byte. *)
+let lone_carriage_returns_end_lines () =
+  let index = create "a\rb\r" in
+  equal_int ~expected:3 (Index.lines index);
+  require (at index 2 = (1, 0)) "the byte after a lone CR starts a line";
+  require (at index 4 = (2, 0)) "a CR at the end starts an empty line";
+  equal_int ~expected:4 (Index.byte_offset index ~line:2 ~character:0);
+  let crlf = create "a\r\n" in
+  equal_int ~expected:2 (Index.lines crlf);
+  require (at crlf 3 = (1, 0)) "CRLF is one line ending"
+
+(* U+FFFF is one UTF-16 unit; U+10000 is the first that takes two. *)
+let the_surrogate_boundary_is_u_10000 () =
+  List.iter
+    (fun (text, units) ->
+      let index = create (text ^ "z") in
+      let width = String.length text in
+      require (at index width = (0, units)) "the column after the scalar";
+      equal_int ~expected:width
+        (Index.byte_offset index ~line:0 ~character:units))
+    [ ("\xef\xbf\xbf", 1); ("\xf0\x90\x80\x80", 2) ];
+  let index = create "\xf0\x90\x80\x80z" in
+  rejected "Index.byte_offset: split UTF-16 scalar" (fun () ->
+      ignore (Index.byte_offset index ~line:0 ~character:1));
+  rejected "Index.byte_offset: column outside line" (fun () ->
+      ignore (Index.byte_offset index ~line:0 ~character:4));
+  let pair = create "\xf0\x90\x80\x80\xf0\x90\x80\x80" in
+  rejected "Index.byte_offset: split UTF-16 scalar" (fun () ->
+      ignore (Index.byte_offset pair ~line:0 ~character:3));
+  (* Checkpoints past the first block count the same units. *)
+  List.iter
+    (fun (scalar, count, units) ->
+      let text = String.concat "" (List.init count (fun _ -> scalar)) in
+      let index = create (text ^ "z") in
+      require
+        (at index (String.length text) = (0, units))
+        "the column after a checkpoint")
+    [ ("\xef\xbf\xbf", 30, 30); ("\xf0\x90\x80\x80", 20, 40) ]
+
+(* Limits are inclusive, zero is a valid byte limit, and a negative limit is
+   a programming error. *)
+let limits_are_inclusive () =
+  let source = Source.of_string "a\nb" in
+  ignore (Index.create ~max_bytes:3 ~max_lines:2 source);
+  ignore (Index.create ~max_bytes:0 (Source.of_string ""));
+  exhausted (fun () -> ignore (Index.create ~max_bytes:2 source));
+  exhausted (fun () -> ignore (Index.create ~max_lines:1 source));
+  exhausted (fun () -> ignore (Index.create ~max_lines:0 (Source.of_string "")));
+  List.iter
+    (fun (max_bytes, max_lines) ->
+      rejected "Index.create: negative limit" (fun () ->
+          ignore (Index.create ~max_bytes ~max_lines source)))
+    [ (-1, 1); (1, -1) ];
+  rejected "Index.byte_offset: invalid position" (fun () ->
+      ignore (Index.byte_offset (create "a\nb") ~line:2 ~character:0))
+
+(* The defaults admit 16 MiB and one million lines, and nothing more. *)
+let default_limits () =
+  let size = 16 * 1024 * 1024 in
+  ignore (create (String.make size 'a'));
+  exhausted (fun () -> ignore (create (String.make (size + 1) 'a')));
+  ignore (create (String.make 999_999 '\n'));
+  exhausted (fun () -> ignore (create (String.make 1_000_000 '\n')))
 
 let position_queries_do_not_allocate_per_operation () =
   let index = create (String.make 4096 'a' ^ "😀") in
@@ -128,6 +209,10 @@ let () =
         arbitrary_boundaries_agree_with_standard_unicode_decoding;
       case "invalid positions and limits fail safely"
         invalid_positions_and_limits_fail_before_mutation;
+      case "lone carriage returns end lines" lone_carriage_returns_end_lines;
+      case "the surrogate boundary is U+10000" the_surrogate_boundary_is_u_10000;
+      case "limits are inclusive" limits_are_inclusive;
+      case "the default limits" default_limits;
       case "position queries do not allocate per operation"
         position_queries_do_not_allocate_per_operation;
     ]
