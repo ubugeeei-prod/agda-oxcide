@@ -59,7 +59,7 @@ language is implemented.
   between two parts left open. See decisions 0087 and 0088.
 - [x] The result of an application compared before its arguments,
   metavariables of record type expanded by eta, and a variable given twice
-  to a metavariable. See decisions 0089 to 0091.
+  to a metavariable. See decisions 0090 to 0092.
 - [ ] The rows of the table, in order.
 
 ### Performance TODOs

@@ -1,4 +1,4 @@
-# 0089: The result of an application is compared before its arguments
+# 0092: The result of an application is compared before its arguments
 
 ## Decision
 
