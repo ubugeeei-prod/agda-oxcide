@@ -181,17 +181,3 @@ let encode message =
       | None -> log "notification resource budget exhausted"
     in
     Json.render fallback
-
-let serve input output =
-  let session = create () in
-  let rec loop () =
-    match Json_rpc.read input with
-    | None -> 1
-    | Some body -> (
-        let result = receive session body in
-        List.iter
-          (fun message -> Json_rpc.write output (encode message))
-          result.messages;
-        match result.exit_code with Some code -> code | None -> loop ())
-  in
-  loop ()

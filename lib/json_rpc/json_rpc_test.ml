@@ -4,18 +4,26 @@ let equal_string, raises = Test.(equal_string, raises)
 let () =
   describe "json_rpc" @@ fun it ->
   let with_input text action =
-    let path = Filename.temp_file "agx_rpc_" ".bin" in
-    Fun.protect
-      ~finally:(fun () -> Sys.remove path)
-      (fun () ->
-        Out_channel.with_open_bin path (fun channel ->
-            output_string channel text);
-        In_channel.with_open_bin path action)
+    let position = ref 0 in
+    let remaining () = String.length text - !position in
+    let next_byte () =
+      if remaining () = 0 then raise End_of_file;
+      let byte = text.[!position] in
+      incr position;
+      byte
+    in
+    let read ?max_bytes () =
+      Option.map
+        (fun length ->
+          require (length <= remaining ()) "incomplete test body";
+          let body = String.sub text !position length in
+          position := !position + length;
+          body)
+        (Json_rpc.read_length ?max_bytes next_byte)
+    in
+    action read
   in
-
-  let read ?max_bytes text =
-    with_input text (fun channel -> Json_rpc.read ?max_bytes channel)
-  in
+  let read ?max_bytes text = with_input text (fun read -> read ?max_bytes ()) in
 
   let fails_with message ?max_bytes text =
     raises ~expected:message
@@ -36,23 +44,22 @@ let () =
   it "should ensure that frames preserve Unicode byte lengths and boundaries"
     (fun () ->
       with_input "Content-Length: 6\r\n\r\nλ😀Content-Length: 0\r\n\r\n"
-        (fun channel ->
-          equal_string ~expected:"λ😀" (Option.get (Json_rpc.read channel));
-          equal_string ~expected:"" (Option.get (Json_rpc.read channel));
-          require (Json_rpc.read channel = None) "clean EOF was not a boundary");
+        (fun read ->
+          equal_string ~expected:"λ😀" (Option.get (read ()));
+          equal_string ~expected:"" (Option.get (read ()));
+          require (read () = None) "clean EOF was not a boundary");
       with_input
         "content-length: 4\r\n\
          Content-Type: application/vscode-jsonrpc; charset=utf8\r\n\
          \r\n\
-         null" (fun channel ->
-          equal_string ~expected:"null" (Option.get (Json_rpc.read channel))));
+         null" (fun read ->
+          equal_string ~expected:"null" (Option.get (read ()))));
   it "should ensure that malformed, truncated, and ambiguous frames fail"
     (fun () ->
       let rejects text =
         raises ~expected:"invalid message framing"
           ~matches:(function Json_rpc.Framing_error _ -> true | _ -> false)
-          (fun () ->
-            with_input text (fun channel -> ignore (Json_rpc.read channel)))
+          (fun () -> with_input text (fun read -> ignore (read ())))
       in
       List.iter rejects
         [
@@ -67,29 +74,21 @@ let () =
            Content-Type: application/vscode-jsonrpc; charset=utf-16\r\n\
            \r\n\
            0";
-          "Content-Length: 2\r\n\r\n0";
           "Content-Length:\r4\r\n\r\nnull";
           "X: " ^ String.make 8192 'a';
         ];
-      let frame = "Content-Length: 4\r\n\r\nnull" in
+      let frame = "Content-Length: 4\r\n\r\n" in
       for length = 1 to String.length frame - 1 do
         rejects (String.sub frame 0 length)
       done;
       rejects (String.concat "" (List.init 33 (fun _ -> "X: y\r\n")) ^ "\r\n"));
   it "should ensure that input and output quotas count bytes" (fun () ->
-      with_input "Content-Length: 4\r\n\r\nnull" (fun channel ->
+      with_input "Content-Length: 4\r\n\r\nnull" (fun read ->
           raises ~expected:"body cap before allocation"
             ~matches:(function Json_rpc.Framing_error _ -> true | _ -> false)
-            (fun () -> ignore (Json_rpc.read ~max_bytes:3 channel)));
-      let path = Filename.temp_file "agx_rpc_output_" ".bin" in
-      Fun.protect
-        ~finally:(fun () -> Sys.remove path)
-        (fun () ->
-          Out_channel.with_open_bin path (fun channel ->
-              Json_rpc.write channel "λ😀");
-          In_channel.with_open_bin path (fun channel ->
-              equal_string ~expected:"Content-Length: 6\r\n\r\nλ😀"
-                (In_channel.input_all channel))));
+            (fun () -> ignore (read ~max_bytes:3 ())));
+      equal_string ~expected:"Content-Length: 6\r\n\r\n"
+        (Json_rpc.frame_header (String.length "λ😀")));
   (* A charset may be quoted only as a whole. *)
   it "should ensure that quoted charsets are unwrapped whole" (fun () ->
       let content_type value =
@@ -153,7 +152,7 @@ let () =
         [ "101"; "110"; "1000" ];
       equal_string ~expected:""
         (Option.get (read ~max_bytes:0 "Content-Length: 0\r\n\r\n"));
-      negative "Json_rpc.read: negative limit" (fun () ->
+      negative "Json_rpc.read_length: negative limit" (fun () ->
           ignore (read ~max_bytes:(-1) "")));
   (* A frame may carry 32 header fields and no more. *)
   it "should ensure that a frame carries 32 header fields" (fun () ->
@@ -172,34 +171,27 @@ let () =
               (read (Printf.sprintf "Content-Length: %d\r\n\r\n%s" size body))));
       fails_with "message body byte budget exhausted"
         (Printf.sprintf "Content-Length: %d\r\n\r\n" (size + 1));
-      let path = Filename.temp_file "agx_rpc_limit_" ".bin" in
-      Fun.protect
-        ~finally:(fun () -> Sys.remove path)
-        (fun () ->
-          Out_channel.with_open_bin path (fun channel ->
-              let exhausted max_bytes body =
-                raises ~expected:"message body byte budget exhausted"
-                  ~matches:(function
-                    | Json_rpc.Framing_error message ->
-                        String.equal message
-                          "message body byte budget exhausted"
-                    | _ -> false)
-                  (fun () -> Json_rpc.write ?max_bytes channel body)
-              in
-              Json_rpc.write channel body;
-              exhausted None (body ^ "x");
-              Json_rpc.write ~max_bytes:1 channel "a";
-              Json_rpc.write ~max_bytes:0 channel "";
-              exhausted (Some 0) "a";
-              negative "Json_rpc.write: negative limit" (fun () ->
-                  Json_rpc.write ~max_bytes:(-1) channel ""));
-          equal_int
-            ~expected:
-              (String.length (Printf.sprintf "Content-Length: %d\r\n\r\n" size)
-              + size
-              + String.length "Content-Length: 1\r\n\r\na"
-              + String.length "Content-Length: 0\r\n\r\n")
-            (In_channel.with_open_bin path In_channel.length |> Int64.to_int)));
+      let exhausted max_bytes length =
+        raises ~expected:"message body byte budget exhausted"
+          ~matches:(function
+            | Json_rpc.Framing_error message ->
+                String.equal message "message body byte budget exhausted"
+            | _ -> false)
+          (fun () -> ignore (Json_rpc.frame_header ?max_bytes length))
+      in
+      equal_string
+        ~expected:(Printf.sprintf "Content-Length: %d\r\n\r\n" size)
+        (Json_rpc.frame_header size);
+      exhausted None (size + 1);
+      equal_string ~expected:"Content-Length: 1\r\n\r\n"
+        (Json_rpc.frame_header ~max_bytes:1 1);
+      equal_string ~expected:"Content-Length: 0\r\n\r\n"
+        (Json_rpc.frame_header ~max_bytes:0 0);
+      exhausted (Some 0) 1;
+      negative "Json_rpc.frame_header: negative limit" (fun () ->
+          ignore (Json_rpc.frame_header ~max_bytes:(-1) 0));
+      negative "Json_rpc.frame_header: negative length" (fun () ->
+          ignore (Json_rpc.frame_header (-1))));
   it "should ensure that envelopes preserve arbitrary numeric IDs" (fun () ->
       let text =
         "{\"jsonrpc\":\"2.0\",\"id\":123456789012345678901234567890,\"method\":\"hello\"}"

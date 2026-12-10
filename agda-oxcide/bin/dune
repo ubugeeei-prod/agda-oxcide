@@ -23,7 +23,14 @@
  (public_name agx)
  (modules agx)
  (modes native)
- (libraries agx_cli agx-text-build agx-text-source unix agx-lsp)
+ (libraries
+  agx_cli
+  agx-text-build
+  agx-text-source
+  unix
+  agx-lsp
+  agx-workspace
+  agx-json-rpc)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

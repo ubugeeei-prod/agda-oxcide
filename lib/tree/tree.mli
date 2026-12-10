@@ -24,8 +24,8 @@ val child_count : red -> int
 val child : red -> int -> red option
 val token_text : red -> string option
 
-val write : out_channel -> green -> unit
-(** Copy source bytes only when explicitly requested for output or validation. *)
+val iter_tokens : (Source.t -> int -> int -> unit) -> green -> unit
+(** Visit source slices in order without copying their bytes. *)
 
 val to_string : green -> string
 

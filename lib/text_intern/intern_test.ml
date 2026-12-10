@@ -58,7 +58,7 @@ let () =
       equal_int ~expected:0 (Intern.retained_bytes table));
   it "should ensure that byte budgets count only new spellings" (fun () ->
       let table =
-        Intern.create_with_limits ~capacity:8 ~max_bytes:3 ~max_length:8
+        Intern.create_with_limits ~seed:0 ~capacity:8 ~max_bytes:3 ~max_length:8
           ~max_bucket_length:8
       in
       let original = intern table "abc" in
@@ -71,8 +71,8 @@ let () =
       equal_string ~expected:"abc" (Intern.spelling table original));
   it "should ensure that spelling limits precede insertion" (fun () ->
       let table =
-        Intern.create_with_limits ~capacity:8 ~max_bytes:64 ~max_length:3
-          ~max_bucket_length:8
+        Intern.create_with_limits ~seed:0 ~capacity:8 ~max_bytes:64
+          ~max_length:3 ~max_bucket_length:8
       in
       let original = intern table "abc" in
       resource_exhausted Intern.Spelling_bytes (fun () ->
@@ -81,16 +81,10 @@ let () =
       equal_int ~expected:1 (Intern.length table);
       equal_int ~expected:3 (Intern.retained_bytes table));
   it "should ensure that collision failures preserve the table" (fun () ->
-      let initial = Random.State.make [| 42 |] in
-      let seed = Random.State.bits (Random.State.copy initial) in
-      let previous = Random.get_state () in
+      let seed = 42 in
       let table =
-        Fun.protect
-          ~finally:(fun () -> Random.set_state previous)
-          (fun () ->
-            Random.set_state initial;
-            Intern.create_with_limits ~capacity:4 ~max_bytes:64 ~max_length:8
-              ~max_bucket_length:1)
+        Intern.create_with_limits ~seed ~capacity:4 ~max_bytes:64 ~max_length:8
+          ~max_bucket_length:1
       in
       let original = intern table "a" in
       let bucket spelling =
@@ -117,7 +111,7 @@ let () =
       same original (intern table "a"));
   it "should ensure that zero limits have explicit meaning" (fun () ->
       let table =
-        Intern.create_with_limits ~capacity:1 ~max_bytes:0 ~max_length:0
+        Intern.create_with_limits ~seed:0 ~capacity:1 ~max_bytes:0 ~max_length:0
           ~max_bucket_length:1
       in
       let empty = intern table "" in
@@ -125,7 +119,7 @@ let () =
       resource_exhausted Intern.Spelling_bytes (fun () ->
           ignore (intern table "x"));
       let no_chains =
-        Intern.create_with_limits ~capacity:1 ~max_bytes:1 ~max_length:1
+        Intern.create_with_limits ~seed:0 ~capacity:1 ~max_bytes:1 ~max_length:1
           ~max_bucket_length:0
       in
       resource_exhausted Intern.Collision_chain (fun () ->
@@ -165,13 +159,13 @@ let () =
         (fun (capacity, max_bytes, max_length, max_bucket_length) ->
           invalid_argument (fun () ->
               ignore
-                (Intern.create_with_limits ~capacity ~max_bytes ~max_length
-                   ~max_bucket_length)))
+                (Intern.create_with_limits ~seed:0 ~capacity ~max_bytes
+                   ~max_length ~max_bucket_length)))
         [ (-1, 0, 0, 0); (0, -1, 0, 0); (0, 0, -1, 0); (0, 0, 0, -1) ];
       invalid_argument (fun () -> ignore (Intern.create ~capacity:(-1))));
   it "should ensure that large accounting limits do not overflow" (fun () ->
       let table =
-        Intern.create_with_limits ~capacity:max_int ~max_bytes:max_int
+        Intern.create_with_limits ~seed:0 ~capacity:max_int ~max_bytes:max_int
           ~max_length:max_int ~max_bucket_length:max_int
       in
       let original = intern table "abc" in

@@ -19,6 +19,7 @@ val create :
   ?max_source_bytes:int ->
   ?max_total_bytes:int ->
   ?max_steps:int ->
+  ?hash_seed:int ->
   unit ->
   t
 (** Single-owner session. Defaults: 128 open documents, 4096 lifetime URI

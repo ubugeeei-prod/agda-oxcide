@@ -17,7 +17,8 @@ type resource = Spelling_bytes | Retained_bytes | Collision_chain
 exception Capacity_exhausted
 exception Resource_exhausted of resource
 
-let create_with_limits ~capacity ~max_bytes ~max_length ~max_bucket_length =
+let create_with_limits ~seed ~capacity ~max_bytes ~max_length ~max_bucket_length
+    =
   if capacity < 0 || max_bytes < 0 || max_length < 0 || max_bucket_length < 0
   then invalid_arg "Intern.create_with_limits: negative limit";
   {
@@ -28,12 +29,12 @@ let create_with_limits ~capacity ~max_bytes ~max_length ~max_bucket_length =
     max_bucket_length;
     count = 0;
     bytes = 0;
-    seed = Random.bits ();
+    seed;
     buckets = Array.make 1 [];
   }
 
 let create ~capacity =
-  create_with_limits ~capacity
+  create_with_limits ~seed:0 ~capacity
     ~max_bytes:(64 * 1024 * 1024)
     ~max_length:(1024 * 1024) ~max_bucket_length:64
 

@@ -148,12 +148,6 @@ let iter_tokens consume tree =
               stack := (nodes, index + 1) :: rest))
   done
 
-let write channel tree =
-  iter_tokens
-    (fun source start length ->
-      output_substring channel (Source.bytes source) start length)
-    tree
-
 let to_string tree =
   if tree.width > Sys.max_string_length then
     invalid_arg "Tree.to_string: source too large";

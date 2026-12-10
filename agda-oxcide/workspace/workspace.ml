@@ -43,7 +43,7 @@ type t = {
 
 let create ?(max_documents = 128) ?(max_uris = 4096)
     ?(max_source_bytes = 16 * 1024 * 1024) ?(max_total_bytes = 64 * 1024 * 1024)
-    ?(max_steps = 1_000_000) () =
+    ?(max_steps = 1_000_000) ?(hash_seed = 0) () =
   if
     max_documents < 0 || max_uris < 0 || max_source_bytes < 0
     || max_total_bytes < 0 || max_steps < 0
@@ -52,7 +52,7 @@ let create ?(max_documents = 128) ?(max_uris = 4096)
     owner = ref ();
     engine = Incremental.create ();
     uris =
-      Intern.create_with_limits ~capacity:max_uris
+      Intern.create_with_limits ~seed:hash_seed ~capacity:max_uris
         ~max_bytes:(2 * 1024 * 1024)
         ~max_length:8192 ~max_bucket_length:64;
     documents = Array.make max_uris None;

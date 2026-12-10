@@ -14,7 +14,12 @@ val create : capacity:int -> t
     spelling to 1 MiB, and each collision chain to 64 entries. *)
 
 val create_with_limits :
-  capacity:int -> max_bytes:int -> max_length:int -> max_bucket_length:int -> t
+  seed:int ->
+  capacity:int ->
+  max_bytes:int ->
+  max_length:int ->
+  max_bucket_length:int ->
+  t
 (** Limits are nonnegative and immutable. Zero is valid. Retained byte
     accounting excludes object headers and table storage; [capacity] separately
     bounds entries and bucket growth. Hashes do not provide adversarial

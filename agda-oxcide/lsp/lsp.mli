@@ -6,11 +6,10 @@ type t
 
 type step = { messages : Json.t list; exit_code : int option }
 
-val serve : in_channel -> out_channel -> int
-(** Serve framed messages until exit or EOF. Protocol output is framed JSON
-    only. Malformed framing raises [Json_rpc.Framing_error]; malformed JSON is a
-    recoverable message error. No subprocess or filesystem source reads occur. *)
-
 val create : ?workspace:Workspace.t -> unit -> t
 val receive : t -> string -> step
 val handle : t -> Json.t -> step
+
+val encode : Json.t -> string
+(** Encode one outgoing message, substituting a protocol error when the original
+    response exceeds the JSON rendering budget. *)

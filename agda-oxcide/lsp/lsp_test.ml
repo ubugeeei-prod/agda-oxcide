@@ -203,31 +203,22 @@ let () =
               "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"x\",\"method\":\"y\"}"));
       equal_int ~expected:(-32600)
         (error_code (call session "textDocument/didOpen" (object_ []))));
-  it "should ensure that framed sessions emit only framed JSON" (fun () ->
-      let input_path = Filename.temp_file "agx_lsp_input_" ".bin" in
-      let output_path = Filename.temp_file "agx_lsp_output_" ".bin" in
-      Fun.protect
-        ~finally:(fun () ->
-          Sys.remove input_path;
-          Sys.remove output_path)
-        (fun () ->
-          Out_channel.with_open_bin input_path (fun channel ->
-              List.iter (Json_rpc.write channel)
-                [
-                  "{";
-                  "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"capabilities\":{}}}";
-                  "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"shutdown\"}";
-                  "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}";
-                ]);
-          In_channel.with_open_bin input_path (fun input ->
-              Out_channel.with_open_bin output_path (fun output ->
-                  equal_int ~expected:0 (Lsp.serve input output)));
-          In_channel.with_open_bin output_path (fun input ->
-              let replies = ref 0 in
-              while Option.is_some (Json_rpc.read input) do
-                incr replies
-              done;
-              equal_int ~expected:3 !replies)));
+  it "should recover from malformed JSON and encode its error response"
+    (fun () ->
+      let session = Lsp.create () in
+      let bad = Lsp.receive session "{" in
+      equal_int ~expected:(-32700) (error_code bad);
+      (match bad.messages with
+      | [ message ] ->
+          require
+            (Json.parse (Lsp.encode message) = message)
+            "encoded error response changed"
+      | _ -> Test.fail "expected one error response");
+      ignore (initialize session);
+      let closed = call session "shutdown" (object_ []) in
+      equal_int ~expected:1 (List.length (messages closed));
+      let exited = notify session "exit" (object_ []) in
+      require (exited.exit_code = Some 0) "shutdown did not permit clean exit");
   let proof_capabilities =
     object_
       [

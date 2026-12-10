@@ -288,6 +288,7 @@ let () =
       let input =
         List.map frame
           [
+            "{";
             "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"capabilities\":{}}}";
             "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"shutdown\"}";
             "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}";
@@ -297,13 +298,18 @@ let () =
       let result = expect ~environment:without_path ~input 0 [ "lsp" ] in
       equal_string ~expected:"" result.stderr;
       containing result.stdout "\"positionEncoding\":\"utf-16\"";
+      containing result.stdout "\"code\":-32700";
       let headers =
         String.split_on_char '\n' result.stdout
         |> List.filter (fun line -> Exec.contains line "Content-Length:")
       in
-      equal_int ~expected:2 (List.length headers);
+      equal_int ~expected:3 (List.length headers);
       containing (expect ~input:"Content-Length: -1\r\n\r\n" 2 [ "lsp" ]).stderr
         "protocol: invalid Content-Length";
+      let incomplete = expect ~input:"Content-Length: 2\r\n\r\n{" 2 [ "lsp" ] in
+      equal_string ~expected:"" incomplete.stdout;
+      equal_string ~expected:"agx: protocol: truncated message body\n"
+        incomplete.stderr;
       ignore (expect ~input:"" 1 [ "lsp" ]));
   it
     "should ensure that rich, compact, and JSON diagnostics share source \

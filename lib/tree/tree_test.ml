@@ -38,6 +38,13 @@ let () =
       equal_string
         ~expected:(Source.bytes example.source)
         (Tree.to_string example.tree);
+      let slices = ref [] in
+      Tree.iter_tokens
+        (fun source start length ->
+          slices := String.sub (Source.bytes source) start length :: !slices)
+        example.tree;
+      equal_string ~expected:"a| |--x|\r\n|λ"
+        (String.concat "|" (List.rev !slices));
       equal_int
         ~expected:(Source.length example.source)
         (Tree.width example.tree));

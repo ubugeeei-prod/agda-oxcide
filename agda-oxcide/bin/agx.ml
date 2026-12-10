@@ -34,6 +34,31 @@ let read : type a. a Cli_io.input -> limit:int -> (a, read_error) result =
 
 let channel = function Stdout -> stdout | Stderr -> stderr
 
+let serve_lsp () =
+  let workspace = Workspace.create ~hash_seed:(Random.bits ()) () in
+  let session = Lsp.create ~workspace () in
+  let next_byte () = input_char stdin in
+  let rec loop () =
+    match Json_rpc.read_length next_byte with
+    | None -> 1
+    | Some length -> (
+        let body =
+          try really_input_string stdin length
+          with End_of_file ->
+            raise (Json_rpc.Framing_error "truncated message body")
+        in
+        let result = Lsp.receive session body in
+        List.iter
+          (fun message ->
+            let body = Lsp.encode message in
+            output_string stdout (Json_rpc.frame_header (String.length body));
+            output_string stdout body;
+            Stdlib.flush stdout)
+          result.messages;
+        match result.exit_code with Some code -> code | None -> loop ())
+  in
+  loop ()
+
 let console =
   {
     write = (fun stream text -> output_string (channel stream) text);
@@ -43,7 +68,7 @@ let console =
       (fun () ->
         set_binary_mode_in stdin true;
         set_binary_mode_out stdout true);
-    serve_lsp = (fun () -> Lsp.serve stdin stdout);
+    serve_lsp;
   }
 
 let () = exit (Cli.run ~reader:{ read } ~console Sys.argv)

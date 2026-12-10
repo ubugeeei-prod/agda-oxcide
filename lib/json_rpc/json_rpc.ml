@@ -23,8 +23,8 @@ let validate_content_type value =
       | _ -> ())
     (match parts with [] -> [] | _ :: parameters -> parameters)
 
-let read ?(max_bytes = 16 * 1024 * 1024) channel =
-  if max_bytes < 0 then invalid_arg "Json_rpc.read: negative limit";
+let read_length ?(max_bytes = 16 * 1024 * 1024) next_byte =
+  if max_bytes < 0 then invalid_arg "Json_rpc.read_length: negative limit";
   let header = Bytes.create 8192 in
   let consumed = ref 0 in
   let line () =
@@ -33,7 +33,7 @@ let read ?(max_bytes = 16 * 1024 * 1024) channel =
     while not !complete do
       if !consumed = 8192 then fail "message header byte budget exhausted";
       let byte =
-        try input_char channel
+        try next_byte ()
         with End_of_file ->
           if !consumed = 0 then raise End_of_file
           else fail "truncated message header"
@@ -100,28 +100,16 @@ let read ?(max_bytes = 16 * 1024 * 1024) channel =
   in
   match line () with
   | exception End_of_file -> None
-  | first ->
-      let length =
-        match headers 0 None false first with
-        | Some length -> length
-        | None -> fail "missing Content-Length"
-      in
-      let body = Bytes.create length in
-      let offset = ref 0 in
-      while !offset < length do
-        let count = input channel body !offset (length - !offset) in
-        if count = 0 then fail "truncated message body";
-        offset := !offset + count
-      done;
-      Some (Bytes.unsafe_to_string body)
+  | first -> (
+      match headers 0 None false first with
+      | Some _ as length -> length
+      | None -> fail "missing Content-Length")
 
-let write ?(max_bytes = 16 * 1024 * 1024) channel body =
-  if max_bytes < 0 then invalid_arg "Json_rpc.write: negative limit";
-  if String.length body > max_bytes then
-    fail "message body byte budget exhausted";
-  Printf.fprintf channel "Content-Length: %d\r\n\r\n" (String.length body);
-  output_string channel body;
-  flush channel
+let frame_header ?(max_bytes = 16 * 1024 * 1024) length =
+  if max_bytes < 0 then invalid_arg "Json_rpc.frame_header: negative limit";
+  if length < 0 then invalid_arg "Json_rpc.frame_header: negative length";
+  if length > max_bytes then fail "message body byte budget exhausted";
+  Printf.sprintf "Content-Length: %d\r\n\r\n" length
 
 type request = { id : Json.t option; method_ : string; params : Json.t option }
 
