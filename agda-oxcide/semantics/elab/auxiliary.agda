@@ -84,6 +84,12 @@ inline-unbox value with box n <- value = n
 inline-unbox-β : ∀ n → inline-unbox (box n) ≡ n
 inline-unbox-β n = refl
 
+inline-shadow : ℕ → ℕ
+inline-shadow n with n ← suc n = n
+
+inline-shadow-β : ∀ n → inline-shadow n ≡ suc n
+inline-shadow-β n = refl
+
 -- A group may be empty: then the with has no clauses and coverage fails.
 _ : owned (false ∷ true ∷ []) ≡ []
 _ = refl

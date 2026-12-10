@@ -84,6 +84,12 @@ unbox value with box n <- value = n
 
 contents : unbox (box 2) ≡ 2
 contents = refl
+
+successor : ℕ → ℕ
+successor n with n ← suc n = n
+
+shadowed : successor 2 ≡ 3
+shadowed = refl
 |};
   rejects {|
 incomplete : Bool → ℕ
