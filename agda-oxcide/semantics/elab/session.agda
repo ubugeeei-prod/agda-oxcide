@@ -52,5 +52,95 @@ declare-fresh x xs p rewrite p = refl
 redeclare : ∀ x xs → declare x (x ∷ xs) ≡ nothing
 redeclare x xs = declare-duplicate x (x ∷ xs) (∈ᵇ-head x xs)
 
--- Constructors are exempt: several datatypes may share a constructor name.
--- That overloading, and the scope itself, are not modeled here.
+-- A name may also be taken where the block stands: declared in a block around
+-- it, or brought in by opening a module. What the name stands for there
+-- decides whether a declaration may take it. The scope itself is not modeled;
+-- a lookup in it is the `Maybe Kind` below.
+
+infixr 5 _∨_
+
+_∨_ : Bool → Bool → Bool
+true ∨ _ = true
+false ∨ b = b
+
+¬ᵇ_ : Bool → Bool
+¬ᵇ true = false
+¬ᵇ false = true
+
+-- What a name stands for, and what a declaration makes it stand for.
+data Kind : Set where
+  defines constructs projects : Kind
+
+-- Constructors may share a name, and so may fields.
+shares : Kind → Kind → Bool
+shares constructs constructs = true
+shares projects projects = true
+shares _ _ = false
+
+shared : Maybe Kind → Kind → Bool
+shared nothing _ = false
+shared (just found) naming = shares found naming
+
+-- A name in scope is in the way, except inside a let, which may shadow it.
+taken : Bool → Maybe Kind → Bool
+taken _ nothing = false
+taken inside-let (just _) = ¬ᵇ inside-let
+
+-- Whether a declaration may take a name that stands for `found` where it is
+-- written, and that its own block has `declared` or not.
+admits : Bool → Maybe Kind → Bool → Kind → Bool
+admits inside-let found declared naming =
+  shared found naming ∨ ¬ᵇ (taken inside-let found ∨ declared)
+
+∨-false : ∀ b → b ∨ false ≡ b
+∨-false true = refl
+∨-false false = refl
+
+∨-true : ∀ b → b ∨ true ≡ true
+∨-true true = refl
+∨-true false = refl
+
+-- A name that stands for nothing and is new to the block is admitted.
+admits-free : ∀ inside-let naming → admits inside-let nothing false naming ≡ true
+admits-free inside-let naming = refl
+
+-- Outside a let, a name in scope is admitted exactly when it is shared.
+admits-outside : ∀ found declared naming →
+  admits false (just found) declared naming ≡ shares found naming
+admits-outside found declared naming = ∨-false (shares found naming)
+
+-- Nothing takes the name of a definition,
+definition-refuses : ∀ declared naming →
+  admits false (just defines) declared naming ≡ false
+definition-refuses declared naming = refl
+
+-- and a definition takes no name that is in scope.
+definition-refused : ∀ found declared →
+  admits false (just found) declared defines ≡ false
+definition-refused defines declared = refl
+definition-refused constructs declared = refl
+definition-refused projects declared = refl
+
+-- Only names of one kind are shared, whichever came first.
+shares-same : ∀ a b → shares a b ≡ true → a ≡ b
+shares-same constructs constructs refl = refl
+shares-same projects projects refl = refl
+
+shares-sym : ∀ a b → shares a b ≡ shares b a
+shares-sym defines defines = refl
+shares-sym defines constructs = refl
+shares-sym defines projects = refl
+shares-sym constructs defines = refl
+shares-sym constructs constructs = refl
+shares-sym constructs projects = refl
+shares-sym projects defines = refl
+shares-sym projects constructs = refl
+shares-sym projects projects = refl
+
+-- Inside a let only what the let itself declared is in the way.
+admits-let : ∀ found naming → admits true found false naming ≡ true
+admits-let nothing naming = refl
+admits-let (just found) naming = ∨-true (shares found naming)
+
+refuses-let : ∀ naming → admits true nothing true naming ≡ false
+refuses-let naming = refl

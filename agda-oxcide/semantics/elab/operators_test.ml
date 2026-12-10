@@ -187,19 +187,21 @@ f = ⟨ 7 ,_⟩
   accepts (pairs ^ "g : ℕ → ℕ × ℕ\ng ,_⟩ = ⟨ 1 , ,_⟩ ⟩\n")
 
 let a_name_that_is_also_an_operator_part_is_read_by_its_place () =
+  (* The operator has a part of its own: the prelude's [_+_] is in scope,
+     and a second definition of that name would be refused. *)
   let parity =
     {|
 data Sign : Set where
-  - + : Sign
+  - ⊹ : Sign
 data Parity : Set where
   0ℙ 1ℙ : Parity
-infixl 7 _+_
-_+_ : Parity → Parity → Parity
-0ℙ + p = p
-1ℙ + 0ℙ = 1ℙ
-1ℙ + 1ℙ = 0ℙ
+infixl 7 _⊹_
+_⊹_ : Parity → Parity → Parity
+0ℙ ⊹ p = p
+1ℙ ⊹ 0ℙ = 1ℙ
+1ℙ ⊹ 1ℙ = 0ℙ
 f : Sign → Parity
-f + = 0ℙ
+f ⊹ = 0ℙ
 f - = 1ℙ
 |}
   in
@@ -208,21 +210,21 @@ f - = 1ℙ
   accepts
     (parity
    ^ {|
-a : f + ≡ 0ℙ
+a : f ⊹ ≡ 0ℙ
 a = refl
 b : Sign
-b = +
+b = ⊹
 c : Parity → Parity → Parity
-c = _+_
-d : _+_ 1ℙ 1ℙ ≡ 0ℙ
+c = _⊹_
+d : _⊹_ 1ℙ 1ℙ ≡ 0ℙ
 d = refl
 |}
     );
   (* In an expression that can be read both ways neither reading is taken. *)
-  rejects (parity ^ "a : 1ℙ + 1ℙ ≡ 0ℙ\na = refl\n") "ambiguous";
-  rejects (parity ^ "c : Parity\nc = f + + f -\n") "ambiguous";
+  rejects (parity ^ "a : 1ℙ ⊹ 1ℙ ≡ 0ℙ\na = refl\n") "ambiguous";
+  rejects (parity ^ "c : Parity\nc = f ⊹ ⊹ f -\n") "ambiguous";
   rejects
-    (parity ^ "g : Sign → Sign → Sign\ng s t = s\nd : Sign\nd = g + -\n")
+    (parity ^ "g : Sign → Sign → Sign\ng s t = s\nd : Sign\nd = g ⊹ -\n")
     "ambiguous"
 
 let a_name_with_an_underscore_is_still_a_name () =

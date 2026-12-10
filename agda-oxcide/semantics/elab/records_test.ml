@@ -337,6 +337,27 @@ x m = Magma.Op m
   refused "  postulate\n    p : A\n";
   refused "  B : Set\n  B = A\n    where\n    C = A\n"
 
+let a_field_takes_a_name_that_is_free () =
+  rejects "record R (A : Set) : Set where\n  field\n    A : ℕ\n"
+    "duplicate definition of A";
+  rejects "record R : Set where\n  field\n    a : ℕ\n    a : ℕ\n"
+    "duplicate definition of a";
+  rejects "record R : Set where\n  field\n    a : ℕ\n  a : ℕ\n  a = 0\n"
+    "duplicate definition of a";
+  rejects "record R : Set where\n  field\n    refl : ℕ\n"
+    "duplicate definition of refl";
+  (* Records may share a field name, also where one of them is open. *)
+  accepts
+    {|
+record R : Set where
+  field
+    a : ℕ
+open R
+record S : Set where
+  field
+    a : ℕ
+|}
+
 let unsupported_record_features_are_named () =
   rejects "record R : Set where\n  coinductive\n  field\n    n : ℕ\n"
     "unsupported";
@@ -357,6 +378,7 @@ let () =
         declarations_after_the_fields_belong_to_the_record's_module;
       case "declarations may stand between the fields"
         declarations_may_stand_between_the_fields;
+      case "a field takes a name that is free" a_field_takes_a_name_that_is_free;
       case "a field's type is generalized like a signature"
         a_field's_type_is_generalized_like_a_signature;
       case "the constructor is not in scope inside its record"

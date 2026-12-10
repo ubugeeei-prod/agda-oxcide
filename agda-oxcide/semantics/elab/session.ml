@@ -334,6 +334,31 @@ let declare e name entity =
   e.defined <- name :: e.defined;
   e.declared <- Spellings.add name e.declared
 
+(* What a declaration gives a name to. *)
+type naming = Definition | Constructor | Field
+
+(* A declaration cannot take a name that already stands for something where
+   it is written, whether that was declared in this module, in a module
+   around it, or brought in by opening one. A constructor may share its name
+   with constructors and a field with fields. A let may shadow anything but
+   what the same let declared. *)
+let fresh e token name naming =
+  let found = Scope.find e.scope name in
+  let shared =
+    match (found, naming) with
+    | Some { entity = Constructors _; _ }, Constructor -> true
+    | Some { entity = Global (id, _, _); _ }, Field ->
+        Hashtbl.mem e.session.fields id
+    | _ -> false
+  in
+  let taken =
+    match found with
+    | None | Some { entity = Notation _ | Sort_name _; _ } -> false
+    | Some _ -> not e.shadowing
+  in
+  if (not shared) && (taken || Spellings.mem name e.declared) then
+    fail e token ("duplicate definition of " ^ name)
+
 let qualified e name =
   if e.qualifier = "" then name else e.qualifier ^ "." ^ name
 

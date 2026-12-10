@@ -172,7 +172,9 @@ let rec define_clauses e ctx clauses =
                 && List.length mine = 1
                 && clause.withs = [] && clause.rewrites = []
                 && clause.with_patterns = []
-              then infer_definition e ctx name head clause
+              then (
+                fresh e head name Definition;
+                infer_definition e ctx name head clause)
               else fail e head ("missing type signature for " ^ name));
           define_clauses e ctx rest)
 
@@ -184,8 +186,7 @@ let declare_signature e ctx ~postulate name (type_ : Parse.expr) =
   let limit = Core.meta_count e.core in
   let anonymous = (Lex.token e.tokens name).#kind = Lex.Underscore in
   let spelling = if anonymous then "_" else text e name in
-  if (not anonymous) && Spellings.mem spelling e.declared then
-    fail e name ("duplicate definition of " ^ spelling);
+  if not anonymous then fresh e name spelling Definition;
   let id = add_function e ctx spelling term in
   if postulate then (Core.global e.core id).definition <- Axiom
   else (
@@ -220,4 +221,5 @@ let declare_variable e name (type_ : Parse.expr) =
       variable_type = type_;
     };
   session.generalizable_count <- index + 1;
+  fresh e name (text e name) Definition;
   declare e (text e name) (Generalizable index)

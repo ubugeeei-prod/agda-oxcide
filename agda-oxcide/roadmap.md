@@ -25,7 +25,7 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-10 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library: 150 check. A module
+1,187 modules under `src` of the pinned standard library: 172 check. A module
 fails at the first thing that is not implemented, in itself or in a module it
 imports, so a few root modules account for nearly all failures. The first
 failures and the number of modules each stops:
@@ -33,11 +33,12 @@ failures and the number of modules each stops:
 | Stops | First failure | Where |
 | ---: | --- | --- |
 | 206 | an `instance` block | `Data.Nat.Base` |
-| 170 | an implicit argument that is not inferred | `Relation.Binary.Properties.Setoid` |
+| 202 | an implicit argument that is not inferred | `Relation.Binary.Properties.Setoid` |
 | 148 | a named `where` module | `Data.List.Base` |
-| 114 | a declaration between the fields of a record | `Effect.Functor` and others |
+| 40 | a field applied in a later field's type | `Effect.Applicative` |
 | 37 | `Agda.Builtin.Size` | `Size` |
-| 28 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
+| 31 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
+| 20 | `do` notation | `Effect.Monad` |
 
 Behind these are instance search, module application, `do` notation, record
 updates, the builtin modules for strings, characters, input and output, and
@@ -80,6 +81,10 @@ language is implemented.
   stuck. See decision 0106.
 - [x] Indices that determine a variable bound around the definition. See
   decision 0109.
+- [x] Openings, module names, and simple definitions before a record's last
+  field. See decision 0096.
+- [x] A declaration is refused when its name is already in scope. See
+  decision 0110.
 - [ ] The rows of the table, in order.
 
 ### Performance TODOs

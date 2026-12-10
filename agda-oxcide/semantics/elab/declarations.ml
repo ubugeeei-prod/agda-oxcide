@@ -269,8 +269,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
             ("no module " ^ Parse.name_text e.tokens target ^ " in scope"))
   | Parse.Pattern_synonym { name; parameters; body } ->
       let spelling = text e name in
-      if Spellings.mem spelling e.declared then
-        fail e name ("duplicate definition of " ^ spelling);
+      fresh e name spelling Definition;
       let synonym =
         {
           synonym_name = spelling;

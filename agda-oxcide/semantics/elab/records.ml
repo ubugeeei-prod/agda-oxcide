@@ -151,6 +151,12 @@ let record ~body:elaborate ~between e ctx token name params signature body =
                   | Parse.Signature { names; type_; irrelevant; visibility } ->
                       List.iter
                         (fun field_name ->
+                          let spelling = text e field_name in
+                          if local 0 spelling !fielded.names >= 0 then
+                            fail e field_name
+                              ("duplicate definition of " ^ spelling
+                             ^ ": it is a variable bound here");
+                          fresh e field_name spelling Field;
                           let mark = Core.meta_count e.core in
                           (* A generalizable variable in a field's type is a
                              hidden argument of that field. *)
@@ -344,7 +350,9 @@ let record ~body:elaborate ~between e ctx token name params signature body =
               space := Scope.add_module !space [ spelling ] inner));
       (* The constructor's name is in scope after the record, not inside it. *)
       (match !constructor_name with
-      | Some named -> declare e (text e named) (Constructors [ constructor ])
+      | Some named ->
+          fresh e named (text e named) Constructor;
+          declare e (text e named) (Constructors [ constructor ])
       | None -> ());
       e.scope <- Scope.add_module e.scope [ text e name ] !space;
       if not e.private_ then
