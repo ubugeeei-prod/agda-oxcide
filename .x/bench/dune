@@ -24,7 +24,7 @@
  (name measure)
  (public_name agx-dev.measure)
  (modules measure)
- (libraries agx-dev.workloads agx-workspace runtime_events)
+ (libraries agx-bench agx-dev.workloads agx-workspace)
  (ocamlopt_flags
   (:standard -g -O3 -zero-alloc-check all)))
 

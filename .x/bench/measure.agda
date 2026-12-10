@@ -28,39 +28,10 @@ sum-++ : ∀ xs ys → sum (xs ++ ys) ≡ sum xs + sum ys
 sum-++ [] ys = refl
 sum-++ (x ∷ xs) ys rewrite sum-++ xs ys | +-assoc x (sum xs) (sum ys) = refl
 
-------------------------------------------------------------------------
--- The expected checksum
-
--- A batch runs the inputs in a cycle: some whole cycles, then a prefix of
--- one. Its results are the cycle's results repeated, followed by the prefix.
-batch : (cycles : ℕ) (cycle prefix : List ℕ) → List ℕ
-batch zero cycle prefix = prefix
-batch (suc n) cycle prefix = cycle ++ batch n cycle prefix
-
--- The checksum is checked against the number of whole cycles times the sum
--- of one cycle, plus the sum of the prefix, without replaying the batch.
-checksum : ∀ n cycle prefix →
-  sum (batch n cycle prefix) ≡ n * sum cycle + sum prefix
-checksum zero cycle prefix = refl
-checksum (suc n) cycle prefix
-  rewrite sum-++ cycle (batch n cycle prefix)
-        | checksum n cycle prefix
-        | +-assoc (sum cycle) (n * sum cycle) (sum prefix) = refl
-
 length-++ : ∀ xs ys → length (xs ++ ys) ≡ length xs + length ys
 length-++ [] ys = refl
 length-++ (x ∷ xs) ys rewrite length-++ xs ys = refl
 
--- The batch performs exactly the requested number of operations.
-operations : ∀ n cycle prefix →
-  length (batch n cycle prefix) ≡ n * length cycle + length prefix
-operations zero cycle prefix = refl
-operations (suc n) cycle prefix
-  rewrite length-++ cycle (batch n cycle prefix)
-        | operations n cycle prefix
-        | +-assoc (length cycle) (n * length cycle) (length prefix) = refl
-
-------------------------------------------------------------------------
 -- The measurement schedule
 
 -- Samples are taken in rounds: every selected workload once, then again.
@@ -79,6 +50,3 @@ rows (suc r) ws rewrite length-++ ws (schedule r ws) | rows r ws = refl
 rounds : ∀ r ws → sum (schedule r ws) ≡ r * sum ws
 rounds zero ws = refl
 rounds (suc r) ws rewrite sum-++ ws (schedule r ws) | rounds r ws = refl
-
--- The native tool adds machine integers; this model has unbounded naturals.
--- Timing and allocation figures are measurements and are not modelled.
