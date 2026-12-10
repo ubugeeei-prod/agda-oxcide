@@ -13,16 +13,16 @@ let () =
   let check ?(options = "") ?(modules = []) body =
     let load name =
       match Library.find name with
-      | Some text -> Some ("<builtin>/" ^ name, text)
-      | None ->
-          Option.map
-            (fun text -> (name ^ ".agda", text))
-            (List.assoc_opt name modules)
+      | Some text -> Elab.Loaded ("<builtin>/" ^ name, Source.of_string text)
+      | None -> (
+          match List.assoc_opt name modules with
+          | Some text -> Elab.Loaded (name ^ ".agda", Source.of_string text)
+          | None -> Elab.Missing)
     in
-    let session = Elab.session ~load () in
+    let session = Elab.session () in
     let text = options ^ "module test where\n" ^ prelude ^ body in
     let tokens = Lex.scan (Source.of_string text) in
-    match Elab.check session ~path:"test.agda" (Parse.parse tokens) with
+    match Elab.check session ~load ~path:"test.agda" (Parse.parse tokens) with
     | () -> Ok (Elab.definitions session)
     | exception Elab.Error diagnostic -> Error diagnostic.message
     | exception Parse.Error { message; _ } -> Error ("syntax: " ^ message)

@@ -123,14 +123,33 @@ data Answer : Set where
         (Result.is_ok
            (check "data D : Set → Set₁ where\n  c : (A : Set) → D A\n"))
         "an indexed family was rejected");
+  it "should preserve a refused import instead of trying the embedded module"
+    (fun () ->
+      let source = Source.of_string "open import Agda.Builtin.Nat" in
+      List.iter
+        (fun refusal ->
+          let load _ = Check.Refused refusal in
+          match Check.run ~load source with
+          | Error diagnostic ->
+              require
+                (diagnostic.kind = Check.Import_error refusal)
+                "the import refusal lost its cause";
+              require (diagnostic.source = None)
+                "a refused read acquired a source snapshot"
+          | Ok _ -> fail "the embedded module masked the refused read")
+        [ Check.Import_read "unreadable import"; Check.Import_limit "Nat.agda" ]);
   it "should ensure that imports resolve through the loader, then the library"
     (fun () ->
       let load = function
         | "Local" ->
-            Some ("Local.agda", "module Local where\nU : Set₁\nU = Set\n")
+            Check.Loaded
+              ( "Local.agda",
+                Source.of_string "module Local where\nU : Set₁\nU = Set\n" )
         | "Broken" ->
-            Some ("Broken.agda", "module Broken where\nb : Set\nb = Set\n")
-        | _ -> None
+            Check.Loaded
+              ( "Broken.agda",
+                Source.of_string "module Broken where\nb : Set\nb = Set\n" )
+        | _ -> Check.Missing
       in
       let run text = Check.run ~load (Source.of_string text) in
       require
@@ -178,8 +197,11 @@ data Answer : Set where
       equal_int ~expected:3 diagnostic.column;
       let load name =
         if name = "Erased" then
-          Some ("Erased.agda", "module Erased where\n  f : (@0 A : Set) → A\n")
-        else None
+          Check.Loaded
+            ( "Erased.agda",
+              Source.of_string "module Erased where\n  f : (@0 A : Set) → A\n"
+            )
+        else Check.Missing
       in
       let imported =
         assert_refusal (Check.run ~load (Source.of_string "open import Erased"))

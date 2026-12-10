@@ -1,7 +1,26 @@
 @@ portable
 
 type t
-type kind = Lexical | Syntax | Typing | Resource
+
+type import_error = Elab.import_error =
+  | Import_limit of string
+  | Import_read of string
+
+type import = Elab.import =
+  | Missing
+  | Loaded of string * Source.t
+  | Refused of import_error
+
+type loader = string -> import
+(** Resolve a module to an owned source snapshot. Only [Missing] falls back to
+    the embedded library. *)
+
+type kind =
+  | Lexical
+  | Syntax
+  | Typing
+  | Resource
+  | Import_error of import_error
 
 type diagnostic = {
   kind : kind;
@@ -17,9 +36,6 @@ type diagnostic = {
   message : string;
 }
 
-type loader = string -> (string * string) option
-(** Resolve a module name to its path and source text. *)
-
 val run :
   ?max_bytes:int ->
   ?max_steps:int ->
@@ -30,8 +46,8 @@ val run :
   (t, diagnostic) result
 (** Scan, parse, and check one source. Imports resolve through [load] first and
     then through the embedded builtin library; without a loader no file is read.
-    Budgets default to 16 MiB of source and 100M kernel steps. Exhaustion is a
-    [Resource] diagnostic, never a typing result. *)
+    Budgets default to 16 MiB of source and 100M kernel steps. Checker
+    exhaustion produces [Resource]; refused import reads produce [Import_error]. *)
 
 val from_syntax :
   ?max_steps:int ->

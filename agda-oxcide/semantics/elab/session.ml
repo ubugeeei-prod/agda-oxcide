@@ -84,10 +84,12 @@ type generalizable = {
 
 type module_state = Checking | Checked of entity Scope.t
 type goal = { goal_core : Core.t; goal_ctx : ctx; goal_type : value }
+type import_error = Import_limit of string | Import_read of string
+type import = Missing | Loaded of string * Source.t | Refused of import_error
+type loader = string -> import
 
 type session = {
   core : Core.t;
-  load : string -> (string * string) option;
   modules : (string, module_state) Hashtbl.t;
   builtins : (string, int) Hashtbl.t;
   instances : (int, int list) Hashtbl.t;

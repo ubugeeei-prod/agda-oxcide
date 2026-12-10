@@ -109,40 +109,21 @@ let loader ~read_import ~max_bytes ~includes budget path syntax =
       String.concat Filename.dir_sep (String.split_on_char '.' name) ^ ".agda"
     in
     let rec search = function
-      | [] -> Ok None
+      | [] -> Check.Missing
       | root :: rest -> (
           let candidate = Filename.concat root relative in
           match read_import candidate ~limit:(min max_bytes budget.bytes) with
           | Ok None -> search rest
           | Ok (Some text) ->
               budget.bytes <- budget.bytes - Source.length text;
-              Ok (Some (candidate, Source.bytes text))
-          | Error Input_limit -> Error (Source_limit (one_line candidate))
-          | Error (Io_error message) -> Error (Io_failure ("agx", message)))
+              Check.Loaded (candidate, text)
+          | Error Input_limit -> Check.Refused (Import_limit candidate)
+          | Error (Io_error message) -> Check.Refused (Import_read message))
     in
     search roots
 
-(* Check.loader has an optional reply. An import read failure aborts that
-   callback without being mistaken for a missing source. *)
-let with_loader ~display resolve run =
-  let exception Import_failure of failure in
-  let load name =
-    match resolve name with
-    | Ok source -> source
-    | Error failure -> raise (Import_failure failure)
-  in
-  match run load with
-  | result -> Result.map_error (diagnostic_failure display) result
-  | exception Import_failure failure -> Error failure
-
-let render_diagnostic ~mode ~color display (diagnostic : Check.diagnostic) =
-  let kind, status =
-    match diagnostic.kind with
-    | Check.Lexical -> ("lexical", 1)
-    | Check.Syntax -> ("syntax", 1)
-    | Check.Typing -> ("typing", 1)
-    | Check.Resource -> ("resource", 3)
-  in
+let render_source_diagnostic ~mode ~color ~kind ~status display
+    (diagnostic : Check.diagnostic) =
   let display =
     match diagnostic.file with Some file -> one_line file | None -> display
   in
@@ -174,14 +155,30 @@ let render_diagnostic ~mode ~color display (diagnostic : Check.diagnostic) =
   in
   (status, err)
 
+let render_diagnostic ~mode ~color display (diagnostic : Check.diagnostic) =
+  let render ~kind ~status =
+    render_source_diagnostic ~mode ~color ~kind ~status display diagnostic
+  in
+  match diagnostic.kind with
+  | Check.Lexical -> render ~kind:"lexical" ~status:1
+  | Check.Syntax -> render ~kind:"syntax" ~status:1
+  | Check.Typing -> render ~kind:"typing" ~status:1
+  | Check.Resource -> render ~kind:"resource" ~status:3
+  | Check.Import_error (Import_limit path) ->
+      ( 3,
+        Printf.sprintf "%s: resource: source byte budget exhausted\n"
+          (one_line path) )
+  | Check.Import_error (Import_read message) ->
+      (4, "agx: io: " ^ one_line message ^ "\n")
+
 let with_parsed_source ~read_import ~max_bytes ~includes budget ~path ~display
     source run =
   let* syntax =
     Result.bind (Check.scan ~max_bytes source) Check.parse
     |> Result.map_error (diagnostic_failure display)
   in
-  let resolve = loader ~read_import ~max_bytes ~includes budget path syntax in
-  with_loader ~display resolve (fun load -> run ~load syntax)
+  let load = loader ~read_import ~max_bytes ~includes budget path syntax in
+  Result.map_error (diagnostic_failure display) (run ~load syntax)
 
 let check_source ~read_import ~max_bytes ~includes budget ~path ~display source
     =

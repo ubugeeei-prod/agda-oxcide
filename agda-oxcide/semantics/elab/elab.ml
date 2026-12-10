@@ -14,6 +14,19 @@ type diagnostic = Session.diagnostic = {
 
 exception Error = Session.Error
 
+type import_error = Session.import_error =
+  | Import_limit of string
+  | Import_read of string
+
+type import = Session.import =
+  | Missing
+  | Loaded of string * Source.t
+  | Refused of import_error
+
+type loader = Session.loader
+
+exception Import_failed of import_error
+
 type goal = Session.goal
 type session = Session.session
 
@@ -47,10 +60,9 @@ let primitive_module () =
     (Global (Core.level_max, 0, 0))
     { Mixfix.associativity = Mixfix.Left; level = 6.0 }
 
-let session ?max_steps ?max_depth ?solve ~load () =
+let session ?max_steps ?max_depth ?solve () =
   {
     core = Core.create ?max_steps ?max_depth ();
-    load;
     modules = Hashtbl.create 64;
     builtins = Hashtbl.create 64;
     instances = Hashtbl.create 8;
@@ -123,7 +135,7 @@ let source_error path tokens token message =
 (* Check one module in a fresh state. The state carries the stages that
    earlier stages reach indirectly: local blocks, pattern-matching lambdas,
    with and rewrite, and loading of imported modules. *)
-let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
+let rec check_source session ~load ~root ~path ~name tokens (file : Parse.t) =
   (match Parse.first_erasure file with
   | Some token ->
       raise (source_error path tokens token "unsupported: erasure checking")
@@ -138,7 +150,7 @@ let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
       extended_lambda = Declarations.extended_lambda;
       with_abstraction = Auxiliary.with_;
       rewriting = Auxiliary.rewrite;
-      load = load_module;
+      load = load_module load;
       generalize = Generalization.instance;
     }
   in
@@ -199,7 +211,7 @@ let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
   | [] -> ());
   Imports.retag 0 e.exports
 
-and load_module e token name =
+and load_module load e token name =
   let session = e.session in
   match Hashtbl.find_opt session.modules name with
   | Some (Checked scope) -> scope
@@ -207,11 +219,12 @@ and load_module e token name =
   | None -> (
       if String.equal name "Agda.Primitive" then primitive_module ()
       else
-        match session.load name with
-        | None -> fail e token ("module not found: " ^ name)
-        | Some (path, text) ->
+        match load name with
+        | Missing -> fail e token ("module not found: " ^ name)
+        | Refused error -> raise (Import_failed error)
+        | Loaded (path, source) ->
             Hashtbl.replace session.modules name Checking;
-            let tokens = Lex.scan (Source.of_string text) in
+            let tokens = Lex.scan source in
             if Lex.has_errors tokens then
               raise
                 (source_error path tokens 0 "source contains lexical errors");
@@ -221,12 +234,12 @@ and load_module e token name =
                 raise (source_error path tokens token message)
             in
             let scope =
-              check_source session ~root:false ~path ~name tokens file
+              check_source session ~load ~root:false ~path ~name tokens file
             in
             Hashtbl.replace session.modules name (Checked scope);
             scope)
 
-let check session ~path (file : Parse.t) =
+let check session ~load ~path (file : Parse.t) =
   let tokens = Parse.tokens file in
   let name =
     match Parse.header file with
@@ -234,5 +247,5 @@ let check session ~path (file : Parse.t) =
     | None -> Filename.remove_extension (Filename.basename path)
   in
   Hashtbl.replace session.modules name Checking;
-  let scope = check_source session ~root:true ~path ~name tokens file in
+  let scope = check_source session ~load ~root:true ~path ~name tokens file in
   Hashtbl.replace session.modules name (Checked scope)

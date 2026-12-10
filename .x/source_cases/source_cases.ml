@@ -20,9 +20,9 @@ let contains text fragment =
    prelude. [modules] are importable by name. *)
 let check ?(options = "") ?(modules = []) ?(bare = false) body =
   let load name =
-    Option.map
-      (fun text -> (name ^ ".agda", text))
-      (List.assoc_opt name modules)
+    match List.assoc_opt name modules with
+    | Some text -> Check.Loaded (name ^ ".agda", Source.of_string text)
+    | None -> Check.Missing
   in
   let text =
     if bare then options ^ body

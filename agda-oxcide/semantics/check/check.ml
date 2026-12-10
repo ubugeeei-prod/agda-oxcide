@@ -1,5 +1,22 @@
 type t = { syntax : Parse.t; session : Elab.session }
-type kind = Lexical | Syntax | Typing | Resource
+
+type import_error = Elab.import_error =
+  | Import_limit of string
+  | Import_read of string
+
+type import = Elab.import =
+  | Missing
+  | Loaded of string * Source.t
+  | Refused of import_error
+
+type loader = Elab.loader
+
+type kind =
+  | Lexical
+  | Syntax
+  | Typing
+  | Resource
+  | Import_error of import_error
 
 type diagnostic = {
   kind : kind;
@@ -11,8 +28,6 @@ type diagnostic = {
   column : int;
   message : string;
 }
-
-type loader = string -> (string * string) option
 
 let declarations result = Elab.definitions result.session
 let syntax result = result.syntax
@@ -161,10 +176,12 @@ let parse tokens =
 (* Builtin modules come from the embedded library unless a loader overrides
    them. No file is read unless the caller supplies a loader that does. *)
 let embedded name =
-  Option.map (fun text -> ("<builtin>/" ^ name, text)) (Library.find name)
+  match Library.find name with
+  | Some text -> Loaded ("<builtin>/" ^ name, Source.of_string text)
+  | None -> Missing
 
 let from_syntax ?(max_steps = 100_000_000) ?solve ?(path = "<source>")
-    ?(load = fun _ -> None) syntax =
+    ?(load = fun _ -> Missing) syntax =
   let tokens = Parse.tokens syntax in
   guard (fun () ->
       match lexical_diagnostic tokens with
@@ -172,14 +189,32 @@ let from_syntax ?(max_steps = 100_000_000) ?solve ?(path = "<source>")
       | None -> (
           let load name =
             match load name with
-            | Some found -> Some found
-            | None -> embedded name
+            | Missing -> embedded name
+            | (Loaded _ | Refused _) as reply -> reply
           in
-          let session = Elab.session ~max_steps ?solve ~load () in
+          let session = Elab.session ~max_steps ?solve () in
           try
-            Elab.check session ~path syntax;
+            Elab.check session ~load ~path syntax;
             Ok { syntax; session }
           with
+          | Elab.Import_failed failure ->
+              let file, message =
+                match failure with
+                | Import_limit path ->
+                    (Some path, "source byte budget exhausted")
+                | Import_read message -> (None, message)
+              in
+              Error
+                {
+                  kind = Import_error failure;
+                  file;
+                  message;
+                  source = None;
+                  start = 0;
+                  length = 0;
+                  line = 1;
+                  column = 1;
+                }
           | Elab.Error diagnostic ->
               Error
                 {
