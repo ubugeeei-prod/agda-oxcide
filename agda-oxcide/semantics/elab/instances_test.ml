@@ -249,6 +249,43 @@ relay n = combine supply (tagged {n})
 |}
         )
         "no instance found for Witness");
+  it "should check the prerequisites of a parameterized local instance"
+    (fun () ->
+      let prefix =
+        {|
+data Raw (m : ℕ) : Set where raw : Raw m
+data Derived (n : ℕ) : Set where derived : Derived n
+
+derive : ∀ n {m} → .{{_ : Raw m}} → Derived n
+derive n = derived
+
+read-derived : ∀ n → .{{_ : Derived n}} → ℕ
+read-derived n = n
+|}
+      in
+      let body = "  where instance _ = derive n\n" in
+      rejects
+        (prefix ^ "run : ℕ → ℕ\nrun n = read-derived n\n" ^ body)
+        "no instance found for Raw";
+      rejects
+        (prefix
+       ^ "run : ∀ n m → .{{_ : Raw m}} → .{{_ : Raw (suc m)}} → ℕ\n\
+          run n m = read-derived n\n" ^ body)
+        "instance search with unresolved local indices";
+      rejects
+        (prefix
+       ^ {|
+cycle : ℕ → ℕ
+cycle n = read-derived n
+  where
+  instance
+    wants-raw : .{{_ : Raw n}} → Derived n
+    wants-raw = derived
+    wants-derived : .{{_ : Derived n}} → Raw n
+    wants-derived = raw
+|}
+        )
+        "no instance found for Derived");
   it "should follow the lexical visibility of qualified candidates" (fun () ->
       let lib =
         ( "Choices",

@@ -140,6 +140,18 @@ let () =
     | _ -> fail "not a datatype");
     (constructor, first, second)
   in
+  it "should distinguish a successful probe from mismatch and blocking"
+    (fun () ->
+      let st = create () in
+      let meta = fresh_meta st in
+      let hole = VFlex (meta, []) in
+      assert_eq ~expected:Unify.Fits (Unify.probe_equate st 0 hole set_value);
+      assert_eq ~expected:Unify.Waits
+        (Unify.probe_equate st 1 hole (variable 0));
+      assert_eq ~expected:Unify.Different
+        (Unify.probe_equate st 0 set_value (VDef (level_type, [])));
+      assert_eq ~expected:false (meta_solved st meta);
+      assert_eq ~expected:[] (postponed st));
   it "should restore assignments and constraints after a failed trial"
     (fun () ->
       let st = create () in

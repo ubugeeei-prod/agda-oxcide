@@ -123,3 +123,20 @@ module ConsecutiveBlocks where
 
   together-value : together ≡ 7
   together-value = refl
+
+module Prerequisites where
+  data Raw (m : ℕ) : Set where raw : Raw m
+  data Derived (n : ℕ) : Set where derived : Derived n
+
+  derive : ∀ n {m} → .{{_ : Raw m}} → Derived n
+  derive n = derived
+
+  read-derived : ∀ n → .{{_ : Derived n}} → ℕ
+  read-derived n = n
+
+  with-prerequisite : ∀ n m → .{{_ : Raw m}} → ℕ
+  with-prerequisite n m = read-derived n
+    where instance _ = derive n
+
+  reads-derived : with-prerequisite 3 4 {{raw}} ≡ 3
+  reads-derived = refl

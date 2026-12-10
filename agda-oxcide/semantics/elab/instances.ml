@@ -34,9 +34,21 @@ let register e token id =
   let head = result 0 (Core.global e.core id).type_value in
   happened e (Interface.Instance { head; candidate = id })
 
+let scoped_parameter (binder : binder) =
+  (binder.visibility = Implicit && not binder.irrelevant)
+  || (binder.visibility = Instance && binder.irrelevant)
+
 let register_scoped e ctx token name id prefix =
   let _, type_ = global_reference e ctx id prefix in
-  match target e type_ with
+  let rec result level type_ =
+    Core.tick e.core;
+    match Core.force e.core type_ with
+    | VPi (binder, _, closure) when scoped_parameter binder ->
+        result (level + 1)
+          (Core.instantiate e.core closure (VRigid (level, [])))
+    | type_ -> target e type_
+  in
+  match result ctx.level type_ with
   | Some head ->
       e.scoped_instances <-
         {
@@ -88,11 +100,15 @@ let visible e id =
           Core.restore_depth e.core depth;
           raise error)
 
-type candidate = Local of int | Scoped of term | Global_instance of int
+type candidate =
+  | Local of int
+  | Scoped of term
+  | Scoped_call of int * term * value
+  | Global_instance of int
 
 exception Waiting_for_indices of string
 
-let resolve_now e ctx token ~irrelevant domain =
+let rec resolve_now e ctx token ~settled ~trail ~irrelevant domain =
   let head =
     match target e domain with
     | Some head -> head
@@ -101,6 +117,7 @@ let resolve_now e ctx token ~irrelevant domain =
   in
   let selected = ref None in
   let waiting = ref None in
+  let compatible = ref None in
   (* A checked local witness settles an erased argument. Its identity
      cannot affect the result, so competing evidence need not be read. *)
   let resolved_erased () = irrelevant && !selected <> None in
@@ -131,17 +148,37 @@ let resolve_now e ctx token ~irrelevant domain =
                    if
                      term_has_meta e (quote e ctx type_)
                      || term_has_meta e (quote e ctx domain)
-                   then blocked "instance search with unresolved local indices"
+                   then
+                     let message =
+                       "instance search with unresolved local indices"
+                     in
+                     if settled && irrelevant then
+                       match
+                         Core.probe_equate e.core ctx.level type_ domain
+                       with
+                       | Core.Different -> ()
+                       | Core.Waits -> blocked message
+                       | Core.Fits -> (
+                           match !compatible with
+                           | None -> compatible := Some (index, type_)
+                           | Some _ -> blocked message)
+                     else blocked message
                | _ -> ());
           locals (index + 1) binders types
       | [], [] -> ()
       | _ -> raise (Internal "context instance binder and type counts differ")
   in
   locals 0 ctx.binders ctx.types;
+  (match (!selected, !waiting, !compatible) with
+  | None, None, Some (index, type_)
+    when Core.try_equate e.core ctx.level type_ domain ->
+      choose (Local index)
+  | _ -> ());
   (match !waiting with
   | Some message when not (resolved_erased ()) ->
       raise (Waiting_for_indices message)
   | _ -> ());
+  let parameterized = ref None and competing = ref false in
   if not (resolved_erased ()) then
     List.iter
       (fun candidate ->
@@ -166,8 +203,36 @@ let resolve_now e ctx token ~irrelevant domain =
                 candidate.instance_prefix
             in
             if Core.convertible e.core ctx.level type_ domain then
-              choose (Scoped term))
+              choose (Scoped term)
+            else if irrelevant then
+              let rec matches level type_ =
+                Core.tick e.core;
+                match Core.force e.core type_ with
+                | VPi (binder, _, closure) when scoped_parameter binder ->
+                    matches (level + 1)
+                      (Core.instantiate e.core closure (VRigid (level, [])))
+                | type_ ->
+                    level > ctx.level
+                    && Core.convertible e.core level type_ domain
+              in
+              let id = candidate.instance_id in
+              let active =
+                List.exists
+                  (fun prior ->
+                    Core.tick e.core;
+                    prior = id)
+                  trail
+              in
+              if (not active) && matches ctx.level type_ then
+                match !parameterized with
+                | None -> parameterized := Some (Scoped_call (id, term, type_))
+                | Some _ -> competing := true)
       e.scoped_instances;
+  (if irrelevant && not (resolved_erased ()) then
+     match !parameterized with
+     | Some candidate when not !competing -> choose candidate
+     | Some _ -> unsupported e token "overlapping parameterized local instances"
+     | None -> ());
   (* A candidate has to be in scope, so the module that declares it is among
      the imports: the candidates that the imports bring are all there are. *)
   if not (resolved_erased ()) then
@@ -180,6 +245,41 @@ let resolve_now e ctx token ~irrelevant domain =
   | None -> fail e token ("no instance found for " ^ show e ctx domain)
   | Some (Local index) -> Var index
   | Some (Scoped term) -> term
+  | Some (Scoped_call (id, term, type_)) ->
+      if not settled then
+        raise
+          (Waiting_for_indices
+             "local instance prerequisites are not checked yet");
+      let rec insert term type_ pending =
+        Core.tick e.core;
+        match Core.force e.core type_ with
+        | VPi (binder, parameter, closure) when scoped_parameter binder ->
+            let argument, pending =
+              if binder.irrelevant then (Def Core.erased, parameter :: pending)
+              else (typed_meta e ctx token parameter, pending)
+            in
+            let result =
+              Core.instantiate e.core closure (eval e ctx argument)
+            in
+            insert (App (term, argument)) result pending
+        | type_ ->
+            if not (Core.try_equate e.core ctx.level type_ domain) then
+              fail e token ("no instance found for " ^ show e ctx domain);
+            let trail = id :: trail in
+            let depth = Core.depth e.core in
+            Core.enter e.core;
+            Fun.protect
+              (fun () ->
+                List.iter
+                  (fun parameter ->
+                    ignore
+                      (resolve_now e ctx token ~settled ~trail ~irrelevant:true
+                         parameter))
+                  (List.rev pending))
+              ~finally:(fun () -> Core.restore_depth e.core depth);
+            term
+      in
+      insert term type_ []
   | Some (Global_instance id) ->
       let rec insert term type_ =
         Core.tick e.core;
@@ -199,7 +299,7 @@ let resolve_now e ctx token ~irrelevant domain =
       insert (Def id) (Core.global e.core id).type_value
 
 let resolve e ctx token ~irrelevant domain =
-  match resolve_now e ctx token ~irrelevant domain with
+  match resolve_now e ctx token ~settled:false ~trail:[] ~irrelevant domain with
   | term -> term
   | exception Waiting_for_indices _ when irrelevant && e.generalizing = None ->
       (* Later operands and enclosing applications can fix the goal's index.
@@ -229,8 +329,8 @@ let verify_erased_instance e request =
     }
   in
   (match
-     resolve_now origin request.erased_ctx request.erased_token ~irrelevant:true
-       request.erased_domain
+     resolve_now origin request.erased_ctx request.erased_token ~settled:true
+       ~trail:[] ~irrelevant:true request.erased_domain
    with
   | _ -> ()
   | exception Waiting_for_indices message ->
