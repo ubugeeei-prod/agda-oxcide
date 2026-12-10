@@ -1,370 +1,379 @@
 open Test_support
 open Term
 
-let set = Sort (Universe (Def level_zero))
-
-let add st name type_ definition =
-  add_global st ~name ~type_ ~type_value:(Eval.eval st [] type_) definition
-
-let datatype ?(record = false) ?(eta = false) () =
-  Datatype
-    {
-      parameters = 0;
-      indices = 0;
-      constructors = [||];
-      record;
-      eta;
-      projections = [||];
-      irrelevant = [||];
-      positive = [||];
-      defined = false;
-    }
-
-let complete st data constructors projections =
-  match (global st data).definition with
-  | Datatype info ->
-      info.constructors <- constructors;
-      info.projections <- projections;
-      info.defined <- true
-  | _ -> fail "not a datatype"
-
-let install st id tree =
-  match (global st id).definition with
-  | Function fn -> fn.tree <- Some tree
-  | _ -> fail "not a function"
-
-let function_ () = Function { tree = None; constant = None; builtin = None }
-
-(* ℕ with zero and suc, and addition by cases on its first argument. *)
-let naturals st =
-  let nat = add st "ℕ" set (datatype ()) in
-  let zero =
-    add st "zero" (Def nat)
-      (Constructor { datatype = nat; ordinal = 0; parameters = 0; fields = 0 })
-  in
-  let suc =
-    add st "suc"
-      (Pi (explicit "n", Def nat, Def nat))
-      (Constructor { datatype = nat; ordinal = 1; parameters = 0; fields = 1 })
-  in
-  complete st nat [| zero; suc |] [||];
-  let plus =
-    add st "_+_"
-      (Pi (explicit "m", Def nat, Pi (explicit "n", Def nat, Def nat)))
-      (function_ ())
-  in
-  install st plus
-    (Bind
-       (Bind
-          (Split
-             {
-               slot = 0;
-               data = nat;
-               branches =
-                 [|
-                   Some (0, Body (Var 0));
-                   Some
-                     ( 1,
-                       Body (App (Con suc, App (App (Def plus, Var 0), Var 1)))
-                     );
-                 |];
-             })));
-  (nat, zero, suc, plus)
-
-let rec numeral zero suc count =
-  if count = 0 then Con zero else App (Con suc, numeral zero suc (count - 1))
-
-let normal st term = Eval.quote st 0 (Eval.eval st [] term)
-
-let redexes_reduce_and_normal_forms_are_stable () =
-  let st = create () in
-  let identity = Lam (explicit "x", Var 0) in
-  require (normal st (App (identity, set)) = set) "a beta redex did not reduce";
-  require (normal st identity = identity) "a normal form changed";
-  let constant = Lam (explicit "x", Lam (explicit "y", Var 1)) in
-  require
-    (normal st (App (App (constant, set), Def level_type)) = set)
-    "the wrong variable was returned"
-
-let case_trees_dispatch_on_constructors () =
-  let st = create () in
-  let _, zero, suc, plus = naturals st in
-  require
-    (normal st (App (App (Def plus, numeral zero suc 2), numeral zero suc 3))
-    = numeral zero suc 5)
-    "two plus three is not five";
-  (* A function applied to too few arguments waits for the rest. *)
-  match Eval.eval st [] (App (Def plus, numeral zero suc 1)) with
-  | VDef (id, [ EApp _ ]) -> equal_int ~expected:plus id
-  | _ -> fail "a partial application did not wait"
-
-let a_match_on_a_variable_is_stuck_for_good () =
-  let st = create () in
-  let _, zero, suc, plus = naturals st in
-  let variable = VRigid (0, []) in
-  (match Eval.eval st [ variable ] (App (App (Def plus, Var 0), Con zero)) with
-  | VBlocked (id, _, blocker) ->
-      equal_int ~expected:plus id;
-      equal_int ~expected:rigid blocker
-  | _ -> fail "a match on a variable reduced");
-  match
-    Eval.eval st [ variable ] (App (App (Def plus, numeral zero suc 1), Var 0))
-  with
-  | VCon (constructor, [ VRigid (0, []) ]) ->
-      equal_int ~expected:suc constructor
-  | _ -> fail "a match on a constructor did not reduce"
-
-let a_match_on_a_metavariable_resumes () =
-  let st = create () in
-  let _, zero, suc, plus = naturals st in
-  let meta = fresh_meta st in
-  let blocked = Eval.eval st [] (App (App (Def plus, Meta meta), Con zero)) in
-  (match blocked with
-  | VBlocked (_, _, blocker) -> equal_int ~expected:meta blocker
-  | _ -> fail "a match on a metavariable was not blocked");
-  require (Eval.force st blocked == blocked) "an unsolved blocker was retried";
-  st.metas.(meta).solution <- Some (Eval.eval st [] (numeral zero suc 1));
-  require
-    (Eval.quote st 0 blocked = numeral zero suc 1)
-    "the match did not resume after the solution"
-
-let an_undefined_function_blocks_until_it_is_defined () =
-  let st = create () in
-  let nat, zero, _, _ = naturals st in
-  let later =
-    add st "later" (Pi (explicit "n", Def nat, Def nat)) (function_ ())
-  in
-  let waiting = Eval.eval st [] (App (Def later, Con zero)) in
-  (match waiting with
-  | VBlocked (_, _, blocker) ->
-      equal_int ~expected:(undefined later) blocker;
-      require (is_undefined blocker) "the blocker is not an undefined function";
-      equal_int ~expected:later (undefined_function blocker)
-  | _ -> fail "an undefined function reduced");
-  install st later (Bind (Body (Var 0)));
-  require
-    (Eval.quote st 0 waiting = Con zero)
-    "the definition was not picked up"
-
-(* A defined function whose match waits for an undefined one. Forcing it must
-   not run the match again while nothing has changed: doing so returns the
-   same stuck value, and repeating that never ends. *)
-let a_match_waits_for_the_function_it_is_stuck_on () =
-  let st = create ~max_steps:1000 () in
-  let nat, zero, _, plus = naturals st in
-  let later =
-    add st "later" (Pi (explicit "n", Def nat, Def nat)) (function_ ())
-  in
-  let stuck =
-    Eval.eval st [] (App (App (Def plus, App (Def later, Con zero)), Con zero))
-  in
-  (match stuck with
-  | VBlocked (id, _, blocker) ->
-      equal_int ~expected:plus id;
-      (* The blocker names the undefined function, not the stuck one. *)
-      equal_int ~expected:later (undefined_function blocker)
-  | _ -> fail "the outer match was not blocked");
-  let before = remaining_steps st in
-  require (Eval.force st stuck == stuck) "a stuck match was rebuilt";
-  equal_int ~expected:before (remaining_steps st);
-  (* Nested deeper, the wait is still for the same function. *)
-  let nested =
-    Eval.eval st []
-      (App
-         ( App
-             ( Def plus,
-               App (App (Def plus, App (Def later, Con zero)), Con zero) ),
-           Con zero ))
-  in
-  require (Eval.force st nested == nested) "a nested stuck match was rebuilt";
-  install st later (Bind (Body (Var 0)));
-  require (Eval.quote st 0 stuck = Con zero) "the match did not resume";
-  require (Eval.quote st 0 nested = Con zero) "the nested match did not resume";
-  (* Resuming costs steps, so even a retry is bounded work. *)
-  require (remaining_steps st < before) "resuming was free"
-
-let literals_are_the_canonical_naturals () =
-  let st = create () in
-  let _, zero, suc, plus = naturals st in
-  bind_naturals st ~zero ~suc;
-  require
-    (normal st (numeral zero suc 3) = Lit (Nat 3))
-    "constructors did not fold";
-  require
-    (normal st (App (App (Def plus, Lit (Nat 2)), numeral zero suc 3))
-    = Lit (Nat 5))
-    "the clauses do not compute on literals";
-  (match (global st plus).definition with
-  | Function fn -> fn.builtin <- Some Nat_plus
-  | _ -> fail "not a function");
-  require
-    (normal st (App (App (Def plus, Lit (Nat 1_000_000)), Lit (Nat 1_000_000)))
-    = Lit (Nat 2_000_000))
-    "the literal fast path disagrees";
-  raises ~expected:"literal overflow"
-    ~matches:(function Resource_exhausted Literal -> true | _ -> false)
-    (fun () ->
-      ignore
-        (Eval.eval st [] (App (App (Def plus, Lit (Nat max_int)), Lit (Nat 1)))))
-
-let an_eta_record_split_never_blocks () =
-  let st = create () in
-  let pair = add st "Pair" set (datatype ~record:true ~eta:true ()) in
-  let field_type = set in
-  let mk =
-    add st "_,_"
-      (Pi (explicit "a", field_type, Pi (explicit "b", field_type, Def pair)))
-      (Constructor { datatype = pair; ordinal = 0; parameters = 0; fields = 2 })
-  in
-  let fst =
-    add st "fst" (Pi (explicit "p", Def pair, field_type)) (function_ ())
-  in
-  let snd =
-    add st "snd" (Pi (explicit "p", Def pair, field_type)) (function_ ())
-  in
-  install st fst (Bind (Body (Proj (Var 0, 0, fst))));
-  install st snd (Bind (Body (Proj (Var 0, 1, snd))));
-  complete st pair [| mk |] [| fst; snd |];
-  let swap =
-    add st "swap" (Pi (explicit "p", Def pair, Def pair)) (function_ ())
-  in
-  (* swap (a , b) = b , a *)
-  install st swap
-    (Bind
-       (Split
-          {
-            slot = 0;
-            data = pair;
-            branches = [| Some (2, Body (App (App (Con mk, Var 0), Var 1))) |];
-          }));
-  let variable = VRigid (0, []) in
-  (match Eval.eval st [ variable ] (App (Def swap, Var 0)) with
-  | VCon
-      ( constructor,
-        [ VRigid (0, [ EProj (0, _) ]); VRigid (0, [ EProj (1, _) ]) ] ) ->
-      equal_int ~expected:mk constructor
-  | _ -> fail "a split on a variable of an eta record did not project");
-  (* An irrelevant field holds the one erased value, so nothing is projected
-     for it. *)
-  (match (global st pair).definition with
-  | Datatype info -> info.irrelevant <- [| false; true |]
-  | _ -> fail "not a datatype");
-  match Eval.eval st [ variable ] (App (Def swap, Var 0)) with
-  | VCon (_, [ VRigid (0, [ EProj (0, _) ]); VDef (value, []) ]) ->
-      equal_int ~expected:erased value
-  | _ -> fail "an irrelevant field was projected"
-
-let levels_evaluate_to_maxima () =
-  let st = create () in
-  let a = VRigid (0, []) in
-  let b = VRigid (1, []) in
-  let quote = Eval.quote st 2 in
-  let ( ||| ) = Eval.level_maximum st in
-  let suc = Eval.level_successor st in
-  require (quote (a ||| a) = Var 1) "⊔ is not idempotent";
-  require (quote (zero_level ||| a) = Var 1) "lzero is not neutral";
-  require (quote (a ||| suc a) = quote (suc a)) "a smaller offset survived";
-  require
-    (quote (suc (a ||| b)) = quote (suc a ||| suc b))
-    "suc does not distribute";
-  require
-    (quote (suc (suc zero_level))
-    = App (Def level_suc, App (Def level_suc, Def level_zero)))
-    "a closed level is not a numeral";
-  let max = App (App (Def level_max, Var 1), App (Def level_suc, Var 0)) in
-  require
-    (Eval.quote st 2 (Eval.eval st [ b; a ] max) = max)
-    "a normal maximum changed"
-
-let strict_call id input continuation =
-  List.fold_left
-    (fun fn argument -> App (fn, argument))
-    (Def id)
-    [ Def level_zero; Def level_zero; set; set; input; continuation ]
-
-let strict_primitives_wait_for_the_input_head () =
-  let st = create () in
-  let nat, zero, _, _ = naturals st in
-  let force = add st "primForce" set (Primitive (Strict Force)) in
-  let identity = Lam (explicit "n", Var 0) in
-  let neutral = strict_call force (Var 0) identity in
-  let rigid_value = VRigid (0, []) in
-  let stuck = Eval.eval st [ rigid_value ] neutral in
-  (match stuck with
-  | VBlocked (_, _, blocker) -> equal_int ~expected:rigid blocker
-  | _ -> fail "strict application reduced on a neutral input");
-  require (Eval.quote st 1 stuck = neutral) "a stuck application changed";
-  let meta = fresh_meta st in
-  let waiting = Eval.eval st [] (strict_call force (Meta meta) identity) in
-  (match waiting with
-  | VBlocked (_, _, blocker) -> equal_int ~expected:meta blocker
-  | _ -> fail "strict application did not remember its blocker");
-  let before = remaining_steps st in
-  require (Eval.force st waiting == waiting) "the unresolved input was retried";
-  equal_int ~expected:before (remaining_steps st);
-  st.metas.(meta).solution <- Some (VCon (zero, []));
-  require (Eval.quote st 0 waiting = Con zero) "the solved input did not resume";
-  let opaque = add st "opaque" (Def nat) Axiom in
-  (match Eval.eval st [] (strict_call force (Def opaque) identity) with
-  | VBlocked (_, _, blocker) -> equal_int ~expected:rigid blocker
-  | _ -> fail "strict application reduced on an opaque input");
-  require
-    (Eval.quote st 0 (Eval.eval st [] (strict_call force (Def nat) identity))
-    = Def nat)
-    "a datatype head did not reduce";
-  let constant = Lam (explicit "x", Lam (explicit "y", Var 1)) in
-  let overapplied = App (strict_call force (Con zero) constant, Def nat) in
-  require
-    (Eval.quote st 0 (Eval.eval st [] overapplied) = Con zero)
-    "strict application discarded a later argument";
-  let lemma =
-    add st "primForceLemma" set (Primitive (Strict (Force_lemma zero)))
-  in
-  require
-    (Eval.quote st 0 (Eval.eval st [] (strict_call lemma (Con zero) identity))
-    = Con zero)
-    "the lemma did not use its stored constructor";
-  let st = create ~max_steps:0 () in
-  let force = add st "primForce" set (Primitive (Strict Force)) in
-  raises ~expected:"step budget"
-    ~matches:(function Resource_exhausted Steps -> true | _ -> false)
-    (fun () -> ignore (Eval.eval st [] (strict_call force set identity)))
-
-let evaluation_is_bounded () =
-  let st = create ~max_steps:3 () in
-  let _, zero, suc, plus = naturals st in
-  raises ~expected:"step budget"
-    ~matches:(function Resource_exhausted Steps -> true | _ -> false)
-    (fun () ->
-      ignore
-        (Eval.eval st [] (App (App (Def plus, numeral zero suc 50), Con zero))));
-  let st = create ~max_depth:8 () in
-  let _, zero, suc, plus = naturals st in
-  raises ~expected:"depth budget"
-    ~matches:(function Resource_exhausted Depth -> true | _ -> false)
-    (fun () ->
-      ignore
-        (Eval.eval st [] (App (App (Def plus, numeral zero suc 50), Con zero))))
-
 let () =
   describe "eval" @@ fun it ->
-  it "should ensure that redexes reduce and normal forms are stable"
-    redexes_reduce_and_normal_forms_are_stable;
-  it "should ensure that case trees dispatch on constructors"
-    case_trees_dispatch_on_constructors;
-  it "should ensure that a match on a variable is stuck for good"
-    a_match_on_a_variable_is_stuck_for_good;
-  it "should ensure that a match on a metavariable resumes"
-    a_match_on_a_metavariable_resumes;
+  let set = Sort (Universe (Def level_zero)) in
+
+  let add st name type_ definition =
+    add_global st ~name ~type_ ~type_value:(Eval.eval st [] type_) definition
+  in
+
+  let datatype ?(record = false) ?(eta = false) () =
+    Datatype
+      {
+        parameters = 0;
+        indices = 0;
+        constructors = [||];
+        record;
+        eta;
+        projections = [||];
+        irrelevant = [||];
+        positive = [||];
+        defined = false;
+      }
+  in
+
+  let complete st data constructors projections =
+    match (global st data).definition with
+    | Datatype info ->
+        info.constructors <- constructors;
+        info.projections <- projections;
+        info.defined <- true
+    | _ -> fail "not a datatype"
+  in
+
+  let install st id tree =
+    match (global st id).definition with
+    | Function fn -> fn.tree <- Some tree
+    | _ -> fail "not a function"
+  in
+
+  let function_ () =
+    Function { tree = None; constant = None; builtin = None }
+  in
+
+  (* ℕ with zero and suc, and addition by cases on its first argument. *)
+  let naturals st =
+    let nat = add st "ℕ" set (datatype ()) in
+    let zero =
+      add st "zero" (Def nat)
+        (Constructor { datatype = nat; ordinal = 0; parameters = 0; fields = 0 })
+    in
+    let suc =
+      add st "suc"
+        (Pi (explicit "n", Def nat, Def nat))
+        (Constructor { datatype = nat; ordinal = 1; parameters = 0; fields = 1 })
+    in
+    complete st nat [| zero; suc |] [||];
+    let plus =
+      add st "_+_"
+        (Pi (explicit "m", Def nat, Pi (explicit "n", Def nat, Def nat)))
+        (function_ ())
+    in
+    install st plus
+      (Bind
+         (Bind
+            (Split
+               {
+                 slot = 0;
+                 data = nat;
+                 branches =
+                   [|
+                     Some (0, Body (Var 0));
+                     Some
+                       ( 1,
+                         Body
+                           (App (Con suc, App (App (Def plus, Var 0), Var 1)))
+                       );
+                   |];
+               })));
+    (nat, zero, suc, plus)
+  in
+
+  let rec numeral zero suc count =
+    if count = 0 then Con zero else App (Con suc, numeral zero suc (count - 1))
+  in
+
+  let normal st term = Eval.quote st 0 (Eval.eval st [] term) in
+
+  let strict_call id input continuation =
+    List.fold_left
+      (fun fn argument -> App (fn, argument))
+      (Def id)
+      [ Def level_zero; Def level_zero; set; set; input; continuation ]
+  in
+  it "should ensure that redexes reduce and normal forms are stable" (fun () ->
+      let st = create () in
+      let identity = Lam (explicit "x", Var 0) in
+      require
+        (normal st (App (identity, set)) = set)
+        "a beta redex did not reduce";
+      require (normal st identity = identity) "a normal form changed";
+      let constant = Lam (explicit "x", Lam (explicit "y", Var 1)) in
+      require
+        (normal st (App (App (constant, set), Def level_type)) = set)
+        "the wrong variable was returned");
+  it "should ensure that case trees dispatch on constructors" (fun () ->
+      let st = create () in
+      let _, zero, suc, plus = naturals st in
+      require
+        (normal st
+           (App (App (Def plus, numeral zero suc 2), numeral zero suc 3))
+        = numeral zero suc 5)
+        "two plus three is not five";
+      (* A function applied to too few arguments waits for the rest. *)
+      match Eval.eval st [] (App (Def plus, numeral zero suc 1)) with
+      | VDef (id, [ EApp _ ]) -> equal_int ~expected:plus id
+      | _ -> fail "a partial application did not wait");
+  it "should ensure that a match on a variable is stuck for good" (fun () ->
+      let st = create () in
+      let _, zero, suc, plus = naturals st in
+      let variable = VRigid (0, []) in
+      (match
+         Eval.eval st [ variable ] (App (App (Def plus, Var 0), Con zero))
+       with
+      | VBlocked (id, _, blocker) ->
+          equal_int ~expected:plus id;
+          equal_int ~expected:rigid blocker
+      | _ -> fail "a match on a variable reduced");
+      match
+        Eval.eval st [ variable ]
+          (App (App (Def plus, numeral zero suc 1), Var 0))
+      with
+      | VCon (constructor, [ VRigid (0, []) ]) ->
+          equal_int ~expected:suc constructor
+      | _ -> fail "a match on a constructor did not reduce");
+  it "should ensure that a match on a metavariable resumes" (fun () ->
+      let st = create () in
+      let _, zero, suc, plus = naturals st in
+      let meta = fresh_meta st in
+      let blocked =
+        Eval.eval st [] (App (App (Def plus, Meta meta), Con zero))
+      in
+      (match blocked with
+      | VBlocked (_, _, blocker) -> equal_int ~expected:meta blocker
+      | _ -> fail "a match on a metavariable was not blocked");
+      require
+        (Eval.force st blocked == blocked)
+        "an unsolved blocker was retried";
+      st.metas.(meta).solution <- Some (Eval.eval st [] (numeral zero suc 1));
+      require
+        (Eval.quote st 0 blocked = numeral zero suc 1)
+        "the match did not resume after the solution");
   it "should ensure that an undefined function blocks until it is defined"
-    an_undefined_function_blocks_until_it_is_defined;
+    (fun () ->
+      let st = create () in
+      let nat, zero, _, _ = naturals st in
+      let later =
+        add st "later" (Pi (explicit "n", Def nat, Def nat)) (function_ ())
+      in
+      let waiting = Eval.eval st [] (App (Def later, Con zero)) in
+      (match waiting with
+      | VBlocked (_, _, blocker) ->
+          equal_int ~expected:(undefined later) blocker;
+          require (is_undefined blocker)
+            "the blocker is not an undefined function";
+          equal_int ~expected:later (undefined_function blocker)
+      | _ -> fail "an undefined function reduced");
+      install st later (Bind (Body (Var 0)));
+      require
+        (Eval.quote st 0 waiting = Con zero)
+        "the definition was not picked up");
+  (* A defined function whose match waits for an undefined one. Forcing it must
+   not run the match again while nothing has changed: doing so returns the
+   same stuck value, and repeating that never ends. *)
   it "should ensure that a match waits for the function it is stuck on"
-    a_match_waits_for_the_function_it_is_stuck_on;
-  it "should ensure that literals are the canonical naturals"
-    literals_are_the_canonical_naturals;
-  it "should ensure that an eta record split never blocks"
-    an_eta_record_split_never_blocks;
-  it "should ensure that levels evaluate to maxima" levels_evaluate_to_maxima;
+    (fun () ->
+      let st = create ~max_steps:1000 () in
+      let nat, zero, _, plus = naturals st in
+      let later =
+        add st "later" (Pi (explicit "n", Def nat, Def nat)) (function_ ())
+      in
+      let stuck =
+        Eval.eval st []
+          (App (App (Def plus, App (Def later, Con zero)), Con zero))
+      in
+      (match stuck with
+      | VBlocked (id, _, blocker) ->
+          equal_int ~expected:plus id;
+          (* The blocker names the undefined function, not the stuck one. *)
+          equal_int ~expected:later (undefined_function blocker)
+      | _ -> fail "the outer match was not blocked");
+      let before = remaining_steps st in
+      require (Eval.force st stuck == stuck) "a stuck match was rebuilt";
+      equal_int ~expected:before (remaining_steps st);
+      (* Nested deeper, the wait is still for the same function. *)
+      let nested =
+        Eval.eval st []
+          (App
+             ( App
+                 ( Def plus,
+                   App (App (Def plus, App (Def later, Con zero)), Con zero) ),
+               Con zero ))
+      in
+      require
+        (Eval.force st nested == nested)
+        "a nested stuck match was rebuilt";
+      install st later (Bind (Body (Var 0)));
+      require (Eval.quote st 0 stuck = Con zero) "the match did not resume";
+      require
+        (Eval.quote st 0 nested = Con zero)
+        "the nested match did not resume";
+      (* Resuming costs steps, so even a retry is bounded work. *)
+      require (remaining_steps st < before) "resuming was free");
+  it "should ensure that literals are the canonical naturals" (fun () ->
+      let st = create () in
+      let _, zero, suc, plus = naturals st in
+      bind_naturals st ~zero ~suc;
+      require
+        (normal st (numeral zero suc 3) = Lit (Nat 3))
+        "constructors did not fold";
+      require
+        (normal st (App (App (Def plus, Lit (Nat 2)), numeral zero suc 3))
+        = Lit (Nat 5))
+        "the clauses do not compute on literals";
+      (match (global st plus).definition with
+      | Function fn -> fn.builtin <- Some Nat_plus
+      | _ -> fail "not a function");
+      require
+        (normal st
+           (App (App (Def plus, Lit (Nat 1_000_000)), Lit (Nat 1_000_000)))
+        = Lit (Nat 2_000_000))
+        "the literal fast path disagrees";
+      raises ~expected:"literal overflow"
+        ~matches:(function Resource_exhausted Literal -> true | _ -> false)
+        (fun () ->
+          ignore
+            (Eval.eval st []
+               (App (App (Def plus, Lit (Nat max_int)), Lit (Nat 1))))));
+  it "should ensure that an eta record split never blocks" (fun () ->
+      let st = create () in
+      let pair = add st "Pair" set (datatype ~record:true ~eta:true ()) in
+      let field_type = set in
+      let mk =
+        add st "_,_"
+          (Pi (explicit "a", field_type, Pi (explicit "b", field_type, Def pair)))
+          (Constructor
+             { datatype = pair; ordinal = 0; parameters = 0; fields = 2 })
+      in
+      let fst =
+        add st "fst" (Pi (explicit "p", Def pair, field_type)) (function_ ())
+      in
+      let snd =
+        add st "snd" (Pi (explicit "p", Def pair, field_type)) (function_ ())
+      in
+      install st fst (Bind (Body (Proj (Var 0, 0, fst))));
+      install st snd (Bind (Body (Proj (Var 0, 1, snd))));
+      complete st pair [| mk |] [| fst; snd |];
+      let swap =
+        add st "swap" (Pi (explicit "p", Def pair, Def pair)) (function_ ())
+      in
+      (* swap (a , b) = b , a *)
+      install st swap
+        (Bind
+           (Split
+              {
+                slot = 0;
+                data = pair;
+                branches =
+                  [| Some (2, Body (App (App (Con mk, Var 0), Var 1))) |];
+              }));
+      let variable = VRigid (0, []) in
+      (match Eval.eval st [ variable ] (App (Def swap, Var 0)) with
+      | VCon
+          ( constructor,
+            [ VRigid (0, [ EProj (0, _) ]); VRigid (0, [ EProj (1, _) ]) ] ) ->
+          equal_int ~expected:mk constructor
+      | _ -> fail "a split on a variable of an eta record did not project");
+      (* An irrelevant field holds the one erased value, so nothing is projected
+     for it. *)
+      (match (global st pair).definition with
+      | Datatype info -> info.irrelevant <- [| false; true |]
+      | _ -> fail "not a datatype");
+      match Eval.eval st [ variable ] (App (Def swap, Var 0)) with
+      | VCon (_, [ VRigid (0, [ EProj (0, _) ]); VDef (value, []) ]) ->
+          equal_int ~expected:erased value
+      | _ -> fail "an irrelevant field was projected");
+  it "should ensure that levels evaluate to maxima" (fun () ->
+      let st = create () in
+      let a = VRigid (0, []) in
+      let b = VRigid (1, []) in
+      let quote = Eval.quote st 2 in
+      let ( ||| ) = Eval.level_maximum st in
+      let suc = Eval.level_successor st in
+      require (quote (a ||| a) = Var 1) "⊔ is not idempotent";
+      require (quote (zero_level ||| a) = Var 1) "lzero is not neutral";
+      require (quote (a ||| suc a) = quote (suc a)) "a smaller offset survived";
+      require
+        (quote (suc (a ||| b)) = quote (suc a ||| suc b))
+        "suc does not distribute";
+      require
+        (quote (suc (suc zero_level))
+        = App (Def level_suc, App (Def level_suc, Def level_zero)))
+        "a closed level is not a numeral";
+      let max = App (App (Def level_max, Var 1), App (Def level_suc, Var 0)) in
+      require
+        (Eval.quote st 2 (Eval.eval st [ b; a ] max) = max)
+        "a normal maximum changed");
   it "should wait for strict inputs and retain subsequent applications"
-    strict_primitives_wait_for_the_input_head;
-  it "should ensure that evaluation is bounded" evaluation_is_bounded
+    (fun () ->
+      let st = create () in
+      let nat, zero, _, _ = naturals st in
+      let force = add st "primForce" set (Primitive (Strict Force)) in
+      let identity = Lam (explicit "n", Var 0) in
+      let neutral = strict_call force (Var 0) identity in
+      let rigid_value = VRigid (0, []) in
+      let stuck = Eval.eval st [ rigid_value ] neutral in
+      (match stuck with
+      | VBlocked (_, _, blocker) -> equal_int ~expected:rigid blocker
+      | _ -> fail "strict application reduced on a neutral input");
+      require (Eval.quote st 1 stuck = neutral) "a stuck application changed";
+      let meta = fresh_meta st in
+      let waiting = Eval.eval st [] (strict_call force (Meta meta) identity) in
+      (match waiting with
+      | VBlocked (_, _, blocker) -> equal_int ~expected:meta blocker
+      | _ -> fail "strict application did not remember its blocker");
+      let before = remaining_steps st in
+      require
+        (Eval.force st waiting == waiting)
+        "the unresolved input was retried";
+      equal_int ~expected:before (remaining_steps st);
+      st.metas.(meta).solution <- Some (VCon (zero, []));
+      require
+        (Eval.quote st 0 waiting = Con zero)
+        "the solved input did not resume";
+      let opaque = add st "opaque" (Def nat) Axiom in
+      (match Eval.eval st [] (strict_call force (Def opaque) identity) with
+      | VBlocked (_, _, blocker) -> equal_int ~expected:rigid blocker
+      | _ -> fail "strict application reduced on an opaque input");
+      require
+        (Eval.quote st 0
+           (Eval.eval st [] (strict_call force (Def nat) identity))
+        = Def nat)
+        "a datatype head did not reduce";
+      let constant = Lam (explicit "x", Lam (explicit "y", Var 1)) in
+      let overapplied = App (strict_call force (Con zero) constant, Def nat) in
+      require
+        (Eval.quote st 0 (Eval.eval st [] overapplied) = Con zero)
+        "strict application discarded a later argument";
+      let lemma =
+        add st "primForceLemma" set (Primitive (Strict (Force_lemma zero)))
+      in
+      require
+        (Eval.quote st 0
+           (Eval.eval st [] (strict_call lemma (Con zero) identity))
+        = Con zero)
+        "the lemma did not use its stored constructor";
+      let st = create ~max_steps:0 () in
+      let force = add st "primForce" set (Primitive (Strict Force)) in
+      raises ~expected:"step budget"
+        ~matches:(function Resource_exhausted Steps -> true | _ -> false)
+        (fun () -> ignore (Eval.eval st [] (strict_call force set identity))));
+  it "should ensure that evaluation is bounded" (fun () ->
+      let st = create ~max_steps:3 () in
+      let _, zero, suc, plus = naturals st in
+      raises ~expected:"step budget"
+        ~matches:(function Resource_exhausted Steps -> true | _ -> false)
+        (fun () ->
+          ignore
+            (Eval.eval st []
+               (App (App (Def plus, numeral zero suc 50), Con zero))));
+      let st = create ~max_depth:8 () in
+      let _, zero, suc, plus = naturals st in
+      raises ~expected:"depth budget"
+        ~matches:(function Resource_exhausted Depth -> true | _ -> false)
+        (fun () ->
+          ignore
+            (Eval.eval st []
+               (App (App (Def plus, numeral zero suc 50), Con zero)))))

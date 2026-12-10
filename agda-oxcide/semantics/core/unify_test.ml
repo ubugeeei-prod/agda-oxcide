@@ -1,705 +1,436 @@
 open Test_support
 open Term
 
-let set = Sort (Universe (Def level_zero))
-let set_value = VSort (VUniverse zero_level)
-let eval st = Eval.eval st
-let variable level = VRigid (level, [])
+let () =
+  describe "unify" @@ fun it ->
+  let set = Sort (Universe (Def level_zero)) in
 
-let mismatch action =
-  raises ~expected:"Term.Mismatch"
-    ~matches:(function Mismatch -> true | _ -> false)
-    action
+  let set_value = VSort (VUniverse zero_level) in
 
-let a_failed_trial_restores_assignments_and_constraints () =
-  let st = create () in
-  let stalled = fresh_meta st in
-  Unify.equate st 1 (VFlex (stalled, [])) (variable 0);
-  let saved = postponed st in
-  let hole = fresh_meta st in
-  let function_type domain body =
-    VPi (explicit "_", domain, { env = []; body })
+  let eval st = Eval.eval st in
+
+  let variable level = VRigid (level, []) in
+
+  let mismatch action =
+    raises ~expected:"Term.Mismatch"
+      ~matches:(function Mismatch -> true | _ -> false)
+      action
   in
-  let left = function_type (VFlex (hole, [])) set in
-  let right = function_type set_value (Def level_type) in
-  let fuel = remaining_steps st in
-  require (not (Unify.try_equate st 1 left right)) "mismatched result committed";
-  require (not (meta_solved st hole)) "a failed trial assigned the domain";
-  equal_int ~expected:0 (solved_count st);
-  require (postponed st == saved) "a prior constraint changed";
-  require (remaining_steps st < fuel) "the trial refunded its work";
-  require
-    (Unify.try_equate st 1 left (function_type set_value set))
-    "a matching result was rejected";
-  require (meta_solved st hole) "a successful trial lost its assignment";
-  require (postponed st == saved) "success discarded a prior constraint"
 
-let a_postponed_trial_reclaims_pruned_metavariables () =
-  let st = create () in
-  let hole = fresh_meta st in
-  let x = variable 0 and y = variable 1 in
-  let repeated = VFlex (hole, [ EApp x; EApp y; EApp x ]) in
-  require
-    (not (Unify.try_equate st 2 repeated x))
-    "an undecided trial committed";
-  equal_int ~expected:1 (meta_count st);
-  equal_int ~expected:0 (solved_count st);
-  require (not (meta_solved st hole)) "pruning survived the rollback";
-  require (postponed st = []) "the speculative equation survived";
-  equal_int ~expected:1 (fresh_meta st)
-
-let pattern_equations_are_solved_by_renaming () =
-  let st = create () in
-  let meta = fresh_meta st in
-  let x = variable 0 in
-  (* ?m x =?= x → x gives ?m := λ x. x → x *)
-  Unify.equate st 1
-    (VFlex (meta, [ EApp x ]))
-    (eval st [ x ] (Pi (explicit "_", Var 0, Var 1)));
-  require (meta_solved st meta) "a pattern equation was not solved";
-  require
-    (Eval.quote st 0 (eval st [] (Meta meta))
-    = Lam (explicit "x", Pi (explicit "_", Var 0, Var 1)))
-    "the wrong solution was recorded"
-
-let projections_of_a_variable_are_pattern_arguments () =
-  let projected field = VRigid (0, [ EProj (field, 100 + field) ]) in
-  (* ?m (fst p) (snd p) =?= snd p → fst p gives ?m := λ a b. b → a *)
-  let st = create () in
-  let meta = fresh_meta st in
-  Unify.equate st 1
-    (VFlex (meta, [ EApp (projected 1); EApp (projected 0) ]))
-    (VPi
-       ( explicit "_",
-         projected 1,
-         { env = [ variable 0 ]; body = Proj (Var 1, 0, 100) } ));
-  require (meta_solved st meta) "projections were not taken as arguments";
-  require
-    (Eval.quote st 0 (eval st [] (Meta meta))
-    = Lam (explicit "x", Lam (explicit "x", Pi (explicit "_", Var 0, Var 2))))
-    "the wrong solution was recorded";
-  (* A projection that is not an argument cannot be mentioned. *)
-  let st = create () in
-  let meta = fresh_meta st in
-  Unify.equate st 1 (VFlex (meta, [ EApp (projected 0) ])) (projected 1);
-  require (not (meta_solved st meta)) "an absent projection escaped";
-  (* Nor can the variable itself: it is more than the projections given. *)
-  let st = create () in
-  let meta = fresh_meta st in
-  Unify.equate st 1 (VFlex (meta, [ EApp (projected 0) ])) (variable 0);
-  require (not (meta_solved st meta)) "the whole variable escaped";
-  (* The same projection twice, or the variable beside its projection, is
-     no pattern. *)
-  let st = create () in
-  let meta = fresh_meta st in
-  Unify.equate st 1
-    (VFlex (meta, [ EApp (projected 0); EApp (projected 0) ]))
-    (projected 0);
-  require (not (meta_solved st meta)) "a repeated projection was a pattern";
-  let st = create () in
-  let meta = fresh_meta st in
-  Unify.equate st 1
-    (VFlex (meta, [ EApp (projected 0); EApp (variable 0) ]))
-    (projected 0);
-  require
-    (not (meta_solved st meta))
-    "a variable beside its projection was a pattern"
-
-let a_repeated_variable_is_an_argument_the_solution_ignores () =
-  (* ?m x x =?= y is solved by λ a b c. c when y is another argument … *)
-  let st = create () in
-  let meta = fresh_meta st in
-  let x = variable 0 and y = variable 1 in
-  Unify.equate st 2 (VFlex (meta, [ EApp y; EApp x; EApp x ])) y;
-  require (meta_solved st meta) "a repeated variable blocked the solution";
-  require
-    (Eval.quote st 0 (eval st [] (Meta meta))
-    = Lam (explicit "x", Lam (explicit "x", Lam (explicit "x", Var 0))))
-    "the wrong solution was recorded";
-  (* … and by a constant when the other side has no variable at all. *)
-  let st = create () in
-  let meta = fresh_meta st in
-  Unify.equate st 1 (VFlex (meta, [ EApp x; EApp x ])) set_value;
-  require (meta_solved st meta) "a constant was not a solution";
-  (* A solution that needs the repeated variable is not chosen: it could
-     mean either position. *)
-  let st = create () in
-  let meta = fresh_meta st in
-  Unify.equate st 1 (VFlex (meta, [ EApp x; EApp x ])) x;
-  require (not (meta_solved st meta)) "a position was chosen for a repetition";
-  require (postponed st <> []) "the equation was dropped"
-
-let a_repetition_restricts_the_metavariable_to_what_is_mentioned () =
-  (* ?g f x y x =?= f x cannot be solved, but it shows that y is of no use;
-     ?g f x y y =?= f y is then ?n f x y =?= f y, a pattern. *)
-  let st = create () in
-  let meta = fresh_meta st in
-  let f = variable 0 and x = variable 1 and y = variable 2 in
-  let applied argument = VRigid (0, [ EApp argument ]) in
-  let spine last = [ EApp last; EApp y; EApp x; EApp f ] in
-  Unify.equate st 3 (VFlex (meta, spine x)) (applied x);
-  require (meta_solved st meta) "the metavariable was not restricted";
-  (match Eval.force st (VFlex (meta, spine x)) with
-  | VFlex (restricted, [ EApp _; EApp _; EApp _ ]) ->
-      require (restricted <> meta) "the same metavariable"
-  | _ -> fail "the restricted metavariable keeps f, x, and the last argument");
-  Unify.equate st 3 (VFlex (meta, spine y)) (applied y);
-  require
-    (Eval.quote st 3 (Eval.force st (VFlex (meta, spine y)))
-    = App (Var 2, Var 0))
-    "the second equation did not solve it";
-  (* Both equations hold of the solution. *)
-  require
-    (Eval.quote st 3 (Eval.force st (VFlex (meta, spine x)))
-    = App (Var 2, Var 1))
-    "the first equation fails for the solution";
-  (* With nothing to drop, nothing is restricted. *)
-  let st = create () in
-  let meta = fresh_meta st in
-  Unify.equate st 2 (VFlex (meta, [ EApp x; EApp x; EApp f ])) (applied x);
-  require
-    (not (meta_solved st meta))
-    "a metavariable was restricted for nothing"
-
-let a_rigid_application_permits_pruning () =
-  let st = create () in
-  let meta = fresh_meta st in
-  let from = variable 0 and y = variable 1 and x = variable 2 in
-  let to_x = VRigid (3, [ EApp x ]) in
-  let inverse argument = VRigid (0, [ EApp argument ]) in
-  let unknown argument = VFlex (meta, [ EApp argument; EApp y; EApp from ]) in
-  Unify.equate st 4 (unknown y) (inverse y);
-  require (not (meta_solved st meta)) "the duplicate position was chosen";
-  Unify.equate st 4 (unknown to_x) (inverse to_x);
-  require (meta_solved st meta) "the unused argument was kept";
-  require (Unify.retry st = None) "the pruned equations did not solve";
-  require (postponed st = []) "the pruned equations remained postponed";
-  require
-    (Unify.convertible st 4 (unknown y) (inverse y))
-    "the solution does not satisfy the first equation";
-  require
-    (Unify.convertible st 4 (unknown to_x) (inverse to_x))
-    "the solution does not satisfy the second equation"
-
-let a_kept_metavariable_is_the_one_left_unsolved () =
-  let x = variable 0 in
-  let either order =
-    let st = create () in
-    let kept = fresh_meta st in
-    let other = fresh_meta st in
-    keep_meta st kept;
-    let kept_value = VFlex (kept, [ EApp x ]) in
-    let other_value = VFlex (other, [ EApp x ]) in
-    if order then Unify.equate st 1 kept_value other_value
-    else Unify.equate st 1 other_value kept_value;
-    require (meta_solved st other) "the other metavariable was not solved";
-    require (not (meta_solved st kept)) "the kept metavariable was solved"
+  (* A case function with one constructor case, [select chosen x = x]. *)
+  let selection ?(result_type = fun _ -> set) st =
+    let add name type_ definition =
+      add_global st ~name ~type_ ~type_value:(eval st [] type_) definition
+    in
+    let info =
+      {
+        parameters = 0;
+        indices = 0;
+        constructors = [||];
+        record = false;
+        eta = false;
+        projections = [||];
+        irrelevant = [||];
+        positive = [||];
+        defined = true;
+      }
+    in
+    let data = add "Choice" set (Datatype info) in
+    let chosen =
+      add "chosen" (Def data)
+        (Constructor
+           { datatype = data; ordinal = 0; parameters = 0; fields = 0 })
+    in
+    info.constructors <- [| chosen |];
+    let tree =
+      Bind
+        (Bind
+           (Split { slot = 0; data; branches = [| Some (0, Body (Var 0)) |] }))
+    in
+    let result = result_type data in
+    let type_ =
+      Pi (explicit "choice", Def data, Pi (explicit "x", result, result))
+    in
+    let select =
+      add "select" type_
+        (Function { tree = Some tree; constant = None; builtin = None })
+    in
+    let call choice argument =
+      eval st [ argument; choice ] (App (App (Def select, Var 1), Var 0))
+    in
+    (call, VCon (chosen, []))
   in
-  either true;
-  either false;
-  (* Of two that are kept, the older is left. *)
-  let both order =
-    let st = create () in
-    let older = fresh_meta st in
-    let younger = fresh_meta st in
-    keep_meta st older;
-    keep_meta st younger;
-    let older_value = VFlex (older, [ EApp x ]) in
-    let younger_value = VFlex (younger, [ EApp x ]) in
-    if order then Unify.equate st 1 older_value younger_value
-    else Unify.equate st 1 younger_value older_value;
-    require (meta_solved st younger) "the younger metavariable was not solved";
-    require (not (meta_solved st older)) "the older metavariable was solved"
-  in
-  both true;
-  both false;
-  (* Kept is not frozen: against a value it is solved. *)
-  let st = create () in
-  let kept = fresh_meta st in
-  keep_meta st kept;
-  Unify.equate st 1 (VFlex (kept, [ EApp x ])) set_value;
-  require (meta_solved st kept) "a kept metavariable was not solved to a value"
 
-let a_frozen_metavariable_is_not_solved () =
-  let st = create () in
-  let meta = fresh_meta st in
-  let other = fresh_meta st in
-  freeze_meta st meta;
-  let x = variable 0 in
-  Unify.equate st 1 (VFlex (meta, [ EApp x ])) x;
-  require (not (meta_solved st meta)) "a frozen metavariable was solved";
-  require (postponed st <> []) "the equation was dropped";
-  (* It is equal to itself, and another metavariable may be solved to it. *)
-  Unify.equate st 1 (VFlex (meta, [ EApp x ])) (VFlex (meta, [ EApp x ]));
-  Unify.equate st 1 (VFlex (other, [ EApp x ])) (VFlex (meta, [ EApp x ]));
-  require (meta_solved st other) "nothing may be solved to a frozen one";
-  require (not (meta_solved st meta)) "a frozen metavariable was solved";
-  (* As an argument it is as good as a variable:
-     ?n (?frozen x) x =?= ?frozen x is solved by the first projection. *)
-  let st = create () in
-  let frozen = fresh_meta st in
-  let solvable = fresh_meta st in
-  freeze_meta st frozen;
-  let fixed = VFlex (frozen, [ EApp x ]) in
-  Unify.equate st 1 (VFlex (solvable, [ EApp x; EApp fixed ])) fixed;
-  require (meta_solved st solvable) "a frozen argument was no pattern";
-  require
-    (Eval.quote st 0 (eval st [] (Meta solvable))
-    = Lam (explicit "x", Lam (explicit "x", Var 1)))
-    "the wrong solution was recorded"
-
-let solutions_stay_in_scope_and_acyclic () =
-  let st = create () in
-  let meta = fresh_meta st in
-  (* ?m =?= x: the variable is not an argument of ?m, so it would escape. *)
-  Unify.equate st 1 (VFlex (meta, [])) (variable 0);
-  require (not (meta_solved st meta)) "a variable escaped its scope";
-  equal_int ~expected:1 (List.length (postponed st));
-  let st = create () in
-  let meta = fresh_meta st in
-  let x = variable 0 in
-  (* ?m x =?= ?m x → Set mentions ?m itself. *)
-  mismatch (fun () ->
-      Unify.equate st 1
-        (VFlex (meta, [ EApp x ]))
-        (VPi (explicit "_", VFlex (meta, [ EApp x ]), { env = []; body = set })))
-
-let undecided_equations_are_postponed_not_guessed () =
-  let st = create () in
-  let meta = fresh_meta st in
-  (* ?m Set =?= Set: both λ _. Set and λ x. x are solutions. *)
-  Unify.equate st 0 (VFlex (meta, [ EApp set_value ])) set_value;
-  require (not (meta_solved st meta)) "a non-pattern equation was guessed";
-  equal_int ~expected:1 (List.length (postponed st));
-  Unify.equate st 0 (VFlex (meta, [])) (eval st [] (Lam (explicit "x", Var 0)));
-  require (Unify.retry st = None) "the postponed equation failed";
-  equal_int ~expected:0 (List.length (postponed st));
-  (* A postponed equation that turns out false is reported by retry. *)
-  let st = create () in
-  let meta = fresh_meta st in
-  Unify.equate st 0 (VFlex (meta, [ EApp set_value ])) set_value;
-  Unify.equate st 0
-    (VFlex (meta, []))
-    (eval st [] (Lam (explicit "x", Def level_type)));
-  require (Unify.retry st <> None) "a false postponed equation was accepted"
-
-(* A case function with one constructor case, [select chosen x = x]. *)
-let selection ?(result_type = fun _ -> set) st =
-  let add name type_ definition =
-    add_global st ~name ~type_ ~type_value:(eval st [] type_) definition
-  in
-  let info =
-    {
-      parameters = 0;
-      indices = 0;
-      constructors = [||];
-      record = false;
-      eta = false;
-      projections = [||];
-      irrelevant = [||];
-      positive = [||];
-      defined = true;
-    }
-  in
-  let data = add "Choice" set (Datatype info) in
-  let chosen =
-    add "chosen" (Def data)
-      (Constructor { datatype = data; ordinal = 0; parameters = 0; fields = 0 })
-  in
-  info.constructors <- [| chosen |];
-  let tree =
-    Bind
-      (Bind (Split { slot = 0; data; branches = [| Some (0, Body (Var 0)) |] }))
-  in
-  let result = result_type data in
-  let type_ =
-    Pi (explicit "choice", Def data, Pi (explicit "x", result, result))
-  in
-  let select =
-    add "select" type_
-      (Function { tree = Some tree; constant = None; builtin = None })
-  in
-  let call choice argument =
-    eval st [ argument; choice ] (App (App (Def select, Var 1), Var 0))
-  in
-  (call, VCon (chosen, []))
-
-let a_rigid_argument_distinguishes_a_reduction_from_a_blocked_call () =
-  let st = create () in
-  let select, _ = selection st in
-  let choice = variable 0 in
-  let result = VRigid (1, [ EApp choice ]) in
-  let hole = VFlex (fresh_meta st, [ EApp choice ]) in
-  let blocked = select hole result and stuck = select choice result in
-  require (Unify.try_equate st 2 blocked stuck) "the spines were not compared";
-  require (Unify.convertible st 2 hole choice) "the wrong choice was inferred"
-
-let a_reduction_can_return_the_same_blocked_call () =
-  let st = create () in
-  let select, chosen = selection st in
-  let choice = variable 0 and result = variable 1 in
-  let meta = fresh_meta st in
-  let hole = VFlex (meta, []) in
-  let stuck = select choice result in
-  Unify.equate st 2 (select hole stuck) stuck;
-  require (not (meta_solved st meta)) "a choice was committed prematurely";
-  equal_int ~expected:1 (List.length (postponed st));
-  Unify.equate st 2 hole chosen;
-  require (Unify.retry st = None) "a valid reducing choice was rejected";
-  require (postponed st = []) "the equation did not resume"
-
-let arguments_that_can_be_matched_prevent_pruning () =
-  let st = create () in
-  let _, chosen = selection st in
-  let x = variable 0 in
-  let check argument =
-    let meta = fresh_meta st in
-    Unify.equate st 1 (VFlex (meta, [ EApp argument; EApp x ])) chosen;
-    require
-      (not (meta_solved st meta))
-      "a potentially needed argument was dropped"
-  in
-  check chosen;
-  check (VFlex (fresh_meta st, []));
-  equal_int ~expected:2 (List.length (postponed st))
-
-let datatype_family st =
-  let type_ = Pi (explicit "A", set, Pi (explicit "B", set, set)) in
-  add_global st ~name:"Pair" ~type_ ~type_value:(eval st [] type_)
-    (Datatype
-       {
-         parameters = 2;
-         indices = 0;
-         constructors = [||];
-         record = false;
-         eta = false;
-         projections = [||];
-         irrelevant = [||];
-         positive = [||];
-         defined = true;
-       })
-
-let a_datatype_argument_stays_in_the_scope_of_its_type () =
-  let st = create () in
-  let pair = datatype_family st in
-  let scope = variable 0 and later = variable 1 in
-  let inferred_type = VFlex (fresh_meta st, [ EApp scope ]) in
-  let parameter = VFlex (fresh_meta st, [ EApp later; EApp scope ]) in
-  let found = VDef (pair, [ EApp scope; EApp parameter ]) in
-  require (Unify.try_equate st 2 inferred_type found) "the type stayed blocked";
-  Unify.equate st 2 parameter scope;
-  require
-    (Unify.convertible st 2 inferred_type
-       (VDef (pair, [ EApp scope; EApp scope ])))
-    "the inferred type was not updated with its parameter"
-
-let a_pruned_datatype_argument_is_rolled_back_after_a_failed_trial () =
-  let st = create () in
-  let pair = datatype_family st in
-  let later = variable 0 in
-  let inferred_type = VFlex (fresh_meta st, []) in
-  let param = fresh_meta st in
-  let found =
-    VDef (pair, [ EApp (VFlex (param, [ EApp later ])); EApp later ])
-  in
-  require
-    (not (Unify.try_equate st 1 inferred_type found))
-    "a rigid variable escaped the scope";
-  require (not (meta_solved st param)) "the trial changed an argument";
-  equal_int ~expected:2 (meta_count st);
-  require (postponed st = []) "the trial left a postponed equation"
-
-let a_matchable_datatype_argument_cannot_be_pruned () =
-  let st = create () in
-  let pair = datatype_family st in
-  let _, chosen = selection st in
-  let later = variable 0 in
-  let inferred_type = VFlex (fresh_meta st, []) in
-  let param = fresh_meta st in
-  let found =
-    VDef
-      ( pair,
-        [ EApp (VFlex (param, [ EApp chosen; EApp later ])); EApp set_value ] )
-  in
-  Unify.equate st 1 inferred_type found;
-  require (not (meta_solved st param)) "a matchable argument was pruned";
-  equal_int ~expected:1 (List.length (postponed st))
-
-let two_metavariables_are_solved_from_either_side () =
-  let st = create () in
-  let narrow = fresh_meta st in
-  let wide = fresh_meta st in
-  let x = variable 0 in
-  let y = variable 1 in
-  (* ?narrow y =?= ?wide x y: only ?wide can hold the other side. *)
-  Unify.equate st 2
-    (VFlex (narrow, [ EApp y ]))
-    (VFlex (wide, [ EApp y; EApp x ]));
-  require (meta_solved st wide) "the wider metavariable was not solved";
-  require (not (meta_solved st narrow)) "the narrower metavariable was solved";
-  let st = create () in
-  let narrow = fresh_meta st in
-  let wide = fresh_meta st in
-  Unify.equate st 2
-    (VFlex (wide, [ EApp y; EApp x ]))
-    (VFlex (narrow, [ EApp y ]));
-  require (meta_solved st wide) "the order of the sides mattered"
-
-let conversion_does_not_solve_metavariables () =
-  let st = create () in
-  let meta = fresh_meta st in
-  require
-    (not (Unify.convertible st 0 (VFlex (meta, [])) set_value))
-    "an unsolved metavariable is convertible with a sort";
-  require (not (meta_solved st meta)) "a conversion test solved a metavariable";
-  require
-    (Unify.convertible st 0 set_value set_value)
-    "a sort differs from itself";
-  mismatch (fun () -> Unify.equate st 0 set_value (eval st [] (Def level_type)))
-
-let functions_are_equal_up_to_eta () =
-  let st = create () in
-  let f = variable 0 in
-  let expanded = eval st [ f ] (Lam (explicit "x", App (Var 1, Var 0))) in
-  require (Unify.convertible st 1 expanded f) "eta expansion changed a function";
-  require (Unify.convertible st 1 f expanded) "eta is not symmetric";
-  require
-    (not (Unify.convertible st 2 f (variable 1)))
-    "distinct variables are equal";
-  let hidden = { (explicit "x") with visibility = Implicit } in
-  mismatch (fun () ->
-      Unify.equate st 0
-        (eval st [] (Pi (explicit "x", set, set)))
-        (eval st [] (Pi (hidden, set, set))))
-
-(* A record with eta and two fields; the second is irrelevant when asked. *)
-let pair st ~irrelevant =
-  let add name type_ definition =
-    add_global st ~name ~type_ ~type_value:(Eval.eval st [] type_) definition
-  in
-  let record =
-    add "Pair" set
+  let datatype_family st =
+    let type_ = Pi (explicit "A", set, Pi (explicit "B", set, set)) in
+    add_global st ~name:"Pair" ~type_ ~type_value:(eval st [] type_)
       (Datatype
          {
-           parameters = 0;
+           parameters = 2;
            indices = 0;
            constructors = [||];
-           record = true;
-           eta = true;
+           record = false;
+           eta = false;
            projections = [||];
            irrelevant = [||];
            positive = [||];
-           defined = false;
+           defined = true;
          })
   in
-  let constructor =
-    add "_,_"
-      (Pi (explicit "a", set, Pi (explicit "b", set, Def record)))
-      (Constructor
-         { datatype = record; ordinal = 0; parameters = 0; fields = 2 })
-  in
-  let projection name =
-    add name
-      (Pi (explicit "p", Def record, set))
-      (Function { tree = None; constant = None; builtin = None })
-  in
-  let first = projection "fst" in
-  let second = projection "snd" in
-  (match (global st record).definition with
-  | Datatype info ->
-      info.constructors <- [| constructor |];
-      info.projections <- [| first; second |];
-      if irrelevant then info.irrelevant <- [| false; true |];
-      info.defined <- true
-  | _ -> fail "not a datatype");
-  (constructor, first, second)
 
-let records_are_equal_up_to_eta_and_irrelevance () =
-  (* p = (fst p , snd p), and nothing else. *)
-  let st = create () in
-  let constructor, first, second = pair st ~irrelevant:false in
-  let p = variable 0 in
-  let projected field projection = VRigid (0, [ EProj (field, projection) ]) in
-  Unify.equate st 1
-    (VCon (constructor, [ projected 1 second; projected 0 first ]))
-    p;
-  Unify.equate st 1 p
-    (VCon (constructor, [ projected 1 second; projected 0 first ]));
-  mismatch (fun () ->
-      Unify.equate st 1 (VCon (constructor, [ set_value; projected 0 first ])) p);
-  (* An irrelevant field is the same whatever it holds. *)
-  let st = create () in
-  let constructor, first, _ = pair st ~irrelevant:true in
-  Unify.equate st 1 (VCon (constructor, [ set_value; projected 0 first ])) p;
-  Unify.equate st 1 p
-    (VCon (constructor, [ VDef (erased, []); projected 0 first ]));
-  mismatch (fun () ->
-      Unify.equate st 1 (VCon (constructor, [ VDef (erased, []); set_value ])) p)
-
-let unit_eta_requires_a_typed_argument () =
-  let st = create () in
-  let unit =
-    {
-      parameters = 0;
-      indices = 0;
-      constructors = [||];
-      record = true;
-      eta = true;
-      projections = [||];
-      irrelevant = [||];
-      positive = [||];
-      defined = true;
-    }
-  in
-  let record =
-    add_global st ~name:"Unit" ~type_:set ~type_value:set_value (Datatype unit)
-  in
-  let constructor =
-    add_global st ~name:"unit" ~type_:(Def record)
-      ~type_value:(VDef (record, []))
-      (Constructor
-         { datatype = record; parameters = 0; fields = 0; ordinal = 0 })
-  in
-  unit.constructors <- [| constructor |];
-  let family_type = Pi (explicit "x", Def record, set) in
-  let family =
-    add_global st ~name:"Family" ~type_:family_type
-      ~type_value:(eval st [] family_type)
-      (Datatype
-         {
-           unit with
-           record = false;
-           eta = false;
-           constructors = [||];
-           indices = 1;
-         })
-  in
-  let x = variable 0 and y = variable 1 in
-  let at arg = VDef (family, [ EApp arg ]) in
-  mismatch (fun () -> Unify.equate st 2 x y);
-  mismatch (fun () -> Unify.equate_types st 2 x y);
-  mismatch (fun () -> Unify.equate st 2 (at x) (at y));
-  Unify.equate_types st 2 (at x) (at y);
-  unit.eta <- false;
-  mismatch (fun () -> Unify.equate_types st 2 (at x) (at y))
-
-let typed_fields_require_saturated_constructor_and_carrier () =
-  let st = create () in
-  let add name type_ definition =
-    add_global st ~name ~type_ ~type_value:(eval st [] type_) definition
-  in
-  let hidden, _, _ = pair st ~irrelevant:true in
-  let hidden = (constructor_info st hidden).datatype in
-  (datatype_info st hidden).irrelevant <- [| true; true |];
-  let outcome = datatype_family st in
-  let constructor_type =
-    Pi
-      ( explicit "A",
-        set,
-        Pi
-          ( explicit "B",
-            set,
-            Pi
-              ( explicit "f",
-                Pi (explicit "_", Var 1, Def hidden),
-                App (App (Def outcome, Var 2), Var 1) ) ) )
-  in
-  let answer =
-    add "answer" constructor_type
-      (Constructor
-         { datatype = outcome; ordinal = 0; parameters = 2; fields = 1 })
-  in
-  (datatype_info st outcome).constructors <- [| answer |];
-  let compare carrier left right =
-    let info = { (datatype_info st outcome) with parameters = 1 } in
-    let predicate =
-      add "Predicate" (Pi (explicit "x", carrier, set)) (Datatype info)
+  (* A record with eta and two fields; the second is irrelevant when asked. *)
+  let pair st ~irrelevant =
+    let add name type_ definition =
+      add_global st ~name ~type_ ~type_value:(Eval.eval st [] type_) definition
     in
-    let at value = VDef (predicate, [ EApp value ]) in
-    Unify.equate_types st 2 (at left) (at right)
+    let record =
+      add "Pair" set
+        (Datatype
+           {
+             parameters = 0;
+             indices = 0;
+             constructors = [||];
+             record = true;
+             eta = true;
+             projections = [||];
+             irrelevant = [||];
+             positive = [||];
+             defined = false;
+           })
+    in
+    let constructor =
+      add "_,_"
+        (Pi (explicit "a", set, Pi (explicit "b", set, Def record)))
+        (Constructor
+           { datatype = record; ordinal = 0; parameters = 0; fields = 2 })
+    in
+    let projection name =
+      add name
+        (Pi (explicit "p", Def record, set))
+        (Function { tree = None; constant = None; builtin = None })
+    in
+    let first = projection "fst" in
+    let second = projection "snd" in
+    (match (global st record).definition with
+    | Datatype info ->
+        info.constructors <- [| constructor |];
+        info.projections <- [| first; second |];
+        if irrelevant then info.irrelevant <- [| false; true |];
+        info.defined <- true
+    | _ -> fail "not a datatype");
+    (constructor, first, second)
   in
-  let partial = App (Def outcome, Def hidden) in
-  let carrier = App (partial, Def hidden) in
-  let left = VCon (answer, [ variable 0 ]) in
-  let right = VCon (answer, [ variable 1 ]) in
-  compare carrier left right;
-  mismatch (fun () -> compare partial left right);
-  mismatch (fun () -> compare carrier left (VCon (answer, [])));
-  mismatch (fun () ->
-      compare carrier left (VCon (answer, [ variable 1; variable 1 ])))
-
-let level_equations_are_inverted () =
-  let st = create () in
-  let a = variable 0 in
-  let suc = Eval.level_successor st in
-  let meta = fresh_meta st in
-  let applied = VFlex (meta, [ EApp a ]) in
-  Unify.equate st 1 (suc applied) (suc (suc a));
-  require
-    (Unify.convertible st 1 applied (suc a))
-    "a successor was not inverted";
-  let meta = fresh_meta st in
-  let applied = VFlex (meta, [ EApp a ]) in
-  (* ?m ⊔ a = lzero forces both to be lzero; a is a variable, so it fails. *)
-  mismatch (fun () -> Unify.equate st 1 (suc a) zero_level);
-  Unify.equate st 1 applied zero_level;
-  require (Unify.convertible st 1 applied zero_level) "a level was not solved";
-  mismatch (fun () -> Unify.equate st 1 a (suc a))
-
-let sorts_of_function_types_follow_their_levels () =
-  let st = create () in
-  let one = Eval.level_successor st zero_level in
-  (match Unify.pi_sort st 0 (VUniverse zero_level) (VUniverse one) with
-  | VUniverse level ->
-      require (Unify.convertible st 0 level one) "max of 0 and 1"
-  | _ -> fail "a small function type left the hierarchy");
-  (match Unify.pi_sort st 0 (VUniverse zero_level) (VUniverse (variable 0)) with
-  | VOmega 0 -> ()
-  | _ -> fail "a level-polymorphic function type has a finite level");
-  require
-    (Unify.sort_leq st 0 (VUniverse zero_level) (VUniverse one))
-    "Set ≤ Set₁";
-  require
-    (not (Unify.sort_leq st 0 (VUniverse one) (VUniverse zero_level)))
-    "Set₁ ≤ Set";
-  require (Unify.sort_leq st 0 (VUniverse one) (VOmega 0)) "Set₁ ≤ Setω";
-  require (not (Unify.sort_leq st 0 (VOmega 0) (VUniverse one))) "Setω ≤ Set₁";
-  match Unify.successor_sort st (VUniverse zero_level) with
-  | VUniverse level ->
-      require (Unify.convertible st 0 level one) "the sort of Set"
-  | _ -> fail "the sort of Set is not a universe"
-
-let () =
-  describe "unify" @@ fun it ->
   it "should restore assignments and constraints after a failed trial"
-    a_failed_trial_restores_assignments_and_constraints;
-  it "should reclaim pruned metavariables after an undecided trial"
-    a_postponed_trial_reclaims_pruned_metavariables;
-  it "should ensure that pattern equations are solved by renaming"
-    pattern_equations_are_solved_by_renaming;
+    (fun () ->
+      let st = create () in
+      let stalled = fresh_meta st in
+      Unify.equate st 1 (VFlex (stalled, [])) (variable 0);
+      let saved = postponed st in
+      let hole = fresh_meta st in
+      let function_type domain body =
+        VPi (explicit "_", domain, { env = []; body })
+      in
+      let left = function_type (VFlex (hole, [])) set in
+      let right = function_type set_value (Def level_type) in
+      let fuel = remaining_steps st in
+      require
+        (not (Unify.try_equate st 1 left right))
+        "mismatched result committed";
+      require (not (meta_solved st hole)) "a failed trial assigned the domain";
+      equal_int ~expected:0 (solved_count st);
+      require (postponed st == saved) "a prior constraint changed";
+      require (remaining_steps st < fuel) "the trial refunded its work";
+      require
+        (Unify.try_equate st 1 left (function_type set_value set))
+        "a matching result was rejected";
+      require (meta_solved st hole) "a successful trial lost its assignment";
+      require (postponed st == saved) "success discarded a prior constraint");
+  it "should reclaim pruned metavariables after an undecided trial" (fun () ->
+      let st = create () in
+      let hole = fresh_meta st in
+      let x = variable 0 and y = variable 1 in
+      let repeated = VFlex (hole, [ EApp x; EApp y; EApp x ]) in
+      require
+        (not (Unify.try_equate st 2 repeated x))
+        "an undecided trial committed";
+      equal_int ~expected:1 (meta_count st);
+      equal_int ~expected:0 (solved_count st);
+      require (not (meta_solved st hole)) "pruning survived the rollback";
+      require (postponed st = []) "the speculative equation survived";
+      equal_int ~expected:1 (fresh_meta st));
+  it "should ensure that pattern equations are solved by renaming" (fun () ->
+      let st = create () in
+      let meta = fresh_meta st in
+      let x = variable 0 in
+      (* ?m x =?= x → x gives ?m := λ x. x → x *)
+      Unify.equate st 1
+        (VFlex (meta, [ EApp x ]))
+        (eval st [ x ] (Pi (explicit "_", Var 0, Var 1)));
+      require (meta_solved st meta) "a pattern equation was not solved";
+      require
+        (Eval.quote st 0 (eval st [] (Meta meta))
+        = Lam (explicit "x", Pi (explicit "_", Var 0, Var 1)))
+        "the wrong solution was recorded");
   it "should ensure that projections of a variable are pattern arguments"
-    projections_of_a_variable_are_pattern_arguments;
+    (fun () ->
+      let projected field = VRigid (0, [ EProj (field, 100 + field) ]) in
+      (* ?m (fst p) (snd p) =?= snd p → fst p gives ?m := λ a b. b → a *)
+      let st = create () in
+      let meta = fresh_meta st in
+      Unify.equate st 1
+        (VFlex (meta, [ EApp (projected 1); EApp (projected 0) ]))
+        (VPi
+           ( explicit "_",
+             projected 1,
+             { env = [ variable 0 ]; body = Proj (Var 1, 0, 100) } ));
+      require (meta_solved st meta) "projections were not taken as arguments";
+      require
+        (Eval.quote st 0 (eval st [] (Meta meta))
+        = Lam (explicit "x", Lam (explicit "x", Pi (explicit "_", Var 0, Var 2)))
+        )
+        "the wrong solution was recorded";
+      (* A projection that is not an argument cannot be mentioned. *)
+      let st = create () in
+      let meta = fresh_meta st in
+      Unify.equate st 1 (VFlex (meta, [ EApp (projected 0) ])) (projected 1);
+      require (not (meta_solved st meta)) "an absent projection escaped";
+      (* Nor can the variable itself: it is more than the projections given. *)
+      let st = create () in
+      let meta = fresh_meta st in
+      Unify.equate st 1 (VFlex (meta, [ EApp (projected 0) ])) (variable 0);
+      require (not (meta_solved st meta)) "the whole variable escaped";
+      (* The same projection twice, or the variable beside its projection, is
+     no pattern. *)
+      let st = create () in
+      let meta = fresh_meta st in
+      Unify.equate st 1
+        (VFlex (meta, [ EApp (projected 0); EApp (projected 0) ]))
+        (projected 0);
+      require (not (meta_solved st meta)) "a repeated projection was a pattern";
+      let st = create () in
+      let meta = fresh_meta st in
+      Unify.equate st 1
+        (VFlex (meta, [ EApp (projected 0); EApp (variable 0) ]))
+        (projected 0);
+      require
+        (not (meta_solved st meta))
+        "a variable beside its projection was a pattern");
   it
     "should ensure that a repeated variable is an argument the solution ignores"
-    a_repeated_variable_is_an_argument_the_solution_ignores;
+    (fun () ->
+      (* ?m x x =?= y is solved by λ a b c. c when y is another argument … *)
+      let st = create () in
+      let meta = fresh_meta st in
+      let x = variable 0 and y = variable 1 in
+      Unify.equate st 2 (VFlex (meta, [ EApp y; EApp x; EApp x ])) y;
+      require (meta_solved st meta) "a repeated variable blocked the solution";
+      require
+        (Eval.quote st 0 (eval st [] (Meta meta))
+        = Lam (explicit "x", Lam (explicit "x", Lam (explicit "x", Var 0))))
+        "the wrong solution was recorded";
+      (* … and by a constant when the other side has no variable at all. *)
+      let st = create () in
+      let meta = fresh_meta st in
+      Unify.equate st 1 (VFlex (meta, [ EApp x; EApp x ])) set_value;
+      require (meta_solved st meta) "a constant was not a solution";
+      (* A solution that needs the repeated variable is not chosen: it could
+     mean either position. *)
+      let st = create () in
+      let meta = fresh_meta st in
+      Unify.equate st 1 (VFlex (meta, [ EApp x; EApp x ])) x;
+      require
+        (not (meta_solved st meta))
+        "a position was chosen for a repetition";
+      require (postponed st <> []) "the equation was dropped");
   it
     "should ensure that a repetition restricts the metavariable to what is \
-     mentioned"
-    a_repetition_restricts_the_metavariable_to_what_is_mentioned;
+     mentioned" (fun () ->
+      (* ?g f x y x =?= f x cannot be solved, but it shows that y is of no use;
+     ?g f x y y =?= f y is then ?n f x y =?= f y, a pattern. *)
+      let st = create () in
+      let meta = fresh_meta st in
+      let f = variable 0 and x = variable 1 and y = variable 2 in
+      let applied argument = VRigid (0, [ EApp argument ]) in
+      let spine last = [ EApp last; EApp y; EApp x; EApp f ] in
+      Unify.equate st 3 (VFlex (meta, spine x)) (applied x);
+      require (meta_solved st meta) "the metavariable was not restricted";
+      (match Eval.force st (VFlex (meta, spine x)) with
+      | VFlex (restricted, [ EApp _; EApp _; EApp _ ]) ->
+          require (restricted <> meta) "the same metavariable"
+      | _ ->
+          fail "the restricted metavariable keeps f, x, and the last argument");
+      Unify.equate st 3 (VFlex (meta, spine y)) (applied y);
+      require
+        (Eval.quote st 3 (Eval.force st (VFlex (meta, spine y)))
+        = App (Var 2, Var 0))
+        "the second equation did not solve it";
+      (* Both equations hold of the solution. *)
+      require
+        (Eval.quote st 3 (Eval.force st (VFlex (meta, spine x)))
+        = App (Var 2, Var 1))
+        "the first equation fails for the solution";
+      (* With nothing to drop, nothing is restricted. *)
+      let st = create () in
+      let meta = fresh_meta st in
+      Unify.equate st 2 (VFlex (meta, [ EApp x; EApp x; EApp f ])) (applied x);
+      require
+        (not (meta_solved st meta))
+        "a metavariable was restricted for nothing");
   it "should prune beside a rigid application and solve the remaining equations"
-    a_rigid_application_permits_pruning;
+    (fun () ->
+      let st = create () in
+      let meta = fresh_meta st in
+      let from = variable 0 and y = variable 1 and x = variable 2 in
+      let to_x = VRigid (3, [ EApp x ]) in
+      let inverse argument = VRigid (0, [ EApp argument ]) in
+      let unknown argument =
+        VFlex (meta, [ EApp argument; EApp y; EApp from ])
+      in
+      Unify.equate st 4 (unknown y) (inverse y);
+      require (not (meta_solved st meta)) "the duplicate position was chosen";
+      Unify.equate st 4 (unknown to_x) (inverse to_x);
+      require (meta_solved st meta) "the unused argument was kept";
+      require (Unify.retry st = None) "the pruned equations did not solve";
+      require (postponed st = []) "the pruned equations remained postponed";
+      require
+        (Unify.convertible st 4 (unknown y) (inverse y))
+        "the solution does not satisfy the first equation";
+      require
+        (Unify.convertible st 4 (unknown to_x) (inverse to_x))
+        "the solution does not satisfy the second equation");
   it "should ensure that a kept metavariable is the one left unsolved"
-    a_kept_metavariable_is_the_one_left_unsolved;
-  it "should ensure that a frozen metavariable is not solved"
-    a_frozen_metavariable_is_not_solved;
-  it "should ensure that solutions stay in scope and acyclic"
-    solutions_stay_in_scope_and_acyclic;
+    (fun () ->
+      let x = variable 0 in
+      let either order =
+        let st = create () in
+        let kept = fresh_meta st in
+        let other = fresh_meta st in
+        keep_meta st kept;
+        let kept_value = VFlex (kept, [ EApp x ]) in
+        let other_value = VFlex (other, [ EApp x ]) in
+        if order then Unify.equate st 1 kept_value other_value
+        else Unify.equate st 1 other_value kept_value;
+        require (meta_solved st other) "the other metavariable was not solved";
+        require (not (meta_solved st kept)) "the kept metavariable was solved"
+      in
+      either true;
+      either false;
+      (* Of two that are kept, the older is left. *)
+      let both order =
+        let st = create () in
+        let older = fresh_meta st in
+        let younger = fresh_meta st in
+        keep_meta st older;
+        keep_meta st younger;
+        let older_value = VFlex (older, [ EApp x ]) in
+        let younger_value = VFlex (younger, [ EApp x ]) in
+        if order then Unify.equate st 1 older_value younger_value
+        else Unify.equate st 1 younger_value older_value;
+        require (meta_solved st younger)
+          "the younger metavariable was not solved";
+        require (not (meta_solved st older)) "the older metavariable was solved"
+      in
+      both true;
+      both false;
+      (* Kept is not frozen: against a value it is solved. *)
+      let st = create () in
+      let kept = fresh_meta st in
+      keep_meta st kept;
+      Unify.equate st 1 (VFlex (kept, [ EApp x ])) set_value;
+      require (meta_solved st kept)
+        "a kept metavariable was not solved to a value");
+  it "should ensure that a frozen metavariable is not solved" (fun () ->
+      let st = create () in
+      let meta = fresh_meta st in
+      let other = fresh_meta st in
+      freeze_meta st meta;
+      let x = variable 0 in
+      Unify.equate st 1 (VFlex (meta, [ EApp x ])) x;
+      require (not (meta_solved st meta)) "a frozen metavariable was solved";
+      require (postponed st <> []) "the equation was dropped";
+      (* It is equal to itself, and another metavariable may be solved to it. *)
+      Unify.equate st 1 (VFlex (meta, [ EApp x ])) (VFlex (meta, [ EApp x ]));
+      Unify.equate st 1 (VFlex (other, [ EApp x ])) (VFlex (meta, [ EApp x ]));
+      require (meta_solved st other) "nothing may be solved to a frozen one";
+      require (not (meta_solved st meta)) "a frozen metavariable was solved";
+      (* As an argument it is as good as a variable:
+     ?n (?frozen x) x =?= ?frozen x is solved by the first projection. *)
+      let st = create () in
+      let frozen = fresh_meta st in
+      let solvable = fresh_meta st in
+      freeze_meta st frozen;
+      let fixed = VFlex (frozen, [ EApp x ]) in
+      Unify.equate st 1 (VFlex (solvable, [ EApp x; EApp fixed ])) fixed;
+      require (meta_solved st solvable) "a frozen argument was no pattern";
+      require
+        (Eval.quote st 0 (eval st [] (Meta solvable))
+        = Lam (explicit "x", Lam (explicit "x", Var 1)))
+        "the wrong solution was recorded");
+  it "should ensure that solutions stay in scope and acyclic" (fun () ->
+      let st = create () in
+      let meta = fresh_meta st in
+      (* ?m =?= x: the variable is not an argument of ?m, so it would escape. *)
+      Unify.equate st 1 (VFlex (meta, [])) (variable 0);
+      require (not (meta_solved st meta)) "a variable escaped its scope";
+      equal_int ~expected:1 (List.length (postponed st));
+      let st = create () in
+      let meta = fresh_meta st in
+      let x = variable 0 in
+      (* ?m x =?= ?m x → Set mentions ?m itself. *)
+      mismatch (fun () ->
+          Unify.equate st 1
+            (VFlex (meta, [ EApp x ]))
+            (VPi
+               (explicit "_", VFlex (meta, [ EApp x ]), { env = []; body = set }))));
   it "should ensure that undecided equations are postponed, not guessed"
-    undecided_equations_are_postponed_not_guessed;
+    (fun () ->
+      let st = create () in
+      let meta = fresh_meta st in
+      (* ?m Set =?= Set: both λ _. Set and λ x. x are solutions. *)
+      Unify.equate st 0 (VFlex (meta, [ EApp set_value ])) set_value;
+      require (not (meta_solved st meta)) "a non-pattern equation was guessed";
+      equal_int ~expected:1 (List.length (postponed st));
+      Unify.equate st 0
+        (VFlex (meta, []))
+        (eval st [] (Lam (explicit "x", Var 0)));
+      require (Unify.retry st = None) "the postponed equation failed";
+      equal_int ~expected:0 (List.length (postponed st));
+      (* A postponed equation that turns out false is reported by retry. *)
+      let st = create () in
+      let meta = fresh_meta st in
+      Unify.equate st 0 (VFlex (meta, [ EApp set_value ])) set_value;
+      Unify.equate st 0
+        (VFlex (meta, []))
+        (eval st [] (Lam (explicit "x", Def level_type)));
+      require (Unify.retry st <> None) "a false postponed equation was accepted");
   it "should compare a blocked call when its reduction returns a rigid argument"
-    a_rigid_argument_distinguishes_a_reduction_from_a_blocked_call;
+    (fun () ->
+      let st = create () in
+      let select, _ = selection st in
+      let choice = variable 0 in
+      let result = VRigid (1, [ EApp choice ]) in
+      let hole = VFlex (fresh_meta st, [ EApp choice ]) in
+      let blocked = select hole result and stuck = select choice result in
+      require
+        (Unify.try_equate st 2 blocked stuck)
+        "the spines were not compared";
+      require
+        (Unify.convertible st 2 hole choice)
+        "the wrong choice was inferred");
   it "should postpone when reduction can return the same blocked call"
-    a_reduction_can_return_the_same_blocked_call;
+    (fun () ->
+      let st = create () in
+      let select, chosen = selection st in
+      let choice = variable 0 and result = variable 1 in
+      let meta = fresh_meta st in
+      let hole = VFlex (meta, []) in
+      let stuck = select choice result in
+      Unify.equate st 2 (select hole stuck) stuck;
+      require (not (meta_solved st meta)) "a choice was committed prematurely";
+      equal_int ~expected:1 (List.length (postponed st));
+      Unify.equate st 2 hole chosen;
+      require (Unify.retry st = None) "a valid reducing choice was rejected";
+      require (postponed st = []) "the equation did not resume");
   it "should infer a blocked argument when reduction returns a constructor"
     (fun () ->
       let check reversed =
@@ -730,8 +461,20 @@ let () =
       Unify.equate st 1 hole chosen;
       require (Unify.retry st = None) "the eta-equal reduction was rejected";
       require (postponed st = []) "the equality did not resume");
-  it "should preserve arguments when another argument can be matched"
-    arguments_that_can_be_matched_prevent_pruning;
+  it "should preserve arguments when another argument can be matched" (fun () ->
+      let st = create () in
+      let _, chosen = selection st in
+      let x = variable 0 in
+      let check argument =
+        let meta = fresh_meta st in
+        Unify.equate st 1 (VFlex (meta, [ EApp argument; EApp x ])) chosen;
+        require
+          (not (meta_solved st meta))
+          "a potentially needed argument was dropped"
+      in
+      check chosen;
+      check (VFlex (fresh_meta st, []));
+      equal_int ~expected:2 (List.length (postponed st)));
   it "should prune a finally stuck argument with an unused rigid head"
     (fun () ->
       let st = create () in
@@ -789,25 +532,266 @@ let () =
       Unify.equate st 3 (VFlex (meta, [ EApp projected; EApp result ])) result;
       require (not (meta_solved st meta)) "projection gave pruning evidence";
       equal_int ~expected:1 (List.length (postponed st)));
-  it "should infer a datatype and keep its parameter in scope"
-    a_datatype_argument_stays_in_the_scope_of_its_type;
-  it "should restore a pruned datatype argument after a failed trial"
-    a_pruned_datatype_argument_is_rolled_back_after_a_failed_trial;
+  it "should infer a datatype and keep its parameter in scope" (fun () ->
+      let st = create () in
+      let pair = datatype_family st in
+      let scope = variable 0 and later = variable 1 in
+      let inferred_type = VFlex (fresh_meta st, [ EApp scope ]) in
+      let parameter = VFlex (fresh_meta st, [ EApp later; EApp scope ]) in
+      let found = VDef (pair, [ EApp scope; EApp parameter ]) in
+      require
+        (Unify.try_equate st 2 inferred_type found)
+        "the type stayed blocked";
+      Unify.equate st 2 parameter scope;
+      require
+        (Unify.convertible st 2 inferred_type
+           (VDef (pair, [ EApp scope; EApp scope ])))
+        "the inferred type was not updated with its parameter");
+  it "should restore a pruned datatype argument after a failed trial" (fun () ->
+      let st = create () in
+      let pair = datatype_family st in
+      let later = variable 0 in
+      let inferred_type = VFlex (fresh_meta st, []) in
+      let param = fresh_meta st in
+      let found =
+        VDef (pair, [ EApp (VFlex (param, [ EApp later ])); EApp later ])
+      in
+      require
+        (not (Unify.try_equate st 1 inferred_type found))
+        "a rigid variable escaped the scope";
+      require (not (meta_solved st param)) "the trial changed an argument";
+      equal_int ~expected:2 (meta_count st);
+      require (postponed st = []) "the trial left a postponed equation");
   it "should preserve a datatype argument when its spine can be matched"
-    a_matchable_datatype_argument_cannot_be_pruned;
+    (fun () ->
+      let st = create () in
+      let pair = datatype_family st in
+      let _, chosen = selection st in
+      let later = variable 0 in
+      let inferred_type = VFlex (fresh_meta st, []) in
+      let param = fresh_meta st in
+      let found =
+        VDef
+          ( pair,
+            [
+              EApp (VFlex (param, [ EApp chosen; EApp later ])); EApp set_value;
+            ] )
+      in
+      Unify.equate st 1 inferred_type found;
+      require (not (meta_solved st param)) "a matchable argument was pruned";
+      equal_int ~expected:1 (List.length (postponed st)));
   it "should ensure that two metavariables are solved from either side"
-    two_metavariables_are_solved_from_either_side;
-  it "should ensure that conversion does not solve metavariables"
-    conversion_does_not_solve_metavariables;
-  it "should ensure that functions are equal up to eta"
-    functions_are_equal_up_to_eta;
-  it "should ensure that records are equal up to eta and irrelevance"
-    records_are_equal_up_to_eta_and_irrelevance;
-  it "should require a known argument type for unit eta"
-    unit_eta_requires_a_typed_argument;
-  it "should require saturated constructor terms and carrier types"
-    typed_fields_require_saturated_constructor_and_carrier;
-  it "should ensure that level equations are inverted"
-    level_equations_are_inverted;
-  it "should ensure that sorts of function types follow their levels"
-    sorts_of_function_types_follow_their_levels
+    (fun () ->
+      let st = create () in
+      let narrow = fresh_meta st in
+      let wide = fresh_meta st in
+      let x = variable 0 in
+      let y = variable 1 in
+      (* ?narrow y =?= ?wide x y: only ?wide can hold the other side. *)
+      Unify.equate st 2
+        (VFlex (narrow, [ EApp y ]))
+        (VFlex (wide, [ EApp y; EApp x ]));
+      require (meta_solved st wide) "the wider metavariable was not solved";
+      require
+        (not (meta_solved st narrow))
+        "the narrower metavariable was solved";
+      let st = create () in
+      let narrow = fresh_meta st in
+      let wide = fresh_meta st in
+      Unify.equate st 2
+        (VFlex (wide, [ EApp y; EApp x ]))
+        (VFlex (narrow, [ EApp y ]));
+      require (meta_solved st wide) "the order of the sides mattered");
+  it "should ensure that conversion does not solve metavariables" (fun () ->
+      let st = create () in
+      let meta = fresh_meta st in
+      require
+        (not (Unify.convertible st 0 (VFlex (meta, [])) set_value))
+        "an unsolved metavariable is convertible with a sort";
+      require
+        (not (meta_solved st meta))
+        "a conversion test solved a metavariable";
+      require
+        (Unify.convertible st 0 set_value set_value)
+        "a sort differs from itself";
+      mismatch (fun () ->
+          Unify.equate st 0 set_value (eval st [] (Def level_type))));
+  it "should ensure that functions are equal up to eta" (fun () ->
+      let st = create () in
+      let f = variable 0 in
+      let expanded = eval st [ f ] (Lam (explicit "x", App (Var 1, Var 0))) in
+      require
+        (Unify.convertible st 1 expanded f)
+        "eta expansion changed a function";
+      require (Unify.convertible st 1 f expanded) "eta is not symmetric";
+      require
+        (not (Unify.convertible st 2 f (variable 1)))
+        "distinct variables are equal";
+      let hidden = { (explicit "x") with visibility = Implicit } in
+      mismatch (fun () ->
+          Unify.equate st 0
+            (eval st [] (Pi (explicit "x", set, set)))
+            (eval st [] (Pi (hidden, set, set)))));
+  it "should ensure that records are equal up to eta and irrelevance" (fun () ->
+      (* p = (fst p , snd p), and nothing else. *)
+      let st = create () in
+      let constructor, first, second = pair st ~irrelevant:false in
+      let p = variable 0 in
+      let projected field projection =
+        VRigid (0, [ EProj (field, projection) ])
+      in
+      Unify.equate st 1
+        (VCon (constructor, [ projected 1 second; projected 0 first ]))
+        p;
+      Unify.equate st 1 p
+        (VCon (constructor, [ projected 1 second; projected 0 first ]));
+      mismatch (fun () ->
+          Unify.equate st 1
+            (VCon (constructor, [ set_value; projected 0 first ]))
+            p);
+      (* An irrelevant field is the same whatever it holds. *)
+      let st = create () in
+      let constructor, first, _ = pair st ~irrelevant:true in
+      Unify.equate st 1 (VCon (constructor, [ set_value; projected 0 first ])) p;
+      Unify.equate st 1 p
+        (VCon (constructor, [ VDef (erased, []); projected 0 first ]));
+      mismatch (fun () ->
+          Unify.equate st 1
+            (VCon (constructor, [ VDef (erased, []); set_value ]))
+            p));
+  it "should require a known argument type for unit eta" (fun () ->
+      let st = create () in
+      let unit =
+        {
+          parameters = 0;
+          indices = 0;
+          constructors = [||];
+          record = true;
+          eta = true;
+          projections = [||];
+          irrelevant = [||];
+          positive = [||];
+          defined = true;
+        }
+      in
+      let record =
+        add_global st ~name:"Unit" ~type_:set ~type_value:set_value
+          (Datatype unit)
+      in
+      let constructor =
+        add_global st ~name:"unit" ~type_:(Def record)
+          ~type_value:(VDef (record, []))
+          (Constructor
+             { datatype = record; parameters = 0; fields = 0; ordinal = 0 })
+      in
+      unit.constructors <- [| constructor |];
+      let family_type = Pi (explicit "x", Def record, set) in
+      let family =
+        add_global st ~name:"Family" ~type_:family_type
+          ~type_value:(eval st [] family_type)
+          (Datatype
+             {
+               unit with
+               record = false;
+               eta = false;
+               constructors = [||];
+               indices = 1;
+             })
+      in
+      let x = variable 0 and y = variable 1 in
+      let at arg = VDef (family, [ EApp arg ]) in
+      mismatch (fun () -> Unify.equate st 2 x y);
+      mismatch (fun () -> Unify.equate_types st 2 x y);
+      mismatch (fun () -> Unify.equate st 2 (at x) (at y));
+      Unify.equate_types st 2 (at x) (at y);
+      unit.eta <- false;
+      mismatch (fun () -> Unify.equate_types st 2 (at x) (at y)));
+  it "should require saturated constructor terms and carrier types" (fun () ->
+      let st = create () in
+      let add name type_ definition =
+        add_global st ~name ~type_ ~type_value:(eval st [] type_) definition
+      in
+      let hidden, _, _ = pair st ~irrelevant:true in
+      let hidden = (constructor_info st hidden).datatype in
+      (datatype_info st hidden).irrelevant <- [| true; true |];
+      let outcome = datatype_family st in
+      let constructor_type =
+        Pi
+          ( explicit "A",
+            set,
+            Pi
+              ( explicit "B",
+                set,
+                Pi
+                  ( explicit "f",
+                    Pi (explicit "_", Var 1, Def hidden),
+                    App (App (Def outcome, Var 2), Var 1) ) ) )
+      in
+      let answer =
+        add "answer" constructor_type
+          (Constructor
+             { datatype = outcome; ordinal = 0; parameters = 2; fields = 1 })
+      in
+      (datatype_info st outcome).constructors <- [| answer |];
+      let compare carrier left right =
+        let info = { (datatype_info st outcome) with parameters = 1 } in
+        let predicate =
+          add "Predicate" (Pi (explicit "x", carrier, set)) (Datatype info)
+        in
+        let at value = VDef (predicate, [ EApp value ]) in
+        Unify.equate_types st 2 (at left) (at right)
+      in
+      let partial = App (Def outcome, Def hidden) in
+      let carrier = App (partial, Def hidden) in
+      let left = VCon (answer, [ variable 0 ]) in
+      let right = VCon (answer, [ variable 1 ]) in
+      compare carrier left right;
+      mismatch (fun () -> compare partial left right);
+      mismatch (fun () -> compare carrier left (VCon (answer, [])));
+      mismatch (fun () ->
+          compare carrier left (VCon (answer, [ variable 1; variable 1 ]))));
+  it "should ensure that level equations are inverted" (fun () ->
+      let st = create () in
+      let a = variable 0 in
+      let suc = Eval.level_successor st in
+      let meta = fresh_meta st in
+      let applied = VFlex (meta, [ EApp a ]) in
+      Unify.equate st 1 (suc applied) (suc (suc a));
+      require
+        (Unify.convertible st 1 applied (suc a))
+        "a successor was not inverted";
+      let meta = fresh_meta st in
+      let applied = VFlex (meta, [ EApp a ]) in
+      (* ?m ⊔ a = lzero forces both to be lzero; a is a variable, so it fails. *)
+      mismatch (fun () -> Unify.equate st 1 (suc a) zero_level);
+      Unify.equate st 1 applied zero_level;
+      require
+        (Unify.convertible st 1 applied zero_level)
+        "a level was not solved";
+      mismatch (fun () -> Unify.equate st 1 a (suc a)));
+  it "should ensure that sorts of function types follow their levels" (fun () ->
+      let st = create () in
+      let one = Eval.level_successor st zero_level in
+      (match Unify.pi_sort st 0 (VUniverse zero_level) (VUniverse one) with
+      | VUniverse level ->
+          require (Unify.convertible st 0 level one) "max of 0 and 1"
+      | _ -> fail "a small function type left the hierarchy");
+      (match
+         Unify.pi_sort st 0 (VUniverse zero_level) (VUniverse (variable 0))
+       with
+      | VOmega 0 -> ()
+      | _ -> fail "a level-polymorphic function type has a finite level");
+      require
+        (Unify.sort_leq st 0 (VUniverse zero_level) (VUniverse one))
+        "Set ≤ Set₁";
+      require
+        (not (Unify.sort_leq st 0 (VUniverse one) (VUniverse zero_level)))
+        "Set₁ ≤ Set";
+      require (Unify.sort_leq st 0 (VUniverse one) (VOmega 0)) "Set₁ ≤ Setω";
+      require
+        (not (Unify.sort_leq st 0 (VOmega 0) (VUniverse one)))
+        "Setω ≤ Set₁";
+      match Unify.successor_sort st (VUniverse zero_level) with
+      | VUniverse level ->
+          require (Unify.convertible st 0 level one) "the sort of Set"
+      | _ -> fail "the sort of Set is not a universe")
