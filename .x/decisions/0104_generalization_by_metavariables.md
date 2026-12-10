@@ -21,7 +21,14 @@ Other metavariables that the signature leaves open, such as the level in
 well, so that the clauses can solve them in terms of those.
 
 The parameters of modules, datatypes, and records are still generalized by
-binding the variables before elaboration, as in decision 0082.
+binding the variables before elaboration, as in decision 0082. There a level
+that a variable's type mentions is bound for that variable alone, under no
+name; other variables that the type mentions are shared across the
+telescope.
+
+The type of a generalizable variable is elaborated with no name of the
+surrounding context in scope: it means what it meant where the variable was
+declared, even inside a module that has a parameter of the same name.
 
 ## Rationale
 
@@ -67,7 +74,8 @@ states the rule on a signature used at two universes.
 
 - Record fields and datatype constructors do not generalize: a variable in
   their types is an error.
-- Parameters keep the earlier rule, under which the variables a parameter's
-  type mentions are shared.
+- In a telescope, variables other than levels that a parameter's type
+  mentions are shared, and the levels are never made equal: a telescope in
+  which upstream would unify two of them is rejected.
 - A metavariable of the signature that is not applied to distinct variables
   where it occurs is not given the new arguments.

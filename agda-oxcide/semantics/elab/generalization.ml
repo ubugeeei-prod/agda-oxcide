@@ -321,10 +321,15 @@ let instance e index =
           g.instances <- [];
           g.owner <- name;
           let mark = Core.meta_count e.core in
+          (* The type means what it meant where the variable was declared:
+             a name in it is not a variable bound around the signature. *)
+          let anonymous =
+            { g.outer with names = List.map (fun _ -> "") g.outer.names }
+          in
           let term =
             in_source e variable (fun origin ->
                 fst
-                  (Expression.check_type origin g.outer variable.variable_type))
+                  (Expression.check_type origin anonymous variable.variable_type))
           in
           g.instances <- instances;
           g.owner <- owner;
@@ -358,6 +363,24 @@ let instance e index =
           g.instances <- (index, meta, type_) :: g.instances;
           (meta, type_))
 
+(* Whether a generalizable variable is declared to be a level. *)
+let is_level e (ctx : ctx) index =
+  let variable = e.session.generalizables.(index) in
+  match variable.variable_type.form with
+  | Parse.Ident -> (
+      let anonymous = { ctx with names = List.map (fun _ -> "") ctx.names } in
+      match
+        Core.force e.core
+          (eval e ctx
+             (in_source e variable (fun origin ->
+                  fst
+                    (Expression.check_type origin anonymous
+                       variable.variable_type))))
+      with
+      | VDef (id, []) -> id = Core.level_type
+      | _ -> false)
+  | _ -> false
+
 let rec bind_generalized e ctx bound index =
   if List.exists (fun (other, _) -> Int.equal other index) !bound then ctx
   else
@@ -366,15 +389,44 @@ let rec bind_generalized e ctx bound index =
       in_source e variable (fun origin ->
           List.rev (generalized origin ctx [] variable.variable_type []))
     in
+    (* A level that the type mentions is this variable's own: [A] and [B]
+       of type [Set a] each get one. It goes by its name while the type is
+       elaborated and has none afterwards. Other variables the type mentions
+       are shared with the rest of the telescope. *)
+    let own, shared = List.partition (is_level e ctx) dependencies in
     let ctx =
       List.fold_left
         (fun ctx index -> bind_generalized e ctx bound index)
-        ctx dependencies
+        ctx shared
+    in
+    let first_own = ctx.level in
+    let ctx =
+      List.fold_left
+        (fun ctx index ->
+          let level = e.session.generalizables.(index) in
+          bind e ctx level.variable
+            {
+              name = variable.variable ^ "." ^ level.variable;
+              visibility = Implicit;
+              irrelevant = false;
+            }
+            (VDef (Core.level_type, [])))
+        ctx own
     in
     let mark = Core.meta_count e.core in
     let type_ =
       in_source e variable (fun origin ->
           fst (Expression.check_type origin ctx variable.variable_type))
+    in
+    let ctx =
+      {
+        ctx with
+        names =
+          List.mapi
+            (fun position name ->
+              if ctx.level - 1 - position >= first_own then "" else name)
+            ctx.names;
+      }
     in
     settle e;
     (* A level that the type leaves open, as in [Whatever : Set _], is
