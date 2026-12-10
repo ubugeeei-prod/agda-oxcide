@@ -71,7 +71,7 @@ unmeasured and native implementation refinement open. Named-case counts include
 the integration suites. These are distinct from language compatibility.
 
 The compatibility card reads the dated
-[five-fixture acceptance report](history/2026_12_10_stdlib_expansion/README.md).
+[five-fixture acceptance report](history/2026_12_10_scoped_instances/README.md).
 Timing and allocation read every retained batch in the
 [full-context comparison](history/2026_12_10_full_context/README.md), including
 slower workloads. An isolated solver ratio is not a whole-compiler or upstream
@@ -81,6 +81,10 @@ observations; it does not relabel them as fresh measurements.
 The [packed cursor](history/2026_12_10_packed_cursor/README.md) and
 [ordinary application](history/2026_12_10_plain_application/README.md)
 comparisons record the effects on the parsing, typing, and full-check stages.
+
+The [source range comparison](history/2026_12_10_source_words/README.md) records
+the effect of word-at-a-time equality, its allocation contract, and controls
+for parsing, lexing, and full checking.
 
 The subsequent [local inverse comparison](history/2026_12_10_local_inverse/README.md)
 isolates OxCaml region allocation and nullable lookup on permuted contexts as

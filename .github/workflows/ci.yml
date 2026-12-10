@@ -84,7 +84,7 @@ jobs:
           nix develop --command opam exec --switch=. -- \
             _build/default/.x/bench/bench.exe dashboard \
             .tools/check_logs/verification.json \
-            .x/bench/history/2026_12_10_stdlib_expansion/results.json \
+            .x/bench/history/2026_12_10_scoped_instances/results.json \
             .x/bench/history/2026_12_10_full_context/before.csv \
             .x/bench/history/2026_12_10_full_context/after.csv \
             .tools/check_logs/dashboard.svg
