@@ -79,26 +79,77 @@ second = same
         |> rendered |> String.split_on_char '\n'
       in
       require
-        (List.mem "definition \"Demo.same\"" lines)
+        (List.exists (String.starts_with ~prefix:"ctor #Demo.same : ") lines)
         "missing first occurrence";
       require
-        (List.mem "definition \"Demo.same\"#2" lines)
+        (List.exists (String.starts_with ~prefix:"ctor #Demo.same#2 : ") lines)
         "missing second occurrence";
       require
-        (List.mem "  tree (body (con \"Demo.same\"#2))" lines)
+        (List.mem "  return #Demo.same#2" lines)
         "the second reference did not retain its identity");
-  it "should escape control characters while preserving visible UTF-8"
+  it "should quote sigils and arrows in names and escape terminal controls"
     (fun () ->
       let text =
-        checked ~path:"visible-λ-\u{202e}-\027.agda"
+        checked ~path:"λ#@→-\u{202e}-\027.agda"
           "id : {A : Set} → A → A\nid x = x\n"
         |> rendered
       in
       require
-        (List.mem "definition \"visible-λ-\\u{202e}-\\x1b.id\""
+        (List.exists
+           (String.starts_with ~prefix:"fn @\"λ#@→-\\u{202e}-\\x1b.id\" : ")
            (String.split_on_char '\n' text))
         "the quoted name did not preserve visible text and escape controls";
       require (not (String.contains text '\027')) "raw escape byte in dump");
+  it
+    "should group application arguments, binder domains, and projection \
+     receivers" (fun () ->
+      let lines =
+        checked
+          {|
+module Demo where
+chain : {A : Set} (f g : A → A) (x : A) → A
+chain f g x = f (g x)
+
+apply : {A : Set} (f : A → A → A) (x : A) → A
+apply f x = f x x
+
+with-id : {A : Set} (f : (A → A) → A) → A
+with-id f = f (λ x → x)
+
+data Bit : Set where
+  zero : Bit
+
+record Wrap : Set where
+  field
+    content : Bit
+open Wrap
+
+id-record : Wrap → Wrap
+id-record w = w
+
+project : Wrap → Bit
+project w = (id-record w) .content
+|}
+        |> rendered |> String.split_on_char '\n'
+      in
+      require
+        (List.mem
+           "fn @Demo.chain : {A : Set[@lzero]} → (f : (_ : %0) → %1) → (g : (_ \
+            : %1) → %2) → (x : %2) → %3 {"
+           lines)
+        "a binder domain or codomain lost its arrow grouping";
+      require
+        (List.mem "  return %2 (%1 %0)" lines)
+        "right application lost parentheses";
+      require
+        (List.mem "  return %1 %0 %0" lines)
+        "left application was not flattened";
+      require
+        (List.mem "  return %0 (λ (x) → %0)" lines)
+        "lambda argument lost parentheses";
+      require
+        (List.mem "  return (@Demo.id-record %0) .[@Demo.Wrap.content, 0]" lines)
+        "projection receiver lost parentheses");
   it "should enforce output, node, and depth limits without partial output"
     (fun () ->
       let result = checked sample in

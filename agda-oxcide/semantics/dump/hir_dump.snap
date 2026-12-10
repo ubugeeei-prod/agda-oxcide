@@ -1,92 +1,70 @@
-agx-ir hir v1
-environment checked-definition-order
-source module="Demo" bytes=422 declarations=9 environment-definitions=11
+agx-ir hir v2
+module Demo [bytes=422, own=9, checked=11]
 
-definition "Agda.Builtin.Equality._≡_"
-  type (pi implicit "a" (def "Level") (pi implicit "A" (set (var 0)) (pi explicit "x" (var 0) (pi explicit "_" (var 1) (set (var 3))))))
-  kind datatype parameters=3 indices=1 eta=false defined=true
-  (constructors "Agda.Builtin.Equality.refl")
-  (projections)
-  (irrelevant-fields)
-  (positive-parameters true true true)
+data @Agda.Builtin.Equality._≡_ : {a : @Level} → {A : Set[%0]} → (x : %0) → (_ : %1) → Set[%3] [params=3, indices=1, eta=false, defined=true] {
+  constructors [#Agda.Builtin.Equality.refl]
+  positive [true, true, true]
+}
 
-definition "Agda.Builtin.Equality.refl"
-  type (pi implicit "a" (def "Level") (pi implicit "A" (set (var 0)) (pi implicit "x" (var 0) (app (app (app (app (def "Agda.Builtin.Equality._≡_") (var 2)) (var 1)) (var 0)) (var 0)))))
-  kind constructor data="Agda.Builtin.Equality._≡_" ordinal=0 parameters=3 fields=0
+ctor #Agda.Builtin.Equality.refl : {a : @Level} → {A : Set[%0]} → {x : %0} → @Agda.Builtin.Equality._≡_ %2 %1 %0 %0 [data=@Agda.Builtin.Equality._≡_, ordinal=0, params=3, fields=0]
 
-definition "Demo.Choice"
-  type (set (def "lzero"))
-  kind datatype parameters=0 indices=0 eta=false defined=true
-  (constructors "Demo.left" "Demo.right")
-  (projections)
-  (irrelevant-fields)
-  (positive-parameters)
+data @Demo.Choice : Set[@lzero] [params=0, indices=0, eta=false, defined=true] {
+  constructors [#Demo.left, #Demo.right]
+}
 
-definition "Demo.left"
-  type (def "Demo.Choice")
-  kind constructor data="Demo.Choice" ordinal=0 parameters=0 fields=0
+ctor #Demo.left : @Demo.Choice [data=@Demo.Choice, ordinal=0, params=0, fields=0]
 
-definition "Demo.right"
-  type (def "Demo.Choice")
-  kind constructor data="Demo.Choice" ordinal=1 parameters=0 fields=0
+ctor #Demo.right : @Demo.Choice [data=@Demo.Choice, ordinal=1, params=0, fields=0]
 
-definition "Demo.choose"
-  type (pi implicit "A" (set (def "lzero")) (pi explicit "_" (def "Demo.Choice") (pi explicit "_" (var 1) (pi explicit "_" (var 2) (var 3)))))
-  kind function
-  tree (bind
-    (bind
-      (split slot=1 data="Demo.Choice"
-        (branch 0 fields=0
-          (bind
-            (bind
-              (body (var 1)))))
-        (branch 1 fields=0
-          (bind
-            (bind
-              (body (var 0))))))))
+fn @Demo.choose : {A : Set[@lzero]} → (_ : @Demo.Choice) → (_ : %1) → (_ : %2) → %3 {
+  bind
+  bind
+  split $1 : @Demo.Choice {
+    | #Demo.left [ordinal=0, fields=0] → {
+      bind
+      bind
+      return %1
+    }
+    | #Demo.right [ordinal=1, fields=0] → {
+      bind
+      bind
+      return %0
+    }
+  }
+}
 
-definition "Demo.Box"
-  type (pi explicit "A" (set (def "lzero")) (set (def "lzero")))
-  kind record parameters=1 indices=0 eta=true defined=true
-  (constructors "Demo.box")
-  (projections "Demo.Box.unbox")
-  (irrelevant-fields false)
-  (positive-parameters true)
+record @Demo.Box : (A : Set[@lzero]) → Set[@lzero] [params=1, indices=0, eta=true, defined=true] {
+  constructors [#Demo.box]
+  projections [@Demo.Box.unbox]
+  irrelevant [false]
+  positive [true]
+}
 
-definition "Demo.box"
-  type (pi implicit "A" (set (def "lzero")) (pi explicit "unbox" (var 0) (app (def "Demo.Box") (var 1))))
-  kind constructor data="Demo.Box" ordinal=0 parameters=1 fields=1
+ctor #Demo.box : {A : Set[@lzero]} → (unbox : %0) → @Demo.Box %1 [data=@Demo.Box, ordinal=0, params=1, fields=1]
 
-definition "Demo.Box.unbox"
-  type (pi implicit "A" (set (def "lzero")) (pi explicit "r" (app (def "Demo.Box") (var 0)) (var 1)))
-  kind function
-  tree (bind
-    (bind
-      (body (proj "Demo.Box.unbox" field=0 (var 0)))))
+fn @Demo.Box.unbox : {A : Set[@lzero]} → (r : @Demo.Box %0) → %1 {
+  bind
+  bind
+  return %0 .[@Demo.Box.unbox, 0]
+}
 
-definition "Demo.contents"
-  type (pi implicit "A" (set (def "lzero")) (pi explicit "_" (app (def "Demo.Box") (var 0)) (var 1)))
-  kind function
-  tree (bind
-    (bind
-      (body (app (app (def "Demo.Box.unbox") (app (app ?0 (var 1)) (var 0))) (var 0)))))
+fn @Demo.contents : {A : Set[@lzero]} → (_ : @Demo.Box %0) → %1 {
+  bind
+  bind
+  return @Demo.Box.unbox (?0 %1 %0) %0
+}
 
-definition "Demo.left-rule"
-  type (pi implicit "A" (set (def "lzero")) (pi explicit "x" (var 0) (pi explicit "y" (var 1) (app (app (app (app (def "Agda.Builtin.Equality._≡_") (app (app (app ?1 (var 2)) (var 1)) (var 0))) (app (app (app ?2 (var 2)) (var 1)) (var 0))) (app (app (app (app (def "Demo.choose") (app (app (app ?3 (var 2)) (var 1)) (var 0))) (con "Demo.left")) (var 1)) (var 0))) (var 1)))))
-  kind function
-  tree (bind
-    (bind
-      (bind
-        (body (con "Agda.Builtin.Equality.refl")))))
+fn @Demo.left-rule : {A : Set[@lzero]} → (x : %0) → (y : %1) → @Agda.Builtin.Equality._≡_ (?1 %2 %1 %0) (?2 %2 %1 %0) (@Demo.choose (?3 %2 %1 %0) #Demo.left %1 %0) %1 {
+  bind
+  bind
+  bind
+  return #Agda.Builtin.Equality.refl
+}
 
-meta ?0 origin-token=157 frozen=false kept=false
-  solution (lambda explicit "x" (closure (lam explicit "x" (var 1)) (environment)))
+?0 [token=157, frozen=false, kept=false] = λ (x) → ⟨λ (x) → %1 | []⟩
 
-meta ?1 origin-token=188 frozen=false kept=false
-  solution (lambda explicit "x" (closure (lam explicit "x" (lam explicit "x" (def "lzero"))) (environment)))
+?1 [token=188, frozen=false, kept=false] = λ (x) → ⟨λ (x) → λ (x) → @lzero | []⟩
 
-meta ?2 origin-token=188 frozen=false kept=false
-  solution (lambda explicit "x" (closure (lam explicit "x" (lam explicit "x" (var 2))) (environment)))
+?2 [token=188, frozen=false, kept=false] = λ (x) → ⟨λ (x) → λ (x) → %2 | []⟩
 
-meta ?3 origin-token=188 frozen=false kept=false
-  solution (lambda explicit "x" (closure (lam explicit "x" (lam explicit "x" (var 2))) (environment)))
+?3 [token=188, frozen=false, kept=false] = λ (x) → ⟨λ (x) → λ (x) → %2 | []⟩
