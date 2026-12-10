@@ -204,6 +204,26 @@ type operand =
   | Ready of term
   | Waiting of argument * value * bool  (** the domain, and irrelevance *)
 
+type prepared_operands =
+  | End
+  | Prepared of {
+      operand : operand @@ global;
+      mutable delayed : bool;
+      mutable checked : term or_null;
+      rest : prepared_operands;
+    }
+
+(* The planner records operands in reverse order. Build the forward chain in
+   the caller's region, where it lives across both checking phases. *)
+let[@zero_alloc strict] rec prepare_operands reversed (prepared @ local)
+    = exclave_
+  match reversed with
+  | [] -> prepared
+  | operand :: rest ->
+      prepare_operands rest
+        (stack_
+          Prepared { operand; delayed = false; checked = Null; rest = prepared })
+
 (* Check a term applied to arguments against the type the application is to
    have. While the rest of the function type does not depend on an argument,
    the argument is set aside; the result type is compared with the expected
@@ -267,42 +287,59 @@ let check_application ~check ~apply e ctx token term type_
         unknown_domain ctx domain
     | _ -> false
   in
-  let build term operands =
-    let checked operand =
-      match operand with
-      | Ready argument -> argument
-      | Waiting (argument, domain, true) ->
-          e.erasing <- e.erasing + 1;
-          ignore (check e ctx argument domain);
-          e.erasing <- e.erasing - 1;
-          Def Core.erased
-      | Waiting (argument, domain, false) -> check e ctx argument domain
-    in
-    let operands = Array.of_list (List.rev operands) in
-    let later = Array.map waits operands in
-    let terms =
-      Array.mapi
-        (fun index operand ->
-          if later.(index) then None else Some (checked operand))
-        operands
-    in
-    (* The operands that wait are checked by [finish], after whatever the
-       caller does in between. *)
-    let finish () =
-      Array.iteri
-        (fun index operand ->
-          if later.(index) then terms.(index) <- Some (checked operand))
-        operands;
-      Array.fold_left
-        (fun term argument -> App (term, Option.get argument))
-        term terms
-    in
-    finish
+  let checked operand =
+    match operand with
+    | Ready argument -> argument
+    | Waiting (argument, domain, true) ->
+        e.erasing <- e.erasing + 1;
+        ignore (check e ctx argument domain);
+        e.erasing <- e.erasing - 1;
+        Def Core.erased
+    | Waiting (argument, domain, false) -> check e ctx argument domain
+  in
+  let rec mark_delayed (operands @ local) =
+    match operands with
+    | End -> ()
+    | Prepared entry ->
+        entry.delayed <- waits entry.operand;
+        mark_delayed entry.rest
+  in
+  let rec check_eager (operands @ local) =
+    match operands with
+    | End -> ()
+    | Prepared entry ->
+        if not entry.delayed then entry.checked <- This (checked entry.operand);
+        check_eager entry.rest
+  in
+  let prepare operands = exclave_
+    let prepared = prepare_operands operands End in
+    mark_delayed prepared;
+    check_eager prepared;
+    prepared
+  in
+  let rec finish term (operands @ local) =
+    match operands with
+    | End -> term
+    | Prepared entry ->
+        let argument =
+          match entry.checked with
+          | This term -> term
+          | Null -> checked entry.operand
+        in
+        finish (App (term, argument)) entry.rest
+  in
+  let build term = function
+    | [] -> term
+    | [ operand ] ->
+        (* Classification may force a type even without another operand. *)
+        ignore (waits operand);
+        App (term, checked operand)
+    | operands ->
+        let prepared = prepare operands in
+        finish term prepared [@nontail]
   in
   let in_order operands type_ arguments =
-    let term, type_ =
-      apply e ctx token (build term operands ()) type_ arguments
-    in
+    let term, type_ = apply e ctx token (build term operands) type_ arguments in
     let term, type_ = insert_implicit e ctx term type_ in
     unify e ctx token type_ expected;
     term
@@ -311,7 +348,7 @@ let check_application ~check ~apply e ctx token term type_
      that do not wait are checked, then the result is compared, then those
      that waited for it. *)
   let result_between operands type_ =
-    let finish = build term operands in
+    let prepared = prepare operands in
     let hole = Def Core.erased in
     let applied, type_ = insert_implicit e ctx hole type_ in
     unify e ctx token type_ expected;
@@ -324,7 +361,7 @@ let check_application ~check ~apply e ctx token term type_
     in
     List.fold_left
       (fun term argument -> App (term, argument))
-      (finish ()) (hidden applied [])
+      (finish term prepared) (hidden applied [])
   in
   (* [r .π] is a projection, not an operand. *)
   let operand (argument : argument) =
@@ -377,7 +414,7 @@ let check_application ~check ~apply e ctx token term type_
         result_between operands type_
     | result, [] ->
         unify e ctx token result expected;
-        build term operands ()
+        build term operands
     | _ -> in_order operands type_ arguments
   in
   plan type_ arguments []

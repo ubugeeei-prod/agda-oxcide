@@ -284,6 +284,19 @@ replicate n x e v = v
 a : Vec ℕ zero
 a = replicate zero 1 nil nil
 |});
+  it "should rebuild applications in source order after checking eager operands"
+    (fun () ->
+      accepts
+        {|
+select : {A B : Set} → (A → A) → A → (B → B) → B → (B → ℕ) → ℕ
+select f a g b use = use (g b)
+
+value : ℕ
+value = select (λ x → x) false (λ n → suc n) 4 (λ n → n)
+
+value-proof : value ≡ 5
+value-proof = refl
+|});
   it "should ensure that sorts are names until they are shadowed" (fun () ->
       accepts "a : Set₁\na = Set\n";
       accepts
