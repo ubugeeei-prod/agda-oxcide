@@ -130,8 +130,10 @@ let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
   | None -> ());
   let hooks =
     {
-      local_block_term = Declarations.local_block ~shadowing:true;
-      local_block_tree = Declarations.local_block ~shadowing:false;
+      local_block_term =
+        Declarations.local_block ~shadowing:true ~defer_types:false;
+      local_block_tree =
+        Declarations.local_block ~shadowing:false ~defer_types:true;
       named_where = Declarations.named_where;
       extended_lambda = Declarations.extended_lambda;
       with_abstraction = Auxiliary.with_;
@@ -163,6 +165,7 @@ let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
       obligations = [];
       erasing = 0;
       deferred = [];
+      defer_local_types = false;
       headers = [];
       shadowing = false;
       sorts_unused = false;

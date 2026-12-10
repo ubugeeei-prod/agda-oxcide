@@ -62,6 +62,80 @@ g (suc n) = base
 |}
     "not in scope: base"
 
+let local_signature =
+  {|
+data Witness (A : Set) : Set where
+  witness : A → Witness A
+
+Claim : {A : Set} → Witness A → Set
+Claim value = ℕ
+|}
+
+let enclosing_clauses_determine_local_types () =
+  accepts
+    (local_signature
+   ^ {|
+use : Witness ℕ → _
+use value = helper value 0
+  where
+  helper : ∀ value (claim : Claim value) → ℕ
+  helper (witness _) claim = claim
+
+other : Witness ℕ → ℕ
+other value = helper value 0
+  module Named where
+    helper : ∀ value (claim : Claim value) → ℕ
+    helper (witness _) claim = claim
+
+exported : Named.helper (witness 0) (witness 0) 1 ≡ 1
+exported = refl
+
+separate : Witness Bool → ℕ
+separate value = helper value 0
+  where
+  helper : ∀ value (claim : Claim value) → ℕ
+  helper (witness _) claim = claim
+|}
+    );
+  accepts {|
+use : ℕ → ℕ
+use n = here n
+  where
+  here = λ x → x
+|}
+
+let unfinished_local_types_reject_the_enclosing_definition () =
+  rejects
+    (local_signature
+   ^ {|
+unused : Witness ℕ → ℕ
+unused value = 0
+  where
+  helper : ∀ value (claim : Claim value) → ℕ
+  helper (witness _) claim = claim
+|}
+    )
+    "unsolved metavariable";
+  rejects
+    (local_signature
+   ^ {|
+unused : Witness ℕ → ℕ
+unused value = 0
+  module Unused where
+    helper : ∀ value (claim : Claim value) → ℕ
+    helper (witness _) claim = claim
+|}
+    )
+    "unsolved metavariable";
+  rejects {|
+bad : ℕ
+bad = helper
+  where
+  helper : ℕ
+  helper = _
+|}
+    "unsolved metavariable"
+
 let a_recursive_call_under_applied_lemmas_is_checked () =
   (* While a function is being defined its own calls are stuck. A lemma
      applied to such a call is stuck on it too, and stays so until the
@@ -117,6 +191,10 @@ let () =
         anonymous_definitions_are_checked_and_not_named;
       it "should ensure that where blocks see the clause's variables"
         where_blocks_see_the_clause's_variables;
+      it "should infer local types from the enclosing clause"
+        enclosing_clauses_determine_local_types;
+      it "should reject local types that the enclosing clause leaves open"
+        unfinished_local_types_reject_the_enclosing_definition;
       it "should ensure that a recursive call under applied lemmas is checked"
         a_recursive_call_under_applied_lemmas_is_checked;
       it

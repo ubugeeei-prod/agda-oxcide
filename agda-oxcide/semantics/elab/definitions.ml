@@ -22,6 +22,9 @@ let end_group e =
     e.group <- [];
     Termination.check e group)
 
+let[@zero_alloc strict] where_deferral e =
+  if e.defer_local_types then Some true else None
+
 let define_function e ctx id token nodes =
   let mark = Core.meta_count e.core in
   let global = Core.global e.core id in
@@ -60,12 +63,12 @@ let define_function e ctx id token nodes =
   | Some node ->
       fail e node.token "this clause is unreachable and was not checked"
   | None -> ());
-  (* Metavariables left open by the signature must be solved by now. *)
+  (* The enclosing definition's mark also covers its where declarations. *)
   let own, others =
     List.partition (fun (other, _, _) -> other = id) e.deferred
   in
   e.deferred <- others;
-  finish_declaration e mark
+  finish_declaration ?defer:(where_deferral e) e mark
     ~also:(List.map (fun (_, first, limit) -> (first, limit)) own);
   let rec wrap count tree =
     if count = 0 then tree else wrap (count - 1) (Bind tree)
@@ -87,7 +90,7 @@ let infer_definition e ctx name token (clause : Parse.clause) =
               module_ infer
         | _ -> infer ctx
       in
-      finish_declaration e mark;
+      finish_declaration ?defer:(where_deferral e) e mark;
       let id = add_function e ctx name (quote e ctx type_) in
       let rec wrap count tree =
         if count = 0 then tree else wrap (count - 1) (Bind tree)

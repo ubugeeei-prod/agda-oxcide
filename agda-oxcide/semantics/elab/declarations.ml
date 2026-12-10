@@ -494,11 +494,14 @@ let named_where e ~public ~outer ctx (module_ : Parse.where_module) continue =
   if Scope.find_module e.scope path <> None then
     fail e module_.module_token ("duplicate definition of module " ^ name);
   let shadowing = e.shadowing in
+  let defer_local_types = e.defer_local_types in
   e.shadowing <- false;
+  e.defer_local_types <- true;
   e.nesting <- e.nesting + 1;
   let result, contents =
     enclosed e ~outer ~qualifier:name ctx module_.body (fun inner contents ->
         e.shadowing <- shadowing;
+        e.defer_local_types <- defer_local_types;
         (continue inner, contents))
   in
   e.nesting <- e.nesting - 1;
@@ -507,9 +510,12 @@ let named_where e ~public ~outer ctx (module_ : Parse.where_module) continue =
   result
 
 (* Local definitions are lifted over the whole context and stay private. *)
-let local_block ~shadowing e ctx (list : Parse.declaration list) continue =
+let local_block ~shadowing ~defer_types e ctx (list : Parse.declaration list)
+    continue =
   let outer = e.shadowing in
+  let defer_local_types = e.defer_local_types in
   e.shadowing <- shadowing;
+  e.defer_local_types <- defer_local_types || defer_types;
   let scope = e.scope in
   let exports = e.exports in
   let pending = e.pending in
@@ -527,6 +533,7 @@ let local_block ~shadowing e ctx (list : Parse.declaration list) continue =
       fail e missing ("missing definition of " ^ text e missing)
   | [] -> ());
   e.shadowing <- outer;
+  e.defer_local_types <- defer_local_types;
   let result = continue inner in
   e.nesting <- e.nesting - 1;
   e.scope <- scope;
