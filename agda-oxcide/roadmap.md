@@ -55,7 +55,7 @@ from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 275 | an overloaded constructor with an unresolved expected type | `Data.Fin.Base` |
+| 275 | overload resolution for `zero` inside a pair at line 164 | `Data.Fin.Base` |
 | 53 | an applied module that re-exports names from an unapplied module | `Algebra.Consequences.Propositional` |
 | 43 | `Agda.Builtin.Size` | `Size` |
 | 36 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |

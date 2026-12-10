@@ -175,6 +175,43 @@ equality = refl
 bad = wrap one equality
 |}
         "!=<");
+  it "should use a dependent result to resolve a constructor operand" (fun () ->
+      let definitions =
+        {|
+module Other where
+  data Index : ℕ → Set where
+    suc : ∀ {n} → Index n → Index (Agda.Builtin.Nat.suc n)
+open Other using (suc)
+
+cong : {A B : Set} {x y : A} → (f : A → B) → x ≡ y → f x ≡ f y
+cong f refl = refl
+
+infixr 9 _∘_
+_∘_ : {A B C : Set} → (B → C) → (A → B) → A → C
+(f ∘ g) x = f (g x)
+|}
+      in
+      accepts
+        (definitions
+       ^ {|
+bump : ℕ → ℕ
+bump = Agda.Builtin.Nat.suc
+
+example : {n m : ℕ} → (bump n ≡ bump m → ℕ) → n ≡ m → ℕ
+example f = f ∘ cong (suc)
+|}
+        );
+      rejects
+        (definitions
+       ^ {|
+bump : ℕ → ℕ
+bump n = Agda.Builtin.Nat.suc (Agda.Builtin.Nat.suc n)
+
+bad : {n m : ℕ} → n ≡ m → bump n ≡ bump m
+bad = cong suc
+|}
+        )
+        "constructor conflicts with the expected result");
   it
     "should ensure that constructor parameters come from the type, not the term"
     (fun () ->

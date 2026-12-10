@@ -79,8 +79,13 @@ early₂ : ∀ {A₁ A₂ : Set} (B : A₁ → A₂ → Set) →
          (p₁ a₁ : A₁) (p₂ a₂ : A₂) → B p₁ p₂ ≡ B a₁ a₂
 early₂ B independent p₁ a₁ p₂ a₂ = independent p₁ a₁ p₂ a₂
 
--- A codomain that does depend on its argument is not treated this way:
--- with ℕ for A, the family below has different results at 0 and 1.
+-- Dependency requires a stronger premise. A typed metavariable can stand
+-- for an operand only if its solution equals the checked operand.
+resolved-result : ∀ {A : Set} (B : A → Set) (placeholder actual : A) →
+                  placeholder ≡ actual → B placeholder ≡ B actual
+resolved-result B placeholder .placeholder refl = refl
+
+-- With ℕ for A, this family has different results at 0 and 1.
 Dependent : ℕ → Set
 Dependent zero = ℕ
 Dependent (suc n) = Bool

@@ -203,6 +203,7 @@ let postfix_projection e ctx token term type_ projection =
 type operand =
   | Ready of term
   | Waiting of argument * value * bool  (** the domain, and irrelevance *)
+  | Constrained of argument * value * value  (** the domain and placeholder *)
 
 type prepared_operands =
   | End
@@ -231,8 +232,9 @@ let[@zero_alloc strict] rec prepare_operands reversed (prepared @ local)
    the result determines: [of λ ()] against [Reflects ⊥ false] learns from
    the result which type the absurd function is to have. An argument that
    the rest of the type depends on ends this: what was set aside is checked,
-   and the application goes on in order. [check] checks one argument and
-   [apply] applies a term of a type to arguments. *)
+   and the application goes on in order. A final overloaded constructor
+   can wait for a result comparison through a typed metavariable. [check]
+   checks one argument and [apply] applies a term of a type to arguments. *)
 let check_application ~check ~apply e ctx token term type_
     (arguments : argument list) expected =
   (* A function written out whose argument type is not known yet has
@@ -278,6 +280,7 @@ let check_application ~check ~apply e ctx token term type_
     | _ -> false
   in
   let waits = function
+    | Constrained _ -> true
     | Waiting ({ arg_tree = Mixfix.Leaf atom; arg_checker = None; _ }, domain, _)
       ->
         (written_function atom && unknown_domain ctx domain)
@@ -296,6 +299,14 @@ let check_application ~check ~apply e ctx token term type_
         e.erasing <- e.erasing - 1;
         Def Core.erased
     | Waiting (argument, domain, false) -> check e ctx argument domain
+    | Constrained (argument, domain, placeholder) -> (
+        let term = check e ctx argument domain in
+        let token = tree_token e argument.arg_tree in
+        Core.set_origin e.core token;
+        match Core.equate e.core ctx.level placeholder (eval e ctx term) with
+        | () -> term
+        | exception Mismatch ->
+            fail e token "constructor conflicts with the expected result")
   in
   let rec mark_delayed (operands @ local) =
     match operands with
@@ -380,6 +391,17 @@ let check_application ~check ~apply e ctx token term type_
             ctx.level
             (Core.instantiate e.core closure (VRigid (ctx.level, []))))
   in
+  let rec overloaded (atom : Parse.expr) =
+    match atom.form with
+    | Parse.Paren inner -> overloaded inner
+    | Parse.Ident
+      when atom.first <> atom.last || local 0 (text e atom.first) ctx.names < 0
+      -> (
+        match find_entity e atom with
+        | Some (Constructors (_ :: _ :: _)) -> true
+        | _ -> false)
+    | _ -> false
+  in
   let rec plan type_ (arguments : argument list) operands =
     match (Core.force e.core type_, arguments) with
     | VPi (binder, domain, closure), argument :: rest
@@ -393,6 +415,28 @@ let check_application ~check ~apply e ctx token term type_
           (Core.instantiate e.core closure (VDef (Core.erased, [])))
           rest
           (Waiting (argument, domain, binder.irrelevant) :: operands)
+    | ( VPi (binder, domain, closure),
+        [
+          ({
+             arg_visibility = Explicit;
+             arg_name = None;
+             arg_tree = Mixfix.Leaf atom;
+             arg_binders = [];
+             arg_checker = None;
+             _;
+           } as argument);
+        ] )
+      when binder.visibility = Explicit
+           && (not binder.irrelevant) && overloaded atom
+           && unknown_result ctx domain ->
+        (* In [cong suc], the proof's expected equality can determine which
+           [suc] builds both sides before the constructor itself is checked. *)
+        Core.set_origin e.core atom.first;
+        let placeholder = eval e ctx (typed_meta e ctx atom.first domain) in
+        plan
+          (Core.instantiate e.core closure placeholder)
+          []
+          (Constrained (argument, domain, placeholder) :: operands)
     | VPi (binder, _, closure), ([] | { arg_visibility = Explicit; _ } :: _)
       when binder.visibility = Implicit && binder.irrelevant ->
         plan
