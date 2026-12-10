@@ -345,21 +345,11 @@ let check_native () =
          "agda-oxcide/native/cranelift/Cargo.toml";
          "--check";
        ]);
-  ignore
-    (run_live progress "Build native executables"
-       [ "dune"; "build"; "--no-buffer"; "@all" ]);
-  let native =
-    run_live progress "Run behavior tests"
-      [ "dune"; "runtest"; "--no-buffer"; "--force" ]
+  let output =
+    run_live progress "Build and test native targets"
+      [ "dune"; "build"; "--no-buffer"; "--force"; "@all"; "@runtest" ]
   in
-  let tests =
-    Filename.concat (Filename.dirname Sys.executable_name) "verify_test.exe"
-  in
-  let verifier =
-    run_live progress "Verify development workflows"
-      [ tests; Sys.executable_name ]
-  in
-  native_cases := count_cases native + count_cases verifier;
+  native_cases := count_cases output;
   Printf.printf "logs: .tools/check_logs/%d/\n%!" (Unix.getpid ());
   flush stdout
 

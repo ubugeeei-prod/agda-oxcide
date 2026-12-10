@@ -78,32 +78,71 @@ let environment directory mode =
      ]
     @ retained)
 
+let in_directory directory action =
+  let previous = Sys.getcwd () in
+  Unix.chdir directory;
+  Fun.protect ~finally:(fun () -> Unix.chdir previous) action
+
+let with_specifications action =
+  Exec.with_directory (fun directory ->
+      in_directory directory (fun () ->
+          List.iter
+            (fun path -> Unix.mkdir path 0o700)
+            [
+              "agda-oxcide";
+              "agda-oxcide/syntax";
+              "agda-oxcide/syntax/lex";
+              ".x";
+            ];
+          let write path text =
+            Out_channel.with_open_bin path (fun channel ->
+                output_string channel text)
+          in
+          List.iter
+            (fun base ->
+              write (base ^ ".ml") "";
+              write (base ^ "_test.ml") "";
+              write (base ^ ".agda") "{-# OPTIONS --safe --without-K #-}\n")
+            [ "agda-oxcide/syntax/lex/lex"; ".x/x" ];
+          action directory))
+
 let cli_failures_remain_distinct () =
   ignore (expect 0 [ "--help" ]);
   ignore (expect 2 [ "unknown_action" ]);
-  ignore (expect 1 [ "proofs"; "--agda"; "/nonexistent/agx_test_agda" ])
+  with_specifications (fun _ ->
+      ignore (expect 1 [ "proofs"; "--agda"; "/nonexistent/agx_test_agda" ]))
 
 let dependency_reports_fail_closed () =
   Exec.with_directory (fun directory ->
       Unix.symlink self (Filename.concat directory "dune");
-      List.iter
-        (fun (mode, code) ->
-          ignore
-            (expect
-               ~environment:(environment directory mode)
-               code [ "dependencies" ]))
-        [
-          ("third_party", 1);
-          ("allowed", 0);
-          ("malformed", 1);
-          ("test_only", 0);
-          ("test_only_in_library", 1);
-          ("compiler_in_development", 0);
-          ("compiler_in_production", 1);
-        ])
+      in_directory directory (fun () ->
+          Unix.mkdir "lib" 0o700;
+          Unix.mkdir "agda-oxcide" 0o700;
+          let library path name =
+            Out_channel.with_open_bin path (fun channel ->
+                Printf.fprintf channel
+                  "(library (name example) (public_name %s))\n" name)
+          in
+          library "lib/dune" "agx-text.source";
+          library "agda-oxcide/dune" "agx-syntax.lex";
+          List.iter
+            (fun (mode, code) ->
+              ignore
+                (expect
+                   ~environment:(environment directory mode)
+                   code [ "dependencies" ]))
+            [
+              ("third_party", 1);
+              ("allowed", 0);
+              ("malformed", 1);
+              ("test_only", 0);
+              ("test_only_in_library", 1);
+              ("compiler_in_development", 0);
+              ("compiler_in_production", 1);
+            ]))
 
 let proof_discovery_includes_the_processing_package () =
-  Exec.with_directory (fun directory ->
+  with_specifications (fun directory ->
       let agda = Filename.concat directory "agda" in
       Unix.symlink self agda;
       ignore
@@ -116,12 +155,10 @@ let proof_discovery_includes_the_processing_package () =
           (Filename.concat directory "trace.log")
           In_channel.input_all
       in
-      require
-        (Exec.contains invoked "agda-oxcide/syntax/lex/lex.agda")
-        "syntax disappeared from proof discovery";
-      require
-        (Exec.contains invoked ".x/x.agda")
-        "development tasks disappeared from proof discovery")
+      equal_string ~expected:"agda-oxcide/syntax/lex/lex.agda\n.x/x.agda"
+        (String.split_on_char '\n' invoked
+        |> List.filter (fun path -> Filename.check_suffix path ".agda")
+        |> String.concat "\n"))
 
 let generic_libraries_cannot_depend_on_the_processor () =
   Exec.with_directory (fun directory ->

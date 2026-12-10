@@ -31,7 +31,9 @@
  (modules cargo_test)
  (libraries agx-dev.cargo agx-json agx-test-support))
 
-(executable
+(test
  (name verify_test)
  (modules verify_test)
- (libraries agx-dev.exec agx-test-support unix))
+ (libraries agx-dev.exec agx-test-support unix)
+ (action
+  (run %{test} %{exe:verify.exe})))

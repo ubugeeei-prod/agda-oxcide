@@ -13,7 +13,7 @@ open import Agda.Builtin.Equality using (_≡_; refl)
 data Result : Set where
   passed failed : Result
 
--- Checks run in order; the aggregate passes only if every one does.
+-- The aggregate passes only if every check does.
 aggregate : List Result → Result
 aggregate [] = passed
 aggregate (failed ∷ rs) = failed
@@ -30,6 +30,23 @@ failure-dominates : ∀ before after → aggregate (before ++ failed ∷ after) 
 failure-dominates [] after = refl
 failure-dominates (failed ∷ before) after = refl
 failure-dominates (passed ∷ before) after = failure-dominates before after
+
+both : Result → Result → Result
+both passed b = b
+both failed b = failed
+
+-- Combining independently scheduled groups yields the same verdict as a
+-- single list of results. The same verdict applies to either completion order.
+aggregate-groups : ∀ xs ys → aggregate (xs ++ ys) ≡ both (aggregate xs) (aggregate ys)
+aggregate-groups [] ys = refl
+aggregate-groups (failed ∷ xs) ys = refl
+aggregate-groups (passed ∷ xs) ys = aggregate-groups xs ys
+
+both-commutes : ∀ a b → both a b ≡ both b a
+both-commutes passed passed = refl
+both-commutes passed failed = refl
+both-commutes failed passed = refl
+both-commutes failed failed = refl
 
 data All {A : Set} (P : A → Set) : List A → Set where
   [] : All P []
