@@ -92,6 +92,17 @@ let () =
       (match (expression "λ { () }").form with
       | Concrete.Ext_lambda [ { body = None; _ } ] -> ()
       | _ -> fail "an absurd clause");
+      (match (expression "λ { (_ , () , _) }").form with
+      | Concrete.Ext_lambda
+          [ { patterns = [ { form = Concrete.Paren _; _ } ]; body = None } ] ->
+          ()
+      | _ -> fail "an absurd clause with a nested pattern");
+      (match (expression "λ {f : A → B} → f").form with
+      | Concrete.Lambda
+          ( [ { visibility = Implicit; type_ = Some { form = Arrow _; _ }; _ } ],
+            _ ) ->
+          ()
+      | _ -> fail "a typed hidden binder with an arrow in its type");
       match (expression "λ ()").form with
       | Concrete.Absurd_lambda Concrete.Explicit -> ()
       | _ -> fail "an absurd lambda");

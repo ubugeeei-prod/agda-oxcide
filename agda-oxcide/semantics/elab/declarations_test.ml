@@ -4,6 +4,14 @@ open Source_cases
 
 let () =
   describe "declarations" @@ fun it ->
+  it "should check absurd patterns nested inside a braced lambda clause"
+    (fun () ->
+      let box = {|
+data Box (A : Set) : Set where
+  box : A → Box A
+|} in
+      accepts (box ^ "f : Box ⊥ → ℕ\nf = λ { (box ()) }\n");
+      rejects (box ^ "f : Box ℕ → ℕ\nf = λ { (box ()) }\n") "not absurd");
   it "should ensure that mutual blocks declare before they define" (fun () ->
       accepts
         {|

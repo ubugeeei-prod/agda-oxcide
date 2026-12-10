@@ -296,19 +296,19 @@ and forall cursor =
   node cursor first (Pi (bindings, body))
 
 and extended_lambda_follows cursor =
-  (* After [λ], a brace group containing a top-level arrow or an absurd
-     pattern is a clause block; otherwise it is a hidden binder. *)
+  (* A colon at the top level starts a hidden binder's type. Otherwise a
+     clause has a top-level arrow or contains an absurd pattern, which may
+     be nested inside a constructor pattern. *)
   let depth = ref 0 in
   let position = ref (cursor.position + 1) in
   let found = ref false in
   let running = ref true in
-  if
-    raw_kind cursor !position = Lex.Left_paren
-    && raw_kind cursor (!position + 1) = Lex.Right_paren
-  then found := true;
   while !running && not !found do
     (match raw_kind cursor !position with
     | Lex.End -> running := false
+    | Lex.Colon when !depth = 0 -> running := false
+    | Lex.Left_paren when raw_kind cursor (!position + 1) = Lex.Right_paren ->
+        found := true
     | Lex.Left_paren | Lex.Left_brace -> incr depth
     | Lex.Right_paren -> decr depth
     | Lex.Left_instance -> depth := !depth + 2

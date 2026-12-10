@@ -37,21 +37,21 @@ stage records its own result; missing stages fail the completion gate.
 
 ### Where the standard library fixture stands
 
-Measured on 2026-12-10 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library: 187 check. A module
-fails at the first thing that is not implemented, in itself or in a module it
-imports, so a few root modules account for nearly all failures. The first
-failures and the number of modules each stops:
+Measured on 2026-12-11 with `agx check --include src FILE` for each of the
+1,187 modules under `src` of the pinned standard library. Of those, 316 check.
+Each failure is recorded at its first diagnostic, including those that come
+from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 210 | an `instance` block | `Data.Nat.Base` |
-| 160 | an implicit argument that is not inferred | `Function.Bundles` |
-| 150 | a named `where` module | `Data.List.Base` |
-| 37 | `Agda.Builtin.Size` | `Size` |
-| 31 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
-| 22 | `do` notation | `Effect.Monad` |
-| 19 | an applied module that re-exports parameters from an unapplied module | `Algebra.Properties.Group` |
+| 275 | an overloaded constructor with an unresolved expected type | `Data.Fin.Base` |
+| 53 | an applied module that re-exports names from an unapplied module | `Algebra.Consequences.Propositional` |
+| 43 | `Agda.Builtin.Size` | `Size` |
+| 36 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
+| 26 | a reflexive index equation under `--without-K` | `Relation.Binary.Construct.Closure.Reflexive` |
+| 24 | an overloaded constructor with an unresolved expected type | `Data.Maybe.Relation.Unary.Any` |
+| 21 | `Agda.Builtin.Int` | `Data.Integer.Base` |
+| 21 | an applied module that re-exports names from an unapplied module | `Algebra.Properties.Group` |
 
 Behind these are instance search, module application, `do` notation, record
 updates, the builtin modules for strings, characters, input and output, and
