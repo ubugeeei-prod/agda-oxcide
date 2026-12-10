@@ -49,15 +49,35 @@ let[@zero_alloc] get matrix row column =
    [second] relates the callee's arguments to the middle function's
    parameters. The result relates the callee's arguments to the caller's
    parameters through every middle parameter. *)
+(* On the cell codes, [compose_order] is 0 when either side is 0 and the
+   larger code otherwise, and [best] is the larger code. Unknown cells of
+   [second] contribute nothing, so their rows of [first] are skipped. *)
 let compose ~first ~second =
-  matrix ~rows:second.rows ~columns:first.columns (fun row column ->
-      let result = ref Unknown in
-      for middle = 0 to min second.columns first.rows - 1 do
-        result :=
-          best !result
-            (compose_order (get second row middle) (get first middle column))
-      done;
-      !result)
+  let rows = second.rows and columns = first.columns in
+  let middles = min second.columns first.rows in
+  let cells = Bytes.make (rows * columns) '\000' in
+  for row = 0 to rows - 1 do
+    let output = row * columns in
+    for middle = 0 to middles - 1 do
+      let left =
+        Char.code
+          (String.unsafe_get second.cells ((row * second.columns) + middle))
+      in
+      if left <> 0 then
+        let input = middle * columns in
+        for column = 0 to columns - 1 do
+          let right =
+            Char.code (String.unsafe_get first.cells (input + column))
+          in
+          if right <> 0 then
+            let composed = if left > right then left else right in
+            let cell = output + column in
+            if composed > Char.code (Bytes.unsafe_get cells cell) then
+              Bytes.unsafe_set cells cell (Char.unsafe_chr composed)
+        done
+    done
+  done;
+  { rows; columns; cells = Bytes.unsafe_to_string cells }
 
 let equal left right =
   left.rows = right.rows

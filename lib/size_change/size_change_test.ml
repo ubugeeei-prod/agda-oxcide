@@ -63,6 +63,67 @@ let matrices_compose_through_every_middle_argument () =
   require (idempotent identity) "the identity is not idempotent";
   require (not (decreases identity)) "the identity decreases"
 
+(* The definition of composition, cell by cell, as the reference. *)
+let reference_compose ~first ~second =
+  matrix ~rows:(rows second) ~columns:(columns first) (fun row column ->
+      let result = ref Unknown in
+      for middle = 0 to min (columns second) (rows first) - 1 do
+        result :=
+          best !result
+            (compose_order (get second row middle) (get first middle column))
+      done;
+      !result)
+
+(* Deterministic matrices over every order, with mismatched middle sizes. *)
+let generated ~seed ~rows ~columns =
+  matrix ~rows ~columns (fun row column ->
+      match
+        ((seed * 31) + (row * 7) + (column * 13) + (seed * row * column)) mod 3
+      with
+      | 0 -> Unknown
+      | 1 -> Le
+      | _ -> Lt)
+
+let composition_agrees_with_its_cell_definition () =
+  let sizes = [ 0; 1; 2; 3; 5; 9 ] in
+  List.iter
+    (fun outer ->
+      List.iter
+        (fun middle ->
+          List.iter
+            (fun inner ->
+              for seed = 0 to 11 do
+                let first = generated ~seed ~rows:middle ~columns:inner in
+                let second =
+                  generated ~seed:(seed + 5) ~rows:outer
+                    ~columns:(middle + (seed mod 2))
+                in
+                require
+                  (equal (compose ~first ~second)
+                     (reference_compose ~first ~second))
+                  (Printf.sprintf "%dx%d · %dx%d differs from its definition"
+                     outer (columns second) middle inner)
+              done)
+            sizes)
+        sizes)
+    sizes;
+  (* Every 2×2 pair, exhaustively. *)
+  let all = [| Unknown; Le; Lt |] in
+  let of_code code =
+    matrix ~rows:2 ~columns:2 (fun row column ->
+        let digit = (row * 2) + column in
+        let rec power n = if n = 0 then 1 else 3 * power (n - 1) in
+        all.(code / power digit mod 3))
+  in
+  for left = 0 to 80 do
+    for right = 0 to 80 do
+      let first = of_code left and second = of_code right in
+      require
+        (equal (compose ~first ~second) (reference_compose ~first ~second))
+        "a 2×2 composition differs from its definition"
+    done
+  done
+
 let structural_recursion_terminates () =
   require (terminates [ (0, 0, [ [ Lt ] ]) ]) "f (suc n) = f n";
   require (terminates [ (0, 0, [ [ Lt; Unknown ] ]) ]) "an ignored argument";
@@ -144,6 +205,8 @@ let () =
       case "comparisons compose like paths" comparisons_compose_like_paths;
       case "matrices compose through every middle argument"
         matrices_compose_through_every_middle_argument;
+      case "composition agrees with its cell definition"
+        composition_agrees_with_its_cell_definition;
       case "structural recursion terminates" structural_recursion_terminates;
       case "lexicographic and permuted descent terminate"
         lexicographic_and_permuted_descent_terminate;
