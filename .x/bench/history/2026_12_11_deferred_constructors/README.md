@@ -23,3 +23,10 @@ all median peak RSS differences are below 0.17 MiB.
 | `Algebra.Bundles` | 77.10 / 78.10 | 77.89 / 77.05 |
 
 [All 180 samples](samples.csv)
+
+The source-scope follow-up retains all 2,919 acceptance and rejection
+outcomes. Comparing it against `10bfdda` with the same timings shows median
+instruction differences below 0.18% and peak RSS differences below
+0.11 MiB. Median wall-time differences range from −1.4% to +1.6%.
+
+[All 180 source-scope samples](source_scope_samples.csv)

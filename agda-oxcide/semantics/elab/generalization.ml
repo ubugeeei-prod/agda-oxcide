@@ -77,9 +77,11 @@ let in_source e (variable : generalizable) run =
       tokens = variable.variable_tokens;
       path = variable.variable_path;
       scope = variable.variable_scope;
+      constructor_obligations = [];
     }
   in
   let result = run origin in
+  finish_constructor_scope origin;
   e.obligations <- origin.obligations;
   e.auxiliaries <- origin.auxiliaries;
   e.pending <- origin.pending;

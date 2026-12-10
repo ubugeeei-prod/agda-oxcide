@@ -18,4 +18,9 @@ Only a bare constructor that needs no instance lookup can be delayed.
 Instance search would need the declaration's original scope. Constructor
 applications with written operands keep the existing inference rules.
 
+Checking the saved type of a generalizable variable uses its own source.
+Start a fresh list of constructor choices and settle it while that source
+is still available. Otherwise the caller could lose the choice after
+unification solved its placeholder to a different constructor.
+
 [Corpus and timing results](../bench/history/2026_12_11_deferred_constructors/README.md)

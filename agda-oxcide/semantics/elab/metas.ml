@@ -265,6 +265,34 @@ let unsolved e first limit =
         "unsolved metavariable: this implicit argument cannot be inferred"
   done
 
+let settle_constructors e =
+  match e.constructor_obligations with
+  | [] -> false
+  | pending ->
+      let progressed = ref false in
+      e.constructor_obligations <-
+        List.filter
+          (fun obligation ->
+            let resolved = e.hooks.resolve_constructor e obligation in
+            if resolved then progressed := true;
+            not resolved)
+          pending;
+      !progressed
+
+let ambiguous_constructor e obligation =
+  fail e obligation.constructor_token
+    "ambiguous constructor: the expected type is not yet known"
+
+(* When checking a saved variable type, the constructor tokens only belong
+   to that source. Settle its choices before returning to the caller's file. *)
+let rec finish_constructor_scope e =
+  match e.constructor_obligations with
+  | [] -> ()
+  | obligation :: _ ->
+      settle e;
+      if settle_constructors e then finish_constructor_scope e
+      else ambiguous_constructor e obligation
+
 (* Finish a declaration: settle type obligations, retry postponed equations,
    and require every metavariable created since [mark] to be solved. With
    [defer], unsolved ones are left for the definition that follows a
@@ -276,14 +304,7 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
   let rec settle_and_retry () =
     settle e;
     let solved = Core.solved_count e.core in
-    let resolved = ref false in
-    e.constructor_obligations <-
-      List.filter
-        (fun obligation ->
-          let done_ = e.hooks.resolve_constructor e obligation in
-          if done_ then resolved := true;
-          not done_)
-        e.constructor_obligations;
+    let resolved = settle_constructors e in
     (match Core.retry e.core with
     | Some equation ->
         let names = generic_names equation.level in
@@ -294,7 +315,7 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
              (Core.print e.core names
                 (Core.quote e.core equation.level equation.right)))
     | None -> ());
-    if !resolved || Core.solved_count e.core <> solved then settle_and_retry ()
+    if resolved || Core.solved_count e.core <> solved then settle_and_retry ()
   in
   settle_and_retry ();
   if not defer then (
@@ -307,9 +328,7 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
           || List.exists
                (fun (first, limit) -> meta >= first && meta < limit)
                also
-        then
-          fail e obligation.constructor_token
-            "ambiguous constructor: the expected type is not yet known")
+        then ambiguous_constructor e obligation)
       e.constructor_obligations;
     List.iter (fun (first, limit) -> unsolved e first limit) also;
     unsolved e mark (Core.meta_count e.core);

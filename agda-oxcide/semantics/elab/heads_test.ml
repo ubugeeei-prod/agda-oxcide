@@ -158,6 +158,30 @@ bad : Bool
 bad = judge red source
 |}
         "constructor conflicts with the expected result");
+  it "should settle constructors in the source of a generalizable variable"
+    (fun () ->
+      rejects
+        {|
+data Left : Set where
+  red : Left
+data Right : Set where
+  red blue : Right
+
+judge : {A : Set} (a : A) {b : A} → a ≡ b → Bool
+judge a p = true
+
+source : blue ≡ blue
+source = refl
+
+data Box : Bool → Set where
+  item : Box true
+
+variable x : Box (judge red source)
+
+constant : x ≡ x
+constant = refl
+|}
+        "constructor conflicts with the expected result");
   it "should reject a deferred constructor whose type stays unknown" (fun () ->
       rejects
         {|
