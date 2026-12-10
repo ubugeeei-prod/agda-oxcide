@@ -119,6 +119,8 @@ interactive terminals. AI agents can use `./x --output compact --color never tes
 for concise totals. Full named logs are retained in `.tools/check_logs/`.
 Native tests use the owned
 [`describe` / `it "should …"` / `expect` helpers](lib/test/README.md).
+The [snapshot workflow](lib/snap/README.md) reviews changes to the versioned
+lossless syntax, checked HIR, and verified Cranelift dumps.
 
 After building, run the native product directly:
 

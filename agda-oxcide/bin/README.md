@@ -50,6 +50,17 @@ is not yet general application, equality, or metavariable proof search.
 It shares cached analysis across diagnostics, formatting, and document symbols.
 See [the LSP implementation](../lsp/README.md) for capabilities and bounds.
 
+`agx dump lossless FILE` writes the token tree and concrete syntax.
+`agx dump hir FILE` writes the checked semantic environment. Both accept one
+file or `-` and write a versioned UTF-8 document to stdout. A rejected lossless
+parse still exposes its tokens on stdout and reports the diagnostic on stderr
+with exit status 1. HIR requires a successful check. Resource exhaustion
+returns status 3 with empty stdout. `--max-dump-bytes N` lowers the 1 MiB cap.
+
+The [native backend](../native/README.md) exposes `Cranelift.dump` for programs
+built through its in-memory API. A source-to-Cranelift CLI requires checked Agda
+lowering. [Snapshot review](../../lib/snap/README.md) covers all three formats.
+
 The CLI composes reusable workflow libraries in this package. Checking,
 formatting, linting, proof assistance, and editor requests share syntax and
 semantics without depending on CLI argument parsing.
