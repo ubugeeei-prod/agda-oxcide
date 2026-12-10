@@ -145,6 +145,21 @@ first p = fst p
 second : Both → ℕ → ℕ → ℕ
 second p = snd p
 |};
+  (* A function written out waits for the other arguments when they are to
+     say what its argument is: [v] below takes a hidden argument first,
+     which only the pair tells. *)
+  accepts
+    {|
+open import Agda.Builtin.Sigma using (Σ; _,_; fst; snd)
+map₂ : ∀ {A : Set} {B C : A → Set} → (∀ {x} → B x → C x) → Σ A B → Σ A C
+map₂ f (x , y) = (x , f y)
+P : ℕ → Set
+P n = ∀ {z : ℕ} → z ≡ n → n ≡ z
+Q : ℕ → Set
+Q n = n ≡ n
+t : Σ ℕ P → Σ ℕ Q
+t p = map₂ (λ v → v refl) p
+|};
   (* An argument that the result depends on is checked first, as before. *)
   accepts
     {|

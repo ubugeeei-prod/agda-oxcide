@@ -52,3 +52,13 @@ asked for, with the hidden arguments already applied, and then did not fit
 the pair. Upstream has the same condition. `Relation.Binary.Structures`
 needs it, and a named case in `heads_test` covers it.
 
+## Addition
+
+Among the arguments that were set aside, a function written out whose
+argument type is still a metavariable is checked after the others. In
+`map₂ (λ v → v refl) p` the type of `v` comes from the pair `p`; checked
+first, `v refl` made it a plain function type, and the pair's component,
+which takes a hidden argument first, no longer fitted. This is a small part
+of what upstream does by postponing any problem whose type is blocked.
+`Function.Structures` needs it, and a named case in `heads_test` covers it.
+

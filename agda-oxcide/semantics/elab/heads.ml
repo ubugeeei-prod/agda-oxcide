@@ -202,19 +202,60 @@ type operand =
    [apply] applies a term of a type to arguments. *)
 let check_application ~check ~apply e ctx token term type_
     (arguments : argument list) expected =
+  (* A function written out whose argument type is not known yet has
+     nothing to check its body against: [λ v → v refl] cannot tell whether
+     [v] takes a hidden argument first. The other arguments may settle
+     that, so such a function waits for them. *)
+  let rec unknown_domain (inner : ctx) type_ =
+    match Core.force e.core type_ with
+    | VFlex _ -> true
+    | VPi (binder, domain, closure) ->
+        if binder.visibility = Explicit then
+          match Core.force e.core domain with VFlex _ -> true | _ -> false
+        else
+          unknown_domain
+            (bind e inner "" binder domain)
+            (Core.instantiate e.core closure (VRigid (inner.level, [])))
+    | _ -> false
+  in
+  let rec written_function (expr : Parse.expr) =
+    match expr.form with
+    | Parse.Lambda _ -> true
+    | Parse.Paren inner -> written_function inner
+    | _ -> false
+  in
+  let waits = function
+    | Waiting ({ arg_tree = Mixfix.Leaf atom; arg_checker = None; _ }, domain, _)
+      ->
+        written_function atom && unknown_domain ctx domain
+    | _ -> false
+  in
   let build term operands =
-    List.fold_left
-      (fun term operand ->
-        match operand with
-        | Ready argument -> App (term, argument)
-        | Waiting (argument, domain, true) ->
-            e.erasing <- e.erasing + 1;
-            ignore (check e ctx argument domain);
-            e.erasing <- e.erasing - 1;
-            App (term, Def Core.erased)
-        | Waiting (argument, domain, false) ->
-            App (term, check e ctx argument domain))
-      term (List.rev operands)
+    let checked operand =
+      match operand with
+      | Ready argument -> argument
+      | Waiting (argument, domain, true) ->
+          e.erasing <- e.erasing + 1;
+          ignore (check e ctx argument domain);
+          e.erasing <- e.erasing - 1;
+          Def Core.erased
+      | Waiting (argument, domain, false) -> check e ctx argument domain
+    in
+    let operands = Array.of_list (List.rev operands) in
+    let later = Array.map waits operands in
+    let terms =
+      Array.mapi
+        (fun index operand ->
+          if later.(index) then None else Some (checked operand))
+        operands
+    in
+    Array.iteri
+      (fun index operand ->
+        if later.(index) then terms.(index) <- Some (checked operand))
+      operands;
+    Array.fold_left
+      (fun term argument -> App (term, Option.get argument))
+      term terms
   in
   let in_order operands type_ arguments =
     let term, type_ = apply e ctx token (build term operands) type_ arguments in
