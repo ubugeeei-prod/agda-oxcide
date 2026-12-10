@@ -1,0 +1,16 @@
+(executable
+ (name snap_run)
+ (modules snap_run)
+ (libraries agx-snap unix))
+
+(test
+ (name snap_run_test)
+ (modules snap_run_test)
+ (libraries agx-exec agx-snap agx-test unix)
+ (deps snap_run.exe)
+ (action
+  (run %{test} %{dep:snap_run.exe})))
+
+(install
+ (section lib)
+ (files snap_run.agda))

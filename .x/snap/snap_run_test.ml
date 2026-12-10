@@ -1,0 +1,169 @@
+let describe, equal_string, expect, raises, require, to_equal =
+  Test.(describe, equal_string, expect, raises, require, to_equal)
+
+let repository action =
+  Exec.with_directory (fun root ->
+      let cwd = Sys.getcwd () in
+      let root = Unix.realpath root in
+      Unix.chdir root;
+      Fun.protect ~finally:(fun () -> Unix.chdir cwd) (fun () -> action root))
+
+let stage root path bytes =
+  let key = "AGX_SNAP_DIR" in
+  let previous = Option.value ~default:"" (Sys.getenv_opt key) in
+  (* The suite stages snapshots on its only domain. *)
+  let set value = (Unix.putenv [@alert "-unsafe_multidomain"]) key value in
+  set (Filename.concat root ".tools/snap");
+  Fun.protect
+    ~finally:(fun () -> set previous)
+    (fun () ->
+      let staged = "proposal staged, review it before accepting" in
+      raises ~expected:staged
+        ~matches:(function
+          | Failure message -> String.ends_with ~suffix:staged message
+          | _ -> false)
+        (fun () -> Snap.check ~file:(Filename.concat root path) ~path bytes))
+
+let write path bytes =
+  Out_channel.with_open_bin path (fun channel -> output_string channel bytes)
+
+let read path = In_channel.with_open_bin path In_channel.input_all
+
+let () =
+  let executable =
+    if Filename.is_relative Sys.argv.(1) then
+      Filename.concat (Sys.getcwd ()) Sys.argv.(1)
+    else Sys.argv.(1)
+  in
+  let run ?(status = 0) arguments =
+    let result = Exec.run (executable :: arguments) in
+    expect result.status |> to_equal (Exec.Exited status);
+    result
+  in
+  describe "snap" @@ fun it ->
+  it "should report help, usage, empty lists, and missing proposals" (fun () ->
+      repository (fun _ ->
+          let help = run [ "--help" ] in
+          require
+            (String.starts_with ~prefix:"Usage: x snap" help.stdout)
+            "help should describe the command";
+          let usage = run ~status:2 [ "accept"; "a.snap"; "b.snap" ] in
+          equal_string ~expected:help.stdout usage.stderr;
+          let missing = run ~status:1 [ "review"; "missing.snap" ] in
+          require
+            (String.starts_with ~prefix:"snap: " missing.stderr)
+            "missing proposals should report a failure";
+          let empty = run [ "list" ] in
+          equal_string ~expected:"No pending snapshots.\n" empty.stdout));
+  it "should list pending paths in order and bound the default review"
+    (fun () ->
+      repository (fun root ->
+          List.iter
+            (fun path -> stage root path "body\n")
+            [ "e.snap"; "b.snap"; "d.snap"; "a.snap"; "c.snap" ];
+          let listed = run [ "list" ] in
+          equal_string ~expected:"a.snap\nb.snap\nc.snap\nd.snap\ne.snap\n"
+            listed.stdout;
+          let reviewed = run [ "review" ] in
+          require
+            (Exec.contains reviewed.stdout "+++ d.snap\n")
+            "default review should show four proposals";
+          require
+            (not (Exec.contains reviewed.stdout "+++ e.snap\n"))
+            "default review should omit the fifth proposal";
+          require
+            (Exec.contains reviewed.stdout "[1 more proposal]")
+            "the omitted proposal should be counted";
+          let selected = run [ "review"; "e.snap" ] in
+          require
+            (Exec.contains selected.stdout "+++ e.snap\n")
+            "the omitted proposal should remain accessible"));
+  it "should render adjacent context and escape terminal control bytes"
+    (fun () ->
+      repository (fun root ->
+          let path = "diagnostic.snap" in
+          write path "hidden\nfirst\nsecond\nbefore\nthird\nfourth\nhidden\n";
+          stage root path
+            "hidden\n\
+             first\n\
+             second\n\
+             after\t\027[31m\r\000\255\\\n\
+             third\n\
+             fourth\n\
+             hidden\n";
+          let result = run [ "review"; path ] in
+          equal_string
+            ~expected:
+              ("--- diagnostic.snap\n+++ diagnostic.snap\n  first\n  second\n"
+             ^ "- before\n\
+                + after\\t\\x1b[31m\\r\\x00\\xff\\\\\n\
+               \  third\n\
+               \  fourth\n")
+            result.stdout;
+          equal_string
+            ~expected:"hidden\nfirst\nsecond\nbefore\nthird\nfourth\nhidden\n"
+            (read path)));
+  it "should keep adjacent empty lines when a change only removes text"
+    (fun () ->
+      repository (fun root ->
+          let path = "blank.snap" in
+          write path "\nremove\n\n";
+          stage root path "\n\n";
+          let result = run [ "review"; path ] in
+          equal_string
+            ~expected:"--- blank.snap\n+++ blank.snap\n  \n- remove\n  \n"
+            result.stdout));
+  it "should bound changed lines and long byte ranges" (fun () ->
+      repository (fun root ->
+          let path = "large.snap" in
+          let lines prefix =
+            List.init 12 (fun line -> Printf.sprintf "%s%d\n" prefix line)
+            |> String.concat ""
+          in
+          write path (lines "before-");
+          stage root path (String.make 4096 'a' ^ "\n" ^ lines "after-");
+          let result = run [ "review"; path ] in
+          List.iter
+            (fun marker ->
+              require
+                (Exec.contains result.stdout marker)
+                ("missing output limit marker: " ^ marker))
+            [ "[line truncated]"; "[more removed lines]"; "[more added lines]" ];
+          require
+            (String.length result.stdout < 1024)
+            "a long line or change should not expand the review";
+          require
+            (not (Exec.contains result.stdout "after-10"))
+            "omitted changed lines should stay outside the review"));
+  it "should accept exact bytes for one path and reject another proposal"
+    (fun () ->
+      repository (fun root ->
+          let path = "nested/new.snap" and other = "other.snap" in
+          stage root path "raw\000";
+          stage root other "different\n";
+          let result = run [ "review"; path ] in
+          require
+            (Exec.contains result.stdout "No newline at end of file")
+            "the review should mark a missing final newline";
+          ignore (run [ "accept"; path ]);
+          equal_string ~expected:"raw\000" (read path);
+          let remaining = run [ "list" ] in
+          equal_string ~expected:"other.snap\n" remaining.stdout;
+          ignore (run [ "reject"; other ]);
+          require
+            (not (Sys.file_exists other))
+            "rejecting a new snapshot should leave its destination absent";
+          let empty = run [ "list" ] in
+          equal_string ~expected:"No pending snapshots.\n" empty.stdout));
+  it "should preserve a stale snapshot and its pending proposal" (fun () ->
+      repository (fun root ->
+          let path = "changed.snap" in
+          write path "original\n";
+          stage root path "proposal\n";
+          write path "external write\n";
+          ignore (run ~status:1 [ "accept"; path ]);
+          equal_string ~expected:"external write\n" (read path);
+          let pending = run [ "list" ] in
+          equal_string ~expected:"changed.snap\n" pending.stdout;
+          ignore (run [ "reject"; path ]);
+          equal_string ~expected:"external write\n" (read path)))
