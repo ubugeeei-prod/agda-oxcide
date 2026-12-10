@@ -129,6 +129,44 @@ let rec conform e ctx token solution expected =
           true
       | None -> false)
 
+(* A metavariable whose type is a record with eta-equality is the record's
+   constructor applied to metavariables for its fields, since every value of
+   the record is. For a record without fields that settles it, which is how
+   [_ : ⊤] is known. *)
+let expand_record e obligation =
+  let ctx = obligation.obligation_ctx in
+  match Core.force e.core obligation.obligation_type with
+  | VDef (data, spine) -> (
+      match datatype_of e data with
+      | Some ({ record = true; eta = true; defined = true; _ } as info) -> (
+          Core.tick e.core;
+          let constructor = info.constructors.(0) in
+          let type_ =
+            ref
+              (List.fold_left (instantiate_pi e)
+                 (Core.global e.core constructor).type_value
+                 (take info.parameters (arguments_of_spine spine)))
+          in
+          let term = ref (Con constructor) in
+          for _ = 1 to (constructor_of e constructor).fields do
+            match Core.force e.core !type_ with
+            | VPi (binder, domain, closure) ->
+                let field =
+                  if binder.irrelevant then Def Core.erased
+                  else typed_meta e ctx obligation.obligation_token domain
+                in
+                term := App (!term, field);
+                type_ := Core.instantiate e.core closure (eval e ctx field)
+            | _ -> raise (Internal "record constructor arity")
+          done;
+          let depth = Core.depth e.core in
+          try
+            Core.equate e.core ctx.level obligation.obligation_meta
+              (eval e ctx !term)
+          with Mismatch -> Core.restore_depth e.core depth)
+      | _ -> ())
+  | _ -> ()
+
 let settle e =
   let progress = ref true in
   while !progress do
@@ -138,7 +176,9 @@ let settle e =
     List.iter
       (fun obligation ->
         match Core.force e.core obligation.obligation_meta with
-        | VFlex _ -> e.obligations <- obligation :: e.obligations
+        | VFlex _ ->
+            expand_record e obligation;
+            e.obligations <- obligation :: e.obligations
         | solution ->
             if
               (not

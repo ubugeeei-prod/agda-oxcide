@@ -143,6 +143,54 @@ pick : {A B : Set} {C : A → Set} → ((p : A × B) → C (fst p)) → (a : A) 
 pick f a b = f (a , b)
 |}
 
+let a_metavariable_of_a_record_type_is_its_constructor () =
+  let unit =
+    {|
+open import Agda.Builtin.Unit using (⊤; tt)
+record _×_ (A B : Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B
+|}
+  in
+  (* A record without fields has one value, so nothing is left to infer. *)
+  accepts
+    (unit
+   ^ {|
+f : ⊤ → ℕ
+f _ = 1
+a : ℕ
+a = f _
+b : ⊤ × ⊤
+b = _
+c : ℕ × ⊤
+c = 3 , _
+g : {x : ⊤} → ℕ → ℕ
+g n = n
+d : g 2 ≡ 2
+d = refl
+e : ⊤ × (⊤ × ⊤) → ℕ
+e _ = 0
+h : e _ ≡ 0
+h = refl
+|}
+    );
+  (* A field that is not such a record is still unknown. *)
+  rejects (unit ^ "c : ℕ × ⊤\nc = _\n") "unsolved metavariable";
+  (* Without eta-equality a value is not determined by its fields. *)
+  rejects
+    {|
+record Unit : Set where
+  no-eta-equality
+  constructor unit
+f : Unit → ℕ
+f _ = 1
+a : ℕ
+a = f _
+|}
+    "unsolved metavariable"
+
 let () =
   run "metas"
     [
@@ -160,6 +208,8 @@ let () =
         a_function_valued_solution_determines_universe_levels;
       case "a projection of a variable is as good as a variable"
         a_projection_of_a_variable_is_as_good_as_a_variable;
+      case "a metavariable of a record type is its constructor"
+        a_metavariable_of_a_record_type_is_its_constructor;
       case "an unknown function type is refined in scope"
         an_unknown_function_type_is_refined_in_scope;
     ]

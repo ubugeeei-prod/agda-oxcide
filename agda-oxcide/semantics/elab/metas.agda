@@ -61,5 +61,32 @@ codomain≤ (suc m) (suc n) = s≤s (codomain≤ m n)
 ≤⇒⊔-absorb z≤n = refl
 ≤⇒⊔-absorb (s≤s p) rewrite ≤⇒⊔-absorb p = refl
 
+-- A metavariable whose type is a record with eta-equality is replaced by the
+-- record's constructor applied to metavariables for the fields. Nothing is
+-- guessed by that: every value of the record has this form.
+
+record Unit : Set where
+  constructor unit
+
+record _×_ (A B : Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B
+
+open _×_
+
+-- A record without fields has one value, so the metavariable is solved,
+unit-unique : (x : Unit) → x ≡ unit
+unit-unique x = refl
+
+-- through records of such records as well,
+units-unique : (x : Unit × (Unit × Unit)) → x ≡ (unit , (unit , unit))
+units-unique x = refl
+
+-- and for any other record the expansion loses no solution.
+expand : ∀ {A B : Set} (x : A × B) → x ≡ (fst x , snd x)
+expand x = refl
+
 -- Levels with variables, and the obligations themselves, are covered by the
 -- executable cases.
