@@ -32,6 +32,7 @@ the same workload.
 | `bench` | The command line |
 | `solve` | Scoped metavariable solutions at 8–512 variables and a source-level implicit-argument workload |
 | `dashboard` | Accessible SVG from retained verification, compatibility, and benchmark evidence |
+| `corpus` | Pinned compatibility inputs, bounded checker processes, and per-file snapshots |
 
 Each has a safe model and named cases beside it. `workloads` proves that the
 expected scan results are the right ones for the generated inputs: one needle,
@@ -41,6 +42,20 @@ the last. `measure` proves the closed form of a batch's checksum and that the
 schedule has one row per run and workload. `bench` proves that exit codes are
 distinct, that the iteration count is never zero, and that an unknown workload
 name selects nothing. None of these models the measured quantities.
+
+## Compatibility collection
+
+Run `./x corpus` to sample the full pinned corpus with the development
+checker. Use `./x corpus --fixture agda --jobs 4 --output path/to/new-report`
+to select one fixture, adjust concurrency, or retain the snapshot outside
+the automatically named `.tools/corpus-<pid>` directory. Explicit output
+paths need an existing parent directory. The command writes one JSON
+array per fixture and a `results.json` summary.
+
+The default runs up to eight checks concurrently with a 30-second deadline
+and a 64 KiB limit per stream for each process. A source rejection counts as a
+finished observation. Resource and process failures remain in the report
+and cause a nonzero exit. This collection is independent of `./x oracle`.
 
 ## README snapshot
 

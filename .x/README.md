@@ -39,6 +39,7 @@ tasks may invoke Dune themselves and must not retain a parent Dune build session
 | `check` | Check formatting, dependency boundaries, licenses, specifications (upstream Agda and agx), and tests |
 | `fmt` / `fmt-check` | Apply / verify source formatting |
 | `oracle` | Check compatibility fixtures with pinned upstream Agda |
+| `corpus` | Collect per-file agx outcomes for the pinned compatibility fixtures |
 | `toolchain` | Print resolved developer tool versions |
 | `bench` / `bench-agda` | Measure primitives / production checking stages |
 | `profile` | Sample heap allocations with source locations |

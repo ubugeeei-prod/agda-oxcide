@@ -130,8 +130,8 @@ let setup () =
 let usage =
   "Usage: x [--system] [--plan] [--output rich|compact] [--color \
    auto|always|never] \
-   <setup|build|test|check|fmt|fmt-check|oracle|toolchain|bench|bench-agda|profile|benchmark|dashboard|mutate>\n\
-   Benchmark, profile, and mutate arguments are forwarded unchanged.\n\
+   <setup|build|test|check|fmt|fmt-check|oracle|corpus|toolchain|bench|bench-agda|profile|benchmark|dashboard|mutate>\n\
+   Benchmark, profile, corpus, and mutate arguments are forwarded unchanged.\n\
    --plan prints argument vectors without executing commands.\n\
    --system uses the current environment without invoking Nix."
 
@@ -141,7 +141,7 @@ let valid = function
       | "toolchain" | "dashboard" );
     ] ->
       true
-  | ("bench" | "bench-agda" | "profile") :: _ -> true
+  | ("bench" | "bench-agda" | "profile" | "corpus") :: _ -> true
   | "mutate" :: _ :: _ -> true
   | [ "benchmark" ] | [ "benchmark"; _ ] -> true
   | _ -> false
@@ -187,6 +187,12 @@ let dispatch = function
   | [ "fmt" ] -> opam [ "dune"; "fmt" ]
   | [ "fmt-check" ] -> build [ "@fmt" ]
   | [ "oracle" ] -> verify "oracle"
+  | "corpus" :: arguments ->
+      build
+        [ "--profile"; "dev"; "agda-oxcide/bin/agx.exe"; ".x/bench/bench.exe" ];
+      opam
+        (benchmark :: "corpus" :: "_build/default/agda-oxcide/bin/agx.exe"
+       :: arguments)
   | [ "dashboard" ] ->
       build [ ".x/bench/bench.exe" ];
       opam

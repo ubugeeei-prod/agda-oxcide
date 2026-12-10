@@ -52,6 +52,22 @@ let mutation_plans_build_and_forward () =
     (Exec.contains result.stdout "\"lib/size_change\"")
     "the directory was not forwarded"
 
+let corpus_plans_build_and_forward () =
+  let result =
+    invoke [ "--plan"; "corpus"; "--fixture"; "agda"; "--jobs"; "3" ]
+  in
+  require (result.status = Exec.Exited 0) "planning failed";
+  require
+    (Exec.contains result.stdout
+       "\"--profile\" \"dev\" \"agda-oxcide/bin/agx.exe\" \
+        \".x/bench/bench.exe\"")
+    "the corpus plan did not build agx and the runner together";
+  require
+    (Exec.contains result.stdout
+       "\"corpus\" \"_build/default/agda-oxcide/bin/agx.exe\" \"--fixture\" \
+        \"agda\" \"--jobs\" \"3\"")
+    "the corpus runner lost its executable or flags"
+
 let invalid_tasks_are_rejected () =
   List.iter
     (fun arguments ->
@@ -119,6 +135,8 @@ let () =
         forwarded_arguments_remain_literal;
       it "should ensure that mutation plans build and forward"
         mutation_plans_build_and_forward;
+      it "should build the exact executable passed to the corpus runner"
+        corpus_plans_build_and_forward;
       it "should ensure that invalid tasks fail" invalid_tasks_are_rejected;
       it "should ensure that system mode runs without Nix"
         system_mode_does_not_require_nix;

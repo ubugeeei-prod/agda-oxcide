@@ -5,7 +5,8 @@ open Measure
 let usage =
   "Usage: performance <list|fixture|bench|bench-agda|profile> [WORKLOAD] \
    [OPTIONS]\n\
-  \       performance dashboard VERIFICATION COMPATIBILITY BEFORE AFTER OUTPUT"
+  \       performance dashboard VERIFICATION COMPATIBILITY BEFORE AFTER OUTPUT\n\
+  \       performance corpus AGX [OPTIONS]"
 
 let dashboard verification compatibility before after output =
   let read path = In_channel.with_open_bin path In_channel.input_all in
@@ -130,6 +131,8 @@ let () =
     | [ _; "fixture"; "edited" ] -> print_string (agda_fixture ~edited:true)
     | [ _; "dashboard"; verification; compatibility; before; after; output ] ->
         dashboard verification compatibility before after output
+    | _ :: "corpus" :: executable :: arguments ->
+        Corpus.main executable arguments
     | _ :: "bench" :: _ -> parse_and_run (Benchmark Small)
     | _ :: "bench-agda" :: _ -> parse_and_run (Benchmark Agda)
     | _ :: "profile" :: _ -> parse_and_run Profile
@@ -149,5 +152,9 @@ let () =
       Printf.eprintf "performance: JSON byte %d: %s\n" offset message;
       exit 1
   | Json.Resource_exhausted | Json.Duplicate_member _ ->
-      prerr_endline "performance: invalid or oversized dashboard metadata";
+      prerr_endline "performance: invalid or oversized JSON metadata";
+      exit 1
+  | Unix.Unix_error (error, operation, path) ->
+      Printf.eprintf "performance: %s %s: %s\n" operation path
+        (Unix.error_message error);
       exit 1

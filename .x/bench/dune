@@ -47,6 +47,17 @@
  (modules dashboard)
  (libraries agx-json))
 
+(library
+ (name corpus)
+ (public_name agx-dev.corpus)
+ (modules corpus)
+ (libraries agx-dev.exec agx-json agx-text.utf8 threads.posix unix))
+
+(test
+ (name corpus_test)
+ (modules corpus_test)
+ (libraries agx-dev.corpus agx-dev.exec agx-json agx-test-support unix))
+
 (test
  (name dashboard_test)
  (modules dashboard_test)
@@ -72,6 +83,7 @@
   agx-dev.measure
   agx-dev.solve
   agx-dev.dashboard
+  agx-dev.corpus
   agx-json
   agx-dev.exec
   unix)
