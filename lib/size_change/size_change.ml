@@ -132,9 +132,94 @@ let add graph ~caller ~callee relation =
     push graph.incoming callee;
     Queue.add edge graph.pending)
 
+(* The strongly connected component of every function that makes or receives
+   a call, named by its root, by Tarjan's algorithm with an explicit stack. *)
+let components graph =
+  let index = Hashtbl.create 64 in
+  let low = Hashtbl.create 64 in
+  let component = Hashtbl.create 64 in
+  let stack = ref [] in
+  let counter = ref 0 in
+  let successors node =
+    List.map
+      (fun edge -> edge.callee)
+      (Option.value (Hashtbl.find_opt graph.outgoing node) ~default:[])
+  in
+  let visit node frames =
+    Hashtbl.replace index node !counter;
+    Hashtbl.replace low node !counter;
+    incr counter;
+    stack := node :: !stack;
+    (node, successors node) :: frames
+  in
+  let lower node value =
+    if value < Hashtbl.find low node then Hashtbl.replace low node value
+  in
+  let rec run = function
+    | [] -> ()
+    | (node, next :: rest) :: frames ->
+        let frames = (node, rest) :: frames in
+        if not (Hashtbl.mem index next) then run (visit next frames)
+        else (
+          if not (Hashtbl.mem component next) then
+            lower node (Hashtbl.find index next);
+          run frames)
+    | (node, []) :: frames ->
+        (if Hashtbl.find low node = Hashtbl.find index node then
+           let rec pop () =
+             match !stack with
+             | member :: rest ->
+                 stack := rest;
+                 Hashtbl.replace component member node;
+                 if member <> node then pop ()
+             | [] -> ()
+           in
+           pop ());
+        (match frames with
+        | (parent, _) :: _ -> lower parent (Hashtbl.find low node)
+        | [] -> ());
+        run frames
+  in
+  let start node _ = if not (Hashtbl.mem index node) then run (visit node []) in
+  Hashtbl.iter start graph.outgoing;
+  Hashtbl.iter start graph.incoming;
+  component
+
+(* A call between components is never part of a cycle, so it cannot repeat
+   and never needs composing. Dropping such calls leaves every loop. *)
+let keep_cycles graph =
+  let component = components graph in
+  let inside edge =
+    Hashtbl.find component edge.caller = Hashtbl.find component edge.callee
+  in
+  let filter table =
+    let kept = Hashtbl.create (Hashtbl.length table) in
+    Hashtbl.iter
+      (fun key edges ->
+        match List.filter inside edges with
+        | [] -> ()
+        | edges -> Hashtbl.replace kept key edges)
+      table;
+    Hashtbl.reset table;
+    Hashtbl.iter (Hashtbl.replace table) kept
+  in
+  filter graph.outgoing;
+  filter graph.incoming;
+  let pending = Queue.create () in
+  Queue.iter
+    (fun edge -> if inside edge then Queue.add edge pending)
+    graph.pending;
+  Queue.clear graph.pending;
+  Queue.transfer pending graph.pending;
+  graph.count <-
+    Hashtbl.fold
+      (fun _ edges count -> count + List.length edges)
+      graph.outgoing 0
+
 (* Close the graph under composition, then look for an idempotent loop without
    a strictly decreasing argument. Such a loop can repeat forever. *)
 let check graph =
+  keep_cycles graph;
   while not (Queue.is_empty graph.pending) do
     let edge = Queue.pop graph.pending in
     List.iter

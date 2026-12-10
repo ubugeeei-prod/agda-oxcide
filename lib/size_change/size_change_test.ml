@@ -164,6 +164,43 @@ let loops_without_descent_are_reported () =
     "the wrong function was reported";
   require (terminates []) "an empty graph does not terminate"
 
+(* Only calls inside a strongly connected component can repeat, so calls
+   between components never enter the closure. *)
+let calls_between_components_are_not_closed () =
+  let chain = create ~max_edges:400 () in
+  for index = 1 to 299 do
+    add chain ~caller:index ~callee:(index - 1) (of_rows [ [ Le ] ])
+  done;
+  require (check chain = None) "a call chain without a cycle does not terminate";
+  (* A failing loop is found behind and in front of a chain. *)
+  let looping = create ~max_edges:400 () in
+  for index = 1 to 150 do
+    add looping ~caller:index ~callee:(index - 1) (of_rows [ [ Le ] ])
+  done;
+  add looping ~caller:75 ~callee:75 (of_rows [ [ Le ] ]);
+  add looping ~caller:0 ~callee:0 (of_rows [ [ Lt ] ]);
+  require (check looping = Some 75) "the loop inside the chain was lost";
+  (* Mutual recursion stays one component and keeps its closure. *)
+  require
+    (not
+       (terminates
+          [
+            (0, 1, [ [ Le ] ]);
+            (1, 2, [ [ Lt ] ]);
+            (2, 0, [ [ Unknown ] ]);
+            (3, 0, [ [ Lt ] ]);
+          ]))
+    "a cycle through an unknown argument";
+  require
+    (terminates
+       [
+         (0, 1, [ [ Le ] ]);
+         (1, 2, [ [ Lt ] ]);
+         (2, 0, [ [ Le ] ]);
+         (3, 0, [ [ Le ] ]);
+       ])
+    "a cycle with one decreasing call"
+
 let duplicate_calls_and_limits_are_bounded () =
   let graph = create () in
   let call = of_rows [ [ Lt ] ] in
@@ -212,6 +249,8 @@ let () =
         lexicographic_and_permuted_descent_terminate;
       case "loops without descent are reported"
         loops_without_descent_are_reported;
+      case "calls between components are not closed"
+        calls_between_components_are_not_closed;
       case "duplicate calls and limits are bounded"
         duplicate_calls_and_limits_are_bounded;
       case "comparisons do not allocate" comparisons_do_not_allocate;
