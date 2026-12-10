@@ -625,43 +625,77 @@ let rec applied st count = function
       applied st (count - 1) rest
   | _ -> false
 
-(* Functions into an eta record with no relevant fields have the same
-   normal form under eta expansion. The fresh variable gives the result
-   type of a dependent function without choosing a particular input. *)
-let rec eta_unit_type st level type_ =
-  match force st type_ with
-  | VPi (_, _, codomain) ->
+(* Eta makes all values of a record equal when every relevant field is
+   itself a singleton, as in [Lift ℓ ⊤]. Open dependent fields and function
+   results with fresh variables. Stop at recursive record types. *)
+let eta_unit_type st level type_ =
+  let rec check level (seen @ local) type_ =
+    match force st type_ with
+    | VPi (_, _, codomain) ->
+        tick st;
+        enter st;
+        let result =
+          check (level + 1) seen (instantiate st codomain (VRigid (level, [])))
+        in
+        st.depth <- st.depth - 1;
+        result
+    | VDef (id, spine) -> (
+        match (global st id).definition with
+        | Datatype
+            {
+              record = true;
+              eta = true;
+              defined = true;
+              indices = 0;
+              constructors = [| constructor |];
+              projections;
+              irrelevant;
+              parameters;
+              _;
+            }
+          when Array.length projections = Array.length irrelevant
+               && applied st parameters spine ->
+            if
+              Array.for_all
+                (fun field ->
+                  tick st;
+                  field)
+                irrelevant
+            then true
+            else if contains st id seen then false
+            else
+              let rec parameters type_ = function
+                | [] -> type_
+                | EApp value :: rest -> (
+                    tick st;
+                    match force st type_ with
+                    | VPi (_, _, codomain) ->
+                        parameters (instantiate st codomain value) rest
+                    | _ -> raise (Internal "record parameter telescope"))
+                | EProj _ :: _ -> raise (Internal "record parameter projection")
+              in
+              let type_ =
+                parameters (global st constructor).type_value (List.rev spine)
+              in
+              enter st;
+              let seen = stack_ (id :: seen) in
+              let result = fields level seen irrelevant 0 type_ in
+              st.depth <- st.depth - 1;
+              result
+        | _ -> false)
+    | _ -> false
+  and fields level (seen @ local) irrelevant index type_ =
+    if index = Array.length irrelevant then true
+    else (
       tick st;
-      enter st;
-      let result =
-        eta_unit_type st (level + 1)
-          (instantiate st codomain (VRigid (level, [])))
-      in
-      st.depth <- st.depth - 1;
-      result
-  | VDef (id, spine) -> (
-      match (global st id).definition with
-      | Datatype
-          {
-            record = true;
-            eta = true;
-            defined = true;
-            indices = 0;
-            constructors = [| _ |];
-            projections;
-            irrelevant;
-            parameters;
-            _;
-          } ->
-          Array.length projections = Array.length irrelevant
-          && Array.for_all
-               (fun field ->
-                 tick st;
-                 field)
-               irrelevant
-          && applied st parameters spine
-      | _ -> false)
-  | _ -> false
+      match force st type_ with
+      | VPi (_, domain, codomain) ->
+          (irrelevant.(index) || check level seen domain)
+          && fields (level + 1) seen irrelevant (index + 1)
+               (instantiate st codomain (VRigid (level, [])))
+      | _ -> raise (Internal "record field telescope"))
+  in
+  check level [] type_
 
 (* Compare already checked arguments at their common type. Constructor
    parameters come from that type, and arguments determine the types of

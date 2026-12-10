@@ -14,6 +14,13 @@ open import Agda.Builtin.Unit using (⊤)
 unit-eta : (x y : ⊤) → x ≡ y
 unit-eta _ _ = refl
 
+record WrappedUnit : Set where
+  field
+    content : ⊤
+
+wrapped-unit-eta : (x y : WrappedUnit) → x ≡ y
+wrapped-unit-eta _ _ = refl
+
 record Tag (A : Set) : Set where
 
 parameterized-unit-eta : ∀ {A} (x y : Tag A) → x ≡ y

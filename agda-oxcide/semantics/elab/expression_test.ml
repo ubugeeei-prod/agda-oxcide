@@ -4,6 +4,20 @@ open Source_cases
 
 let () =
   describe "expression" @@ fun it ->
+  it "should compare values of a record with singleton fields by eta" (fun () ->
+      let prefix =
+        {|
+open import Agda.Builtin.Unit using (⊤)
+
+record Wrapper (A : Set) : Set where
+  field
+    contents : A
+|}
+      in
+      accepts (prefix ^ "equal : (x y : Wrapper ⊤) → x ≡ y\nequal _ _ = refl\n");
+      rejects
+        (prefix ^ "bad : (x y : Wrapper ℕ) → x ≡ y\nbad _ _ = refl\n")
+        "!=<");
   it "should scope shared binder types outside the whole typed group" (fun () ->
       accepts
         {|
