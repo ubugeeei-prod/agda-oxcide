@@ -60,6 +60,38 @@ wrap : ℕ → Maybe ℕ
 wrap = just
 |}
 
+let vec =
+  {|
+data Vec (A : Set) : ℕ → Set where
+  [] : Vec A zero
+  _∷_ : {n : ℕ} → A → Vec A n → Vec A (suc n)
+|}
+
+let a_constructor_takes_its_parameters_as_hidden_arguments () =
+  (* Before its own hidden arguments, by position or by name. *)
+  accepts
+    (vec
+   ^ {|
+a : Vec ℕ 1
+a = _∷_ {ℕ} {0} 1 []
+b : Vec ℕ 1
+b = _∷_ {n = 0} 1 []
+c : Vec ℕ 1
+c = _∷_ {A = ℕ} 1 []
+d : a ≡ b
+d = refl
+data Box (A : Set) : Set where
+  box : A → Box A
+e = box {ℕ} 1
+f : e ≡ box 1
+f = refl
+|}
+    );
+  (* So the first hidden argument is the parameter, not the length. *)
+  rejects (vec ^ "a : Vec ℕ 1\na = _∷_ {0} 1 []\n") "Nat !=< Set";
+  (* A parameter that is written must be the one the type asks for. *)
+  rejects (vec ^ "a : Vec ℕ 1\na = _∷_ {Bool} 1 []\n") "Bool !=< Nat"
+
 let sorts_are_names_until_they_are_shadowed () =
   accepts "a : Set₁\na = Set\n";
   accepts
@@ -110,6 +142,8 @@ let () =
         constructors_are_resolved_by_the_expected_type;
       case "constructor parameters come from the type, not the term"
         constructor_parameters_come_from_the_type_not_the_term;
+      case "a constructor takes its parameters as hidden arguments"
+        a_constructor_takes_its_parameters_as_hidden_arguments;
       case "sorts are names until they are shadowed"
         sorts_are_names_until_they_are_shadowed;
       case "definitions in a module take its parameters"

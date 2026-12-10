@@ -337,7 +337,10 @@ and infer_tree e ctx tree =
   match head with
   | Head_term (term, type_) -> apply_arguments e ctx token term type_ arguments
   | Head_constructors [ id ] ->
-      apply_arguments e ctx token (Con id) (constructor_type e ctx id) arguments
+      let type_, arguments =
+        constructor_fields ~check:check_argument e ctx id [] arguments
+      in
+      apply_arguments e ctx token (Con id) type_ arguments
   | Head_constructors _ ->
       fail e token "ambiguous constructor: its datatype cannot be inferred here"
   | Head_sort universe -> sort_application e ctx token universe arguments
@@ -465,8 +468,8 @@ and check_tree e ctx (tree : Parse.expr Mixfix.tree) expected =
           let head, arguments = head_of_tree e ctx tree in
           match head with
           | Head_constructors ids ->
-              check_constructor ~apply:apply_arguments e ctx token ids arguments
-                expected
+              check_constructor ~apply:apply_arguments ~check:check_argument e
+                ctx token ids arguments expected
           | Head_term (term, type_) ->
               let term, type_ =
                 apply_arguments e ctx token term type_ arguments

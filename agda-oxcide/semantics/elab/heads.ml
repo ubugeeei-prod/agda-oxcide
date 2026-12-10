@@ -98,19 +98,48 @@ let head_of_atom e ctx (atom : Parse.expr) =
           fail e atom.first ("not in scope: " ^ Parse.name_text e.tokens atom))
   | _ -> None
 
-let constructor_type e ctx id =
-  (* Parameters are not stored in constructor terms; fresh metas stand for
-     them until the expected type or the arguments determine them. *)
-  let info = constructor_of e id in
-  let type_ = ref (Core.global e.core id).type_value in
-  for _ = 1 to info.parameters do
-    match Core.force e.core !type_ with
-    | VPi (_, domain, closure) ->
-        let meta = typed_meta e ctx (Core.origin e.core) domain in
-        type_ := Core.instantiate e.core closure (eval e ctx meta)
-    | _ -> raise (Internal "constructor parameter telescope")
-  done;
-  !type_
+(* The type of a constructor after its parameters, and the arguments that
+   are left for its fields. Parameters are not stored in constructor terms,
+   but they are the first hidden arguments a constructor takes: one that is
+   written is checked, the others are those of the expected type when it is
+   [known], and metavariables otherwise. [check] checks an argument. *)
+let constructor_fields ~check e ctx id known (arguments : argument list) =
+  let rec go type_ count known (arguments : argument list) =
+    if count = 0 then (type_, arguments)
+    else
+      match Core.force e.core type_ with
+      | VPi (binder, domain, closure) ->
+          let given, arguments =
+            match arguments with
+            | ({ arg_visibility = Implicit; arg_name; _ } as argument) :: rest
+              when match arg_name with
+                   | None -> true
+                   | Some name -> String.equal name binder.name ->
+                (Some argument, rest)
+            | _ -> (None, arguments)
+          in
+          let expected, known =
+            match known with
+            | value :: known -> (Some value, known)
+            | [] -> (None, [])
+          in
+          let value =
+            match (given, expected) with
+            | Some argument, _ ->
+                let value = eval e ctx (check e ctx argument domain) in
+                Option.iter
+                  (unify e ctx (tree_token argument.arg_tree) value)
+                  expected;
+                value
+            | None, Some value -> value
+            | None, None ->
+                eval e ctx (typed_meta e ctx (Core.origin e.core) domain)
+          in
+          go (Core.instantiate e.core closure value) (count - 1) known arguments
+      | _ -> raise (Internal "constructor parameter telescope")
+  in
+  go (Core.global e.core id).type_value (constructor_of e id).parameters known
+    arguments
 
 (* Apply a term to metavariables for the hidden arguments it still takes. *)
 let rec insert_implicit e ctx term type_ =
@@ -150,12 +179,12 @@ let postfix_projection e ctx token term type_ projection =
 
 (* A constructor applied to arguments, checked against the type it is to
    build: that type chooses among constructors of one name and supplies the
-   parameters. [apply] applies a term of a type to arguments. *)
-let check_constructor ~apply e ctx token ids arguments expected =
+   parameters. [apply] applies a term of a type to arguments and [check]
+   checks one argument. *)
+let check_constructor ~apply ~check e ctx token ids arguments expected =
   let generic id =
-    let term, type_ =
-      apply e ctx token (Con id) (constructor_type e ctx id) arguments
-    in
+    let type_, arguments = constructor_fields ~check e ctx id [] arguments in
+    let term, type_ = apply e ctx token (Con id) type_ arguments in
     let term, type_ = insert_implicit e ctx term type_ in
     unify e ctx token type_ expected;
     term
@@ -168,9 +197,8 @@ let check_constructor ~apply e ctx token ids arguments expected =
       | [ id ] ->
           let info = constructor_of e id in
           let parameters = take info.parameters (arguments_of_spine spine) in
-          let type_ =
-            List.fold_left (instantiate_pi e) (Core.global e.core id).type_value
-              parameters
+          let type_, arguments =
+            constructor_fields ~check e ctx id parameters arguments
           in
           let term, type_ = apply e ctx token (Con id) type_ arguments in
           let term, type_ = insert_implicit e ctx term type_ in
