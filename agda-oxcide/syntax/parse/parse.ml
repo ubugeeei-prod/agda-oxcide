@@ -175,9 +175,9 @@ and clause_or_signature ?(erasure = None) cursor first =
       match atom.form with
       | Ident when atom.first = atom.last -> [ atom.first ]
       | Underscore -> [ atom.first ]
-      | Dot { form = Ident; first; last } when first = last ->
+      | Dot ({ form = Ident | Braces _ | Double_braces _; _ } as inner) ->
           irrelevant := true;
-          [ first ]
+          declared inner
       (* [{x y} : A] and [{{x}} : A] declare hidden and instance fields. *)
       | Braces inner ->
           visibility := Implicit;

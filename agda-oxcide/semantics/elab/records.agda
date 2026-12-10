@@ -139,3 +139,19 @@ carrier-found = refl
 
 -- Records without eta, and irrelevant fields, are covered by the executable
 -- cases.
+
+module IrrelevantHiddenFields where
+  open import Agda.Builtin.Bool using (Bool; true; false)
+
+  record Options : Set where
+    constructor options
+    field
+      .{hint} : Nat
+      .{{evidence}} : Bool
+      value : Nat
+
+  projected : Options.value (options {1} {{false}} 7) ≡ 7
+  projected = refl
+
+  irrelevant : options {0} {{true}} 7 ≡ options {9} {{false}} 7
+  irrelevant = refl
