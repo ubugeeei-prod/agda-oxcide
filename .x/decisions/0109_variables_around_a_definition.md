@@ -1,4 +1,4 @@
-# 0107: Indices may determine a variable bound around the definition
+# 0109: Indices may determine a variable bound around the definition
 
 ## Decision
 

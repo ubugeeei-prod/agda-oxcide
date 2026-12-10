@@ -76,11 +76,11 @@ language is implemented.
 - [x] Names that are also parts of operators. See decision 0103.
 - [x] Generalizable variables as metavariables: each variable with its own
   nested variables. See decision 0104.
-- [x] Patterns and openings in a module's telescope. See decision 0108.
+- [x] Patterns and openings in a module's telescope. See decision 0105.
 - [x] A function applied to a metavariable compared with the same function
-  stuck. See decision 0109.
+  stuck. See decision 0106.
 - [x] Indices that determine a variable bound around the definition. See
-  decision 0107.
+  decision 0109.
 - [ ] The rows of the table, in order.
 
 ### Performance TODOs

@@ -1,4 +1,4 @@
-# 0109: A function applied to a metavariable against the same function stuck
+# 0106: A function applied to a metavariable against the same function stuck
 
 ## Decision
 

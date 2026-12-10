@@ -1,4 +1,4 @@
-# 0108: Patterns and openings in a module's telescope
+# 0105: Patterns and openings in a module's telescope
 
 ## Decision
 
