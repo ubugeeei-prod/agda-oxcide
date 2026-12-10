@@ -2,7 +2,7 @@
 
 module unify where
 
-open import Agda.Builtin.Nat using (zero; suc; _==_) renaming (Nat to ℕ)
+open import Agda.Builtin.Nat using (zero; suc; _+_; _==_) renaming (Nat to ℕ)
 open import Agda.Builtin.Bool using (Bool; true; false)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
@@ -196,6 +196,17 @@ cong f refl = refl
 cong-trans : ∀ {A : Set} {x y : A} (p : x ≡ x) (q r : x ≡ y) →
              q ≡ r → trans p q ≡ trans p r
 cong-trans p q r equality = cong (trans _) equality
+
+-- Addition returns its second argument at zero and a constructor at suc.
+-- The returned variable cannot itself be a stuck application of addition.
+left-addend : ∀ {m} n → m + n ≡ m + n → ℕ
+left-addend {m} n _ = m
+
+infer-left-addend : ∀ m n → m + n ≡ m + n → ℕ
+infer-left-addend m n equality = left-addend n equality
+
+infer-left-addend-β : infer-left-addend 3 5 refl ≡ 3
+infer-left-addend-β = refl
 
 -- A second returned argument can determine the missing proof. The nested
 -- trans on the left has the same head, so that equation alone cannot

@@ -152,7 +152,7 @@ and unify st solving level left right =
           solving
           && (left_blocker = rigid || right_blocker = rigid)
           && (constructor_headed st left_id
-             || returns_distinct_argument_head st left_id
+             || returns_distinct_head st left_id
                   (if left_blocker = rigid then right_spine else left_spine))
         then unify_spine st solving level left_spine right_spine
         else if not (same_spine st level left_spine right_spine) then
@@ -202,12 +202,15 @@ and constructor_headed st id =
   | Function { tree = Some tree; builtin = None; _ } -> leaves tree [] 0
   | _ -> false
 
-(* A clause returning an original argument cannot return this function's
-   head if that argument is a rigid variable or a saturated constructor
-   without record eta. Track the arguments introduced by [Bind]. A field
-   exposed by matching, an alias computed in the clause, or an elimination
-   after the body would need its own head analysis. *)
-and returns_distinct_argument_head st id spine =
+(* Each reachable result must have a different head. In particular, a
+   function may return a constructor in one clause and an original argument
+   in another. Track only arguments introduced by [Bind], and reject any
+   remaining elimination after a body. *)
+and returns_distinct_head st id spine =
+  let constructor_at_head constructor arity =
+    let info = constructor_info st constructor in
+    arity = info.fields && not (eta_record st info.datatype)
+  in
   let rec saturated fields arity =
     match (fields, arity) with
     | [], 0 -> true
@@ -218,10 +221,18 @@ and returns_distinct_argument_head st id spine =
   in
   let distinct argument =
     match force st argument with
-    | VRigid _ -> true
+    | VRigid _ | VLit _ -> true
     | VCon (constructor, fields) ->
         let info = constructor_info st constructor in
         (not (eta_record st info.datatype)) && saturated fields info.fields
+    | _ -> false
+  in
+  let rec constructor_body arity = function
+    | App (head, _) ->
+        tick st;
+        constructor_body (arity + 1) head
+    | Con constructor -> constructor_at_head constructor arity
+    | Lit _ -> arity = 0
     | _ -> false
   in
   let rec leaves env arguments tree =
@@ -231,6 +242,7 @@ and returns_distinct_argument_head st id spine =
         match List.nth_opt env index with
         | Some (Some argument) -> distinct argument
         | _ -> false)
+    | Body body, [] -> constructor_body 0 body
     | Bind rest, EApp argument :: arguments ->
         leaves (Some argument :: env) arguments rest
     | Bound (_, rest), _ -> leaves (None :: env) arguments rest
@@ -244,11 +256,13 @@ and returns_distinct_argument_head st id spine =
                 in
                 leaves (fields count env) arguments subtree)
           branches
+    | Unreachable, _ -> true
     | _ -> false
   in
   match (global st id).definition with
-  | Function { tree = Some tree; builtin = None; _ } ->
-      leaves [] (List.rev spine) tree
+  (* The numeric fast paths return literals or Boolean constructors. When
+     they cannot reduce, these same source clauses apply. *)
+  | Function { tree = Some tree; _ } -> leaves [] (List.rev spine) tree
   | _ -> false
 
 and unify_eta st solving level constructor fields other constructor_left =

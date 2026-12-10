@@ -27,6 +27,19 @@ module Scoped (A {hidden} : A) where
   result = hidden
 |};
       rejects "postulate\n  wrong : (B {x} : B) → Set\n" "not in scope: B");
+  it "should infer an addend when clauses return a variable or a constructor"
+    (fun () ->
+      accepts
+        {|
+left-addend : ∀ {m} n → m + n ≡ m + n → ℕ
+left-addend {m} n _ = m
+
+infer-left-addend : ∀ m n → m + n ≡ m + n → ℕ
+infer-left-addend m n equality = left-addend n equality
+
+computed : infer-left-addend 3 5 refl ≡ 3
+computed = refl
+|});
   it "should elaborate let declarations between function binders" (fun () ->
       let prefix =
         {|
