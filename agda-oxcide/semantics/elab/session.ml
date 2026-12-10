@@ -260,6 +260,10 @@ let find_entity e (expr : Parse.expr) =
           (fun (entry : entity Scope.entry) -> entry.entity)
           (Scope.find scope name)
 
+(* Whether a declared signature still waits for its definition. *)
+let is_pending e id =
+  List.exists (fun (other, _) -> Int.equal other id) e.pending
+
 let pending_fixity e name =
   match Names.find_opt name e.fixities with
   | Some fixity -> fixity

@@ -143,8 +143,7 @@ let function_of e name =
          e.pending)
   else
     match Scope.find e.scope name with
-    | Some { entity = Global (id, _); _ } when List.mem_assoc id e.pending ->
-        Some id
+    | Some { entity = Global (id, _); _ } when is_pending e id -> Some id
     | _ -> None
 
 let end_group e =
