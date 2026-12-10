@@ -59,10 +59,24 @@ type builtin =
 type strict = Force | Force_lemma of int
 type text_kind = Character_type | String_type
 
+type character_property =
+  | Lower
+  | Digit
+  | Alpha
+  | Space
+  | Ascii
+  | Latin1
+  | Print
+  | Hex_digit
+
 type text_operation =
   | Char_to_nat
   | Nat_to_char
   | Char_equal
+  | Char_property of character_property
+  | Char_upper
+  | Char_lower
+  | Show_char
   | String_append
   | String_equal
   | Show_nat

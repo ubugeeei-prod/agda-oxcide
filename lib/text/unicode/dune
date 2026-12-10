@@ -1,0 +1,16 @@
+(library
+ (name unicode)
+ (public_name agx-text.unicode)
+ (modules unicode unicode_data)
+ (private_modules unicode_data)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name unicode_test)
+ (modules unicode_test)
+ (libraries agx-text.unicode agx-test))
+
+(install
+ (section share)
+ (files unicode_license.txt))

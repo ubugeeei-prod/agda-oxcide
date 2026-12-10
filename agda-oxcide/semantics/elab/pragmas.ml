@@ -201,6 +201,11 @@ let primitive e token name expected =
     | None -> fail e token ("primitive needs the " ^ name ^ " builtin")
   in
   let known name = Def (builtin_id name) in
+  let bool () =
+    ignore (builtin_id "TRUE");
+    ignore (builtin_id "FALSE");
+    known "BOOL"
+  in
   let arrow domain codomain = Pi (Core.explicit "", domain, codomain) in
   let validate expected_type definition =
     if
@@ -210,6 +215,13 @@ let primitive e token name expected =
     Primitive definition
   in
   let operation kind type_ = validate type_ (Text_operation kind) in
+  let property property =
+    operation (Char_property property) (arrow (known "CHAR") (bool ()))
+  in
+  let char_case kind =
+    let char = known "CHAR" in
+    operation kind (arrow char char)
+  in
   match name with
   | "primCharType" | "primStringType" ->
       validate (Sort (Universe (Def Core.level_zero)))
@@ -221,17 +233,25 @@ let primitive e token name expected =
       operation Nat_to_char (arrow (known "NATURAL") (known "CHAR"))
   | "primCharEquality" ->
       let char = known "CHAR" in
-      ignore (known "TRUE");
-      ignore (known "FALSE");
-      operation Char_equal (arrow char (arrow char (known "BOOL")))
+      operation Char_equal (arrow char (arrow char (bool ())))
+  | "primIsLower" -> property Lower
+  | "primIsDigit" -> property Digit
+  | "primIsAlpha" -> property Alpha
+  | "primIsSpace" -> property Space
+  | "primIsAscii" -> property Ascii
+  | "primIsLatin1" -> property Latin1
+  | "primIsPrint" -> property Print
+  | "primIsHexDigit" -> property Hex_digit
+  | "primToUpper" -> char_case Char_upper
+  | "primToLower" -> char_case Char_lower
+  | "primShowChar" ->
+      operation Show_char (arrow (known "CHAR") (known "STRING"))
   | "primStringAppend" ->
       let string = known "STRING" in
       operation String_append (arrow string (arrow string string))
   | "primStringEquality" ->
       let string = known "STRING" in
-      ignore (known "TRUE");
-      ignore (known "FALSE");
-      operation String_equal (arrow string (arrow string (known "BOOL")))
+      operation String_equal (arrow string (arrow string (bool ())))
   | "primShowNat" ->
       operation Show_nat (arrow (known "NATURAL") (known "STRING"))
   | "primShowInteger" ->

@@ -7,8 +7,12 @@ open import Agda.Builtin.Nat using (zero; suc; _+_; _-_; _*_; _==_)
 open import Agda.Builtin.Bool using (Bool; false; true)
 open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.Maybe using (Maybe)
-open import Agda.Builtin.Char using (Char; primCharToNat; primNatToChar; primCharEquality)
-open import Agda.Builtin.String using (String; primStringAppend; primStringEquality; primShowNat)
+open import Agda.Builtin.Char using
+  (Char; primCharToNat; primNatToChar; primCharEquality; primIsLower; primIsDigit;
+   primIsAlpha; primIsSpace; primIsAscii; primIsLatin1; primIsPrint; primIsHexDigit;
+   primToUpper; primToLower)
+open import Agda.Builtin.String using
+  (String; primStringAppend; primStringEquality; primShowNat; primShowChar)
 open import Agda.Builtin.Int using (Int; pos; negsuc; primShowInteger)
 
 -- The kernel evaluates these builtins directly on literals. The clauses in
@@ -56,6 +60,48 @@ character-code = refl
 
 different-characters : primCharEquality 'A' 'a' ≡ false
 different-characters = refl
+
+unicode-upper : primToUpper 'σ' ≡ 'Σ'
+unicode-upper = refl
+
+unicode-lower : primToLower 'Σ' ≡ 'σ'
+unicode-lower = refl
+
+unicode-is-lower : primIsLower 'σ' ≡ true
+unicode-is-lower = refl
+
+unicode-letter : primIsAlpha '猫' ≡ true
+unicode-letter = refl
+
+ascii-digit : primIsDigit '\x0660' ≡ false
+ascii-digit = refl
+
+unicode-space : primIsSpace '\xa0' ≡ true
+unicode-space = refl
+
+unicode-line-separator : primIsSpace '\x2028' ≡ false
+unicode-line-separator = refl
+
+ascii-bound : primIsAscii '\x80' ≡ false
+ascii-bound = refl
+
+latin1-bound : primIsLatin1 '\xff' ≡ true
+latin1-bound = refl
+
+unicode-printable : primIsPrint '😀' ≡ true
+unicode-printable = refl
+
+ascii-hex-digit : primIsHexDigit 'F' ≡ true
+ascii-hex-digit = refl
+
+show-unicode-character : primShowChar '猫' ≡ "'猫'"
+show-unicode-character = refl
+
+show-newline-character : primShowChar '\n' ≡ "'\\n'"
+show-newline-character = refl
+
+show-apostrophe-character : primShowChar '\'' ≡ "'''"
+show-apostrophe-character = refl
 
 append-number : primStringAppend "猫" (primShowNat 42) ≡ "猫42"
 append-number = refl

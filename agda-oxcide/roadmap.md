@@ -49,25 +49,25 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-11 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library. Of those, 558 check.
+1,187 modules under `src` of the pinned standard library. Of those, 559 check.
 Each failure is recorded at its first diagnostic, including those that come
 from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 138 | the result family for a sum eliminator remains unsolved at line 1083 | `Data.Fin.Properties` |
-| 45 | the character builtin module lacks `primIsLower` at line 25 | `Data.Char.Base` |
+| 149 | the result family for a sum eliminator remains unsolved at line 1083 | `Data.Fin.Properties` |
 | 43 | `Agda.Builtin.Size` | `Size` |
 | 39 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 | 35 | termination checking fails for `<₋-accessible[_]` at line 88 | `Relation.Binary.Construct.Add.Infimum.Strict` |
+| 35 | an implicit argument remains unsolved at line 52 | `Data.List.Relation.Binary.Pointwise.Base` |
 | 31 | implicit function types in a sum fail conversion at line 54 | `Relation.Binary.Construct.Intersection` |
 | 18 | an implicit argument remains unsolved at line 107 | `Data.Vec.N-ary` |
-| 14 | an implicit argument remains unsolved at line 52 | `Data.List.Relation.Binary.Pointwise.Base` |
 | 12 | `Agda.Builtin.Word` | `Data.Word64.Base` |
+| 11 | a dependent pair type fails conversion at line 47 | `Data.Product.Nary.NonDependent` |
 | 11 | termination checking fails for `map+` at line 130 | `Data.List.Kleene.Base` |
 
 Behind these are instance search, module application, `do` notation, record
-updates, the builtin modules for strings, characters, input and output, and
+updates, the builtin modules for strings, input and output, and
 reflection, and whatever each root module needs after its first failure.
 These counts say what to do next. They are not a measure of how much of the
 language is implemented.

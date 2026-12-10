@@ -181,6 +181,9 @@ primitive
   primCharToNat : Char → Nat
   primNatToChar : Nat → Char
   primCharEquality : Char → Char → Bool
+  primIsLower primIsDigit primIsAlpha primIsSpace primIsAscii
+    primIsLatin1 primIsPrint primIsHexDigit : Char → Bool
+  primToUpper primToLower : Char → Char
 |}
 
 let string =
@@ -190,6 +193,7 @@ module Agda.Builtin.String where
 
 open import Agda.Builtin.Nat using (Nat)
 open import Agda.Builtin.Bool using (Bool)
+open import Agda.Builtin.Char using (Char)
 
 private
   primitive primStringType : Set
@@ -203,6 +207,7 @@ primitive
   primStringAppend : String → String → String
   primStringEquality : String → String → Bool
   primShowNat : Nat → String
+  primShowChar : Char → String
 |}
 
 let int =

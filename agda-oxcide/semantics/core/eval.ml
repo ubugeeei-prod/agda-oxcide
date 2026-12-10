@@ -1,5 +1,52 @@
 open Term
 
+let ascii_digit scalar = scalar >= 0x30 && scalar <= 0x39
+
+let character_property property scalar =
+  match property with
+  | Lower -> Unicode.is_lower scalar
+  | Digit -> ascii_digit scalar
+  | Alpha -> Unicode.is_alpha scalar
+  | Space -> Unicode.is_space scalar
+  | Ascii -> scalar < 0x80
+  | Latin1 -> scalar < 0x100
+  | Print -> Unicode.is_print scalar
+  | Hex_digit ->
+      let lowered = scalar lor 0x20 in
+      ascii_digit scalar || (lowered >= 0x61 && lowered <= 0x66)
+
+let display_character scalar =
+  let escape =
+    match scalar with
+    | 7 -> Some "\\a"
+    | 8 -> Some "\\b"
+    | 9 -> Some "\\t"
+    | 10 -> Some "\\n"
+    | 11 -> Some "\\v"
+    | 12 -> Some "\\f"
+    | 13 -> Some "\\r"
+    | 34 -> Some "\\\""
+    | 92 -> Some "\\\\"
+    | 127 -> Some "\\DEL"
+    | scalar when scalar < 32 ->
+        Some ("\\" ^ Iarray.get Unicode.ascii_control_names scalar)
+    | scalar when not (Unicode.is_print scalar) ->
+        Some ("\\" ^ string_of_int scalar)
+    | _ -> None
+  in
+  match escape with
+  | Some escaped -> "'" ^ escaped ^ "'"
+  | None ->
+      let width =
+        if scalar < 0x80 then 1
+        else if scalar < 0x800 then 2
+        else if scalar < 0x10000 then 3
+        else 4
+      in
+      let output = Bytes.make (width + 2) '\'' in
+      ignore (Utf8.encode_into output ~offset:1 scalar);
+      Bytes.unsafe_to_string output
+
 (* A level as a term: the maximum of its shifted atoms and its constant. *)
 let level_term constant atoms =
   let rec successor term count =
@@ -133,7 +180,9 @@ and apply_text st id operation arguments =
   in
   tick st;
   match (operation, arguments) with
-  | (Char_to_nat | Nat_to_char | Show_nat | Show_int _), [ input ] -> (
+  | ( ( Char_to_nat | Nat_to_char | Char_property _ | Char_upper | Char_lower
+      | Show_char | Show_nat | Show_int _ ),
+      [ input ] ) -> (
       let input = force st input in
       match (operation, input) with
       | Char_to_nat, VLit (Character scalar) -> VLit (Nat scalar)
@@ -143,6 +192,14 @@ and apply_text st id operation arguments =
             (Character
                (if scalar >= 0xd800 && scalar <= 0xdfff then 0xfffd else scalar))
       | Show_nat, VLit (Nat number) -> VLit (Text (string_of_int number))
+      | Char_property property, VLit (Character scalar) ->
+          boolean (character_property property scalar)
+      | Char_upper, VLit (Character scalar) ->
+          VLit (Character (Unicode.to_upper scalar))
+      | Char_lower, VLit (Character scalar) ->
+          VLit (Character (Unicode.to_lower scalar))
+      | Show_char, VLit (Character scalar) ->
+          VLit (Text (display_character scalar))
       | Show_int { positive; negative }, VCon (constructor, [ magnitude ])
         when constructor = positive || constructor = negative -> (
           match force st magnitude with

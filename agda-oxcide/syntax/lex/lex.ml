@@ -427,8 +427,7 @@ let scan_line_comment tokens =
       | _ -> advance tokens
   done
 
-let literal_space scalar =
-  scalar <> 0x85 && scalar <> 0x2028 && scalar <> 0x2029 && Utf8.is_space scalar
+let literal_space = Unicode.is_space
 
 let scan_quoted tokens quote start =
   advance tokens;
@@ -462,44 +461,6 @@ exception Literal_error of string
 
 let invalid_decoding message =
   #{ scalar = raise (Literal_error message); next = 0 }
-
-let escape_names =
-  Iarray.of_array
-    [|
-      "NUL";
-      "SOH";
-      "STX";
-      "ETX";
-      "EOT";
-      "ENQ";
-      "ACK";
-      "BEL";
-      "BS";
-      "HT";
-      "LF";
-      "VT";
-      "FF";
-      "CR";
-      "SO";
-      "SI";
-      "DLE";
-      "DC1";
-      "DC2";
-      "DC3";
-      "DC4";
-      "NAK";
-      "SYN";
-      "ETB";
-      "CAN";
-      "EM";
-      "SUB";
-      "ESC";
-      "FS";
-      "GS";
-      "RS";
-      "US";
-      "SP";
-    |]
 
 let digit = function
   | '0' .. '9' as c -> Char.code c - Char.code '0'
@@ -562,12 +523,14 @@ let literal_escape bytes stop position =
         gap (position + decoded.#width)
       else if literal_name bytes stop position "DEL" then
         #{ scalar = 127; next = position + 3 }
+      else if literal_name bytes stop position "SP" then
+        #{ scalar = 32; next = position + 2 }
       else
         let rec name code =
-          if code = Iarray.length escape_names then
+          if code = Iarray.length Unicode.ascii_control_names then
             invalid_decoding "unrecognized escape"
           else
-            let spelling = Iarray.get escape_names code in
+            let spelling = Iarray.get Unicode.ascii_control_names code in
             let length = String.length spelling in
             if literal_name bytes stop position spelling then
               #{ scalar = code; next = position + length }
