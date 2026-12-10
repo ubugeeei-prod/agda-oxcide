@@ -276,6 +276,60 @@ let levels_evaluate_to_maxima () =
     (Eval.quote st 2 (Eval.eval st [ b; a ] max) = max)
     "a normal maximum changed"
 
+let strict_call id input continuation =
+  List.fold_left
+    (fun fn argument -> App (fn, argument))
+    (Def id)
+    [ Def level_zero; Def level_zero; set; set; input; continuation ]
+
+let strict_primitives_wait_for_the_input_head () =
+  let st = create () in
+  let nat, zero, _, _ = naturals st in
+  let force = add st "primForce" set (Primitive (Strict Force)) in
+  let identity = Lam (explicit "n", Var 0) in
+  let neutral = strict_call force (Var 0) identity in
+  let rigid_value = VRigid (0, []) in
+  let stuck = Eval.eval st [ rigid_value ] neutral in
+  (match stuck with
+  | VBlocked (_, _, blocker) -> equal_int ~expected:rigid blocker
+  | _ -> fail "strict application reduced on a neutral input");
+  require (Eval.quote st 1 stuck = neutral) "a stuck application changed";
+  let meta = fresh_meta st in
+  let waiting = Eval.eval st [] (strict_call force (Meta meta) identity) in
+  (match waiting with
+  | VBlocked (_, _, blocker) -> equal_int ~expected:meta blocker
+  | _ -> fail "strict application did not remember its blocker");
+  let before = remaining_steps st in
+  require (Eval.force st waiting == waiting) "the unresolved input was retried";
+  equal_int ~expected:before (remaining_steps st);
+  st.metas.(meta).solution <- Some (VCon (zero, []));
+  require (Eval.quote st 0 waiting = Con zero) "the solved input did not resume";
+  let opaque = add st "opaque" (Def nat) Axiom in
+  (match Eval.eval st [] (strict_call force (Def opaque) identity) with
+  | VBlocked (_, _, blocker) -> equal_int ~expected:rigid blocker
+  | _ -> fail "strict application reduced on an opaque input");
+  require
+    (Eval.quote st 0 (Eval.eval st [] (strict_call force (Def nat) identity))
+    = Def nat)
+    "a datatype head did not reduce";
+  let constant = Lam (explicit "x", Lam (explicit "y", Var 1)) in
+  let overapplied = App (strict_call force (Con zero) constant, Def nat) in
+  require
+    (Eval.quote st 0 (Eval.eval st [] overapplied) = Con zero)
+    "strict application discarded a later argument";
+  let lemma =
+    add st "primForceLemma" set (Primitive (Strict (Force_lemma zero)))
+  in
+  require
+    (Eval.quote st 0 (Eval.eval st [] (strict_call lemma (Con zero) identity))
+    = Con zero)
+    "the lemma did not use its stored constructor";
+  let st = create ~max_steps:0 () in
+  let force = add st "primForce" set (Primitive (Strict Force)) in
+  raises ~expected:"step budget"
+    ~matches:(function Resource_exhausted Steps -> true | _ -> false)
+    (fun () -> ignore (Eval.eval st [] (strict_call force set identity)))
+
 let evaluation_is_bounded () =
   let st = create ~max_steps:3 () in
   let _, zero, suc, plus = naturals st in
@@ -313,5 +367,7 @@ let () =
         an_eta_record_split_never_blocks;
       it "should ensure that levels evaluate to maxima"
         levels_evaluate_to_maxima;
+      it "should wait for strict inputs and retain subsequent applications"
+        strict_primitives_wait_for_the_input_head;
       it "should ensure that evaluation is bounded" evaluation_is_bounded;
     ]

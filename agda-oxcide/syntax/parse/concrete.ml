@@ -111,6 +111,7 @@ and block =
   | Instance_block
   | Mutual
   | Postulate
+  | Primitive
   | Variable
   | Field
   | Opaque

@@ -108,6 +108,39 @@ and declare_one e ctx (declaration : Parse.declaration) =
                     names
               | _ -> fail e inner.token "only type signatures can be postulated")
             inner
+      | Parse.Primitive ->
+          if ctx.level <> 0 then
+            unsupported e token
+              "primitive declarations in a parameterized context";
+          List.iter
+            (fun (inner : Parse.declaration) ->
+              match inner.decl with
+              | Parse.Signature
+                  {
+                    names;
+                    type_;
+                    irrelevant = false;
+                    visibility = Parse.Explicit;
+                  } ->
+                  List.iter
+                    (fun token ->
+                      let name = text e token in
+                      fresh e token name Definition;
+                      let mark = Core.meta_count e.core in
+                      let term, _, _ = Generalization.signature e ctx type_ in
+                      finish_declaration e mark;
+                      let definition =
+                        strict_primitive e token name (eval e ctx term)
+                      in
+                      let id = add_function e ctx name term in
+                      (Core.global e.core id).definition <- definition;
+                      declare e name (Global (id, 0, 0)))
+                    names
+              | _ ->
+                  fail e inner.token
+                    "only explicit relevant type signatures can declare \
+                     primitives")
+            inner
       | Parse.Variable ->
           List.iter
             (fun (inner : Parse.declaration) ->

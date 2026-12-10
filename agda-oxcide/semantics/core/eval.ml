@@ -79,9 +79,43 @@ and apply_global st id arguments =
       | Level_suc, [ level ] -> level_successor st level
       | Level_max, [ left; right ] -> level_maximum st left right
       | Level_zero, [] -> zero_level
+      | Strict strict, _ -> apply_strict st id strict arguments
       | _ -> VDef (id, spine_of arguments))
   | Axiom | Datatype _ -> VDef (id, spine_of arguments)
   | Constructor _ -> raise (Internal "constructor used as a definition")
+
+and apply_strict st id strict arguments =
+  match arguments with
+  | _ :: _ :: _ :: _ :: input :: continuation :: rest ->
+      tick st;
+      enter st;
+      let input = force st input in
+      let blocker =
+        match input with
+        | VFlex (meta, _) -> Some meta
+        | VBlocked (_, _, blocker) -> Some blocker
+        | VDef (head, _) -> (
+            match (global st head).definition with
+            | Datatype _ -> None
+            | _ when head = erased -> None
+            | _ -> Some rigid)
+        | VRigid _ -> Some rigid
+        | VCon _ | VLam _ | VPi _ | VSort _ | VLit _ | VLevel _ -> None
+      in
+      let result =
+        match blocker with
+        | Some blocker -> VBlocked (id, spine_of arguments, blocker)
+        | None ->
+            let result =
+              match strict with
+              | Force -> apply st continuation input
+              | Force_lemma refl -> VCon (refl, [])
+            in
+            List.fold_left (apply st) result rest
+      in
+      st.depth <- st.depth - 1;
+      result
+  | _ -> VDef (id, spine_of arguments)
 
 and builtin_nat st builtin arguments =
   let boolean value =

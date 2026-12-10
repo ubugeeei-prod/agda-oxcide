@@ -34,6 +34,7 @@ let the_builtin_set_is_explicit () =
       "Agda.Builtin.Equality";
       "Agda.Builtin.Unit";
       "Agda.Builtin.Sigma";
+      "Agda.Builtin.Strict";
     ]
 
 let () =

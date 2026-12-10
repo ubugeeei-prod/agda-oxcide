@@ -4,6 +4,14 @@ module eval where
 
 open import Agda.Builtin.Nat using (zero; suc; _+_; _-_) renaming (Nat to ℕ)
 open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.Strict using (primForce; primForceLemma)
+
+-- A numeral has a ready head. A variable needs the propositional witness.
+strict-ready : ∀ (f : ℕ → ℕ) → primForce 2 f ≡ f 2
+strict-ready f = refl
+
+strict-witness : ∀ (x : ℕ) (f : ℕ → ℕ) → primForce x f ≡ f x
+strict-witness x f = primForceLemma x f
 
 -- Terms name a variable by its distance from the innermost binder (an index);
 -- values name it by its distance from the outermost (a level). With n

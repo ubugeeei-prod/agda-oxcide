@@ -267,6 +267,7 @@ and declaration cursor =
         else if word cursor "infixl" then fixity cursor first Left
         else if word cursor "infixr" then fixity cursor first Right
         else if word cursor "postulate" then block_of Postulate
+        else if word cursor "primitive" then block_of Primitive
         else if word cursor "private" then block_of Private
         else if word cursor "abstract" then block_of Abstract
         else if word cursor "instance" then block_of Instance_block

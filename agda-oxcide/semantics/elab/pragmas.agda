@@ -13,15 +13,22 @@ open import Agda.Builtin.Equality using (_≡_; refl)
 -- admits a declaration that the laxer one rejects.
 data Declaration : Set where
   definition postulated : Declaration
+  declared-primitive : Bool → Declaration
 
 admits : (safe : Bool) → Declaration → Bool
 admits safe definition = true
 admits false postulated = true
 admits true postulated = false
+admits safe (declared-primitive checked) = checked
 
 safe-admits-less : ∀ d → admits true d ≡ true → admits false d ≡ true
 safe-admits-less definition p = refl
 safe-admits-less postulated ()
+safe-admits-less (declared-primitive checked) p = p
+
+-- A primitive is admitted only with a checked signature, regardless of mode.
+primitive-needs-signature : ∀ safe → admits safe (declared-primitive false) ≡ false
+primitive-needs-signature safe = refl
 
 -- Definitions are always admitted; --safe only removes postulates.
 definitions-admitted : ∀ safe → admits safe definition ≡ true

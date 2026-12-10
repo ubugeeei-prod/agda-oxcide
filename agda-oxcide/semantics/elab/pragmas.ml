@@ -115,6 +115,80 @@ let verify_builtin e token kind id =
                builtin")
         equations
 
+(* Primitive declarations install kernel operations only after checking their
+   complete dependent types. For the strict lemma, also check that the
+   equality builtin and its constructor form ordinary identity. *)
+let strict_primitive e token name type_ =
+  let core = e.core in
+  let level = Def level_type in
+  let set index = Sort (Universe (Var index)) in
+  let hidden name domain body =
+    Pi ({ (explicit name) with visibility = Implicit }, domain, body)
+  in
+  let explicit_pi name domain body = Pi (explicit name, domain, body) in
+  let apply fn arguments =
+    List.fold_left (fun fn argument -> App (fn, argument)) fn arguments
+  in
+  let has_type actual expected =
+    Core.convertible core 0 actual (Core.eval core [] expected)
+  in
+  let dependent_function result =
+    hidden "a" level
+      (hidden "b" level
+         (hidden "A" (set 1)
+            (hidden "B"
+               (explicit_pi "y" (Var 0) (set 2))
+               (explicit_pi "x" (Var 1)
+                  (explicit_pi "f"
+                     (explicit_pi "y" (Var 2) (App (Var 2, Var 0)))
+                     result)))))
+  in
+  let result = App (Var 2, Var 1) in
+  let strict, expected =
+    match name with
+    | "primForce" -> (Force, dependent_function result)
+    | "primForceLemma" ->
+        let force =
+          match Scope.find e.scope "primForce" with
+          | Some { entity = Global (id, 0, 0); _ }
+            when (Core.global core id).definition = Primitive (Strict Force) ->
+              Def id
+          | _ -> fail e token "primForceLemma needs primForce in scope"
+        in
+        let equality, refl =
+          match (builtin e "EQUALITY", builtin e "REFL") with
+          | Some equality, Some refl -> (equality, refl)
+          | _ -> fail e token "primForceLemma needs the EQUALITY builtin"
+        in
+        let equality_type =
+          hidden "a" level
+            (hidden "A" (set 0)
+               (explicit_pi "x" (Var 0) (explicit_pi "y" (Var 1) (set 3))))
+        in
+        let refl_type =
+          hidden "a" level
+            (hidden "A" (set 0)
+               (hidden "x" (Var 0)
+                  (apply (Def equality) [ Var 2; Var 1; Var 0; Var 0 ])))
+        in
+        let info = Core.constructor_info core refl in
+        if
+          info.datatype <> equality || info.parameters <> 3 || info.fields <> 0
+          || (not
+                (has_type (Core.global core equality).type_value equality_type))
+          || not (has_type (Core.global core refl).type_value refl_type)
+        then fail e token "primForceLemma needs the standard equality type";
+        let lhs = apply force [ Var 5; Var 4; Var 3; Var 2; Var 1; Var 0 ] in
+        let rhs = App (Var 0, Var 1) in
+        ( Force_lemma refl,
+          dependent_function (apply (Def equality) [ Var 4; result; lhs; rhs ])
+        )
+    | _ -> unsupported e token ("primitive " ^ name)
+  in
+  if not (has_type type_ expected) then
+    fail e token (name ^ " does not have the type of the primitive");
+  Primitive (Strict strict)
+
 let pragma e token =
   match pragma_words e token with
   | "OPTIONS" :: options ->

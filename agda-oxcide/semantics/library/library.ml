@@ -149,6 +149,18 @@ infixr 4 _,_
 {-# BUILTIN SIGMA Σ #-}
 |}
 
+let strict =
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+
+module Agda.Builtin.Strict where
+
+open import Agda.Builtin.Equality
+
+primitive
+  primForce      : ∀ {a b} {A : Set a} {B : A → Set b} (x : A) → (∀ x → B x) → B x
+  primForceLemma : ∀ {a b} {A : Set a} {B : A → Set b} (x : A) (f : ∀ x → B x) → primForce x f ≡ f x
+|}
+
 let modules =
   [
     ("Agda.Builtin.Bool", bool);
@@ -158,6 +170,7 @@ let modules =
     ("Agda.Builtin.Equality", equality);
     ("Agda.Builtin.Unit", unit);
     ("Agda.Builtin.Sigma", sigma);
+    ("Agda.Builtin.Strict", strict);
   ]
 
 let find name = List.assoc_opt name modules

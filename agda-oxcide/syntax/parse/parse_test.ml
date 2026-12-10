@@ -53,6 +53,19 @@ let empty_blocks_close_before_the_next_sibling () =
   | [ { decl = Parse.Data { constructors = Some []; _ }; _ }; _; _ ] -> ()
   | _ -> fail "an empty constructor block consumed its sibling"
 
+let primitive_blocks_keep_their_signatures () =
+  match
+    declarations "primitive\n  first : Set\n  second : Set\nnext : Set\n"
+  with
+  | [
+   { decl = Parse.Block (Parse.Primitive, [ first; second ]); _ };
+   { decl = Parse.Signature _; _ };
+  ] -> (
+      match (first.decl, second.decl) with
+      | Parse.Signature _, Parse.Signature _ -> ()
+      | _ -> fail "expected two primitive signatures")
+  | _ -> fail "the primitive block did not end before its sibling"
+
 let operators_stay_raw_until_names_resolve () =
   match declarations "(x ∷ xs) ++ ys = x ∷ (xs ++ ys)\n" with
   | [ declaration ] -> (
@@ -301,6 +314,8 @@ let () =
         a_top_level_header_owns_unindented_declarations;
       it "should ensure that empty blocks close before the next sibling"
         empty_blocks_close_before_the_next_sibling;
+      it "should put the primitive signatures in their own layout block"
+        primitive_blocks_keep_their_signatures;
       it "should ensure that operators stay raw until names resolve"
         operators_stay_raw_until_names_resolve;
       it "should ensure that with, rewrite, and where attach to their clause"

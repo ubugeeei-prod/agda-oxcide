@@ -49,7 +49,14 @@ type builtin =
   | Nat_div_helper
   | Nat_mod_helper
 
-type primitive = Level_type | Level_zero | Level_suc | Level_max
+type strict = Force | Force_lemma of int
+
+type primitive =
+  | Level_type
+  | Level_zero
+  | Level_suc
+  | Level_max
+  | Strict of strict
 
 type function_ = {
   mutable tree : tree option;
