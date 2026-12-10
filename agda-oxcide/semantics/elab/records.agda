@@ -3,6 +3,27 @@
 module records where
 
 open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.Nat using (Nat; _+_)
+
+-- These laws elaborate over earlier fields before those fields become
+-- projections. The constructors below require each written association.
+record LeftComposition : Set where
+  infixl 5 _∘_
+  field
+    _∘_ : Nat → Nat → Nat
+    law : (a b c : Nat) → a ∘ b ∘ c ≡ (a ∘ b) ∘ c
+
+record RightComposition : Set where
+  infixr 8 _∘_
+  field
+    _∘_ : Nat → Nat → Nat
+    law : (a b c : Nat) → a ∘ b ∘ c ≡ a ∘ (b ∘ c)
+
+left-composition : LeftComposition
+left-composition = record { _∘_ = _+_ ; law = λ a b c → refl }
+
+right-composition : RightComposition
+right-composition = record { _∘_ = _+_ ; law = λ a b c → refl }
 
 -- A record is a datatype with one constructor whose fields are projected.
 -- These are the laws the checker gives a record with eta, stated for the

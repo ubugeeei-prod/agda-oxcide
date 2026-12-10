@@ -11,34 +11,11 @@ open Records
 open Pragmas
 open Imports
 
-let rec collect_fixities e (declarations : Parse.declaration list) =
-  List.iter
-    (fun (declaration : Parse.declaration) ->
-      match declaration.decl with
-      | Parse.Fixity { associativity; level; names } ->
-          let associativity =
-            match associativity with
-            | Parse.Left -> Mixfix.Left
-            | Parse.Right -> Mixfix.Right
-            | Parse.Non -> Mixfix.Non
-          in
-          List.iter
-            (fun name ->
-              e.fixities <-
-                Names.add (text e name)
-                  { Mixfix.associativity; level }
-                  e.fixities)
-            names
-      | Parse.Block (_, inner) -> collect_fixities e inner
-      | Parse.Record { body = Some body; _ } -> collect_fixities e body
-      | _ -> ())
-    declarations
-
 (* Elaborate declarations in order. Returns the context in which the names
    they define hide variables of the same name, and those names. *)
 let rec declarations_hiding e ctx (list : Parse.declaration list) =
   let fixities = e.fixities in
-  collect_fixities e list;
+  e.fixities <- declared_fixities e fixities list;
   let ctx = ref ctx in
   let hidden = ref [] in
   let step token =
@@ -365,7 +342,7 @@ and mutual e ctx (inner : Parse.declaration list) =
   (* Declare every signature and datatype header first, in source order, then
      check the rest: a body may use a name whose signature comes later. *)
   let fixities = e.fixities in
-  collect_fixities e inner;
+  e.fixities <- declared_fixities e fixities inner;
   let rest =
     List.filter
       (fun (declaration : Parse.declaration) ->

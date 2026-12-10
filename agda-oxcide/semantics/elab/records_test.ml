@@ -11,94 +11,6 @@ record Pair (A B : Set) : Set where
 open Pair
 |}
 
-let fields_become_projections () =
-  accepts
-    (pair
-   ^ {|
-p : Pair ℕ Bool
-p = 1 , true
-a : fst p ≡ 1
-a = refl
-b : Pair.snd p ≡ true
-b = refl
-swap : ∀ {A B} → Pair A B → Pair B A
-swap q = snd q , fst q
-c : fst (swap p) ≡ true
-c = refl
-|}
-    );
-  (* Projections are not in scope until the record module is opened. *)
-  rejects
-    {|
-record R : Set where
-  field
-    n : ℕ
-x : R → ℕ
-x r = n r
-|}
-    "not in scope: n"
-
-let records_have_eta () =
-  accepts
-    (pair
-   ^ {|
-η : ∀ {A B} (p : Pair A B) → p ≡ (fst p , snd p)
-η p = refl
-record Unit : Set where
-  constructor tt
-one : (u : Unit) → u ≡ tt
-one u = refl
-|}
-    );
-  (* A datatype with one constructor has no eta. *)
-  rejects
-    {|
-data Unit : Set where
-  tt : Unit
-one : (u v : Unit) → u ≡ v
-one u v = refl
-|}
-    "!=<";
-  rejects
-    {|
-record Box : Set where
-  no-eta-equality
-  constructor box
-  field
-    out : ℕ
-open Box
-η : (b : Box) → b ≡ box (out b)
-η b = refl
-|}
-    "!=<"
-
-let later_fields_may_depend_on_earlier_ones () =
-  accepts
-    {|
-record Σ (A : Set) (B : A → Set) : Set where
-  constructor _,_
-  field
-    fst : A
-    snd : B fst
-open Σ
-p : Σ ℕ (λ n → n ≡ 2)
-p = 2 , refl
-a : fst p ≡ 2
-a = refl
-q : Σ ℕ (λ n → n ≡ 2)
-q = record { fst = 2 ; snd = refl }
-|}
-
-let record_constructors_are_patterns () =
-  accepts
-    (pair
-   ^ {|
-add : Pair ℕ ℕ → ℕ
-add (m , n) = m + n
-a : add (1 , 2) ≡ 3
-a = refl
-|})
-
 let fields_must_fit_the_record's_universe () =
   rejects "record R : Set where\n  field\n    T : Set\n"
     "a field does not fit in the universe of its record";
@@ -233,38 +145,161 @@ record Sub (R : ℕ → ℕ → Set) : Set₁ where
     (variables ^ "record Bad : Set where\n  field\n    f : A → A\n")
     "a field does not fit in the universe of its record"
 
-let the_constructor_is_not_in_scope_inside_its_record () =
-  rejects
-    {|
-record Pair′ (A B : Set) : Set where
-  constructor _,′_
-  field
-    fst′ : A
-    snd′ : B
-  swap : Pair′ B A
-  swap = snd′ ,′ fst′
+let () =
+  describe "records" @@ fun it ->
+  it "should ensure that fields become projections" (fun () ->
+      accepts
+        (pair
+       ^ {|
+p : Pair ℕ Bool
+p = 1 , true
+a : fst p ≡ 1
+a = refl
+b : Pair.snd p ≡ true
+b = refl
+swap : ∀ {A B} → Pair A B → Pair B A
+swap q = snd q , fst q
+c : fst (swap p) ≡ true
+c = refl
 |}
-    "is not a function type, but it is applied";
-  accepts
-    {|
-record Pair′ (A B : Set) : Set where
-  constructor _,′_
+        );
+      (* Projections are not in scope until the record module is opened. *)
+      rejects
+        {|
+record R : Set where
   field
-    fst′ : A
-    snd′ : B
-  swap : Pair′ B A
-  swap = record { fst′ = snd′ ; snd′ = fst′ }
-a : Pair′.swap (1 ,′ true) ≡ (true ,′ 1)
+    n : ℕ
+x : R → ℕ
+x r = n r
+|}
+        "not in scope: n");
+  it "should ensure that records have eta" (fun () ->
+      accepts
+        (pair
+       ^ {|
+η : ∀ {A B} (p : Pair A B) → p ≡ (fst p , snd p)
+η p = refl
+record Unit : Set where
+  constructor tt
+one : (u : Unit) → u ≡ tt
+one u = refl
+|}
+        );
+      (* A datatype with one constructor has no eta. *)
+      rejects
+        {|
+data Unit : Set where
+  tt : Unit
+one : (u v : Unit) → u ≡ v
+one u v = refl
+|}
+        "!=<";
+      rejects
+        {|
+record Box : Set where
+  no-eta-equality
+  constructor box
+  field
+    out : ℕ
+open Box
+η : (b : Box) → b ≡ box (out b)
+η b = refl
+|}
+        "!=<");
+  it "should ensure that later fields may depend on earlier ones" (fun () ->
+      accepts
+        {|
+record Σ (A : Set) (B : A → Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B fst
+open Σ
+p : Σ ℕ (λ n → n ≡ 2)
+p = 2 , refl
+a : fst p ≡ 2
+a = refl
+q : Σ ℕ (λ n → n ≡ 2)
+q = record { fst = 2 ; snd = refl }
+|});
+  it "should use field fixities in later field signatures" (fun () ->
+      accepts
+        {|
+record Category : Set₁ where
+  infix 4 _≈_
+  infixr 9 _∘_
+  field
+    _≈_ : ℕ → ℕ → Set
+    _∘_ : ℕ → ℕ → ℕ
+  field
+    assoc : (h g f : ℕ) → (h ∘ g) ∘ f ≈ h ∘ (g ∘ f)
+|});
+  it "should keep differently associated fields in their own records" (fun () ->
+      let left =
+        {|
+record Left : Set where
+  infixl 5 _∘_
+  field
+    _∘_ : ℕ → ℕ → ℕ
+    law : (a b c : ℕ) → a ∘ b ∘ c ≡ (a ∘ b) ∘ c
+|}
+      in
+      let right =
+        {|
+record Right : Set where
+  infixr 8 _∘_
+  field
+    _∘_ : ℕ → ℕ → ℕ
+    law : (a b c : ℕ) → a ∘ b ∘ c ≡ a ∘ (b ∘ c)
+|}
+      in
+      accepts
+        (left ^ right
+       ^ {|
+left : Left
+left = record { _∘_ = _+_ ; law = λ a b c → refl }
+
+right : Right
+right = record { _∘_ = _+_ ; law = λ a b c → refl }
+|}
+        );
+      rejects (left ^ "open Left\n" ^ right) "different precedence levels");
+  it "should use default fixity for a binder that shadows a field" (fun () ->
+      rejects
+        {|
+record Shadow : Set where
+  infixr 9 _∘_
+  field
+    _∘_ : ℕ → ℕ → ℕ
+    law : (_∘_ : ℕ → ℕ → ℕ) (a b c : ℕ) →
+          a ∘ b ∘ c ≡ a ∘ (b ∘ c)
+|}
+        "could not parse this operator application");
+  it "should ensure that record constructors are patterns" (fun () ->
+      accepts
+        (pair
+       ^ {|
+add : Pair ℕ ℕ → ℕ
+add (m , n) = m + n
+a : add (1 , 2) ≡ 3
 a = refl
 |}
-
-let declarations_may_stand_between_the_fields () =
-  let defs = "module Defs (A : Set) where\n  Op : Set\n  Op = A → A → A\n" in
-  (* A later field may use what stands before it, and so may the rest of
+        ));
+  it "should ensure that fields must fit the record's universe"
+    fields_must_fit_the_record's_universe;
+  it
+    "should ensure that declarations after the fields belong to the record's \
+     module"
+    declarations_after_the_fields_belong_to_the_record's_module;
+  it "should ensure that declarations may stand between the fields" (fun () ->
+      let defs =
+        "module Defs (A : Set) where\n  Op : Set\n  Op = A → A → A\n"
+      in
+      (* A later field may use what stands before it, and so may the rest of
      the record's module, which also holds a definition given there. *)
-  accepts
-    (defs
-   ^ {|
+      accepts
+        (defs
+       ^ {|
 record Magma : Set₁ where
   field
     Carrier : Set
@@ -285,12 +320,12 @@ b = refl
 c : Magma.inv nat 1 ≡ 2
 c = refl
 |}
-    );
-  (* A module may be named there, a definition may take arguments and may
+        );
+      (* A module may be named there, a definition may take arguments and may
      be private, *)
-  accepts
-    (defs
-   ^ {|
+      accepts
+        (defs
+       ^ {|
 record R : Set₁ where
   field
     A : Set
@@ -309,11 +344,11 @@ r = record { A = ℕ ; op = _+_ ; x = 2 }
 t : R.y r ≡ 4
 t = refl
 |}
-    );
-  (* What a module opened there holds is not the record's, *)
-  rejects
-    (defs
-   ^ {|
+        );
+      (* What a module opened there holds is not the record's, *)
+      rejects
+        (defs
+       ^ {|
 record Magma : Set₁ where
   field
     Carrier : Set
@@ -323,32 +358,31 @@ record Magma : Set₁ where
 x : Magma → Set
 x m = Magma.Op m
 |}
-    )
-    "not in scope: Magma.Op";
-  (* and nothing but these may stand before the last field. *)
-  let refused declaration =
-    rejects
-      ("record R : Set₁ where\n  field\n    A : Set\n" ^ declaration
-     ^ "  field\n    x : A\n")
-      "this declaration cannot stand before the last field of a record"
-  in
-  refused "  data D : Set where\n    d : D\n";
-  refused "  f : ℕ → ℕ\n  f zero = zero\n  f (suc n) = n\n";
-  refused "  postulate\n    p : A\n";
-  refused "  B : Set\n  B = A\n    where\n    C = A\n"
-
-let a_field_takes_a_name_that_is_free () =
-  rejects "record R (A : Set) : Set where\n  field\n    A : ℕ\n"
-    "duplicate definition of A";
-  rejects "record R : Set where\n  field\n    a : ℕ\n    a : ℕ\n"
-    "duplicate definition of a";
-  rejects "record R : Set where\n  field\n    a : ℕ\n  a : ℕ\n  a = 0\n"
-    "duplicate definition of a";
-  rejects "record R : Set where\n  field\n    refl : ℕ\n"
-    "duplicate definition of refl";
-  (* Records may share a field name, also where one of them is open. *)
-  accepts
-    {|
+        )
+        "not in scope: Magma.Op";
+      (* and nothing but these may stand before the last field. *)
+      let refused declaration =
+        rejects
+          ("record R : Set₁ where\n  field\n    A : Set\n" ^ declaration
+         ^ "  field\n    x : A\n")
+          "this declaration cannot stand before the last field of a record"
+      in
+      refused "  data D : Set where\n    d : D\n";
+      refused "  f : ℕ → ℕ\n  f zero = zero\n  f (suc n) = n\n";
+      refused "  postulate\n    p : A\n";
+      refused "  B : Set\n  B = A\n    where\n    C = A\n");
+  it "should ensure that a field takes a name that is free" (fun () ->
+      rejects "record R (A : Set) : Set where\n  field\n    A : ℕ\n"
+        "duplicate definition of A";
+      rejects "record R : Set where\n  field\n    a : ℕ\n    a : ℕ\n"
+        "duplicate definition of a";
+      rejects "record R : Set where\n  field\n    a : ℕ\n  a : ℕ\n  a = 0\n"
+        "duplicate definition of a";
+      rejects "record R : Set where\n  field\n    refl : ℕ\n"
+        "duplicate definition of refl";
+      (* Records may share a field name, also where one of them is open. *)
+      accepts
+        {|
 record R : Set where
   field
     a : ℕ
@@ -356,35 +390,37 @@ open R
 record S : Set where
   field
     a : ℕ
-|}
-
-let unsupported_record_features_are_named () =
-  rejects "record R : Set where\n  coinductive\n  field\n    n : ℕ\n"
-    "unsupported";
-  rejects "record R where\n  field\n    n : ℕ\n" "the record R has no signature";
-  rejects "record R : Set\nx : ℕ\nx = 0\n" "missing definition of R"
-
-let () =
-  describe "records" @@ fun it ->
-  it "should ensure that fields become projections" fields_become_projections;
-  it "should ensure that records have eta" records_have_eta;
-  it "should ensure that later fields may depend on earlier ones"
-    later_fields_may_depend_on_earlier_ones;
-  it "should ensure that record constructors are patterns"
-    record_constructors_are_patterns;
-  it "should ensure that fields must fit the record's universe"
-    fields_must_fit_the_record's_universe;
-  it
-    "should ensure that declarations after the fields belong to the record's \
-     module"
-    declarations_after_the_fields_belong_to_the_record's_module;
-  it "should ensure that declarations may stand between the fields"
-    declarations_may_stand_between_the_fields;
-  it "should ensure that a field takes a name that is free"
-    a_field_takes_a_name_that_is_free;
+|});
   it "should ensure that a field's type is generalized like a signature"
     a_field's_type_is_generalized_like_a_signature;
   it "should ensure that the constructor is not in scope inside its record"
-    the_constructor_is_not_in_scope_inside_its_record;
-  it "should ensure that unsupported record features are named"
-    unsupported_record_features_are_named
+    (fun () ->
+      rejects
+        {|
+record Pair′ (A B : Set) : Set where
+  constructor _,′_
+  field
+    fst′ : A
+    snd′ : B
+  swap : Pair′ B A
+  swap = snd′ ,′ fst′
+|}
+        "is not a function type, but it is applied";
+      accepts
+        {|
+record Pair′ (A B : Set) : Set where
+  constructor _,′_
+  field
+    fst′ : A
+    snd′ : B
+  swap : Pair′ B A
+  swap = record { fst′ = snd′ ; snd′ = fst′ }
+a : Pair′.swap (1 ,′ true) ≡ (true ,′ 1)
+a = refl
+|});
+  it "should ensure that unsupported record features are named" (fun () ->
+      rejects "record R : Set where\n  coinductive\n  field\n    n : ℕ\n"
+        "unsupported";
+      rejects "record R where\n  field\n    n : ℕ\n"
+        "the record R has no signature";
+      rejects "record R : Set\nx : ℕ\nx = 0\n" "missing definition of R")

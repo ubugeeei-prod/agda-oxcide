@@ -152,6 +152,7 @@ let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
       scope = primitive_names ();
       exports = Scope.empty ();
       fixities = Scope.no_names ();
+      field_notations = [];
       pending = [];
       group = [];
       defined = [];

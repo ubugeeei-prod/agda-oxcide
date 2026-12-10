@@ -96,6 +96,14 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       if not (is_pending e id) then e.pending <- (id, name) :: e.pending
   | Some body ->
       e.pending <- List.filter (fun (other, _) -> other <> id) e.pending;
+      let outer_fixities = e.fixities and outer_notations = e.field_notations in
+      let record_fixities = declared_fixities e (Scope.no_names ()) body in
+      let field_fixity spelling =
+        match Names.find_opt spelling record_fixities with
+        | None -> Mixfix.default_fixity
+        | Some fixity -> fixity
+      in
+      e.fixities <- Names.fold Names.add record_fixities outer_fixities;
       let info = Option.get (datatype_of e id) in
       let sort = data_sort e inner id in
       let constructor_name = ref None in
@@ -188,7 +196,14 @@ let record ~body:elaborate ~between e ctx token name params signature body =
                           sorts := (field_sort, !fielded.level) :: !sorts;
                           fielded :=
                             bind e !fielded spelling binder
-                              (eval e !fielded term))
+                              (eval e !fielded term);
+                          if String.contains spelling '_' then
+                            Option.iter
+                              (fun notation ->
+                                e.field_notations <-
+                                  (!fielded.telescope, notation)
+                                  :: e.field_notations)
+                              (Mixfix.notation spelling (field_fixity spelling)))
                         names
                   | _ -> fail e field.token "expected a field signature")
                 signatures
@@ -201,6 +216,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       e.exports <- exports;
       e.declared <- declared;
       e.defined <- defined;
+      e.field_notations <- outer_notations;
       let fields = List.rev !fields in
       List.iter
         (fun (field_sort, level) ->
@@ -303,7 +319,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
               {
                 Scope.entity =
                   Global (projection, ctx.level, inner.level + 1 - ctx.level);
-                fixity = pending_fixity e spelling;
+                fixity = field_fixity spelling;
               })
         fields;
       info.projections <- projections;
@@ -341,7 +357,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
                   Scope.add e.scope spelling
                     {
                       Scope.entity = Global (projections.(index), over.level, 0);
-                      fixity = pending_fixity e spelling;
+                      fixity = field_fixity spelling;
                     })
               fields
           in
@@ -356,6 +372,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
           fresh e named (text e named) Constructor;
           declare e (text e named) (Constructors [ constructor ])
       | None -> ());
+      e.fixities <- outer_fixities;
       e.scope <- Scope.add_module e.scope [ text e name ] !space;
       if not e.private_ then
         e.exports <- Scope.add_module e.exports [ text e name ] !space

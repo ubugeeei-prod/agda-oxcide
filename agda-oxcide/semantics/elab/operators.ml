@@ -7,19 +7,64 @@ open Session
 (* The operators a name part may belong to: those in scope, and local
    variables whose names have holes. *)
 let notations_of e ctx part =
-  let locals =
-    List.filter_map
-      (fun candidate ->
-        if String.contains candidate '_' then
-          match Mixfix.notation candidate Mixfix.default_fixity with
-          | Some notation when Array.exists (String.equal part) notation.parts
-            ->
-              Some notation
-          | _ -> None
-        else None)
-      ctx.names
-  in
-  locals @ Scope.notations e.scope part
+  let scoped = Scope.notations e.scope part in
+  match e.field_notations with
+  | [] ->
+      List.filter_map
+        (fun candidate ->
+          if String.contains candidate '_' then
+            match Mixfix.notation candidate Mixfix.default_fixity with
+            | Some notation when Array.exists (String.equal part) notation.parts
+              ->
+                Some notation
+            | _ -> None
+          else None)
+        ctx.names
+      @ scoped
+  | fixed ->
+      let mentions (notation : Mixfix.notation) =
+        Array.exists (String.equal part) notation.parts
+      in
+      let incompatible (notation : Mixfix.notation) (other : Mixfix.notation) =
+        Core.tick e.core;
+        String.equal notation.name other.name && notation.fixity <> other.fixity
+      in
+      let rec field candidate telescope = function
+        | [] -> Mixfix.notation candidate Mixfix.default_fixity
+        | (anchor, (notation : Mixfix.notation)) :: rest ->
+            Core.tick e.core;
+            if anchor == telescope && String.equal candidate notation.name then
+              if List.exists (incompatible notation) scoped then
+                Mixfix.notation notation.name Scope.conflicting
+              else Some notation
+            else field candidate telescope rest
+      in
+      let rec named name = function
+        | [] -> false
+        | (notation : Mixfix.notation) :: rest ->
+            Core.tick e.core;
+            String.equal name notation.name || named name rest
+      in
+      let rec visible found names telescope =
+        match (names, telescope) with
+        | name :: names, _ :: tail ->
+            Core.tick e.core;
+            if String.contains name '_' && not (named name found) then
+              match field name telescope fixed with
+              | Some notation when mentions notation ->
+                  visible (notation :: found) names tail
+              | _ -> visible found names tail
+            else visible found names tail
+        | [], [] -> found
+        | _ -> raise (Internal "operator telescope")
+      in
+      let locals = visible [] ctx.names ctx.telescope in
+      let scoped =
+        List.filter
+          (fun (notation : Mixfix.notation) -> not (named notation.name locals))
+          scoped
+      in
+      List.rev_append locals scoped
 
 (* [_∙] and [∙_] are a part of an operator written with the hole on that side
    left open: its first part for the former, its last for the latter. *)
@@ -111,8 +156,8 @@ let classify ?(parts = []) ~sections e ctx (atom : Parse.expr) =
                  notations ->
             fail e atom.first
               ("the operator part " ^ name
-             ^ " belongs to constructors declared with different precedence \
-                levels")
+             ^ " belongs to declarations with different precedence levels or \
+                associativity")
         | [] -> (
             match if sections then opening e ctx name else None with
             | Some (side, part, notations) ->
@@ -155,7 +200,8 @@ let dual e ctx (atom : Parse.expr) =
       let name = text e atom.first in
       local 0 name ctx.names < 0
       && Scope.find e.scope name <> None
-      && Scope.notations e.scope name <> []
+      && (Scope.notations e.scope name <> []
+         || (e.field_notations <> [] && notations_of e ctx name <> []))
   | Parse.Ident -> (
       match qualifier e atom with
       | None -> false

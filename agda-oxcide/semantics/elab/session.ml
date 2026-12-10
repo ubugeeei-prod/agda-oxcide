@@ -183,6 +183,8 @@ type state = {
   mutable scope : entity Scope.t;
   mutable exports : entity Scope.t;
   mutable fixities : Mixfix.fixity Names.t;
+  (* During a record telescope, a field's notation belongs to its slot. *)
+  mutable field_notations : (term Lazy.t list * Mixfix.notation) list;
   mutable pending : (int * int) list;
   mutable group : (int * int) list;
   mutable defined : string list;
@@ -367,6 +369,25 @@ let pending_fixity e name =
   match Names.find_opt name e.fixities with
   | Some fixity -> fixity
   | None -> Mixfix.default_fixity
+
+let rec declared_fixities e initial (declarations : Parse.declaration list) =
+  List.fold_left
+    (fun fixities (declaration : Parse.declaration) ->
+      match declaration.decl with
+      | Parse.Fixity { associativity; level; names } ->
+          let associativity =
+            match associativity with
+            | Parse.Left -> Mixfix.Left
+            | Parse.Right -> Mixfix.Right
+            | Parse.Non -> Mixfix.Non
+          in
+          let fixity = { Mixfix.associativity; level } in
+          List.fold_left
+            (fun fixities name -> Names.add (text e name) fixity fixities)
+            fixities names
+      | Parse.Block (_, inner) -> declared_fixities e fixities inner
+      | _ -> fixities)
+    initial declarations
 
 let add_overloads (entry : entity Scope.entry) added = function
   | Some { Scope.entity = Constructors existing; fixity } ->
