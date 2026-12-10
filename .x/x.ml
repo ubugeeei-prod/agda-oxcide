@@ -95,7 +95,7 @@ let toolchain () =
   run [ "agda"; "--version" ]
 
 let setup () =
-  run [ "git"; "submodule"; "update"; "--init"; "--recursive" ];
+  run [ "git"; "submodule"; "update"; "--init" ];
   (match execute [ "opam"; "switch"; "list"; "--short" ] with
   | Unix.WEXITED 0 -> ()
   | _ -> run [ "opam"; "init"; "--bare"; "--no-setup"; "--yes" ]);
@@ -196,7 +196,7 @@ let dispatch = function
           benchmark;
           "dashboard";
           ".tools/check_logs/verification.json";
-          ".x/bench/history/2026_12_10_compatibility/results.json";
+          ".x/bench/history/2026_12_10_expanded_corpus/results.json";
           ".x/bench/history/2026_12_10_full_context/before.csv";
           ".x/bench/history/2026_12_10_full_context/after.csv";
           ".x/bench/dashboard.svg";

@@ -19,6 +19,7 @@
       "include": [
         ".x/fixtures/git/standard_library/src"
       ],
+      "coverage_roots": ["src"],
       "flags": [],
       "agx_status": "not_implemented"
     },
@@ -41,11 +42,90 @@
       "include": [
         ".x/fixtures/git/cubical"
       ],
+      "coverage_roots": ["Cubical"],
       "flags": [
         "--cubical",
         "--no-import-sorts",
         "--guardedness"
       ],
+      "agx_status": "not_implemented"
+    },
+    {
+      "name": "agda_categories",
+      "path": ".x/fixtures/git/agda_categories",
+      "upstream": "https://github.com/agda/agda-categories",
+      "revision": "02be9337ad5bf0dedae84cefd58b11f25b18855a",
+      "release": "v0.3.0",
+      "license": "MIT",
+      "notices": {
+        "LICENSE": "ae918eed9aef2e4f29f83e74794355de90f81e046876fe95fec352c523ae4f6b"
+      },
+      "oracle_version": "2.8.0",
+      "entrypoints": [
+        "src/Categories/Category/Core.agda",
+        "src/Categories/Category/Instance/Sets.agda"
+      ],
+      "include": [
+        ".x/fixtures/git/agda_categories/src",
+        ".x/fixtures/git/standard_library/src"
+      ],
+      "coverage_roots": ["src"],
+      "flags": [],
+      "agx_status": "not_implemented"
+    },
+    {
+      "name": "agda2hs",
+      "path": ".x/fixtures/git/agda2hs",
+      "upstream": "https://github.com/agda/agda2hs",
+      "revision": "abc5e129424a42cebf9730c35401a8823667b595",
+      "release": "v1.4",
+      "license": "MIT",
+      "license_metadata": "BSD-3-Clause declared in agda2hs.cabal",
+      "notices": {
+        "LICENSE": "eab1b583bf7095f966c9b6207b7aa7df3b511a6ff2592ea0d262ab19bffde165",
+        "agda2hs.cabal": "c7d13a7fcbdc264761f525bd3c8e45fe06cbcc00d68b83bcfb8215a9ee02799f"
+      },
+      "oracle_version": "2.8.0",
+      "entrypoints": [
+        "lib/base/Haskell/Data/List.agda",
+        "lib/containers/agda/Haskell/Data/Map.agda"
+      ],
+      "include": [
+        ".x/fixtures/git/agda2hs/lib/base",
+        ".x/fixtures/git/agda2hs/lib/containers/agda"
+      ],
+      "coverage_roots": ["lib/base", "lib/containers/agda"],
+      "flags": [
+        "--erasure",
+        "--no-import-sorts",
+        "--no-projection-like",
+        "-W",
+        "noUnsupportedIndexedMatch"
+      ],
+      "agx_status": "not_implemented"
+    },
+    {
+      "name": "agda",
+      "path": ".x/fixtures/git/agda",
+      "upstream": "https://github.com/agda/agda",
+      "revision": "3d04bacca842729f9c0869b9287256321b5f450f",
+      "release": "v2.8.0",
+      "license": "MIT",
+      "notices": {
+        "LICENSE": "a07da943d7a2a735b2c9ad6cd3a7bdb8d4908e4160d43787c7365f871e30b7d9"
+      },
+      "oracle_version": "2.8.0",
+      "entrypoints": [
+        "test/Succeed/NatEquals.agda",
+        "test/Succeed/UniversePolymorphism.agda"
+      ],
+      "include": [
+        ".x/fixtures/git/agda/test/Succeed",
+        ".x/fixtures/git/agda/test"
+      ],
+      "coverage_roots": ["src/data/lib/prim"],
+      "coverage_include": [".x/fixtures/git/agda/src/data/lib/prim"],
+      "flags": [],
       "agx_status": "not_implemented"
     }
   ]

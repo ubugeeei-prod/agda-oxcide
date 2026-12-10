@@ -1,16 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="278" viewBox="0 0 960 278" role="img" aria-labelledby="title description">
 <title id="title">agx measured progress</title>
-<desc id="description">Colocated safe specification models, named behavior tests, pinned standard library module acceptance, and a 512-variable solver microbenchmark. Line/branch coverage: not measured. Native implementation refinement: open. Historical solver timing is not a whole-compiler or upstream Agda comparison.</desc>
+<desc id="description">Colocated safe specification models, named behavior tests, pinned compatibility corpus module acceptance, and a 512-variable solver microbenchmark. Line/branch coverage: not measured. Native implementation refinement: open. Historical solver timing is not a whole-compiler or upstream Agda comparison.</desc>
 <style>svg{background:#fff;color:#17212b;font-family:ui-sans-serif,system-ui,sans-serif}text{fill:currentColor}.muted{fill:#64717d}.number{font-weight:600;letter-spacing:-1px}.rule{stroke:#e4e8eb}.before{fill:#b7c0c8}.after{fill:#007f84}.accent{fill:#007f84}@media(prefers-color-scheme:dark){svg{background:#0d1117;color:#e6edf3}.muted{fill:#93a1ad}.rule{stroke:#29333d}.before{fill:#667582}.after,.accent{fill:#58d1cb}}</style>
 <text class="number" x="28" y="31" font-size="22">agx</text>
 <text class="muted" x="735" y="29" font-size="12">Verified 2026-12-10</text>
 <path class="rule" d="M28 49H932 M28 151H932"/>
 <text class="number" x="28" y="99" font-size="32">87 / 87</text>
 <text class="muted" x="28" y="126" font-size="13">modules with safe specifications</text>
-<text class="number" x="350" y="99" font-size="32">678</text>
+<text class="number" x="350" y="99" font-size="32">680</text>
 <text class="muted" x="350" y="126" font-size="13">named behavior tests</text>
-<text class="number" x="672" y="99" font-size="32">172 / 1187</text>
-<text class="muted" x="672" y="126" font-size="13">standard library modules accepted</text>
+<text class="number" x="672" y="99" font-size="32">174 / 2919</text>
+<text class="muted" x="672" y="126" font-size="13">compatibility modules accepted</text>
 <text class="" x="28" y="194" font-size="15">512-variable metavariable solve</text>
 <text class="muted" x="28" y="218" font-size="12">Isolated workload · median time</text>
 <rect class="before" x="350" y="184" width="320.00" height="5" rx="2"/><rect class="after" x="350" y="209" width="9.54" height="5" rx="2"/>

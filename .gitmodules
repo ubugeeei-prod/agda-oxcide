@@ -4,3 +4,12 @@
 [submodule ".x/fixtures/git/cubical"]
 	path = .x/fixtures/git/cubical
 	url = https://github.com/agda/cubical.git
+[submodule ".x/fixtures/git/agda_categories"]
+	path = .x/fixtures/git/agda_categories
+	url = https://github.com/agda/agda-categories.git
+[submodule ".x/fixtures/git/agda2hs"]
+	path = .x/fixtures/git/agda2hs
+	url = https://github.com/agda/agda2hs.git
+[submodule ".x/fixtures/git/agda"]
+	path = .x/fixtures/git/agda
+	url = https://github.com/agda/agda.git

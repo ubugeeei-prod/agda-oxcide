@@ -1,0 +1,152 @@
+{
+  "schema": 1,
+  "summary": {
+    "date": "2026-12-10T07:42:34.991Z",
+    "total": 2919,
+    "accepted": 174
+  },
+  "compiler_revision": "9c5b6b4d73834f017188e36a275f361596871f6f",
+  "executable_sha256": "3b9027e702161ead35534fa22240a4201942b8f129a94ee2835c9953869b3160",
+  "profile": "dev",
+  "host": {
+    "os": "Darwin 25.4.0",
+    "architecture": "arm64",
+    "cpu": "Apple M5 Pro",
+    "logical_cpus": 15
+  },
+  "jobs": 8,
+  "timeout_ms": 30000,
+  "max_output_bytes_per_stream": 65536,
+  "fixtures": [
+    {
+      "name": "standard_library",
+      "release": "v2.4",
+      "revision": "2a5a0dec0a3cb5c87468ce101388a513d39dbf10",
+      "roots": [
+        "src"
+      ],
+      "arguments": [
+        "check",
+        "--diagnostics",
+        "compact",
+        "--include",
+        ".x/fixtures/git/standard_library/src"
+      ],
+      "total": 1187,
+      "accepted": 172,
+      "rejected": 1015,
+      "resource": 0,
+      "io": 0,
+      "internal": 0,
+      "output_limit": 0,
+      "timeout": 0,
+      "process_failure": 0,
+      "outcomes": "standard_library.json"
+    },
+    {
+      "name": "cubical",
+      "release": "v0.9",
+      "revision": "b150186d2544e7efeddd31e5d14a8b9ecbb100f7",
+      "roots": [
+        "Cubical"
+      ],
+      "arguments": [
+        "check",
+        "--diagnostics",
+        "compact",
+        "--include",
+        ".x/fixtures/git/cubical"
+      ],
+      "total": 1091,
+      "accepted": 1,
+      "rejected": 1090,
+      "resource": 0,
+      "io": 0,
+      "internal": 0,
+      "output_limit": 0,
+      "timeout": 0,
+      "process_failure": 0,
+      "outcomes": "cubical.json"
+    },
+    {
+      "name": "agda_categories",
+      "release": "v0.3.0",
+      "revision": "02be9337ad5bf0dedae84cefd58b11f25b18855a",
+      "roots": [
+        "src"
+      ],
+      "arguments": [
+        "check",
+        "--diagnostics",
+        "compact",
+        "--include",
+        ".x/fixtures/git/agda_categories/src",
+        "--include",
+        ".x/fixtures/git/standard_library/src"
+      ],
+      "total": 502,
+      "accepted": 1,
+      "rejected": 501,
+      "resource": 0,
+      "io": 0,
+      "internal": 0,
+      "output_limit": 0,
+      "timeout": 0,
+      "process_failure": 0,
+      "outcomes": "agda_categories.json"
+    },
+    {
+      "name": "agda2hs",
+      "release": "v1.4",
+      "revision": "abc5e129424a42cebf9730c35401a8823667b595",
+      "roots": [
+        "lib/base",
+        "lib/containers/agda"
+      ],
+      "arguments": [
+        "check",
+        "--diagnostics",
+        "compact",
+        "--include",
+        ".x/fixtures/git/agda2hs/lib/base",
+        "--include",
+        ".x/fixtures/git/agda2hs/lib/containers/agda"
+      ],
+      "total": 103,
+      "accepted": 0,
+      "rejected": 103,
+      "resource": 0,
+      "io": 0,
+      "internal": 0,
+      "output_limit": 0,
+      "timeout": 0,
+      "process_failure": 0,
+      "outcomes": "agda2hs.json"
+    },
+    {
+      "name": "agda",
+      "release": "v2.8.0",
+      "revision": "3d04bacca842729f9c0869b9287256321b5f450f",
+      "roots": [
+        "src/data/lib/prim"
+      ],
+      "arguments": [
+        "check",
+        "--diagnostics",
+        "compact",
+        "--include",
+        ".x/fixtures/git/agda/src/data/lib/prim"
+      ],
+      "total": 36,
+      "accepted": 0,
+      "rejected": 36,
+      "resource": 0,
+      "io": 0,
+      "internal": 0,
+      "output_limit": 0,
+      "timeout": 0,
+      "process_failure": 0,
+      "outcomes": "agda.json"
+    }
+  ]
+}

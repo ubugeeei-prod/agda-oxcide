@@ -56,12 +56,19 @@ Performance superiority over upstream has not been established. See [the roadmap
 
 ![Verification, compatibility, and performance snapshot](.x/bench/dashboard.svg)
 
-This dated figure separates specification/test colocation, pinned standard
-library acceptance, and measured performance. Line and branch coverage are not
-yet measured; proving that the native implementation refines its specifications
-remains open. The solver comparison is an isolated workload, not a speed claim
-over upstream Agda. See the [raw timing and allocation samples](.x/bench/history/2026_12_10_full_context/README.md),
-[all standard library outcomes](.x/bench/history/2026_12_10_compatibility/README.md),
+| Compatibility corpus | Modules accepted |
+| --- | ---: |
+| Agda standard library | 172 / 1,187 |
+| Cubical | 1 / 1,091 |
+| agda-categories | 1 / 502 |
+| agda2hs libraries | 0 / 103 |
+| Agda primitive modules | 0 / 36 |
+
+The table records direct `agx check` results at pinned revisions. Specification
+colocation, line and branch coverage, and native implementation refinement are
+separate measures. Line and branch coverage and native refinement remain open.
+See [all module outcomes](.x/bench/history/2026_12_10_expanded_corpus/README.md),
+[solver timing and allocation](.x/bench/history/2026_12_10_full_context/README.md),
 and [generation and limits](.x/bench/README.md#readme-snapshot).
 
 ## Development

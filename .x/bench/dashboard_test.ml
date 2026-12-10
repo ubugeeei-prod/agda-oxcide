@@ -58,6 +58,7 @@ let svg_keeps_metrics_and_their_limits_visible () =
       "10 / 100";
       "20</text>";
       "named behavior tests";
+      "compatibility modules accepted";
       "Line/branch coverage: not measured";
       "refinement: open";
       "1.0×";

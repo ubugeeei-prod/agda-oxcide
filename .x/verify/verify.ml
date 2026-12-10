@@ -141,6 +141,7 @@ type fixture = {
   oracle : string;
   entrypoints : string list;
   includes : string list;
+  coverage_roots : string list;
   flags : string list;
   notices : (string * string) list;
 }
@@ -174,6 +175,7 @@ let fixtures_from_manifest () =
         oracle = field ".oracle_version";
         entrypoints = fields ".entrypoints[]";
         includes = fields ".include[]";
+        coverage_roots = fields ".coverage_roots[]";
         flags = fields ".flags[]? // empty";
         notices;
       })
@@ -225,15 +227,18 @@ let check_fixtures () =
           if not (Sys.file_exists (Filename.concat fixture.path entrypoint))
           then fail ("missing entrypoint: " ^ entrypoint))
         fixture.entrypoints;
-      files fixture.path
-      |> List.filter (suffix ".agda")
-      |> List.iter (fun source ->
+      List.iter
+        (fun root ->
+          let path = Filename.concat fixture.path root in
+          if not (Sys.file_exists path && Sys.is_directory path) then
+            fail ("missing compatibility root: " ^ path))
+        fixture.coverage_roots;
+      git [ "ls-files"; "-z"; "--"; "*.agda"; "*.lagda"; "*.lagda.*" ]
+      |> String.split_on_char '\000'
+      |> List.filter (fun path -> path <> "")
+      |> List.iter (fun relative ->
+             let source = Filename.concat fixture.path relative in
              if contains (read_file source) "SPDX-License-Identifier:" then
-               let relative =
-                 String.sub source
-                   (String.length fixture.path + 1)
-                   (String.length source - String.length fixture.path - 1)
-               in
                if not (List.mem_assoc relative fixture.notices) then
                  fail ("unreviewed file-level license: " ^ source));
       Printf.printf "fixtures: %s revision and notices verified\n%!"

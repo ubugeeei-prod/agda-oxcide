@@ -98,7 +98,7 @@ let render ~verification ~compatibility ~before ~after =
   add "<title id=\"title\">agx measured progress</title>\n";
   add
     "<desc id=\"description\">Colocated safe specification models, named \
-     behavior tests, pinned standard library module acceptance, and a \
+     behavior tests, pinned compatibility corpus module acceptance, and a \
      512-variable solver microbenchmark. Line/branch coverage: not measured. \
      Native implementation refinement: open. Historical solver timing is not a \
      whole-compiler or upstream Agda comparison.</desc>\n";
@@ -114,7 +114,7 @@ let render ~verification ~compatibility ~before ~after =
   text ~class_:"number" 350 99 32 (string_of_int cases);
   text ~class_:"muted" 350 126 13 "named behavior tests";
   text ~class_:"number" 672 99 32 (Printf.sprintf "%d / %d" accepted total);
-  text ~class_:"muted" 672 126 13 "standard library modules accepted";
+  text ~class_:"muted" 672 126 13 "compatibility modules accepted";
   let old, _ = measurement baseline "agda_solve_512"
   and now, _ = measurement optimized "agda_solve_512" in
   let largest = max old now in
