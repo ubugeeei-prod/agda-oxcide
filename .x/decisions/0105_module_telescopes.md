@@ -13,6 +13,10 @@ Between parameters, `(open M e)` opens a module for the parameters after it
 and for the body. What it brings into scope is not exported either. The same
 holds for the telescope of a file's header.
 
+A parameter written without a type, as `{e}`, may get its type from the
+module's body. What the telescope leaves open is due when the module ends,
+as upstream has it, and not when the telescope does.
+
 A declaration in the telescope of anything other than a module is refused.
 
 ## Rationale

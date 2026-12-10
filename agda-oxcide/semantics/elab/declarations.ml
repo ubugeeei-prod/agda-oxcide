@@ -403,7 +403,12 @@ and module_ e ctx token name params body =
         ctx)
       e ctx params
   in
-  finish_declaration e mark;
+  (* A parameter written without a type, as [{e}], may get its type from
+     the body: what the telescope leaves open is due when the module ends. *)
+  finish_declaration ~defer:true e mark;
+  let limit = Core.meta_count e.core in
+  let key = -(mark + 2) in
+  if limit > mark then e.deferred <- (key, mark, limit) :: e.deferred;
   let contents =
     enclosed e ~outer:ctx.level
       ?qualifier:
@@ -412,6 +417,13 @@ and module_ e ctx token name params body =
            name)
       inner body
   in
+  (let own, others =
+     List.partition (fun (other, _, _) -> other = key) e.deferred
+   in
+   e.deferred <- others;
+   if own <> [] then
+     finish_declaration e (Core.meta_count e.core)
+       ~also:(List.map (fun (_, first, last) -> (first, last)) own));
   e.scope <- scope;
   e.exports <- exports;
   e.declared <- declared;

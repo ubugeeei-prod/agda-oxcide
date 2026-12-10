@@ -141,10 +141,26 @@ u = M.apply {lsuc lzero} {Set} {lzero} {ℕ}
 |}
     )
 
+let a_parameter_without_a_type_may_get_it_from_the_body () =
+  accepts
+    {|
+module _ {A : Set} {e} (f : A → A) where
+  g : e ≡ f e → A
+  g _ = e
+t : ℕ
+t = g {e = 3} (λ x → x) refl
+|};
+  (* What neither the telescope nor the body says is still unknown when the
+     module ends. *)
+  rejects "module _ {A : Set} {e} (f : A → A) where\n  g : A → A\n  g x = f x\n"
+    "unsolved metavariable"
+
 let () =
   run "telescopes"
     [
       case "module parameters are generalized" module_parameters_are_generalized;
+      case "a parameter without a type may get it from the body"
+        a_parameter_without_a_type_may_get_it_from_the_body;
       case "a telescope gives each variable its own levels"
         a_telescope_gives_each_variable_its_own_levels;
     ]
