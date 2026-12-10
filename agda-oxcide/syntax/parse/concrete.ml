@@ -136,6 +136,7 @@ and clause = {
   lhs : expr;
   with_patterns : expr list;
   rewrites : expr list;
+  using_ : (expr * expr) list;
   withs : with_expr list;
   rhs : expr option;
   where_ : where_block option;

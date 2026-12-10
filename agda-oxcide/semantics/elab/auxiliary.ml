@@ -121,7 +121,9 @@ let with_ e p ctx (rhs : rhs) =
       let inline_names =
         if rest = [] then [] else List.fold_left (inline_names e) [] patterns
       in
-      let continuation = { node with token = written.first; withs = rest } in
+      let continuation =
+        { node with token = written.first; using_ = []; withs = rest }
+      in
       abstract ~inline_count ~captures e p ctx node.token items
         (fun of_parent inherited _ slots _ ->
           let bindings = ref inherited in

@@ -172,8 +172,8 @@ let rec define_clauses e ctx clauses =
                     | _ -> false)
                  && List.length mine = 1
                  && clause.withs = [] && clause.rewrites = []
-                 && clause.with_patterns = [] && clause.where_ = None
-                 && clause.rhs <> None ->
+                 && clause.using_ = [] && clause.with_patterns = []
+                 && clause.where_ = None && clause.rhs <> None ->
               pattern_binding e ctx head clause
           | None ->
               if Spellings.mem name e.declared then
@@ -182,7 +182,7 @@ let rec define_clauses e ctx clauses =
                 (match first with Lhs_name (_, _, []) -> true | _ -> false)
                 && List.length mine = 1
                 && clause.withs = [] && clause.rewrites = []
-                && clause.with_patterns = []
+                && clause.using_ = [] && clause.with_patterns = []
               then (
                 fresh e head name Definition;
                 infer_definition e ctx name head clause)

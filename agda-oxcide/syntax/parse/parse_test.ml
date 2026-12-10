@@ -118,6 +118,18 @@ let () =
             | _ -> false)
             "the where block was not attached"
       | _ -> fail "with clauses were not split into siblings");
+  it "should retain sequential using bindings before a with expression"
+    (fun () ->
+      match
+        declarations "f x using p ← g x | q <- h p with q\n... | n = n\n"
+      with
+      | [ parent; child ] ->
+          let parent = clause parent in
+          let child = clause child in
+          equal_int ~expected:2 (List.length parent.using_);
+          equal_int ~expected:1 (List.length parent.withs);
+          equal_int ~expected:1 (List.length child.with_patterns)
+      | _ -> fail "using and with clauses were not split into siblings");
   it "should preserve the pattern, arrow, and expression spans of inline with"
     (fun () ->
       let parsed =

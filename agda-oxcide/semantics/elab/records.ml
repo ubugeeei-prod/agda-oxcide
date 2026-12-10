@@ -21,8 +21,8 @@ let rec mentions_global id = function
    the constructor, and a let takes nothing else. *)
 let rec before_field e (list : Parse.declaration list) =
   let simple (clause : Parse.clause) =
-    clause.withs = [] && clause.rewrites = [] && clause.with_patterns = []
-    && clause.where_ = None && clause.rhs <> None
+    clause.withs = [] && clause.rewrites = [] && clause.using_ = []
+    && clause.with_patterns = [] && clause.where_ = None && clause.rhs <> None
   in
   let variable (atom : Parse.expr) =
     match atom.form with

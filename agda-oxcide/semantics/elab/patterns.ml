@@ -244,6 +244,7 @@ let rec build_nodes ~allow_named e ctx name
           if
             (not allow_named) || rest <> [] || with_patterns <> []
             || clause.withs <> [] || clause.rewrites <> []
+            || clause.using_ <> []
             || not (List.for_all variable patterns)
           then
             unsupported e module_.module_token
@@ -256,6 +257,7 @@ let rec build_nodes ~allow_named e ctx name
           patterns;
           with_patterns;
           rewrites = clause.rewrites;
+          using_ = clause.using_;
           withs = clause.withs;
           body = clause.rhs;
           where_ = clause.where_;

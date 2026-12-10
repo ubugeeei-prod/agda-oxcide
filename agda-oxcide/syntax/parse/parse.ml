@@ -3,6 +3,35 @@ open Cursor
 open Grammar
 open Directives
 
+let split_inversion cursor written ~missing =
+  let arrow (expr : expr) =
+    expr.first = expr.last
+    && (Lex.matches cursor.tokens expr.first "←"
+       || Lex.matches cursor.tokens expr.first "<-")
+  in
+  match written.form with
+  | Raw_app atoms when List.exists arrow atoms ->
+      let rec split before = function
+        | separator :: after when arrow separator ->
+            let application last = function
+              | [ expression ] -> expression
+              | first :: _ as atoms ->
+                  spend cursor;
+                  { first = first.first; last; form = Raw_app atoms }
+              | [] -> fail_at separator.first missing
+            in
+            let last =
+              match before with [] -> separator.first | last :: _ -> last.last
+            in
+            let pattern = application last (List.rev before) in
+            (application written.last after, Some (pattern, separator.first))
+        | atom :: rest -> split (atom :: before) rest
+        | [] -> raise (Invalid_argument "inversion separator")
+      in
+      split [] atoms
+  | _ when arrow written -> fail_at written.first missing
+  | _ -> (written, None)
+
 (* The telescope of a module: parameters, and between them [(open M e)],
    which opens a module for the parameters after it and for the body. *)
 let rec module_telescope cursor =
@@ -196,6 +225,24 @@ and clause_or_signature ?(erasure = None) cursor first =
       while accept cursor Lex.Bar do
         rewrites := expression cursor :: !rewrites
       done);
+    let using_ = ref [] in
+    let using_binding () =
+      let written = expression cursor in
+      let value, pattern =
+        split_inversion cursor written
+          ~missing:"a using binding needs a pattern and an expression"
+      in
+      match pattern with
+      | Some (pattern, _) -> using_ := (pattern, value) :: !using_
+      | None -> fail_at written.first "a using binding needs a left arrow"
+    in
+    while keyword cursor "using" do
+      ignore (take cursor);
+      using_binding ();
+      while accept cursor Lex.Bar do
+        using_binding ()
+      done
+    done;
     let withs = ref [] in
     let ordinary = ref false in
     let depth = cursor.depth in
@@ -204,41 +251,9 @@ and clause_or_signature ?(erasure = None) cursor first =
       ignore (take cursor);
       let with_expression ~starts_group =
         let written = expression cursor in
-        let arrow (expr : expr) =
-          expr.first = expr.last
-          && (Lex.matches cursor.tokens expr.first "←"
-             || Lex.matches cursor.tokens expr.first "<-")
-        in
         let expression, inversion =
-          match written.form with
-          | Raw_app atoms when List.exists arrow atoms ->
-              let rec split before = function
-                | separator :: after when arrow separator ->
-                    let application last = function
-                      | [ expression ] -> expression
-                      | first :: _ as atoms ->
-                          spend cursor;
-                          { first = first.first; last; form = Raw_app atoms }
-                      | [] ->
-                          fail_at separator.first
-                            "an inline with needs a pattern and an expression"
-                    in
-                    let last =
-                      match before with
-                      | [] -> separator.first
-                      | last :: _ -> last.last
-                    in
-                    let pattern = application last (List.rev before) in
-                    ( application written.last after,
-                      Some (pattern, separator.first) )
-                | atom :: rest -> split (atom :: before) rest
-                | [] -> raise (Invalid_argument "inline with separator")
-              in
-              split [] atoms
-          | _ when arrow written ->
-              fail_at written.first
-                "an inline with needs a pattern and an expression"
-          | _ -> (written, None)
+          split_inversion cursor written
+            ~missing:"an inline with needs a pattern and an expression"
         in
         let binder =
           if keyword cursor "in" then (
@@ -285,6 +300,7 @@ and clause_or_signature ?(erasure = None) cursor first =
             lhs;
             with_patterns = List.rev !with_patterns;
             rewrites = List.rev !rewrites;
+            using_ = List.rev !using_;
             withs = List.rev !withs;
             rhs;
             where_;

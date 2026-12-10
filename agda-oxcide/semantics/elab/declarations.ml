@@ -544,6 +544,7 @@ let extended_lambda e ctx (expr : Parse.expr) expected =
       patterns;
       with_patterns = [];
       rewrites = [];
+      using_ = [];
       withs = [];
       body;
       where_ = None;

@@ -27,6 +27,39 @@ choose left right = inner right
 chosen : choose 12 34 ≡ 12
 chosen = refl
 |});
+  it "should carry sequential using bindings into the body and with clauses"
+    (fun () ->
+      let pair =
+        {|
+record Pair : Set where
+  constructor _,_
+  field fst : ℕ
+        snd : ℕ
+|}
+      in
+      accepts
+        (pair
+       ^ {|
+sum : ℕ → ℕ
+sum n using x , y ← n , 2 | z ← x + y = z + x
+
+sum-law : sum 3 ≡ 8
+sum-law = refl
+
+choose : Pair → Bool → ℕ
+choose p flag using x , y ← p with flag
+... | true = x
+... | false = y
+
+choose-law : choose (2 , 3) false ≡ 3
+choose-law = refl
+|}
+        );
+      rejects
+        (pair ^ "bad : Pair → ℕ\nbad p using x , x ← p = x\n")
+        "repeated pattern variable";
+      rejects "bad : ℕ → ℕ\nbad n using suc n ← n = n\n"
+        "a pattern binder needs the constructor of a record with eta");
   it "should ensure that a case with an empty argument needs no clause"
     (fun () ->
       accepts

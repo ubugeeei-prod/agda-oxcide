@@ -467,7 +467,7 @@ and split e p (row : row) variable absurd token =
     absurd
     && (row.rhs.node.where_ <> None
        || row.rhs.node.rewrites <> []
-       || row.rhs.node.withs <> [])
+       || row.rhs.node.using_ <> [] || row.rhs.node.withs <> [])
   then unsupported e token "an absurd clause with auxiliary declarations";
   if variable < p.flexible then
     fail e token
@@ -568,30 +568,74 @@ and body e p ctx (rhs : rhs) =
   match rhs.rewrites with
   | equation :: rest ->
       e.hooks.rewriting e p ctx equation { rhs with rewrites = rest }
+  | [] when rhs.node.using_ = [] -> finish_body e p ctx rhs
   | [] ->
-      let node = rhs.node in
-      if node.withs <> [] then (
-        if node.where_ <> None then
-          unsupported e node.token "a where block on a with clause";
-        e.hooks.with_abstraction e p ctx rhs)
-      else (
-        node.used <- true;
-        match node.body with
-        | None ->
-            fail e node.token
-              "this clause has no right-hand side and no absurd pattern"
-        | Some expr -> (
-            let leaf ctx = Body (Expression.check e ctx expr p.target) in
-            match node.where_ with
-            | None -> leaf ctx
-            | Some (Parse.Local_where declarations) ->
-                e.hooks.local_block_tree e ctx declarations leaf
-            | Some (Parse.Named_where module_) ->
-                let owner = Core.global e.core p.owner in
-                let public =
-                  match Scope.find e.exports (Core.short_name owner.name) with
-                  | Some { entity = Global { id; _ }; _ } -> id = p.owner
-                  | _ -> false
-                in
-                e.hooks.named_where e ~public ~outer:p.flexible ctx module_ leaf
-            ))
+      let names = ref (Scope.no_names ()) in
+      let binding (ctx, definitions) (pattern, expression) =
+        let term, type_ = Expression.infer e ctx expression in
+        let term, type_ = Heads.insert_implicit e ctx term type_ in
+        Metas.settle e;
+        let tree = Operators.tree_of ~sections:false e ctx pattern in
+        let value = eval e ctx term in
+        let base = define e ctx "" (Core.explicit "") type_ value in
+        let current = ref base in
+        let definitions = ref (term :: definitions) in
+        let seen = ref (Spellings.of_list []) in
+        let rec rebase offset = function
+          | Var 0 -> Var offset
+          | Proj (value, field, projection) ->
+              Proj (rebase offset value, field, projection)
+          | _ -> raise (Internal "using projection")
+        in
+        Binders.visit_pattern
+          ~irrelevant_error:
+            (Some "an irrelevant record field in a using binding") e base tree
+          (Var 0) type_ (fun (atom : Parse.expr) term type_ ->
+            let name = text e atom.first in
+            if Spellings.mem name !seen then
+              fail e atom.first ("repeated pattern variable: " ^ name);
+            seen := Spellings.add name !seen;
+            names := Scope.Names.add name atom.first !names;
+            let term = rebase (!current.level - base.level) term in
+            let value = eval e !current term in
+            current := define e !current name (Core.explicit name) type_ value;
+            definitions := term :: !definitions);
+        (!current, !definitions)
+      in
+      let ctx, definitions = List.fold_left binding (ctx, []) rhs.node.using_ in
+      let inline_names =
+        rhs.inline_names
+        |> List.filter (fun (name, _) -> not (Scope.Names.mem name !names))
+        |> Scope.Names.fold
+             (fun name token captures -> (name, token) :: captures)
+             !names
+      in
+      let tree = finish_body e p ctx { rhs with inline_names } in
+      List.fold_left (fun tree term -> Bound (term, tree)) tree definitions
+
+and finish_body e p ctx (rhs : rhs) =
+  let node = rhs.node in
+  if node.withs <> [] then (
+    if node.where_ <> None then
+      unsupported e node.token "a where block on a with clause";
+    e.hooks.with_abstraction e p ctx rhs)
+  else (
+    node.used <- true;
+    match node.body with
+    | None ->
+        fail e node.token
+          "this clause has no right-hand side and no absurd pattern"
+    | Some expr -> (
+        let leaf ctx = Body (Expression.check e ctx expr p.target) in
+        match node.where_ with
+        | None -> leaf ctx
+        | Some (Parse.Local_where declarations) ->
+            e.hooks.local_block_tree e ctx declarations leaf
+        | Some (Parse.Named_where module_) ->
+            let owner = Core.global e.core p.owner in
+            let public =
+              match Scope.find e.exports (Core.short_name owner.name) with
+              | Some { entity = Global { id; _ }; _ } -> id = p.owner
+              | _ -> false
+            in
+            e.hooks.named_where e ~public ~outer:p.flexible ctx module_ leaf))

@@ -7,6 +7,16 @@ open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
 
+record Pair : Set where
+  constructor pair
+  field first second : ℕ
+
+using-pair : ℕ → ℕ
+using-pair n using pair x y ← pair n (suc zero) | total ← x + y = total
+
+using-pair-β : using-pair (suc zero) ≡ suc (suc zero)
+using-pair-β = refl
+
 private
   variable
     A : Set

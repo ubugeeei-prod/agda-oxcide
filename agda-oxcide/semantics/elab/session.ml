@@ -120,6 +120,7 @@ type node = {
   patterns : arg_pattern list;
   with_patterns : pattern list;
   rewrites : Parse.expr list;
+  using_ : (Parse.expr * Parse.expr) list;
   withs : Parse.with_expr list;
   body : Parse.expr option;
   where_ : Parse.where_block option;
