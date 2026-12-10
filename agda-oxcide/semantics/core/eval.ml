@@ -153,7 +153,10 @@ and run st id tree env size arguments all =
           let fields = ref [] in
           Array.iteri
             (fun field projection ->
-              fields := project st scrutinee field projection :: !fields)
+              fields :=
+                (if irrelevant_field info field then VDef (erased, [])
+                 else project st scrutinee field projection)
+                :: !fields)
             info.projections;
           branch 0 !fields
       | VFlex (meta, _) -> VBlocked (id, spine_of all, meta)

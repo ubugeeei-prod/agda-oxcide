@@ -113,9 +113,11 @@ and unify_eta st solving level constructor fields other constructor_left =
   List.iteri
     (fun position field ->
       let index = count - 1 - position in
-      let projected = project st other index info.projections.(index) in
-      if constructor_left then unify st solving level field projected
-      else unify st solving level projected field)
+      (* An irrelevant field is the same whatever it holds. *)
+      if not (irrelevant_field info index) then
+        let projected = project st other index info.projections.(index) in
+        if constructor_left then unify st solving level field projected
+        else unify st solving level projected field)
     fields
 
 and same_spine st level left right =

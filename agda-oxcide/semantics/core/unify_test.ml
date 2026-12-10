@@ -150,6 +150,70 @@ let functions_are_equal_up_to_eta () =
         (eval st [] (Pi (explicit "x", set, set)))
         (eval st [] (Pi (hidden, set, set))))
 
+(* A record with eta and two fields; the second is irrelevant when asked. *)
+let pair st ~irrelevant =
+  let add name type_ definition =
+    add_global st ~name ~type_ ~type_value:(Eval.eval st [] type_) definition
+  in
+  let record =
+    add "Pair" set
+      (Datatype
+         {
+           parameters = 0;
+           indices = 0;
+           constructors = [||];
+           record = true;
+           eta = true;
+           projections = [||];
+           irrelevant = [||];
+           positive = [||];
+           defined = false;
+         })
+  in
+  let constructor =
+    add "_,_"
+      (Pi (explicit "a", set, Pi (explicit "b", set, Def record)))
+      (Constructor
+         { datatype = record; ordinal = 0; parameters = 0; fields = 2 })
+  in
+  let projection name =
+    add name
+      (Pi (explicit "p", Def record, set))
+      (Function { tree = None; constant = None; builtin = None })
+  in
+  let first = projection "fst" in
+  let second = projection "snd" in
+  (match (global st record).definition with
+  | Datatype info ->
+      info.constructors <- [| constructor |];
+      info.projections <- [| first; second |];
+      if irrelevant then info.irrelevant <- [| false; true |];
+      info.defined <- true
+  | _ -> fail "not a datatype");
+  (constructor, first, second)
+
+let records_are_equal_up_to_eta_and_irrelevance () =
+  (* p = (fst p , snd p), and nothing else. *)
+  let st = create () in
+  let constructor, first, second = pair st ~irrelevant:false in
+  let p = variable 0 in
+  let projected field projection = VRigid (0, [ EProj (field, projection) ]) in
+  Unify.equate st 1
+    (VCon (constructor, [ projected 1 second; projected 0 first ]))
+    p;
+  Unify.equate st 1 p
+    (VCon (constructor, [ projected 1 second; projected 0 first ]));
+  mismatch (fun () ->
+      Unify.equate st 1 (VCon (constructor, [ set_value; projected 0 first ])) p);
+  (* An irrelevant field is the same whatever it holds. *)
+  let st = create () in
+  let constructor, first, _ = pair st ~irrelevant:true in
+  Unify.equate st 1 (VCon (constructor, [ set_value; projected 0 first ])) p;
+  Unify.equate st 1 p
+    (VCon (constructor, [ VDef (erased, []); projected 0 first ]));
+  mismatch (fun () ->
+      Unify.equate st 1 (VCon (constructor, [ VDef (erased, []); set_value ])) p)
+
 let level_equations_are_inverted () =
   let st = create () in
   let a = variable 0 in
@@ -207,6 +271,8 @@ let () =
       case "conversion does not solve metavariables"
         conversion_does_not_solve_metavariables;
       case "functions are equal up to eta" functions_are_equal_up_to_eta;
+      case "records are equal up to eta and irrelevance"
+        records_are_equal_up_to_eta_and_irrelevance;
       case "level equations are inverted" level_equations_are_inverted;
       case "sorts of function types follow their levels"
         sorts_of_function_types_follow_their_levels;

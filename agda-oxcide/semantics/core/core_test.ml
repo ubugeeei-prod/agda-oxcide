@@ -22,6 +22,7 @@ let naturals st =
            record = false;
            eta = false;
            projections = [||];
+           irrelevant = [||];
            positive = [||];
            defined = false;
          })

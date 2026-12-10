@@ -15,6 +15,7 @@ let datatype ?(record = false) ?(eta = false) () =
       record;
       eta;
       projections = [||];
+      irrelevant = [||];
       positive = [||];
       defined = false;
     }
@@ -237,12 +238,21 @@ let an_eta_record_split_never_blocks () =
             branches = [| Some (2, Body (App (App (Con mk, Var 0), Var 1))) |];
           }));
   let variable = VRigid (0, []) in
-  match Eval.eval st [ variable ] (App (Def swap, Var 0)) with
+  (match Eval.eval st [ variable ] (App (Def swap, Var 0)) with
   | VCon
       ( constructor,
         [ VRigid (0, [ EProj (0, _) ]); VRigid (0, [ EProj (1, _) ]) ] ) ->
       equal_int ~expected:mk constructor
-  | _ -> fail "a split on a variable of an eta record did not project"
+  | _ -> fail "a split on a variable of an eta record did not project");
+  (* An irrelevant field holds the one erased value, so nothing is projected
+     for it. *)
+  (match (global st pair).definition with
+  | Datatype info -> info.irrelevant <- [| false; true |]
+  | _ -> fail "not a datatype");
+  match Eval.eval st [ variable ] (App (Def swap, Var 0)) with
+  | VCon (_, [ VRigid (0, [ EProj (0, _) ]); VDef (value, []) ]) ->
+      equal_int ~expected:erased value
+  | _ -> fail "an irrelevant field was projected"
 
 let levels_evaluate_to_maxima () =
   let st = create () in

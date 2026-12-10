@@ -64,6 +64,9 @@ type datatype = {
   mutable record : bool;
   mutable eta : bool;
   mutable projections : int array;
+  (* For a record, which fields are irrelevant. All values of such a field
+     are equal, so its projection is the one erased value. *)
+  mutable irrelevant : bool array;
   mutable positive : bool array;
   mutable defined : bool;
 }
@@ -262,6 +265,9 @@ let datatype_info st id =
   match st.globals.(id).definition with
   | Datatype info -> info
   | _ -> raise (Internal "expected a datatype")
+
+let irrelevant_field (info : datatype) field =
+  field < Array.length info.irrelevant && info.irrelevant.(field)
 
 let eta_record st data =
   match st.globals.(data).definition with
