@@ -2,17 +2,45 @@ let usage =
   "Usage: x snap <list | review [PATH] | accept PATH | reject PATH>\n\
    Review staged snapshots and explicitly accept or reject one path.\n"
 
+(* Unicode 18.0.0 controls, separators, format characters, and default
+   ignorables. Keep invisible formatting explicit when reviewing a change.
+   https://www.unicode.org/Public/18.0.0/ucd/extracted/DerivedGeneralCategory.txt
+   https://www.unicode.org/Public/18.0.0/ucd/DerivedCoreProperties.txt *)
+let unicode_control scalar =
+  let between low high = low <= scalar && scalar <= high in
+  match scalar with
+  | 0x00ad | 0x034f | 0x061c | 0x06dd | 0x070f | 0x08e2 | 0x3164 | 0xfeff
+  | 0xffa0 | 0x110bd | 0x110cd ->
+      true
+  | _ ->
+      between 0x0080 0x009f || between 0x0600 0x0605 || between 0x0890 0x0891
+      || between 0x115f 0x1160 || between 0x17b4 0x17b5 || between 0x180b 0x180f
+      || between 0x200b 0x200f || between 0x2028 0x202e || between 0x2060 0x206f
+      || between 0xfe00 0xfe0f || between 0xfff0 0xfffb
+      || between 0x13430 0x1343f || between 0x1bca0 0x1bca3
+      || between 0x1d173 0x1d17a || between 0xe0000 0xe0fff
+
 let escaped text first stop =
   let output = Buffer.create (stop - first) in
-  for index = first to stop - 1 do
-    match text.[index] with
-    | '\\' -> Buffer.add_string output "\\\\"
-    | '\t' -> Buffer.add_string output "\\t"
-    | '\r' -> Buffer.add_string output "\\r"
-    | '\n' -> Buffer.add_string output "\\n"
-    | ' ' .. '~' as byte -> Buffer.add_char output byte
-    | byte -> Printf.bprintf output "\\x%02x" (Char.code byte)
-  done;
+  let rec append offset =
+    if offset < stop then
+      let decoded = Utf8.decode text ~offset in
+      let width = decoded.#width in
+      (* Decode from the original text so clipping never splits a scalar. *)
+      if width <= stop - offset then (
+        (match decoded.#scalar with
+        | 0x5c -> Buffer.add_string output "\\\\"
+        | 0x09 -> Buffer.add_string output "\\t"
+        | 0x0d -> Buffer.add_string output "\\r"
+        | 0x0a -> Buffer.add_string output "\\n"
+        | scalar when scalar < 0x20 || scalar = 0x7f ->
+            Printf.bprintf output "\\x%02x" (Char.code text.[offset])
+        | scalar when scalar >= 0x80 && unicode_control scalar ->
+            Printf.bprintf output "\\u{%x}" scalar
+        | _ -> Buffer.add_substring output text offset width);
+        append (offset + width))
+  in
+  append first;
   Buffer.contents output
 
 let printable text = escaped text 0 (String.length text)

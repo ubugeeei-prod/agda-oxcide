@@ -1,7 +1,7 @@
 (executable
  (name snap_run)
  (modules snap_run)
- (libraries agx-snap unix))
+ (libraries agx-snap agx-text-utf8 unix))
 
 (test
  (name snap_run_test)

@@ -76,7 +76,6 @@ publication-needs-one-path help (_ ∷ _) path ()
 publication-needs-one-path unknown _ path ()
 
 -- Each displayed region is a prefix cut at the caller's explicit budget.
--- The driver also escapes each displayed byte into at most four ASCII bytes.
 
 infix 4 _≤_
 data _≤_ : ℕ → ℕ → Set where
@@ -96,3 +95,29 @@ take-bounded : ∀ {A : Set} n (xs : List A) → length (take n xs) ≤ n
 take-bounded zero xs = empty
 take-bounded (suc n) [] = empty
 take-bounded (suc n) (x ∷ xs) = step (take-bounded n xs)
+
+-- UTF-8 decoding supplies whole scalars and individual malformed bytes.
+-- The source budget admits only complete decoded fragments.
+
+remaining : ∀ {A : Set} → ℕ → List A → Maybe ℕ
+remaining n [] = just n
+remaining zero (_ ∷ _) = nothing
+remaining (suc n) (_ ∷ xs) = remaining n xs
+
+clip : ∀ {A : Set} → ℕ → List (List A) → List (List A)
+clip n [] = []
+clip n (scalar ∷ rest) with remaining n scalar
+... | nothing = []
+... | just n′ = scalar ∷ clip n′ rest
+
+data Prefix (A : Set) : List A → List A → Set where
+  stop : ∀ (xs : List A) → Prefix A [] xs
+  keep : ∀ (x : A) {ys xs : List A} →
+    Prefix A ys xs → Prefix A (x ∷ ys) (x ∷ xs)
+
+clip-prefix : ∀ {A : Set} n (scalars : List (List A)) →
+  Prefix (List A) (clip n scalars) scalars
+clip-prefix n [] = stop []
+clip-prefix n (scalar ∷ rest) with remaining n scalar
+... | nothing = stop (scalar ∷ rest)
+... | just n′ = keep scalar (clip-prefix n′ rest)

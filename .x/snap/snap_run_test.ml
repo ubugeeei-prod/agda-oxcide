@@ -103,6 +103,48 @@ let () =
           equal_string
             ~expected:"hidden\nfirst\nsecond\nbefore\nthird\nfourth\nhidden\n"
             (read path)));
+  it "should preserve visible Unicode and escape formatting controls" (fun () ->
+      repository (fun root ->
+          let path = "λ.snap" in
+          let visible = "error · Set₁ ╭── ⟦⊤⟧ 😀" in
+          let controls =
+            "\u{009b}[31m\u{2028}\u{2029}\u{061c}\u{200d}\u{202e}\u{2067}\u{feff}\u{110bd}\u{e007f}\u{fe0f}\127\237\160\128\\"
+          in
+          let escaped =
+            "\\u{9b}[31m\\u{2028}\\u{2029}\\u{61c}\\u{200d}\\u{202e}\\u{2067}\\u{feff}\\u{110bd}\\u{e007f}\\u{fe0f}\\x7f\\xed\\xa0\\x80\\\\"
+          in
+          stage root path (visible ^ controls ^ "\n");
+          let result = run [ "review"; path ] in
+          equal_string
+            ~expected:
+              ("--- λ.snap (new snapshot)\n+++ λ.snap\n+ " ^ visible ^ escaped
+             ^ "\n")
+            result.stdout));
+  it "should clip source bytes at a complete UTF-8 scalar" (fun () ->
+      repository (fun root ->
+          let path = "clipped.snap" in
+          let examples =
+            List.concat_map
+              (fun scalar ->
+                let width = String.length scalar in
+                let fits = String.make (160 - width) 'a' in
+                let crosses = String.make (161 - width) 'b' in
+                [
+                  (fits ^ scalar ^ "!", fits ^ scalar);
+                  (crosses ^ scalar ^ "!", crosses);
+                ])
+              [ "λ"; "⟦"; "😀" ]
+            @ [ (String.make 159 'c' ^ "\255!", String.make 159 'c' ^ "\\xff") ]
+          in
+          let lines project = String.concat "" (List.map project examples) in
+          stage root path (lines (fun (input, _) -> input ^ "\n"));
+          let result = run [ "review"; path ] in
+          equal_string
+            ~expected:
+              ("--- clipped.snap (new snapshot)\n+++ clipped.snap\n"
+              ^ lines (fun (_, shown) ->
+                    "+ " ^ shown ^ " ... [line truncated]\n"))
+            result.stdout));
   it "should keep adjacent empty lines when a change only removes text"
     (fun () ->
       repository (fun root ->
