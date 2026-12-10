@@ -40,6 +40,31 @@ let capacity_and_alignment_agree_with_integer_arithmetic () =
     done
   done
 
+let reset_returns_the_whole_capacity () =
+  let arena = Alloc.create ~capacity:8 in
+  let _ = Alloc.alloc arena ~size:8 ~alignment:1 in
+  Alloc.reset arena;
+  equal_int ~expected:0 (Alloc.used arena);
+  let again = Alloc.alloc arena ~size:8 ~alignment:1 in
+  equal_int ~expected:0 again.#offset;
+  equal_int ~expected:8 (Alloc.used arena)
+
+(* Every byte of an allocation after the start of the arena is its own. *)
+let bytes_are_read_where_they_were_written () =
+  let arena = Alloc.create ~capacity:16 in
+  let _ = Alloc.alloc arena ~size:3 ~alignment:1 in
+  let allocation = Alloc.alloc arena ~size:5 ~alignment:4 in
+  equal_int ~expected:4 allocation.#offset;
+  for index = 0 to 4 do
+    Alloc.set arena allocation index (Char.chr (Char.code 'a' + index))
+  done;
+  for index = 0 to 4 do
+    require
+      (Alloc.get arena allocation index = Char.chr (Char.code 'a' + index))
+      (Printf.sprintf "byte %d was not read where it was written" index)
+  done;
+  equal_string ~expected:"abcde" (Alloc.copy arena allocation)
+
 let handles_are_scoped_to_their_owner () =
   let arena = Alloc.create ~capacity:8 in
   let other = Alloc.create ~capacity:8 in
@@ -75,6 +100,9 @@ let () =
     [
       case "exhaustive capacity and alignment agree with arithmetic"
         capacity_and_alignment_agree_with_integer_arithmetic;
+      case "reset returns the whole capacity" reset_returns_the_whole_capacity;
+      case "bytes are read where they were written"
+        bytes_are_read_where_they_were_written;
       case "handles are scoped to their owner" handles_are_scoped_to_their_owner;
       case "byte access respects allocation bounds"
         byte_access_respects_allocation_bounds;

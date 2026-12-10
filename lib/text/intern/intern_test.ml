@@ -103,7 +103,13 @@ let zero_limits_have_explicit_meaning () =
   resource_exhausted Intern.Collision_chain (fun () ->
       ignore (intern no_chains ""));
   equal_int ~expected:0 (Intern.length no_chains);
-  equal_int ~expected:0 (Intern.retained_bytes no_chains)
+  equal_int ~expected:0 (Intern.retained_bytes no_chains);
+  (* A capacity of zero is a store that holds nothing. *)
+  let none = Intern.create ~capacity:0 in
+  raises ~expected:"Capacity_exhausted"
+    ~matches:(function Intern.Capacity_exhausted -> true | _ -> false)
+    (fun () -> ignore (intern none "a"));
+  equal_int ~expected:0 (Intern.length none)
 
 let default_spelling_limit_is_enforced () =
   let table = Intern.create ~capacity:1 in
@@ -119,9 +125,15 @@ let owners_ranges_and_limits_are_checked () =
   invalid_argument (fun () -> ignore (Intern.spelling table foreign));
   List.iter
     (fun (start, length) ->
-      invalid_argument (fun () ->
+      (* The range check rejects it, before any byte is read. *)
+      raises ~expected:"Intern: invalid byte range"
+        ~matches:(function
+          | Invalid_argument message ->
+              String.equal message "Intern: invalid byte range"
+          | _ -> false)
+        (fun () ->
           ignore (Intern.intern table (Source.of_string "abc") ~start ~length)))
-    [ (-1, 1); (0, -1); (max_int, 0); (1, max_int) ];
+    [ (-1, 1); (0, -1); (max_int, 0); (1, max_int); (1, 3); (3, 1) ];
   List.iter
     (fun (capacity, max_bytes, max_length, max_bucket_length) ->
       invalid_argument (fun () ->

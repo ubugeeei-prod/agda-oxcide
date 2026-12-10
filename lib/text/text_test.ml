@@ -66,6 +66,37 @@ let borrowed_ranges_require_both_scalar_boundaries () =
       let _ = Text.subslice view ~byte_start:1 ~byte_length:0 in
       ())
 
+(* A view of "bc" inside "abcdef": ranges that touch its edges are its own,
+   and nothing reaches the parent's bytes around it. *)
+let views_never_reach_the_bytes_around_them () =
+  let value = text "abcdef" in
+  let view = Text.slice value ~byte_start:1 ~byte_length:2 in
+  List.iter
+    (fun (start, length, expected) ->
+      equal_string ~expected
+        (Text.to_string
+           (Text.detach
+              (Text.subslice view ~byte_start:start ~byte_length:length))))
+    [ (0, 0, ""); (0, 2, "bc"); (1, 1, "c"); (2, 0, "") ];
+  List.iter
+    (fun (start, length) ->
+      invalid_argument (fun () ->
+          let _ = Text.subslice view ~byte_start:start ~byte_length:length in
+          ()))
+    [ (-1, 1); (0, 3); (2, 1); (3, 0) ];
+  invalid_argument (fun () ->
+      let _ = Text.next view ~byte_offset:2 in
+      ());
+  (* The range check rejects a range past the text, before reading it. *)
+  raises ~expected:"Text.slice: range must end on scalar boundaries"
+    ~matches:(function
+      | Invalid_argument message ->
+          String.equal message "Text.slice: range must end on scalar boundaries"
+      | _ -> false)
+    (fun () ->
+      let _ = Text.slice value ~byte_start:1 ~byte_length:6 in
+      ())
+
 let scalar_cursors_and_folds_preserve_order () =
   let value = text "aéλ😀" in
   let view = Text.slice value ~byte_start:1 ~byte_length:8 in
@@ -168,6 +199,8 @@ let () =
         malformed_sequences_report_the_first_byte;
       case "borrowed ranges preserve scalar boundaries"
         borrowed_ranges_require_both_scalar_boundaries;
+      case "views never reach the bytes around them"
+        views_never_reach_the_bytes_around_them;
       case "scalar cursors and folds preserve order"
         scalar_cursors_and_folds_preserve_order;
       case "equality preserves exact spelling" equality_preserves_exact_spelling;
