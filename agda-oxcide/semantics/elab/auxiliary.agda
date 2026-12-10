@@ -87,6 +87,16 @@ inline-unbox-β n = refl
 inline-shadow : ℕ → ℕ
 inline-shadow n with n ← suc n = n
 
+inline-with-local : ℕ → ℕ
+inline-with-local n with next ← suc n
+  = local
+  where
+  local : ℕ
+  local = next
+
+inline-with-local-value : inline-with-local 3 ≡ 4
+inline-with-local-value = refl
+
 -- A consecutive group can use names bound by the preceding group.
 inline-chain : ℕ → ℕ
 inline-chain n with first ← suc n

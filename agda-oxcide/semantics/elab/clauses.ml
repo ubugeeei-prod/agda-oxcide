@@ -634,8 +634,15 @@ and body e p ctx (rhs : rhs) =
 and finish_body e p ctx (rhs : rhs) =
   let node = rhs.node in
   if node.withs <> [] then (
-    if node.where_ <> None then
-      unsupported e node.token "a where block on a with clause";
+    (match node.where_ with
+    | None -> ()
+    | Some (Parse.Local_where _)
+      when List.for_all
+             (fun (item : Parse.with_expr) -> item.inversion <> None)
+             node.withs ->
+        (* Each inline continuation carries the block to the final match. *)
+        ()
+    | Some _ -> unsupported e node.token "a where block on a with clause");
     e.hooks.with_abstraction e p ctx rhs)
   else (
     node.used <- true;
