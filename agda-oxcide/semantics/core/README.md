@@ -8,9 +8,10 @@ source syntax.
 | --- | --- |
 | `term` | Terms, values, case trees, the state and its stores, limits |
 | `eval` | Evaluation, case-tree matching, level normal forms, quoting |
+| `rename` | Pattern spines: the positions of a metavariable's arguments, and renaming a value into a solution |
 | `unify` | Conversion, pattern unification, postponement, sort comparison |
 | `print` | Terms as text for diagnostics |
-| `core` | The four above as one interface |
+| `core` | The five above as one interface |
 
 Terms use de Bruijn indices. Values use levels, shared closures, and reversed
 elimination spines. Constructors do not store datatype parameters. Functions

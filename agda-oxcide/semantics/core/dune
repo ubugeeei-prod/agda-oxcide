@@ -17,10 +17,18 @@
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (library
+ (name rename)
+ (public_name agx-semantics.rename)
+ (modules rename)
+ (libraries agx-semantics.term agx-semantics.eval)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
  (name unify)
  (public_name agx-semantics.unify)
  (modules unify)
- (libraries agx-semantics.term agx-semantics.eval)
+ (libraries agx-semantics.term agx-semantics.eval agx-semantics.rename)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
@@ -39,6 +47,7 @@
  (libraries
   agx-semantics.term
   agx-semantics.eval
+  agx-semantics.rename
   agx-semantics.unify
   agx-semantics.print)
  (ocamlopt_flags
@@ -58,6 +67,15 @@
  (name eval_test)
  (modules eval_test)
  (libraries agx-semantics.term agx-semantics.eval agx-test-support))
+
+(test
+ (name rename_test)
+ (modules rename_test)
+ (libraries
+  agx-semantics.term
+  agx-semantics.eval
+  agx-semantics.rename
+  agx-test-support))
 
 (test
  (name unify_test)

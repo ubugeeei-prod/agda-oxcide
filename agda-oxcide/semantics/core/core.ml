@@ -3,5 +3,6 @@
 
 include Term
 include Eval
+include Rename
 include Unify
 include Print
