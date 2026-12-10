@@ -54,5 +54,43 @@ record ⊤ : Set where
 unique : ∀ (x : ⊤) → x ≡ tt
 unique x = refl
 
+-- Declarations after the fields belong to the record's module. Each is a
+-- function of a value of the record, in which a field stands for that
+-- value's projection.
+record Pair (A B : Set) : Set where
+  constructor _,′_
+  field
+    left : A
+    right : B
+
+  flip : Pair B A
+  flip = record { left = right ; right = left }
+
+  both : Pair A A → Pair B B → Pair (Pair A A) (Pair B B)
+  both as bs = record { left = as ; right = bs }
+
+-- Seen from outside, such a declaration takes the value it is about,
+flip-is : ∀ {A B : Set} (p : Pair A B) →
+  Pair.flip p ≡ (Pair.right p ,′ Pair.left p)
+flip-is p = refl
+
+-- and a field in it meant the projection of that value: flipping twice
+-- gives the value back, by eta.
+flip-involutive : ∀ {A B : Set} (p : Pair A B) → Pair.flip (Pair.flip p) ≡ p
+flip-involutive p = refl
+
+-- A field that a record expression leaves out is found when the fields that
+-- are given determine it.
+record Pointed : Set₁ where
+  field
+    Carrier : Set
+    point : Carrier
+
+unit-pointed : Pointed
+unit-pointed = record { point = tt }
+
+carrier-found : Pointed.Carrier unit-pointed ≡ ⊤
+carrier-found = refl
+
 -- Records without eta, and irrelevant fields, are covered by the executable
 -- cases.

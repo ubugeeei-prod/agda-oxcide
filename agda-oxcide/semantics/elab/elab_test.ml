@@ -229,7 +229,7 @@ let records_have_projections_and_eta () =
      second = Σ′.proj₂\n";
   rejects
     "record R : Set where\n  field\n    f : ℕ\nx : R\nx = record { g = 1 }\n"
-    "missing record field";
+    "not a field of this record: g";
   rejects "record R : Set where\n  field\n    f : Set\n" "universe"
 
 let local_definitions_and_lambdas_check () =

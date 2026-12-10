@@ -23,8 +23,15 @@ and arg_pattern = {
   origin : int;
 }
 
+(* What a name stands for. [Global (id, prefix, parameters)] is a definition
+   that takes its first [prefix] arguments from the context it is used in.
+   Seen from outside the modules it was declared in, the next [parameters]
+   arguments are the parameters of those modules; applying such a module
+   supplies them. A negative count marks parameters of a module that was
+   opened without them and re-exported: they belong to that module, not to
+   the one the name is now seen through. *)
 type entity =
-  | Global of int * int
+  | Global of int * int * int
   | Constructors of int list
   | Generalizable of int
   | Sort_name of universe
@@ -312,7 +319,7 @@ let field_of e ctx (atom : Parse.expr) =
     when atom.first <> atom.last || local 0 (text e atom.first) ctx.names < 0
     -> (
       match find_entity e atom with
-      | Some (Global (id, _)) when Hashtbl.mem e.session.fields id -> Some id
+      | Some (Global (id, _, _)) when Hashtbl.mem e.session.fields id -> Some id
       | _ -> None)
   | _ -> None
 

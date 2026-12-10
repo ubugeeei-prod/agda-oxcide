@@ -68,7 +68,7 @@ let data_header ?(is_record = false) e ctx token name params
   in
   if e.root then e.session.definitions <- e.session.definitions + 1;
   Hashtbl.replace e.session.generalized id (inner.level - ctx.level - written);
-  declare e spelling (Global (id, ctx.level));
+  declare e spelling (Global (id, ctx.level, 0));
   ignore token;
   id
 
@@ -144,7 +144,7 @@ let data_sort e (inner : ctx) id =
 
 let existing_datatype e name =
   match Scope.find e.scope (text e name) with
-  | Some { entity = Global (id, _); _ } -> (
+  | Some { entity = Global (id, _, _); _ } -> (
       match datatype_of e id with
       | Some info when not info.defined -> Some id
       | _ -> None)

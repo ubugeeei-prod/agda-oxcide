@@ -25,14 +25,14 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-10 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library: 39 check. A module
+1,187 modules under `src` of the pinned standard library: 40 check. A module
 fails at the first thing that is not implemented, in itself or in a module it
 imports, so a few root modules account for nearly all failures. The first
 failures and the number of modules each stops:
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 493 | declarations inside a record after its fields | `Relation.Binary.Bundles.Raw` |
+| 493 | a module opened for a record value, `open R r` | `Relation.Binary.Bundles.Raw` |
 | 242 | an implicit argument that is not inferred | `Relation.Nullary.Decidable.Core` |
 | 89 | a named `where` module | `Data.List.Base` |
 | 35 | `Agda.Builtin.Size` | `Size` |
@@ -61,6 +61,8 @@ language is implemented.
   to a metavariable. See decisions 0090 to 0092.
 - [x] Pattern synonyms, and modules of one name looked up together. See
   decisions 0094 and 0095.
+- [x] Declarations after the fields of a record, and record fields left to
+  be inferred. See decision 0096.
 - [ ] The rows of the table, in order.
 
 ### Performance TODOs

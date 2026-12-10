@@ -37,7 +37,7 @@ let irrelevant_projection e token =
      record's constructor instead"
 
 let head_of_entity e ctx token = function
-  | Global (id, prefix) ->
+  | Global (id, prefix, _) ->
       if Hashtbl.mem e.session.irrelevant id then irrelevant_projection e token;
       let term, type_ = global_reference e ctx id prefix in
       Head_term (term, type_)
@@ -337,21 +337,33 @@ let check_record ~check e ctx (expr : Parse.expr) fields expected =
                 with
                 | [ (_, value) ], rest ->
                     remaining := rest;
-                    value
-                | [], _ -> fail e expr.first ("missing record field: " ^ name)
+                    Some value
+                | [], _ ->
+                    (* A field that is not given is to be inferred, as an
+                       underscore in its place would be. *)
+                    None
                 | (field, _) :: _, _ ->
                     fail e field ("duplicate record field: " ^ name)
               in
-              match Core.force e.core !type_ with
-              | VPi (binder, domain, closure) when binder.irrelevant ->
-                  e.erasing <- e.erasing + 1;
-                  ignore (check e ctx value domain);
-                  e.erasing <- e.erasing - 1;
+              match (Core.force e.core !type_, value) with
+              | VPi (binder, domain, closure), value when binder.irrelevant ->
+                  (match value with
+                  | Some value ->
+                      e.erasing <- e.erasing + 1;
+                      ignore (check e ctx value domain);
+                      e.erasing <- e.erasing - 1
+                  | None -> ());
                   term := App (!term, Def Core.erased);
                   type_ :=
                     Core.instantiate e.core closure (VDef (Core.erased, []))
-              | VPi (_, domain, closure) ->
-                  let checked = check e ctx value domain in
+              | VPi (_, domain, closure), value ->
+                  let checked =
+                    match value with
+                    | Some value -> check e ctx value domain
+                    | None ->
+                        Core.set_origin e.core expr.first;
+                        typed_meta e ctx expr.first domain
+                  in
                   term := App (!term, checked);
                   type_ := Core.instantiate e.core closure (eval e ctx checked)
               | _ -> raise (Internal "record constructor arity"))

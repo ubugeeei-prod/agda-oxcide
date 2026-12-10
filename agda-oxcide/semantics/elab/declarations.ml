@@ -198,7 +198,10 @@ and declare_one e ctx (declaration : Parse.declaration) =
   | Parse.Data { name; params; signature; constructors } ->
       data e ctx token name params signature constructors
   | Parse.Record { name; params; signature; body } ->
-      record e ctx token name params signature body
+      record
+        ~body:(fun over ~prepare qualifier list ->
+          enclosed e ~outer:ctx.level ~qualifier ~prepare over list)
+        e ctx token name params signature body
   | Parse.Record_constructor _ | Parse.Record_directive _ ->
       fail e token "this directive belongs in a record declaration"
   | Parse.Module { name; params; body } -> module_ e ctx token name params body
@@ -306,14 +309,14 @@ and mutual e ctx (inner : Parse.declaration list) =
   e.fixities <- fixities;
   ignore (declarations_in_block e (hide e.defined ctx) rest)
 
-and module_ e ctx token name params body =
-  let mark = Core.meta_count e.core in
-  let inner = bind_parameters ~generalize:true e ctx params in
-  finish_declaration e mark;
+(* Elaborate the body of a module and answer what it exports, as seen from
+   a context of [outer] slots. [prepare] runs once the body's scope is set
+   up and before its first declaration. *)
+and enclosed e ~outer ?qualifier ?(prepare = fun () -> ()) inner body =
   let scope = e.scope in
   let exports = e.exports in
   let pending = e.pending in
-  let qualifier = e.qualifier in
+  let outer_qualifier = e.qualifier in
   let defined = e.defined in
   let declared = e.declared in
   let private_ = e.private_ in
@@ -321,23 +324,37 @@ and module_ e ctx token name params body =
   e.pending <- [];
   e.declared <- Spellings.of_list [];
   e.private_ <- false;
-  (match name with
-  | Some (name : Parse.expr) ->
-      e.qualifier <- qualified e (Parse.name_text e.tokens name)
+  (match qualifier with
+  | Some name -> e.qualifier <- qualified e name
   | None -> ());
+  prepare ();
   ignore (declarations e inner body);
   (match e.pending with
   | (_, missing) :: _ ->
       fail e missing ("missing definition of " ^ text e missing)
   | [] -> ());
-  let contents = retag ctx.level e.exports in
+  let contents = retag outer e.exports in
   e.scope <- scope;
   e.exports <- exports;
   e.pending <- pending;
-  e.qualifier <- qualifier;
+  e.qualifier <- outer_qualifier;
   e.defined <- defined;
   e.declared <- declared;
   e.private_ <- private_;
+  contents
+
+and module_ e ctx token name params body =
+  let mark = Core.meta_count e.core in
+  let inner = bind_parameters ~generalize:true e ctx params in
+  finish_declaration e mark;
+  let contents =
+    enclosed e ~outer:ctx.level
+      ?qualifier:
+        (Option.map
+           (fun (name : Parse.expr) -> Parse.name_text e.tokens name)
+           name)
+      inner body
+  in
   ignore token;
   match name with
   | Some name ->

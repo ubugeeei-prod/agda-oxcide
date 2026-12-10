@@ -92,7 +92,29 @@ let record_expressions_need_a_record_type () =
   let r = "record R : Set where\n  field\n    n : ℕ\n    b : Bool\n" in
   accepts (r ^ "x : R\nx = record { n = 1 ; b = true }\n");
   accepts (r ^ "x : R\nx = record { b = true ; n = 1 }\n");
-  rejects (r ^ "x : R\nx = record { n = 1 }\n") "missing record field: b";
+  (* A field that is left out is to be inferred, like an underscore. *)
+  rejects (r ^ "x : R\nx = record { n = 1 }\n") "unsolved metavariable";
+  accepts
+    {|
+open import Agda.Builtin.Unit using (⊤)
+record Setoid : Set₁ where
+  field
+    Carrier : Set
+    _≈_ : Carrier → Carrier → Set
+    extra : ⊤
+s : Setoid
+s = record { _≈_ = _≡_ {A = ℕ} }
+a : Setoid.Carrier s ≡ ℕ
+a = refl
+record Dep : Set where
+  field
+    n : ℕ
+    p : n ≡ 3
+d : Dep
+d = record { p = refl }
+b : Dep.n d ≡ 3
+b = refl
+|};
   rejects (r ^ "x : R\nx = record { n = 1 ; b = true ; c = 0 }\n") "not a field";
   rejects (r ^ "x : R\nx = record { n = true ; b = true }\n") "!=<";
   rejects "x : ℕ\nx = record { n = 1 }\n" "is not a record type"

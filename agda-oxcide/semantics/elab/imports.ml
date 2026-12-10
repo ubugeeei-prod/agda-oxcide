@@ -1,8 +1,16 @@
 open Session
 
+(* The names of a module as they are seen from a context of [level] slots:
+   what a definition took from the slots beyond it is now asked of whoever
+   uses it, as parameters of the module. *)
 let retag level scope =
   let rec entity = function
-    | Global (id, prefix) -> Global (id, min prefix level)
+    | Global (id, prefix, parameters) when prefix > level ->
+        let cut = prefix - level in
+        Global
+          ( id,
+            level,
+            if parameters < 0 then parameters - cut else parameters + cut )
     | Notation notation ->
         Notation { notation with target = entity notation.target }
     | other -> other
@@ -14,7 +22,7 @@ let retag level scope =
    reached. *)
 let same_binding (left : entity Scope.entry) (right : entity Scope.entry) =
   match (left.entity, right.entity) with
-  | Global (left_id, _), Global (right_id, _) when left_id = right_id ->
+  | Global (left_id, _, _), Global (right_id, _, _) when left_id = right_id ->
       Some left
   | Constructors existing, Constructors added ->
       Some
@@ -35,6 +43,19 @@ let bind_module e ~public name contents =
   e.scope <- Scope.join_module ~merge:same_binding e.scope name contents;
   if public then
     e.exports <- Scope.join_module ~merge:same_binding e.exports name contents
+
+(* Names re-exported from a module that was opened without its parameters
+   keep those parameters, which are not parameters of the module that
+   re-exports them. *)
+let foreign scope =
+  let rec entity = function
+    | Global (id, prefix, parameters) when parameters > 0 ->
+        Global (id, prefix, -parameters)
+    | Notation notation ->
+        Notation { notation with target = entity notation.target }
+    | other -> other
+  in
+  Scope.map scope entity
 
 let merge_scope e ~public (contents : entity Scope.t) =
   Scope.fold_names contents () (fun name (entry : entity Scope.entry) () ->

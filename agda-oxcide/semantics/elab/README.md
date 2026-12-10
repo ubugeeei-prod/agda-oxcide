@@ -139,8 +139,8 @@ then computes it on literals by machine arithmetic.
 
 Instance search, applying a module to arguments, `abstract` and
 `opaque`, coinduction, definitions by projection for records without
-eta-equality or mixed with ordinary clauses, sized types, declarations after record
-fields, record updates, string and character literals, non-natural literal
+eta-equality or mixed with ordinary clauses, sized types, declarations between
+record fields, record updates, string and character literals, non-natural literal
 patterns, reflection, rewriting rules, and cubical features. Each is an
 explicit error. Known gaps against Agda that are *not* errors yet: injectivity
 of indexed constructors is not restricted under `--without-K`, and the sorts

@@ -15,7 +15,10 @@ let rec mentions_global id = function
   | Sort (Universe level | Proposition level) -> mentions_global id level
   | Sort (Omega _) -> false
 
-let record e ctx token name params signature body =
+(* [body] elaborates the declarations that follow the fields: the body of the
+   record's module, in a context and with the fields put in scope by
+   [prepare], and answers what that body exports. *)
+let record ~body:elaborate e ctx token name params signature body =
   let id, inner =
     match (signature, existing_datatype e name) with
     | Some signature, None ->
@@ -45,6 +48,7 @@ let record e ctx token name params signature body =
       let fielded = ref inner in
       let total = ref sort in
       let sorts = ref [] in
+      let rest = ref [] in
       List.iter
         (fun (declaration : Parse.declaration) ->
           match declaration.decl with
@@ -58,6 +62,11 @@ let record e ctx token name params signature body =
               | "coinductive" -> unsupported e directive "coinductive records"
               | other -> unsupported e directive ("record directive " ^ other))
           | Parse.Block (Parse.Field, signatures) ->
+              (match !rest with
+              | (other : Parse.declaration) :: _ ->
+                  unsupported e other.token
+                    "a declaration between the fields of a record"
+              | [] -> ());
               List.iter
                 (fun (field : Parse.declaration) ->
                   match field.decl with
@@ -86,9 +95,7 @@ let record e ctx token name params signature body =
                   | _ -> fail e field.token "expected a field signature")
                 signatures
           | Parse.Fixity _ | Parse.Pragma -> ()
-          | _ ->
-              unsupported e declaration.token
-                "declarations inside a record after its fields")
+          | _ -> rest := declaration :: !rest)
         (flatten_instances body);
       let fields = List.rev !fields in
       List.iter
@@ -189,7 +196,8 @@ let record e ctx token name params signature body =
           space :=
             Scope.add !space spelling
               {
-                Scope.entity = Global (projection, ctx.level);
+                Scope.entity =
+                  Global (projection, ctx.level, inner.level + 1 - ctx.level);
                 fixity = pending_fixity e spelling;
               })
         fields;
@@ -203,6 +211,41 @@ let record e ctx token name params signature body =
       in
       info.eta <- (match !eta with Some eta -> eta | None -> not recursive);
       info.defined <- true;
+      (* What follows the fields is the rest of the record's module. It is
+         elaborated over the parameters, hidden as they are for a projection,
+         and one value of the record; a field there is the projection of that
+         value. *)
+      (match List.rev !rest with
+      | [] -> ()
+      | declarations ->
+          let hidden =
+            {
+              inner with
+              binders =
+                List.map
+                  (fun (binder : binder) ->
+                    { binder with visibility = Implicit })
+                  inner.binders;
+            }
+          in
+          let over = bind e hidden "" (Core.explicit "r") record_type in
+          let prepare () =
+            List.iteri
+              (fun index (spelling, _, _) ->
+                e.scope <-
+                  Scope.add e.scope spelling
+                    {
+                      Scope.entity = Global (projections.(index), over.level, 0);
+                      fixity = pending_fixity e spelling;
+                    })
+              fields
+          in
+          let contents = elaborate over ~prepare (text e name) declarations in
+          Scope.fold_names contents () (fun spelling entry () ->
+              space := Scope.add !space spelling entry);
+          Scope.fold_modules contents () (fun spelling inner () ->
+              space := Scope.add_module !space [ spelling ] inner));
+      (* The constructor's name is in scope after the record, not inside it. *)
       (match !constructor_name with
       | Some named -> declare e (text e named) (Constructors [ constructor ])
       | None -> ());

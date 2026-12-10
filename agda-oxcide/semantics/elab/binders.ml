@@ -16,7 +16,7 @@ let rec bind_pattern e ctx (tree : Parse.expr Mixfix.tree) term type_ =
       if count = 0 then tree else wrap (count - 1) (Bind tree)
     in
     install e id (wrap ctx.level (Body term));
-    declare e spelling (Global (id, ctx.level))
+    declare e spelling (Global (id, ctx.level, 0))
   in
   let constructor token name arguments =
     match (Scope.find e.scope name, Core.force e.core type_) with

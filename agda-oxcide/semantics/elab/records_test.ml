@@ -106,9 +106,131 @@ let fields_must_fit_the_record's_universe () =
   rejects "record R : ℕ → Set where\n  field\n    n : ℕ\n"
     "a record type cannot have indices"
 
+let declarations_after_the_fields_belong_to_the_record's_module () =
+  (* They are functions of a value of the record, in which a field is that
+     value's projection. *)
+  accepts
+    {|
+open import Agda.Primitive using (Level; _⊔_; lsuc; lzero)
+record RawSetoid (a ℓ : Level) : Set (lsuc (a ⊔ ℓ)) where
+  infix 4 _≈_
+  field
+    Carrier : Set a
+    _≈_ : Carrier → Carrier → Set ℓ
+  infix 4 _≉_
+  _≉_ : Carrier → Carrier → Set ℓ
+  x ≉ y = x ≈ y → ⊥
+  twice : (Carrier → Carrier) → Carrier → Carrier
+  twice f x = f (f x)
+nat : RawSetoid lzero lzero
+nat = record { Carrier = ℕ ; _≈_ = _≡_ }
+a : RawSetoid._≉_ nat 1 2
+a ()
+b : RawSetoid.twice nat suc 0 ≡ 2
+b = refl
+open RawSetoid
+c : twice nat suc 3 ≡ 5
+c = refl
+d : ∀ {a ℓ} (S : RawSetoid a ℓ) → Carrier S → Carrier S → Set ℓ
+d S = _≉_ S
+|};
+  (* The record's parameters are hidden arguments of them, as of the
+     projections; private names stay inside; modules nest. *)
+  accepts
+    (pair
+   ^ {|
+record Triple (A : Set) : Set where
+  field
+    one two three : A
+  first : A
+  first = one
+  private
+    hidden : A
+    hidden = two
+  second : A
+  second = hidden
+  module Last where
+    third : A
+    third = three
+  open Last public
+t : Triple ℕ
+t = record { one = 1 ; two = 2 ; three = 3 }
+a : Triple.second t ≡ 2
+a = refl
+b : Triple.first {ℕ} t ≡ 1
+b = refl
+c : Triple.Last.third t ≡ 3
+c = refl
+d : Triple.third t ≡ 3
+d = refl
+|}
+    );
+  rejects
+    {|
+record R : Set where
+  field
+    n : ℕ
+  private
+    hidden : ℕ
+    hidden = n
+x : R → ℕ
+x = R.hidden
+|}
+    "not in scope: R.hidden";
+  (* A record inside a module with parameters takes them too. *)
+  accepts
+    {|
+module M (k : ℕ) where
+  record R : Set where
+    field
+      n : ℕ
+    plus : ℕ
+    plus = n + k
+r : M.R 5
+r = record { n = 1 }
+a : M.R.plus r ≡ 6
+a = refl
+b : M.R.plus {5} r ≡ 6
+b = refl
+|}
+
+let the_constructor_is_not_in_scope_inside_its_record () =
+  rejects
+    {|
+record Pair′ (A B : Set) : Set where
+  constructor _,′_
+  field
+    fst′ : A
+    snd′ : B
+  swap : Pair′ B A
+  swap = snd′ ,′ fst′
+|}
+    "is not a function type, but it is applied";
+  accepts
+    {|
+record Pair′ (A B : Set) : Set where
+  constructor _,′_
+  field
+    fst′ : A
+    snd′ : B
+  swap : Pair′ B A
+  swap = record { fst′ = snd′ ; snd′ = fst′ }
+a : Pair′.swap (1 ,′ true) ≡ (true ,′ 1)
+a = refl
+|}
+
 let unsupported_record_features_are_named () =
   rejects "record R : Set where\n  coinductive\n  field\n    n : ℕ\n"
     "unsupported";
+  rejects
+    "record R : Set where\n\
+    \  field\n\
+    \    n : ℕ\n\
+    \  double : ℕ\n\
+    \  double = n + n\n\
+    \  field\n\
+    \    m : ℕ\n"
+    "unsupported: a declaration between the fields of a record";
   rejects "record R where\n  field\n    n : ℕ\n" "the record R has no signature";
   rejects "record R : Set\nx : ℕ\nx = 0\n" "missing definition of R"
 
@@ -122,6 +244,10 @@ let () =
       case "record constructors are patterns" record_constructors_are_patterns;
       case "fields must fit the record's universe"
         fields_must_fit_the_record's_universe;
+      case "declarations after the fields belong to the record's module"
+        declarations_after_the_fields_belong_to_the_record's_module;
+      case "the constructor is not in scope inside its record"
+        the_constructor_is_not_in_scope_inside_its_record;
       case "unsupported record features are named"
         unsupported_record_features_are_named;
     ]
