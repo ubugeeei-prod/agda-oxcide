@@ -187,37 +187,37 @@ let byte_budget = 64 * 1024 * 1024
 
 let write_stdout text =
   write Stdout text;
-  flush Stdout
+  Cli_io.flush Stdout
 
 type report = { status : int; out : string; err : string }
 
 let format_failure ~mode ~color failure =
-  let stderr status err = { status; out = ""; err } in
+  let report status err = { status; out = ""; err } in
   match failure with
   | Source_limit display ->
-      stderr 3
+      report 3
         (Printf.sprintf "%s: resource: source byte budget exhausted\n" display)
   | Io_failure (display, message) ->
-      stderr 4 (Printf.sprintf "%s: io: %s\n" display (one_line message))
+      report 4 (Printf.sprintf "%s: io: %s\n" display (one_line message))
   | Diagnostic { display; diagnostic; recovered_output } ->
       let status, err = render_diagnostic ~mode ~color display diagnostic in
       { status; out = recovered_output; err }
   | Tooling_limit display ->
-      stderr 3
+      report 3
         (Printf.sprintf "%s: resource: tooling budget exhausted\n" display)
   | Needs_formatting display ->
-      stderr 1 (Printf.sprintf "%s: needs formatting\n" display)
-  | Lint_findings -> stderr 1 ""
-  | Usage message -> stderr 2 (message ^ "\n")
-  | Protocol message -> stderr 2 ("agx: protocol: " ^ one_line message ^ "\n")
+      report 1 (Printf.sprintf "%s: needs formatting\n" display)
+  | Lint_findings -> report 1 ""
+  | Usage message -> report 2 (message ^ "\n")
+  | Protocol message -> report 2 ("agx: protocol: " ^ one_line message ^ "\n")
   | Internal message ->
-      stderr 70 ("agx: internal error: " ^ one_line message ^ "\n")
+      report 70 ("agx: internal error: " ^ one_line message ^ "\n")
 
 let write_failure { status; out; err } =
   if out <> "" then write_stdout out;
   if err <> "" then (
     write Stderr err;
-    flush Stderr);
+    Cli_io.flush Stderr);
   status
 
 (* Keep source and budget ownership on each worker. Return bounded diagnostic
@@ -318,7 +318,7 @@ let lint_source ~mode ~color ~display ~source tokens =
   if result.omitted <> 0 then (
     write Stderr
       (Printf.sprintf "%s: %d more diagnostics omitted\n" display result.omitted);
-    flush Stderr);
+    Cli_io.flush Stderr);
   if Lint.clean result then Ok () else Error Lint_findings
 
 let execute ~reader mode arguments =

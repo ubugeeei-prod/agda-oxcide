@@ -47,17 +47,17 @@ let quote_slice out text ~start ~length =
   let stop = start + length in
   reserve out length;
   add out "\"";
-  let flush first last =
+  let append_pending first last =
     if last > first then (
       reserve out (last - first);
       Build.append_slice out.text text ~start:first ~length:(last - first))
   in
   let rec scan first offset =
-    if offset = stop then flush first offset
+    if offset = stop then append_pending first offset
     else
       let byte = String.unsafe_get text offset in
       let escaped width escape =
-        flush first offset;
+        append_pending first offset;
         add out escape;
         let next = offset + width in
         scan next next

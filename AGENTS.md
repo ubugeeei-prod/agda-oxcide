@@ -65,6 +65,26 @@
 
 See `/Users/nishimura/.codex/RTK.md` for the local shell convention.
 
+## Own external effects at the root
+
+- Keep production process I/O in `agda-oxcide/bin/agx.ml`. The entrypoint owns
+  channels, files, environment, process and network operations, clocks, and
+  ambient randomness. Close resources at the boundary that acquired them.
+- Declare and handle production OCaml effects in `agda-oxcide/bin/cli_io.ml`.
+  The CLI calls those typed operations. Pass domain workers explicit portable
+  capabilities from the root when they need external data.
+- Give libraries values, owned in-memory state, or narrowly typed inputs and
+  callbacks. Keep channel and OS handle types out of library APIs. Expose
+  bytes or slices for output and pass seeds and other environmental inputs
+  explicitly.
+- Use `Result` for expected boundary failures. Only a missing optional input
+  continues a search. Keep resource exhaustion, protocol failures, I/O
+  failures, and semantic diagnostics distinct through reporting.
+- Run `./x check` to enforce the production source boundary with the OxCaml
+  AST audit. Developer tools and test fixtures can own their own process
+  resources. Runtime synchronization and owned memory mutation remain
+  available within libraries.
+
 ## Write OxCaml
 
 - Before implementing or reviewing OxCaml code, read the relevant sections of

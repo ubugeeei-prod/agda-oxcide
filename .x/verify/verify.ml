@@ -545,6 +545,275 @@ let development_path path =
        (fun directory -> under directory path)
        [ ".x"; "lib/test"; "lib/mutate"; "lib/bench"; "lib/exec"; "lib/snap" ]
 
+let check_io_boundaries () =
+  let root = "agda-oxcide/bin/agx.ml" in
+  let handler = "agda-oxcide/bin/cli_io.ml" in
+  let host_modules =
+    [
+      "Unix";
+      "UnixLabels";
+      "In_channel";
+      "Out_channel";
+      "Random";
+      "Runtime_events";
+      "Dynlink";
+      "Scanf";
+      "Gc";
+    ]
+  in
+  let channels = [ "in_channel"; "out_channel"; "stdin"; "stdout"; "stderr" ] in
+  let operations =
+    [
+      "open_in";
+      "open_in_bin";
+      "open_in_gen";
+      "open_out";
+      "open_out_bin";
+      "open_out_gen";
+      "close_in";
+      "close_in_noerr";
+      "close_out";
+      "close_out_noerr";
+      "input_char";
+      "input_byte";
+      "input_line";
+      "input_binary_int";
+      "input_value";
+      "really_input";
+      "really_input_string";
+      "output_char";
+      "output_byte";
+      "output_string";
+      "output_bytes";
+      "output_substring";
+      "output_binary_int";
+      "output_value";
+      "seek_in";
+      "seek_out";
+      "pos_in";
+      "pos_out";
+      "in_channel_length";
+      "out_channel_length";
+      "set_binary_mode_in";
+      "set_binary_mode_out";
+      "print_char";
+      "print_string";
+      "print_bytes";
+      "print_int";
+      "print_float";
+      "print_endline";
+      "print_newline";
+      "prerr_char";
+      "prerr_string";
+      "prerr_bytes";
+      "prerr_int";
+      "prerr_float";
+      "prerr_endline";
+      "prerr_newline";
+      "read_line";
+      "read_int";
+      "read_int_opt";
+      "read_float";
+      "read_float_opt";
+      "at_exit";
+      "exit";
+      "flush";
+      "flush_all";
+    ]
+  in
+  let call_names = [ "input"; "output" ] in
+  let compiler_primitives =
+    [
+      "%array_length";
+      "%array_safe_get";
+      "%array_safe_set";
+      "%array_to_iarray";
+      "%array_unsafe_get";
+      "%box_int32";
+      "%box_int64";
+      "%caml_bytes_get32u";
+      "%caml_bytes_get64u";
+      "%caml_bytes_set32u";
+      "%caml_bytes_set64u";
+      "%caml_string_get32u";
+      "%caml_string_get64u";
+      "%makearray_dynamic";
+      "%unbox_int32";
+      "%unbox_int64";
+    ]
+  in
+  let rec parts tail : Longident.t -> string list = function
+    | Lident name -> name :: tail
+    | Ldot (prefix, name) -> parts (name.txt :: tail) prefix.txt
+    | Lapply _ -> []
+  in
+  let check path =
+    let reject location name =
+      let position = location.Location.loc_start in
+      fail
+        (Printf.sprintf "%s:%d:%d: %s belongs at the production I/O boundary"
+           path position.pos_lnum
+           (position.pos_cnum - position.pos_bol + 1)
+           name)
+    in
+    let reference ?(module_reference = false) (id : Longident.t Location.loc) =
+      let original = parts [] id.txt in
+      let names, qualified =
+        match original with
+        | ("Stdlib" | "Stdlib_upstream_compatible") :: (_ :: _ as names) ->
+            (names, true)
+        | names -> (names, false)
+      in
+      let forbidden =
+        match names with
+        | "Effect" :: _ -> path <> handler
+        | [ "Random"; "State"; operation ] when not module_reference ->
+            operation = "make_self_init"
+        | [ "Scanf"; ("sscanf" | "sscanf_format" | "format_from_string") ]
+          when not module_reference ->
+            false
+        | name :: _ when List.mem name host_modules -> true
+        | [
+         ( "Sys" | "Printf" | "Format" | "Filename" | "Arg" | "Stdlib"
+         | "Stdlib_upstream_compatible" );
+        ] ->
+            module_reference
+        | "Sys" :: operation :: _ ->
+            not
+              (List.mem operation
+                 [
+                   "int_size";
+                   "word_size";
+                   "max_array_length";
+                   "max_string_length";
+                   "max_floatarray_length";
+                   "big_endian";
+                   "os_type";
+                   "unix";
+                   "win32";
+                   "cygwin";
+                   "backend_type";
+                   "ocaml_version";
+                   "opaque_identity";
+                   "Break";
+                   "sigkill";
+                 ])
+        | "Printf" :: operation :: _ ->
+            List.mem operation
+              [
+                "printf";
+                "eprintf";
+                "fprintf";
+                "kfprintf";
+                "ifprintf";
+                "ikfprintf";
+              ]
+        | "Format" :: operation :: _ ->
+            List.mem operation
+              [
+                "printf";
+                "eprintf";
+                "std_formatter";
+                "err_formatter";
+                "get_std_formatter";
+                "get_err_formatter";
+              ]
+            || String.starts_with ~prefix:"print_" operation
+            || String.starts_with ~prefix:"set_formatter_" operation
+            || String.starts_with ~prefix:"get_formatter_" operation
+        | "Filename" :: operation :: _ ->
+            List.mem operation
+              [
+                "temp_file";
+                "open_temp_file";
+                "get_temp_dir_name";
+                "set_temp_dir_name";
+                "temp_dir_name";
+              ]
+        | "Arg" :: operation :: _ ->
+            List.mem operation
+              [
+                "parse";
+                "parse_dynamic";
+                "parse_and_expand";
+                "read_arg";
+                "read_arg0";
+                "write_arg";
+                "write_arg0";
+                "usage";
+                "current";
+              ]
+        | [ name ] ->
+            List.mem name channels || List.mem name operations
+            || (qualified && List.mem name call_names)
+        | _ -> false
+      in
+      if forbidden then reject id.loc (String.concat "." original)
+    in
+    let open Parsetree in
+    let default = Ast_iterator.default_iterator in
+    let visitor =
+      {
+        default with
+        expr =
+          (fun iterator expr ->
+            (match expr.pexp_desc with
+            | Pexp_ident id -> reference id
+            | Pexp_apply
+                ({ pexp_desc = Pexp_ident { txt = Lident name; loc }; _ }, _)
+              when List.mem name call_names ->
+                reject loc name
+            | _ -> ());
+            default.expr iterator expr);
+        module_expr =
+          (fun iterator expr ->
+            (match expr.pmod_desc with
+            | Pmod_ident id -> reference ~module_reference:true id
+            | _ -> ());
+            default.module_expr iterator expr);
+        open_description =
+          (fun iterator description ->
+            reference ~module_reference:true description.popen_expr;
+            default.open_description iterator description);
+        typ =
+          (fun iterator typ ->
+            (match typ.ptyp_desc with
+            | Ptyp_constr (id, _) -> reference id
+            | _ -> ());
+            default.typ iterator typ);
+        type_extension =
+          (fun iterator extension ->
+            reference extension.ptyext_path;
+            default.type_extension iterator extension);
+        value_description =
+          (fun iterator description ->
+            List.iter
+              (fun name ->
+                if
+                  not
+                    (List.mem name compiler_primitives
+                    || path = "agda-oxcide/native/cranelift.ml"
+                       && name = "agx_cranelift_compile")
+                then reject description.pval_loc ("external " ^ name))
+              description.pval_prim;
+            default.value_description iterator description);
+      }
+    in
+    let lexbuf = Lexing.from_string (read_file path) in
+    Location.init lexbuf path;
+    if suffix ".mli" path then
+      visitor.signature visitor (Parse.interface lexbuf)
+    else visitor.structure visitor (Parse.implementation lexbuf)
+  in
+  List.concat_map files [ "agda-oxcide"; "lib" ]
+  |> List.iter (fun path ->
+         if
+           path <> root
+           && (not (development_path path))
+           && (suffix ".ml" path || suffix ".mli" path)
+           && not (suffix "_test.ml" path || suffix "_test.mli" path)
+         then check path)
+
 let library_direction ~from ~dependency =
   let development = development_path from in
   let development_dependency = development_path dependency in
@@ -673,7 +942,7 @@ let check_dependencies () =
 
 let usage =
   "Usage: verify \
-   <all|native|proofs|self|fixtures|oracle|naming|dependencies|licenses> \
+   <all|native|proofs|self|fixtures|oracle|naming|dependencies|io-boundaries|licenses> \
    [--agda PATH]"
 
 let record_verification () =
@@ -748,6 +1017,7 @@ let main () =
       phase ~announce:true progress "Audit workspace inputs" (fun () ->
           check_naming ();
           check_dependencies ();
+          check_io_boundaries ();
           Printf.sprintf "%d pinned fixtures" (check_fixtures ()));
       check_proofs progress agda;
       check_native progress ~format:true;
@@ -784,6 +1054,11 @@ let main () =
   | "dependencies" ->
       phase progress "Check dependency boundaries" (fun () ->
           check_dependencies ();
+          "");
+      0
+  | "io-boundaries" ->
+      phase progress "Check production I/O boundaries" (fun () ->
+          check_io_boundaries ();
           "");
       0
   | "licenses" ->

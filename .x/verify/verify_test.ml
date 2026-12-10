@@ -163,6 +163,59 @@ let () =
           with_specifications (fun _ ->
               ignore
                 (expect 1 [ "proofs"; "--agda"; "/nonexistent/agx_test_agda" ])));
+      it "should allow process handles only at the production root" (fun () ->
+          with_specifications (fun _ ->
+              Unix.mkdir "lib" 0o700;
+              Unix.mkdir "agda-oxcide/bin" 0o700;
+              let leaf = "agda-oxcide/syntax/lex/lex.ml" in
+              let write path text =
+                Out_channel.with_open_bin path (fun channel ->
+                    output_string channel text)
+              in
+              let effect_definition =
+                "type _ Effect.t += Read : string Effect.t\n"
+              in
+              write "agda-oxcide/bin/agx.ml" "let read () = input_char stdin\n";
+              write "agda-oxcide/bin/cli_io.ml" effect_definition;
+              write "agda-oxcide/syntax/lex/lex_test.ml"
+                "let mock () = Unix.getenv \"test\"\n";
+              write leaf
+                ("let name path = Printf.sprintf \"%s\" (Filename.basename path)\n"
+               ^ "let literal = \"Unix.getcwd\"\n"
+               ^ "let sample state = Random.State.bits state\n");
+              ignore (expect 0 [ "io-boundaries" ]);
+              let refuses path source operation =
+                write path source;
+                let result = expect 1 [ "io-boundaries" ] in
+                require
+                  (Exec.contains result.stderr (path ^ ":1:"))
+                  ("missing source location: " ^ result.stderr);
+                require
+                  (Exec.contains result.stderr
+                     (operation ^ " belongs at the production I/O boundary"))
+                  ("missing rejected operation: " ^ result.stderr);
+                write path ""
+              in
+              List.iter
+                (fun (source, operation) -> refuses leaf source operation)
+                [
+                  ("let get = Stdlib.Sys.getenv", "Stdlib.Sys.getenv");
+                  ("module OS = Unix", "Unix");
+                  ( "let f () = In_channel.input_all stdin",
+                    "In_channel.input_all" );
+                  ("let f () = print_endline \"text\"", "print_endline");
+                  ("let f channel = flush channel", "flush");
+                  ("let f = Random.bits", "Random.bits");
+                  ( "let fresh = Random.State.make_self_init",
+                    "Random.State.make_self_init" );
+                  (effect_definition, "Effect.t");
+                  ( "external f : unit -> unit = \"%perform\"",
+                    "external %perform" );
+                ];
+              refuses "agda-oxcide/syntax/lex/lex.mli"
+                "val read : in_channel -> unit" "in_channel";
+              refuses "agda-oxcide/bin/cli_io.ml" "let p = Unix.getcwd ()"
+                "Unix.getcwd"));
       it "should ensure that dependency reports fail closed" (fun () ->
           with_dependency_reports (fun report ->
               library "lib/dune" "agx-text-source";

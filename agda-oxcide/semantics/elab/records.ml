@@ -131,7 +131,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       let scope = e.scope and exports = e.exports in
       let declared = e.declared and defined = e.defined in
       let before = ref [] in
-      let flush () =
+      let elaborate_pending () =
         match List.rev !before with
         | [] -> ()
         | declarations ->
@@ -152,7 +152,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
               | "coinductive" -> unsupported e directive "coinductive records"
               | other -> unsupported e directive ("record directive " ^ other))
           | Parse.Block (Parse.Field, signatures) ->
-              flush ();
+              elaborate_pending ();
               List.iter
                 (fun (field : Parse.declaration) ->
                   match field.decl with
