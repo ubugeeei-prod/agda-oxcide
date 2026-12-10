@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "baseline_revision": "c44f5e1728d0509cb93c5abad81b59e4ac36d4c5",
+  "changed_revision": "8aa37ff07077a73831ee65e3d07b8ca4e4f83e5b",
+  "executable_sha256": {
+    "before": "d760b098595668b1b3a51c583c0a9367ad77327396b0bf2b9e52b1be46dcda89",
+    "after": "e72b84fb0b772cb02a74d53081da92d4388e75f388233e40f813bb4e230e0259"
+  },
+  "host": {
+    "platform": "Darwin 25.4.0",
+    "architecture": "arm64",
+    "cpu": "Apple M5 Pro",
+    "logical_cpus": 15,
+    "memory_bytes": 51539607552
+  },
+  "compiler": "OxCaml 5.4.0-ox9",
+  "profile": "release",
+  "arguments": [
+    "bench-agda",
+    "--iterations",
+    "128",
+    "--warmup",
+    "3",
+    "--runs",
+    "1"
+  ],
+  "pairs": 11,
+  "schedule": "22 fresh processes with alternating before/after order in each pair. Each process runs all 16 workloads.",
+  "ocamlrunparam": null
+}

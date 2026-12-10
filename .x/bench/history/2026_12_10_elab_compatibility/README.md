@@ -27,3 +27,34 @@ admitted six more modules, including the consequences for setoid functions.
 Many dependents now reach later errors in scope and type inference. These
 are native source-check outcomes. The upstream oracle smoke suite runs
 separately.
+
+## Existing checker workloads
+
+Use the [baseline](before.csv), [updated](after.csv), [process order](order.json),
+and [environment](performance_environment.json) together. Each of the eleven
+paired batches measures the same 128 operations per workload after three
+warmups. Checksums and work counts match for every pair. The host was shared.
+
+The solver state has one additional word for the optional trail. Workloads
+that create a new state allocate eight more GC bytes per operation on this
+host. Full source checking was 0.8% faster in the sample and the edit workload
+was 1.6% slower. These timings cover existing workloads.
+
+| Workload | Before ns/op | After ns/op | Before GC bytes/op | After GC bytes/op |
+| --- | ---: | ---: | ---: | ---: |
+| agda_lex | 131853 | 131150 | 277848.625 | 277848.625 |
+| agda_parse | 243910 | 243423 | 254360.625 | 254360.625 |
+| agda_typing | 365626 | 350442 | 1918264.625 | 1918272.625 |
+| agda_check | 774483 | 768327 | 2450488.625 | 2450496.625 |
+| agda_warm | 21 | 20 | 1.313 | 1.313 |
+| agda_noop | 395 | 393 | 1.313 | 1.313 |
+| agda_edit | 811431 | 824651 | 2451489.313 | 2451497.313 |
+| agda_solve_8 | 296 | 299 | 1760.625 | 1768.625 |
+| agda_solve_32 | 836 | 826 | 3296.625 | 3304.625 |
+| agda_solve_128 | 3605 | 3605 | 9440.625 | 9448.625 |
+| agda_solve_512 | 15217 | 15540 | 34016.625 | 34024.625 |
+| agda_solve_reverse_8 | 382 | 372 | 1760.625 | 1768.625 |
+| agda_solve_reverse_32 | 931 | 899 | 3296.625 | 3304.625 |
+| agda_solve_reverse_128 | 4626 | 4617 | 9440.625 | 9448.625 |
+| agda_solve_reverse_512 | 18660 | 18589 | 34016.625 | 34024.625 |
+| agda_implicit_32 | 49375 | 50443 | 230968.625 | 230976.625 |
