@@ -25,18 +25,20 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-10 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library: 83 check. A module
+1,187 modules under `src` of the pinned standard library: 102 check. A module
 fails at the first thing that is not implemented, in itself or in a module it
 imports, so a few root modules account for nearly all failures. The first
 failures and the number of modules each stops:
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 457 | a level of `Σ` that is not inferred | `Relation.Binary.Structures` |
-| 153 | an `instance` block | `Data.Nat.Base` |
-| 91 | a named `where` module | `Data.List.Base` |
+| 197 | a file imported with arguments | `Algebra.Structures` and others |
+| 167 | an `instance` block | `Data.Nat.Base` |
+| 130 | a named `where` module | `Data.List.Base` |
+| 75 | two types that must share a universe | `Function.Structures` |
+| 54 | a definition without a signature that takes arguments | `Relation.Binary.Construct.Composition` and others |
 | 43 | a generalizable variable in a field's type | `Effect.Functor`, `Effect.Choice` |
-| 35 | `Agda.Builtin.Size` | `Size` |
+| 36 | `Agda.Builtin.Size` | `Size` |
 | 26 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 
 Behind these are instance search, module application, `do` notation, record

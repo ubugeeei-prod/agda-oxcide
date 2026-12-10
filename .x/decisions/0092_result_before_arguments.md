@@ -42,3 +42,13 @@ an argument is the same for a placeholder as for the argument.
 - Upstream also postpones checking an argument whose type is blocked. That
   is not implemented; a dependent application whose argument type is known
   only later is still rejected here.
+
+## Correction
+
+The result is compared first only when it is rigid: not a metavariable and
+not a function type. `proj₁ p` for a pair of polymorphic functions has the
+metavariable `A` as its result; compared first, `A` was fixed to the type
+asked for, with the hidden arguments already applied, and then did not fit
+the pair. Upstream has the same condition. `Relation.Binary.Structures`
+needs it, and a named case in `heads_test` covers it.
+

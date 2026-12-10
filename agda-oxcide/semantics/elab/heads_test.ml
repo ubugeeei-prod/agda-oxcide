@@ -132,7 +132,19 @@ const x _ = x
 b : Bool → ℕ → Bool
 b = const (λ x → x) 5
 |}
-    "Bool !=< Nat → Bool";
+    "!=< Bool → Nat → Bool";
+  (* A result that is still a metavariable is not compared first: the pair
+     decides what its component is, hidden arguments and all. *)
+  accepts
+    {|
+open import Agda.Builtin.Sigma using (Σ; _,_; fst; snd)
+Both : Set₁
+Both = Σ ({A : Set} → A → A) (λ _ → {A : Set} → A → A → A)
+first : Both → {A : Set} → A → A
+first p = fst p
+second : Both → ℕ → ℕ → ℕ
+second p = snd p
+|};
   (* An argument that the result depends on is checked first, as before. *)
   accepts
     {|

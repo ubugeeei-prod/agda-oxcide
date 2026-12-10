@@ -265,7 +265,11 @@ let check_application ~check ~apply e ctx token term type_
         plan
           (Core.instantiate e.core closure (eval e ctx meta))
           arguments (Ready meta :: operands)
-    | VPi (binder, _, _), [] when binder.visibility <> Explicit ->
+    | (VPi _ | VFlex _), [] ->
+        (* A result that is still unknown, or a function, says nothing yet:
+           comparing it first would fix it before the arguments have had
+           their say, as with [proj₁ p] for a pair of polymorphic
+           functions. Upstream compares only a rigid result. *)
         in_order operands type_ arguments
     | result, [] ->
         unify e ctx token result expected;
