@@ -20,6 +20,12 @@ let mock_child () =
              required)))))"
         | "malformed" -> "(default (external_deps ("
         | "layer" -> "(default ((external_deps ((agx-specific required)))))"
+        | "test_only" ->
+            "(default ((tests ((names (t)) (external_deps ((qcheck-core \
+             required)))))))"
+        | "test_only_in_library" ->
+            "(default ((library ((name l) (external_deps ((qcheck-core \
+             required)))))))"
         | _ -> "(default ((external_deps ((third_party required)))))");
       exit 0
   | _ -> ()
@@ -56,7 +62,13 @@ let dependency_reports_fail_closed () =
             (expect
                ~environment:(environment directory mode)
                code [ "dependencies" ]))
-        [ ("third_party", 1); ("allowed", 0); ("malformed", 1) ])
+        [
+          ("third_party", 1);
+          ("allowed", 0);
+          ("malformed", 1);
+          ("test_only", 0);
+          ("test_only_in_library", 1);
+        ])
 
 let proof_discovery_includes_the_processing_package () =
   Exec.with_directory (fun directory ->

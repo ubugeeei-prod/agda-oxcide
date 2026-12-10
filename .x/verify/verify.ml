@@ -316,6 +316,10 @@ let parse_sexp ~what read text =
    the repository. *)
 let bundled name = List.mem name [ "unix"; "runtime_events"; "threads.posix" ]
 
+(* Pinned packages that tests alone may use; see
+   .x/decisions/0097_test_only_dependencies.md. *)
+let test_only name = List.mem name [ "qcheck-core" ]
+
 let check_dependencies () =
   let public_names = ref [] in
   let declarations = ref [] in
@@ -381,13 +385,16 @@ let check_dependencies () =
     |> parse_sexp ~what:"dependency report" Sexp.parse
   in
   let seen = ref 0 in
-  let rec inspect = function
+  let rec inspect ~test = function
+    | Group [ Atom "tests"; body ] -> inspect ~test:true body
     | Group [ Atom "external_deps"; Group dependencies ] ->
         incr seen;
         List.iter
           (function
             | Group [ Atom name; Atom "required" ]
-              when bundled name || List.mem name !public_names ->
+              when bundled name
+                   || List.mem name !public_names
+                   || (test && test_only name) ->
                 ()
             | Group (Atom name :: _) ->
                 fail ("forbidden external OCaml dependency: " ^ name)
@@ -395,15 +402,15 @@ let check_dependencies () =
           dependencies
     | Group (Atom "external_deps" :: _) ->
         fail "invalid external dependency report"
-    | Group children -> List.iter inspect children
+    | Group children -> List.iter (inspect ~test) children
     | Atom _ -> ()
   in
-  inspect report;
+  inspect ~test:false report;
   if !seen = 0 then
     fail "dependency report contained no dependency declarations";
   print_endline
-    "dependencies: only bundled runtime libraries and repository-owned OCaml \
-     libraries"
+    "dependencies: only bundled runtime libraries, repository-owned OCaml \
+     libraries, and test-only pins in tests"
 
 let usage =
   "Usage: verify <all|native|proofs|self|fixtures|oracle|naming|dependencies> \

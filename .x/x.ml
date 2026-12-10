@@ -80,6 +80,7 @@ let setup () =
       "oxcaml-compiler.5.4.0-ox9";
       "dune.3.22.2+ox";
       "ocamlformat.0.29.0+ox";
+      "qcheck-core.0.91";
     ];
   build [ ".x/x.exe" ];
   toolchain ()
