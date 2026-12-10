@@ -922,7 +922,7 @@ let retry st =
 
 (* Once the ordinary equations have settled, check two ways a result family
    can use fewer dependencies than its arguments suggest. *)
-let try_stuck_family st =
+let try_stuck_family st ~(recover @ local) =
   let candidate level meta spine value =
     if st.metas.(meta).kept || st.metas.(meta).frozen then false
     else
@@ -978,6 +978,9 @@ let try_stuck_family st =
             match (force st equation.left, force st equation.right) with
             | VFlex (meta, spine), value | value, VFlex (meta, spine) ->
                 candidate equation.level meta spine value
+            | (VBlocked _ as blocked), (VCon (_, [ _ ]) as result)
+            | (VCon (_, [ _ ]) as result), (VBlocked _ as blocked) ->
+                recover equation.level blocked result
             | _ -> false
           with Exit | Mismatch ->
             st.depth <- depth;
@@ -985,7 +988,7 @@ let try_stuck_family st =
         in
         solved || search rest
   in
-  search st.postponed
+  search st.postponed [@nontail]
 
 let level_leq st level left right =
   convertible st level (level_maximum st left right) right

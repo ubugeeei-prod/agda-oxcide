@@ -34,6 +34,25 @@ module IrrelevantEvidence where
   reduction : probe 4 (step 3) ≡ 3
   reduction = refl
 
+module RecursiveResult where
+  data Index : ℕ → Set where
+    first : ∀ {n} → Index (suc n)
+    next : ∀ {n} → Index n → Index (suc n)
+
+  rank : ∀ {n} → Index n → ℕ
+  rank first = zero
+  rank (next i) = suc (rank i)
+
+  embed : ∀ {n} {i : Index (suc n)} → Index (rank i) → Index n
+  embed {n = suc n} {i = next i} first = first
+  embed {n = suc n} {i = next i} (next j) = next (embed j)
+
+  embed-next : ∀ {n} (i : Index n) → Index (suc (rank i)) → Index n
+  embed-next i j = embed j
+
+  reduction : embed-next (next (first {n = zero})) first ≡ first
+  reduction = refl
+
 -- A function type (x : A) → B lives in the least universe above those of A
 -- and B. When an implicit argument is solved, the universe of its solution
 -- must fit the universe its position demands; these are the order facts used.

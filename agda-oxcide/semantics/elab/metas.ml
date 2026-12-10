@@ -308,6 +308,94 @@ let rec finish_constructor_scope e =
       if settle_constructors e then finish_constructor_scope e
       else ambiguous_constructor e obligation
 
+(* In an equation [f ?x = c (f y)], the known recursive call can supply the
+   fields of [?x]. Use a candidate only when its full type fits the original
+   obligation and evaluating the function on it reproduces the result. *)
+let recursive_input e obligation id outer recursive result =
+  let core = e.core and ctx = obligation.obligation_ctx in
+  let expected = obligation.obligation_type in
+  let applied spine =
+    List.for_all (function EApp _ -> true | EProj _ -> false) spine
+  in
+  match (Core.force core expected, (Core.global core id).definition) with
+  | VDef (data, parameters), Function { tree = Some _; builtin = None; _ }
+    when applied outer && applied recursive && applied parameters -> (
+      match datatype_of e data with
+      | Some info when info.defined && not info.record -> (
+          let fields = arguments_of_spine recursive in
+          let count = List.length fields in
+          let parameters =
+            take info.parameters (arguments_of_spine parameters)
+          in
+          let fn =
+            List.fold_left (Core.apply core)
+              (VDef (id, []))
+              (arguments_of_spine outer)
+          in
+          let rec check type_ = function
+            | [] -> Core.convertible core ctx.level type_ expected
+            | argument :: rest -> (
+                match (Core.force core type_, type_of e ctx argument) with
+                | VPi (binder, domain, closure), Some actual
+                  when not binder.irrelevant ->
+                    Core.convertible core ctx.level actual domain
+                    && check (Core.instantiate core closure argument) rest
+                | _ -> false)
+          in
+          let add_candidate found constructor =
+            Core.tick core;
+            let arity = (constructor_of e constructor).fields in
+            if arity = 0 || arity > count then found
+            else
+              let fields = drop (count - arity) fields in
+              let type_ =
+                List.fold_left (instantiate_pi e)
+                  (Core.global core constructor).type_value parameters
+              in
+              if not (check type_ fields) then found
+              else
+                let candidate = VCon (constructor, List.rev fields) in
+                if
+                  Core.convertible core ctx.level
+                    (Core.apply core fn candidate)
+                    result
+                then candidate :: found
+                else found
+          in
+          match Array.fold_left add_candidate [] info.constructors with
+          | [ candidate ] -> Some candidate
+          | _ -> None)
+      | _ -> None)
+  | _ -> None
+
+let recover_constructor e level blocked result =
+  let core = e.core in
+  match (blocked, result) with
+  | ( VBlocked (id, EApp (VFlex (meta, _) as unknown) :: outer, blocker),
+      VCon (_, [ previous ]) )
+    when blocker = meta -> (
+      match Core.force core previous with
+      | VBlocked (other, recursive, blocker)
+        when other = id && blocker = Core.rigid -> (
+          let typed obligation =
+            obligation.obligation_ctx.level = level
+            &&
+            match obligation.obligation_meta with
+            | VFlex (other, _) ->
+                other = meta
+                && Core.convertible core level obligation.obligation_meta
+                     unknown
+            | _ -> false
+          in
+          match List.find_opt typed e.obligations with
+          | Some obligation -> (
+              match recursive_input e obligation id outer recursive result with
+              | Some candidate -> Core.try_equate core level unknown candidate
+              | None -> false)
+          | None -> false)
+      | _ -> false)
+  | _ -> false
+
 (* Finish a declaration: settle type obligations, retry postponed equations,
    and require every metavariable created since [mark] to be solved. With
    [defer], unsolved ones are left for the definition that follows a
@@ -333,7 +421,10 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
     if
       resolved
       || Core.solved_count e.core <> solved
-      || ((not defer) && Core.try_stuck_family e.core)
+      || (not defer)
+         && Core.try_stuck_family e.core
+              ~recover:(stack_ fun level blocked result ->
+                recover_constructor e level blocked result)
     then settle_and_retry ()
   in
   settle_and_retry ();

@@ -45,6 +45,30 @@ bad = (ℓ : Level) → F ℓ
 |}
       "Setω !=< Set₁"
   in
+  it "should leave an indexed argument unsolved when two constructors fit"
+    (fun () ->
+      let declarations =
+        {|
+data Index : ℕ → Set where
+  first : ∀ {n} → Index (suc n)
+  next : ∀ {n} → Index n → Index (suc n)
+  skip : ∀ {n} → Index n → Index (suc n)
+
+rank : ∀ {n} → Index n → ℕ
+rank first = zero
+rank (next i) = suc (rank i)
+rank (skip i) = suc (rank i)
+
+select : ∀ {n} {i : Index (suc n)} → Index (rank i) → Index n → Index n
+select j fallback = fallback
+
+choose : ∀ {n} (i : Index n) → Index (suc (rank i)) → Index n
+|}
+      in
+      accepts (declarations ^ "choose i j = select {i = next i} j i\n");
+      rejects
+        (declarations ^ "choose i j = select j i\n")
+        "unsolved metavariable");
   it "should ensure that universe levels follow from the types of solutions"
     (fun () ->
       accepts

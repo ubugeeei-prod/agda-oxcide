@@ -252,8 +252,9 @@ let () =
         assert_eq ~expected:false (meta_solved st meta);
         (st, meta, left, right)
       in
+      let recover _ _ _ = false in
       let st, meta, left, right = run field in
-      assert_eq ~expected:true (Unify.try_stuck_family st);
+      assert_eq ~expected:true (Unify.try_stuck_family st ~recover);
       assert_eq
         ~expected:
           (Lam
@@ -261,7 +262,7 @@ let () =
         (Eval.quote st 0 (eval st [] (Meta meta)));
       assert_eq ~expected:true (Unify.convertible st 1 left right);
       let st, meta, _, _ = run record in
-      assert_eq ~expected:false (Unify.try_stuck_family st);
+      assert_eq ~expected:false (Unify.try_stuck_family st ~recover);
       assert_eq ~expected:false (meta_solved st meta));
   it
     "should ensure that a repeated variable is an argument the solution ignores"
