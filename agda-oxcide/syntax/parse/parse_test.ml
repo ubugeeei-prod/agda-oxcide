@@ -105,6 +105,20 @@ let with_rewrite_and_where_attach_to_their_clause () =
         "the where block was not attached"
   | _ -> fail "with clauses were not split into siblings"
 
+let lambda_patterns_keep_their_binder_positions () =
+  match declarations "pick = λ offset (x , y) → offset + x\n" with
+  | [ declaration ] -> (
+      match (clause declaration).rhs with
+      | Some { form = Parse.Lambda ([ offset; pair ], _); _ } ->
+          require (offset.pattern = None) "the first binder is a plain name";
+          require
+            (match pair.pattern with
+            | Some { form = Parse.Paren _; _ } -> true
+            | _ -> false)
+            "the second binder must retain its parenthesized pattern"
+      | _ -> fail "expected a lambda with two binders")
+  | _ -> fail "expected one clause"
+
 let named_where_blocks_keep_their_name_and_layout () =
   let source =
     "f x = helper\n  module Help where\n    helper = x\ng = Help.helper 2\n"
@@ -353,6 +367,8 @@ let () =
         operators_stay_raw_until_names_resolve;
       it "should ensure that with, rewrite, and where attach to their clause"
         with_rewrite_and_where_attach_to_their_clause;
+      it "should preserve the position of a lambda binder pattern"
+        lambda_patterns_keep_their_binder_positions;
       it "should retain the name and layout of a clause module"
         named_where_blocks_keep_their_name_and_layout;
       it "should ensure that telescopes and quantifiers keep their binders"

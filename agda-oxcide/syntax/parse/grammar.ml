@@ -175,7 +175,7 @@ and typed_binding cursor =
   }
 
 (* Binders after a lambda or quantifier: names, hidden names, typed groups. *)
-and binders cursor =
+and binders ?(lambda_patterns = false) cursor =
   let bindings = ref [] in
   let running = ref true in
   while !running do
@@ -226,6 +226,18 @@ and binders cursor =
           (* [(open M e)]: left to the module header, which knows
              declarations. *)
           running := false
+      | Lex.Left_paren when lambda_patterns ->
+          let pattern = atom cursor in
+          bindings :=
+            {
+              visibility = Explicit;
+              names = [];
+              type_ = None;
+              irrelevant = false;
+              pattern = Some pattern;
+              local = None;
+            }
+            :: !bindings
       | Lex.Left_paren -> unsupported cursor "pattern-matching binder"
       | _ -> running := false
   done;
@@ -309,7 +321,7 @@ and lambda cursor =
     ignore (take cursor);
     node cursor first (Absurd_lambda Implicit))
   else
-    let bindings = binders cursor in
+    let bindings = binders ~lambda_patterns:true cursor in
     if bindings = [] then fail cursor "a lambda needs a binder";
     expect cursor Lex.Arrow;
     let body = expression cursor in

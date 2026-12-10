@@ -6,7 +6,16 @@ open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
-open import Agda.Builtin.Sigma using (Σ; _,_)
+open import Agda.Builtin.Sigma using (Σ; _,_; fst; snd)
+
+-- A binder that takes apart a dependent pair reduces to its projection
+-- even while the pair is a variable.
+second : (A : Set) (B : A → Set) (p : Σ A B) → B (fst p)
+second = λ A B (_ , y) → y
+
+second-projection :
+  (A : Set) (B : A → Set) (p : Σ A B) → second A B p ≡ snd p
+second-projection A B p = refl
 
 -- The operators are arbitrary parameters. These equations fix the grouping
 -- and the scope of the name introduced by each ordinary bind.

@@ -108,9 +108,7 @@ and check_lambda ?continuation e ctx token names body expected =
       match continuation with
       | None -> check e ctx body expected
       | Some rest -> rest ctx expected)
-  | (name, _, _, _, _, Some _) :: _ ->
-      unsupported e name "a pattern in a lambda binder"
-  | (name, spelling, visibility, annotation, _, None) :: rest -> (
+  | (name, spelling, visibility, annotation, irrelevant, pattern) :: rest -> (
       match Core.force e.core expected with
       | VPi (binder, domain, closure) ->
           if binder.visibility = visibility then (
@@ -125,10 +123,23 @@ and check_lambda ?continuation e ctx token names body expected =
                 { binder with name = spelling }
                 domain
             in
-            Lam
-              ( { binder with name = spelling },
-                check_lambda ?continuation e inner token rest body
-                  (Core.instantiate e.core closure (VRigid (ctx.level, []))) ))
+            let expected =
+              Core.instantiate e.core closure (VRigid (ctx.level, []))
+            in
+            let term =
+              match pattern with
+              | None ->
+                  check_lambda ?continuation e inner token rest body expected
+              | Some pattern ->
+                  if irrelevant || binder.irrelevant then
+                    unsupported e name
+                      "an irrelevant pattern in a lambda binder";
+                  Binders.scoped_pattern ~lambda:true e inner pattern domain
+                    (fun inner ->
+                      check_lambda ?continuation e inner token rest body
+                        expected)
+            in
+            Lam ({ binder with name = spelling }, term))
           else if binder.visibility <> Explicit then
             let inner = bind e ctx "" binder domain in
             Lam
@@ -203,24 +214,8 @@ and pi_type e ctx names body =
         match pattern with
         | None -> pi_type e inner rest body
         | Some pattern ->
-            (* The names of the pattern are definitions local to the rest of
-               the type. *)
-            let scope = e.scope and exports = e.exports in
-            let defined = e.defined and declared = e.declared in
-            let private_ = e.private_ in
-            e.private_ <- true;
-            e.defined <- [];
-            Binders.bind_pattern e inner
-              (tree_of ~sections:false e inner pattern)
-              (Var 0) domain;
-            (* They shadow variables of the same name, as a binder would. *)
-            let result = pi_type e (hide e.defined inner) rest body in
-            e.scope <- scope;
-            e.exports <- exports;
-            e.defined <- defined;
-            e.declared <- declared;
-            e.private_ <- private_;
-            result
+            Binders.scoped_pattern e inner pattern domain (fun inner ->
+                pi_type e inner rest body)
       in
       ( Pi (binder, domain_term, codomain_term),
         function_sort
@@ -332,7 +327,7 @@ and infer_lambda e ctx names body =
   match names with
   | [] -> infer e ctx body
   | (name, _, _, _, _, Some _) :: _ ->
-      unsupported e name "a pattern in a lambda binder"
+      fail e name "a pattern-matching lambda needs an expected type"
   | (name, spelling, visibility, annotation, irrelevant, None) :: rest ->
       Core.set_origin e.core name;
       let domain_term =

@@ -115,6 +115,74 @@ let lambdas_need_a_function_type () =
   (* Without an expected type the binder's type is found from its use. *)
   accepts "a : (λ x → x + 1) 1 ≡ 2\na = refl\n"
 
+let lambda_record_patterns_use_lexical_projections () =
+  let body =
+    {|
+open import Agda.Builtin.Sigma
+
+second : (A : Set) (B : A → Set) (p : Σ A B) → B (fst p)
+second = λ A B (_ , y) → y
+
+neutral : (p : Σ ℕ (λ _ → Bool)) → second ℕ (λ _ → Bool) p ≡ snd p
+neutral p = refl
+
+nested : ℕ → Σ ℕ (λ _ → Σ ℕ (λ _ → ℕ)) → ℕ → ℕ
+nested x = λ (x , (y , z)) tail → x + y + z + tail
+
+nested-value : nested 10 (1 , (2 , 3)) 4 ≡ 10
+nested-value = refl
+
+typed : Σ ℕ (λ _ → ℕ) → ℕ
+typed = λ ((x , y) : Σ ℕ (λ _ → ℕ)) → y
+
+typed-value : typed (2 , 3) ≡ 3
+typed-value = refl
+|}
+  in
+  accepts body;
+  rejects (body ^ "bad : ℕ\nbad = y\n") "not in scope: y"
+
+let lambda_record_patterns_must_be_irrefutable_and_relevant () =
+  rejects "bad : ℕ → ℕ\nbad = λ (suc n) → n\n"
+    "needs the constructor of a record with eta";
+  rejects
+    {|
+record R : Set where
+  no-eta-equality
+  constructor wrap
+  field
+    value : ℕ
+
+bad : R → ℕ
+bad = λ (wrap v) → v
+|}
+    "needs the constructor of a record with eta";
+  rejects
+    {|
+open import Agda.Builtin.Sigma
+bad : Σ ℕ (λ _ → ℕ) → ℕ
+bad = λ (x , x) → x
+|}
+    "repeated pattern variable: x";
+  rejects
+    {|
+record Secret : Set where
+  constructor pack
+  field
+    .hidden : ℕ
+
+bad : Secret → ℕ
+bad = λ (pack hidden) → hidden
+|}
+    "an irrelevant record field in a lambda binder";
+  rejects
+    {|
+open import Agda.Builtin.Sigma
+bad : .(Σ ℕ (λ _ → ℕ)) → ℕ
+bad = λ (x , y) → x
+|}
+    "an irrelevant pattern in a lambda binder"
+
 let let_and_underscore_are_checked () =
   accepts
     {|
@@ -449,6 +517,10 @@ let () =
         functions_are_applied_to_as_many_arguments_as_they_take;
       it "should ensure that lambdas need a function type"
         lambdas_need_a_function_type;
+      it "should check dependent record binders through lexical projections"
+        lambda_record_patterns_use_lexical_projections;
+      it "should reject refutable, repeated, or irrelevant lambda patterns"
+        lambda_record_patterns_must_be_irrefutable_and_relevant;
       it "should ensure that let and underscore are checked"
         let_and_underscore_are_checked;
       it
