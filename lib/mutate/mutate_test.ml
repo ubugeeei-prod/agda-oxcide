@@ -3,11 +3,11 @@ let equal_string, raises, fail = Test.(equal_string, raises, fail)
 let failf = Test.failf
 
 let () =
-  describe "mutants" @@ fun it ->
+  describe "mutate" @@ fun it ->
   let descriptions source =
     List.map
-      (fun (site : Mutants.site) -> site.description)
-      (Mutants.sites ~first:0 source)
+      (fun (site : Mutate.site) -> site.description)
+      (Mutate.sites ~first:0 source)
   in
 
   let equal_strings ~expected actual =
@@ -61,40 +61,40 @@ let () =
   it "should ensure that errors before a wrapper map to the next site"
     (fun () ->
       let source = "let f x = g (x = 0)\n" in
-      let sites = Mutants.sites ~first:0 source in
-      let result = Mutants.instrument source sites in
+      let sites = Mutate.sites ~first:0 source in
+      let result = Mutate.instrument source sites in
       let lines = String.split_on_char '\n' result.text in
       let line = List.length lines - 1 in
       let text = List.nth lines (line - 1) in
       require (String.starts_with ~prefix:"let f x = g " text) text;
-      match Mutants.site_at result ~line ~column:10 with
+      match Mutate.site_at result ~line ~column:10 with
       | Some id -> equal_int ~expected:(List.hd sites).id id
       | None -> fail "no site after the error position");
   it "should ensure that identifiers are numbered from first" (fun () ->
       let ids =
         List.map
-          (fun (site : Mutants.site) -> site.id)
-          (Mutants.sites ~first:40 "let a = 1\nlet b = 2\n")
+          (fun (site : Mutate.site) -> site.id)
+          (Mutate.sites ~first:40 "let a = 1\nlet b = 2\n")
       in
       equal_strings ~expected:[ "40"; "41" ] (List.map string_of_int ids));
   it "should ensure that positions are lines and byte columns" (fun () ->
-      match Mutants.sites ~first:0 "let a =\n  f   10\n" with
+      match Mutate.sites ~first:0 "let a =\n  f   10\n" with
       | [ site ] ->
           equal_int ~expected:2 site.line;
           equal_int ~expected:6 site.column
       | sites -> failf "expected one site, found %d" (List.length sites));
   it "should ensure that malformed sources are reported" (fun () ->
-      raises ~expected:"Mutants.Syntax_error"
-        ~matches:(function Mutants.Syntax_error _ -> true | _ -> false)
-        (fun () -> ignore (Mutants.sites ~first:0 "let = in")));
+      raises ~expected:"Mutate.Syntax_error"
+        ~matches:(function Mutate.Syntax_error _ -> true | _ -> false)
+        (fun () -> ignore (Mutate.sites ~first:0 "let = in")));
   it "should ensure that a source without sites is unchanged" (fun () ->
       let source = "type t = A | B\n" in
-      let result = Mutants.instrument source (Mutants.sites ~first:0 source) in
+      let result = Mutate.instrument source (Mutate.sites ~first:0 source) in
       equal_string ~expected:source result.text;
       equal_int ~expected:0 (List.length result.regions));
   it "should ensure that a literal is switched by its identifier" (fun () ->
       let source = "(* head *)\nlet a = 1\n" in
-      let result = Mutants.instrument source (Mutants.sites ~first:7 source) in
+      let result = Mutate.instrument source (Mutate.sites ~first:7 source) in
       equal_string
         ~expected:
           "(* head *)\n\
@@ -111,8 +111,8 @@ let () =
         \  if x < y && (x = 0 || not (y > 2)) then (incr r; x + y - 1)\n\
         \  else if true then 0 else !r\n"
       in
-      let sites = Mutants.sites ~first:0 source in
-      let result = Mutants.instrument source sites in
+      let sites = Mutate.sites ~first:0 source in
+      let result = Mutate.instrument source sites in
       parses result.text;
       equal_int ~expected:(List.length sites) (List.length result.regions));
   it "should ensure that nested sites do not duplicate text" (fun () ->
@@ -126,7 +126,7 @@ let () =
       let size n =
         let source = chain n in
         String.length
-          (Mutants.instrument source (Mutants.sites ~first:0 source)).text
+          (Mutate.instrument source (Mutate.sites ~first:0 source)).text
       in
       let small = size 10 and large = size 40 in
       require
@@ -134,11 +134,11 @@ let () =
         (Printf.sprintf "text grows faster than the chain: %d then %d" small
            large);
       parses
-        (Mutants.instrument (chain 40) (Mutants.sites ~first:0 (chain 40))).text);
+        (Mutate.instrument (chain 40) (Mutate.sites ~first:0 (chain 40))).text);
   it "should ensure that errors map to the innermost site" (fun () ->
       let source = "let f x = if x < 3 then 1 else 2\n" in
-      let sites = Mutants.sites ~first:0 source in
-      let result = Mutants.instrument source sites in
+      let sites = Mutate.sites ~first:0 source in
+      let result = Mutate.instrument source sites in
       let lines = String.split_on_char '\n' result.text in
       let line, column =
         let rec find index = function
@@ -152,10 +152,10 @@ let () =
       in
       let literal =
         List.find
-          (fun (site : Mutants.site) -> site.description = "3 -> 4")
+          (fun (site : Mutate.site) -> site.description = "3 -> 4")
           sites
       in
-      match Mutants.site_at result ~line ~column with
+      match Mutate.site_at result ~line ~column with
       | Some id -> equal_int ~expected:literal.id id
       | None -> fail "no site at the literal");
   it "should ensure that only errors are located" (fun () ->
@@ -171,7 +171,7 @@ let () =
       equal_strings
         ~expected:[ "lib/a/a.ml:75:40"; "lib/b/b.ml:3:0" ]
         (List.map
-           (fun (location : Mutants.location) ->
+           (fun (location : Mutate.location) ->
              Printf.sprintf "%s:%d:%d" location.file location.line
                location.column)
-           (Mutants.errors output)))
+           (Mutate.errors output)))

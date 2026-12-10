@@ -46,7 +46,7 @@ let () =
       let result = invoke [ "--plan"; "mutate"; "lib/size_change" ] in
       require (result.status = Exec.Exited 0) "planning failed";
       require
-        (Exec.contains result.stdout ".x/mutate/mutate.exe")
+        (Exec.contains result.stdout ".x/mutate/mutate_run.exe")
         "the mutator is not built";
       require
         (Exec.contains result.stdout "\"lib/size_change\"")

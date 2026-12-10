@@ -119,8 +119,8 @@ let modules suffix directory =
 type target = {
   path : string;
   source : string;
-  sites : Mutants.site list;
-  mutable instrumented : Mutants.instrumented;
+  sites : Mutate.site list;
+  mutable instrumented : Mutate.instrumented;
 }
 
 type outcome = Killed | Timed_out | Survived
@@ -161,9 +161,9 @@ let build targets tests =
     List.iter
       (fun target ->
         target.instrumented <-
-          Mutants.instrument target.source
+          Mutate.instrument target.source
             (List.filter
-               (fun (site : Mutants.site) -> not (Hashtbl.mem excluded site.id))
+               (fun (site : Mutate.site) -> not (Hashtbl.mem excluded site.id))
                target.sites);
         place target.path target.instrumented.text)
       targets;
@@ -177,15 +177,15 @@ let build targets tests =
     | _ ->
         let output = result.stdout ^ result.stderr in
         let located =
-          Mutants.errors output
-          |> List.filter_map (fun (location : Mutants.location) ->
+          Mutate.errors output
+          |> List.filter_map (fun (location : Mutate.location) ->
                  match
                    List.find_opt
                      (fun target -> String.equal target.path location.file)
                      targets
                  with
                  | Some target ->
-                     Mutants.site_at target.instrumented ~line:location.line
+                     Mutate.site_at target.instrumented ~line:location.line
                        ~column:location.column
                  | None -> None)
         in
@@ -233,8 +233,8 @@ let main () =
       (fun (first, targets) path ->
         let source = read_file path in
         let sites =
-          try Mutants.sites ~first source
-          with Mutants.Syntax_error message -> fail (path ^ ": " ^ message)
+          try Mutate.sites ~first source
+          with Mutate.Syntax_error message -> fail (path ^ ": " ^ message)
         in
         ( first + List.length sites,
           {
@@ -289,7 +289,7 @@ let main () =
   List.iter
     (fun target ->
       List.iter
-        (fun (site : Mutants.site) ->
+        (fun (site : Mutate.site) ->
           if List.mem_assoc site.id target.instrumented.regions then
             match
               run_tests
@@ -314,7 +314,7 @@ let main () =
   if not_compiled > 0 then
     Printf.printf "%d sites did not compile and were left out\n" not_compiled;
   List.iter
-    (fun (path, (site : Mutants.site)) ->
+    (fun (path, (site : Mutate.site)) ->
       Printf.printf "  %s:%d:%d  %s\n" path site.line site.column
         site.description)
     (List.rev !survived)

@@ -533,12 +533,27 @@ let bundled name = List.mem name [ "unix"; "runtime_events"; "threads.posix" ]
    .x/decisions/0107_test_only_dependencies.md. *)
 let test_only name = List.mem name [ "qcheck-core" ]
 
-(* Compiler libraries that ship with the compiler, for development tools under
-   .x/ that read OCaml source. *)
-let development_only name = List.mem name [ "compiler-libs.common" ]
+(* The compiler's own parser is used by development tools that read OCaml. *)
+let development_only name = name = "compiler-libs.common"
+
+let under directory path =
+  path = directory || String.starts_with ~prefix:(directory ^ "/") path
+
+let development_path path =
+  (not (List.mem ".." (String.split_on_char '/' path)))
+  && List.exists
+       (fun directory -> under directory path)
+       [ ".x"; "lib/test"; "lib/mutate"; "lib/bench"; "lib/exec" ]
+
+let library_direction ~from ~dependency =
+  let development = development_path from in
+  let development_dependency = development_path dependency in
+  (development || not development_dependency)
+  && ((not (under "lib" from))
+     || under "lib" dependency
+     || (development && development_dependency))
 
 let check_dependencies () =
-  let public_names = ref [] in
   let declarations = ref [] in
   let current_path = ref "" in
   let open Sexp in
@@ -547,7 +562,6 @@ let check_dependencies () =
         List.iter
           (function
             | Group [ Atom "public_name"; Atom name ] ->
-                public_names := name :: !public_names;
                 declarations := (!current_path, name, fields) :: !declarations
             | _ -> ())
           fields
@@ -560,25 +574,16 @@ let check_dependencies () =
          current_path := path;
          List.iter libraries
            (parse_sexp ~what:path Sexp.parse_many (read_file path)));
-  let general =
-    List.filter_map
-      (fun (path, name, _) ->
-        if String.starts_with ~prefix:"lib/" path then Some name else None)
-      !declarations
+  let public_libraries =
+    List.map (fun (path, name, _) -> (name, path)) !declarations
   in
-  let production =
-    List.filter_map
-      (fun (path, name, _) ->
-        if String.starts_with ~prefix:".x/" path then None else Some name)
-      !declarations
+  let owned_library ~test path name =
+    match List.assoc_opt name public_libraries with
+    | Some dependency -> test || library_direction ~from:path ~dependency
+    | None -> false
   in
   List.iter
     (fun (path, name, fields) ->
-      let allowed =
-        if String.starts_with ~prefix:"lib/" path then general
-        else if String.starts_with ~prefix:"agda-oxcide/" path then production
-        else !public_names
-      in
       List.iter
         (function
           | Group (Atom "libraries" :: dependencies) ->
@@ -586,8 +591,8 @@ let check_dependencies () =
                 (function
                   | Atom dependency
                     when bundled dependency
-                         || List.mem dependency allowed
-                         || String.starts_with ~prefix:".x/" path
+                         || owned_library ~test:false path dependency
+                         || development_path path
                             && development_only dependency ->
                       ()
                   | Atom dependency ->
@@ -605,17 +610,17 @@ let check_dependencies () =
     |> parse_sexp ~what:"dependency report" Sexp.parse
   in
   let seen = ref 0 in
-  let rec inspect ~test ~development = function
-    | Group [ Atom "tests"; body ] -> inspect ~test:true ~development body
+  let rec inspect ~test ~directory = function
+    | Group [ Atom "tests"; body ] -> inspect ~test:true ~directory body
     | Group [ Atom "external_deps"; Group dependencies ] ->
         incr seen;
         List.iter
           (function
             | Group [ Atom name; Atom "required" ]
               when bundled name
-                   || List.mem name !public_names
+                   || owned_library ~test directory name
                    || (test && test_only name)
-                   || (development && development_only name) ->
+                   || (development_path directory && development_only name) ->
                 ()
             | Group (Atom name :: _) ->
                 fail ("forbidden external OCaml dependency: " ^ name)
@@ -623,21 +628,32 @@ let check_dependencies () =
           dependencies
     | Group (Atom "external_deps" :: _) ->
         fail "invalid external dependency report"
+    | Group [ Atom "internal_deps"; Group dependencies ] ->
+        List.iter
+          (function
+            | Group [ Atom name; Atom "required" ]
+              when owned_library ~test directory name ->
+                ()
+            | Group (Atom name :: _) ->
+                fail
+                  (Printf.sprintf "forbidden internal OCaml dependency: %s (%s)"
+                     name directory)
+            | _ -> fail "invalid internal dependency entry")
+          dependencies
+    | Group (Atom "internal_deps" :: _) ->
+        fail "invalid internal dependency report"
     | Group children ->
-        let development =
-          development
-          || List.exists
-               (function
-                 | Group [ Atom "source_dir"; Atom directory ] ->
-                     directory = ".x"
-                     || String.starts_with ~prefix:".x/" directory
-                 | _ -> false)
-               children
+        let directory =
+          children
+          |> List.find_map (function
+               | Group [ Atom "source_dir"; Atom path ] -> Some path
+               | _ -> None)
+          |> Option.value ~default:directory
         in
-        List.iter (inspect ~test ~development) children
+        List.iter (inspect ~test ~directory) children
     | Atom _ -> ()
   in
-  inspect ~test:false ~development:false report;
+  inspect ~test:false ~directory:"." report;
   if !seen = 0 then
     fail "dependency report contained no dependency declarations"
 

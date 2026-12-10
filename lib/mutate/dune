@@ -1,0 +1,18 @@
+(library
+ (name mutate)
+ (public_name agx-mutate)
+ (modules mutate)
+ (libraries compiler-libs.common))
+
+(test
+ (name mutate_test)
+ (modules mutate_test)
+ (libraries agx-mutate agx-test compiler-libs.common))
+
+(install
+ (section lib)
+ (files mutate.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE))

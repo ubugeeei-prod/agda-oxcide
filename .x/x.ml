@@ -73,7 +73,7 @@ let opam arguments = run ([ "opam"; "exec"; "--switch=."; "--" ] @ arguments)
 let build targets = opam ([ "dune"; "build" ] @ targets)
 let verifier = "_build/default/.x/verify/verify.exe"
 let benchmark = "_build/default/.x/bench/bench.exe"
-let mutator = "_build/default/.x/mutate/mutate.exe"
+let mutator = "_build/default/.x/mutate/mutate_run.exe"
 
 let verify action =
   if not !dry_run then heading "▶ Prepare verification runner";
@@ -209,7 +209,7 @@ let dispatch = function
       build [ "--profile"; "release"; ".x/bench/bench.exe" ];
       opam (benchmark :: action :: arguments)
   | "mutate" :: arguments ->
-      build [ ".x/mutate/mutate.exe" ];
+      build [ ".x/mutate/mutate_run.exe" ];
       opam (mutator :: arguments)
   | ([ "benchmark" ] | [ "benchmark"; _ ]) as arguments ->
       let output =

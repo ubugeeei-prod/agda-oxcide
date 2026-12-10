@@ -56,16 +56,22 @@ let mock_child () =
         | "test_only" ->
             "(default ((tests ((names (t)) (external_deps ((qcheck-core \
              required)))))))"
-        | "compiler_in_development" ->
-            "(default ((library ((name m) (source_dir .x/mutate) \
-             (external_deps ((compiler-libs.common required)))))))"
-        | "compiler_in_production" ->
-            "(default ((library ((name m) (source_dir lib/m) (external_deps \
-             ((compiler-libs.common required)))))))"
         | "test_only_in_library" ->
             "(default ((library ((name l) (external_deps ((qcheck-core \
              required)))))))"
-        | _ -> "(default ((external_deps ((third_party required)))))");
+        | _ -> (
+            match String.split_on_char ':' mode with
+            | [ "compiler"; directory ] ->
+                Printf.sprintf
+                  "(default ((library ((source_dir %s) (external_deps \
+                   ((compiler-libs.common required)))))))"
+                  directory
+            | [ (("executables" | "tests") as stanza); directory; library ] ->
+                Printf.sprintf
+                  "(default ((%s ((source_dir %s) (external_deps ()) \
+                   (internal_deps ((%s required)))))))"
+                  stanza directory library
+            | _ -> "(default ((external_deps ((third_party required)))))"));
       exit 0
   | _ -> ()
 
@@ -100,6 +106,27 @@ let in_directory directory action =
   let previous = Sys.getcwd () in
   Unix.chdir directory;
   Fun.protect ~finally:(fun () -> Unix.chdir previous) action
+
+let with_dependency_reports action =
+  Exec.with_directory (fun directory ->
+      Unix.symlink self (Filename.concat directory "dune");
+      in_directory directory (fun () ->
+          Unix.mkdir "lib" 0o700;
+          Unix.mkdir "agda-oxcide" 0o700;
+          action (fun mode code ->
+              expect
+                ~environment:(environment directory mode)
+                code [ "dependencies" ])))
+
+let library ?dependency path name =
+  let libraries =
+    match dependency with
+    | Some name -> " (libraries " ^ name ^ ")"
+    | None -> ""
+  in
+  Out_channel.with_open_bin path (fun channel ->
+      Printf.fprintf channel "(library (name example) (public_name %s)%s)\n"
+        name libraries)
 
 let with_specifications action =
   Exec.with_directory (fun directory ->
@@ -137,33 +164,61 @@ let () =
               ignore
                 (expect 1 [ "proofs"; "--agda"; "/nonexistent/agx_test_agda" ])));
       it "should ensure that dependency reports fail closed" (fun () ->
-          Exec.with_directory (fun directory ->
-              Unix.symlink self (Filename.concat directory "dune");
-              in_directory directory (fun () ->
-                  Unix.mkdir "lib" 0o700;
-                  Unix.mkdir "agda-oxcide" 0o700;
-                  let library path name =
-                    Out_channel.with_open_bin path (fun channel ->
-                        Printf.fprintf channel
-                          "(library (name example) (public_name %s))\n" name)
-                  in
-                  library "lib/dune" "agx-text.source";
-                  library "agda-oxcide/dune" "agx-syntax.lex";
-                  List.iter
-                    (fun (mode, code) ->
-                      ignore
-                        (expect
-                           ~environment:(environment directory mode)
-                           code [ "dependencies" ]))
-                    [
-                      ("third_party", 1);
-                      ("allowed", 0);
-                      ("malformed", 1);
-                      ("test_only", 0);
-                      ("test_only_in_library", 1);
-                      ("compiler_in_development", 0);
-                      ("compiler_in_production", 1);
-                    ])));
+          with_dependency_reports (fun report ->
+              library "lib/dune" "agx-text.source";
+              library "agda-oxcide/dune" "agx-syntax.lex";
+              List.iter
+                (fun (mode, code) -> ignore (report mode code))
+                [
+                  ("third_party", 1);
+                  ("allowed", 0);
+                  ("malformed", 1);
+                  ("test_only", 0);
+                  ("test_only_in_library", 1);
+                ]));
+      it "should allow compiler libraries only in development directories"
+        (fun () ->
+          with_dependency_reports (fun report ->
+              let check code path = ignore (report ("compiler:" ^ path) code) in
+              List.iter (check 0)
+                [
+                  ".x";
+                  ".x/mutate";
+                  "lib/test";
+                  "lib/mutate";
+                  "lib/bench";
+                  "lib/exec/child";
+                ];
+              List.iter (check 1)
+                [
+                  ".xample";
+                  "vendor/.x";
+                  "lib/testament";
+                  "lib/mutate_more";
+                  "lib/benchmarks";
+                  "lib/executable";
+                  "lib/test/../text";
+                ]));
+      it "should keep development libraries out of production dependencies"
+        (fun () ->
+          with_dependency_reports (fun report ->
+              List.iter
+                (fun name ->
+                  let directory = "lib/" ^ name in
+                  let name = "agx-" ^ name in
+                  Unix.mkdir directory 0o700;
+                  library (directory ^ "/dune") name;
+                  ignore (report ("executables:agda-oxcide/bin:" ^ name) 1);
+                  ignore (report ("executables:lib/text:" ^ name) 1);
+                  ignore (report ("executables:.x:" ^ name) 0);
+                  ignore (report ("tests:agda-oxcide/bin:" ^ name) 0);
+                  library ~dependency:name "lib/dune" "agx-generic";
+                  let result = report ("executables:.x:" ^ name) 1 in
+                  require
+                    (Exec.contains result.stderr "forbidden library direction")
+                    "the authored library dependency crossed the boundary";
+                  Sys.remove "lib/dune")
+                [ "test"; "mutate"; "bench"; "exec" ]));
       it "should ensure that proof discovery includes the processor" (fun () ->
           with_specifications (fun directory ->
               let agda = Filename.concat directory "agda" in

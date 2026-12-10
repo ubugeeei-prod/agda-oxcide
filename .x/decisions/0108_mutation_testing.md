@@ -5,12 +5,13 @@ Status: adopted by a maintainer without a pull request; the owner may revisit it
 ## Decision
 
 `./x mutate DIRECTORY [TEST_DIRECTORY...]` runs mutation testing on the
-implementations in a directory. It is a development task in `.x/mutate/`. It
-does not use `mutaml`: record 0107 found that `mutaml` builds against OxCaml
+implementations in a directory. The command driver lives in `.x/mutate/`
+and the source transformation library lives in `lib/mutate/`.
+Record 0107 found that `mutaml` builds against OxCaml
 only after patches to it and to `ppx_deriving_yojson`. Those patches would
 break again whenever OxCaml's syntax tree changes.
 
-- `mutants` finds mutation sites with the compiler's own parser
+- `Mutate` finds mutation sites with the compiler's own parser
   (`compiler-libs.common`, which ships with the compiler). That parser always
   matches the compiler in use, so OxCaml syntax needs no patch. The program is
   spliced from the original bytes, not printed from the tree, so modes,
@@ -19,7 +20,7 @@ break again whenever OxCaml's syntax tree changes.
   site is wrapped so that it behaves as written unless the environment variable
   `AGX_MUTANT` names it. Wrappers evaluate each operand once, and nested sites
   do not duplicate text: a chain of 40 additions instruments linearly.
-- `mutate` copies the tracked and unignored files into `_build_mut/src`. It
+- `mutate_run` copies the tracked and unignored files into `_build_mut/src`. It
   removes `-zero-alloc-check all` from the copied dune files and builds the
   tests there in the release profile. If a site does not compile, the compiler
   error's position names it; the site is left out and the build retried. The
@@ -30,8 +31,11 @@ break again whenever OxCaml's syntax tree changes.
   comparison or `+`/`-` for its neighbour, and skip a call whose result is
   discarded. Integer arguments of a `create` or `make` function are capacities
   and are not mutated. `[@no_mutation]` excludes an expression or a binding.
-- The dependency check accepts `compiler-libs.common` only for stanzas under
-  `.x/`. Production code still cannot use it.
+- The dependency check accepts `compiler-libs.common` only for development
+  stanzas. The mutation library is development-only, and production cannot
+  depend on it. The verifier checks authored library dependencies and Dune's
+  resolved dependencies, which also cover executables. Test stanzas can use
+  development libraries from any directory.
 
 The task is on demand. It is not part of `./x check` or CI, because the score
 is information for a reviewer, not a gate.
@@ -91,11 +95,11 @@ object. `lib/parallel` had only equivalent survivors, worker counts.
 ## Removal
 
 The task is an experiment and may be removed whenever it stops paying for
-itself. Removing it means deleting `.x/mutate/`, the `mutate` task and its
-case in `.x/x.ml` and `.x/x_test.ml`, the `mutate` row in `.x/README.md`, the
-`development_only` exception and its two mock cases in `.x/verify`, and the
-`/_build_mut/` line in `.gitignore`. Nothing else depends on it. Tests added
-because of its findings stay: they check behavior on their own.
+itself. Removing it means deleting `lib/mutate/` and `.x/mutate/`, the
+`mutate` task and its case in `.x/x.ml` and `.x/x_test.ml`, the `mutate` row
+in `.x/README.md`, the mutation-specific dependency cases in `.x/verify`,
+and the `/_build_mut/` line in `.gitignore`. Tests added because of its
+findings check behavior on their own.
 
 ## Open questions
 

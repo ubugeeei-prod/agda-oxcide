@@ -15,7 +15,7 @@ let () =
     if Filename.is_relative Sys.argv.(1) then
       Filename.concat (Sys.getcwd ()) Sys.argv.(1)
     else Sys.argv.(1);
-  describe "mutate" @@ fun it ->
+  describe "mutate command" @@ fun it ->
   it "should ensure that help is printed" (fun () ->
       let result = expect 0 [ "--help" ] in
       require

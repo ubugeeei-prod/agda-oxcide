@@ -1,27 +1,16 @@
-(library
- (name mutants)
- (public_name agx-dev.mutants)
- (modules mutants)
- (libraries compiler-libs.common))
-
-(test
- (name mutants_test)
- (modules mutants_test)
- (libraries agx-dev.mutants agx-test compiler-libs.common))
-
 (executable
- (name mutate)
- (modules mutate)
- (libraries agx-exec agx-dev.mutants unix))
+ (name mutate_run)
+ (modules mutate_run)
+ (libraries agx-exec agx-mutate unix))
 
 (test
- (name mutate_test)
- (modules mutate_test)
+ (name mutate_run_test)
+ (modules mutate_run_test)
  (libraries agx-exec agx-test unix)
- (deps mutate.exe)
+ (deps mutate_run.exe)
  (action
-  (run %{test} %{dep:mutate.exe})))
+  (run %{test} %{dep:mutate_run.exe})))
 
 (install
  (section lib)
- (files mutants.agda mutate.agda))
+ (files mutate_run.agda))
