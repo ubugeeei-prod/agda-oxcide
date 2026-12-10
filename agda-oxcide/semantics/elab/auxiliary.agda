@@ -16,6 +16,15 @@ select n = true
 use-permit : (n : ℕ) .{{_ : Permit n}} → ℕ
 use-permit n = n
 
+local-instance : (n : ℕ) .{{_ : Permit n}} → ℕ
+local-instance n = local
+  where
+  local : ℕ
+  local = use-permit n
+
+local-instance-value : local-instance 7 {{permit}} ≡ 7
+local-instance-value = refl
+
 with-instance : (n : ℕ) .{{_ : Permit n}} → ℕ
 with-instance n with select n
 ... | true = use-permit n

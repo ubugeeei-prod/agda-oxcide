@@ -55,7 +55,7 @@ from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 135 | a local definition cannot find an instance at line 54 | `Data.Nat.DivMod` |
+| 135 | an instance index remains unresolved in a partial application at line 170 | `Data.Nat.DivMod` |
 | 45 | `Agda.Builtin.Size` | `Size` |
 | 39 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 | 36 | an implicit argument remains unsolved at line 52 | `Data.List.Relation.Binary.Pointwise.Base` |

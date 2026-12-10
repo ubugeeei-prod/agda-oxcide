@@ -405,7 +405,10 @@ and compile_normal e p row =
       if row.rest <> [] then introduce e p row
       else
         let needs_hidden =
-          (row.rhs.rewrites <> [] || row.rhs.node.withs <> [])
+          (* Local declarations are checked before ordinary body checking
+             can insert lambdas for the remaining hidden arguments. *)
+          (row.rhs.rewrites <> [] || row.rhs.node.withs <> []
+          || row.rhs.node.where_ <> None)
           &&
           match Core.force e.core p.target with
           | VPi (binder, _, _) -> binder.visibility <> Explicit
