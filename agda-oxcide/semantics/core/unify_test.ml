@@ -11,6 +11,43 @@ let mismatch action =
     ~matches:(function Mismatch -> true | _ -> false)
     action
 
+let a_failed_trial_restores_assignments_and_constraints () =
+  let st = create () in
+  let stalled = fresh_meta st in
+  Unify.equate st 1 (VFlex (stalled, [])) (variable 0);
+  let saved = postponed st in
+  let hole = fresh_meta st in
+  let function_type domain body =
+    VPi (explicit "_", domain, { env = []; body })
+  in
+  let left = function_type (VFlex (hole, [])) set in
+  let right = function_type set_value (Def level_type) in
+  let fuel = remaining_steps st in
+  require (not (Unify.try_equate st 1 left right)) "mismatched result committed";
+  require (not (meta_solved st hole)) "a failed trial assigned the domain";
+  equal_int ~expected:0 (solved_count st);
+  require (postponed st == saved) "a prior constraint changed";
+  require (remaining_steps st < fuel) "the trial refunded its work";
+  require
+    (Unify.try_equate st 1 left (function_type set_value set))
+    "a matching result was rejected";
+  require (meta_solved st hole) "a successful trial lost its assignment";
+  require (postponed st == saved) "success discarded a prior constraint"
+
+let a_postponed_trial_reclaims_pruned_metavariables () =
+  let st = create () in
+  let hole = fresh_meta st in
+  let x = variable 0 and y = variable 1 in
+  let repeated = VFlex (hole, [ EApp x; EApp y; EApp x ]) in
+  require
+    (not (Unify.try_equate st 2 repeated x))
+    "an undecided trial committed";
+  equal_int ~expected:1 (meta_count st);
+  equal_int ~expected:0 (solved_count st);
+  require (not (meta_solved st hole)) "pruning survived the rollback";
+  require (postponed st = []) "the speculative equation survived";
+  equal_int ~expected:1 (fresh_meta st)
+
 let pattern_equations_are_solved_by_renaming () =
   let st = create () in
   let meta = fresh_meta st in
@@ -381,6 +418,10 @@ let sorts_of_function_types_follow_their_levels () =
 let () =
   describe "unify"
     [
+      it "should restore assignments and constraints after a failed trial"
+        a_failed_trial_restores_assignments_and_constraints;
+      it "should reclaim pruned metavariables after an undecided trial"
+        a_postponed_trial_reclaims_pruned_metavariables;
       it "should ensure that pattern equations are solved by renaming"
         pattern_equations_are_solved_by_renaming;
       it "should ensure that projections of a variable are pattern arguments"

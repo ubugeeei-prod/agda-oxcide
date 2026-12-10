@@ -119,6 +119,7 @@ type t = {
   max_metas : int;
   mutable postponed : postponed list;
   mutable solved : int;
+  mutable solution_trail : (int * value option) list option;
   mutable fuel : int;
   mutable depth : int;
   max_depth : int;
@@ -183,6 +184,7 @@ let create ?(max_steps = 100_000_000) ?(max_depth = 20_000)
       max_metas;
       postponed = [];
       solved = 0;
+      solution_trail = None;
       fuel = max_steps;
       depth = 0;
       max_depth;

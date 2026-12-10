@@ -8,6 +8,44 @@ open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
 
+-- The payloads are abstract. Each write records the previous cell, and
+-- undo visits the writes newest first, including repeated writes.
+read : ℕ → List ℕ → ℕ
+read i [] = 0
+read zero (x ∷ xs) = x
+read (suc i) (x ∷ xs) = read i xs
+
+write : ℕ → ℕ → List ℕ → List ℕ
+write i value [] = []
+write zero value (x ∷ xs) = value ∷ xs
+write (suc i) value (x ∷ xs) = x ∷ write i value xs
+
+undo-write : ∀ i value cells →
+  write i (read i cells) (write i value cells) ≡ cells
+undo-write i value [] = refl
+undo-write zero value (x ∷ xs) = refl
+undo-write (suc i) value (x ∷ xs) rewrite undo-write i value xs = refl
+
+data Edit : Set where
+  set-at : ℕ → ℕ → Edit
+
+apply-edits : List Edit → List ℕ → List ℕ
+apply-edits [] cells = cells
+apply-edits (set-at i value ∷ edits) cells =
+  apply-edits edits (write i value cells)
+
+undo-edits : List Edit → List ℕ → List ℕ → List ℕ
+undo-edits [] original final = final
+undo-edits (set-at i value ∷ edits) original final =
+  write i (read i original) (undo-edits edits (write i value original) final)
+
+rollback-restores-cells : ∀ edits cells →
+  undo-edits edits cells (apply-edits edits cells) ≡ cells
+rollback-restores-cells [] cells = refl
+rollback-restores-cells (set-at i value ∷ edits) cells
+  rewrite rollback-restores-cells edits (write i value cells) =
+  undo-write i value cells
+
 -- A metavariable applied to distinct variables, ?m x₀ … xₙ = t, is solved by
 -- renaming t: each variable of the spine becomes the parameter at its
 -- position. Finding the positions is specified in `rename.agda`.

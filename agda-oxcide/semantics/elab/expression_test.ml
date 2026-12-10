@@ -47,6 +47,53 @@ a = refl
 |};
   rejects "f : ℕ → ℕ\nf = λ {x} → x\n" "hidden"
 
+let polymorphic_arguments_infer_families_from_hidden_parameters () =
+  accepts
+    {|
+open import Agda.Builtin.Sigma
+
+module _ (A : Set) (_∼_ : A → A → Set)
+  (trans : {x y z : A} → x ∼ y → y ∼ z → x ∼ z) where
+
+  join : (R : A → A → Set) →
+         ({x y z : A} → R x y → R y z → R x z) →
+         {x y : A} → Σ A (λ k → Σ (R x k) (λ _ → R k y)) → R x y
+  join _ step (_ , left , right) = step left right
+
+  inferred : {x y : A} → Σ A (λ k → Σ (x ∼ k) (λ _ → k ∼ y)) → x ∼ y
+  inferred = join _ trans
+
+  same : {x y : A} (p : Σ A (λ k → Σ (x ∼ k) (λ _ → k ∼ y))) →
+         inferred p ≡ join _∼_ trans p
+  same p = refl
+|};
+  accepts
+    {|
+poly : {n : ℕ} → n ≡ n
+poly = refl
+fixed : {unused : ℕ} → 3 ≡ 3
+fixed = poly
+|};
+  accepts
+    {|
+open import Agda.Builtin.Sigma using (Σ; snd)
+
+compose : {A : Set} {B : A → Set} {C : {x : A} → B x → Set₁} →
+          ({x : A} (y : B x) → C y) → (g : (x : A) → B x) →
+          (x : A) → C (g x)
+compose f g x = f (g x)
+
+module _ (I : Set) (Code : I → Set) (decode : {i : I} → Code i → Set) where
+  unpack : Σ I Code → Set
+  unpack = compose decode snd
+|};
+  rejects
+    "poly : {n : ℕ} → n ≡ n\n\
+     poly = refl\n\
+     bad : {unused : ℕ} → 3 ≡ 4\n\
+     bad = poly\n"
+    "!=<"
+
 let functions_are_applied_to_as_many_arguments_as_they_take () =
   rejects "f : ℕ → ℕ\nf x = x\nbad : ℕ\nbad = f 1 2\n" "is not a function type";
   rejects "bad : ℕ\nbad = 1 2\n" "is not a function type";
@@ -344,6 +391,10 @@ let () =
         "should ensure that hidden lambdas are inserted for hidden function \
          types"
         hidden_lambdas_are_inserted_for_hidden_function_types;
+      it
+        "should infer a family from the rigid arguments of a polymorphic \
+         operand"
+        polymorphic_arguments_infer_families_from_hidden_parameters;
       it
         "should ensure that functions are applied to as many arguments as they \
          take"

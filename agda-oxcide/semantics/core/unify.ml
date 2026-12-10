@@ -2,6 +2,14 @@ open Term
 open Eval
 open Rename
 
+let set_solution st meta value =
+  let cell = st.metas.(meta) in
+  (match st.solution_trail with
+  | None -> ()
+  | Some trail -> st.solution_trail <- Some ((meta, cell.solution) :: trail));
+  cell.solution <- Some value;
+  st.solved <- st.solved + 1
+
 let rec same st level left right =
   let depth = st.depth in
   try
@@ -335,8 +343,7 @@ and prune st level meta spine value =
       let rec wrap count term =
         if count = 0 then term else wrap (count - 1) (Lam (explicit "x", term))
       in
-      st.metas.(meta).solution <- Some (eval st [] (wrap count body));
-      st.solved <- st.solved + 1)
+      set_solution st meta (eval st [] (wrap count body)))
 
 (* Solve [meta spine := value] when the spine is a pattern and the value stays
    within the metavariable's scope. *)
@@ -359,8 +366,7 @@ and install st meta domain body =
   let rec wrap count term =
     if count = 0 then term else wrap (count - 1) (Lam (explicit "x", term))
   in
-  st.metas.(meta).solution <- Some (eval st [] (wrap domain body));
-  st.solved <- st.solved + 1;
+  set_solution st meta (eval st [] (wrap domain body));
   true
 
 let convertible st level left right = same st level left right
@@ -371,6 +377,37 @@ let equate st level left right =
   with Mismatch ->
     st.depth <- depth;
     raise Mismatch
+
+(* Try the equation without leaving assignments or delayed constraints on
+   failure. Keep the work spent by a failed attempt in the step budget. *)
+let try_equate st level left right =
+  if st.solution_trail <> None then raise (Internal "nested unification trial");
+  let count = st.meta_count and solved = st.solved in
+  let postponed = st.postponed and depth = st.depth and origin = st.origin in
+  let rollback () =
+    List.iter
+      (fun (meta, previous) -> st.metas.(meta).solution <- previous)
+      (Option.get st.solution_trail);
+    if st.meta_count > count then
+      Array.fill st.metas count (st.meta_count - count) (dummy_meta ());
+    st.meta_count <- count;
+    st.solved <- solved;
+    st.postponed <- postponed;
+    st.depth <- depth;
+    st.origin <- origin;
+    st.solution_trail <- None
+  in
+  st.solution_trail <- Some [];
+  match unify st true level left right with
+  | () when st.postponed == postponed ->
+      st.solution_trail <- None;
+      true
+  | () | (exception Mismatch) ->
+      rollback ();
+      false
+  | exception error ->
+      rollback ();
+      raise error
 
 (* Retry postponed equations until none makes progress. A definite failure
    returns the offending equation; undecided ones stay postponed. *)

@@ -6,6 +6,26 @@ open Metas
 open Heads
 open Synonym_terms
 
+(* A binary relation applied to two distinct hidden variables is a pattern.
+   Keep those variables rigid when checking a named operand against it.
+   Ordinary implicit insertion still handles unary families, which can
+   specialize the operand at an index determined by a later argument. *)
+let relation_on_hidden_variables e ctx expected =
+  let rec inspect level type_ =
+    match Core.force e.core type_ with
+    | VPi (binder, _, closure) when binder.visibility = Implicit ->
+        inspect (level + 1)
+          (Core.instantiate e.core closure (VRigid (level, [])))
+    | VPi (binder, domain, _) when binder.visibility = Explicit -> (
+        match Core.force e.core domain with
+        | VFlex (_, EApp (VRigid (right, [])) :: EApp (VRigid (left, [])) :: _)
+          ->
+            left >= ctx.level && right >= ctx.level && left <> right
+        | _ -> false)
+    | _ -> false
+  in
+  inspect ctx.level expected
+
 let rec check e ctx (expr : Parse.expr) expected =
   Core.tick e.core;
   Core.set_origin e.core expr.first;
@@ -330,7 +350,7 @@ and check_argument e ctx (argument : argument) expected =
 and check_written_argument e ctx (argument : argument) expected =
   let rec bound ctx (binders : Parse.expr list) expected =
     match binders with
-    | [] -> check_tree e ctx argument.arg_tree expected
+    | [] -> check_tree ~as_operand:true e ctx argument.arg_tree expected
     | atom :: rest -> (
         let spelling = text e atom.first in
         match Core.force e.core expected with
@@ -443,19 +463,42 @@ and apply_arguments e ctx token term type_ arguments =
             (Printf.sprintf "%s is not a function type, but it is applied"
                (show e ctx other)))
 
-and check_tree e ctx (tree : Parse.expr Mixfix.tree) expected =
+and check_tree ?(as_operand = false) e ctx (tree : Parse.expr Mixfix.tree)
+    expected =
   match tree with
   | Mixfix.Leaf atom
     when match atom.form with Parse.Ident -> false | _ -> true ->
       check e ctx atom expected
   | _ -> (
       match Core.force e.core expected with
-      | VPi (binder, domain, closure) when binder.visibility <> Explicit ->
-          let inner = bind e ctx "" binder domain in
-          Lam
-            ( binder,
-              check_tree e inner tree
-                (Core.instantiate e.core closure (VRigid (ctx.level, []))) )
+      | VPi (binder, domain, closure) when binder.visibility <> Explicit -> (
+          let term =
+            match tree with
+            | Mixfix.Leaf atom
+              when as_operand
+                   && binder.visibility = Implicit
+                   && relation_on_hidden_variables e ctx expected -> (
+                match head_of_atom e ctx atom with
+                | Some (Head_term (term, type_)) -> (
+                    match Core.force e.core type_ with
+                    | VPi (given, _, _)
+                      when given.visibility = binder.visibility
+                           && given.irrelevant = binder.irrelevant
+                           && Core.try_equate e.core ctx.level type_ expected ->
+                        Some term
+                    | _ -> None)
+                | _ -> None)
+            | _ -> None
+          in
+          match term with
+          | Some term -> term
+          | None ->
+              let inner = bind e ctx "" binder domain in
+              Lam
+                ( binder,
+                  check_tree e inner tree
+                    (Core.instantiate e.core closure (VRigid (ctx.level, [])))
+                ))
       | VPi (binder, domain, closure)
         when match tree with
              | Mixfix.Section ((Mixfix.Before | Mixfix.Within _), _, _, _) ->
