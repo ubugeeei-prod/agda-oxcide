@@ -157,6 +157,8 @@ The [pattern binder comparison](history/2026_12_11_grouped_pattern_binders/READM
 checks multiple patterns under a shared parameter type.
 The [record field index comparison](history/2026_12_11_record_field_indices/README.md)
 checks equality refinement in dependent pair properties.
+The [generalizable argument comparison](history/2026_12_11_generalizable_argument_projection/README.md)
+checks motive inference through the composition of sum eliminators.
 The [JSON string comparison](history/2026_12_10_json_string_allocation/README.md)
 tracks the heap and timing cost of string decoding in these editor workloads.
 The [parsed import experiment](history/2026_12_11_parsed_import_reuse/README.md)

@@ -49,13 +49,13 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-11 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library. Of those, 482 check.
+1,187 modules under `src` of the pinned standard library. Of those, 483 check.
 Each failure is recorded at its first diagnostic, including those that come
 from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 121 | an implicit motive remains unsolved at line 64 | `Data.Sum.Properties` |
+| 121 | a module opening in a function telescope at line 29 | `Function.Properties.RightInverse` |
 | 43 | `Agda.Builtin.Size` | `Size` |
 | 39 | `Agda.Builtin.Char` | `Data.Char.Base` |
 | 36 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |

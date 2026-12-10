@@ -222,6 +222,40 @@ infer-literal-addend n equality = left-addend n equality
 infer-literal-addend-β : infer-literal-addend 5 refl ≡ 2
 infer-literal-addend-β = refl
 
+module GeneralizedMotive where
+  data Choice (A B : Set) : Set where
+    left : A → Choice A B
+    right : B → Choice A B
+
+  choose : ∀ {A B : Set} {P : Choice A B → Set} →
+           ((a : A) → P (left a)) → ((b : B) → P (right b)) →
+           (x : Choice A B) → P x
+  choose f g (left a) = f a
+  choose f g (right b) = g b
+
+  combine : ∀ {A B C D : Set} → (A → C) → (B → D) → Choice A B → Choice C D
+  combine f g (left a) = left (f a)
+  combine f g (right b) = right (g b)
+
+  infixr 8 _◆_
+  _◆_ : ∀ {A : Set} {B : A → Set} {P : {a : A} → B a → Set} →
+        ({a : A} (b : B a) → P b) → (f : (a : A) → B a) → (a : A) → P (f a)
+  (f ◆ g) a = f (g a)
+
+  infix 4 _≗_
+  _≗_ : ∀ {A B : Set} → (A → B) → (A → B) → Set
+  f ≗ g = ∀ x → f x ≡ g x
+
+  private
+    variable
+      A B C D E : Set
+
+  -- Both branches return the same generalized result type E.
+  compose-choice : {f : A → B} {g : C → D} {h : B → E} {k : D → E} →
+                   choose h k ◆ combine f g ≗ choose (h ◆ f) (k ◆ g)
+  compose-choice (left a) = refl
+  compose-choice (right c) = refl
+
 -- A second returned argument can determine the missing proof. The nested
 -- trans on the left has the same head, so that equation alone cannot
 -- identify the proof. The equation at refl can do so.

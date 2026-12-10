@@ -576,11 +576,31 @@ and assign st level meta spine value =
         install st meta level (rename_full st meta level value)
       else
         match rename_pattern st meta level spine value with
-        | None -> false
+        | None -> project_kept_argument st meta spine value
         | Some { arity; body } -> install st meta arity body
     with Exit ->
       st.depth <- depth;
       false
+
+(* A generalizable variable is an explicit parameter of the eventual
+   signature. If the required result is that same parameter, an otherwise
+   non-pattern spine can be solved by returning its unique occurrence. *)
+and project_kept_argument st meta spine = function
+  | VFlex (parameter, [])
+    when parameter < meta && st.metas.(parameter).kept
+         && not st.metas.(meta).kept ->
+      let rec find arity position = function
+        | [] -> position >= 0 && install st meta arity (Var position)
+        | EApp (VFlex (argument, [])) :: rest when argument = parameter ->
+            tick st;
+            position < 0 && find (arity + 1) arity rest
+        | EApp _ :: rest ->
+            tick st;
+            find (arity + 1) position rest
+        | EProj _ :: _ -> false
+      in
+      find 0 (-1) spine
+  | _ -> false
 
 and install st meta domain body =
   let rec wrap count term =

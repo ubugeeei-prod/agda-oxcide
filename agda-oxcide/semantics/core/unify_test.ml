@@ -359,6 +359,28 @@ let () =
       Unify.equate st 1 (VFlex (kept, [ EApp x ])) set_value;
       require (meta_solved st kept)
         "a kept metavariable was not solved to a value");
+  it "should recover a uniquely supplied generalizable parameter" (fun () ->
+      let st = create () in
+      let parameter = fresh_meta st in
+      keep_meta st parameter;
+      let expected = VFlex (parameter, []) in
+      let literal = VLit (Nat 1) in
+      let fresh = fresh_meta st in
+      let term = VFlex (fresh, [ EApp literal; EApp expected ]) in
+      Unify.equate st 0 term expected;
+      require (meta_solved st fresh) "the family did not return its parameter";
+      require (not (meta_solved st parameter)) "the parameter was specialized";
+      let first_argument = VLit (Nat 4) in
+      let applied = VFlex (fresh, [ EApp literal; EApp first_argument ]) in
+      require
+        (Unify.convertible st 0 applied first_argument)
+        "the solution did not project the supplied argument";
+      let duplicate = fresh_meta st in
+      let term =
+        VFlex (duplicate, [ EApp expected; EApp literal; EApp expected ])
+      in
+      mismatch (fun () -> Unify.equate st 0 term expected);
+      require (not (meta_solved st duplicate)) "ambiguous projection was chosen");
   it "should ensure that a frozen metavariable is not solved" (fun () ->
       let st = create () in
       let meta = fresh_meta st in
