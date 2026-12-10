@@ -70,6 +70,9 @@ For `Data.Nat.Properties` and its imports from standard library v2.4, the
 median fresh check took 412–424 ms with agx and 43.01 s with Agda 2.8.0 on
 the same machine. [Timing conditions and samples](.x/bench/history/2026_12_11_overloaded_constructor_sections/README.md#fresh-checks-of-datanatproperties)
 
+For `Data.Fin.Properties` and its imports, the median source check took
+507 ms with agx and 56.28 s with Agda 2.8.0. [Timing conditions and samples](.x/bench/history/2026_12_11_recursive_constructor/README.md#fresh-source-checks-of-datafinproperties)
+
 For an 8 MiB ASCII string literal, formatting fell from 64 ms to
 9–10 ms with byte-identical output. The isolated lexer was 16.4–16.6
 times faster on the same source. [Timing conditions and samples](.x/bench/history/2026_12_11_text_literals/README.md)

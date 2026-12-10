@@ -24,3 +24,21 @@ peak RSS medians differ by at most 80 KiB.
 | `Algebra.Bundles` | 77.55 / 76.40 | 76.31 / 78.11 |
 
 [Standard library samples](stdlib_samples.csv)
+
+## Fresh source checks of `Data.Fin.Properties`
+
+Compare agx `a126006` with Agda 2.8.0 on the same standard library source
+tree at `2a5a0dec0a3cb5c87468ce101388a513d39dbf10`. Each tool ran three fresh
+processes on the same machine after a successful check of the fixture. Agda
+used `--no-libraries --ignore-interfaces -i SRC`. agx used `check --include
+SRC`. Both accepted `Data.Fin.Properties` and its imports from source.
+
+| Tool | Median wall time | Median CPU time | Median instructions | Median peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| agx | 507.02 ms | 505.30 ms | 4,508M | 102.59 MiB |
+| Agda 2.8.0 | 56.28 s | 56.27 s | 476,292M | 964.78 MiB |
+
+The agx median is 111 times faster with 9.4 times lower peak RSS for this
+source check.
+
+[Data.Fin.Properties samples](fin_samples.csv)
