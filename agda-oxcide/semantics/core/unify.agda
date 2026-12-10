@@ -104,6 +104,27 @@ other-solves₁ f x y = refl
 other-fails₂ : other suc 0 1 1 ≡ suc 1 → 1 ≡ 2
 other-fails₂ p = p
 
+-- A function applied to a metavariable against the same function stuck on
+-- a variable, f ?m = f x. If every clause of f gives a constructor, f ?m
+-- can never reduce to the stuck f x, so the two are equal only as the same
+-- application: ?m is x. For the function below that is the only solution,
+decide : Bool → ℕ
+decide true = 1
+decide false = 0
+
+decide-injective : ∀ b c → decide b ≡ decide c → b ≡ c
+decide-injective true true p = refl
+decide-injective false false p = refl
+
+-- but a function that may reduce to itself has others: skip (suc x) is
+-- skip x, so ?m = suc x solves skip ?m = skip x as well as ?m = x does.
+skip : ℕ → ℕ
+skip zero = zero
+skip (suc n) = skip n
+
+skip-two-solutions : ∀ x → skip (suc x) ≡ skip x
+skip-two-solutions x = refl
+
 -- Records. A record with eta-equality is compared field by field against the
 -- projections of the other side, and an irrelevant field is not compared at
 -- all: every two values of it are equal.

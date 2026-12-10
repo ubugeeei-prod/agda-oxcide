@@ -25,16 +25,16 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-10 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library: 119 check. A module
+1,187 modules under `src` of the pinned standard library: 120 check. A module
 fails at the first thing that is not implemented, in itself or in a module it
 imports, so a few root modules account for nearly all failures. The first
 failures and the number of modules each stops:
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 225 | an implicit argument that is not inferred | `Relation.Binary.Reasoning.Syntax` |
+| 218 | a match on `refl` whose two sides are both variables bound outside | `Relation.Binary.Reasoning.Base.Single` |
 | 173 | an `instance` block | `Data.Nat.Base` |
-| 145 | a definition without a signature that takes arguments | `Relation.Binary.Construct.Composition` and others |
+| 146 | a definition without a signature that takes arguments | `Relation.Binary.Construct.Composition` and others |
 | 143 | a named `where` module | `Data.List.Base` |
 | 47 | a declaration between the fields of a record | `Effect.Functor` and others |
 | 37 | `Agda.Builtin.Size` | `Size` |
@@ -77,6 +77,8 @@ language is implemented.
 - [x] Generalizable variables as metavariables: each variable with its own
   nested variables. See decision 0104.
 - [x] Patterns and openings in a module's telescope. See decision 0105.
+- [x] A function applied to a metavariable compared with the same function
+  stuck. See decision 0106.
 - [ ] The rows of the table, in order.
 
 ### Performance TODOs

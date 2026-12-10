@@ -243,6 +243,57 @@ bad n = pick n refl
 |}
     "unsolved metavariable"
 
+let a_stuck_application_is_compared_by_its_arguments () =
+  let decisions =
+    {|
+open import Agda.Builtin.Unit using (⊤; tt)
+T : Bool → Set
+T true = ⊤
+T false = ⊥
+infix 2 _because_
+record Dec (A : Set) : Set where
+  constructor _because_
+  field
+    does : Bool
+    proof : T does → A
+isYes : {A : Set} → Dec A → Bool
+isYes (true because _) = true
+isYes (false because _) = false
+True : {A : Set} → Dec A → Set
+True a? = T (isYes a?)
+toWitness : {A : Set} {a? : Dec A} → True a? → A
+toWitness {a? = true because p} _ = p tt
+toWitness {a? = false because _} ()
+|}
+  in
+  (* [True ?a] against [True d]: every clause of [T] and of [isYes] gives a
+     constructor or a type, so [T (isYes ?a)] can only be the stuck
+     [T (isYes d)] by [?a] being [d]. *)
+  accepts
+    (decisions
+   ^ {|
+use : {A : Set} (d : Dec A) → True d → A
+use d s = toWitness s
+apply : {A : Set} (d : ℕ → Dec A) → True (d 0) → A
+apply d s = toWitness s
+|}
+    );
+  (* A function that may reduce to itself gives no such conclusion:
+     [skip (suc m)] is [skip m] as well. *)
+  rejects
+    {|
+skip : ℕ → ℕ
+skip zero = zero
+skip (suc n) = skip n
+P : ℕ → Set
+P n = n ≡ n
+use : {n : ℕ} → P (skip n) → ℕ
+use {n} _ = n
+t : (m : ℕ) → P (skip m) → ℕ
+t m p = use p
+|}
+    "unsolved"
+
 let idiom_brackets_apply_through_pure_and_ap () =
   let maybe =
     {|
@@ -300,6 +351,8 @@ let () =
       case "a field is projected after a dot" a_field_is_projected_after_a_dot;
       case "a variable given twice does not block what ignores it"
         a_variable_given_twice_does_not_block_what_ignores_it;
+      case "a stuck application is compared by its arguments"
+        a_stuck_application_is_compared_by_its_arguments;
       case "idiom brackets apply through pure and ap"
         idiom_brackets_apply_through_pure_and_ap;
       case "record expressions need a record type"

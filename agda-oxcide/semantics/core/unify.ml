@@ -112,6 +112,16 @@ and unify st solving level left right =
       when left_id = right_id ->
         if left_blocker = rigid && right_blocker = rigid then
           unify_spine st solving level left_spine right_spine
+        else if
+          (* One side waits for a metavariable, the other is stuck for
+             good. If no clause of the function can give a stuck term, the
+             first can only equal the second by being the same application.
+             Upstream calls this comparing an application of an injective
+             function. *)
+          solving
+          && (left_blocker = rigid || right_blocker = rigid)
+          && constructor_headed st left_id
+        then unify_spine st solving level left_spine right_spine
         else if not (same_spine st level left_spine right_spine) then
           postpone st solving level left right
     | VBlocked (_, _, blocker), _ when blocker <> rigid ->
@@ -123,6 +133,41 @@ and unify st solving level left right =
         unify_spine st solving level left_spine right_spine
     | _ -> raise Mismatch);
     st.depth <- st.depth - 1)
+
+(* Whether every clause of a function gives a value whose head is known: a
+   constructor, a datatype, a postulate, a function type, a sort, or a
+   literal. Such a function never reduces to a stuck term. *)
+and constructor_headed st id =
+  let rec leaves tree env size =
+    match tree with
+    | Body body -> (
+        match force st (eval st env body) with
+        | VCon _ | VLit _ | VPi _ | VSort _ -> true
+        | VDef (head, _) -> (
+            head <> erased
+            &&
+            match (global st head).definition with
+            | Datatype _ | Axiom -> true
+            | _ -> false)
+        | _ -> false)
+    | Bind rest -> leaves rest (VRigid (size, []) :: env) (size + 1)
+    | Bound (term, rest) -> leaves rest (eval st env term :: env) (size + 1)
+    | Unreachable -> true
+    | Split { branches; _ } ->
+        Array.for_all
+          (function
+            | None -> true
+            | Some (count, subtree) ->
+                let fields =
+                  List.init count (fun index ->
+                      VRigid (size + count - 1 - index, []))
+                in
+                leaves subtree (fields @ env) (size + count))
+          branches
+  in
+  match (global st id).definition with
+  | Function { tree = Some tree; builtin = None; _ } -> leaves tree [] 0
+  | _ -> false
 
 and unify_eta st solving level constructor fields other constructor_left =
   let info = datatype_info st (constructor_info st constructor).datatype in
