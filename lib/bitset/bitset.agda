@@ -66,7 +66,7 @@ write-at-index first v (b ∷ bs) = refl
 write-at-index (next i) v (b ∷ bs) = write-at-index i v bs
 
 -- A write leaves the membership of every distinct index intact.
-data Distinct : Index n → Index n → Set where
+data Distinct : {size : Nat} → Index size → Index size → Set where
   before : ∀ {j : Index n} → Distinct first (next j)
   after : ∀ {i : Index n} → Distinct (next i) first
   deeper : ∀ {i j : Index n} → Distinct i j → Distinct (next i) (next j)
