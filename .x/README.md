@@ -43,6 +43,7 @@ tasks may invoke Dune themselves and must not retain a parent Dune build session
 | `bench` / `bench-agda` | Measure primitives / production checking stages |
 | `profile` | Sample heap allocations with source locations |
 | `benchmark` | Retain raw measurements and their environment |
+| `mutate` | Report mutants of a directory that its tests do not notice |
 
 `--plan` prints exact argument vectors without executing commands. Tasks do not
 interpret command text through a shell. Child failures stop the task and retain

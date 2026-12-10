@@ -74,8 +74,8 @@ mutants of `size_change` took under a minute.
 ## Open questions
 
 - Upstream the OxCaml patches to `mutaml` and `ppx_deriving_yojson`, or keep
-  them as pins in this repository? Mutation testing can be a task (`./x mutate`)
-  only after that is settled.
+  them as pins in this repository? Superseded by 0106: the repository owns its
+  mutation testing and needs neither.
 - Which other modules get properties first? Candidates with a clear reference
   are `Mixfix` resolution against a brute-force parser and `Unify.invert`
   against its definition.
