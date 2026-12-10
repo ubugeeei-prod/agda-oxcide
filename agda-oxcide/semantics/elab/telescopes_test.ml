@@ -190,4 +190,42 @@ t = M.apply
 u : (Set → ℕ) → Set → ℕ
 u = M.apply {lsuc lzero} {Set} {lzero} {ℕ}
 |}
-        ))
+        ));
+  it "should abstract variables captured by opened submodules" (fun () ->
+      let signature =
+        {|
+record Based : Set₁ where
+  field
+    Carrier : Set
+    elem : Carrier
+record Wrapped (base : Based) : Set where
+  field
+    index : ℕ
+  module Elem where
+    open Based base public
+variable source target : Based
+|}
+      in
+      accepts
+        (signature
+       ^ {|
+keep : (r : Wrapped source) (open Wrapped r) →
+       ℕ → Elem.elem ≡ Elem.elem → Based.elem source ≡ Based.elem source
+keep r n proof = proof
+nat : Based
+nat = record { Carrier = ℕ ; elem = 0 }
+wrapped : Wrapped nat
+wrapped = record { index = 0 }
+result : keep wrapped 0 refl ≡ refl
+result = refl
+|}
+        );
+      rejects
+        (signature
+       ^ {|
+keep : (r : Wrapped source) (open Wrapped r) →
+       ℕ → Elem.elem ≡ Elem.elem → Based.elem target ≡ Based.elem target
+keep r n proof = proof
+|}
+        )
+        "!=")

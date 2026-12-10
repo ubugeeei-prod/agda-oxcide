@@ -216,6 +216,9 @@ type generalization = {
   mutable created : (int * string * value) list;
   (* The variable whose type is being elaborated, [""] for the signature. *)
   mutable owner : string;
+  (* Module applications made while checking this signature can capture its
+     generalizable metavariables in their alias bodies. *)
+  mutable applied_aliases : (int, unit) Hashtbl.t option;
 }
 
 type state = {
@@ -344,7 +347,15 @@ let global_reference e ctx id prefix =
     term := App (!term, Var (ctx.level - 1 - slot));
     type_ := instantiate_pi e !type_ (slot_value ctx slot)
   done;
-  (!term, !type_)
+  let term =
+    match e.generalizing with
+    | Some { applied_aliases = Some aliases; _ } when Hashtbl.mem aliases id ->
+        (* Expose captured metavariables before the signature abstracts them.
+           A reference to the wrapper alone would retain the frozen metas. *)
+        quote e ctx (eval e ctx !term)
+    | _ -> !term
+  in
+  (term, !type_)
 
 let datatype_of e id =
   match (Core.global e.core id).definition with

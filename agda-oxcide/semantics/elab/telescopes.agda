@@ -61,6 +61,34 @@ module Use (A : Set) (x : A) (open Definitions A x) (p : Self) where
 opened-in-the-telescope : Use.it ℕ 3 refl ≡ refl
 opened-in-the-telescope = refl
 
+-- An opened submodule may refer to a variable generalized by the signature.
+-- The type of the witness must use the caller's instance of that variable.
+record Based : Set₁ where
+  field
+    Carrier : Set
+    elem : Carrier
+
+record Wrapped (base : Based) : Set where
+  field
+    index : ℕ
+  module Elem where
+    open Based base public
+
+variable source : Based
+
+keep : (r : Wrapped source) (open Wrapped r) →
+       ℕ → Elem.elem ≡ Elem.elem → Based.elem source ≡ Based.elem source
+keep r n proof = proof
+
+nat : Based
+nat = record { Carrier = ℕ ; elem = zero }
+
+wrapped : Wrapped nat
+wrapped = record { index = zero }
+
+opened-with-generalization : keep wrapped zero refl ≡ refl
+opened-with-generalization = refl
+
 -- How many hidden parameters a telescope gains: one for each variable its
 -- types mention, and one for each level that the type of such a variable
 -- mentions. Variables are counted once however often they are mentioned;

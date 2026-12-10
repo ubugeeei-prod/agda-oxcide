@@ -487,6 +487,7 @@ let signature ?(sorts = false) e (ctx : ctx) (type_ : Parse.expr) =
       instances = [];
       created = [];
       owner = "";
+      applied_aliases = None;
     }
   in
   e.generalizing <- Some g;
