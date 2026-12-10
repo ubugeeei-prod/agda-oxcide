@@ -85,6 +85,22 @@ See `/Users/nishimura/.codex/RTK.md` for the local shell convention.
   resources. Runtime synchronization and owned memory mutation remain
   available within libraries.
 
+## Parse input into domain values
+
+- Prefer [Parse, don't validate](https://lexi-lambda.github.io/blog/2019/11/05/parse-don-t-validate/)
+  when designing input and library boundaries. Parse raw input into values
+  whose types preserve the invariants the next stage relies on. Return
+  structured errors for rejected inputs.
+- Let downstream functions consume the parsed values. Check each invariant
+  where the information needed to establish it becomes available. Keep raw
+  source and recoverable syntax in the lossless representation, with checked
+  values produced only after their corresponding checks succeed.
+- In hot paths, prefer the faster implementation when measurements show
+  that the more refined representation adds cost. Keep the optimized
+  representation behind an interface that preserves the same invariants,
+  failure behavior, and resource bounds. Record the comparison using the
+  hot-path verification procedure below.
+
 ## Write OxCaml
 
 - Before implementing or reviewing OxCaml code, read the relevant sections of
