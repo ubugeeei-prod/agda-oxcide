@@ -13,22 +13,22 @@ type example = {
   tree : Tree.green;
 }
 
-let example () =
-  let store = Tree.create_store ~capacity:128 in
-  let source = Source.of_string "a --x\r\nλ" in
-  let token kind start length = Tree.token store kind source ~start ~length in
-  let name = token Tree.Text 0 1 in
-  let space = token Tree.Space 1 1 in
-  let comment = token Tree.Comment 2 3 in
-  let newline = token Tree.Space 5 2 in
-  let unicode = token Tree.Text 7 2 in
-  let group = Tree.node store Tree.Group [| comment; newline |] in
-  let children = [| name; space; group; unicode |] in
-  let tree = Tree.node store Tree.Root children in
-  { store; source; name; unicode; children; tree }
-
 let () =
   describe "tree" @@ fun it ->
+  let example () =
+    let store = Tree.create_store ~capacity:128 in
+    let source = Source.of_string "a --x\r\nλ" in
+    let token kind start length = Tree.token store kind source ~start ~length in
+    let name = token Tree.Text 0 1 in
+    let space = token Tree.Space 1 1 in
+    let comment = token Tree.Comment 2 3 in
+    let newline = token Tree.Space 5 2 in
+    let unicode = token Tree.Text 7 2 in
+    let group = Tree.node store Tree.Group [| comment; newline |] in
+    let children = [| name; space; group; unicode |] in
+    let tree = Tree.node store Tree.Root children in
+    { store; source; name; unicode; children; tree }
+  in
   it "should ensure that reconstruction preserves bytes and owns child arrays"
     (fun () ->
       let example = example () in

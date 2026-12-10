@@ -8,34 +8,37 @@ type pipeline = {
   downstream : int Incremental.query;
 }
 
-let pipeline () =
-  let engine = Incremental.create () in
-  let input = Incremental.input engine ~equal:Int.equal 2 in
-  let unused = Incremental.input engine ~equal:Int.equal 0 in
-  let parity =
-    Incremental.derive engine ~equal:Int.equal (fun reader ->
-        Incremental.read reader (Incremental.source input) mod 2)
-  in
-  let downstream =
-    Incremental.derive engine ~equal:Int.equal (fun reader ->
-        10 + Incremental.read reader parity)
-  in
-  { engine; input; unused; parity; downstream }
-
-let rejected message exercise =
-  raises ~expected:message
-    ~matches:(function
-      | Invalid_argument found -> String.equal found message | _ -> false)
-    exercise
-
-let resource_exhausted expected exercise =
-  raises ~expected:"the configured query resource limit"
-    ~matches:(function
-      | Incremental.Resource_exhausted actual -> actual = expected | _ -> false)
-    exercise
-
 let () =
   describe "incremental" @@ fun it ->
+  let pipeline () =
+    let engine = Incremental.create () in
+    let input = Incremental.input engine ~equal:Int.equal 2 in
+    let unused = Incremental.input engine ~equal:Int.equal 0 in
+    let parity =
+      Incremental.derive engine ~equal:Int.equal (fun reader ->
+          Incremental.read reader (Incremental.source input) mod 2)
+    in
+    let downstream =
+      Incremental.derive engine ~equal:Int.equal (fun reader ->
+          10 + Incremental.read reader parity)
+    in
+    { engine; input; unused; parity; downstream }
+  in
+
+  let rejected message exercise =
+    raises ~expected:message
+      ~matches:(function
+        | Invalid_argument found -> String.equal found message | _ -> false)
+      exercise
+  in
+
+  let resource_exhausted expected exercise =
+    raises ~expected:"the configured query resource limit"
+      ~matches:(function
+        | Incremental.Resource_exhausted actual -> actual = expected
+        | _ -> false)
+      exercise
+  in
   it "should ensure that unrelated changes reuse cached results" (fun () ->
       let p = pipeline () in
       equal_int ~expected:10 (Incremental.get p.engine p.downstream);
