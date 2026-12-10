@@ -93,4 +93,4 @@
 
 (install
  (section lib)
- (files core.agda term.agda eval.agda unify.agda print.agda))
+ (files core.agda term.agda eval.agda rename.agda unify.agda print.agda))

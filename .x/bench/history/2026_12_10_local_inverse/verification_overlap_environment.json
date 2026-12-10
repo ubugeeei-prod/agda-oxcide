@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "date": "2026-12-10T07:13:51.486Z",
+  "baseline_revision": "018e20e02f42246ad33df7ee9913cdd768ad21f5",
+  "optimized_working_tree": true,
+  "implementation_sha256": {
+    "agda-oxcide/semantics/core/rename.ml": "6a6733238aa920454950f470f1e6ed45e8a954233715bb95b4f6714dfa2f8a86",
+    "agda-oxcide/semantics/core/rename.mli": "c6083cd1ff22670a335352a59c99db926db750e46e34834d42b67121830b4776",
+    "agda-oxcide/semantics/core/unify.ml": "7ba0d0e94d87c96dabd70d8d49a49cd97d25911e58a5a1b729322203460f3ee9",
+    ".x/bench/solve.ml": "93d006d0619133f873d53a635d9b53deb8463c9a0478bc9f0ade082889f92342"
+  },
+  "executable_sha256": {
+    "before": "30b287b7afd91637996540a9ef5735638b2725e6abee6f4f030538a108d9e5b9",
+    "after": "3ee66cbb69eb76e26c1c453b4a2352d1721d27ed02420059ed822e39d3259e6c"
+  },
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M5 Pro",
+    "logical_cpus": 15,
+    "memory_bytes": 51539607552
+  },
+  "compiler": "OxCaml 5.4.0-ox9",
+  "profile": "release",
+  "flags": [
+    "-O3",
+    "-g",
+    "-zero-alloc-check all"
+  ],
+  "iterations": 128,
+  "warmup": 3,
+  "batches": 11,
+  "schedule": "22 fresh benchmark processes; alternate before/after ordering by batch; all 16 workloads per process; one measured sample after three warmups per workload",
+  "ocamlrunparam": null,
+  "baseline_checkout": "Clean detached checkout at baseline_revision; pinned compiler via the existing local switch",
+  "exploratory_provenance": "Exploratory and preliminary runs used equivalent algorithms before formatter-only edits were committed; final before/after runs rebuilt the exact baseline checkout and formatted optimized sources.",
+  "baseline_implementation_sha256": {
+    "agda-oxcide/semantics/core/rename.ml": "49a45b80fa76540f9667fcd3301b21256ac2b67405dc380f32c19ce84390aba5",
+    "agda-oxcide/semantics/core/unify.ml": "54d888bc2aae22443716156c4ad1cc870ed5bee6a7f552de41c6e0e96cf77666",
+    ".x/bench/solve.ml": "93d006d0619133f873d53a635d9b53deb8463c9a0478bc9f0ade082889f92342"
+  },
+  "variant": "Direct term installation; no installation callback"
+}

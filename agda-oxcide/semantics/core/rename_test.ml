@@ -25,10 +25,10 @@ let distinct_variables_take_the_positions_they_are_given_in () =
     "the arguments were not numbered in order";
   require (Rename.invert st [] = Some (0, [])) "an empty spine has no positions";
   require
-    (Rename.position 3 [ (1, 1); (3, 0) ] = Some 0)
+    (Rename.position 3 [ (1, 1); (3, 0) ] = This 0)
     "the first argument is at position 0";
   require
-    (Rename.position 2 [ (1, 1); (3, 0) ] = None)
+    (Rename.position 2 [ (1, 1); (3, 0) ] = Null)
     "a variable that is no argument has no position";
   require
     (Rename.mapped 1 [ (1, 1); (3, 0) ] && not (Rename.mapped 2 [ (1, 1) ]))
@@ -73,7 +73,7 @@ let a_variable_given_twice_has_no_position () =
   (* The first entry found for the variable is the mark. *)
   require
     (Rename.position 0 [ (0, Rename.repeated); (1, 1); (0, 0) ]
-    = Some Rename.repeated)
+    = This Rename.repeated)
     "the repeated variable still has a position"
 
 let a_frozen_metavariable_is_an_argument_like_a_variable () =
@@ -191,7 +191,11 @@ let full_context_renaming_agrees_with_the_general_algorithm () =
       let st = create () in
       let meta = fresh_meta st in
       let arguments = List.init size variable in
-      let _, map = Option.get (Rename.invert st (spine arguments)) in
+      let _, map =
+        match Rename.invert st (spine arguments) with
+        | Some inverse -> inverse
+        | None -> fail "a full context must invert"
+      in
       let values =
         [
           set_value;
@@ -203,21 +207,76 @@ let full_context_renaming_agrees_with_the_general_algorithm () =
           VPi (explicit "x", set_value, { env = []; body = Var 0 });
         ]
       in
-      List.iter
-        (fun value ->
-          require
-            (equal_terms
-               (Rename.rename st meta size size map value)
-               (Rename.rename_full st meta size value))
-            "identity renaming changed the term")
-        values;
+      let rec check = function
+        | [] -> ()
+        | value :: rest ->
+            require
+              (equal_terms
+                 (Rename.rename st meta size size map value)
+                 (Rename.rename_full st meta size value))
+              "identity renaming changed the term";
+            check rest
+      in
+      check values;
       escapes (fun () -> Rename.rename_full st meta size (variable size));
       mismatch (fun () -> Rename.rename_full st meta size (VFlex (meta, []))))
     [ 1; 2; 16; 128 ]
 
+let inverse_scratch_and_lookup_do_not_allocate_on_the_heap () =
+  let st = create () in
+  let arguments = spine (List.init 8 variable |> List.rev) in
+  measure_allocation "pattern_inverse" ~iterations:100000 ~expected:800000
+    (fun () ->
+      let mutable checksum = 0 in
+      for _ = 1 to 100000 do
+        match Rename.invert st arguments with
+        | None -> fail "the permuted context was not a pattern"
+        | Some (size, positions) ->
+            (match Rename.position 3 positions with
+            | This 4 -> ()
+            | _ -> fail "the permuted inverse had the wrong position");
+            checksum <- checksum + size
+      done;
+      checksum)
+
+let nullable_lookup_matches_boxed_lookup_for_signed_keys () =
+  let keys = [ min_int; min_int + 1; -4097; -1; 0; 1; max_int ] in
+  List.iter
+    (fun key ->
+      let entries = List.mapi (fun i other -> (other, i)) keys in
+      let entries = (key, Rename.repeated) :: entries in
+      List.iter
+        (fun needle ->
+          match
+            (List.assoc_opt needle entries, Rename.position needle entries)
+          with
+          | None, Null -> ()
+          | Some expected, This actual -> expect actual |> to_equal expected
+          | _ -> fail "nullable lookup changed the first matching entry")
+        (2 :: keys))
+    keys
+
+let constructor_fields_and_level_atoms_keep_their_order () =
+  let st = create () in
+  let meta = fresh_meta st in
+  let map = [ (3, 0); (1, 1) ] in
+  expect (Rename.rename st meta 2 4 map (VCon (7, [ variable 1; variable 3 ])))
+  |> to_equal (App (App (Con 7, Var 1), Var 0));
+  let expected = Eval.level_term 2 [ (Var 1, 3); (Var 0, 1) ] in
+  expect
+    (Rename.rename st meta 2 4 map
+       (VLevel (2, [ (variable 3, 3); (variable 1, 1) ])))
+  |> to_equal expected
+
 let () =
   describe "rename"
     [
+      it "should keep inverse scratch and lookup off the GC heap"
+        inverse_scratch_and_lookup_do_not_allocate_on_the_heap;
+      it "should preserve first-match lookup for signed machine keys"
+        nullable_lookup_matches_boxed_lookup_for_signed_keys;
+      it "should preserve constructor fields and universe atoms"
+        constructor_fields_and_level_atoms_keep_their_order;
       it
         "should ensure that distinct variables take the positions they are \
          given in"

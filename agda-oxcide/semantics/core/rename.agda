@@ -172,3 +172,104 @@ key-variable b (suc v) (suc v′) f f′ p p′ q =
 -- and so have different projections of one variable.
 key-field : ∀ b v f f′ → key b v f ≡ key b v f′ → f ≡ f′
 key-field b v f f′ q = +-cancelʳ (v * b) f f′ q
+
+------------------------------------------------------------------------
+-- The native association table uses signed keys and first-match lookup.
+-- Positive keys name variables; negative keys include projections and frozen
+-- metavariables. Slots are signed too, since -1 marks a repeated argument.
+-- No arithmetic is performed on keys by lookup, so this model covers every
+-- representable machine key without assuming that the key is nonnegative.
+
+data Signed : Set where
+  positive negative : ℕ → Signed
+
+same-key : Signed → Signed → Bool
+same-key (positive x) (positive y) = x == y
+same-key (negative x) (negative y) = x == y
+same-key _ _ = false
+
+same-key-refl : ∀ key → same-key key key ≡ true
+same-key-refl (positive x) = ==-refl x
+same-key-refl (negative x) = ==-refl x
+
+same-key-sound : ∀ x y → same-key x y ≡ true → x ≡ y
+same-key-sound (positive x) (positive y) p = cong positive (==-sound x y p)
+same-key-sound (negative x) (negative y) p = cong negative (==-sound x y p)
+
+record Entry : Set where
+  constructor entry
+  field
+    name slot : Signed
+
+data Nullable : Set where
+  null : Nullable
+  this : Signed → Nullable
+
+boxed : Nullable → Maybe Signed
+boxed null = nothing
+boxed (this slot) = just slot
+
+position-boxed : Signed → List Entry → Maybe Signed
+position-boxed key [] = nothing
+position-boxed key (entry name slot ∷ rest) with same-key key name
+... | true = just slot
+... | false = position-boxed key rest
+
+position-nullable : Signed → List Entry → Nullable
+position-nullable key [] = null
+position-nullable key (entry name slot ∷ rest) with same-key key name
+... | true = this slot
+... | false = position-nullable key rest
+
+-- Replacing Some/None by This/Null preserves every successful lookup,
+-- repeated marker, and miss, for all tables including duplicate signed keys.
+position-erasure : ∀ key entries →
+  boxed (position-nullable key entries) ≡ position-boxed key entries
+position-erasure key [] = refl
+position-erasure key (entry name slot ∷ rest) with same-key key name
+... | true = refl
+... | false = position-erasure key rest
+
+position-first : ∀ key slot rest →
+  position-nullable key (entry key slot ∷ rest) ≡ this slot
+position-first key slot rest rewrite same-key-refl key = refl
+
+data Contains (key slot : Signed) : List Entry → Set where
+  here : ∀ {rest} → Contains key slot (entry key slot ∷ rest)
+  there : ∀ {name value rest} → Contains key slot rest →
+    Contains key slot (entry name value ∷ rest)
+
+-- A reported slot comes from an actual matching entry, never from the null
+-- representation or an unrelated key.
+position-member : ∀ key entries slot → position-nullable key entries ≡ this slot →
+  Contains key slot entries
+position-member key (entry name value ∷ rest) slot p with same-key key name in eq
+position-member key (entry name value ∷ rest) .value refl | true
+  rewrite same-key-sound key name eq = here
+position-member key (entry name value ∷ rest) slot p | false =
+  there (position-member key rest slot p)
+
+data _≤_ : ℕ → ℕ → Set where
+  z≤n : ∀ {n} → zero ≤ n
+  s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+
+entries-length : List Entry → ℕ
+entries-length [] = zero
+entries-length (_ ∷ rest) = suc (entries-length rest)
+
+position-visits : Signed → List Entry → ℕ
+position-visits key [] = zero
+position-visits key (entry name slot ∷ rest) with same-key key name
+... | true = 1
+... | false = suc (position-visits key rest)
+
+position-bounded : ∀ key entries → position-visits key entries ≤ entries-length entries
+position-bounded key [] = z≤n
+position-bounded key (entry name slot ∷ rest) with same-key key name
+... | true = s≤s z≤n
+... | false = s≤s (position-bounded key rest)
+
+-- The correspondence above covers lookup semantics. Local scratch lifetime
+-- and nullable layout are checked by OxCaml modes and zero_alloc contracts;
+-- these theorems do not certify the compiler, runtime, closure evaluator,
+-- occurs check, or the complete native solver.

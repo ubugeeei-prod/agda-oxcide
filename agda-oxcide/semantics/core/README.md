@@ -1,4 +1,4 @@
-# Kernel
+# Core terms and conversion
 
 Own the core term language, its values, evaluation, conversion, and the
 metavariable store. Elaboration produces these terms; nothing here reads
@@ -43,6 +43,30 @@ retried until none makes progress, and a definite failure reports the equation.
 
 Evaluation steps, recursion depth, globals, and metavariables are bounded.
 Exhaustion raises `Resource_exhausted`, distinct from `Mismatch`.
+
+## Pattern inverse ownership
+
+The inverse of a metavariable's argument spine is borrowed scratch. `invert`
+returns it in the caller's local region, and `rename` accepts it locally. The
+interface prevents the inverse from escaping into the persistent term or
+metavariable store. Binder extensions are also stack allocated. Rename into a
+persistent term before installation, so no installation callback is needed.
+Persistent solution terms remain on the GC heap.
+
+Position lookup returns `int or_null`: misses and found positions need no option
+wrapper. Lookup, membership, and full-context recognition carry checked
+`zero_alloc strict` contracts. An allocation regression exercises 100,000
+inversions and lookups over a reversed context. It covers raw rigid arguments;
+forcing arbitrary semantic values can still allocate. Local scratch still uses
+memory, reclaimed on region exit, and is not a total process-memory bound.
+
+The signed-key lookup proof establishes equivalence with boxed lookup for all
+tables, including duplicate and negative keys, proves that a reported position
+comes from a matching entry, and bounds visits by table length. These are
+algorithm-level theorems, not automatic refinement of native source or a proof
+of the whole solver. The full-context identity path is linear; general
+association-table inversion still has quadratic worst-case work. See the
+[allocation and timing evidence](../../../.x/bench/history/2026_12_10_local_inverse/README.md).
 
 The safe model proves the laws of `⊔` that the level normal form assumes. It
 does not prove this evaluator, conversion checker, or solver sound for Agda's
