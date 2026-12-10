@@ -54,7 +54,7 @@ exception Resource_exhausted of resource
 type t = {
   source : Source.t;
   bytes : string;
-  max_tokens : int;
+  token_limit : int;
   max_depth : int;
   max_diagnostics : int;
   (* One byte per token, and four 32-bit words per token: start, length,
@@ -282,10 +282,9 @@ let advance tokens =
 
 let grow tokens =
   let capacity = tokens.capacity in
-  if capacity = tokens.max_tokens then raise (Resource_exhausted Tokens);
-  let limit = min tokens.max_tokens (Sys.max_string_length / field_bytes) in
+  let limit = tokens.token_limit in
   if capacity >= limit then raise (Resource_exhausted Tokens);
-  let size = min limit (max 64 (2 * capacity)) in
+  let size = min limit (2 * capacity) in
   let kinds = Bytes.create size in
   Bytes.blit tokens.kinds 0 kinds 0 capacity;
   let fields = Bytes.create (size * field_bytes) in
@@ -668,18 +667,24 @@ let scan ?(max_bytes = 16 * 1024 * 1024) ?(max_tokens = 1_000_000)
   if max_bytes < 0 || max_tokens < 0 || max_depth < 0 || max_diagnostics < 0
   then invalid_arg "Lex.scan: negative limit";
   (* Positions are stored in 32-bit words. *)
-  if Source.length source > max_bytes || Source.length source > 0x7fff_ffff then
+  let length = Source.length source in
+  if length > max_bytes || length > 0x7fff_ffff then
     raise (Resource_exhausted Source_bytes);
+  (* Every concrete token consumes a byte. EOF needs no slot. *)
+  let token_limit =
+    min max_tokens (min length (Sys.max_string_length / field_bytes))
+  in
+  let capacity = min 64 token_limit in
   let tokens =
     {
       source;
       bytes = Source.bytes source;
-      max_tokens;
+      token_limit;
       max_depth;
       max_diagnostics;
-      kinds = Bytes.create 0;
-      fields = Bytes.create 0;
-      capacity = 0;
+      kinds = Bytes.create capacity;
+      fields = Bytes.create (capacity * field_bytes);
+      capacity;
       count = 0;
       position = 0;
       line = 1;

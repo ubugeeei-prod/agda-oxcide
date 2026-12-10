@@ -182,6 +182,28 @@ let scanning_long_runs_does_not_allocate_per_byte () =
         failf "one long token allocated %.0f bytes" allocated)
     [ String.make (1024 * 1024) 'x'; String.make (1024 * 1024) '_' ]
 
+let short_sources_and_budget_boundaries () =
+  List.iter
+    (fun length ->
+      let source = Source.of_string (String.make length '(') in
+      let tokens = Lex.scan ~max_tokens:length source in
+      equal_int ~expected:length (Lex.count tokens);
+      let eof = Lex.token tokens length in
+      equal_int ~expected:length eof.#start;
+      if length > 0 then
+        raises ~expected:"token budget exhausted"
+          ~matches:(function
+            | Lex.Resource_exhausted Lex.Tokens -> true | _ -> false)
+          (fun () -> ignore (Lex.scan ~max_tokens:(length - 1) source)))
+    [ 0; 1; 63; 64; 65; 127; 128; 129 ];
+  let source = Source.of_string "x" in
+  let before = Gc.allocated_bytes () in
+  let tokens = Lex.scan source in
+  let allocated = Gc.allocated_bytes () -. before in
+  equal_int ~expected:1 (Lex.count tokens);
+  if allocated > 512. then
+    failf "a one-byte source allocated %.0f bytes" allocated
+
 let two_dashes_begin_a_comment_only_at_the_start_of_a_token () =
   (* Whatever follows them, as upstream reads it: [-->] and [--x] are
      comments, and [x--y] is one name. *)
@@ -287,6 +309,8 @@ let () =
         resource_limits_fail_distinctly;
       it "should ensure that long runs do not allocate per byte"
         scanning_long_runs_does_not_allocate_per_byte;
+      it "should bound token storage by the input bytes and configured budget"
+        short_sources_and_budget_boundaries;
       it
         "should ensure that two dashes begin a comment only at the start of a \
          token"

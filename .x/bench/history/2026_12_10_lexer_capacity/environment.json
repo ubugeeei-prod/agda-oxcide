@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "baseline_revision": "6571e2c5baa9ab266b54b2362fae0c104e9fc917",
+  "final_source_sha256": {
+    "agda-oxcide/syntax/lex/lex.ml": "052bbb6e3e330ecbc443aec7ca18bad9755a0b1353707b022d14d295b281f71a"
+  },
+  "executable_sha256": {
+    "before": "35b440e2809d80ec4e1f22a3b3fdeb628c442c654e6e5e43822a91186e0f7572",
+    "after": "e4ee0acae77e6a32a5828de803b1b2fbdb0a1a6a22a4e37033d88402567f2cec"
+  },
+  "platform": "Darwin 25.4.0",
+  "architecture": "arm64",
+  "cpu": "Apple M5 Pro",
+  "compiler": "5.4.0+ox",
+  "profile": "release",
+  "workloads": [
+    [
+      "bench",
+      "check_fresh",
+      4096
+    ],
+    [
+      "bench",
+      "check_changed",
+      4096
+    ],
+    [
+      "bench-agda",
+      "agda_lex",
+      512
+    ],
+    [
+      "bench-agda",
+      "agda_check",
+      128
+    ]
+  ],
+  "warmups": 3,
+  "pairs": 11,
+  "ocamlrunparam": null
+}

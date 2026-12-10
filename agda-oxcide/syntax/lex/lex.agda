@@ -38,6 +38,18 @@ m≤n⇒m≤1+n : ∀ {m n} → m ≤ n → m ≤ suc n
 m≤n⇒m≤1+n z≤n = z≤n
 m≤n⇒m≤1+n (s≤s p) = s≤s (m≤n⇒m≤1+n p)
 
+minimum : ℕ → ℕ → ℕ
+minimum zero n = zero
+minimum (suc m) zero = zero
+minimum (suc m) (suc n) = suc (minimum m n)
+
+-- If the tokens fit the caller's budget and the byte count, they fit within
+-- their minimum. The scanner proves the byte bound below for nonempty tokens.
+fits-minimum : ∀ {count bytes budget} →
+  count ≤ bytes → count ≤ budget → count ≤ minimum bytes budget
+fits-minimum z≤n z≤n = z≤n
+fits-minimum (s≤s bytes) (s≤s budget) = s≤s (fits-minimum bytes budget)
+
 infixr 5 _++_
 
 _++_ : List ℕ → List ℕ → List ℕ
