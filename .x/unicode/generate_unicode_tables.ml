@@ -64,6 +64,8 @@ let flags_and_mappings file =
 
 let verify reference properties uppercase lowercase =
   let expected = In_channel.with_open_bin reference In_channel.input_all in
+  if String.length expected <> unicode_length * 9 then
+    failwith "incorrect Unicode oracle length";
   let changes = ref 0 in
   for scalar = 0 to unicode_length - 1 do
     let position = scalar * 9 in

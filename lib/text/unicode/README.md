@@ -15,7 +15,7 @@ The input SHA-256 is `2fc713e6a31a87c4850a37fe2caffa4218180fadb5de86b43a143ddb45
 From the repository root with the pinned opam tools on `PATH`:
 
 ```sh
-rtk proxy ocaml .x/unicode/generate_unicode_data.ml UnicodeData.txt \
+rtk proxy ocaml .x/unicode/generate_unicode_tables.ml UnicodeData.txt \
   > lib/text/unicode/unicode_tables.ml
 rtk proxy ocamlformat --inplace lib/text/unicode/unicode_tables.ml
 rtk proxy dune runtest lib/text/unicode
