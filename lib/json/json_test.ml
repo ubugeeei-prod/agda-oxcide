@@ -117,6 +117,135 @@ let parsing_and_output_obey_independent_budgets () =
     (Json.render ~max_bytes:8 (Json.string "\000"));
   invalid_argument (fun () -> ignore (Json.parse ~max_nodes:(-1) "null"))
 
+let canonical text = Json.render (Json.parse text)
+
+let decoded text =
+  match Json.parse text with
+  | Json.String value -> value
+  | _ -> fail "expected a JSON string"
+
+(* Objects keep member order through parsing and rendering, and whitespace
+   is allowed around every token. *)
+let objects_round_trip_with_whitespace_anywhere () =
+  List.iter
+    (fun text -> equal_string ~expected:text (canonical text))
+    [ "{\"a\":1}"; "{\"a\":1,\"b\":[true,{\"c\":null}],\"a\":\"x\"}" ];
+  equal_string ~expected:"{\"a\":1,\"b\":[]}"
+    (canonical " { \"a\" : 1 , \"b\" : [ ] } ");
+  equal_string ~expected:"[1,[2]]" (canonical "[ 1 , [ 2 ] ]");
+  equal_string ~expected:"{}" (canonical "{ }");
+  List.iter
+    (fun text -> equal_string ~expected:text (canonical text))
+    [ "1E5"; "1e-5"; "1E+5"; "-0.5e-1" ];
+  equal_string ~expected:"\"a b\\\"c\\\\d\""
+    (Json.render (Json.string "a b\"c\\d"))
+
+(* Escapes decode in place, keeping the bytes before and between them. *)
+let escapes_keep_the_bytes_around_them () =
+  equal_string ~expected:"ab\ncd\te" (decoded "\"ab\\ncd\\te\"");
+  equal_string ~expected:"\xf0\x90\x80\x80" (decoded "\"\\uD800\\uDC00\"");
+  equal_string ~expected:"\xf4\x8f\xbf\xbf" (decoded "\"\\uDBFF\\uDFFF\"");
+  equal_string ~expected:"\xee\x80\x80\xef\xbf\xbf"
+    (decoded "\"\\uE000\\uFFFF\"");
+  let failure text =
+    match Json.parse text with
+    | _ -> failf "accepted %s" text
+    | exception Json.Error error -> error.message
+  in
+  List.iter
+    (fun (text, message) -> equal_string ~expected:message (failure text))
+    [
+      ("\"\\uD800\\uDBFF\"", "expected low surrogate");
+      ("\"\\uD800\\uE000\"", "expected low surrogate");
+      ("\"\\uDBFF\\u0041\"", "expected low surrogate");
+      ("\"\\uDFFF\"", "unpaired low surrogate");
+      ("\"\\uDC00\"", "unpaired low surrogate");
+      ("\"\x80\"", "invalid UTF-8 string");
+    ];
+  match Json.render (Json.string "\xff") with
+  | _ -> fail "rendered invalid UTF-8"
+  | exception Json.Error error ->
+      equal_int ~expected:0 error.offset;
+      equal_string ~expected:"invalid UTF-8 string" error.message
+
+(* A value costs one node and one level per container around it; an object
+   member costs a node for its name too. *)
+let nodes_and_depth_are_counted_per_value () =
+  let parses ?max_nodes ?max_depth text =
+    ignore (Json.parse ?max_nodes ?max_depth text)
+  in
+  let renders ?max_nodes ?max_depth ?max_bytes text =
+    ignore (Json.render ?max_nodes ?max_depth ?max_bytes (Json.parse text))
+  in
+  parses ~max_nodes:3 "[1,2]";
+  resource (fun () -> parses ~max_nodes:3 "[1,2,3]");
+  parses ~max_nodes:3 "{\"x\":1}";
+  List.iter
+    (fun text ->
+      parses ~max_depth:1 text;
+      renders ~max_depth:1 text;
+      resource (fun () -> parses ~max_depth:1 ("[" ^ text ^ "]"));
+      resource (fun () -> renders ~max_depth:1 ("[" ^ text ^ "]")))
+    [ "[0]"; "{\"a\":0}" ];
+  renders ~max_depth:0 ~max_nodes:1 "null";
+  renders ~max_nodes:3 "{\"a\":0}";
+  resource (fun () -> renders ~max_nodes:2 "{\"a\":0}");
+  renders ~max_bytes:4 "null";
+  resource (fun () -> renders ~max_bytes:5 "[null]");
+  resource (fun () -> ignore (Json.render ~max_bytes:2 (Json.string "ab")));
+  resource (fun () -> ignore (Json.render ~max_bytes:6 (Json.string "\000")));
+  List.iter
+    (fun exercise -> invalid_argument exercise)
+    [
+      (fun () -> ignore (Json.parse ~max_bytes:(-1) "null"));
+      (fun () -> ignore (Json.parse ~max_depth:(-1) "null"));
+      (fun () -> ignore (Json.render ~max_bytes:(-1) Json.null));
+      (fun () -> ignore (Json.render ~max_nodes:(-1) Json.null));
+      (fun () -> ignore (Json.render ~max_depth:(-1) Json.null));
+      (fun () -> ignore (Json.member ~max_fields:(-1) Json.null "x"));
+    ];
+  rejects "";
+  match Json.parse ~max_bytes:0 "" with
+  | _ -> fail "parsed nothing"
+  | exception Json.Error _ -> ()
+
+(* Member lookup visits each field once within its budget. *)
+let member_lookup_is_bounded_per_field () =
+  let fields count =
+    Json.object_
+      (List.init count (fun index -> (string_of_int index, Json.null)))
+  in
+  require (Json.member ~max_fields:3 (fields 3) "2" = Some Json.null) "last";
+  resource (fun () -> ignore (Json.member ~max_fields:3 (fields 4) "9"));
+  require (Json.member ~max_fields:0 (fields 0) "x" = None) "empty";
+  ignore (Json.member (fields 100_000) "x");
+  resource (fun () -> ignore (Json.member (fields 100_001) "x"))
+
+(* The defaults admit 16 MiB, 100,000 nodes, and 128 levels. *)
+let the_default_limits () =
+  let size = 16 * 1024 * 1024 in
+  ignore (Json.parse (String.make (size - 1) ' ' ^ "0"));
+  resource (fun () -> ignore (Json.parse (String.make size ' ' ^ "0")));
+  let zeros count =
+    "[" ^ String.concat "," (List.init count (fun _ -> "0")) ^ "]"
+  in
+  let within = Json.parse (zeros 99_999) in
+  ignore (Json.render within);
+  resource (fun () -> ignore (Json.parse (zeros 100_000)));
+  resource (fun () ->
+      ignore (Json.render (Json.array (List.init 100_000 (fun _ -> Json.null)))));
+  let nested depth = String.make depth '[' ^ "0" ^ String.make depth ']' in
+  ignore (Json.render (Json.parse (nested 128)));
+  resource (fun () -> ignore (Json.parse (nested 129)));
+  let rec deep depth =
+    if depth = 0 then Json.null else Json.array [ deep (depth - 1) ]
+  in
+  resource (fun () -> ignore (Json.render (deep 129)));
+  let large = Json.string (String.make (size - 2) 'x') in
+  ignore (Json.render large);
+  resource (fun () ->
+      ignore (Json.render (Json.string (String.make (size - 1) 'x'))))
+
 let every_string_prefix_is_checked_without_out_of_bounds_reads () =
   List.iter
     (fun text ->
@@ -140,6 +269,15 @@ let every_string_prefix_is_checked_without_out_of_bounds_reads () =
 let () =
   run "json"
     [
+      case "objects round-trip with whitespace anywhere"
+        objects_round_trip_with_whitespace_anywhere;
+      case "escapes keep the bytes around them"
+        escapes_keep_the_bytes_around_them;
+      case "nodes and depth are counted per value"
+        nodes_and_depth_are_counted_per_value;
+      case "member lookup is bounded per field"
+        member_lookup_is_bounded_per_field;
+      case "the default limits" the_default_limits;
       case "scalars and number lexemes round-trip"
         scalars_and_number_lexemes_round_trip;
       case "strings decode Unicode and every control"
