@@ -43,6 +43,11 @@ all 2×2 matrices, closure across components with a loop inside and outside a
 chain, and the positions of errors in a 300-operand chain. Those positions are
 the same with and without the first-token cache.
 
+The search for components is skipped when every call is a self-call. Without
+that, the generated 128-definition benchmark (`agda_typing`) became 14%
+slower and allocated 18% more, because most groups are one function. The
+first-token cache is likewise made only at the first operator.
+
 ## Open questions
 
 - The clause compiler filters every clause for every branch of a split, so a
