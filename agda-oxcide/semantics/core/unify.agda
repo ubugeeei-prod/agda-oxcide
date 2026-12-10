@@ -121,6 +121,21 @@ mask-at-zero x = refl
 mask-at-successor : ∀ x n → mask x (suc n) ≡ x
 mask-at-successor x n = refl
 
+-- Claim inserts an unknown A under the evidence binder. That unknown
+-- cannot depend on evidence, since it occurs in the type of evidence.
+-- Its scope is restricted first. The clause then determines A from n.
+data Witness (A : Set) : Set where
+  witness : A → Witness A
+
+Claim : {A : Set} → Witness A → Set
+Claim evidence = ℕ
+
+read-witness : ∀ evidence (claim : Claim evidence) → ℕ
+read-witness (witness n) claim = n
+
+read-witness-β : read-witness (witness zero) zero ≡ zero
+read-witness-β = refl
+
 -- A function applied to a metavariable against the same function stuck on
 -- a variable, f ?m = f x. If every clause of f gives a constructor, f ?m
 -- can never reduce to the stuck f x, so the two are equal only as the same

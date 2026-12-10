@@ -10,6 +10,29 @@ let set_solution st meta value =
   cell.solution <- Some value;
   st.solved <- st.solved + 1
 
+let rec contains st variable (heads @ local) =
+  match heads with
+  | [] -> false
+  | head :: rest ->
+      tick st;
+      head = variable || contains st variable rest
+
+(* Prepending the heads puts the outermost argument first. *)
+let rec argument_heads st (heads @ local) arity pattern spine @ local =
+  match spine with
+  | [] -> exclave_ Some (arity, heads, pattern)
+  | EApp argument :: rest -> (
+      tick st;
+      match force st argument with
+      | VRigid (variable, eliminations) ->
+          let pattern =
+            pattern && eliminations = [] && not (contains st variable heads)
+          in
+          exclave_
+          argument_heads st (variable :: heads) (arity + 1) pattern rest
+      | _ -> None)
+  | EProj _ :: _ -> None
+
 let rec same st level left right =
   let depth = st.depth in
   try
@@ -327,9 +350,52 @@ and unify_level st solving level left right =
     else raise Mismatch
 
 and solve st level meta spine value left right =
-  if not (assign st level meta spine value) then (
+  if
+    (not (assign st level meta spine value))
+    && not
+         (restrict_datatype_arguments st level meta spine value
+         && assign st level meta spine value)
+  then (
     prune st level meta spine value;
     postpone st true level left right)
+
+(* If [?T Γ = D (?A Γ x)] with rigid datatype [D], [?T] cannot depend on
+   [x]. The argument of [D] must also be independent of [x]. Prune only
+   direct metavariable arguments with plain variable spines; a function
+   stuck on its arguments can lose them through reduction instead. *)
+and restrict_datatype_arguments st level meta spine value =
+  match value with
+  | VDef (id, arguments)
+    when (not st.metas.(meta).frozen)
+         && (match (global st id).definition with
+            | Datatype _ -> true
+            | _ -> false)
+         && (not (full_context level spine))
+         && List.for_all
+              (function EApp _ -> true | EProj _ -> false)
+              arguments -> (
+      match argument_heads st [] 0 true spine with
+      | Some (_, allowed, true) ->
+          let solved = st.solved in
+          let rec restrict = function
+            | [] -> ()
+            | EApp argument :: rest ->
+                tick st;
+                (match force st argument with
+                | VFlex (other, spine)
+                  when other <> meta && not st.metas.(other).frozen -> (
+                    match argument_heads st [] 0 true spine with
+                    | Some (arity, heads, true) ->
+                        narrow st other arity heads allowed
+                    | _ -> ())
+                | _ -> ());
+                restrict rest
+            | EProj _ :: _ -> raise (Internal "projection of a datatype type")
+          in
+          restrict arguments;
+          st.solved <> solved
+      | _ -> false)
+  | _ -> false
 
 (* If every argument is headed by a rigid variable, a solution cannot
    inspect one with a pattern match. Drop arguments whose head is absent
@@ -338,54 +404,34 @@ and solve st level meta spine value left right =
    former then becomes a pattern and solves the restricted metavariable. *)
 and prune st level meta spine value =
   if not st.metas.(meta).frozen then
-    let rec contains variable (heads @ local) =
-      match heads with
-      | [] -> false
-      | head :: rest ->
-          tick st;
-          head = variable || contains variable rest
-    in
-    let rec collect (heads @ local) arity non_pattern spine @ local =
-      match spine with
-      | [] -> if non_pattern then exclave_ Some (arity, heads) else None
-      | EApp argument :: rest -> (
-          tick st;
-          match force st argument with
-          | VRigid (variable, eliminations) ->
-              let non_pattern =
-                non_pattern || eliminations <> [] || contains variable heads
-              in
-              exclave_ collect (variable :: heads) (arity + 1) non_pattern rest
-          | _ -> None)
-      | EProj _ :: _ -> None
-    in
-    match collect [] 0 false spine with
-    | None -> ()
-    | Some (arity, arguments) ->
-        (* Prepending the heads above puts the outermost argument first. *)
+    match argument_heads st [] 0 true spine with
+    | Some (arity, arguments, false) ->
         let mentioned = free_variables level (quote st level value) in
-        let rec drops (arguments @ local) =
-          match arguments with
-          | [] -> false
-          | head :: rest -> (not (contains head mentioned)) || drops rest
-        in
-        if drops arguments then (
-          let origin = st.origin in
-          st.origin <- st.metas.(meta).origin;
-          let restricted = fresh_meta st in
-          st.origin <- origin;
-          let rec keep body index (arguments @ local) =
-            match arguments with
-            | [] -> body
-            | head :: rest ->
-                let body =
-                  if contains head mentioned then App (body, Var index)
-                  else body
-                in
-                keep body (index - 1) rest
+        narrow st meta arity arguments mentioned [@nontail]
+    | _ -> ()
+
+and narrow st meta arity (arguments @ local) (allowed @ local) =
+  let rec drops (arguments @ local) =
+    match arguments with
+    | [] -> false
+    | head :: rest -> (not (contains st head allowed)) || drops rest
+  in
+  if drops arguments then (
+    let origin = st.origin in
+    st.origin <- st.metas.(meta).origin;
+    let restricted = fresh_meta st in
+    st.origin <- origin;
+    let rec keep body index (arguments @ local) =
+      match arguments with
+      | [] -> body
+      | head :: rest ->
+          let body =
+            if contains st head allowed then App (body, Var index) else body
           in
-          let body = keep (Meta restricted) (arity - 1) arguments in
-          ignore (install st meta arity body))
+          keep body (index - 1) rest
+    in
+    let body = keep (Meta restricted) (arity - 1) arguments in
+    ignore (install st meta arity body))
 
 (* Solve [meta spine := value] when the spine is a pattern and the value stays
    within the metavariable's scope. *)

@@ -360,6 +360,68 @@ let arguments_that_can_be_matched_prevent_pruning () =
   check (VFlex (fresh_meta st, []));
   equal_int ~expected:2 (List.length (postponed st))
 
+let datatype_family st =
+  let type_ = Pi (explicit "A", set, Pi (explicit "B", set, set)) in
+  add_global st ~name:"Pair" ~type_ ~type_value:(eval st [] type_)
+    (Datatype
+       {
+         parameters = 2;
+         indices = 0;
+         constructors = [||];
+         record = false;
+         eta = false;
+         projections = [||];
+         irrelevant = [||];
+         positive = [||];
+         defined = true;
+       })
+
+let a_datatype_argument_stays_in_the_scope_of_its_type () =
+  let st = create () in
+  let pair = datatype_family st in
+  let scope = variable 0 and later = variable 1 in
+  let inferred_type = VFlex (fresh_meta st, [ EApp scope ]) in
+  let parameter = VFlex (fresh_meta st, [ EApp later; EApp scope ]) in
+  let found = VDef (pair, [ EApp scope; EApp parameter ]) in
+  require (Unify.try_equate st 2 inferred_type found) "the type stayed blocked";
+  Unify.equate st 2 parameter scope;
+  require
+    (Unify.convertible st 2 inferred_type
+       (VDef (pair, [ EApp scope; EApp scope ])))
+    "the inferred type was not updated with its parameter"
+
+let a_pruned_datatype_argument_is_rolled_back_after_a_failed_trial () =
+  let st = create () in
+  let pair = datatype_family st in
+  let later = variable 0 in
+  let inferred_type = VFlex (fresh_meta st, []) in
+  let param = fresh_meta st in
+  let found =
+    VDef (pair, [ EApp (VFlex (param, [ EApp later ])); EApp later ])
+  in
+  require
+    (not (Unify.try_equate st 1 inferred_type found))
+    "a rigid variable escaped the scope";
+  require (not (meta_solved st param)) "the trial changed an argument";
+  equal_int ~expected:2 (meta_count st);
+  require (postponed st = []) "the trial left a postponed equation"
+
+let a_matchable_datatype_argument_cannot_be_pruned () =
+  let st = create () in
+  let pair = datatype_family st in
+  let _, chosen = selection st in
+  let later = variable 0 in
+  let inferred_type = VFlex (fresh_meta st, []) in
+  let param = fresh_meta st in
+  let found =
+    VDef
+      ( pair,
+        [ EApp (VFlex (param, [ EApp chosen; EApp later ])); EApp set_value ] )
+  in
+  Unify.equate st 1 inferred_type found;
+  require (not (meta_solved st param)) "a matchable argument was pruned";
+  equal_int ~expected:1 (List.length (postponed st))
+
 let two_metavariables_are_solved_from_either_side () =
   let st = create () in
   let narrow = fresh_meta st in
@@ -551,6 +613,12 @@ let () =
         a_reduction_can_return_the_same_blocked_call;
       it "should preserve arguments when another argument can be matched"
         arguments_that_can_be_matched_prevent_pruning;
+      it "should infer a datatype and keep its parameter in scope"
+        a_datatype_argument_stays_in_the_scope_of_its_type;
+      it "should restore a pruned datatype argument after a failed trial"
+        a_pruned_datatype_argument_is_rolled_back_after_a_failed_trial;
+      it "should preserve a datatype argument when its spine can be matched"
+        a_matchable_datatype_argument_cannot_be_pruned;
       it "should ensure that two metavariables are solved from either side"
         two_metavariables_are_solved_from_either_side;
       it "should ensure that conversion does not solve metavariables"
