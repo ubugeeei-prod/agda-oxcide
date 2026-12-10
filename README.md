@@ -66,6 +66,10 @@ For a generated signature with 512 independently generalized types,
 the median fresh check took 59 ms with agx and 8.67–8.78 s with Agda 2.8.0
 on the same Apple M2 Max. [Timing conditions and samples](.x/bench/history/2026_12_11_flat_level_strengthening/README.md#agda-280-comparison)
 
+For `Data.Nat.Properties` and its imports from standard library v2.4, the
+median fresh check took 412–424 ms with agx and 43.01 s with Agda 2.8.0 on
+the same machine. [Timing conditions and samples](.x/bench/history/2026_12_11_overloaded_constructor_sections/README.md#fresh-checks-of-datanatproperties)
+
 ![Historical verification, compatibility, and performance snapshot](.x/bench/dashboard.svg)
 
 ## Development
