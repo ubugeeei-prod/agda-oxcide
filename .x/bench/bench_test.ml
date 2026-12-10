@@ -102,6 +102,11 @@ let checking_stages_record_actual_query_work () =
       "agda_warm";
       "agda_noop";
       "agda_edit";
+      "agda_solve_8";
+      "agda_solve_32";
+      "agda_solve_128";
+      "agda_solve_512";
+      "agda_implicit_32";
     ]
   in
   let inspect row =
@@ -109,6 +114,9 @@ let checking_stages_record_actual_query_work () =
     require (List.mem name names) "unknown checking stage";
     if name = "agda_lex" then
       require (integer row 7 > 384) "missing token checksum"
+    else if String.starts_with ~prefix:"agda_solve_" name then
+      equal_int ~expected:3 (integer row 7)
+    else if name = "agda_implicit_32" then equal_int ~expected:6 (integer row 7)
     else equal_int ~expected:384 (integer row 7);
     if name = "agda_warm" || name = "agda_noop" then
       List.iter
@@ -118,7 +126,7 @@ let checking_stages_record_actual_query_work () =
       require (integer row 8 >= 0 && integer row 9 >= 0) "negative query counts";
       equal_int ~expected:3 (integer row 10))
   in
-  let header = samples output ~iterations:3 ~runs:2 ~workloads:7 inspect in
+  let header = samples output ~iterations:3 ~runs:2 ~workloads:12 inspect in
   equal_string ~expected:"scans" header.(8);
   equal_string ~expected:"parses" header.(9);
   equal_string ~expected:"checks" header.(10)

@@ -64,7 +64,7 @@ let parse_and_run mode =
       let all, default =
         match suite with
         | Small -> (workloads (), 20_000)
-        | Agda -> (agda_workloads (), 64)
+        | Agda -> (agda_workloads () @ Solve.workloads (), 64)
       in
       let selected =
         match !name with None -> all | Some name -> [ find all name ]
@@ -80,7 +80,8 @@ let parse_and_run mode =
             raise (Arg.Bad "profile requires a workload from performance list")
       in
       let all, default =
-        if String.starts_with ~prefix:"agda_" name then (agda_workloads (), 64)
+        if String.starts_with ~prefix:"agda_" name then
+          (agda_workloads () @ Solve.workloads (), 64)
         else (workloads (), 100_000)
       in
       let iterations = Option.value !iterations ~default in
@@ -93,7 +94,7 @@ let () =
     | [ _; "list" ] ->
         List.iter
           (fun workload -> print_endline workload.name)
-          (workloads () @ agda_workloads ())
+          (workloads () @ agda_workloads () @ Solve.workloads ())
     | [ _; "fixture" ] -> print_string (agda_fixture ~edited:false)
     | [ _; "fixture"; "edited" ] -> print_string (agda_fixture ~edited:true)
     | _ :: "bench" :: _ -> parse_and_run (Benchmark Small)

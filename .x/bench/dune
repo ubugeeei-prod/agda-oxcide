@@ -28,11 +28,34 @@
  (ocamlopt_flags
   (:standard -g -O3 -zero-alloc-check all)))
 
+(library
+ (name solve)
+ (public_name agx-dev.solve)
+ (modules solve)
+ (libraries
+  agx-dev.workloads
+  agx-dev.stages
+  agx-semantics.core
+  agx-semantics.check
+  agx-text.source)
+ (ocamlopt_flags
+  (:standard -g -O3 -zero-alloc-check all)))
+
+(test
+ (name solve_test)
+ (modules solve_test)
+ (libraries
+  agx-dev.solve
+  agx-dev.workloads
+  agx-semantics.check
+  agx-text.source
+  agx-test-support))
+
 (executable
  (name bench)
  (modules bench)
  (modes native)
- (libraries agx-dev.workloads agx-dev.stages agx-dev.measure)
+ (libraries agx-dev.workloads agx-dev.stages agx-dev.measure agx-dev.solve)
  (ocamlopt_flags
   (:standard -g -O3 -zero-alloc-check all)))
 

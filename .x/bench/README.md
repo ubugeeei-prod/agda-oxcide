@@ -30,6 +30,7 @@ the same workload.
 | `stages` | The generated fixture and the stages of checking it, fresh and as a document |
 | `measure` | Checksum verification, timing, document work counters, allocation sampling |
 | `bench` | The command line |
+| `solve` | Scoped metavariable solutions at 8–512 variables and a source-level implicit-argument workload |
 
 Each has a safe model and named cases beside it. `workloads` proves that the
 expected scan results are the right ones for the generated inputs: one needle,
