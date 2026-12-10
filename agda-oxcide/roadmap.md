@@ -25,14 +25,14 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-10 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library: 30 check. A module
+1,187 modules under `src` of the pinned standard library: 31 check. A module
 fails at the first thing that is not implemented, in itself or in a module it
 imports, so a few root modules account for nearly all failures. The first
 failures and the number of modules each stops:
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 625 | a universe level given where a sort is expected | `Data.Sum.Base` |
+| 626 | an operator section with two open ends, `[ id ,_]′` | `Data.Sum.Base` |
 | 124 | a pattern synonym with hidden arguments | `Data.Nat.Base` |
 | 88 | a named `where` module | `Data.List.Base` |
 | 35 | `Agda.Builtin.Size` | `Size` |

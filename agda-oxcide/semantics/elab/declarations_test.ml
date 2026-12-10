@@ -122,6 +122,57 @@ v : Named.self {A = ℕ} 4 ≡ 4
 v = refl
 |}
     );
+  (* The variables stand before every written parameter, in the order they
+     are first used. *)
+  accepts
+    (variables
+   ^ {|
+open import Agda.Primitive using (_⊔_; lzero)
+variable
+  b : Level
+data P (A : Set a) (B : Set b) : Set (a ⊔ b) where
+  mk : A → B → P A B
+t : Set
+t = P {lzero} {lzero} ℕ Bool
+u : P ℕ Bool
+u = mk {lzero} {lzero} {ℕ} {Bool} 1 true
+module M (A : Set a) (B : Set b) where
+  first : A → B → A
+  first x y = x
+v : M.first {lzero} {lzero} ℕ Bool 1 true ≡ 1
+v = refl
+record R (A : Set a) (B : Set b) : Set (a ⊔ b) where
+  constructor both
+  field
+    x : A
+    y : B
+w : R {lzero} {lzero} ℕ Bool
+w = both 1 true
+|}
+    );
+  rejects
+    (variables
+   ^ {|
+open import Agda.Primitive using (_⊔_; lzero)
+variable
+  b : Level
+module M (A : Set a) (B : Set b) where
+  first : A → B → A
+  first x y = x
+v : ℕ
+v = M.first {lzero} ℕ {lzero} Bool 1 true
+|}
+    )
+    "unexpected hidden argument";
+  (* A name that an earlier parameter binds is that parameter. *)
+  accepts
+    (variables
+   ^ {|
+data Q (A : Set) (x : A) : Set where
+  q : Q A x
+s : Q ℕ 3
+s = q
+|});
   (* Inside the module the variable is that parameter, not a new one. *)
   rejects
     (variables

@@ -2,10 +2,12 @@
 
 ## Decision
 
-The generalizable variables that the type of a parameter mentions become
-hidden parameters before it, for the telescope of a module, a datatype, and a
-record, as they become hidden arguments of a signature. Inside, the name of
-such a variable is that parameter.
+The generalizable variables that the types of the parameters mention become
+hidden parameters before all of the written ones, in the order they are first
+used, for the telescope of a module, a datatype, and a record, as they become
+hidden arguments of a signature. Inside, the name of such a variable is that
+parameter. A name that an earlier parameter binds is that parameter and is
+not generalized.
 
 For a datatype the number of parameters that were not written is kept beside
 it. When its parameters are named again, in `data D A where` after a separate
@@ -37,11 +39,13 @@ defined after its signature. The same sources are accepted by upstream Agda
 2.8.0. `Relation.Nullary.Recomputable.Core` and `Function.Definitions` of the
 fixture now check; 23 of its 1,187 modules do.
 
-## Open questions
+## Correction
 
-- `Data.Irrelevant` defines a function by the projection of its result,
-  `irrelevant (recompute [ a ]) = a`. Copatterns are not implemented, and 694
-  modules import it.
-- A variable is generalized for the first parameter that mentions it. Whether
-  upstream orders the hidden parameters the same way when several parameters
-  share variables was not compared.
+The first version put each variable directly before the first parameter that
+mentions it, `{a} (A : Set a) {b} (B : Set b)`. Upstream puts them all first,
+`{a} {b} (A : Set a) (B : Set b)`, which shows when hidden arguments are given
+by position: `M.f {lzero} {lzero} ℕ Bool` is accepted there and
+`M.f {lzero} ℕ {lzero} Bool` is not, and it was the other way round here. With
+two such parameters the names written after a separate signature were also
+given to the wrong parameters, which stopped `Data.Sum.Base`. Named cases
+cover both orders for a datatype, a module, and a record.

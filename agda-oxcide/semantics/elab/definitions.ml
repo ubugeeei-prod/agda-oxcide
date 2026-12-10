@@ -73,26 +73,35 @@ let rec bind_generalized e ctx bound index =
       (eval e ctx type_)
 
 (* Bind the parameters of a module or a datatype. With [generalize], the
-   generalizable variables that a parameter's type mentions become hidden
-   parameters before it, as they would become hidden arguments of a
-   signature. *)
+   generalizable variables that the parameters' types mention become hidden
+   parameters before all of them, as they would become hidden arguments of a
+   signature. A name that an earlier parameter binds is that parameter. *)
 let bind_parameters ?(generalize = false) e ctx (params : Parse.binding list) =
+  let ctx =
+    if not generalize then ctx
+    else
+      let _, found =
+        List.fold_left
+          (fun (bound, found) (binding : Parse.binding) ->
+            let found =
+              match binding.type_ with
+              | Some type_ -> generalized e ctx bound type_ found
+              | None -> found
+            in
+            (List.map (text e) binding.names @ bound, found))
+          ([], []) params
+      in
+      let bound = ref [] in
+      List.fold_left
+        (fun ctx index -> bind_generalized e ctx bound index)
+        ctx (List.rev found)
+  in
   List.fold_left
     (fun ctx (binding : Parse.binding) ->
       (match binding.pattern with
       | Some pattern ->
           unsupported e pattern.first "a pattern in a parameter telescope"
       | None -> ());
-      let ctx =
-        match binding.type_ with
-        | Some type_ when generalize ->
-            let bound = ref [] in
-            List.fold_left
-              (fun ctx index -> bind_generalized e ctx bound index)
-              ctx
-              (List.rev (generalized e ctx [] type_ []))
-        | _ -> ctx
-      in
       List.fold_left
         (fun ctx name ->
           Core.set_origin e.core name;
