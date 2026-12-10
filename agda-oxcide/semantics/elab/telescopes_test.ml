@@ -155,9 +155,43 @@ t = g {e = 3} (λ x → x) refl
   rejects "module _ {A : Set} {e} (f : A → A) where\n  g : A → A\n  g x = f x\n"
     "unsolved metavariable"
 
+let telescope_dependencies_keep_their_lexical_parameters () =
+  accepts
+    {|
+module Owner (X : Set) where
+  variable
+    Family : X → Set
+    selected : (x : X) → Family x
+
+  module Shadow (X : Set) where
+    module Evidence (p : selected ≡ selected) where
+      result : selected ≡ selected
+      result = p
+
+proof :
+  Owner.Shadow.Evidence.result ℕ Bool {λ _ → ℕ} {λ _ → 0} refl ≡ refl
+proof = refl
+|};
+  accepts
+    {|
+open import Agda.Primitive using (Level; lzero)
+variable
+  a : Level
+  Carrier : Set a
+
+module Shared (A : Set a) (x : Carrier) where
+  value : Carrier
+  value = x
+
+shared : Shared.value {lzero} {ℕ} ℕ 0 ≡ 0
+shared = refl
+|}
+
 let () =
   describe "telescopes"
     [
+      it "should retain lexical parameters and share earlier telescope levels"
+        telescope_dependencies_keep_their_lexical_parameters;
       it "should ensure that module parameters are generalized"
         module_parameters_are_generalized;
       it

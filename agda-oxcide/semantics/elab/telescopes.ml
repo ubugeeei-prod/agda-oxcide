@@ -16,13 +16,13 @@ let is_level e (ctx : ctx) index =
   let variable = e.session.generalizables.(index) in
   match variable.variable_type.form with
   | Parse.Ident -> (
-      let anonymous = { ctx with names = List.map (fun _ -> "") ctx.names } in
       match
         Core.force e.core
           (eval e ctx
              (in_source e variable (fun origin ->
+                  let captured = captured_context origin variable ctx in
                   fst
-                    (Expression.check_type origin anonymous
+                    (Expression.check_type origin captured
                        variable.variable_type))))
       with
       | VDef (id, []) -> id = Core.level_type
@@ -35,24 +35,29 @@ let rec bind_generalized e ctx bound index =
     let variable = e.session.generalizables.(index) in
     let dependencies =
       in_source e variable (fun origin ->
-          List.rev (generalized origin ctx [] variable.variable_type []))
+          let captured = captured_context origin variable ctx in
+          List.rev (generalized origin captured [] variable.variable_type []))
     in
-    (* A level that the type mentions is this variable's own: [A] and [B]
-       of type [Set a] each get one. It goes by its name while the type is
-       elaborated and has none afterwards. Other variables the type mentions
-       are shared with the rest of the telescope. *)
-    let own, shared = List.partition (is_level e ctx) dependencies in
+    (* A level already bound by this telescope is shared. Otherwise a level
+       mentioned by a variable's type belongs to that variable: [A] and [B]
+       of type [Set a] each get one. *)
+    let own, shared =
+      List.partition
+        (fun (index, _) ->
+          (not (List.mem_assoc index !bound)) && is_level e ctx index)
+        dependencies
+    in
     let ctx =
       List.fold_left
-        (fun ctx index -> bind_generalized e ctx bound index)
+        (fun ctx (index, _) -> bind_generalized e ctx bound index)
         ctx shared
     in
     let first_own = ctx.level in
     let ctx =
       List.fold_left
-        (fun ctx index ->
+        (fun ctx (index, _) ->
           let level = e.session.generalizables.(index) in
-          bind e ctx level.variable
+          bind e ctx ""
             {
               name = variable.variable ^ "." ^ level.variable;
               visibility = Implicit;
@@ -61,20 +66,19 @@ let rec bind_generalized e ctx bound index =
             (VDef (Core.level_type, [])))
         ctx own
     in
+    let shared =
+      List.map (fun (index, name) -> (List.assoc index !bound, name)) shared
+    in
+    let own =
+      List.mapi (fun offset (_, name) -> (first_own + offset, name)) own
+    in
     let mark = Core.meta_count e.core in
     let type_ =
       in_source e variable (fun origin ->
-          fst (Expression.check_type origin ctx variable.variable_type))
-    in
-    let ctx =
-      {
-        ctx with
-        names =
-          List.mapi
-            (fun position name ->
-              if ctx.level - 1 - position >= first_own then "" else name)
-            ctx.names;
-      }
+          let captured =
+            captured_context ~dependencies:(own @ shared) origin variable ctx
+          in
+          fst (Expression.check_type origin captured variable.variable_type))
     in
     settle e;
     (* A level that the type leaves open, as in [Whatever : Set _], is
@@ -88,12 +92,13 @@ let rec bind_generalized e ctx bound index =
         e.obligations
       |> List.sort_uniq (fun (left, _) (right, _) -> Int.compare left right)
     in
-    bound := (index, ()) :: !bound;
     let binder name = { name; visibility = Implicit; irrelevant = false } in
+    let bind_variable ctx type_ =
+      bound := (index, ctx.level) :: !bound;
+      bind e ctx variable.variable (binder variable.variable) type_
+    in
     match open_levels with
-    | [] ->
-        bind e ctx variable.variable (binder variable.variable)
-          (eval e ctx type_)
+    | [] -> bind_variable ctx (eval e ctx type_)
     | levels ->
         let term =
           abstract_metas ~arity:ctx.level (List.map fst levels)
@@ -112,8 +117,7 @@ let rec bind_generalized e ctx bound index =
               bind e ctx "" (binder "ℓ") (VDef (Core.level_type, [])))
             ctx levels
         in
-        bind e ctx variable.variable (binder variable.variable)
-          (eval e ctx term)
+        bind_variable ctx (eval e ctx term)
 
 (* Bind the parameters of a module or a datatype. With [generalize], the
    generalizable variables that the parameters' types mention become hidden
@@ -137,7 +141,7 @@ let bind_parameters ?(generalize = false) ?(patterns = false) ?local e ctx
       in
       let bound = ref [] in
       List.fold_left
-        (fun ctx index -> bind_generalized e ctx bound index)
+        (fun ctx (index, _) -> bind_generalized e ctx bound index)
         ctx (List.rev found)
   in
   List.fold_left

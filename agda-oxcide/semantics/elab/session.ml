@@ -76,6 +76,9 @@ type generalizable = {
   variable_tokens : Lex.t;
   variable_path : string;
   variable_scope : entity Scope.t;
+  variable_level : int;
+  variable_names : string list;
+  variable_telescope : term Lazy.t list;
   variable_type : Parse.expr;
 }
 

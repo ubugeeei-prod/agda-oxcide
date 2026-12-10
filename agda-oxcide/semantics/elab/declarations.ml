@@ -113,7 +113,9 @@ and declare_one e ctx (declaration : Parse.declaration) =
             (fun (inner : Parse.declaration) ->
               match inner.decl with
               | Parse.Signature { names; type_; _ } ->
-                  List.iter (fun name -> declare_variable e name type_) names
+                  List.iter
+                    (fun name -> declare_variable e ctx name type_)
+                    names
               | _ ->
                   fail e inner.token
                     "only type signatures can declare generalizable variables")

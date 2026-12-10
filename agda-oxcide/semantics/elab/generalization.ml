@@ -9,7 +9,8 @@ open Metas
 
 (* Extend the context with a declaration telescope. Untyped binders get a
    metavariable type that the rest of the declaration must determine. *)
-(* Generalizable variables mentioned by a signature, in order of first use. *)
+(* Generalizable variables mentioned by a signature, with the spelling of
+   their first use. *)
 let rec generalized e ctx bound (expr : Parse.expr) found =
   match expr.form with
   | Parse.Ident when expr.first = expr.last -> (
@@ -19,8 +20,9 @@ let rec generalized e ctx bound (expr : Parse.expr) found =
       else
         match Scope.find e.scope name with
         | Some { entity = Generalizable index; _ }
-          when not (List.exists (Int.equal index) found) ->
-            index :: found
+          when not (List.exists (fun (other, _) -> Int.equal index other) found)
+          ->
+            (index, name) :: found
         | _ -> found)
   | Parse.Raw_app atoms ->
       List.fold_left
@@ -69,6 +71,25 @@ let in_source e (variable : generalizable) run =
   e.group <- origin.group;
   e.deferred <- origin.deferred;
   result
+
+(* The shared tail identifies the declaration's actual slots. Reuse their
+   current values, but look up names as they were at the declaration. *)
+let captured_context ?(dependencies = []) e variable (ctx : ctx) =
+  let added = ctx.level - variable.variable_level in
+  if added < 0 || drop added ctx.telescope != variable.variable_telescope then
+    unsupported e variable.variable_type.first
+      "a generalizable variable from a different module context";
+  let newer =
+    match dependencies with
+    | [] -> List.init added (fun _ -> "")
+    | _ ->
+        let names = Array.make added "" in
+        List.iter
+          (fun (slot, name) -> names.(ctx.level - 1 - slot) <- name)
+          dependencies;
+        Array.to_list names
+  in
+  { ctx with names = newer @ variable.variable_names }
 
 (* A level that the type of a generalizable variable leaves open, made since
    [mark], as a metavariable over the variables of [outer] alone. One made
@@ -320,15 +341,11 @@ let instance e index =
           g.instances <- [];
           g.owner <- name;
           let mark = Core.meta_count e.core in
-          (* The type means what it meant where the variable was declared:
-             a name in it is not a variable bound around the signature. *)
-          let anonymous =
-            { g.outer with names = List.map (fun _ -> "") g.outer.names }
-          in
           let term =
             in_source e variable (fun origin ->
+                let captured = captured_context origin variable g.outer in
                 fst
-                  (Expression.check_type origin anonymous variable.variable_type))
+                  (Expression.check_type origin captured variable.variable_type))
           in
           g.instances <- instances;
           g.owner <- owner;

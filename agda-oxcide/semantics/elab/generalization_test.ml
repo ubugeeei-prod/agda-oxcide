@@ -143,6 +143,37 @@ c = axiom
   (* Outside a signature a variable is no value. *)
   rejects "variable\n  A : Set\nf : ℕ\nf = A\n" "generalizable variable"
 
+let a_variable_captures_its_declaring_module_parameters () =
+  accepts
+    {|
+module M (X : Set) where
+  variable
+    u : X
+
+  module N (X : Set) where
+    keep : (x : X) → u ≡ u
+    keep x = refl
+
+fromNat : M.N.keep ℕ Bool {u = 0} true ≡ refl
+fromNat = refl
+|};
+  rejects
+    {|
+module M (X : Set) where
+  variable
+    u : X
+
+  witness : X → X
+  witness x = x
+
+module N (X : Set) where
+  open M ℕ using (u)
+
+  proof : u ≡ u
+  proof = refl
+|}
+    "a generalizable variable from a different module context"
+
 let () =
   describe "generalization"
     [
@@ -158,4 +189,6 @@ let () =
         a_variable's_type_means_what_it_meant_where_it_was_declared;
       it "should ensure that a variable is an argument only where it is used"
         a_variable_is_an_argument_only_where_it_is_used;
+      it "should capture the variable's declaring module parameters"
+        a_variable_captures_its_declaring_module_parameters;
     ]

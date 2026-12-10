@@ -195,7 +195,7 @@ let declare_signature e ctx ~postulate name (type_ : Parse.expr) =
   (* [_ : T] followed by [_ = e] checks a term without naming it. *)
   if not anonymous then declare e spelling (Global (id, ctx.level, 0))
 
-let declare_variable e name (type_ : Parse.expr) =
+let declare_variable e (ctx : ctx) name (type_ : Parse.expr) =
   let session = e.session in
   if session.generalizable_count = Array.length session.generalizables then (
     let capacity = max 16 (2 * session.generalizable_count) in
@@ -206,6 +206,9 @@ let declare_variable e name (type_ : Parse.expr) =
           variable_tokens = e.tokens;
           variable_path = e.path;
           variable_scope = Scope.empty ();
+          variable_level = 0;
+          variable_names = [];
+          variable_telescope = [];
           variable_type = type_;
         }
     in
@@ -218,6 +221,9 @@ let declare_variable e name (type_ : Parse.expr) =
       variable_tokens = e.tokens;
       variable_path = e.path;
       variable_scope = e.scope;
+      variable_level = ctx.level;
+      variable_names = ctx.names;
+      variable_telescope = ctx.telescope;
       variable_type = type_;
     };
   session.generalizable_count <- index + 1;

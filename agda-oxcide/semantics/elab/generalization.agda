@@ -99,3 +99,17 @@ two-universes = conv
 -- after the variables its type mentions.
 in-order : (Set → ℕ) → Set → ℕ
 in-order = conv {lsuc lzero} {Set} {lzero} {ℕ}
+
+-- A nested section's parameter of the same spelling does not change an
+-- earlier variable's type. The variable still takes a natural number
+-- when the nested section's parameter is Bool.
+module Declaring (X : Set) where
+  variable
+    u : X
+
+  module Using (X : Set) where
+    keep : X → u ≡ u
+    keep x = refl
+
+capture : Declaring.Using.keep ℕ Bool {u = 0} true ≡ refl
+capture = refl
