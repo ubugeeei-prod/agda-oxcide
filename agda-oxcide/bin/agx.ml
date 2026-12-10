@@ -1,24 +1,77 @@
 open Agx_cli
 open Cli_io
 
+(* The runtime allocates a fresh byte array for every call. *)
+external create_owned_bytes : int -> bytes @ unique @@ portable
+  = "caml_create_bytes"
+
+(* The channel fills the checked slice during the call and keeps no reference
+   to the buffer. This is the runtime operation behind [Stdlib.input]. *)
+external input_slice : in_channel -> bytes @ local -> int -> int -> int
+  @@ portable = "caml_ml_input"
+
+let[@zero_alloc strict] publish_bytes (bytes @ unique) =
+  Bytes.unsafe_to_string bytes
+
+let copy_source (input @ local) length =
+  let bytes = create_owned_bytes length in
+  Bytes.blit input 0 (borrow_ bytes) 0 length;
+  Source.of_string (publish_bytes bytes)
+
+let regular_size channel ~limit =
+  match Unix.LargeFile.fstat (Unix.descr_of_in_channel channel) with
+  | { Unix.LargeFile.st_kind = Unix.S_REG; st_size; _ }
+    when st_size > 0L && st_size <= Int64.of_int limit ->
+      Some (Int64.to_int st_size)
+  | _ | (exception Unix.Unix_error _) -> None
+
+let rec fill_source channel (bytes @ local) ~used ~length =
+  if used = length then used
+  else
+    let count = input_slice channel bytes used (length - used) in
+    if count = 0 then used
+    else fill_source channel bytes ~used:(used + count) ~length
+
+let rec read_chunks channel limit build buffer =
+  let remaining = limit - Build.length build in
+  let length =
+    input channel buffer 0 (min (Bytes.length buffer) (remaining + 1))
+  in
+  if length = 0 then Ok (Source.of_string (Build.contents build))
+  else if length > remaining then Error Input_limit
+  else (
+    Build.append_bytes_slice build buffer ~start:0 ~length;
+    read_chunks channel limit build buffer)
+
 let read_channel channel limit =
   let build = Build.create ~initial_capacity:(min 4096 limit) ~limit in
   let buffer = Bytes.create (max 1 (min 65536 limit)) in
-  let rec read () =
-    let remaining = limit - Build.length build in
-    let length =
-      input channel buffer 0 (min (Bytes.length buffer) (remaining + 1))
-    in
-    if length = 0 then Ok (Source.of_string (Build.contents build))
-    else if length > remaining then Error Input_limit
-    else (
-      Build.append_bytes_slice build buffer ~start:0 ~length;
-      read ())
-  in
-  read ()
+  read_chunks channel limit build buffer
+
+let read_sized channel ~length ~limit =
+  let bytes = create_owned_bytes length in
+  let used = fill_source channel (borrow_ bytes) ~used:0 ~length in
+  if used < length then Ok (copy_source (borrow_ bytes) used)
+  else
+    (* A file can change after the size was read. *)
+    match In_channel.input_char channel with
+    | None -> Ok (Source.of_string (publish_bytes bytes))
+    | Some _ when used = limit -> Error Input_limit
+    | Some byte ->
+        let build = Build.create ~initial_capacity:(used + 1) ~limit in
+        Build.append_bytes_slice build bytes ~start:0 ~length:used;
+        let buffer = Bytes.create (min 65536 limit) in
+        Bytes.set buffer 0 byte;
+        Build.append_bytes_slice build buffer ~start:0 ~length:1;
+        read_chunks channel limit build buffer
 
 let read_file path limit =
-  In_channel.with_open_bin path (fun channel -> read_channel channel limit)
+  if limit < 0 || limit > Sys.max_string_length then
+    invalid_arg "read_file: source byte limit";
+  In_channel.with_open_bin path (fun channel ->
+      match regular_size channel ~limit with
+      | Some length -> read_sized channel ~length ~limit
+      | None -> read_channel channel limit)
 
 let read : type a. a Cli_io.input -> limit:int -> (a, read_error) result =
  fun input ~limit ->

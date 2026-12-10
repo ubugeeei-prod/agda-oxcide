@@ -81,6 +81,32 @@ let () =
       containing
         (run_with_exit ~input:"U : Set₁\nU = Set\n" 0 [ "check"; "-" ]).stdout
         "(1 definitions)");
+  it "should preserve file and streamed input across the first buffer boundary"
+    (fun () ->
+      let suffix = "\nU : Set₁\nU = Set\n" in
+      Exec.with_directory (fun directory ->
+          let path = Filename.concat directory "buffered.agda" in
+          List.iter
+            (fun length ->
+              let source =
+                "--"
+                ^ String.make (length - String.length suffix - 2) 'x'
+                ^ suffix
+              in
+              write path source;
+              let check limit path =
+                [ "check"; "--max-bytes"; string_of_int limit; path ]
+              in
+              containing (run_with_exit ~input:source 0 [ "check"; "-" ]).stdout
+                "(1 definitions)";
+              containing
+                (run_with_exit ~input:source 0 (check length "-")).stdout
+                "(1 definitions)";
+              containing (run_with_exit 0 (check length path)).stdout
+                "(1 definitions)";
+              ignore (run_with_exit ~input:source 3 (check (length - 1) "-"));
+              ignore (run_with_exit 3 (check (length - 1) path)))
+            [ 65535; 65536; 65537 ]));
   it "should describe dumps as human-readable inspection output" (fun () ->
       List.iter
         (fun arguments ->
