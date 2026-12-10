@@ -1,19 +1,19 @@
 (library
- (name phf)
- (public_name agx-phf)
- (modules phf)
+ (name static_map)
+ (public_name agx-static-map)
+ (modules static_map)
  (libraries agx-hash)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (test
- (name phf_test)
- (modules phf_test)
- (libraries agx-phf agx-test))
+ (name static_map_test)
+ (modules static_map_test)
+ (libraries agx-static-map agx-test))
 
 (install
  (section lib)
- (files phf.agda))
+ (files static_map.agda))
 
 (install
  (section share)

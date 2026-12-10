@@ -1,6 +1,6 @@
 # Static string lookup
 
-`agx-phf` builds an owned perfect-hash table for a static byte-string map or
+`agx-static-map` builds an owned perfect-hash table for a static byte-string map or
 set. It processes larger buckets first, finding a displacement whose candidate
 slots are distinct and empty. Singleton buckets use the first remaining slot.
 A completed layout publishes its bucket and slot arrays as immutable arrays.

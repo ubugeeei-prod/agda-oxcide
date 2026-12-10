@@ -201,7 +201,7 @@ let layout entries longest max_probes =
 
 let check_probe_limit max_probes =
   if max_probes < 0 || max_probes > probe_limit then
-    invalid_arg "Phf.build: invalid placement-probe limit"
+    invalid_arg "Static_map.build: invalid placement-probe limit"
 
 let build ?(max_probes = probe_limit) pairs =
   check_probe_limit max_probes;

@@ -1,6 +1,0 @@
-(lang dune 3.20)
-(name agx-phf)
-
-(package
- (name agx-phf)
- (license MIT))

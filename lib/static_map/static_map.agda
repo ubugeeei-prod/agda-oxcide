@@ -1,6 +1,6 @@
 {-# OPTIONS --safe --without-K #-}
 
-module phf where
+module static_map where
 
 open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.List using (List)
