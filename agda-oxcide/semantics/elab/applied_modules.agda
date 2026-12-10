@@ -1,0 +1,99 @@
+{-# OPTIONS --safe --without-K #-}
+
+module applied_modules where
+
+open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
+open import Agda.Builtin.Bool using (Bool; true; false)
+open import Agda.Builtin.Equality using (_≡_; refl)
+
+-- A module with parameters is a family of definitions that each take the
+-- parameters first. Applying the module gives every definition a new name
+-- for itself applied to the arguments.
+
+module M (A : Set) (x : A) where
+  id : A → A
+  id y = y
+
+  it : A
+  it = x
+
+  twice : A
+  twice = id it
+
+-- From outside, a definition takes the parameters as arguments.
+outside : M.it ℕ 3 ≡ 3
+outside = refl
+
+-- An applied module's names are those definitions at the arguments,
+module N = M ℕ 3
+
+applied-it : N.it ≡ M.it ℕ 3
+applied-it = refl
+
+applied-twice : N.twice ≡ M.twice ℕ 3
+applied-twice = refl
+
+-- and so are the names that opening it brings into scope.
+open M Bool true
+
+opened : it ≡ true
+opened = refl
+
+-- With some parameters left, the new names still take them.
+module Half = M ℕ
+
+half : ∀ n → Half.it n ≡ n
+half n = refl
+
+-- A record's module takes a value of the record: opening it for a value
+-- names that value's fields.
+record Pair (A B : Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B
+
+  swapped : Pair B A
+  swapped = record { fst = snd ; snd = fst }
+
+module _ (p : Pair ℕ Bool) where
+  open Pair p
+
+  fields : (fst , snd) ≡ p
+  fields = refl
+
+  declared : swapped ≡ (snd , fst)
+  declared = refl
+
+-- How many arguments a name still takes for the modules it is seen
+-- through. Leaving a module adds its parameters; applying the module to n
+-- arguments takes n away, and may not take more than there are.
+
+leave : ℕ → ℕ → ℕ
+leave parameters wanted = wanted + parameters
+
+_∸_ : ℕ → ℕ → ℕ
+m ∸ zero = m
+zero ∸ suc n = zero
+suc m ∸ suc n = m ∸ n
+
+apply : ℕ → ℕ → ℕ
+apply supplied wanted = wanted ∸ supplied
+
++-zero : ∀ m → m + 0 ≡ m
++-zero zero = refl
++-zero (suc m) rewrite +-zero m = refl
+
++-suc : ∀ m n → m + suc n ≡ suc (m + n)
++-suc zero n = refl
++-suc (suc m) n rewrite +-suc m n = refl
+
++-∸ : ∀ m n → (m + n) ∸ n ≡ m
++-∸ m zero = +-zero m
++-∸ m (suc n) rewrite +-suc m n = +-∸ m n
+
+-- Applying a module to all of its parameters gives names that take what
+-- they took inside it.
+apply-leave : ∀ parameters wanted →
+  apply parameters (leave parameters wanted) ≡ wanted
+apply-leave parameters wanted = +-∸ wanted parameters

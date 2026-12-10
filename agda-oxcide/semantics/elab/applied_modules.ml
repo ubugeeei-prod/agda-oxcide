@@ -1,0 +1,110 @@
+open Core
+open Context
+open Session
+open Operators
+open Metas
+open Heads
+
+(* Applying a module to arguments: [open R r] and [module N = M a]. A module
+   with parameters is a family of definitions that each take the parameters
+   first. Applying it makes a new definition for each of them: the old one
+   applied to the arguments. Names the module merely passes on from
+   elsewhere, constructors, and pattern synonyms stay what they are. *)
+
+(* The definitions of a module that take its parameters, and the smallest
+   number of parameters any of them still takes: the module's own. *)
+let parameters (contents : entity Scope.t) =
+  Scope.fold_names contents None (fun _ (entry : entity Scope.entry) found ->
+      match (entry.entity, found) with
+      | Global (id, prefix, count), None when count > 0 ->
+          Some (id, prefix, count)
+      | Global (id, prefix, count), Some (_, _, least)
+        when count > 0 && count < least ->
+          Some (id, prefix, count)
+      | _ -> found)
+
+(* [filtered] is what of [contents] the application is to give names to; the
+   arguments are read against all of [contents]. *)
+let apply e (ctx : ctx) token (contents : entity Scope.t)
+    (filtered : entity Scope.t) (arguments : Parse.expr list) =
+  if arguments = [] then filtered
+  else
+    match parameters contents with
+    | None ->
+        unsupported e token
+          "applying a module that has no definition taking its parameters"
+    | Some (witness, prefix, count) ->
+        (* The arguments are elaborated once, against the parameters as one
+           definition of the module declares them. *)
+        let mark = Core.meta_count e.core in
+        let head, head_type = global_reference e ctx witness prefix in
+        let applied, _ =
+          Expression.apply_arguments e ctx token head head_type
+            (List.map
+               (fun (argument : Parse.expr) ->
+                 argument_of e (Mixfix.Leaf argument))
+               arguments)
+        in
+        finish_declaration e mark;
+        let rec given term rest =
+          if term == head then rest
+          else
+            match term with
+            | App (fn, argument) -> given fn (argument :: rest)
+            | _ -> raise (Internal "module application")
+        in
+        let given = given applied [] in
+        let supplied = List.length given in
+        if supplied > count then
+          fail e token
+            (Printf.sprintf
+               "the module takes %d argument%s, hidden ones included, but is \
+                given %d"
+               count
+               (if count = 1 then "" else "s")
+               supplied);
+        let values = List.map (eval e ctx) given in
+        let rec bound count tree =
+          if count = 0 then tree else bound (count - 1) (Bind tree)
+        in
+        let rec entity name = function
+          | Global (member, member_prefix, wanted) when wanted > 0 ->
+              if member_prefix <> prefix || wanted < supplied then
+                unsupported e token
+                  "applying a module whose definitions take different \
+                   parameters";
+              let term, type_ = global_reference e ctx member member_prefix in
+              let term =
+                List.fold_left
+                  (fun term argument -> App (term, argument))
+                  term given
+              in
+              let type_ = List.fold_left (instantiate_pi e) type_ values in
+              let copy = add_function e ctx name (quote e ctx type_) in
+              install e copy (bound ctx.level (Body term));
+              if Hashtbl.mem e.session.irrelevant member then
+                Hashtbl.replace e.session.irrelevant copy ();
+              Global (copy, ctx.level, wanted - supplied)
+          | Global (_, _, wanted) when wanted < 0 ->
+              unsupported e token
+                "applying a module that passes on the names of a module opened \
+                 without its parameters"
+          | Notation notation ->
+              Notation
+                {
+                  notation with
+                  target = entity notation.target_name notation.target;
+                }
+          | other -> other
+        in
+        let rec scope (contents : entity Scope.t) =
+          let result =
+            Scope.fold_names contents (Scope.empty ())
+              (fun name (entry : entity Scope.entry) result ->
+                Scope.add result name
+                  { entry with entity = entity name entry.entity })
+          in
+          Scope.fold_modules contents result (fun name inner result ->
+              Scope.add_module result [ name ] (scope inner))
+        in
+        scope filtered

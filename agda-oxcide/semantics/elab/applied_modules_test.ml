@@ -1,0 +1,178 @@
+open Test_support
+open Source_cases
+
+let pair =
+  {|
+record Pair (A B : Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B
+  both : A → B → Pair A B
+  both x y = record { fst = x ; snd = y }
+|}
+
+let parameterized =
+  {|
+module M (A : Set) (x : A) where
+  id : A → A
+  id y = y
+  it : A
+  it = x
+  module Inner where
+    twice : A
+    twice = id it
+|}
+
+let a_record_is_opened_for_one_value () =
+  accepts
+    (pair
+   ^ {|
+p : Pair ℕ Bool
+p = 1 , true
+open Pair p
+a : fst ≡ 1
+a = refl
+b : snd ≡ true
+b = refl
+c : both 2 false ≡ (2 , false)
+c = refl
+module P = Pair p
+d : P.fst ≡ 1
+d = refl
+|}
+    );
+  (* The names follow the directive; what it leaves out is not copied. *)
+  accepts
+    (pair
+   ^ {|
+q : Pair ℕ Bool
+q = 1 , true
+open Pair q using (fst) renaming (snd to second)
+a : fst ≡ 1
+a = refl
+b : second ≡ true
+b = refl
+|}
+    );
+  rejects
+    (pair
+   ^ "q : Pair ℕ Bool\n\
+      q = 1 , true\n\
+      open Pair q using (fst)\n\
+      c : Bool\n\
+      c = snd\n")
+    "not in scope: snd";
+  (* In a local block the value may be a variable. *)
+  accepts
+    (pair
+   ^ {|
+f : Pair ℕ Bool → ℕ
+f p = fst
+  where open Pair p
+a : f (4 , true) ≡ 4
+a = refl
+g : Pair ℕ Bool → ℕ
+g p = let open Pair p in fst
+b : g (5 , false) ≡ 5
+b = refl
+|}
+    )
+
+let a_module_is_applied_to_its_parameters () =
+  accepts
+    (parameterized
+   ^ {|
+open M ℕ 3
+a : it ≡ 3
+a = refl
+b : Inner.twice ≡ 3
+b = refl
+module N = M Bool true
+c : N.it ≡ true
+c = refl
+d : N.Inner.twice ≡ true
+d = refl
+|}
+    );
+  (* With fewer arguments the rest are still asked for. *)
+  accepts
+    (parameterized
+   ^ {|
+open M ℕ
+a : it 3 ≡ 3
+a = refl
+module N = M ℕ
+b : N.id 4 5 ≡ 5
+b = refl
+|}
+    );
+  rejects
+    (parameterized ^ "open M ℕ 3 4\n")
+    "the module takes 2 arguments, hidden ones included, but is given 3";
+  rejects (parameterized ^ "open M ℕ true\n") "Bool !=< Nat"
+
+let an_applied_module_opened_in_a_record_belongs_to_it () =
+  (* [open M A get public] inside a record: what it brings takes a value of
+     the record, like the record's own declarations. *)
+  accepts
+    (parameterized
+   ^ {|
+record Wrap (A : Set) : Set where
+  field
+    get : A
+  open M A get public
+  again : A
+  again = it
+w : Wrap ℕ
+w = record { get = 7 }
+a : Wrap.it w ≡ 7
+a = refl
+b : Wrap.again w ≡ 7
+b = refl
+c : Wrap.id w 3 ≡ 3
+c = refl
+open Wrap w
+d : it ≡ 7
+d = refl
+|}
+    );
+  (* The way bundles are built: a record made from the fields of another,
+     and that record's module opened for it. *)
+  accepts
+    {|
+record Setoid : Set₁ where
+  infix 4 _≈_
+  field
+    Carrier : Set
+    _≈_ : Carrier → Carrier → Set
+  infix 4 _≉_
+  _≉_ : Carrier → Carrier → Set
+  x ≉ y = x ≈ y → ⊥
+record Magma : Set₁ where
+  infix 4 _≈_
+  infixl 7 _∙_
+  field
+    Carrier : Set
+    _≈_ : Carrier → Carrier → Set
+    _∙_ : Carrier → Carrier → Carrier
+  setoid : Setoid
+  setoid = record { _≈_ = _≈_ }
+  open Setoid setoid public using (_≉_)
+nat : Magma
+nat = record { _≈_ = _≡_ ; _∙_ = _+_ }
+a : Magma._≉_ nat 1 2
+a ()
+b : Setoid.Carrier (Magma.setoid nat) ≡ ℕ
+b = refl
+|}
+
+let () =
+  run "applied_modules"
+    [
+      case "a record is opened for one value" a_record_is_opened_for_one_value;
+      case "a module is applied to its parameters"
+        a_module_is_applied_to_its_parameters;
+      case "an applied module opened in a record belongs to it"
+        an_applied_module_opened_in_a_record_belongs_to_it;
+    ]

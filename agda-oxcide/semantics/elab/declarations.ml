@@ -208,12 +208,28 @@ and declare_one e ctx (declaration : Parse.declaration) =
   | Parse.Module_alias { opened; name; params; target; directive } -> (
       (* [module N = M directive] names what [M] holds after the directive.
          Applying a module to arguments is not implemented. *)
-      (match (params, target.form) with
-      | [], Parse.Ident -> ()
-      | _ -> unsupported e token "module application");
+      let target, arguments =
+        match (params, target.form) with
+        | [], Parse.Ident -> (target, [])
+        | [], Parse.Raw_app (({ form = Parse.Ident; _ } as head) :: arguments)
+          ->
+            (head, arguments)
+        | _ ->
+            unsupported e token
+              "a module with parameters of its own made by application"
+      in
       match Scope.find_module e.scope (components e target) with
       | Some contents ->
-          let contents = apply_directive e token contents directive in
+          let contents =
+            Applied_modules.apply e ctx token contents
+              (apply_directive e token contents directive)
+              arguments
+          in
+          let contents =
+            if arguments = [] && directive.public && ctx.level > 0 then
+              foreign contents
+            else contents
+          in
           let path = [ text e name ] in
           e.scope <- Scope.add_module e.scope path contents;
           if not e.private_ then
@@ -260,11 +276,17 @@ and declare_one e ctx (declaration : Parse.declaration) =
         merge_scope e ~public:directive.public
           (apply_directive e token contents directive)
   | Parse.Open { name; arguments; directive } -> (
-      if arguments <> [] then unsupported e token "opening an applied module";
       match Scope.find_module e.scope (components e name) with
       | Some contents ->
+          let opened =
+            Applied_modules.apply e ctx token contents
+              (apply_directive e token contents directive)
+              arguments
+          in
           merge_scope e ~public:directive.public
-            (apply_directive e token contents directive)
+            (if arguments = [] && directive.public && ctx.level > 0 then
+               foreign opened
+             else opened)
       | None ->
           fail e name.first
             ("no module " ^ Parse.name_text e.tokens name ^ " in scope"))

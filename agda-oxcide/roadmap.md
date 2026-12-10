@@ -25,18 +25,19 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-10 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library: 40 check. A module
+1,187 modules under `src` of the pinned standard library: 56 check. A module
 fails at the first thing that is not implemented, in itself or in a module it
 imports, so a few root modules account for nearly all failures. The first
 failures and the number of modules each stops:
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 493 | a module opened for a record value, `open R r` | `Relation.Binary.Bundles.Raw` |
-| 242 | an implicit argument that is not inferred | `Relation.Nullary.Decidable.Core` |
+| 705 | an implicit argument that is not inferred | `Relation.Binary.Definitions` |
 | 89 | a named `where` module | `Data.List.Base` |
 | 35 | `Agda.Builtin.Size` | `Size` |
 | 26 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
+| 16 | a generalizable variable in a `let` or `where` signature | `Effect.Choice` |
+| 10 | a file imported with arguments | `Algebra.Module.Morphism.Definitions` |
 
 Behind these are instance search, module application, `do` notation, record
 updates, the builtin modules for strings, characters, input and output, and
@@ -63,6 +64,9 @@ language is implemented.
   decisions 0094 and 0095.
 - [x] Declarations after the fields of a record, and record fields left to
   be inferred. See decision 0096.
+- [x] Modules applied to arguments, names in directives that take their
+  module along, and obligations settled after late equations. See decisions
+  0097 to 0099.
 - [ ] The rows of the table, in order.
 
 ### Performance TODOs

@@ -37,6 +37,7 @@ reads or writes shared mutable state cannot satisfy.
 | `imports` | Opening modules, `using`/`hiding`/`renaming`, re-export |
 | `abstraction` | Abstracting a value out of a goal and context (`with`) |
 | `auxiliary` | `with` and `rewrite` clauses as auxiliary functions |
+| `applied_modules` | Modules applied to arguments: a definition for each name |
 | `declarations` | Declaration blocks, modules, mutual blocks, local blocks |
 | `elab` | The session's module table and the entry point |
 
@@ -137,7 +138,7 @@ then computes it on literals by machine arithmetic.
 
 ## Not implemented
 
-Instance search, applying a module to arguments, `abstract` and
+Instance search, `abstract` and
 `opaque`, coinduction, definitions by projection for records without
 eta-equality or mixed with ordinary clauses, sized types, declarations between
 record fields, record updates, string and character literals, non-natural literal

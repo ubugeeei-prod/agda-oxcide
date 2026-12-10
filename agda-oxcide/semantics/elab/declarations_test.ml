@@ -90,9 +90,9 @@ d = refl
     );
   rejects (m ^ "module N = M hiding (y)\na : ℕ\na = N.y\n") "not in scope: N.y";
   rejects (m ^ "module N = Missing\n") "no module Missing in scope";
-  (* Giving a module arguments is another matter. *)
-  rejects "module M (n : ℕ) where\n  x : ℕ\n  x = n\nmodule N = M 3\n"
-    "unsupported: module application"
+  (* A new module cannot take parameters of its own that way. *)
+  rejects "module M (n : ℕ) where\n  x : ℕ\n  x = n\nmodule N (k : ℕ) = M k\n"
+    "unsupported: a module with parameters of its own made by application"
 
 let module_parameters_are_generalized () =
   let variables =
@@ -373,8 +373,6 @@ let unsupported_declarations_are_named () =
   rejects "abstract\n  x : ℕ\n  x = 0\n"
     "unsupported: abstract and opaque blocks";
   rejects "instance\n  x : ℕ\n  x = 0\n" "unsupported: instance declarations";
-  rejects "module M (A : Set) where\n  x : Set\n  x = A\nmodule N = M ℕ\n"
-    "unsupported: module application";
   rejects ".x : ℕ\n.x = 0\n" "unsupported"
 
 let () =
