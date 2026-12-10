@@ -466,8 +466,27 @@ let equate st level left right =
     st.depth <- depth;
     raise Mismatch
 
-let eta_unit_type st type_ =
+let rec applied st count = function
+  | [] -> count = 0
+  | EApp _ :: rest when count > 0 ->
+      tick st;
+      applied st (count - 1) rest
+  | _ -> false
+
+(* Functions into an eta record with no relevant fields have the same
+   normal form under eta expansion. The fresh variable gives the result
+   type of a dependent function without choosing a particular input. *)
+let rec eta_unit_type st level type_ =
   match force st type_ with
+  | VPi (_, _, codomain) ->
+      tick st;
+      enter st;
+      let result =
+        eta_unit_type st (level + 1)
+          (instantiate st codomain (VRigid (level, [])))
+      in
+      st.depth <- st.depth - 1;
+      result
   | VDef (id, spine) -> (
       match (global st id).definition with
       | Datatype
@@ -477,25 +496,85 @@ let eta_unit_type st type_ =
             defined = true;
             indices = 0;
             constructors = [| _ |];
-            projections = [||];
+            projections;
+            irrelevant;
             parameters;
             _;
           } ->
-          let rec applied count = function
-            | [] -> count = 0
-            | EApp _ :: rest when count > 0 ->
-                tick st;
-                applied (count - 1) rest
-            | _ -> false
-          in
-          applied parameters spine
+          Array.length projections = Array.length irrelevant
+          && Array.for_all
+               (fun field ->
+                 tick st;
+                 field)
+               irrelevant
+          && applied st parameters spine
       | _ -> false)
   | _ -> false
 
+(* Compare already checked arguments at their common type. Constructor
+   parameters come from that type, and arguments determine the types of
+   later fields. This path does not assign metavariables. *)
+let rec equate_argument st level type_ left right =
+  if not (same st level left right) then (
+    tick st;
+    enter st;
+    (match (force st left, force st right) with
+    | VRigid (left, []), VRigid (right, [])
+      when left >= 0 && left < level && right >= 0 && right < level
+           && eta_unit_type st level type_ ->
+        ()
+    | VCon (constructor, left), VCon (other, right) when constructor = other ->
+        let info = constructor_info st constructor in
+        let constructor_type =
+          match force st type_ with
+          | VDef (data, spine) when data = info.datatype ->
+              let datatype = datatype_info st data in
+              if
+                (not datatype.defined)
+                || info.parameters <> datatype.parameters
+                || not
+                     (applied st (datatype.parameters + datatype.indices) spine)
+              then raise Mismatch;
+              let rec parameters remaining type_ = function
+                | _ when remaining = 0 -> type_
+                | EApp value :: rest -> (
+                    match force st type_ with
+                    | VPi (_, _, codomain) ->
+                        parameters (remaining - 1)
+                          (instantiate st codomain value)
+                          rest
+                    | _ -> raise Mismatch)
+                | _ -> raise Mismatch
+              in
+              parameters info.parameters (global st constructor).type_value
+                (List.rev spine)
+          | _ -> raise Mismatch
+        in
+        let rec fields count left right =
+          match (left, right) with
+          | [], [] when count = 0 -> constructor_type
+          | a :: left, b :: right when count > 0 -> (
+              tick st;
+              enter st;
+              let field = fields (count - 1) left right in
+              match force st field with
+              | VPi (_, domain, codomain) ->
+                  equate_argument st level domain a b;
+                  let result = instantiate st codomain a in
+                  st.depth <- st.depth - 1;
+                  result
+              | _ -> raise Mismatch)
+          | _ -> raise Mismatch
+        in
+        if not (same st level (fields info.fields left right) type_) then
+          raise Mismatch
+    | _ -> raise Mismatch);
+    st.depth <- st.depth - 1)
+
 (* The caller has checked that both values are types. Start with ordinary
    conversion, including solving the constructor's inferred parameters.
-   A failed comparison of two variables can use the datatype's telescope
-   to establish that both have the same fieldless eta record type. *)
+   A failed comparison can use the datatype's telescope to give its
+   arguments a common type. *)
 let equate_types st level left right =
   match equate st level left right with
   | () -> ()
@@ -510,16 +589,7 @@ let equate_types st level left right =
             let type_ = arguments type_ ls rs in
             match force st type_ with
             | VPi (_, domain, codomain) ->
-                if
-                  not
-                    (same st level a b
-                    ||
-                    match (force st a, force st b) with
-                    | VRigid (a, []), VRigid (b, [])
-                      when a >= 0 && a < level && b >= 0 && b < level ->
-                        eta_unit_type st domain
-                    | _ -> false)
-                then raise Mismatch;
+                equate_argument st level domain a b;
                 let result = instantiate st codomain a in
                 st.depth <- st.depth - 1;
                 result

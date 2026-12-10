@@ -206,6 +206,61 @@ let fieldless_records_use_eta_at_their_type () =
     (proof "record Box : Set₁ where\n  field value : Set" "(x y : Box) → x ≡ y");
   reject (proof "" "{A : Set} (x y : A) → x ≡ y")
 
+let refutations declaration =
+  "open import Agda.Builtin.Equality\n"
+  ^ "open import Agda.Builtin.Nat renaming (Nat to ℕ)\n"
+  ^ "open import Agda.Builtin.Bool using (Bool)\n"
+  ^ "record Hidden (A : Set) : Set where\n" ^ declaration
+  ^ {|
+data Answer : Set where
+  accepted denied : (ℕ → Hidden ℕ) → Answer
+|}
+
+let irrelevant_results_are_compared_through_constructor_fields () =
+  let source =
+    refutations "  field .carrier : A\n"
+    ^ {|
+proof : (f g : ℕ → Hidden ℕ) → accepted f ≡ accepted g
+proof f g = refl
+|}
+  in
+  match check source with
+  | Ok _ -> ()
+  | Error diagnostic -> fail diagnostic.message
+
+let typed_comparison_preserves_relevant_fields_and_constructor_identity () =
+  let reject source =
+    match check source with
+    | Error diagnostic ->
+        require (diagnostic.kind = Check.Typing) "expected a type error";
+        require
+          (String.contains diagnostic.message '!')
+          ("expected a mismatch, got " ^ diagnostic.message)
+    | Ok _ -> fail "the two values should differ"
+  in
+  let proof =
+    {|
+proof : (f g : ℕ → Hidden ℕ) → accepted f ≡ accepted g
+proof f g = refl
+|}
+  in
+  reject (refutations "  field carrier : A\n" ^ proof);
+  reject (refutations "  no-eta-equality\n  field .carrier : A\n" ^ proof);
+  reject
+    (refutations "  field .carrier : A\n"
+    ^ {|
+proof : (f g : ℕ → Hidden ℕ) → accepted f ≡ denied g
+proof f g = refl
+|}
+    );
+  reject
+    (refutations "  field .carrier : A\n"
+    ^ {|
+proof : (f : ℕ → Hidden ℕ) (g : Bool → Hidden ℕ) → accepted f ≡ accepted g
+proof f g = refl
+|}
+    )
+
 let () =
   describe "check"
     [
@@ -233,6 +288,13 @@ let () =
         imports_resolve_through_the_loader_then_the_library;
       it "should keep erasure available to syntax consumers and refuse checking"
         erasure_is_preserved_before_checking_refuses_it;
-      it "should apply unit eta only at a fieldless eligible record type"
+      it "should require an eligible record type for unit eta"
         fieldless_records_use_eta_at_their_type;
+      it
+        "should compare functions into irrelevant records at constructor fields"
+        irrelevant_results_are_compared_through_constructor_fields;
+      it
+        "should preserve Pi domains, relevant fields, no-eta, and constructor \
+         identity"
+        typed_comparison_preserves_relevant_fields_and_constructor_identity;
     ]

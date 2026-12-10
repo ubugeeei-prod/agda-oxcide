@@ -580,6 +580,51 @@ let unit_eta_requires_a_typed_argument () =
   unit.eta <- false;
   mismatch (fun () -> Unify.equate_types st 2 (at x) (at y))
 
+let typed_fields_require_saturated_constructor_and_carrier () =
+  let st = create () in
+  let add name type_ definition =
+    add_global st ~name ~type_ ~type_value:(eval st [] type_) definition
+  in
+  let hidden, _, _ = pair st ~irrelevant:true in
+  let hidden = (constructor_info st hidden).datatype in
+  (datatype_info st hidden).irrelevant <- [| true; true |];
+  let outcome = datatype_family st in
+  let constructor_type =
+    Pi
+      ( explicit "A",
+        set,
+        Pi
+          ( explicit "B",
+            set,
+            Pi
+              ( explicit "f",
+                Pi (explicit "_", Var 1, Def hidden),
+                App (App (Def outcome, Var 2), Var 1) ) ) )
+  in
+  let answer =
+    add "answer" constructor_type
+      (Constructor
+         { datatype = outcome; ordinal = 0; parameters = 2; fields = 1 })
+  in
+  (datatype_info st outcome).constructors <- [| answer |];
+  let compare carrier left right =
+    let info = { (datatype_info st outcome) with parameters = 1 } in
+    let predicate =
+      add "Predicate" (Pi (explicit "x", carrier, set)) (Datatype info)
+    in
+    let at value = VDef (predicate, [ EApp value ]) in
+    Unify.equate_types st 2 (at left) (at right)
+  in
+  let partial = App (Def outcome, Def hidden) in
+  let carrier = App (partial, Def hidden) in
+  let left = VCon (answer, [ variable 0 ]) in
+  let right = VCon (answer, [ variable 1 ]) in
+  compare carrier left right;
+  mismatch (fun () -> compare partial left right);
+  mismatch (fun () -> compare carrier left (VCon (answer, [])));
+  mismatch (fun () ->
+      compare carrier left (VCon (answer, [ variable 1; variable 1 ])))
+
 let level_equations_are_inverted () =
   let st = create () in
   let a = variable 0 in
@@ -676,6 +721,8 @@ let () =
         records_are_equal_up_to_eta_and_irrelevance;
       it "should require a known argument type for unit eta"
         unit_eta_requires_a_typed_argument;
+      it "should require saturated constructor terms and carrier types"
+        typed_fields_require_saturated_constructor_and_carrier;
       it "should ensure that level equations are inverted"
         level_equations_are_inverted;
       it "should ensure that sorts of function types follow their levels"

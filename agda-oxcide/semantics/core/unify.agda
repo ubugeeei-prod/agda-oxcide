@@ -19,6 +19,22 @@ record Tag (A : Set) : Set where
 parameterized-unit-eta : ∀ {A} (x y : Tag A) → x ≡ y
 parameterized-unit-eta _ _ = refl
 
+-- The domain of the constructor field identifies a dependent function
+-- whose result record has no relevant observations at any input.
+record Hidden (A : Set) : Set where
+  field
+    .carrier : A
+
+Carrier : ℕ → Set
+Carrier zero = ℕ
+Carrier (suc n) = Bool
+
+data Outcome : Set where
+  answer : ((n : ℕ) → Hidden (Carrier n)) → Outcome
+
+answers-agree : (f g : (n : ℕ) → Hidden (Carrier n)) → answer f ≡ answer g
+answers-agree f g = refl
+
 -- The payloads are abstract. Each write records the previous cell, and
 -- undo visits the writes newest first, including repeated writes.
 read : ℕ → List ℕ → ℕ
