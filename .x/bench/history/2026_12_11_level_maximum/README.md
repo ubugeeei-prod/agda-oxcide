@@ -33,3 +33,22 @@ in each order. Median retired instructions fall by 1.54–1.56% on
 three controls.
 
 [All 180 standard library samples](stdlib_samples.csv)
+
+## Agda 2.8.0 comparison
+
+Both checkers accept the same 512-type source. The upstream command uses
+`--no-libraries --ignore-interfaces` so it rechecks the file from source.
+The agx build uses `agx check` and its embedded primitive module. Use the
+same machine and a warm filesystem cache, with two warmups and seven
+samples per lane in each order.
+
+| Order | Agda wall | agx wall | Agda CPU | agx CPU | Agda peak RSS | agx peak RSS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Agda first | 8.694 s | 0.450 s | 8.680 s | 0.449 s | 403.22 MiB | 16.84 MiB |
+| agx first | 8.668 s | 0.449 s | 8.660 s | 0.448 s | 403.22 MiB | 16.84 MiB |
+
+The agx median is 19.3× faster on this workload in both orders.
+Retired instructions fall from about 92.97 billion to 3.72 billion.
+This comparison covers a fresh check of one wide signature.
+
+[All 28 upstream comparison samples](upstream_samples.csv)
