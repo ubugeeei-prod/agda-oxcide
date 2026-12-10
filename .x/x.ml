@@ -200,7 +200,7 @@ let dispatch = function
           benchmark;
           "dashboard";
           ".tools/check_logs/verification.json";
-          ".x/bench/history/2026_12_10_with_patterns/results.json";
+          ".x/bench/history/2026_12_10_dependent_and_record_coverage/results.json";
           ".x/bench/history/2026_12_10_full_context/before.csv";
           ".x/bench/history/2026_12_10_full_context/after.csv";
           ".x/bench/dashboard.svg";

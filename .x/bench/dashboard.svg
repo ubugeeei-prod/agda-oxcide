@@ -7,9 +7,9 @@
 <path class="rule" d="M28 49H932 M28 151H932"/>
 <text class="number" x="28" y="99" font-size="32">89 / 89</text>
 <text class="muted" x="28" y="126" font-size="13">modules with safe specifications</text>
-<text class="number" x="350" y="99" font-size="32">759</text>
+<text class="number" x="350" y="99" font-size="32">774</text>
 <text class="muted" x="350" y="126" font-size="13">named behavior tests</text>
-<text class="number" x="672" y="99" font-size="32">308 / 2919</text>
+<text class="number" x="672" y="99" font-size="32">351 / 2919</text>
 <text class="muted" x="672" y="126" font-size="13">compatibility modules accepted</text>
 <text class="" x="28" y="194" font-size="15">512-variable metavariable solve</text>
 <text class="muted" x="28" y="218" font-size="12">Isolated workload · median time</text>

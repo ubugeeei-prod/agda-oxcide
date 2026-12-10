@@ -58,16 +58,16 @@ Performance superiority over upstream has not been established. See [the roadmap
 
 | Compatibility corpus | Modules accepted |
 | --- | ---: |
-| Agda standard library | 305 / 1,187 |
+| Agda standard library | 316 / 1,187 |
 | Cubical | 1 / 1,091 |
-| agda-categories | 2 / 502 |
+| agda-categories | 34 / 502 |
 | agda2hs libraries | 0 / 103 |
 | Agda primitive modules | 0 / 36 |
 
 The table records direct `agx check` results at pinned revisions. Specification
 colocation, line and branch coverage, and native implementation refinement are
 separate measures. Line and branch coverage and native refinement remain open.
-See [all module outcomes](.x/bench/history/2026_12_10_with_patterns/README.md),
+See [all module outcomes](.x/bench/history/2026_12_10_dependent_and_record_coverage/README.md),
 [parser timing and allocation](.x/bench/history/2026_12_10_packed_cursor/README.md),
 [application resolution](.x/bench/history/2026_12_10_plain_application/README.md),
 and [how the snapshot is generated](.x/bench/README.md#readme-snapshot).
@@ -118,7 +118,7 @@ The tracked `./x` launcher works from a fresh checkout. Use `./x build`, `./x ch
 interactive terminals. AI agents can use `./x --output compact --color never test`
 for concise totals. Full named logs are retained in `.tools/check_logs/`.
 Native tests use the owned
-[`describe` / `it "should …"` / `expect` helpers](.x/test_support/README.md).
+[`describe` / `it "should …"` / `expect` helpers](lib/test/README.md).
 
 After building, run the native product directly:
 

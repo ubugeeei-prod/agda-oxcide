@@ -71,7 +71,7 @@ unmeasured and native implementation refinement open. Named-case counts include
 the integration suites. These are distinct from language compatibility.
 
 The compatibility card reads the dated
-[five-fixture acceptance report](history/2026_12_10_with_patterns/README.md).
+[five-fixture acceptance report](history/2026_12_10_dependent_and_record_coverage/README.md).
 Timing and allocation read every retained batch in the
 [full-context comparison](history/2026_12_10_full_context/README.md), including
 slower workloads. An isolated solver ratio is not a whole-compiler or upstream
