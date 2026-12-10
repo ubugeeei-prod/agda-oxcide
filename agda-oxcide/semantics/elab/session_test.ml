@@ -106,7 +106,8 @@ let diagnostics_point_at_the_offending_token () =
   require (found.file = None) "a failure in the checked source named a file"
 
 let unsupported_constructs_are_named () =
-  rejects "instance\n  f : ℕ → ℕ\n  f x = x\n" "instance candidates with explicit";
+  rejects "instance\n  f : ℕ → ℕ\n  f x = x\n"
+    "instance candidates with explicit";
   rejects "abstract\n  x : ℕ\n  x = 0\n" "unsupported";
   rejects "x : ℕ\nx = \"text\"\n" "unsupported"
 
