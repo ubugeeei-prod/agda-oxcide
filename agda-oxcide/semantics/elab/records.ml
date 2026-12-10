@@ -138,8 +138,8 @@ let record ~body:elaborate ~between e ctx token name params signature body =
               constructor_name := Some constructor
           | Parse.Record_directive directive -> (
               match text e directive with
-              | "eta-equality" -> eta := Some true
-              | "no-eta-equality" -> eta := Some false
+              | ("eta-equality" | "no-eta-equality") as spelling ->
+                  if !eta = None then eta := Some (spelling = "eta-equality")
               | "inductive" -> ()
               | "coinductive" -> unsupported e directive "coinductive records"
               | other -> unsupported e directive ("record directive " ^ other))

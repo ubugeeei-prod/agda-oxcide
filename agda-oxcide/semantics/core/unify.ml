@@ -466,6 +466,81 @@ let equate st level left right =
     st.depth <- depth;
     raise Mismatch
 
+let eta_unit_type st type_ =
+  match force st type_ with
+  | VDef (id, spine) -> (
+      match (global st id).definition with
+      | Datatype
+          {
+            record = true;
+            eta = true;
+            defined = true;
+            indices = 0;
+            constructors = [| _ |];
+            projections = [||];
+            parameters;
+            _;
+          } ->
+          let rec applied count = function
+            | [] -> count = 0
+            | EApp _ :: rest when count > 0 ->
+                tick st;
+                applied (count - 1) rest
+            | _ -> false
+          in
+          applied parameters spine
+      | _ -> false)
+  | _ -> false
+
+(* The caller has checked that both values are types. Start with ordinary
+   conversion, including solving the constructor's inferred parameters.
+   A failed comparison of two variables can use the datatype's telescope
+   to establish that both have the same fieldless eta record type. *)
+let equate_types st level left right =
+  match equate st level left right with
+  | () -> ()
+  | exception Mismatch -> (
+      let depth = st.depth in
+      let rec arguments type_ left right =
+        match (left, right) with
+        | [], [] -> type_
+        | EApp a :: ls, EApp b :: rs -> (
+            tick st;
+            enter st;
+            let type_ = arguments type_ ls rs in
+            match force st type_ with
+            | VPi (_, domain, codomain) ->
+                if
+                  not
+                    (same st level a b
+                    ||
+                    match (force st a, force st b) with
+                    | VRigid (a, []), VRigid (b, [])
+                      when a >= 0 && a < level && b >= 0 && b < level ->
+                        eta_unit_type st domain
+                    | _ -> false)
+                then raise Mismatch;
+                let result = instantiate st codomain a in
+                st.depth <- st.depth - 1;
+                result
+            | _ -> raise Mismatch)
+        | _ -> raise Mismatch
+      in
+      try
+        match (force st left, force st right) with
+        | VDef (id, left), VDef (other, right) when id = other -> (
+            let entry = global st id in
+            match entry.definition with
+            | Datatype _ -> (
+                match force st (arguments entry.type_value left right) with
+                | VSort _ -> ()
+                | _ -> raise Mismatch)
+            | _ -> raise Mismatch)
+        | _ -> raise Mismatch
+      with Mismatch ->
+        st.depth <- depth;
+        raise Mismatch)
+
 (* Try the equation without leaving assignments or delayed constraints on
    failure. Keep the work spent by a failed attempt in the step budget. *)
 let try_equate st level left right =

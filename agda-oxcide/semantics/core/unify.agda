@@ -7,6 +7,17 @@ open import Agda.Builtin.Bool using (Bool; true; false)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.Unit using (⊤)
+
+-- Two different variables of a fieldless eta record have the same
+-- record expansion. The domain, including its parameters, matters.
+unit-eta : (x y : ⊤) → x ≡ y
+unit-eta _ _ = refl
+
+record Tag (A : Set) : Set where
+
+parameterized-unit-eta : ∀ {A} (x y : Tag A) → x ≡ y
+parameterized-unit-eta _ _ = refl
 
 -- The payloads are abstract. Each write records the previous cell, and
 -- undo visits the writes newest first, including repeated writes.

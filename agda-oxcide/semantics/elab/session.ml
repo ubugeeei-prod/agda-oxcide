@@ -447,7 +447,7 @@ let builtin e name = Hashtbl.find_opt e.session.builtins name
 (* Checked equality with an Agda-style mismatch report. *)
 let unify e ctx token inferred expected =
   Core.set_origin e.core token;
-  try Core.equate e.core ctx.level inferred expected
+  try Core.equate_types e.core ctx.level inferred expected
   with Mismatch ->
     fail e token
       (Printf.sprintf "%s !=< %s" (show e ctx inferred) (show e ctx expected))

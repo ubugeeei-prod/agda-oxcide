@@ -169,6 +169,43 @@ let erasure_is_preserved_before_checking_refuses_it () =
       equal_string ~expected:"unsupported: option --erasure" diagnostic.message
   | Ok _ -> fail "the erasure mode was silently ignored"
 
+let fieldless_records_use_eta_at_their_type () =
+  let proof declaration type_ =
+    "open import Agda.Builtin.Equality\n" ^ declaration ^ "\nproof : " ^ type_
+    ^ "\nproof _ _ = refl\n"
+  in
+  let accept source =
+    match check source with
+    | Ok _ -> ()
+    | Error diagnostic -> fail diagnostic.message
+  in
+  accept (proof "open import Agda.Builtin.Unit" "(x y : ⊤) → x ≡ y");
+  accept
+    (proof "record Tag (A : Set) : Set where" "{A : Set} (x y : Tag A) → x ≡ y");
+  let reject source =
+    match check source with
+    | Error diagnostic -> (
+        require (diagnostic.kind = Check.Typing) "expected a type error";
+        let message = diagnostic.message in
+        match String.index_opt message '!' with
+        | Some index
+          when index + 3 <= String.length message
+               && String.sub message index 3 = "!=<" ->
+            ()
+        | _ -> fail ("expected an equality type mismatch, got " ^ message))
+    | Ok _ -> fail "distinct variables compared equal at a non-eta type"
+  in
+  reject
+    (proof "record NoEta : Set where\n  no-eta-equality" "(x y : NoEta) → x ≡ y");
+  reject
+    (proof "record NoEta : Set where\n  no-eta-equality\n  eta-equality"
+       "(x y : NoEta) → x ≡ y");
+  reject
+    (proof "data Single : Set where\n  one : Single" "(x y : Single) → x ≡ y");
+  reject
+    (proof "record Box : Set₁ where\n  field value : Set" "(x y : Box) → x ≡ y");
+  reject (proof "" "{A : Set} (x y : A) → x ≡ y")
+
 let () =
   describe "check"
     [
@@ -196,4 +233,6 @@ let () =
         imports_resolve_through_the_loader_then_the_library;
       it "should keep erasure available to syntax consumers and refuse checking"
         erasure_is_preserved_before_checking_refuses_it;
+      it "should apply unit eta only at a fieldless eligible record type"
+        fieldless_records_use_eta_at_their_type;
     ]

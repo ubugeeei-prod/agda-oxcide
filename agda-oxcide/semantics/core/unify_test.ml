@@ -533,6 +533,53 @@ let records_are_equal_up_to_eta_and_irrelevance () =
   mismatch (fun () ->
       Unify.equate st 1 (VCon (constructor, [ VDef (erased, []); set_value ])) p)
 
+let unit_eta_requires_a_typed_argument () =
+  let st = create () in
+  let unit =
+    {
+      parameters = 0;
+      indices = 0;
+      constructors = [||];
+      record = true;
+      eta = true;
+      projections = [||];
+      irrelevant = [||];
+      positive = [||];
+      defined = true;
+    }
+  in
+  let record =
+    add_global st ~name:"Unit" ~type_:set ~type_value:set_value (Datatype unit)
+  in
+  let constructor =
+    add_global st ~name:"unit" ~type_:(Def record)
+      ~type_value:(VDef (record, []))
+      (Constructor
+         { datatype = record; parameters = 0; fields = 0; ordinal = 0 })
+  in
+  unit.constructors <- [| constructor |];
+  let family_type = Pi (explicit "x", Def record, set) in
+  let family =
+    add_global st ~name:"Family" ~type_:family_type
+      ~type_value:(eval st [] family_type)
+      (Datatype
+         {
+           unit with
+           record = false;
+           eta = false;
+           constructors = [||];
+           indices = 1;
+         })
+  in
+  let x = variable 0 and y = variable 1 in
+  let at arg = VDef (family, [ EApp arg ]) in
+  mismatch (fun () -> Unify.equate st 2 x y);
+  mismatch (fun () -> Unify.equate_types st 2 x y);
+  mismatch (fun () -> Unify.equate st 2 (at x) (at y));
+  Unify.equate_types st 2 (at x) (at y);
+  unit.eta <- false;
+  mismatch (fun () -> Unify.equate_types st 2 (at x) (at y))
+
 let level_equations_are_inverted () =
   let st = create () in
   let a = variable 0 in
@@ -627,6 +674,8 @@ let () =
         functions_are_equal_up_to_eta;
       it "should ensure that records are equal up to eta and irrelevance"
         records_are_equal_up_to_eta_and_irrelevance;
+      it "should require a known argument type for unit eta"
+        unit_eta_requires_a_typed_argument;
       it "should ensure that level equations are inverted"
         level_equations_are_inverted;
       it "should ensure that sorts of function types follow their levels"
