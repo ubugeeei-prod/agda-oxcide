@@ -41,6 +41,17 @@
  (ocamlopt_flags
   (:standard -g -O3 -zero-alloc-check all)))
 
+(library
+ (name dashboard)
+ (public_name agx-dev.dashboard)
+ (modules dashboard)
+ (libraries agx-json))
+
+(test
+ (name dashboard_test)
+ (modules dashboard_test)
+ (libraries agx-dev.dashboard agx-json agx-test-support))
+
 (test
  (name solve_test)
  (modules solve_test)
@@ -55,7 +66,15 @@
  (name bench)
  (modules bench)
  (modes native)
- (libraries agx-dev.workloads agx-dev.stages agx-dev.measure agx-dev.solve)
+ (libraries
+  agx-dev.workloads
+  agx-dev.stages
+  agx-dev.measure
+  agx-dev.solve
+  agx-dev.dashboard
+  agx-json
+  agx-dev.exec
+  unix)
  (ocamlopt_flags
   (:standard -g -O3 -zero-alloc-check all)))
 

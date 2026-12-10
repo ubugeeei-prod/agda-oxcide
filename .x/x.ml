@@ -104,7 +104,7 @@ let setup () =
 
 let usage =
   "Usage: x [--system] [--plan] [--output rich|compact] \
-   <setup|build|test|check|fmt|fmt-check|oracle|toolchain|bench|bench-agda|profile|benchmark|mutate>\n\
+   <setup|build|test|check|fmt|fmt-check|oracle|toolchain|bench|bench-agda|profile|benchmark|dashboard|mutate>\n\
    Benchmark, profile, and mutate arguments are forwarded unchanged.\n\
    --plan prints argument vectors without executing commands.\n\
    --system uses the current environment without invoking Nix."
@@ -112,7 +112,7 @@ let usage =
 let valid = function
   | [
       ( "setup" | "build" | "test" | "check" | "fmt" | "fmt-check" | "oracle"
-      | "toolchain" );
+      | "toolchain" | "dashboard" );
     ] ->
       true
   | ("bench" | "bench-agda" | "profile") :: _ -> true
@@ -163,6 +163,18 @@ let dispatch = function
   | [ "fmt" ] -> opam [ "dune"; "fmt" ]
   | [ "fmt-check" ] -> build [ "@fmt" ]
   | [ "oracle" ] -> verify "oracle"
+  | [ "dashboard" ] ->
+      build [ ".x/bench/bench.exe" ];
+      opam
+        [
+          benchmark;
+          "dashboard";
+          ".tools/check_logs/verification.json";
+          ".x/bench/history/2026_12_10_compatibility/results.json";
+          ".x/bench/history/2026_12_10_full_context/before.csv";
+          ".x/bench/history/2026_12_10_full_context/after.csv";
+          ".x/bench/dashboard.svg";
+        ]
   | (("bench" | "bench-agda" | "profile") as action) :: arguments ->
       build [ "--profile"; "release"; ".x/bench/bench.exe" ];
       opam (benchmark :: action :: arguments)

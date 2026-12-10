@@ -52,6 +52,18 @@ features are not implemented, so the standard library does not check yet.
 Performance superiority over upstream has not been established. See [the roadmap](agda-oxcide/roadmap.md) for acceptance criteria and
 [the decision log](.x/decisions/0001_foundations.md) for the initial design.
 
+## Measured progress
+
+![Verification, compatibility, and performance snapshot](.x/bench/dashboard.svg)
+
+This dated figure separates specification/test colocation, pinned standard
+library acceptance, and measured performance. Line and branch coverage are not
+yet measured; proving that the native implementation refines its specifications
+remains open. The solver comparison is an isolated workload, not a speed claim
+over upstream Agda. See the [raw timing and allocation samples](.x/bench/history/2026_12_10_full_context/README.md),
+[all standard library outcomes](.x/bench/history/2026_12_10_compatibility/README.md),
+and [generation and limits](.x/bench/README.md#readme-snapshot).
+
 ## Development
 
 Development supports Apple Silicon macOS and x86-64/ARM64 Linux. Choose the
@@ -93,6 +105,11 @@ running agx does not require the upstream Agda oracle or benchmark tools.
 The tracked `./x` launcher works from a fresh checkout. Use `./x build`, `./x check`, and
 `./x fmt` without spelling opam switch paths. PowerShell users can use
 `./x.ps1 build`; the wrapper also supports the first `setup` invocation.
+
+`./x test` reports groups as they complete and the running behavior on interactive
+terminals. `./x --output compact test` keeps concise phase summaries. Full logs
+are retained in `.tools/check_logs/`. Native tests use the owned
+[`describe` / `it "should …"` / `expect` helpers](.x/test_support/README.md).
 
 After building, run the native product directly:
 

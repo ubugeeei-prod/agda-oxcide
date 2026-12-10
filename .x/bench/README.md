@@ -31,6 +31,7 @@ the same workload.
 | `measure` | Checksum verification, timing, document work counters, allocation sampling |
 | `bench` | The command line |
 | `solve` | Scoped metavariable solutions at 8–512 variables and a source-level implicit-argument workload |
+| `dashboard` | Accessible SVG from retained verification, compatibility, and benchmark evidence |
 
 Each has a safe model and named cases beside it. `workloads` proves that the
 expected scan results are the right ones for the generated inputs: one needle,
@@ -40,6 +41,27 @@ the last. `measure` proves the closed form of a batch's checksum and that the
 schedule has one row per run and workload. `bench` proves that exit codes are
 distinct, that the iteration count is never zero, and that an unknown workload
 name selects nothing. None of these models the measured quantities.
+
+## README snapshot
+
+After `./x check`, run `./x dashboard` to regenerate `dashboard.svg`. The command
+refuses a verification record whose implementation, test, or specification
+source hashes no longer match the checkout. The checked-in figure is dated;
+CI also renders a figure from each successful verification and retains it in
+the architecture-specific verification artifact.
+
+Verification reports count authored implementation modules with colocated tests
+and safe Agda specifications. They explicitly leave line and branch coverage
+unmeasured and native implementation refinement open. Named-case counts include
+the integration suites. These are distinct from language compatibility.
+
+The compatibility card reads the dated
+[standard library report](history/2026_12_10_compatibility/README.md).
+Timing and allocation read every retained batch in the
+[full-context comparison](history/2026_12_10_full_context/README.md), including
+slower workloads. An isolated solver ratio is not a whole-compiler or upstream
+Agda speedup. CI rendering reuses those historical performance and compatibility
+observations; it does not relabel them as fresh measurements.
 
 ## Continuous collection
 

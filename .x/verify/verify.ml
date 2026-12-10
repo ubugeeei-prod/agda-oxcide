@@ -568,6 +568,61 @@ let usage =
    <all|native|proofs|self|fixtures|oracle|naming|dependencies|licenses> \
    [--agda PATH]"
 
+let record_verification () =
+  let sources = List.concat_map files implementation_roots in
+  let implementations =
+    List.filter
+      (fun path -> suffix ".ml" path && not (suffix "_test.ml" path))
+      sources
+  in
+  let count = List.length implementations in
+  let tests =
+    List.filter
+      (fun path ->
+        Sys.file_exists (with_extension "_test.ml" path)
+        || Sys.file_exists (Filename.remove_extension path ^ "_test.sh"))
+      implementations
+    |> List.length
+  in
+  let hashed =
+    List.filter
+      (fun path ->
+        List.exists
+          (fun ext -> suffix ext path)
+          [ ".ml"; ".mli"; ".agda"; ".rs"; ".c" ])
+      sources
+  in
+  let source_hashes = run ("sha256sum" :: hashed) in
+  let time = Unix.gmtime (Unix.gettimeofday ()) in
+  let date =
+    Printf.sprintf "%04d-%02d-%02dT%02d:%02d:%02dZ" (time.tm_year + 1900)
+      (time.tm_mon + 1) time.tm_mday time.tm_hour time.tm_min time.tm_sec
+  in
+  let report =
+    Json.object_
+      [
+        ("schema", Json.int 1);
+        ("date", Json.string date);
+        ( "revision",
+          Json.string (String.trim (run [ "git"; "rev-parse"; "HEAD" ])) );
+        ( "dirty",
+          Json.bool (String.trim (run [ "git"; "status"; "--porcelain" ]) <> "")
+        );
+        ("modules", Json.int count);
+        ("specifications", Json.int count);
+        ("tested_modules", Json.int tests);
+        ("native_cases", Json.int !native_cases);
+        ("line_coverage", Json.null);
+        ("branch_coverage", Json.null);
+        ("native_refinement", Json.string "open");
+        ("source_hashes", Json.string source_hashes);
+      ]
+  in
+  make_directory ".tools/check_logs";
+  Out_channel.with_open_bin ".tools/check_logs/verification.json"
+    (fun channel -> output_string channel (Json.render report));
+  print_endline "verification: retained source hashes and coverage metadata"
+
 let main () =
   let action, agda =
     match Array.to_list Sys.argv with
@@ -586,6 +641,7 @@ let main () =
       check_proofs agda;
       check_native ();
       check_self ();
+      record_verification ();
       0
   | "native" ->
       check_native ();

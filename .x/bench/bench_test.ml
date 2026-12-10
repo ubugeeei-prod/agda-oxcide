@@ -167,6 +167,65 @@ let invalid_arguments_do_not_become_measurements () =
       [ "profile"; "source_copy"; "--sampling-rate"; "nan" ];
     ]
 
+let dashboard_publication_requires_the_verified_source_snapshot () =
+  Exec.with_directory (fun directory ->
+      let path name = Filename.concat directory name in
+      let write name text =
+        Out_channel.with_open_bin (path name) (fun channel ->
+            output_string channel text)
+      in
+      write "source" "verified source";
+      let hashes = Exec.run [ "sha256sum"; path "source" ] in
+      expect hashes.status |> to_equal (Exec.Exited 0);
+      write "verification.json"
+        (Printf.sprintf
+           "{\"schema\":1,\"date\":\"2026-12-10\",\"modules\":1,\"specifications\":1,\"tested_modules\":1,\"native_cases\":1,\"source_hashes\":%S}"
+           hashes.stdout);
+      write "compatibility.json"
+        "{\"schema\":1,\"summary\":{\"date\":\"2026-12-10\",\"total\":10,\"accepted\":1}}";
+      let csv =
+        "workload,sample,iterations,wall_ns,cpu_ns,allocated_bytes,bytes_per_op,checksum\n"
+        ^ String.concat ""
+            (List.map
+               (fun name -> name ^ ",1,1,100,100,100,100,1\n")
+               [
+                 "agda_solve_8";
+                 "agda_solve_32";
+                 "agda_solve_128";
+                 "agda_solve_512";
+                 "agda_implicit_32";
+                 "agda_check";
+               ])
+      in
+      write "before.csv" csv;
+      write "after.csv" csv;
+      let arguments =
+        "dashboard"
+        :: List.map path
+             [
+               "verification.json";
+               "compatibility.json";
+               "before.csv";
+               "after.csv";
+               "dashboard.svg";
+             ]
+      in
+      ignore (invoke arguments);
+      let read () =
+        In_channel.with_open_bin (path "dashboard.svg") In_channel.input_all
+      in
+      let published = read () in
+      require (Exec.contains published "<svg ") "missing SVG publication";
+      write "source" "changed source";
+      let result = Exec.run (!executable :: arguments) in
+      expect result.status |> to_equal (Exec.Exited 1);
+      expect (Exec.contains result.stderr "snapshot changed") |> to_equal true;
+      expect (read ()) |> to_equal ~show:Fun.id published;
+      write "verification.json" "{";
+      expect (Exec.run (!executable :: arguments)).status
+      |> to_equal (Exec.Exited 1);
+      expect (read ()) |> to_equal ~show:Fun.id published)
+
 let () =
   match Array.to_list Sys.argv with
   | [ _; path ] ->
@@ -185,5 +244,7 @@ let () =
             heap_profiles_retain_sampled_source_locations;
           it "should ensure that invalid arguments fail"
             invalid_arguments_do_not_become_measurements;
+          it "should publish dashboards only from verified source snapshots"
+            dashboard_publication_requires_the_verified_source_snapshot;
         ]
   | _ -> fail "bench_test expects the benchmark executable"

@@ -4,7 +4,38 @@ open Measure
 
 let usage =
   "Usage: performance <list|fixture|bench|bench-agda|profile> [WORKLOAD] \
-   [OPTIONS]"
+   [OPTIONS]\n\
+  \       performance dashboard VERIFICATION COMPATIBILITY BEFORE AFTER OUTPUT"
+
+let dashboard verification compatibility before after output =
+  let read path = In_channel.with_open_bin path In_channel.input_all in
+  let verification = Json.parse (read verification) in
+  let hashes =
+    match Json.member verification "source_hashes" with
+    | Some (Json.String hashes) when hashes <> "" -> hashes
+    | _ -> failwith "dashboard: missing verified source hashes; run ./x check"
+  in
+  let checked = Exec.run ~input:hashes [ "sha256sum"; "--check"; "--status" ] in
+  if checked.status <> Exec.Exited 0 then
+    failwith "dashboard: source snapshot changed; run ./x check again";
+  let svg =
+    Dashboard.render ~verification
+      ~compatibility:(Json.parse (read compatibility))
+      ~before:(read before) ~after:(read after)
+  in
+  let temporary, channel =
+    Filename.open_temp_file ~temp_dir:(Filename.dirname output) ".dashboard"
+      ".svg"
+  in
+  Fun.protect
+    ~finally:(fun () ->
+      close_out_noerr channel;
+      if Sys.file_exists temporary then Sys.remove temporary)
+    (fun () ->
+      output_string channel svg;
+      close_out channel;
+      Sys.rename temporary output);
+  Printf.printf "dashboard: %s\n" output
 
 let positive label value =
   if value <= 0 then raise (Arg.Bad (label ^ " must be positive"));
@@ -97,6 +128,8 @@ let () =
           (workloads () @ agda_workloads () @ Solve.workloads ())
     | [ _; "fixture" ] -> print_string (agda_fixture ~edited:false)
     | [ _; "fixture"; "edited" ] -> print_string (agda_fixture ~edited:true)
+    | [ _; "dashboard"; verification; compatibility; before; after; output ] ->
+        dashboard verification compatibility before after output
     | _ :: "bench" :: _ -> parse_and_run (Benchmark Small)
     | _ :: "bench-agda" :: _ -> parse_and_run (Benchmark Agda)
     | _ :: "profile" :: _ -> parse_and_run Profile
@@ -108,4 +141,13 @@ let () =
       exit 2
   | Failure message ->
       prerr_endline ("performance: " ^ message);
+      exit 1
+  | Sys_error message | Invalid_argument message ->
+      prerr_endline ("performance: " ^ message);
+      exit 1
+  | Json.Error { offset; message } ->
+      Printf.eprintf "performance: JSON byte %d: %s\n" offset message;
+      exit 1
+  | Json.Resource_exhausted | Json.Duplicate_member _ ->
+      prerr_endline "performance: invalid or oversized dashboard metadata";
       exit 1

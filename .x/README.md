@@ -43,6 +43,7 @@ tasks may invoke Dune themselves and must not retain a parent Dune build session
 | `bench` / `bench-agda` | Measure primitives / production checking stages |
 | `profile` | Sample heap allocations with source locations |
 | `benchmark` | Retain raw measurements and their environment |
+| `dashboard` | Render the README figure after a successful `check` |
 | `mutate` | Report mutants of a directory that its tests do not notice |
 
 Tests report live phase and group progress, with the running `should …` behavior

@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="762" viewBox="0 0 960 762" role="img" aria-labelledby="title description">
+<title id="title">agx verification, compatibility, and performance</title>
+<desc id="description">Source specification and test colocation, pinned standard library acceptance, and measured full-context solver performance. Line and branch coverage are not measured. Native refinement remains open.</desc>
+<style>svg{background:#fff;color:#172033;font-family:ui-sans-serif,system-ui,sans-serif}text{fill:currentColor}.card{fill:#f5f7fb;stroke:#d8deea}.track{fill:#dce3ef}.before{fill:#8493ad}.after{fill:#2563eb}.muted{fill:#58677c}@media(prefers-color-scheme:dark){svg{background:#0d1117;color:#e6edf3}.card{fill:#161d29;stroke:#303c50}.track{fill:#303c50}.muted{fill:#a5b4ca}.after{fill:#6fa4ff}}</style>
+<text x="28" y="39" font-size="26">agx · measured progress</text>
+<text x="28" y="65" font-size="13">Last verified source snapshot · 2026-12-10T06:39:16Z</text>
+<rect class="card" x="28" y="86" width="292" height="182" rx="12"/>
+<rect class="card" x="334" y="86" width="292" height="182" rx="12"/>
+<rect class="card" x="640" y="86" width="292" height="182" rx="12"/>
+<text x="46" y="113" font-size="15">VERIFICATION</text>
+<text x="46" y="145" font-size="25">87 / 87</text>
+<text x="46" y="167" font-size="13">colocated safe Agda specifications</text>
+<rect class="track" x="46" y="180" width="256" height="7" rx="3"/><rect class="after" x="46" y="180" width="256.00" height="7" rx="3"/>
+<text x="46" y="213" font-size="13">87/87 modules with tests · 672 named cases</text>
+<text x="46" y="238" font-size="12">Line/branch coverage: not measured</text>
+<text x="352" y="113" font-size="15">WORKFLOWS</text>
+<text x="352" y="145" font-size="17">check · fmt · lint · prove · lsp</text>
+<text x="352" y="169" font-size="13">Available over the implemented subset</text>
+<text x="352" y="201" font-size="15">Native build / run: pending</text>
+<text x="352" y="238" font-size="12">Native implementation refinement: open</text>
+<text x="658" y="113" font-size="15">PINNED STANDARD LIBRARY</text>
+<text x="658" y="145" font-size="25">172 / 1187</text>
+<text x="658" y="167" font-size="13">modules accepted · 14.5%</text>
+<rect class="track" x="658" y="180" width="256" height="7" rx="3"/><rect class="after" x="658" y="180" width="37.10" height="7" rx="3"/>
+<text x="658" y="213" font-size="13">Module acceptance, not language completion</text>
+<text x="658" y="238" font-size="12">Measured 2026-12-10</text>
+<text x="28" y="307" font-size="20">Full-context metavariable resolution</text>
+<text x="28" y="330" font-size="13">Median time per operation · shared Apple Silicon host · 11 batches × 128 operations</text>
+<rect class="before" x="28" y="346" width="12" height="8"/><rect class="after" x="146" y="346" width="12" height="8"/>
+<text x="46" y="355" font-size="12">General lookup</text>
+<text x="164" y="355" font-size="12">Identity path</text>
+<text x="28" y="393" font-size="13">Solve · 8 variables</text>
+<rect class="before" x="264" y="383" width="360.00" height="8" rx="2"/><rect class="after" x="264" y="395" width="283.10" height="8" rx="2"/>
+<text x="644" y="391" font-size="12">364 ns</text>
+<text x="644" y="406" font-size="12">286 ns</text>
+<text x="799" y="397" font-size="19">1.27×</text>
+<text x="28" y="438" font-size="13">Solve · 32 variables</text>
+<rect class="before" x="264" y="428" width="360.00" height="8" rx="2"/><rect class="after" x="264" y="440" width="118.63" height="8" rx="2"/>
+<text x="644" y="436" font-size="12">2.20 µs</text>
+<text x="644" y="451" font-size="12">725 ns</text>
+<text x="799" y="442" font-size="19">3.03×</text>
+<text x="28" y="483" font-size="13">Solve · 128 variables</text>
+<rect class="before" x="264" y="473" width="360.00" height="8" rx="2"/><rect class="after" x="264" y="485" width="32.61" height="8" rx="2"/>
+<text x="644" y="481" font-size="12">38.00 µs</text>
+<text x="644" y="496" font-size="12">3.44 µs</text>
+<text x="799" y="487" font-size="19">11.04×</text>
+<text x="28" y="528" font-size="13">Solve · 512 variables</text>
+<rect class="before" x="264" y="518" width="360.00" height="8" rx="2"/><rect class="after" x="264" y="530" width="10.73" height="8" rx="2"/>
+<text x="644" y="526" font-size="12">501.10 µs</text>
+<text x="644" y="541" font-size="12">14.94 µs</text>
+<text x="799" y="532" font-size="19">33.54×</text>
+<text x="28" y="573" font-size="13">Source implicit · 32 variables</text>
+<rect class="before" x="264" y="563" width="360.00" height="8" rx="2"/><rect class="after" x="264" y="575" width="338.49" height="8" rx="2"/>
+<text x="644" y="571" font-size="12">49.28 µs</text>
+<text x="644" y="586" font-size="12">46.34 µs</text>
+<text x="799" y="577" font-size="19">1.06×</text>
+<text x="28" y="618" font-size="13">Complete source check</text>
+<rect class="before" x="264" y="608" width="353.49" height="8" rx="2"/><rect class="after" x="264" y="620" width="360.00" height="8" rx="2"/>
+<text x="644" y="616" font-size="12">684.20 µs</text>
+<text x="644" y="631" font-size="12">696.80 µs</text>
+<text x="799" y="622" font-size="19">0.98×</text>
+<text x="28" y="690" font-size="15">512-variable heap allocation: 79073 → 34073 bytes/op (−56.9%)</text>
+<text x="28" y="717" font-size="12">Isolated solver gains are not whole-compiler or upstream Agda speedups. Full source timing is within noise.</text>
+<text x="28" y="741" font-size="12">Independent upstream proof checks remain required. Raw samples, source hashes, and limits are linked in README.</text>
+</svg>
