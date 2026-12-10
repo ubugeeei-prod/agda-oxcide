@@ -21,6 +21,20 @@ let every_unicode_scalar_agrees_with_the_standard_encoder () =
           ignore (Utf8.encode_into encoded ~offset:0 scalar))
   done
 
+(* Bytes around the written scalar keep their values. *)
+let encoding_writes_only_its_own_bytes () =
+  List.iter
+    (fun scalar ->
+      let output = Bytes.make 8 '\x55' in
+      let width = Utf8.encode_into output ~offset:2 scalar in
+      for index = 0 to 7 do
+        if index < 2 || index >= 2 + width then
+          require
+            (Bytes.get output index = '\x55')
+            (Printf.sprintf "encoding U+%04X changed byte %d" scalar index)
+      done)
+    [ 0x41; 0xe9; 0x20ac; 0x1f600 ]
+
 let malformed_sequences_never_become_scalars () =
   List.iter
     (fun text ->
@@ -41,6 +55,10 @@ let malformed_sequences_never_become_scalars () =
       "\xff";
       "\xe2\x82";
       "\xf0\x90\x80";
+      (* A lead byte followed by a byte that does not continue it. *)
+      "\xc2A";
+      "\xe2\x82A";
+      "\xf0\x90\x80A";
     ]
 
 let byte_sequences_agree_with_the_standard_decoder () =
@@ -99,6 +117,8 @@ let () =
     [
       case "every Unicode scalar agrees with the standard encoder"
         every_unicode_scalar_agrees_with_the_standard_encoder;
+      case "encoding writes only its own bytes"
+        encoding_writes_only_its_own_bytes;
       case "malformed sequences are rejected one byte at a time"
         malformed_sequences_never_become_scalars;
       case "20,000 byte sequences agree with the standard decoder"

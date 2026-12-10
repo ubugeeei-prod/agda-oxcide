@@ -58,11 +58,19 @@ let invalid_ranges_are_rejected () =
     (fun search ->
       List.iter
         (fun (start, length) ->
-          invalid_argument (fun () -> ignore (search "abc" 'a' ~start ~length)))
+          (* The range check rejects it, before any byte is read. *)
+          raises ~expected:"Scan: invalid byte range"
+            ~matches:(function
+              | Invalid_argument message ->
+                  String.equal message "Scan: invalid byte range"
+              | _ -> false)
+            (fun () -> ignore (search "abc" 'a' ~start ~length)))
         [
           (-1, 0);
           (0, -1);
           (4, 0);
+          (1, 3);
+          (3, 1);
           (1, max_int);
           (max_int, 0);
           (min_int, 0);

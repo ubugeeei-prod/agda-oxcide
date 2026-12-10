@@ -78,6 +78,19 @@ let nesting_and_size_are_bounded () =
   exhausted (fun () -> parse ~max_depth:3 (nested 4));
   ignore (parse ~max_values:3 "(a b)");
   exhausted (fun () -> parse ~max_values:3 "(a b c)");
+  (* Closing a group gives its depth back to the groups after it. *)
+  ignore (parse_many ~max_depth:1 "(a) (b) (c)");
+  exhausted (fun () -> parse_many ~max_depth:1 "(a) ((b))");
+  (* Quoted atoms are values too. *)
+  exhausted (fun () -> parse ~max_values:2 {|("a" "b")|});
+  (* The documented defaults: 256 levels and one million values. *)
+  ignore (parse (nested 256));
+  exhausted (fun () -> parse (nested 257));
+  let values count =
+    "(" ^ String.concat " " (List.init (count - 1) (fun _ -> "a")) ^ ")"
+  in
+  ignore (parse (values 1_000_000));
+  exhausted (fun () -> parse (values 1_000_001));
   (* Depth is not recursion: far deeper than any call stack would allow. *)
   let deep = 200_000 in
   let rec depth_of count = function
