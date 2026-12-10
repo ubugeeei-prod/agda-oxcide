@@ -49,13 +49,13 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-11 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library. Of those, 387 check.
+1,187 modules under `src` of the pinned standard library. Of those, 390 check.
 Each failure is recorded at its first diagnostic, including those that come
 from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 92 | use of a generalizable variable in an application at line 42 | `Data.Vec.Base` |
+| 92 | termination of `diagonal` after `map tail` at line 183 | `Data.Vec.Base` |
 | 59 | qualified operator with multiple name parts at line 66 | `Data.List.Relation.Unary.Any` |
 | 54 | an implicit argument to `trans` remains unsolved at line 654 | `Data.Nat.Properties` |
 | 43 | `Agda.Builtin.Size` | `Size` |

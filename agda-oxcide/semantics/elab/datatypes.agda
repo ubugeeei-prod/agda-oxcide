@@ -72,6 +72,29 @@ _ = λ d → refl
 -- Levels with variables are compared by the kernel's level normal form; the
 -- parameter and index telescopes are covered by the executable cases.
 
+data Vec (A : Set) : ℕ → Set where
+  nil : Vec A 0
+  cons : ∀ {n} → A → Vec A n → Vec A (suc n)
+
+private
+  variable
+    k : ℕ
+
+-- The element type is a parameter, and the length is a hidden index.
+data Witness (A : Set) : Vec A k → Set where
+  empty : Witness A nil
+  step : ∀ {x} {xs : Vec A k} → Witness A xs → Witness A (cons x xs)
+
+witness : Witness ℕ {k = 1} (cons 0 nil)
+witness = step empty
+
+witness-length : ∀ {A : Set} {xs : Vec A k} → Witness A xs → ℕ
+witness-length empty = 0
+witness-length (step rest) = suc (witness-length rest)
+
+length-one : witness-length witness ≡ 1
+length-one = refl
+
 -- The same generalized index can constrain a constructor field and result.
 private
   variable

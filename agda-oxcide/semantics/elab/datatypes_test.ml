@@ -78,6 +78,39 @@ data Fixed (n : ℕ) : ℕ → Set where
 fixed : (k : ℕ) → Fixed k k
 fixed k = same
 |});
+  it "should generalize variables in index domains after the parameters"
+    (fun () ->
+      accepts
+        {|
+data Vec (A : Set) : ℕ → Set where
+  [] : Vec A 0
+  _∷_ : ∀ {n} → A → Vec A n → Vec A (suc n)
+
+variable n : ℕ
+
+data Witness (A : Set) : Vec A n → Set where
+  empty : Witness A []
+  step : ∀ {x} {xs : Vec A n} → Witness A xs → Witness A (x ∷ xs)
+
+witness : Witness ℕ {n = 1} (0 ∷ [])
+witness = step empty
+
+length : {A : Set} {xs : Vec A n} → Witness A xs → ℕ
+length empty = 0
+length (step rest) = suc (length rest)
+
+witness-length : length witness ≡ 1
+witness-length = refl
+|});
+  it "should reject a generalized index in the datatype's sort" (fun () ->
+      rejects
+        {|
+open import Agda.Primitive using (Level)
+variable ℓ : Level
+data Bad : ℕ → Set ℓ where
+  bad : Bad {ℓ = ℓ} 0
+|}
+        "the sort of a datatype cannot depend on its indices");
   it "should check the target, parameters, and sort after generalization"
     (fun () ->
       rejects

@@ -22,7 +22,13 @@ let data_header ?(is_record = false) e ctx token name params
       (fun count (binding : Parse.binding) -> count + List.length binding.names)
       0 params
   in
-  let term, _ = Expression.check_type e inner signature in
+  let term =
+    if is_record then fst (Expression.check_type e inner signature)
+    else
+      (* Generalization after the parameter telescope introduces indices. *)
+      let term, _, _ = Generalization.signature ~sorts:true e inner signature in
+      term
+  in
   (* Count the indices and find the sort the datatype lives in. *)
   let rec peel level count type_ =
     match Core.force e.core type_ with

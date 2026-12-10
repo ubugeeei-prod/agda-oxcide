@@ -121,6 +121,8 @@ The [linear constructor index comparison](history/2026_12_11_linear_constructor_
 checks injectivity without K and measures the added constructor analysis.
 The [deferred constructor comparison](history/2026_12_11_deferred_constructors/README.md)
 checks overloads that need a later operand and measures already accepted modules.
+The [datatype index comparison](history/2026_12_11_generalized_datatype_indices/README.md)
+checks hidden generalized indices and measures the cost on existing modules.
 The [JSON string comparison](history/2026_12_10_json_string_allocation/README.md)
 tracks the heap and timing cost of string decoding in these editor workloads.
 The [parsed import experiment](history/2026_12_11_parsed_import_reuse/README.md)
