@@ -59,6 +59,7 @@ let session ?max_steps ?max_depth ?solve ~load () =
     generalized = Hashtbl.create 16;
     kept_types = Hashtbl.create 16;
     fields = Hashtbl.create 64;
+    field_names = Hashtbl.create 64;
     solve;
   }
 

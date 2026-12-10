@@ -111,6 +111,139 @@ let public_openings_are_exported_again () =
   rejects ~modules:[ lib; quiet ] "open import Quiet\nc : Colour\nc = red\n"
     "not in scope: Colour"
 
+let two_modules =
+  {|
+module A where
+  x : ℕ
+  x = 0
+  infixl 6 _⊕_
+  _⊕_ : ℕ → ℕ → ℕ
+  m ⊕ n = m
+  data D : Set where
+    c : D
+module B where
+  x : ℕ
+  x = 1
+  infixl 6 _⊕_
+  _⊕_ : ℕ → ℕ → ℕ
+  m ⊕ n = n
+  c : ℕ
+  c = 2
+  data E : Set where
+    d : E
+|}
+
+let a_name_brought_twice_is_ambiguous_where_it_is_used () =
+  let both = two_modules ^ "open A\nopen B\n" in
+  (* Opening both is no error: a name keeps its module, and what only one
+     of them has is not touched. *)
+  accepts (both ^ "g : A.x ≡ 0\ng = refl\nh : E\nh = d\n");
+  rejects (both ^ "y : ℕ\ny = x\n") "ambiguous name: it could be";
+  rejects (both ^ "y : ℕ\ny = 1 ⊕ 2\n") "ambiguous name";
+  rejects (both ^ "k : ℕ\nk = c\n") "ambiguous name";
+  (* A binder of that name is a variable as ever, *)
+  accepts
+    (both
+   ^ {|
+f : ℕ → ℕ
+f x = x
+g : ℕ → ℕ
+g = λ x → x
+h : ℕ
+h = let x = 3 in x
+i : (x : ℕ) → x ≡ x
+i x = refl
+|}
+    );
+  (* and in a pattern the name is the constructor, if one of them is. *)
+  accepts (both ^ "f : D → ℕ\nf c = 0\n");
+  (* The same thing reached twice is itself, and hiding one of two leaves
+     the other. *)
+  accepts
+    (two_modules
+   ^ {|
+open A
+open A
+open B hiding (x; _⊕_; c)
+y : x ⊕ x ≡ 0
+y = refl
+z : D
+z = c
+|}
+    );
+  (* A name is ambiguous only where both are open, *)
+  rejects
+    (two_modules ^ "open A\nmodule Inner where\n  open B\n  y : ℕ\n  y = x\n")
+    "ambiguous name";
+  accepts
+    (two_modules ^ "open A\nmodule Inner where\n  open B\nz : x ≡ 0\nz = refl\n");
+  (* and also against a definition that was there before. *)
+  rejects
+    (two_modules ^ "x : ℕ\nx = 5\nopen A using (x)\ny : ℕ\ny = x\n")
+    "ambiguous name"
+
+let a_public_opening_exports_a_name_once () =
+  rejects
+    (two_modules ^ "module C where\n  open A public\n  open B public\n")
+    "duplicate definition of";
+  rejects
+    (two_modules ^ "module C where\n  x : ℕ\n  x = 1\n  open A public\n")
+    "duplicate definition of x: the module already exports that name";
+  (* The same thing may be exported twice, constructors share a name, and a
+     private name is not exported. *)
+  accepts
+    (two_modules
+   ^ {|
+module C where
+  open A public
+  open A public
+  open B public using (E; d)
+open C
+y : x ≡ 0
+y = refl
+module Shared where
+  data F : Set where
+    c : F
+module G where
+  open A public using (D; c)
+  open Shared public
+open G
+k : F
+k = c
+|}
+    );
+  accepts
+    (two_modules
+   ^ {|
+module H where
+  private
+    x : ℕ
+    x = 1
+  open A public using (x)
+z : H.x ≡ 0
+z = refl
+|}
+    );
+  (* Fields share a name too, and so does what an opened record makes of
+     them; a definition of a record's module does not. *)
+  let record =
+    "record P : Set where\n  field\n    a : ℕ\n  b : ℕ\n  b = suc a\n"
+  in
+  let q body =
+    record ^ "record Q : Set where\n  field\n    p : P\n    q : P\n" ^ body
+  in
+  accepts (q "  open P p public\n  open P q public using (a)\n");
+  accepts
+    (record
+   ^ "record Q : Set where\n  field\n    p : P\n    a : ℕ\n  open P p public\n"
+    );
+  rejects
+    (q "  open P p public\n  open P q public using (b)\n")
+    "duplicate definition of b";
+  rejects
+    (q "  open P p\n  open P q\n  r : ℕ\n  r = b\n")
+    "ambiguous name: more than one opening brings it"
+
 let modules_are_found_checked_once_and_acyclic () =
   rejects "open import Nowhere\n" "module not found: Nowhere";
   rejects
@@ -235,6 +368,10 @@ let () =
         public_openings_are_exported_again;
       case "a name takes the module of its name along"
         a_name_takes_the_module_of_its_name_along;
+      case "a name brought twice is ambiguous where it is used"
+        a_name_brought_twice_is_ambiguous_where_it_is_used;
+      case "a public opening exports a name once"
+        a_public_opening_exports_a_name_once;
       case "modules of one name are looked up together"
         modules_of_one_name_are_looked_up_together;
       case "modules are found, checked once, and acyclic"

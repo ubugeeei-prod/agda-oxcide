@@ -84,6 +84,8 @@ let apply e (ctx : ctx) token (contents : entity Scope.t)
               install e copy (bound ctx.level (Body term));
               if Hashtbl.mem e.session.irrelevant member then
                 Hashtbl.replace e.session.irrelevant copy ();
+              if Hashtbl.mem e.session.field_names member then
+                Hashtbl.replace e.session.field_names copy ();
               Global (copy, ctx.level, wanted - supplied)
           | Global (_, _, wanted) when wanted < 0 ->
               unsupported e token

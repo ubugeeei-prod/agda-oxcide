@@ -263,7 +263,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
           e.scope <- Scope.add_module e.scope path contents;
           if not e.private_ then
             e.exports <- Scope.add_module e.exports path contents;
-          if opened then merge_scope e ~public:directive.public contents
+          if opened then merge_scope e token ~public:directive.public contents
       | None ->
           fail e target.first
             ("no module " ^ Parse.name_text e.tokens target ^ " in scope"))
@@ -300,7 +300,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
           | None -> components e name)
           (if opened then loaded else apply_directive e token loaded directive);
         if opened then
-          merge_scope e ~public:directive.public
+          merge_scope e token ~public:directive.public
             (apply_directive e token loaded directive))
       else
         (* A file with parameters, given them where it is imported. What is
@@ -320,10 +320,10 @@ and declare_one e ctx (declaration : Parse.declaration) =
               (if opened then applied
                else apply_directive e token applied directive);
             if opened then
-              merge_scope e ~public:directive.public
+              merge_scope e token ~public:directive.public
                 (apply_directive e token applied directive)
         | true, None ->
-            merge_scope e ~public:directive.public
+            merge_scope e token ~public:directive.public
               (Applied_modules.apply e ctx token loaded
                  (apply_directive e token loaded directive)
                  arguments))
@@ -335,7 +335,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
               (apply_directive e token contents directive)
               arguments
           in
-          merge_scope e ~public:directive.public
+          merge_scope e token ~public:directive.public
             (if arguments = [] && directive.public && ctx.level > 0 then
                foreign opened
              else opened)
@@ -454,14 +454,13 @@ and module_ e ctx token name params body =
   e.scope <- scope;
   e.exports <- exports;
   e.declared <- declared;
-  ignore token;
   match name with
   | Some name ->
       let path = components e name in
       e.scope <- Scope.add_module e.scope path contents;
       if not e.private_ then
         e.exports <- Scope.add_module e.exports path contents
-  | None -> merge_scope e ~public:(not e.private_) contents
+  | None -> merge_scope e token ~public:(not e.private_) contents
 
 (* Local definitions are lifted over the whole context and stay private. *)
 let local_block ~shadowing e ctx (list : Parse.declaration list) continue =

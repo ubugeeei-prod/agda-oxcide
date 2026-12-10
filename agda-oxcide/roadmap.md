@@ -85,6 +85,8 @@ language is implemented.
   field. See decision 0096.
 - [x] A declaration is refused when its name is already in scope. See
   decision 0110.
+- [x] A name that openings bring twice is ambiguous where it is used, and a
+  public opening exports a name once. See decision 0111.
 - [ ] The rows of the table, in order.
 
 ### Performance TODOs

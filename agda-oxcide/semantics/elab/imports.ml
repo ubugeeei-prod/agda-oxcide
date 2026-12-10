@@ -57,26 +57,62 @@ let foreign scope =
   in
   Scope.map scope entity
 
-let merge_scope e ~public (contents : entity Scope.t) =
+(* Whether two entries of one name are the same thing, or may stand side by
+   side: a definition reached a second way is itself, constructors share a
+   name with constructors, and fields with fields. *)
+let compatible e (left : entity) (right : entity) =
+  let field = function
+    | Global (id, _, _) -> Hashtbl.mem e.session.field_names id
+    | _ -> false
+  in
+  match (left, right) with
+  | Global (left_id, _, _), Global (right_id, _, _) ->
+      left_id = right_id || (field left && field right)
+  | Constructors _, Constructors _ | Notation _, Notation _ -> true
+  | left, right -> left = right
+
+(* What a name stands for when an opened module brings it where it already
+   stands for something. Constructors stand side by side, and of two
+   compatible entries the later is taken. Anything else leaves the name
+   ambiguous: it stands for neither, and only a use of it is an error. *)
+let overlay e (existing : entity Scope.entry) (added : entity Scope.entry) =
+  let candidates = function Ambiguous list -> list | entity -> [ entity ] in
+  match (existing.entity, added.entity) with
+  | Constructors before, Constructors after ->
+      {
+        Scope.entity =
+          Constructors
+            (after @ List.filter (fun id -> not (List.mem id after)) before);
+        fixity = Scope.merge_fixity added.fixity existing.fixity;
+      }
+  | before, after when compatible e before after -> added
+  | Ambiguous list, after when List.exists (compatible e after) list -> existing
+  | before, after ->
+      {
+        Scope.entity = Ambiguous (candidates before @ candidates after);
+        fixity = Scope.merge_fixity added.fixity existing.fixity;
+      }
+
+(* Bring the names of an opened module into scope. What is opened [public]
+   becomes the module's own, so there a name that the module already exports
+   as something else is declared twice. *)
+let merge_scope e token ~public (contents : entity Scope.t) =
+  let add scope name (entry : entity Scope.entry) =
+    Scope.add scope name
+      (match Scope.find scope name with
+      | Some existing -> overlay e existing entry
+      | None -> entry)
+  in
   Scope.fold_names contents () (fun name (entry : entity Scope.entry) () ->
-      let merged =
-        match (entry.entity, Scope.find e.scope name) with
-        | Constructors added, Some { entity = Constructors existing; _ } ->
-            {
-              Scope.entity =
-                Constructors
-                  (added
-                  @ List.filter (fun id -> not (List.mem id added)) existing);
-              fixity =
-                (match Scope.find e.scope name with
-                | Some existing ->
-                    Scope.merge_fixity entry.fixity existing.fixity
-                | None -> entry.fixity);
-            }
-        | _ -> entry
-      in
-      e.scope <- Scope.add e.scope name merged;
-      if public then e.exports <- Scope.add e.exports name entry);
+      (if public then
+         match Scope.find e.exports name with
+         | Some existing when not (compatible e existing.entity entry.entity) ->
+             fail e token
+               ("duplicate definition of " ^ name
+              ^ ": the module already exports that name")
+         | _ -> ());
+      e.scope <- add e.scope name entry;
+      if public then e.exports <- add e.exports name entry);
   Scope.fold_modules contents () (fun name inner () ->
       bind_module e ~public name inner)
 

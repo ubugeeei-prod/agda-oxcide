@@ -288,6 +288,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
           if e.root then e.session.definitions <- e.session.definitions + 1;
           projections.(index) <- projection;
           Hashtbl.replace e.session.fields projection (id, index);
+          Hashtbl.replace e.session.field_names projection ();
           if binder.irrelevant then
             Hashtbl.replace e.session.irrelevant projection ();
           let rec wrap count tree =

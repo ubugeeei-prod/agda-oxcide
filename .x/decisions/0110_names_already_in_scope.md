@@ -60,5 +60,5 @@ own names are in the way.
 - `let f = 1 ; f = 2 in f`, which upstream accepts, is read as two clauses
   of one function and refused.
 - Pattern synonyms that share a name.
-- A name that two opened modules both bring in is not ambiguous here; the
-  later one is used.
+- A name that two opened modules both bring in was not ambiguous; see
+  decision 0111.

@@ -11,7 +11,7 @@ let rec pattern_of e ctx (expr : Parse.expr) =
   | Parse.Dot inner -> P_dot inner
   | Parse.As (name, inner) -> P_as (text e name, name, pattern_of e ctx inner)
   | Parse.Ident -> (
-      match find_entity e expr with
+      match pattern_entity e expr.first (find_entity e expr) with
       | Some (Constructors ids) -> P_con (ids, [], expr.first)
       | Some (Synonym synonym) -> Synonyms.pattern e expr.first synonym []
       | _ ->
@@ -52,7 +52,7 @@ and pattern_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
   | Mixfix.Leaf atom -> pattern_of e ctx atom
   | Mixfix.Apply (Mixfix.Leaf ({ form = Parse.Ident; _ } as head), arguments)
     -> (
-      match find_entity e head with
+      match pattern_entity e head.first (find_entity e head) with
       | Some (Constructors ids) ->
           P_con (ids, List.map (argument_pattern e ctx) arguments, head.first)
       | Some (Synonym synonym) ->

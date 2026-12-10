@@ -55,9 +55,13 @@ let rec bind_pattern e ctx (tree : Parse.expr Mixfix.tree) term type_ =
   | Mixfix.Leaf { form = Parse.Underscore; _ } -> ()
   | Mixfix.Leaf ({ form = Parse.Ident; _ } as atom) when atom.first = atom.last
     -> (
-      match Scope.find e.scope (text e atom.first) with
-      | Some { entity = Constructors _; _ } ->
-          constructor atom.first (text e atom.first) []
+      match
+        pattern_entity e atom.first
+          (Option.map
+             (fun (entry : entity Scope.entry) -> entry.entity)
+             (Scope.find e.scope (text e atom.first)))
+      with
+      | Some (Constructors _) -> constructor atom.first (text e atom.first) []
       | _ -> variable atom)
   | Mixfix.Operator (name, origin, arguments) ->
       constructor origin.first name arguments

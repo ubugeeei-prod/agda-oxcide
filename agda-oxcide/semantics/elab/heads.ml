@@ -54,6 +54,7 @@ let head_of_entity e ctx token = function
   | Notation _ ->
       fail e token "a notation can only be used with all of its parts"
   | Synonym synonym -> Head_synonym synonym
+  | Ambiguous candidates -> ambiguous e token candidates
 
 let head_of_name e ctx token name =
   let index = local 0 name ctx.names in

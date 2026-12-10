@@ -37,6 +37,7 @@ type entity =
   | Sort_name of universe
   | Notation of notation
   | Synonym of synonym
+  | Ambiguous of entity list
 
 (* A notation from a [syntax] declaration. It is in scope under an operator
    name made of its parts, and stands for [target] applied to arguments taken
@@ -91,6 +92,9 @@ type session = {
   irrelevant : (int, unit) Hashtbl.t;
   (* For the projection of a record field, the record and the field's index. *)
   fields : (int, int * int) Hashtbl.t;
+  (* The definitions that name a field: a projection, or what applying a
+     module made of one. Such names may be shared. *)
+  field_names : (int, unit) Hashtbl.t;
   (* For a metavariable that stands for a generalizable variable: over how
      many variables it was made, and its type. Such a metavariable is never
      solved once it has become an argument, so its type cannot be read off
@@ -304,6 +308,39 @@ let find_entity e (expr : Parse.expr) =
           (fun (entry : entity Scope.entry) -> entry.entity)
           (Scope.find scope name)
 
+(* A name that more than one opened module brings stands for none of them,
+   and using it is an error. *)
+let ambiguous e token candidates =
+  let names =
+    List.filter_map
+      (function
+        | Global (id, _, _) | Constructors (id :: _) ->
+            Some (Core.global e.core id).name
+        | _ -> None)
+      candidates
+  in
+  fail e token
+    ("ambiguous name: "
+    ^
+    match List.sort_uniq String.compare names with
+    | [] | [ _ ] -> "more than one opening brings it"
+    | names -> "it could be " ^ String.concat " or " names)
+
+(* What a name stands for in a pattern. Only constructors and pattern
+   synonyms count there: a name that is ambiguous between other things is a
+   variable, and one that could be a constructor is that constructor. *)
+let pattern_entity e token = function
+  | Some (Ambiguous candidates) -> (
+      match
+        List.filter
+          (function Constructors _ | Synonym _ -> true | _ -> false)
+          candidates
+      with
+      | [] -> None
+      | [ found ] -> Some found
+      | _ -> ambiguous e token candidates)
+  | found -> found
+
 (* Whether a declared signature still waits for its definition. *)
 let is_pending e id =
   List.exists (fun (other, _) -> Int.equal other id) e.pending
@@ -348,7 +385,7 @@ let fresh e token name naming =
     match (found, naming) with
     | Some { entity = Constructors _; _ }, Constructor -> true
     | Some { entity = Global (id, _, _); _ }, Field ->
-        Hashtbl.mem e.session.fields id
+        Hashtbl.mem e.session.field_names id
     | _ -> false
   in
   let taken =
