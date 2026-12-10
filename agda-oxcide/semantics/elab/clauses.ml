@@ -63,7 +63,7 @@ let rec normalize e (p : problem) bounds =
                 match (row, pattern) with
                 | None, _ -> None
                 | Some row, P_con (ids, arguments, token) ->
-                    if List.mem constructor ids then
+                    if List.exists (Int.equal constructor) ids then
                       Some
                         (List.fold_left absorb row
                            (List.combine

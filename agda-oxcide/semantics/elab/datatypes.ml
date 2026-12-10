@@ -175,7 +175,9 @@ let data e ctx token name params signature constructors =
       let info = Option.get (datatype_of e id) in
       let sort = data_sort e inner id in
       let ids = ref [] in
+      let count = ref 0 in
       let names = ref [] in
+      let spellings = ref (Spellings.of_list []) in
       let origins = ref [] in
       List.iter
         (fun (declaration : Parse.declaration) ->
@@ -223,7 +225,7 @@ let data e ctx token name params signature constructors =
                       "this constructor does not fit in the universe of its \
                        datatype";
                   let spelling = text e constructor_name in
-                  if List.mem spelling !names then
+                  if Spellings.mem spelling !spellings then
                     fail e constructor_name ("duplicate constructor " ^ spelling);
                   (match Scope.find e.scope spelling with
                   | Some { entity = Constructors _; _ } -> ()
@@ -240,7 +242,7 @@ let data e ctx token name params signature constructors =
                       (Constructor
                          {
                            datatype = id;
-                           ordinal = List.length !ids;
+                           ordinal = !count;
                            parameters = inner.level;
                            fields;
                          })
@@ -248,7 +250,9 @@ let data e ctx token name params signature constructors =
                   if e.root then
                     e.session.definitions <- e.session.definitions + 1;
                   ids := constructor :: !ids;
-                  names := spelling :: !names)
+                  incr count;
+                  names := spelling :: !names;
+                  spellings := Spellings.add spelling !spellings)
                 constructor_names
           | _ ->
               fail e declaration.token
