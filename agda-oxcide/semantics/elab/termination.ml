@@ -53,10 +53,11 @@ let rec compare_size core size argument pattern =
               else if List.mem Lt orders then Lt
               else Le
           | _ -> applied ())
-    | VLit (Nat number) when number > 0 ->
-        if compare_size core size argument (VLit (Nat (number - 1))) <> Unknown
-        then Lt
-        else Unknown
+    | VLit (Nat number) -> (
+        (* The proper subterms of a compact numeral are its predecessors. *)
+        match argument with
+        | VLit (Nat smaller) when smaller < number -> Lt
+        | _ -> Unknown)
     | _ -> applied ()
 
 let rec tree_arity = function

@@ -72,3 +72,15 @@ module HiddenIndex where
 
   example : count (step (step finish)) ≡ 2
   example = refl
+
+module LiteralIndex where
+  data Entry : ℕ → Set where
+    low : Entry 0
+    high : Entry 1_000_000_000
+
+  value : (n : ℕ) → Entry n → ℕ
+  value .0 low = 0
+  value .1_000_000_000 high = value 0 low
+
+  descends : value 1_000_000_000 high ≡ 0
+  descends = refl
