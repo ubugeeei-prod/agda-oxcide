@@ -44,6 +44,28 @@ let run ?(expected = 0) arguments =
            expected path
            (String.sub output tail (String.length output - tail)))
 
+(* Machine-readable output must never include progress messages from stderr.
+   Keep both streams as evidence, including failed and cold-cache requests. *)
+let run_stdout arguments =
+  let result = Exec.run ~timeout:300. ~max_output:8_388_608 arguments in
+  incr log_number;
+  let directory = Printf.sprintf ".tools/check_logs/%d" (Unix.getpid ()) in
+  make_directory directory;
+  let base = Printf.sprintf "%s/command_%04d" directory !log_number in
+  let save suffix text =
+    Out_channel.with_open_bin (base ^ suffix) (fun channel ->
+        output_string channel text)
+  in
+  save ".stdout.log" result.stdout;
+  save ".stderr.log" result.stderr;
+  match result.status with
+  | Exec.Exited 0 -> result.stdout
+  | _ ->
+      fail
+        (Printf.sprintf "%s failed; full logs: %s.*.log\n%s"
+           (String.concat " " arguments)
+           base result.stderr)
+
 let lines text =
   String.split_on_char '\n' text |> List.filter (fun line -> line <> "")
 
@@ -209,7 +231,7 @@ let check_proofs agda =
 
 let check_licenses () =
   let metadata =
-    run
+    run_stdout
       [
         "cargo";
         "metadata";

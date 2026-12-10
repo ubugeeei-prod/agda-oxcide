@@ -8,6 +8,12 @@ let self = absolute Sys.executable_name
 
 let mock_child () =
   match (Sys.getenv_opt "AGX_VERIFY_MOCK", Filename.basename Sys.argv.(0)) with
+  | Some mode, "cargo" ->
+      prerr_endline
+        (if mode = "cargo_error" then "package download failed"
+         else "Downloading crates ...");
+      print_endline "{\"packages\":[]}";
+      exit (if mode = "cargo_error" then 9 else 0)
   | Some _, "agda" ->
       Array.iter print_endline Sys.argv;
       exit 0
@@ -148,6 +154,40 @@ let cargo_filenames_are_allowed_only_at_the_backend_boundary () =
           write "lib/Cargo.toml";
           ignore (expect 1 [ "naming" ])))
 
+let cargo_metadata_excludes_progress_and_preserves_failures () =
+  Exec.with_directory (fun directory ->
+      Unix.symlink self (Filename.concat directory "cargo");
+      let previous = Sys.getcwd () in
+      Unix.chdir directory;
+      Fun.protect
+        ~finally:(fun () -> Unix.chdir previous)
+        (fun () ->
+          List.iter
+            (fun path -> Unix.mkdir path 0o700)
+            [
+              "agda-oxcide";
+              "agda-oxcide/native";
+              "agda-oxcide/native/cranelift";
+            ];
+          Out_channel.with_open_bin "agda-oxcide/native/cranelift/notices.md"
+            (fun _ -> ());
+          let result =
+            expect
+              ~environment:(environment directory "cargo_progress")
+              1 [ "licenses" ]
+          in
+          require
+            (Exec.contains result.stderr "expected one owned Cargo root")
+            "progress output corrupted Cargo's JSON";
+          let result =
+            expect
+              ~environment:(environment directory "cargo_error")
+              1 [ "licenses" ]
+          in
+          require
+            (Exec.contains result.stderr "package download failed")
+            "Cargo's failure diagnostic was lost"))
+
 let () =
   mock_child ();
   match Array.to_list Sys.argv with
@@ -163,5 +203,7 @@ let () =
             generic_libraries_cannot_depend_on_the_processor;
           case "Cargo filenames are scoped to the backend boundary"
             cargo_filenames_are_allowed_only_at_the_backend_boundary;
+          case "Cargo JSON excludes progress and preserves failures"
+            cargo_metadata_excludes_progress_and_preserves_failures;
         ]
   | _ -> fail "verify_test expects the verifier executable"
