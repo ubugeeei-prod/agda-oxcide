@@ -67,3 +67,15 @@ sum-three p = let a , rest = p
 
 sum-three-example : sum-three (1 , (2 , 3)) ≡ 6
 sum-three-example = refl
+
+record Bag : Set where
+  constructor bag
+  field contents : ℕ
+
+-- The record constructor fixes the domain of the unannotated binder.
+inferred : ℕ
+inferred = let extract = λ (bag n) → n + 1
+           in extract (bag 4)
+
+inferred-value : inferred ≡ 5
+inferred-value = refl

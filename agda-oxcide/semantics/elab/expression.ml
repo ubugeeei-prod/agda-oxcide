@@ -368,9 +368,7 @@ and do_step e ctx (origin : Parse.expr) statement rest (result : Parse.expr) =
 and infer_lambda ?(shared = None) e ctx names body =
   match names with
   | [] -> infer e ctx body
-  | (name, _, _, _, _, Some _) :: _ ->
-      fail e name "a pattern-matching lambda needs an expected type"
-  | (name, spelling, visibility, annotation, irrelevant, None) :: rest ->
+  | (name, spelling, visibility, annotation, irrelevant, pattern) :: rest ->
       Core.set_origin e.core name;
       let domain, shared =
         match annotation with
@@ -387,7 +385,13 @@ and infer_lambda ?(shared = None) e ctx names body =
       let inner =
         bind e ctx (if spelling = "_" then "" else spelling) binder domain
       in
-      let body_term, body_type = infer_lambda ~shared e inner rest body in
+      let body_term, body_type =
+        match pattern with
+        | None -> infer_lambda ~shared e inner rest body
+        | Some pattern ->
+            Binders.scoped_pattern ~lambda:true e inner pattern domain
+              (fun inner -> infer_lambda ~shared e inner rest body)
+      in
       ( Lam (binder, body_term),
         VPi (binder, domain, { env = ctx.env; body = quote e inner body_type })
       )

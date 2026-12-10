@@ -3,6 +3,34 @@ open Context
 open Session
 open Operators
 
+let record_pattern_type e ctx token entity type_ =
+  match (entity, Core.force e.core type_) with
+  | Some (Constructors [ id ]), (VFlex _ as unknown) ->
+      let info = constructor_of e id in
+      let data = info.datatype in
+      if Core.eta_record e.core data then (
+        let rec apply remaining value type_ =
+          if remaining = 0 then value
+          else
+            match Core.force e.core type_ with
+            | VPi (_, domain, closure) ->
+                Core.tick e.core;
+                let arg = eval e ctx (Metas.typed_meta e ctx token domain) in
+                apply (remaining - 1)
+                  (Core.apply e.core value arg)
+                  (Core.instantiate e.core closure arg)
+            | _ -> raise (Internal "record parameter telescope")
+        in
+        let inferred =
+          apply info.parameters
+            (VDef (data, []))
+            (Core.global e.core data).type_value
+        in
+        unify e ctx token inferred unknown;
+        inferred)
+      else unknown
+  | _, known -> known
+
 (* Take a value of a record type apart by a constructor pattern. A record
    with eta is its constructor applied to its projections, so the pattern
    cannot fail: each name it binds becomes a definition, local to what
@@ -11,7 +39,7 @@ let rec visit_pattern ~irrelevant_error e ctx (tree : Parse.expr Mixfix.tree)
     term type_ (variable @ local) =
   if Option.is_some irrelevant_error then Core.tick e.core;
   let constructor token name entity arguments (variable @ local) =
-    match (entity, Core.force e.core type_) with
+    match (entity, record_pattern_type e ctx token entity type_) with
     | Some (Constructors ids), VDef (data, spine) -> (
         match datatype_of e data with
         | Some ({ record = true; eta = true; _ } as info)
