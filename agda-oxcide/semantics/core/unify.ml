@@ -341,23 +341,28 @@ and prune st level meta spine value =
 (* Solve [meta spine := value] when the spine is a pattern and the value stays
    within the metavariable's scope. *)
 and assign st level meta spine value =
-  match invert st spine with
-  | None -> false
-  | Some _ when st.metas.(meta).frozen -> false
-  | Some (domain, map) -> (
-      let depth = st.depth in
-      match rename st meta domain level map value with
-      | exception Exit ->
-          st.depth <- depth;
-          false
-      | body ->
-          let rec wrap count term =
-            if count = 0 then term
-            else wrap (count - 1) (Lam (explicit "x", term))
-          in
-          st.metas.(meta).solution <- Some (eval st [] (wrap domain body));
-          st.solved <- st.solved + 1;
-          true)
+  if st.metas.(meta).frozen then false
+  else if full_context level spine then
+    install st meta level (fun () -> rename_full st meta level value)
+  else
+    match invert st spine with
+    | None -> false
+    | Some (domain, map) ->
+        install st meta domain (fun () -> rename st meta domain level map value)
+
+and install st meta domain body =
+  let depth = st.depth in
+  match body () with
+  | exception Exit ->
+      st.depth <- depth;
+      false
+  | body ->
+      let rec wrap count term =
+        if count = 0 then term else wrap (count - 1) (Lam (explicit "x", term))
+      in
+      st.metas.(meta).solution <- Some (eval st [] (wrap domain body));
+      st.solved <- st.solved + 1;
+      true
 
 let convertible st level left right = same st level left right
 

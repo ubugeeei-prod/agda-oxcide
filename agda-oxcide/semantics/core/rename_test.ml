@@ -161,6 +161,60 @@ let free_variables_are_named_by_their_slots () =
     (Rename.free_variables 3 (Sort (Universe (Var 2))) = [ 0 ])
     "a level variable was missed"
 
+let complete_contexts_are_recognized_without_forcing_arguments () =
+  List.iter
+    (fun size ->
+      let arguments = List.init size variable in
+      require
+        (Rename.full_context size (spine arguments))
+        "a full context was missed";
+      require
+        (not (Rename.full_context (size + 1) (spine arguments)))
+        "a context with a missing variable was accepted")
+    [ 0; 1; 2; 32; 512 ];
+  List.iter
+    (fun arguments ->
+      require
+        (not (Rename.full_context 2 (spine arguments)))
+        "a nonidentity substitution was accepted")
+    [
+      [ variable 0; variable 0 ];
+      [ variable 1; variable 0 ];
+      [ variable 0 ];
+      [ variable 0; VRigid (1, [ EProj (0, 100) ]) ];
+      [ variable 0; VFlex (0, []) ];
+    ]
+
+let full_context_renaming_agrees_with_the_general_algorithm () =
+  List.iter
+    (fun size ->
+      let st = create () in
+      let meta = fresh_meta st in
+      let arguments = List.init size variable in
+      let _, map = Option.get (Rename.invert st (spine arguments)) in
+      let values =
+        [
+          set_value;
+          variable 0;
+          VRigid (0, [ EApp (variable (size - 1)); EProj (0, 100) ]);
+          VLam
+            ( explicit "x",
+              { env = List.rev arguments; body = App (Var 0, Var 1) } );
+          VPi (explicit "x", set_value, { env = []; body = Var 0 });
+        ]
+      in
+      List.iter
+        (fun value ->
+          require
+            (equal_terms
+               (Rename.rename st meta size size map value)
+               (Rename.rename_full st meta size value))
+            "identity renaming changed the term")
+        values;
+      escapes (fun () -> Rename.rename_full st meta size (variable size));
+      mismatch (fun () -> Rename.rename_full st meta size (VFlex (meta, []))))
+    [ 1; 2; 16; 128 ]
+
 let () =
   run "rename"
     [
@@ -178,4 +232,8 @@ let () =
         what_a_solution_cannot_say_is_refused;
       case "free variables are named by their slots"
         free_variables_are_named_by_their_slots;
+      case "full contexts are recognized exactly"
+        complete_contexts_are_recognized_without_forcing_arguments;
+      case "full context renaming agrees with the general algorithm"
+        full_context_renaming_agrees_with_the_general_algorithm;
     ]

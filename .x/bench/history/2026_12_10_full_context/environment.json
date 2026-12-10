@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "date": "2026-12-10T05:31:10.934Z",
+  "baseline_revision": "bf323500ad422a67f607630938688fe9468de473",
+  "implementation_sha256": {
+    "agda-oxcide/semantics/core/rename.ml": "49a45b80fa76540f9667fcd3301b21256ac2b67405dc380f32c19ce84390aba5",
+    "agda-oxcide/semantics/core/unify.ml": "54d888bc2aae22443716156c4ad1cc870ed5bee6a7f552de41c6e0e96cf77666",
+    ".x/bench/solve.ml": "e86c651995f722afe1ba531634cb1c2a371f9996cc2818ef0a7adbcced279c51"
+  },
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M5 Pro",
+    "logical_cpus": 15,
+    "memory_bytes": 51539607552
+  },
+  "profile": "release",
+  "compiler": "OxCaml 5.4.0-ox9",
+  "iterations": 128,
+  "warmup": 3,
+  "runs": 11,
+  "sampling": "Sequential batches on a shared host; no upstream performance comparison.",
+  "ocamlrunparam": null
+}

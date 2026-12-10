@@ -20,6 +20,15 @@ let repeated = -1
    below every key of a variable or of a projection. *)
 let frozen_key meta = min_int + meta
 
+(* Fresh metavariables usually receive the entire context, newest first. That
+   substitution is the identity: neither a position list nor a search is needed.
+   Recognize only raw variables; every other spine keeps the general path. *)
+let rec full_context size = function
+  | [] -> size = 0
+  | EApp (VRigid (variable, [])) :: rest when size > 0 && variable = size - 1 ->
+      full_context (size - 1) rest
+  | _ -> false
+
 (* The positions of the arguments of a metavariable, when they make a
    pattern: how many there are, and the key of each with its position. *)
 let rec invert st spine =
@@ -77,15 +86,19 @@ let free_variables level term =
 
 (* Quote [value] from a context of [codomain] variables into the body of a
    solution with [domain] parameters. [Exit] reports an escaping variable. *)
-let rec rename st meta domain codomain map value =
+let rec rename_with identity st meta domain codomain map value =
   enter st;
   let term =
     match force st value with
     | VRigid (variable, spine) -> (
-        match position variable map with
+        match
+          if identity then
+            if variable >= 0 && variable < codomain then Some variable else None
+          else position variable map
+        with
         | Some position when position = repeated -> raise Exit
         | Some position ->
-            rename_spine st meta domain codomain map
+            rename_spine identity st meta domain codomain map
               (Var (domain - position - 1))
               spine
         | None -> (
@@ -95,7 +108,7 @@ let rec rename st meta domain codomain map value =
             | EProj (field, _) :: outer when field < 4096 -> (
                 match position (projected_key variable field) map with
                 | Some position ->
-                    rename_spine st meta domain codomain map
+                    rename_spine identity st meta domain codomain map
                       (Var (domain - position - 1))
                       (List.rev outer)
                 | None -> raise Exit)
@@ -107,49 +120,60 @@ let rec rename st meta domain codomain map value =
           else None
         with
         | Some position -> Var (domain - position - 1)
-        | None -> rename_spine st meta domain codomain map (Meta other) spine)
+        | None ->
+            rename_spine identity st meta domain codomain map (Meta other) spine
+        )
     | VDef (id, spine) | VBlocked (id, spine, _) ->
-        rename_spine st meta domain codomain map (Def id) spine
+        rename_spine identity st meta domain codomain map (Def id) spine
     | VCon (constructor, fields) ->
         List.fold_right
           (fun field head ->
-            App (head, rename st meta domain codomain map field))
+            App (head, rename_with identity st meta domain codomain map field))
           fields (Con constructor)
     | VLam (binder, closure) ->
         Lam
           ( binder,
-            rename st meta (domain + 1) (codomain + 1)
-              ((codomain, domain) :: map)
+            rename_with identity st meta (domain + 1) (codomain + 1)
+              (if identity then map else (codomain, domain) :: map)
               (instantiate st closure (VRigid (codomain, []))) )
     | VPi (binder, type_, closure) ->
         Pi
           ( binder,
-            rename st meta domain codomain map type_,
-            rename st meta (domain + 1) (codomain + 1)
-              ((codomain, domain) :: map)
+            rename_with identity st meta domain codomain map type_,
+            rename_with identity st meta (domain + 1) (codomain + 1)
+              (if identity then map else (codomain, domain) :: map)
               (instantiate st closure (VRigid (codomain, []))) )
     | VSort (VUniverse level) ->
-        Sort (Universe (rename st meta domain codomain map level))
+        Sort (Universe (rename_with identity st meta domain codomain map level))
     | VSort (VProposition level) ->
-        Sort (Proposition (rename st meta domain codomain map level))
+        Sort
+          (Proposition (rename_with identity st meta domain codomain map level))
     | VSort (VOmega level) -> Sort (Omega level)
     | VLit literal -> Lit literal
     | VLevel (constant, atoms) ->
         level_term constant
           (List.map
              (fun (atom, offset) ->
-               (rename st meta domain codomain map atom, offset))
+               (rename_with identity st meta domain codomain map atom, offset))
              atoms)
   in
   st.depth <- st.depth - 1;
   term
 
-and rename_spine st meta domain codomain map head spine =
+and rename_spine identity st meta domain codomain map head spine =
   match spine with
   | [] -> head
   | EApp argument :: rest ->
-      let fn = rename_spine st meta domain codomain map head rest in
-      App (fn, rename st meta domain codomain map argument)
+      let fn = rename_spine identity st meta domain codomain map head rest in
+      App (fn, rename_with identity st meta domain codomain map argument)
   | EProj (field, projection) :: rest ->
       Proj
-        (rename_spine st meta domain codomain map head rest, field, projection)
+        ( rename_spine identity st meta domain codomain map head rest,
+          field,
+          projection )
+
+let rename st meta domain codomain map value =
+  rename_with false st meta domain codomain map value
+
+let rename_full st meta level value =
+  rename_with true st meta level level [] value

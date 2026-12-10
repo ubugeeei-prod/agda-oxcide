@@ -62,6 +62,36 @@ invert-tail x y σ p rewrite p = refl
 -- Distinctness of the spine and the occurs check are covered by the
 -- executable cases; this proves only that a found position is right.
 
+-- A full context is newest first. Recognizing this spine permits constant
+-- time variable lookup while retaining the ordinary scope and occurs checks.
+descending : ℕ → List ℕ
+descending zero = []
+descending (suc size) = size ∷ descending size
+
+and : Bool → Bool → Bool
+and true right = right
+and false right = false
+
+full : ℕ → List ℕ → Bool
+full zero [] = true
+full (suc size) (x ∷ rest) = and (x == size) (full size rest)
+full _ _ = false
+
+and-left : ∀ left right → and left right ≡ true → left ≡ true
+and-left true right p = refl
+
+and-right : ∀ left right → and left right ≡ true → right ≡ true
+and-right true right p = p
+
+full-exact : ∀ size variables → full size variables ≡ true → variables ≡ descending size
+full-exact zero [] p = refl
+full-exact (suc size) (x ∷ rest) p with x == size in eq
+... | true rewrite ==-sound x size eq | full-exact size rest p = refl
+
+full-complete : ∀ size → full size (descending size) ≡ true
+full-complete zero = refl
+full-complete (suc size) rewrite ==-refl size | full-complete size = refl
+
 -- A projection of a variable is an argument too, kept under a key of its
 -- own: the field's number plus a base times the variable's. The base is 4096
 -- in the implementation, and a field beyond it is not taken for an argument.
