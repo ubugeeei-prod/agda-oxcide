@@ -1,0 +1,19 @@
+(library
+ (name inline)
+ (public_name agx-text-inline)
+ (modules inline)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name inline_test)
+ (modules inline_test)
+ (libraries agx-text-inline agx-test))
+
+(install
+ (section lib)
+ (files inline.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE))
