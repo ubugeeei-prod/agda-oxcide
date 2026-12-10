@@ -22,6 +22,8 @@ let () =
       ("_[_]≔_", fixity Mixfix.Left 6.0);
       ("_,_↦_", fixity Mixfix.Right 5.0);
       ("_↦_", Mixfix.default_fixity);
+      ("_step_more_", fixity Mixfix.Right 2.0);
+      ("_more_ok_", fixity Mixfix.Non 5.0);
     ]
   in
 
@@ -384,6 +386,16 @@ let () =
       require (exhausted 2 [ "a"; "+"; "b" ]) "an attempt cost no step");
   it "should bound names are never operator parts" (fun () ->
       equal_string ~expected:"(a + b)" (resolve ~bound:[ "+" ] "a + b"));
+  it "should allow a nested operator to begin with an enclosing delimiter"
+    (fun () ->
+      equal_string ~expected:"[_step_more_ a b c]" (resolve "a step b more c");
+      equal_string ~expected:"[_step_more_ a [_more_ok_ b f c] d]"
+        (resolve "a step b more f ok c more d");
+      require
+        (Result.is_error
+           (Mixfix.resolve
+              (tokens [ "a"; "step"; "b"; "more"; "f"; "ok"; "c" ])))
+        "the nested operator consumed the only enclosing delimiter");
   it "should ensure that backtracking is bounded" (fun () ->
       let words =
         List.init 200 (fun index -> if index mod 2 = 0 then "a" else "+")

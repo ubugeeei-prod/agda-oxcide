@@ -71,6 +71,8 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
   let count = Array.length tokens in
   let furthest = ref 0 in
   let remaining = ref max_steps in
+  let delimiter_collision = ref false in
+  let allow_nested_delimiters = ref false in
   let fail position =
     if position > !furthest then furthest := position;
     raise No_parse
@@ -161,10 +163,21 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
       | Part (_, spelling, _) | Opening (After, _, spelling, _) -> Some spelling
       | Atom _ | Opening ((Before | Within _), _, _, _) | Joined _ -> None
   in
-  (* [stop] is the name part that the enclosing operator is waiting for. A
-     token with that spelling ends the current hole even when it could also
-     continue it as an operator of its own. *)
+  (* [stop] is the name part that the enclosing operator is waiting for. *)
   let stops stop position = stop <> None && spelling position = stop in
+  let delimiter_boundary position =
+    match tokens.(position) with
+    | Part (_, spelling, candidates)
+      when List.exists
+             (fun (notation : notation) ->
+               notation.leading
+               && Array.length notation.parts > 1
+               && notation.parts.(0) = spelling)
+             candidates ->
+        delimiter_collision := true;
+        not !allow_nested_delimiters
+    | _ -> true
+  in
   let level (notation : notation) = notation.fixity.level in
   (* An expression of a level above [floor]. *)
   let rec expression ~stop floor position =
@@ -175,10 +188,13 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
      operator takes it as its first operand if the operator is looser, or
      continues the chain. *)
   and continue ~stop floor tree reached chain position =
-    if position >= count || stops stop position then (tree, position)
+    let at_delimiter = stops stop position in
+    if position >= count || (at_delimiter && delimiter_boundary position) then
+      (tree, position)
     else
       let admitted (notation : notation) =
         notation.leading
+        && ((not at_delimiter) || Array.length notation.parts > 1)
         && level notation > floor
         && (level notation < reached || (chain && level notation = reached))
       in
@@ -384,10 +400,19 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
     if !arguments = [] then (head, !position)
     else (Apply (head, List.rev !arguments), !position)
   in
-  match expression ~stop:None neg_infinity 0 with
-  | tree, position when position = count -> Ok tree
-  | _, position -> Error (min (count - 1) (max position !furthest))
-  | exception No_parse -> Error (min (count - 1) !furthest)
+  let parse () =
+    match expression ~stop:None neg_infinity 0 with
+    | tree, position when position = count -> Ok tree
+    | _, position -> Error (min (count - 1) (max position !furthest))
+    | exception No_parse -> Error (min (count - 1) !furthest)
+  in
+  match parse () with
+  | Error _ when !delimiter_collision ->
+      (* The first parse cut a hole short at a name part that can also
+         continue it. Try that reading with the original step budget. *)
+      allow_nested_delimiters := true;
+      parse ()
+  | result -> result
 
 (* Every token is an atom. Build the arguments from right to left so the
    application already owns its final list when it leaves the loop. *)

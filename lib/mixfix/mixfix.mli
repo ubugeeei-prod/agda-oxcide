@@ -72,7 +72,9 @@ val resolve : ?max_steps:int -> 'atom token array -> ('atom tree, int) result
     any expression; operators without outer holes are atoms of applications. A
     [Joined] token is read as its two parts around one operand, and the operator
     that takes that operand becomes a section [Within] that hole. Candidates
-    that share a first part are tried longest first.
+    that share a first part are tried longest first. If a delimiter also starts
+    a nested operator and the initial parse fails, retry with the nested
+    operator reading enabled.
 
     [Error position] is the furthest token at which no parse could continue.
     Backtracking is bounded by [max_steps] (default one million); exceeding it

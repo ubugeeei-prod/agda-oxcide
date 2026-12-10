@@ -113,6 +113,8 @@ The [record generalization comparison](history/2026_12_11_generalized_records/RE
 checks all five fixtures and measures the cost on already accepted modules.
 The [constructor parameter comparison](history/2026_12_11_constructor_parameters/README.md)
 records the new accepts from determining omitted parameters before settling a constructor.
+The [nested operator comparison](history/2026_12_11_nested_operator_delimiters/README.md)
+measures a bounded retry when two operators share a delimiter.
 The [JSON string comparison](history/2026_12_10_json_string_allocation/README.md)
 tracks the heap and timing cost of string decoding in these editor workloads.
 The [parsed import experiment](history/2026_12_11_parsed_import_reuse/README.md)

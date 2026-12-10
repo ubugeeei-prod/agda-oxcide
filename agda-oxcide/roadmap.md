@@ -49,14 +49,14 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-11 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library. Of those, 356 check.
+1,187 modules under `src` of the pinned standard library. Of those, 360 check.
 Each failure is recorded at its first diagnostic, including those that come
 from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 277 | overload resolution for `zero` inside a pair at line 164 | `Data.Fin.Base` |
-| 57 | nested reasoning operators that share a delimiter | `Algebra.Lattice.Properties.BooleanAlgebra` |
+| 281 | overload resolution for `zero` inside a pair at line 164 | `Data.Fin.Base` |
+| 48 | a reflexive index equation under `--without-K` | `Data.Nat.Properties` |
 | 43 | `Agda.Builtin.Size` | `Size` |
 | 36 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 | 26 | a reflexive index equation under `--without-K` | `Relation.Binary.Construct.Closure.Reflexive` |

@@ -77,3 +77,16 @@ module _ (o : Ops) where
   module A = Ops o
   qualified-record-operator : (1 A.∘ 2) ≡ A._∘_ 1 2
   qualified-record-operator = refl
+
+-- The first [more] is the start of a nested operator. Only the second
+-- one closes the middle operand of [stepAt].
+infixr 2 _stepAt_more_
+_stepAt_more_ : ℕ → ℕ → ℕ → ℕ
+a stepAt p more q = (a + p) + q
+
+infix 5 _more_ok_
+_more_ok_ : ℕ → (ℕ → ℕ → ℕ) → ℕ → ℕ
+a more f ok b = f a b
+
+nested-delimiters : (1 stepAt 2 more _+_ ok 3 more 4) ≡ 10
+nested-delimiters = refl
