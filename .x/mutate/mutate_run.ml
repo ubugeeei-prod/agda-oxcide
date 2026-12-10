@@ -116,6 +116,13 @@ let modules suffix directory =
   |> List.sort String.compare
   |> List.map (Filename.concat directory)
 
+let snapshots directory =
+  Sys.readdir directory |> Array.to_list
+  |> List.filter (fun name -> Filename.check_suffix name ".snap")
+  |> List.sort String.compare
+  |> List.map (Filename.concat directory)
+  |> List.filter (fun path -> not (Sys.is_directory path))
+
 type target = {
   path : string;
   source : string;
@@ -155,7 +162,7 @@ let environment mutant =
     | Some id -> ("AGX_MUTANT=" ^ string_of_int id) :: inherited
     | None -> inherited)
 
-let build targets tests =
+let build targets files =
   let excluded = Hashtbl.create 16 in
   let rec attempt remaining =
     List.iter
@@ -169,8 +176,7 @@ let build targets tests =
       targets;
     let result =
       Exec.run ~timeout:3600.
-        ([ "dune"; "build"; "--root"; mirror; "--profile"; "release" ]
-        @ List.map (fun (path, _) -> path) tests)
+        ([ "dune"; "build"; "--root"; mirror; "--profile"; "release" ] @ files)
     in
     match result.status with
     | Exited 0 -> ()
@@ -257,7 +263,10 @@ let main () =
            ))
   in
   if tests = [] then fail ("no tests in " ^ String.concat " " test_directories);
-  let not_compiled = build targets tests in
+  (* The executables run directly in Dune's build tree. Building an
+     executable alone does not materialize the test's source snapshots. *)
+  let files = List.map fst tests @ List.concat_map snapshots test_directories in
+  let not_compiled = build targets files in
   let executables = List.map snd tests in
   let started = Unix.gettimeofday () in
   (match

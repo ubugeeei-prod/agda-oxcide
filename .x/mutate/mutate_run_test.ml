@@ -10,6 +10,24 @@ let expect code arguments =
        result.stdout result.stderr);
   result
 
+let with_project files action =
+  Exec.with_directory (fun root ->
+      let cwd = Sys.getcwd () in
+      Unix.chdir root;
+      Fun.protect
+        ~finally:(fun () -> Unix.chdir cwd)
+        (fun () ->
+          let git = Exec.run [ "git"; "init"; "--quiet" ] in
+          require (git.status = Exec.Exited 0) git.stderr;
+          List.iter
+            (fun (path, contents) ->
+              Out_channel.with_open_bin path (fun channel ->
+                  output_string channel contents))
+            (("dune-project", "(lang dune 3.0)\n")
+            :: ("dune-workspace", "(lang dune 3.0)\n")
+            :: files);
+          action ()))
+
 let () =
   mutate :=
     if Filename.is_relative Sys.argv.(1) then
@@ -26,4 +44,50 @@ let () =
       ignore (expect 2 [ "--timeout"; "0"; "." ]);
       ignore (expect 2 [ "--timeout"; "soon"; "." ]);
       ignore (expect 2 [ "/nonexistent/agx_mutate_target" ]);
-      ignore (expect 2 [ "."; "/nonexistent/agx_mutate_tests" ]))
+      ignore (expect 2 [ "."; "/nonexistent/agx_mutate_tests" ]));
+  it "should compare mutants against a colocated snapshot on a clean build"
+    (fun () ->
+      with_project
+        [
+          ( "dune",
+            "(library (name subject) (modules subject))\n\
+             (test (name subject_test) (modules subject_test)\n\
+             (libraries subject) (deps expected.snap))\n" );
+          ("subject.ml", "let output = string_of_bool true\n");
+          ( "subject_test.ml",
+            {|let () =
+  let expected = In_channel.with_open_text "expected.snap" input_line in
+  if Subject.output <> expected then failwith "snapshot mismatch"
+|}
+          );
+          ("expected.snap", "true\n");
+        ]
+        (fun () ->
+          let result = expect 0 [ "." ] in
+          require
+            (Exec.contains result.stdout
+               "1 mutants: 1 killed, 0 timed out, 0 survived")
+            result.stdout));
+  it "should negate a condition without narrowing its inferred shared mode"
+    (fun () ->
+      with_project
+        [
+          ( "dune",
+            "(library (name subject) (modules subject))\n\
+             (test (name subject_test) (modules subject_test)\n\
+             (libraries subject))\n" );
+          ( "subject.ml",
+            "let render value = if value then \"on\" else \"off\"\n\
+             let as_shared (fn : bool @ shared -> string) = fn\n\
+             let run = as_shared render\n" );
+          ( "subject_test.ml",
+            {|let () = if Subject.run true <> "on" then failwith "changed condition"
+|}
+          );
+        ]
+        (fun () ->
+          let result = expect 0 [ "." ] in
+          require
+            (Exec.contains result.stdout
+               "1 mutants: 1 killed, 0 timed out, 0 survived")
+            result.stdout))

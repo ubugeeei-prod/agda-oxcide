@@ -249,11 +249,13 @@ let instrument source sites =
         let whole () = part site.span in
         (match site.kind with
         | Flip ->
-            text "(Stdlib.( <> ) ";
+            (* A polymorphic comparison can narrow the condition's inferred
+               OxCaml mode, even when the operands both have type bool. *)
+            text "(Stdlib.not (Stdlib.Bool.equal ";
             whole ();
             text " ";
             active ();
-            text ")"
+            text "))"
         | Literal other ->
             text "(if ";
             active ();
