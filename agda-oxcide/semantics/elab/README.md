@@ -16,6 +16,7 @@ reads or writes shared mutable state cannot satisfy.
 | Module | Responsibility |
 | --- | --- |
 | `context` | Slots, their names and values, refinement, hiding, closing |
+| `interface` | What a checked module gives its importers, and whether its check saw anything else |
 | `session` | Elaboration state, scope entities, diagnostics, declaring names |
 | `operators` | Mixfix resolution of raw applications, literals, sort subscripts |
 | `metas` | Typed metavariables, level obligations, finishing a declaration |

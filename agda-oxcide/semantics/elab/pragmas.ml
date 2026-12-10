@@ -19,7 +19,7 @@ let pragma_words e token =
 let verify_builtin e token kind id =
   let core = e.core in
   let need name =
-    match Hashtbl.find_opt e.session.builtins name with
+    match builtin e name with
     | Some id -> id
     | None -> fail e token ("this builtin needs the builtin " ^ name ^ " first")
   in
@@ -213,7 +213,7 @@ let pragma e token =
         options
   | [ "BUILTIN"; builtin; name ] -> (
       let core = e.core in
-      let builtins = e.session.builtins in
+      let bind name id = happened e (Interface.Bound (name, id)) in
       let function_ kind =
         match Scope.find e.scope name with
         | Some { entity = Global (id, _, _); _ } -> (
@@ -221,7 +221,7 @@ let pragma e token =
             | Function fn ->
                 verify_builtin e token kind id;
                 fn.builtin <- Some kind;
-                Hashtbl.replace builtins builtin id
+                bind builtin id
             | _ -> fail e token "this builtin must be a defined function")
         | _ -> fail e token ("not in scope: " ^ name)
       in
@@ -255,10 +255,11 @@ let pragma e token =
                         (Core.eval core []
                            (Pi (Core.explicit "_", Def id, Def id))))
               then fail e token "NATURAL needs zero and successor constructors";
-              Hashtbl.replace builtins "NATURAL" id;
-              Hashtbl.replace builtins "ZERO" zero;
-              Hashtbl.replace builtins "SUC" suc;
-              Core.bind_naturals core ~zero ~suc
+              bind "NATURAL" id;
+              bind "ZERO" zero;
+              bind "SUC" suc;
+              Core.bind_naturals core ~zero ~suc;
+              happened e (Interface.Naturals { zero; suc })
           | _ -> fail e token "NATURAL needs exactly two constructors")
       | "NATPLUS" -> function_ Nat_plus
       | "NATMINUS" -> function_ Nat_minus
@@ -279,21 +280,23 @@ let pragma e token =
                         (constructor_of e constructor).fields = 0)
                       info.constructors)
           then fail e token "BOOL needs exactly two constant constructors";
-          Hashtbl.replace builtins builtin id;
+          bind builtin id;
           if builtin = "EQUALITY" then (
             if Array.length info.constructors <> 1 || info.indices <> 1 then
               fail e token "EQUALITY needs one constructor and one index";
-            Hashtbl.replace builtins "REFL" info.constructors.(0))
+            bind "REFL" info.constructors.(0))
       | "TRUE" | "FALSE" ->
           let id = constructor () in
           let other = if builtin = "TRUE" then "FALSE" else "TRUE" in
-          (match Hashtbl.find_opt builtins "BOOL" with
+          (match Session.builtin e "BOOL" with
           | Some bool when (constructor_of e id).datatype = bool -> ()
           | _ -> fail e token (builtin ^ " needs a constructor of BOOL"));
-          if Hashtbl.find_opt builtins other = Some id then
+          if Session.builtin e other = Some id then
             fail e token "TRUE and FALSE need different constructors";
-          Hashtbl.replace builtins builtin id;
-          Core.bind_boolean core ~value:(builtin = "TRUE") id
+          bind builtin id;
+          let value = builtin = "TRUE" in
+          Core.bind_boolean core ~value id;
+          happened e (Interface.Boolean { value; constructor = id })
       | _ -> unsupported e token ("builtin " ^ builtin))
   | ( "INLINE" | "NOINLINE" | "COMPILE" | "FOREIGN" | "DISPLAY" | "STATIC"
     | "WARNING_ON_USAGE" | "WARNING_ON_IMPORT" )

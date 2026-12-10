@@ -1,0 +1,107 @@
+type 'scope t = {
+  id : int;
+  path : string;
+  source : Source.t;
+  scope : 'scope;
+  events : 'scope event list;
+  cost : int;
+  reusable : bool;
+}
+
+and 'scope event =
+  | Imported of string * 'scope t
+  | Bound of string * int
+  | Naturals of { zero : int; suc : int }
+  | Boolean of { value : bool; constructor : int }
+  | Instance of { head : int; candidate : int }
+
+type 'scope view = {
+  builtins : (string, int) Hashtbl.t;
+  instances : (int, int list) Hashtbl.t;
+  (* The interfaces whose events the view has, by identifier. *)
+  brought : (int, unit) Hashtbl.t;
+  mutable zero : int;
+  mutable suc : int;
+  mutable true_ : int;
+  mutable false_ : int;
+  (* The module's own events, newest first. *)
+  mutable log : 'scope event list;
+  mutable reusable : bool;
+  mutable nested : int;
+}
+
+let view () =
+  {
+    builtins = Hashtbl.create 16;
+    instances = Hashtbl.create 8;
+    brought = Hashtbl.create 16;
+    zero = -1;
+    suc = -1;
+    true_ = -1;
+    false_ = -1;
+    log = [];
+    reusable = true;
+    nested = 0;
+  }
+
+let rec apply : type scope. scope view -> scope event -> unit =
+ fun view -> function
+  | Imported (_, interface) ->
+      if not (Hashtbl.mem view.brought interface.id) then (
+        Hashtbl.replace view.brought interface.id ();
+        if not interface.reusable then view.reusable <- false;
+        List.iter (apply view) interface.events)
+  | Bound (name, id) -> Hashtbl.replace view.builtins name id
+  | Naturals { zero; suc } ->
+      view.zero <- zero;
+      view.suc <- suc
+  | Boolean { value; constructor } ->
+      if value then view.true_ <- constructor else view.false_ <- constructor
+  | Instance { head; candidate } ->
+      Hashtbl.replace view.instances head
+        (candidate
+        :: Option.value (Hashtbl.find_opt view.instances head) ~default:[])
+
+let naturals view = if view.zero < 0 then None else Some (view.zero, view.suc)
+
+let boolean view value =
+  let constructor = if value then view.true_ else view.false_ in
+  if constructor < 0 then None else Some constructor
+
+(* The kernel folds literals by the session's bindings. A module whose own
+   imports bind them otherwise was checked with bindings it did not bring. *)
+let agree ~loaded view =
+  let differs ours theirs = Option.is_some ours && ours <> theirs in
+  if
+    differs (naturals view) (naturals loaded)
+    || differs (boolean view true) (boolean loaded true)
+    || differs (boolean view false) (boolean loaded false)
+  then view.reusable <- false
+
+let happened ~loaded view event =
+  apply loaded event;
+  apply view event;
+  view.log <- event :: view.log;
+  agree ~loaded view
+
+let builtin ~loaded view name =
+  let found = Hashtbl.find_opt loaded.builtins name in
+  if Hashtbl.find_opt view.builtins name <> found then view.reusable <- false;
+  found
+
+let candidates view head =
+  Option.value (Hashtbl.find_opt view.instances head) ~default:[]
+
+let spend view steps = view.nested <- view.nested + steps
+
+let finish ~loaded view ~id ~path ~source ~scope ~steps =
+  Hashtbl.replace loaded.brought id ();
+  {
+    id;
+    path;
+    source;
+    scope;
+    events = List.rev view.log;
+    cost = steps - view.nested;
+    reusable = view.reusable;
+  }

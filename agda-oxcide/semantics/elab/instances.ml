@@ -32,10 +32,7 @@ let register e token id =
               "an instance candidate without a datatype or record head")
   in
   let head = result 0 (Core.global e.core id).type_value in
-  let candidates =
-    Option.value (Hashtbl.find_opt e.session.instances head) ~default:[]
-  in
-  Hashtbl.replace e.session.instances head (id :: candidates)
+  happened e (Interface.Instance { head; candidate = id })
 
 exception Visible
 
@@ -114,14 +111,13 @@ let resolve e ctx token ~irrelevant domain =
     | _ -> raise (Internal "context instance binder and type counts differ")
   in
   locals 0 ctx.binders ctx.types;
-  (match Hashtbl.find_opt e.session.instances head with
-  | None -> ()
-  | Some candidates ->
-      List.iter
-        (fun id ->
-          Core.tick e.core;
-          if visible e id then choose (Global_instance id))
-        candidates);
+  (* A candidate has to be in scope, so the module that declares it is among
+     the imports: the candidates that the imports bring are all there are. *)
+  List.iter
+    (fun id ->
+      Core.tick e.core;
+      if visible e id then choose (Global_instance id))
+    (Interface.candidates e.session.view head);
   match !selected with
   | None -> fail e token ("no instance found for " ^ show e ctx domain)
   | Some (Local index) -> Var index

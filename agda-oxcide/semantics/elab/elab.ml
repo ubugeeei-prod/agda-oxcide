@@ -64,8 +64,9 @@ let session ?max_steps ?max_depth () =
   {
     core = Core.create ?max_steps ?max_depth ();
     modules = Hashtbl.create 64;
-    builtins = Hashtbl.create 64;
-    instances = Hashtbl.create 8;
+    loaded = Interface.view ();
+    view = Interface.view ();
+    interfaces = 0;
     generalizables = [||];
     generalizable_count = 0;
     definitions = 0;
@@ -212,10 +213,30 @@ let rec check_source session ~load ~solve ~root ~path ~name tokens
   | [] -> ());
   Imports.retag 0 e.exports
 
+(* A module is checked with a view of its own, which starts with nothing and
+   receives what its imports bring. *)
+and check_module session ~load ~solve ~root ~path ~name tokens file =
+  let outer = session.view in
+  let view = Interface.view () in
+  let before = Core.remaining_steps session.core in
+  session.view <- view;
+  let scope = check_source session ~load ~solve ~root ~path ~name tokens file in
+  session.view <- outer;
+  let steps = before - Core.remaining_steps session.core in
+  Interface.spend outer steps;
+  let id = session.interfaces in
+  session.interfaces <- id + 1;
+  Interface.finish ~loaded:session.loaded view ~id ~path
+    ~source:(Lex.source tokens) ~scope ~steps
+
 and load_module ~load ~solve e token name =
   let session = e.session in
+  let import (interface : entity Scope.t Interface.t) =
+    happened e (Interface.Imported (name, interface));
+    interface.scope
+  in
   match Hashtbl.find_opt session.modules name with
-  | Some (Checked scope) -> scope
+  | Some (Checked interface) -> import interface
   | Some Checking -> fail e token ("cyclic module dependency through " ^ name)
   | None -> (
       if String.equal name "Agda.Primitive" then primitive_module ()
@@ -234,12 +255,12 @@ and load_module ~load ~solve e token name =
               with Parse.Error { token; message } ->
                 raise (source_error path tokens token message)
             in
-            let scope =
-              check_source session ~load ~solve ~root:false ~path ~name tokens
+            let interface =
+              check_module session ~load ~solve ~root:false ~path ~name tokens
                 file
             in
-            Hashtbl.replace session.modules name (Checked scope);
-            scope)
+            Hashtbl.replace session.modules name (Checked interface);
+            import interface)
 
 let check session ~load ?solve ~path (file : Parse.t) =
   let tokens = Parse.tokens file in
@@ -249,7 +270,7 @@ let check session ~load ?solve ~path (file : Parse.t) =
     | None -> Filename.remove_extension (Filename.basename path)
   in
   Hashtbl.replace session.modules name Checking;
-  let scope =
-    check_source session ~load ~solve ~root:true ~path ~name tokens file
+  let interface =
+    check_module session ~load ~solve ~root:true ~path ~name tokens file
   in
-  Hashtbl.replace session.modules name (Checked scope)
+  Hashtbl.replace session.modules name (Checked interface)

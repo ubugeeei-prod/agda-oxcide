@@ -10,6 +10,14 @@
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (library
+ (name interface)
+ (public_name agx-semantics.interface)
+ (modules interface)
+ (libraries agx-text-source)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
  (name session)
  (public_name agx-semantics.session)
  (modules session)
@@ -17,6 +25,7 @@
   agx-mixfix
   agx-syntax.lex
   agx-syntax.parse
+  agx-semantics.interface
   agx-semantics.core
   agx-semantics.scope
   agx-semantics.context)
@@ -76,6 +85,7 @@
  (public_name agx-semantics.instances)
  (modules instances)
  (libraries
+  agx-semantics.interface
   agx-semantics.core
   agx-semantics.scope
   agx-semantics.context
@@ -413,6 +423,7 @@
  (public_name agx-semantics.pragmas)
  (modules pragmas)
  (libraries
+  agx-semantics.interface
   agx-mixfix
   agx-syntax.lex
   agx-syntax.parse
@@ -570,6 +581,7 @@
  (public_name agx-semantics.elab)
  (modules elab)
  (libraries
+  agx-semantics.interface
   agx-mixfix
   agx-syntax.lex
   agx-syntax.parse
@@ -601,6 +613,11 @@
   agx-text-source)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name interface_test)
+ (modules interface_test)
+ (libraries agx-semantics.interface agx-text-source agx-test))
 
 (test
  (name context_test)
@@ -762,6 +779,7 @@
  (section lib)
  (files
   abstraction.agda
+  applied_modules.agda
   auxiliary.agda
   binders.agda
   clauses.agda
@@ -775,11 +793,11 @@
   generalization.agda
   heads.agda
   imports.agda
-  instances.agda
   indices.agda
+  instances.agda
+  interface.agda
   kernel.agda
   metas.agda
-  applied_modules.agda
   operators.agda
   patterns.agda
   positivity.agda

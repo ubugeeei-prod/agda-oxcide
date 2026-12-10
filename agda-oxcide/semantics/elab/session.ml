@@ -82,7 +82,7 @@ type generalizable = {
   variable_type : Parse.expr;
 }
 
-type module_state = Checking | Checked of entity Scope.t
+type module_state = Checking | Checked of entity Scope.t Interface.t
 type goal = { goal_core : Core.t; goal_ctx : ctx; goal_type : value }
 type import_error = Import_limit of string | Import_read of string
 type import = Missing | Loaded of string * Source.t | Refused of import_error
@@ -91,8 +91,11 @@ type loader = string -> import
 type session = {
   core : Core.t;
   modules : (string, module_state) Hashtbl.t;
-  builtins : (string, int) Hashtbl.t;
-  instances : (int, int list) Hashtbl.t;
+  (* The builtins and instances of every module loaded so far, and those that
+     the imports of the module being checked bring. *)
+  loaded : entity Scope.t Interface.view;
+  mutable view : entity Scope.t Interface.view;
+  mutable interfaces : int;
   mutable generalizables : generalizable array;
   mutable generalizable_count : int;
   mutable definitions : int;
@@ -465,7 +468,11 @@ let field_of e ctx (atom : Parse.expr) =
       | _ -> None)
   | _ -> None
 
-let builtin e name = Hashtbl.find_opt e.session.builtins name
+let builtin e name =
+  Interface.builtin ~loaded:e.session.loaded e.session.view name
+
+let happened e event =
+  Interface.happened ~loaded:e.session.loaded e.session.view event
 
 (* Checked equality with an Agda-style mismatch report. *)
 let unify e ctx token inferred expected =
