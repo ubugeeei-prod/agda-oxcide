@@ -164,13 +164,17 @@ and check_type e ctx (expr : Parse.expr) =
   | Parse.Arrow (domain, codomain) ->
       (* [.A → B] is a function whose argument is irrelevant, and
          [{{A}} → B] one whose argument is an instance of [A]. *)
-      let domain, irrelevant, visibility =
+      let domain, irrelevant =
         match domain.form with
-        | Parse.Dot inner -> (inner, true, Explicit)
+        | Parse.Dot inner -> (inner, true)
+        | _ -> (domain, false)
+      in
+      let domain, visibility =
+        match domain.form with
         | Parse.Double_braces ({ form; _ } as inner)
           when match form with Parse.Named _ -> false | _ -> true ->
-            (inner, false, Instance)
-        | _ -> (domain, false, Explicit)
+            (inner, Instance)
+        | _ -> (domain, Explicit)
       in
       let domain_term, domain_sort = check_type e ctx domain in
       let binder = { name = "_"; visibility; irrelevant } in
@@ -552,7 +556,10 @@ and apply_arguments e ctx token term type_ arguments =
               (Core.instantiate e.core closure (eval e ctx meta))
               arguments)
           else if binder.visibility = Instance then
-            unsupported e argument_token "instance argument resolution"
+            let term, type_ =
+              insert_instance e ctx argument_token term binder domain closure
+            in
+            apply_arguments e ctx token term type_ arguments
           else fail e argument_token "unexpected hidden argument"
       | VFlex _
         when argument.arg_visibility = Explicit

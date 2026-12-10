@@ -53,6 +53,7 @@ let session ?max_steps ?max_depth ?solve ~load () =
     load;
     modules = Hashtbl.create 64;
     builtins = Hashtbl.create 64;
+    instances = Hashtbl.create 8;
     generalizables = [||];
     generalizable_count = 0;
     definitions = 0;

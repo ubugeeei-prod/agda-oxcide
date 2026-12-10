@@ -90,6 +90,7 @@ type session = {
   load : string -> (string * string) option;
   modules : (string, module_state) Hashtbl.t;
   builtins : (string, int) Hashtbl.t;
+  instances : (int, int list) Hashtbl.t;
   mutable generalizables : generalizable array;
   mutable generalizable_count : int;
   mutable definitions : int;

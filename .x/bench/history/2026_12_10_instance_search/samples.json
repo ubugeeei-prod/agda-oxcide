@@ -1,0 +1,104 @@
+{
+  "results": [
+    {
+      "mode": "explicit",
+      "wallNs": 26614625,
+      "maxRssBytes": 16678912,
+      "definitions": 605
+    },
+    {
+      "mode": "search",
+      "wallNs": 25583542,
+      "maxRssBytes": 16465920,
+      "definitions": 605
+    },
+    {
+      "mode": "search",
+      "wallNs": 29436750,
+      "maxRssBytes": 16564224,
+      "definitions": 605
+    },
+    {
+      "mode": "explicit",
+      "wallNs": 35524708,
+      "maxRssBytes": 16678912,
+      "definitions": 605
+    },
+    {
+      "mode": "explicit",
+      "wallNs": 29120292,
+      "maxRssBytes": 16695296,
+      "definitions": 605
+    },
+    {
+      "mode": "search",
+      "wallNs": 31644584,
+      "maxRssBytes": 16515072,
+      "definitions": 605
+    },
+    {
+      "mode": "search",
+      "wallNs": 36380500,
+      "maxRssBytes": 16515072,
+      "definitions": 605
+    },
+    {
+      "mode": "explicit",
+      "wallNs": 28925250,
+      "maxRssBytes": 16711680,
+      "definitions": 605
+    },
+    {
+      "mode": "explicit",
+      "wallNs": 24503833,
+      "maxRssBytes": 16728064,
+      "definitions": 605
+    },
+    {
+      "mode": "search",
+      "wallNs": 51939166,
+      "maxRssBytes": 16498688,
+      "definitions": 605
+    },
+    {
+      "mode": "search",
+      "wallNs": 52568083,
+      "maxRssBytes": 16498688,
+      "definitions": 605
+    },
+    {
+      "mode": "explicit",
+      "wallNs": 37422500,
+      "maxRssBytes": 16695296,
+      "definitions": 605
+    },
+    {
+      "mode": "explicit",
+      "wallNs": 30952500,
+      "maxRssBytes": 16695296,
+      "definitions": 605
+    },
+    {
+      "mode": "search",
+      "wallNs": 24476291,
+      "maxRssBytes": 16465920,
+      "definitions": 605
+    }
+  ],
+  "summary": [
+    {
+      "mode": "explicit",
+      "count": 600,
+      "wallMs": 29.120292,
+      "maxRssMiB": 15.921875,
+      "definitions": 605
+    },
+    {
+      "mode": "search",
+      "count": 600,
+      "wallMs": 31.644584,
+      "maxRssMiB": 15.734375,
+      "definitions": 605
+    }
+  ]
+}

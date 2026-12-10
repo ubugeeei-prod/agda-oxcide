@@ -149,7 +149,16 @@ let constructor_fields ~check e ctx id known (arguments : argument list) =
   go (Core.global e.core id).type_value (constructor_of e id).parameters known
     arguments
 
-(* Apply a term to metavariables for the hidden arguments it still takes. *)
+let insert_instance e ctx token term (binder : binder) domain closure =
+  let evidence =
+    Instances.resolve e ctx token ~irrelevant:binder.irrelevant domain
+  in
+  let argument = if binder.irrelevant then Def Core.erased else evidence in
+  let value = eval e ctx argument in
+  (App (term, argument), Core.instantiate e.core closure value)
+
+(* Apply a term to metavariables and instance solutions for the hidden
+   arguments it still takes. *)
 let rec insert_implicit e ctx term type_ =
   match Core.force e.core type_ with
   | VPi (binder, _, closure)
@@ -162,8 +171,11 @@ let rec insert_implicit e ctx term type_ =
       insert_implicit e ctx
         (App (term, meta))
         (Core.instantiate e.core closure (eval e ctx meta))
-  | VPi (binder, _, _) when binder.visibility = Instance ->
-      unsupported e (Core.origin e.core) "instance argument resolution"
+  | VPi (binder, domain, closure) when binder.visibility = Instance ->
+      let term, type_ =
+        insert_instance e ctx (Core.origin e.core) term binder domain closure
+      in
+      insert_implicit e ctx term type_
   | type_ -> (term, type_)
 
 (* [r .π]: the field [π] of a value of a record type. *)

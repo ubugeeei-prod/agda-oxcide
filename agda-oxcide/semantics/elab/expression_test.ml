@@ -234,7 +234,7 @@ b = refl
   rejects (r ^ "x : R\nx = record { n = true ; b = true }\n") "!=<";
   rejects "x : ℕ\nx = record { n = 1 }\n" "is not a record type"
 
-let instance_arguments_are_declared_and_passed_but_not_searched () =
+let instance_arguments_can_be_passed_explicitly () =
   accepts
     {|
 it : {A : Set} → {{A}} → A
@@ -246,10 +246,7 @@ named {{x = y}} = y
 b : named {{x = 4}} ≡ 4
 b = refl
 |};
-  (* Finding an instance is not implemented, so leaving one out is an error
-     even where a search would succeed. *)
-  rejects "it : {A : Set} → {{A}} → A\nit {{x}} = x\nn : ℕ\nn = it\n"
-    "unsupported: instance argument resolution";
+  rejects "it : {{ℕ}} → ℕ\nit {{x}} = x\nn : ℕ\nn = it\n" "no instance found";
   rejects "it : {A : Set} → {{A}} → A\nit {{x}} = x\nn : ℕ\nn = it {{true}}\n"
     "!=<"
 
@@ -557,10 +554,8 @@ let () =
         lambda_record_patterns_must_be_irrefutable_and_relevant;
       it "should ensure that let and underscore are checked"
         let_and_underscore_are_checked;
-      it
-        "should ensure that instance arguments are declared and passed but not \
-         searched"
-        instance_arguments_are_declared_and_passed_but_not_searched;
+      it "should check explicit instance arguments"
+        instance_arguments_can_be_passed_explicitly;
       it "should ensure that a field is projected after a dot"
         a_field_is_projected_after_a_dot;
       it

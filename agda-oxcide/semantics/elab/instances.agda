@@ -1,0 +1,35 @@
+{-# OPTIONS --safe --without-K #-}
+
+module instances where
+
+open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.Nat using (suc) renaming (Nat to ℕ)
+open import Agda.Builtin.Unit using (⊤)
+
+record Ready (n : ℕ) : Set where
+  field
+    evidence : ⊤
+
+instance
+  ready : {n : ℕ} → Ready (suc n)
+  ready = _
+
+use : (n : ℕ) → .{{Ready n}} → ℕ
+use n = n
+
+erase-after-search : (n : ℕ) → use (suc n) ≡ use (suc n) {{ready}}
+erase-after-search n = refl
+
+record Witness (n : ℕ) : Set where
+  field
+    amount : ℕ
+
+value : (n : ℕ) → {{Witness n}} → ℕ
+value n {{proof}} = Witness.amount proof
+
+instance
+  next : {n : ℕ} → Witness (suc n)
+  next {n} = record { amount = n }
+
+recover-index : (n : ℕ) → value (suc n) ≡ n
+recover-index n = refl

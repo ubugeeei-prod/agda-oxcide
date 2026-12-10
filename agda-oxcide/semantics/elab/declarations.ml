@@ -162,7 +162,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
       | Parse.Mutual -> mutual e ctx inner
       | Parse.Abstract | Parse.Opaque ->
           unsupported e token "abstract and opaque blocks"
-      | Parse.Instance_block -> unsupported e token "instance declarations"
+      | Parse.Instance_block -> instances e ctx token inner
       | Parse.Field ->
           fail e token "a field block belongs in a record declaration")
   | Parse.Data { name; params; signature; constructors } ->
@@ -327,6 +327,39 @@ and declarations_in_block e ctx inner =
   let ctx, hidden = declarations_hiding e ctx inner in
   e.defined <- hidden @ defined;
   ctx
+
+and instances e ctx token (inner : Parse.declaration list) =
+  if ctx.level <> 0 || e.nesting <> 0 then
+    unsupported e token
+      "instance declarations in a parameterized or local context";
+  List.iter
+    (fun (declaration : Parse.declaration) ->
+      match declaration.decl with
+      | Parse.Signature { names; _ } ->
+          List.iter
+            (fun name ->
+              if (Lex.token e.tokens name).#kind = Lex.Underscore then
+                unsupported e name "an anonymous instance declaration")
+            names
+      | Parse.Clause _ -> ()
+      | _ ->
+          unsupported e declaration.token
+            "this declaration in an instance block")
+    inner;
+  let pending = e.pending and defined = e.defined in
+  e.defined <- [];
+  let _, names = declarations_hiding e ctx inner in
+  if List.exists (fun (id, _) -> not (is_pending e id)) pending then
+    unsupported e token "an instance with a signature outside its block";
+  List.iter
+    (fun name ->
+      match Scope.find e.scope name with
+      | Some { entity = Global (id, 0, 0); _ } when is_pending e id ->
+          fail e token ("missing definition of instance " ^ name)
+      | Some { entity = Global (id, 0, 0); _ } -> Instances.register e token id
+      | _ -> unsupported e token "this name in an instance block")
+    names;
+  e.defined <- names @ defined
 
 and mutual e ctx (inner : Parse.declaration list) =
   (* Declare every signature and datatype header first, in source order, then

@@ -1,0 +1,144 @@
+open Core
+open Context
+open Session
+open Metas
+
+let target e type_ =
+  match Core.force e.core type_ with
+  | VDef (head, _) -> (
+      match datatype_of e head with
+      | Some { defined = true; _ } -> Some head
+      | _ -> None)
+  | _ -> None
+
+(* Registration follows checking the definition. Its result must be a
+   datatype or record, reached through ordinary hidden parameters. *)
+let register e token id =
+  let rec result level type_ =
+    Core.tick e.core;
+    match Core.force e.core type_ with
+    | VPi ({ visibility = Implicit; irrelevant = false; _ }, _, closure) ->
+        result (level + 1)
+          (Core.instantiate e.core closure (VRigid (level, [])))
+    | VPi _ ->
+        unsupported e token
+          "instance candidates with explicit, irrelevant, or instance \
+           parameters"
+    | type_ -> (
+        match target e type_ with
+        | Some head -> head
+        | None ->
+            unsupported e token
+              "an instance candidate without a datatype or record head")
+  in
+  let head = result 0 (Core.global e.core id).type_value in
+  let candidates =
+    Option.value (Hashtbl.find_opt e.session.instances head) ~default:[]
+  in
+  Hashtbl.replace e.session.instances head (id :: candidates)
+
+exception Visible
+
+(* Candidate identity is its global ID. Resolve scope entries as they are now,
+   including names introduced by imports, openings, and aliases. The common
+   case is a direct binding, and qualified traversal is charged to the budget. *)
+let visible e id =
+  let name = Core.short_name (Core.global e.core id).name in
+  let matches = function
+    | { Scope.entity = Global (found, 0, 0); _ } -> found = id
+    | _ -> false
+  in
+  match Scope.find e.scope name with
+  | Some entry when matches entry -> true
+  | _ -> (
+      let rec visit scope =
+        let depth = Core.depth e.core in
+        Core.tick e.core;
+        Core.enter e.core;
+        Scope.fold_names scope () (fun _ entry () ->
+            Core.tick e.core;
+            if matches entry then raise Visible);
+        Scope.fold_modules scope () (fun _ inner () -> visit inner);
+        Core.restore_depth e.core depth
+      in
+      let depth = Core.depth e.core in
+      match visit e.scope with
+      | () -> false
+      | exception Visible ->
+          Core.restore_depth e.core depth;
+          true
+      | exception error ->
+          Core.restore_depth e.core depth;
+          raise error)
+
+type candidate = Local of int | Global_instance of int
+
+let resolve e ctx token ~irrelevant domain =
+  let head =
+    match target e domain with
+    | Some head -> head
+    | None ->
+        unsupported e token "an instance goal without a datatype or record head"
+  in
+  let selected = ref None in
+  let choose candidate =
+    match !selected with
+    | None -> selected := Some candidate
+    | Some _ -> fail e token ("ambiguous instances for " ^ show e ctx domain)
+  in
+  let rec locals index binders types =
+    match (binders, types) with
+    | (binder : binder) :: binders, type_ :: types ->
+        Core.tick e.core;
+        (if
+           binder.visibility = Instance
+           && ((not binder.irrelevant) || irrelevant || e.erasing > 0)
+         then
+           if Core.convertible e.core ctx.level type_ domain then
+             choose (Local index)
+           else
+             match Core.force e.core type_ with
+             | VFlex _ | VBlocked _ ->
+                 unsupported e token
+                   "instance search with a blocked local candidate"
+             | VDef (local_head, _) when local_head = head ->
+                 if
+                   term_has_meta e (quote e ctx type_)
+                   || term_has_meta e (quote e ctx domain)
+                 then
+                   unsupported e token
+                     "instance search with unresolved local indices"
+             | _ -> ());
+        locals (index + 1) binders types
+    | [], [] -> ()
+    | _ -> raise (Internal "context instance binder and type counts differ")
+  in
+  locals 0 ctx.binders ctx.types;
+  (match Hashtbl.find_opt e.session.instances head with
+  | None -> ()
+  | Some candidates ->
+      List.iter
+        (fun id ->
+          Core.tick e.core;
+          if visible e id then choose (Global_instance id))
+        candidates);
+  match !selected with
+  | None -> fail e token ("no instance found for " ^ show e ctx domain)
+  | Some (Local index) -> Var index
+  | Some (Global_instance id) ->
+      let rec insert term type_ =
+        Core.tick e.core;
+        match Core.force e.core type_ with
+        | VPi
+            ( { visibility = Implicit; irrelevant = false; _ },
+              parameter,
+              closure ) ->
+            Core.set_origin e.core token;
+            let argument = typed_meta e ctx token parameter in
+            let type_ = Core.instantiate e.core closure (eval e ctx argument) in
+            insert (App (term, argument)) type_
+        | type_ ->
+            if Core.try_equate e.core ctx.level type_ domain then term
+            else fail e token ("no instance found for " ^ show e ctx domain)
+      in
+      insert (Def id) (Core.global e.core id).type_value

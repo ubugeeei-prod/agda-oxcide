@@ -72,6 +72,19 @@
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (library
+ (name instances)
+ (public_name agx-semantics.instances)
+ (modules instances)
+ (libraries
+  agx-semantics.core
+  agx-semantics.scope
+  agx-semantics.context
+  agx-semantics.session
+  agx-semantics.metas)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
  (name heads)
  (public_name agx-semantics.heads)
  (modules heads)
@@ -85,7 +98,8 @@
   agx-semantics.session
   agx-semantics.operators
   agx-semantics.synonyms
-  agx-semantics.metas)
+  agx-semantics.metas
+  agx-semantics.instances)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
@@ -545,7 +559,8 @@
   agx-semantics.notations
   agx-semantics.abstraction
   agx-semantics.applied_modules
-  agx-semantics.auxiliary)
+  agx-semantics.auxiliary
+  agx-semantics.instances)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
@@ -726,6 +741,11 @@
  (libraries agx-source-cases agx-semantics.check agx-test-support))
 
 (test
+ (name instances_test)
+ (modules instances_test)
+ (libraries agx-source-cases agx-semantics.check agx-test-support))
+
+(test
  (name notations_test)
  (modules notations_test)
  (libraries agx-source-cases agx-semantics.check agx-test-support))
@@ -758,6 +778,7 @@
   generalization.agda
   heads.agda
   imports.agda
+  instances.agda
   indices.agda
   kernel.agda
   metas.agda

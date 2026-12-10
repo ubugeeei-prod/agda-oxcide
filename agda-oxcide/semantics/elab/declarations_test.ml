@@ -379,7 +379,8 @@ let blocks_accept_only_what_belongs_in_them () =
 let unsupported_declarations_are_named () =
   rejects "abstract\n  x : ℕ\n  x = 0\n"
     "unsupported: abstract and opaque blocks";
-  rejects "instance\n  x : ℕ\n  x = 0\n" "unsupported: instance declarations";
+  rejects "module M (n : ℕ) where\n  instance\n    x : ℕ\n    x = n\n"
+    "unsupported: instance declarations in a parameterized or local context";
   rejects ".x : ℕ\n.x = 0\n" "unsupported"
 
 let () =

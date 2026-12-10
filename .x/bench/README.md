@@ -219,3 +219,14 @@ perf record --call-graph dwarf -o .tools/performance_cpu.data -- \
 
 On macOS the same binary works with the Instruments Time Profiler or `sample`.
 [OCaml profiling guide](https://ocaml.org/docs/profiling)
+
+## Indexed instance selection
+
+A paired CLI workload checks 600 equations over the same indexed record,
+with either an explicitly supplied witness or one inferred by instance
+search. Each input reports 605 checked definitions. Seven alternating samples
+on Darwin arm64 with OxCaml 5.4.0-ox9 had median times of 29.12 ms explicit and
+31.64 ms inferred, including CLI startup. Median peak RSS was 15.92 MiB
+and 15.73 MiB respectively. The elapsed ranges overlap and include substantial
+host variation. This measures the direct, single-candidate path.
+[Raw paired samples](history/2026_12_10_instance_search/samples.json)
