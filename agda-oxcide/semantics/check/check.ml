@@ -18,6 +18,39 @@ let declarations result = Elab.definitions result.session
 let syntax result = result.syntax
 let remaining_steps result = Core.remaining_steps (Elab.core result.session)
 
+module Hir = struct
+  let source_bytes result =
+    Source.length (Lex.source (Parse.tokens result.syntax))
+
+  let module_name result =
+    match Parse.header result.syntax with
+    | None -> None
+    | Some (name, _) ->
+        let tokens = Parse.tokens result.syntax in
+        let first = Lex.token tokens name.first in
+        let last = Lex.token tokens name.last in
+        Some
+          ( Source.bytes (Lex.source tokens),
+            first.#start,
+            last.#start + last.#length - first.#start )
+
+  let first_definition = Core.erased + 1
+  let core result = Elab.core result.session
+  let global_count result = Core.global_count (core result)
+  let global_name result id = (Core.global (core result) id).name
+
+  let definition result id =
+    let entry = Core.global (core result) id in
+    (entry.type_, entry.definition)
+
+  let meta result id =
+    let core = core result in
+    if id < 0 || id >= Core.meta_count core then
+      invalid_arg "Check.Hir.meta: invalid index";
+    let meta = core.Core.metas.(id) in
+    (meta.origin, meta.frozen, meta.kept, meta.solution)
+end
+
 (* Used only on a lexical failure, once per request. Normal checking reads the
    positions already stored on tokens. Byte offsets remain the diagnostic origin. *)
 let location source offset =

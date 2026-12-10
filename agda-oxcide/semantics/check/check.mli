@@ -47,6 +47,24 @@ val declarations : t -> int
 
 val syntax : t -> Parse.t
 val remaining_steps : t -> int
+
+module Hir : sig
+  val source_bytes : t -> int
+
+  val module_name : t -> (string * int * int) option
+  (** Borrowed source bytes, start, and length of the written module name. *)
+
+  val first_definition : int
+  val global_count : t -> int
+  val global_name : t -> int -> string
+
+  val definition : t -> int -> Core.term * Core.definition @ shared
+  (** Inspect the read-only checked arena in declaration order. *)
+
+  val meta : t -> int -> int * bool * bool * Core.value option
+  (** Origin token, frozen flag, kept flag, and current solution. *)
+end
+
 val scan : ?max_bytes:int -> Source.t -> (Lex.t, diagnostic) result
 val parse : Lex.t -> (Parse.t, diagnostic) result
 val lexical_diagnostic : Lex.t -> diagnostic option

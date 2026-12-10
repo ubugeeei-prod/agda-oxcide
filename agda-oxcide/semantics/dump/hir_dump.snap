@@ -1,0 +1,92 @@
+agx-ir hir v1
+environment checked-definition-order
+source module="Demo" bytes=422 declarations=9 environment-definitions=11
+
+definition "Agda.Builtin.Equality._≡_"
+  type (pi implicit "a" (def "Level") (pi implicit "A" (set (var 0)) (pi explicit "x" (var 0) (pi explicit "_" (var 1) (set (var 3))))))
+  kind datatype parameters=3 indices=1 eta=false defined=true
+  (constructors "Agda.Builtin.Equality.refl")
+  (projections)
+  (irrelevant-fields)
+  (positive-parameters true true true)
+
+definition "Agda.Builtin.Equality.refl"
+  type (pi implicit "a" (def "Level") (pi implicit "A" (set (var 0)) (pi implicit "x" (var 0) (app (app (app (app (def "Agda.Builtin.Equality._≡_") (var 2)) (var 1)) (var 0)) (var 0)))))
+  kind constructor data="Agda.Builtin.Equality._≡_" ordinal=0 parameters=3 fields=0
+
+definition "Demo.Choice"
+  type (set (def "lzero"))
+  kind datatype parameters=0 indices=0 eta=false defined=true
+  (constructors "Demo.left" "Demo.right")
+  (projections)
+  (irrelevant-fields)
+  (positive-parameters)
+
+definition "Demo.left"
+  type (def "Demo.Choice")
+  kind constructor data="Demo.Choice" ordinal=0 parameters=0 fields=0
+
+definition "Demo.right"
+  type (def "Demo.Choice")
+  kind constructor data="Demo.Choice" ordinal=1 parameters=0 fields=0
+
+definition "Demo.choose"
+  type (pi implicit "A" (set (def "lzero")) (pi explicit "_" (def "Demo.Choice") (pi explicit "_" (var 1) (pi explicit "_" (var 2) (var 3)))))
+  kind function
+  tree (bind
+    (bind
+      (split slot=1 data="Demo.Choice"
+        (branch 0 fields=0
+          (bind
+            (bind
+              (body (var 1)))))
+        (branch 1 fields=0
+          (bind
+            (bind
+              (body (var 0))))))))
+
+definition "Demo.Box"
+  type (pi explicit "A" (set (def "lzero")) (set (def "lzero")))
+  kind record parameters=1 indices=0 eta=true defined=true
+  (constructors "Demo.box")
+  (projections "Demo.Box.unbox")
+  (irrelevant-fields false)
+  (positive-parameters true)
+
+definition "Demo.box"
+  type (pi implicit "A" (set (def "lzero")) (pi explicit "unbox" (var 0) (app (def "Demo.Box") (var 1))))
+  kind constructor data="Demo.Box" ordinal=0 parameters=1 fields=1
+
+definition "Demo.Box.unbox"
+  type (pi implicit "A" (set (def "lzero")) (pi explicit "r" (app (def "Demo.Box") (var 0)) (var 1)))
+  kind function
+  tree (bind
+    (bind
+      (body (proj "Demo.Box.unbox" field=0 (var 0)))))
+
+definition "Demo.contents"
+  type (pi implicit "A" (set (def "lzero")) (pi explicit "_" (app (def "Demo.Box") (var 0)) (var 1)))
+  kind function
+  tree (bind
+    (bind
+      (body (app (app (def "Demo.Box.unbox") (app (app ?0 (var 1)) (var 0))) (var 0)))))
+
+definition "Demo.left-rule"
+  type (pi implicit "A" (set (def "lzero")) (pi explicit "x" (var 0) (pi explicit "y" (var 1) (app (app (app (app (def "Agda.Builtin.Equality._≡_") (app (app (app ?1 (var 2)) (var 1)) (var 0))) (app (app (app ?2 (var 2)) (var 1)) (var 0))) (app (app (app (app (def "Demo.choose") (app (app (app ?3 (var 2)) (var 1)) (var 0))) (con "Demo.left")) (var 1)) (var 0))) (var 1)))))
+  kind function
+  tree (bind
+    (bind
+      (bind
+        (body (con "Agda.Builtin.Equality.refl")))))
+
+meta ?0 origin-token=157 frozen=false kept=false
+  solution (lambda explicit "x" (closure (lam explicit "x" (var 1)) (environment)))
+
+meta ?1 origin-token=188 frozen=false kept=false
+  solution (lambda explicit "x" (closure (lam explicit "x" (lam explicit "x" (def "lzero"))) (environment)))
+
+meta ?2 origin-token=188 frozen=false kept=false
+  solution (lambda explicit "x" (closure (lam explicit "x" (lam explicit "x" (var 2))) (environment)))
+
+meta ?3 origin-token=188 frozen=false kept=false
+  solution (lambda explicit "x" (closure (lam explicit "x" (lam explicit "x" (var 2))) (environment)))

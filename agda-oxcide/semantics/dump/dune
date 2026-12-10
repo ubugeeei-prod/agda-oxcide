@@ -1,0 +1,26 @@
+(library
+ (name hir_dump)
+ (public_name agx-semantics.dump)
+ (modules hir_dump)
+ (libraries
+  agx-semantics.check
+  agx-semantics.core
+  agx-text-build
+  agx-text-utf8)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name hir_dump_test)
+ (modules hir_dump_test)
+ (libraries
+  agx-semantics.dump
+  agx-semantics.check
+  agx-text-source
+  agx-snap
+  agx-test)
+ (deps hir_dump.snap))
+
+(install
+ (section lib)
+ (files hir_dump.agda))
