@@ -29,3 +29,7 @@ A single source fixture spanning all three representations becomes possible
 when the checked Agda lowering is implemented. The colocated safe Agda
 specifications cover the stated format and request laws. Native snapshot tests
 exercise the compiled implementations.
+
+[Ordinary check measurements](../bench/history/2026_12_10_ir_dump_check/README.md)
+record instruction counts, resident size, and exact output comparisons before
+and after the dump commands were linked into the CLI.

@@ -61,9 +61,9 @@ provide an Agda runtime, garbage collector, or dependent type checker.
 
 The diagnostic dump formats are versioned projections of the lossless tree,
 checked HIR, and verified Cranelift functions. Each projection is invoked
-explicitly and bounded. Tests snapshot the actual representations through
-the [snapshot review workflow](../lib/snap/README.md). See
-[the CLI](bin/README.md#agx-entrypoint) for inspecting a source file.
+explicitly and bounded. Tests snapshot the actual representations, and the CLI
+exposes the source-level dumps. [Snapshot review](../lib/snap/README.md) ·
+[CLI usage](bin/README.md)
 
 ## Ownership and allocation
 

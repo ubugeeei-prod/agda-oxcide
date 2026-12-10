@@ -57,9 +57,10 @@ parse still exposes its tokens on stdout and reports the diagnostic on stderr
 with exit status 1. HIR requires a successful check. Resource exhaustion
 returns status 3 with empty stdout. `--max-dump-bytes N` lowers the 1 MiB cap.
 
-The [native backend](../native/README.md) exposes `Cranelift.dump` for programs
-built through its in-memory API. A source-to-Cranelift CLI requires checked Agda
-lowering. [Snapshot review](../../lib/snap/README.md) covers all three formats.
+The native backend exposes `Cranelift.dump` for programs built through its
+in-memory API. A source-to-Cranelift CLI requires checked Agda lowering. The
+review workflow covers all three formats. [Native backend](../native/README.md)
+· [Snapshot review](../../lib/snap/README.md)
 
 The CLI composes reusable workflow libraries in this package. Checking,
 formatting, linting, proof assistance, and editor requests share syntax and
