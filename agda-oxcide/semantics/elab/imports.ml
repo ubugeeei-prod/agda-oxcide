@@ -91,12 +91,20 @@ let apply_directive e token (contents : entity Scope.t)
       fail e item.name ("the module does not export " ^ name);
     name
   in
+  (* A name that is used or renamed takes the module of the same name with
+     it, if there is one; [module x] is the module alone. *)
   let add result (item : Parse.item) target =
     let name = find item in
     if item.module_ then
       Scope.add_module result [ target ]
         (Option.get (Scope.find_module contents [ name ]))
-    else Scope.add result target (Option.get (Scope.find contents name))
+    else
+      let result =
+        Scope.add result target (Option.get (Scope.find contents name))
+      in
+      match Scope.find_module contents [ name ] with
+      | Some inner -> Scope.add_module result [ target ] inner
+      | None -> result
   in
   let renamed =
     List.map
@@ -153,7 +161,8 @@ let apply_directive e token (contents : entity Scope.t)
               if dropped then result else Scope.add result name entry)
         in
         Scope.fold_modules contents result (fun name inner result ->
-            if List.mem name hidden_modules then result
+            if List.mem name hidden_modules || List.mem_assoc name renamed then
+              result
             else Scope.add_module result [ name ] inner)
   in
   List.fold_left

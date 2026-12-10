@@ -134,6 +134,36 @@ let modules_are_found_checked_once_and_acyclic () =
       ]
     "open import Left\nopen import Right\nc : Colour\nc = red\n"
 
+let a_name_takes_the_module_of_its_name_along () =
+  let lib =
+    ( "Rec",
+      {|module Rec where
+open import Agda.Builtin.Nat using () renaming (Nat to ℕ)
+record R : Set where
+  field
+    n : ℕ
+module Only where
+  x : ℕ
+  x = 1
+|}
+    )
+  in
+  let modules = [ lib ] in
+  accepts ~modules "open import Rec using (R)\nf : R → ℕ\nf r = R.n r\n";
+  accepts ~modules "open import Rec renaming (R to S)\nf : S → ℕ\nf r = S.n r\n";
+  accepts ~modules
+    "open import Rec using () renaming (R to S)\nf : S → ℕ\nf r = S.n r\n";
+  (* Under its old name the module is gone. *)
+  rejects ~modules "open import Rec renaming (R to S)\nf : S → ℕ\nf r = R.n r\n"
+    "not in scope: R.n";
+  (* [module R] is the module without the name, *)
+  rejects ~modules
+    "open import Rec using (module R)\ng : R\ng = record { n = 1 }\n"
+    "not in scope: R";
+  (* and a module is not a name. *)
+  rejects ~modules "open import Rec using (Only)\n"
+    "the module does not export Only"
+
 let modules_of_one_name_are_looked_up_together () =
   let named =
     ( "Named",
@@ -203,6 +233,8 @@ let () =
         directives_must_name_exported_things;
       case "public openings are exported again"
         public_openings_are_exported_again;
+      case "a name takes the module of its name along"
+        a_name_takes_the_module_of_its_name_along;
       case "modules of one name are looked up together"
         modules_of_one_name_are_looked_up_together;
       case "modules are found, checked once, and acyclic"
