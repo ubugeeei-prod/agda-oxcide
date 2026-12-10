@@ -40,6 +40,37 @@ infer-left-addend m n equality = left-addend n equality
 computed : infer-left-addend 3 5 refl ≡ 3
 computed = refl
 |});
+  it "should infer a successor addend through a known sum result" (fun () ->
+      let prefix =
+        {|
+left-addend : ∀ {m} n → m + n ≡ m + n → ℕ
+left-addend {m} n _ = m
+|}
+      in
+      accepts
+        (prefix
+       ^ {|
+successor-addend : ∀ m n → suc (m + n) ≡ suc (m + n) → ℕ
+successor-addend m n p = left-addend n p
+
+literal-addend : ∀ n → suc (suc n) ≡ suc (suc n) → ℕ
+literal-addend n p = left-addend n p
+
+test-successor : successor-addend 1 5 refl ≡ 2
+test-successor = refl
+
+test-literal : literal-addend 5 refl ≡ 2
+test-literal = refl
+|}
+        );
+      rejects
+        (prefix
+       ^ {|
+different-tail : ∀ m n → suc (m + n) ≡ suc (m + n) → ℕ
+different-tail m n p = left-addend m p
+|}
+        )
+        "unsolved");
   it "should elaborate let declarations between function binders" (fun () ->
       let prefix =
         {|

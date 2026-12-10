@@ -157,15 +157,66 @@ and unify st solving level left right =
         then unify_spine st solving level left_spine right_spine
         else if not (same_spine st level left_spine right_spine) then
           postpone st solving level left right
-    | VBlocked (_, _, blocker), _ when blocker <> rigid ->
-        postpone st solving level left right
-    | _, VBlocked (_, _, blocker) when blocker <> rigid ->
-        postpone st solving level left right
+    | VBlocked (id, spine, blocker), other when blocker <> rigid ->
+        if not (solving && invert_successor_sum st level id spine other) then
+          postpone st solving level left right
+    | other, VBlocked (id, spine, blocker) when blocker <> rigid ->
+        if not (solving && invert_successor_sum st level id spine other) then
+          postpone st solving level left right
     | VDef (left, left_spine), VDef (right, right_spine) ->
         if left <> right then raise Mismatch;
         unify_spine st solving level left_spine right_spine
     | _ -> raise Mismatch);
     st.depth <- st.depth - 1)
+
+(* Peel successors out of a known addition result when the second addend
+   is stuck on a rigid head. Zero would return that neutral unchanged;
+   only a successor can produce a constructor here. The final neutral
+   must be the second addend or a sum with that same second addend. *)
+and invert_successor_sum st level id spine result =
+  match (result, spine) with
+  | VCon (constructor, [ predecessor ]), [ EApp right; EApp unknown ]
+    when constructor = st.nat_suc -> (
+      match (global st id).definition with
+      | Function { builtin = Some Nat_plus; _ } -> (
+          let right = force st right in
+          let rigid_right =
+            match right with
+            | VRigid _ -> true
+            | VBlocked (_, _, blocker) -> blocker = rigid
+            | _ -> false
+          in
+          match force st unknown with
+          | VFlex _ when rigid_right -> (
+              let rec peel count result =
+                tick st;
+                match force st result with
+                | VCon (constructor, [ predecessor ])
+                  when constructor = st.nat_suc ->
+                    peel (count + 1) predecessor
+                | value when same st level value right ->
+                    Some (count, VLit (Nat 0))
+                | VBlocked (head, [ EApp second; EApp first ], blocker)
+                  when head = id && blocker = rigid
+                       && same st level second right ->
+                    Some (count, first)
+                | _ -> None
+              in
+              match peel 1 predecessor with
+              | None -> false
+              | Some (count, tail) ->
+                  let rec successors count tail =
+                    if count = 0 then tail
+                    else (
+                      tick st;
+                      successors (count - 1)
+                        (apply st (VCon (st.nat_suc, [])) tail))
+                  in
+                  unify st true level unknown (successors count tail);
+                  true)
+          | _ -> false)
+      | _ -> false)
+  | _ -> false
 
 (* Whether every clause of a function gives a value whose head is known: a
    constructor, a datatype, a postulate, a function type, a sort, or a

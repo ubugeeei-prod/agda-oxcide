@@ -208,6 +208,20 @@ infer-left-addend m n equality = left-addend n equality
 infer-left-addend-β : infer-left-addend 3 5 refl ≡ 3
 infer-left-addend-β = refl
 
+-- A successor result determines a successor addend when the right addend
+-- is neutral. The remaining sum keeps the same right addend.
+infer-successor-addend : ∀ m n → suc (m + n) ≡ suc (m + n) → ℕ
+infer-successor-addend m n equality = left-addend n equality
+
+infer-successor-addend-β : infer-successor-addend 3 5 refl ≡ 4
+infer-successor-addend-β = refl
+
+infer-literal-addend : ∀ n → suc (suc n) ≡ suc (suc n) → ℕ
+infer-literal-addend n equality = left-addend n equality
+
+infer-literal-addend-β : infer-literal-addend 5 refl ≡ 2
+infer-literal-addend-β = refl
+
 -- A second returned argument can determine the missing proof. The nested
 -- trans on the left has the same head, so that equation alone cannot
 -- identify the proof. The equation at refl can do so.
