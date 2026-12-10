@@ -25,19 +25,19 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-10 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library: 66 check. A module
+1,187 modules under `src` of the pinned standard library: 72 check. A module
 fails at the first thing that is not implemented, in itself or in a module it
 imports, so a few root modules account for nearly all failures. The first
 failures and the number of modules each stops:
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 694 | an implicit argument that is not inferred | `Relation.Binary.PropositionalEquality.Core` |
+| 481 | a definition without a signature that takes arguments | `Relation.Unary` |
+| 154 | a pattern synonym named like a constructor | `Data.Parity.Base` |
 | 91 | a named `where` module | `Data.List.Base` |
+| 43 | a generalizable variable in a `let` or `where` signature | `Effect.Functor`, `Effect.Choice` |
 | 35 | `Agda.Builtin.Size` | `Size` |
 | 26 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
-| 16 | a generalizable variable in a `let` or `where` signature | `Effect.Choice` |
-| 10 | a file imported with arguments | `Algebra.Module.Morphism.Definitions` |
 
 Behind these are instance search, module application, `do` notation, record
 updates, the builtin modules for strings, characters, input and output, and
@@ -69,6 +69,9 @@ language is implemented.
   0097 to 0099.
 - [x] Signatures whose level depends on a level they bind. See decision
   0100.
+- [x] Metavariables restricted by equations that repeat a variable, and
+  levels left open by a generalizable variable's type. See decisions 0101
+  and 0102.
 - [ ] The rows of the table, in order.
 
 ### Performance TODOs

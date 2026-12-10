@@ -47,31 +47,122 @@ let rec generalized e ctx bound (expr : Parse.expr) found =
       generalized e ctx bound body found
   | _ -> found
 
+(* Elaborate in the source a generalizable variable was declared in: its
+   tokens, path, and scope. The state is copied for that; what the
+   elaboration records in the copy is carried back, so that the obligations
+   of the variable's type are settled like any other. *)
+let in_source e (variable : generalizable) run =
+  let origin =
+    {
+      e with
+      tokens = variable.variable_tokens;
+      path = variable.variable_path;
+      scope = variable.variable_scope;
+    }
+  in
+  let result = run origin in
+  e.obligations <- origin.obligations;
+  e.auxiliaries <- origin.auxiliaries;
+  e.pending <- origin.pending;
+  e.group <- origin.group;
+  e.deferred <- origin.deferred;
+  result
+
+(* Put variables for the metavariables [metas], the first outermost, into a
+   term that moves under one new binder for each of them. A metavariable is
+   applied to the variables in scope where it was made; the variable stands
+   for the whole application. *)
+let abstract_metas metas term =
+  let count = List.length metas in
+  let rec position meta index = function
+    | [] -> None
+    | other :: rest ->
+        if Int.equal other meta then Some index
+        else position meta (index + 1) rest
+  in
+  let rec head = function
+    | Meta meta -> position meta 0 metas
+    | App (fn, _) -> head fn
+    | _ -> None
+  in
+  let rec go depth term =
+    match head term with
+    | Some index -> Var (depth + count - 1 - index)
+    | None -> (
+        match term with
+        | Var index -> if index >= depth then Var (index + count) else term
+        | Def _ | Con _ | Meta _ | Lit _ -> term
+        | Lam (binder, body) -> Lam (binder, go (depth + 1) body)
+        | Pi (binder, domain, body) ->
+            Pi (binder, go depth domain, go (depth + 1) body)
+        | App (fn, argument) -> App (go depth fn, go depth argument)
+        | Proj (record, field, projection) ->
+            Proj (go depth record, field, projection)
+        | Sort (Universe level) -> Sort (Universe (go depth level))
+        | Sort (Proposition level) -> Sort (Proposition (go depth level))
+        | Sort (Omega _) -> term)
+  in
+  go 0 term
+
 let rec bind_generalized e ctx bound index =
   if List.exists (fun (other, _) -> Int.equal other index) !bound then ctx
   else
     let variable = e.session.generalizables.(index) in
-    let origin =
-      {
-        e with
-        tokens = variable.variable_tokens;
-        path = variable.variable_path;
-        scope = variable.variable_scope;
-      }
-    in
     let dependencies =
-      List.rev (generalized origin ctx [] variable.variable_type [])
+      in_source e variable (fun origin ->
+          List.rev (generalized origin ctx [] variable.variable_type []))
     in
     let ctx =
       List.fold_left
         (fun ctx index -> bind_generalized e ctx bound index)
         ctx dependencies
     in
-    let type_, _ = Expression.check_type origin ctx variable.variable_type in
+    let mark = Core.meta_count e.core in
+    let type_ =
+      in_source e variable (fun origin ->
+          fst (Expression.check_type origin ctx variable.variable_type))
+    in
+    settle e;
+    (* A level that the type leaves open, as in [Whatever : Set _], is
+       generalized as well: it becomes a hidden level before the variable. *)
+    let open_levels =
+      List.filter_map
+        (fun obligation ->
+          match
+            ( Core.force e.core obligation.obligation_meta,
+              Core.force e.core obligation.obligation_type )
+          with
+          | VFlex (meta, _), VDef (id, [])
+            when meta >= mark && id = Core.level_type ->
+              Some (meta, obligation)
+          | _ -> None)
+        e.obligations
+      |> List.sort_uniq (fun (left, _) (right, _) -> Int.compare left right)
+    in
     bound := (index, ()) :: !bound;
-    bind e ctx variable.variable
-      { name = variable.variable; visibility = Implicit; irrelevant = false }
-      (eval e ctx type_)
+    let binder name = { name; visibility = Implicit; irrelevant = false } in
+    match open_levels with
+    | [] ->
+        bind e ctx variable.variable (binder variable.variable)
+          (eval e ctx type_)
+    | levels ->
+        let term =
+          abstract_metas (List.map fst levels) (quote e ctx (eval e ctx type_))
+        in
+        (* The metavariables themselves are of no further use. *)
+        List.iter
+          (fun (_, obligation) ->
+            Core.equate e.core obligation.obligation_ctx.level
+              obligation.obligation_meta Core.zero_level)
+          levels;
+        let ctx =
+          List.fold_left
+            (fun ctx _ ->
+              bind e ctx "" (binder "ℓ") (VDef (Core.level_type, [])))
+            ctx levels
+        in
+        bind e ctx variable.variable (binder variable.variable)
+          (eval e ctx term)
 
 (* Bind the parameters of a module or a datatype. With [generalize], the
    generalizable variables that the parameters' types mention become hidden

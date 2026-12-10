@@ -102,6 +102,37 @@ one : id 1 ≡ 1
 one = refl
 |}
 
+let a_level_left_open_by_a_variable's_type_is_generalized_too () =
+  accepts
+    {|
+open import Agda.Primitive using (Level; lzero; lsuc)
+variable
+  Whatever : Set _
+elim : ⊥ → Whatever
+elim ()
+a : ⊥ → ℕ
+a = elim
+b : ⊥ → Set
+b = elim
+-- The level stands before the variable it belongs to.
+c : ⊥ → Set₁
+c = elim {lsuc (lsuc lzero)}
+d : {x : Whatever} → x ≡ x
+d = refl
+|};
+  (* A level that the type fixes is not a new argument. *)
+  rejects
+    {|
+open import Agda.Primitive using (Level; lzero; lsuc)
+variable
+  Small : Set
+elim : ⊥ → Small
+elim ()
+c : ⊥ → ℕ
+c = elim {lzero}
+|}
+    "!=<"
+
 let () =
   run "definitions"
     [
@@ -119,4 +150,6 @@ let () =
         a_recursive_call_under_applied_lemmas_is_checked;
       case "postulates and generalizable variables are declared"
         postulates_and_generalizable_variables_are_declared;
+      case "a level left open by a variable's type is generalized too"
+        a_level_left_open_by_a_variable's_type_is_generalized_too;
     ]
