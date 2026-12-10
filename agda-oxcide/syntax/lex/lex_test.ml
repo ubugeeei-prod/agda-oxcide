@@ -92,6 +92,38 @@ let () =
           ])
         "a keyword inside a name split the token";
       equal_int ~expected:2 (List.length (Lex.diagnostics tokens)));
+  it "should read natural magnitudes without changing their spellings"
+    (fun () ->
+      List.iter
+        (fun (spelling, expected) ->
+          let tokens = scan spelling in
+          equal_int ~expected:1 (Lex.significant_count tokens);
+          equal_int ~expected (Lex.natural tokens 0);
+          equal_string ~expected:spelling (Lex.text tokens 0))
+        [
+          ("000", 0);
+          ("1_024", 1024);
+          ("0b11_01", 13);
+          ("0xDE_AD", 57005);
+          (Int.to_string max_int, max_int);
+          (Printf.sprintf "0x%x" max_int, max_int);
+          ("0b" ^ String.make (Sys.int_size - 1) '1', max_int);
+          (Int.to_string max_int ^ "0", -1);
+          ("0x" ^ String.make 32 'f', -1);
+          ("0b1" ^ String.make (Sys.int_size - 1) '0', -1);
+        ]);
+  it "should reject numerals in mixfix name parts" (fun () ->
+      List.iter
+        (fun spelling ->
+          let tokens = scan spelling in
+          require (Lex.kind tokens 0 = Lex.Invalid) "expected an invalid name";
+          equal_string ~expected:spelling (Lex.text tokens 0))
+        [ "f_12"; "_0xAB_"; "0b1_g"; "1__2" ];
+      List.iter
+        (fun spelling ->
+          let tokens = scan spelling in
+          require (Lex.kind tokens 0 = Lex.Name) "expected a name")
+        [ "10th"; "0b102"; "0x"; "f_0xAg" ]);
   it "should recognize Unicode instance braces only as whole words" (fun () ->
       let text = "⦃ x ⦄ ⦃x x⦄" in
       preserves_every_byte text;

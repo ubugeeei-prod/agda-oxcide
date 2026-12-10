@@ -8,6 +8,16 @@ open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.Sigma using (Σ; _,_; fst; snd)
 
+mixed-radices : 0x3_E8 + 0b1_1000 ≡ 1_024
+mixed-radices = refl
+
+match-hex : ℕ → ℕ
+match-hex 0xA = 1
+match-hex _   = 0
+
+matching-radices : match-hex 0b1010 ≡ 1
+matching-radices = refl
+
 -- A binder that takes apart a dependent pair reduces to its projection
 -- even while the pair is a variable.
 second : (A : Set) (B : A → Set) (p : Σ A B) → B (fst p)

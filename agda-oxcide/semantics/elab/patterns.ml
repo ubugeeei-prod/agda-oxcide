@@ -23,7 +23,7 @@ let rec pattern_of e ctx (expr : Parse.expr) =
       pattern_of_tree e ctx (resolve_operators ~sections:false e ctx atoms)
   | Parse.Literal -> (
       match (Lex.token e.tokens expr.first).#kind with
-      | Lex.Decimal -> (
+      | Lex.Decimal | Lex.Natural -> (
           let number = nat_literal e expr.first in
           match (builtin e "ZERO", builtin e "SUC") with
           | Some zero, Some suc when number <= 256 ->

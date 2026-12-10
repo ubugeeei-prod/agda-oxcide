@@ -353,9 +353,9 @@ let rec first_token e = function
 let tree_token e (tree : Parse.expr Mixfix.tree) = first_token e tree
 
 let nat_literal e token =
-  match int_of_string_opt (text e token) with
-  | Some number when number >= 0 -> number
-  | _ -> fail e token "natural literal is outside the supported range"
+  let number = Lex.natural e.tokens token in
+  if number < 0 then raise (Resource_exhausted Literal);
+  number
 
 type argument = {
   arg_visibility : visibility;

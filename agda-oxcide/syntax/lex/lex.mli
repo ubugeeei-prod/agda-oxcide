@@ -31,6 +31,7 @@ type kind =
   | End
   | Left_instance
   | Right_instance
+  | Natural
 
 type token = private #{
   kind : kind;
@@ -82,6 +83,11 @@ val column : t -> int -> int
 (** Read a single field, with the same bounds and EOF behavior as [token]. *)
 
 val text : t -> int -> string
+
+val natural : t -> int -> int
+[@@zero_alloc]
+(** Read a natural directly from source. Returns [-1] for a different token kind
+    or a value outside the machine-integer range. *)
 
 type literal = Text of string | Scalar of int
 

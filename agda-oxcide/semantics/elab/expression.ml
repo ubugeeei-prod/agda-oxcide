@@ -281,7 +281,7 @@ and infer e ctx (expr : Parse.expr) =
   | Parse.Ident | Parse.Raw_app _ -> infer_tree e ctx (tree_of e ctx expr)
   | Parse.Literal -> (
       match (Lex.token e.tokens expr.first).#kind with
-      | Lex.Decimal -> (
+      | Lex.Decimal | Lex.Natural -> (
           match builtin e "NATURAL" with
           | Some nat -> (Lit (Nat (nat_literal e expr.first)), VDef (nat, []))
           | None ->

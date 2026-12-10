@@ -141,7 +141,7 @@ let lexical_diagnostic tokens =
         }
   | [] -> None
 
-let exhausted () =
+let exhausted message =
   Error
     {
       kind = Resource;
@@ -151,16 +151,18 @@ let exhausted () =
       length = 0;
       line = 1;
       column = 1;
-      message = "checking resource budget exhausted";
+      message;
     }
 
 let guard action =
   try action ()
   with
+  | Core.Resource_exhausted Core.Literal ->
+      exhausted "literal is outside the supported range"
   | Lex.Resource_exhausted _ | Parse.Resource_exhausted
   | Core.Resource_exhausted _ | Stack_overflow | Out_of_memory
   ->
-    exhausted ()
+    exhausted "checking resource budget exhausted"
 
 let scan ?max_bytes source = guard (fun () -> Ok (Lex.scan ?max_bytes source))
 

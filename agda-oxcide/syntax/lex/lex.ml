@@ -29,6 +29,7 @@ type kind =
   | End
   | Left_instance
   | Right_instance
+  | Natural
 
 type token = #{
   kind : kind;
@@ -111,12 +112,14 @@ let[@zero_alloc] kind_of_code = function
   | 26 -> Invalid
   | 28 -> Left_instance
   | 29 -> Right_instance
+  | 30 -> Natural
   | _ -> End
 
 let[@zero_alloc] kind_code = function
   | Name -> 0
   | Keyword -> 1
   | Decimal -> 2
+  | Natural -> 30
   | String -> 3
   | Character -> 4
   | Whitespace -> 0x85
@@ -222,6 +225,7 @@ let kind_name = function
   | Name -> "name"
   | Keyword -> "keyword"
   | Decimal -> "decimal"
+  | Natural -> "natural"
   | String -> "string"
   | Character -> "character"
   | Whitespace -> "whitespace"
@@ -703,31 +707,107 @@ let keyword bytes start length =
   | 15 -> same "no-eta-equality"
   | _ -> false
 
-(* A word that is no keyword: a number, a name, or a name with a part that
-   may not be one. Only names with underscores have parts to inspect. *)
+let[@inline always] is_digit byte = byte >= '0' && byte <= '9'
+
+let[@inline always] digit byte =
+  let value = Char.code byte - Char.code '0' in
+  if value >= 0 && value <= 9 then value
+  else
+    let letter = (Char.code byte lor 32) - Char.code 'a' in
+    if letter >= 0 && letter <= 5 then letter + 10 else -1
+
+let[@inline always] radix bytes start stop =
+  if stop - start >= 2 && String.unsafe_get bytes start = '0' then
+    match String.unsafe_get bytes (start + 1) with
+    | 'b' -> 2
+    | 'x' -> 16
+    | _ -> 10
+  else 10
+
+let[@zero_alloc strict] rec decimal_end bytes position stop =
+  if position < stop && is_digit (String.unsafe_get bytes position) then
+    decimal_end bytes (position + 1) stop
+  else position
+
+let[@zero_alloc strict] rec digits bytes base position stop need_digit =
+  if position = stop then not need_digit
+  else
+    let byte = String.unsafe_get bytes position in
+    if byte = '_' then
+      (not need_digit) && digits bytes base (position + 1) stop true
+    else
+      let value = digit byte in
+      value >= 0 && value < base && digits bytes base (position + 1) stop false
+
+let[@zero_alloc strict] [@inline always] natural_kind bytes start stop =
+  if start = stop || not (is_digit (String.unsafe_get bytes start)) then Name
+  else
+    let ending = decimal_end bytes (start + 1) stop in
+    if ending = stop then Decimal
+    else if String.unsafe_get bytes ending = '_' then
+      if digits bytes 10 (ending + 1) stop true then Natural else Name
+    else
+      let base = radix bytes start stop in
+      if base <> 10 && digits bytes base (start + 2) stop true then Natural
+      else Name
+
+let[@zero_alloc strict] rec read_natural bytes base limit last position stop
+    value =
+  if position = stop then value
+  else
+    let byte = String.unsafe_get bytes position in
+    if byte = '_' then
+      read_natural bytes base limit last (position + 1) stop value
+    else
+      let next = digit byte in
+      if value > limit || (value = limit && next > last) then -1
+      else
+        read_natural bytes base limit last (position + 1) stop
+          ((base * value) + next)
+
+let[@zero_alloc] natural tokens index =
+  let token = token tokens index in
+  match token.#kind with
+  | Decimal | Natural ->
+      let start = token.#start in
+      let stop = start + token.#length in
+      let base = radix tokens.bytes start stop in
+      let first = if base = 10 then start else start + 2 in
+      read_natural tokens.bytes base (max_int / base) (max_int mod base) first
+        stop 0
+  | _ -> -1
+
+let[@zero_alloc strict] rec next_underscore bytes position stop =
+  if
+    position + 8 <= stop
+    && not (contains_byte (load64 bytes position) 0x5f5f_5f5f_5f5f_5f5fL)
+  then next_underscore bytes (position + 8) stop
+  else
+    let mutable index = position in
+    while index < stop && String.unsafe_get bytes index <> '_' do
+      index <- index + 1
+    done;
+    index
+
+(* Whole numbers take precedence over mixfix names. A name can never use a
+   numeral or keyword as one of its parts. *)
 let classify_name tokens start length =
   let bytes = tokens.bytes in
   let stop = start + length in
-  let decimal = ref true in
-  let underscore = ref false in
-  for index = start to stop - 1 do
-    let byte = String.unsafe_get bytes index in
-    if byte < '0' || byte > '9' then decimal := false;
-    if byte = '_' then underscore := true
-  done;
-  if !decimal then Decimal
-  else if not !underscore then Name
+  let number = natural_kind bytes start stop in
+  if number <> Name then number
   else
-    let valid_name = ref true in
-    let part = ref start in
-    for index = start to stop - 1 do
-      if String.unsafe_get bytes index = '_' then (
-        if index > start && !part = index then valid_name := false;
-        if keyword bytes !part (index - !part) then valid_name := false;
-        part := index + 1)
-    done;
-    if keyword bytes !part (stop - !part) then valid_name := false;
-    if !valid_name then Name
+    let reserved first last =
+      natural_kind bytes first last <> Name || keyword bytes first (last - first)
+    in
+    let rec valid part =
+      let index = next_underscore bytes part stop in
+      if index = stop then part = start || not (reserved part index)
+      else
+        (index = start || (part <> index && not (reserved part index)))
+        && valid (index + 1)
+    in
+    if valid start then Name
     else (
       report tokens Invalid_name start length;
       Invalid)
