@@ -59,6 +59,35 @@ run took 6 min 14 s: 346 killed, 10 timed out, 249 survived. Much of `core` is
 exercised by the elaborator's tests, not its own, so passing those test
 directories as well gives a fairer score. That is the next measurement.
 
+Every other directory of `lib/` was then run and its survivors triaged. Tests
+were added only for real gaps; the remaining survivors were read one by one
+and are equivalent: capacities and hash constants, default-limit spellings,
+fast paths and checkpoints that change speed but not results, and checks made
+redundant by a later check, such as a byte budget tested again before a
+closing quote that always follows.
+
+| Directory | Survived before | Survived after |
+| --- | ---: | ---: |
+| `lib/sexp` | 6 | 1 |
+| `lib/alloc` | 12 | 10 |
+| `lib/text` | 11 | 2 |
+| `lib/text/scan` | 7 | 6 |
+| `lib/text/utf8` | 9 | 7 |
+| `lib/text/intern` | 14 | 11 |
+| `lib/text/build` (after: with the `lib/text` tests too) | 24 | 2 |
+| `lib/text/index` | 46 | 19 |
+| `lib/text/source` | 2 | 2 |
+| `lib/tree` | 28 | 9 |
+| `lib/incremental` | 20 | 19 |
+| `lib/mixfix` | 36 | 19 |
+| `lib/json_rpc` | 44 | 3 |
+| `lib/json` | 76 | 11 |
+
+The gaps were mostly unchecked boundaries and failure messages: tests that
+accepted any `Invalid_argument` or framing error, so a value rejected for the
+wrong reason passed. One whole path was untested: rendering a non-empty JSON
+object. `lib/parallel` had only equivalent survivors, worker counts.
+
 ## Removal
 
 The task is an experiment and may be removed whenever it stops paying for
