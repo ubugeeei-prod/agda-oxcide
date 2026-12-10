@@ -204,6 +204,13 @@ cong-trans-refl : ∀ {A : Set} {x : A} (p q r : x ≡ x) →
                   trans q r ≡ refl → trans p (trans q r) ≡ trans p refl
 cong-trans-refl p q r equality = cong (trans _) equality
 
+-- The argument of the unknown function is stuck on a rigid proof. Both
+-- endpoints mention p and q, but the known result mentions neither. The
+-- remaining equation is a pattern and determines a constant function.
+cong-constant : ∀ {A : Set} {x : A} (p q r : x ≡ x) →
+                trans p q ≡ trans q p → r ≡ r
+cong-constant p q r equality = cong _ equality
+
 -- An eta record result can agree with a stuck call at every field without
 -- the scrutinees agreeing. A constructor return leaves this possibility open.
 record ErasedResult : Set where

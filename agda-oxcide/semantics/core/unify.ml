@@ -17,10 +17,15 @@ let rec contains st variable (heads @ local) =
       tick st;
       head = variable || contains st variable rest
 
+type argument_heads =
+  | Variables of int * int list * bool
+  | Rigidly_blocked_argument
+  | Unsupported_argument
+
 (* Prepending the heads puts the outermost argument first. *)
 let rec argument_heads st (heads @ local) arity pattern spine @ local =
   match spine with
-  | [] -> exclave_ Some (arity, heads, pattern)
+  | [] -> exclave_ Variables (arity, heads, pattern)
   | EApp argument :: rest -> (
       tick st;
       match force st argument with
@@ -30,8 +35,10 @@ let rec argument_heads st (heads @ local) arity pattern spine @ local =
           in
           exclave_
           argument_heads st (variable :: heads) (arity + 1) pattern rest
-      | _ -> None)
-  | EProj _ :: _ -> None
+      | VBlocked (_, _, blocker) when blocker = rigid ->
+          Rigidly_blocked_argument
+      | _ -> Unsupported_argument)
+  | EProj _ :: _ -> Unsupported_argument
 
 let rec same st level left right =
   let depth = st.depth in
@@ -389,7 +396,7 @@ and restrict_datatype_arguments st level meta spine value =
               (function EApp _ -> true | EProj _ -> false)
               arguments -> (
       match argument_heads st [] 0 true spine with
-      | Some (_, allowed, true) ->
+      | Variables (_, allowed, true) ->
           let solved = st.solved in
           let rec restrict = function
             | [] -> ()
@@ -399,8 +406,9 @@ and restrict_datatype_arguments st level meta spine value =
                 | VFlex (other, spine)
                   when other <> meta && not st.metas.(other).frozen -> (
                     match argument_heads st [] 0 true spine with
-                    | Some (arity, heads, true) ->
-                        narrow st other arity heads allowed
+                    | Variables (arity, heads, true) ->
+                        narrow st other arity heads (stack_ fun head ->
+                            contains st head allowed)
                     | _ -> ())
                 | _ -> ());
                 restrict rest
@@ -419,32 +427,77 @@ and restrict_datatype_arguments st level meta spine value =
 and prune st level meta spine value =
   if not st.metas.(meta).frozen then
     match argument_heads st [] 0 true spine with
-    | Some (arity, arguments, false) ->
+    | Variables (arity, arguments, false) ->
         let mentioned = free_variables level (quote st level value) in
-        narrow st meta arity arguments mentioned [@nontail]
+        narrow st meta arity arguments (stack_ fun head ->
+            contains st head mentioned)
+        [@nontail]
+    | Rigidly_blocked_argument ->
+        prune_neutral_arguments st level meta spine value
     | _ -> ()
 
-and narrow st meta arity (arguments @ local) (allowed @ local) =
+(* A finally stuck argument cannot be inspected by pattern matching.
+   It may be dropped if a rigid variable visibly occurs in its spine
+   and is absent from the right-hand side. Keep subterms that can still
+   reduce out of the analysis, and abort pruning on a matchable argument. *)
+and prune_neutral_arguments st level meta spine value =
+  let mentioned = free_variables level (quote st level value) in
+  let rec has_missing_head found = function
+    | [] -> found
+    | EApp argument :: rest ->
+        tick st;
+        let found =
+          found
+          ||
+          match force st argument with
+          | VRigid (head, _) -> not (contains st head mentioned)
+          | _ -> false
+        in
+        has_missing_head found rest
+    | EProj _ :: _ -> false
+  in
+  let rec collect (arguments @ local) arity spine @ local =
+    match spine with
+    | [] -> exclave_ Some (arity, arguments)
+    | EApp argument :: rest -> (
+        tick st;
+        match force st argument with
+        | VRigid (head, _) ->
+            let keep = contains st head mentioned in
+            exclave_ collect (keep :: arguments) (arity + 1) rest
+        | VBlocked (_, spine, blocker) when blocker = rigid ->
+            let keep = not (has_missing_head false spine) in
+            exclave_ collect (keep :: arguments) (arity + 1) rest
+        | _ -> None)
+    | EProj _ :: _ -> None
+  in
+  match collect [] 0 spine with
+  | None -> ()
+  | Some (arity, arguments) ->
+      narrow st meta arity arguments (fun keep -> keep) [@nontail]
+
+and narrow :
+    'a.
+    t -> int -> int -> 'a list @ local -> ('a @ local -> bool) @ local -> unit =
+ fun st meta arity arguments keep ->
   let rec drops (arguments @ local) =
     match arguments with
     | [] -> false
-    | head :: rest -> (not (contains st head allowed)) || drops rest
+    | argument :: rest -> (not (keep argument)) || drops rest
   in
   if drops arguments then (
     let origin = st.origin in
     st.origin <- st.metas.(meta).origin;
     let restricted = fresh_meta st in
     st.origin <- origin;
-    let rec keep body index (arguments @ local) =
+    let rec apply body index (arguments @ local) =
       match arguments with
       | [] -> body
-      | head :: rest ->
-          let body =
-            if contains st head allowed then App (body, Var index) else body
-          in
-          keep body (index - 1) rest
+      | argument :: rest ->
+          let body = if keep argument then App (body, Var index) else body in
+          apply body (index - 1) rest
     in
-    let body = keep (Meta restricted) (arity - 1) arguments in
+    let body = apply (Meta restricted) (arity - 1) arguments in
     ignore (install st meta arity body))
 
 (* Solve [meta spine := value] when the spine is a pattern and the value stays

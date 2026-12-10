@@ -740,6 +740,78 @@ let () =
           require (postponed st = []) "the equality did not resume");
       it "should preserve arguments when another argument can be matched"
         arguments_that_can_be_matched_prevent_pruning;
+      it "should prune a finally stuck argument with an unused rigid head"
+        (fun () ->
+          let st = create () in
+          let select, _ = selection ~result_type:(fun id -> Def id) st in
+          let choice = variable 0
+          and input = variable 1
+          and result = variable 2 in
+          let stuck = select choice input in
+          let meta = fresh_meta st in
+          let left =
+            VFlex (meta, [ EApp stuck; EApp result; EApp input; EApp choice ])
+          in
+          require
+            (not (Unify.try_equate st 3 left result))
+            "the speculative equation did not finish";
+          equal_int ~expected:1 (meta_count st);
+          require
+            (not (meta_solved st meta))
+            "the trial leaked its substitution";
+          Unify.equate st 3 left result;
+          require (meta_solved st meta) "the unused argument was kept";
+          require
+            (Unify.retry st = None)
+            "the restricted equation did not solve";
+          require
+            (Unify.convertible st 3 left result)
+            "the inferred term differs");
+      it
+        "should preserve finally stuck arguments whose heads all occur in the \
+         result" (fun () ->
+          let st = create () in
+          let select, _ = selection ~result_type:(fun id -> Def id) st in
+          let stuck = select (variable 0) (variable 1) in
+          let meta = fresh_meta st in
+          Unify.equate st 2 (VFlex (meta, [ EApp stuck ])) stuck;
+          require (not (meta_solved st meta)) "a mentioned argument was removed";
+          equal_int ~expected:1 (List.length (postponed st)));
+      it "should preserve dependencies when a neighbour may still reduce"
+        (fun () ->
+          let st = create () in
+          let select, chosen = selection ~result_type:(fun id -> Def id) st in
+          let input = variable 0 and result = variable 1 in
+          let stuck = select input input in
+          let waits = select (VFlex (fresh_meta st, [])) input in
+          let check neighbour =
+            let meta = fresh_meta st in
+            let left =
+              VFlex (meta, [ EApp stuck; EApp neighbour; EApp result ])
+            in
+            Unify.equate st 2 left result;
+            require
+              (not (meta_solved st meta))
+              "a matchable neighbour was ignored"
+          in
+          check chosen;
+          check waits;
+          equal_int ~expected:2 (List.length (postponed st)));
+      it "should preserve a projection of a finally stuck call" (fun () ->
+          let st = create () in
+          let constructor, field, _ = pair st ~irrelevant:false in
+          let record = (constructor_info st constructor).datatype in
+          (datatype_info st record).eta <- false;
+          let select, _ = selection ~result_type:(fun _ -> Def record) st in
+          let projected =
+            Eval.project st (select (variable 0) (variable 1)) 0 field
+          in
+          let result = variable 2 and meta = fresh_meta st in
+          Unify.equate st 3
+            (VFlex (meta, [ EApp projected; EApp result ]))
+            result;
+          require (not (meta_solved st meta)) "projection gave pruning evidence";
+          equal_int ~expected:1 (List.length (postponed st)));
       it "should infer a datatype and keep its parameter in scope"
         a_datatype_argument_stays_in_the_scope_of_its_type;
       it "should restore a pruned datatype argument after a failed trial"
