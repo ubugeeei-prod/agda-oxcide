@@ -245,6 +245,31 @@ let positions_after_comments_count_scalars_tabs_and_lines () =
   equal_int ~expected:1 end_.#line;
   equal_int ~expected:10 end_.#column
 
+let comments_preserve_positions_across_each_word_lane () =
+  for lane = 0 to 7 do
+    let before = String.make (16 + lane) 'a' in
+    let tail = String.make 17 'b' ^ "-}" in
+    let column = 3 + String.length before in
+    for byte = 0 to 127 do
+      let comment = "{-" ^ before ^ String.make 1 (Char.chr byte) ^ tail in
+      let line, column =
+        match byte with
+        | 10 | 13 -> (2, 1)
+        | 9 -> (1, column + (8 - ((column - 1) land 7)))
+        | _ -> (1, column + 1)
+      in
+      require
+        (after comment = (line, column + String.length tail))
+        "a byte in a comment word changed the source position"
+    done;
+    let nested = "{-" ^ before ^ "{-nested-}" ^ tail in
+    let tokens = scan (nested ^ "x") in
+    equal_int ~expected:2 (Lex.count tokens);
+    require (not (Lex.has_errors tokens)) "the nested delimiters were lost";
+    let bad = scan ("{-" ^ before ^ "\xff" ^ tail ^ "x") in
+    require (Lex.has_errors bad) "malformed UTF-8 in a comment was skipped"
+  done
+
 let names_and_spaces_mix_ascii_with_longer_scalars () =
   let tokens = scan "aλb  \t\xc2\xa0 ∀x'" in
   require
@@ -319,6 +344,8 @@ let () =
         "should ensure that positions after comments count scalars, tabs, and \
          lines"
         positions_after_comments_count_scalars_tabs_and_lines;
+      it "should preserve comment positions at every word lane"
+        comments_preserve_positions_across_each_word_lane;
       it "should ensure that names and spaces mix ASCII with longer scalars"
         names_and_spaces_mix_ascii_with_longer_scalars;
       it "should ensure that token storage keeps every token as it grows"

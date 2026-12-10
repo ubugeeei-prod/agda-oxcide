@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "baseline_revision": "13c8cfc655067baf577d4134a38fec16b59a8ff0",
+  "final_lexer_sha256": "58f259c6adb91afb951280e079cd28aba6f642f57dd8f77079463ba9a2077859",
+  "executable_sha256": {
+    "before": "f95f056f82b25e8a1bc39f8d2ebc70d9d3da65402402a49ad156f13ff12748fd",
+    "after": "73afa7583d2eefc8ba0d2daaacd367d70d273917eca2938a9e11cdb3c203954e"
+  },
+  "fixtures": [
+    {
+      "name": "line_comments",
+      "include": null,
+      "path": ".tools/next/lexer_runs/line_comments.agda",
+      "definitions": 1,
+      "bytes": 639022,
+      "sha256": "fbf1f004fc77595c0c7271f617b930f1a20f69116e4e39d1b23062d11b022fa5"
+    },
+    {
+      "name": "block_comment",
+      "include": null,
+      "path": ".tools/next/lexer_runs/block_comment.agda",
+      "definitions": 1,
+      "bytes": 626740,
+      "sha256": "ff6f7be4d9547a529a51af4f3c8dd90a8f470cf4a16ac38496d90f7a2e5e91cc"
+    },
+    {
+      "name": "stdlib_bundles",
+      "include": ".x/fixtures/git/standard_library/src",
+      "path": ".x/fixtures/git/standard_library/src/Function/Bundles.agda",
+      "definitions": 1021,
+      "bytes": 16760,
+      "sha256": "a6866a6b9151146bdf82628b303e425ebb226b09800e008a94a1e99ded749f66"
+    }
+  ],
+  "platform": "Darwin 25.4.0",
+  "architecture": "arm64",
+  "cpu": "Apple M5 Pro",
+  "compiler": "5.4.0+ox",
+  "profile": "release",
+  "pairs": 11,
+  "warmups": 3,
+  "ocamlrunparam": null
+}

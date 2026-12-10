@@ -246,3 +246,23 @@ significant-size start [] = refl
 significant-size start (false ∷ flags) = significant-size (suc start) flags
 significant-size start (true ∷ flags) =
   cong suc (significant-size (suc start) flags)
+
+------------------------------------------------------------------------
+-- A word of plain bytes advances both the source position and the column.
+
+plain-run : (ℕ → Bool) → List ℕ → ℕ
+plain-run plain [] = zero
+plain-run plain (byte ∷ bytes) with plain byte
+... | true = suc (plain-run plain bytes)
+... | false = zero
+
+data AllPlain (plain : ℕ → Bool) : List ℕ → Set where
+  empty-plain : AllPlain plain []
+  cons-plain : ∀ {byte bytes} →
+    plain byte ≡ true → AllPlain plain bytes → AllPlain plain (byte ∷ bytes)
+
+skip-plain-prefix : ∀ plain {prefix} suffix → AllPlain plain prefix →
+  plain-run plain (prefix ++ suffix) ≡ length prefix + plain-run plain suffix
+skip-plain-prefix plain suffix empty-plain = refl
+skip-plain-prefix plain suffix (cons-plain yes rest) rewrite yes =
+  cong suc (skip-plain-prefix plain suffix rest)

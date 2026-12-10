@@ -11,10 +11,16 @@ The high bit of a kind byte marks trivia. The parser counts significant tokens
 directly from the kind buffer, allocates its index once, and reads kind, line,
 and column independently.
 
+Token storage starts with at most 64 slots and grows within the source
+length and configured token budget. The virtual EOF uses no stored slot.
+
 An ASCII byte is classified by one table lookup and never decoded. Names,
 blanks, and the insides of comments are skipped in runs; only a tab, a line
 end, the first byte of a delimiter, or a byte that starts a longer scalar is
 looked at more closely.
+
+For comments and holes, the scanner skips whole words of ordinary ASCII.
+The scalar path resolves delimiter candidates, control bytes, and short tails.
 
 Scanning is iterative, including nested comments and holes. Source bytes, token
 count, nesting, and retained diagnostic count have explicit limits. Suppressing
