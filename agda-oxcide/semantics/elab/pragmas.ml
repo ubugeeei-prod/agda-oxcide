@@ -222,6 +222,40 @@ let primitive e token name expected =
     let char = known "CHAR" in
     operation kind (arrow char char)
   in
+  let char_list () =
+    let list = builtin_id "LIST" in
+    let info = Core.datatype_info e.core list in
+    let at level element = App (App (Def list, level), element) in
+    let hidden name domain body =
+      Pi ({ (Core.explicit name) with visibility = Implicit }, domain, body)
+    in
+    let quantified body =
+      hidden "a" (Def Core.level_type)
+        (hidden "A" (Sort (Universe (Var 0))) body)
+    in
+    let has_type id type_ =
+      Core.convertible e.core 0 (Core.global e.core id).type_value
+        (Core.eval e.core [] (quantified type_))
+    in
+    let malformed () = fail e token "primitive needs the standard LIST shape" in
+    match info.constructors with
+    | [| first; second |]
+      when info.parameters = 2 && info.indices = 0 && not info.record ->
+        let nil, cons =
+          if (Core.constructor_info e.core first).fields = 0 then (first, second)
+          else (second, first)
+        in
+        if
+          (not (has_type nil (at (Var 1) (Var 0))))
+          || (Core.constructor_info e.core cons).fields <> 2
+          || not
+               (has_type cons
+                  (arrow (Var 0)
+                     (arrow (at (Var 2) (Var 1)) (at (Var 3) (Var 2)))))
+        then malformed ();
+        ({ nil; cons }, at (Def Core.level_zero) (known "CHAR"))
+    | _ -> malformed ()
+  in
   match name with
   | "primCharType" | "primStringType" ->
       validate (Sort (Universe (Def Core.level_zero)))
@@ -249,6 +283,12 @@ let primitive e token name expected =
   | "primShowString" ->
       let string = known "STRING" in
       operation Show_string (arrow string string)
+  | "primStringToList" ->
+      let constructors, chars = char_list () in
+      operation (String_to_list constructors) (arrow (known "STRING") chars)
+  | "primStringFromList" ->
+      let constructors, chars = char_list () in
+      operation (String_from_list constructors) (arrow chars (known "STRING"))
   | "primStringAppend" ->
       let string = known "STRING" in
       operation String_append (arrow string (arrow string string))

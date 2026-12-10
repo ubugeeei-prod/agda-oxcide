@@ -69,6 +69,8 @@ type character_property =
   | Print
   | Hex_digit
 
+type char_list = { nil : int; cons : int }
+
 type text_operation =
   | Char_to_nat
   | Nat_to_char
@@ -78,6 +80,8 @@ type text_operation =
   | Char_lower
   | Show_char
   | Show_string
+  | String_to_list of char_list
+  | String_from_list of char_list
   | String_append
   | String_equal
   | Show_nat

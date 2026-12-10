@@ -7,12 +7,14 @@ open import Agda.Builtin.Nat using (zero; suc; _+_; _-_; _*_; _==_)
 open import Agda.Builtin.Bool using (Bool; false; true)
 open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.Maybe using (Maybe)
+open import Agda.Builtin.List using ([]; _∷_)
 open import Agda.Builtin.Char using
   (Char; primCharToNat; primNatToChar; primCharEquality; primIsLower; primIsDigit;
    primIsAlpha; primIsSpace; primIsAscii; primIsLatin1; primIsPrint; primIsHexDigit;
    primToUpper; primToLower)
 open import Agda.Builtin.String using
-  (String; primStringAppend; primStringEquality; primShowNat; primShowChar; primShowString)
+  (String; primStringAppend; primStringEquality; primShowNat; primShowChar;
+   primShowString; primStringToList; primStringFromList)
 open import Agda.Builtin.Int using (Int; pos; negsuc; primShowInteger)
 
 -- The kernel evaluates these builtins directly on literals. The clauses in
@@ -117,6 +119,21 @@ show-decimal-escape = refl
 
 show-control-escape : primShowString "\SO\&H" ≡ "\"\\SO\\&H\""
 show-control-escape = refl
+
+empty-string-to-list : primStringToList "" ≡ []
+empty-string-to-list = refl
+
+string-to-unicode-list : primStringToList "aΣ猫😀\n" ≡ 'a' ∷ 'Σ' ∷ '猫' ∷ '😀' ∷ '\n' ∷ []
+string-to-unicode-list = refl
+
+empty-string-from-list : primStringFromList [] ≡ ""
+empty-string-from-list = refl
+
+string-from-unicode-list : primStringFromList ('😀' ∷ '猫' ∷ 'Σ' ∷ '\0' ∷ []) ≡ "😀猫Σ\0"
+string-from-unicode-list = refl
+
+string-list-roundtrip : primStringFromList (primStringToList "猫😀") ≡ "猫😀"
+string-list-roundtrip = refl
 
 append-number : primStringAppend "猫" (primShowNat 42) ≡ "猫42"
 append-number = refl

@@ -121,6 +121,29 @@ let display_string st text =
   else copy 0 0 1;
   Bytes.unsafe_to_string output
 
+let string_to_list st { nil; cons } text =
+  let length = String.length text in
+  charge st length;
+  let rec first_byte position =
+    if
+      position > 0
+      && Char.code (String.unsafe_get text position) land 0xc0 = 0x80
+    then first_byte (position - 1)
+    else position
+  in
+  let rec prepend stop tail =
+    if stop = 0 then tail
+    else (
+      (* Each scalar retains a kernel literal, a constructor and its fields. *)
+      charge st 16;
+      let position = first_byte (stop - 1) in
+      let decoded = Utf8.decode text ~offset:position in
+      if decoded.#scalar < 0 || position + decoded.#width <> stop then
+        raise (Internal "invalid UTF-8 in a checked string");
+      prepend position (VCon (cons, [ tail; VLit (Character decoded.#scalar) ])))
+  in
+  prepend length (VCon (nil, []))
+
 (* A level as a term: the maximum of its shifted atoms and its constant. *)
 let level_term constant atoms =
   let rec successor term count =
@@ -255,7 +278,8 @@ and apply_text st id operation arguments =
   tick st;
   match (operation, arguments) with
   | ( ( Char_to_nat | Nat_to_char | Char_property _ | Char_upper | Char_lower
-      | Show_char | Show_string | Show_nat | Show_int _ ),
+      | Show_char | Show_string | String_to_list _ | String_from_list _
+      | Show_nat | Show_int _ ),
       [ input ] ) -> (
       let input = force st input in
       match (operation, input) with
@@ -275,6 +299,12 @@ and apply_text st id operation arguments =
       | Show_char, VLit (Character scalar) ->
           VLit (Text (display_character scalar))
       | Show_string, VLit (Text text) -> VLit (Text (display_string st text))
+      | String_to_list constructors, VLit (Text text) ->
+          string_to_list st constructors text
+      | String_from_list constructors, value -> (
+          match string_from_list st constructors value with
+          | Ok text -> VLit (Text text)
+          | Error stuck -> blocked stuck stuck)
       | Show_int { positive; negative }, VCon (constructor, [ magnitude ])
         when constructor = positive || constructor = negative -> (
           match force st magnitude with
@@ -306,6 +336,29 @@ and apply_text st id operation arguments =
             boolean (String.equal left right))
       | _ -> blocked left right)
   | _ -> VDef (id, spine_of arguments)
+
+and string_from_list st { nil; cons } value =
+  let rec write output value =
+    tick st;
+    match force st value with
+    | VCon (constructor, []) when constructor = nil ->
+        Ok (Buffer.contents output)
+    | VCon (constructor, [ tail; head ]) when constructor = cons -> (
+        match force st head with
+        | VLit (Character scalar) ->
+            charge st 4;
+            if Buffer.length output > Sys.max_string_length - 4 then
+              raise (Resource_exhausted Literal);
+            Buffer.add_utf_8_uchar output (Uchar.of_int scalar);
+            write output tail
+        | stuck -> Error stuck)
+    | stuck -> Error stuck
+  in
+  match value with
+  | VCon (constructor, []) when constructor = nil -> Ok ""
+  | VCon (constructor, [ _; _ ]) when constructor = cons ->
+      write (Buffer.create 64) value
+  | stuck -> Error stuck
 
 and builtin_nat st builtin arguments =
   let boolean value =

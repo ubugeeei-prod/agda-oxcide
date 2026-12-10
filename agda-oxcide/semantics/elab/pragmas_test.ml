@@ -91,6 +91,23 @@ data _≡_ {A : Set} (x : A) : A → Set where
         "NATURAL needs zero and successor constructors";
       rejects ~bare:true "{-# BUILTIN NATURAL Missing #-}\n"
         "expected a datatype");
+  it "should reject a LIST constructor that cannot contain a list tail"
+    (fun () ->
+      rejects ~bare:true
+        {|open import Agda.Primitive using (Level)
+primitive
+  primCharType : Set
+  primStringType : Set
+{-# BUILTIN CHAR primCharType #-}
+{-# BUILTIN STRING primStringType #-}
+data Bad {a : Level} (A : Set a) : Set a where
+  nil : Bad A
+  cons : A → A → Bad A
+{-# BUILTIN LIST Bad #-}
+primitive
+  primStringToList : primStringType → Bad primCharType
+|}
+        "primitive needs the standard LIST shape");
   it "should ensure that an arithmetic builtin must satisfy its equations"
     (fun () ->
       let plus = "_+_ : N → N → N\nz + n = n\ns m + n = s (m + n)\n" in

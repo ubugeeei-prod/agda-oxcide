@@ -1,5 +1,5 @@
 let describe, require, equal_int = Test.(describe, require, equal_int)
-let raises, fail = Test.(raises, fail)
+let raises, fail, assert_eq = Test.(raises, fail, assert_eq)
 
 open Term
 
@@ -406,6 +406,34 @@ let () =
       raises ~expected:"step budget"
         ~matches:(function Resource_exhausted Steps -> true | _ -> false)
         (fun () -> ignore (Eval.eval st [] call)));
+  it "should retry list-to-string conversion after a blocked tail or head"
+    (fun () ->
+      let st = create () in
+      let nil = add st "nil" set Axiom and cons = add st "cons" set Axiom in
+      let from_list =
+        add st "primStringFromList" set
+          (Primitive (Text_operation (String_from_list { nil; cons })))
+      in
+      let head = fresh_meta st and tail = fresh_meta st in
+      let input = App (App (Con cons, Meta head), Meta tail) in
+      let blocked = Eval.eval st [] (App (Def from_list, input)) in
+      let blocker = function VBlocked (_, _, meta) -> meta | _ -> -1 in
+      equal_int ~expected:head (blocker blocked);
+      st.metas.(head).solution <- Some (VLit (Character 0x1f600));
+      let blocked = Eval.force st blocked in
+      equal_int ~expected:tail (blocker blocked);
+      st.metas.(tail).solution <- Some (VCon (nil, []));
+      assert_eq ~expected:(VLit (Text "😀")) (Eval.force st blocked));
+  it "should charge for constructing the character list" (fun () ->
+      let st = create ~max_steps:17 () in
+      let nil = add st "nil" set Axiom and cons = add st "cons" set Axiom in
+      let to_list =
+        add st "primStringToList" set
+          (Primitive (Text_operation (String_to_list { nil; cons })))
+      in
+      raises ~expected:"step budget"
+        ~matches:(function Resource_exhausted Steps -> true | _ -> false)
+        (fun () -> ignore (Eval.eval st [] (App (Def to_list, Lit (Text "A"))))));
   it "should ensure that evaluation is bounded" (fun () ->
       let st = create ~max_steps:3 () in
       let _, zero, suc, plus = naturals st in
