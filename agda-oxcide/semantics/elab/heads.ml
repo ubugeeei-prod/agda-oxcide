@@ -177,6 +177,96 @@ let postfix_projection e ctx token term type_ projection =
       fail e token
         (Printf.sprintf "%s is not a field of %s" name (show e ctx other))
 
+(* An argument of an application that is being checked against a type: one
+   that is already a term, or one that waits to be checked against the
+   domain it was matched with. *)
+type operand =
+  | Ready of term
+  | Waiting of argument * value * bool  (** the domain, and irrelevance *)
+
+(* Check a term applied to arguments against the type the application is to
+   have. While the rest of the function type does not depend on an argument,
+   the argument is set aside; the result type is compared with the expected
+   one first, and the arguments are checked after, so that they know what
+   the result determines: [of λ ()] against [Reflects ⊥ false] learns from
+   the result which type the absurd function is to have. An argument that
+   the rest of the type depends on ends this: what was set aside is checked,
+   and the application goes on in order. [check] checks one argument and
+   [apply] applies a term of a type to arguments. *)
+let check_application ~check ~apply e ctx token term type_
+    (arguments : argument list) expected =
+  let build term operands =
+    List.fold_left
+      (fun term operand ->
+        match operand with
+        | Ready argument -> App (term, argument)
+        | Waiting (argument, domain, true) ->
+            e.erasing <- e.erasing + 1;
+            ignore (check e ctx argument domain);
+            e.erasing <- e.erasing - 1;
+            App (term, Def Core.erased)
+        | Waiting (argument, domain, false) ->
+            App (term, check e ctx argument domain))
+      term (List.rev operands)
+  in
+  let in_order operands type_ arguments =
+    let term, type_ = apply e ctx token (build term operands) type_ arguments in
+    let term, type_ = insert_implicit e ctx term type_ in
+    unify e ctx token type_ expected;
+    term
+  in
+  (* [r .π] is a projection, not an operand. *)
+  let operand (argument : argument) =
+    match argument.arg_tree with
+    | Mixfix.Leaf { form = Parse.Dot _; _ } -> false
+    | _ -> true
+  in
+  (* Whether the rest of the type depends on the argument. An occurrence
+     among the arguments of a metavariable may be gone once it is solved, as
+     the level of a datatype in the result is; then the value decides. *)
+  let depends binder domain (closure : closure) =
+    Core.free_in 0 closure.body
+    && (Core.free_rigidly 0 closure.body
+       || mentions e
+            (bind e ctx "" binder domain)
+            ctx.level
+            (Core.instantiate e.core closure (VRigid (ctx.level, []))))
+  in
+  let rec plan type_ (arguments : argument list) operands =
+    match (Core.force e.core type_, arguments) with
+    | VPi (binder, domain, closure), argument :: rest
+      when binder.visibility = argument.arg_visibility
+           && (match argument.arg_name with
+              | None -> true
+              | Some name -> String.equal name binder.name)
+           && operand argument
+           && not (depends binder domain closure) ->
+        plan
+          (Core.instantiate e.core closure (VDef (Core.erased, [])))
+          rest
+          (Waiting (argument, domain, binder.irrelevant) :: operands)
+    | VPi (binder, _, closure), ([] | { arg_visibility = Explicit; _ } :: _)
+      when binder.visibility = Implicit && binder.irrelevant ->
+        plan
+          (Core.instantiate e.core closure (VDef (Core.erased, [])))
+          arguments
+          (Ready (Def Core.erased) :: operands)
+    | VPi (binder, domain, closure), ([] | { arg_visibility = Explicit; _ } :: _)
+      when binder.visibility = Implicit ->
+        Core.set_origin e.core token;
+        let meta = typed_meta e ctx token domain in
+        plan
+          (Core.instantiate e.core closure (eval e ctx meta))
+          arguments (Ready meta :: operands)
+    | VPi (binder, _, _), [] when binder.visibility <> Explicit ->
+        in_order operands type_ arguments
+    | result, [] ->
+        unify e ctx token result expected;
+        build term operands
+    | _ -> in_order operands type_ arguments
+  in
+  plan type_ arguments []
+
 (* A constructor applied to arguments, checked against the type it is to
    build: that type chooses among constructors of one name and supplies the
    parameters. [apply] applies a term of a type to arguments and [check]

@@ -124,7 +124,26 @@ let free_variables_respect_binders () =
     (free_in 0 (Pi (explicit "x", Var 0, Var 0)))
     "the domain is outside the binder";
   require (free_in 2 (App (Def 1, Sort (Universe (Var 2))))) "inside a sort";
-  require (not (free_in 0 (Sort (Omega 1)))) "Setω has variables"
+  require (not (free_in 0 (Sort (Omega 1)))) "Setω has variables";
+  (* An occurrence among the arguments of a metavariable may go away when
+     the metavariable is solved; any other stays. *)
+  require
+    (free_in 0 (App (Meta 3, Var 0))
+    && not (free_rigidly 0 (App (Meta 3, Var 0))))
+    "an argument of a metavariable is a rigid occurrence";
+  require
+    (not (free_rigidly 0 (App (App (Meta 3, Var 1), App (Def 2, Var 0)))))
+    "an occurrence deep in a metavariable's argument is rigid";
+  require
+    (free_rigidly 0 (App (Def 2, Var 0)))
+    "an argument of a definition is not a rigid occurrence";
+  require
+    (free_rigidly 0 (App (App (Def 2, App (Meta 3, Var 0)), Var 0)))
+    "an occurrence beside a metavariable is not rigid";
+  require
+    (free_rigidly 0 (Lam (explicit "x", Var 1))
+    && not (free_rigidly 0 (Lam (explicit "x", Var 0))))
+    "binders shift the variable"
 
 let spines_and_names_are_viewed_structurally () =
   let head, arguments = spine_view [] (App (App (Def 9, Var 0), Var 1)) in

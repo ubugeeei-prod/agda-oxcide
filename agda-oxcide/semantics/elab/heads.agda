@@ -55,5 +55,35 @@ weaken : ∀ x y locals i → (x == y) ≡ false →
   position x locals ≡ just i → position x (y ∷ locals) ≡ just (suc i)
 weaken x y locals i x≢y p rewrite x≢y | p = refl
 
+-- Checking an application against a type. While the rest of a function
+-- type does not depend on an argument, the argument is set aside and the
+-- result is compared first. That is sound because the result is then the
+-- same whatever the argument turns out to be: a placeholder stands for it.
+
+Independent : ∀ {A : Set} → (A → Set) → Set₁
+Independent {A} B = (x y : A) → B x ≡ B y
+
+-- A codomain that does not mention its argument is independent of it,
+constant-independent : ∀ {A : Set} (C : Set) → Independent {A} (λ _ → C)
+constant-independent C x y = refl
+
+-- so the result read off with a placeholder is the result of the real
+-- application,
+early : ∀ {A : Set} (B : A → Set) → Independent B →
+        (placeholder actual : A) → B placeholder ≡ B actual
+early B independent placeholder actual = independent placeholder actual
+
+-- and that holds through any number of such arguments.
+early₂ : ∀ {A₁ A₂ : Set} (B : A₁ → A₂ → Set) →
+         ((x₁ y₁ : A₁) (x₂ y₂ : A₂) → B x₁ x₂ ≡ B y₁ y₂) →
+         (p₁ a₁ : A₁) (p₂ a₂ : A₂) → B p₁ p₂ ≡ B a₁ a₂
+early₂ B independent p₁ a₁ p₂ a₂ = independent p₁ a₁ p₂ a₂
+
+-- A codomain that does depend on its argument is not treated this way:
+-- with ℕ for A, the family below has different results at 0 and 1.
+Dependent : ℕ → Set
+Dependent zero = ℕ
+Dependent (suc n) = Bool
+
 -- Constructor overloading, sort names with level subscripts, and the
 -- relevance check on variables are covered by the executable cases.

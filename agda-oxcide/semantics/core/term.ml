@@ -298,6 +298,27 @@ let rec free_in index = function
   | Sort (Universe level | Proposition level) -> free_in index level
   | Sort (Omega _) -> false
 
+(* Whether the variable occurs outside the arguments of metavariables. An
+   occurrence among those arguments may be gone once the metavariable is
+   solved; one outside them stays. *)
+let rec free_rigidly index = function
+  | Var other -> index = other
+  | Def _ | Con _ | Meta _ | Lit _ -> false
+  | Lam (_, body) -> free_rigidly (index + 1) body
+  | Pi (_, domain, body) ->
+      free_rigidly index domain || free_rigidly (index + 1) body
+  | App (fn, argument) ->
+      (not (applies_metavariable fn))
+      && (free_rigidly index fn || free_rigidly index argument)
+  | Proj (record, _, _) -> free_rigidly index record
+  | Sort (Universe level | Proposition level) -> free_rigidly index level
+  | Sort (Omega _) -> false
+
+and applies_metavariable = function
+  | Meta _ -> true
+  | App (fn, _) -> applies_metavariable fn
+  | _ -> false
+
 (* Structural equality of terms up to the names of binders. *)
 let rec equal_terms left right =
   match (left, right) with

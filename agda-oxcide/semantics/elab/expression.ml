@@ -480,12 +480,8 @@ and check_tree e ctx (tree : Parse.expr Mixfix.tree) expected =
               check_constructor ~apply:apply_arguments ~check:check_argument e
                 ctx token ids arguments expected
           | Head_term (term, type_) ->
-              let term, type_ =
-                apply_arguments e ctx token term type_ arguments
-              in
-              let term, type_ = insert_implicit e ctx term type_ in
-              unify e ctx token type_ expected;
-              term
+              check_application ~check:check_argument ~apply:apply_arguments e
+                ctx token term type_ arguments expected
           | Head_sort universe ->
               let term, type_ =
                 sort_application e ctx token universe arguments

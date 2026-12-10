@@ -25,7 +25,7 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-10 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library: 38 check. A module
+1,187 modules under `src` of the pinned standard library: 39 check. A module
 fails at the first thing that is not implemented, in itself or in a module it
 imports, so a few root modules account for nearly all failures. The first
 failures and the number of modules each stops:
@@ -33,7 +33,7 @@ failures and the number of modules each stops:
 | Stops | First failure | Where |
 | ---: | --- | --- |
 | 367 | declarations inside a record after its fields | `Relation.Binary.Bundles.Raw` |
-| 223 | a `with` on a value whose type computes by cases | `Relation.Nullary.Reflects` |
+| 242 | a pattern synonym | `Relation.Nullary.Decidable.Core` |
 | 124 | a pattern synonym with hidden arguments | `Data.Nat.Base` |
 | 89 | a named `where` module | `Data.List.Base` |
 | 35 | `Agda.Builtin.Size` | `Size` |
@@ -57,6 +57,9 @@ language is implemented.
   to 0086.
 - [x] Constructor parameters as hidden arguments, and sections with a hole
   between two parts left open. See decisions 0087 and 0088.
+- [x] The result of an application compared before its arguments,
+  metavariables of record type expanded by eta, and a variable given twice
+  to a metavariable. See decisions 0089 to 0091.
 - [ ] The rows of the table, in order.
 
 ### Performance TODOs

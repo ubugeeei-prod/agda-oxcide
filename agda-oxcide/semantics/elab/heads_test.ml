@@ -92,6 +92,58 @@ f = refl
   (* A parameter that is written must be the one the type asks for. *)
   rejects (vec ^ "a : Vec ℕ 1\na = _∷_ {Bool} 1 []\n") "Bool !=< Nat"
 
+let reflects =
+  {|
+if_then_else_ : {A : Set₁} → Bool → A → A → A
+if true then a else b = a
+if false then a else b = b
+data Reflects {a : Level} (A : Set a) : Bool → Set a where
+  ofʸ : A → Reflects A true
+  ofⁿ : (A → ⊥) → Reflects A false
+of : ∀ {A : Set} {b} → if b then A else (A → ⊥) → Reflects A b
+of {b = false} ¬a = ofⁿ ¬a
+of {b = true} a = ofʸ a
+|}
+
+let the_result_of_an_application_is_compared_before_its_arguments () =
+  (* The type of the argument is known only once the result has said which
+     boolean it is; the level of the result is a solved metavariable applied
+     to the argument, which is no dependency. *)
+  accepts
+    ("open import Agda.Primitive using (Level)\n" ^ reflects
+   ^ {|
+r₁ : Reflects ⊥ false
+r₁ = of λ ()
+r₂ : Reflects ℕ true
+r₂ = of 3
+r₃ : Reflects ⊥ false
+r₃ = of (λ x → x)
+|}
+    );
+  rejects
+    ("open import Agda.Primitive using (Level)\n" ^ reflects
+   ^ "r : Reflects ℕ false\nr = of 3\n")
+    "Nat !=< Nat → ⊥";
+  (* A result that does not fit is reported for the application. *)
+  rejects
+    {|
+const : {A B : Set} → A → B → A
+const x _ = x
+b : Bool → ℕ → Bool
+b = const (λ x → x) 5
+|}
+    "Bool !=< Nat → Bool";
+  (* An argument that the result depends on is checked first, as before. *)
+  accepts
+    {|
+data Vec (A : Set) : ℕ → Set where
+  nil : Vec A zero
+replicate : {A : Set} (n : ℕ) → A → Vec A zero → Vec A n → Vec A n
+replicate n x e v = v
+a : Vec ℕ zero
+a = replicate zero 1 nil nil
+|}
+
 let sorts_are_names_until_they_are_shadowed () =
   accepts "a : Set₁\na = Set\n";
   accepts
@@ -144,6 +196,8 @@ let () =
         constructor_parameters_come_from_the_type_not_the_term;
       case "a constructor takes its parameters as hidden arguments"
         a_constructor_takes_its_parameters_as_hidden_arguments;
+      case "the result of an application is compared before its arguments"
+        the_result_of_an_application_is_compared_before_its_arguments;
       case "sorts are names until they are shadowed"
         sorts_are_names_until_they_are_shadowed;
       case "definitions in a module take its parameters"
