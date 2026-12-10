@@ -129,11 +129,12 @@ type t = {
 
 let create ?(max_edges = 20_000) () =
   if max_edges < 0 then invalid_arg "Size_change.create: negative limit";
+  (* Most groups are one function with a few calls; the tables grow. *)
   {
     max_edges;
-    known = Calls.create 64;
-    outgoing = Hashtbl.create 16;
-    incoming = Hashtbl.create 16;
+    known = Calls.create 8;
+    outgoing = Hashtbl.create 8;
+    incoming = Hashtbl.create 8;
     pending = Queue.create ();
     count = 0;
   }
