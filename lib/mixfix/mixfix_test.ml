@@ -298,12 +298,57 @@ let unparsable_sequences_report_how_far_they_got () =
   equal_string ~expected:"error at 1" (resolve "a +");
   equal_string ~expected:"error at 0" (resolve "+ a");
   equal_string ~expected:"error at 2" (resolve "a + +");
-  require
-    (String.starts_with ~prefix:"error" (resolve "⟨ a , b"))
-    "an unclosed operator parsed";
+  equal_string ~expected:"error at 3" (resolve "⟨ a , b");
   match Mixfix.resolve [||] with
   | Error 0 | Error -1 -> ()
   | _ -> fail "an empty sequence parsed"
+
+(* An operator continues only with its own parts, in order, each spelled as
+   the operator spells it and naming the operator among its candidates. *)
+let operators_continue_only_with_their_own_parts () =
+  equal_string ~expected:"error at 0" (resolve "then c then a else b");
+  equal_string ~expected:"error" (level "if c then a then");
+  equal_string ~expected:"error" (level "if c then a then_");
+  (* Only an operator of one part is a section [e ∙_] of its first part. *)
+  equal_string ~expected:"error" (level "a ⟨_");
+  equal_string ~expected:"error" (level "_⟩ f ⟩ b");
+  let if_then =
+    List.filter
+      (fun (notation : Mixfix.notation) -> notation.name = "if_then_")
+      notations
+  in
+  let stranger =
+    [|
+      Mixfix.Part ("if", "if", if_then);
+      Mixfix.Atom "c";
+      Mixfix.Part ("then", "then", []);
+      Mixfix.Atom "a";
+    |]
+  in
+  require
+    (Result.is_error (Mixfix.resolve stranger))
+    "a part that does not name the operator continued it"
+
+(* An infix operator of another level is no part of a right form. *)
+let right_forms_take_operators_of_their_own_level () =
+  equal_string ~expected:"[_∷_ [-_ a] b]" (resolve "- a ∷ b");
+  equal_string ~expected:"error" (level "a * _⊕ b");
+  equal_string ~expected:"<before _‼>" (level "_‼");
+  (* A section with no hole after its part is closed: it is applied. *)
+  equal_string ~expected:"(<before _‼> a)" (level "_‼ a")
+
+(* One step for the atom, then one for each attempt at an operator and each
+   operand: [a + b] costs three. *)
+let every_attempt_costs_a_step () =
+  let exhausted max_steps words =
+    match Mixfix.resolve ~max_steps (tokens words) with
+    | _ -> false
+    | exception Mixfix.Resource_exhausted -> true
+  in
+  require (not (exhausted 1 [ "a" ])) "one atom needs one step";
+  require (exhausted 0 [ "a" ]) "no step resolved an atom";
+  require (not (exhausted 3 [ "a"; "+"; "b" ])) "an infix needs three steps";
+  require (exhausted 2 [ "a"; "+"; "b" ]) "an attempt cost no step"
 
 let bound_names_are_never_operator_parts () =
   equal_string ~expected:"(a + b)" (resolve ~bound:[ "+" ] "a + b")
@@ -345,6 +390,11 @@ let () =
         two_parts_joined_leave_the_hole_between_them_open;
       case "unparsable sequences report how far they got"
         unparsable_sequences_report_how_far_they_got;
+      case "operators continue only with their own parts"
+        operators_continue_only_with_their_own_parts;
+      case "right forms take operators of their own level"
+        right_forms_take_operators_of_their_own_level;
+      case "every attempt costs a step" every_attempt_costs_a_step;
       case "bound names are never operator parts"
         bound_names_are_never_operator_parts;
       case "backtracking is bounded" backtracking_is_bounded;
