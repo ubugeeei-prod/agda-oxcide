@@ -107,6 +107,8 @@ The [native bottleneck survey](history/2026_12_10_bottleneck_survey/README.md)
 locates the work in standard-library imports, editor updates, and parallel checks.
 The [JSON string comparison](history/2026_12_10_json_string_allocation/README.md)
 tracks the heap and timing cost of string decoding in these editor workloads.
+The [parsed import experiment](history/2026_12_11_parsed_import_reuse/README.md)
+measures what reusing the trees of imports saves, and was not merged.
 
 ## Continuous collection
 
