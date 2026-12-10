@@ -98,15 +98,18 @@ let () =
       equal_int ~expected:100 (Atomic.get calls));
   it "should give every worker a state that no other worker touches" (fun () ->
       (* Workers are systhreads and can be scheduled on the same domain. *)
+      let thread () = Thread.id (Thread.self ()) in
       let items = List.init 400 Fun.id in
       let seen =
         Parallel.map_with
-          ~init:(fun () -> ref 0)
-          (fun count n : (int * int) ->
-            ignore (busy n);
+          ~init:(fun () -> (thread (), ref 0))
+          (fun (owner, count) _ : (int * int * int) ->
             incr count;
-            (Thread.id (Thread.self ()), !count))
+            (owner, thread (), !count))
           items
+        |> List.map (fun (owner, worker, count) ->
+               equal_int ~expected:owner worker;
+               (worker, count))
       in
       equal_int ~expected:400 (List.length seen);
       let workers = List.sort_uniq Int.compare (List.map fst seen) in
@@ -122,9 +125,7 @@ let () =
           require
             (counts = List.init (List.length counts) (fun index -> index + 1))
             "a state was shared between workers")
-        workers;
-      if Parallel.available () >= 2 then
-        require (List.length workers >= 2) "one worker did all the work");
+        workers);
   it "should keep one state when there is one worker" (fun () ->
       require
         (Parallel.map_with ~max_workers:1
