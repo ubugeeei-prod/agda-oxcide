@@ -29,7 +29,6 @@
 - Express tests as named behavioral cases with clear expected and actual values.
   Prefer small functions over long monolithic test blocks. Preserve exhaustive
   boundary coverage when improving readability.
-- Treat performance as a design constraint. Measure before claiming an improvement.
 - Own performance-critical data structures and algorithms in this repository.
   Bound externally driven work, retained memory, collision chains, recursion,
   queues, and output. Treat resource exhaustion and cancellation as distinct from
@@ -51,3 +50,27 @@
 - Prefix shell commands with `rtk`; use `rtk proxy` for unsupported commands.
 
 See `/Users/nishimura/.codex/RTK.md` for the local shell convention.
+
+## Write OxCaml
+
+- Before implementing or reviewing OxCaml code, read the relevant sections of
+  the [official OxCaml documentation](https://oxcaml.org/documentation/).
+  The [reading inventory and implementation notes](.x/decisions/0122_oxcaml_documentation_and_performance_contracts.md)
+  link the guides for each area. Compile a small probe with the workspace's
+  pinned OxCaml before relying on an unfamiliar extension or layout.
+- Design hot paths around work, lifetime, and representation from the first
+  implementation. Use locality modes for borrowed inputs and bounded scratch,
+  and expose those guarantees in `.mli` files. Use concrete kinds and flat or
+  unboxed layouts where they eliminate boxes, copies, or GC scanning. Use
+  checked `[@zero_alloc]` contracts for allocation-free paths and use `strict`
+  when the guarantee includes escaping exceptions.
+- Partition mutable work by owner and share portable immutable data across
+  domains. Measure scaling and synchronization costs before increasing worker
+  counts. In byte-heavy paths, measure copying, batching, and owned SWAR or SIMD
+  against scalar code with the same bounds and tail behavior.
+- Verify hot-path changes on the pinned compiler with a representative workload
+  through the affected entry point. Compare equivalent results and record the
+  relevant time, allocation, peak memory, or scaling measurements in the
+  [benchmark history](.x/bench/README.md). Include regressions and keep the
+  corresponding correctness and resource-bound checks. Apply the same standard
+  when assigning and integrating parallel work.

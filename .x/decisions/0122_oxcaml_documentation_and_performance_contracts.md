@@ -32,6 +32,11 @@ adopting an API, layout, external primitive, or ownership operation.
 
 ## Evidence and proof standard
 
+The [working agreements](../../AGENTS.md#write-oxcaml) apply this reading
+inventory before implementation and review. For hot-path work, choose the
+workload and performance invariant while designing the change, then check both
+on the pinned compiler before integrating it into `main`.
+
 Prioritize time, allocation, retained heap, and algorithmic work over familiar
 OCaml style. Make the performance invariant visible in the API and data layout.
 Keep an independent correctness oracle and adversarial boundary cases, retain
