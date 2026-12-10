@@ -57,10 +57,18 @@ parse still exposes its tokens on stdout and reports the diagnostic on stderr
 with exit status 1. HIR requires a successful check. Resource exhaustion
 returns status 3 with empty stdout. `--max-dump-bytes N` lowers the 1 MiB cap.
 
+**Human-readable dumps are for inspection and snapshot review.** The text can
+evolve with the renderer. Tool integrations use the typed, in-memory APIs.
+
+The HIR listing puts types on declaration heads and case trees in braced
+bodies. `@name`, `#name`, `%0`, and `?0` identify definitions,
+constructors, local variables, and metavariables. [HIR dump syntax](../semantics/dump/README.md)
+
 The native backend exposes `Cranelift.dump` for programs built through its
-in-memory API. A source-to-Cranelift CLI requires checked Agda lowering. The
-review workflow covers all three formats. [Native backend](../native/README.md)
-· [Snapshot review](../../lib/snap/README.md)
+in-memory API. It emits CLIF using Cranelift's official writer. A
+source-to-Cranelift CLI requires checked Agda lowering. The review workflow
+covers all three representations. [Native backend](../native/README.md) ·
+[Snapshot review](../../lib/snap/README.md)
 
 The CLI composes reusable workflow libraries in this package. Checking,
 formatting, linting, proof assistance, and editor requests share syntax and

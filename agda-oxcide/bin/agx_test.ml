@@ -77,6 +77,11 @@ let () =
         "(0 definitions)";
       containing (expect ~input:"U : Set₁\nU = Set\n" 0 [ "check"; "-" ]).stdout
         "(1 definitions)");
+  it "should describe dumps as human-readable inspection output" (fun () ->
+      List.iter
+        (fun arguments ->
+          containing (expect 0 arguments).stdout "human-readable dump")
+        [ [ "dump"; "--help" ]; [ "dump"; "hir"; "--help" ] ]);
   it "should dump the same IR from a file and from standard input" (fun () ->
       let identity = List.hd fixtures in
       let input = In_channel.with_open_bin identity In_channel.input_all in

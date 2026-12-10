@@ -6,6 +6,10 @@ let usage =
   \       agx dump <lossless|hir> [OPTIONS] FILE\n\
   \       agx lsp"
 
+let dump_usage =
+  "Usage: agx dump <lossless|hir> [OPTIONS] FILE\n\n\
+   Print a human-readable dump for inspection and snapshot review."
+
 type dump = Lossless | Hir
 type dump_request = { stage : dump; mutable max_dump_bytes : int }
 
@@ -329,7 +333,7 @@ let execute mode arguments =
   in
   Arg.parse_argv ~current:(ref 0) arguments options
     (fun file -> files := file :: !files)
-    usage;
+    (match mode with Dumping _ -> dump_usage | _ -> usage);
   let files = List.rev !files in
   if files = [] then raise (Arg.Bad "expected at least one file");
   (match mode with
@@ -482,7 +486,7 @@ let main () =
   match Array.to_list Sys.argv with
   | [ _; "--help" ] | [ _; "-h" ] -> print_endline usage
   | [ _; "--version" ] -> print_endline "agx (development)"
-  | [ _; "dump"; ("--help" | "-h") ] -> print_endline usage
+  | [ _; "dump"; ("--help" | "-h") ] -> print_endline dump_usage
   | _ :: "dump" :: (("lossless" | "hir") as stage) :: _ ->
       set_binary_mode_in stdin true;
       set_binary_mode_out stdout true;

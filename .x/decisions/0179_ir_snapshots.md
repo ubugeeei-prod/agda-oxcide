@@ -4,15 +4,15 @@ Inspect each representation at its owning boundary. The front end projects
 the lossless token tree and the concrete syntax built over it. Rejected
 parses still expose the retained tokens and report a rejection. The semantic
 dump reads the accepted checker's environment in declaration order. The
-backend dump reads Cranelift function layout, signatures, and SSA data after
+backend passes verified functions to Cranelift's official CLIF writer after
 the same builder and verifier used for native compilation.
 
-Each text document opens with `agx-ir STAGE v1`. The stage owns its fields and
-escaping rules. Dumps describe spans, symbol names, and local layout order so
-reviewers can see a change in the representation. The format is for inspection
-and byte-for-byte regression tests. The passes continue to share their in-memory
-representations and the Cranelift builder API. Rendering requires an explicit
-request and uses bounded traversal and output.
+These are human-readable dumps for inspection and regression review. The
+agda-oxcide renderers open with `agx-ir STAGE vN` and define their own fields
+and escaping. Cranelift output follows the pinned library's CLIF syntax.
+Passes and tool integrations use typed, in-memory APIs. Rendering requires
+an explicit request and uses bounded traversal and output.
+[Cranelift IR reference](https://github.com/bytecodealliance/wasmtime/blob/main/cranelift/docs/ir.md)
 
 Keep baselines beside the renderers. Normal tests compare the bytes. Collect
 changed baselines and inspect the resulting proposals with the owned runner.
@@ -22,7 +22,9 @@ changed baselines and inspect the resulting proposals with the owned runner.
 ./x snap review
 ```
 
-Use a separate format version for a change to the dump contract.
+Version tags identify agx renderer revisions. Review changed outputs as
+snapshots, including CLIF changes when updating the Cranelift pin or the
+native builder.
 
 The Cranelift fixture constructs its program through the shipped builder API.
 A single source fixture spanning all three representations becomes possible

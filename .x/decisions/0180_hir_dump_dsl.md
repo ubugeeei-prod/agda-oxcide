@@ -1,7 +1,8 @@
 # Read checked HIR as declarations
 
-HIR v2 puts the declaration form, symbol, and type on one line. Its braced
-function bodies expose binding, splitting, and returning in stored order.
+The HIR v2 human-readable dump puts the declaration form, symbol, and type on
+one line. Braced function bodies expose binding, splitting, and returning in
+stored order.
 Case alternatives have a distinct `|` prefix. Brackets attach metadata to
 the declaration or operation it describes.
 

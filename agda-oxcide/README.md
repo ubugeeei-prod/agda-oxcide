@@ -59,11 +59,11 @@ intermediate language belongs in this path. Runtime representation and erasure
 must be decided explicitly when lowering checked HIR. Cranelift alone does not
 provide an Agda runtime, garbage collector, or dependent type checker.
 
-The diagnostic dump formats are versioned projections of the lossless tree,
-checked HIR, and verified Cranelift functions. Each projection is invoked
-explicitly and bounded. Tests snapshot the actual representations, and the CLI
-exposes the source-level dumps. [Snapshot review](../lib/snap/README.md) ·
-[CLI usage](bin/README.md)
+Human-readable dumps support debugging and snapshot review. agx renders the
+lossless tree and checked HIR with its own notation. The native backend uses
+Cranelift's official CLIF writer for verified functions. Dump text can change
+with the IR and its renderer. Compiler passes and tool integrations use typed,
+in-memory APIs. [Snapshot review](../lib/snap/README.md) · [CLI usage](bin/README.md)
 
 ## Ownership and allocation
 

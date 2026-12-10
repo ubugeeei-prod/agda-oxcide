@@ -1,5 +1,9 @@
 # Lossless syntax dumps
 
+This human-readable dump serves inspection and snapshot review. Tools read the
+lossless tree through the typed syntax APIs. The renderer may change alongside
+those representations.
+
 `Lossless_dump.render` records the lexer-owned red/green tree and the parser's
 concrete structure. The token tree follows source order. The concrete section
 preserves parser child order. Both use half-open byte ranges. Declaration anchors

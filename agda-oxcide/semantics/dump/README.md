@@ -1,5 +1,9 @@
 # Checked HIR dump
 
+`agx dump hir` exposes a human-readable dump for debugging and snapshot review.
+Programmatic consumers use the typed, in-memory checked representation. The
+dump version identifies the renderer and the text can evolve.
+
 `Hir_dump.render` takes a successful `Check.t` and emits the versioned
 inspection DSL headed `agx-ir hir v2`. Rendering reads the arena and preserves
 the checker's evaluation budget.
