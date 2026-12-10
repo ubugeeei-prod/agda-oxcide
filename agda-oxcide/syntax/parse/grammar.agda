@@ -5,6 +5,15 @@ module grammar where
 open import Agda.Builtin.Nat using (zero; suc) renaming (Nat to ℕ)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.Sigma using (Σ; _,_)
+
+-- A let group binds names for subsequent types and takes no argument.
+local-pair : (n : ℕ) → (let (a , b) = _,_ {B = λ _ → ℕ} n (suc n)) →
+             a ≡ n → b ≡ suc n
+local-pair n _ = refl
+
+local-pair-β : local-pair 2 refl ≡ refl
+local-pair-β = refl
 
 -- Function arrows associate to the right: A → B → C is A → (B → C). A type is
 -- therefore a list of domains and a final result.

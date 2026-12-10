@@ -4,6 +4,26 @@ open Source_cases
 
 let () =
   describe "expression" @@ fun it ->
+  it "should elaborate let declarations between function binders" (fun () ->
+      let prefix =
+        {|
+open import Agda.Builtin.Sigma
+
+pair : ℕ → Σ ℕ (λ _ → ℕ)
+pair n = n , suc n
+
+project : ∀ n (let (a , b) = pair n) (p : a ≡ n) → b ≡ suc n
+project n p = refl
+
+again : (let A = ℕ) → A → A
+again x = x
+
+normal : (let A = ℕ in A) → ℕ
+normal x = x
+|}
+      in
+      accepts (prefix ^ "closed : project 2 refl ≡ refl\nclosed = refl\n");
+      rejects (prefix ^ "outside : ℕ\noutside = b\n") "not in scope: b");
   it "should apply do operands through in-scope operators" (fun () ->
       accepts
         {|

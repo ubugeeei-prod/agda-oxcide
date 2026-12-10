@@ -197,6 +197,70 @@ let () =
               equal_int ~expected:2 (List.length quantified)
           | _ -> fail "the quantifier was not parsed")
       | _ -> fail "expected one signature");
+  it "should scope a telescope let over the remaining binders" (fun () ->
+      match
+        declarations
+          "f : ∀ (n : Nat) (let m = suc n) (p : T m) → T n\n\
+           g : (let A = Nat in A) → Nat\n"
+      with
+      | [
+       {
+         decl =
+           Parse.Signature
+             {
+               type_ =
+                 {
+                   form =
+                     Parse.Pi
+                       ( [ _ ],
+                         {
+                           form =
+                             Parse.Let ([ _ ], { form = Parse.Pi ([ _ ], _); _ });
+                           _;
+                         } );
+                   _;
+                 };
+               _;
+             };
+         _;
+       };
+       {
+         decl =
+           Parse.Signature
+             {
+               type_ =
+                 {
+                   form =
+                     Parse.Arrow
+                       ( {
+                           form = Parse.Paren { form = Parse.Let ([ _ ], _); _ };
+                           _;
+                         },
+                         _ );
+                   _;
+                 };
+               _;
+             };
+         _;
+       };
+      ] ->
+          ()
+      | _ -> fail "a parenthesized let was parsed in the wrong scope");
+  it "should parse nested ordinary lets within a linear node budget" (fun () ->
+      let term =
+        List.fold_left
+          (fun body _ -> "(let A = " ^ body ^ " in A)")
+          "Set" (List.init 24 Fun.id)
+      in
+      let file =
+        Parse.parse ~max_nodes:256 (scan ("f : " ^ term ^ " → Set\n"))
+      in
+      match Parse.declarations file with
+      | [
+       { decl = Parse.Signature { type_ = { form = Parse.Arrow _; _ }; _ }; _ };
+      ] ->
+          ()
+      | _ -> fail "the nested lets did not form an arrow domain");
   it "should ensure that patterns keep dots, absurdity, and aliases" (fun () ->
       match declarations "f .x () whole@(c y) {z} {w = v} = whole\n" with
       | [ declaration ] -> (

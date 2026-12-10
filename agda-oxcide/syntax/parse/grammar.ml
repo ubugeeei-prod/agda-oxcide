@@ -1,6 +1,15 @@
 open Concrete
 open Cursor
 
+type telescope_part =
+  | Parameters of int * binding list
+  | Local_let of int * declaration list
+
+type parenthesized_let =
+  | No_let
+  | Let_part of int * declaration list
+  | Let_atom of expr
+
 (* [⦇] and [⦈] standing alone are idiom brackets, never names. *)
 let closes_idiom cursor = kind cursor = Lex.Name && word cursor "⦈"
 
@@ -18,6 +27,12 @@ let starts_tail cursor =
   | Lex.Lambda | Lex.Forall -> true
   | Lex.Keyword -> word cursor "let" || word cursor "do"
   | _ -> false
+
+let starts_parenthesized_let cursor =
+  let keyword = cursor.position + 1 in
+  kind cursor = Lex.Left_paren
+  && raw_kind cursor keyword = Lex.Keyword
+  && matches cursor keyword "let"
 
 let binder_name cursor =
   match kind cursor with
@@ -147,23 +162,28 @@ let rec expression cursor =
         node cursor erasure.at (Erased_arrow (erasure, domain, codomain))
     | Lex.Keyword when word cursor "let" -> let_in cursor
     | Lex.Keyword when word cursor "do" -> do_block cursor
-    | _ ->
-        if at_typed_binding cursor then (
+    | _ -> (
+        if at_typed_binding cursor then
           let first = token_at cursor cursor.position in
           let bindings = telescope cursor in
-          expect cursor Lex.Arrow;
-          let body = expression cursor in
-          node cursor first (Pi (bindings, body)))
+          pi_after cursor first telescope bindings
         else
-          let left = application cursor in
-          if kind cursor = Lex.Arrow then (
-            ignore (take cursor);
-            let right = expression cursor in
-            node cursor left.first (Arrow (left, right)))
-          else left
+          match parenthesized_let cursor with
+          | Let_part (first, declarations) ->
+              pi_with_locals cursor first telescope 1
+                [ Local_let (first, declarations) ]
+          | Let_atom first ->
+              arrow_after cursor (application_after cursor first)
+          | No_let -> arrow_after cursor (application cursor))
   in
   leave cursor;
   result
+
+and arrow_after cursor left =
+  if accept cursor Lex.Arrow then
+    let right = expression cursor in
+    node cursor left.first (Arrow (left, right))
+  else left
 
 and telescope cursor =
   let bindings = ref [] in
@@ -171,6 +191,79 @@ and telescope cursor =
     bindings := typed_binding cursor :: !bindings
   done;
   List.rev !bindings
+
+(* Read the declarations once. An [in] continues an expression and a
+   closing parenthesis continues the telescope outside it. *)
+and parenthesized_let cursor =
+  if not (starts_parenthesized_let cursor) then No_let
+  else
+    let opening = take cursor in
+    enter cursor;
+    enter cursor;
+    let first = take cursor in
+    let declarations = block cursor cursor.declaration in
+    let result =
+      if accept cursor Lex.Right_paren then Let_part (opening, declarations)
+      else
+        let inner = let_body cursor first declarations in
+        expect cursor Lex.Right_paren;
+        Let_atom (node cursor opening (Paren inner))
+    in
+    leave cursor;
+    leave cursor;
+    result
+
+and telescope_let cursor =
+  match parenthesized_let cursor with
+  | No_let -> None
+  | Let_part (first, declarations) -> Some (Local_let (first, declarations))
+  | Let_atom expression ->
+      fail_at expression.first "expected a telescope binding"
+
+and pi_after cursor first read_bindings bindings =
+  match telescope_let cursor with
+  | None ->
+      if bindings = [] then fail cursor "a quantifier needs a binder";
+      expect cursor Lex.Arrow;
+      let body = expression cursor in
+      node cursor first (Pi (bindings, body))
+  | Some local ->
+      let count, parts =
+        if bindings = [] then (1, [ local ])
+        else (2, [ local; Parameters (first, bindings) ])
+      in
+      pi_with_locals cursor first read_bindings count parts
+
+and pi_with_locals cursor first read_bindings count reversed =
+  let depth = cursor.depth in
+  let rec collect count reversed =
+    if count > cursor.max_depth - depth then raise Resource_exhausted;
+    let start = token_at cursor cursor.position in
+    let bindings = read_bindings cursor in
+    let count, reversed =
+      if bindings = [] then (count, reversed)
+      else (count + 1, Parameters (start, bindings) :: reversed)
+    in
+    match telescope_let cursor with
+    | Some local -> collect (count + 1) (local :: reversed)
+    | None -> (count, reversed)
+  in
+  let count, parts = collect count reversed in
+  if count > cursor.max_depth - depth then raise Resource_exhausted;
+  expect cursor Lex.Arrow;
+  cursor.depth <- depth + count - 1;
+  let body = expression cursor in
+  cursor.depth <- depth;
+  let expression =
+    List.fold_left
+      (fun body -> function
+        | Parameters (first, bindings) ->
+            node cursor first (Pi (bindings, body))
+        | Local_let (first, declarations) ->
+            node cursor first (Let (declarations, body)))
+      body parts
+  in
+  { expression with first }
 
 and typed_binding cursor =
   let irrelevant = accept cursor Lex.Dot in
@@ -216,7 +309,7 @@ and typed_binding cursor =
   }
 
 (* Binders after a lambda or quantifier: names, hidden names, typed groups. *)
-and binders ?(lambda_patterns = false) cursor =
+and binders ?(lambda_patterns = false) ?(stop_at_let = false) cursor =
   let bindings = ref [] in
   let running = ref true in
   while !running do
@@ -245,6 +338,8 @@ and binders ?(lambda_patterns = false) cursor =
       | Lex.Left_paren when matches cursor (cursor.position + 1) "open" ->
           (* [(open M e)]: left to the module header, which knows
              declarations. *)
+          running := false
+      | Lex.Left_paren when stop_at_let && starts_parenthesized_let cursor ->
           running := false
       | Lex.Left_paren when lambda_patterns ->
           let pattern = atom cursor in
@@ -289,11 +384,9 @@ and free_group cursor visibility bindings =
 
 and forall cursor =
   let first = take cursor in
-  let bindings = binders cursor in
-  if bindings = [] then fail cursor "a quantifier needs a binder";
-  expect cursor Lex.Arrow;
-  let body = expression cursor in
-  node cursor first (Pi (bindings, body))
+  let quantified = binders ~stop_at_let:true ~lambda_patterns:false in
+  let bindings = quantified cursor in
+  pi_after cursor first quantified bindings
 
 and extended_lambda_follows cursor =
   (* A colon at the top level starts a hidden binder's type. Otherwise a
@@ -376,6 +469,9 @@ and lambda cursor =
 and let_in cursor =
   let first = take cursor in
   let declarations = block cursor cursor.declaration in
+  let_body cursor first declarations
+
+and let_body cursor first declarations =
   if not (keyword cursor "in") then fail cursor "expected in";
   ignore (take cursor);
   let body = expression cursor in
@@ -436,20 +532,21 @@ and do_statement cursor =
 and application cursor =
   if starts_tail cursor then expression cursor
   else if not (starts_atom cursor) then fail cursor "expected an expression"
+  else application_after cursor (atom cursor)
+
+and application_after cursor first =
+  if not (starts_atom cursor || starts_tail cursor) then first
   else
-    let first = atom cursor in
-    if not (starts_atom cursor || starts_tail cursor) then first
-    else
-      let atoms = ref [ first ] in
-      let running = ref true in
-      while !running do
-        if starts_atom cursor then atoms := atom cursor :: !atoms
-        else if starts_tail cursor then (
-          atoms := expression cursor :: !atoms;
-          running := false)
-        else running := false
-      done;
-      node cursor first.first (Raw_app (List.rev !atoms))
+    let atoms = ref [ first ] in
+    let running = ref true in
+    while !running do
+      if starts_atom cursor then atoms := atom cursor :: !atoms
+      else if starts_tail cursor then (
+        atoms := expression cursor :: !atoms;
+        running := false)
+      else running := false
+    done;
+    node cursor first.first (Raw_app (List.rev !atoms))
 
 and atom cursor =
   enter cursor;
