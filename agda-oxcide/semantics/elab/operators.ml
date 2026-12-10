@@ -136,26 +136,28 @@ let tree_of ?sections e ctx (expr : Parse.expr) =
   | Parse.Raw_app atoms -> resolve_operators ?sections e ctx atoms
   | _ -> Mixfix.Leaf expr
 
-let tree_token e (tree : Parse.expr Mixfix.tree) =
-  let cache = e.first_tokens in
-  let rec first = function
-    | Mixfix.Leaf (atom : Parse.expr) -> atom.first
-    | Mixfix.Apply (head, _) -> first head
-    | ( Mixfix.Operator (_, (origin : Parse.expr), arguments)
-      | Mixfix.Section (_, _, (origin : Parse.expr), arguments) ) as node -> (
-        let slot = origin.first land (Array.length cache - 1) in
-        match cache.(slot) with
-        | Some (cached, token) when cached == node -> token
-        | _ ->
-            let token =
-              match arguments with
-              | argument :: _ -> min origin.first (first argument)
-              | [] -> origin.first
-            in
-            cache.(slot) <- Some (node, token);
-            token)
-  in
-  first tree
+let rec first_token e = function
+  | Mixfix.Leaf (atom : Parse.expr) -> atom.first
+  | Mixfix.Apply (head, _) -> first_token e head
+  | ( Mixfix.Operator (_, (origin : Parse.expr), arguments)
+    | Mixfix.Section (_, _, (origin : Parse.expr), arguments) ) as node -> (
+      (* Allocated at the first operator, so sources without any pay nothing. *)
+      if Array.length e.first_tokens = 0 then
+        e.first_tokens <- Array.make 1024 None;
+      let cache = e.first_tokens in
+      let slot = origin.first land (Array.length cache - 1) in
+      match cache.(slot) with
+      | Some (cached, token) when cached == node -> token
+      | _ ->
+          let token =
+            match arguments with
+            | argument :: _ -> min origin.first (first_token e argument)
+            | [] -> origin.first
+          in
+          cache.(slot) <- Some (node, token);
+          token)
+
+let tree_token e (tree : Parse.expr Mixfix.tree) = first_token e tree
 
 let nat_literal e token =
   match int_of_string_opt (text e token) with

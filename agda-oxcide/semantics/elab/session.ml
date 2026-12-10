@@ -155,7 +155,7 @@ type state = {
   mutable shadowing : bool;
   (* The first token of operator trees, by the token of their first part.
      Checking an operator chain asks for it at every level. *)
-  first_tokens : (Parse.expr Mixfix.tree * int) option array;
+  mutable first_tokens : (Parse.expr Mixfix.tree * int) option array;
   root : bool;
 }
 
