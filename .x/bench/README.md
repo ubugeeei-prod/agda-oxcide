@@ -277,3 +277,15 @@ median times of 16.43 ms before constructor generalization and 16.55 ms
 after. Median peak RSS was 12.97 MiB and 13.09 MiB. The elapsed ranges
 overlap.
 [Raw paired samples](history/2026_12_10_constructor_generalization/samples.json)
+
+## Disambiguating overloaded constructors
+
+A CLI workload checks 300 overloaded constructor calls and their
+reduction witnesses. The explicit-result input reports 905 definitions
+in both binaries. Seven rotating samples on Darwin arm64 with OxCaml
+5.4.0-ox9 had median times of 17.07 ms before and 17.65 ms after the
+change, with peak RSS medians of 15.72 MiB and 15.75 MiB. The inferred
+input, which omits the 300 result annotations and checks the same
+definition count with the new binary, had medians of 17.42 ms and
+15.64 MiB. Elapsed sample ranges overlap.
+[Raw samples](history/2026_12_10_constructor_disambiguation/samples.json)

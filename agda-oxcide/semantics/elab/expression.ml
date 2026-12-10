@@ -479,13 +479,21 @@ and infer_tree e ctx tree =
   let head, arguments = head_of_tree e ctx tree in
   match head with
   | Head_term (term, type_) -> apply_arguments e ctx token term type_ arguments
-  | Head_constructors [ id ] ->
+  | Head_constructors ids ->
+      let id =
+        match ids with
+        | [ id ] -> id
+        | _ -> (
+            match constructor_from_arguments e ctx ids arguments with
+            | Some id -> id
+            | None ->
+                fail e token
+                  "ambiguous constructor: its datatype cannot be inferred here")
+      in
       let type_, arguments =
         constructor_fields ~check:check_argument e ctx id [] arguments
       in
       apply_arguments e ctx token (Con id) type_ arguments
-  | Head_constructors _ ->
-      fail e token "ambiguous constructor: its datatype cannot be inferred here"
   | Head_sort universe ->
       sort_application ~check:check_tree e ctx token universe arguments
   | Head_synonym synonym ->

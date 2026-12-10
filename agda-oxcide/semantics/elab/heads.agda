@@ -87,3 +87,22 @@ Dependent (suc n) = Bool
 
 -- Constructor overloading, sort names with level subscripts, and the
 -- relevance check on variables are covered by the executable cases.
+
+-- The visible index fixes the overloaded constructor in an equality
+-- whose carrier type is still unknown.
+data Indexed : ℕ → Set where
+  start : {n : ℕ} → Indexed (suc n)
+  suc : {n : ℕ} → Indexed n → Indexed (suc n)
+
+private
+  variable
+    n : ℕ
+
+same-successor : suc n ≡ suc n
+same-successor = refl
+
+raise-index : {n : ℕ} → Indexed n → Indexed (suc n)
+raise-index = suc
+
+raises-start : raise-index (start {n = zero}) ≡ suc start
+raises-start = refl

@@ -382,46 +382,164 @@ let check_application ~check ~apply e ctx token term type_
   in
   plan type_ arguments []
 
-(* A constructor applied to arguments, checked against the type it is to
-   build: that type chooses among constructors of one name and supplies the
-   parameters. [apply] applies a term of a type to arguments and [check]
-   checks one argument. *)
+(* A visible identifier gives a type head without checking its expression.
+   Use only rigid datatype heads as evidence against a candidate. In
+   particular, a result that depends on a constructor parameter may stay
+   unknown until that constructor's term is actually checked. *)
+let constructor_from_arguments e ctx ids (arguments : argument list) =
+  let datatype_head = function
+    | VDef (id, _) when datatype_of e id <> None -> id
+    | _ -> -1
+  in
+  let rec operand_head level type_ =
+    match Core.force e.core type_ with
+    | VPi (binder, _, closure) when binder.visibility <> Explicit ->
+        Core.tick e.core;
+        operand_head (level + 1)
+          (Core.instantiate e.core closure (VRigid (level, [])))
+    | other -> datatype_head other
+  in
+  let named_head expr =
+    let index =
+      if expr.Parse.first = expr.last then local 0 (text e expr.first) ctx.names
+      else -1
+    in
+    if index >= 0 then operand_head ctx.level (List.nth ctx.types index)
+    else
+      match find_entity e expr with
+      | Some (Global (id, prefix, _)) ->
+          let _, type_ = global_reference e ctx id prefix in
+          operand_head ctx.level type_
+      | Some (Generalizable index) when e.generalizing <> None ->
+          let _, type_ = e.hooks.generalize e index in
+          operand_head ctx.level type_
+      | _ -> -1
+  in
+  let rec atom_head (expr : Parse.expr) =
+    match expr.form with
+    | Parse.Ident -> named_head expr
+    | Parse.Paren inner -> atom_head inner
+    | _ -> -1
+  in
+  let heads =
+    List.filter_map
+      (fun argument ->
+        Core.tick e.core;
+        match argument with
+        | {
+         arg_visibility = Explicit;
+         arg_tree = Mixfix.Leaf atom;
+         arg_binders = [];
+         arg_checker = None;
+         _;
+        } ->
+            Some (atom_head atom)
+        | { arg_visibility = Explicit; _ } -> Some (-1)
+        | _ -> None)
+      arguments
+  in
+  let rec matches level heads type_ =
+    match heads with
+    | [] -> true
+    | actual :: rest -> (
+        Core.tick e.core;
+        match Core.force e.core type_ with
+        | VPi (binder, domain, closure) ->
+            if binder.visibility <> Explicit then
+              matches (level + 1) heads
+                (Core.instantiate e.core closure (VRigid (level, [])))
+            else
+              (actual < 0
+              ||
+              let expected = operand_head level domain in
+              expected < 0 || actual = expected)
+              && (rest = []
+                 || matches (level + 1) rest
+                      (Core.instantiate e.core closure (VRigid (level, []))))
+        | _ -> false)
+  in
+  let rec choose selected = function
+    | [] -> selected
+    | id :: rest ->
+        Core.tick e.core;
+        if matches ctx.level heads (Core.global e.core id).type_value then
+          match selected with None -> choose (Some id) rest | Some _ -> None
+        else choose selected rest
+  in
+  if heads = [] then None else choose None ids
+
+(* Check the unique candidate as an ordinary constructor. Only a datatype
+   value expected directly in this context supplies its parameters. *)
 let check_constructor ~apply ~check e ctx token ids arguments expected =
-  let generic id =
-    let type_, arguments = constructor_fields ~check e ctx id [] arguments in
+  let check_id id parameters =
+    let type_, arguments =
+      constructor_fields ~check e ctx id parameters arguments
+    in
     let term, type_ = apply e ctx token (Con id) type_ arguments in
     let term, type_ = insert_implicit e ctx term type_ in
     unify e ctx token type_ expected;
     term
   in
+  let choose message = function
+    | [ id ] -> id
+    | candidates -> (
+        match constructor_from_arguments e ctx candidates arguments with
+        | Some id -> id
+        | None -> fail e token message)
+  in
+  let of_datatype data =
+    List.filter
+      (fun id ->
+        Core.tick e.core;
+        (constructor_of e id).datatype = data)
+      ids
+  in
+  let known_candidates data =
+    match ids with
+    | [ _ ] -> ids
+    | _ -> (
+        match of_datatype data with
+        | [] ->
+            fail e token
+              ("no constructor of this name builds " ^ show e ctx expected)
+        | candidates -> candidates)
+  in
+  let rec result_head level type_ =
+    Core.tick e.core;
+    match Core.force e.core type_ with
+    | VPi (_, _, closure) ->
+        result_head (level + 1)
+          (Core.instantiate e.core closure (VRigid (level, [])))
+    | VDef (data, _) when datatype_of e data <> None -> Some data
+    | _ -> None
+  in
   match Core.force e.core expected with
-  | VDef (data, spine) when datatype_of e data <> None -> (
-      match
-        List.filter (fun id -> (constructor_of e id).datatype = data) ids
-      with
-      | [ id ] ->
-          let info = constructor_of e id in
-          let parameters = take info.parameters (arguments_of_spine spine) in
-          let type_, arguments =
-            constructor_fields ~check e ctx id parameters arguments
-          in
-          let term, type_ = apply e ctx token (Con id) type_ arguments in
-          let term, type_ = insert_implicit e ctx term type_ in
-          unify e ctx token type_ expected;
-          term
-      | [] -> (
-          match ids with
-          | [ id ] -> generic id
-          | _ ->
-              fail e token
-                ("no constructor of this name builds " ^ show e ctx expected))
-      | _ -> fail e token "ambiguous constructor")
-  | _ -> (
+  | VDef (data, spine) when datatype_of e data <> None ->
+      let id = choose "ambiguous constructor" (known_candidates data) in
+      let info = constructor_of e id in
+      let parameters =
+        if info.datatype = data then
+          take info.parameters (arguments_of_spine spine)
+        else []
+      in
+      check_id id parameters
+  | type_ -> (
       match ids with
-      | [ id ] -> generic id
+      | [ id ] -> check_id id []
       | _ ->
-          fail e token
-            "ambiguous constructor: the expected type is not yet known")
+          let candidates =
+            match type_ with
+            | VPi _ -> (
+                match result_head ctx.level type_ with
+                | Some data -> known_candidates data
+                | None -> ids)
+            | _ -> ids
+          in
+          let id =
+            choose "ambiguous constructor: the expected type is not yet known"
+              candidates
+          in
+          check_id id [])
 
 (* A record expression, checked field by field in the order of the record's
    declaration. [check] checks an expression against a type. *)

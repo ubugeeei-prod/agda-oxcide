@@ -219,6 +219,113 @@ let () =
         the_innermost_binding_of_a_name_wins;
       it "should ensure that constructors are resolved by the expected type"
         constructors_are_resolved_by_the_expected_type;
+      it "should infer an overload from typed names in visible arguments"
+        (fun () ->
+          accepts
+            {|
+data Left : Set where
+  wrap : ℕ → Left
+data Right : Set where
+  wrap : Bool → Right
+
+known : ℕ
+known = 3
+
+inferred = wrap known
+
+module Values where
+  open import Agda.Builtin.Unit using (⊤)
+  hidden : {unit : ⊤} → ℕ
+  hidden = 4
+
+qualified = wrap Values.hidden
+
+module Local (n : ℕ) where
+  same : wrap n ≡ wrap n
+  same = refl
+
+variable n : ℕ
+
+generalized : wrap n ≡ wrap n
+generalized = refl
+
+data First : Set where
+  pair : {k : ℕ} → ℕ → Bool → First
+data Second : Set where
+  pair : ℕ → ℕ → Second
+
+flag : Bool
+flag = true
+
+with-hidden = pair {k = 0} known flag
+|});
+      it "should use a function's result datatype without leaking its binders"
+        (fun () ->
+          accepts
+            {|
+data Box (A : Set) : Set where
+  pack : A → Box A
+data Other : Set where
+  pack : ℕ → Other
+
+selected : ℕ → Box ℕ
+selected = pack
+
+get : Box ℕ → ℕ
+get (pack n) = n
+
+test : get (selected 3) ≡ 3
+test = refl
+|});
+      it "should reject underdetermined and ill-typed constructor candidates"
+        (fun () ->
+          let prefix =
+            {|
+data Left : Set where
+  wrap : ℕ → Left
+known : ℕ
+known = 3
+|}
+          in
+          let different =
+            prefix ^ "data Right : Set where\n  wrap : Bool → Right\n"
+          in
+          List.iter
+            (fun expression ->
+              rejects
+                (different ^ "bad = " ^ expression ^ "\n")
+                "ambiguous constructor")
+            [ "wrap _"; "wrap 3" ];
+          rejects
+            (prefix
+           ^ "data Right : Set where\n  wrap : ℕ → Right\nbad = wrap known\n")
+            "ambiguous constructor";
+          rejects
+            (prefix
+           ^ {|
+data Poly : Set₁ where
+  wrap : {A : Set} → A → Poly
+bad = wrap known
+|}
+            )
+            "ambiguous constructor";
+          rejects (different ^ "bad : Right\nbad = wrap known\n") "!=<";
+          rejects
+            {|
+data Left : Set where
+  wrap : (n : ℕ) → n ≡ 0 → Left
+data Right : Set where
+  wrap : (b : Bool) → b ≡ false → Right
+
+one : ℕ
+one = 1
+
+equality : 0 ≡ 0
+equality = refl
+
+bad = wrap one equality
+|}
+            "!=<");
       it
         "should ensure that constructor parameters come from the type, not the \
          term"
