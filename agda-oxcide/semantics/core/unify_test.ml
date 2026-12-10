@@ -526,6 +526,28 @@ let () =
       Unify.equate st 2 hole chosen;
       require (Unify.retry st = None) "a valid reducing choice was rejected";
       require (postponed st = []) "the equation did not resume");
+  it "should recognize a fixed remainder result only for a literal accumulator"
+    (fun () ->
+      let st = create () in
+      let add name tree builtin =
+        add_global st ~name ~type_:set ~type_value:set_value
+          (Function { tree; constant = None; builtin })
+      in
+      let helper = add "mod-helper" None (Some Nat_mod_helper) in
+      let zero = Lit (Nat 0) in
+      let binder = { (explicit "evidence") with irrelevant = true } in
+      let check accumulator arguments =
+        let term =
+          List.fold_left
+            (fun head arg -> App (head, arg))
+            (Def helper) (accumulator :: arguments)
+        in
+        let call = add "remainder" (Some (Body (Lam (binder, term)))) None in
+        Unify.returns_distinct_head st call [ EApp (variable 0) ]
+      in
+      assert_eq ~expected:true (check zero [ zero; zero; zero ]);
+      assert_eq ~expected:false (check (Var 0) [ zero; zero; zero ]);
+      assert_eq ~expected:false (check zero [ zero; zero ]));
   it "should infer a blocked argument when reduction returns a constructor"
     (fun () ->
       let check reversed =

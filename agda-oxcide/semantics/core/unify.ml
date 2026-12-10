@@ -352,22 +352,40 @@ and returns_distinct_head st id spine =
         (not (eta_record st info.datatype)) && saturated fields info.fields
     | _ -> false
   in
-  let rec constructor_body arity = function
-    | App (head, _) ->
+  let rec fixed_result arity first = function
+    | App (head, argument) ->
         tick st;
-        constructor_body (arity + 1) head
+        fixed_result (arity + 1) argument head
     | Con constructor -> constructor_at_head constructor arity
     | Lit _ -> arity = 0
+    | Def other when other <> id && arity = 4 -> (
+        (* The checked division and remainder clauses keep a literal
+           accumulator literal, even when a later argument blocks. *)
+        match (first, (global st other).definition) with
+        | ( Lit (Nat _),
+            Function { builtin = Some (Nat_div_helper | Nat_mod_helper); _ } )
+          ->
+            true
+        | _ -> false)
+    | _ -> false
+  in
+  let rec result env arguments term =
+    match (term, arguments) with
+    | Lam ({ irrelevant = true; _ }, body), EApp argument :: arguments ->
+        (* A clause may return an erased lambda after the final split. *)
+        tick st;
+        result (Some argument :: env) arguments body
+    | Var index, [] -> (
+        match List.nth_opt env index with
+        | Some (Some argument) -> distinct argument
+        | _ -> false)
+    | body, [] -> fixed_result 0 body body
     | _ -> false
   in
   let rec leaves env arguments tree =
     tick st;
     match (tree, arguments) with
-    | Body (Var index), [] -> (
-        match List.nth_opt env index with
-        | Some (Some argument) -> distinct argument
-        | _ -> false)
-    | Body body, [] -> constructor_body 0 body
+    | Body body, arguments -> result env arguments body
     | Bind rest, EApp argument :: arguments ->
         leaves (Some argument :: env) arguments rest
     | Bound (_, rest), _ -> leaves (None :: env) arguments rest

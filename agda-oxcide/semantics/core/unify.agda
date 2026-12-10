@@ -2,7 +2,7 @@
 
 module unify where
 
-open import Agda.Builtin.Nat using (zero; suc; _+_; _==_) renaming (Nat to ℕ)
+open import Agda.Builtin.Nat using (zero; suc; _+_; _==_; mod-helper) renaming (Nat to ℕ)
 open import Agda.Builtin.Bool using (Bool; true; false)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
@@ -36,6 +36,26 @@ get-offset xs zs = offset (length xs) (refl {x = length (zero ∷ zs) + length x
 
 blocked-addends : get-offset (1 ∷ []) (2 ∷ 3 ∷ []) ≡ 2
 blocked-addends = refl
+
+module Remainder where
+  data Empty : Set where
+
+  Positive : ℕ → Set
+  Positive zero = Empty
+  Positive (suc _) = ⊤
+
+  record Divisor (n : ℕ) : Set where
+    field positive : Positive n
+
+  remainder : (n d : ℕ) → .{{_ : Divisor d}} → ℕ
+  remainder n (suc d) = mod-helper 0 d n d
+
+  congruence : ∀ {n m d} → .{{_ : Divisor d}} → n ≡ m → remainder n d ≡ remainder m d
+  congruence refl = refl
+
+  -- Comparing the blocked remainders determines the implicit divisor.
+  inferred-divisor : ∀ {n m} d → .{{_ : Divisor d}} → n ≡ m → remainder n d ≡ remainder m d
+  inferred-divisor d equality = congruence equality
 
 -- Two different variables of a fieldless eta record have the same
 -- record expansion. The domain, including its parameters, matters.
