@@ -89,14 +89,29 @@ second = same
         "the second reference did not retain its identity");
   it "should quote sigils and arrows in names and escape terminal controls"
     (fun () ->
+      let examples =
+        [
+          ("λ#@→ ", "λ#@→ ");
+          ("\"\n\r\t\027\127\255", "\\\"\\n\\r\\t\\x1b\\x7f\\xff");
+          ("\u{0080}\u{009f}\u{00a0}", "\\u{80}\\u{9f}\u{00a0}");
+          ("\u{061c}", "\\u{61c}");
+          ( "\u{200a}\u{200b}\u{200f}\u{2010}",
+            "\u{200a}\\u{200b}\\u{200f}\u{2010}" );
+          ( "\u{2027}\u{2028}\u{202e}\u{202f}",
+            "\u{2027}\\u{2028}\\u{202e}\u{202f}" );
+          ( "\u{205f}\u{2060}\u{206f}\u{2070}",
+            "\u{205f}\\u{2060}\\u{206f}\u{2070}" );
+          ("\u{feff}", "\\u{feff}");
+        ]
+      in
+      let name select = List.map select examples |> String.concat "-" in
       let text =
-        checked ~path:"λ#@→-\u{202e}-\027.agda"
-          "id : {A : Set} → A → A\nid x = x\n"
+        checked ~path:(name fst ^ ".agda") "id : {A : Set} → A → A\nid x = x\n"
         |> rendered
       in
       require
         (List.exists
-           (String.starts_with ~prefix:"fn @\"λ#@→-\\u{202e}-\\x1b.id\" : ")
+           (String.starts_with ~prefix:("fn @\"" ^ name snd ^ ".id\" : "))
            (String.split_on_char '\n' text))
         "the quoted name did not preserve visible text and escape controls";
       require (not (String.contains text '\027')) "raw escape byte in dump");
@@ -150,6 +165,22 @@ project w = (id-record w) .content
       require
         (List.mem "  return (@Demo.id-record %0) .[@Demo.Wrap.content, 0]" lines)
         "projection receiver lost parentheses");
+  it "should retain the value of a checked natural literal" (fun () ->
+      let text =
+        checked
+          {|module Demo where
+data Nat : Set where
+  zero : Nat
+  suc : Nat → Nat
+{-# BUILTIN NATURAL Nat #-}
+answer : Nat
+answer = 42
+|}
+        |> rendered
+      in
+      require
+        (List.mem "  return 42" (String.split_on_char '\n' text))
+        "the definition body did not retain the natural literal");
   it "should enforce output, node, and depth limits without partial output"
     (fun () ->
       let result = checked sample in
@@ -162,11 +193,26 @@ project w = (id-record w) .content
       |> to_equal (Error Hir_dump.Node_limit);
       expect (Hir_dump.render ~max_depth:0 result)
       |> to_equal (Error Hir_dump.Depth_limit));
+  it "should accept the exact node and depth limits of a single axiom"
+    (fun () ->
+      let result = checked "module Demo where\npostulate T : Set\n" in
+      (* The traversal visits the definition, its sort, and the sort's level.
+         The level is at depth two. *)
+      expect (Hir_dump.render ~max_nodes:3 ~max_depth:2 result)
+      |> to_equal (Ok (rendered result));
+      expect (Hir_dump.render ~max_nodes:2 result)
+      |> to_equal (Error Hir_dump.Node_limit);
+      expect (Hir_dump.render ~max_depth:1 result)
+      |> to_equal (Error Hir_dump.Depth_limit));
   it "should reject invalid budget overrides" (fun () ->
       let result = checked "module Demo where\n" in
       invalid_argument (fun () ->
           ignore (Hir_dump.render ~max_bytes:(-1) result));
       invalid_argument (fun () ->
+          ignore (Hir_dump.render ~max_nodes:(-1) result));
+      invalid_argument (fun () ->
           ignore (Hir_dump.render ~max_nodes:200_001 result));
+      invalid_argument (fun () ->
+          ignore (Hir_dump.render ~max_depth:(-1) result));
       invalid_argument (fun () ->
           ignore (Hir_dump.render ~max_depth:257 result)))

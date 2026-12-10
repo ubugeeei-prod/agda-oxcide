@@ -4,6 +4,15 @@ let describe, equal_string, invalid_argument, raises =
 let scan text = Lex.scan (Source.of_string text)
 let parse text = Parse.parse (scan text)
 
+let concrete source =
+  let rec after_header = function
+    | "concrete" :: rows -> String.concat "\n" rows
+    | _ :: rows -> after_header rows
+    | [] -> Test.fail "missing concrete section"
+  in
+  Lossless_dump.render (parse source)
+  |> String.split_on_char '\n' |> after_header
+
 let () =
   describe "syntax dump" @@ fun it ->
   it "should represent an empty source with an empty root" (fun () ->
@@ -19,6 +28,92 @@ let () =
       equal_string ~expected:dump (Lossless_dump.render (parse source));
       Snap.check ~file:"syntax.snap" ~path:"agda-oxcide/syntax/dump/syntax.snap"
         dump);
+  it "should render a module header and preserve ordered import directives"
+    (fun () ->
+      let source =
+        {|{-# OPTIONS --safe #-}
+module Demo (T : Set) where
+open import A using (x; module M) hiding (y) renaming (module B to C) public
+module N = A
+|}
+      in
+      equal_string
+        ~expected:
+          {|  preamble
+    pragma anchor 0..22
+  module_header
+    name/ident 30..34
+    binding explicit
+      name 36..37
+      type/ident 40..43
+  open_import anchor 51..55
+    module/ident 63..64
+    using
+      name 72..73
+      name/module 82..83
+    hiding
+      name 93..94
+    renaming
+      from/module 113..114
+      to 118..119
+    public
+  module_alias anchor 128..134
+    name 135..136
+    target/ident 139..140
+|}
+        (concrete source));
+  it "should keep with, rewrite, and where details in their clauses" (fun () ->
+      let source =
+        {|f v with box x ← fit v in eq = x
+f x with g x
+... | a = a
+k x rewrite p x = r
+  where
+  r = x
+|}
+      in
+      equal_string
+        ~expected:
+          {|  clause anchor 0..1
+    lhs/raw_app 0..3
+      argument/ident 0..1
+      argument/ident 2..3
+    with
+      binder 28..30
+      expression/raw_app 19..24
+        argument/ident 19..22
+        argument/ident 23..24
+      inversion/raw_app 9..14
+        argument/ident 9..12
+        argument/ident 13..14
+      inversion_name 15..18
+    rhs/ident 33..34
+  clause anchor 35..36
+    lhs/raw_app 35..38
+      argument/ident 35..36
+      argument/ident 37..38
+    with
+      expression/raw_app 44..47
+        argument/ident 44..45
+        argument/ident 46..47
+  clause anchor 48..49
+    lhs/ellipsis 48..51
+    with_pattern/ident 54..55
+    rhs/ident 58..59
+  clause anchor 60..61
+    lhs/raw_app 60..63
+      argument/ident 60..61
+      argument/ident 62..63
+    rewrite/raw_app 72..75
+      argument/ident 72..73
+      argument/ident 74..75
+    rhs/ident 78..79
+    where
+      clause anchor 90..91
+        lhs/ident 90..91
+        rhs/ident 94..95
+|}
+        (concrete source));
   it "should snapshot original malformed bytes and lexical recovery" (fun () ->
       let tokens = scan "\239\187\191x = \255\000\t\r\n{- unfinished" in
       let dump = Lossless_dump.render_tokens tokens in
@@ -55,6 +150,15 @@ let () =
         ~matches:(function
           | Lossless_dump.Resource_exhausted Nesting -> true | _ -> false)
         (fun () -> ignore (Lossless_dump.render ~max_depth:4 syntax)));
+  it "should allow a leaf at the exact nesting limit" (fun () ->
+      let tokens = scan "x" in
+      equal_string
+        ~expected:(Lossless_dump.render_tokens tokens)
+        (Lossless_dump.render_tokens ~max_depth:2 tokens);
+      raises ~expected:"nesting budget"
+        ~matches:(function
+          | Lossless_dump.Resource_exhausted Nesting -> true | _ -> false)
+        (fun () -> ignore (Lossless_dump.render_tokens ~max_depth:1 tokens)));
   it "should keep omitted lexical diagnostics visible" (fun () ->
       let tokens = Lex.scan ~max_diagnostics:0 (Source.of_string "\255") in
       equal_string
