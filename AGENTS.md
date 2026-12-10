@@ -127,11 +127,13 @@ See `/Users/nishimura/.codex/RTK.md` for the local shell convention.
 
 | Need | Feature and local example |
 | --- | --- |
-| Check a heap allocation budget | `let[@zero_alloc]` and `val … [@@zero_alloc]` check the native path. Use `strict` for exceptional paths too. See [JSON string scanning](lib/json/json.ml). |
+| Check a heap allocation budget | Publish `[@@zero_alloc]` in the `.mli` for callers. Use `strict` for exceptional paths and `-zero-alloc-check all` to check `opt` contracts. See [the cross-module check for `Source.equal_slice`](.x/decisions/0200_oxcaml_probes_contracts_and_functors.md#check-a-callers-allocation-contract). |
 | Lend a value or a callback | `@ local` prevents escape. Use `borrow_ owner` for a temporary alias when the caller needs the owner's `unique` mode afterward. See [LSP transport](agda-oxcide/lsp/lsp.mli) for ordinary `@ local` callbacks. |
 | Allocate bounded scratch | `stack_` allocates in the current region. Keep it live with `[@nontail]` where needed, or use `exclave_` to build a local result in the caller's region. See the [JSON cursor](lib/json/json.ml) and [operand preparation](agda-oxcide/semantics/elab/heads.ml). |
 | Remove boxes | Use `#(…)` or `#{ … }` for a small product, and `or_null` for an optional non-null value. See the [UTF-8 decoder](lib/text_utf8/utf8.mli) and [clause slots](agda-oxcide/semantics/elab/clauses.ml). |
 | Run work across domains | Pass `@ portable` workers and immutable inputs. Keep scratch in [`Parallel.map_with`](lib/parallel/parallel.mli) per worker. The documented `Capsule` library protects shared mutable state and is outside the pinned Stdlib. |
 | Scan many bytes at once | Start with the [scalar oracle and SWAR](lib/text_scan/README.md). For hardware SIMD, check intrinsic code generation on the target, fence full-width loads, and keep identical scalar tails and fallbacks. |
+| Trace a native execution point | Check `ocamlopt -config-var probes` before using `[%probe "name" handler]`. Keep handlers observational and process I/O at the root. [Target checks and example](.x/decisions/0200_oxcaml_probes_contracts_and_functors.md#check-tracing-support-before-instrumenting). |
+| Derive operations from the enclosing module | Put the input definitions before `include functor F`. Use `include functor module type of F` in a matching signature when it preserves type sharing. [Byte-range example](.x/decisions/0200_oxcaml_probes_contracts_and_functors.md#derive-operations-from-the-enclosing-module). |
 
 [Practical OxCaml reference](https://github.com/mizchi/skills/blob/main/ocaml/references/oxcaml.md)
