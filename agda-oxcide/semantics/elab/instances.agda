@@ -52,3 +52,18 @@ instance
 
 recover-index : (n : ℕ) → value (suc n) ≡ n
 recover-index n = refl
+
+record Regional (n : ℕ) : Set where
+  field amount : ℕ
+
+read-regional : (n : ℕ) → {{Regional n}} → ℕ
+read-regional n {{proof}} = Regional.amount proof
+
+local-result : ℕ → ℕ
+local-result n = read-regional n
+  where instance
+    candidate : Regional n
+    candidate = record { amount = n }
+
+local-result-β : local-result (suc 0) ≡ suc 0
+local-result-β = refl

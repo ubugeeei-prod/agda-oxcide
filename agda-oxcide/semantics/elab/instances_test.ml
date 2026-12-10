@@ -40,6 +40,25 @@ with-argument = refl
       rejects
         (witness ^ successor ^ "impossible : ℕ\nimpossible = value 0\n")
         "no instance found");
+  it "should use a named where instance only within its clause" (fun () ->
+      let local =
+        {|
+read : ℕ → ℕ
+read n = value n
+  where instance
+    exact : Witness n
+    exact = record { amount = n }
+    other : Witness (suc n)
+    other = record { amount = 0 }
+
+following : read 4 ≡ 4
+following = refl
+|}
+      in
+      accepts (witness ^ local);
+      rejects
+        (witness ^ local ^ "outside : ℕ\noutside = value 4\n")
+        "no instance found");
   it "should finish eta expansion or reject unresolved instance bodies"
     (fun () ->
       let unit =

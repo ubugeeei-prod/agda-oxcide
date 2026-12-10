@@ -232,6 +232,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       auxiliaries = 0;
       obligations = [];
       constructor_obligations = [];
+      scoped_instances = [];
       erasing = 0;
       deferred = [];
       defer_local_types = false;

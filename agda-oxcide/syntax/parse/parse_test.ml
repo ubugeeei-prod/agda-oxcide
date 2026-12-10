@@ -130,6 +130,23 @@ let () =
           equal_int ~expected:1 (List.length parent.withs);
           equal_int ~expected:1 (List.length child.with_patterns)
       | _ -> fail "using and with clauses were not split into siblings");
+  it "should use the declarations' indentation after inline where instance"
+    (fun () ->
+      match
+        declarations
+          "f n = g n\n  where instance\n    key : T n\n    key = x\ng = f\n"
+      with
+      | [ parent; following ] -> (
+          equal_int ~expected:0 (List.length (clause following).withs);
+          match (clause parent).where_ with
+          | Some
+              (Parse.Local_where
+                [
+                  { decl = Parse.Block (Parse.Instance_block, declarations); _ };
+                ]) ->
+              equal_int ~expected:2 (List.length declarations)
+          | _ -> fail "expected an instance block in the where clause")
+      | _ -> fail "where instance consumed a following declaration");
   it "should preserve the pattern, arrow, and expression spans of inline with"
     (fun () ->
       let parsed =

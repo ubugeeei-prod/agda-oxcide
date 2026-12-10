@@ -168,6 +168,13 @@ type obligation = {
   obligation_token : int;
 }
 
+type scoped_instance = {
+  instance_id : int;
+  instance_prefix : int;
+  instance_name : string;
+  instance_head : int;
+}
+
 type constructor_operand = {
   constructor_visibility : visibility;
   constructor_name : string option;
@@ -234,6 +241,7 @@ type state = {
   mutable auxiliaries : int;
   mutable obligations : obligation list;
   mutable constructor_obligations : constructor_obligation list;
+  mutable scoped_instances : scoped_instance list;
   mutable erasing : int;
   mutable deferred : (int * int * int) list;
   (* Where definitions can learn their types from the enclosing clause. *)
@@ -326,6 +334,17 @@ let instantiate_pi e type_ argument =
   match Core.force e.core type_ with
   | VPi (_, _, closure) -> Core.instantiate e.core closure argument
   | _ -> raise (Internal "expected a function type")
+
+let global_reference e ctx id prefix =
+  let global = Core.global e.core id in
+  let prefix = min prefix ctx.level in
+  let term = ref (Def id) in
+  let type_ = ref global.type_value in
+  for slot = 0 to prefix - 1 do
+    term := App (!term, Var (ctx.level - 1 - slot));
+    type_ := instantiate_pi e !type_ (slot_value ctx slot)
+  done;
+  (!term, !type_)
 
 let datatype_of e id =
   match (Core.global e.core id).definition with

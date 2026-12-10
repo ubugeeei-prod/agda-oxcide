@@ -10,16 +10,7 @@ type head =
   | Head_sort of universe
   | Head_synonym of synonym
 
-let global_reference e ctx id prefix =
-  let global = Core.global e.core id in
-  let prefix = min prefix ctx.level in
-  let term = ref (Def id) in
-  let type_ = ref global.type_value in
-  for slot = 0 to prefix - 1 do
-    term := App (!term, Var (ctx.level - 1 - slot));
-    type_ := instantiate_pi e !type_ (slot_value ctx slot)
-  done;
-  (!term, !type_)
+let global_reference = Session.global_reference
 
 let relevant_use e ctx token index =
   if e.erasing = 0 && (List.nth ctx.binders index).irrelevant then

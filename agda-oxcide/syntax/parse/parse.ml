@@ -279,7 +279,17 @@ and clause_or_signature ?(erasure = None) cursor first =
     let where_ =
       if keyword cursor "where" then (
         ignore (take cursor);
-        Some (Local_where (block cursor declaration)))
+        let declarations =
+          if
+            keyword cursor "instance"
+            && not (begins_line cursor cursor.position)
+          then
+            (* The instance declarations establish the layout after an inline
+               keyword, which can be farther right than its contents. *)
+            [ declaration cursor ]
+          else block cursor declaration
+        in
+        Some (Local_where declarations))
       else if keyword cursor "module" then (
         let module_token = take cursor in
         let module_name =

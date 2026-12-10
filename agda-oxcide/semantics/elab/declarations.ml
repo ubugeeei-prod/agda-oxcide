@@ -306,7 +306,8 @@ and declarations_in_block e ctx inner =
   ctx
 
 and instances e ctx token (inner : Parse.declaration list) =
-  if ctx.level <> 0 || e.nesting <> 0 then
+  let local = e.nesting <> 0 && e.private_ in
+  if (not local) && (ctx.level <> 0 || e.nesting <> 0) then
     unsupported e token
       "instance declarations in a parameterized or local context";
   List.iter
@@ -332,13 +333,16 @@ and instances e ctx token (inner : Parse.declaration list) =
     (fun name ->
       match Scope.find e.scope name with
       | Some
-          {
-            entity =
-              Global { id; prefix = 0; parameters = 0; reexported = false };
-            _;
-          }
+          { entity = Global { id; parameters = 0; reexported = false; _ }; _ }
         when is_pending e id ->
           fail e token ("missing definition of instance " ^ name)
+      | Some
+          {
+            entity = Global { id; prefix; parameters = 0; reexported = false };
+            _;
+          }
+        when local ->
+          Instances.register_scoped e ctx token name id prefix
       | Some
           {
             entity =
@@ -511,6 +515,7 @@ let local_block ~shadowing ~defer_types e ctx (list : Parse.declaration list)
   let defined = e.defined in
   let declared = e.declared in
   let private_ = e.private_ in
+  let scoped_instances = e.scoped_instances in
   e.pending <- [];
   e.defined <- [];
   e.declared <- Spellings.of_list [];
@@ -531,6 +536,7 @@ let local_block ~shadowing ~defer_types e ctx (list : Parse.declaration list)
   e.defined <- defined;
   e.declared <- declared;
   e.private_ <- private_;
+  e.scoped_instances <- scoped_instances;
   result
 
 (* A pattern-matching lambda is an auxiliary function over the context. *)

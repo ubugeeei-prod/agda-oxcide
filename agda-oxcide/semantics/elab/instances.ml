@@ -34,6 +34,21 @@ let register e token id =
   let head = result 0 (Core.global e.core id).type_value in
   happened e (Interface.Instance { head; candidate = id })
 
+let register_scoped e ctx token name id prefix =
+  let _, type_ = global_reference e ctx id prefix in
+  match target e type_ with
+  | Some head ->
+      e.scoped_instances <-
+        {
+          instance_id = id;
+          instance_prefix = prefix;
+          instance_name = name;
+          instance_head = head;
+        }
+        :: e.scoped_instances
+  | None ->
+      unsupported e token "a local instance without a direct datatype result"
+
 exception Visible
 
 (* Candidate identity is its global ID. Resolve scope entries as they are now,
@@ -73,7 +88,7 @@ let visible e id =
           Core.restore_depth e.core depth;
           raise error)
 
-type candidate = Local of int | Global_instance of int
+type candidate = Local of int | Scoped of term | Global_instance of int
 
 let resolve e ctx token ~irrelevant domain =
   let head =
@@ -120,6 +135,25 @@ let resolve e ctx token ~irrelevant domain =
       | _ -> raise (Internal "context instance binder and type counts differ")
   in
   locals 0 ctx.binders ctx.types;
+  if not (resolved_erased ()) then
+    List.iter
+      (fun candidate ->
+        Core.tick e.core;
+        if
+          (not (resolved_erased ()))
+          && candidate.instance_head = head
+          && candidate.instance_prefix <= ctx.level
+        then
+          match Scope.find e.scope candidate.instance_name with
+          | Some { entity = Global { id; _ }; _ }
+            when id = candidate.instance_id ->
+              let term, type_ =
+                global_reference e ctx id candidate.instance_prefix
+              in
+              if Core.convertible e.core ctx.level type_ domain then
+                choose (Scoped term)
+          | _ -> ())
+      e.scoped_instances;
   (* A candidate has to be in scope, so the module that declares it is among
      the imports: the candidates that the imports bring are all there are. *)
   if not (resolved_erased ()) then
@@ -131,6 +165,7 @@ let resolve e ctx token ~irrelevant domain =
   match !selected with
   | None -> fail e token ("no instance found for " ^ show e ctx domain)
   | Some (Local index) -> Var index
+  | Some (Scoped term) -> term
   | Some (Global_instance id) ->
       let rec insert term type_ =
         Core.tick e.core;
