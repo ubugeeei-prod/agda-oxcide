@@ -1,4 +1,4 @@
-open Unicode_data
+open Unicode_tables
 
 let limit = 0x110000
 

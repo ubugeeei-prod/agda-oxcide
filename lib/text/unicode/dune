@@ -1,8 +1,8 @@
 (library
  (name unicode)
  (public_name agx-text.unicode)
- (modules unicode unicode_data)
- (private_modules unicode_data)
+ (modules unicode unicode_tables)
+ (private_modules unicode_tables)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
@@ -10,6 +10,15 @@
  (name unicode_test)
  (modules unicode_test)
  (libraries agx-text.unicode agx-test))
+
+(test
+ (name unicode_tables_test)
+ (modules unicode_tables_test)
+ (libraries agx-text.unicode agx-test))
+
+(install
+ (section lib)
+ (files unicode.agda unicode_tables.agda))
 
 (install
  (section share)

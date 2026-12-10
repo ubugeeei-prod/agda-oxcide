@@ -16,8 +16,8 @@ From the repository root with the pinned opam tools on `PATH`:
 
 ```sh
 rtk proxy ocaml .x/unicode/generate_unicode_data.ml UnicodeData.txt \
-  > lib/text/unicode/unicode_data.ml
-rtk proxy ocamlformat --inplace lib/text/unicode/unicode_data.ml
+  > lib/text/unicode/unicode_tables.ml
+rtk proxy ocamlformat --inplace lib/text/unicode/unicode_tables.ml
 rtk proxy dune runtest lib/text/unicode
 ```
 
@@ -28,6 +28,7 @@ in bits 0 through 3. The following two little-endian 32-bit integers hold the
 result of `toUpper` and `toLower` in that order. GHC 9.10.3 produced the
 reference SHA-256 `22f843ac0ce587201a6bb2d3ae5362eb9dd21e419c499e2c95cb6ca3ed30597e`.
 The test evaluates the packed tables over the full range and compares the
-result with the digest of the same reference.
+result with the digest of the same reference. The adjacent safe Agda
+specifications cover range dispatch and the invariant for shared pages.
 
 [Unicode data license](unicode_license.txt)
