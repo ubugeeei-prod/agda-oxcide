@@ -33,6 +33,12 @@ let () =
       in
       equal_int ~expected:500 (Atomic.get calls);
       equal_int ~expected:(499 * 500 / 2) sum);
+  it "should process every item in the final partial batch" (fun () ->
+      let items = List.init 515 Fun.id in
+      let square n = n * n in
+      require
+        (Parallel.map ~max_workers:2 square items = List.map square items)
+        "the final partial batch changed the ordered output");
   it "should ensure that several domains share the work" (fun () ->
       let items = List.init 200 Fun.id in
       let domains =
