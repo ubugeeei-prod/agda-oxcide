@@ -5,7 +5,7 @@ type t : immutable_data
 
 type error = Invalid_range | Too_large
 
-val of_string : string -> t [@@zero_alloc]
+val of_string : string -> t [@@zero_alloc strict]
 val bytes : t -> string [@@zero_alloc]
 val length : t -> int [@@zero_alloc]
 val byte : t -> int -> char [@@zero_alloc]
