@@ -123,6 +123,31 @@ let generic_libraries_cannot_depend_on_the_processor () =
         (Exec.contains result.stderr "forbidden library direction")
         "the library boundary was not enforced")
 
+let cargo_filenames_are_allowed_only_at_the_backend_boundary () =
+  Exec.with_directory (fun directory ->
+      let previous = Sys.getcwd () in
+      Unix.chdir directory;
+      Fun.protect
+        ~finally:(fun () -> Unix.chdir previous)
+        (fun () ->
+          List.iter
+            (fun path -> Unix.mkdir path 0o700)
+            [
+              "agda-oxcide";
+              "agda-oxcide/native";
+              "agda-oxcide/native/cranelift";
+              "lib";
+              ".x";
+              ".x/fixtures";
+              ".x/fixtures/owned";
+            ];
+          let write path = Out_channel.with_open_bin path (fun _ -> ()) in
+          write "agda-oxcide/native/cranelift/Cargo.toml";
+          write "agda-oxcide/native/cranelift/Cargo.lock";
+          ignore (expect 0 [ "naming" ]);
+          write "lib/Cargo.toml";
+          ignore (expect 1 [ "naming" ])))
+
 let () =
   mock_child ();
   match Array.to_list Sys.argv with
@@ -136,5 +161,7 @@ let () =
             proof_discovery_includes_the_processing_package;
           case "generic libraries cannot depend on the processor"
             generic_libraries_cannot_depend_on_the_processor;
+          case "Cargo filenames are scoped to the backend boundary"
+            cargo_filenames_are_allowed_only_at_the_backend_boundary;
         ]
   | _ -> fail "verify_test expects the verifier executable"

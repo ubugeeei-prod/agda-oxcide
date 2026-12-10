@@ -26,10 +26,15 @@ and linking exception from Jane Street-only files under MIT. Inspect the actual
 runtime components included in a standalone executable and preserve their notices.
 Using the compiler during development is different from redistributing it.
 
-Cranelift is planned but not yet a dependency. Its upstream license is Apache-2.0
-with the LLVM exception. The complete transitive Cargo graph, build dependencies,
-target-specific dependencies, and bundled code must be inventoried when the bridge
-is introduced; the top-level crate's license alone does not cover that graph.
+The native adapter pins six direct Cranelift crates to 0.134.0. The
+[lockfile](../../agda-oxcide/native/cranelift/Cargo.lock) records the complete
+resolved graph and registry checksums; [retained notices](../../agda-oxcide/native/cranelift/notices.md)
+cover all 65 locked third-party crates, including build-only and target-specific
+dependencies. Cranelift/Wasmtime use Apache-2.0 WITH LLVM-exception. The remaining
+graph selects MIT where offered, Zlib for foldhash, and also retains Unicode-3.0
+for unicode-ident. Some published Wasmtime crates omit a license file; their
+declared common license is retained from the pinned cranelift-codegen archive.
+An artifact-specific inventory remains required before shipping a native release.
 
 Upstream Agda is an independent test oracle. Do not copy its implementation into
 agx. Its role as an external development tool must stay separate from distributed

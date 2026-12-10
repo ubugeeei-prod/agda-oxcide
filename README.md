@@ -68,8 +68,8 @@ Setup installs pinned OxCaml `5.4.0-ox9`, Dune `3.22.2+ox`, and OCamlFormat
 task-runner package is required; the small platform launchers delegate tasks
 to the owned native implementation.
 
-Without Nix, provide Git, a C toolchain, OCaml, opam, autoconf, automake,
-pkg-config, and rsync. Bootstrap the same owned task command directly:
+Without Nix, provide Git, a C toolchain, Rust/Cargo 1.94 or newer, OCaml,
+opam, autoconf, automake, pkg-config, and rsync. Bootstrap the same owned task command directly:
 
 ```sh
 ./x setup

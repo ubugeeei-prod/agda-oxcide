@@ -300,6 +300,9 @@ let check_naming () =
            if
              (not (List.mem name [ "README.md"; "dune"; "dune-project" ]))
              && (not (suffix ".agdai" name))
+             && (not
+                   (Filename.dirname path = "agda-oxcide/native/cranelift"
+                   && List.mem name [ "Cargo.toml"; "Cargo.lock" ]))
              && not (valid name)
            then fail ("unaligned filename: " ^ path));
   print_endline "naming: authored filenames aligned"

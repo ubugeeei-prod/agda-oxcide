@@ -1,0 +1,66 @@
+(rule
+ (targets libagx_cranelift.a)
+ (deps cranelift/Cargo.toml cranelift/Cargo.lock cranelift/bridge.rs)
+ (action
+  (progn
+   (run
+    cargo
+    build
+    --manifest-path
+    cranelift/Cargo.toml
+    --locked
+    --release
+    --target-dir
+    %{env:AGX_CARGO_TARGET_DIR=cargo})
+   (no-infer
+    (copy
+     %{env:AGX_CARGO_TARGET_DIR=cargo}/release/libagx_cranelift.a
+     libagx_cranelift.a)))))
+
+(rule
+ (target native_flags.sexp)
+ (action
+  (with-stdout-to
+   %{target}
+   (echo "(-lpthread -ldl -lm)"))))
+
+(library
+ (name clif)
+ (public_name agx-native.clif)
+ (modules clif)
+ (modes native)
+ (foreign_stubs
+  (language c)
+  (names clif_stubs))
+ (foreign_archives agx_cranelift)
+ (c_library_flags
+  (:include native_flags.sexp))
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name clif_test)
+ (modules clif_test)
+ (libraries agx-native.clif agx-parallel agx-dev.exec agx-test-support))
+
+(install
+ (section lib)
+ (files clif.agda))
+
+(rule
+ (alias runtest)
+ (deps
+  libagx_cranelift.a
+  cranelift/Cargo.toml
+  cranelift/Cargo.lock
+  cranelift/bridge.rs)
+ (action
+  (run
+   cargo
+   test
+   --manifest-path
+   cranelift/Cargo.toml
+   --locked
+   --release
+   --target-dir
+   %{env:AGX_CARGO_TARGET_DIR=cargo})))

@@ -48,7 +48,7 @@
           default = pkgs.mkShell {
             AGX_DEV_SHELL = "1";
             packages = with pkgs; [
-              agda autoconf automake coreutils jq opam pkg-config rsync which
+              agda autoconf automake cargo coreutils jq opam pkg-config rsync rustc which
             ];
           };
         });

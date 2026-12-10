@@ -6,6 +6,9 @@ let mock_child () =
   match (Sys.getenv_opt "AGX_X_MOCK", Filename.basename Sys.argv.(0)) with
   | Some "1", ("opam" | "agda") ->
       Array.iter print_endline Sys.argv;
+      Printf.printf "cargo-cache=%s\n"
+        (Option.value ~default:"missing"
+           (Sys.getenv_opt "AGX_CARGO_TARGET_DIR"));
       exit 0
   | _ -> ()
 
@@ -74,7 +77,14 @@ let system_mode_does_not_require_nix () =
           require (result.status = Exec.Exited 0) (result.stdout ^ result.stderr);
           require
             (Exec.contains result.stdout "--columns=name,version")
-            "system toolchain invocation disappeared")
+            "system toolchain invocation disappeared";
+          require
+            (Exec.contains result.stdout
+               ("cargo-cache="
+               ^ Filename.concat
+                   (Filename.dirname (Sys.getcwd ()))
+                   ".tools/cranelift"))
+            "the child did not receive the persistent Cargo cache")
         [ [ "toolchain" ]; [ "--system"; "toolchain" ] ];
       List.iter
         (fun arguments ->

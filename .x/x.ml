@@ -6,6 +6,17 @@ exception Child_failed of int
 let dry_run = ref false
 let system_environment = ref false
 
+let child_environment () =
+  (* Keep Cargo's cache outside Dune's cleaned action directories without
+     mutating the environment of this process. *)
+  let prefix = "AGX_CARGO_TARGET_DIR=" in
+  let cache = Filename.concat (Sys.getcwd ()) ".tools/cranelift" in
+  let retained =
+    Unix.environment () |> Array.to_list
+    |> List.filter (fun entry -> not (String.starts_with ~prefix entry))
+  in
+  Array.of_list ((prefix ^ cache) :: retained)
+
 let execute arguments =
   match arguments with
   | [] -> invalid_arg "x: empty command"
@@ -16,8 +27,8 @@ let execute arguments =
         Unix.WEXITED 0)
       else
         let process =
-          Unix.create_process program (Array.of_list arguments) Unix.stdin
-            Unix.stdout Unix.stderr
+          Unix.create_process_env program (Array.of_list arguments)
+            (child_environment ()) Unix.stdin Unix.stdout Unix.stderr
         in
         snd (Unix.waitpid [] process)
 
