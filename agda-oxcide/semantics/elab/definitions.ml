@@ -243,7 +243,7 @@ let rec define_clauses e ctx clauses =
           | Some id ->
               define_function e ctx id head (build_nodes e ctx name mine None)
           | None ->
-              if List.mem name e.declared then
+              if Spellings.mem name e.declared then
                 fail e head ("duplicate definition of " ^ name)
               else if
                 arguments = []
@@ -262,7 +262,7 @@ let declare_signature e ctx ~postulate name (type_ : Parse.expr) =
   let limit = Core.meta_count e.core in
   let anonymous = (Lex.token e.tokens name).#kind = Lex.Underscore in
   let spelling = if anonymous then "_" else text e name in
-  if (not anonymous) && List.mem spelling e.declared then
+  if (not anonymous) && Spellings.mem spelling e.declared then
     fail e name ("duplicate definition of " ^ spelling);
   let id = add_function e ctx spelling term in
   if postulate then (Core.global e.core id).definition <- Axiom

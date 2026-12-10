@@ -301,7 +301,7 @@ and module_ e ctx token name params body =
   let private_ = e.private_ in
   e.exports <- Scope.empty ();
   e.pending <- [];
-  e.declared <- [];
+  e.declared <- Spellings.of_list [];
   e.private_ <- false;
   (match name with
   | Some (name : Parse.expr) ->
@@ -341,7 +341,7 @@ let local_block ~shadowing e ctx (list : Parse.declaration list) continue =
   let private_ = e.private_ in
   e.pending <- [];
   e.defined <- [];
-  e.declared <- [];
+  e.declared <- Spellings.of_list [];
   e.private_ <- true;
   e.nesting <- e.nesting + 1;
   let inner = declarations e ctx list in

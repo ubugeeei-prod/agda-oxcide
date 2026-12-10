@@ -2,6 +2,9 @@ open Core
 open Context
 module Names = Scope.Names
 
+(* Spellings declared in the current block, searched on every declaration. *)
+module Spellings = Set.MakePortable (String)
+
 type ctx = Context.t
 type universe = Set_name | Prop_name | Omega_name
 
@@ -134,7 +137,7 @@ type state = {
   mutable pending : (int * int) list;
   mutable group : (int * int) list;
   mutable defined : string list;
-  mutable declared : string list;
+  mutable declared : Spellings.t;
   mutable private_ : bool;
   mutable safe : bool;
   mutable without_k : bool;
@@ -276,7 +279,7 @@ let declare e name entity =
   if not e.private_ then
     e.exports <- Scope.add e.exports name { Scope.entity; fixity = own };
   e.defined <- name :: e.defined;
-  e.declared <- name :: e.declared
+  e.declared <- Spellings.add name e.declared
 
 let qualified e name =
   if e.qualifier = "" then name else e.qualifier ^ "." ^ name

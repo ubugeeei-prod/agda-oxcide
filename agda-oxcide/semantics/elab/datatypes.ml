@@ -47,7 +47,7 @@ let data_header ?(is_record = false) e ctx token name params
   done;
   finish_declaration e mark;
   let spelling = text e name in
-  if List.mem spelling e.declared then
+  if Spellings.mem spelling e.declared then
     fail e name ("duplicate definition of " ^ spelling);
   let closed = close inner term in
   let id =
@@ -227,7 +227,7 @@ let data e ctx token name params signature constructors =
                   (match Scope.find e.scope spelling with
                   | Some { entity = Constructors _; _ } -> ()
                   | _ ->
-                      if List.mem spelling e.declared then
+                      if Spellings.mem spelling e.declared then
                         fail e constructor_name
                           ("duplicate definition of " ^ spelling));
                   origins := type_.first :: !origins;

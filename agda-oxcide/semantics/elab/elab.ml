@@ -141,7 +141,7 @@ let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
       pending = [];
       group = [];
       defined = [];
-      declared = [];
+      declared = Spellings.of_list [];
       private_ = false;
       safe = false;
       without_k = false;
@@ -157,7 +157,7 @@ let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
     }
   in
   ignore (Declarations.declarations e (Context.empty ()) (Parse.preamble file));
-  e.declared <- [];
+  e.declared <- Spellings.of_list [];
   let ctx =
     match Parse.header file with
     | Some (_, params) ->
