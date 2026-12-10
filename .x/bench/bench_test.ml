@@ -106,6 +106,10 @@ let checking_stages_record_actual_query_work () =
       "agda_solve_32";
       "agda_solve_128";
       "agda_solve_512";
+      "agda_solve_reverse_8";
+      "agda_solve_reverse_32";
+      "agda_solve_reverse_128";
+      "agda_solve_reverse_512";
       "agda_implicit_32";
     ]
   in
@@ -126,7 +130,7 @@ let checking_stages_record_actual_query_work () =
       require (integer row 8 >= 0 && integer row 9 >= 0) "negative query counts";
       equal_int ~expected:3 (integer row 10))
   in
-  let header = samples output ~iterations:3 ~runs:2 ~workloads:12 inspect in
+  let header = samples output ~iterations:3 ~runs:2 ~workloads:16 inspect in
   equal_string ~expected:"scans" header.(8);
   equal_string ~expected:"parses" header.(9);
   equal_string ~expected:"checks" header.(10)

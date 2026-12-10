@@ -4,7 +4,7 @@ open Core
 (* A fresh ?m applied to every variable in its context is equated with an
    opaque type over those variables. The type and argument snapshots are built
    before timing; every operation validates the complete installed solution. *)
-let pattern width =
+let pattern ?(permuted = false) width =
   let binder = explicit "A" in
   let set = Sort (Universe (Def level_zero)) in
   let rec telescope count body =
@@ -15,6 +15,7 @@ let pattern width =
   in
   let type_ = telescope width set in
   let arguments = List.init width (fun variable -> VRigid (variable, [])) in
+  let arguments = if permuted then List.rev arguments else arguments in
   let spine = List.rev_map (fun argument -> EApp argument) arguments in
   let body =
     List.init width Fun.id
@@ -39,7 +40,9 @@ let pattern width =
     | _ -> failwith "the pattern solver installed an incorrect solution"
   in
   workload
-    (Printf.sprintf "agda_solve_%d" width)
+    (Printf.sprintf
+       (if permuted then "agda_solve_reverse_%d" else "agda_solve_%d")
+       width)
     (fun iterations -> Stages.sum_operations (fun _ -> operation ()) iterations)
     (Array.make variants 1)
 
@@ -64,7 +67,8 @@ let source () =
 
 let workloads () =
   let source = Source.of_string (source ()) in
-  List.map pattern [ 8; 32; 128; 512 ]
+  List.map (fun width -> pattern width) [ 8; 32; 128; 512 ]
+  @ List.map (fun width -> pattern ~permuted:true width) [ 8; 32; 128; 512 ]
   @ [
       workload "agda_implicit_32"
         (fun iterations ->
