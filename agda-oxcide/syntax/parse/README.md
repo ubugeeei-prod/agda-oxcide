@@ -9,6 +9,7 @@ diagnostics, formatting, and elaboration share exact origins.
 | `concrete` | The syntax tree, its token intervals, and accessors |
 | `cursor` | A position in the token array and layout blocks |
 | `grammar` | Expressions, binders, patterns, and atoms |
+| `directives` | `using`, `hiding`, `renaming`, and `public` after a module's name |
 | `parse` | Declarations and the entry point |
 
 Layout follows the column of the first token after a layout keyword. A later

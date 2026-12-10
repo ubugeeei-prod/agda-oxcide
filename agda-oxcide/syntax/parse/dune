@@ -25,6 +25,18 @@
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (library
+ (name directives)
+ (public_name agx-syntax.directives)
+ (modules directives)
+ (libraries
+  agx-syntax.lex
+  agx-syntax.concrete
+  agx-syntax.cursor
+  agx-syntax.grammar)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
  (name parse)
  (public_name agx-syntax.parse)
  (modules parse)
@@ -33,7 +45,8 @@
   agx-syntax.lex
   agx-syntax.concrete
   agx-syntax.cursor
-  agx-syntax.grammar)
+  agx-syntax.grammar
+  agx-syntax.directives)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
@@ -62,6 +75,11 @@
  (modules grammar_test)
  (libraries agx-syntax.grammar agx-test-support))
 
+(test
+ (name directives_test)
+ (modules directives_test)
+ (libraries agx-syntax.directives agx-test-support))
+
 (install
  (section lib)
- (files concrete.agda cursor.agda grammar.agda parse.agda))
+ (files concrete.agda cursor.agda directives.agda grammar.agda parse.agda))
