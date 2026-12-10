@@ -78,6 +78,8 @@ let rec normalize e (p : problem) bounds =
       in
       normalize e { p with ctx = !ctx; rows } !bounds
 
+type binding_status = Visible | Shadowed | Repeated
+
 (* Ellipses retain the source tokens of the inherited patterns. Names
    written in the clause take precedence over those inherited from earlier
    clauses, regardless of how the auxiliary telescope orders their slots.
@@ -87,33 +89,70 @@ let name_slots e (p : problem) (row : row) =
   match row.bindings with
   | [] -> ctx
   | bindings ->
-      let names = Array.of_list ctx.names in
-      let binders = Array.of_list ctx.binders in
+      let written : string or_null array = Array.make ctx.level Null in
       let clause = row.rhs.node.token in
-      let rec shadowed (binding : binding) = function
-        | [] -> false
+      let rec binding_status (binding : binding) = function
+        | [] -> Visible
         | other :: rest
           when other != binding && String.equal binding.name other.name ->
             let equation = List.memq binding p.equations in
             let other_equation = List.memq other p.equations in
-            if equation <> other_equation then equation || shadowed binding rest
+            if equation <> other_equation then
+              if equation then Shadowed else binding_status binding rest
             else if
               binding.token = other.token
               || (not equation) && binding.token >= clause
                  && other.token >= clause
-            then
-              fail e binding.token ("repeated pattern variable: " ^ binding.name)
-            else other.token > binding.token || shadowed binding rest
-        | _ :: rest -> shadowed binding rest
+            then Repeated
+            else if other.token > binding.token then Shadowed
+            else binding_status binding rest
+        | _ :: rest -> binding_status binding rest
       in
-      List.iter
-        (fun binding ->
-          if not (shadowed binding bindings) then (
-            let index = ctx.level - 1 - binding.slot in
-            names.(index) <- binding.name;
-            binders.(index) <- { (binders.(index)) with name = binding.name }))
-        bindings;
-      { ctx with names = Array.to_list names; binders = Array.to_list binders }
+      let[@zero_alloc] rec record last = function
+        | [] -> #(last, Null)
+        | binding :: rest -> (
+            match binding_status binding bindings with
+            | Shadowed -> record last rest
+            | Repeated -> #(last, This binding)
+            | Visible ->
+                let index = ctx.level - 1 - binding.slot in
+                written.(index) <- This binding.name;
+                record (max last index) rest)
+      in
+      let last =
+        match record (-1) bindings with
+        | #(last, Null) -> last
+        | #(_, This binding) ->
+            fail e binding.token ("repeated pattern variable: " ^ binding.name)
+      in
+      (* Only the written prefix needs new list cells. The same replacements
+         update lookup names and binders without changing telescope identity. *)
+      let[@tail_mod_cons] rec names index original =
+        if index > last then original
+        else
+          match original with
+          | [] -> raise (Internal "missing context name")
+          | name :: rest ->
+              let name =
+                match written.(index) with Null -> name | This name -> name
+              in
+              name :: names (index + 1) rest
+      in
+      let[@tail_mod_cons] rec binders index (original : binder list) =
+        if index > last then original
+        else
+          match original with
+          | [] -> raise (Internal "missing context binder")
+          | binder :: rest ->
+              let binder =
+                match written.(index) with
+                | Null -> binder
+                | This name when String.equal name binder.name -> binder
+                | This name -> { binder with name }
+              in
+              binder :: binders (index + 1) rest
+      in
+      { ctx with names = names 0 ctx.names; binders = binders 0 ctx.binders }
 
 exception Undecided_split of int * string
 exception Unproved_branch

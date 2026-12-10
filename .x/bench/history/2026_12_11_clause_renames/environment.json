@@ -1,0 +1,29 @@
+{
+  "baseline": "5d60a9dc0f863ae2455f6ed10d786a68fb627998",
+  "candidate_source_sha256": "6ce78335324b9a81544e69fbc004093b1ee5a46c2dfb885fae5a9252de535df0",
+  "platform": "Darwin arm64",
+  "macos": "26.6.2",
+  "cpu": "Apple M5",
+  "hyperfine": "hyperfine 2.0.0",
+  "compiler": "5.4.0+ox",
+  "dune": "3.22.2",
+  "stdlib": "2a5a0dec0a3cb5c87468ce101388a513d39dbf10",
+  "input_sha256": {
+    "Wide.agda": "e42e81839d76248fe19ffaa40ca76c349db3ce07741b6af2dfa4e4a5da264d2e",
+    "Capture.agda": "3a361e7358326f51e0bb434f84af0b904f18aca596078998d690b0164e5e1a89",
+    "dependent128.agda": "4c4e874df3adf181b503ee888412dba6392be5e85d2350e74760e8c9fa9c4dc3",
+    "lsp_edit.frames": "171321b396a0c3d0adb356089fce7e1508ab44c38b53c389d4e6d2f8d3f5891e"
+  },
+  "binaries_sha256": {
+    "before": "491d45b20f35ec94a0fb293662dccb64b583b7cb6deffd85c4d550c761c8eec2",
+    "after": "6ad9fc195de1caf45dbf1300fb1343eb50fd24b0c643692cc04d266b2e5c3411"
+  },
+  "hyperfine_started_utc": {
+    "chain128": "2026-12-10T15:27:28Z",
+    "check_nat": "2026-12-10T15:27:28Z",
+    "check_algebra": "2026-12-10T15:27:29Z",
+    "wide": "2026-12-10T15:27:32Z",
+    "lsp_edit": "2026-12-10T15:27:32Z",
+    "capture": "2026-12-10T15:28:05Z"
+  }
+}

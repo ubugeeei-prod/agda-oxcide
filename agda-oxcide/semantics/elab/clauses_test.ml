@@ -14,6 +14,19 @@ let () =
       rejects "f : ℕ → ℕ → ℕ\nf zero zero = 0\nf (suc n) m = 1\n"
         "incomplete pattern matching";
       rejects "f : Bool → ℕ\n" "missing definition");
+  it "should retain outer names when introducing an inner clause binding"
+    (fun () ->
+      accepts
+        {|
+choose : ℕ → ℕ → ℕ
+choose left right = inner right
+  where
+  inner : ℕ → ℕ
+  inner ignored = left
+
+chosen : choose 12 34 ≡ 12
+chosen = refl
+|});
   it "should ensure that a case with an empty argument needs no clause"
     (fun () ->
       accepts

@@ -111,6 +111,8 @@ The [parsed import experiment](history/2026_12_11_parsed_import_reuse/README.md)
 measures what reusing the trees of imports saves, and was not merged.
 The [argument checking comparison](history/2026_12_11_local_operands/README.md)
 measures stack-local scratch in typing and native editor sessions.
+The [clause scope comparison](history/2026_12_11_clause_renames/README.md)
+measures sharing of unchanged scope tails during pattern name updates.
 
 ## Continuous collection
 
