@@ -155,14 +155,12 @@ let exhausted message =
     }
 
 let guard action =
-  try action ()
-  with
+  try action () with
   | Core.Resource_exhausted Core.Literal ->
       exhausted "literal is outside the supported range"
   | Lex.Resource_exhausted _ | Parse.Resource_exhausted
-  | Core.Resource_exhausted _ | Stack_overflow | Out_of_memory
-  ->
-    exhausted "checking resource budget exhausted"
+  | Core.Resource_exhausted _ | Stack_overflow | Out_of_memory ->
+      exhausted "checking resource budget exhausted"
 
 let scan ?max_bytes source = guard (fun () -> Ok (Lex.scan ?max_bytes source))
 
