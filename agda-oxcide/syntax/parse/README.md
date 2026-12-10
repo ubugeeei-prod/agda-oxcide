@@ -36,8 +36,10 @@ opaque tokens, dependent telescopes, quantifiers, lambdas, absurd and extended
 lambdas, `let`, record expressions, dot/as/absurd patterns, named and instance
 arguments, with, rewrite, where blocks, irrefutable lambda binder patterns,
 and layout-delimited `do` blocks with ordinary binds and sequencing.
-Written `@0` and `@erased` marks remain attached to supported binder and
-signature forms. Checking programs that use erasure requires quantity checking.
+
+Instance arguments and binders accept both `{{ … }}` and `⦃ … ⦄`. The
+concrete tree retains written `@0` and `@erased` annotations for syntax
+consumers. The checker reports unsupported erasure when it encounters one.
 
 The parser rejects `let` statements, pattern binds, and explicit braces within
 `do` blocks. Other forms that report a syntax error include idiom brackets,

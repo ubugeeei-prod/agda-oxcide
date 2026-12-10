@@ -77,6 +77,21 @@ let agda_names_are_maximal_and_keywords_require_boundaries () =
     "a keyword inside a name split the token";
   equal_int ~expected:2 (List.length (Lex.diagnostics tokens))
 
+let unicode_instance_braces_are_whole_words () =
+  let text = "⦃ x ⦄ ⦃x x⦄" in
+  preserves_every_byte text;
+  let tokens = scan text in
+  let token index expected kind =
+    require (Lex.kind tokens index = kind) "wrong delimiter kind";
+    equal_string ~expected (Lex.text tokens index)
+  in
+  token 0 "⦃" Lex.Left_instance;
+  token 4 "⦄" Lex.Right_instance;
+  token 6 "⦃x" Lex.Name;
+  token 8 "x⦄" Lex.Name;
+  equal_int ~expected:3 (Lex.token tokens 0).#length;
+  equal_int ~expected:5 (Lex.column tokens 4)
+
 let nested_comments_pragmas_and_holes_remain_distinct () =
   let text =
     "{-# OPTIONS --safe #-}\n{- a {- b -} c -} x -- λ\n{! f {!x!} !}"
@@ -254,6 +269,8 @@ let token_storage_keeps_every_token_as_it_grows () =
 let () =
   describe "lex"
     [
+      it "should recognize Unicode instance braces only as whole words"
+        unicode_instance_braces_are_whole_words;
       it "should ensure that arbitrary bytes partition and reconstruct exactly"
         arbitrary_bytes_partition_without_loss;
       it "should ensure that names are maximal and keywords require boundaries"

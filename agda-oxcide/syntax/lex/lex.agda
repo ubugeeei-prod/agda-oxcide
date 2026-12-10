@@ -2,7 +2,7 @@
 
 module lex where
 
-open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
+open import Agda.Builtin.Nat using (zero; suc; _+_; _==_) renaming (Nat to ℕ)
 open import Agda.Builtin.Bool using (Bool; false; true)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
@@ -70,6 +70,34 @@ take-++-drop : ∀ n xs → take n xs ++ drop n xs ≡ xs
 take-++-drop zero xs = refl
 take-++-drop (suc n) [] = refl
 take-++-drop (suc n) (x ∷ xs) = cong (λ r → x ∷ r) (take-++-drop n xs)
+
+-- The instance delimiters classify a complete word by its UTF-8 bytes.
+data InstanceDelimiter : Set where
+  opening closing : InstanceDelimiter
+
+instance-delimiter : List ℕ → Maybe InstanceDelimiter
+instance-delimiter (a ∷ b ∷ c ∷ []) =
+  classify (a == 226) (b == 166) (c == 131) (c == 132)
+  where
+    classify : Bool → Bool → Bool → Bool → Maybe InstanceDelimiter
+    classify true true true _ = just opening
+    classify true true false true = just closing
+    classify _ _ _ _ = nothing
+instance-delimiter _ = nothing
+
+opening-bytes : instance-delimiter (226 ∷ 166 ∷ 131 ∷ []) ≡ just opening
+opening-bytes = refl
+
+closing-bytes : instance-delimiter (226 ∷ 166 ∷ 132 ∷ []) ≡ just closing
+closing-bytes = refl
+
+opening-inside-word : ∀ b rest →
+  instance-delimiter (226 ∷ 166 ∷ 131 ∷ b ∷ rest) ≡ nothing
+opening-inside-word b rest = refl
+
+closing-inside-word : ∀ b rest →
+  instance-delimiter (226 ∷ 166 ∷ 132 ∷ b ∷ rest) ≡ nothing
+closing-inside-word b rest = refl
 
 -- Lengths that are all positive.
 data Positive : List ℕ → Set where

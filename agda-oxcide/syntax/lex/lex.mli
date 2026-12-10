@@ -29,6 +29,8 @@ type kind =
   | Bar
   | Invalid
   | End
+  | Left_instance
+  | Right_instance
 
 type token = private #{
   kind : kind;

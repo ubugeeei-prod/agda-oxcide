@@ -316,18 +316,13 @@ and declaration cursor =
             while !running do
               match kind cursor with
               | Lex.Name -> parameters := (take cursor, Explicit) :: !parameters
-              | Lex.Left_brace ->
-                  (* [{n}] and [{{n}}]: a parameter that may be left out. *)
-                  ignore (take cursor);
-                  let instance = accept cursor Lex.Left_brace in
+              | Lex.Left_brace | Lex.Left_instance ->
+                  let visibility = hidden_open cursor in
                   if kind cursor <> Lex.Name then
                     fail cursor "expected the name of a parameter";
                   let parameter = take cursor in
-                  expect cursor Lex.Right_brace;
-                  if instance then expect cursor Lex.Right_brace;
-                  parameters :=
-                    (parameter, if instance then Instance else Implicit)
-                    :: !parameters
+                  close_group cursor visibility;
+                  parameters := (parameter, visibility) :: !parameters
               | _ -> running := false
             done;
             expect cursor Lex.Equals;
@@ -386,6 +381,7 @@ and declaration cursor =
     kind cursor <> Lex.End
     && kind cursor <> Lex.Semicolon
     && raw_kind cursor cursor.position <> Lex.Right_brace
+    && raw_kind cursor cursor.position <> Lex.Right_instance
     && raw_kind cursor cursor.position <> Lex.Right_paren
     && not (matches cursor cursor.position "in")
   then fail cursor "unexpected token after a declaration";
@@ -433,6 +429,8 @@ let parse ?max_depth ?max_nodes tokens =
       | Lex.Equals when !depth = 0 -> result := Some false
       | Lex.Left_paren | Lex.Left_brace -> incr depth
       | Lex.Right_paren | Lex.Right_brace -> decr depth
+      | Lex.Left_instance -> depth := !depth + 2
+      | Lex.Right_instance -> depth := !depth - 2
       | Lex.Keyword when !depth = 0 && matches cursor !position "where" ->
           result := Some true
       | _ -> ());

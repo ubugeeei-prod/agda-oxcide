@@ -8,7 +8,7 @@ let starts_atom cursor =
   match kind cursor with
   | Lex.Name -> not (closes_idiom cursor)
   | Lex.Underscore | Lex.Hole | Lex.Decimal | Lex.String | Lex.Character
-  | Lex.Left_paren | Lex.Left_brace | Lex.Dot ->
+  | Lex.Left_paren | Lex.Left_brace | Lex.Left_instance | Lex.Dot ->
       true
   | Lex.Keyword -> word cursor "record"
   | _ -> false
@@ -34,6 +34,34 @@ let erased cursor =
 
 let optional_erasure cursor =
   if kind cursor = Lex.At then Some (erased cursor) else None
+
+let hidden_open cursor =
+  let position = cursor.position in
+  let opening = kind cursor in
+  ignore (take cursor);
+  if
+    opening = Lex.Left_instance
+    || (adjacent cursor position && accept cursor Lex.Left_brace)
+  then Instance
+  else Implicit
+
+let closes_group cursor visibility =
+  match (visibility, kind cursor) with
+  | Explicit, Lex.Right_paren
+  | Implicit, Lex.Right_brace
+  | Instance, (Lex.Right_instance | Lex.Right_brace) ->
+      true
+  | _ -> false
+
+let close_group cursor = function
+  | Explicit -> expect cursor Lex.Right_paren
+  | Implicit -> expect cursor Lex.Right_brace
+  | Instance ->
+      if not (accept cursor Lex.Right_instance) then (
+        expect cursor Lex.Right_brace;
+        if not (adjacent cursor (cursor.position - 1)) then
+          fail cursor "expected adjacent closing instance braces";
+        expect cursor Lex.Right_brace)
 
 (* [(x y : A)], [{x : A}], and [{{x : A}}] can only begin a telescope. *)
 let at_typed_binding cursor =
@@ -82,11 +110,12 @@ let at_typed_binding cursor =
           && adjacent cursor position
         then scan (position + 2)
         else scan (position + 1)
+    | Lex.Left_instance -> scan (position + 1)
     | _ -> false
   in
   match kind cursor with
   | Lex.Dot -> adjacent cursor cursor.position && after (cursor.position + 1)
-  | Lex.Left_paren | Lex.Left_brace -> after cursor.position
+  | Lex.Left_paren | Lex.Left_brace | Lex.Left_instance -> after cursor.position
   | _ -> false
 
 let qualified_name cursor =
@@ -150,12 +179,7 @@ and typed_binding cursor =
     | Lex.Left_paren ->
         ignore (take cursor);
         Explicit
-    | Lex.Left_brace ->
-        ignore (take cursor);
-        if kind cursor = Lex.Left_brace then (
-          ignore (take cursor);
-          Instance)
-        else Implicit
+    | Lex.Left_brace | Lex.Left_instance -> hidden_open cursor
     | _ -> fail cursor "expected a binding"
   in
   let erasure = optional_erasure cursor in
@@ -180,12 +204,7 @@ and typed_binding cursor =
   done;
   ignore (take cursor);
   let type_ = expression cursor in
-  (match visibility with
-  | Explicit -> expect cursor Lex.Right_paren
-  | Implicit -> expect cursor Lex.Right_brace
-  | Instance ->
-      expect cursor Lex.Right_brace;
-      expect cursor Lex.Right_brace);
+  close_group cursor visibility;
   {
     visibility;
     names = List.rev !names;
@@ -217,19 +236,12 @@ and binders ?(lambda_patterns = false) cursor =
               local = None;
             }
             :: !bindings
-      | Lex.Left_brace ->
-          ignore (take cursor);
-          let visibility =
-            if kind cursor = Lex.Left_brace then (
-              ignore (take cursor);
-              Instance)
-            else Implicit
-          in
-          bindings := free_group cursor visibility Lex.Right_brace !bindings;
-          if visibility = Instance then expect cursor Lex.Right_brace
+      | Lex.Left_brace | Lex.Left_instance ->
+          let visibility = hidden_open cursor in
+          bindings := free_group cursor visibility !bindings
       | Lex.Left_paren when raw_kind cursor (cursor.position + 1) = Lex.At ->
           ignore (take cursor);
-          bindings := free_group cursor Explicit Lex.Right_paren !bindings
+          bindings := free_group cursor Explicit !bindings
       | Lex.Left_paren when matches cursor (cursor.position + 1) "open" ->
           (* [(open M e)]: left to the module header, which knows
              declarations. *)
@@ -252,10 +264,10 @@ and binders ?(lambda_patterns = false) cursor =
   done;
   List.rev !bindings
 
-and free_group cursor visibility closing bindings =
+and free_group cursor visibility bindings =
   let erasure = optional_erasure cursor in
   let rec read bindings =
-    if kind cursor = closing then bindings
+    if closes_group cursor visibility then bindings
     else
       let name = binder_name cursor in
       read
@@ -271,7 +283,7 @@ and free_group cursor visibility closing bindings =
         :: bindings)
   in
   let group = read bindings in
-  expect cursor closing;
+  close_group cursor visibility;
   if group == bindings then fail cursor "expected a hidden binder name";
   group
 
@@ -299,6 +311,8 @@ and extended_lambda_follows cursor =
     | Lex.End -> running := false
     | Lex.Left_paren | Lex.Left_brace -> incr depth
     | Lex.Right_paren -> decr depth
+    | Lex.Left_instance -> depth := !depth + 2
+    | Lex.Right_instance -> depth := !depth - 2
     | Lex.Right_brace -> if !depth = 0 then running := false else decr depth
     | Lex.Arrow -> if !depth = 0 then found := true
     | _ -> ());
@@ -478,22 +492,18 @@ and atom cursor =
           let inner = expression cursor in
           expect cursor Lex.Right_paren;
           node cursor first (Paren inner)
-    | Lex.Left_brace ->
-        ignore (take cursor);
-        if kind cursor = Lex.Left_brace && adjacent cursor (cursor.position - 1)
-        then (
-          ignore (take cursor);
-          let inner = braced cursor in
-          expect cursor Lex.Right_brace;
-          expect cursor Lex.Right_brace;
-          node cursor first (Double_braces inner))
-        else if accept cursor Lex.Right_brace then
-          let absurd = { first; last = first; form = Absurd } in
-          node cursor first (Braces absurd)
-        else
-          let inner = braced cursor in
-          expect cursor Lex.Right_brace;
-          node cursor first (Braces inner)
+    | Lex.Left_brace | Lex.Left_instance ->
+        let visibility = hidden_open cursor in
+        let inner =
+          if closes_group cursor visibility then
+            { first; last = first; form = Absurd }
+          else braced cursor
+        in
+        close_group cursor visibility;
+        let form =
+          if visibility = Instance then Double_braces inner else Braces inner
+        in
+        node cursor first form
     | Lex.Dot ->
         if
           raw_kind cursor (cursor.position + 1) = Lex.Dot

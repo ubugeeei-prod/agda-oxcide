@@ -51,3 +51,16 @@ _ = refl
 
 -- This describes the shape of function types only. Applications stay raw
 -- sequences in the native grammar and are grouped by operator resolution.
+
+-- Each spelling checks the same function, binder, and application.
+read-instance : ⦃ n : ℕ ⦄ → ℕ
+read-instance ⦃ n ⦄ = n
+
+ascii-instance : read-instance {{ 7 }} ≡ 7
+ascii-instance = refl
+
+unicode-instance : read-instance ⦃ 7 ⦄ ≡ 7
+unicode-instance = refl
+
+mixed-instance : read-instance {{ 7 ⦄ ≡ read-instance ⦃ 7 }}
+mixed-instance = refl

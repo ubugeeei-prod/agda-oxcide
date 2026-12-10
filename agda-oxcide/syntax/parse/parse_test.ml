@@ -48,6 +48,13 @@ let a_top_level_header_owns_unindented_declarations () =
   equal_int ~expected:1 (List.length (Parse.preamble file));
   equal_int ~expected:2 (List.length (Parse.declarations file))
 
+let a_module_header_counts_mixed_instance_delimiters () =
+  let file = parse "module M ⦃ x : A }} {{ y : A ⦄ where\nf : A" in
+  match Parse.header file with
+  | Some (_, [ { visibility = Instance; _ }; { visibility = Instance; _ } ]) ->
+      equal_int ~expected:1 (List.length (Parse.declarations file))
+  | _ -> fail "a mixed instance delimiter changed the module header"
+
 let empty_blocks_close_before_the_next_sibling () =
   match declarations "data Empty : Set where\nx : Set₁\nx = Set\n" with
   | [ { decl = Parse.Data { constructors = Some []; _ }; _ }; _; _ ] -> ()
@@ -355,6 +362,8 @@ let owned_fixtures_parse () =
 let () =
   describe "parse"
     [
+      it "should recognize a module header with mixed instance delimiters"
+        a_module_header_counts_mixed_instance_delimiters;
       it "should ensure that layout separates siblings and continuations"
         layout_separates_siblings_and_continuations;
       it "should ensure that a top-level header owns unindented declarations"

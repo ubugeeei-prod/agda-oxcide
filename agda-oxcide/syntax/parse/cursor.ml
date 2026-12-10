@@ -134,7 +134,7 @@ let block cursor parse_item =
   let position = cursor.position in
   let closes () =
     match raw_kind cursor cursor.position with
-    | Lex.End | Lex.Right_paren | Lex.Right_brace -> true
+    | Lex.End | Lex.Right_paren | Lex.Right_brace | Lex.Right_instance -> true
     | Lex.Keyword -> matches cursor cursor.position "in"
     | _ -> false
   in

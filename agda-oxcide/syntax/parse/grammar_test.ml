@@ -196,6 +196,30 @@ let unexpected_at_annotations_are_errors () =
   rejects "λ {@0} → A" "expected a hidden binder name";
   rejects "λ (@erased) → A" "expected a hidden binder name"
 
+let instance_delimiters_preserve_visibility_and_spelling () =
+  let parse text expected =
+    let cursor = cursor text in
+    let node = Grammar.atom cursor in
+    equal_string ~expected:text (Concrete.name_text cursor.tokens node);
+    match node.form with
+    | Concrete.Double_braces { form = Ident; _ } -> ()
+    | _ -> fail expected
+  in
+  parse "⦃ x ⦄" "a Unicode pair is an instance argument";
+  parse "{{ x ⦄" "a Unicode close completes an ASCII instance argument";
+  parse "⦃ x }}" "an ASCII close completes a Unicode instance argument";
+  (match (expression "∀ ⦃ x : A ⦄ ⦃ @0 y ⦄ → A").form with
+  | Concrete.Pi
+      ( [
+          { visibility = Instance; type_ = Some _; erasure = None; _ };
+          { visibility = Instance; type_ = None; erasure = Some _; _ };
+        ],
+        _ ) ->
+      ()
+  | _ -> fail "the Unicode binders did not survive the telescope");
+  rejects "⦃ x } }" "expected adjacent closing instance braces";
+  rejects "{ x ⦄" "expected right_brace"
+
 let () =
   describe "grammar"
     [
@@ -227,4 +251,6 @@ let () =
         erasure_in_domain_free_binders;
       it "should reject unknown quantities and incomplete annotations"
         unexpected_at_annotations_are_errors;
+      it "should preserve instance visibility and the original delimiters"
+        instance_delimiters_preserve_visibility_and_spelling;
     ]

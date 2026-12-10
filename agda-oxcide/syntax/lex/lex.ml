@@ -27,6 +27,8 @@ type kind =
   | Bar
   | Invalid
   | End
+  | Left_instance
+  | Right_instance
 
 type token = #{
   kind : kind;
@@ -107,6 +109,8 @@ let[@zero_alloc] kind_of_code = function
   | 24 -> Forall
   | 25 -> Bar
   | 26 -> Invalid
+  | 28 -> Left_instance
+  | 29 -> Right_instance
   | _ -> End
 
 let[@zero_alloc] kind_code = function
@@ -138,6 +142,8 @@ let[@zero_alloc] kind_code = function
   | Bar -> 25
   | Invalid -> 26
   | End -> 27
+  | Left_instance -> 28
+  | Right_instance -> 29
 
 (* Only trivia codes have bit seven set. Count directly over the contiguous
    kind bytes when a parser needs an exact allocation size. *)
@@ -241,6 +247,8 @@ let kind_name = function
   | Bar -> "bar"
   | Invalid -> "invalid"
   | End -> "end"
+  | Left_instance -> "left_instance"
+  | Right_instance -> "right_instance"
 
 let report tokens error start length =
   if tokens.error_count < tokens.max_diagnostics then
@@ -542,7 +550,18 @@ let classify_word tokens start =
       | '_' -> Underscore
       | _ -> other ())
   | 2 -> if same "->" then Arrow else if same "λ" then Lambda else other ()
-  | 3 -> if same "→" then Arrow else if same "∀" then Forall else other ()
+  | 3 ->
+      if
+        (* These glyphs are delimiters only as complete words. *)
+        String.unsafe_get bytes start = '\xe2'
+      then
+        match String.unsafe_get bytes (start + 1) with
+        | '\x86' when same "→" -> Arrow
+        | '\x88' when same "∀" -> Forall
+        | '\xa6' when same "⦃" -> Left_instance
+        | '\xa6' when same "⦄" -> Right_instance
+        | _ -> other ()
+      else other ()
   | 6 -> if same "forall" then Forall else other ()
   | _ -> other ()
 
