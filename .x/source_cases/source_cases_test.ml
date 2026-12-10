@@ -1,4 +1,5 @@
-open Test_support
+let describe, require, equal_int = Test.(describe, require, equal_int)
+let raises = Test.raises
 
 let () =
   describe "source_cases" @@ fun it ->
@@ -14,13 +15,13 @@ let () =
   it "should ensure that a rejection must be for the stated reason" (fun () ->
       Source_cases.rejects "bad : ℕ\nbad = true\n" "!=<";
       raises ~expected:"a different reason"
-        ~matches:(function Assertion_failed _ -> true | _ -> false)
+        ~matches:(function Test.Assertion_failed _ -> true | _ -> false)
         (fun () -> Source_cases.rejects "bad : ℕ\nbad = true\n" "termination");
       raises ~expected:"an accepted source"
-        ~matches:(function Assertion_failed _ -> true | _ -> false)
+        ~matches:(function Test.Assertion_failed _ -> true | _ -> false)
         (fun () -> Source_cases.rejects "two : ℕ\ntwo = 2\n" "!=<");
       raises ~expected:"a rejected source"
-        ~matches:(function Assertion_failed _ -> true | _ -> false)
+        ~matches:(function Test.Assertion_failed _ -> true | _ -> false)
         (fun () -> Source_cases.accepts "bad : ℕ\nbad = true\n"));
   it "should ensure that options and modules reach the checker" (fun () ->
       Source_cases.rejects ~options:"{-# OPTIONS --safe #-}\n"

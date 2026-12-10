@@ -1,4 +1,5 @@
-open Test_support
+let describe, require, equal_string = Test.(describe, require, equal_string)
+
 open Term
 
 let () =

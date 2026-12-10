@@ -1,8 +1,12 @@
-open Test_support
+let describe, expect, to_equal = Test.(describe, expect, to_equal)
+let to_be, require, equal_int = Test.(to_be, require, equal_int)
+let equal_string, raises = Test.(equal_string, raises)
+let invalid_argument = Test.invalid_argument
+let measure_allocation, fail = Test.(measure_allocation, fail)
 
 let () =
-  describe "test_support" @@ fun it ->
-  let is_assertion = function Assertion_failed _ -> true | _ -> false in
+  describe "test" @@ fun it ->
+  let is_assertion = function Test.Assertion_failed _ -> true | _ -> false in
   it "should accept matching values" (fun () ->
       expect 42 |> to_equal ~show:string_of_int 42;
       expect "λ\000" |> to_equal ~show:(Printf.sprintf "%S") "λ\000";
@@ -13,7 +17,7 @@ let () =
           expect [ 1; 2 ] |> to_equal [ 1; 3 ]);
       raises ~expected:"rendered mismatch"
         ~matches:(function
-          | Assertion_failed "expected 1, got 2" -> true | _ -> false)
+          | Test.Assertion_failed "expected 1, got 2" -> true | _ -> false)
         (fun () -> expect 2 |> to_equal ~show:string_of_int 1);
       raises ~expected:"distinct identity" ~matches:is_assertion (fun () ->
           expect (ref 1) |> to_be (ref 1));

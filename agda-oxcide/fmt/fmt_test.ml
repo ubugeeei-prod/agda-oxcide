@@ -1,4 +1,5 @@
-open Test_support
+let describe, equal_int = Test.(describe, equal_int)
+let equal_string, same, raises, fail = Test.(equal_string, same, raises, fail)
 
 let () =
   describe "fmt" @@ fun it ->

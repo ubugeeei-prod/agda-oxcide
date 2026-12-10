@@ -1,4 +1,5 @@
-open Test_support
+let describe, require, equal_int = Test.(describe, require, equal_int)
+let equal_string, raises, fail = Test.(equal_string, raises, fail)
 
 let self =
   if Filename.is_relative Sys.executable_name then

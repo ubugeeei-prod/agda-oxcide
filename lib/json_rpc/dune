@@ -9,7 +9,7 @@
 (test
  (name json_rpc_test)
  (modules json_rpc_test)
- (libraries agx-json-rpc agx-test-support))
+ (libraries agx-json-rpc agx-test))
 
 (install
  (section lib)

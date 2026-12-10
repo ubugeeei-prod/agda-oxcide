@@ -1,4 +1,4 @@
-open Test_support
+let describe, require, failf = Test.(describe, require, failf)
 
 let () =
   describe "elab" @@ fun it ->

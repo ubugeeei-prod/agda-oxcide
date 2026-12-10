@@ -1,8 +1,9 @@
-open Test_support
+let require, equal_string, fail = Test.(require, equal_string, fail)
+
 open Core
 
 let () =
-  Test_support.describe "kernel" @@ fun it ->
+  Test.describe "kernel" @@ fun it ->
   (* Candidate terms for goals reach the kernel checker; a goal is filled only
    when the checker accepts the candidate's type. *)
   let propose candidate text =

@@ -8,7 +8,7 @@
 (test
  (name alloc_test)
  (modules alloc_test)
- (libraries agx-alloc agx-test-support))
+ (libraries agx-alloc agx-test))
 
 (install
  (section lib)
@@ -21,4 +21,4 @@
 (test
  (name allocation_test)
  (modules allocation_test)
- (libraries agx-alloc agx-test-support))
+ (libraries agx-alloc agx-test))

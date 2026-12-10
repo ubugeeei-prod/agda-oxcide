@@ -1,4 +1,5 @@
-open Test_support
+let describe, equal_int, raises = Test.(describe, equal_int, raises)
+let failf = Test.failf
 
 let () =
   describe "scan" @@ fun it ->

@@ -1,4 +1,7 @@
-open Test_support
+let describe, require, equal_int = Test.(describe, require, equal_int)
+let raises, invalid_argument = Test.(raises, invalid_argument)
+let measure_allocation = Test.measure_allocation
+
 open Size_change
 
 (* Calls between four functions of two parameters, cells as order codes. *)

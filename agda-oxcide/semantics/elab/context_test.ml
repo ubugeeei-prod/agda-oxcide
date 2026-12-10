@@ -1,8 +1,10 @@
-open Test_support
+let require, equal_int, equal_string = Test.(require, equal_int, equal_string)
+let fail = Test.fail
+
 open Core
 
 let () =
-  Test_support.describe "context" @@ fun it ->
+  Test.describe "context" @@ fun it ->
   let set = VSort (VUniverse zero_level) in
 
   let binder name = Core.explicit name in

@@ -1,6 +1,6 @@
 {-# OPTIONS --safe --without-K #-}
 
-module test_support where
+module test where
 
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Equality using (_≡_; refl)

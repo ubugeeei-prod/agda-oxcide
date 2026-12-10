@@ -9,7 +9,7 @@
 (test
  (name parallel_test)
  (modules parallel_test)
- (libraries agx-parallel agx-test-support threads.posix))
+ (libraries agx-parallel agx-test threads.posix))
 
 (install
  (section lib)

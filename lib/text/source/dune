@@ -8,7 +8,7 @@
 (test
  (name source_test)
  (modules source_test)
- (libraries agx-text.source agx-test-support))
+ (libraries agx-text.source agx-test))
 
 (install
  (section lib)
@@ -17,4 +17,4 @@
 (test
  (name allocation_test)
  (modules allocation_test)
- (libraries agx-text.source agx-test-support))
+ (libraries agx-text.source agx-test))

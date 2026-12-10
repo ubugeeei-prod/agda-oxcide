@@ -1,4 +1,5 @@
-open Test_support
+let describe, require, raises = Test.(describe, require, raises)
+let invalid_argument = Test.invalid_argument
 
 let () =
   describe "cranelift" @@ fun it ->

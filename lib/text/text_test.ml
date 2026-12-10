@@ -1,4 +1,7 @@
-open Test_support
+let describe, require, equal_int = Test.(describe, require, equal_int)
+let equal_string, same, raises = Test.(equal_string, same, raises)
+let invalid_argument = Test.invalid_argument
+let measure_allocation = Test.measure_allocation
 
 let () =
   describe "text" @@ fun it ->

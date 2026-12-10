@@ -13,7 +13,7 @@
   agx-text.source
   agx-syntax.lex
   agx-syntax.parse
-  agx-test-support))
+  agx-test))
 
 (install
  (section lib)

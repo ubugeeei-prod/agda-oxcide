@@ -8,7 +8,7 @@
 (test
  (name x_test)
  (modules x_test)
- (libraries agx-dev.exec agx-test-support unix)
+ (libraries agx-dev.exec agx-test unix)
  (deps x.exe ../dune-workspace))
 
 (install
@@ -18,7 +18,7 @@
 (test
  (name entry_test)
  (modules entry_test)
- (libraries agx-dev.exec agx-test-support unix)
+ (libraries agx-dev.exec agx-test unix)
  (deps ../x)
  (action
   (run %{test} %{dep:../x})))

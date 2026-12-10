@@ -9,7 +9,7 @@
 (test
  (name index_test)
  (modules index_test)
- (libraries agx-text.index agx-test-support))
+ (libraries agx-text.index agx-test))
 
 (install
  (section lib)

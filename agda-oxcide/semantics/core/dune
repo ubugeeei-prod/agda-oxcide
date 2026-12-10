@@ -56,17 +56,17 @@
 (test
  (name core_test)
  (modules core_test)
- (libraries agx-semantics.core agx-test-support))
+ (libraries agx-semantics.core agx-test))
 
 (test
  (name term_test)
  (modules term_test)
- (libraries agx-semantics.term agx-test-support))
+ (libraries agx-semantics.term agx-test))
 
 (test
  (name eval_test)
  (modules eval_test)
- (libraries agx-semantics.term agx-semantics.eval agx-test-support))
+ (libraries agx-semantics.term agx-semantics.eval agx-test))
 
 (test
  (name rename_test)
@@ -75,7 +75,7 @@
   agx-semantics.term
   agx-semantics.eval
   agx-semantics.rename
-  agx-test-support))
+  agx-test))
 
 (test
  (name unify_test)
@@ -84,12 +84,12 @@
   agx-semantics.term
   agx-semantics.eval
   agx-semantics.unify
-  agx-test-support))
+  agx-test))
 
 (test
  (name print_test)
  (modules print_test)
- (libraries agx-semantics.term agx-semantics.print agx-test-support))
+ (libraries agx-semantics.term agx-semantics.print agx-test))
 
 (install
  (section lib)

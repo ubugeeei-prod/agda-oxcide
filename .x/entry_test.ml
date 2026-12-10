@@ -1,4 +1,5 @@
-open Test_support
+let describe, require, equal_string = Test.(describe, require, equal_string)
+let fail = Test.fail
 
 let () =
   if Sys.getenv_opt "AGX_ENTRY_CHILD" = Some "1" then (

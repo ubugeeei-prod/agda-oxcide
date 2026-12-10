@@ -1,4 +1,6 @@
-open Test_support
+let describe, require, equal_int = Test.(describe, require, equal_int)
+let equal_string, raises, fail = Test.(equal_string, raises, fail)
+let failf = Test.failf
 
 let () =
   describe "mutants" @@ fun it ->

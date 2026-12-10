@@ -41,7 +41,7 @@
 (test
  (name cranelift_test)
  (modules cranelift_test)
- (libraries agx-native.cranelift agx-parallel agx-dev.exec agx-test-support))
+ (libraries agx-native.cranelift agx-parallel agx-dev.exec agx-test))
 
 (install
  (section lib)

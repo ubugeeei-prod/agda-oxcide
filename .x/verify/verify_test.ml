@@ -1,4 +1,5 @@
-open Test_support
+let describe, require, equal_string = Test.(describe, require, equal_string)
+let fail = Test.fail
 
 let absolute path =
   if Filename.is_relative path then Filename.concat (Sys.getcwd ()) path

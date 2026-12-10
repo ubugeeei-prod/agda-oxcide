@@ -1,4 +1,6 @@
-open Test_support
+let describe, require, equal_int = Test.(describe, require, equal_int)
+let same, raises, invalid_argument = Test.(same, raises, invalid_argument)
+let fail = Test.fail
 
 type pipeline = {
   engine : Incremental.engine;

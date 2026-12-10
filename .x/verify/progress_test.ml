@@ -1,4 +1,5 @@
-open Test_support
+let describe, expect, to_equal = Test.(describe, expect, to_equal)
+let require, equal_int, equal_string = Test.(require, equal_int, equal_string)
 
 let () =
   describe "progress" @@ fun it ->

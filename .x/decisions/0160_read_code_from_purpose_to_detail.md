@@ -5,7 +5,7 @@ interface presents the main operation before supporting operations. A test file
 opens with its suite and presents each behavior and its assertions together.
 
 ```ocaml
-open Test_support
+let describe, expect, to_equal = Test.(describe, expect, to_equal)
 
 let () =
   describe "parallel" @@ fun it ->

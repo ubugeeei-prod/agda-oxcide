@@ -1,4 +1,6 @@
-open Test_support
+let describe, equal_int = Test.(describe, equal_int)
+let equal_string, raises = Test.(equal_string, raises)
+let invalid_argument = Test.invalid_argument
 
 let () =
   describe "build" @@ fun it ->

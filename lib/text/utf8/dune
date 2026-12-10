@@ -8,7 +8,7 @@
 (test
  (name utf8_test)
  (modules utf8_test)
- (libraries agx-text.utf8 agx-test-support))
+ (libraries agx-text.utf8 agx-test))
 
 (install
  (section lib)

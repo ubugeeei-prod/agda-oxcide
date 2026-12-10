@@ -7,7 +7,7 @@
 (test
  (name mutants_test)
  (modules mutants_test)
- (libraries agx-dev.mutants agx-test-support compiler-libs.common))
+ (libraries agx-dev.mutants agx-test compiler-libs.common))
 
 (executable
  (name mutate)
@@ -17,7 +17,7 @@
 (test
  (name mutate_test)
  (modules mutate_test)
- (libraries agx-dev.exec agx-test-support unix)
+ (libraries agx-dev.exec agx-test unix)
  (deps mutate.exe)
  (action
   (run %{test} %{dep:mutate.exe})))

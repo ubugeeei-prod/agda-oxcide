@@ -1,4 +1,5 @@
-open Test_support
+let describe, require, equal_int = Test.(describe, require, equal_int)
+let equal_string, invalid_argument = Test.(equal_string, invalid_argument)
 
 let () =
   describe "alloc" @@ fun it ->

@@ -78,7 +78,7 @@
   agx-json-rpc
   agx-text.source
   agx-workspace
-  agx-test-support))
+  agx-test))
 
 (test
  (name sync_test)
@@ -89,7 +89,7 @@
   agx-json
   agx-workspace
   agx-source-cases
-  agx-test-support))
+  agx-test))
 
 (test
  (name outline_test)
@@ -100,7 +100,7 @@
   agx-json
   agx-text.source
   agx-workspace
-  agx-test-support))
+  agx-test))
 
 (test
  (name edits_test)
@@ -112,12 +112,12 @@
   agx-text.source
   agx-syntax.lex
   agx-workspace
-  agx-test-support))
+  agx-test))
 
 (test
  (name lsp_test)
  (modules lsp_test)
- (libraries agx-lsp agx-test-support))
+ (libraries agx-lsp agx-test))
 
 (install
  (section lib)

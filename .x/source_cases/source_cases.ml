@@ -36,14 +36,14 @@ let accepts ?options ?modules ?bare body =
   match check ?options ?modules ?bare body with
   | Ok _ -> ()
   | Error (diagnostic : Check.diagnostic) ->
-      Test_support.failf "rejected at %d:%d: %s\n%s" diagnostic.line
-        diagnostic.column diagnostic.message body
+      Test.failf "rejected at %d:%d: %s\n%s" diagnostic.line diagnostic.column
+        diagnostic.message body
 
 let rejects ?options ?modules ?bare body fragment =
   match check ?options ?modules ?bare body with
-  | Ok _ -> Test_support.failf "accepted:\n%s" body
+  | Ok _ -> Test.failf "accepted:\n%s" body
   | Error (diagnostic : Check.diagnostic) ->
-      Test_support.require
+      Test.require
         (contains diagnostic.message fragment)
         (Printf.sprintf "expected %S in the message %S" fragment
            diagnostic.message)
@@ -52,4 +52,4 @@ let definitions ?options ?modules ?bare body =
   match check ?options ?modules ?bare body with
   | Ok count -> count
   | Error (diagnostic : Check.diagnostic) ->
-      Test_support.failf "rejected: %s\n%s" diagnostic.message body
+      Test.failf "rejected: %s\n%s" diagnostic.message body

@@ -8,7 +8,7 @@
 (test
  (name scan_test)
  (modules scan_test)
- (libraries agx-text.scan agx-test-support))
+ (libraries agx-text.scan agx-test))
 
 (install
  (section lib)

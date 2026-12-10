@@ -9,7 +9,7 @@
 (test
  (name intern_test)
  (modules intern_test)
- (libraries agx-text.intern agx-test-support))
+ (libraries agx-text.intern agx-test))
 
 (install
  (section lib)
@@ -18,4 +18,4 @@
 (test
  (name allocation_test)
  (modules allocation_test)
- (libraries agx-text.intern agx-test-support))
+ (libraries agx-text.intern agx-test))

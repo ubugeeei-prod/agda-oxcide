@@ -1,8 +1,10 @@
-open Test_support
+let require, equal_int, equal_string = Test.(require, equal_int, equal_string)
+let raises, invalid_argument, fail = Test.(raises, invalid_argument, fail)
+
 open Core
 
 let () =
-  Test_support.describe "core" @@ fun it ->
+  Test.describe "core" @@ fun it ->
   let set = Sort (Universe (Def level_zero)) in
 
   let set_value = VSort (VUniverse zero_level) in

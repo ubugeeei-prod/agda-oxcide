@@ -53,7 +53,7 @@
 (test
  (name parse_test)
  (modules parse_test)
- (libraries agx-syntax.parse agx-test-support)
+ (libraries agx-syntax.parse agx-test)
  (deps
   ../../../.x/fixtures/owned/identity.agda
   ../../../.x/fixtures/owned/nat.agda
@@ -63,22 +63,22 @@
 (test
  (name concrete_test)
  (modules concrete_test)
- (libraries agx-syntax.parse agx-test-support))
+ (libraries agx-syntax.parse agx-test))
 
 (test
  (name cursor_test)
  (modules cursor_test)
- (libraries agx-syntax.cursor agx-test-support))
+ (libraries agx-syntax.cursor agx-test))
 
 (test
  (name grammar_test)
  (modules grammar_test)
- (libraries agx-syntax.grammar agx-test-support))
+ (libraries agx-syntax.grammar agx-test))
 
 (test
  (name directives_test)
  (modules directives_test)
- (libraries agx-syntax.directives agx-test-support))
+ (libraries agx-syntax.directives agx-test))
 
 (install
  (section lib)

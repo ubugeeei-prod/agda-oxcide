@@ -9,7 +9,7 @@
 (test
  (name scope_test)
  (modules scope_test)
- (libraries agx-semantics.scope agx-mixfix agx-test-support))
+ (libraries agx-semantics.scope agx-mixfix agx-test))
 
 (install
  (section lib)

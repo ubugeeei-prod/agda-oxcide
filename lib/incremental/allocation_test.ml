@@ -1,4 +1,5 @@
-open Test_support
+let describe, equal_int = Test.(describe, equal_int)
+let measure_allocation = Test.measure_allocation
 
 let () =
   describe "agx-incremental allocation" @@ fun it ->

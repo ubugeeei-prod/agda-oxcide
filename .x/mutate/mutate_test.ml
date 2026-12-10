@@ -1,5 +1,4 @@
-open Test_support
-
+let describe, require = Test.(describe, require)
 let mutate = ref ""
 
 let expect code arguments =

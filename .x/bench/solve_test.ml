@@ -1,4 +1,5 @@
-open Test_support
+let describe, expect, to_equal = Test.(describe, expect, to_equal)
+let equal_int, fail = Test.(equal_int, fail)
 
 let () =
   describe "solve" @@ fun it ->

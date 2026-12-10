@@ -1,4 +1,5 @@
-open Test_support
+let describe, require, equal_string = Test.(describe, require, equal_string)
+let raises, invalid_argument, fail = Test.(raises, invalid_argument, fail)
 
 let () =
   describe "diag" @@ fun it ->

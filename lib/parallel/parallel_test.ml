@@ -1,4 +1,5 @@
-open Test_support
+let describe, require, equal_int = Test.(describe, require, equal_int)
+let raises, invalid_argument = Test.(raises, invalid_argument)
 
 let () =
   describe "parallel" @@ fun it ->

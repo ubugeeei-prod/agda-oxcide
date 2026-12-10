@@ -8,7 +8,7 @@
 (test
  (name incremental_test)
  (modules incremental_test)
- (libraries agx-incremental agx-test-support))
+ (libraries agx-incremental agx-test))
 
 (install
  (section lib)
@@ -21,4 +21,4 @@
 (test
  (name allocation_test)
  (modules allocation_test)
- (libraries agx-incremental agx-test-support))
+ (libraries agx-incremental agx-test))

@@ -1,4 +1,5 @@
-open Test_support
+let describe, require, equal_int = Test.(describe, require, equal_int)
+let raises, failf = Test.(raises, failf)
 
 let () =
   describe "workloads" @@ fun it ->

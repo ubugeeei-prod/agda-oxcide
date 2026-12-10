@@ -16,7 +16,7 @@
 (test
  (name prove_test)
  (modules prove_test)
- (libraries agx-prove agx-test-support))
+ (libraries agx-prove agx-test))
 
 (install
  (section lib)

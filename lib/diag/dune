@@ -9,7 +9,7 @@
 (test
  (name diag_test)
  (modules diag_test)
- (libraries agx-diag agx-text.source agx-json agx-test-support))
+ (libraries agx-diag agx-text.source agx-json agx-test))
 
 (install
  (section lib)

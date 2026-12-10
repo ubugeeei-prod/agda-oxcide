@@ -1,4 +1,6 @@
-open Test_support
+let describe, require, equal_int = Test.(describe, require, equal_int)
+let equal_string, same, raises = Test.(equal_string, same, raises)
+let invalid_argument, fail = Test.(invalid_argument, fail)
 
 let unwrap = function
   | Some value -> value

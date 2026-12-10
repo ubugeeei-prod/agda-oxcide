@@ -1,4 +1,5 @@
-open Test_support
+let describe, require = Test.(describe, require)
+let invalid_argument = Test.invalid_argument
 
 let () =
   describe "dashboard" @@ fun it ->

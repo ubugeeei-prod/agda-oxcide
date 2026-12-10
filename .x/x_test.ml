@@ -1,5 +1,4 @@
-open Test_support
-
+let describe, require = Test.(describe, require)
 let executable = Filename.concat (Sys.getcwd ()) "x.exe"
 
 let mock_child () =

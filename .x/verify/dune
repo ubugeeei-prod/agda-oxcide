@@ -18,7 +18,7 @@
 (test
  (name progress_test)
  (modules progress_test)
- (libraries agx-dev.progress agx-dev.exec agx-test-support))
+ (libraries agx-dev.progress agx-dev.exec agx-test))
 
 (library
  (name cargo)
@@ -29,11 +29,11 @@
 (test
  (name cargo_test)
  (modules cargo_test)
- (libraries agx-dev.cargo agx-json agx-test-support))
+ (libraries agx-dev.cargo agx-json agx-test))
 
 (test
  (name verify_test)
  (modules verify_test)
- (libraries agx-dev.exec agx-test-support unix)
+ (libraries agx-dev.exec agx-test unix)
  (action
   (run %{test} %{exe:verify.exe})))

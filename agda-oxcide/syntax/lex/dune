@@ -9,7 +9,7 @@
 (test
  (name lex_test)
  (modules lex_test)
- (libraries agx-syntax.lex agx-test-support))
+ (libraries agx-syntax.lex agx-test))
 
 (install
  (section lib)

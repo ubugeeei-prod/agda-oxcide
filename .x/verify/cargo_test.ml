@@ -1,4 +1,5 @@
-open Test_support
+let describe, require, equal_int = Test.(describe, require, equal_int)
+let fail = Test.fail
 
 let () =
   describe "cargo" @@ fun it ->

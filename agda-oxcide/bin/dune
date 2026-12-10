@@ -23,7 +23,7 @@
 (test
  (name agx_test)
  (modules agx_test)
- (libraries agx-dev.exec agx-test-support unix)
+ (libraries agx-dev.exec agx-test unix)
  (deps
   ../../.x/fixtures/owned/identity.agda
   ../../.x/fixtures/owned/nat.agda

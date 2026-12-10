@@ -9,7 +9,7 @@
 (test
  (name build_test)
  (modules build_test)
- (libraries agx-text.build agx-test-support))
+ (libraries agx-text.build agx-test))
 
 (install
  (section lib)
@@ -18,4 +18,4 @@
 (test
  (name allocation_test)
  (modules allocation_test)
- (libraries agx-text.build agx-test-support))
+ (libraries agx-text.build agx-test))

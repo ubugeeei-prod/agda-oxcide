@@ -6,7 +6,7 @@ expected values and narrow exception expectations. Keep large boundary matrices
 inside a named property case.
 
 ```ocaml
-open Test_support
+let describe, expect, to_equal = Test.(describe, expect, to_equal)
 
 let () =
   describe "text" @@ fun it ->

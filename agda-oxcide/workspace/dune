@@ -20,7 +20,7 @@
 (test
  (name workspace_test)
  (modules workspace_test)
- (libraries agx-workspace agx-test-support))
+ (libraries agx-workspace agx-test))
 
 (install
  (section lib)

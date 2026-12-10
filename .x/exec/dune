@@ -7,7 +7,7 @@
 (test
  (name exec_test)
  (modules exec_test)
- (libraries agx-dev.exec agx-test-support unix))
+ (libraries agx-dev.exec agx-test unix))
 
 (install
  (section lib)

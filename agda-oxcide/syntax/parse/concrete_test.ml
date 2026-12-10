@@ -1,4 +1,5 @@
-open Test_support
+let describe, require, equal_int = Test.(describe, require, equal_int)
+let equal_string, fail = Test.(equal_string, fail)
 
 let () =
   describe "concrete" @@ fun it ->

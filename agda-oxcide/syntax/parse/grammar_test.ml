@@ -1,4 +1,5 @@
-open Test_support
+let describe, require, equal_int = Test.(describe, require, equal_int)
+let equal_string, same, fail, failf = Test.(equal_string, same, fail, failf)
 
 let () =
   describe "grammar" @@ fun it ->

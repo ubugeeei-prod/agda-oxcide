@@ -56,12 +56,12 @@
 (test
  (name corpus_test)
  (modules corpus_test)
- (libraries agx-dev.corpus agx-dev.exec agx-json agx-test-support unix))
+ (libraries agx-dev.corpus agx-dev.exec agx-json agx-test unix))
 
 (test
  (name dashboard_test)
  (modules dashboard_test)
- (libraries agx-dev.dashboard agx-json agx-test-support))
+ (libraries agx-dev.dashboard agx-json agx-test))
 
 (test
  (name solve_test)
@@ -71,7 +71,7 @@
   agx-dev.workloads
   agx-semantics.check
   agx-text.source
-  agx-test-support))
+  agx-test))
 
 (executable
  (name bench)
@@ -93,11 +93,7 @@
 (test
  (name workloads_test)
  (modules workloads_test)
- (libraries
-  agx-dev.workloads
-  agx-text.source
-  agx-semantics.check
-  agx-test-support))
+ (libraries agx-dev.workloads agx-text.source agx-semantics.check agx-test))
 
 (test
  (name stages_test)
@@ -109,7 +105,7 @@
   agx-semantics.check
   agx-workspace
   agx-source-cases
-  agx-test-support))
+  agx-test))
 
 (test
  (name measure_test)
@@ -119,11 +115,11 @@
   agx-dev.workloads
   agx-workspace
   agx-source-cases
-  agx-test-support))
+  agx-test))
 
 (test
  (name bench_test)
  (modules bench_test)
- (libraries agx-dev.exec agx-test-support)
+ (libraries agx-dev.exec agx-test)
  (action
   (run %{test} ./%{exe:bench.exe})))

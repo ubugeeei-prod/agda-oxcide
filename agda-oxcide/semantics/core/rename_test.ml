@@ -1,4 +1,7 @@
-open Test_support
+let describe, expect, to_equal = Test.(describe, expect, to_equal)
+let require, raises = Test.(require, raises)
+let measure_allocation, fail = Test.(measure_allocation, fail)
+
 open Term
 
 let () =

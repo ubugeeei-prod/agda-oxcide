@@ -1,4 +1,5 @@
-open Test_support
+let describe, require, equal_int = Test.(describe, require, equal_int)
+let raises, fail = Test.(raises, fail)
 
 let () =
   describe "sync" @@ fun it ->

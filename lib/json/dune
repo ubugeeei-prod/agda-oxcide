@@ -9,7 +9,7 @@
 (test
  (name json_test)
  (modules json_test)
- (libraries agx-json agx-test-support))
+ (libraries agx-json agx-test))
 
 (install
  (section lib)

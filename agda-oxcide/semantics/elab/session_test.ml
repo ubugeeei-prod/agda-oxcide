@@ -1,4 +1,6 @@
-open Test_support
+let describe, require, equal_int = Test.(describe, require, equal_int)
+let failf = Test.failf
+
 open Source_cases
 
 let () =

@@ -9,7 +9,7 @@
 (test
  (name tree_test)
  (modules tree_test)
- (libraries agx-tree agx-test-support))
+ (libraries agx-tree agx-test))
 
 (install
  (section lib)

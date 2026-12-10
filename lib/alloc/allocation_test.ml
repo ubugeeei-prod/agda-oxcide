@@ -1,4 +1,4 @@
-open Test_support
+let describe, measure_allocation = Test.(describe, measure_allocation)
 
 let () =
   describe "agx-alloc allocation" @@ fun it ->

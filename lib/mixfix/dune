@@ -8,7 +8,7 @@
 (test
  (name mixfix_test)
  (modules mixfix_test)
- (libraries agx-mixfix agx-test-support))
+ (libraries agx-mixfix agx-test))
 
 (install
  (section lib)

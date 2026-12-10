@@ -16,7 +16,7 @@
 (test
  (name check_test)
  (modules check_test)
- (libraries agx-semantics.check agx-test-support)
+ (libraries agx-semantics.check agx-test)
  (deps
   ../../../.x/fixtures/owned/identity.agda
   ../../../.x/fixtures/owned/nat.agda

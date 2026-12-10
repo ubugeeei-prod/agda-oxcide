@@ -1,4 +1,5 @@
-open Test_support
+let describe = Test.describe
+
 open Source_cases
 
 let () =
