@@ -88,7 +88,7 @@ and pattern_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
       | _ ->
           fail e origin.first
             ("the operator " ^ name ^ " is not a constructor in this pattern"))
-  | Mixfix.Section (_, _, origin, _) ->
+  | Mixfix.Section (_, _, origin, _) | Mixfix.Section_ends (_, origin, _, _) ->
       (* Unreachable while patterns are resolved without sections. *)
       fail e origin.first "an operator section is not a pattern"
 
@@ -168,7 +168,7 @@ let rec lhs_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
       if qualified_operator origin then
         fail e origin.first "a clause cannot define a qualified name";
       Lhs_name (name, origin.first, arguments)
-  | Mixfix.Section (_, _, origin, _) ->
+  | Mixfix.Section (_, _, origin, _) | Mixfix.Section_ends (_, origin, _, _) ->
       fail e origin.first "an operator section is not a pattern"
   | Mixfix.Leaf atom -> fail e atom.first "expected a function clause"
 

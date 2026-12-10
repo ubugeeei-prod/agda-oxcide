@@ -86,6 +86,10 @@ let () =
              | Mixfix.Within hole -> "within " ^ string_of_int hole)
             :: name :: List.map show arguments)
         ^ ">"
+    | Mixfix.Section_ends (name, left, right, arguments) ->
+        "<"
+        ^ String.concat " " (name :: left :: right :: List.map show arguments)
+        ^ ">"
   in
 
   let resolve ?bound text =
@@ -139,6 +143,8 @@ let () =
     | Ok tree -> show tree
     | Error _ -> "error"
   in
+  it "should group a section with two open ends as a single argument" (fun () ->
+      equal_string ~expected:"(f <_⟨_⟩_ _⟨ ⟩_ i> x)" (level "f _⟨ i ⟩_ x"));
   it "should ensure that names split into parts and holes" (fun () ->
       let parts name =
         match Mixfix.notation name Mixfix.default_fixity with

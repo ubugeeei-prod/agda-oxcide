@@ -52,6 +52,7 @@ type 'atom tree =
   | Apply of 'atom tree * 'atom tree list
   | Operator of string * 'atom * 'atom tree list
   | Section of side * string * 'atom * 'atom tree list
+  | Section_ends of string * 'atom * 'atom * 'atom tree list
 
 exception No_parse
 
@@ -387,25 +388,40 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
           (node notation (List.rev arguments), next))
         candidates
     in
-    first_success position
-      (build
-         (fun notation arguments ->
-           Operator (notation.name, origin position, arguments))
-         false
-         (starting position (fun notation ->
-              (not notation.leading) && not notation.trailing))
-      @ build
-          (fun notation arguments ->
-            Section (After, notation.name, origin position, arguments))
-          true
-          (starting position (fun notation ->
-               (not notation.leading) && notation.trailing))
-      @ build
-          (fun notation arguments ->
-            Section (Before, notation.name, origin position, arguments))
-          false
-          (opened position Before (fun notation ->
-               notation.leading && not notation.trailing)))
+    let candidates =
+      match tokens.(position) with
+      | Opening (Before, _, _, _) ->
+          List.map
+            (fun (notation : notation) () ->
+              let arguments, next, open_ =
+                parts ~qualified:false notation 1 (position + 1) []
+              in
+              if open_ <> notation.trailing then fail position;
+              let arguments = List.rev arguments in
+              let left = origin position in
+              let tree =
+                if open_ then
+                  Section_ends
+                    (notation.name, left, origin (next - 1), arguments)
+                else Section (Before, notation.name, left, arguments)
+              in
+              (tree, next))
+            (opened position Before (fun notation -> notation.leading))
+      | _ ->
+          build
+            (fun notation arguments ->
+              Operator (notation.name, origin position, arguments))
+            false
+            (starting position (fun notation ->
+                 (not notation.leading) && not notation.trailing))
+          @ build
+              (fun notation arguments ->
+                Section (After, notation.name, origin position, arguments))
+              true
+              (starting position (fun notation ->
+                   (not notation.leading) && notation.trailing))
+    in
+    first_success position candidates
   and application ~stop head position =
     let arguments = ref [] in
     let position = ref position in
@@ -494,6 +510,8 @@ let resolve ?(max_steps = 1_000_000) (tokens : 'atom token array) =
       | Apply (head, arguments) -> Apply (close head, List.map close arguments)
       | Section (side, name, origin, arguments) ->
           Section (side, name, origin, List.map close arguments)
+      | Section_ends (name, left, right, arguments) ->
+          Section_ends (name, left, right, List.map close arguments)
       | Operator (name, origin, arguments) -> (
           let rec find index = function
             | [] -> None

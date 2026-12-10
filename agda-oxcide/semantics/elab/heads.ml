@@ -415,7 +415,9 @@ let check_application ~check ~apply e ctx token term type_
   in
   let rec overloaded ~bare = function
     | Mixfix.Apply (head, _) -> overloaded ~bare:true head
-    | Mixfix.Operator (name, origin, _) | Mixfix.Section (_, name, origin, _) ->
+    | Mixfix.Operator (name, origin, _)
+    | Mixfix.Section (_, name, origin, _)
+    | Mixfix.Section_ends (name, origin, _, _) ->
         let scope =
           if qualified_operator origin then qualifier e origin
           else if lookup ctx name < 0 then Some e.scope
@@ -437,7 +439,7 @@ let check_application ~check ~apply e ctx token term type_
         | _ -> false)
   in
   let rec type_directed_operand = function
-    | Mixfix.Section _ -> true
+    | Mixfix.Section _ | Mixfix.Section_ends _ -> true
     | Mixfix.Leaf { Parse.form = Parse.Ext_lambda _ | Parse.Absurd_lambda _; _ }
       ->
         true

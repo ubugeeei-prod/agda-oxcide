@@ -107,3 +107,15 @@ module QualifiedIndex = Index
 -- The namespace chosen at the first part supplies the unqualified delimiter.
 qualified-index : (1 QualifiedIndex.[ (2 Index.[ 3 ]= 4) ]= 5) ≡ 15
 qualified-index = refl
+
+_∙[_]_ : ℕ → ℕ → ℕ → ℕ
+x ∙[ i ] y = x + i + y
+
+apply : (ℕ → ℕ → ℕ) → ℕ
+apply f = f 3 4
+
+checked-ends : apply _∙[ 2 ]_ ≡ 9
+checked-ends = refl
+
+inferred-ends : (_∙[ 2 ]_) 3 4 ≡ 9
+inferred-ends = refl

@@ -151,6 +151,8 @@ The [erased instance timing comparison](history/2026_12_11_erased_instance_timin
 checks instance indices determined by later operands and the expected result.
 The [overloaded constructor section comparison](history/2026_12_11_overloaded_constructor_sections/README.md)
 records new coverage in the natural number and vector property modules.
+The [operator sections with open ends comparison](history/2026_12_11_open_operator_ends/README.md)
+checks an operator with both outer operands omitted.
 The [eta-expanded index comparison](history/2026_12_11_eta_function_indices/README.md)
 checks function-index refinement in the extensionality modules.
 The [pattern binder comparison](history/2026_12_11_grouped_pattern_binders/README.md)

@@ -123,13 +123,18 @@ let joined e ctx name =
 (* The operands of a section with the token that left a hole open standing
    in that hole: inside the function the section is, the token names the
    operand that is not there. *)
-let section_operands side (origin : Parse.expr) arguments =
+let operand_atom (origin : Parse.expr) =
   (* The operator keeps its qualifier. The synthesized operand is a local
      variable and uses the last token of the section's spelling. *)
-  let local =
-    if origin.first = origin.last then origin
-    else { origin with first = origin.last }
-  in
+  if origin.first = origin.last then origin
+  else { origin with first = origin.last }
+
+let section_ends_operands left right arguments =
+  Mixfix.Leaf (operand_atom left)
+  :: (arguments @ [ Mixfix.Leaf (operand_atom right) ])
+
+let section_operands side origin arguments =
+  let local = operand_atom origin in
   let hole =
     match side with
     | Mixfix.Before -> 0
@@ -333,7 +338,9 @@ let rec first_token e = function
   | Mixfix.Leaf (atom : Parse.expr) -> atom.first
   | Mixfix.Apply (head, _) -> first_token e head
   | ( Mixfix.Operator (_, (origin : Parse.expr), arguments)
-    | Mixfix.Section (_, _, (origin : Parse.expr), arguments) ) as node -> (
+    | Mixfix.Section (_, _, (origin : Parse.expr), arguments)
+    | Mixfix.Section_ends (_, (origin : Parse.expr), _, arguments) ) as node
+    -> (
       (* Allocated at the first operator, so sources without any pay nothing. *)
       if Array.length e.first_tokens = 0 then
         e.first_tokens <- Array.make 1024 None;

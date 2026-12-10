@@ -456,6 +456,26 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
   | Mixfix.Apply (head, arguments) ->
       let head, earlier = head_of_tree e ctx head in
       (head, earlier @ List.map (argument_of e) arguments)
+  | Mixfix.Section_ends (name, left, right, arguments) ->
+      let left_name = text e left.last and right_name = text e right.last in
+      let left_binder = Core.explicit left_name
+      and right_binder = Core.explicit right_name in
+      let left_type = eval e ctx (fresh_meta e ctx) in
+      let left_ctx = bind e ctx left_name left_binder left_type in
+      let right_type = eval e left_ctx (fresh_meta e left_ctx) in
+      let inner = bind e left_ctx right_name right_binder right_type in
+      let body, body_type =
+        infer_tree e inner
+          (Mixfix.Operator
+             (name, left, section_ends_operands left right arguments))
+      in
+      let codomain =
+        Pi (right_binder, quote e left_ctx right_type, quote e inner body_type)
+      in
+      ( Head_term
+          ( Lam (left_binder, Lam (right_binder, body)),
+            VPi (left_binder, left_type, { env = ctx.env; body = codomain }) ),
+        [] )
   | Mixfix.Section
       (((Mixfix.Before | Mixfix.Within _) as side), name, origin, arguments) ->
       (* [(_∙ e)] and [[ e ,_]]: the function of the operand that is not
@@ -730,6 +750,40 @@ and check_tree ?(as_operand = false) e ctx (tree : Parse.expr Mixfix.tree)
                   check_tree e inner tree
                     (Core.instantiate e.core closure (VRigid (ctx.level, [])))
                 ))
+      | VPi (left_binder, left_type, left_body)
+        when match tree with Mixfix.Section_ends _ -> true | _ -> false -> (
+          match tree with
+          | Mixfix.Section_ends (name, left, right, arguments) -> (
+              let left_name = text e left.last in
+              let right_name = text e right.last in
+              let left_binder = { left_binder with name = left_name } in
+              let left_ctx = bind e ctx left_name left_binder left_type in
+              let target =
+                Core.instantiate e.core left_body (VRigid (ctx.level, []))
+              in
+              match Core.force e.core target with
+              | VPi (right_binder, right_type, right_body)
+                when right_binder.visibility = Explicit ->
+                  let right_binder = { right_binder with name = right_name } in
+                  let inner =
+                    bind e left_ctx right_name right_binder right_type
+                  in
+                  let expected =
+                    Core.instantiate e.core right_body
+                      (VRigid (left_ctx.level, []))
+                  in
+                  let operands = section_ends_operands left right arguments in
+                  Lam
+                    ( left_binder,
+                      Lam
+                        ( right_binder,
+                          check_tree e inner
+                            (Mixfix.Operator (name, left, operands))
+                            expected ) )
+              | _ ->
+                  fail e right.first
+                    "this operator section needs a second explicit argument")
+          | _ -> raise (Internal "not an operator section"))
       | VPi (binder, domain, closure)
         when match tree with
              | Mixfix.Section ((Mixfix.Before | Mixfix.Within _), _, _, _) ->
