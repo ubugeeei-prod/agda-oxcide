@@ -276,6 +276,14 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
   let rec settle_and_retry () =
     settle e;
     let solved = Core.solved_count e.core in
+    let resolved = ref false in
+    e.constructor_obligations <-
+      List.filter
+        (fun obligation ->
+          let done_ = e.hooks.resolve_constructor e obligation in
+          if done_ then resolved := true;
+          not done_)
+        e.constructor_obligations;
     (match Core.retry e.core with
     | Some equation ->
         let names = generic_names equation.level in
@@ -286,11 +294,23 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
              (Core.print e.core names
                 (Core.quote e.core equation.level equation.right)))
     | None -> ());
-    if Core.solved_count e.core <> solved then settle_and_retry ()
+    if !resolved || Core.solved_count e.core <> solved then settle_and_retry ()
   in
   settle_and_retry ();
   if not defer then (
     (* Ranges left open by an earlier signature are due now as well. *)
+    List.iter
+      (fun obligation ->
+        let meta = obligation.constructor_meta in
+        if
+          meta >= mark
+          || List.exists
+               (fun (first, limit) -> meta >= first && meta < limit)
+               also
+        then
+          fail e obligation.constructor_token
+            "ambiguous constructor: the expected type is not yet known")
+      e.constructor_obligations;
     List.iter (fun (first, limit) -> unsolved e first limit) also;
     unsolved e mark (Core.meta_count e.core);
     if e.nesting = 0 && e.deferred = [] then (

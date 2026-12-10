@@ -49,20 +49,22 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-11 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library. Of those, 364 check.
+1,187 modules under `src` of the pinned standard library. Of those, 387 check.
 Each failure is recorded at its first diagnostic, including those that come
 from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 281 | overload resolution for `zero` inside a pair at line 164 | `Data.Fin.Base` |
-| 48 | an implicit argument to `trans` remains unsolved at line 654 | `Data.Nat.Properties` |
+| 92 | use of a generalizable variable in an application at line 42 | `Data.Vec.Base` |
+| 59 | qualified operator with multiple name parts at line 66 | `Data.List.Relation.Unary.Any` |
+| 54 | an implicit argument to `trans` remains unsolved at line 654 | `Data.Nat.Properties` |
 | 43 | `Agda.Builtin.Size` | `Size` |
 | 36 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
-| 24 | an overloaded constructor with an unresolved expected type | `Data.Maybe.Relation.Unary.Any` |
+| 33 | `Agda.Builtin.Char` | `Data.Char.Base` |
+| 30 | an inline and ordinary `with` in one clause at line 1200 | `Data.List.Properties` |
+| 25 | a `let` expression expecting `in` at line 260 | `Data.List.Relation.Binary.Pointwise` |
+| 23 | a token after a declaration at line 208 | `Data.Tree.AVL.Indexed` |
 | 23 | `Agda.Builtin.Int` | `Data.Integer.Base` |
-| 23 | `Agda.Builtin.Char` | `Data.Char.Base` |
-| 18 | an equality of polymorphic unit values fails conversion | `Data.Unit.Polymorphic.Properties` |
 
 Behind these are instance search, module application, `do` notation, record
 updates, the builtin modules for strings, characters, input and output, and

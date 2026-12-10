@@ -7,6 +7,7 @@ open import Agda.Builtin.Bool using (Bool; true; false)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.Sigma using (Σ; _,_)
 
 -- A name refers to the innermost local variable of that spelling, and to a
 -- definition in scope only when no local variable has it.
@@ -111,3 +112,10 @@ raise-index = suc
 
 raises-start : raise-index (start {n = zero}) ≡ suc start
 raises-start = refl
+
+first : {A B : Set} → Σ A (λ _ → B) → A → A
+first (a , _) _ = a
+
+-- The second operand determines which result datatype suc builds in the first.
+late-successor : first (suc , true) (raise-index {n = 1}) start ≡ raise-index start
+late-successor = refl

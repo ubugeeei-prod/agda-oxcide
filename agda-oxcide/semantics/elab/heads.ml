@@ -549,6 +549,15 @@ let constructor_from_arguments e ctx ids (arguments : argument list) =
   in
   if heads = [] then None else choose None ids
 
+let rec constructor_result_head e level type_ =
+  Core.tick e.core;
+  match Core.force e.core type_ with
+  | VPi (_, _, closure) ->
+      constructor_result_head e (level + 1)
+        (Core.instantiate e.core closure (VRigid (level, [])))
+  | VDef (data, _) when datatype_of e data <> None -> Some data
+  | _ -> None
+
 (* Check the unique candidate as an ordinary constructor. Only a datatype
    value expected directly in this context supplies its parameters. *)
 let check_constructor ~apply ~check e ctx token ids arguments expected =
@@ -585,14 +594,17 @@ let check_constructor ~apply ~check e ctx token ids arguments expected =
               ("no constructor of this name builds " ^ show e ctx expected)
         | candidates -> candidates)
   in
-  let rec result_head level type_ =
-    Core.tick e.core;
-    match Core.force e.core type_ with
-    | VPi (_, _, closure) ->
-        result_head (level + 1)
-          (Core.instantiate e.core closure (VRigid (level, [])))
-    | VDef (data, _) when datatype_of e data <> None -> Some data
-    | _ -> None
+  let no_instance_arguments id =
+    let rec fields parameters type_ =
+      Core.tick e.core;
+      match type_ with
+      | Pi (_, _, rest) when parameters > 0 -> fields (parameters - 1) rest
+      | Pi ({ visibility = Instance; _ }, _, _) -> false
+      | Pi ({ visibility = Implicit; _ }, _, rest) -> fields 0 rest
+      | _ -> true
+    in
+    let constructor = constructor_of e id in
+    fields constructor.parameters (Core.global e.core id).type_
   in
   match Core.force e.core expected with
   | VDef (data, spine) when datatype_of e data <> None ->
@@ -607,20 +619,44 @@ let check_constructor ~apply ~check e ctx token ids arguments expected =
   | type_ -> (
       match ids with
       | [ id ] -> check_id id []
-      | _ ->
-          let candidates =
+      | _ -> (
+          let data =
             match type_ with
-            | VPi _ -> (
-                match result_head ctx.level type_ with
-                | Some data -> known_candidates data
-                | None -> ids)
-            | _ -> ids
+            | VPi _ -> constructor_result_head e ctx.level type_
+            | _ -> None
           in
-          let id =
-            choose "ambiguous constructor: the expected type is not yet known"
-              candidates
-          in
-          check_id id [])
+          match data with
+          | Some data ->
+              check_id
+                (choose "ambiguous constructor" (known_candidates data))
+                []
+          | None
+            when arguments = []
+                 && (match type_ with VFlex _ | VPi _ -> true | _ -> false)
+                 && List.for_all no_instance_arguments ids ->
+              (* A later operand can still determine the datatype of a bare
+                 constructor. Keep the candidates from this lexical scope. *)
+              Core.set_origin e.core token;
+              let constructor_meta = Core.meta_count e.core in
+              let term = typed_meta e ctx token expected in
+              e.constructor_obligations <-
+                {
+                  constructor_ctx = ctx;
+                  constructor_meta;
+                  constructor_placeholder = eval e ctx term;
+                  constructor_type = expected;
+                  constructor_token = token;
+                  constructor_candidates = ids;
+                }
+                :: e.constructor_obligations;
+              term
+          | None ->
+              let id =
+                choose
+                  "ambiguous constructor: the expected type is not yet known"
+                  ids
+              in
+              check_id id []))
 
 (* A record expression, checked field by field in the order of the record's
    declaration. [check] checks an expression against a type. *)

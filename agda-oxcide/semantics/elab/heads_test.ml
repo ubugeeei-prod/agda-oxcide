@@ -108,6 +108,71 @@ flag = true
 
 with-hidden = pair {k = 0} known flag
 |});
+  it "should use later operands to resolve constructors inside a pair"
+    (fun () ->
+      accepts
+        {|
+open import Agda.Builtin.Sigma
+
+data Fin : ℕ → Set where
+  zero : {n : ℕ} → Fin (suc n)
+  suc : {n : ℕ} → Fin n → Fin (suc n)
+
+first : {A B : Set} → Σ A (λ _ → B) → A → A
+first (a , _) _ = a
+
+second : {A B : Set} → Σ A (λ _ → B) → A → B
+second (_ , b) _ = b
+
+one : Fin 1
+one = zero
+
+raise : Fin 1 → Fin 2
+raise = suc
+
+selected : Bool
+selected = second (zero , true) one
+
+constant : first (zero , true) one ≡ one
+constant = refl
+
+function : first (suc , true) raise one ≡ raise one
+function = refl
+|});
+  it "should reject a deferred constructor that conflicts with a solved value"
+    (fun () ->
+      rejects
+        {|
+data Left : Set where
+  red : Left
+data Right : Set where
+  red blue : Right
+
+judge : {A : Set} (a : A) {b : A} → a ≡ b → Bool
+judge a p = true
+
+source : blue ≡ blue
+source = refl
+
+bad : Bool
+bad = judge red source
+|}
+        "constructor conflicts with the expected result");
+  it "should reject a deferred constructor whose type stays unknown" (fun () ->
+      rejects
+        {|
+data Left : Set where
+  red : Left
+data Right : Set where
+  red : Right
+
+ignore : {A : Set} → A → Bool
+ignore _ = true
+
+bad : Bool
+bad = ignore red
+|}
+        "ambiguous constructor");
   it "should use a function's result datatype without leaking its binders"
     (fun () ->
       accepts

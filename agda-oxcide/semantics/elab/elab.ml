@@ -154,6 +154,7 @@ let rec check_source session ~load ~solve ~root ~path ~name tokens
       load = load_module ~load ~solve;
       solve;
       generalize = Generalization.instance;
+      resolve_constructor = Expression.resolve_constructor;
     }
   in
   let e =
@@ -178,6 +179,7 @@ let rec check_source session ~load ~solve ~root ~path ~name tokens
       nesting = 0;
       auxiliaries = 0;
       obligations = [];
+      constructor_obligations = [];
       erasing = 0;
       deferred = [];
       defer_local_types = false;

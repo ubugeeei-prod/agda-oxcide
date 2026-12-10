@@ -119,6 +119,8 @@ The [qualified section comparison](history/2026_12_11_qualified_sections/README.
 checks sections through a module qualifier and measures the cost on existing workloads.
 The [linear constructor index comparison](history/2026_12_11_linear_constructor_indices/README.md)
 checks injectivity without K and measures the added constructor analysis.
+The [deferred constructor comparison](history/2026_12_11_deferred_constructors/README.md)
+checks overloads that need a later operand and measures already accepted modules.
 The [JSON string comparison](history/2026_12_10_json_string_allocation/README.md)
 tracks the heap and timing cost of string decoding in these editor workloads.
 The [parsed import experiment](history/2026_12_11_parsed_import_reuse/README.md)

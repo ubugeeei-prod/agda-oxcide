@@ -162,6 +162,15 @@ type obligation = {
   obligation_token : int;
 }
 
+type constructor_obligation = {
+  constructor_ctx : ctx;
+  constructor_meta : int;
+  constructor_placeholder : value;
+  constructor_type : value;
+  constructor_token : int;
+  constructor_candidates : int list;
+}
+
 (* While a signature is elaborated, a generalizable variable it mentions is
    a metavariable over the context the signature stands in. Those that are
    still unsolved when the signature is done become hidden arguments. The
@@ -200,6 +209,7 @@ type state = {
   mutable nesting : int;
   mutable auxiliaries : int;
   mutable obligations : obligation list;
+  mutable constructor_obligations : constructor_obligation list;
   mutable erasing : int;
   mutable deferred : (int * int * int) list;
   (* Where definitions can learn their types from the enclosing clause. *)
@@ -245,6 +255,7 @@ and hooks = {
   solve : (goal -> Parse.expr -> term option) option;
   (* The metavariable for a generalizable variable, and its type. *)
   generalize : state -> int -> value * value;
+  resolve_constructor : state -> constructor_obligation -> bool;
 }
 
 type unification = Unified of ctx | Impossible | Stuck of string

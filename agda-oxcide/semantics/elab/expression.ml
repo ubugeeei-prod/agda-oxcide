@@ -655,3 +655,22 @@ and check_tree ?(as_operand = false) e ctx (tree : Parse.expr Mixfix.tree)
           | Head_synonym synonym ->
               check_synonym ~apply:apply_arguments ~check:check_argument e ctx
                 tree synonym arguments expected))
+
+let resolve_constructor e obligation =
+  let ctx = obligation.constructor_ctx in
+  let token = obligation.constructor_token in
+  match constructor_result_head e ctx.level obligation.constructor_type with
+  | None -> false
+  | Some _ -> (
+      let term =
+        check_constructor ~apply:apply_arguments ~check:check_argument e ctx
+          token obligation.constructor_candidates [] obligation.constructor_type
+      in
+      Core.set_origin e.core token;
+      match
+        Core.equate e.core ctx.level obligation.constructor_placeholder
+          (eval e ctx term)
+      with
+      | () -> true
+      | exception Mismatch ->
+          fail e token "constructor conflicts with the expected result")
