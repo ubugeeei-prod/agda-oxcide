@@ -7,6 +7,16 @@ open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
 
+module Qualified where
+  data Triple : Set where
+    _◁_▷_ : ℕ → ℕ → ℕ → Triple
+
+first-qualified : Qualified.Triple → ℕ
+first-qualified (x Qualified.◁ y ▷ z) = x
+
+first-qualified-β : first-qualified (zero Qualified.◁ suc zero ▷ zero) ≡ zero
+first-qualified-β = refl
+
 -- The patterns written for a constructor are aligned with its fields. A
 -- hidden field that has no pattern gets a wildcard; an explicit field must
 -- have one.

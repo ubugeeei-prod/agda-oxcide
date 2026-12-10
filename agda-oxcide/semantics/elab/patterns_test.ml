@@ -36,6 +36,36 @@ length′ (_∷ᵛ_ {n = k} x xs) = suc k
       rejects "f : ℕ → ℕ\nf (n m) = n\n" "only a constructor can be applied";
       (* A name that is not a constructor is a variable. *)
       accepts "f : ℕ → ℕ\nf anything = anything\n");
+  it "should resolve qualified constructors in patterns and using bindings"
+    (fun () ->
+      accepts
+        {|
+module Hidden where
+  data Triple : Set where
+    _◁_▷_ : ℕ → ℕ → ℕ → Triple
+
+  record Pair : Set where
+    constructor _,_
+    field first second : ℕ
+
+first : Hidden.Triple → ℕ
+first (x Hidden.◁ y ▷ z) = x
+
+first-law : first (2 Hidden.◁ 3 ▷ 4) ≡ 2
+first-law = refl
+
+second : Hidden.Pair → ℕ
+second p using x Hidden., y ← p = y
+
+second-law : second (2 Hidden., 3) ≡ 3
+second-law = refl
+
+second-prefix : Hidden.Pair → ℕ
+second-prefix p using Hidden._,_ x y ← p = y
+
+second-prefix-law : second-prefix (2 Hidden., 3) ≡ 3
+second-prefix-law = refl
+|});
   it "should ensure that hidden arguments of a function can be matched"
     (fun () ->
       accepts

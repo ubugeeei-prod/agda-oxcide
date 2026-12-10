@@ -146,6 +146,9 @@ let section_operands side (origin : Parse.expr) arguments =
 let qualified_operator (expr : Parse.expr) =
   expr.first <> expr.last && match expr.form with Ident -> true | _ -> false
 
+let operator_scope e origin =
+  if qualified_operator origin then qualifier e origin else Some e.scope
+
 let qualified_notations scope name =
   Scope.notations scope name
   |> List.filter (fun (notation : Mixfix.notation) ->
@@ -204,7 +207,7 @@ let classify ?(parts = []) ~tails ~sections e ctx (atom : Parse.expr) =
                     Mixfix.Joined (atom, first, second, notations)
                 | None -> Mixfix.Atom atom))
         | notations -> Mixfix.Part (atom, name, notations))
-  | Parse.Ident when sections -> (
+  | Parse.Ident -> (
       match qualifier e atom with
       | None -> Mixfix.Atom atom
       | Some scope -> (
@@ -214,7 +217,7 @@ let classify ?(parts = []) ~tails ~sections e ctx (atom : Parse.expr) =
           else
             match qualified_notations scope part with
             | [] -> (
-                match opening ~scope e ctx part with
+                match if sections then opening ~scope e ctx part else None with
                 | Some (side, part, notations) ->
                     List.iter
                       (fun (notation : Mixfix.notation) ->
@@ -285,9 +288,7 @@ let (readings @ portable) ?(tails = Spellings.of_list []) ~sections e ctx
 
 let (resolve_operators @ portable) ?(sections = true) e ctx
     (atoms : Parse.expr list) =
-  let tails =
-    if sections then qualified_tails e atoms else Spellings.of_list []
-  in
+  let tails = qualified_tails e atoms in
   let tokens =
     Array.of_list (List.map (classify ~tails ~sections e ctx) atoms)
   in

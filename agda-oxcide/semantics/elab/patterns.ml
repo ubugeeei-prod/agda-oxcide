@@ -75,7 +75,10 @@ and pattern_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
             })
           arguments
       in
-      match Scope.find e.scope name with
+      match
+        Option.bind (operator_scope e origin) (fun scope ->
+            Scope.find scope name)
+      with
       | Some { entity = Constructors ids; _ } ->
           P_con (ids, operands (), origin.first)
       | Some { entity = Synonym synonym; _ } ->
@@ -160,6 +163,8 @@ let rec lhs_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
   | Mixfix.Apply (head, arguments) ->
       applied e ctx (lhs_of_tree e ctx head) arguments
   | Mixfix.Operator (name, origin, arguments) ->
+      if qualified_operator origin then
+        fail e origin.first "a clause cannot define a qualified name";
       Lhs_name (name, origin.first, arguments)
   | Mixfix.Section (_, _, origin, _) ->
       fail e origin.first "an operator section is not a pattern"

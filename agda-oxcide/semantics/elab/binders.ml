@@ -10,9 +10,9 @@ open Operators
 let rec visit_pattern ~irrelevant_error e ctx (tree : Parse.expr Mixfix.tree)
     term type_ (variable @ local) =
   if Option.is_some irrelevant_error then Core.tick e.core;
-  let constructor token name arguments (variable @ local) =
-    match (Scope.find e.scope name, Core.force e.core type_) with
-    | Some { entity = Constructors ids; _ }, VDef (data, spine) -> (
+  let constructor token name entity arguments (variable @ local) =
+    match (entity, Core.force e.core type_) with
+    | Some (Constructors ids), VDef (data, spine) -> (
         match datatype_of e data with
         | Some ({ record = true; eta = true; _ } as info)
           when List.mem info.constructors.(0) ids ->
@@ -47,7 +47,7 @@ let rec visit_pattern ~irrelevant_error e ctx (tree : Parse.expr Mixfix.tree)
         | _ ->
             fail e token
               "a pattern binder needs the constructor of a record with eta")
-    | Some { entity = Constructors _; _ }, _ ->
+    | Some (Constructors _), _ ->
         fail e token
           "a pattern binder needs the constructor of a record with eta"
     | _ -> fail e token ("not a constructor: " ^ name)
@@ -66,14 +66,22 @@ let rec visit_pattern ~irrelevant_error e ctx (tree : Parse.expr Mixfix.tree)
              (fun (entry : entity Scope.entry) -> entry.entity)
              (Scope.find e.scope (text e atom.first)))
       with
-      | Some (Constructors _) ->
-          constructor atom.first (text e atom.first) [] variable
+      | Some (Constructors _) as entity ->
+          constructor atom.first (text e atom.first) entity [] variable
       | _ -> variable atom term type_)
+  | Mixfix.Leaf ({ form = Parse.Ident; _ } as atom) ->
+      constructor atom.first (text e atom.last) (find_entity e atom) [] variable
   | Mixfix.Operator (name, origin, arguments) ->
-      constructor origin.first name arguments variable
-  | Mixfix.Apply (Mixfix.Leaf ({ form = Parse.Ident; _ } as head), arguments)
-    when head.first = head.last ->
-      constructor head.first (text e head.first) arguments variable
+      let entity =
+        Option.bind (operator_scope e origin) (fun scope ->
+            Option.map
+              (fun (entry : entity Scope.entry) -> entry.entity)
+              (Scope.find scope name))
+      in
+      constructor origin.first name entity arguments variable
+  | Mixfix.Apply (Mixfix.Leaf ({ form = Parse.Ident; _ } as head), arguments) ->
+      constructor head.first (text e head.last) (find_entity e head) arguments
+        variable
   | tree -> fail e (tree_token e tree) "this is not a pattern for a binder"
 
 let bind_pattern ?(lambda = false) e ctx tree term type_ =
