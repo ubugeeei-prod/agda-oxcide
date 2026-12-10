@@ -62,6 +62,28 @@ rest-stops [] = empty
 rest-stops (true ∷ cs) = rest-stops cs
 rest-stops (false ∷ cs) = at-other cs
 
+-- Simultaneous inline patterns share one coverage problem. The equality
+-- rules out the omitted false branch, and the auxiliary computes as a
+-- conventional with clause would.
+inline-true : (flag : Bool) → flag ≡ true → ℕ
+inline-true flag proof with true ← flag | refl ← proof = 1
+
+clause-true : (flag : Bool) → flag ≡ true → ℕ
+clause-true flag proof with flag | proof
+... | true | refl = 1
+
+inline-agrees : ∀ flag proof → inline-true flag proof ≡ clause-true flag proof
+inline-agrees true refl = refl
+
+data Box : Set where
+  box : ℕ → Box
+
+inline-unbox : Box → ℕ
+inline-unbox value with box n <- value = n
+
+inline-unbox-β : ∀ n → inline-unbox (box n) ≡ n
+inline-unbox-β n = refl
+
 -- A group may be empty: then the with has no clauses and coverage fails.
 _ : owned (false ∷ true ∷ []) ≡ []
 _ = refl

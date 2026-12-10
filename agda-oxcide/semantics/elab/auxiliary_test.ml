@@ -67,6 +67,43 @@ f n rewrite +-zero n with even n
     )
     "this with-clause has more patterns than its parent"
 
+let inline_with_checks_patterns_as_one_group () =
+  accepts
+    {|
+choose : (flag : Bool) → flag ≡ true → ℕ
+choose flag proof with true ← flag | refl ← proof = 1
+
+result : choose true refl ≡ 1
+result = refl
+
+data Box : Set where
+  box : ℕ → Box
+
+unbox : Box → ℕ
+unbox value with box n <- value = n
+
+contents : unbox (box 2) ≡ 2
+contents = refl
+|};
+  rejects {|
+incomplete : Bool → ℕ
+incomplete flag with true ← flag = 1
+|}
+    "incomplete pattern matching"
+
+let inline_with_scrutinees_are_checked_before_binding_patterns () =
+  rejects {|
+bad : ℕ → ℕ
+bad n with captured ← n | _ ← captured = n
+|}
+    "not in scope: captured";
+  rejects {|
+bad : ℕ → ℕ
+bad n with captured ← n
+... | m = m
+|}
+    "an inline with does not take separate clauses"
+
 let rewrite_needs_an_equation () =
   rejects "f : ∀ n → n + 0 ≡ n\nf n rewrite n = refl\n"
     "rewrite needs a proof of an equation";
@@ -199,6 +236,10 @@ let () =
     [
       it "should ensure that rewrite replaces the left side in the goal"
         rewrite_replaces_the_left_side_in_the_goal;
+      it "should check simultaneous inline with patterns for coverage"
+        inline_with_checks_patterns_as_one_group;
+      it "should check inline with scrutinees before binding any patterns"
+        inline_with_scrutinees_are_checked_before_binding_patterns;
       it "should ensure that a rewrite takes no pattern in the clauses below"
         a_rewrite_takes_no_pattern_in_the_clauses_below;
       it "should ensure that rewrite needs an equation"

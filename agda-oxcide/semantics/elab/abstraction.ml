@@ -118,7 +118,8 @@ let equality_type e token =
    variables, and move the rest of the clause into an auxiliary function
    [aux Δ₁ w… Δ₂]. [rows] builds that function's clauses from the map of
    parent slots to auxiliary slots and the slots of the abstracted values. *)
-let abstract e (p : problem) ctx token (items : item list) rows =
+let abstract ?(inline = false) e (p : problem) ctx token (items : item list)
+    rows =
   let core = e.core in
   let size = ctx.level in
   let prefix = p.flexible in
@@ -355,26 +356,31 @@ let abstract e (p : problem) ctx token (items : item list) rows =
   (* A value abstracted by [with] takes a pattern in every clause below. One
      abstracted by [rewrite] takes none: the only pattern a rewrite has is
      [refl] for its equation, and that is supplied here, not written. *)
+  let original =
+    List.map
+      (fun exposed ->
+        { exposed with exposed_slot = of_parent.(exposed.exposed_slot) })
+      p.exposed
+  in
   let exposed =
-    List.rev
-      (List.concat
-         (List.mapi
-            (fun index slot ->
-              match items.(index).item_equation with
-              | Rewrite_equation _ -> []
-              | Plain | Bound_equation _ ->
-                  [
-                    {
-                      exposed_slot = slot;
-                      exposed_visibility = Explicit;
-                      exposed_name = "w";
-                    };
-                  ])
-            (Array.to_list value_slots)))
-    @ List.map
-        (fun exposed ->
-          { exposed with exposed_slot = of_parent.(exposed.exposed_slot) })
-        p.exposed
+    if inline then original
+    else
+      List.rev
+        (List.concat
+           (List.mapi
+              (fun index slot ->
+                match items.(index).item_equation with
+                | Rewrite_equation _ -> []
+                | Plain | Bound_equation _ ->
+                    [
+                      {
+                        exposed_slot = slot;
+                        exposed_visibility = Explicit;
+                        exposed_name = "w";
+                      };
+                    ])
+              (Array.to_list value_slots)))
+      @ original
   in
   (* Equation names bound by [in] stay in scope in nested with-clauses. *)
   let equations =
@@ -402,7 +408,8 @@ let abstract e (p : problem) ctx token (items : item list) rows =
       ctx = !inner;
       flexible = prefix;
       target = !type_;
-      rows = rows of_parent equations equation_slots (List.rev exposed);
+      rows =
+        rows of_parent equations equation_slots value_slots (List.rev exposed);
       exposed;
       equations;
       owner = auxiliary;

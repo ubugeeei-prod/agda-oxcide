@@ -207,18 +207,63 @@ and clause_or_signature ?(erasure = None) cursor first =
     if keyword cursor "with" then (
       ignore (take cursor);
       let with_expression () =
-        let expression = expression cursor in
+        let written = expression cursor in
+        let arrow (expr : expr) =
+          expr.first = expr.last
+          && (Lex.matches cursor.tokens expr.first "←"
+             || Lex.matches cursor.tokens expr.first "<-")
+        in
+        let expression, inversion =
+          match written.form with
+          | Raw_app atoms when List.exists arrow atoms ->
+              let rec split before = function
+                | separator :: after when arrow separator ->
+                    let application last = function
+                      | [ expression ] -> expression
+                      | first :: _ as atoms ->
+                          spend cursor;
+                          { first = first.first; last; form = Raw_app atoms }
+                      | [] ->
+                          fail_at separator.first
+                            "an inline with needs a pattern and an expression"
+                    in
+                    let last =
+                      match before with
+                      | [] -> separator.first
+                      | last :: _ -> last.last
+                    in
+                    let pattern = application last (List.rev before) in
+                    ( application written.last after,
+                      Some (pattern, separator.first) )
+                | atom :: rest -> split (atom :: before) rest
+                | [] -> raise (Invalid_argument "inline with separator")
+              in
+              split [] atoms
+          | _ when arrow written ->
+              fail_at written.first
+                "an inline with needs a pattern and an expression"
+          | _ -> (written, None)
+        in
         let binder =
           if keyword cursor "in" then (
             ignore (take cursor);
             Some (name cursor))
           else None
         in
-        { expression; binder }
+        { expression; binder; inversion }
       in
-      withs := [ with_expression () ];
+      let first = with_expression () in
+      withs := [ first ];
       while accept cursor Lex.Bar do
-        withs := with_expression () :: !withs
+        let next = with_expression () in
+        (match (first.inversion, next.inversion) with
+        | None, Some (_, arrow) ->
+            fail_at arrow "an inline with item cannot follow an ordinary one"
+        | Some _, None ->
+            fail_at next.expression.first
+              "unsupported syntax: mixing inline and ordinary with items"
+        | _ -> ());
+        withs := next :: !withs
       done);
     let rhs =
       if accept cursor Lex.Equals then Some (expression cursor) else None

@@ -144,7 +144,11 @@ and where_module = {
   body : declaration list;
 }
 
-and with_expr = { expression : expr; binder : int option }
+and with_expr = {
+  expression : expr;
+  binder : int option;
+  inversion : (expr * int) option;
+}
 
 and directive = {
   using : item list option;

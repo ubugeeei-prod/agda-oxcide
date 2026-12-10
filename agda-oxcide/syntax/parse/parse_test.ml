@@ -112,6 +112,38 @@ let with_rewrite_and_where_attach_to_their_clause () =
         "the where block was not attached"
   | _ -> fail "with clauses were not split into siblings"
 
+let inline_with_items_keep_patterns_arrows_and_values () =
+  let parsed = parse "f v with box x ← fit v in eq | refl <- proof v = x\n" in
+  let tokens = Parse.tokens parsed in
+  let matches index spelling =
+    require (Lex.matches tokens index spelling) ("expected token " ^ spelling)
+  in
+  match Parse.declarations parsed with
+  | [ declaration ] -> (
+      match (clause declaration).withs with
+      | [
+       { expression; inversion = Some (pattern, arrow); binder = Some eq };
+       { expression = proof; inversion = Some (refl, ascii); binder = None };
+      ] ->
+          matches pattern.first "box";
+          matches pattern.last "x";
+          matches arrow "←";
+          matches expression.first "fit";
+          matches expression.last "v";
+          matches eq "eq";
+          matches refl.first "refl";
+          matches ascii "<-";
+          matches proof.first "proof";
+          matches proof.last "v"
+      | _ -> fail "an inline with lost an item")
+  | _ -> fail "expected one clause"
+
+let malformed_inline_with_items_are_rejected () =
+  rejects "f x with ← x = x\n" "needs a pattern and an expression";
+  rejects "f x with p <- = x\n" "needs a pattern and an expression";
+  rejects "f x with g x | p ← h x = x\n"
+    "an inline with item cannot follow an ordinary one"
+
 let lambda_patterns_keep_their_binder_positions () =
   match declarations "pick = λ offset (x , y) → offset + x\n" with
   | [ declaration ] -> (
@@ -376,6 +408,12 @@ let () =
         operators_stay_raw_until_names_resolve;
       it "should ensure that with, rewrite, and where attach to their clause"
         with_rewrite_and_where_attach_to_their_clause;
+      it
+        "should preserve the pattern, arrow, and expression spans of inline \
+         with"
+        inline_with_items_keep_patterns_arrows_and_values;
+      it "should reject malformed inline with items"
+        malformed_inline_with_items_are_rejected;
       it "should preserve the position of a lambda binder pattern"
         lambda_patterns_keep_their_binder_positions;
       it "should retain the name and layout of a clause module"
