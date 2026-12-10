@@ -25,15 +25,15 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-10 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library: 72 check. A module
+1,187 modules under `src` of the pinned standard library: 81 check. A module
 fails at the first thing that is not implemented, in itself or in a module it
 imports, so a few root modules account for nearly all failures. The first
 failures and the number of modules each stops:
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 481 | a definition without a signature that takes arguments | `Relation.Unary` |
-| 154 | a pattern synonym named like a constructor | `Data.Parity.Base` |
+| 469 | a universe level that is not inferred | `Relation.Binary.Consequences` |
+| 153 | an `instance` block | `Data.Nat.Base` |
 | 91 | a named `where` module | `Data.List.Base` |
 | 43 | a generalizable variable in a `let` or `where` signature | `Effect.Functor`, `Effect.Choice` |
 | 35 | `Agda.Builtin.Size` | `Size` |
@@ -72,6 +72,7 @@ language is implemented.
 - [x] Metavariables restricted by equations that repeat a variable, and
   levels left open by a generalizable variable's type. See decisions 0101
   and 0102.
+- [x] Names that are also parts of operators. See decision 0103.
 - [ ] The rows of the table, in order.
 
 ### Performance TODOs

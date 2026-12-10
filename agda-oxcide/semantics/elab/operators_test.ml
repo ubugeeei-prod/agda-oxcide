@@ -186,6 +186,45 @@ f = ⟨ 7 ,_⟩
   (* A variable of that name is the variable. *)
   accepts (pairs ^ "g : ℕ → ℕ × ℕ\ng ,_⟩ = ⟨ 1 , ,_⟩ ⟩\n")
 
+let a_name_that_is_also_an_operator_part_is_read_by_its_place () =
+  let parity =
+    {|
+data Sign : Set where
+  - + : Sign
+data Parity : Set where
+  0ℙ 1ℙ : Parity
+infixl 7 _+_
+_+_ : Parity → Parity → Parity
+0ℙ + p = p
+1ℙ + 0ℙ = 1ℙ
+1ℙ + 1ℙ = 0ℙ
+f : Sign → Parity
+f + = 0ℙ
+f - = 1ℙ
+|}
+  in
+  (* A clause head defines the operator whose signature is waiting; in a
+     pattern and alone the name is the constructor. *)
+  accepts
+    (parity
+   ^ {|
+a : f + ≡ 0ℙ
+a = refl
+b : Sign
+b = +
+c : Parity → Parity → Parity
+c = _+_
+d : _+_ 1ℙ 1ℙ ≡ 0ℙ
+d = refl
+|}
+    );
+  (* In an expression that can be read both ways neither reading is taken. *)
+  rejects (parity ^ "a : 1ℙ + 1ℙ ≡ 0ℙ\na = refl\n") "ambiguous";
+  rejects (parity ^ "c : Parity\nc = f + + f -\n") "ambiguous";
+  rejects
+    (parity ^ "g : Sign → Sign → Sign\ng s t = s\nd : Sign\nd = g + -\n")
+    "ambiguous"
+
 let a_name_with_an_underscore_is_still_a_name () =
   (* In a pattern it is a variable, and in scope it is that variable. *)
   accepts "a : ℕ → ℕ\na _+ = _+\nb : (_+ 1) 2 ≡ 3\nb = refl\n";
@@ -332,6 +371,8 @@ let () =
         operators_of_several_parts_have_sections_too;
       case "a hole between two parts may be left open"
         a_hole_between_two_parts_may_be_left_open;
+      case "a name that is also an operator part is read by its place"
+        a_name_that_is_also_an_operator_part_is_read_by_its_place;
       case "a name with an underscore is still a name"
         a_name_with_an_underscore_is_still_a_name;
       case "prefix and postfix operators keep to their form"

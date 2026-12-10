@@ -87,12 +87,13 @@ let section_operands side (origin : Parse.expr) arguments =
 
 (* In a pattern a name like [_∙] can only be a variable, so [sections] is
    off there. *)
-let classify ~sections e ctx (atom : Parse.expr) =
+let classify ?(parts = []) ~sections e ctx (atom : Parse.expr) =
   match atom.form with
   | Parse.Ident when atom.first = atom.last -> (
       let name = text e atom.first in
       if local 0 name ctx.names >= 0 then Mixfix.Atom atom
-      else if Scope.find e.scope name <> None then Mixfix.Atom atom
+      else if Scope.find e.scope name <> None && not (List.memq atom parts) then
+        Mixfix.Atom atom
       else
         match notations_of e ctx name with
         | notations
@@ -116,10 +117,58 @@ let classify ~sections e ctx (atom : Parse.expr) =
         | notations -> Mixfix.Part (atom, name, notations))
   | _ -> Mixfix.Atom atom
 
+(* A token that is a name in scope and also a part of an operator in scope
+   can be read either way: with [+] a constructor and [_+_] an operator,
+   [a + b] is the operator applied or [a] applied to [+] and [b]. *)
+let dual e ctx (atom : Parse.expr) =
+  match atom.form with
+  | Parse.Ident when atom.first = atom.last ->
+      let name = text e atom.first in
+      local 0 name ctx.names < 0
+      && Scope.find e.scope name <> None
+      && Scope.notations e.scope name <> []
+  | _ -> false
+
+(* The other readings of a sequence: every way of taking at least one such
+   token as a part of an operator that still parses. *)
+let readings ~sections e ctx (atoms : Parse.expr list) =
+  match List.filter (dual e ctx) atoms with
+  | [] -> []
+  | duals when List.length duals > 4 ->
+      fail e (List.hd duals).first
+        "too many names here are also parts of operators"
+  | duals ->
+      let rec subsets = function
+        | [] -> [ [] ]
+        | atom :: rest ->
+            let without = subsets rest in
+            without @ List.map (fun parts -> atom :: parts) without
+      in
+      List.filter_map
+        (fun parts ->
+          if parts = [] then None
+          else
+            match
+              Mixfix.resolve
+                (Array.of_list
+                   (List.map (classify ~parts ~sections e ctx) atoms))
+            with
+            | Ok tree -> Some tree
+            | Error _ -> None)
+        (subsets duals)
+
 let resolve_operators ?(sections = true) e ctx (atoms : Parse.expr list) =
   let tokens = Array.of_list (List.map (classify ~sections e ctx) atoms) in
   match Mixfix.resolve tokens with
-  | Ok tree -> tree
+  | Ok tree ->
+      (* In an expression a second reading makes the sequence ambiguous.
+         Patterns are read with names as names; a clause head looks at the
+         other readings itself. *)
+      if sections && readings ~sections e ctx atoms <> [] then
+        fail e (List.hd atoms).first
+          "ambiguous: a name here is also a part of an operator, and the \
+           sequence can be read either way";
+      tree
   | Error position ->
       let atom =
         match tokens.(position) with

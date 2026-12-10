@@ -176,8 +176,42 @@ and applied e ctx lhs arguments =
       applied e ctx (Lhs_field (lhs, field, inner.first, [])) rest
   | argument :: rest -> applied e ctx (extend_lhs e lhs argument) rest
 
+(* The function a tree would define as a clause head. *)
+let rec defined e (tree : Parse.expr Mixfix.tree) =
+  match tree with
+  | Mixfix.Operator (name, _, _) -> Some name
+  | Mixfix.Apply (head, _) -> defined e head
+  | Mixfix.Leaf ({ form = Parse.Ident; _ } as atom) when atom.first = atom.last
+    ->
+      Some (text e atom.first)
+  | _ -> None
+
+let awaited e name =
+  match Scope.find e.scope name with
+  | Some { entity = Global (id, _, _); _ } -> is_pending e id
+  | _ -> false
+
+(* A clause head defines a function whose signature is waiting. When a name
+   in it is also a part of an operator, the reading that does so is the one
+   meant: with a constructor [+] in scope, [a + b = …] still defines [_+_]. *)
 let lhs e ctx (clause : Parse.clause) =
-  lhs_of_tree e ctx (tree_of ~sections:false e ctx clause.lhs)
+  let tree = tree_of ~sections:false e ctx clause.lhs in
+  let tree =
+    match (defined e tree, clause.lhs.form) with
+    | Some name, Parse.Raw_app atoms when not (awaited e name) -> (
+        match
+          List.filter
+            (fun reading ->
+              match defined e reading with
+              | Some name -> awaited e name
+              | None -> false)
+            (readings ~sections:false e ctx atoms)
+        with
+        | [ reading ] -> reading
+        | _ -> tree)
+    | _ -> tree
+  in
+  lhs_of_tree e ctx tree
 
 (* Group with-clauses under their parent, expanding ellipses. A clause with
    [k] with-expressions owns the following clauses that are ellipses or carry
