@@ -157,6 +157,7 @@ and with_expr = {
   binder : int option;
   inversion : (expr * int) option;
   starts_group : bool;
+  rewrites_after : expr list;
 }
 
 and directive = {

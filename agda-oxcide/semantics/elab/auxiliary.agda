@@ -190,3 +190,12 @@ module ClauseContext where
 
   result : choose 2 0 0 ≡ witness 2 2
   result = refl
+
+  data Evidence (n : ℕ) : Set where
+    evidence : n + 0 ≡ n → Evidence n
+
+  inline-rewrite : (n : ℕ) → n + 0 ≡ n
+  inline-rewrite n with evidence eq ← evidence (right-zero n) rewrite eq = refl
+
+  inline-result : inline-rewrite 3 ≡ refl
+  inline-result = refl

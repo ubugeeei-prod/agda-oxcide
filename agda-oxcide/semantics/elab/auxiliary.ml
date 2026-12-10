@@ -111,18 +111,21 @@ let with_ e p ctx (rhs : rhs) =
            item)
           :: rest ->
             group (item :: items) (pattern_of e ctx written :: patterns) rest
-        | rest -> (List.rev items, List.rev patterns, rest)
+        | rest ->
+            let rewrites = (List.hd items).Parse.rewrites_after in
+            (List.rev items, List.rev patterns, rest, rewrites)
       in
-      let items, patterns, rest =
+      let items, patterns, rest, rewrites =
         group [ first ] [ pattern_of e ctx written ] rest
       in
       let items = List.map (with_item e ctx) items in
       let inline_count = List.length patterns in
       let inline_names =
-        if rest = [] then [] else List.fold_left (inline_names e) [] patterns
+        if rest = [] && rewrites = [] then []
+        else List.fold_left (inline_names e) [] patterns
       in
       let continuation =
-        { node with token = written.first; using_ = []; withs = rest }
+        { node with token = written.first; rewrites; using_ = []; withs = rest }
       in
       abstract ~inline_count ~captures e p ctx node.token items
         (fun of_parent inherited _ slots _ ->
@@ -146,7 +149,7 @@ let with_ e p ctx (rhs : rhs) =
             ctx.names;
           let row =
             {
-              rhs = { node = continuation; rewrites = []; inline_names };
+              rhs = { node = continuation; rewrites; inline_names };
               active = [];
               bindings = !bindings;
               dots = [];

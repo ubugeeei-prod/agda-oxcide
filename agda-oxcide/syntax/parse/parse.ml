@@ -218,13 +218,15 @@ and clause_or_signature ?(erasure = None) cursor first =
     while accept cursor Lex.Bar do
       with_patterns := application cursor :: !with_patterns
     done;
-    let rewrites = ref [] in
-    if keyword cursor "rewrite" then (
+    let rewrite_items () =
       ignore (take cursor);
-      rewrites := [ expression cursor ];
+      let rewrites = ref [ expression cursor ] in
       while accept cursor Lex.Bar do
         rewrites := expression cursor :: !rewrites
-      done);
+      done;
+      List.rev !rewrites
+    in
+    let rewrites = if keyword cursor "rewrite" then rewrite_items () else [] in
     let using_ = ref [] in
     let using_binding () =
       let written = expression cursor in
@@ -266,12 +268,18 @@ and clause_or_signature ?(erasure = None) cursor first =
             fail_at arrow "an inline with item cannot follow an ordinary one"
         | None -> ordinary := true
         | Some _ -> ());
-        { expression; binder; inversion; starts_group }
+        { expression; binder; inversion; starts_group; rewrites_after = [] }
       in
       withs := with_expression ~starts_group:(!withs <> []) :: !withs;
       while accept cursor Lex.Bar do
         withs := with_expression ~starts_group:false :: !withs
-      done
+      done;
+      if (not !ordinary) && keyword cursor "rewrite" then
+        match !withs with
+        | final :: preceding ->
+            withs :=
+              { final with rewrites_after = rewrite_items () } :: preceding
+        | [] -> fail cursor "expected an inline with item before rewrite"
     done;
     let rhs =
       if accept cursor Lex.Equals then Some (expression cursor) else None
@@ -309,7 +317,7 @@ and clause_or_signature ?(erasure = None) cursor first =
           {
             lhs;
             with_patterns = List.rev !with_patterns;
-            rewrites = List.rev !rewrites;
+            rewrites;
             using_ = List.rev !using_;
             withs = List.rev !withs;
             rhs;

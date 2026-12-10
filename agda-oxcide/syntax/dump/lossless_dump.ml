@@ -355,7 +355,10 @@ and declaration output depth (value : Parse.declaration) =
             (fun (pattern, token) ->
               expression output (next + 1) "inversion" pattern;
               token_ref output (next + 1) "inversion_name" token)
-            entry.inversion)
+            entry.inversion;
+          List.iter
+            (expression output (next + 1) "rewrite")
+            entry.rewrites_after)
         clause.withs;
       Option.iter (expr "rhs") clause.rhs;
       Option.iter

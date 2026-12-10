@@ -167,12 +167,14 @@ let () =
              inversion = Some (pattern, arrow);
              binder = Some eq;
              starts_group = false;
+             rewrites_after = [];
            };
            {
              expression = proof;
              inversion = Some (refl, ascii);
              binder = None;
              starts_group = false;
+             rewrites_after = [];
            };
           ] ->
               matches pattern.first "box";
@@ -205,6 +207,24 @@ let () =
           ] ->
               ()
           | _ -> fail "expected two groups with three inline items")
+      | _ -> fail "expected one clause");
+  it "should attach a rewrite to the inline group whose names it uses"
+    (fun () ->
+      match
+        declarations
+          "f x with y ← f x | z ← g x rewrite proof y | eq z with w ← h x = w\n"
+      with
+      | [ declaration ] -> (
+          let parsed = clause declaration in
+          equal_int ~expected:0 (List.length parsed.rewrites);
+          match parsed.withs with
+          | [
+           { rewrites_after = []; _ };
+           { rewrites_after = [ _; _ ]; starts_group = false; _ };
+           { rewrites_after = []; starts_group = true; _ };
+          ] ->
+              ()
+          | _ -> fail "the rewrite did not follow the inline group")
       | _ -> fail "expected one clause");
   it "should preserve the position of a lambda binder pattern" (fun () ->
       match declarations "pick = λ offset (x , y) → offset + x\n" with
