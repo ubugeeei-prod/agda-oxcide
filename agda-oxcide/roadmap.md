@@ -22,6 +22,19 @@ An upstream-Agda pass establishes the oracle baseline only. Tokenization,
 formatting, or parsing a package does not mean agx supports that package. Each
 stage records its own result; missing stages fail the completion gate.
 
+### Native compilation
+
+- [x] Programmatic Cranelift construction shared by JIT and host object output,
+  with verification enabled in release builds. Colocated tests execute native
+  calls and branches, link an object independently, and check resource and
+  ownership failures. See [the native adapter](native/README.md).
+- [x] Exact direct Cranelift pins, a locked transitive dependency graph, retained
+  license grants, and automated comparisons with source notices.
+- [ ] Lower checked terms and case trees, define runtime representation and
+  erasure, and enforce execution budgets before exposing user programs to JIT.
+- [ ] Complete `agx build` and `agx run`, including standalone linking and
+  upstream behavior comparisons. Backend tests alone do not establish these.
+
 ### Where the standard library fixture stands
 
 Measured on 2026-12-10 with `agx check --include src FILE` for each of the

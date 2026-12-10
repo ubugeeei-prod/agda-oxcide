@@ -43,8 +43,11 @@ dependent pattern matching, `with` and `rewrite`, records with eta, modules and
 imports, generalizable variables, and positivity, coverage, and termination
 checking. Every Agda specification colocated in this repository is checked by
 agx itself as part of `./x check`, alongside upstream Agda.
-Native code generation is not implemented yet. This is **not a full Agda compiler**.
-Instance arguments, module application, coinduction, reflection, and cubical
+The [native adapter](agda-oxcide/native/README.md) constructs Cranelift IR in
+memory and supports verified JIT execution and host object output. Lowering
+checked Agda terms into that adapter and the `agx build`/`run` workflows remain
+unimplemented. This is **not a full Agda compiler**.
+Automatic instance search, coinduction, reflection, and cubical
 features are not implemented, so the standard library does not check yet.
 Performance superiority over upstream has not been established. See [the roadmap](agda-oxcide/roadmap.md) for acceptance criteria and
 [the decision log](.x/decisions/0001_foundations.md) for the initial design.
