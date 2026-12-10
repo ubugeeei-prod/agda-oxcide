@@ -10,6 +10,7 @@ model, and tests together. Each package exposes a specific contract.
 | `diag` | Source ranges, diagnostics, and rendering | `agx-diag` |
 | `hash` | Seeded native-word and borrowed byte-range hashing | `agx-hash` |
 | `incremental` | Typed dependency queries and result backdating | `agx-incremental` |
+| `inline_vec` | Inline short vectors with immutable spill | `agx-inline-vec` |
 | `int_option` | Reserved-value integer options | `agx-int-option` |
 | `json` | Bounded parsing and serialization | `agx-json` |
 | `json_rpc` | Bounded Content-Length transport and envelopes | `agx-json-rpc` |
@@ -21,6 +22,7 @@ model, and tests together. Each package exposes a specific contract.
 | `text` | Validated UTF-8 values and borrowed views | `agx-text` |
 | `text_build` | Reusable, bounded byte-string construction | `agx-text-build` |
 | `text_index` | Bounded byte and UTF-16 position conversion | `agx-text-index` |
+| `text_inline` | Inline byte strings with shared immutable spill | `agx-text-inline` |
 | `text_intern` | Owner-scoped byte spellings and validated text identities | `agx-text-intern` |
 | `text_scan` | Scalar and word-at-a-time byte search | `agx-text-scan` |
 | `text_source` | Immutable byte snapshots and borrowed ranges | `agx-text-source` |

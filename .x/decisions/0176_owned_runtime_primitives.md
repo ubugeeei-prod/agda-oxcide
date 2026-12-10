@@ -10,11 +10,13 @@ conditioned slot set in dependent coverage into native words.
 
 | Area | Implementation criterion |
 | --- | --- |
-| `nonmax` | `Int_option` represents presence with a reserved maximum native integer. The incremental engine uses it for fresh identities and its bounded membership table. |
-| `smallvec` | Compare inline storage for short child or argument lists against OxCaml lists and arrays. Include the effect of embedded fields on the dominant enclosing record. |
-| `compact_str` and `ecow` | Preserve borrowed immutable `Text` views. Measure inline spelling storage on interner misses, retained heap, and publication back to callers as strings before choosing a new representation. |
+| `nonmax` | `Int_option` represents presence with a reserved maximum native integer. The incremental engine uses it for fresh identities and its bounded membership table. Paired reevaluation samples preserved checksums and allocation. |
+| `smallvec` | `Inline_vec` provides an inline short-vector representation. Measure the enclosing record and actual arity distribution before choosing it for a caller. |
+| `compact_str` and `ecow` | `Inline` packs up to seven bytes and shares longer immutable strings. Measure retained heap and publication back to callers as strings before replacing a field's representation. |
 | `hashbrown` | Compare a packed-control, open-addressed table with the current interner buckets. Include seeded lookup, probing bounds, and resize behavior under concentrated collisions. |
 
 Use the current lexer keyword matcher as the control for any perfect-hash
 replacement. Check hot-path allocation with the pinned compiler and retain
 small-input results alongside bulk throughput.
+
+[Integer option samples](../bench/history/2026_12_10_int_option_membership/README.md)
