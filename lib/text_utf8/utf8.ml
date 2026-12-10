@@ -3,19 +3,15 @@ type decoded = #{ scalar : int; width : int }
 let[@inline always] byte text index = Char.code (String.unsafe_get text index)
 let[@inline always] continuation byte = byte land 0xc0 = 0x80
 
-let[@zero_alloc] decode text ~offset =
-  if offset < 0 || offset >= String.length text then
-    invalid_arg "Utf8.decode: offset outside input";
+let[@zero_alloc strict] decode_at (text @ local) ~offset ~length =
   let first = byte text offset in
   if first < 0x80 then #{ scalar = first; width = 1 }
-  else if first >= 0xc2 && first <= 0xdf && String.length text - offset >= 2
-  then
+  else if first >= 0xc2 && first <= 0xdf && length - offset >= 2 then
     let second = byte text (offset + 1) in
     if continuation second then
       #{ scalar = ((first land 0x1f) lsl 6) lor (second land 0x3f); width = 2 }
     else #{ scalar = -1; width = 1 }
-  else if first >= 0xe0 && first <= 0xef && String.length text - offset >= 3
-  then
+  else if first >= 0xe0 && first <= 0xef && length - offset >= 3 then
     let second = byte text (offset + 1) in
     let third = byte text (offset + 2) in
     if
@@ -31,8 +27,7 @@ let[@zero_alloc] decode text ~offset =
          width = 3;
        }
     else #{ scalar = -1; width = 1 }
-  else if first >= 0xf0 && first <= 0xf4 && String.length text - offset >= 4
-  then
+  else if first >= 0xf0 && first <= 0xf4 && length - offset >= 4 then
     let second = byte text (offset + 1) in
     let third = byte text (offset + 2) in
     let fourth = byte text (offset + 3) in
@@ -52,6 +47,12 @@ let[@zero_alloc] decode text ~offset =
     else #{ scalar = -1; width = 1 }
   else #{ scalar = -1; width = 1 }
 
+let[@zero_alloc] decode (text @ local) ~offset =
+  let length = String.length text in
+  if offset < 0 || offset >= length then
+    invalid_arg "Utf8.decode: offset outside input";
+  decode_at text ~offset ~length
+
 let[@zero_alloc] is_space = function
   | 0x09 | 0x0a | 0x0b | 0x0c | 0x0d | 0x20 | 0x85 | 0xa0 | 0x1680 | 0x2000
   | 0x2001 | 0x2002 | 0x2003 | 0x2004 | 0x2005 | 0x2006 | 0x2007 | 0x2008
@@ -59,15 +60,28 @@ let[@zero_alloc] is_space = function
       true
   | _ -> false
 
-let[@zero_alloc] valid text =
-  let position = ref 0 in
-  let accepted = ref true in
-  while !accepted && !position < String.length text do
-    let scalar = decode text ~offset:!position in
-    if scalar.#scalar < 0 then accepted := false
-    else position := !position + scalar.#width
+external load64 : (string[@local_opt]) -> int -> (int64[@local_opt]) @@ portable
+  = "%caml_string_get64u"
+
+let[@zero_alloc strict] valid (text @ local) =
+  let length = String.length text in
+  let last_word = length - 8 in
+  let mutable offset = 0 in
+  (* Each zero high bit is a complete ASCII scalar. The mask has the same
+     meaning in both byte orders. Only complete words are loaded. *)
+  while
+    offset <= last_word
+    && Int64.logand (load64 text offset) 0x8080_8080_8080_8080L = 0L
+  do
+    offset <- offset + 8
   done;
-  !accepted
+  let mutable accepted = true in
+  while accepted && offset < length do
+    let scalar = decode_at text ~offset ~length in
+    if scalar.#scalar < 0 then accepted <- false
+    else offset <- offset + scalar.#width
+  done;
+  accepted
 
 let[@zero_alloc] encode_into output ~offset scalar =
   if scalar < 0 || scalar > 0x10ffff || (scalar >= 0xd800 && scalar <= 0xdfff)

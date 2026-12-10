@@ -128,6 +128,38 @@ scan-covers : ∀ bs → total (scan 0 bs) ≡ length bs
 scan-covers bs = scan-tiles 0 bs z≤n
 
 ------------------------------------------------------------------------
+-- Skipping a complete word of ASCII
+
+ascii-prefix : ℕ → List Byte → Bool
+ascii-prefix zero bs = true
+ascii-prefix (suc n) (ascii ∷ bs) = ascii-prefix n bs
+ascii-prefix (suc n) _ = false
+
+drop : ℕ → List A → List A
+drop zero bs = bs
+drop (suc n) [] = []
+drop (suc n) (_ ∷ bs) = drop n bs
+
+ascii-prefix-bounded : ∀ n bs → ascii-prefix n bs ≡ true → n ≤ length bs
+ascii-prefix-bounded zero bs p = z≤n
+ascii-prefix-bounded (suc n) [] ()
+ascii-prefix-bounded (suc n) (ascii ∷ bs) p = s≤s (ascii-prefix-bounded n bs p)
+ascii-prefix-bounded (suc n) (lead _ ∷ bs) ()
+ascii-prefix-bounded (suc n) (cont ∷ bs) ()
+ascii-prefix-bounded (suc n) (bad ∷ bs) ()
+
+-- Each skipped byte contributes one valid scalar. The suffix starts at the
+-- identical decoder position, even when its first byte is malformed.
+scan-ascii-prefix : ∀ n bs → ascii-prefix n bs ≡ true →
+  scan 0 bs ≡ replicate n (scalar 0) ++ scan 0 (drop n bs)
+scan-ascii-prefix zero bs p = refl
+scan-ascii-prefix (suc n) [] ()
+scan-ascii-prefix (suc n) (ascii ∷ bs) p rewrite scan-ascii-prefix n bs p = refl
+scan-ascii-prefix (suc n) (lead _ ∷ bs) ()
+scan-ascii-prefix (suc n) (cont ∷ bs) ()
+scan-ascii-prefix (suc n) (bad ∷ bs) ()
+
+------------------------------------------------------------------------
 -- Decoding inverts encoding
 
 -- A scalar with n continuation bytes.

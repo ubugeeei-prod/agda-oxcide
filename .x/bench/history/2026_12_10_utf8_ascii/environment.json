@@ -1,0 +1,28 @@
+{
+  "baseline_revision": "5f2c1ed4d697e7c6ce34804f27009f8a7e8bfa7d",
+  "platform": "Apple M5 Pro, arm64, macOS 26.4.1",
+  "compiler": "5.4.0+ox",
+  "build_profile": "release -O3",
+  "pairs": 9,
+  "warmups_per_process": 3,
+  "warmup_iterations": 20000,
+  "workloads": {
+    "ascii_0_7": 5000000,
+    "ascii_uri": 1000000,
+    "ascii_4096": 30000,
+    "utf8_dense": 100000,
+    "utf8_mixed": 200000,
+    "invalid_first_word": 10000000,
+    "invalid_tail": 200000,
+    "json_diagnostic": 50000
+  },
+  "harness_sha256": "9cea7932ea9403284c6fdbc3c20896e52d731ca16dfeb0189053b3980bc6252e",
+  "binaries_sha256": {
+    "baseline": "48572d487ac114a7bb3ee4f5b74d07a81f77e9654774d16470df15c193d552f9",
+    "candidate": "f86df11e6db3d3d8f1884cdc3cd233c4b27e2ecefd4c7feb2a7603e6b81fc859"
+  },
+  "candidate_source_sha256": {
+    "lib/utf8/utf8.ml": "e0ded6862e08abc342a48f4c607f317ce1dd83764c522e84baac98232c57acbc",
+    "lib/utf8/utf8.mli": "2dccd3430e53c6df3a6c239058bc768517e6d8036fe77061d3ef94290f24f182"
+  }
+}

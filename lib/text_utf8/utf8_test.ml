@@ -1,8 +1,55 @@
-let describe, require, equal_int = Test.(describe, require, equal_int)
+let describe, require, fail, equal_int =
+  Test.(describe, require, fail, equal_int)
+
 let equal_string, invalid_argument = Test.(equal_string, invalid_argument)
+
+let agrees_with_standard text =
+  if Utf8.valid text <> String.is_valid_utf_8 text then
+    fail (Printf.sprintf "validator differs on %S" text)
 
 let () =
   describe "utf8" @@ fun it ->
+  it "should classify every byte in every ASCII word lane" (fun () ->
+      for lane = 0 to 31 do
+        for byte = 0 to 255 do
+          let text = Bytes.make 32 'a' in
+          Bytes.set text lane (Char.chr byte);
+          agrees_with_standard (Bytes.unsafe_to_string text)
+        done
+      done);
+  it "should preserve scalar validation across word and input boundaries"
+    (fun () ->
+      let scalars =
+        [
+          "";
+          "\x7f";
+          "\xc2\x80";
+          "\xdf\xbf";
+          "\xe0\xa0\x80";
+          "\xed\x9f\xbf";
+          "\xee\x80\x80";
+          "\xf0\x90\x80\x80";
+          "\xf4\x8f\xbf\xbf";
+          "\x80";
+          "\xc0\x80";
+          "\xe0\x9f\xbf";
+          "\xed\xa0\x80";
+          "\xf0\x8f\xbf\xbf";
+          "\xf4\x90\x80\x80";
+          "\xf5\x80\x80\x80";
+          "\xc2";
+          "\xe2\x82";
+          "\xf0\x90\x80";
+        ]
+      in
+      for prefix = 0 to 64 do
+        List.iter
+          (fun scalar ->
+            let text = String.make prefix '\x00' ^ scalar in
+            agrees_with_standard text;
+            agrees_with_standard (text ^ String.make 9 '\x7f'))
+          scalars
+      done);
   it "should ensure that every Unicode scalar agrees with the standard encoder"
     (fun () ->
       let buffer = Bytes.create 4 in
