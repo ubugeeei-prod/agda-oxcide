@@ -43,6 +43,7 @@ type side = Before | After | Within of int
 type 'atom token =
   | Atom of 'atom
   | Part of 'atom * string * notation list
+  | Qualified_part of 'atom * string * notation list
   | Opening of side * 'atom * string * notation list
   | Joined of 'atom * string * string * notation list
 
@@ -87,14 +88,22 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
       (fun (candidate : notation) -> candidate.name = notation.name)
       candidates
   in
-  (* Is the token at [position] the [index]th part of [notation], written
-     plainly? *)
-  let part_is position (notation : notation) index =
+  let qualified_part position =
+    match tokens.(position) with Qualified_part _ -> true | _ -> false
+  in
+  (* A qualified first part selects the notation. Its following parts
+     are plain delimiters even when they do not name a visible operator. *)
+  let part_is ~qualified position (notation : notation) index =
     position < count
     &&
     match tokens.(position) with
     | Part (_, spelling, candidates) ->
-        spelling = notation.parts.(index) && named notation candidates
+        spelling = notation.parts.(index)
+        && ((qualified && index > 0) || named notation candidates)
+    | Qualified_part (_, spelling, candidates) ->
+        index = 0
+        && spelling = notation.parts.(index)
+        && named notation candidates
     | Atom _ | Opening _ | Joined _ -> false
   in
   (* Is it that part written with the hole on [side] left open? *)
@@ -106,7 +115,7 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
         found = side
         && spelling = notation.parts.(index)
         && named notation candidates
-    | Atom _ | Part _ | Joined _ -> false
+    | Atom _ | Part _ | Qualified_part _ | Joined _ -> false
   in
   let longest_first candidates =
     List.stable_sort
@@ -119,10 +128,11 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
     if position >= count then []
     else
       match tokens.(position) with
-      | Part (_, _, candidates) ->
+      | Part (_, _, candidates) | Qualified_part (_, _, candidates) ->
           longest_first
             (List.filter
-               (fun notation -> select notation && part_is position notation 0)
+               (fun notation ->
+                 select notation && part_is ~qualified:false position notation 0)
                candidates)
       | Atom _ | Opening _ | Joined _ -> []
   in
@@ -138,11 +148,12 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
                (fun notation ->
                  select notation && opening_is position side notation 0)
                candidates)
-      | Atom _ | Part _ | Opening _ | Joined _ -> []
+      | Atom _ | Part _ | Qualified_part _ | Opening _ | Joined _ -> []
   in
   let origin position =
     match tokens.(position) with
     | Part (atom, _, _)
+    | Qualified_part (atom, _, _)
     | Atom atom
     | Opening (_, atom, _, _)
     | Joined (atom, _, _, _) ->
@@ -161,7 +172,10 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
     else
       match tokens.(position) with
       | Part (_, spelling, _) | Opening (After, _, spelling, _) -> Some spelling
-      | Atom _ | Opening ((Before | Within _), _, _, _) | Joined _ -> None
+      | Atom _ | Qualified_part _
+      | Opening ((Before | Within _), _, _, _)
+      | Joined _ ->
+          None
   in
   (* [stop] is the name part that the enclosing operator is waiting for. *)
   let stops stop position = stop <> None && spelling position = stop in
@@ -201,7 +215,10 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
       let plain =
         List.map
           (fun (notation : notation) () ->
-            let arguments, next, open_ = parts notation 1 (position + 1) [] in
+            let arguments, next, open_ =
+              parts ~qualified:(qualified_part position) notation 1
+                (position + 1) []
+            in
             let here = level notation in
             let extended = here = reached in
             if open_ then
@@ -261,7 +278,7 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
   (* The rest of an operator after its part [index - 1]: the inner holes and
      parts, in reverse, the position after the last part, and whether that
      part was written with its hole left open. *)
-  and parts (notation : notation) index position arguments =
+  and parts ~qualified (notation : notation) index position arguments =
     if index = Array.length notation.parts then (arguments, position, false)
     else
       let last = index = Array.length notation.parts - 1 in
@@ -269,8 +286,9 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
          hole's expression consume a token with the same spelling. *)
       let attempt awaited () =
         let argument, next = expression ~stop:awaited neg_infinity position in
-        if part_is next notation index then
-          parts notation (index + 1) (next + 1) (argument :: arguments)
+        if part_is ~qualified next notation index then
+          parts ~qualified notation (index + 1) (next + 1)
+            (argument :: arguments)
         else if
           last && notation.trailing && opening_is next After notation index
         then (argument :: arguments, next + 1, true)
@@ -289,7 +307,9 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
         let infixes =
           List.map
             (fun (notation : notation) () ->
-              let arguments, after, open_ = parts notation 1 (next + 1) [] in
+              let arguments, after, open_ =
+                parts ~qualified:(qualified_part next) notation 1 (next + 1) []
+              in
               if open_ then fail next;
               let right, after = right_form ~stop here after in
               ( Operator
@@ -318,7 +338,9 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
      begin at [position] and whose level [fits]. *)
   and prefix_forms ~stop fits position =
     let build node (notation : notation) () =
-      let arguments, next, open_ = parts notation 1 (position + 1) [] in
+      let arguments, next, open_ =
+        parts ~qualified:(qualified_part position) notation 1 (position + 1) []
+      in
       if open_ then fail position;
       let here = level notation in
       let operand, next = right_form ~stop here next in
@@ -343,7 +365,7 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
       | Atom atom ->
           let tree, next = application ~stop (Leaf atom) (position + 1) in
           (tree, infinity, next)
-      | Part _ | Opening _ | Joined _ -> (
+      | Part _ | Qualified_part _ | Opening _ | Joined _ -> (
           match closed position with
           | head, next ->
               let tree, next = application ~stop head next in
@@ -357,7 +379,10 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
     let build node select candidates =
       List.map
         (fun (notation : notation) () ->
-          let arguments, next, open_ = parts notation 1 (position + 1) [] in
+          let arguments, next, open_ =
+            parts ~qualified:(qualified_part position) notation 1 (position + 1)
+              []
+          in
           if open_ <> select then fail position;
           (node notation (List.rev arguments), next))
         candidates
@@ -390,7 +415,7 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
       | Atom atom ->
           arguments := Leaf atom :: !arguments;
           incr position
-      | Part _ | Opening _ | Joined _ -> (
+      | Part _ | Qualified_part _ | Opening _ | Joined _ -> (
           match closed !position with
           | argument, next ->
               arguments := argument :: !arguments;
@@ -420,7 +445,7 @@ let resolve_atoms tokens =
   let leaf index =
     match tokens.(index) with
     | Atom atom -> Leaf atom
-    | Part _ | Opening _ | Joined _ -> assert false
+    | Part _ | Qualified_part _ | Opening _ | Joined _ -> assert false
   in
   match Array.length tokens with
   | 0 -> Error (-1)

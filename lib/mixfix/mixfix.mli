@@ -40,6 +40,9 @@ type 'atom token =
   | Atom of 'atom
   | Part of 'atom * string * notation list
       (** A name part with its spelling and the operators it may belong to. *)
+  | Qualified_part of 'atom * string * notation list
+      (** A first part resolved in a namespace. Plain following parts are
+          recognized by their spellings. *)
   | Opening of side * 'atom * string * notation list
       (** A name part written with the hole on one side of it left open, as [_+]
           ([Before]) and [+_] ([After]): the first part of the operators for

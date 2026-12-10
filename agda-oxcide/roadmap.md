@@ -49,23 +49,22 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-11 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library. Of those, 408 check.
+1,187 modules under `src` of the pinned standard library. Of those, 439 check.
 Each failure is recorded at its first diagnostic, including those that come
 from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
 | 63 | an implicit argument to `trans` remains unsolved at line 654 | `Data.Nat.Properties` |
-| 60 | qualified operator with multiple name parts at line 66 | `Data.List.Relation.Unary.Any` |
 | 43 | `Agda.Builtin.Size` | `Size` |
-| 42 | an inline and ordinary `with` in one clause at line 1200 | `Data.List.Properties` |
+| 43 | an inline and ordinary `with` in one clause at line 1200 | `Data.List.Properties` |
 | 36 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
-| 33 | `Agda.Builtin.Char` | `Data.Char.Base` |
-| 25 | a `let` expression expecting `in` at line 260 | `Data.List.Relation.Binary.Pointwise` |
+| 35 | `Agda.Builtin.Char` | `Data.Char.Base` |
+| 26 | a `let` expression expecting `in` at line 260 | `Data.List.Relation.Binary.Pointwise` |
 | 23 | a token after a declaration at line 208 | `Data.Tree.AVL.Indexed` |
 | 23 | `Agda.Builtin.Int` | `Data.Integer.Base` |
-| 22 | a nonconstructor application in a pattern at line 212 | `Data.List.NonEmpty.Base` |
-| 20 | qualified operator with multiple name parts at line 46 | `Data.Vec.Membership.Setoid` |
+| 23 | a nonconstructor application in a pattern at line 212 | `Data.List.NonEmpty.Base` |
+| 22 | implicit function types in a sum fail conversion at line 54 | `Relation.Binary.Construct.Intersection` |
 
 Behind these are instance search, module application, `do` notation, record
 updates, the builtin modules for strings, characters, input and output, and

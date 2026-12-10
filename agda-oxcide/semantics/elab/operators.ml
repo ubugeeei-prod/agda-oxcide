@@ -151,9 +151,31 @@ let qualified_notations scope name =
   |> List.filter (fun (notation : Mixfix.notation) ->
          String.equal notation.parts.(0) name)
 
+(* The first part can introduce plain delimiters from a module that was
+   never opened. Limit them to this sequence of operands. *)
+let (qualified_tails @ portable) e (atoms : Parse.expr list) =
+  List.fold_left
+    (fun tails atom ->
+      if not (qualified_operator atom) then tails
+      else
+        match qualifier e atom with
+        | None -> tails
+        | Some scope ->
+            List.fold_left
+              (fun tails (notation : Mixfix.notation) ->
+                let mutable found = tails in
+                for part = 1 to Array.length notation.parts - 1 do
+                  Core.tick e.core;
+                  found <- Spellings.add notation.parts.(part) found
+                done;
+                found)
+              tails
+              (qualified_notations scope (text e atom.last)))
+    (Spellings.of_list []) atoms
+
 (* In a pattern a name like [_∙] can only be a variable, so [sections] is
    off there. *)
-let classify ?(parts = []) ~sections e ctx (atom : Parse.expr) =
+let classify ?(parts = []) ~tails ~sections e ctx (atom : Parse.expr) =
   match atom.form with
   | Parse.Ident when atom.first = atom.last -> (
       let name = text e atom.first in
@@ -171,6 +193,7 @@ let classify ?(parts = []) ~sections e ctx (atom : Parse.expr) =
               ("the operator part " ^ name
              ^ " belongs to declarations with different precedence levels or \
                 associativity")
+        | [] when Spellings.mem name tails -> Mixfix.Part (atom, name, [])
         | [] -> (
             match if sections then opening e ctx name else None with
             | Some (side, part, notations) ->
@@ -206,24 +229,22 @@ let classify ?(parts = []) ~sections e ctx (atom : Parse.expr) =
                   (fun (notation : Mixfix.notation) ->
                     if Scope.is_conflicting notation.fixity then
                       fail e atom.first
-                        "conflicting fixities for a qualified operator";
-                    if Array.length notation.parts <> 1 then
-                      unsupported e atom.first
-                        "qualified operators with multiple name parts")
+                        "conflicting fixities for a qualified operator")
                   notations;
-                Mixfix.Part (atom, part, notations)))
+                Mixfix.Qualified_part (atom, part, notations)))
   | _ -> Mixfix.Atom atom
 
 (* A token that is a name in scope and also a part of an operator in scope
    can be read either way: with [+] a constructor and [_+_] an operator,
    [a + b] is the operator applied or [a] applied to [+] and [b]. *)
-let dual e ctx (atom : Parse.expr) =
+let dual ~tails e ctx (atom : Parse.expr) =
   match atom.form with
   | Parse.Ident when atom.first = atom.last ->
       let name = text e atom.first in
       local 0 name ctx.names < 0
       && Scope.find e.scope name <> None
-      && (Scope.notations e.scope name <> []
+      && (Spellings.mem name tails
+         || Scope.notations e.scope name <> []
          || (e.field_notations <> [] && notations_of e ctx name <> []))
   | Parse.Ident -> (
       match qualifier e atom with
@@ -235,8 +256,9 @@ let dual e ctx (atom : Parse.expr) =
 
 (* The other readings of a sequence: every way of taking at least one such
    token as a part of an operator that still parses. *)
-let readings ~sections e ctx (atoms : Parse.expr list) =
-  match List.filter (dual e ctx) atoms with
+let (readings @ portable) ?(tails = Spellings.of_list []) ~sections e ctx
+    (atoms : Parse.expr list) =
+  match List.filter (dual ~tails e ctx) atoms with
   | [] -> []
   | duals when List.length duals > 4 ->
       fail e (List.hd duals).first
@@ -255,34 +277,51 @@ let readings ~sections e ctx (atoms : Parse.expr list) =
             match
               Mixfix.resolve
                 (Array.of_list
-                   (List.map (classify ~parts ~sections e ctx) atoms))
+                   (List.map (classify ~parts ~tails ~sections e ctx) atoms))
             with
             | Ok tree -> Some tree
             | Error _ -> None)
         (subsets duals)
 
-let resolve_operators ?(sections = true) e ctx (atoms : Parse.expr list) =
-  let tokens = Array.of_list (List.map (classify ~sections e ctx) atoms) in
+let (resolve_operators @ portable) ?(sections = true) e ctx
+    (atoms : Parse.expr list) =
+  let tails =
+    if sections then qualified_tails e atoms else Spellings.of_list []
+  in
+  let tokens =
+    Array.of_list (List.map (classify ~tails ~sections e ctx) atoms)
+  in
+  let ambiguous () =
+    fail e (List.hd atoms).first
+      "ambiguous: a name here is also a part of an operator, and the sequence \
+       can be read either way"
+  in
   match Mixfix.resolve tokens with
   | Ok tree ->
       (* In an expression a second reading makes the sequence ambiguous.
          Patterns are read with names as names; a clause head looks at the
          other readings itself. *)
-      if sections && readings ~sections e ctx atoms <> [] then
-        fail e (List.hd atoms).first
-          "ambiguous: a name here is also a part of an operator, and the \
-           sequence can be read either way";
+      if sections && readings ~tails ~sections e ctx atoms <> [] then
+        ambiguous ();
       tree
-  | Error position ->
-      let atom =
-        match tokens.(position) with
-        | Mixfix.Atom atom
-        | Mixfix.Part (atom, _, _)
-        | Mixfix.Opening (_, atom, _, _)
-        | Mixfix.Joined (atom, _, _, _) ->
-            atom
-      in
-      fail e atom.first "could not parse this operator application"
+  | Error position -> (
+      match
+        if Spellings.is_empty tails then []
+        else readings ~tails ~sections e ctx atoms
+      with
+      | [ tree ] -> tree
+      | [] ->
+          let atom =
+            match tokens.(position) with
+            | Mixfix.Atom atom
+            | Mixfix.Part (atom, _, _)
+            | Mixfix.Qualified_part (atom, _, _)
+            | Mixfix.Opening (_, atom, _, _)
+            | Mixfix.Joined (atom, _, _, _) ->
+                atom
+          in
+          fail e atom.first "could not parse this operator application"
+      | _ -> ambiguous ())
 
 let tree_of ?sections e ctx (expr : Parse.expr) =
   match expr.form with

@@ -96,3 +96,14 @@ a more f ok b = f a b
 
 nested-delimiters : (1 stepAt 2 more _+_ ok 3 more 4) ≡ 10
 nested-delimiters = refl
+
+module Index where
+  infixl 5 _[_]=_
+  _[_]=_ : ℕ → ℕ → ℕ → ℕ
+  x [ i ]= y = x + i + y
+
+module QualifiedIndex = Index
+
+-- The namespace chosen at the first part supplies the unqualified delimiter.
+qualified-index : (1 QualifiedIndex.[ (2 Index.[ 3 ]= 4) ]= 5) ≡ 15
+qualified-index = refl

@@ -364,6 +364,23 @@ let () =
       require
         (Result.is_error (Mixfix.resolve stranger))
         "a part that does not name the operator continued it");
+  it "should let a qualified first part select its plain delimiters" (fun () ->
+      let choices =
+        [ Option.get (Mixfix.notation "if_then_" Mixfix.default_fixity) ]
+      in
+      let first = Mixfix.Qualified_part ("M.if", "if", choices) in
+      let phrase delimiter =
+        [| first; Mixfix.Atom "c"; delimiter; Mixfix.Atom "a" |]
+      in
+      assert (
+        Mixfix.resolve (phrase (Mixfix.Part ("then", "then", [])))
+        = Ok
+            (Mixfix.Operator
+               ("if_then_", "M.if", [ Mixfix.Leaf "c"; Mixfix.Leaf "a" ])));
+      assert (
+        Result.is_error
+          (Mixfix.resolve
+             (phrase (Mixfix.Qualified_part ("M.then", "then", choices))))));
   (* An infix operator of another level is no part of a right form. *)
   it "should ensure that right forms take operators of their own level"
     (fun () ->

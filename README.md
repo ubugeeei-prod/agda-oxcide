@@ -45,32 +45,28 @@ checking. Every Agda specification colocated in this repository is checked by
 agx itself as part of `./x check`, alongside upstream Agda.
 The [native adapter](agda-oxcide/native/README.md) constructs Cranelift IR in
 memory and supports verified JIT execution and host object output. Lowering
-checked Agda terms into that adapter and the `agx build`/`run` workflows remain
-unimplemented. This is **not a full Agda compiler**.
-Automatic instance search, coinduction, reflection, and cubical
-features are not implemented, so the standard library does not check yet.
-Performance superiority over upstream has not been established. See [the roadmap](agda-oxcide/roadmap.md) for acceptance criteria and
-[the decision log](.x/decisions/0001_foundations.md) for the initial design.
+checked Agda terms and the `agx build` and `agx run` workflows remain open.
+Instance search resolves checked candidates in scope. Coinduction, reflection,
+and cubical features remain open. [Roadmap](agda-oxcide/roadmap.md)
 
 ## Measured progress
 
-![Verification, compatibility, and performance snapshot](.x/bench/dashboard.svg)
-
 | Compatibility corpus | Modules accepted |
 | --- | ---: |
-| Agda standard library | 316 / 1,187 |
+| Agda standard library | 439 / 1,187 |
 | Cubical | 1 / 1,091 |
-| agda-categories | 34 / 502 |
+| agda-categories | 37 / 502 |
 | agda2hs libraries | 0 / 103 |
 | Agda primitive modules | 0 / 36 |
 
-The table records direct `agx check` results at pinned revisions. Specification
-colocation, line and branch coverage, and native implementation refinement are
-separate measures. Line and branch coverage and native refinement remain open.
-See [all module outcomes](.x/bench/history/2026_12_10_dependent_and_record_coverage/README.md),
-[parser timing and allocation](.x/bench/history/2026_12_10_packed_cursor/README.md),
-[application resolution](.x/bench/history/2026_12_10_plain_application/README.md),
-and [how the snapshot is generated](.x/bench/README.md#readme-snapshot).
+The table records direct `agx check` results at the pinned revisions on
+2026-12-11. [Compatibility run](.x/bench/history/2026_12_11_qualified_operator_parts/README.md)
+
+For a generated signature with 512 independently generalized types,
+the median fresh check took 0.45 s with agx and 8.69 s with Agda 2.8.0 on
+the same Apple M2 Max. [Timing conditions and samples](.x/bench/history/2026_12_11_level_maximum/README.md#agda-280-comparison)
+
+![Historical verification, compatibility, and performance snapshot](.x/bench/dashboard.svg)
 
 ## Development
 

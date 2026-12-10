@@ -147,6 +147,33 @@ e = refl
       rejects
         (compose ^ "a : (ℕ → ℕ) → ℕ → ℕ\na = suc ∘ suc ∘_\n")
         "could not parse this operator application");
+  it "should find plain delimiters after a qualified first part" (fun () ->
+      let modules =
+        {|
+module Index where
+  infixl 5 _[_]=_
+  _[_]=_ : ℕ → ℕ → ℕ → ℕ
+  x [ i ]= y = x + i + y
+
+module Alias = Index
+|}
+      in
+      accepts
+        (modules
+       ^ {|
+put : (1 Alias.[ 2 ]= 3) ≡ 6
+put = refl
+
+double : (1 Alias.[ (2 Index.[ 3 ]= 4) ]= 5) ≡ 15
+double = refl
+|}
+        );
+      rejects
+        (modules ^ "bad = 1 Alias.[ 2 Alias.]= 3\n")
+        "could not parse this operator application";
+      rejects
+        (modules ^ "bad = 1 Alias.[ 2 ]∷= 3\n")
+        "could not parse this operator application");
   it "should resolve qualified sections in their module" (fun () ->
       accepts
         {|
