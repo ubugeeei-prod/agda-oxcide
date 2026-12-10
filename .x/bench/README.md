@@ -113,6 +113,8 @@ The [argument checking comparison](history/2026_12_11_local_operands/README.md)
 measures stack-local scratch in typing and native editor sessions.
 The [clause scope comparison](history/2026_12_11_clause_renames/README.md)
 measures sharing of unchanged scope tails during pattern name updates.
+The [JSON cursor comparison](history/2026_12_11_local_json_cursor/README.md)
+measures the allocation removed by scoping the reader to one parse.
 The [upstream standard library comparison](history/2026_12_11_stdlib_upstream/README.md)
 measures the same accepted roots from source and with existing upstream interfaces.
 

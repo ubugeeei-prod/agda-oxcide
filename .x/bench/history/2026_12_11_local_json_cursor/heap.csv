@@ -1,0 +1,11 @@
+workload,version,iterations,heap_bytes,checksum
+short,before,5000,640080,110000
+short,after,5000,240080,110000
+dependent128,before,5000,40080080,39545000
+dependent128,after,5000,39680080,39545000
+dense_escapes,before,5000,10800080,10240000
+dense_escapes,after,5000,10400080,10240000
+unescaped_ascii,before,5000,41520080,40960000
+unescaped_ascii,after,5000,41120080,40960000
+unescaped_utf8,before,5000,41480080,40950000
+unescaped_utf8,after,5000,41080080,40950000

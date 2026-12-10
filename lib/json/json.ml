@@ -24,30 +24,31 @@ let limits max_bytes max_nodes max_depth =
     invalid_arg "Json: negative limit"
 
 type reader = {
-  text : string;
+  text : string @@ global;
   length : int;
   mutable offset : int;
   mutable remaining : int;
 }
 
-let fail reader message = raise (Error { offset = reader.offset; message })
+let fail (reader @ local) message =
+  raise (Error { offset = reader.offset; message })
 
-let peek reader =
+let peek (reader @ local) =
   if reader.offset = reader.length then '\000' else reader.text.[reader.offset]
 
-let space reader =
+let space (reader @ local) =
   while
     match peek reader with ' ' | '\t' | '\n' | '\r' -> true | _ -> false
   do
     reader.offset <- reader.offset + 1
   done
 
-let expect reader byte =
+let expect (reader @ local) byte =
   if reader.offset = reader.length || peek reader <> byte then
     fail reader "unexpected JSON byte";
   reader.offset <- reader.offset + 1
 
-let spend reader =
+let spend (reader @ local) =
   if reader.remaining = 0 then raise Resource_exhausted;
   reader.remaining <- reader.remaining - 1
 
@@ -57,21 +58,21 @@ let[@inline always] hex_value = function
   | 'A' .. 'F' as byte -> Char.code byte - 55
   | _ -> -1
 
-let hex reader =
+let hex (reader @ local) =
   if reader.offset = reader.length then fail reader "truncated Unicode escape";
   let value = hex_value (String.unsafe_get reader.text reader.offset) in
   if value < 0 then fail reader "invalid Unicode escape";
   reader.offset <- reader.offset + 1;
   value
 
-let utf16_slow reader =
+let utf16_slow (reader @ local) =
   let value = ref 0 in
   for _ = 1 to 4 do
     value := (!value lsl 4) lor hex reader
   done;
   !value
 
-let utf16 reader =
+let utf16 (reader @ local) =
   let start = reader.offset in
   if reader.length - start < 4 then utf16_slow reader
   else
@@ -85,7 +86,7 @@ let utf16 reader =
       reader.offset <- start + 4;
       (first lsl 12) lor (second lsl 8) lor (third lsl 4) lor fourth)
 
-let escaped_scalar reader =
+let escaped_scalar (reader @ local) =
   if reader.offset = reader.length then fail reader "truncated string escape";
   let byte = reader.text.[reader.offset] in
   reader.offset <- reader.offset + 1;
@@ -150,7 +151,7 @@ let[@zero_alloc strict] plain_end (text @ local) offset length =
   done;
   position
 
-let[@zero_alloc] rec string_span reader =
+let[@zero_alloc] rec string_span (reader @ local) =
   let offset = reader.offset in
   if offset = reader.length then fail reader "unterminated string";
   match String.unsafe_get reader.text offset with
@@ -165,7 +166,7 @@ let[@zero_alloc] rec string_span reader =
       reader.offset <- offset + decoded.#width;
       string_span reader
 
-let[@zero_alloc] scan_escapes reader prefix (output : bytes or_null) =
+let[@zero_alloc] scan_escapes (reader @ local) prefix (output : bytes or_null) =
   let mutable used = prefix in
   let mutable delimiter = '\\' in
   while delimiter = '\\' do
@@ -192,7 +193,7 @@ let[@zero_alloc] scan_escapes reader prefix (output : bytes or_null) =
   done;
   used
 
-let read_string reader =
+let read_string (reader @ local) =
   expect reader '"';
   let first = reader.offset in
   let delimiter = string_span reader in
@@ -214,13 +215,13 @@ let read_string reader =
 
 let digit = function '0' .. '9' -> true | _ -> false
 
-let digits reader =
+let digits (reader @ local) =
   if not (digit (peek reader)) then fail reader "expected decimal digit";
   while digit (peek reader) do
     reader.offset <- reader.offset + 1
   done
 
-let number reader =
+let number (reader @ local) =
   let first = reader.offset in
   if peek reader = '-' then reader.offset <- reader.offset + 1;
   if peek reader = '0' then reader.offset <- reader.offset + 1
@@ -239,73 +240,77 @@ let number reader =
     digits reader);
   Number (String.sub reader.text first (reader.offset - first))
 
-let literal reader text value =
-  String.iter (expect reader) text;
+let literal (reader @ local) text value =
+  for index = 0 to String.length text - 1 do
+    expect reader (String.unsafe_get text index)
+  done;
   value
+
+let rec read_value (reader @ local) ~max_depth depth =
+  if depth > max_depth then raise Resource_exhausted;
+  spend reader;
+  space reader;
+  match peek reader with
+  | 'n' -> literal reader "null" Null
+  | 't' -> literal reader "true" (Bool true)
+  | 'f' -> literal reader "false" (Bool false)
+  | '"' -> String (read_string reader)
+  | '-' | '0' .. '9' -> number reader
+  | '[' ->
+      reader.offset <- reader.offset + 1;
+      space reader;
+      let rec elements (reader @ local) pending =
+        let element = read_value reader ~max_depth (depth + 1) in
+        space reader;
+        match peek reader with
+        | ']' ->
+            reader.offset <- reader.offset + 1;
+            Array (List.rev (element :: pending))
+        | ',' ->
+            reader.offset <- reader.offset + 1;
+            elements reader (element :: pending)
+        | _ -> fail reader "expected array separator"
+      in
+      if peek reader = ']' then (
+        reader.offset <- reader.offset + 1;
+        Array [])
+      else elements reader []
+  | '{' ->
+      reader.offset <- reader.offset + 1;
+      space reader;
+      let rec fields (reader @ local) pending =
+        space reader;
+        spend reader;
+        let name = read_string reader in
+        space reader;
+        expect reader ':';
+        let field = read_value reader ~max_depth (depth + 1) in
+        space reader;
+        match peek reader with
+        | '}' ->
+            reader.offset <- reader.offset + 1;
+            Object (List.rev ((name, field) :: pending))
+        | ',' ->
+            reader.offset <- reader.offset + 1;
+            fields reader ((name, field) :: pending)
+        | _ -> fail reader "expected object separator"
+      in
+      if peek reader = '}' then (
+        reader.offset <- reader.offset + 1;
+        Object [])
+      else fields reader []
+  | _ -> fail reader "expected JSON value"
 
 let parse ?(max_bytes = 16 * 1024 * 1024) ?(max_nodes = 100_000)
     ?(max_depth = 128) text =
   limits max_bytes max_nodes max_depth;
   if String.length text > max_bytes then raise Resource_exhausted;
+  (* The cursor lives for this parse. Only values and diagnostics escape. *)
   let reader =
-    { text; length = String.length text; offset = 0; remaining = max_nodes }
+    stack_
+      { text; length = String.length text; offset = 0; remaining = max_nodes }
   in
-  let rec value depth =
-    if depth > max_depth then raise Resource_exhausted;
-    spend reader;
-    space reader;
-    match peek reader with
-    | 'n' -> literal reader "null" Null
-    | 't' -> literal reader "true" (Bool true)
-    | 'f' -> literal reader "false" (Bool false)
-    | '"' -> String (read_string reader)
-    | '-' | '0' .. '9' -> number reader
-    | '[' ->
-        reader.offset <- reader.offset + 1;
-        space reader;
-        let rec elements pending =
-          let element = value (depth + 1) in
-          space reader;
-          match peek reader with
-          | ']' ->
-              reader.offset <- reader.offset + 1;
-              Array (List.rev (element :: pending))
-          | ',' ->
-              reader.offset <- reader.offset + 1;
-              elements (element :: pending)
-          | _ -> fail reader "expected array separator"
-        in
-        if peek reader = ']' then (
-          reader.offset <- reader.offset + 1;
-          Array [])
-        else elements []
-    | '{' ->
-        reader.offset <- reader.offset + 1;
-        space reader;
-        let rec fields pending =
-          space reader;
-          spend reader;
-          let name = read_string reader in
-          space reader;
-          expect reader ':';
-          let field = value (depth + 1) in
-          space reader;
-          match peek reader with
-          | '}' ->
-              reader.offset <- reader.offset + 1;
-              Object (List.rev ((name, field) :: pending))
-          | ',' ->
-              reader.offset <- reader.offset + 1;
-              fields ((name, field) :: pending)
-          | _ -> fail reader "expected object separator"
-        in
-        if peek reader = '}' then (
-          reader.offset <- reader.offset + 1;
-          Object [])
-        else fields []
-    | _ -> fail reader "expected JSON value"
-  in
-  let result = value 0 in
+  let result = read_value reader ~max_depth 0 in
   space reader;
   if reader.offset <> reader.length then fail reader "trailing JSON bytes";
   result

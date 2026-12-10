@@ -23,6 +23,17 @@ let () =
     | Json.String value -> value
     | _ -> fail "expected a JSON string"
   in
+  it "should parse null without a per-document heap allocation" (fun () ->
+      let iterations = 100_000 in
+      Test.measure_allocation "json_parse_null" ~iterations ~expected:iterations
+        (fun () ->
+          let mutable checksum = 0 in
+          for _ = 1 to iterations do
+            match Json.parse (Sys.opaque_identity "null") with
+            | Json.Null -> checksum <- checksum + 1
+            | _ -> fail "expected JSON null"
+          done;
+          checksum));
   (* Objects keep member order through parsing and rendering, and whitespace
    is allowed around every token. *)
   it "should ensure that objects round-trip with whitespace anywhere" (fun () ->
