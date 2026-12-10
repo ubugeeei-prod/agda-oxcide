@@ -144,58 +144,90 @@ let bind_parameters ?(generalize = false) ?(patterns = false) ?local e ctx
         (fun ctx (index, _) -> bind_generalized e ctx bound index)
         ctx (List.rev found)
   in
-  List.fold_left
-    (fun ctx (binding : Parse.binding) ->
-      let bind_one ctx spelling type_ =
-        bind e ctx
-          (if spelling = "_" then "" else spelling)
-          {
-            name = spelling;
-            visibility = visibility_of binding.visibility;
-            irrelevant = binding.irrelevant;
-          }
-          type_
-      in
-      let type_of_binding ctx =
-        match binding.type_ with
-        | Some type_ -> eval e ctx (fst (Expression.check_type e ctx type_))
-        | None -> eval e ctx (fresh_meta e ctx)
-      in
-      match (binding.local, binding.pattern) with
-      | Some declaration, _ -> (
-          (* [(open M e)]: [local] elaborates it where it stands. *)
-          match local with
-          | Some elaborate -> elaborate ctx declaration
-          | None ->
-              unsupported e declaration.token "a declaration in this telescope")
-      | None, Some pattern when not patterns ->
-          unsupported e pattern.first "a pattern in a parameter telescope"
-      | None, Some pattern ->
-          (* [((a , b) : T)] and [(p@(a , b) : T)]: one parameter, and names
-             for its parts that are definitions inside the module. *)
-          Core.set_origin e.core pattern.first;
-          let type_ = type_of_binding ctx in
-          let inner =
-            bind_one ctx
-              (match binding.names with
-              | name :: _ -> binder_spelling e name
-              | [] -> "_")
-              type_
+  let rec bind_group ctx shared = function
+    | [] -> ctx
+    | (binding : Parse.binding) :: rest -> (
+        let bind_one ctx spelling type_ =
+          bind e ctx
+            (if spelling = "_" then "" else spelling)
+            {
+              name = spelling;
+              visibility = visibility_of binding.visibility;
+              irrelevant = binding.irrelevant;
+            }
+            type_
+        in
+        let annotation origin =
+          Core.set_origin e.core origin;
+          match binding.type_ with
+          | Some type_ -> (
+              match shared with
+              | Some (previous, value) when previous == type_ -> value
+              | _ -> eval e ctx (fst (Expression.check_type e ctx type_)))
+          | None -> eval e ctx (fresh_meta e ctx)
+        in
+        let continue_with_type inner type_ =
+          let shared =
+            match (binding.type_, rest) with
+            | Some previous, { Parse.type_ = Some next; _ } :: _
+              when previous == next ->
+                Some (previous, type_)
+            | _ -> None
           in
-          let private_ = e.private_ and defined = e.defined in
-          e.private_ <- true;
-          e.defined <- [];
-          Binders.bind_pattern e inner
-            (tree_of ~sections:false e inner pattern)
-            (Var 0) type_;
-          let inner = hide e.defined inner in
-          e.private_ <- private_;
-          e.defined <- defined;
-          inner
-      | None, None ->
-          List.fold_left
-            (fun ctx name ->
-              Core.set_origin e.core name;
-              bind_one ctx (binder_spelling e name) (type_of_binding ctx))
-            ctx binding.names)
-    ctx params
+          bind_group inner shared rest
+        in
+        match (binding.local, binding.pattern) with
+        | Some declaration, _ -> (
+            (* [(open M e)]: [local] elaborates it where it stands. *)
+            match local with
+            | Some elaborate -> bind_group (elaborate ctx declaration) None rest
+            | None ->
+                unsupported e declaration.token
+                  "a declaration in this telescope")
+        | None, Some pattern when not patterns ->
+            unsupported e pattern.first "a pattern in a parameter telescope"
+        | None, Some pattern ->
+            (* [((a , b) : T)] and [(p@(a , b) : T)]: one parameter, and names
+             for its parts that are definitions inside the module. *)
+            let type_ = annotation pattern.first in
+            let inner =
+              bind_one ctx
+                (match binding.names with
+                | name :: _ -> binder_spelling e name
+                | [] -> "_")
+                type_
+            in
+            let private_ = e.private_ and defined = e.defined in
+            e.private_ <- true;
+            e.defined <- [];
+            Binders.bind_pattern e inner
+              (tree_of ~sections:false e inner pattern)
+              (Var 0) type_;
+            let inner = hide e.defined inner in
+            e.private_ <- private_;
+            e.defined <- defined;
+            continue_with_type inner type_
+        | None, None -> (
+            match (binding.type_, binding.names) with
+            | Some _, first :: _ ->
+                let type_ = annotation first in
+                let inner =
+                  List.fold_left
+                    (fun ctx name ->
+                      bind_one ctx (binder_spelling e name) type_)
+                    ctx binding.names
+                in
+                continue_with_type inner type_
+            | None, _ ->
+                let inner =
+                  List.fold_left
+                    (fun ctx name ->
+                      Core.set_origin e.core name;
+                      let type_ = eval e ctx (fresh_meta e ctx) in
+                      bind_one ctx (binder_spelling e name) type_)
+                    ctx binding.names
+                in
+                bind_group inner None rest
+            | Some _, [] -> bind_group ctx None rest))
+  in
+  bind_group ctx None params

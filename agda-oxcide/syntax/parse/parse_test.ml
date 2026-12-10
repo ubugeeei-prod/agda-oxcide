@@ -197,6 +197,29 @@ let () =
               equal_int ~expected:2 (List.length quantified)
           | _ -> fail "the quantifier was not parsed")
       | _ -> fail "expected one signature");
+  it "should keep the order and visibility of names in a typed group" (fun () ->
+      match
+        declarations "f : (x {y z} {{w}} v : A) → F x {y} {z} {{w}} v\n"
+      with
+      | [
+       {
+         decl =
+           Parse.Signature { type_ = { form = Parse.Pi (binders, _); _ }; _ };
+         _;
+       };
+      ] -> (
+          match binders with
+          | [
+           { visibility = Explicit; names = [ _ ]; type_ = Some first; _ };
+           { visibility = Implicit; names = [ _; _ ]; type_ = Some second; _ };
+           { visibility = Instance; names = [ _ ]; type_ = Some third; _ };
+           { visibility = Explicit; names = [ _ ]; type_ = Some fourth; _ };
+          ] ->
+              require
+                (first == second && second == third && third == fourth)
+                "groups must share one parsed annotation"
+          | _ -> fail "unexpected sequence of binder groups")
+      | _ -> fail "expected one dependent function signature");
   it "should scope a telescope let over the remaining binders" (fun () ->
       match
         declarations

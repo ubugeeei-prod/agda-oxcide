@@ -78,12 +78,9 @@ let close_group cursor = function
           fail cursor "expected adjacent closing instance braces";
         expect cursor Lex.Right_brace)
 
-(* [(x y : A)], [{x : A}], and [{{x : A}}] can only begin a telescope. *)
+(* [(x {y} : A)], [{x : A}], and [{{x : A}}] only begin a telescope. *)
 let at_typed_binding cursor =
-  let scan position =
-    let position =
-      if raw_kind cursor position = Lex.At then position + 2 else position
-    in
+  let names_end position =
     let current = ref position in
     while
       match raw_kind cursor !current with
@@ -92,7 +89,43 @@ let at_typed_binding cursor =
     do
       incr current
     done;
-    !current > position && raw_kind cursor !current = Lex.Colon
+    !current
+  in
+  let rec groups_end ~mixed position =
+    let ending = names_end position in
+    if not mixed then ending
+    else
+      match raw_kind cursor ending with
+      | Lex.Left_brace | Lex.Left_instance ->
+          let unicode = raw_kind cursor ending = Lex.Left_instance in
+          let opening = ending + 1 in
+          let double =
+            (not unicode)
+            && raw_kind cursor opening = Lex.Left_brace
+            && adjacent cursor ending
+          in
+          let first = if double then opening + 1 else opening in
+          let last = names_end first in
+          if last = first then ending
+          else if
+            (double || unicode) && raw_kind cursor last = Lex.Right_instance
+          then groups_end ~mixed (last + 1)
+          else if raw_kind cursor last <> Lex.Right_brace then ending
+          else if double || unicode then
+            if
+              raw_kind cursor (last + 1) = Lex.Right_brace
+              && adjacent cursor last
+            then groups_end ~mixed (last + 2)
+            else ending
+          else groups_end ~mixed (last + 1)
+      | _ -> ending
+  in
+  let scan ~mixed position =
+    let position =
+      if raw_kind cursor position = Lex.At then position + 2 else position
+    in
+    let ending = groups_end ~mixed position in
+    ending > position && raw_kind cursor ending = Lex.Colon
   in
   (* [((p) : A)]: a parenthesized pattern, then a colon. *)
   let pattern position =
@@ -118,14 +151,16 @@ let at_typed_binding cursor =
   let after position =
     match raw_kind cursor position with
     | Lex.Left_paren ->
-        scan (position + 1) || pattern (position + 1) || aliased (position + 1)
+        scan ~mixed:true (position + 1)
+        || pattern (position + 1)
+        || aliased (position + 1)
     | Lex.Left_brace ->
         if
           raw_kind cursor (position + 1) = Lex.Left_brace
           && adjacent cursor position
-        then scan (position + 2)
-        else scan (position + 1)
-    | Lex.Left_instance -> scan (position + 1)
+        then scan ~mixed:false (position + 2)
+        else scan ~mixed:false (position + 1)
+    | Lex.Left_instance -> scan ~mixed:false (position + 1)
     | _ -> false
   in
   match kind cursor with
@@ -188,7 +223,7 @@ and arrow_after cursor left =
 and telescope cursor =
   let bindings = ref [] in
   while at_typed_binding cursor do
-    bindings := typed_binding cursor :: !bindings
+    bindings := typed_bindings cursor !bindings
   done;
   List.rev !bindings
 
@@ -265,7 +300,7 @@ and pi_with_locals cursor first read_bindings count reversed =
   in
   { expression with first }
 
-and typed_binding cursor =
+and typed_bindings cursor reversed =
   let irrelevant = accept cursor Lex.Dot in
   let visibility =
     match kind cursor with
@@ -292,29 +327,43 @@ and typed_binding cursor =
       Some (atom cursor))
     else None
   in
-  while kind cursor <> Lex.Colon do
-    names := binder_name cursor :: !names
-  done;
+  let rec group_names names groups =
+    match kind cursor with
+    | Lex.Colon -> (visibility, List.rev names) :: groups
+    | (Lex.Left_brace | Lex.Left_instance) when visibility = Explicit ->
+        let groups =
+          if names = [] then groups else (visibility, List.rev names) :: groups
+        in
+        let hidden = hidden_open cursor in
+        let names = ref [] in
+        while not (closes_group cursor hidden) do
+          names := binder_name cursor :: !names
+        done;
+        close_group cursor hidden;
+        let group = (hidden, List.rev !names) in
+        if kind cursor = Lex.Colon then group :: groups
+        else group_names [] (group :: groups)
+    | _ -> group_names (binder_name cursor :: names) groups
+  in
+  let groups = group_names !names [] in
   ignore (take cursor);
   let type_ = expression cursor in
   close_group cursor visibility;
-  {
-    visibility;
-    names = List.rev !names;
-    type_ = Some type_;
-    irrelevant;
-    erasure;
-    pattern;
-    local = None;
-  }
+  let type_ = Some type_ in
+  let prepend reversed (visibility, names) =
+    { visibility; names; type_; irrelevant; erasure; pattern; local = None }
+    :: reversed
+  in
+  match groups with
+  | [ group ] -> prepend reversed group
+  | _ -> List.fold_left prepend reversed (List.rev groups)
 
 (* Binders after a lambda or quantifier: names, hidden names, typed groups. *)
 and binders ?(lambda_patterns = false) ?(stop_at_let = false) cursor =
   let bindings = ref [] in
   let running = ref true in
   while !running do
-    if at_typed_binding cursor then
-      bindings := typed_binding cursor :: !bindings
+    if at_typed_binding cursor then bindings := typed_bindings cursor !bindings
     else
       match kind cursor with
       | Lex.Name | Lex.Underscore ->

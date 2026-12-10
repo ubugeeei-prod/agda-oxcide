@@ -51,6 +51,13 @@ let do_operators e ctx (origin : Parse.expr) statements =
   require bind "_>>=_";
   require sequence "_>>_"
 
+(* The parser shares the annotation across all names in one typed group.
+   Its free names are resolved before any member of the group is bound. *)
+let share_annotation annotation value = function
+  | (_, _, _, Some next, _, _) :: _ when annotation == next ->
+      Some (annotation, value)
+  | _ -> None
+
 let rec check e ctx (expr : Parse.expr) expected =
   Core.tick e.core;
   Core.set_origin e.core expr.first;
@@ -102,7 +109,8 @@ let rec check e ctx (expr : Parse.expr) expected =
               unify e ctx expr.first inferred expected;
               term))
 
-and check_lambda ?continuation e ctx token names body expected =
+and check_lambda ?continuation ?(shared = None) e ctx token names body expected
+    =
   match names with
   | [] -> (
       match continuation with
@@ -111,12 +119,20 @@ and check_lambda ?continuation e ctx token names body expected =
   | (name, spelling, visibility, annotation, irrelevant, pattern) :: rest -> (
       match Core.force e.core expected with
       | VPi (binder, domain, closure) ->
-          if binder.visibility = visibility then (
-            (match annotation with
-            | Some annotation ->
-                let type_, _ = check_type e ctx annotation in
-                unify e ctx name (eval e ctx type_) domain
-            | None -> ());
+          if binder.visibility = visibility then
+            let shared =
+              match annotation with
+              | None -> None
+              | Some annotation ->
+                  let written =
+                    match shared with
+                    | Some (previous, written) when previous == annotation ->
+                        written
+                    | _ -> eval e ctx (fst (check_type e ctx annotation))
+                  in
+                  unify e ctx name written domain;
+                  share_annotation annotation written rest
+            in
             let inner =
               bind e ctx
                 (if spelling = "_" then "" else spelling)
@@ -129,22 +145,23 @@ and check_lambda ?continuation e ctx token names body expected =
             let term =
               match pattern with
               | None ->
-                  check_lambda ?continuation e inner token rest body expected
+                  check_lambda ?continuation ~shared e inner token rest body
+                    expected
               | Some pattern ->
                   if irrelevant || binder.irrelevant then
                     unsupported e name
                       "an irrelevant pattern in a lambda binder";
                   Binders.scoped_pattern ~lambda:true e inner pattern domain
                     (fun inner ->
-                      check_lambda ?continuation e inner token rest body
+                      check_lambda ?continuation ~shared e inner token rest body
                         expected)
             in
-            Lam ({ binder with name = spelling }, term))
+            Lam ({ binder with name = spelling }, term)
           else if binder.visibility <> Explicit then
             let inner = bind e ctx "" binder domain in
             Lam
               ( binder,
-                check_lambda ?continuation e inner token names body
+                check_lambda ?continuation ~shared e inner token names body
                   (Core.instantiate e.core closure (VRigid (ctx.level, []))) )
           else
             fail e name "this binder is hidden but the expected argument is not"
@@ -152,7 +169,7 @@ and check_lambda ?continuation e ctx token names body expected =
         when refine_to_function e ctx name
                { name = spelling; visibility; irrelevant = false }
                expected ->
-          check_lambda ?continuation e ctx token names body expected
+          check_lambda ?continuation ~shared e ctx token names body expected
       | other ->
           fail e name ("a lambda cannot have the type " ^ show e ctx other))
 
@@ -197,29 +214,38 @@ and check_type e ctx (expr : Parse.expr) =
           (term, sort)
       | other -> fail e expr.first (show e ctx other ^ " is not a sort"))
 
-and pi_type e ctx names body =
+and pi_type ?(shared = None) e ctx names body =
   match names with
   | [] -> check_type e ctx body
   | (name, spelling, visibility, annotation, irrelevant, pattern) :: rest ->
       Core.set_origin e.core name;
-      let domain_term, domain_sort =
+      let domain_term, domain_sort, domain, shared =
         match annotation with
-        | Some annotation -> check_type e ctx annotation
+        | Some annotation ->
+            let term, sort, domain =
+              match shared with
+              | Some (previous, (domain, sort)) when previous == annotation ->
+                  (quote e ctx domain, sort, domain)
+              | _ ->
+                  let term, sort = check_type e ctx annotation in
+                  (term, sort, eval e ctx term)
+            in
+            (term, sort, domain, share_annotation annotation (domain, sort) rest)
         | None ->
             let sort = VUniverse (eval e ctx (fresh_meta e ctx)) in
-            (typed_meta e ctx name (VSort sort), sort)
+            let term = typed_meta e ctx name (VSort sort) in
+            (term, sort, eval e ctx term, None)
       in
       let binder = { name = spelling; visibility; irrelevant } in
-      let domain = eval e ctx domain_term in
       let inner =
         bind e ctx (if spelling = "_" then "" else spelling) binder domain
       in
       let codomain_term, codomain_sort =
         match pattern with
-        | None -> pi_type e inner rest body
+        | None -> pi_type ~shared e inner rest body
         | Some pattern ->
             Binders.scoped_pattern e inner pattern domain (fun inner ->
-                pi_type e inner rest body)
+                pi_type ~shared e inner rest body)
       in
       ( Pi (binder, domain_term, codomain_term),
         function_sort
@@ -329,24 +355,29 @@ and do_step e ctx (origin : Parse.expr) statement rest (result : Parse.expr) =
       (term, type_, [ explicit value None; continuation ])
   | _ -> unsupported e token "non-function operator in do notation"
 
-and infer_lambda e ctx names body =
+and infer_lambda ?(shared = None) e ctx names body =
   match names with
   | [] -> infer e ctx body
   | (name, _, _, _, _, Some _) :: _ ->
       fail e name "a pattern-matching lambda needs an expected type"
   | (name, spelling, visibility, annotation, irrelevant, None) :: rest ->
       Core.set_origin e.core name;
-      let domain_term =
+      let domain, shared =
         match annotation with
-        | Some annotation -> fst (check_type e ctx annotation)
-        | None -> fresh_meta e ctx
+        | Some annotation ->
+            let domain =
+              match shared with
+              | Some (previous, domain) when previous == annotation -> domain
+              | _ -> eval e ctx (fst (check_type e ctx annotation))
+            in
+            (domain, share_annotation annotation domain rest)
+        | None -> (eval e ctx (fresh_meta e ctx), None)
       in
-      let domain = eval e ctx domain_term in
       let binder = { name = spelling; visibility; irrelevant } in
       let inner =
         bind e ctx (if spelling = "_" then "" else spelling) binder domain
       in
-      let body_term, body_type = infer_lambda e inner rest body in
+      let body_term, body_type = infer_lambda ~shared e inner rest body in
       ( Lam (binder, body_term),
         VPi (binder, domain, { env = ctx.env; body = quote e inner body_type })
       )

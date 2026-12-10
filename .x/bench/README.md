@@ -137,6 +137,8 @@ The [mixed with comparison](history/2026_12_11_mixed_with_items/README.md)
 checks inline patterns that precede ordinary with expressions.
 The [telescope let comparison](history/2026_12_11_telescope_lets/README.md)
 checks local declarations in dependent function types and measures parser cost.
+The [mixed binder comparison](history/2026_12_11_mixed_telescope_groups/README.md)
+checks shared annotations across binder visibility and measures annotation reuse.
 The [JSON string comparison](history/2026_12_10_json_string_allocation/README.md)
 tracks the heap and timing cost of string decoding in these editor workloads.
 The [parsed import experiment](history/2026_12_11_parsed_import_reuse/README.md)

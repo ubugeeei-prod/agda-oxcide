@@ -15,6 +15,16 @@ local-pair n _ = refl
 local-pair-β : local-pair 2 refl ≡ refl
 local-pair-β = refl
 
+-- A shared annotation keeps the type in scope before any binder shadows it.
+Number : Set
+Number = ℕ
+
+pick-hidden : (Number {x y} ⦃ instance-value ⦄ : Number) → ℕ
+pick-hidden Number {x} {y} ⦃ instance-value ⦄ = x
+
+pick-hidden-β : pick-hidden 1 {2} {3} ⦃ 4 ⦄ ≡ 2
+pick-hidden-β = refl
+
 -- Function arrows associate to the right: A → B → C is A → (B → C). A type is
 -- therefore a list of domains and a final result.
 infixr 5 _⇒_

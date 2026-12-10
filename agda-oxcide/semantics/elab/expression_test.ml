@@ -4,6 +4,29 @@ open Source_cases
 
 let () =
   describe "expression" @@ fun it ->
+  it "should scope shared binder types outside the whole typed group" (fun () ->
+      accepts
+        {|
+A : Set
+A = ℕ
+
+select : (A {hidden} ⦃ named ⦄ last : A) → ℕ
+select A {hidden} ⦃ named ⦄ last = hidden
+
+select-works : select 1 {2} ⦃ 3 ⦄ 4 ≡ 2
+select-works = refl
+
+select-lambda : ℕ → {hidden : ℕ} → ℕ
+select-lambda = λ (A {hidden} : A) → hidden
+
+select-lambda-works : select-lambda 1 {2} ≡ 2
+select-lambda-works = refl
+
+module Scoped (A {hidden} : A) where
+  result : ℕ
+  result = hidden
+|};
+      rejects "postulate\n  wrong : (B {x} : B) → Set\n" "not in scope: B");
   it "should elaborate let declarations between function binders" (fun () ->
       let prefix =
         {|
