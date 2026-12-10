@@ -219,6 +219,35 @@ let () =
       equal_int ~expected:1 (List.length (messages closed));
       let exited = notify session "exit" (object_ []) in
       require (exited.exit_code = Some 0) "shutdown did not permit clean exit");
+  it "should drive a session over message bodies and stop reading on exit"
+    (fun () ->
+      let pending =
+        ref
+          [
+            "{";
+            "{\"jsonrpc\":\"2.0\",\"id\":\"λ\",\"method\":\"initialize\",\"params\":{\"capabilities\":{}}}";
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"shutdown\"}";
+            "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}";
+            "unread";
+          ]
+      in
+      let next () =
+        match !pending with
+        | [] -> None
+        | message :: rest ->
+            pending := rest;
+            Some message
+      in
+      let sent = ref [] in
+      let send body = sent := Json.parse body :: !sent in
+      equal_int ~expected:0 (Lsp.run (Lsp.create ()) ~next ~send);
+      require (!pending = [ "unread" ]) "the driver read past exit";
+      match List.rev !sent with
+      | [ bad; initialized; closed ] ->
+          equal_int ~expected:(-32700) (int_field (field bad "error") "code");
+          require (field initialized "id" = Json.string "λ") "lost request ID";
+          require (field closed "result" = Json.null) "lost shutdown reply"
+      | _ -> fail "expected three encoded replies");
   let proof_capabilities =
     object_
       [

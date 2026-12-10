@@ -10,11 +10,11 @@ let resource () =
 let object_ = Json.object_
 
 let require_object = function
-  | Json.Object _ as value -> value
+  | Json.Object fields -> fields
   | _ -> invalid "expected an object"
 
 let required value name =
-  match Json.member value name with
+  match Json.object_member value name with
   | Some value -> value
   | None -> invalid ("missing field: " ^ name)
 
@@ -76,8 +76,8 @@ let publish ~uri ?version diagnostics =
 let object_path value path =
   List.fold_left
     (fun value name ->
-      match Json.member value name with
-      | None -> object_ []
+      match Json.object_member value name with
+      | None -> []
       | Some value -> require_object value)
     value path
 

@@ -34,5 +34,8 @@ val member : ?max_fields:int -> t -> string -> t option
 (** Reject duplicate occurrences of the requested, decoded name. Protocol
     consumers must not silently choose between conflicting field values. *)
 
+val object_member : ?max_fields:int -> (string * t) list -> string -> t option
+(** Apply the same lookup and bounds to fields already decoded as an object. *)
+
 val integer : t -> int option
 (** Only integer lexemes in the machine range are accepted; no rounding. *)

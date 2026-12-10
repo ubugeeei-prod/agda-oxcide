@@ -19,14 +19,14 @@ let create ?workspace () =
 let supports_proof_actions capabilities =
   let workspace = object_path capabilities [ "workspace"; "workspaceEdit" ] in
   let versioned =
-    match Json.member workspace "documentChanges" with
+    match Json.object_member workspace "documentChanges" with
     | None | Some (Json.Bool false) -> false
     | Some (Json.Bool true) -> true
     | _ -> invalid "expected documentChanges boolean"
   in
   let actions = object_path capabilities [ "textDocument"; "codeAction" ] in
   let literals =
-    match Json.member actions "codeActionLiteralSupport" with
+    match Json.object_member actions "codeActionLiteralSupport" with
     | None -> false
     | Some value ->
         ignore (require_object value);
@@ -64,11 +64,36 @@ let initialize session request =
 
 let open_document session value = snd (document session.workspace value)
 
+type method_kind =
+  | Initialize
+  | Exit
+  | Ignore
+  | Open
+  | Change
+  | Close
+  | Shutdown_request
+  | Format
+  | Symbols
+  | Actions
+  | Unknown
+
+let method_kind = function
+  | "initialize" -> Initialize
+  | "exit" -> Exit
+  | "initialized" | "$/cancelRequest" | "$/setTrace" -> Ignore
+  | "textDocument/didOpen" -> Open
+  | "textDocument/didChange" -> Change
+  | "textDocument/didClose" -> Close
+  | "shutdown" -> Shutdown_request
+  | "textDocument/formatting" -> Format
+  | "textDocument/documentSymbol" -> Symbols
+  | "textDocument/codeAction" -> Actions
+  | _ -> Unknown
+
 let is_notification = function
-  | "initialized" | "exit" | "textDocument/didOpen" | "textDocument/didChange"
-  | "textDocument/didClose" | "$/cancelRequest" | "$/setTrace" ->
-      true
-  | _ -> false
+  | Exit | Ignore | Open | Change | Close -> true
+  | Initialize | Shutdown_request | Format | Symbols | Actions | Unknown ->
+      false
 
 let dispatch session (request : Json_rpc.request) =
   let notification = request.id = None in
@@ -90,7 +115,8 @@ let dispatch session (request : Json_rpc.request) =
         | Some value when value >= -2147483648 && value <= 2147483647 -> ()
         | _ -> raise (Request_error (-32600, "invalid LSP request ID")))
     | _ -> raise (Request_error (-32600, "invalid LSP request ID")));
-    if request.method_ = "exit" && notification then (
+    let method_ = method_kind request.method_ in
+    if method_ = Exit && notification then (
       let code = if session.phase = Shutdown then 0 else 1 in
       session.phase <- Exited code;
       [])
@@ -98,36 +124,45 @@ let dispatch session (request : Json_rpc.request) =
       match session.phase with
       | Exited _ -> []
       | Created ->
-          if request.method_ = "initialize" && not notification then
+          if method_ = Initialize && not notification then
             reply (initialize session request)
           else if notification then []
           else reject (-32002) "server is not initialized"
       | Shutdown ->
           if notification then [] else reject (-32600) "server is shut down"
       | Running -> (
-          if is_notification request.method_ && not notification then
+          if is_notification method_ && not notification then
             raise (Request_error (-32600, "method requires a notification"));
-          match request.method_ with
-          | "initialized" | "$/cancelRequest" | "$/setTrace" -> []
-          | "textDocument/didOpen" ->
-              [ Sync.did_open session.workspace (params request) ]
-          | "textDocument/didChange" ->
-              [ Sync.did_change session.workspace (params request) ]
-          | "textDocument/didClose" ->
-              [ Sync.did_close session.workspace (params request) ]
-          | "shutdown" when not notification ->
+          match method_ with
+          | Ignore -> []
+          | Open ->
+              [
+                Sync.did_open session.workspace
+                  (Sync.parse_open (params request));
+              ]
+          | Change -> [ Sync.did_change session.workspace (params request) ]
+          | Close ->
+              [
+                Sync.did_close session.workspace
+                  (open_document session (params request));
+              ]
+          | Shutdown_request when not notification ->
               session.phase <- Shutdown;
               reply Json.null
-          | "textDocument/formatting" when not notification ->
+          | Format when not notification ->
               let value = params request in
-              reply (Edits.formatting (open_document session value) value)
-          | "textDocument/documentSymbol" when not notification ->
+              let document =
+                Edits.formatting_document (open_document session value) value
+              in
+              reply (Edits.formatting document)
+          | Symbols when not notification ->
               reply (Outline.symbols (open_document session (params request)))
-          | "textDocument/codeAction"
-            when (not notification) && session.proof_actions ->
+          | Actions when (not notification) && session.proof_actions ->
               let value = params request in
-              reply (Edits.proof_actions (open_document session value) value)
-          | "initialize" -> reject (-32600) "server is already initialized"
+              let document = open_document session value in
+              reply
+                (Edits.proof_actions document (Edits.parse_code_actions value))
+          | Initialize -> reject (-32600) "server is already initialized"
           | _ ->
               if notification then []
               else reject (-32601) "method is not implemented")
@@ -181,3 +216,14 @@ let encode message =
       | None -> log "notification resource budget exhausted"
     in
     Json.render fallback
+
+let run session ~next ~send =
+  let rec loop () =
+    match next () with
+    | None -> 1
+    | Some body -> (
+        let result = receive session body in
+        List.iter (fun message -> send (encode message)) result.messages;
+        match result.exit_code with Some code -> code | None -> loop ())
+  in
+  loop ()

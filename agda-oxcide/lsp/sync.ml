@@ -41,14 +41,38 @@ let diagnostics document =
     ~version:(Workspace.version document)
     messages
 
-let did_open workspace value =
+type open_request = { uri : string; version : int; source : Source.t }
+
+let parse_open value =
   let item = require_object (required value "textDocument") in
   let uri = text (required item "uri") in
   let version = integer (required item "version") in
   if text (required item "languageId") <> "agda" then
     invalid "expected Agda document";
   let source = Source.of_string (text (required item "text")) in
+  { uri; version; source }
+
+let did_open workspace { uri; version; source } =
   diagnostics (Workspace.open_document workspace ~uri ~version source)
+
+let latest_source value =
+  let changes =
+    match required value "contentChanges" with
+    | Json.Array changes -> changes
+    | _ -> invalid "expected contentChanges array"
+  in
+  let rec latest remaining last = function
+    | [] -> Option.map Source.of_string last
+    | change :: rest ->
+        if remaining = 0 then resource ();
+        let change = require_object change in
+        if
+          Json.object_member change "range" <> None
+          || Json.object_member change "rangeLength" <> None
+        then invalid "only full-text synchronization is supported";
+        latest (remaining - 1) (Some (text (required change "text"))) rest
+  in
+  latest 4096 None changes
 
 let did_change workspace value =
   let identifier, document = document workspace value in
@@ -57,26 +81,10 @@ let did_change workspace value =
   try
     let version = integer (required identifier "version") in
     if version <= Workspace.version document then raise Workspace.Stale_version;
-    let changes =
-      match required value "contentChanges" with
-      | Json.Array changes -> changes
-      | _ -> invalid "expected contentChanges array"
-    in
-    let rec latest remaining last = function
-      | [] -> last
-      | change :: rest ->
-          if remaining = 0 then resource ();
-          let change = require_object change in
-          if
-            Json.member change "range" <> None
-            || Json.member change "rangeLength" <> None
-          then invalid "only full-text synchronization is supported";
-          latest (remaining - 1) (Some (text (required change "text"))) rest
-    in
     let source =
-      match latest 4096 None changes with
+      match latest_source value with
       | None -> Workspace.source document
-      | Some value -> Source.of_string value
+      | Some source -> source
     in
     Workspace.change workspace document ~version source;
     diagnostics document
@@ -89,8 +97,7 @@ let did_change workspace value =
       Workspace.close workspace document;
       raise error
 
-let did_close workspace value =
-  let _, document = document workspace value in
+let did_close workspace document =
   let uri = Workspace.uri document in
   Workspace.close workspace document;
   publish ~uri []

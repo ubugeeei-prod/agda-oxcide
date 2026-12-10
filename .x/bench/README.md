@@ -99,6 +99,9 @@ The [CLI parse-once comparison](history/2026_12_10_cli_parse_once/README.md)
 measures command parsing and syntax reuse through the native check, HIR
 dump, proof search, and formatting entrypoints.
 
+The [typed boundary comparison](history/2026_12_10_typed_io_boundaries/README.md)
+covers import-heavy checking and LSP formatting and synchronization.
+
 ## Continuous collection
 
 From the checkout, run `nix run .#x -- benchmark` with Node.js 24 and `/usr/bin/time`

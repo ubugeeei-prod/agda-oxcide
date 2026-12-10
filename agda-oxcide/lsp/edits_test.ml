@@ -4,6 +4,14 @@ let raises, fail = Test.(raises, fail)
 let () =
   describe "edits" @@ fun it ->
   let object_ = Json.object_ in
+  let formatting document value =
+    Edits.formatting
+      (Edits.formatting_document document (Wire.require_object value))
+  in
+  let proof_actions document value =
+    Edits.proof_actions document
+      (Edits.parse_code_actions (Wire.require_object value))
+  in
   let field value name = Option.get (Json.member value name) in
   let int_field value name = Option.get (Json.integer (field value name)) in
   let uri = "file:///a.agda" in
@@ -44,7 +52,7 @@ let () =
   in
   it "should ensure that formatting returns edits for trailing space" (fun () ->
       let document = open_ "x : Set₁  \nx = Set\n" in
-      (match Edits.formatting document (options ()) with
+      (match formatting document (options ()) with
       | Json.Array [ edit ] ->
           require (field edit "newText" = Json.string "") "the replacement";
           let range = field edit "range" in
@@ -52,16 +60,16 @@ let () =
           equal_int ~expected:8 (int_field (field range "start") "character");
           equal_int ~expected:10 (int_field (field range "end") "character")
       | _ -> fail "expected one edit");
-      match Edits.formatting (open_ "x : Set₁\nx = Set\n") (options ()) with
+      match formatting (open_ "x : Set₁\nx = Set\n") (options ()) with
       | Json.Array [] -> ()
       | _ -> fail "formatted text was edited");
   it "should ensure that formatting options are validated" (fun () ->
       let document = open_ "x : Set₁\n" in
       rejected (-32602) (fun () ->
-          Edits.formatting document (options ~tab:(Json.int 0) ()));
+          formatting document (options ~tab:(Json.int 0) ()));
       rejected (-32602) (fun () ->
-          Edits.formatting document (options ~spaces:(Json.int 1) ()));
-      rejected (-32602) (fun () -> Edits.formatting document (object_ [])));
+          formatting document (options ~spaces:(Json.int 1) ()));
+      rejected (-32602) (fun () -> formatting document (object_ [])));
   it "should ensure that a selection is an ordered pair of positions" (fun () ->
       let selection =
         Edits.selected_range (range (position 1 2) (position 3 0))
@@ -138,8 +146,7 @@ let () =
       in
       let document = open_ goal in
       (match
-         Edits.proof_actions document
-           (action_params (position 1 9) (position 1 9))
+         proof_actions document (action_params (position 1 9) (position 1 9))
        with
       | Json.Array [ action ] -> (
           require (field action "kind" = Json.string "quickfix") "the kind";
@@ -157,8 +164,7 @@ let () =
       | _ -> fail "expected one action");
       (* Elsewhere in the document nothing is offered. *)
       match
-        Edits.proof_actions document
-          (action_params (position 0 0) (position 0 0))
+        proof_actions document (action_params (position 0 0) (position 0 0))
       with
       | Json.Array [] -> ()
       | _ -> fail "an action was offered away from the goal")

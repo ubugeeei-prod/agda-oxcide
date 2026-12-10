@@ -334,25 +334,26 @@ let render ?(max_bytes = 16 * 1024 * 1024) ?(max_nodes = 100_000)
   emit 0 root;
   Build.contents output
 
-let member ?(max_fields = 100_000) value name =
-  if max_fields < 0 then invalid_arg "Json.member: negative limit";
-  match value with
-  | Object fields ->
-      let rec find remaining found = function
-        | [] -> found
-        | (key, value) :: rest ->
-            if remaining = 0 then raise Resource_exhausted;
-            let found =
-              if key <> name then found
-              else
-                match found with
-                | None -> Some value
-                | Some _ -> raise (Duplicate_member name)
-            in
-            find (remaining - 1) found rest
+let rec find_field name remaining found = function
+  | [] -> found
+  | (key, value) :: rest ->
+      if remaining = 0 then raise Resource_exhausted;
+      let found =
+        if key <> name then found
+        else
+          match found with
+          | None -> Some value
+          | Some _ -> raise (Duplicate_member name)
       in
-      find max_fields None fields
-  | _ -> None
+      find_field name (remaining - 1) found rest
+
+let object_member ?(max_fields = 100_000) fields name =
+  if max_fields < 0 then invalid_arg "Json.member: negative limit";
+  find_field name max_fields None fields
+
+let member ?max_fields value name =
+  let fields = match value with Object fields -> fields | _ -> [] in
+  object_member ?max_fields fields name
 
 let integer = function
   | Number text when String.length text <= 20 ->

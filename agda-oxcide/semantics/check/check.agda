@@ -2,7 +2,8 @@
 module check where
 open import Agda.Builtin.Equality using (_≡_; refl)
 
-data Outcome : Set where checked lexical syntax-failed typing resource : Outcome
+data Outcome : Set where
+  checked lexical syntax-failed typing resource import-refused : Outcome
 data Accepted : Outcome → Set where success : Accepted checked
 data Empty : Set where
 
@@ -12,3 +13,16 @@ typing-never-accepted : Accepted typing → Empty
 typing-never-accepted ()
 lexical-never-accepted : Accepted lexical → Empty
 lexical-never-accepted ()
+
+import-refusal-never-accepted : Accepted import-refused → Empty
+import-refusal-never-accepted ()
+
+data ImportReply : Set where missing loaded refused : ImportReply
+
+resolve : ImportReply → ImportReply → ImportReply
+resolve missing embedded = embedded
+resolve loaded _ = loaded
+resolve refused _ = refused
+
+refusal-prevents-fallback : ∀ embedded → resolve refused embedded ≡ refused
+refusal-prevents-fallback embedded = refl

@@ -17,13 +17,17 @@ let () =
       let value =
         object_ [ ("name", Json.string "x"); ("count", Json.int 3) ]
       in
-      equal_string ~expected:"x" (Wire.text (Wire.required value "name"));
-      equal_int ~expected:3 (Wire.integer (Wire.required value "count"));
-      rejected (-32602) (fun () -> Wire.required value "missing");
-      rejected (-32602) (fun () -> Wire.text (Wire.required value "count"));
-      rejected (-32602) (fun () -> Wire.integer (Wire.required value "name"));
+      let fields = Wire.require_object value in
+      equal_string ~expected:"x" (Wire.text (Wire.required fields "name"));
+      equal_int ~expected:3 (Wire.integer (Wire.required fields "count"));
+      rejected (-32602) (fun () -> Wire.required fields "missing");
+      rejected (-32602) (fun () -> Wire.text (Wire.required fields "count"));
+      rejected (-32602) (fun () -> Wire.integer (Wire.required fields "name"));
       rejected (-32602) (fun () -> Wire.require_object (Json.string "x"));
-      require (Wire.require_object value == value) "an object was copied");
+      match value with
+      | Json.Object original ->
+          require (fields == original) "the object fields were copied"
+      | _ -> Test.fail "expected an object");
   it "should ensure that integers are signed 32-bit" (fun () ->
       equal_int ~expected:2147483647 (Wire.integer (Json.int 2147483647));
       equal_int ~expected:(-2147483648) (Wire.integer (Json.int (-2147483648)));
@@ -34,7 +38,9 @@ let () =
         { id = None; method_ = "m"; params }
       in
       let value = object_ [ ("a", Json.int 1) ] in
-      require (Wire.params (request (Some value)) == value) "the parameters";
+      require
+        (Wire.params (request (Some value)) == Wire.require_object value)
+        "the parameters";
       rejected (-32602) (fun () -> Wire.params (request None));
       rejected (-32602) (fun () -> Wire.params (request (Some (Json.array [])))));
   it "should ensure that long text is cut at a scalar boundary" (fun () ->
@@ -80,20 +86,23 @@ let () =
       require (field without "diagnostics" = Json.array []) "the diagnostics");
   it "should ensure that absent nested objects read as empty" (fun () ->
       let value =
-        object_ [ ("a", object_ [ ("b", object_ [ ("c", Json.int 1) ]) ]) ]
+        Wire.require_object
+          (object_ [ ("a", object_ [ ("b", object_ [ ("c", Json.int 1) ]) ]) ])
       in
+      let nested = Wire.object_path value [ "a"; "b" ] in
       equal_int ~expected:1
-        (int_field (Wire.object_path value [ "a"; "b" ]) "c");
-      require
-        (Wire.object_path value [ "a"; "x"; "y" ] = object_ [])
-        "a missing path";
+        (Option.get (Json.integer (Wire.required nested "c")));
+      require (Wire.object_path value [ "a"; "x"; "y" ] = []) "a missing path";
       rejected (-32602) (fun () ->
-          Wire.object_path (object_ [ ("a", Json.int 1) ]) [ "a" ]));
+          Wire.object_path
+            (Wire.require_object (object_ [ ("a", Json.int 1) ]))
+            [ "a" ]));
   it "should ensure that a request names an open document" (fun () ->
       let workspace = Workspace.create () in
       let uri = "file:///a.agda" in
       let params =
-        object_ [ ("textDocument", object_ [ ("uri", Json.string uri) ]) ]
+        Wire.require_object
+          (object_ [ ("textDocument", object_ [ ("uri", Json.string uri) ]) ])
       in
       rejected (-32602) (fun () -> Wire.document workspace params);
       let opened =
@@ -101,5 +110,7 @@ let () =
       in
       let identifier, found = Wire.document workspace params in
       require (found == opened) "another document was found";
-      require (field identifier "uri" = Json.string uri) "the identifier";
-      rejected (-32602) (fun () -> Wire.document workspace (object_ [])))
+      require
+        (Wire.required identifier "uri" = Json.string uri)
+        "the identifier";
+      rejected (-32602) (fun () -> Wire.document workspace []))
