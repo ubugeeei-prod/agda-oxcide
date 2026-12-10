@@ -333,6 +333,22 @@ let rec free_in index = function
   | Sort (Universe level | Proposition level) -> free_in index level
   | Sort (Omega _) -> false
 
+(* Under a binder, the same interval starts one index later. *)
+let[@zero_alloc strict] rec free_in_range bound count (term @ local) =
+  match term with
+  | Var index -> index >= bound && index - bound < count
+  | Def _ | Con _ | Meta _ | Lit _ | Sort (Omega _) -> false
+  | Lam (_, body) -> free_in_range (bound + 1) count body
+  | Pi (_, domain, body) ->
+      free_in_range bound count domain || free_in_range (bound + 1) count body
+  | App (fn, argument) ->
+      free_in_range bound count fn || free_in_range bound count argument
+  | Proj (record, _, _) -> free_in_range bound count record
+  | Sort (Universe level | Proposition level) -> free_in_range bound count level
+
+let[@zero_alloc strict] free_in_prefix count (term @ local) =
+  count > 0 && free_in_range 0 count term
+
 (* Whether the variable occurs outside the arguments of metavariables. An
    occurrence among those arguments may be gone once the metavariable is
    solved; one outside them stays. *)

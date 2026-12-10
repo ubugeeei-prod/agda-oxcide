@@ -193,7 +193,8 @@ let record ~body:elaborate ~between e ctx token name params signature body =
                             }
                           in
                           fields := (spelling, binder, term) :: !fields;
-                          sorts := (field_sort, !fielded.level) :: !sorts;
+                          sorts :=
+                            (field_sort, !fielded.level, !fielded.env) :: !sorts;
                           fielded :=
                             bind e !fielded spelling binder
                               (eval e !fielded term);
@@ -219,23 +220,24 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       e.field_notations <- outer_notations;
       let fields = List.rev !fields in
       List.iter
-        (fun (field_sort, level) ->
+        (fun (field_sort, level, env) ->
           (* A field's sort may not depend on earlier fields. *)
-          let term = Core.quote e.core level (VSort field_sort) in
-          for index = 0 to level - inner.level - 1 do
-            if Core.free_in index term then
-              fail e token "a field's universe cannot depend on earlier fields"
-          done;
-          let rec dummies count env =
-            if count = 0 then env
-            else dummies (count - 1) (Core.zero_level :: env)
-          in
           let strengthened =
-            match
-              Core.eval e.core (dummies (level - inner.level) inner.env) term
-            with
-            | VSort strengthened -> strengthened
-            | _ -> raise (Internal "field sort")
+            match field_sort with
+            | VUniverse (VLevel (_, []))
+            | VProposition (VLevel (_, []))
+            | VOmega _ ->
+                field_sort
+            | _ -> (
+                let term = Core.quote e.core level (VSort field_sort) in
+                if Core.free_in_prefix (level - inner.level) term then
+                  fail e token
+                    "a field's universe cannot depend on earlier fields";
+                (* The extra entries are never read, so reuse the existing
+                   environment to interpret the outer indices. *)
+                match Core.eval e.core env term with
+                | VSort strengthened -> strengthened
+                | _ -> raise (Internal "field sort"))
           in
           if not (Core.sort_leq e.core inner.level strengthened !total) then
             fail e token "a field does not fit in the universe of its record")
@@ -286,11 +288,11 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       let with_record = bind e inner "" (Core.explicit "r") record_type in
       let record_value = VRigid (inner.level, []) in
       let projections = Array.make count 0 in
-      let values = ref [] in
+      let projection_env = ref inner.env in
       let space = ref (Scope.empty ()) in
       List.iteri
         (fun index (spelling, (binder : binder), term) ->
-          let field_type = Core.eval e.core (!values @ inner.env) term in
+          let field_type = Core.eval e.core !projection_env term in
           let field_term = quote e with_record field_type in
           let closed =
             close_hidden inner
@@ -314,7 +316,8 @@ let record ~body:elaborate ~between e ctx token name params signature body =
           in
           install e projection
             (wrap (inner.level + 1) (Body (Proj (Var 0, index, projection))));
-          values := Core.project e.core record_value index projection :: !values;
+          projection_env :=
+            Core.project e.core record_value index projection :: !projection_env;
           space :=
             Scope.add !space spelling
               {
