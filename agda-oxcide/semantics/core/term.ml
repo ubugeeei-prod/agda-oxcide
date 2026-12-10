@@ -92,7 +92,14 @@ type global = {
   mutable definition : definition;
 }
 
-type meta = { mutable solution : value option; origin : int }
+(* A frozen metavariable stands for something that is settled otherwise and
+   may no longer be solved: an equation that would need to solve it waits. *)
+type meta = {
+  mutable solution : value option;
+  origin : int;
+  mutable frozen : bool;
+}
+
 type postponed = { level : int; left : value; right : value; origin : int }
 type resource = Steps | Depth | Globals | Metas | Literal
 
@@ -141,7 +148,7 @@ let unknown_level = 1 lsl 40
 let dummy_global () =
   { name = ""; type_ = Var 0; type_value = VLit (Nat 0); definition = Axiom }
 
-let dummy_meta () = { solution = None; origin = 0 }
+let dummy_meta () = { solution = None; origin = 0; frozen = false }
 let zero_level = VLevel (0, [])
 let explicit name = { name; visibility = Explicit; irrelevant = false }
 
@@ -237,13 +244,15 @@ let fresh_meta st =
     Array.blit st.metas 0 metas 0 st.meta_count;
     st.metas <- metas);
   let id = st.meta_count in
-  st.metas.(id) <- { solution = None; origin = st.origin };
+  st.metas.(id) <- { solution = None; origin = st.origin; frozen = false };
   st.meta_count <- id + 1;
   id
 
 let meta_count st = st.meta_count
 let meta_origin st id = st.metas.(id).origin
 let meta_solved st id = st.metas.(id).solution <> None
+let meta_frozen st id = st.metas.(id).frozen
+let freeze_meta st id = st.metas.(id).frozen <- true
 let set_origin st origin = st.origin <- origin
 let origin st = st.origin
 let postponed st = st.postponed

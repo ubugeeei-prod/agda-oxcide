@@ -237,7 +237,7 @@ let function_sort ?(over_level = false) e ctx domain codomain =
 
 let unsolved e first limit =
   for meta = first to limit - 1 do
-    if not (Core.meta_solved e.core meta) then
+    if not (Core.meta_solved e.core meta || Core.meta_frozen e.core meta) then
       fail e
         (Core.meta_origin e.core meta)
         "unsolved metavariable: this implicit argument cannot be inferred"

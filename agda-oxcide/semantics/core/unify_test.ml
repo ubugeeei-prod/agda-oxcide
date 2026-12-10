@@ -124,6 +124,21 @@ let a_repetition_restricts_the_metavariable_to_what_is_mentioned () =
     (not (meta_solved st meta))
     "a metavariable was restricted for nothing"
 
+let a_frozen_metavariable_is_not_solved () =
+  let st = create () in
+  let meta = fresh_meta st in
+  let other = fresh_meta st in
+  freeze_meta st meta;
+  let x = variable 0 in
+  Unify.equate st 1 (VFlex (meta, [ EApp x ])) x;
+  require (not (meta_solved st meta)) "a frozen metavariable was solved";
+  require (postponed st <> []) "the equation was dropped";
+  (* It is equal to itself, and another metavariable may be solved to it. *)
+  Unify.equate st 1 (VFlex (meta, [ EApp x ])) (VFlex (meta, [ EApp x ]));
+  Unify.equate st 1 (VFlex (other, [ EApp x ])) (VFlex (meta, [ EApp x ]));
+  require (meta_solved st other) "nothing may be solved to a frozen one";
+  require (not (meta_solved st meta)) "a frozen metavariable was solved"
+
 let solutions_stay_in_scope_and_acyclic () =
   let st = create () in
   let meta = fresh_meta st in
@@ -322,6 +337,8 @@ let () =
         a_repeated_variable_is_an_argument_the_solution_ignores;
       case "a repetition restricts the metavariable to what is mentioned"
         a_repetition_restricts_the_metavariable_to_what_is_mentioned;
+      case "a frozen metavariable is not solved"
+        a_frozen_metavariable_is_not_solved;
       case "solutions stay in scope and acyclic"
         solutions_stay_in_scope_and_acyclic;
       case "undecided equations are postponed, not guessed"

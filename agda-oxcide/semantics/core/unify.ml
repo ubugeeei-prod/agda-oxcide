@@ -297,7 +297,11 @@ and prune st level meta spine value =
     | [] -> false
     | variable :: rest -> List.mem variable rest || repeated rest
   in
-  if (not (List.mem (-1) variables)) && repeated variables then
+  if
+    (not st.metas.(meta).frozen)
+    && (not (List.mem (-1) variables))
+    && repeated variables
+  then
     let mentioned = free_variables level (quote st level value) in
     (* The spine is innermost first; the solution binds outermost first. *)
     let arguments = List.rev variables in
@@ -346,6 +350,7 @@ and free_variables level term =
 and assign st level meta spine value =
   match invert st spine with
   | None -> false
+  | Some _ when st.metas.(meta).frozen -> false
   | Some (domain, map) -> (
       let depth = st.depth in
       match rename st meta domain level map value with
