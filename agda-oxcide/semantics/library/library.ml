@@ -238,6 +238,30 @@ data Int : Set where
 primitive primShowInteger : Int → String
 |}
 
+let literal_converter ~module_ ~class_ ~input_module ~input ~function_ ~builtin
+    =
+  Printf.sprintf
+    {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+
+module Agda.Builtin.%s where
+
+open import Agda.Primitive using (lsuc)
+open import Agda.Builtin.%s using (%s)
+
+record %s {a} (A : Set a) : Set (lsuc a) where
+  field
+    Constraint : %s → Set a
+    %s : (literal : %s) → {{_ : Constraint literal}} → A
+
+%s : ∀ {a} {A : Set a} {{r : %s A}} (literal : %s) →
+     {{_ : %s.Constraint r literal}} → A
+%s {{r}} literal {{p}} = %s.%s r literal {{p}}
+
+{-# BUILTIN %s %s #-}
+|}
+    module_ input_module input class_ input function_ input function_ class_
+    input class_ function_ class_ function_ builtin function_
+
 let modules =
   [
     ("Agda.Builtin.Bool", bool);
@@ -251,6 +275,17 @@ let modules =
     ("Agda.Builtin.Char", char);
     ("Agda.Builtin.String", string);
     ("Agda.Builtin.Int", int);
+    ( "Agda.Builtin.FromNat",
+      literal_converter ~module_:"FromNat" ~class_:"Number" ~input_module:"Nat"
+        ~input:"Nat" ~function_:"fromNat" ~builtin:"FROMNAT" );
+    ( "Agda.Builtin.FromNeg",
+      literal_converter ~module_:"FromNeg" ~class_:"Negative"
+        ~input_module:"Nat" ~input:"Nat" ~function_:"fromNeg" ~builtin:"FROMNEG"
+    );
+    ( "Agda.Builtin.FromString",
+      literal_converter ~module_:"FromString" ~class_:"IsString"
+        ~input_module:"String" ~input:"String" ~function_:"fromString"
+        ~builtin:"FROMSTRING" );
   ]
 
 let find : string -> string option =

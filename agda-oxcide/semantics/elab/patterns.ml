@@ -23,8 +23,10 @@ let rec pattern_of e ctx (expr : Parse.expr) =
       pattern_of_tree e ctx (resolve_operators ~sections:false e ctx atoms)
   | Parse.Literal -> (
       match (Lex.token e.tokens expr.first).#kind with
-      | Lex.Decimal | Lex.Natural -> (
+      | Lex.Decimal | Lex.Natural | Lex.Negative -> (
           let number = nat_literal e expr.first in
+          if Lex.kind e.tokens expr.first = Lex.Negative && number <> 0 then
+            fail e expr.first "negative literals cannot be used in patterns";
           match (builtin e "ZERO", builtin e "SUC") with
           | Some zero, Some suc when number <= 256 ->
               let rec build count =

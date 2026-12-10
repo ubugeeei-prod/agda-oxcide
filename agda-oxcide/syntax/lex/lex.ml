@@ -30,6 +30,7 @@ type kind =
   | Left_instance
   | Right_instance
   | Natural
+  | Negative
 
 type token = #{
   kind : kind;
@@ -113,6 +114,7 @@ let[@zero_alloc] kind_of_code = function
   | 28 -> Left_instance
   | 29 -> Right_instance
   | 30 -> Natural
+  | 31 -> Negative
   | _ -> End
 
 let[@zero_alloc] kind_code = function
@@ -120,6 +122,7 @@ let[@zero_alloc] kind_code = function
   | Keyword -> 1
   | Decimal -> 2
   | Natural -> 30
+  | Negative -> 31
   | String -> 3
   | Character -> 4
   | Whitespace -> 0x85
@@ -226,6 +229,7 @@ let kind_name = function
   | Keyword -> "keyword"
   | Decimal -> "decimal"
   | Natural -> "natural"
+  | Negative -> "negative"
   | String -> "string"
   | Character -> "character"
   | Whitespace -> "whitespace"
@@ -768,9 +772,9 @@ let[@zero_alloc strict] rec read_natural bytes base limit last position stop
 let[@zero_alloc] natural tokens index =
   let token = token tokens index in
   match token.#kind with
-  | Decimal | Natural ->
-      let start = token.#start in
-      let stop = start + token.#length in
+  | Decimal | Natural | Negative ->
+      let stop = token.#start + token.#length in
+      let start = token.#start + if token.#kind = Negative then 1 else 0 in
       let base = radix tokens.bytes start stop in
       let first = if base = 10 then start else start + 2 in
       read_natural tokens.bytes base (max_int / base) (max_int mod base) first
@@ -791,14 +795,19 @@ let[@zero_alloc strict] rec next_underscore bytes position stop =
 
 (* Whole numbers take precedence over mixfix names. A name can never use a
    numeral or keyword as one of its parts. *)
+let[@inline always] number_kind bytes start stop =
+  if start < stop && String.unsafe_get bytes start = '-' then
+    if natural_kind bytes (start + 1) stop = Name then Name else Negative
+  else natural_kind bytes start stop
+
 let classify_name tokens start length =
   let bytes = tokens.bytes in
   let stop = start + length in
-  let number = natural_kind bytes start stop in
+  let number = number_kind bytes start stop in
   if number <> Name then number
   else
     let reserved first last =
-      natural_kind bytes first last <> Name || keyword bytes first (last - first)
+      number_kind bytes first last <> Name || keyword bytes first (last - first)
     in
     let rec valid part =
       let index = next_underscore bytes part stop in

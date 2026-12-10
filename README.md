@@ -53,14 +53,14 @@ and cubical features remain open. [Roadmap](agda-oxcide/roadmap.md)
 
 | Compatibility corpus | Modules accepted |
 | --- | ---: |
-| Agda standard library | 567 / 1,187 |
+| Agda standard library | 573 / 1,187 |
 | Cubical | 1 / 1,091 |
 | agda-categories | 47 / 502 |
 | agda2hs libraries | 0 / 103 |
 | Agda primitive modules | 0 / 36 |
 
 The table records direct `agx check` results at the pinned revisions on
-2026-12-11. [Compatibility run](.x/bench/history/2026_12_11_captured_let_values/README.md)
+2026-12-11. [Compatibility run](.x/bench/history/2026_12_11_literal_converters/README.md)
 
 For a generated signature with 512 independently generalized types,
 the median fresh check took 59 ms with agx and 8.67–8.78 s with Agda 2.8.0
@@ -72,6 +72,10 @@ the same machine. [Timing conditions and samples](.x/bench/history/2026_12_11_ov
 
 For `Data.Fin.Properties` and its imports, the median source check took
 507 ms with agx and 56.28 s with Agda 2.8.0. [Timing conditions and samples](.x/bench/history/2026_12_11_recursive_constructor/README.md#fresh-source-checks-of-datafinproperties)
+
+For 4,000 generated definitions using a renamed hexadecimal literal
+converter, fresh checks took 22.3–22.6 ms with agx and 7.72–7.74 s with
+Agda 2.8.0. [Timing conditions and samples](.x/bench/history/2026_12_11_literal_converters/README.md#fresh-comparison-with-agda-280)
 
 For an 8 MiB ASCII string literal, formatting fell from 64 ms to
 9–10 ms with byte-identical output. The isolated lexer was 16.4–16.6

@@ -18,9 +18,9 @@ let closes_idiom cursor = kind cursor = Lex.Name && word cursor "⦈"
 let starts_atom cursor =
   match kind cursor with
   | Lex.Name -> not (closes_idiom cursor)
-  | Lex.Underscore | Lex.Hole | Lex.Decimal | Lex.Natural | Lex.String
-  | Lex.Character | Lex.Left_paren | Lex.Left_brace | Lex.Left_instance
-  | Lex.Dot ->
+  | Lex.Underscore | Lex.Hole | Lex.Decimal | Lex.Natural | Lex.Negative
+  | Lex.String | Lex.Character | Lex.Left_paren | Lex.Left_brace
+  | Lex.Left_instance | Lex.Dot ->
       true
   | Lex.Keyword -> word cursor "record"
   | _ -> false
@@ -630,7 +630,7 @@ and atom cursor =
     | Lex.Hole ->
         ignore (take cursor);
         node cursor first Question
-    | Lex.Decimal | Lex.Natural | Lex.String | Lex.Character ->
+    | Lex.Decimal | Lex.Natural | Lex.Negative | Lex.String | Lex.Character ->
         ignore (take cursor);
         if
           raw_kind cursor cursor.position = Lex.Dot

@@ -149,9 +149,12 @@ let apply_directive e token (contents : entity Scope.t)
       Scope.add_module result [ target ]
         (Option.get (Scope.find_module contents [ name ]))
     else
-      let result =
-        Scope.add result target (Option.get (Scope.find contents name))
-      in
+      let entry = Option.get (Scope.find contents name) in
+      (match entry.entity with
+      | Global { id; _ } when not (String.equal name target) ->
+          note_literal_name e id target
+      | _ -> ());
+      let result = Scope.add result target entry in
       match Scope.find_module contents [ name ] with
       | Some inner -> Scope.add_module result [ target ] inner
       | None -> result

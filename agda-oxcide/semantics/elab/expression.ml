@@ -280,10 +280,18 @@ and infer e ctx (expr : Parse.expr) =
           apply_arguments e ctx expr.first term type_ arguments)
   | Parse.Ident | Parse.Raw_app _ -> infer_tree e ctx (tree_of e ctx expr)
   | Parse.Literal -> (
-      match (Lex.token e.tokens expr.first).#kind with
-      | Lex.Decimal | Lex.Natural -> (
+      let kind = Lex.kind e.tokens expr.first in
+      match kind with
+      | Lex.Decimal | Lex.Natural | Lex.Negative -> (
           match builtin e "NATURAL" with
-          | Some nat -> (Lit (Nat (nat_literal e expr.first)), VDef (nat, []))
+          | Some nat ->
+              let magnitude = nat_literal e expr.first in
+              let negative = kind = Lex.Negative && magnitude <> 0 in
+              let converter =
+                if negative then Interface.From_neg else Interface.From_nat
+              in
+              literal_application e ctx expr converter (Lit (Nat magnitude))
+                (VDef (nat, []))
           | None ->
               fail e expr.first
                 "natural literals need the NATURAL builtin (Agda.Builtin.Nat)")
@@ -301,7 +309,12 @@ and infer e ctx (expr : Parse.expr) =
                     ("CHAR", Character scalar)
               in
               match builtin e name with
-              | Some id -> (Lit term, VDef (id, []))
+              | Some id ->
+                  if name = "STRING" then
+                    literal_application e ctx expr Interface.From_string
+                      (Lit term)
+                      (VDef (id, []))
+                  else (Lit term, VDef (id, []))
               | None ->
                   fail e expr.first
                     ("this literal needs the " ^ name ^ " builtin")))
@@ -329,6 +342,26 @@ and infer e ctx (expr : Parse.expr) =
       fail e expr.first "a hidden argument is not expected here"
   | Parse.Dot _ | Parse.As _ | Parse.Absurd | Parse.Ellipsis ->
       fail e expr.first "this pattern syntax is not an expression"
+
+and literal_application e ctx (expr : Parse.expr) converter raw type_ =
+  let id = literal_converter e converter in
+  if id >= 0 then
+    let head, converter_type = global_reference e ctx id 0 in
+    let tree = Mixfix.Leaf expr in
+    let argument =
+      {
+        (argument_of e tree) with
+        arg_checker =
+          Some
+            (fun ctx expected ->
+              unify e ctx expr.first type_ expected;
+              raw);
+      }
+    in
+    apply_arguments e ctx expr.first head converter_type [ argument ]
+  else if converter = Interface.From_neg then
+    fail e expr.first "negative literals need the FROMNEG builtin"
+  else (raw, type_)
 
 and check_do e ctx (origin : Parse.expr) statements result expected =
   match statements with

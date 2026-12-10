@@ -136,7 +136,7 @@ and fixity cursor first associativity =
   ignore (take cursor);
   let level =
     match kind cursor with
-    | Lex.Decimal | Lex.Name -> (
+    | Lex.Decimal | Lex.Negative | Lex.Name -> (
         let text = Lex.text cursor.tokens (take cursor) in
         let text =
           if

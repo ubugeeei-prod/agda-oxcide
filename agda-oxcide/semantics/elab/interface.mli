@@ -1,5 +1,7 @@
 @@ portable
 
+type literal = From_nat | From_neg | From_string
+
 (** What a checked module gives to the modules that import it.
 
     Checking a module binds builtins and registers instances for the whole
@@ -25,6 +27,7 @@ and 'scope event =
   | Imported of string * 'scope t
       (** The name it imported and the module that answered. *)
   | Bound of string * int  (** A builtin and the definition it names. *)
+  | Literal_converter of literal * int
   | Naturals of { zero : int; suc : int }
       (** The constructors that natural literals stand for. *)
   | Boolean of { value : bool; constructor : int }
@@ -44,6 +47,11 @@ val happened : loaded:'scope view -> 'scope view -> 'scope event -> unit
 val builtin : loaded:'scope view -> 'scope view -> string -> int option
 (** What the session binds a builtin to. When the module's own view answers
     otherwise, the module is no longer reusable. *)
+
+val literal_converter : 'scope view -> literal -> int
+[@@zero_alloc strict]
+(** The converter definition the current module can use, or [-1] when no local
+    declaration or import bound it. *)
 
 val candidates : 'scope view -> int -> int list
 (** The instances registered for a head, newest first. *)

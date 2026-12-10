@@ -73,6 +73,7 @@ let session ?max_steps ?max_depth () =
     irrelevant = Hashtbl.create 16;
     generalized = Hashtbl.create 16;
     kept_types = Hashtbl.create 16;
+    literal_names = Hashtbl.create 4;
     fields = Hashtbl.create 64;
     field_names = Hashtbl.create 64;
   }

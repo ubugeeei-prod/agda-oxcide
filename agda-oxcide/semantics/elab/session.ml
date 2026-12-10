@@ -99,6 +99,7 @@ type session = {
   mutable generalizables : generalizable array;
   mutable generalizable_count : int;
   mutable definitions : int;
+  literal_names : (int, Spellings.t) Hashtbl.t;
   irrelevant : (int, unit) Hashtbl.t;
   (* For the projection of a record field, the record and the field's index. *)
   fields : (int, int * int) Hashtbl.t;
@@ -568,6 +569,30 @@ let field_of e ctx (atom : Parse.expr) =
 
 let builtin e name =
   Interface.builtin ~loaded:e.session.loaded e.session.view name
+
+let note_literal_name e id name =
+  let names =
+    match Hashtbl.find_opt e.session.literal_names id with
+    | Some names -> names
+    | None -> Spellings.of_list []
+  in
+  Hashtbl.replace e.session.literal_names id (Spellings.add name names)
+
+let literal_converter e kind =
+  let id = Interface.literal_converter e.session.view kind in
+  if id < 0 || kind = Interface.From_neg then id
+  else
+    match Hashtbl.find_opt e.session.literal_names id with
+    | Some names
+      when Spellings.exists
+             (fun name ->
+               Core.tick e.core;
+               match Scope.find e.scope name with
+               | Some { entity = Global { id = found; _ }; _ } -> found = id
+               | _ -> false)
+             names ->
+        id
+    | _ -> -1
 
 let happened e event =
   Interface.happened ~loaded:e.session.loaded e.session.view event

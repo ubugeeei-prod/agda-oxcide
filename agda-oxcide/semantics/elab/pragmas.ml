@@ -400,6 +400,20 @@ let pragma e token =
         | _ -> fail e token ("expected a datatype: " ^ name)
       in
       match builtin with
+      | "FROMNAT" | "FROMNEG" | "FROMSTRING" -> (
+          match Scope.find e.scope name with
+          | Some { entity = Global { id; prefix = 0; parameters = 0; _ }; _ } ->
+              let kind =
+                match builtin with
+                | "FROMNAT" -> Interface.From_nat
+                | "FROMNEG" -> Interface.From_neg
+                | _ -> Interface.From_string
+              in
+              note_literal_name e id name;
+              happened e (Interface.Literal_converter (kind, id))
+          | Some { entity = Global _; _ } ->
+              unsupported e token "a literal converter with module parameters"
+          | _ -> fail e token ("expected a defined name: " ^ name))
       | "NATURAL" -> (
           let id, info = datatype () in
           match info.constructors with

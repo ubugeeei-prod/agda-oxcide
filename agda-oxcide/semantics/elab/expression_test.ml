@@ -4,6 +4,43 @@ open Source_cases
 
 let () =
   describe "expression" @@ fun it ->
+  it "should require a conversion before using a negative literal" (fun () ->
+      rejects "negative : ℕ\nnegative = -2\n" "need the FROMNEG builtin");
+  it "should ignore converters loaded for an unrelated module" (fun () ->
+      let modules =
+        [
+          ( "Conversion",
+            {|
+module Conversion where
+open import Agda.Builtin.Nat using (Nat)
+negate : Nat → Nat
+negate n = n
+{-# BUILTIN FROMNEG negate #-}
+|}
+          );
+          ( "UsesNegative",
+            {|
+module UsesNegative where
+open import Agda.Builtin.Nat using (Nat)
+negative : Nat
+negative = -2
+|}
+          );
+        ]
+      in
+      rejects ~modules "import Conversion\nimport UsesNegative\n"
+        "need the FROMNEG builtin");
+  it "should check the literal argument against the converter's domain"
+    (fun () ->
+      rejects
+        {|
+from-negative : Bool → ℕ
+from-negative _ = 0
+{-# BUILTIN FROMNEG from-negative #-}
+negative : ℕ
+negative = -2
+|}
+        "!=<");
   it "should compare values of a record with singleton fields by eta" (fun () ->
       let prefix =
         {|

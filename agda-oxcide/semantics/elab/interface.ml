@@ -1,3 +1,5 @@
+type literal = From_nat | From_neg | From_string
+
 type 'scope t = {
   id : int;
   path : string;
@@ -11,6 +13,7 @@ type 'scope t = {
 and 'scope event =
   | Imported of string * 'scope t
   | Bound of string * int
+  | Literal_converter of literal * int
   | Naturals of { zero : int; suc : int }
   | Boolean of { value : bool; constructor : int }
   | Instance of { head : int; candidate : int }
@@ -24,6 +27,9 @@ type 'scope view = {
   mutable suc : int;
   mutable true_ : int;
   mutable false_ : int;
+  mutable from_nat : int;
+  mutable from_neg : int;
+  mutable from_string : int;
   (* The module's own events, newest first. *)
   mutable log : 'scope event list;
   mutable reusable : bool;
@@ -39,6 +45,9 @@ let view () =
     suc = -1;
     true_ = -1;
     false_ = -1;
+    from_nat = -1;
+    from_neg = -1;
+    from_string = -1;
     log = [];
     reusable = true;
     nested = 0;
@@ -52,6 +61,9 @@ let rec apply : type scope. scope view -> scope event -> unit =
         if not interface.reusable then view.reusable <- false;
         List.iter (apply view) interface.events)
   | Bound (name, id) -> Hashtbl.replace view.builtins name id
+  | Literal_converter (From_nat, id) -> view.from_nat <- id
+  | Literal_converter (From_neg, id) -> view.from_neg <- id
+  | Literal_converter (From_string, id) -> view.from_string <- id
   | Naturals { zero; suc } ->
       view.zero <- zero;
       view.suc <- suc
@@ -88,6 +100,11 @@ let builtin ~loaded view name =
   let found = Hashtbl.find_opt loaded.builtins name in
   if Hashtbl.find_opt view.builtins name <> found then view.reusable <- false;
   found
+
+let[@zero_alloc strict] literal_converter view = function
+  | From_nat -> view.from_nat
+  | From_neg -> view.from_neg
+  | From_string -> view.from_string
 
 let candidates view head =
   Option.value (Hashtbl.find_opt view.instances head) ~default:[]

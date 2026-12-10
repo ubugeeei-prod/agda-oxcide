@@ -238,3 +238,56 @@ stars-idiom h (a ∷ as)
 
 stars-bracket : ∀ f as → stars (bracket f as) ≡ length as
 stars-bracket f as rewrite stars-idiom (pure f) as = +-zero (length as)
+
+module LiteralOverloading where
+  open import Agda.Builtin.Int using (Int; negsuc)
+  open import Agda.Builtin.String using (String)
+  open import Agda.Builtin.Unit using (⊤; tt)
+  open import Agda.Builtin.FromNat using (Number)
+  open import Agda.Builtin.FromNeg using (Negative)
+  open import Agda.Builtin.FromString using (IsString)
+
+  data Wrapped : Set where
+    number : ℕ → Wrapped
+    label : String → Wrapped
+
+  negate : ℕ → Int
+  negate zero = negsuc zero
+  negate (suc n) = negsuc n
+
+  instance
+    numbers : Number Wrapped
+    numbers = record { Constraint = λ _ → ⊤; fromNat = λ n → number n }
+
+    negatives : Negative Int
+    negatives = record { Constraint = λ _ → ⊤; fromNeg = λ n → negate n }
+
+    strings : IsString Wrapped
+    strings = record { Constraint = λ _ → ⊤; fromString = λ s → label s }
+
+    trivial : ⊤
+    trivial = tt
+
+  -- Positive and string literals use their native types without an
+  -- unqualified conversion function. Negative literals use FROMNEG.
+  ten : ℕ
+  ten = 10
+
+  spelling : String
+  spelling = "label"
+
+  negative-proof : -0xA ≡ negsuc 9
+  negative-proof = refl
+
+  module Renamed where
+    open Agda.Builtin.FromNat renaming (fromNat to convert-number)
+    open Agda.Builtin.FromString renaming (fromString to convert-string)
+
+    number-proof : 0b1010 ≡ number ten
+    number-proof = refl
+
+    negative-zero : -0 ≡ number zero
+    negative-zero = refl
+
+    string-proof : "label" ≡ label spelling
+    string-proof = refl
