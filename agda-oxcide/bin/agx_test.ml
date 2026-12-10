@@ -146,11 +146,15 @@ let () =
       Exec.with_directory (fun directory ->
           let source = Filename.concat directory "style.agda" in
           write source "U : Set₁  \nU = Set  ";
+          containing (expect 2 [ "fmt"; source; source ]).stderr
+            "fmt writes one file to stdout; use --check for multiple files";
           ignore (expect 1 [ "fmt"; "--check"; source ]);
           containing (expect 1 [ "lint"; source ]).stderr "trailing whitespace";
           let formatted = (expect 0 [ "fmt"; source ]).stdout in
           write source formatted;
           ignore (expect 0 [ "fmt"; "--check"; source ]);
+          equal_string ~expected:""
+            (expect 0 [ "fmt"; "--check"; source; source ]).stdout;
           ignore (expect 0 [ "lint"; source ]);
           containing (expect 0 [ "check"; source ]).stdout "(1 definitions)";
           write source "\255";
@@ -252,6 +256,26 @@ let () =
           [ "check"; "--jobs"; "4"; identity; "-"; identity ]
       in
       containing result.stdout "<stdin> (1 definitions)");
+  it "should resolve imports from a parsed qualified module header" (fun () ->
+      Exec.with_directory (fun directory ->
+          let nested = Filename.concat directory "Nested" in
+          Unix.mkdir nested 0o700;
+          let root = Filename.concat nested "Root.agda" in
+          write
+            (Filename.concat directory "Dependency.agda")
+            "module Dependency where\nU : Set₁\nU = Set\n";
+          write root
+            "module Nested.Root where\n\
+             open import Dependency\n\
+             V : Set₁\n\
+             V = U\n";
+          equal_string
+            ~expected:(Printf.sprintf "checked %s (1 definitions)\n" root)
+            (expect 0 [ "check"; root ]).stdout;
+          containing (expect 0 [ "dump"; "hir"; root ]).stdout "agx-ir hir v2";
+          equal_string
+            ~expected:(Printf.sprintf "no goals %s\n" root)
+            (expect 0 [ "prove"; root ]).stdout));
   it "should report import read failures in input order on every domain"
     (fun () ->
       Exec.with_directory (fun directory ->

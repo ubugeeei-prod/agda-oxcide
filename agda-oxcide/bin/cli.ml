@@ -13,14 +13,35 @@ let dump_usage =
    Print a human-readable dump for inspection and snapshot review."
 
 type dump = Lossless | Hir
-type dump_request = { stage : dump; mutable max_dump_bytes : int }
+type dump_request = { stage : dump; max_dump_bytes : int }
 
-type workflow =
+type command_kind =
   | Checking
   | Formatting
   | Linting
   | Proving
-  | Dumping of dump_request
+  | Dumping of dump
+
+type input_files = { first : string; rest : string list }
+
+type command =
+  | Check of { files : input_files; jobs : int option }
+  | Format of string
+  | Check_format of input_files
+  | Lint of input_files
+  | Prove of { files : input_files; max_search : int }
+  | Dump of dump_request * string
+
+type color = Auto | Always | Never
+
+type request = {
+  command : command;
+  max_bytes : int;
+  max_steps : int;
+  includes : string list;
+  diagnostic_mode : Diag.mode;
+  color : color;
+}
 
 let one_line text =
   let limit = ref (min 4096 (String.length text)) in
@@ -70,20 +91,13 @@ let with_source ~read_source ~max_bytes budget path use =
 
 (* Imported modules are files below the checked file's module root or an
    include directory. Their bytes count against the same input budget. *)
-let loader ~read_import ~max_bytes ~includes budget path source =
+let loader ~read_import ~max_bytes ~includes budget path syntax =
   let depth =
-    match Check.scan source with
-    | Error _ -> 0
-    | Ok tokens -> (
-        match Check.parse tokens with
-        | Error _ -> 0
-        | Ok syntax -> (
-            match Parse.header syntax with
-            | Some (name, _) ->
-                List.length
-                  (String.split_on_char '.' (Parse.name_text tokens name))
-                - 1
-            | None -> 0))
+    match Parse.header syntax with
+    | None -> 0
+    | Some (name, _) ->
+        let name = Parse.name_text (Parse.tokens syntax) name in
+        List.length (String.split_on_char '.' name) - 1
   in
   let rec up directory count =
     if count = 0 then directory else up (Filename.dirname directory) (count - 1)
@@ -160,9 +174,20 @@ let render_diagnostic ~mode ~color display (diagnostic : Check.diagnostic) =
   in
   (status, err)
 
-let check_source ~max_bytes ~max_steps ~path ~display resolve source =
-  with_loader ~display resolve (fun load ->
-      Check.run ~max_bytes ~max_steps ~path ~load source)
+let with_parsed_source ~read_import ~max_bytes ~includes budget ~path ~display
+    source run =
+  let* syntax =
+    Result.bind (Check.scan ~max_bytes source) Check.parse
+    |> Result.map_error (diagnostic_failure display)
+  in
+  let resolve = loader ~read_import ~max_bytes ~includes budget path syntax in
+  with_loader ~display resolve (fun load -> run ~load syntax)
+
+let check_source ~read_import ~max_bytes ~includes budget ~path ~display source
+    =
+  with_parsed_source ~read_import ~max_bytes ~includes budget ~path ~display
+    source (fun ~load syntax ->
+      Check.from_syntax ~max_steps:budget.steps ~path ~load syntax)
 
 let check_summary budget display result =
   budget.steps <- Check.remaining_steps result;
@@ -173,11 +198,8 @@ let check_file ~reader ~max_bytes ~includes budget path =
   with_source ~read_source:reader.read ~max_bytes budget path
     (fun ~display source ->
       let read_import path ~limit = reader.read (Import path) ~limit in
-      let resolve =
-        loader ~read_import ~max_bytes ~includes budget path source
-      in
       let+ result =
-        check_source ~max_bytes ~max_steps:budget.steps ~path ~display resolve
+        check_source ~read_import ~max_bytes ~includes budget ~path ~display
           source
       in
       check_summary budget display result)
@@ -321,17 +343,17 @@ let lint_source ~mode ~color ~display ~source tokens =
     Cli_io.flush Stderr);
   if Lint.clean result then Ok () else Error Lint_findings
 
-let execute ~reader mode arguments =
+let parse_request mode arguments =
   let max_bytes = ref (16 * 1024 * 1024) in
   let remaining_steps = ref step_budget in
   let includes = ref [] in
   let files = ref [] in
   let check_format = ref false in
-  let remaining_search = ref 4096 in
-  let remaining_goals = ref 64 in
-  let jobs = ref 0 in
+  let max_search = ref 4096 in
+  let jobs = ref None in
+  let max_dump_bytes = ref dump_byte_limit in
   let diagnostic_mode = ref Diag.Rich in
-  let color_mode = ref "auto" in
+  let color = ref Auto in
   let nonnegative name target value =
     if value < 0 then raise (Arg.Bad (name ^ " must be nonnegative"));
     target := value
@@ -340,7 +362,7 @@ let execute ~reader mode arguments =
     (if mode = Proving then
        [
          ( "--max-search",
-           Arg.Int (nonnegative "max-search" remaining_search),
+           Arg.Int (nonnegative "max-search" max_search),
            " Shared proof search budget" );
        ]
      else [])
@@ -350,7 +372,7 @@ let execute ~reader mode arguments =
              Arg.Int
                (fun value ->
                  if value <= 0 then raise (Arg.Bad "jobs must be positive");
-                 jobs := value),
+                 jobs := Some value),
              "N Check files on up to N domains (default: all available)" );
          ]
        else [])
@@ -362,7 +384,7 @@ let execute ~reader mode arguments =
          ]
        else [])
     @ (match mode with
-      | Dumping request ->
+      | Dumping _ ->
           [
             ( "--max-dump-bytes",
               Arg.Int
@@ -370,7 +392,7 @@ let execute ~reader mode arguments =
                   if value < 1 || value > dump_byte_limit then
                     raise
                       (Arg.Bad "--max-dump-bytes must be between 1 and 1048576");
-                  request.max_dump_bytes <- value),
+                  max_dump_bytes := value),
               "N Maximum dump bytes (up to 1 MiB)" );
           ]
       | Checking | Formatting | Linting | Proving -> [])
@@ -385,7 +407,11 @@ let execute ~reader mode arguments =
           "MODE Diagnostic presentation: rich, compact, or json" );
         ( "--color",
           Arg.Symbol
-            ([ "auto"; "always"; "never" ], fun mode -> color_mode := mode),
+            ( [ "auto"; "always"; "never" ],
+              function
+              | "always" -> color := Always
+              | "never" -> color := Never
+              | _ -> color := Auto ),
           "MODE ANSI styling for rich diagnostics" );
         ( "-",
           Arg.Unit (fun () -> files := "-" :: !files),
@@ -404,96 +430,156 @@ let execute ~reader mode arguments =
   Arg.parse_argv ~current:(ref 0) arguments options
     (fun file -> files := file :: !files)
     (match mode with Dumping _ -> dump_usage | _ -> usage);
-  let files = List.rev !files in
-  if files = [] then raise (Arg.Bad "expected at least one file");
-  (match mode with
-  | Dumping _ when List.length files <> 1 ->
-      raise (Arg.Bad "dump expects exactly one file")
-  | _ -> ());
-  if mode = Formatting && (not !check_format) && List.length files <> 1 then
-    raise
-      (Arg.Bad "fmt writes one file to stdout; use --check for multiple files");
-  if List.length files > 1024 then
-    raise (Arg.Bad "at most 1024 files per request");
-  let includes = List.rev !includes in
-  let max_bytes = !max_bytes in
-  let diagnostic_mode = !diagnostic_mode in
-  let color =
-    !color_mode = "always" || (!color_mode = "auto" && stderr_is_terminal ())
+  let files =
+    match List.rev !files with
+    | [] -> raise (Arg.Bad "expected at least one file")
+    | first :: rest -> { first; rest }
   in
-  let budget = { steps = !remaining_steps; bytes = byte_budget } in
+  let single_file message =
+    match files.rest with
+    | [] -> files.first
+    | _ :: _ -> raise (Arg.Bad message)
+  in
+  let command =
+    match mode with
+    | Checking -> Check { files; jobs = !jobs }
+    | Formatting when !check_format -> Check_format files
+    | Formatting ->
+        Format
+          (single_file
+             "fmt writes one file to stdout; use --check for multiple files")
+    | Linting -> Lint files
+    | Proving -> Prove { files; max_search = !max_search }
+    | Dumping stage ->
+        Dump
+          ( { stage; max_dump_bytes = !max_dump_bytes },
+            single_file "dump expects exactly one file" )
+  in
+  if List.length files.rest >= 1024 then
+    raise (Arg.Bad "at most 1024 files per request");
+  {
+    command;
+    max_bytes = !max_bytes;
+    max_steps = !remaining_steps;
+    includes = List.rev !includes;
+    diagnostic_mode = !diagnostic_mode;
+    color = !color;
+  }
+
+let execute ~reader
+    { command; max_bytes; max_steps; includes; diagnostic_mode; color } =
+  let color =
+    match color with
+    | Auto -> stderr_is_terminal ()
+    | Always -> true
+    | Never -> false
+  in
+  let budget = { steps = max_steps; bytes = byte_budget } in
   let read_import path ~limit = read (Import path) ~limit in
-  let process path =
+  let process run path =
     with_source ~read_source:read ~max_bytes budget path (fun ~display source ->
-        let resolve () =
-          loader ~read_import ~max_bytes ~includes budget path source
-        in
-        let check source =
-          check_source ~max_bytes ~max_steps:budget.steps ~path ~display
-            (resolve ()) source
-        in
-        try
-          match mode with
-          | Checking ->
-              let+ checked = check source in
-              write_stdout (check_summary budget display checked)
-          | Dumping request ->
-              let+ text = dump_ir ~display ~max_bytes ~check request source in
-              write_stdout text
-          | Proving ->
-              let+ result =
-                with_loader ~display (resolve ()) (fun load ->
-                    Prove.run ~max_bytes ~max_steps:budget.steps ~path ~load
-                      ~max_search:!remaining_search ~max_goals:!remaining_goals
-                      source)
-              in
-              budget.steps <- Check.remaining_steps result.checked;
-              remaining_search := result.remaining_search;
-              remaining_goals := !remaining_goals - List.length result.solutions;
-              let tokens = Parse.tokens (Check.syntax result.checked) in
-              List.iter
-                (fun (solution : Prove.solution) ->
-                  let token = Lex.token tokens solution.token in
-                  write_stdout
-                    (Printf.sprintf "proof %s:%d:%d\n%s\n" display token.#line
-                       token.#column solution.replacement))
-                result.solutions;
-              if result.solutions = [] then
-                write_stdout (Printf.sprintf "no goals %s\n" display)
-          | Formatting | Linting ->
-              let tokens = Lex.scan ~max_bytes source in
-              let* () =
-                match Check.lexical_diagnostic tokens with
-                | None -> Ok ()
-                | Some diagnostic ->
-                    Error (diagnostic_failure display diagnostic)
-              in
-              if mode = Linting then
-                lint_source ~mode:diagnostic_mode ~color ~display ~source tokens
-              else if !check_format then
-                if Fmt.plan tokens = [] then Ok ()
-                else Error (Needs_formatting display)
-              else (
-                write Stdout (Fmt.render tokens);
-                Ok ())
+        try run ~path ~display source
         with Lex.Resource_exhausted _ | Fmt.Resource_exhausted ->
           Error (Tooling_limit display))
   in
-  let jobs = if !jobs = 0 then Parallel.available () else !jobs in
-  let result =
-    if
-      mode = Checking && jobs > 1
-      && List.length files > 1
-      && not (List.mem "-" files)
-    then
-      check_files ~reader ~mode:diagnostic_mode ~color ~jobs ~max_bytes
-        ~max_steps:budget.steps ~includes files
-      |> process_files (Result.map write_stdout)
-    else
-      process_files process files
-      |> Result.map_error (format_failure ~mode:diagnostic_mode ~color)
+  let process_inputs run { first; rest } =
+    let process = process run in
+    let* () = process first in
+    process_files process rest
   in
-  match result with Ok () -> 0 | Error failure -> write_failure failure
+  let scan ~display source =
+    let tokens = Lex.scan ~max_bytes source in
+    match Check.lexical_diagnostic tokens with
+    | None -> Ok tokens
+    | Some diagnostic -> Error (diagnostic_failure display diagnostic)
+  in
+  let format ~check ~path:_ ~display source =
+    let* tokens = scan ~display source in
+    if check then
+      if Fmt.plan tokens = [] then Ok () else Error (Needs_formatting display)
+    else (
+      write Stdout (Fmt.render tokens);
+      Ok ())
+  in
+  let finish result =
+    match result with
+    | Ok () -> 0
+    | Error failure ->
+        write_failure (format_failure ~mode:diagnostic_mode ~color failure)
+  in
+  match command with
+  | Check { files; jobs } ->
+      let jobs =
+        match jobs with Some value -> value | None -> Parallel.available ()
+      in
+      if
+        jobs > 1 && files.rest <> [] && files.first <> "-"
+        && not (List.mem "-" files.rest)
+      then
+        let results =
+          check_files ~reader ~mode:diagnostic_mode ~color ~jobs ~max_bytes
+            ~max_steps ~includes
+            (files.first :: files.rest)
+        in
+        match process_files (Result.map write_stdout) results with
+        | Ok () -> 0
+        | Error failure -> write_failure failure
+      else
+        process_inputs
+          (fun ~path ~display source ->
+            let+ checked =
+              check_source ~read_import ~max_bytes ~includes budget ~path
+                ~display source
+            in
+            write_stdout (check_summary budget display checked))
+          files
+        |> finish
+  | Format file -> process (format ~check:false) file |> finish
+  | Check_format files -> process_inputs (format ~check:true) files |> finish
+  | Lint files ->
+      process_inputs
+        (fun ~path:_ ~display source ->
+          let* tokens = scan ~display source in
+          lint_source ~mode:diagnostic_mode ~color ~display ~source tokens)
+        files
+      |> finish
+  | Prove { files; max_search } ->
+      let remaining_search = ref max_search in
+      let remaining_goals = ref 64 in
+      process_inputs
+        (fun ~path ~display source ->
+          let+ result =
+            with_parsed_source ~read_import ~max_bytes ~includes budget ~path
+              ~display source (fun ~load syntax ->
+                Prove.from_syntax ~max_steps:budget.steps ~path ~load
+                  ~max_search:!remaining_search ~max_goals:!remaining_goals
+                  syntax)
+          in
+          budget.steps <- Check.remaining_steps result.checked;
+          remaining_search := result.remaining_search;
+          remaining_goals := !remaining_goals - List.length result.solutions;
+          let tokens = Parse.tokens (Check.syntax result.checked) in
+          List.iter
+            (fun (solution : Prove.solution) ->
+              let token = Lex.token tokens solution.token in
+              write_stdout
+                (Printf.sprintf "proof %s:%d:%d\n%s\n" display token.#line
+                   token.#column solution.replacement))
+            result.solutions;
+          if result.solutions = [] then
+            write_stdout (Printf.sprintf "no goals %s\n" display))
+        files
+      |> finish
+  | Dump (request, file) ->
+      process
+        (fun ~path ~display source ->
+          let check =
+            check_source ~read_import ~max_bytes ~includes budget ~path ~display
+          in
+          let+ text = dump_ir ~display ~max_bytes ~check request source in
+          write_stdout text)
+        file
+      |> finish
 
 let main ~reader arguments =
   let print_line text =
@@ -507,9 +593,9 @@ let main ~reader arguments =
   | _ :: "dump" :: (("lossless" | "hir") as stage) :: _ ->
       use_binary_streams ();
       let stage = if stage = "lossless" then Lossless else Hir in
-      execute ~reader
-        (Dumping { stage; max_dump_bytes = dump_byte_limit })
+      parse_request (Dumping stage)
         (Array.sub arguments 2 (Array.length arguments - 2))
+      |> execute ~reader
   | [ _; "lsp" ] ->
       use_binary_streams ();
       serve_lsp ()
@@ -521,7 +607,8 @@ let main ~reader arguments =
         | "lint" -> Linting
         | _ -> Proving
       in
-      execute ~reader mode (Array.sub arguments 1 (Array.length arguments - 1))
+      parse_request mode (Array.sub arguments 1 (Array.length arguments - 1))
+      |> execute ~reader
   | _ -> raise (Arg.Bad usage)
 
 let run ~reader ~console arguments =

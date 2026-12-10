@@ -95,6 +95,10 @@ isolates OxCaml region allocation and nullable lookup on permuted contexts as
 well as the existing identity path. Paired process order alternates to reduce
 host-load bias. It reports GC allocation separately from local-region memory.
 
+The [CLI parse-once comparison](history/2026_12_10_cli_parse_once/README.md)
+measures command parsing and syntax reuse through the native check, HIR
+dump, proof search, and formatting entrypoints.
+
 ## Continuous collection
 
 From the checkout, run `nix run .#x -- benchmark` with Node.js 24 and `/usr/bin/time`
