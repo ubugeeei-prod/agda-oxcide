@@ -1,6 +1,6 @@
 # Test-only dependencies: property tests and mutation testing
 
-Status: proposed in a pull request; the owner decides.
+Status: adopted by a maintainer without a pull request; the owner may revisit it.
 
 ## Decision
 
@@ -74,7 +74,7 @@ mutants of `size_change` took under a minute.
 ## Open questions
 
 - Upstream the OxCaml patches to `mutaml` and `ppx_deriving_yojson`, or keep
-  them as pins in this repository? Superseded by 0106: the repository owns its
+  them as pins in this repository? Superseded by 0108: the repository owns its
   mutation testing and needs neither.
 - Which other modules get properties first? Candidates with a clear reference
   are `Mixfix` resolution against a brute-force parser and `Unify.invert`

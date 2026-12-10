@@ -1,12 +1,12 @@
 # Mutation testing owned by the repository
 
-Status: proposed in a pull request; the owner decides.
+Status: adopted by a maintainer without a pull request; the owner may revisit it.
 
 ## Decision
 
 `./x mutate DIRECTORY [TEST_DIRECTORY...]` runs mutation testing on the
 implementations in a directory. It is a development task in `.x/mutate/`. It
-does not use `mutaml`: record 0105 found that `mutaml` builds against OxCaml
+does not use `mutaml`: record 0107 found that `mutaml` builds against OxCaml
 only after patches to it and to `ppx_deriving_yojson`. Those patches would
 break again whenever OxCaml's syntax tree changes.
 
@@ -44,14 +44,14 @@ All numbers were measured on Apple Silicon.
 
 | Tests | Killed | Timed out | Survived |
 | --- | ---: | ---: | ---: |
-| As in record 0105 | 96 | 6 | 31 |
+| As in record 0107 | 96 | 6 | 31 |
 | With the two boundary cases added here | 101 | 7 | 25 |
 
 The run took 67 s, including the incremental build of the copy. The new cases
 remove six survivors, five now killed and one timed out. They were real gaps
-that the `mutaml` run in 0105 did not report: the upper bounds of `get` and a
+that the `mutaml` run in 0107 did not report: the upper bounds of `get` and a
 negative column count in `matrix`.
-The remaining survivors are the equivalent mutants described in 0105, plus
+The remaining survivors are the equivalent mutants described in 0107, plus
 comparisons where an equal value gives the same result.
 
 `agda-oxcide/semantics/core`: 605 sites over five modules. All compiled. The
