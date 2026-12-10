@@ -38,7 +38,7 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-10 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library: 183 check. A module
+1,187 modules under `src` of the pinned standard library: 187 check. A module
 fails at the first thing that is not implemented, in itself or in a module it
 imports, so a few root modules account for nearly all failures. The first
 failures and the number of modules each stops:
@@ -46,7 +46,7 @@ failures and the number of modules each stops:
 | Stops | First failure | Where |
 | ---: | --- | --- |
 | 210 | an `instance` block | `Data.Nat.Base` |
-| 159 | a module parameter missing from a generalizable variable's scope | `Function.Consequences.Propositional` |
+| 160 | an implicit argument that is not inferred | `Function.Bundles` |
 | 150 | a named `where` module | `Data.List.Base` |
 | 37 | `Agda.Builtin.Size` | `Size` |
 | 31 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
@@ -103,6 +103,8 @@ language is implemented.
 - [x] Binary relation inference from a polymorphic operand, and qualified
   access to the members of a selectively opened module alias. See decisions
   0130 and 0131.
+- [x] Capture lexical module parameters in generalized types and support the
+  two strictness primitives. See decisions 0132 and 0133.
 - [ ] The rows of the table, in order.
 
 ### Performance TODOs
