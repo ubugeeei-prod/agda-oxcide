@@ -2,7 +2,7 @@
  (name json)
  (public_name agx-json)
  (modules json)
- (libraries agx-text.build agx-text.utf8)
+ (libraries agx-build agx-utf8)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

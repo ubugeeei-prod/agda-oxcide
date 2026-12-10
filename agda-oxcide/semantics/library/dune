@@ -10,7 +10,7 @@
  (modules library_test)
  (libraries
   agx-semantics.library
-  agx-text.source
+  agx-source
   agx-syntax.lex
   agx-syntax.parse
   agx-test))

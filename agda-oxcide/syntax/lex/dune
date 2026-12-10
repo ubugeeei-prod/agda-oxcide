@@ -2,7 +2,7 @@
  (name lex)
  (public_name agx-syntax.lex)
  (modules lex)
- (libraries agx-text.source agx-tree agx-text.utf8)
+ (libraries agx-source agx-tree agx-utf8)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

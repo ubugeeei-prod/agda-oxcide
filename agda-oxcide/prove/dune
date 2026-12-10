@@ -3,8 +3,8 @@
  (public_name agx-prove)
  (modules prove)
  (libraries
-  agx-text.build
-  agx-text.source
+  agx-build
+  agx-source
   agx-syntax.lex
   agx-syntax.parse
   agx-semantics.core

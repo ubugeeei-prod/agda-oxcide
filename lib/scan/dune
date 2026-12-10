@@ -1,6 +1,6 @@
 (library
  (name scan)
- (public_name agx-text.scan)
+ (public_name agx-scan)
  (modules scan)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
@@ -8,8 +8,12 @@
 (test
  (name scan_test)
  (modules scan_test)
- (libraries agx-text.scan agx-test))
+ (libraries agx-scan agx-test))
 
 (install
  (section lib)
  (files scan.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE))

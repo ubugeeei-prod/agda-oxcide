@@ -4,8 +4,8 @@
  (modules agx)
  (modes native)
  (libraries
-  agx-text.build
-  agx-text.source
+  agx-build
+  agx-source
   agx-diag
   unix
   agx-json-rpc

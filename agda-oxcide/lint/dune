@@ -2,7 +2,7 @@
  (name lint)
  (public_name agx-lint)
  (modules lint)
- (libraries agx-text.source agx-text.utf8 agx-syntax.lex agx-fmt)
+ (libraries agx-source agx-utf8 agx-syntax.lex agx-fmt)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

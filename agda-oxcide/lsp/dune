@@ -2,7 +2,7 @@
  (name wire)
  (public_name agx-lsp.wire)
  (modules wire)
- (libraries agx-json agx-json-rpc agx-text.index agx-workspace)
+ (libraries agx-json agx-json-rpc agx-index agx-workspace)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
@@ -12,8 +12,8 @@
  (modules sync)
  (libraries
   agx-json
-  agx-text.source
-  agx-text.index
+  agx-source
+  agx-index
   agx-semantics.check
   agx-lint
   agx-workspace
@@ -27,7 +27,7 @@
  (modules outline)
  (libraries
   agx-json
-  agx-text.source
+  agx-source
   agx-syntax.lex
   agx-syntax.parse
   agx-semantics.check
@@ -42,7 +42,7 @@
  (modules edits)
  (libraries
   agx-json
-  agx-text.index
+  agx-index
   agx-syntax.lex
   agx-syntax.parse
   agx-semantics.check
@@ -60,7 +60,7 @@
  (libraries
   agx-json
   agx-json-rpc
-  agx-text.index
+  agx-index
   agx-workspace
   agx-lsp.wire
   agx-lsp.sync
@@ -76,7 +76,7 @@
   agx-lsp.wire
   agx-json
   agx-json-rpc
-  agx-text.source
+  agx-source
   agx-workspace
   agx-test))
 
@@ -98,7 +98,7 @@
   agx-lsp.outline
   agx-lsp.wire
   agx-json
-  agx-text.source
+  agx-source
   agx-workspace
   agx-test))
 
@@ -109,7 +109,7 @@
   agx-lsp.edits
   agx-lsp.wire
   agx-json
-  agx-text.source
+  agx-source
   agx-syntax.lex
   agx-workspace
   agx-test))

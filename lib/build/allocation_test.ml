@@ -1,7 +1,7 @@
 let describe, measure_allocation = Test.(describe, measure_allocation)
 
 let () =
-  describe "agx-text.build allocation" @@ fun it ->
+  describe "agx-build allocation" @@ fun it ->
   let iterations = 100000 in
   it "should ensure that build reuse has no per operation allocation" (fun () ->
       let build = Build.create ~initial_capacity:64 ~limit:64 in

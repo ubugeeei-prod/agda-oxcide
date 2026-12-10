@@ -2,7 +2,7 @@
  (name tree)
  (public_name agx-tree)
  (modules tree)
- (libraries agx-text.source)
+ (libraries agx-source)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

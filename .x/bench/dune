@@ -2,7 +2,7 @@
  (name workloads)
  (public_name agx-dev.workloads)
  (modules workloads)
- (libraries agx-text.scan agx-text.source agx-semantics.check agx-workspace)
+ (libraries agx-scan agx-source agx-semantics.check agx-workspace)
  (ocamlopt_flags
   (:standard -g -O3 -zero-alloc-check all)))
 
@@ -12,7 +12,7 @@
  (modules stages)
  (libraries
   agx-dev.workloads
-  agx-text.source
+  agx-source
   agx-syntax.lex
   agx-syntax.parse
   agx-semantics.check
@@ -37,7 +37,7 @@
   agx-dev.stages
   agx-semantics.core
   agx-semantics.check
-  agx-text.source)
+  agx-source)
  (ocamlopt_flags
   (:standard -g -O3 -zero-alloc-check all)))
 
@@ -51,7 +51,7 @@
  (name corpus)
  (public_name agx-dev.corpus)
  (modules corpus)
- (libraries agx-exec agx-json agx-text.utf8 threads.posix unix))
+ (libraries agx-exec agx-json agx-utf8 threads.posix unix))
 
 (test
  (name corpus_test)
@@ -70,7 +70,7 @@
   agx-dev.solve
   agx-dev.workloads
   agx-semantics.check
-  agx-text.source
+  agx-source
   agx-test))
 
 (executable
@@ -93,7 +93,7 @@
 (test
  (name workloads_test)
  (modules workloads_test)
- (libraries agx-dev.workloads agx-text.source agx-semantics.check agx-test))
+ (libraries agx-dev.workloads agx-source agx-semantics.check agx-test))
 
 (test
  (name stages_test)
@@ -101,7 +101,7 @@
  (libraries
   agx-dev.stages
   agx-dev.workloads
-  agx-text.source
+  agx-source
   agx-semantics.check
   agx-workspace
   agx-source-cases

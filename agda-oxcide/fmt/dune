@@ -2,7 +2,7 @@
  (name fmt)
  (public_name agx-fmt)
  (modules fmt)
- (libraries agx-text.build agx-text.source agx-syntax.lex)
+ (libraries agx-build agx-source agx-syntax.lex)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

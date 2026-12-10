@@ -2,7 +2,7 @@
  (name source_cases)
  (public_name agx-source-cases)
  (modules source_cases)
- (libraries agx-text.source agx-semantics.check agx-test))
+ (libraries agx-source agx-semantics.check agx-test))
 
 (test
  (name source_cases_test)
