@@ -179,6 +179,40 @@ let lambdas_distinguish_binders_from_clauses () =
       | _ -> fail "absurd lambda was not parsed")
   | _ -> fail "expected three clauses"
 
+let pattern_synonyms_keep_their_parameters () =
+  (match declarations "pattern yes a = true because ofʸ a" with
+  | [
+   {
+     decl =
+       Parse.Pattern_synonym { parameters = [ (_, Parse.Explicit) ]; body; _ };
+     _;
+   };
+  ] -> (
+      match body.form with
+      | Parse.Raw_app [ _; _; _; _ ] -> ()
+      | _ -> fail "the right side is one expression")
+  | _ -> fail "expected one pattern synonym");
+  (match declarations "pattern s<s {m} {{n}} p = s≤s {m} {n} p" with
+  | [
+   {
+     decl =
+       Parse.Pattern_synonym
+         {
+           parameters =
+             [ (_, Parse.Implicit); (_, Parse.Instance); (_, Parse.Explicit) ];
+           _;
+         };
+     _;
+   };
+  ] ->
+      ()
+  | _ -> fail "hidden parameters were not kept");
+  (match declarations "pattern two = suc (suc zero)" with
+  | [ { decl = Parse.Pattern_synonym { parameters = []; _ }; _ } ] -> ()
+  | _ -> fail "a synonym without parameters");
+  rejects "pattern p {x = y" "expected";
+  rejects "pattern p {} = q" "expected the name of a parameter"
+
 let syntax_declarations_keep_arguments_and_notation_apart () =
   (match declarations "syntax Σ-syntax A (λ x → B) = Σ[ x ∈ A ] B" with
   | [ { decl = Parse.Syntax { arguments; notation; _ }; _ } ] ->
@@ -248,6 +282,8 @@ let () =
       case "records and fixities parse" records_and_fixities_parse;
       case "lambdas distinguish binders from clauses"
         lambdas_distinguish_binders_from_clauses;
+      case "pattern synonyms keep their parameters"
+        pattern_synonyms_keep_their_parameters;
       case "syntax declarations keep arguments and notation apart"
         syntax_declarations_keep_arguments_and_notation_apart;
       case "unsupported and malformed syntax is an error"

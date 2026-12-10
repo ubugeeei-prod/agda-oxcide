@@ -88,7 +88,11 @@ and decl =
     }
   | Block of block * declaration list
   | Pragma
-  | Pattern_synonym of { name : int; parameters : int list; body : expr }
+  | Pattern_synonym of {
+      name : int;
+      parameters : (int * visibility) list;
+      body : expr;
+    }
   | Syntax of {
       name : int;
       arguments : syntax_argument list;

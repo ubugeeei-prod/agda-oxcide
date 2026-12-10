@@ -13,6 +13,7 @@ let rec pattern_of e ctx (expr : Parse.expr) =
   | Parse.Ident -> (
       match find_entity e expr with
       | Some (Constructors ids) -> P_con (ids, [], expr.first)
+      | Some (Synonym synonym) -> Synonyms.pattern e expr.first synonym []
       | _ ->
           if expr.first <> expr.last then
             fail e expr.first
@@ -54,26 +55,31 @@ and pattern_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
       match find_entity e head with
       | Some (Constructors ids) ->
           P_con (ids, List.map (argument_pattern e ctx) arguments, head.first)
+      | Some (Synonym synonym) ->
+          Synonyms.pattern e head.first synonym
+            (List.map (argument_pattern e ctx) arguments)
       | _ ->
           fail e head.first
             "only a constructor can be applied to arguments in a pattern")
   | Mixfix.Apply (head, _) ->
       fail e (tree_token e head) "this pattern is not a constructor application"
   | Mixfix.Operator (name, origin, arguments) -> (
+      let operands () =
+        List.map
+          (fun argument ->
+            {
+              visibility = Explicit;
+              argument = None;
+              pattern = pattern_of_tree e ctx argument;
+              origin = tree_token e argument;
+            })
+          arguments
+      in
       match Scope.find e.scope name with
       | Some { entity = Constructors ids; _ } ->
-          P_con
-            ( ids,
-              List.map
-                (fun argument ->
-                  {
-                    visibility = Explicit;
-                    argument = None;
-                    pattern = pattern_of_tree e ctx argument;
-                    origin = tree_token e argument;
-                  })
-                arguments,
-              origin.first )
+          P_con (ids, operands (), origin.first)
+      | Some { entity = Synonym synonym; _ } ->
+          Synonyms.pattern e origin.first synonym (operands ())
       | _ ->
           fail e origin.first
             ("the operator " ^ name ^ " is not a constructor in this pattern"))

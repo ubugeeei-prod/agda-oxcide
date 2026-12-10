@@ -219,7 +219,23 @@ and declare_one e ctx (declaration : Parse.declaration) =
       | None ->
           fail e target.first
             ("no module " ^ Parse.name_text e.tokens target ^ " in scope"))
-  | Parse.Pattern_synonym _ -> unsupported e token "pattern synonyms"
+  | Parse.Pattern_synonym { name; parameters; body } ->
+      let spelling = text e name in
+      if Spellings.mem spelling e.declared then
+        fail e name ("duplicate definition of " ^ spelling);
+      let synonym =
+        {
+          synonym_name = spelling;
+          parameters =
+            List.map
+              (fun (parameter, visibility) ->
+                (text e parameter, visibility_of visibility))
+              parameters;
+          stands_for = pattern_of e ctx body;
+        }
+      in
+      Synonyms.validate e token synonym;
+      declare e spelling (Synonym synonym)
   | Parse.Syntax { name; arguments; notation } ->
       syntax_declaration e token name arguments notation
   | Parse.Import { opened; name; arguments; alias; directive } ->
@@ -234,7 +250,9 @@ and declare_one e ctx (declaration : Parse.declaration) =
         | Some alias -> [ text e alias ]
         | None -> components e name
       in
-      e.scope <- Scope.add_module e.scope path contents;
+      (match path with
+      | [ name ] -> bind_module e ~public:false name contents
+      | _ -> e.scope <- Scope.add_module e.scope path contents);
       if opened then
         merge_scope e ~public:directive.public
           (apply_directive e token contents directive)

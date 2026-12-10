@@ -32,9 +32,8 @@ failures and the number of modules each stops:
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 367 | declarations inside a record after its fields | `Relation.Binary.Bundles.Raw` |
-| 242 | a pattern synonym | `Relation.Nullary.Decidable.Core` |
-| 124 | a pattern synonym with hidden arguments | `Data.Nat.Base` |
+| 493 | declarations inside a record after its fields | `Relation.Binary.Bundles.Raw` |
+| 242 | an implicit argument that is not inferred | `Relation.Nullary.Decidable.Core` |
 | 89 | a named `where` module | `Data.List.Base` |
 | 35 | `Agda.Builtin.Size` | `Size` |
 | 26 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
@@ -60,6 +59,8 @@ language is implemented.
 - [x] The result of an application compared before its arguments,
   metavariables of record type expanded by eta, and a variable given twice
   to a metavariable. See decisions 0090 to 0092.
+- [x] Pattern synonyms, and modules of one name looked up together. See
+  decisions 0094 and 0095.
 - [ ] The rows of the table, in order.
 
 ### Performance TODOs

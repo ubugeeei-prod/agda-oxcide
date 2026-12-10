@@ -291,6 +291,7 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
                   arg_name = None;
                   arg_tree = holes.(body);
                   arg_binders = List.map binder binders;
+                  arg_checker = None;
                 })
               notation.plan )
       | _ -> raise (Internal "not a notation"))
@@ -306,11 +307,17 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
               arg_name = None;
               arg_tree = tree;
               arg_binders = [];
+              arg_checker = None;
             })
           arguments )
 
 (* An argument in which a notation binds names: a function of them. *)
 and check_argument e ctx (argument : argument) expected =
+  match argument.arg_checker with
+  | Some checker -> checker ctx expected
+  | None -> check_written_argument e ctx argument expected
+
+and check_written_argument e ctx (argument : argument) expected =
   let rec bound ctx (binders : Parse.expr list) expected =
     match binders with
     | [] -> check_tree e ctx argument.arg_tree expected
@@ -345,6 +352,9 @@ and infer_tree e ctx tree =
   | Head_constructors _ ->
       fail e token "ambiguous constructor: its datatype cannot be inferred here"
   | Head_sort universe -> sort_application e ctx token universe arguments
+  | Head_synonym synonym ->
+      infer_synonym ~apply:apply_arguments ~check:check_argument e ctx tree
+        synonym arguments
 
 and sort_application e ctx token universe arguments =
   match (universe, arguments) with
@@ -487,4 +497,7 @@ and check_tree e ctx (tree : Parse.expr Mixfix.tree) expected =
                 sort_application e ctx token universe arguments
               in
               unify e ctx token type_ expected;
-              term))
+              term
+          | Head_synonym synonym ->
+              check_synonym ~apply:apply_arguments ~check:check_argument e ctx
+                tree synonym arguments expected))

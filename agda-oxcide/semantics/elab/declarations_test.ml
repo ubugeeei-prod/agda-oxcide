@@ -375,7 +375,6 @@ let unsupported_declarations_are_named () =
   rejects "instance\n  x : ℕ\n  x = 0\n" "unsupported: instance declarations";
   rejects "module M (A : Set) where\n  x : Set\n  x = A\nmodule N = M ℕ\n"
     "unsupported: module application";
-  rejects "pattern one = suc zero\n" "unsupported: pattern synonyms";
   rejects ".x : ℕ\n.x = 0\n" "unsupported"
 
 let () =

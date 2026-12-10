@@ -23,6 +23,7 @@ reads or writes shared mutable state cannot satisfy.
 | `heads` | What a name refers to, constructor overloading, sorts, record expressions, postfix projections |
 | `binders` | Pattern binders: names for the fields of a bound record |
 | `expression` | Bidirectional checking, application, lambdas, function types, let |
+| `synonyms` | Pattern synonyms: matching arguments to parameters, expansion |
 | `patterns` | Patterns as constraints, clause heads, clause grouping |
 | `indices` | Index unification for one constructor of a split |
 | `clauses` | Clause compilation to case trees and coverage |
@@ -136,7 +137,7 @@ then computes it on literals by machine arithmetic.
 
 ## Not implemented
 
-Instance search, applying a module to arguments, pattern synonyms, `abstract` and
+Instance search, applying a module to arguments, `abstract` and
 `opaque`, coinduction, definitions by projection for records without
 eta-equality or mixed with ordinary clauses, sized types, declarations after record
 fields, record updates, string and character literals, non-natural literal

@@ -312,8 +312,23 @@ and declaration cursor =
           else
             let name = name cursor in
             let parameters = ref [] in
-            while kind cursor = Lex.Name do
-              parameters := take cursor :: !parameters
+            let running = ref true in
+            while !running do
+              match kind cursor with
+              | Lex.Name -> parameters := (take cursor, Explicit) :: !parameters
+              | Lex.Left_brace ->
+                  (* [{n}] and [{{n}}]: a parameter that may be left out. *)
+                  ignore (take cursor);
+                  let instance = accept cursor Lex.Left_brace in
+                  if kind cursor <> Lex.Name then
+                    fail cursor "expected the name of a parameter";
+                  let parameter = take cursor in
+                  expect cursor Lex.Right_brace;
+                  if instance then expect cursor Lex.Right_brace;
+                  parameters :=
+                    (parameter, if instance then Instance else Implicit)
+                    :: !parameters
+              | _ -> running := false
             done;
             expect cursor Lex.Equals;
             let body = expression cursor in

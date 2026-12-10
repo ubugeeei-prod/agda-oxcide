@@ -134,6 +134,60 @@ let modules_are_found_checked_once_and_acyclic () =
       ]
     "open import Left\nopen import Right\nc : Colour\nc = red\n"
 
+let modules_of_one_name_are_looked_up_together () =
+  let named =
+    ( "Named",
+      {|module Named where
+open import Agda.Builtin.Nat using () renaming (Nat to ℕ)
+data R : Set where
+  mk : R
+val : ℕ
+val = 1
+module Inner where
+  deep : ℕ
+  deep = 2
+|}
+    )
+  in
+  let other =
+    ( "Other",
+      {|module Other where
+open import Agda.Builtin.Nat using () renaming (Nat to ℕ)
+val : ℕ
+val = 5
+only : ℕ
+only = 7
+|}
+    )
+  in
+  (* A file imported under the name of a datatype it declares: the name
+     reaches into the file and into the datatype's own module. *)
+  accepts ~modules:[ named ]
+    {|
+open import Named as R hiding (val)
+a : R.val ≡ 1
+a = refl
+b : R
+b = R.mk
+c : R.Inner.deep ≡ 2
+c = refl
+|};
+  (* Two files under one name: what only one of them has is found, *)
+  accepts ~modules:[ named; other ]
+    "import Named as M\n\
+     import Other as M\n\
+     a : ℕ\n\
+     a = M.only\n\
+     c : M.R\n\
+     c = M.mk\n";
+  (* what both have is not. *)
+  rejects ~modules:[ named; other ]
+    "import Named as M\nimport Other as M\nb : ℕ\nb = M.val\n"
+    "not in scope: M.val";
+  (* The same file twice is one module. *)
+  accepts ~modules:[ named ]
+    "import Named as M\nimport Named as M\na : ℕ\na = M.val\n"
+
 let () =
   run "imports"
     [
@@ -149,6 +203,8 @@ let () =
         directives_must_name_exported_things;
       case "public openings are exported again"
         public_openings_are_exported_again;
+      case "modules of one name are looked up together"
+        modules_of_one_name_are_looked_up_together;
       case "modules are found, checked once, and acyclic"
         modules_are_found_checked_once_and_acyclic;
     ]

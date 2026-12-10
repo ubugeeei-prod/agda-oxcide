@@ -170,6 +170,10 @@ type argument = {
   arg_tree : Parse.expr Mixfix.tree;
   (* Names that a notation binds in this argument, outermost first. *)
   arg_binders : Parse.expr list;
+  (* An argument that is no syntax of this source, such as a part of a
+     pattern synonym: how to check it against a type. [arg_tree] then only
+     says where it stands. *)
+  arg_checker : (ctx -> value -> term) option;
 }
 
 let argument_of e (tree : Parse.expr Mixfix.tree) =
@@ -182,6 +186,7 @@ let argument_of e (tree : Parse.expr Mixfix.tree) =
             arg_name = Some (text e name);
             arg_tree = Mixfix.Leaf value;
             arg_binders = [];
+            arg_checker = None;
           }
       | _ ->
           {
@@ -189,6 +194,7 @@ let argument_of e (tree : Parse.expr Mixfix.tree) =
             arg_name = None;
             arg_tree = Mixfix.Leaf inner;
             arg_binders = [];
+            arg_checker = None;
           })
   | Mixfix.Leaf { form = Parse.Double_braces inner; _ } -> (
       match inner.form with
@@ -198,6 +204,7 @@ let argument_of e (tree : Parse.expr Mixfix.tree) =
             arg_name = Some (text e name);
             arg_tree = Mixfix.Leaf value;
             arg_binders = [];
+            arg_checker = None;
           }
       | _ ->
           {
@@ -205,6 +212,7 @@ let argument_of e (tree : Parse.expr Mixfix.tree) =
             arg_name = None;
             arg_tree = Mixfix.Leaf inner;
             arg_binders = [];
+            arg_checker = None;
           })
   | _ ->
       {
@@ -212,6 +220,7 @@ let argument_of e (tree : Parse.expr Mixfix.tree) =
         arg_name = None;
         arg_tree = tree;
         arg_binders = [];
+        arg_checker = None;
       }
 
 let subscript_level name prefix =

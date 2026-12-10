@@ -74,7 +74,6 @@ let diagnostics_point_at_the_offending_token () =
 let unsupported_constructs_are_named () =
   rejects "instance\n  x : ℕ\n  x = 0\n" "unsupported";
   rejects "abstract\n  x : ℕ\n  x = 0\n" "unsupported";
-  rejects "pattern two = suc (suc zero)\n" "unsupported";
   rejects "x : ℕ\nx = \"text\"\n" "unsupported"
 
 let builtins_are_bound_by_the_modules_that_declare_them () =

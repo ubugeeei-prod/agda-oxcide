@@ -8,12 +8,28 @@ module Spellings = Set.MakePortable (String)
 type ctx = Context.t
 type universe = Set_name | Prop_name | Omega_name
 
+type pattern =
+  | P_var of string * int
+  | P_wild
+  | P_con of int list * arg_pattern list * int
+  | P_dot of Parse.expr
+  | P_absurd of int
+  | P_as of string * int * pattern
+
+and arg_pattern = {
+  visibility : visibility;
+  argument : string option;
+  pattern : pattern;
+  origin : int;
+}
+
 type entity =
   | Global of int * int
   | Constructors of int list
   | Generalizable of int
   | Sort_name of universe
   | Notation of notation
+  | Synonym of synonym
 
 (* A notation from a [syntax] declaration. It is in scope under an operator
    name made of its parts, and stands for [target] applied to arguments taken
@@ -24,6 +40,15 @@ and notation = {
   target_name : string;
   target : entity;
   plan : (int list * int) list;
+}
+
+(* A pattern synonym: the pattern it stands for, resolved where it was
+   declared, with a variable for each parameter. A hidden parameter may be
+   left out where the synonym is used. *)
+and synonym = {
+  synonym_name : string;
+  parameters : (string * visibility) list;
+  stands_for : pattern;
 }
 
 type diagnostic = {
@@ -63,21 +88,6 @@ type session = {
      come from generalizable variables in the types of those that were. *)
   generalized : (int, int) Hashtbl.t;
   solve : (goal -> Parse.expr -> term option) option;
-}
-
-type pattern =
-  | P_var of string * int
-  | P_wild
-  | P_con of int list * arg_pattern list * int
-  | P_dot of Parse.expr
-  | P_absurd of int
-  | P_as of string * int * pattern
-
-and arg_pattern = {
-  visibility : visibility;
-  argument : string option;
-  pattern : pattern;
-  origin : int;
 }
 
 type node = {
