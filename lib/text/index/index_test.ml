@@ -1,222 +1,212 @@
 open Test_support
 
-let create text = Index.create (Source.of_string text)
-
-let rejected message exercise =
-  raises ~expected:message
-    ~matches:(function
-      | Invalid_argument actual -> String.equal actual message | _ -> false)
-    exercise
-
-let exhausted exercise =
-  raises ~expected:"Index.Resource_exhausted"
-    ~matches:(function Index.Resource_exhausted -> true | _ -> false)
-    exercise
-
-let at index offset =
-  let point = Index.position index ~offset in
-  (point.#line, point.#character)
-
-let positions_cover_unicode_crlf_and_empty_lines () =
-  let index = create "aλ😀\r\nβ\n" in
-  equal_int ~expected:3 (Index.lines index);
-  List.iter
-    (fun (offset, line, character) ->
-      let actual = Index.position index ~offset in
-      equal_int ~expected:line actual.#line;
-      equal_int ~expected:character actual.#character)
-    [
-      (0, 0, 0);
-      (1, 0, 1);
-      (2, 0, 1);
-      (3, 0, 2);
-      (7, 0, 4);
-      (8, 0, 4);
-      (9, 1, 0);
-      (11, 1, 1);
-      (12, 2, 0);
-    ];
-  equal_int ~expected:7 (Index.byte_offset index ~line:0 ~character:4);
-  invalid_argument (fun () ->
-      ignore (Index.byte_offset index ~line:0 ~character:3));
-  invalid_argument (fun () ->
-      ignore (Index.byte_offset index ~line:1 ~character:2))
-
-let checkpoints_round_trip_across_every_byte_alignment () =
-  for prefix = 0 to 127 do
-    let text = String.make prefix 'x' ^ "λ😀\r\nβ" in
-    let index = create text in
-    List.iter
-      (fun (offset, line, character) ->
-        let point = Index.position index ~offset in
-        equal_int ~expected:line point.#line;
-        equal_int ~expected:character point.#character;
-        equal_int ~expected:offset (Index.byte_offset index ~line ~character))
-      [
-        (prefix, 0, prefix);
-        (prefix + 2, 0, prefix + 1);
-        (prefix + 6, 0, prefix + 3);
-        (prefix + 8, 1, 0);
-        (prefix + 10, 1, 1);
-      ];
-    let inside = Index.position index ~offset:(prefix + 1) in
-    equal_int ~expected:prefix inside.#character;
-    let ending = Index.position index ~offset:(prefix + 7) in
-    equal_int ~expected:0 ending.#line;
-    equal_int ~expected:(prefix + 3) ending.#character
-  done
-
-let arbitrary_boundaries_agree_with_standard_unicode_decoding () =
-  let random = Random.State.make [| 0x16; 0x64 |] in
-  let pieces = [| "a"; "λ"; "😀"; "\n"; "\t"; "β" |] in
-  for _ = 1 to 1000 do
-    let text =
-      List.init (Random.State.int random 128) (fun _ ->
-          pieces.(Random.State.int random 6))
-      |> String.concat ""
-    in
-    let index = create text in
-    let offset = ref 0 in
-    let line = ref 0 in
-    let character = ref 0 in
-    while !offset <= String.length text do
-      let point = Index.position index ~offset:!offset in
-      equal_int ~expected:!line point.#line;
-      equal_int ~expected:!character point.#character;
-      equal_int ~expected:!offset
-        (Index.byte_offset index ~line:!line ~character:!character);
-      if !offset = String.length text then incr offset
-      else
-        let decoded = String.get_utf_8_uchar text !offset in
-        let scalar = Uchar.to_int (Uchar.utf_decode_uchar decoded) in
-        if scalar = 10 then (
-          incr line;
-          character := 0)
-        else character := !character + if scalar > 0xffff then 2 else 1;
-        offset := !offset + Uchar.utf_decode_length decoded
-    done
-  done
-
-let invalid_positions_and_limits_fail_before_mutation () =
-  let index = create "" in
-  List.iter
-    (fun offset ->
-      invalid_argument (fun () ->
-          let _ = Index.position index ~offset in
-          ()))
-    [ -1; 1; max_int ];
-  List.iter
-    (fun (line, character) ->
-      invalid_argument (fun () ->
-          ignore (Index.byte_offset index ~line ~character)))
-    [ (-1, 0); (1, 0); (0, -1); (0, max_int) ];
-  rejected "Index.byte_offset: invalid position" (fun () ->
-      ignore (Index.byte_offset index ~line:0 ~character:(-1)));
-  raises ~expected:"line budget exhaustion"
-    ~matches:(function Index.Resource_exhausted -> true | _ -> false)
-    (fun () -> ignore (Index.create ~max_lines:1 (Source.of_string "\n")));
-  let malformed = create "\xff" in
-  equal_int ~expected:1 (Index.byte_offset malformed ~line:0 ~character:1)
-
-(* A lone carriage return ends a line by itself, even as the last byte. *)
-let lone_carriage_returns_end_lines () =
-  let index = create "a\rb\r" in
-  equal_int ~expected:3 (Index.lines index);
-  require (at index 2 = (1, 0)) "the byte after a lone CR starts a line";
-  require (at index 4 = (2, 0)) "a CR at the end starts an empty line";
-  equal_int ~expected:4 (Index.byte_offset index ~line:2 ~character:0);
-  let crlf = create "a\r\n" in
-  equal_int ~expected:2 (Index.lines crlf);
-  require (at crlf 3 = (1, 0)) "CRLF is one line ending"
-
-(* U+FFFF is one UTF-16 unit; U+10000 is the first that takes two. *)
-let the_surrogate_boundary_is_u_10000 () =
-  List.iter
-    (fun (text, units) ->
-      let index = create (text ^ "z") in
-      let width = String.length text in
-      require (at index width = (0, units)) "the column after the scalar";
-      equal_int ~expected:width
-        (Index.byte_offset index ~line:0 ~character:units))
-    [ ("\xef\xbf\xbf", 1); ("\xf0\x90\x80\x80", 2) ];
-  let index = create "\xf0\x90\x80\x80z" in
-  rejected "Index.byte_offset: split UTF-16 scalar" (fun () ->
-      ignore (Index.byte_offset index ~line:0 ~character:1));
-  rejected "Index.byte_offset: column outside line" (fun () ->
-      ignore (Index.byte_offset index ~line:0 ~character:4));
-  let pair = create "\xf0\x90\x80\x80\xf0\x90\x80\x80" in
-  rejected "Index.byte_offset: split UTF-16 scalar" (fun () ->
-      ignore (Index.byte_offset pair ~line:0 ~character:3));
-  (* Checkpoints past the first block count the same units. *)
-  List.iter
-    (fun (scalar, count, units) ->
-      let text = String.concat "" (List.init count (fun _ -> scalar)) in
-      let index = create (text ^ "z") in
-      require
-        (at index (String.length text) = (0, units))
-        "the column after a checkpoint")
-    [ ("\xef\xbf\xbf", 30, 30); ("\xf0\x90\x80\x80", 20, 40) ]
-
-(* Limits are inclusive, zero is a valid byte limit, and a negative limit is
-   a programming error. *)
-let limits_are_inclusive () =
-  let source = Source.of_string "a\nb" in
-  ignore (Index.create ~max_bytes:3 ~max_lines:2 source);
-  ignore (Index.create ~max_bytes:0 (Source.of_string ""));
-  exhausted (fun () -> ignore (Index.create ~max_bytes:2 source));
-  exhausted (fun () -> ignore (Index.create ~max_lines:1 source));
-  exhausted (fun () -> ignore (Index.create ~max_lines:0 (Source.of_string "")));
-  List.iter
-    (fun (max_bytes, max_lines) ->
-      rejected "Index.create: negative limit" (fun () ->
-          ignore (Index.create ~max_bytes ~max_lines source)))
-    [ (-1, 1); (1, -1) ];
-  rejected "Index.byte_offset: invalid position" (fun () ->
-      ignore (Index.byte_offset (create "a\nb") ~line:2 ~character:0))
-
-(* The defaults admit 16 MiB and one million lines, and nothing more. *)
-let default_limits () =
-  let size = 16 * 1024 * 1024 in
-  ignore (create (String.make size 'a'));
-  exhausted (fun () -> ignore (create (String.make (size + 1) 'a')));
-  ignore (create (String.make 999_999 '\n'));
-  exhausted (fun () -> ignore (create (String.make 1_000_000 '\n')))
-
-let position_queries_do_not_allocate_per_operation () =
-  let index = create (String.make 4096 'a' ^ "😀") in
-  Gc.full_major ();
-  let before = Gc.allocated_bytes () in
-  let checksum = ref 0 in
-  for _ = 1 to 100000 do
-    let point = Index.position index ~offset:4100 in
-    checksum :=
-      !checksum
-      + Index.byte_offset index ~line:point.#line ~character:point.#character
-  done;
-  let allocated = Gc.allocated_bytes () -. before in
-  equal_int ~expected:410000000 !checksum;
-  if allocated > 512. then
-    failf "position queries allocated %.0f bytes" allocated
-
 let () =
   describe "index"
-    [
-      it "should ensure that positions cover Unicode, CRLF, and empty lines"
-        positions_cover_unicode_crlf_and_empty_lines;
-      it "should ensure that checkpoints round-trip at every byte alignment"
-        checkpoints_round_trip_across_every_byte_alignment;
-      it
-        "should ensure that arbitrary boundaries match standard Unicode \
-         decoding"
-        arbitrary_boundaries_agree_with_standard_unicode_decoding;
-      it "should ensure that invalid positions and limits fail safely"
-        invalid_positions_and_limits_fail_before_mutation;
-      it "should ensure that lone carriage returns end lines"
-        lone_carriage_returns_end_lines;
-      it "should ensure that the surrogate boundary is U+10000"
-        the_surrogate_boundary_is_u_10000;
-      it "should ensure that limits are inclusive" limits_are_inclusive;
-      it "should handle the default limits" default_limits;
-      it "should ensure that position queries do not allocate per operation"
-        position_queries_do_not_allocate_per_operation;
-    ]
+    (let create text = Index.create (Source.of_string text) in
+
+     let rejected message exercise =
+       raises ~expected:message
+         ~matches:(function
+           | Invalid_argument actual -> String.equal actual message | _ -> false)
+         exercise
+     in
+
+     let exhausted exercise =
+       raises ~expected:"Index.Resource_exhausted"
+         ~matches:(function Index.Resource_exhausted -> true | _ -> false)
+         exercise
+     in
+
+     let at index offset =
+       let point = Index.position index ~offset in
+       (point.#line, point.#character)
+     in
+     [
+       it "should ensure that positions cover Unicode, CRLF, and empty lines"
+         (fun () ->
+           let index = create "aλ😀\r\nβ\n" in
+           equal_int ~expected:3 (Index.lines index);
+           List.iter
+             (fun (offset, line, character) ->
+               let actual = Index.position index ~offset in
+               equal_int ~expected:line actual.#line;
+               equal_int ~expected:character actual.#character)
+             [
+               (0, 0, 0);
+               (1, 0, 1);
+               (2, 0, 1);
+               (3, 0, 2);
+               (7, 0, 4);
+               (8, 0, 4);
+               (9, 1, 0);
+               (11, 1, 1);
+               (12, 2, 0);
+             ];
+           equal_int ~expected:7 (Index.byte_offset index ~line:0 ~character:4);
+           invalid_argument (fun () ->
+               ignore (Index.byte_offset index ~line:0 ~character:3));
+           invalid_argument (fun () ->
+               ignore (Index.byte_offset index ~line:1 ~character:2)));
+       it "should ensure that checkpoints round-trip at every byte alignment"
+         (fun () ->
+           for prefix = 0 to 127 do
+             let text = String.make prefix 'x' ^ "λ😀\r\nβ" in
+             let index = create text in
+             List.iter
+               (fun (offset, line, character) ->
+                 let point = Index.position index ~offset in
+                 equal_int ~expected:line point.#line;
+                 equal_int ~expected:character point.#character;
+                 equal_int ~expected:offset
+                   (Index.byte_offset index ~line ~character))
+               [
+                 (prefix, 0, prefix);
+                 (prefix + 2, 0, prefix + 1);
+                 (prefix + 6, 0, prefix + 3);
+                 (prefix + 8, 1, 0);
+                 (prefix + 10, 1, 1);
+               ];
+             let inside = Index.position index ~offset:(prefix + 1) in
+             equal_int ~expected:prefix inside.#character;
+             let ending = Index.position index ~offset:(prefix + 7) in
+             equal_int ~expected:0 ending.#line;
+             equal_int ~expected:(prefix + 3) ending.#character
+           done);
+       it
+         "should ensure that arbitrary boundaries match standard Unicode \
+          decoding" (fun () ->
+           let random = Random.State.make [| 0x16; 0x64 |] in
+           let pieces = [| "a"; "λ"; "😀"; "\n"; "\t"; "β" |] in
+           for _ = 1 to 1000 do
+             let text =
+               List.init (Random.State.int random 128) (fun _ ->
+                   pieces.(Random.State.int random 6))
+               |> String.concat ""
+             in
+             let index = create text in
+             let offset = ref 0 in
+             let line = ref 0 in
+             let character = ref 0 in
+             while !offset <= String.length text do
+               let point = Index.position index ~offset:!offset in
+               equal_int ~expected:!line point.#line;
+               equal_int ~expected:!character point.#character;
+               equal_int ~expected:!offset
+                 (Index.byte_offset index ~line:!line ~character:!character);
+               if !offset = String.length text then incr offset
+               else
+                 let decoded = String.get_utf_8_uchar text !offset in
+                 let scalar = Uchar.to_int (Uchar.utf_decode_uchar decoded) in
+                 if scalar = 10 then (
+                   incr line;
+                   character := 0)
+                 else character := !character + if scalar > 0xffff then 2 else 1;
+                 offset := !offset + Uchar.utf_decode_length decoded
+             done
+           done);
+       it "should ensure that invalid positions and limits fail safely"
+         (fun () ->
+           let index = create "" in
+           List.iter
+             (fun offset ->
+               invalid_argument (fun () ->
+                   let _ = Index.position index ~offset in
+                   ()))
+             [ -1; 1; max_int ];
+           List.iter
+             (fun (line, character) ->
+               invalid_argument (fun () ->
+                   ignore (Index.byte_offset index ~line ~character)))
+             [ (-1, 0); (1, 0); (0, -1); (0, max_int) ];
+           rejected "Index.byte_offset: invalid position" (fun () ->
+               ignore (Index.byte_offset index ~line:0 ~character:(-1)));
+           raises ~expected:"line budget exhaustion"
+             ~matches:(function Index.Resource_exhausted -> true | _ -> false)
+             (fun () ->
+               ignore (Index.create ~max_lines:1 (Source.of_string "\n")));
+           let malformed = create "\xff" in
+           equal_int ~expected:1
+             (Index.byte_offset malformed ~line:0 ~character:1));
+       (* A lone carriage return ends a line by itself, even as the last byte. *)
+       it "should ensure that lone carriage returns end lines" (fun () ->
+           let index = create "a\rb\r" in
+           equal_int ~expected:3 (Index.lines index);
+           require
+             (at index 2 = (1, 0))
+             "the byte after a lone CR starts a line";
+           require (at index 4 = (2, 0)) "a CR at the end starts an empty line";
+           equal_int ~expected:4 (Index.byte_offset index ~line:2 ~character:0);
+           let crlf = create "a\r\n" in
+           equal_int ~expected:2 (Index.lines crlf);
+           require (at crlf 3 = (1, 0)) "CRLF is one line ending");
+       (* U+FFFF is one UTF-16 unit; U+10000 is the first that takes two. *)
+       it "should ensure that the surrogate boundary is U+10000" (fun () ->
+           List.iter
+             (fun (text, units) ->
+               let index = create (text ^ "z") in
+               let width = String.length text in
+               require
+                 (at index width = (0, units))
+                 "the column after the scalar";
+               equal_int ~expected:width
+                 (Index.byte_offset index ~line:0 ~character:units))
+             [ ("\xef\xbf\xbf", 1); ("\xf0\x90\x80\x80", 2) ];
+           let index = create "\xf0\x90\x80\x80z" in
+           rejected "Index.byte_offset: split UTF-16 scalar" (fun () ->
+               ignore (Index.byte_offset index ~line:0 ~character:1));
+           rejected "Index.byte_offset: column outside line" (fun () ->
+               ignore (Index.byte_offset index ~line:0 ~character:4));
+           let pair = create "\xf0\x90\x80\x80\xf0\x90\x80\x80" in
+           rejected "Index.byte_offset: split UTF-16 scalar" (fun () ->
+               ignore (Index.byte_offset pair ~line:0 ~character:3));
+           (* Checkpoints past the first block count the same units. *)
+           List.iter
+             (fun (scalar, count, units) ->
+               let text =
+                 String.concat "" (List.init count (fun _ -> scalar))
+               in
+               let index = create (text ^ "z") in
+               require
+                 (at index (String.length text) = (0, units))
+                 "the column after a checkpoint")
+             [ ("\xef\xbf\xbf", 30, 30); ("\xf0\x90\x80\x80", 20, 40) ]);
+       it "should ensure that limits are inclusive" (fun () ->
+           let source = Source.of_string "a\nb" in
+           ignore (Index.create ~max_bytes:3 ~max_lines:2 source);
+           ignore (Index.create ~max_bytes:0 (Source.of_string ""));
+           exhausted (fun () -> ignore (Index.create ~max_bytes:2 source));
+           exhausted (fun () -> ignore (Index.create ~max_lines:1 source));
+           exhausted (fun () ->
+               ignore (Index.create ~max_lines:0 (Source.of_string "")));
+           List.iter
+             (fun (max_bytes, max_lines) ->
+               rejected "Index.create: negative limit" (fun () ->
+                   ignore (Index.create ~max_bytes ~max_lines source)))
+             [ (-1, 1); (1, -1) ];
+           rejected "Index.byte_offset: invalid position" (fun () ->
+               ignore (Index.byte_offset (create "a\nb") ~line:2 ~character:0)));
+       (* The defaults admit 16 MiB and one million lines, and nothing more. *)
+       it "should handle the default limits" (fun () ->
+           let size = 16 * 1024 * 1024 in
+           ignore (create (String.make size 'a'));
+           exhausted (fun () -> ignore (create (String.make (size + 1) 'a')));
+           ignore (create (String.make 999_999 '\n'));
+           exhausted (fun () -> ignore (create (String.make 1_000_000 '\n'))));
+       it "should ensure that position queries do not allocate per operation"
+         (fun () ->
+           let index = create (String.make 4096 'a' ^ "😀") in
+           Gc.full_major ();
+           let before = Gc.allocated_bytes () in
+           let checksum = ref 0 in
+           for _ = 1 to 100000 do
+             let point = Index.position index ~offset:4100 in
+             checksum :=
+               !checksum
+               + Index.byte_offset index ~line:point.#line
+                   ~character:point.#character
+           done;
+           let allocated = Gc.allocated_bytes () -. before in
+           equal_int ~expected:410000000 !checksum;
+           if allocated > 512. then
+             failf "position queries allocated %.0f bytes" allocated);
+     ])
