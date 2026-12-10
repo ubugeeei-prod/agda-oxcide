@@ -536,4 +536,22 @@ variable
 f : ℕ
 f = A
 |} "generalizable variable";
-      rejects "f : .ℕ → ℕ\nf n = n\n" "n is irrelevant")
+      rejects "f : .ℕ → ℕ\nf n = n\n" "n is irrelevant");
+  it "should check the supplied operand of a deferred section" (fun () ->
+      rejects
+        {|
+open import Agda.Builtin.Sigma using (Σ; _,_; snd)
+
+record Maps (A B : Set) : Set where
+  field
+    to : A → B
+    back : B → A
+
+maps : {A B : Set} → (to : A → B) (back : B → A) →
+       ((x : A) → back (to x) ≡ x) → Maps A B
+maps to back _ = record { to = to ; back = back }
+
+bad : Maps (Σ ℕ (λ _ → ℕ)) ℕ
+bad = maps snd (true ,_) (λ _ → refl)
+|}
+        "!=< Nat")

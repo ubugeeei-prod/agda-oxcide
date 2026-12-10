@@ -224,8 +224,8 @@ let[@zero_alloc strict] rec prepare_operands reversed (prepared @ local)
    the result determines: [of λ ()] against [Reflects ⊥ false] learns from
    the result which type the absurd function is to have. An argument that
    the rest of the type depends on ends this: what was set aside is checked,
-   and the application goes on in order. A final overloaded constructor
-   can wait for a result comparison through a typed metavariable. [check]
+   and the application goes on in order. An overloaded constructor or a
+   section can wait for a result comparison through a typed metavariable. [check]
    checks one argument and [apply] applies a term of a type to arguments. *)
 let check_application ~check ~apply e ctx token term type_
     (arguments : argument list) expected =
@@ -413,7 +413,14 @@ let check_application ~check ~apply e ctx token term type_
             is_overloaded (find_entity e atom)
         | _ -> false)
   in
-  let rec plan type_ (arguments : argument list) operands =
+  let rec section = function
+    | Mixfix.Section _ -> true
+    | Mixfix.Leaf { Parse.form = Parse.Paren inner; _ } ->
+        Core.tick e.core;
+        section (tree_of e ctx inner)
+    | _ -> false
+  in
+  let rec plan defer_sections type_ (arguments : argument list) operands =
     match (Core.force e.core type_, arguments) with
     | VPi (binder, domain, closure), argument :: rest
       when binder.visibility = argument.arg_visibility
@@ -422,7 +429,7 @@ let check_application ~check ~apply e ctx token term type_
               | Some name -> String.equal name binder.name)
            && operand argument
            && not (depends binder domain closure) ->
-        plan
+        plan defer_sections
           (Core.instantiate e.core closure (VDef (Core.erased, [])))
           rest
           (Waiting (argument, domain, binder.irrelevant) :: operands)
@@ -437,20 +444,30 @@ let check_application ~check ~apply e ctx token term type_
          } as argument)
         :: rest )
       when binder.visibility = Explicit
-           && (not binder.irrelevant) && unknown_result ctx domain
-           && overloaded ~bare:(rest = []) arg_tree ->
-        (* In [cong (_ ,_) eq], later typing can identify the constructor
-           and the type of its supplied operand. *)
-        let origin = tree_token e arg_tree in
-        Core.set_origin e.core origin;
-        let placeholder = eval e ctx (typed_meta e ctx origin domain) in
-        plan
-          (Core.instantiate e.core closure placeholder)
-          rest
-          (Constrained (argument, domain, placeholder) :: operands)
+           && (not binder.irrelevant) && unknown_result ctx domain ->
+        let overloaded = overloaded ~bare:(rest = []) arg_tree in
+        let defer_sections =
+          defer_sections
+          || (not overloaded)
+             && (section arg_tree
+                || List.exists (fun argument -> section argument.arg_tree) rest
+                )
+        in
+        if overloaded || defer_sections then (
+          (* [inverse snd (tt ,_) …] needs the inverse's result type before
+             checking the section. Its preceding map also determines the
+             types of the proof operands, so leave a typed placeholder. *)
+          let origin = tree_token e arg_tree in
+          Core.set_origin e.core origin;
+          let placeholder = eval e ctx (typed_meta e ctx origin domain) in
+          plan defer_sections
+            (Core.instantiate e.core closure placeholder)
+            rest
+            (Constrained (argument, domain, placeholder) :: operands))
+        else in_order operands type_ arguments
     | VPi (binder, _, closure), ([] | { arg_visibility = Explicit; _ } :: _)
       when binder.visibility = Implicit && binder.irrelevant ->
-        plan
+        plan defer_sections
           (Core.instantiate e.core closure (VDef (Core.erased, [])))
           arguments
           (Ready (Def Core.erased) :: operands)
@@ -458,12 +475,12 @@ let check_application ~check ~apply e ctx token term type_
       when binder.visibility = Implicit ->
         Core.set_origin e.core token;
         let meta = typed_meta e ctx token domain in
-        plan
+        plan defer_sections
           (Core.instantiate e.core closure (eval e ctx meta))
           arguments (Ready meta :: operands)
     | VPi (binder, domain, closure), []
       when binder.visibility = Instance && binder.irrelevant ->
-        plan
+        plan defer_sections
           (Core.instantiate e.core closure (VDef (Core.erased, [])))
           arguments
           (Erased_instance (token, domain) :: operands)
@@ -478,7 +495,7 @@ let check_application ~check ~apply e ctx token term type_
         build term operands
     | _ -> in_order operands type_ arguments
   in
-  plan type_ arguments []
+  plan false type_ arguments []
 
 (* A visible identifier gives a type head without checking its expression.
    Use only rigid datatype heads as evidence against a candidate. In

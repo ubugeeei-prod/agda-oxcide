@@ -7,7 +7,8 @@ open import Agda.Builtin.Bool using (Bool; true; false)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
-open import Agda.Builtin.Sigma using (Σ; _,_)
+open import Agda.Builtin.Sigma using (Σ; _,_; snd)
+open import Agda.Primitive using (Level; lzero; _⊔_)
 
 data Box (A : Set) : Set where
   pack : A → Box A
@@ -22,6 +23,36 @@ map-box f (pack x) = pack (f x)
 map-pack : ∀ {A B : Set} {f : A → B} {b a} →
            b ≡ pack a → map-box f b ≡ pack (f a)
 map-pack refl = refl
+
+record Unit : Set where
+  constructor unit
+
+record Lifted (ℓ : Level) : Set ℓ where
+  constructor lift
+  field lower : Unit
+
+lifted : ∀ {ℓ} → Lifted ℓ
+lifted = lift unit
+
+record Inverse {a b : Level} (A : Set a) (B : Set b) : Set (a ⊔ b) where
+  field
+    forward : A → B
+    back : B → A
+    left : (x : A) → back (forward x) ≡ x
+    right : (y : B) → forward (back y) ≡ y
+
+inverse : ∀ {a b} {A : Set a} {B : Set b} →
+          (f : A → B) (g : B → A) →
+          ((x : A) → g (f x) ≡ x) → ((y : B) → f (g y) ≡ y) → Inverse A B
+inverse f g p q = record { forward = f ; back = g ; left = p ; right = q }
+
+-- The expected result fixes the section's codomain before the supplied
+-- operand is checked. The laws refer to both maps.
+unit-product : (ℓ : Level) (A : Set ℓ) → Inverse (Σ (Lifted ℓ) (λ _ → A)) A
+unit-product ℓ A = inverse snd (lifted ,_) (λ _ → refl) (λ _ → refl)
+
+unit-product-back : Inverse.back (unit-product lzero ℕ) 3 ≡ (lifted , 3)
+unit-product-back = refl
 
 -- A name refers to the innermost local variable of that spelling, and to a
 -- definition in scope only when no local variable has it.
