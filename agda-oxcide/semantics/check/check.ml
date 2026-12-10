@@ -180,21 +180,20 @@ let embedded name =
   | Some text -> Loaded ("<builtin>/" ^ name, Source.of_string text)
   | None -> Missing
 
-let from_syntax ?(max_steps = 100_000_000) ?solve ?(path = "<source>")
-    ?(load = fun _ -> Missing) syntax =
+let with_embedded load name =
+  match load name with
+  | Missing -> embedded name
+  | (Loaded _ | Refused _) as reply -> reply
+
+let check_syntax ~session ~load ?solve ?observe ~path syntax =
   let tokens = Parse.tokens syntax in
   guard (fun () ->
       match lexical_diagnostic tokens with
       | Some diagnostic -> Error diagnostic
       | None -> (
-          let load name =
-            match load name with
-            | Missing -> embedded name
-            | (Loaded _ | Refused _) as reply -> reply
-          in
-          let session = Elab.session ~max_steps () in
+          let session = session () in
           try
-            Elab.check session ~load ?solve ~path syntax;
+            Elab.check session ~load ?solve ?observe ~path syntax;
             Ok { syntax; session }
           with
           | Elab.Import_failed failure ->
@@ -241,6 +240,178 @@ let from_syntax ?(max_steps = 100_000_000) ?solve ?(path = "<source>")
                   column = 1;
                   message = "internal error: " ^ message;
                 }))
+
+let from_syntax ?(max_steps = 100_000_000) ?solve ?(path = "<source>")
+    ?(load = fun _ -> Missing) syntax =
+  check_syntax
+    ~session:(fun () -> Elab.session ~max_steps ())
+    ~load:(with_embedded load) ?solve ~path syntax
+
+type import_input = { name : string; path : string; source : Source.t }
+
+type import_prefix = {
+  inputs : import_input list;
+  snapshot : Elab.Import_snapshot.t;
+}
+
+type publication = Pending | Unrequested | Finished of import_prefix option
+
+type flight = {
+  demand : bool Atomic.t;
+  publication : publication Atomic.t;
+  ready : Semaphore.Counting.t;
+}
+
+type import_cache = (string * flight) list Atomic.t
+type claim = Produce of flight | Follow of flight | Bypass
+
+let import_cache () : import_cache = Atomic.make []
+
+let new_flight demand =
+  {
+    demand = Atomic.make demand;
+    publication = Atomic.make Pending;
+    ready = Semaphore.Counting.make 0;
+  }
+
+let rec claim cache name =
+  let entries = Atomic.get cache in
+  match List.assoc_opt name entries with
+  | Some flight -> (
+      let publication = Atomic.get flight.publication in
+      (match publication with
+      | Pending -> Atomic.set flight.demand true
+      | _ -> ());
+      match publication with
+      | Unrequested ->
+          let flight = new_flight true in
+          let entries' = (name, flight) :: List.remove_assoc name entries in
+          if Atomic.compare_and_set cache entries entries' then Produce flight
+          else claim cache name
+      | Pending | Finished _ -> Follow flight)
+  | None when List.length entries >= 8 -> Bypass
+  | None ->
+      let flight = new_flight false in
+      if Atomic.compare_and_set cache entries ((name, flight) :: entries) then
+        Produce flight
+      else claim cache name
+
+let publish flight result =
+  Atomic.set flight.publication result;
+  Semaphore.Counting.release flight.ready
+
+let abandon flight =
+  match Atomic.get flight.publication with
+  | Pending -> publish flight (Finished None)
+  | Unrequested | Finished _ -> ()
+
+let await flight =
+  match Atomic.get flight.publication with
+  | Pending ->
+      Semaphore.Counting.acquire flight.ready;
+      Semaphore.Counting.release flight.ready;
+      Atomic.get flight.publication
+  | result -> result
+
+let check_cached cache ~max_steps ~path ~load ~speculate syntax =
+  let load = with_embedded load in
+  let session () = Elab.session ~max_steps () in
+  let fresh () = check_syntax ~session ~load ~path syntax in
+  match Elab.leading_import syntax with
+  | None -> fresh ()
+  | Some name ->
+      let root = Elab.root_name ~path syntax in
+      let consume { inputs; snapshot } =
+        if
+          Elab.Import_snapshot.fits snapshot ~max_steps
+          && List.for_all
+               (fun (input : import_input) -> input.name <> root)
+               inputs
+        then
+          let probe, rewind = speculate () in
+          let load = with_embedded probe in
+          let matches (input : import_input) =
+            match load input.name with
+            | Loaded (path, source) ->
+                String.equal path input.path
+                && String.equal (Source.bytes source)
+                     (Source.bytes input.source)
+            | Missing | Refused _ -> false
+          in
+          let retry () =
+            check_syntax ~session ~load:(with_embedded (rewind ())) ~path syntax
+          in
+          let restored =
+            if List.for_all matches inputs then
+              Elab.Import_snapshot.restore snapshot ~max_steps
+            else None
+          in
+          match restored with
+          | Some session -> (
+              match
+                check_syntax ~session:(fun () -> session) ~load ~path syntax
+              with
+              | Ok _ as result -> result
+              | Error _ -> retry ())
+          | None -> retry ()
+        else fresh ()
+      in
+      let produce flight =
+        let inputs = ref [] and count = ref 0 and bytes = ref 0 in
+        let recording = ref true in
+        let load name =
+          let reply = load name in
+          (match reply with
+          | Loaded (path, source) when !recording ->
+              incr count;
+              bytes := !bytes + Source.length source;
+              if !count > 256 || !bytes > 1024 * 1024 then (
+                recording := false;
+                inputs := [];
+                publish flight (Finished None))
+              else inputs := { name; path; source } :: !inputs
+          | Loaded _ | Missing | Refused _ -> ());
+          reply
+        in
+        let observe observed checked =
+          if !recording then (
+            recording := false;
+            let result =
+              if String.equal observed name && Atomic.get flight.demand then
+                Finished
+                  (Option.map
+                     (fun snapshot -> { inputs = List.rev !inputs; snapshot })
+                     (Elab.Import_snapshot.capture checked ~max_steps))
+              else Unrequested
+            in
+            inputs := [];
+            (* The import itself is checked now. The producer's remaining
+               declarations cannot mutate the published image. *)
+            publish flight result)
+        in
+        let result = check_syntax ~session ~load ~observe ~path syntax in
+        abandon flight;
+        result
+      in
+      let rec run () =
+        match claim cache name with
+        | Bypass -> fresh ()
+        | Produce flight -> (
+            match produce flight with
+            | result -> result
+            | exception exn ->
+                abandon flight;
+                raise exn)
+        | Follow flight -> (
+            match await flight with
+            | Unrequested -> run ()
+            | Finished (Some prefix) -> consume prefix
+            | Finished None | Pending -> fresh ())
+      in
+      run ()
+
+let from_syntax_cached cache ~max_steps ~path ~load ~speculate syntax =
+  guard (fun () -> check_cached cache ~max_steps ~path ~load ~speculate syntax)
 
 let run ?max_bytes ?max_steps ?solve ?path ?load source =
   Result.bind (scan ?max_bytes source) (fun tokens ->

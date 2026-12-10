@@ -119,6 +119,57 @@ let goal_enter goal name =
 
 let core (session : session) = session.core
 
+module Import_snapshot : sig @@ portable
+  type t : immutable_data
+
+  val capture : session -> max_steps:int -> t option
+  val fits : t -> max_steps:int -> bool
+  val restore : t -> max_steps:int -> session option
+end = struct
+  type t = { image : string; steps : int }
+
+  let capture (session : session) ~max_steps =
+    let steps = max_steps - Core.remaining_steps session.core in
+    if
+      session.core.depth <> 0
+      || session.core.postponed <> []
+      || Option.is_some session.core.solution_trail
+      || session.definitions <> 0 || steps < 1_024
+    then None
+    else
+      try
+        let modules = Hashtbl.copy session.modules in
+        Hashtbl.filter_map_inplace
+          (fun _ -> function
+            | Checking -> None
+            | Checked _ as state -> Some state)
+          modules;
+        let saved : session =
+          { session with modules; view = Interface.view () }
+        in
+        let buffer = Bytes.create (2 * 1024 * 1024) in
+        (* Images never leave this process. The abstract type admits only images
+         encoded from a [session] here. Preserve its graph sharing and reject
+         any suspended computation that would require encoding a closure. *)
+        let length =
+          Marshal.to_buffer buffer 0 (Bytes.length buffer) saved []
+        in
+        Some { image = Bytes.sub_string buffer 0 length; steps }
+      with Failure _ | Invalid_argument _ | Out_of_memory | Stack_overflow ->
+        None
+
+  let fits snapshot ~max_steps = snapshot.steps <= max_steps
+
+  let restore snapshot ~max_steps =
+    if not (fits snapshot ~max_steps) then None
+    else
+      match (Marshal.from_string snapshot.image 0 : session) with
+      | session ->
+          session.core.fuel <- max_steps - snapshot.steps;
+          Some session
+      | exception (Failure _ | Invalid_argument _ | Out_of_memory) -> None
+end
+
 let source_error path tokens token message =
   let position = Lex.token tokens token in
   Error
@@ -135,12 +186,22 @@ let source_error path tokens token message =
 (* Check one module in a fresh state. The state carries the stages that
    earlier stages reach indirectly: local blocks, pattern-matching lambdas,
    with and rewrite, and loading of imported modules. *)
-let rec check_source session ~load ~solve ~root ~path ~name tokens
+let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
     (file : Parse.t) =
   (match Parse.first_erasure file with
   | Some token ->
       raise (source_error path tokens token "unsupported: erasure checking")
   | None -> ());
+  let load = load_module ~load ~solve in
+  let load =
+    match observe with
+    | None -> load
+    | Some observe ->
+        fun e token name ->
+          let scope = load e token name in
+          observe name e.session;
+          scope
+  in
   let hooks =
     {
       local_block_term =
@@ -151,7 +212,7 @@ let rec check_source session ~load ~solve ~root ~path ~name tokens
       extended_lambda = Declarations.extended_lambda;
       with_abstraction = Auxiliary.with_;
       rewriting = Auxiliary.rewrite;
-      load = load_module ~load ~solve;
+      load;
       solve;
       generalize = Generalization.instance;
       resolve_constructor = Expression.resolve_constructor;
@@ -217,12 +278,14 @@ let rec check_source session ~load ~solve ~root ~path ~name tokens
 
 (* A module is checked with a view of its own, which starts with nothing and
    receives what its imports bring. *)
-and check_module session ~load ~solve ~root ~path ~name tokens file =
+and check_module session ~load ~solve ~observe ~root ~path ~name tokens file =
   let outer = session.view in
   let view = Interface.view () in
   let before = Core.remaining_steps session.core in
   session.view <- view;
-  let scope = check_source session ~load ~solve ~root ~path ~name tokens file in
+  let scope =
+    check_source session ~load ~solve ~observe ~root ~path ~name tokens file
+  in
   session.view <- outer;
   let steps = before - Core.remaining_steps session.core in
   Interface.spend outer steps;
@@ -258,21 +321,32 @@ and load_module ~load ~solve e token name =
                 raise (source_error path tokens token message)
             in
             let interface =
-              check_module session ~load ~solve ~root:false ~path ~name tokens
-                file
+              check_module session ~load ~solve ~observe:None ~root:false ~path
+                ~name tokens file
             in
             Hashtbl.replace session.modules name (Checked interface);
             import interface)
 
-let check session ~load ?solve ~path (file : Parse.t) =
+let root_name ~path file =
+  match Parse.header file with
+  | Some (name, _) -> Parse.name_text (Parse.tokens file) name
+  | None -> Filename.remove_extension (Filename.basename path)
+
+let leading_import file =
+  match (Parse.preamble file, Parse.header file, Parse.declarations file) with
+  | ( [],
+      Some (_, []),
+      { Parse.decl = Parse.Import { name; arguments = []; _ }; _ } :: _ ) ->
+      let name = Parse.name_text (Parse.tokens file) name in
+      if String.equal name "Agda.Primitive" then None else Some name
+  | _ -> None
+
+let check session ~load ?solve ?observe ~path (file : Parse.t) =
   let tokens = Parse.tokens file in
-  let name =
-    match Parse.header file with
-    | Some (name, _) -> Parse.name_text tokens name
-    | None -> Filename.remove_extension (Filename.basename path)
-  in
+  let name = root_name ~path file in
   Hashtbl.replace session.modules name Checking;
   let interface =
-    check_module session ~load ~solve ~root:true ~path ~name tokens file
+    check_module session ~load ~solve ~observe ~root:true ~path ~name tokens
+      file
   in
   Hashtbl.replace session.modules name (Checked interface)

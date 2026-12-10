@@ -58,6 +58,24 @@ val from_syntax :
   (t, diagnostic) result
 (** Check an existing source-owned syntax tree without lexing or parsing again. *)
 
+type import_cache : value mod contended portable
+
+val import_cache : unit -> import_cache
+(** A bounded registry for one batch of source checks. *)
+
+val from_syntax_cached :
+  import_cache ->
+  max_steps:int ->
+  path:string ->
+  load:loader ->
+  speculate:(unit -> loader * (unit -> loader)) ->
+  Parse.t ->
+  (t, diagnostic) result
+(** Reuse a checked leading import when its transitive source snapshots match.
+    [speculate] supplies a loader with the same byte accounting as [load] and a
+    rewind operation that restores the original byte allowance and replays the
+    observed prefix on a fresh check. *)
+
 val declarations : t -> int
 (** Definitions published by the checked source, excluding its imports. *)
 

@@ -180,24 +180,57 @@ let with_parsed_source ~read_import ~max_bytes ~includes budget ~path ~display
   let load = loader ~read_import ~max_bytes ~includes budget path syntax in
   Result.map_error (diagnostic_failure display) (run ~load syntax)
 
-let check_source ~read_import ~max_bytes ~includes budget ~path ~display source
-    =
+(* Speculative validation uses the real loader and allowance. A fresh retry
+   replays the prefix of requests it has in common with validation. *)
+let speculate_imports budget load () =
+  let initial = budget.bytes in
+  let recorded = ref [] in
+  let count = ref 0 in
+  let probe name =
+    let reply = load name in
+    if !count < 256 then (
+      incr count;
+      recorded := (name, budget.bytes, reply) :: !recorded);
+    reply
+  in
+  let rewind () =
+    budget.bytes <- initial;
+    let remaining = ref (List.rev !recorded) in
+    fun name ->
+      match !remaining with
+      | (seen, bytes, reply) :: rest when String.equal seen name ->
+          remaining := rest;
+          budget.bytes <- bytes;
+          reply
+      | _ ->
+          remaining := [];
+          load name
+  in
+  (probe, rewind)
+
+let check_source ?cache ~read_import ~max_bytes ~includes budget ~path ~display
+    source =
   with_parsed_source ~read_import ~max_bytes ~includes budget ~path ~display
     source (fun ~load syntax ->
-      Check.from_syntax ~max_steps:budget.steps ~path ~load syntax)
+      match cache with
+      | None -> Check.from_syntax ~max_steps:budget.steps ~path ~load syntax
+      | Some cache ->
+          Check.from_syntax_cached cache ~max_steps:budget.steps ~path ~load
+            ~speculate:(speculate_imports budget load)
+            syntax)
 
 let check_summary budget display result =
   budget.steps <- Check.remaining_steps result;
   Printf.sprintf "checked %s (%d definitions)\n" display
     (Check.declarations result)
 
-let check_file ~reader ~max_bytes ~includes budget path =
+let check_file ~cache ~reader ~max_bytes ~includes budget path =
   with_source ~read_source:reader.read ~max_bytes budget path
     (fun ~display source ->
       let read_import path ~limit = reader.read (Import path) ~limit in
       let+ result =
-        check_source ~read_import ~max_bytes ~includes budget ~path ~display
-          source
+        check_source ~cache ~read_import ~max_bytes ~includes budget ~path
+          ~display source
       in
       check_summary budget display result)
 
@@ -243,9 +276,10 @@ let write_failure { status; out; err } =
    text and publish the results in input order on the calling domain. *)
 let check_files ~reader ~mode ~color ~jobs ~max_bytes ~max_steps ~includes files
     =
+  let cache = Check.import_cache () in
   Parallel.map ~max_workers:jobs
     (fun path ->
-      check_file ~reader ~max_bytes ~includes
+      check_file ~cache ~reader ~max_bytes ~includes
         { steps = max_steps; bytes = byte_budget }
         path
       |> Result.map_error (format_failure ~mode ~color))

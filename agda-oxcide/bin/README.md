@@ -13,8 +13,11 @@ which a failing request stops, are the same for every number of domains. With
 more than one domain each file has the whole step and source budget to itself,
 so the bound on a request is the per-file budget times the number of files;
 with `--jobs 1`, or when one of the files is standard input, the files are
-checked in turn and share one budget. The checker is declared portable, so the
-compiler has verified that files checked side by side share no mutable state.
+checked in turn and share one budget. Parallel file checks keep separate
+elaboration sessions. A batch can reuse a checked leading import after
+resolving its transitive dependencies and checking their source bytes against
+the saved ones. Each file pays the original input bytes and recorded import
+steps. See the [checked import decision](../../.x/decisions/0216_parallel_checked_imports.md).
 
 Input uses a reusable byte buffer and the owned text buffer without a temporary
 string per read. Defaults bound each file to 16 MiB, aggregate source to 64 MiB,
