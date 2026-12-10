@@ -88,5 +88,13 @@ units-unique x = refl
 expand : ∀ {A B : Set} (x : A × B) → x ≡ (fst x , snd x)
 expand x = refl
 
+-- A function into a singleton is known pointwise, so the checker can
+-- synthesize the lambda for an omitted term.
+unit-function : ℕ → Unit × Unit
+unit-function = _
+
+unit-function-β : (n : ℕ) → unit-function n ≡ (unit , unit)
+unit-function-β n = refl
+
 -- Levels with variables, and the obligations themselves, are covered by the
 -- executable cases.

@@ -625,6 +625,19 @@ let rec applied st count = function
       applied st (count - 1) rest
   | _ -> false
 
+let record_fields st constructor spine =
+  let rec parameters type_ = function
+    | [] -> type_
+    | EApp value :: rest -> (
+        tick st;
+        match force st type_ with
+        | VPi (_, _, codomain) ->
+            parameters (instantiate st codomain value) rest
+        | _ -> raise (Internal "record parameter telescope"))
+    | EProj _ :: _ -> raise (Internal "record parameter projection")
+  in
+  parameters (global st constructor).type_value (List.rev spine)
+
 (* Eta makes all values of a record equal when every relevant field is
    itself a singleton, as in [Lift ℓ ⊤]. Open dependent fields and function
    results with fresh variables. Stop at recursive record types. *)
@@ -664,19 +677,7 @@ let eta_unit_type st level type_ =
             then true
             else if contains st id seen then false
             else
-              let rec parameters type_ = function
-                | [] -> type_
-                | EApp value :: rest -> (
-                    tick st;
-                    match force st type_ with
-                    | VPi (_, _, codomain) ->
-                        parameters (instantiate st codomain value) rest
-                    | _ -> raise (Internal "record parameter telescope"))
-                | EProj _ :: _ -> raise (Internal "record parameter projection")
-              in
-              let type_ =
-                parameters (global st constructor).type_value (List.rev spine)
-              in
+              let type_ = record_fields st constructor spine in
               enter st;
               let seen = stack_ (id :: seen) in
               let result = fields level seen irrelevant 0 type_ in
@@ -696,6 +697,46 @@ let eta_unit_type st level type_ =
       | _ -> raise (Internal "record field telescope"))
   in
   check level [] type_
+
+(* The unique inhabitant needs only introductions: record constructors and
+   lambdas. Use the same fresh variables as the singleton test for dependent
+   field types. The resulting terms do not refer to those variables. *)
+let singleton_term st level type_ =
+  let rec construct level type_ =
+    tick st;
+    enter st;
+    let term =
+      match force st type_ with
+      | VPi (binder, _, codomain) ->
+          Lam
+            ( binder,
+              construct (level + 1)
+                (instantiate st codomain (VRigid (level, []))) )
+      | VDef (id, spine) ->
+          let info = datatype_info st id in
+          let constructor = info.constructors.(0) in
+          fields level info.irrelevant 0
+            (record_fields st constructor spine)
+            (Con constructor)
+      | _ -> raise (Internal "singleton type")
+    in
+    st.depth <- st.depth - 1;
+    term
+  and fields level irrelevant index type_ term =
+    if index = Array.length irrelevant then term
+    else (
+      tick st;
+      match force st type_ with
+      | VPi (_, domain, codomain) ->
+          let field =
+            if irrelevant.(index) then Def erased else construct level domain
+          in
+          fields (level + 1) irrelevant (index + 1)
+            (instantiate st codomain (VRigid (level, [])))
+            (App (term, field))
+      | _ -> raise (Internal "record field telescope"))
+  in
+  if eta_unit_type st level type_ then Some (construct level type_) else None
 
 (* Compare already checked arguments at their common type. Constructor
    parameters come from that type, and arguments determine the types of

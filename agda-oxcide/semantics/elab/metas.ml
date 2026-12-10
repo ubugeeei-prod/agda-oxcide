@@ -146,7 +146,7 @@ let rec conform e ctx token solution expected =
    the record is. For a record without fields that settles it, which is how
    [_ : ⊤] is known. A generalizable record instead stands for the whole
    implicit argument. Expanding it would leave unrelated field metas. *)
-let expand_record e meta obligation =
+let expand_eta e meta obligation =
   let ctx = obligation.obligation_ctx in
   match Core.force e.core obligation.obligation_type with
   | VDef (data, spine) -> (
@@ -179,6 +179,15 @@ let expand_record e meta obligation =
               (eval e ctx !term)
           with Mismatch -> Core.restore_depth e.core depth)
       | _ -> ())
+  | VPi _ as type_ when not (Hashtbl.mem e.session.kept_types meta) -> (
+      match Core.singleton_term e.core ctx.level type_ with
+      | Some solution -> (
+          let depth = Core.depth e.core in
+          try
+            Core.equate e.core ctx.level obligation.obligation_meta
+              (eval e ctx solution)
+          with Mismatch -> Core.restore_depth e.core depth)
+      | None -> ())
   | _ -> ()
 
 let settle e =
@@ -194,7 +203,7 @@ let settle e =
             obligation.obligation_meta )
         with
         | VFlex (found, _), VFlex (original, _) when Int.equal found original ->
-            expand_record e found obligation;
+            expand_eta e found obligation;
             e.obligations <- obligation :: e.obligations
         | solution, _ ->
             (* Solved, if only to another metavariable: one that stands for

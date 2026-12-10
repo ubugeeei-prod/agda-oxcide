@@ -171,6 +171,8 @@ The [record assignment comparison](history/2026_12_11_indexed_record_assignments
 measures checking explicit assignments out of order in wide records.
 The [record environment comparison](history/2026_12_11_shared_record_environments/README.md)
 measures sharing the environment of dependent projections and field sorts.
+The [singleton function comparison](history/2026_12_11_singleton_functions/README.md)
+checks inference of functions whose result is an eta singleton.
 The [JSON string comparison](history/2026_12_10_json_string_allocation/README.md)
 tracks the heap and timing cost of string decoding in these editor workloads.
 The [parsed import experiment](history/2026_12_11_parsed_import_reuse/README.md)

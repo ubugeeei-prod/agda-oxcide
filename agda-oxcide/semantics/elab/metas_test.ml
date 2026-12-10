@@ -91,6 +91,31 @@ bad = const 0 _
       rejects "f : {A : Set} → ℕ\nf = 0\nn : ℕ\nn = f\n" "unsolved metavariable";
       (* The variable's type is never determined. *)
       rejects "f : ∀ x → ℕ\nf x = 0\n" "unsolved metavariable");
+  it "should infer the unique function into an eta record" (fun () ->
+      let declarations =
+        {|
+record Unit : Set where
+  constructor unit
+record Lift (A : Set) : Set where
+  constructor lift
+  field lower : A
+|}
+      in
+      accepts
+        (declarations
+       ^ {|
+value : (n : ℕ) → Lift Unit
+value = _
+law : Lift.lower (value 0) ≡ unit
+law = refl
+|}
+        );
+      rejects
+        (declarations ^ "value : (n : ℕ) → Lift ℕ\nvalue = _\n")
+        "unsolved metavariable";
+      rejects
+        (declarations ^ "value : (n : ℕ) → Lift Unit\nvalue = {! !}\n")
+        "unsolved goal");
   it "should ensure that clauses may determine what a signature left open"
     (fun () ->
       accepts "double : ∀ n → ℕ\ndouble n = n + n\n";
