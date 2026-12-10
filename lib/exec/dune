@@ -1,14 +1,18 @@
 (library
  (name exec)
- (public_name agx-dev.exec)
+ (public_name agx-exec)
  (modules exec)
  (libraries unix))
 
 (test
  (name exec_test)
  (modules exec_test)
- (libraries agx-dev.exec agx-test unix))
+ (libraries agx-exec agx-test unix))
 
 (install
  (section lib)
  (files exec.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE))

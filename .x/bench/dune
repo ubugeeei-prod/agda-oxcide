@@ -51,12 +51,12 @@
  (name corpus)
  (public_name agx-dev.corpus)
  (modules corpus)
- (libraries agx-dev.exec agx-json agx-text.utf8 threads.posix unix))
+ (libraries agx-exec agx-json agx-text.utf8 threads.posix unix))
 
 (test
  (name corpus_test)
  (modules corpus_test)
- (libraries agx-dev.corpus agx-dev.exec agx-json agx-test unix))
+ (libraries agx-dev.corpus agx-exec agx-json agx-test unix))
 
 (test
  (name dashboard_test)
@@ -85,7 +85,7 @@
   agx-dev.dashboard
   agx-dev.corpus
   agx-json
-  agx-dev.exec
+  agx-exec
   unix)
  (ocamlopt_flags
   (:standard -g -O3 -zero-alloc-check all)))
@@ -120,6 +120,6 @@
 (test
  (name bench_test)
  (modules bench_test)
- (libraries agx-dev.exec agx-test)
+ (libraries agx-exec agx-test)
  (action
   (run %{test} ./%{exe:bench.exe})))

@@ -12,12 +12,12 @@
 (executable
  (name mutate)
  (modules mutate)
- (libraries agx-dev.exec agx-dev.mutants unix))
+ (libraries agx-exec agx-dev.mutants unix))
 
 (test
  (name mutate_test)
  (modules mutate_test)
- (libraries agx-dev.exec agx-test unix)
+ (libraries agx-exec agx-test unix)
  (deps mutate.exe)
  (action
   (run %{test} %{dep:mutate.exe})))

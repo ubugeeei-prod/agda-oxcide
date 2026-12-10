@@ -1,24 +1,18 @@
 (executable
  (name verify)
  (modules verify)
- (libraries
-  agx-sexp
-  agx-json
-  agx-dev.cargo
-  agx-dev.exec
-  agx-dev.progress
-  unix))
+ (libraries agx-sexp agx-json agx-dev.cargo agx-exec agx-dev.progress unix))
 
 (library
  (name progress)
  (public_name agx-dev.progress)
  (modules progress)
- (libraries agx-dev.exec unix))
+ (libraries agx-exec unix))
 
 (test
  (name progress_test)
  (modules progress_test)
- (libraries agx-dev.progress agx-dev.exec agx-test))
+ (libraries agx-dev.progress agx-exec agx-test))
 
 (library
  (name cargo)
@@ -34,6 +28,6 @@
 (test
  (name verify_test)
  (modules verify_test)
- (libraries agx-dev.exec agx-test unix)
+ (libraries agx-exec agx-test unix)
  (action
   (run %{test} %{exe:verify.exe})))

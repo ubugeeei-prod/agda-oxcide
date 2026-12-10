@@ -30,7 +30,7 @@
               fileset = pkgs.lib.fileset.unions [
                 ./dune-project ./dune-workspace ./dune ./LICENSE ./x
                 ./.x/dune-project ./.x/dune ./.x/x.ml ./.x/x_test.ml
-                ./.x/entry_test.ml ./.x/exec
+                ./.x/entry_test.ml
               ];
             };
           };
