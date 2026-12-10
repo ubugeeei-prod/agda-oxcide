@@ -173,7 +173,8 @@ let malformed_expressions_are_errors () =
   rejects "∀ → x" "a quantifier needs a binder";
   rejects "(x : A) y" "expected arrow";
   rejects "1.5" "unsupported syntax";
-  rejects "λ (x , y) → x" "unsupported syntax"
+  rejects "λ (x , y)" "expected arrow";
+  rejects "∀ (x , y) → x" "unsupported syntax: pattern-matching binder"
 
 let () =
   describe "grammar"
