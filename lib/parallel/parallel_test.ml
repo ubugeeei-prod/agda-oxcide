@@ -97,8 +97,7 @@ let () =
                items));
       equal_int ~expected:100 (Atomic.get calls));
   it "should give every worker a state that no other worker touches" (fun () ->
-      (* A state counts the items its worker has taken. If two domains shared
-         one, the counts seen on some domain would skip or repeat a number. *)
+      (* Workers are systhreads and can be scheduled on the same domain. *)
       let items = List.init 400 Fun.id in
       let seen =
         Parallel.map_with
@@ -106,26 +105,26 @@ let () =
           (fun count n : (int * int) ->
             ignore (busy n);
             incr count;
-            ((Multicore.current_domain () :> int), !count))
+            (Thread.id (Thread.self ()), !count))
           items
       in
       equal_int ~expected:400 (List.length seen);
-      let domains = List.sort_uniq Int.compare (List.map fst seen) in
+      let workers = List.sort_uniq Int.compare (List.map fst seen) in
       List.iter
-        (fun domain ->
+        (fun worker ->
           let counts =
             List.filter_map
               (fun (other, count) ->
-                if other = domain then Some count else None)
+                if other = worker then Some count else None)
               seen
             |> List.sort Int.compare
           in
           require
             (counts = List.init (List.length counts) (fun index -> index + 1))
-            "a state was shared between domains")
-        domains;
+            "a state was shared between workers")
+        workers;
       if Parallel.available () >= 2 then
-        require (List.length domains >= 2) "one domain did all the work");
+        require (List.length workers >= 2) "one worker did all the work");
   it "should keep one state when there is one worker" (fun () ->
       require
         (Parallel.map_with ~max_workers:1
