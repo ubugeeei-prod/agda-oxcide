@@ -402,9 +402,16 @@ and apply_arguments e ctx token term type_ arguments =
               rest)
           else if matches then
             let value = check_argument e ctx argument domain in
+            (* A codomain that does not mention the argument does not need
+               its value; evaluating it anyway makes an operator chain
+               quadratic in its length. *)
+            let argument_value =
+              if Core.free_in 0 closure.body then eval e ctx value
+              else VDef (Core.erased, [])
+            in
             apply_arguments e ctx token
               (App (term, value))
-              (Core.instantiate e.core closure (eval e ctx value))
+              (Core.instantiate e.core closure argument_value)
               rest
           else if binder.visibility = Implicit && binder.irrelevant then
             apply_arguments e ctx token
