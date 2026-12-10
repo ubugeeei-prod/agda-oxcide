@@ -20,6 +20,13 @@ use n = n
 erase-after-search : (n : ℕ) → use (suc n) ≡ use (suc n) {{ready}}
 erase-after-search n = refl
 
+-- A local witness and a visible global witness can both justify the call.
+use-local : (n : ℕ) → .{{local : Ready (suc n)}} → ℕ
+use-local n = use (suc n)
+
+use-local-β : use-local 4 {{ready}} ≡ 5
+use-local-β = refl
+
 record Witness (n : ℕ) : Set where
   field
     amount : ℕ

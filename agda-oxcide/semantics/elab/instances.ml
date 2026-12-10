@@ -83,46 +83,51 @@ let resolve e ctx token ~irrelevant domain =
         unsupported e token "an instance goal without a datatype or record head"
   in
   let selected = ref None in
+  (* A checked local witness settles an erased argument. Its identity
+     cannot affect the result, so competing evidence need not be read. *)
+  let resolved_erased () = irrelevant && !selected <> None in
   let choose candidate =
     match !selected with
     | None -> selected := Some candidate
     | Some _ -> fail e token ("ambiguous instances for " ^ show e ctx domain)
   in
   let rec locals index binders types =
-    match (binders, types) with
-    | (binder : binder) :: binders, type_ :: types ->
-        Core.tick e.core;
-        (if
-           binder.visibility = Instance
-           && ((not binder.irrelevant) || irrelevant || e.erasing > 0)
-         then
-           if Core.convertible e.core ctx.level type_ domain then
-             choose (Local index)
-           else
-             match Core.force e.core type_ with
-             | VFlex _ | VBlocked _ ->
-                 unsupported e token
-                   "instance search with a blocked local candidate"
-             | VDef (local_head, _) when local_head = head ->
-                 if
-                   term_has_meta e (quote e ctx type_)
-                   || term_has_meta e (quote e ctx domain)
-                 then
+    if not (resolved_erased ()) then
+      match (binders, types) with
+      | (binder : binder) :: binders, type_ :: types ->
+          Core.tick e.core;
+          (if
+             binder.visibility = Instance
+             && ((not binder.irrelevant) || irrelevant || e.erasing > 0)
+           then
+             if Core.convertible e.core ctx.level type_ domain then
+               choose (Local index)
+             else
+               match Core.force e.core type_ with
+               | VFlex _ | VBlocked _ ->
                    unsupported e token
-                     "instance search with unresolved local indices"
-             | _ -> ());
-        locals (index + 1) binders types
-    | [], [] -> ()
-    | _ -> raise (Internal "context instance binder and type counts differ")
+                     "instance search with a blocked local candidate"
+               | VDef (local_head, _) when local_head = head ->
+                   if
+                     term_has_meta e (quote e ctx type_)
+                     || term_has_meta e (quote e ctx domain)
+                   then
+                     unsupported e token
+                       "instance search with unresolved local indices"
+               | _ -> ());
+          locals (index + 1) binders types
+      | [], [] -> ()
+      | _ -> raise (Internal "context instance binder and type counts differ")
   in
   locals 0 ctx.binders ctx.types;
   (* A candidate has to be in scope, so the module that declares it is among
      the imports: the candidates that the imports bring are all there are. *)
-  List.iter
-    (fun id ->
-      Core.tick e.core;
-      if visible e id then choose (Global_instance id))
-    (Interface.candidates e.session.view head);
+  if not (resolved_erased ()) then
+    List.iter
+      (fun id ->
+        Core.tick e.core;
+        if visible e id then choose (Global_instance id))
+      (Interface.candidates e.session.view head);
   match !selected with
   | None -> fail e token ("no instance found for " ^ show e ctx domain)
   | Some (Local index) -> Var index

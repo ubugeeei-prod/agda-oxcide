@@ -95,6 +95,28 @@ relay : (n : ℕ) → .{{p : Witness n}} → ℕ
 relay n = value n
 |})
         "no instance found");
+  it "should use checked local evidence for an irrelevant instance argument"
+    (fun () ->
+      accepts
+        (witness ^ successor
+       ^ {|
+check : (n : ℕ) → .{{Witness n}} → ℕ
+check n = n
+
+relay : (n : ℕ) → .{{local : Witness (suc n)}} → ℕ
+relay n = check (suc n)
+
+computed : relay 4 ≡ 5
+computed = refl
+|}
+        );
+      rejects
+        (witness ^ successor
+       ^ {|
+relay : .{{local : Witness 2}} → ℕ
+relay = value 0
+|})
+        "no instance found");
   it "should follow the lexical visibility of qualified candidates" (fun () ->
       let lib =
         ( "Choices",

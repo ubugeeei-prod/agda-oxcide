@@ -143,6 +143,8 @@ The [consecutive with comparison](history/2026_12_11_consecutive_with_groups/REA
 checks local scope across successive clause abstractions.
 The [mixed clause result comparison](history/2026_12_11_mixed_result_heads/README.md)
 checks inference through functions that return either an argument or a constructor.
+The [erased instance comparison](history/2026_12_11_erased_local_instances/README.md)
+checks local evidence for irrelevant arguments in the presence of global candidates.
 The [JSON string comparison](history/2026_12_10_json_string_allocation/README.md)
 tracks the heap and timing cost of string decoding in these editor workloads.
 The [parsed import experiment](history/2026_12_11_parsed_import_reuse/README.md)
