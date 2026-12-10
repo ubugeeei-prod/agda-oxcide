@@ -1,0 +1,60 @@
+--- a/lib/parallel/dune
++++ b/lib/parallel/dune
+@@ -5 +5 @@
+- (libraries threads.posix)
++ (libraries threads.posix capsule)
+--- a/lib/parallel/parallel.ml
++++ b/lib/parallel/parallel.ml
+@@ -1,0 +1,5 @@
++module Prim = Capsule.Prim
++module Mutex = (Capsule.Blocking_sync.Mutex [@alert "-deprecated"])
++
++type 'a schedule = { mutable next : int; results : 'a or_null array }
++
+@@ -42,2 +47,4 @@
+-    let results : (b, string) result or_null Atomic.t iarray =
+-      Iarray.init count (fun _ -> Atomic.make Null)
++    let (Prim.Key.P key) = Prim.create () in
++    let shared =
++      Capsule.Data.create (fun () ->
++          { next = 0; results = (Array.make count Null : (b, string) result or_null array) })
+@@ -44,0 +52 @@
++    let mutex = Mutex.create key in
+@@ -49 +56,0 @@
+-    let next = Atomic.make 0 in
+@@ -56 +63,8 @@
+-        let block = Atomic.fetch_and_add next 1 in
++        let block =
++          Mutex.with_lock mutex ~f:(fun password ->
++              Prim.access ~password ~f:(fun access ->
++                  let schedule = Capsule.Data.unwrap ~access shared in
++                  let block = schedule.next in
++                  schedule.next <- block + 1;
++                  block))
++        in
+@@ -60,4 +74,15 @@
+-          for index = first to stop - 1 do
+-            let item = Iarray.get input index in
+-            Atomic.set (Iarray.get results index) (This (outcome state item))
+-          done;
++          let rec collect index results =
++            if index = stop then results
++            else collect (index + 1) (This (outcome state (Iarray.get input index)) :: results)
++          in
++          let results = collect first [] in
++          Mutex.with_lock mutex ~f:(fun password ->
++              Prim.access ~password ~f:(fun access ->
++                  let schedule = Capsule.Data.unwrap ~access shared in
++                  let rec publish index = function
++                    | [] -> ()
++                    | result :: rest ->
++                        schedule.results.(index) <- result;
++                        publish (index - 1) rest
++                  in
++                  publish (stop - 1) results));
+@@ -80,0 +106,2 @@
++    let access = Prim.Key.destroy (Mutex.destroy mutex) in
++    let schedule = Capsule.Data.unwrap ~access shared in
+@@ -82 +109 @@
+-        match Atomic.get (Iarray.get results index) with
++        match schedule.results.(index) with
