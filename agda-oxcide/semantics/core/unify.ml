@@ -115,13 +115,15 @@ and unify st solving level left right =
           unify_spine st solving level left_spine right_spine
         else if
           (* One side waits for a metavariable, the other is stuck for
-             good. If no clause of the function can give a stuck term, the
-             first can only equal the second by being the same application.
+             good. If no clause can return the same head, the first can
+             only equal the second by being the same application.
              Upstream calls this comparing an application of an injective
              function. *)
           solving
           && (left_blocker = rigid || right_blocker = rigid)
-          && constructor_headed st left_id
+          && (constructor_headed st left_id
+             || returns_rigid_argument st left_id
+                  (if left_blocker = rigid then right_spine else left_spine))
         then unify_spine st solving level left_spine right_spine
         else if not (same_spine st level left_spine right_spine) then
           postpone st solving level left right
@@ -168,6 +170,41 @@ and constructor_headed st id =
   in
   match (global st id).definition with
   | Function { tree = Some tree; builtin = None; _ } -> leaves tree [] 0
+  | _ -> false
+
+(* A clause can also return one of its original arguments. If that argument
+   is headed by a rigid variable, the reduction still cannot return this
+   function's head. Track only the arguments introduced by [Bind]: a field
+   exposed by matching or an alias computed in the clause is unknown here.
+   A further application or projection after the body would need its own
+   head analysis. *)
+and returns_rigid_argument st id spine =
+  let rec leaves env arguments tree =
+    tick st;
+    match (tree, arguments) with
+    | Body (Var index), [] -> (
+        match List.nth_opt env index with
+        | Some (Some argument) -> (
+            match force st argument with VRigid _ -> true | _ -> false)
+        | _ -> false)
+    | Bind rest, EApp argument :: arguments ->
+        leaves (Some argument :: env) arguments rest
+    | Bound (_, rest), _ -> leaves (None :: env) arguments rest
+    | Split { branches; _ }, _ ->
+        Array.for_all
+          (function
+            | None -> true
+            | Some (count, subtree) ->
+                let rec fields count env =
+                  if count = 0 then env else fields (count - 1) (None :: env)
+                in
+                leaves (fields count env) arguments subtree)
+          branches
+    | _ -> false
+  in
+  match (global st id).definition with
+  | Function { tree = Some tree; builtin = None; _ } ->
+      leaves [] (List.rev spine) tree
   | _ -> false
 
 and unify_eta st solving level constructor fields other constructor_left =

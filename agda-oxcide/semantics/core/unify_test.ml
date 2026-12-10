@@ -263,6 +263,68 @@ let undecided_equations_are_postponed_not_guessed () =
     (eval st [] (Lam (explicit "x", Def level_type)));
   require (Unify.retry st <> None) "a false postponed equation was accepted"
 
+(* A case function with one constructor case, [select chosen x = x]. *)
+let selection st =
+  let add name type_ definition =
+    add_global st ~name ~type_ ~type_value:(eval st [] type_) definition
+  in
+  let info =
+    {
+      parameters = 0;
+      indices = 0;
+      constructors = [||];
+      record = false;
+      eta = false;
+      projections = [||];
+      irrelevant = [||];
+      positive = [||];
+      defined = true;
+    }
+  in
+  let data = add "Choice" set (Datatype info) in
+  let chosen =
+    add "chosen" (Def data)
+      (Constructor { datatype = data; ordinal = 0; parameters = 0; fields = 0 })
+  in
+  info.constructors <- [| chosen |];
+  let tree =
+    Bind
+      (Bind (Split { slot = 0; data; branches = [| Some (0, Body (Var 0)) |] }))
+  in
+  let type_ = Pi (explicit "choice", Def data, Pi (explicit "x", set, set)) in
+  let select =
+    add "select" type_
+      (Function { tree = Some tree; constant = None; builtin = None })
+  in
+  let call choice argument =
+    eval st [ argument; choice ] (App (App (Def select, Var 1), Var 0))
+  in
+  (call, VCon (chosen, []))
+
+let a_rigid_argument_distinguishes_a_reduction_from_a_blocked_call () =
+  let st = create () in
+  let select, _ = selection st in
+  let choice = variable 0 in
+  let result = VRigid (1, [ EApp choice ]) in
+  let hole = VFlex (fresh_meta st, [ EApp choice ]) in
+  let blocked = select hole result and stuck = select choice result in
+  require (Unify.try_equate st 2 blocked stuck) "the spines were not compared";
+  require (Unify.convertible st 2 hole choice) "the wrong choice was inferred"
+
+let a_reduction_can_return_the_same_blocked_call () =
+  let st = create () in
+  let select, chosen = selection st in
+  let choice = variable 0 and result = variable 1 in
+  let meta = fresh_meta st in
+  let hole = VFlex (meta, []) in
+  let stuck = select choice result in
+  Unify.equate st 2 (select hole stuck) stuck;
+  require (not (meta_solved st meta)) "a choice was committed prematurely";
+  equal_int ~expected:1 (List.length (postponed st));
+  Unify.equate st 2 hole chosen;
+  require (Unify.retry st = None) "a valid reducing choice was rejected";
+  require (postponed st = []) "the equation did not resume"
+
 let two_metavariables_are_solved_from_either_side () =
   let st = create () in
   let narrow = fresh_meta st in
@@ -442,6 +504,12 @@ let () =
         solutions_stay_in_scope_and_acyclic;
       it "should ensure that undecided equations are postponed, not guessed"
         undecided_equations_are_postponed_not_guessed;
+      it
+        "should compare a blocked call when its reduction returns a rigid \
+         argument"
+        a_rigid_argument_distinguishes_a_reduction_from_a_blocked_call;
+      it "should postpone when reduction can return the same blocked call"
+        a_reduction_can_return_the_same_blocked_call;
       it "should ensure that two metavariables are solved from either side"
         two_metavariables_are_solved_from_either_side;
       it "should ensure that conversion does not solve metavariables"

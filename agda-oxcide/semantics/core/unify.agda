@@ -117,6 +117,25 @@ skip (suc n) = skip n
 skip-two-solutions : ∀ x → skip (suc x) ≡ skip x
 skip-two-solutions x = refl
 
+trans : ∀ {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+trans refl proof = proof
+
+cong : ∀ {A B : Set} (f : A → B) {x y} → x ≡ y → f x ≡ f y
+cong f refl = refl
+
+-- The result of the only reducing clause of trans is its second argument.
+-- With q and r rigid, neither result can be headed by trans. The expected
+-- equality determines the missing proof even though trans is stuck on it.
+cong-trans : ∀ {A : Set} {x y : A} (p : x ≡ x) (q r : x ≡ y) →
+             q ≡ r → trans p q ≡ trans p r
+cong-trans p q r equality = cong (trans _) equality
+
+-- Substituting refl can leave exactly the stuck application on the other
+-- side. Inferring that the first arguments are equal would lose a solution.
+trans-returns-same-head : ∀ {A : Set} {x y : A} (p : x ≡ x) (q : x ≡ y) →
+                          trans refl (trans p q) ≡ trans p q
+trans-returns-same-head p q = refl
+
 -- Records. A record with eta-equality is compared field by field against the
 -- projections of the other side, and an irrelevant field is not compared at
 -- all: every two values of it are equal.
