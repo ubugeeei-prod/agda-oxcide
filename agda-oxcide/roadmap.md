@@ -55,7 +55,7 @@ from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 138 | the result family for `uncurry` remains unsolved at line 699 | `Data.Fin.Properties` |
+| 138 | the result family for a sum eliminator remains unsolved at line 1083 | `Data.Fin.Properties` |
 | 43 | `Agda.Builtin.Size` | `Size` |
 | 39 | `Agda.Builtin.Char` | `Data.Char.Base` |
 | 36 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |

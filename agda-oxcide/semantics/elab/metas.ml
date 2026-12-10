@@ -327,7 +327,11 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
              (Core.print e.core names
                 (Core.quote e.core equation.level equation.right)))
     | None -> ());
-    if resolved || Core.solved_count e.core <> solved then settle_and_retry ()
+    if
+      resolved
+      || Core.solved_count e.core <> solved
+      || ((not defer) && Core.try_constant_family e.core)
+    then settle_and_retry ()
   in
   settle_and_retry ();
   if not defer then (

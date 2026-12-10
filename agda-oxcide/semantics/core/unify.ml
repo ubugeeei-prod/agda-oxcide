@@ -919,6 +919,47 @@ let retry st =
   done;
   !failed
 
+(* Once the ordinary equations have settled, a family applied to a
+   constructor may have a constant solution. For example, the result of
+   [uncurry _+_] can be [Nat] for every pair. Renaming against the preceding
+   arguments must succeed without the constructor or its fields. *)
+let try_constant_family st =
+  let candidate level meta spine value =
+    if st.metas.(meta).kept || st.metas.(meta).frozen then false
+    else
+      match (spine, value) with
+      | EApp argument :: rest, VDef (data, _) -> (
+          match ((global st data).definition, force st argument) with
+          | Datatype _, VCon (constructor, fields)
+            when List.length fields = (constructor_info st constructor).fields
+            -> (
+              match invert st rest with
+              | Some (arity, map) ->
+                  install st meta (arity + 1)
+                    (rename st meta (arity + 1) level map value)
+              | None -> false)
+          | _ -> false)
+      | _ -> false
+  in
+  let rec search = function
+    | [] -> false
+    | equation :: rest ->
+        tick st;
+        let depth = st.depth in
+        let solved =
+          try
+            match (force st equation.left, force st equation.right) with
+            | VFlex (meta, spine), value | value, VFlex (meta, spine) ->
+                candidate equation.level meta spine value
+            | _ -> false
+          with Exit | Mismatch ->
+            st.depth <- depth;
+            false
+        in
+        solved || search rest
+  in
+  search st.postponed
+
 let level_leq st level left right =
   convertible st level (level_maximum st left right) right
 

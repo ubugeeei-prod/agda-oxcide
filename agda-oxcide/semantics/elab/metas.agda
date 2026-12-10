@@ -2,8 +2,20 @@
 
 module metas where
 
-open import Agda.Builtin.Nat using (zero; suc) renaming (Nat to ℕ)
+open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
 open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.Sigma using (Σ; _,_)
+
+module ConstantFamily where
+  Pair : Set
+  Pair = Σ ℕ (λ _ → ℕ)
+
+  uncurry : {C : Pair → Set} → ((x y : ℕ) → C (x , y)) → (p : Pair) → C p
+  uncurry f (x , y) = f x y
+
+  -- The result family can be Nat for every pair.
+  pair-sum : (x y : ℕ) → uncurry _+_ (x , y) ≡ x + y
+  pair-sum x y = refl
 
 module IrrelevantEvidence where
   data Evidence : ℕ → Set where
