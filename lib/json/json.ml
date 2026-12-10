@@ -26,7 +26,6 @@ let limits max_bytes max_nodes max_depth =
 type reader = {
   text : string;
   length : int;
-  scratch : bytes;
   mutable offset : int;
   mutable remaining : int;
 }
@@ -52,24 +51,39 @@ let spend reader =
   if reader.remaining = 0 then raise Resource_exhausted;
   reader.remaining <- reader.remaining - 1
 
+let[@inline always] hex_value = function
+  | '0' .. '9' as byte -> Char.code byte - 48
+  | 'a' .. 'f' as byte -> Char.code byte - 87
+  | 'A' .. 'F' as byte -> Char.code byte - 55
+  | _ -> -1
+
 let hex reader =
   if reader.offset = reader.length then fail reader "truncated Unicode escape";
-  let value =
-    match reader.text.[reader.offset] with
-    | '0' .. '9' as byte -> Char.code byte - 48
-    | 'a' .. 'f' as byte -> Char.code byte - 87
-    | 'A' .. 'F' as byte -> Char.code byte - 55
-    | _ -> fail reader "invalid Unicode escape"
-  in
+  let value = hex_value (String.unsafe_get reader.text reader.offset) in
+  if value < 0 then fail reader "invalid Unicode escape";
   reader.offset <- reader.offset + 1;
   value
 
-let utf16 reader =
+let utf16_slow reader =
   let value = ref 0 in
   for _ = 1 to 4 do
     value := (!value lsl 4) lor hex reader
   done;
   !value
+
+let utf16 reader =
+  let start = reader.offset in
+  if reader.length - start < 4 then utf16_slow reader
+  else
+    let text = reader.text in
+    let first = hex_value (String.unsafe_get text start) in
+    let second = hex_value (String.unsafe_get text (start + 1)) in
+    let third = hex_value (String.unsafe_get text (start + 2)) in
+    let fourth = hex_value (String.unsafe_get text (start + 3)) in
+    if first lor second lor third lor fourth < 0 then utf16_slow reader
+    else (
+      reader.offset <- start + 4;
+      (first lsl 12) lor (second lsl 8) lor (third lsl 4) lor fourth)
 
 let escaped_scalar reader =
   if reader.offset = reader.length then fail reader "truncated string escape";
@@ -98,49 +112,102 @@ let escaped_scalar reader =
       else first
   | _ -> fail reader "invalid string escape"
 
+external load64 : (string[@local_opt]) -> int -> (int64[@local_opt]) @@ portable
+  = "%caml_string_get64u"
+
+let[@inline always] contains_byte (word @ local) (repeated @ local) =
+  let open Int64 in
+  let difference = logxor word repeated in
+  logand
+    (logand (sub difference 0x0101_0101_0101_0101L) (logxor difference (-1L)))
+    0x8080_8080_8080_8080L
+  <> 0L
+
+let[@zero_alloc strict] plain_end (text @ local) offset length =
+  let mutable position = offset in
+  (* An ordinary ASCII byte has bit 5 or 6 set and bit 7 clear. Check only
+     complete words; refine candidates one byte at a time in source order. *)
+  while
+    position <= length - 8
+    &&
+    let open Int64 in
+    let word = load64 text position in
+    logand word 0x8080_8080_8080_8080L = 0L
+    && logand (logor word (shift_left word 1)) 0x4040_4040_4040_4040L
+       = 0x4040_4040_4040_4040L
+    && (not (contains_byte word 0x2222_2222_2222_2222L))
+    && not (contains_byte word 0x5c5c_5c5c_5c5c_5c5cL)
+  do
+    position <- position + 8
+  done;
+  while
+    position < length
+    &&
+    let byte = String.unsafe_get text position in
+    Char.code byte >= 32 && Char.code byte < 128 && byte <> '"' && byte <> '\\'
+  do
+    position <- position + 1
+  done;
+  position
+
+let[@zero_alloc] rec string_span reader =
+  let offset = reader.offset in
+  if offset = reader.length then fail reader "unterminated string";
+  match String.unsafe_get reader.text offset with
+  | ('"' | '\\') as delimiter -> delimiter
+  | byte when Char.code byte < 32 -> fail reader "unescaped control byte"
+  | byte when Char.code byte < 128 ->
+      reader.offset <- plain_end reader.text (offset + 1) reader.length;
+      string_span reader
+  | _ ->
+      let decoded = Utf8.decode reader.text ~offset in
+      if decoded.#scalar < 0 then fail reader "invalid UTF-8 string";
+      reader.offset <- offset + decoded.#width;
+      string_span reader
+
+let[@zero_alloc] scan_escapes reader prefix (output : bytes or_null) =
+  let mutable used = prefix in
+  let mutable delimiter = '\\' in
+  while delimiter = '\\' do
+    reader.offset <- reader.offset + 1;
+    let scalar = escaped_scalar reader in
+    let width =
+      match output with
+      | Null -> Uchar.utf_8_byte_length (Uchar.unsafe_of_int scalar)
+      | This bytes when scalar < 0x80 ->
+          Bytes.unsafe_set bytes used (Char.unsafe_chr scalar);
+          1
+      | This bytes -> Utf8.encode_into bytes ~offset:used scalar
+    in
+    used <- used + width;
+    let start = reader.offset in
+    delimiter <- string_span reader;
+    let length = reader.offset - start in
+    (match output with
+    | Null -> ()
+    | This bytes ->
+        if length <> 0 then
+          Bytes.blit_string reader.text start bytes used length);
+    used <- used + length
+  done;
+  used
+
 let read_string reader =
   expect reader '"';
   let first = reader.offset in
-  let segment = ref first in
-  let decoded = ref None in
-  let finished = ref false in
-  while not !finished do
-    if reader.offset = reader.length then fail reader "unterminated string";
-    match peek reader with
-    | '"' -> finished := true
-    | '\\' ->
-        let build =
-          match !decoded with
-          | Some build -> build
-          | None ->
-              let build =
-                Build.create ~initial_capacity:(min 128 reader.length)
-                  ~limit:reader.length
-              in
-              decoded := Some build;
-              build
-        in
-        Build.append_slice build reader.text ~start:!segment
-          ~length:(reader.offset - !segment);
-        reader.offset <- reader.offset + 1;
-        let scalar = escaped_scalar reader in
-        let length = Utf8.encode_into reader.scratch ~offset:0 scalar in
-        Build.append_bytes_slice build reader.scratch ~start:0 ~length;
-        segment := reader.offset
-    | byte when Char.code byte < 32 -> fail reader "unescaped control byte"
-    | byte when Char.code byte < 128 -> reader.offset <- reader.offset + 1
-    | _ ->
-        let decoded = Utf8.decode reader.text ~offset:reader.offset in
-        if decoded.#scalar < 0 then fail reader "invalid UTF-8 string";
-        reader.offset <- reader.offset + decoded.#width
-  done;
+  let delimiter = string_span reader in
+  let prefix = reader.offset - first in
   let text =
-    match !decoded with
-    | None -> String.sub reader.text first (reader.offset - first)
-    | Some build ->
-        Build.append_slice build reader.text ~start:!segment
-          ~length:(reader.offset - !segment);
-        Build.contents build
+    if delimiter = '"' then String.sub reader.text first prefix
+    else
+      (* Validate and size the escaped string before allocating its exact
+         output. Replay against the same immutable input to fill it. *)
+      let length = scan_escapes reader prefix Null in
+      let output = Bytes.create length in
+      Bytes.blit_string reader.text first output 0 prefix;
+      reader.offset <- first + prefix;
+      ignore (scan_escapes reader prefix (This output));
+      Bytes.unsafe_to_string output
   in
   reader.offset <- reader.offset + 1;
   text
@@ -181,13 +248,7 @@ let parse ?(max_bytes = 16 * 1024 * 1024) ?(max_nodes = 100_000)
   limits max_bytes max_nodes max_depth;
   if String.length text > max_bytes then raise Resource_exhausted;
   let reader =
-    {
-      text;
-      length = String.length text;
-      offset = 0;
-      remaining = max_nodes;
-      scratch = Bytes.create 4;
-    }
+    { text; length = String.length text; offset = 0; remaining = max_nodes }
   in
   let rec value depth =
     if depth > max_depth then raise Resource_exhausted;

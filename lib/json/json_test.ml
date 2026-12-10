@@ -38,7 +38,7 @@ let () =
         [ "1E5"; "1e-5"; "1E+5"; "-0.5e-1" ];
       equal_string ~expected:"\"a b\\\"c\\\\d\""
         (Json.render (Json.string "a b\"c\\d")));
-  (* Escapes decode in place, keeping the bytes before and between them. *)
+  (* Escapes keep the bytes before and between them. *)
   it "should ensure that escapes keep the bytes around them" (fun () ->
       equal_string ~expected:"ab\ncd\te" (decoded "\"ab\\ncd\\te\"");
       equal_string ~expected:"\xf0\x90\x80\x80" (decoded "\"\\uD800\\uDC00\"");
@@ -65,6 +65,29 @@ let () =
       | exception Json.Error error ->
           equal_int ~expected:0 error.offset;
           equal_string ~expected:"invalid UTF-8 string" error.message);
+  it "should decode and diagnose strings across word boundaries" (fun () ->
+      for size = 0 to 23 do
+        let prefix = String.make size 'a' in
+        let start = "\"" ^ prefix in
+        equal_string ~expected:(prefix ^ "\x7f") (decoded (start ^ "\x7f\""));
+        equal_string
+          ~expected:(prefix ^ "\nλ\"\\\x00😀\x7f")
+          (decoded (start ^ "\\nλ\\\"\\\\\\u0000\\uD83D\\uDE00\x7f\""));
+        List.iter
+          (fun (text, offset, expected) ->
+            match Json.parse text with
+            | _ -> failf "accepted %S" text
+            | exception Json.Error error ->
+                equal_int ~expected:(size + offset) error.offset;
+                equal_string ~expected error.message)
+          [
+            (start, 1, "unterminated string");
+            (start ^ "\x1f1234567\"", 1, "unescaped control byte");
+            (start ^ "\xe2\x82", 1, "invalid UTF-8 string");
+            (start ^ "\\n\x80\"1234567", 3, "invalid UTF-8 string");
+            (start ^ "\\n\\q\"", 5, "invalid string escape");
+          ]
+      done);
   (* A value costs one node and one level per container around it; an object
    member costs a node for its name too. *)
   it "should ensure that nodes and depth are counted per value" (fun () ->

@@ -1,0 +1,68 @@
+{
+  "baseline": "b38232ae4ca24dee4ee1281d54bd268f0fec1238",
+  "isolated_json_baseline": "a14b938a798d05692a8a069aaed15efa930c9621",
+  "before_agx_sha256": "6cb690708bb8a613ad7f8f6e2951f8da609742fc04b99a49eb3bb06cc9573664",
+  "after_agx_sha256": "3feb9167cff38045fc68ab5c95dd29b09b2bb1e1b2eaf0cad46a2a0537c85870",
+  "after_json_ml_sha256": "f632555ac6b88eec7b1a15f8df1dff5e817e9861ad3d51c0caf95105023692b2",
+  "macos": "26.6.2",
+  "macos_build": "25G83",
+  "machine": "arm64",
+  "cpu": "Apple M5",
+  "hyperfine": "hyperfine 2.0.0",
+  "oxcaml": "5.4.0+ox",
+  "dune": "3.22.2",
+  "stdlib_revision": "2a5a0dec0a3cb5c87468ce101388a513d39dbf10",
+  "input_sha256": {
+    "dense_escapes.input": "1cdc23b74f548168a28075e98cd6756f43eff9836903a5976821559c04211866",
+    "dense_surrogates.input": "c24d1218cb7127c93da03adbce04b419f60fc862569c16017d7b8d601abd15a8",
+    "dependent128.input": "e8eb1bda3cb8c5c2c7116b120624fc9802cc21a953fa31422e9d8452afebfc20",
+    "short.input": "341cc5ded112d5e89fcecbb272d55d29760315b816378d1f35dbbd34ca9fad4f",
+    "unescaped_ascii.input": "524a26ab407d237bb5cf84a40a9edf4fa1f0d51acc9482e952354cc43e95cf6d",
+    "unescaped_utf8.input": "847da07907c5998218f2811147e135d555855598b3055d22624e6eda2995d4f6",
+    "lsp_noop.frames": "be89de3922e92746a7c8ccfbbd993b825f6ee089a17e726202a1acf6c119378c",
+    "lsp_edit.frames": "171321b396a0c3d0adb356089fce7e1508ab44c38b53c389d4e6d2f8d3f5891e",
+    "lsp_format.frames": "3f095a8274b7e08397cc5b9af0a06f8d98374ad58238f4e545984116c813d4bc"
+  },
+  "hyperfine_metadata": {
+    "lsp_noop": {
+      "hyperfine_version": "2.0.0",
+      "start_time": "2026-12-10T14:59:42Z",
+      "platform": {
+        "os": "Darwin",
+        "architecture": "arm64"
+      }
+    },
+    "lsp_edit": {
+      "hyperfine_version": "2.0.0",
+      "start_time": "2026-12-10T14:59:42Z",
+      "platform": {
+        "os": "Darwin",
+        "architecture": "arm64"
+      }
+    },
+    "lsp_format": {
+      "hyperfine_version": "2.0.0",
+      "start_time": "2026-12-10T14:59:45Z",
+      "platform": {
+        "os": "Darwin",
+        "architecture": "arm64"
+      }
+    },
+    "check_algebra": {
+      "hyperfine_version": "2.0.0",
+      "start_time": "2026-12-10T14:59:46Z",
+      "platform": {
+        "os": "Darwin",
+        "architecture": "arm64"
+      }
+    },
+    "json_isolated": {
+      "hyperfine_version": "2.0.0",
+      "start_time": "2026-12-10T14:56:14Z",
+      "platform": {
+        "os": "Darwin",
+        "architecture": "arm64"
+      }
+    }
+  }
+}
