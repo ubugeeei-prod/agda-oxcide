@@ -22,5 +22,5 @@ metadata, which declares BSD-3-Clause. The corpus uses its Agda source as
 test input. The versioned results report the Agda source checks, without
 exercising Haskell generation or upstream's full regression suites.
 
-See the [module acceptance snapshot](../bench/history/2026_12_10_scoped_instances/README.md)
+See the [module acceptance snapshot](../bench/history/2026_12_10_with_patterns/README.md)
 for native results and scope. The oracle smoke command is `./x oracle`.

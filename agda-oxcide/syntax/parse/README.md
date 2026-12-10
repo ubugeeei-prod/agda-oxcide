@@ -40,6 +40,8 @@ and layout-delimited `do` blocks with ordinary binds and sequencing.
 Instance arguments and binders accept both `{{ … }}` and `⦃ … ⦄`. The
 concrete tree retains written `@0` and `@erased` annotations for syntax
 consumers. The checker reports unsupported erasure when it encounters one.
+An inline `with` item keeps its pattern, arrow token, and scrutinee.
+Adjacent inline items share one coverage problem during elaboration.
 
 The parser rejects `let` statements, pattern binds, and explicit braces within
 `do` blocks. Other forms that report a syntax error include idiom brackets,
