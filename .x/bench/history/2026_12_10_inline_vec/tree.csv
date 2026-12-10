@@ -1,0 +1,10 @@
+path,source_bytes,child_count,iterations,heap_bytes,seconds
+.x/fixtures/owned/identity.agda,194,69,25,169080,0.000070810
+.x/fixtures/owned/nat.agda,238,100,25,243480,0.000081062
+.x/fixtures/owned/recursive_nat.agda,418,198,25,478680,0.000172138
+.x/fixtures/owned/sort_shadow.agda,180,66,25,161880,0.000051022
+.x/fixtures/owned/wrong_type.agda,167,55,25,135480,0.000046015
+.x/fixtures/git/standard_library/src/Data/Nat/Base.agda,11877,3532,25,8480280,0.009005070
+.x/fixtures/git/standard_library/src/Data/List/Base.agda,18749,7187,25,17252280,0.019515038
+.x/fixtures/git/standard_library/src/Data/Unit/Properties.agda,2672,644,25,1549080,0.000875950
+.x/fixtures/git/standard_library/src/Relation/Binary/PropositionalEquality.agda,5318,1525,25,3663480,0.003048897
