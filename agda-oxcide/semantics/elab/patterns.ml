@@ -58,7 +58,7 @@ and pattern_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
           fail e head.first
             "only a constructor can be applied to arguments in a pattern")
   | Mixfix.Apply (head, _) ->
-      fail e (tree_token head) "this pattern is not a constructor application"
+      fail e (tree_token e head) "this pattern is not a constructor application"
   | Mixfix.Operator (name, origin, arguments) -> (
       match Scope.find e.scope name with
       | Some { entity = Constructors ids; _ } ->
@@ -70,7 +70,7 @@ and pattern_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
                     visibility = Explicit;
                     argument = None;
                     pattern = pattern_of_tree e ctx argument;
-                    origin = tree_token argument;
+                    origin = tree_token e argument;
                   })
                 arguments,
               origin.first )
@@ -107,7 +107,7 @@ and argument_pattern e ctx (tree : Parse.expr Mixfix.tree) =
         visibility = Explicit;
         argument = None;
         pattern = pattern_of_tree e ctx tree;
-        origin = tree_token tree;
+        origin = tree_token e tree;
       }
 
 (* The head of a clause: a function applied to patterns, an ellipsis, or the
@@ -130,7 +130,7 @@ let extend_lhs e lhs argument =
   | Lhs_field (inner, field, token, after) ->
       Lhs_field (inner, field, token, after @ [ argument ])
   | Lhs_ellipsis ->
-      fail e (tree_token argument) "an ellipsis cannot take further patterns"
+      fail e (tree_token e argument) "an ellipsis cannot take further patterns"
 
 let rec lhs_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
   match tree with

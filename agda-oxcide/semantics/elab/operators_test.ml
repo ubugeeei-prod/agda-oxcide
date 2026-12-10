@@ -252,9 +252,30 @@ let literals_must_fit_a_machine_integer () =
   rejects "x : ℕ\nx = 99999999999999999999999999\n"
     "outside the supported range"
 
+(* Positions inside a long chain come from the operand that went wrong,
+   however deeply the chain nests. *)
+let errors_in_operator_chains_point_at_their_operand () =
+  let chain =
+    String.concat " + " (List.init 300 (fun index -> string_of_int index))
+  in
+  let at text =
+    match check text with
+    | Ok _ -> failf "accepted:\n%s" text
+    | Error (diagnostic : Check.diagnostic) ->
+        (diagnostic.line, diagnostic.column)
+  in
+  let line, column = at ("a : ℕ\na = " ^ chain ^ " + true + 1\n") in
+  equal_int ~expected:8 line;
+  equal_int ~expected:(5 + String.length chain + 3) column;
+  let line, column = at ("b : ℕ\nb = true + " ^ chain ^ "\n") in
+  equal_int ~expected:8 line;
+  equal_int ~expected:5 column
+
 let () =
   run "operators"
     [
+      case "errors in operator chains point at their operand"
+        errors_in_operator_chains_point_at_their_operand;
       case "fixities decide how operators group"
         fixities_decide_how_operators_group;
       case "mixfix, prefix, and closed operators resolve"

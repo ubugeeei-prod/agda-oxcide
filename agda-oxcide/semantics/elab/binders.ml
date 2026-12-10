@@ -62,4 +62,4 @@ let rec bind_pattern e ctx (tree : Parse.expr Mixfix.tree) term type_ =
   | Mixfix.Apply (Mixfix.Leaf ({ form = Parse.Ident; _ } as head), arguments)
     when head.first = head.last ->
       constructor head.first (text e head.first) arguments
-  | tree -> fail e (tree_token tree) "this is not a pattern for a binder"
+  | tree -> fail e (tree_token e tree) "this is not a pattern for a binder"

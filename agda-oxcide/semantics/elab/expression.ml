@@ -279,7 +279,7 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
               when atom.first = atom.last ->
                 atom
             | tree ->
-                fail e (tree_token tree)
+                fail e (tree_token e tree)
                   "this notation binds a variable here: a name is expected"
           in
           ( head_of_entity e ctx origin.first notation.target,
@@ -332,7 +332,7 @@ and check_argument e ctx (argument : argument) expected =
   bound ctx argument.arg_binders expected
 
 and infer_tree e ctx tree =
-  let token = tree_token tree in
+  let token = tree_token e tree in
   let head, arguments = head_of_tree e ctx tree in
   match head with
   | Head_term (term, type_) -> apply_arguments e ctx token term type_ arguments
@@ -380,7 +380,7 @@ and apply_arguments e ctx token term type_ arguments =
       in
       apply_arguments e ctx token term type_ rest
   | argument :: rest -> (
-      let argument_token = tree_token argument.arg_tree in
+      let argument_token = tree_token e argument.arg_tree in
       match Core.force e.core type_ with
       | VPi (binder, domain, closure) ->
           let matches =
@@ -464,7 +464,7 @@ and check_tree e ctx (tree : Parse.expr Mixfix.tree) expected =
                 )
           | _ -> raise (Internal "not a section"))
       | expected -> (
-          let token = tree_token tree in
+          let token = tree_token e tree in
           let head, arguments = head_of_tree e ctx tree in
           match head with
           | Head_constructors ids ->

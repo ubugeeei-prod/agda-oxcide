@@ -153,6 +153,9 @@ type state = {
   mutable headers : int list;
   (* Inside let, a definition may reuse the name of a variable in scope. *)
   mutable shadowing : bool;
+  (* The first token of operator trees, by the token of their first part.
+     Checking an operator chain asks for it at every level. *)
+  first_tokens : (Parse.expr Mixfix.tree * int) option array;
   root : bool;
 }
 
