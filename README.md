@@ -58,7 +58,7 @@ Performance superiority over upstream has not been established. See [the roadmap
 
 | Compatibility corpus | Modules accepted |
 | --- | ---: |
-| Agda standard library | 172 / 1,187 |
+| Agda standard library | 183 / 1,187 |
 | Cubical | 1 / 1,091 |
 | agda-categories | 1 / 502 |
 | agda2hs libraries | 0 / 103 |
@@ -67,7 +67,7 @@ Performance superiority over upstream has not been established. See [the roadmap
 The table records direct `agx check` results at pinned revisions. Specification
 colocation, line and branch coverage, and native implementation refinement are
 separate measures. Line and branch coverage and native refinement remain open.
-See [all module outcomes](.x/bench/history/2026_12_10_expanded_corpus/README.md),
+See [all module outcomes](.x/bench/history/2026_12_10_elab_compatibility/README.md),
 [solver timing and allocation](.x/bench/history/2026_12_10_full_context/README.md),
 and [generation and limits](.x/bench/README.md#readme-snapshot).
 
