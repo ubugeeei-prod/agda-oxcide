@@ -90,19 +90,19 @@ let display_string st text =
   Bytes.unsafe_set output 0 '"';
   let rec copy position start target =
     let position = skip position in
-    let flush () =
+    let copy_span () =
       let span = position - start in
       Bytes.blit_string text start output target span;
       target + span
     in
-    if position = length then Bytes.unsafe_set output (flush ()) '"'
+    if position = length then Bytes.unsafe_set output (copy_span ()) '"'
     else
       let decoded = Utf8.decode text ~offset:position in
       let next = position + decoded.#width in
       match character_escape decoded.#scalar with
       | None -> copy next start target
       | Some escape ->
-          let target = flush () in
+          let target = copy_span () in
           let width = String.length escape in
           Bytes.blit_string escape 0 output target width;
           let target = target + width in
