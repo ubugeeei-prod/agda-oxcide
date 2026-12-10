@@ -58,12 +58,8 @@ a = refl
     "the pattern synonym yes is given too many arguments"
 
 let () =
-  describe "synonym_terms"
-    [
-      it "should ensure that a synonym without all its arguments is a function"
-        a_synonym_without_all_its_arguments_is_a_function;
-      it
-        "should ensure that arguments are checked where the constructors put \
-         them"
-        arguments_are_checked_where_the_constructors_put_them;
-    ]
+  describe "synonym_terms" @@ fun it ->
+  it "should ensure that a synonym without all its arguments is a function"
+    a_synonym_without_all_its_arguments_is_a_function;
+  it "should ensure that arguments are checked where the constructors put them"
+    arguments_are_checked_where_the_constructors_put_them

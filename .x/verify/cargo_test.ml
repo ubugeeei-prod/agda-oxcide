@@ -186,22 +186,20 @@ let only_reviewed_packages_can_share_a_license () =
   rejected (check ~packages:[ codegen; unreviewed ] ~source_files ~notices ())
 
 let () =
-  describe "cargo"
-    [
-      it "should ensure that complete inventories and grants pass"
-        complete_inventory_and_grants_are_accepted;
-      it "should ensure that missing rows and grants fail"
-        missing_rows_and_grants_are_rejected;
-      it "should ensure that unknown licenses require review"
-        unknown_licenses_require_review;
-      it "should ensure that Unicode grants supplement MIT"
-        unicode_grants_are_required_in_addition_to_mit;
-      it "should ensure that additional notices and CRLF are preserved"
-        additional_notices_and_line_endings_are_preserved;
-      it "should ensure that the direct dependency boundary is exact"
-        the_direct_dependency_boundary_is_exact;
-      it "should ensure that malformed and empty metadata fail closed"
-        malformed_or_empty_metadata_never_passes;
-      it "should ensure that license sharing requires package review"
-        only_reviewed_packages_can_share_a_license;
-    ]
+  describe "cargo" @@ fun it ->
+  it "should ensure that complete inventories and grants pass"
+    complete_inventory_and_grants_are_accepted;
+  it "should ensure that missing rows and grants fail"
+    missing_rows_and_grants_are_rejected;
+  it "should ensure that unknown licenses require review"
+    unknown_licenses_require_review;
+  it "should ensure that Unicode grants supplement MIT"
+    unicode_grants_are_required_in_addition_to_mit;
+  it "should ensure that additional notices and CRLF are preserved"
+    additional_notices_and_line_endings_are_preserved;
+  it "should ensure that the direct dependency boundary is exact"
+    the_direct_dependency_boundary_is_exact;
+  it "should ensure that malformed and empty metadata fail closed"
+    malformed_or_empty_metadata_never_passes;
+  it "should ensure that license sharing requires package review"
+    only_reviewed_packages_can_share_a_license

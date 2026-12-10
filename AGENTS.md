@@ -30,11 +30,11 @@
   the operations a caller needs. Keep implementation details near their first use
   when the dependency order permits. Preserve allocation and inlining contracts
   when choosing where to define a helper.
-- Begin test files with `describe` after imports and any essential shared setup.
-  Put each `it "should …"` next to the code that exercises the behavior. Keep
-  inputs, actions, and assertions in reading order, with case-specific setup
-  inside the case. Keep shared fixtures short and preserve exhaustive boundary
-  coverage.
+- Begin test files with `describe "…" @@ fun it ->` after imports and any
+  essential shared setup. Register cases in reading order and put each
+  `it "should …"` next to the code that exercises the behavior. Keep inputs,
+  actions, and assertions in order, with case-specific setup inside the case.
+  Keep shared fixtures short and preserve exhaustive boundary coverage.
 - Own performance-critical data structures and algorithms in this repository.
   Bound externally driven work, retained memory, collision chains, recursion,
   queues, and output. Treat resource exhaustion and cancellation as distinct from

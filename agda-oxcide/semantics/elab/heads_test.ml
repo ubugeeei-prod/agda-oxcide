@@ -213,16 +213,14 @@ f = A
   rejects "f : .ℕ → ℕ\nf n = n\n" "n is irrelevant"
 
 let () =
-  describe "heads"
-    [
-      it "should ensure that the innermost binding of a name wins"
-        the_innermost_binding_of_a_name_wins;
-      it "should ensure that constructors are resolved by the expected type"
-        constructors_are_resolved_by_the_expected_type;
-      it "should infer an overload from typed names in visible arguments"
-        (fun () ->
-          accepts
-            {|
+  describe "heads" @@ fun it ->
+  it "should ensure that the innermost binding of a name wins"
+    the_innermost_binding_of_a_name_wins;
+  it "should ensure that constructors are resolved by the expected type"
+    constructors_are_resolved_by_the_expected_type;
+  it "should infer an overload from typed names in visible arguments" (fun () ->
+      accepts
+        {|
 data Left : Set where
   wrap : ℕ → Left
 data Right : Set where
@@ -259,10 +257,10 @@ flag = true
 
 with-hidden = pair {k = 0} known flag
 |});
-      it "should use a function's result datatype without leaking its binders"
-        (fun () ->
-          accepts
-            {|
+  it "should use a function's result datatype without leaking its binders"
+    (fun () ->
+      accepts
+        {|
 data Box (A : Set) : Set where
   pack : A → Box A
 data Other : Set where
@@ -277,41 +275,41 @@ get (pack n) = n
 test : get (selected 3) ≡ 3
 test = refl
 |});
-      it "should reject underdetermined and ill-typed constructor candidates"
-        (fun () ->
-          let prefix =
-            {|
+  it "should reject underdetermined and ill-typed constructor candidates"
+    (fun () ->
+      let prefix =
+        {|
 data Left : Set where
   wrap : ℕ → Left
 known : ℕ
 known = 3
 |}
-          in
-          let different =
-            prefix ^ "data Right : Set where\n  wrap : Bool → Right\n"
-          in
-          List.iter
-            (fun expression ->
-              rejects
-                (different ^ "bad = " ^ expression ^ "\n")
-                "ambiguous constructor")
-            [ "wrap _"; "wrap 3" ];
+      in
+      let different =
+        prefix ^ "data Right : Set where\n  wrap : Bool → Right\n"
+      in
+      List.iter
+        (fun expression ->
           rejects
-            (prefix
-           ^ "data Right : Set where\n  wrap : ℕ → Right\nbad = wrap known\n")
-            "ambiguous constructor";
-          rejects
-            (prefix
-           ^ {|
+            (different ^ "bad = " ^ expression ^ "\n")
+            "ambiguous constructor")
+        [ "wrap _"; "wrap 3" ];
+      rejects
+        (prefix
+       ^ "data Right : Set where\n  wrap : ℕ → Right\nbad = wrap known\n")
+        "ambiguous constructor";
+      rejects
+        (prefix
+       ^ {|
 data Poly : Set₁ where
   wrap : {A : Set} → A → Poly
 bad = wrap known
 |}
-            )
-            "ambiguous constructor";
-          rejects (different ^ "bad : Right\nbad = wrap known\n") "!=<";
-          rejects
-            {|
+        )
+        "ambiguous constructor";
+      rejects (different ^ "bad : Right\nbad = wrap known\n") "!=<";
+      rejects
+        {|
 data Left : Set where
   wrap : (n : ℕ) → n ≡ 0 → Left
 data Right : Set where
@@ -325,23 +323,18 @@ equality = refl
 
 bad = wrap one equality
 |}
-            "!=<");
-      it
-        "should ensure that constructor parameters come from the type, not the \
-         term"
-        constructor_parameters_come_from_the_type_not_the_term;
-      it
-        "should ensure that a constructor takes its parameters as hidden \
-         arguments"
-        a_constructor_takes_its_parameters_as_hidden_arguments;
-      it
-        "should ensure that the result of an application is compared before \
-         its arguments"
-        the_result_of_an_application_is_compared_before_its_arguments;
-      it "should ensure that sorts are names until they are shadowed"
-        sorts_are_names_until_they_are_shadowed;
-      it "should ensure that definitions in a module take its parameters"
-        definitions_in_a_module_take_its_parameters;
-      it "should ensure that misused names are reported"
-        misused_names_are_reported;
-    ]
+        "!=<");
+  it
+    "should ensure that constructor parameters come from the type, not the term"
+    constructor_parameters_come_from_the_type_not_the_term;
+  it "should ensure that a constructor takes its parameters as hidden arguments"
+    a_constructor_takes_its_parameters_as_hidden_arguments;
+  it
+    "should ensure that the result of an application is compared before its \
+     arguments"
+    the_result_of_an_application_is_compared_before_its_arguments;
+  it "should ensure that sorts are names until they are shadowed"
+    sorts_are_names_until_they_are_shadowed;
+  it "should ensure that definitions in a module take its parameters"
+    definitions_in_a_module_take_its_parameters;
+  it "should ensure that misused names are reported" misused_names_are_reported

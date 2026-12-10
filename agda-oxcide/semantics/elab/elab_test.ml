@@ -394,33 +394,30 @@ let irrelevant_arguments_are_checked_then_erased () =
   rejects "f : (ℕ → ℕ) → ℕ\ng : (.ℕ → ℕ) → ℕ\nf h = 0\ng h = f h\n" "!=<"
 
 let () =
-  describe "elab"
-    [
-      it
-        "should ensure that implicit arguments and universe levels are inferred"
-        implicit_arguments_and_universe_levels_are_inferred;
-      it "should ensure that type errors report both sides"
-        type_errors_report_both_sides;
-      it "should ensure that indexed families refine types and rule out cases"
-        indexed_families_refine_types_and_rule_out_cases;
-      it "should ensure that coverage and absurdity are checked"
-        coverage_and_absurdity_are_checked;
-      it "should ensure that recursion must terminate" recursion_must_terminate;
-      it "should ensure that datatypes must be positive and fit their universe"
-        datatypes_must_be_positive_and_fit_their_universe;
-      it "should ensure that without K refuses reflexive equations"
-        without_k_refuses_reflexive_equations;
-      it "should ensure that with and rewrite abstract the goal"
-        with_and_rewrite_abstract_the_goal;
-      it "should ensure that records have projections and eta"
-        records_have_projections_and_eta;
-      it "should ensure that local definitions and lambdas check"
-        local_definitions_and_lambdas_check;
-      it "should ensure that modules scope and generalize"
-        modules_scope_and_generalize;
-      it "should ensure that unchecked declarations never pass"
-        unchecked_declarations_never_pass;
-      it "should ensure that literals compute" literals_compute;
-      it "should ensure that irrelevant arguments are checked, then erased"
-        irrelevant_arguments_are_checked_then_erased;
-    ]
+  describe "elab" @@ fun it ->
+  it "should ensure that implicit arguments and universe levels are inferred"
+    implicit_arguments_and_universe_levels_are_inferred;
+  it "should ensure that type errors report both sides"
+    type_errors_report_both_sides;
+  it "should ensure that indexed families refine types and rule out cases"
+    indexed_families_refine_types_and_rule_out_cases;
+  it "should ensure that coverage and absurdity are checked"
+    coverage_and_absurdity_are_checked;
+  it "should ensure that recursion must terminate" recursion_must_terminate;
+  it "should ensure that datatypes must be positive and fit their universe"
+    datatypes_must_be_positive_and_fit_their_universe;
+  it "should ensure that without K refuses reflexive equations"
+    without_k_refuses_reflexive_equations;
+  it "should ensure that with and rewrite abstract the goal"
+    with_and_rewrite_abstract_the_goal;
+  it "should ensure that records have projections and eta"
+    records_have_projections_and_eta;
+  it "should ensure that local definitions and lambdas check"
+    local_definitions_and_lambdas_check;
+  it "should ensure that modules scope and generalize"
+    modules_scope_and_generalize;
+  it "should ensure that unchecked declarations never pass"
+    unchecked_declarations_never_pass;
+  it "should ensure that literals compute" literals_compute;
+  it "should ensure that irrelevant arguments are checked, then erased"
+    irrelevant_arguments_are_checked_then_erased

@@ -135,22 +135,19 @@ absurd ()
 |}
 
 let () =
-  describe "datatypes"
-    [
-      it "should ensure that parameters and indices are distinguished"
-        parameters_and_indices_are_distinguished;
-      it "should make generalized indices hidden constructor fields"
-        constructor_indices_become_hidden_fields;
-      it "should check the target, parameters, and sort after generalization"
-        generalized_constructors_must_pass_the_same_checks;
-      it "should ensure that a constructor must build its datatype"
-        a_constructor_must_build_its_datatype;
-      it "should ensure that a datatype lives in a sort"
-        a_datatype_lives_in_a_sort;
-      it "should ensure that constructors must fit the datatype's universe"
-        constructors_must_fit_the_datatype's_universe;
-      it "should ensure that a signature can precede the constructors"
-        a_signature_can_precede_the_constructors;
-      it "should ensure that an empty datatype has no constructors"
-        an_empty_datatype_has_no_constructors;
-    ]
+  describe "datatypes" @@ fun it ->
+  it "should ensure that parameters and indices are distinguished"
+    parameters_and_indices_are_distinguished;
+  it "should make generalized indices hidden constructor fields"
+    constructor_indices_become_hidden_fields;
+  it "should check the target, parameters, and sort after generalization"
+    generalized_constructors_must_pass_the_same_checks;
+  it "should ensure that a constructor must build its datatype"
+    a_constructor_must_build_its_datatype;
+  it "should ensure that a datatype lives in a sort" a_datatype_lives_in_a_sort;
+  it "should ensure that constructors must fit the datatype's universe"
+    constructors_must_fit_the_datatype's_universe;
+  it "should ensure that a signature can precede the constructors"
+    a_signature_can_precede_the_constructors;
+  it "should ensure that an empty datatype has no constructors"
+    an_empty_datatype_has_no_constructors

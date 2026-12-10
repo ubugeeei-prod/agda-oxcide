@@ -72,16 +72,14 @@ let clause_heads_must_name_the_function () =
     "must be a constructor"
 
 let () =
-  describe "patterns"
-    [
-      it "should ensure that hidden fields get wildcards or names"
-        hidden_fields_get_wildcards_or_names;
-      it "should ensure that constructor patterns take exactly their fields"
-        constructor_patterns_take_exactly_their_fields;
-      it "should ensure that hidden arguments of a function can be matched"
-        hidden_arguments_of_a_function_can_be_matched;
-      it "should ensure that literals, as-patterns, and wildcards are patterns"
-        literals_as_and_wildcards_are_patterns;
-      it "should ensure that clause heads must name the function"
-        clause_heads_must_name_the_function;
-    ]
+  describe "patterns" @@ fun it ->
+  it "should ensure that hidden fields get wildcards or names"
+    hidden_fields_get_wildcards_or_names;
+  it "should ensure that constructor patterns take exactly their fields"
+    constructor_patterns_take_exactly_their_fields;
+  it "should ensure that hidden arguments of a function can be matched"
+    hidden_arguments_of_a_function_can_be_matched;
+  it "should ensure that literals, as-patterns, and wildcards are patterns"
+    literals_as_and_wildcards_are_patterns;
+  it "should ensure that clause heads must name the function"
+    clause_heads_must_name_the_function

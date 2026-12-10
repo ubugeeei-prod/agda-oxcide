@@ -18,6 +18,21 @@ append : List Outcome → List Outcome → List Outcome
 append [] ys = ys
 append (x ∷ xs) ys = x ∷ append xs ys
 
+-- Registration pushes onto a private list. Releasing it restores case order.
+register : List Outcome → List Outcome → List Outcome
+register pending [] = pending
+register pending (x ∷ xs) = register (x ∷ pending) xs
+
+release : List Outcome → List Outcome → List Outcome
+release [] rest = rest
+release (x ∷ xs) rest = release xs (x ∷ rest)
+
+release-registered : (pending registered rest : List Outcome) →
+  release (register pending registered) rest ≡ release pending (append registered rest)
+release-registered pending [] rest = refl
+release-registered pending (x ∷ xs) rest
+  rewrite release-registered (x ∷ pending) xs rest = refl
+
 data Failed : Outcome → Set where
   assertion : Failed assertion-failed
   infrastructure : Failed infrastructure-failed

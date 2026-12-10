@@ -188,15 +188,12 @@ shared = refl
 |}
 
 let () =
-  describe "telescopes"
-    [
-      it "should retain lexical parameters and share earlier telescope levels"
-        telescope_dependencies_keep_their_lexical_parameters;
-      it "should ensure that module parameters are generalized"
-        module_parameters_are_generalized;
-      it
-        "should ensure that a parameter without a type may get it from the body"
-        a_parameter_without_a_type_may_get_it_from_the_body;
-      it "should ensure that a telescope gives each variable its own levels"
-        a_telescope_gives_each_variable_its_own_levels;
-    ]
+  describe "telescopes" @@ fun it ->
+  it "should retain lexical parameters and share earlier telescope levels"
+    telescope_dependencies_keep_their_lexical_parameters;
+  it "should ensure that module parameters are generalized"
+    module_parameters_are_generalized;
+  it "should ensure that a parameter without a type may get it from the body"
+    a_parameter_without_a_type_may_get_it_from_the_body;
+  it "should ensure that a telescope gives each variable its own levels"
+    a_telescope_gives_each_variable_its_own_levels

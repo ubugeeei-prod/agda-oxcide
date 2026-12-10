@@ -129,16 +129,14 @@ test = value 3
     "ambiguous instances"
 
 let () =
-  describe "instances"
-    [
-      it "should recover hidden parameters from the requested record index"
-        a_hidden_parameter_is_recovered_from_the_goal;
-      it "should finish eta expansion or reject unresolved instance bodies"
-        ordinary_holes_in_instance_bodies_still_need_solutions;
-      it "should use registered definitions or eligible local arguments"
-        only_registered_or_local_candidates_are_eligible;
-      it "should follow the lexical visibility of qualified candidates"
-        qualified_candidates_follow_scope;
-      it "should reject competing candidates before assigning their parameters"
-        competing_candidates_are_rejected_before_instantiation;
-    ]
+  describe "instances" @@ fun it ->
+  it "should recover hidden parameters from the requested record index"
+    a_hidden_parameter_is_recovered_from_the_goal;
+  it "should finish eta expansion or reject unresolved instance bodies"
+    ordinary_holes_in_instance_bodies_still_need_solutions;
+  it "should use registered definitions or eligible local arguments"
+    only_registered_or_local_candidates_are_eligible;
+  it "should follow the lexical visibility of qualified candidates"
+    qualified_candidates_follow_scope;
+  it "should reject competing candidates before assigning their parameters"
+    competing_candidates_are_rejected_before_instantiation

@@ -112,14 +112,12 @@ v = refl
     "missing type signature for _,_"
 
 let () =
-  describe "binders"
-    [
-      it "should ensure that a binder may take a record apart"
-        a_binder_may_take_a_record_apart;
-      it "should ensure that a let may take a record apart"
-        a_let_may_take_a_record_apart;
-      it
-        "should ensure that a pattern binder may name the whole and stand in a \
-         module telescope"
-        a_pattern_binder_may_name_the_whole_and_stand_in_a_module_telescope;
-    ]
+  describe "binders" @@ fun it ->
+  it "should ensure that a binder may take a record apart"
+    a_binder_may_take_a_record_apart;
+  it "should ensure that a let may take a record apart"
+    a_let_may_take_a_record_apart;
+  it
+    "should ensure that a pattern binder may name the whole and stand in a \
+     module telescope"
+    a_pattern_binder_may_name_the_whole_and_stand_in_a_module_telescope

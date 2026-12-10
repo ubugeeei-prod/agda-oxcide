@@ -8,17 +8,18 @@ opens with its suite and presents each behavior and its assertions together.
 open Test_support
 
 let () =
-  describe "parallel"
-    [
-      it "should keep the caller's input order" (fun () ->
-          let input = [ 3; 1; 2 ] in
-          expect (Parallel.map succ input) |> to_equal [ 4; 2; 3 ]);
-    ]
+  describe "parallel" @@ fun it ->
+  it "should keep the caller's input order" (fun () ->
+      let input = [ 3; 1; 2 ] in
+      expect (Parallel.map succ input) |> to_equal [ 4; 2; 3 ])
 ```
 
 Setup for one case belongs in that case. A fixture shared by several cases can
 sit before the cases when its definition is needed to read them. Keep large
 reference models and fixture builders where they can be read independently.
+The callback gives shared setup and case registration one lexical scope.
+Registration completes before cases run in declaration order. Progress and
+failure reporting keep the same suite and case names.
 
 Follow the language's definition order and preserve the compiler's visibility
 into hot paths. Modules, closures, and mutual recursion must serve a semantic

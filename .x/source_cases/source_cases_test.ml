@@ -39,14 +39,12 @@ let fragments_are_found_anywhere () =
   require (not (Source_cases.contains "ab" "abc")) "a longer fragment"
 
 let () =
-  describe "source_cases"
-    [
-      it "should ensure that accepted sources pass and report their definitions"
-        accepted_sources_pass_and_report_their_definitions;
-      it "should ensure that a rejection must be for the stated reason"
-        a_rejection_must_be_for_the_stated_reason;
-      it "should ensure that options and modules reach the checker"
-        options_and_modules_reach_the_checker;
-      it "should ensure that fragments are found anywhere"
-        fragments_are_found_anywhere;
-    ]
+  describe "source_cases" @@ fun it ->
+  it "should ensure that accepted sources pass and report their definitions"
+    accepted_sources_pass_and_report_their_definitions;
+  it "should ensure that a rejection must be for the stated reason"
+    a_rejection_must_be_for_the_stated_reason;
+  it "should ensure that options and modules reach the checker"
+    options_and_modules_reach_the_checker;
+  it "should ensure that fragments are found anywhere"
+    fragments_are_found_anywhere

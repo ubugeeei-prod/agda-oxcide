@@ -469,34 +469,32 @@ right = C.All.pack 3
 |}
 
 let () =
-  describe "imports"
-    [
-      it "should export constructors with the same name together"
-        exported_constructor_overloads_follow_the_expected_type;
-      it "should preserve private constructors and openings"
-        exported_overloads_follow_each_constructor_privacy;
-      it "should keep re-exported constructors beside newly declared ones"
-        reexported_overloads_stand_beside_local_constructors;
-      it "should ensure that an import alone gives qualified names"
-        an_import_alone_gives_qualified_names;
-      it "should ensure that opening brings names and fixities into scope"
-        opening_brings_names_and_fixities_into_scope;
-      it "should ensure that using, hiding, and renaming filter the names"
-        using_hiding_and_renaming_filter_the_names;
-      it "should ensure that hiding a name hides its module too"
-        hiding_a_name_hides_its_module_too;
-      it "should ensure that directives must name exported things"
-        directives_must_name_exported_things;
-      it "should ensure that public openings are exported again"
-        public_openings_are_exported_again;
-      it "should ensure that a name takes the module of its name along"
-        a_name_takes_the_module_of_its_name_along;
-      it "should ensure that a name brought twice is ambiguous where it is used"
-        a_name_brought_twice_is_ambiguous_where_it_is_used;
-      it "should ensure that a public opening exports a name once"
-        a_public_opening_exports_a_name_once;
-      it "should ensure that modules of one name are looked up together"
-        modules_of_one_name_are_looked_up_together;
-      it "should ensure that modules are found, checked once, and acyclic"
-        modules_are_found_checked_once_and_acyclic;
-    ]
+  describe "imports" @@ fun it ->
+  it "should export constructors with the same name together"
+    exported_constructor_overloads_follow_the_expected_type;
+  it "should preserve private constructors and openings"
+    exported_overloads_follow_each_constructor_privacy;
+  it "should keep re-exported constructors beside newly declared ones"
+    reexported_overloads_stand_beside_local_constructors;
+  it "should ensure that an import alone gives qualified names"
+    an_import_alone_gives_qualified_names;
+  it "should ensure that opening brings names and fixities into scope"
+    opening_brings_names_and_fixities_into_scope;
+  it "should ensure that using, hiding, and renaming filter the names"
+    using_hiding_and_renaming_filter_the_names;
+  it "should ensure that hiding a name hides its module too"
+    hiding_a_name_hides_its_module_too;
+  it "should ensure that directives must name exported things"
+    directives_must_name_exported_things;
+  it "should ensure that public openings are exported again"
+    public_openings_are_exported_again;
+  it "should ensure that a name takes the module of its name along"
+    a_name_takes_the_module_of_its_name_along;
+  it "should ensure that a name brought twice is ambiguous where it is used"
+    a_name_brought_twice_is_ambiguous_where_it_is_used;
+  it "should ensure that a public opening exports a name once"
+    a_public_opening_exports_a_name_once;
+  it "should ensure that modules of one name are looked up together"
+    modules_of_one_name_are_looked_up_together;
+  it "should ensure that modules are found, checked once, and acyclic"
+    modules_are_found_checked_once_and_acyclic

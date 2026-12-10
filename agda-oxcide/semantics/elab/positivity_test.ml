@@ -91,19 +91,16 @@ record Bad : Set where
     "Bad is not strictly positive"
 
 let () =
-  describe "positivity"
-    [
-      it "should ensure that strictly positive datatypes are accepted"
-        strictly_positive_datatypes_are_accepted;
-      it "should ensure that an occurrence left of an arrow is rejected"
-        an_occurrence_left_of_an_arrow_is_rejected;
-      it
-        "should ensure that an occurrence under an unknown function is rejected"
-        an_occurrence_under_an_unknown_function_is_rejected;
-      it "should ensure that positivity passes through positive parameters"
-        positivity_passes_through_positive_parameters;
-      it "should ensure that mutual datatypes are checked together"
-        mutual_datatypes_are_checked_together;
-      it "should ensure that records are checked like datatypes"
-        records_are_checked_like_datatypes;
-    ]
+  describe "positivity" @@ fun it ->
+  it "should ensure that strictly positive datatypes are accepted"
+    strictly_positive_datatypes_are_accepted;
+  it "should ensure that an occurrence left of an arrow is rejected"
+    an_occurrence_left_of_an_arrow_is_rejected;
+  it "should ensure that an occurrence under an unknown function is rejected"
+    an_occurrence_under_an_unknown_function_is_rejected;
+  it "should ensure that positivity passes through positive parameters"
+    positivity_passes_through_positive_parameters;
+  it "should ensure that mutual datatypes are checked together"
+    mutual_datatypes_are_checked_together;
+  it "should ensure that records are checked like datatypes"
+    records_are_checked_like_datatypes

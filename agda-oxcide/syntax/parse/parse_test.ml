@@ -1,457 +1,402 @@
 open Test_support
 
 let () =
-  describe "parse"
-    (let scan text = Lex.scan (Source.of_string text) in
+  describe "parse" @@ fun it ->
+  let scan text = Lex.scan (Source.of_string text) in
 
-     let parse text = Parse.parse (scan text) in
+  let parse text = Parse.parse (scan text) in
 
-     let declarations text = Parse.declarations (parse text) in
+  let declarations text = Parse.declarations (parse text) in
 
-     let rejects text fragment =
-       match parse text with
-       | _ -> failf "accepted %S" text
-       | exception Parse.Error { message; _ } ->
-           let size = String.length fragment in
-           let rec search position =
-             position + size <= String.length message
-             && (String.sub message position size = fragment
-                || search (position + 1))
-           in
-           require (search 0) (Printf.sprintf "unexpected message: %s" message)
-     in
+  let rejects text fragment =
+    match parse text with
+    | _ -> failf "accepted %S" text
+    | exception Parse.Error { message; _ } ->
+        let size = String.length fragment in
+        let rec search position =
+          position + size <= String.length message
+          && (String.sub message position size = fragment
+             || search (position + 1))
+        in
+        require (search 0) (Printf.sprintf "unexpected message: %s" message)
+  in
 
-     let clause (declaration : Parse.declaration) =
-       match declaration.decl with
-       | Parse.Clause clause -> clause
-       | _ -> fail "expected a clause"
-     in
-     [
-       it "should recognize a module header with mixed instance delimiters"
-         (fun () ->
-           let file = parse "module M ⦃ x : A }} {{ y : A ⦄ where\nf : A" in
-           match Parse.header file with
-           | Some
-               ( _,
-                 [ { visibility = Instance; _ }; { visibility = Instance; _ } ]
-               ) ->
-               equal_int ~expected:1 (List.length (Parse.declarations file))
-           | _ -> fail "a mixed instance delimiter changed the module header");
-       it "should ensure that layout separates siblings and continuations"
-         (fun () ->
-           equal_int ~expected:2
-             (List.length (declarations "f : Set₁\nf = Set\n"));
-           equal_int ~expected:2
-             (List.length (declarations "f :\n  Set₁\nf =\n    Set\n"));
-           match
-             declarations
-               "module T where\n\
-                module M where\n\
-               \  a : Set₁\n\
-               \  a = Set\n\
-                b : Set₁\n\
-                b = Set\n"
-           with
-           | [ { decl = Parse.Module { body; _ }; _ }; _; _ ] ->
-               equal_int ~expected:2 (List.length body)
-           | _ -> fail "a shallower line did not close the nested block");
-       it "should ensure that a top-level header owns unindented declarations"
-         (fun () ->
-           let file =
-             parse
-               "{-# OPTIONS --safe #-}\nmodule A.B where\nx : Set₁\nx = Set\n"
-           in
-           (match Parse.header file with
-           | Some (name, []) ->
-               equal_string ~expected:"A.B"
-                 (Parse.name_text (Parse.tokens file) name)
-           | _ -> fail "missing module header");
-           equal_int ~expected:1 (List.length (Parse.preamble file));
-           equal_int ~expected:2 (List.length (Parse.declarations file)));
-       it "should ensure that empty blocks close before the next sibling"
-         (fun () ->
-           match declarations "data Empty : Set where\nx : Set₁\nx = Set\n" with
-           | [ { decl = Parse.Data { constructors = Some []; _ }; _ }; _; _ ] ->
-               ()
-           | _ -> fail "an empty constructor block consumed its sibling");
-       it "should put the primitive signatures in their own layout block"
-         (fun () ->
-           match
-             declarations
-               "primitive\n  first : Set\n  second : Set\nnext : Set\n"
-           with
-           | [
-            { decl = Parse.Block (Parse.Primitive, [ first; second ]); _ };
-            { decl = Parse.Signature _; _ };
-           ] -> (
-               match (first.decl, second.decl) with
-               | Parse.Signature _, Parse.Signature _ -> ()
-               | _ -> fail "expected two primitive signatures")
-           | _ -> fail "the primitive block did not end before its sibling");
-       it "should ensure that operators stay raw until names resolve" (fun () ->
-           match declarations "(x ∷ xs) ++ ys = x ∷ (xs ++ ys)\n" with
-           | [ declaration ] -> (
-               let clause = clause declaration in
-               match (clause.lhs.form, clause.rhs) with
-               | ( Parse.Raw_app [ _; _; _ ],
-                   Some { form = Parse.Raw_app [ _; _; _ ]; _ } ) ->
-                   ()
-               | _ -> fail "operator application was not kept raw")
-           | _ -> fail "expected one clause");
-       it "should ensure that with, rewrite, and where attach to their clause"
-         (fun () ->
-           match
-             declarations
-               "f x with g x in eq | h x\n\
-                ... | a | b = a\n\
-                k x rewrite p x | q x = r\n\
-               \  where\n\
-               \  r = x\n"
-           with
-           | [ parent; child; rewritten ] ->
-               let parent = clause parent in
-               equal_int ~expected:2 (List.length parent.withs);
-               require
-                 ((List.hd parent.withs).binder <> None)
-                 "the equation binder was dropped";
-               require (parent.rhs = None) "a with parent has no body";
-               let child = clause child in
-               equal_int ~expected:2 (List.length child.with_patterns);
-               require
-                 (child.lhs.form = Parse.Ellipsis)
-                 "ellipsis was not retained";
-               let rewritten = clause rewritten in
-               equal_int ~expected:2 (List.length rewritten.rewrites);
-               require
-                 (match rewritten.where_ with
-                 | Some (Parse.Local_where [ _ ]) -> true
-                 | _ -> false)
-                 "the where block was not attached"
-           | _ -> fail "with clauses were not split into siblings");
-       it
-         "should preserve the pattern, arrow, and expression spans of inline \
-          with" (fun () ->
-           let parsed =
-             parse "f v with box x ← fit v in eq | refl <- proof v = x\n"
-           in
-           let tokens = Parse.tokens parsed in
-           let matches index spelling =
-             require
-               (Lex.matches tokens index spelling)
-               ("expected token " ^ spelling)
-           in
-           match Parse.declarations parsed with
-           | [ declaration ] -> (
-               match (clause declaration).withs with
-               | [
-                {
-                  expression;
-                  inversion = Some (pattern, arrow);
-                  binder = Some eq;
-                };
-                {
-                  expression = proof;
-                  inversion = Some (refl, ascii);
-                  binder = None;
-                };
-               ] ->
-                   matches pattern.first "box";
-                   matches pattern.last "x";
-                   matches arrow "←";
-                   matches expression.first "fit";
-                   matches expression.last "v";
-                   matches eq "eq";
-                   matches refl.first "refl";
-                   matches ascii "<-";
-                   matches proof.first "proof";
-                   matches proof.last "v"
-               | _ -> fail "an inline with lost an item")
-           | _ -> fail "expected one clause");
-       it "should reject malformed inline with items" (fun () ->
-           rejects "f x with ← x = x\n" "needs a pattern and an expression";
-           rejects "f x with p <- = x\n" "needs a pattern and an expression";
-           rejects "f x with g x | p ← h x = x\n"
-             "an inline with item cannot follow an ordinary one");
-       it "should preserve the position of a lambda binder pattern" (fun () ->
-           match declarations "pick = λ offset (x , y) → offset + x\n" with
-           | [ declaration ] -> (
-               match (clause declaration).rhs with
-               | Some { form = Parse.Lambda ([ offset; pair ], _); _ } ->
-                   require (offset.pattern = None)
-                     "the first binder is a plain name";
-                   require
-                     (match pair.pattern with
-                     | Some { form = Parse.Paren _; _ } -> true
-                     | _ -> false)
-                     "the second binder must retain its parenthesized pattern"
-               | _ -> fail "expected a lambda with two binders")
-           | _ -> fail "expected one clause");
-       it "should retain the name and layout of a clause module" (fun () ->
-           let source =
-             "f x = helper\n\
-             \  module Help where\n\
-             \    helper = x\n\
-              g = Help.helper 2\n"
-           in
-           let file = parse source in
-           match Parse.declarations file with
-           | [ parent; follower ] -> (
-               ignore (clause follower);
-               match (clause parent).where_ with
-               | Some
-                   (Parse.Named_where
-                     { module_name = Some name; body = [ _ ]; _ }) ->
-                   equal_string ~expected:"Help"
-                     (Lex.text (Parse.tokens file) name)
-               | _ -> fail "expected a named where module with one statement")
-           | _ -> fail "expected two clauses");
-       it "should ensure that telescopes and quantifiers keep their binders"
-         (fun () ->
-           match declarations "f : {A : Set} (x y : A) → ∀ {n} m → A\n" with
-           | [
-            {
-              decl =
-                Parse.Signature
-                  { type_ = { form = Parse.Pi (outer, inner); _ }; _ };
-              _;
-            };
-           ] -> (
-               equal_int ~expected:2 (List.length outer);
-               match inner.form with
-               | Parse.Pi (quantified, _) ->
-                   equal_int ~expected:2 (List.length quantified)
-               | _ -> fail "the quantifier was not parsed")
-           | _ -> fail "expected one signature");
-       it "should ensure that patterns keep dots, absurdity, and aliases"
-         (fun () ->
-           match declarations "f .x () whole@(c y) {z} {w = v} = whole\n" with
-           | [ declaration ] -> (
-               match (clause declaration).lhs.form with
-               | Parse.Raw_app
-                   [
+  let clause (declaration : Parse.declaration) =
+    match declaration.decl with
+    | Parse.Clause clause -> clause
+    | _ -> fail "expected a clause"
+  in
+  it "should recognize a module header with mixed instance delimiters"
+    (fun () ->
+      let file = parse "module M ⦃ x : A }} {{ y : A ⦄ where\nf : A" in
+      match Parse.header file with
+      | Some (_, [ { visibility = Instance; _ }; { visibility = Instance; _ } ])
+        ->
+          equal_int ~expected:1 (List.length (Parse.declarations file))
+      | _ -> fail "a mixed instance delimiter changed the module header");
+  it "should ensure that layout separates siblings and continuations" (fun () ->
+      equal_int ~expected:2 (List.length (declarations "f : Set₁\nf = Set\n"));
+      equal_int ~expected:2
+        (List.length (declarations "f :\n  Set₁\nf =\n    Set\n"));
+      match
+        declarations
+          "module T where\n\
+           module M where\n\
+          \  a : Set₁\n\
+          \  a = Set\n\
+           b : Set₁\n\
+           b = Set\n"
+      with
+      | [ { decl = Parse.Module { body; _ }; _ }; _; _ ] ->
+          equal_int ~expected:2 (List.length body)
+      | _ -> fail "a shallower line did not close the nested block");
+  it "should ensure that a top-level header owns unindented declarations"
+    (fun () ->
+      let file =
+        parse "{-# OPTIONS --safe #-}\nmodule A.B where\nx : Set₁\nx = Set\n"
+      in
+      (match Parse.header file with
+      | Some (name, []) ->
+          equal_string ~expected:"A.B"
+            (Parse.name_text (Parse.tokens file) name)
+      | _ -> fail "missing module header");
+      equal_int ~expected:1 (List.length (Parse.preamble file));
+      equal_int ~expected:2 (List.length (Parse.declarations file)));
+  it "should ensure that empty blocks close before the next sibling" (fun () ->
+      match declarations "data Empty : Set where\nx : Set₁\nx = Set\n" with
+      | [ { decl = Parse.Data { constructors = Some []; _ }; _ }; _; _ ] -> ()
+      | _ -> fail "an empty constructor block consumed its sibling");
+  it "should put the primitive signatures in their own layout block" (fun () ->
+      match
+        declarations "primitive\n  first : Set\n  second : Set\nnext : Set\n"
+      with
+      | [
+       { decl = Parse.Block (Parse.Primitive, [ first; second ]); _ };
+       { decl = Parse.Signature _; _ };
+      ] -> (
+          match (first.decl, second.decl) with
+          | Parse.Signature _, Parse.Signature _ -> ()
+          | _ -> fail "expected two primitive signatures")
+      | _ -> fail "the primitive block did not end before its sibling");
+  it "should ensure that operators stay raw until names resolve" (fun () ->
+      match declarations "(x ∷ xs) ++ ys = x ∷ (xs ++ ys)\n" with
+      | [ declaration ] -> (
+          let clause = clause declaration in
+          match (clause.lhs.form, clause.rhs) with
+          | ( Parse.Raw_app [ _; _; _ ],
+              Some { form = Parse.Raw_app [ _; _; _ ]; _ } ) ->
+              ()
+          | _ -> fail "operator application was not kept raw")
+      | _ -> fail "expected one clause");
+  it "should ensure that with, rewrite, and where attach to their clause"
+    (fun () ->
+      match
+        declarations
+          "f x with g x in eq | h x\n\
+           ... | a | b = a\n\
+           k x rewrite p x | q x = r\n\
+          \  where\n\
+          \  r = x\n"
+      with
+      | [ parent; child; rewritten ] ->
+          let parent = clause parent in
+          equal_int ~expected:2 (List.length parent.withs);
+          require
+            ((List.hd parent.withs).binder <> None)
+            "the equation binder was dropped";
+          require (parent.rhs = None) "a with parent has no body";
+          let child = clause child in
+          equal_int ~expected:2 (List.length child.with_patterns);
+          require (child.lhs.form = Parse.Ellipsis) "ellipsis was not retained";
+          let rewritten = clause rewritten in
+          equal_int ~expected:2 (List.length rewritten.rewrites);
+          require
+            (match rewritten.where_ with
+            | Some (Parse.Local_where [ _ ]) -> true
+            | _ -> false)
+            "the where block was not attached"
+      | _ -> fail "with clauses were not split into siblings");
+  it "should preserve the pattern, arrow, and expression spans of inline with"
+    (fun () ->
+      let parsed =
+        parse "f v with box x ← fit v in eq | refl <- proof v = x\n"
+      in
+      let tokens = Parse.tokens parsed in
+      let matches index spelling =
+        require
+          (Lex.matches tokens index spelling)
+          ("expected token " ^ spelling)
+      in
+      match Parse.declarations parsed with
+      | [ declaration ] -> (
+          match (clause declaration).withs with
+          | [
+           { expression; inversion = Some (pattern, arrow); binder = Some eq };
+           { expression = proof; inversion = Some (refl, ascii); binder = None };
+          ] ->
+              matches pattern.first "box";
+              matches pattern.last "x";
+              matches arrow "←";
+              matches expression.first "fit";
+              matches expression.last "v";
+              matches eq "eq";
+              matches refl.first "refl";
+              matches ascii "<-";
+              matches proof.first "proof";
+              matches proof.last "v"
+          | _ -> fail "an inline with lost an item")
+      | _ -> fail "expected one clause");
+  it "should reject malformed inline with items" (fun () ->
+      rejects "f x with ← x = x\n" "needs a pattern and an expression";
+      rejects "f x with p <- = x\n" "needs a pattern and an expression";
+      rejects "f x with g x | p ← h x = x\n"
+        "an inline with item cannot follow an ordinary one");
+  it "should preserve the position of a lambda binder pattern" (fun () ->
+      match declarations "pick = λ offset (x , y) → offset + x\n" with
+      | [ declaration ] -> (
+          match (clause declaration).rhs with
+          | Some { form = Parse.Lambda ([ offset; pair ], _); _ } ->
+              require (offset.pattern = None) "the first binder is a plain name";
+              require
+                (match pair.pattern with
+                | Some { form = Parse.Paren _; _ } -> true
+                | _ -> false)
+                "the second binder must retain its parenthesized pattern"
+          | _ -> fail "expected a lambda with two binders")
+      | _ -> fail "expected one clause");
+  it "should retain the name and layout of a clause module" (fun () ->
+      let source =
+        "f x = helper\n  module Help where\n    helper = x\ng = Help.helper 2\n"
+      in
+      let file = parse source in
+      match Parse.declarations file with
+      | [ parent; follower ] -> (
+          ignore (clause follower);
+          match (clause parent).where_ with
+          | Some
+              (Parse.Named_where { module_name = Some name; body = [ _ ]; _ })
+            ->
+              equal_string ~expected:"Help" (Lex.text (Parse.tokens file) name)
+          | _ -> fail "expected a named where module with one statement")
+      | _ -> fail "expected two clauses");
+  it "should ensure that telescopes and quantifiers keep their binders"
+    (fun () ->
+      match declarations "f : {A : Set} (x y : A) → ∀ {n} m → A\n" with
+      | [
+       {
+         decl =
+           Parse.Signature { type_ = { form = Parse.Pi (outer, inner); _ }; _ };
+         _;
+       };
+      ] -> (
+          equal_int ~expected:2 (List.length outer);
+          match inner.form with
+          | Parse.Pi (quantified, _) ->
+              equal_int ~expected:2 (List.length quantified)
+          | _ -> fail "the quantifier was not parsed")
+      | _ -> fail "expected one signature");
+  it "should ensure that patterns keep dots, absurdity, and aliases" (fun () ->
+      match declarations "f .x () whole@(c y) {z} {w = v} = whole\n" with
+      | [ declaration ] -> (
+          match (clause declaration).lhs.form with
+          | Parse.Raw_app
+              [
+                _;
+                { form = Parse.Dot _; _ };
+                { form = Parse.Absurd; _ };
+                { form = Parse.As (_, _); _ };
+                { form = Parse.Braces _; _ };
+                { form = Parse.Braces { form = Parse.Named (_, _); _ }; _ };
+              ] ->
+              ()
+          | _ -> fail "pattern forms were not preserved")
+      | _ -> fail "expected one clause");
+  it "should ensure that imports keep their directives" (fun () ->
+      match
+        declarations
+          "open import A.B using (x; module M) hiding (y) renaming (z to w) \
+           public\n\
+           import C as D\n"
+      with
+      | [
+       { decl = Parse.Import { opened = true; directive; _ }; _ };
+       { decl = Parse.Import { opened = false; alias = Some _; _ }; _ };
+      ] ->
+          equal_int ~expected:2
+            (List.length (Option.value directive.using ~default:[]));
+          equal_int ~expected:1 (List.length directive.hiding);
+          equal_int ~expected:1 (List.length directive.renaming);
+          require directive.public "public was dropped"
+      | _ -> fail "import directives were not parsed");
+  it "should ensure that records and fixities parse" (fun () ->
+      match
+        declarations
+          "infixr 5 _∷_ _++_\n\
+           record R (A : Set) : Set where\n\
+          \  constructor r\n\
+          \  field\n\
+          \    a b : A\n\
+          \    c : A\n\
+           x = record { a = y; b = z }\n"
+      with
+      | [
+       { decl = Parse.Fixity { associativity = Parse.Right; level; names }; _ };
+       { decl = Parse.Record { body = Some body; _ }; _ };
+       declaration;
+      ] -> (
+          require (level = 5.0) "wrong fixity level";
+          equal_int ~expected:2 (List.length names);
+          equal_int ~expected:2 (List.length body);
+          match (clause declaration).rhs with
+          | Some { form = Parse.Record_expr [ _; _ ]; _ } -> ()
+          | _ -> fail "record expression was not parsed")
+      | _ -> fail "records or fixities were not parsed");
+  it "should ensure that lambdas distinguish binders from clauses" (fun () ->
+      match
+        declarations "f = λ {x} y → x\ng = λ { (c x) → x ; d → e }\nh = λ ()\n"
+      with
+      | [ f; g; h ] -> (
+          (match (clause f).rhs with
+          | Some { form = Parse.Lambda ([ _; _ ], _); _ } -> ()
+          | _ -> fail "hidden binder was not a binder");
+          (match (clause g).rhs with
+          | Some { form = Parse.Ext_lambda [ _; _ ]; _ } -> ()
+          | _ -> fail "clause block was not an extended lambda");
+          match (clause h).rhs with
+          | Some { form = Parse.Absurd_lambda Parse.Explicit; _ } -> ()
+          | _ -> fail "absurd lambda was not parsed")
+      | _ -> fail "expected three clauses");
+  it "should ensure that a module telescope may open a module" (fun () ->
+      match
+        declarations
+          "module T where\n\
+           module M (A : Set) (open N A using (x)) (y : x) where\n\
+          \  z : x\n\
+          \  z = y"
+      with
+      | [
+       {
+         decl =
+           Parse.Module
+             {
+               params =
+                 [
+                   { local = None; _ };
+                   {
+                     names = [];
+                     local =
+                       Some { decl = Parse.Open { arguments = [ _ ]; _ }; _ };
                      _;
-                     { form = Parse.Dot _; _ };
-                     { form = Parse.Absurd; _ };
-                     { form = Parse.As (_, _); _ };
-                     { form = Parse.Braces _; _ };
-                     { form = Parse.Braces { form = Parse.Named (_, _); _ }; _ };
-                   ] ->
-                   ()
-               | _ -> fail "pattern forms were not preserved")
-           | _ -> fail "expected one clause");
-       it "should ensure that imports keep their directives" (fun () ->
-           match
-             declarations
-               "open import A.B using (x; module M) hiding (y) renaming (z to \
-                w) public\n\
-                import C as D\n"
-           with
-           | [
-            { decl = Parse.Import { opened = true; directive; _ }; _ };
-            { decl = Parse.Import { opened = false; alias = Some _; _ }; _ };
-           ] ->
-               equal_int ~expected:2
-                 (List.length (Option.value directive.using ~default:[]));
-               equal_int ~expected:1 (List.length directive.hiding);
-               equal_int ~expected:1 (List.length directive.renaming);
-               require directive.public "public was dropped"
-           | _ -> fail "import directives were not parsed");
-       it "should ensure that records and fixities parse" (fun () ->
-           match
-             declarations
-               "infixr 5 _∷_ _++_\n\
-                record R (A : Set) : Set where\n\
-               \  constructor r\n\
-               \  field\n\
-               \    a b : A\n\
-               \    c : A\n\
-                x = record { a = y; b = z }\n"
-           with
-           | [
-            {
-              decl = Parse.Fixity { associativity = Parse.Right; level; names };
-              _;
-            };
-            { decl = Parse.Record { body = Some body; _ }; _ };
-            declaration;
-           ] -> (
-               require (level = 5.0) "wrong fixity level";
-               equal_int ~expected:2 (List.length names);
-               equal_int ~expected:2 (List.length body);
-               match (clause declaration).rhs with
-               | Some { form = Parse.Record_expr [ _; _ ]; _ } -> ()
-               | _ -> fail "record expression was not parsed")
-           | _ -> fail "records or fixities were not parsed");
-       it "should ensure that lambdas distinguish binders from clauses"
-         (fun () ->
-           match
-             declarations
-               "f = λ {x} y → x\ng = λ { (c x) → x ; d → e }\nh = λ ()\n"
-           with
-           | [ f; g; h ] -> (
-               (match (clause f).rhs with
-               | Some { form = Parse.Lambda ([ _; _ ], _); _ } -> ()
-               | _ -> fail "hidden binder was not a binder");
-               (match (clause g).rhs with
-               | Some { form = Parse.Ext_lambda [ _; _ ]; _ } -> ()
-               | _ -> fail "clause block was not an extended lambda");
-               match (clause h).rhs with
-               | Some { form = Parse.Absurd_lambda Parse.Explicit; _ } -> ()
-               | _ -> fail "absurd lambda was not parsed")
-           | _ -> fail "expected three clauses");
-       it "should ensure that a module telescope may open a module" (fun () ->
-           match
-             declarations
-               "module T where\n\
-                module M (A : Set) (open N A using (x)) (y : x) where\n\
-               \  z : x\n\
-               \  z = y"
-           with
-           | [
-            {
-              decl =
-                Parse.Module
-                  {
-                    params =
-                      [
-                        { local = None; _ };
-                        {
-                          names = [];
-                          local =
-                            Some
-                              { decl = Parse.Open { arguments = [ _ ]; _ }; _ };
-                          _;
-                        };
-                        { local = None; _ };
-                      ];
-                    _;
-                  };
-              _;
-            };
-           ] ->
-               ()
-           | _ ->
-               fail
-                 "the telescope did not keep the open declaration in its place");
-       it "should ensure that pattern synonyms keep their parameters" (fun () ->
-           (match declarations "pattern yes a = true because ofʸ a" with
-           | [
-            {
-              decl =
-                Parse.Pattern_synonym
-                  { parameters = [ (_, Parse.Explicit) ]; body; _ };
-              _;
-            };
-           ] -> (
-               match body.form with
-               | Parse.Raw_app [ _; _; _; _ ] -> ()
-               | _ -> fail "the right side is one expression")
-           | _ -> fail "expected one pattern synonym");
-           (match declarations "pattern s<s {m} {{n}} p = s≤s {m} {n} p" with
-           | [
-            {
-              decl =
-                Parse.Pattern_synonym
-                  {
-                    parameters =
-                      [
-                        (_, Parse.Implicit);
-                        (_, Parse.Instance);
-                        (_, Parse.Explicit);
-                      ];
-                    _;
-                  };
-              _;
-            };
-           ] ->
-               ()
-           | _ -> fail "hidden parameters were not kept");
-           (match declarations "pattern two = suc (suc zero)" with
-           | [ { decl = Parse.Pattern_synonym { parameters = []; _ }; _ } ] ->
-               ()
-           | _ -> fail "a synonym without parameters");
-           rejects "pattern p {x = y" "expected";
-           rejects "pattern p {} = q" "expected the name of a parameter");
-       it
-         "should ensure that syntax declarations keep arguments and notation \
-          apart" (fun () ->
-           (match declarations "syntax Σ-syntax A (λ x → B) = Σ[ x ∈ A ] B" with
-           | [ { decl = Parse.Syntax { arguments; notation; _ }; _ } ] ->
-               (match arguments with
-               | [ Parse.Hole _; Parse.Binding ([ _ ], _) ] -> ()
-               | _ -> fail "a hole and a binding were expected");
-               (* Every token after the equals sign belongs to the notation. *)
-               equal_int ~expected:6 (List.length notation)
-           | _ -> fail "expected one syntax declaration");
-           (match
-              declarations "syntax step x q p = x ≡⟨ p ⟩ q\ny : Set₁\ny = Set"
-            with
-           | [
-            { decl = Parse.Syntax { arguments = [ _; _; _ ]; notation; _ }; _ };
-            _;
-            _;
-           ] ->
-               equal_int ~expected:5 (List.length notation)
-           | _ -> fail "the notation ran into the next declaration");
-           rejects "syntax f (λ → b) = b" "expected a binder name";
-           rejects "syntax f (λ x → (b)) = x b" "expected the name of a hole";
-           rejects "syntax f x =" "expected a notation";
-           rejects "syntax f 1 = x"
-             "expected an argument of the syntax declaration");
-       it "should ensure that unsupported and malformed syntax is an error"
-         (fun () ->
-           rejects "x = do { y }"
-             "unsupported syntax: explicit braces in a do block";
-           rejects "x = (y" "expected right_paren";
-           rejects "x : Set y : Set" "unexpected token";
-           rejects "\xff" "lexical";
-           rejects "x = 1.5" "unsupported syntax");
-       it "should parse a do block with just a result expression" (fun () ->
-           let parsed = parse "x = do y" in
-           let tokens = Parse.tokens parsed in
-           match Parse.declarations parsed with
-           | [
-            {
-              decl =
-                Parse.Clause
-                  {
-                    rhs = Some { form = Parse.Do ([], result); first; last };
-                    _;
-                  };
-              _;
-            };
-           ] ->
-               require
-                 (Lex.matches tokens first "do")
-                 "the block lost its keyword";
-               require (Lex.matches tokens last "y") "the block lost its result";
-               equal_int ~expected:last result.first
-           | _ ->
-               fail "a single expression should form the result of the do block");
-       it "should ensure that nesting and node limits are resources" (fun () ->
-           let deep = String.make 64 '(' ^ "x" ^ String.make 64 ')' in
-           raises ~expected:"Parse.Resource_exhausted"
-             ~matches:(function Parse.Resource_exhausted -> true | _ -> false)
-             (fun () ->
-               ignore (Parse.parse ~max_depth:16 (scan ("x = " ^ deep))));
-           raises ~expected:"Parse.Resource_exhausted"
-             ~matches:(function Parse.Resource_exhausted -> true | _ -> false)
-             (fun () -> ignore (Parse.parse ~max_nodes:2 (scan "x = a b c d")));
-           invalid_argument (fun () ->
-               ignore (Parse.parse ~max_depth:(-1) (scan ""))));
-       it "should ensure that owned fixtures parse" (fun () ->
-           List.iter
-             (fun name ->
-               let text =
-                 In_channel.with_open_bin
-                   ("../../../.x/fixtures/owned/" ^ name)
-                   In_channel.input_all
-               in
-               require (declarations text <> []) ("no declarations in " ^ name))
-             [
-               "identity.agda";
-               "nat.agda";
-               "recursive_nat.agda";
-               "sort_shadow.agda";
-             ]);
-     ])
+                   };
+                   { local = None; _ };
+                 ];
+               _;
+             };
+         _;
+       };
+      ] ->
+          ()
+      | _ -> fail "the telescope did not keep the open declaration in its place");
+  it "should ensure that pattern synonyms keep their parameters" (fun () ->
+      (match declarations "pattern yes a = true because ofʸ a" with
+      | [
+       {
+         decl =
+           Parse.Pattern_synonym
+             { parameters = [ (_, Parse.Explicit) ]; body; _ };
+         _;
+       };
+      ] -> (
+          match body.form with
+          | Parse.Raw_app [ _; _; _; _ ] -> ()
+          | _ -> fail "the right side is one expression")
+      | _ -> fail "expected one pattern synonym");
+      (match declarations "pattern s<s {m} {{n}} p = s≤s {m} {n} p" with
+      | [
+       {
+         decl =
+           Parse.Pattern_synonym
+             {
+               parameters =
+                 [
+                   (_, Parse.Implicit); (_, Parse.Instance); (_, Parse.Explicit);
+                 ];
+               _;
+             };
+         _;
+       };
+      ] ->
+          ()
+      | _ -> fail "hidden parameters were not kept");
+      (match declarations "pattern two = suc (suc zero)" with
+      | [ { decl = Parse.Pattern_synonym { parameters = []; _ }; _ } ] -> ()
+      | _ -> fail "a synonym without parameters");
+      rejects "pattern p {x = y" "expected";
+      rejects "pattern p {} = q" "expected the name of a parameter");
+  it "should ensure that syntax declarations keep arguments and notation apart"
+    (fun () ->
+      (match declarations "syntax Σ-syntax A (λ x → B) = Σ[ x ∈ A ] B" with
+      | [ { decl = Parse.Syntax { arguments; notation; _ }; _ } ] ->
+          (match arguments with
+          | [ Parse.Hole _; Parse.Binding ([ _ ], _) ] -> ()
+          | _ -> fail "a hole and a binding were expected");
+          (* Every token after the equals sign belongs to the notation. *)
+          equal_int ~expected:6 (List.length notation)
+      | _ -> fail "expected one syntax declaration");
+      (match
+         declarations "syntax step x q p = x ≡⟨ p ⟩ q\ny : Set₁\ny = Set"
+       with
+      | [
+       { decl = Parse.Syntax { arguments = [ _; _; _ ]; notation; _ }; _ }; _; _;
+      ] ->
+          equal_int ~expected:5 (List.length notation)
+      | _ -> fail "the notation ran into the next declaration");
+      rejects "syntax f (λ → b) = b" "expected a binder name";
+      rejects "syntax f (λ x → (b)) = x b" "expected the name of a hole";
+      rejects "syntax f x =" "expected a notation";
+      rejects "syntax f 1 = x" "expected an argument of the syntax declaration");
+  it "should ensure that unsupported and malformed syntax is an error"
+    (fun () ->
+      rejects "x = do { y }" "unsupported syntax: explicit braces in a do block";
+      rejects "x = (y" "expected right_paren";
+      rejects "x : Set y : Set" "unexpected token";
+      rejects "\xff" "lexical";
+      rejects "x = 1.5" "unsupported syntax");
+  it "should parse a do block with just a result expression" (fun () ->
+      let parsed = parse "x = do y" in
+      let tokens = Parse.tokens parsed in
+      match Parse.declarations parsed with
+      | [
+       {
+         decl =
+           Parse.Clause
+             { rhs = Some { form = Parse.Do ([], result); first; last }; _ };
+         _;
+       };
+      ] ->
+          require (Lex.matches tokens first "do") "the block lost its keyword";
+          require (Lex.matches tokens last "y") "the block lost its result";
+          equal_int ~expected:last result.first
+      | _ -> fail "a single expression should form the result of the do block");
+  it "should ensure that nesting and node limits are resources" (fun () ->
+      let deep = String.make 64 '(' ^ "x" ^ String.make 64 ')' in
+      raises ~expected:"Parse.Resource_exhausted"
+        ~matches:(function Parse.Resource_exhausted -> true | _ -> false)
+        (fun () -> ignore (Parse.parse ~max_depth:16 (scan ("x = " ^ deep))));
+      raises ~expected:"Parse.Resource_exhausted"
+        ~matches:(function Parse.Resource_exhausted -> true | _ -> false)
+        (fun () -> ignore (Parse.parse ~max_nodes:2 (scan "x = a b c d")));
+      invalid_argument (fun () ->
+          ignore (Parse.parse ~max_depth:(-1) (scan ""))));
+  it "should ensure that owned fixtures parse" (fun () ->
+      List.iter
+        (fun name ->
+          let text =
+            In_channel.with_open_bin
+              ("../../../.x/fixtures/owned/" ^ name)
+              In_channel.input_all
+          in
+          require (declarations text <> []) ("no declarations in " ^ name))
+        [
+          "identity.agda"; "nat.agda"; "recursive_nat.agda"; "sort_shadow.agda";
+        ])

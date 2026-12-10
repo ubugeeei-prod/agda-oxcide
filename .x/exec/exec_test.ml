@@ -106,18 +106,16 @@ let streaming_keeps_channels_and_statuses_distinct () =
 
 let () =
   child ();
-  describe "exec"
-    [
-      it "should ensure that argument vectors are literal"
-        argument_vectors_are_literal;
-      it "should ensure that statuses remain distinct"
-        failures_and_timeouts_remain_distinct;
-      it "should ensure that large output is bounded"
-        output_does_not_deadlock_on_pipe_capacity;
-      it "should ensure that private cleanup preserves linked files"
-        private_directories_are_removed_without_following_links;
-      it "should deliver progress before the child finishes"
-        progress_is_observed_before_the_child_can_finish;
-      it "should preserve separate streams and exit statuses while streaming"
-        streaming_keeps_channels_and_statuses_distinct;
-    ]
+  describe "exec" @@ fun it ->
+  it "should ensure that argument vectors are literal"
+    argument_vectors_are_literal;
+  it "should ensure that statuses remain distinct"
+    failures_and_timeouts_remain_distinct;
+  it "should ensure that large output is bounded"
+    output_does_not_deadlock_on_pipe_capacity;
+  it "should ensure that private cleanup preserves linked files"
+    private_directories_are_removed_without_following_links;
+  it "should deliver progress before the child finishes"
+    progress_is_observed_before_the_child_can_finish;
+  it "should preserve separate streams and exit statuses while streaming"
+    streaming_keeps_channels_and_statuses_distinct

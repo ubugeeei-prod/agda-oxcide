@@ -111,18 +111,16 @@ let closing_abstracts_every_slot_outermost_first () =
   require (Context.take 5 [ 1 ] = [ 1 ] && Context.drop 5 [ 1 ] = []) "overlong"
 
 let () =
-  Test_support.describe "context"
-    [
-      it "should ensure that slots are addressed by level"
-        slots_are_addressed_by_level;
-      it "should ensure that definitions evaluate to their value"
-        definitions_evaluate_to_their_value;
-      it "should ensure that refinement replaces a variable everywhere"
-        refinement_replaces_a_variable_everywhere;
-      it "should ensure that slots below the flexible ones are not touched"
-        slots_below_the_flexible_ones_are_not_touched;
-      it "should ensure that hiding and truncation keep levels"
-        hiding_and_truncation_keep_levels;
-      it "should ensure that closing abstracts every slot, outermost first"
-        closing_abstracts_every_slot_outermost_first;
-    ]
+  Test_support.describe "context" @@ fun it ->
+  it "should ensure that slots are addressed by level"
+    slots_are_addressed_by_level;
+  it "should ensure that definitions evaluate to their value"
+    definitions_evaluate_to_their_value;
+  it "should ensure that refinement replaces a variable everywhere"
+    refinement_replaces_a_variable_everywhere;
+  it "should ensure that slots below the flexible ones are not touched"
+    slots_below_the_flexible_ones_are_not_touched;
+  it "should ensure that hiding and truncation keep levels"
+    hiding_and_truncation_keep_levels;
+  it "should ensure that closing abstracts every slot, outermost first"
+    closing_abstracts_every_slot_outermost_first

@@ -347,27 +347,24 @@ let evaluation_is_bounded () =
         (Eval.eval st [] (App (App (Def plus, numeral zero suc 50), Con zero))))
 
 let () =
-  describe "eval"
-    [
-      it "should ensure that redexes reduce and normal forms are stable"
-        redexes_reduce_and_normal_forms_are_stable;
-      it "should ensure that case trees dispatch on constructors"
-        case_trees_dispatch_on_constructors;
-      it "should ensure that a match on a variable is stuck for good"
-        a_match_on_a_variable_is_stuck_for_good;
-      it "should ensure that a match on a metavariable resumes"
-        a_match_on_a_metavariable_resumes;
-      it "should ensure that an undefined function blocks until it is defined"
-        an_undefined_function_blocks_until_it_is_defined;
-      it "should ensure that a match waits for the function it is stuck on"
-        a_match_waits_for_the_function_it_is_stuck_on;
-      it "should ensure that literals are the canonical naturals"
-        literals_are_the_canonical_naturals;
-      it "should ensure that an eta record split never blocks"
-        an_eta_record_split_never_blocks;
-      it "should ensure that levels evaluate to maxima"
-        levels_evaluate_to_maxima;
-      it "should wait for strict inputs and retain subsequent applications"
-        strict_primitives_wait_for_the_input_head;
-      it "should ensure that evaluation is bounded" evaluation_is_bounded;
-    ]
+  describe "eval" @@ fun it ->
+  it "should ensure that redexes reduce and normal forms are stable"
+    redexes_reduce_and_normal_forms_are_stable;
+  it "should ensure that case trees dispatch on constructors"
+    case_trees_dispatch_on_constructors;
+  it "should ensure that a match on a variable is stuck for good"
+    a_match_on_a_variable_is_stuck_for_good;
+  it "should ensure that a match on a metavariable resumes"
+    a_match_on_a_metavariable_resumes;
+  it "should ensure that an undefined function blocks until it is defined"
+    an_undefined_function_blocks_until_it_is_defined;
+  it "should ensure that a match waits for the function it is stuck on"
+    a_match_waits_for_the_function_it_is_stuck_on;
+  it "should ensure that literals are the canonical naturals"
+    literals_are_the_canonical_naturals;
+  it "should ensure that an eta record split never blocks"
+    an_eta_record_split_never_blocks;
+  it "should ensure that levels evaluate to maxima" levels_evaluate_to_maxima;
+  it "should wait for strict inputs and retain subsequent applications"
+    strict_primitives_wait_for_the_input_head;
+  it "should ensure that evaluation is bounded" evaluation_is_bounded

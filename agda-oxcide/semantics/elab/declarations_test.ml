@@ -384,38 +384,34 @@ let unsupported_declarations_are_named () =
   rejects ".x : ℕ\n.x = 0\n" "unsupported"
 
 let () =
-  describe "declarations"
-    [
-      it "should ensure that mutual blocks declare before they define"
-        mutual_blocks_declare_before_they_define;
-      it "should ensure that modules qualify and parameterise their contents"
-        modules_qualify_and_parameterise_their_contents;
-      it "should ensure that a module can be given another name"
-        a_module_can_be_given_another_name;
-      it "should filter an opening without filtering its qualified alias"
-        opened_aliases_keep_the_original_qualified_names;
-      it "should ensure that a module may be opened in a telescope"
-        a_module_may_be_opened_in_a_telescope;
-      it "should ensure that private names stay inside their module"
-        private_names_stay_inside_their_module;
-      it
-        "should ensure that a definition cannot reuse the name of a bound \
-         variable"
-        a_definition_cannot_reuse_the_name_of_a_bound_variable;
-      it "should turn clause captures into parameters of the named module"
-        named_where_captures_become_module_parameters;
-      it "should limit an exported where block to its qualified names"
-        named_where_leaves_only_the_module_in_scope;
-      it "should carry parent and member privacy into the module exports"
-        named_where_respects_privacy;
-      it "should reject unimplemented where module parameter shapes"
-        named_where_rejects_unimplemented_parameter_shapes;
-      it "should ensure that duplicate signatures are rejected"
-        duplicate_signatures_are_rejected;
-      it "should ensure that fixities apply to the whole block"
-        fixities_apply_to_the_whole_block;
-      it "should ensure that blocks accept only what belongs in them"
-        blocks_accept_only_what_belongs_in_them;
-      it "should ensure that unsupported declarations are named"
-        unsupported_declarations_are_named;
-    ]
+  describe "declarations" @@ fun it ->
+  it "should ensure that mutual blocks declare before they define"
+    mutual_blocks_declare_before_they_define;
+  it "should ensure that modules qualify and parameterise their contents"
+    modules_qualify_and_parameterise_their_contents;
+  it "should ensure that a module can be given another name"
+    a_module_can_be_given_another_name;
+  it "should filter an opening without filtering its qualified alias"
+    opened_aliases_keep_the_original_qualified_names;
+  it "should ensure that a module may be opened in a telescope"
+    a_module_may_be_opened_in_a_telescope;
+  it "should ensure that private names stay inside their module"
+    private_names_stay_inside_their_module;
+  it "should ensure that a definition cannot reuse the name of a bound variable"
+    a_definition_cannot_reuse_the_name_of_a_bound_variable;
+  it "should turn clause captures into parameters of the named module"
+    named_where_captures_become_module_parameters;
+  it "should limit an exported where block to its qualified names"
+    named_where_leaves_only_the_module_in_scope;
+  it "should carry parent and member privacy into the module exports"
+    named_where_respects_privacy;
+  it "should reject unimplemented where module parameter shapes"
+    named_where_rejects_unimplemented_parameter_shapes;
+  it "should ensure that duplicate signatures are rejected"
+    duplicate_signatures_are_rejected;
+  it "should ensure that fixities apply to the whole block"
+    fixities_apply_to_the_whole_block;
+  it "should ensure that blocks accept only what belongs in them"
+    blocks_accept_only_what_belongs_in_them;
+  it "should ensure that unsupported declarations are named"
+    unsupported_declarations_are_named

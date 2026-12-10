@@ -343,44 +343,36 @@ let dense_scratch_stays_off_the_heap () =
     "dense position scratch was allocated on the GC heap"
 
 let () =
-  describe "rename"
-    [
-      it "should agree with sparse renaming at dense context boundaries"
-        dense_contexts_preserve_positions_and_scope;
-      it "should keep the dense position table off the GC heap"
-        dense_scratch_stays_off_the_heap;
-      it "should keep inverse scratch and lookup off the GC heap"
-        inverse_scratch_and_lookup_do_not_allocate_on_the_heap;
-      it "should preserve first-match lookup for signed machine keys"
-        nullable_lookup_matches_boxed_lookup_for_signed_keys;
-      it "should preserve constructor fields and universe atoms"
-        constructor_fields_and_level_atoms_keep_their_order;
-      it
-        "should ensure that distinct variables take the positions they are \
-         given in"
-        distinct_variables_take_the_positions_they_are_given_in;
-      it
-        "should ensure that only variables and their projections are pattern \
-         arguments"
-        only_variables_and_their_projections_are_pattern_arguments;
-      it "should ensure that a variable given twice has no position"
-        a_variable_given_twice_has_no_position;
-      it
-        "should ensure that a frozen metavariable is an argument like a \
-         variable"
-        a_frozen_metavariable_is_an_argument_like_a_variable;
-      it
-        "should ensure that a value is renamed into the parameters of a \
-         solution"
-        a_value_is_renamed_into_the_parameters_of_a_solution;
-      it "should ensure that what a solution cannot say is refused"
-        what_a_solution_cannot_say_is_refused;
-      it "should ensure that free variables are named by their slots"
-        free_variables_are_named_by_their_slots;
-      it "should ensure that full contexts are recognized exactly"
-        complete_contexts_are_recognized_without_forcing_arguments;
-      it
-        "should ensure that full context renaming agrees with the general \
-         algorithm"
-        full_context_renaming_agrees_with_the_general_algorithm;
-    ]
+  describe "rename" @@ fun it ->
+  it "should agree with sparse renaming at dense context boundaries"
+    dense_contexts_preserve_positions_and_scope;
+  it "should keep the dense position table off the GC heap"
+    dense_scratch_stays_off_the_heap;
+  it "should keep inverse scratch and lookup off the GC heap"
+    inverse_scratch_and_lookup_do_not_allocate_on_the_heap;
+  it "should preserve first-match lookup for signed machine keys"
+    nullable_lookup_matches_boxed_lookup_for_signed_keys;
+  it "should preserve constructor fields and universe atoms"
+    constructor_fields_and_level_atoms_keep_their_order;
+  it
+    "should ensure that distinct variables take the positions they are given in"
+    distinct_variables_take_the_positions_they_are_given_in;
+  it
+    "should ensure that only variables and their projections are pattern \
+     arguments"
+    only_variables_and_their_projections_are_pattern_arguments;
+  it "should ensure that a variable given twice has no position"
+    a_variable_given_twice_has_no_position;
+  it "should ensure that a frozen metavariable is an argument like a variable"
+    a_frozen_metavariable_is_an_argument_like_a_variable;
+  it "should ensure that a value is renamed into the parameters of a solution"
+    a_value_is_renamed_into_the_parameters_of_a_solution;
+  it "should ensure that what a solution cannot say is refused"
+    what_a_solution_cannot_say_is_refused;
+  it "should ensure that free variables are named by their slots"
+    free_variables_are_named_by_their_slots;
+  it "should ensure that full contexts are recognized exactly"
+    complete_contexts_are_recognized_without_forcing_arguments;
+  it
+    "should ensure that full context renaming agrees with the general algorithm"
+    full_context_renaming_agrees_with_the_general_algorithm

@@ -157,12 +157,10 @@ let incomplete_runs_keep_per_file_evidence () =
 
 let () =
   mock_checker ();
-  describe "corpus"
-    [
-      it "should distinguish rejection from incomplete execution"
-        outcome_statuses_remain_distinct;
-      it "should report tracked sources in order and refuse modified inputs"
-        snapshot_follows_pinned_scope_and_order;
-      it "should retain every row when a check is incomplete"
-        incomplete_runs_keep_per_file_evidence;
-    ]
+  describe "corpus" @@ fun it ->
+  it "should distinguish rejection from incomplete execution"
+    outcome_statuses_remain_distinct;
+  it "should report tracked sources in order and refuse modified inputs"
+    snapshot_follows_pinned_scope_and_order;
+  it "should retain every row when a check is incomplete"
+    incomplete_runs_keep_per_file_evidence

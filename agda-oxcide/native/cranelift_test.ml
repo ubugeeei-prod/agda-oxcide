@@ -177,30 +177,26 @@ let independent_domains_own_their_jit_memory () =
   List.iteri (fun offset value -> equal_word ~expected:(offset + 40) value) jobs
 
 let () =
-  describe "cranelift"
-    [
-      it "should ensure that constants execute as native code"
-        constants_execute_as_native_code;
-      it "should ensure that declared functions receive runtime arguments"
-        declared_functions_receive_runtime_arguments;
-      it "should ensure that branches pass values through block parameters"
-        branches_pass_values_through_block_parameters;
-      it "should ensure that comparisons retain signed and unsigned order"
-        comparisons_preserve_signed_and_unsigned_order;
-      it "should ensure that integer operations use machine-word semantics"
-        integer_operations_use_machine_word_semantics;
-      it "should ensure that object output is a host object"
-        object_output_is_a_host_object_not_ir_text;
-      it
-        "should ensure that emitted objects link and execute without the \
-         adapter"
-        emitted_objects_link_and_execute_without_the_adapter;
-      it "should ensure that owners, arity, and termination are checked"
-        owners_arity_and_termination_are_checked;
-      it "should ensure that resource limits precede buffer growth"
-        resource_limits_fail_before_growing_the_buffer;
-      it "should ensure that the verifier rejects non-dominating values"
-        verifier_rejects_non_dominating_values;
-      it "should ensure that independent domains own their JIT memory"
-        independent_domains_own_their_jit_memory;
-    ]
+  describe "cranelift" @@ fun it ->
+  it "should ensure that constants execute as native code"
+    constants_execute_as_native_code;
+  it "should ensure that declared functions receive runtime arguments"
+    declared_functions_receive_runtime_arguments;
+  it "should ensure that branches pass values through block parameters"
+    branches_pass_values_through_block_parameters;
+  it "should ensure that comparisons retain signed and unsigned order"
+    comparisons_preserve_signed_and_unsigned_order;
+  it "should ensure that integer operations use machine-word semantics"
+    integer_operations_use_machine_word_semantics;
+  it "should ensure that object output is a host object"
+    object_output_is_a_host_object_not_ir_text;
+  it "should ensure that emitted objects link and execute without the adapter"
+    emitted_objects_link_and_execute_without_the_adapter;
+  it "should ensure that owners, arity, and termination are checked"
+    owners_arity_and_termination_are_checked;
+  it "should ensure that resource limits precede buffer growth"
+    resource_limits_fail_before_growing_the_buffer;
+  it "should ensure that the verifier rejects non-dominating values"
+    verifier_rejects_non_dominating_values;
+  it "should ensure that independent domains own their JIT memory"
+    independent_domains_own_their_jit_memory

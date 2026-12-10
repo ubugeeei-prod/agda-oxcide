@@ -239,28 +239,24 @@ let malformed_and_unknown_pragmas_are_errors () =
   rejects "{-# #-}\n" "empty pragma"
 
 let () =
-  describe "pragmas"
-    [
-      it "should ensure that options restrict what is accepted"
-        options_restrict_what_is_accepted;
-      it "should ensure that options that cannot be honoured are refused"
-        options_that_cannot_be_honoured_are_refused;
-      it "should ensure that pragmas that weaken checking are refused"
-        pragmas_that_weaken_checking_are_refused;
-      it "should ensure that natural literals need a natural number type"
-        natural_literals_need_a_natural_number_type;
-      it "should ensure that an arithmetic builtin must satisfy its equations"
-        an_arithmetic_builtin_must_satisfy_its_equations;
-      it
-        "should ensure that division helpers are verified like the other \
-         builtins"
-        division_helpers_are_verified_like_the_other_builtins;
-      it "should ensure that comparisons need the booleans"
-        comparisons_need_the_booleans;
-      it "should check the telescope and reduction rule of strict primitives"
-        strict_primitives_follow_their_telescope;
-      it "should require an identity constructor for the strict lemma"
-        the_strict_lemma_needs_the_identity_constructor;
-      it "should ensure that malformed and unknown pragmas are errors"
-        malformed_and_unknown_pragmas_are_errors;
-    ]
+  describe "pragmas" @@ fun it ->
+  it "should ensure that options restrict what is accepted"
+    options_restrict_what_is_accepted;
+  it "should ensure that options that cannot be honoured are refused"
+    options_that_cannot_be_honoured_are_refused;
+  it "should ensure that pragmas that weaken checking are refused"
+    pragmas_that_weaken_checking_are_refused;
+  it "should ensure that natural literals need a natural number type"
+    natural_literals_need_a_natural_number_type;
+  it "should ensure that an arithmetic builtin must satisfy its equations"
+    an_arithmetic_builtin_must_satisfy_its_equations;
+  it "should ensure that division helpers are verified like the other builtins"
+    division_helpers_are_verified_like_the_other_builtins;
+  it "should ensure that comparisons need the booleans"
+    comparisons_need_the_booleans;
+  it "should check the telescope and reduction rule of strict primitives"
+    strict_primitives_follow_their_telescope;
+  it "should require an identity constructor for the strict lemma"
+    the_strict_lemma_needs_the_identity_constructor;
+  it "should ensure that malformed and unknown pragmas are errors"
+    malformed_and_unknown_pragmas_are_errors

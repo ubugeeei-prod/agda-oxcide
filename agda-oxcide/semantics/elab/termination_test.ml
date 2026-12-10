@@ -110,20 +110,17 @@ count (x ∷ᵛ xs) = suc (count xs)
 |}
 
 let () =
-  describe "termination"
-    [
-      it "should ensure that structural recursion terminates"
-        structural_recursion_terminates;
-      it "should ensure that a call that does not decrease is rejected"
-        a_call_that_does_not_decrease_is_rejected;
-      it "should ensure that lexicographic descent is found"
-        lexicographic_descent_is_found;
-      it "should ensure that mutual recursion is checked as a group"
-        mutual_recursion_is_checked_as_a_group;
-      it
-        "should ensure that recursion under a with or a local definition is \
-         tracked"
-        recursion_under_a_with_or_a_local_definition_is_tracked;
-      it "should ensure that a smaller argument must come from a pattern"
-        a_smaller_argument_must_come_from_a_pattern;
-    ]
+  describe "termination" @@ fun it ->
+  it "should ensure that structural recursion terminates"
+    structural_recursion_terminates;
+  it "should ensure that a call that does not decrease is rejected"
+    a_call_that_does_not_decrease_is_rejected;
+  it "should ensure that lexicographic descent is found"
+    lexicographic_descent_is_found;
+  it "should ensure that mutual recursion is checked as a group"
+    mutual_recursion_is_checked_as_a_group;
+  it
+    "should ensure that recursion under a with or a local definition is tracked"
+    recursion_under_a_with_or_a_local_definition_is_tracked;
+  it "should ensure that a smaller argument must come from a pattern"
+    a_smaller_argument_must_come_from_a_pattern

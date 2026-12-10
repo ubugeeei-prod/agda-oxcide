@@ -182,28 +182,26 @@ let failure_excerpts_bound_the_fallback_and_keep_utf8_intact () =
     (Progress.failure_excerpt ~limit:0 ~stdout:"Error: bad" ~stderr:"")
 
 let () =
-  describe "progress"
-    [
-      it "should display complete suites as chunks arrive"
-        live_views_consume_split_lines_once;
-      it "should keep compact output concise and informative"
-        compact_views_keep_phase_progress_without_case_noise;
-      it "should show current cases on interactive terminals"
-        case_progress_is_interactive_only;
-      it "should preserve partial lines across separate streams"
-        partial_lines_from_different_streams_remain_separate;
-      it "should preserve failure status in the terminal view"
-        failures_clear_the_running_case_without_a_success_summary;
-      it "should keep terminal activity on one bounded line"
-        terminal_activity_stays_on_one_bounded_line;
-      it "should rate-limit progress in redirected output"
-        redirected_progress_is_rate_limited;
-      it "should honor terminal color preferences"
-        color_policy_respects_terminals_environment_and_explicit_choices;
-      it "should keep compact phase output to one summary"
-        phase_counts_keep_compact_summary_and_hide_file_activity;
-      it "should find a failure before subsequent linker output"
-        failure_excerpts_find_the_diagnostic_before_the_noise;
-      it "should bound excerpts without splitting UTF-8 code points"
-        failure_excerpts_bound_the_fallback_and_keep_utf8_intact;
-    ]
+  describe "progress" @@ fun it ->
+  it "should display complete suites as chunks arrive"
+    live_views_consume_split_lines_once;
+  it "should keep compact output concise and informative"
+    compact_views_keep_phase_progress_without_case_noise;
+  it "should show current cases on interactive terminals"
+    case_progress_is_interactive_only;
+  it "should preserve partial lines across separate streams"
+    partial_lines_from_different_streams_remain_separate;
+  it "should preserve failure status in the terminal view"
+    failures_clear_the_running_case_without_a_success_summary;
+  it "should keep terminal activity on one bounded line"
+    terminal_activity_stays_on_one_bounded_line;
+  it "should rate-limit progress in redirected output"
+    redirected_progress_is_rate_limited;
+  it "should honor terminal color preferences"
+    color_policy_respects_terminals_environment_and_explicit_choices;
+  it "should keep compact phase output to one summary"
+    phase_counts_keep_compact_summary_and_hide_file_activity;
+  it "should find a failure before subsequent linker output"
+    failure_excerpts_find_the_diagnostic_before_the_noise;
+  it "should bound excerpts without splitting UTF-8 code points"
+    failure_excerpts_bound_the_fallback_and_keep_utf8_intact

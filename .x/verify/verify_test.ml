@@ -283,27 +283,20 @@ let () =
   match Array.to_list Sys.argv with
   | [ _; executable ] ->
       checker := absolute executable;
-      describe "verify"
-        [
-          it "should ensure that CLI failures remain distinct"
-            cli_failures_remain_distinct;
-          it "should ensure that dependency reports fail closed"
-            dependency_reports_fail_closed;
-          it "should ensure that proof discovery includes the processor"
-            proof_discovery_includes_the_processing_package;
-          it "should check proof directories concurrently"
-            independent_proof_directories_run_together;
-          it
-            "should ensure that generic libraries cannot depend on the \
-             processor"
-            generic_libraries_cannot_depend_on_the_processor;
-          it
-            "should ensure that Cargo filenames are scoped to the backend \
-             boundary"
-            cargo_filenames_are_allowed_only_at_the_backend_boundary;
-          it
-            "should ensure that Cargo JSON excludes progress and preserves \
-             failures"
-            cargo_metadata_excludes_progress_and_preserves_failures;
-        ]
+      describe "verify" @@ fun it ->
+      it "should ensure that CLI failures remain distinct"
+        cli_failures_remain_distinct;
+      it "should ensure that dependency reports fail closed"
+        dependency_reports_fail_closed;
+      it "should ensure that proof discovery includes the processor"
+        proof_discovery_includes_the_processing_package;
+      it "should check proof directories concurrently"
+        independent_proof_directories_run_together;
+      it "should ensure that generic libraries cannot depend on the processor"
+        generic_libraries_cannot_depend_on_the_processor;
+      it "should ensure that Cargo filenames are scoped to the backend boundary"
+        cargo_filenames_are_allowed_only_at_the_backend_boundary;
+      it
+        "should ensure that Cargo JSON excludes progress and preserves failures"
+        cargo_metadata_excludes_progress_and_preserves_failures
   | _ -> fail "verify_test expects the verifier executable"

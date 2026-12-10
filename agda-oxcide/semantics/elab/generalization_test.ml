@@ -175,20 +175,18 @@ module N (X : Set) where
     "a generalizable variable from a different module context"
 
 let () =
-  describe "generalization"
-    [
-      it "should ensure that the variables in a variable's type are its own"
-        the_variables_in_a_variable's_type_are_its_own;
-      it
-        "should ensure that a level left open by a variable's type is \
-         generalized too"
-        a_level_left_open_by_a_variable's_type_is_generalized_too;
-      it
-        "should ensure that a variable's type means what it meant where it was \
-         declared"
-        a_variable's_type_means_what_it_meant_where_it_was_declared;
-      it "should ensure that a variable is an argument only where it is used"
-        a_variable_is_an_argument_only_where_it_is_used;
-      it "should capture the variable's declaring module parameters"
-        a_variable_captures_its_declaring_module_parameters;
-    ]
+  describe "generalization" @@ fun it ->
+  it "should ensure that the variables in a variable's type are its own"
+    the_variables_in_a_variable's_type_are_its_own;
+  it
+    "should ensure that a level left open by a variable's type is generalized \
+     too"
+    a_level_left_open_by_a_variable's_type_is_generalized_too;
+  it
+    "should ensure that a variable's type means what it meant where it was \
+     declared"
+    a_variable's_type_means_what_it_meant_where_it_was_declared;
+  it "should ensure that a variable is an argument only where it is used"
+    a_variable_is_an_argument_only_where_it_is_used;
+  it "should capture the variable's declaring module parameters"
+    a_variable_captures_its_declaring_module_parameters

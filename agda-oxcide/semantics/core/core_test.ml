@@ -247,30 +247,25 @@ let work_and_depth_are_bounded () =
   invalid_argument (fun () -> ignore (create ~max_steps:(-1) ()))
 
 let () =
-  Test_support.describe "core"
-    [
-      it "should ensure that beta reduction and quotation agree"
-        beta_reduction_and_quotation_agree;
-      it "should ensure that case trees compute by constructor"
-        case_trees_compute_by_constructor;
-      it "should ensure that stuck applications stay neutral"
-        stuck_applications_stay_neutral;
-      it "should ensure that literals and constructors are one representation"
-        literals_and_constructors_are_one_representation;
-      it "should ensure that metavariables solve by pattern unification"
-        metavariables_solve_by_pattern_unification;
-      it "should ensure that blocked matches resume after a solution"
-        blocked_matches_resume_after_solution;
-      it "should ensure that undecided equations are postponed, not guessed"
-        undecided_equations_are_postponed_not_guessed;
-      it "should ensure that functions are equal up to eta"
-        functions_are_equal_up_to_eta;
-      it "should ensure that levels normalize as maxima"
-        levels_normalize_as_maxima;
-      it "should ensure that dependent codomain levels live in Setω"
-        dependent_codomain_levels_live_in_omega;
-      it "should ensure that display uses mixfix names"
-        display_uses_mixfix_names;
-      it "should ensure that work and depth are bounded"
-        work_and_depth_are_bounded;
-    ]
+  Test_support.describe "core" @@ fun it ->
+  it "should ensure that beta reduction and quotation agree"
+    beta_reduction_and_quotation_agree;
+  it "should ensure that case trees compute by constructor"
+    case_trees_compute_by_constructor;
+  it "should ensure that stuck applications stay neutral"
+    stuck_applications_stay_neutral;
+  it "should ensure that literals and constructors are one representation"
+    literals_and_constructors_are_one_representation;
+  it "should ensure that metavariables solve by pattern unification"
+    metavariables_solve_by_pattern_unification;
+  it "should ensure that blocked matches resume after a solution"
+    blocked_matches_resume_after_solution;
+  it "should ensure that undecided equations are postponed, not guessed"
+    undecided_equations_are_postponed_not_guessed;
+  it "should ensure that functions are equal up to eta"
+    functions_are_equal_up_to_eta;
+  it "should ensure that levels normalize as maxima" levels_normalize_as_maxima;
+  it "should ensure that dependent codomain levels live in Setω"
+    dependent_codomain_levels_live_in_omega;
+  it "should ensure that display uses mixfix names" display_uses_mixfix_names;
+  it "should ensure that work and depth are bounded" work_and_depth_are_bounded

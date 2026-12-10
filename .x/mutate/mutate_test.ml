@@ -29,9 +29,7 @@ let () =
     if Filename.is_relative Sys.argv.(1) then
       Filename.concat (Sys.getcwd ()) Sys.argv.(1)
     else Sys.argv.(1);
-  describe "mutate"
-    [
-      it "should ensure that help is printed" help_is_printed;
-      it "should ensure that invalid invocations are usage errors"
-        invalid_invocations_are_usage_errors;
-    ]
+  describe "mutate" @@ fun it ->
+  it "should ensure that help is printed" help_is_printed;
+  it "should ensure that invalid invocations are usage errors"
+    invalid_invocations_are_usage_errors

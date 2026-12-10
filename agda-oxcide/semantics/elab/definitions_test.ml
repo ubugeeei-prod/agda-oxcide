@@ -177,27 +177,24 @@ one = refl
 |}
 
 let () =
-  describe "definitions"
-    [
-      it "should ensure that a signature needs a definition and the reverse"
-        a_signature_needs_a_definition_and_the_reverse;
-      it
-        "should ensure that a definition without a signature takes the \
-         inferred type"
-        a_definition_without_a_signature_takes_the_inferred_type;
-      it "should ensure that clauses of a function are contiguous"
-        clauses_of_a_function_are_contiguous;
-      it "should ensure that anonymous definitions are checked and not named"
-        anonymous_definitions_are_checked_and_not_named;
-      it "should ensure that where blocks see the clause's variables"
-        where_blocks_see_the_clause's_variables;
-      it "should infer local types from the enclosing clause"
-        enclosing_clauses_determine_local_types;
-      it "should reject local types that the enclosing clause leaves open"
-        unfinished_local_types_reject_the_enclosing_definition;
-      it "should ensure that a recursive call under applied lemmas is checked"
-        a_recursive_call_under_applied_lemmas_is_checked;
-      it
-        "should ensure that postulates and generalizable variables are declared"
-        postulates_and_generalizable_variables_are_declared;
-    ]
+  describe "definitions" @@ fun it ->
+  it "should ensure that a signature needs a definition and the reverse"
+    a_signature_needs_a_definition_and_the_reverse;
+  it
+    "should ensure that a definition without a signature takes the inferred \
+     type"
+    a_definition_without_a_signature_takes_the_inferred_type;
+  it "should ensure that clauses of a function are contiguous"
+    clauses_of_a_function_are_contiguous;
+  it "should ensure that anonymous definitions are checked and not named"
+    anonymous_definitions_are_checked_and_not_named;
+  it "should ensure that where blocks see the clause's variables"
+    where_blocks_see_the_clause's_variables;
+  it "should infer local types from the enclosing clause"
+    enclosing_clauses_determine_local_types;
+  it "should reject local types that the enclosing clause leaves open"
+    unfinished_local_types_reject_the_enclosing_definition;
+  it "should ensure that a recursive call under applied lemmas is checked"
+    a_recursive_call_under_applied_lemmas_is_checked;
+  it "should ensure that postulates and generalizable variables are declared"
+    postulates_and_generalizable_variables_are_declared

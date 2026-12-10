@@ -88,13 +88,10 @@ let metadata_is_escaped_before_svg_rendering () =
   contains (render ~verification ()) "&lt;script&gt;&amp;&quot;"
 
 let () =
-  describe "dashboard"
-    [
-      it
-        "should ensure that metrics retain their scope and missing measurements"
-        svg_keeps_metrics_and_their_limits_visible;
-      it "should ensure that missing measurements fail closed"
-        unmeasured_data_is_never_invented;
-      it "should ensure that SVG metadata is escaped"
-        metadata_is_escaped_before_svg_rendering;
-    ]
+  describe "dashboard" @@ fun it ->
+  it "should ensure that metrics retain their scope and missing measurements"
+    svg_keeps_metrics_and_their_limits_visible;
+  it "should ensure that missing measurements fail closed"
+    unmeasured_data_is_never_invented;
+  it "should ensure that SVG metadata is escaped"
+    metadata_is_escaped_before_svg_rendering

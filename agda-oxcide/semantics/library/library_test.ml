@@ -38,12 +38,10 @@ let the_builtin_set_is_explicit () =
     ]
 
 let () =
-  describe "library"
-    [
-      it "should ensure that every embedded module lexes and parses"
-        every_embedded_module_lexes_and_parses;
-      it "should ensure that unknown modules are not invented"
-        unknown_modules_are_not_invented;
-      it "should ensure that the builtin set is explicit"
-        the_builtin_set_is_explicit;
-    ]
+  describe "library" @@ fun it ->
+  it "should ensure that every embedded module lexes and parses"
+    every_embedded_module_lexes_and_parses;
+  it "should ensure that unknown modules are not invented"
+    unknown_modules_are_not_invented;
+  it "should ensure that the builtin set is explicit"
+    the_builtin_set_is_explicit

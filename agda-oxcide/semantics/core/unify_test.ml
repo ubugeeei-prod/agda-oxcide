@@ -670,168 +670,144 @@ let sorts_of_function_types_follow_their_levels () =
   | _ -> fail "the sort of Set is not a universe"
 
 let () =
-  describe "unify"
-    [
-      it "should restore assignments and constraints after a failed trial"
-        a_failed_trial_restores_assignments_and_constraints;
-      it "should reclaim pruned metavariables after an undecided trial"
-        a_postponed_trial_reclaims_pruned_metavariables;
-      it "should ensure that pattern equations are solved by renaming"
-        pattern_equations_are_solved_by_renaming;
-      it "should ensure that projections of a variable are pattern arguments"
-        projections_of_a_variable_are_pattern_arguments;
-      it
-        "should ensure that a repeated variable is an argument the solution \
-         ignores"
-        a_repeated_variable_is_an_argument_the_solution_ignores;
-      it
-        "should ensure that a repetition restricts the metavariable to what is \
-         mentioned"
-        a_repetition_restricts_the_metavariable_to_what_is_mentioned;
-      it
-        "should prune beside a rigid application and solve the remaining \
-         equations"
-        a_rigid_application_permits_pruning;
-      it "should ensure that a kept metavariable is the one left unsolved"
-        a_kept_metavariable_is_the_one_left_unsolved;
-      it "should ensure that a frozen metavariable is not solved"
-        a_frozen_metavariable_is_not_solved;
-      it "should ensure that solutions stay in scope and acyclic"
-        solutions_stay_in_scope_and_acyclic;
-      it "should ensure that undecided equations are postponed, not guessed"
-        undecided_equations_are_postponed_not_guessed;
-      it
-        "should compare a blocked call when its reduction returns a rigid \
-         argument"
-        a_rigid_argument_distinguishes_a_reduction_from_a_blocked_call;
-      it "should postpone when reduction can return the same blocked call"
-        a_reduction_can_return_the_same_blocked_call;
-      it "should infer a blocked argument when reduction returns a constructor"
-        (fun () ->
-          let check reversed =
-            let st = create () in
-            let select, chosen = selection ~result_type:(fun id -> Def id) st in
-            let choice = variable 0 in
-            let hole = VFlex (fresh_meta st, [ EApp choice ]) in
-            let blocked = select hole chosen and stuck = select choice chosen in
-            if reversed then Unify.equate st 1 stuck blocked
-            else Unify.equate st 1 blocked stuck;
-            require
-              (Unify.convertible st 1 hole choice)
-              "expected the rigid choice";
-            require (postponed st = []) "the equation remained postponed"
-          in
-          check false;
-          check true);
-      it "should keep a reducing choice possible for an eta record result"
-        (fun () ->
-          let st = create () in
-          let constructor, _, _ = pair st ~irrelevant:true in
-          let data = (constructor_info st constructor).datatype in
-          (datatype_info st data).irrelevant <- [| true; true |];
-          let select, chosen = selection ~result_type:(fun _ -> Def data) st in
-          let choice = variable 0 and meta = fresh_meta st in
-          let result = VCon (constructor, [ set_value; set_value ]) in
-          let hole = VFlex (meta, []) in
-          Unify.equate st 1 (select hole result) (select choice result);
-          require (not (meta_solved st meta)) "the choice was guessed";
-          Unify.equate st 1 hole chosen;
-          require (Unify.retry st = None) "the eta-equal reduction was rejected";
-          require (postponed st = []) "the equality did not resume");
-      it "should preserve arguments when another argument can be matched"
-        arguments_that_can_be_matched_prevent_pruning;
-      it "should prune a finally stuck argument with an unused rigid head"
-        (fun () ->
-          let st = create () in
-          let select, _ = selection ~result_type:(fun id -> Def id) st in
-          let choice = variable 0
-          and input = variable 1
-          and result = variable 2 in
-          let stuck = select choice input in
-          let meta = fresh_meta st in
-          let left =
-            VFlex (meta, [ EApp stuck; EApp result; EApp input; EApp choice ])
-          in
-          require
-            (not (Unify.try_equate st 3 left result))
-            "the speculative equation did not finish";
-          equal_int ~expected:1 (meta_count st);
-          require
-            (not (meta_solved st meta))
-            "the trial leaked its substitution";
-          Unify.equate st 3 left result;
-          require (meta_solved st meta) "the unused argument was kept";
-          require
-            (Unify.retry st = None)
-            "the restricted equation did not solve";
-          require
-            (Unify.convertible st 3 left result)
-            "the inferred term differs");
-      it
-        "should preserve finally stuck arguments whose heads all occur in the \
-         result" (fun () ->
-          let st = create () in
-          let select, _ = selection ~result_type:(fun id -> Def id) st in
-          let stuck = select (variable 0) (variable 1) in
-          let meta = fresh_meta st in
-          Unify.equate st 2 (VFlex (meta, [ EApp stuck ])) stuck;
-          require (not (meta_solved st meta)) "a mentioned argument was removed";
-          equal_int ~expected:1 (List.length (postponed st)));
-      it "should preserve dependencies when a neighbour may still reduce"
-        (fun () ->
-          let st = create () in
-          let select, chosen = selection ~result_type:(fun id -> Def id) st in
-          let input = variable 0 and result = variable 1 in
-          let stuck = select input input in
-          let waits = select (VFlex (fresh_meta st, [])) input in
-          let check neighbour =
-            let meta = fresh_meta st in
-            let left =
-              VFlex (meta, [ EApp stuck; EApp neighbour; EApp result ])
-            in
-            Unify.equate st 2 left result;
-            require
-              (not (meta_solved st meta))
-              "a matchable neighbour was ignored"
-          in
-          check chosen;
-          check waits;
-          equal_int ~expected:2 (List.length (postponed st)));
-      it "should preserve a projection of a finally stuck call" (fun () ->
-          let st = create () in
-          let constructor, field, _ = pair st ~irrelevant:false in
-          let record = (constructor_info st constructor).datatype in
-          (datatype_info st record).eta <- false;
-          let select, _ = selection ~result_type:(fun _ -> Def record) st in
-          let projected =
-            Eval.project st (select (variable 0) (variable 1)) 0 field
-          in
-          let result = variable 2 and meta = fresh_meta st in
-          Unify.equate st 3
-            (VFlex (meta, [ EApp projected; EApp result ]))
-            result;
-          require (not (meta_solved st meta)) "projection gave pruning evidence";
-          equal_int ~expected:1 (List.length (postponed st)));
-      it "should infer a datatype and keep its parameter in scope"
-        a_datatype_argument_stays_in_the_scope_of_its_type;
-      it "should restore a pruned datatype argument after a failed trial"
-        a_pruned_datatype_argument_is_rolled_back_after_a_failed_trial;
-      it "should preserve a datatype argument when its spine can be matched"
-        a_matchable_datatype_argument_cannot_be_pruned;
-      it "should ensure that two metavariables are solved from either side"
-        two_metavariables_are_solved_from_either_side;
-      it "should ensure that conversion does not solve metavariables"
-        conversion_does_not_solve_metavariables;
-      it "should ensure that functions are equal up to eta"
-        functions_are_equal_up_to_eta;
-      it "should ensure that records are equal up to eta and irrelevance"
-        records_are_equal_up_to_eta_and_irrelevance;
-      it "should require a known argument type for unit eta"
-        unit_eta_requires_a_typed_argument;
-      it "should require saturated constructor terms and carrier types"
-        typed_fields_require_saturated_constructor_and_carrier;
-      it "should ensure that level equations are inverted"
-        level_equations_are_inverted;
-      it "should ensure that sorts of function types follow their levels"
-        sorts_of_function_types_follow_their_levels;
-    ]
+  describe "unify" @@ fun it ->
+  it "should restore assignments and constraints after a failed trial"
+    a_failed_trial_restores_assignments_and_constraints;
+  it "should reclaim pruned metavariables after an undecided trial"
+    a_postponed_trial_reclaims_pruned_metavariables;
+  it "should ensure that pattern equations are solved by renaming"
+    pattern_equations_are_solved_by_renaming;
+  it "should ensure that projections of a variable are pattern arguments"
+    projections_of_a_variable_are_pattern_arguments;
+  it
+    "should ensure that a repeated variable is an argument the solution ignores"
+    a_repeated_variable_is_an_argument_the_solution_ignores;
+  it
+    "should ensure that a repetition restricts the metavariable to what is \
+     mentioned"
+    a_repetition_restricts_the_metavariable_to_what_is_mentioned;
+  it "should prune beside a rigid application and solve the remaining equations"
+    a_rigid_application_permits_pruning;
+  it "should ensure that a kept metavariable is the one left unsolved"
+    a_kept_metavariable_is_the_one_left_unsolved;
+  it "should ensure that a frozen metavariable is not solved"
+    a_frozen_metavariable_is_not_solved;
+  it "should ensure that solutions stay in scope and acyclic"
+    solutions_stay_in_scope_and_acyclic;
+  it "should ensure that undecided equations are postponed, not guessed"
+    undecided_equations_are_postponed_not_guessed;
+  it "should compare a blocked call when its reduction returns a rigid argument"
+    a_rigid_argument_distinguishes_a_reduction_from_a_blocked_call;
+  it "should postpone when reduction can return the same blocked call"
+    a_reduction_can_return_the_same_blocked_call;
+  it "should infer a blocked argument when reduction returns a constructor"
+    (fun () ->
+      let check reversed =
+        let st = create () in
+        let select, chosen = selection ~result_type:(fun id -> Def id) st in
+        let choice = variable 0 in
+        let hole = VFlex (fresh_meta st, [ EApp choice ]) in
+        let blocked = select hole chosen and stuck = select choice chosen in
+        if reversed then Unify.equate st 1 stuck blocked
+        else Unify.equate st 1 blocked stuck;
+        require (Unify.convertible st 1 hole choice) "expected the rigid choice";
+        require (postponed st = []) "the equation remained postponed"
+      in
+      check false;
+      check true);
+  it "should keep a reducing choice possible for an eta record result"
+    (fun () ->
+      let st = create () in
+      let constructor, _, _ = pair st ~irrelevant:true in
+      let data = (constructor_info st constructor).datatype in
+      (datatype_info st data).irrelevant <- [| true; true |];
+      let select, chosen = selection ~result_type:(fun _ -> Def data) st in
+      let choice = variable 0 and meta = fresh_meta st in
+      let result = VCon (constructor, [ set_value; set_value ]) in
+      let hole = VFlex (meta, []) in
+      Unify.equate st 1 (select hole result) (select choice result);
+      require (not (meta_solved st meta)) "the choice was guessed";
+      Unify.equate st 1 hole chosen;
+      require (Unify.retry st = None) "the eta-equal reduction was rejected";
+      require (postponed st = []) "the equality did not resume");
+  it "should preserve arguments when another argument can be matched"
+    arguments_that_can_be_matched_prevent_pruning;
+  it "should prune a finally stuck argument with an unused rigid head"
+    (fun () ->
+      let st = create () in
+      let select, _ = selection ~result_type:(fun id -> Def id) st in
+      let choice = variable 0 and input = variable 1 and result = variable 2 in
+      let stuck = select choice input in
+      let meta = fresh_meta st in
+      let left =
+        VFlex (meta, [ EApp stuck; EApp result; EApp input; EApp choice ])
+      in
+      require
+        (not (Unify.try_equate st 3 left result))
+        "the speculative equation did not finish";
+      equal_int ~expected:1 (meta_count st);
+      require (not (meta_solved st meta)) "the trial leaked its substitution";
+      Unify.equate st 3 left result;
+      require (meta_solved st meta) "the unused argument was kept";
+      require (Unify.retry st = None) "the restricted equation did not solve";
+      require (Unify.convertible st 3 left result) "the inferred term differs");
+  it
+    "should preserve finally stuck arguments whose heads all occur in the \
+     result" (fun () ->
+      let st = create () in
+      let select, _ = selection ~result_type:(fun id -> Def id) st in
+      let stuck = select (variable 0) (variable 1) in
+      let meta = fresh_meta st in
+      Unify.equate st 2 (VFlex (meta, [ EApp stuck ])) stuck;
+      require (not (meta_solved st meta)) "a mentioned argument was removed";
+      equal_int ~expected:1 (List.length (postponed st)));
+  it "should preserve dependencies when a neighbour may still reduce" (fun () ->
+      let st = create () in
+      let select, chosen = selection ~result_type:(fun id -> Def id) st in
+      let input = variable 0 and result = variable 1 in
+      let stuck = select input input in
+      let waits = select (VFlex (fresh_meta st, [])) input in
+      let check neighbour =
+        let meta = fresh_meta st in
+        let left = VFlex (meta, [ EApp stuck; EApp neighbour; EApp result ]) in
+        Unify.equate st 2 left result;
+        require (not (meta_solved st meta)) "a matchable neighbour was ignored"
+      in
+      check chosen;
+      check waits;
+      equal_int ~expected:2 (List.length (postponed st)));
+  it "should preserve a projection of a finally stuck call" (fun () ->
+      let st = create () in
+      let constructor, field, _ = pair st ~irrelevant:false in
+      let record = (constructor_info st constructor).datatype in
+      (datatype_info st record).eta <- false;
+      let select, _ = selection ~result_type:(fun _ -> Def record) st in
+      let projected =
+        Eval.project st (select (variable 0) (variable 1)) 0 field
+      in
+      let result = variable 2 and meta = fresh_meta st in
+      Unify.equate st 3 (VFlex (meta, [ EApp projected; EApp result ])) result;
+      require (not (meta_solved st meta)) "projection gave pruning evidence";
+      equal_int ~expected:1 (List.length (postponed st)));
+  it "should infer a datatype and keep its parameter in scope"
+    a_datatype_argument_stays_in_the_scope_of_its_type;
+  it "should restore a pruned datatype argument after a failed trial"
+    a_pruned_datatype_argument_is_rolled_back_after_a_failed_trial;
+  it "should preserve a datatype argument when its spine can be matched"
+    a_matchable_datatype_argument_cannot_be_pruned;
+  it "should ensure that two metavariables are solved from either side"
+    two_metavariables_are_solved_from_either_side;
+  it "should ensure that conversion does not solve metavariables"
+    conversion_does_not_solve_metavariables;
+  it "should ensure that functions are equal up to eta"
+    functions_are_equal_up_to_eta;
+  it "should ensure that records are equal up to eta and irrelevance"
+    records_are_equal_up_to_eta_and_irrelevance;
+  it "should require a known argument type for unit eta"
+    unit_eta_requires_a_typed_argument;
+  it "should require saturated constructor terms and carrier types"
+    typed_fields_require_saturated_constructor_and_carrier;
+  it "should ensure that level equations are inverted"
+    level_equations_are_inverted;
+  it "should ensure that sorts of function types follow their levels"
+    sorts_of_function_types_follow_their_levels

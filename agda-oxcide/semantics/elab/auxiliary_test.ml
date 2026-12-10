@@ -238,31 +238,26 @@ let an_ellipsis_needs_a_parent () =
   rejects "f : ℕ → ℕ\n... | zero = 0\n" "ellipsis"
 
 let () =
-  describe "auxiliary"
-    [
-      it "should ensure that rewrite replaces the left side in the goal"
-        rewrite_replaces_the_left_side_in_the_goal;
-      it "should check simultaneous inline with patterns for coverage"
-        inline_with_checks_patterns_as_one_group;
-      it "should check inline with scrutinees before binding any patterns"
-        inline_with_scrutinees_are_checked_before_binding_patterns;
-      it "should ensure that a rewrite takes no pattern in the clauses below"
-        a_rewrite_takes_no_pattern_in_the_clauses_below;
-      it "should ensure that rewrite needs an equation"
-        rewrite_needs_an_equation;
-      it "should ensure that with-clauses follow their parent"
-        with_clauses_follow_their_parent;
-      it
-        "should ensure that with-patterns match the abstracted values in number"
-        with_patterns_match_the_abstracted_values_in_number;
-      it "should ensure that a with-clause may refine the parent's patterns"
-        a_with_clause_may_refine_the_parent's_patterns;
-      it "should resolve an ellipsis binder in lexical scope"
-        an_ellipsis_binds_the_newest_pattern_name;
-      it "should keep the constraint on repeated names written in one clause"
-        explicit_with_prefixes_keep_their_same_clause_constraint;
-      it "should apply the precedence of patterns and equations"
-        with_equation_names_follow_pattern_scope;
-      it "should ensure that an ellipsis needs a parent"
-        an_ellipsis_needs_a_parent;
-    ]
+  describe "auxiliary" @@ fun it ->
+  it "should ensure that rewrite replaces the left side in the goal"
+    rewrite_replaces_the_left_side_in_the_goal;
+  it "should check simultaneous inline with patterns for coverage"
+    inline_with_checks_patterns_as_one_group;
+  it "should check inline with scrutinees before binding any patterns"
+    inline_with_scrutinees_are_checked_before_binding_patterns;
+  it "should ensure that a rewrite takes no pattern in the clauses below"
+    a_rewrite_takes_no_pattern_in_the_clauses_below;
+  it "should ensure that rewrite needs an equation" rewrite_needs_an_equation;
+  it "should ensure that with-clauses follow their parent"
+    with_clauses_follow_their_parent;
+  it "should ensure that with-patterns match the abstracted values in number"
+    with_patterns_match_the_abstracted_values_in_number;
+  it "should ensure that a with-clause may refine the parent's patterns"
+    a_with_clause_may_refine_the_parent's_patterns;
+  it "should resolve an ellipsis binder in lexical scope"
+    an_ellipsis_binds_the_newest_pattern_name;
+  it "should keep the constraint on repeated names written in one clause"
+    explicit_with_prefixes_keep_their_same_clause_constraint;
+  it "should apply the precedence of patterns and equations"
+    with_equation_names_follow_pattern_scope;
+  it "should ensure that an ellipsis needs a parent" an_ellipsis_needs_a_parent

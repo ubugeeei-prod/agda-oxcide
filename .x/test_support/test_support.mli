@@ -1,5 +1,3 @@
-type test
-
 type 'a expectation
 (** Small, dependency-free assertions and named behavioral cases. *)
 
@@ -23,5 +21,7 @@ val measure_allocation :
 
 val raises : expected:string -> matches:(exn -> bool) -> (unit -> unit) -> unit
 val invalid_argument : (unit -> unit) -> unit
-val it : string -> (unit -> unit) -> test
-val describe : string -> test list -> unit
+
+val describe : string -> ((string -> (unit -> unit) -> unit) -> unit) -> unit
+(** The callback registers cases through [it]. After registration, run them in
+    the order declared and stop at the first failure. *)

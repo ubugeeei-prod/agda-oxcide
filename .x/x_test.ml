@@ -127,17 +127,15 @@ let system_mode_does_not_require_nix () =
 
 let () =
   mock_child ();
-  describe "x"
-    [
-      it "should ensure that planning does not execute"
-        planning_does_not_execute_commands;
-      it "should ensure that forwarded arguments are literal"
-        forwarded_arguments_remain_literal;
-      it "should ensure that mutation plans build and forward"
-        mutation_plans_build_and_forward;
-      it "should build the exact executable passed to the corpus runner"
-        corpus_plans_build_and_forward;
-      it "should ensure that invalid tasks fail" invalid_tasks_are_rejected;
-      it "should ensure that system mode runs without Nix"
-        system_mode_does_not_require_nix;
-    ]
+  describe "x" @@ fun it ->
+  it "should ensure that planning does not execute"
+    planning_does_not_execute_commands;
+  it "should ensure that forwarded arguments are literal"
+    forwarded_arguments_remain_literal;
+  it "should ensure that mutation plans build and forward"
+    mutation_plans_build_and_forward;
+  it "should build the exact executable passed to the corpus runner"
+    corpus_plans_build_and_forward;
+  it "should ensure that invalid tasks fail" invalid_tasks_are_rejected;
+  it "should ensure that system mode runs without Nix"
+    system_mode_does_not_require_nix

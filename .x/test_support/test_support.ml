@@ -1,4 +1,5 @@
 type test = { name : string; exercise : unit -> unit }
+type registration = Collecting of test list | Closed
 type 'a expectation = Expect of 'a [@@unboxed]
 
 exception Assertion_failed of string
@@ -53,12 +54,25 @@ let invalid_argument exercise =
     ~matches:(function Invalid_argument _ -> true | _ -> false)
     exercise
 
-let it name exercise =
-  if not (String.starts_with ~prefix:"should " name) then
-    Stdlib.invalid_arg "it: describe the expected behavior with 'should '";
-  { name; exercise }
-
-let describe suite cases =
+let describe suite define =
+  let registration = ref (Collecting []) in
+  let it name exercise =
+    if not (String.starts_with ~prefix:"should " name) then
+      Stdlib.invalid_arg "it: describe the expected behavior with 'should '";
+    match !registration with
+    | Collecting cases ->
+        registration := Collecting ({ name; exercise } :: cases)
+    | Closed -> Stdlib.invalid_arg "it: register cases before the suite runs"
+  in
+  let cases =
+    Fun.protect
+      (fun () ->
+        define it;
+        match !registration with
+        | Collecting cases -> List.rev cases
+        | Closed -> assert false)
+      ~finally:(fun () -> registration := Closed)
+  in
   Printexc.record_backtrace true;
   let progress = Sys.getenv_opt "AGX_TEST_PROGRESS" = Some "1" in
   List.iter

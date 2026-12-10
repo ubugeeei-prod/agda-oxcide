@@ -202,21 +202,19 @@ let modules_of_one_name_stand_side_by_side () =
   require (Scope.find_module scope [ "M" ] <> None) "the module was not bound"
 
 let () =
-  describe "scope"
-    [
-      it "should ensure that shared names merge their fixities"
-        shared_names_merge_their_fixities;
-      it "should ensure that later bindings shadow earlier ones"
-        later_bindings_shadow_earlier_ones;
-      it "should ensure that scopes are persistent" scopes_are_persistent;
-      it "should ensure that modules of one name stand side by side"
-        modules_of_one_name_stand_side_by_side;
-      it "should ensure that modules nest without replacing siblings"
-        modules_nest_without_replacing_siblings;
-      it "should ensure that entities map through nested modules"
-        entities_map_through_nested_modules;
-      it "should ensure that operator parts follow the bindings"
-        operator_parts_follow_the_bindings;
-      it "should ensure that resolution uses the scope's notations"
-        resolution_uses_the_scope's_notations;
-    ]
+  describe "scope" @@ fun it ->
+  it "should ensure that shared names merge their fixities"
+    shared_names_merge_their_fixities;
+  it "should ensure that later bindings shadow earlier ones"
+    later_bindings_shadow_earlier_ones;
+  it "should ensure that scopes are persistent" scopes_are_persistent;
+  it "should ensure that modules of one name stand side by side"
+    modules_of_one_name_stand_side_by_side;
+  it "should ensure that modules nest without replacing siblings"
+    modules_nest_without_replacing_siblings;
+  it "should ensure that entities map through nested modules"
+    entities_map_through_nested_modules;
+  it "should ensure that operator parts follow the bindings"
+    operator_parts_follow_the_bindings;
+  it "should ensure that resolution uses the scope's notations"
+    resolution_uses_the_scope's_notations

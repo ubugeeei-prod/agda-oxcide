@@ -142,17 +142,14 @@ a = refl
      v _ = 0\n"
 
 let () =
-  describe "synonyms"
-    [
-      it "should ensure that a synonym is a pattern and a value"
-        a_synonym_is_a_pattern_and_a_value;
-      it "should ensure that hidden parameters may be left out"
-        hidden_parameters_may_be_left_out;
-      it
-        "should ensure that the right side is built from constructors and \
-         parameters"
-        the_right_side_is_built_from_constructors_and_parameters;
-      it
-        "should ensure that a synonym means what it meant where it was declared"
-        a_synonym_means_what_it_meant_where_it_was_declared;
-    ]
+  describe "synonyms" @@ fun it ->
+  it "should ensure that a synonym is a pattern and a value"
+    a_synonym_is_a_pattern_and_a_value;
+  it "should ensure that hidden parameters may be left out"
+    hidden_parameters_may_be_left_out;
+  it
+    "should ensure that the right side is built from constructors and \
+     parameters"
+    the_right_side_is_built_from_constructors_and_parameters;
+  it "should ensure that a synonym means what it meant where it was declared"
+    a_synonym_means_what_it_meant_where_it_was_declared

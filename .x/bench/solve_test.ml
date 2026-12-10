@@ -23,12 +23,10 @@ let all_workloads_validate_their_outcomes () =
     workloads
 
 let () =
-  describe "solve"
-    [
-      it "should ensure that patterns install the complete scoped solution"
-        every_pattern_installs_the_expected_scoped_solution;
-      it "should ensure that the source fixture solves an implicit argument"
-        the_source_fixture_solves_a_real_implicit_argument;
-      it "should ensure that every benchmark validates its result"
-        all_workloads_validate_their_outcomes;
-    ]
+  describe "solve" @@ fun it ->
+  it "should ensure that patterns install the complete scoped solution"
+    every_pattern_installs_the_expected_scoped_solution;
+  it "should ensure that the source fixture solves an implicit argument"
+    the_source_fixture_solves_a_real_implicit_argument;
+  it "should ensure that every benchmark validates its result"
+    all_workloads_validate_their_outcomes

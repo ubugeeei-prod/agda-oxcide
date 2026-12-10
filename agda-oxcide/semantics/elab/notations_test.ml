@@ -136,14 +136,12 @@ bad = _+_ M.op 2
     "ambiguous"
 
 let () =
-  describe "notations"
-    [
-      it "should ensure that a syntax declaration gives a name a notation"
-        a_syntax_declaration_gives_a_name_a_notation;
-      it "should ensure that a notation must fit its name"
-        a_notation_must_fit_its_name;
-      it "should ensure that a notation is imported with its name"
-        a_notation_is_imported_with_its_name;
-      it "should resolve a qualified operator through its module's fixity"
-        a_qualified_operator_keeps_its_namespace_and_fixity;
-    ]
+  describe "notations" @@ fun it ->
+  it "should ensure that a syntax declaration gives a name a notation"
+    a_syntax_declaration_gives_a_name_a_notation;
+  it "should ensure that a notation must fit its name"
+    a_notation_must_fit_its_name;
+  it "should ensure that a notation is imported with its name"
+    a_notation_is_imported_with_its_name;
+  it "should resolve a qualified operator through its module's fixity"
+    a_qualified_operator_keeps_its_namespace_and_fixity

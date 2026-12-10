@@ -98,20 +98,18 @@ let a_failed_check_names_its_position () =
         (Workloads.checked (Check.run (Source.of_string "x : Set\nx = Set\n"))))
 
 let () =
-  describe "workloads"
-    [
-      it "should ensure that a checksum is the sum of the inputs' results"
-        a_checksum_is_the_sum_of_the_inputs'_results;
-      it "should ensure that scans find the needle where it was placed"
-        scans_find_the_needle_where_it_was_placed;
-      it "should ensure that both scanners have the same expectations"
-        both_scanners_have_the_same_expectations;
-      it "should ensure that slices match on alternate inputs"
-        slices_match_on_alternate_inputs;
-      it "should ensure that checking counts the declarations of each source"
-        checking_counts_the_declarations_of_each_source;
-      it "should ensure that names are unique and only documents report work"
-        names_are_unique_and_only_documents_report_work;
-      it "should ensure that a failed check names its position"
-        a_failed_check_names_its_position;
-    ]
+  describe "workloads" @@ fun it ->
+  it "should ensure that a checksum is the sum of the inputs' results"
+    a_checksum_is_the_sum_of_the_inputs'_results;
+  it "should ensure that scans find the needle where it was placed"
+    scans_find_the_needle_where_it_was_placed;
+  it "should ensure that both scanners have the same expectations"
+    both_scanners_have_the_same_expectations;
+  it "should ensure that slices match on alternate inputs"
+    slices_match_on_alternate_inputs;
+  it "should ensure that checking counts the declarations of each source"
+    checking_counts_the_declarations_of_each_source;
+  it "should ensure that names are unique and only documents report work"
+    names_are_unique_and_only_documents_report_work;
+  it "should ensure that a failed check names its position"
+    a_failed_check_names_its_position

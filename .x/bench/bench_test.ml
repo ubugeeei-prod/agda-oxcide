@@ -236,19 +236,16 @@ let () =
       executable :=
         if Filename.is_relative path then Filename.concat (Sys.getcwd ()) path
         else path;
-      describe "bench"
-        [
-          it "should handle small workloads"
-            small_workloads_preserve_checksums_and_allocation;
-          it "should handle partial cycles"
-            partial_cycles_have_reference_checksums;
-          it "should handle incremental query work"
-            checking_stages_record_actual_query_work;
-          it "should handle sampled source locations"
-            heap_profiles_retain_sampled_source_locations;
-          it "should ensure that invalid arguments fail"
-            invalid_arguments_do_not_become_measurements;
-          it "should publish dashboards only from verified source snapshots"
-            dashboard_publication_requires_the_verified_source_snapshot;
-        ]
+      describe "bench" @@ fun it ->
+      it "should handle small workloads"
+        small_workloads_preserve_checksums_and_allocation;
+      it "should handle partial cycles" partial_cycles_have_reference_checksums;
+      it "should handle incremental query work"
+        checking_stages_record_actual_query_work;
+      it "should handle sampled source locations"
+        heap_profiles_retain_sampled_source_locations;
+      it "should ensure that invalid arguments fail"
+        invalid_arguments_do_not_become_measurements;
+      it "should publish dashboards only from verified source snapshots"
+        dashboard_publication_requires_the_verified_source_snapshot
   | _ -> fail "bench_test expects the benchmark executable"

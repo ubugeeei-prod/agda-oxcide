@@ -120,19 +120,17 @@ f n with n in eq
     "this needs the EQUALITY builtin"
 
 let () =
-  describe "abstraction"
-    [
-      it "should ensure that the goal is generalized over the value"
-        the_goal_is_generalized_over_the_value;
-      it "should ensure that later arguments are generalized too"
-        later_arguments_are_generalized_too;
-      it "should ensure that the equation can be kept" the_equation_can_be_kept;
-      it "should ensure that several values and nested abstractions work"
-        several_values_and_nested_abstractions_work;
-      it "should ensure that a with-function computes like its clauses"
-        a_with_function_computes_like_its_clauses;
-      it "should ensure that an abstraction that breaks a type is rejected"
-        an_abstraction_that_breaks_a_type_is_rejected;
-      it "should ensure that keeping an equation needs the EQUALITY builtin"
-        keeping_an_equation_needs_the_equality_builtin;
-    ]
+  describe "abstraction" @@ fun it ->
+  it "should ensure that the goal is generalized over the value"
+    the_goal_is_generalized_over_the_value;
+  it "should ensure that later arguments are generalized too"
+    later_arguments_are_generalized_too;
+  it "should ensure that the equation can be kept" the_equation_can_be_kept;
+  it "should ensure that several values and nested abstractions work"
+    several_values_and_nested_abstractions_work;
+  it "should ensure that a with-function computes like its clauses"
+    a_with_function_computes_like_its_clauses;
+  it "should ensure that an abstraction that breaks a type is rejected"
+    an_abstraction_that_breaks_a_type_is_rejected;
+  it "should ensure that keeping an equation needs the EQUALITY builtin"
+    keeping_an_equation_needs_the_equality_builtin

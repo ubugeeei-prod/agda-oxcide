@@ -354,38 +354,36 @@ let errors_in_operator_chains_point_at_their_operand () =
   equal_int ~expected:5 column
 
 let () =
-  describe "operators"
-    [
-      it "should ensure that errors in operator chains point at their operand"
-        errors_in_operator_chains_point_at_their_operand;
-      it "should ensure that fixities decide how operators group"
-        fixities_decide_how_operators_group;
-      it "should ensure that mixfix, prefix, and closed operators resolve"
-        mixfix_prefix_and_closed_operators_resolve;
-      it "should ensure that a variable can be an operator"
-        a_variable_can_be_an_operator;
-      it "should ensure that applications that do not parse are errors"
-        applications_that_do_not_parse_are_errors;
-      it "should ensure that sections are functions of the open operand"
-        sections_are_functions_of_the_open_operand;
-      it "should ensure that sections follow the precedence of their operator"
-        sections_follow_the_precedence_of_their_operator;
-      it "should ensure that operators of several parts have sections too"
-        operators_of_several_parts_have_sections_too;
-      it "should ensure that a hole between two parts may be left open"
-        a_hole_between_two_parts_may_be_left_open;
-      it
-        "should ensure that a name that is also an operator part is read by \
-         its place"
-        a_name_that_is_also_an_operator_part_is_read_by_its_place;
-      it "should ensure that a name with an underscore is still a name"
-        a_name_with_an_underscore_is_still_a_name;
-      it "should ensure that prefix and postfix operators keep to their form"
-        prefix_and_postfix_operators_keep_to_their_form;
-      it "should ensure that a shared constructor name has one fixity"
-        a_shared_constructor_name_has_one_fixity;
-      it "should ensure that subscripts spell universe levels"
-        subscripts_spell_universe_levels;
-      it "should ensure that literals must fit a machine integer"
-        literals_must_fit_a_machine_integer;
-    ]
+  describe "operators" @@ fun it ->
+  it "should ensure that errors in operator chains point at their operand"
+    errors_in_operator_chains_point_at_their_operand;
+  it "should ensure that fixities decide how operators group"
+    fixities_decide_how_operators_group;
+  it "should ensure that mixfix, prefix, and closed operators resolve"
+    mixfix_prefix_and_closed_operators_resolve;
+  it "should ensure that a variable can be an operator"
+    a_variable_can_be_an_operator;
+  it "should ensure that applications that do not parse are errors"
+    applications_that_do_not_parse_are_errors;
+  it "should ensure that sections are functions of the open operand"
+    sections_are_functions_of_the_open_operand;
+  it "should ensure that sections follow the precedence of their operator"
+    sections_follow_the_precedence_of_their_operator;
+  it "should ensure that operators of several parts have sections too"
+    operators_of_several_parts_have_sections_too;
+  it "should ensure that a hole between two parts may be left open"
+    a_hole_between_two_parts_may_be_left_open;
+  it
+    "should ensure that a name that is also an operator part is read by its \
+     place"
+    a_name_that_is_also_an_operator_part_is_read_by_its_place;
+  it "should ensure that a name with an underscore is still a name"
+    a_name_with_an_underscore_is_still_a_name;
+  it "should ensure that prefix and postfix operators keep to their form"
+    prefix_and_postfix_operators_keep_to_their_form;
+  it "should ensure that a shared constructor name has one fixity"
+    a_shared_constructor_name_has_one_fixity;
+  it "should ensure that subscripts spell universe levels"
+    subscripts_spell_universe_levels;
+  it "should ensure that literals must fit a machine integer"
+    literals_must_fit_a_machine_integer

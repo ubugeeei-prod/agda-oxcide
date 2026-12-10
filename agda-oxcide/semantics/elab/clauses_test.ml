@@ -167,22 +167,19 @@ b = refl
 |}
 
 let () =
-  describe "clauses"
-    [
-      it "should ensure that every case needs a clause"
-        every_case_needs_a_clause;
-      it "should ensure that a case with an empty argument needs no clause"
-        a_case_with_an_empty_argument_needs_no_clause;
-      it "should ensure that a record with an empty field is empty"
-        a_record_with_an_empty_field_is_empty;
-      it "should ensure that clauses that cannot be reached are rejected"
-        clauses_that_cannot_be_reached_are_rejected;
-      it "should ensure that later clauses fill the remaining cases"
-        later_clauses_fill_the_remaining_cases;
-      it "should ensure that definitions compute by their clauses"
-        definitions_compute_by_their_clauses;
-      it "should ensure that an undecided split waits for another"
-        an_undecided_split_waits_for_another;
-      it "should ensure that arities and argument counts are checked"
-        arities_and_argument_counts_are_checked;
-    ]
+  describe "clauses" @@ fun it ->
+  it "should ensure that every case needs a clause" every_case_needs_a_clause;
+  it "should ensure that a case with an empty argument needs no clause"
+    a_case_with_an_empty_argument_needs_no_clause;
+  it "should ensure that a record with an empty field is empty"
+    a_record_with_an_empty_field_is_empty;
+  it "should ensure that clauses that cannot be reached are rejected"
+    clauses_that_cannot_be_reached_are_rejected;
+  it "should ensure that later clauses fill the remaining cases"
+    later_clauses_fill_the_remaining_cases;
+  it "should ensure that definitions compute by their clauses"
+    definitions_compute_by_their_clauses;
+  it "should ensure that an undecided split waits for another"
+    an_undecided_split_waits_for_another;
+  it "should ensure that arities and argument counts are checked"
+    arities_and_argument_counts_are_checked

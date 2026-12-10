@@ -219,28 +219,23 @@ unwrap (w n) = n
     "unsupported: a definition by projections of a record without eta-equality"
 
 let () =
-  describe "copatterns"
-    [
-      it "should ensure that a function is defined by the fields of its result"
-        a_function_is_defined_by_the_fields_of_its_result;
-      it "should ensure that fields match, recurse, and use with"
-        fields_match_recurse_and_use_with;
-      it "should ensure that projections nest and take further arguments"
-        projections_nest_and_take_further_arguments;
-      it "should ensure that hidden arguments stay in place"
-        hidden_arguments_stay_in_place;
-      it "should ensure that a later field sees the fields given before it"
-        a_later_field_sees_the_fields_given_before_it;
-      it
-        "should ensure that every field must be defined and belong to the \
-         result"
-        every_field_must_be_defined_and_belong_to_the_result;
-      it "should ensure that recursion through a field must decrease"
-        recursion_through_a_field_must_decrease;
-      it
-        "should ensure that an irrelevant field may take irrelevant arguments \
-         apart"
-        an_irrelevant_field_may_take_irrelevant_arguments_apart;
-      it "should ensure that forms that are not implemented are named"
-        forms_that_are_not_implemented_are_named;
-    ]
+  describe "copatterns" @@ fun it ->
+  it "should ensure that a function is defined by the fields of its result"
+    a_function_is_defined_by_the_fields_of_its_result;
+  it "should ensure that fields match, recurse, and use with"
+    fields_match_recurse_and_use_with;
+  it "should ensure that projections nest and take further arguments"
+    projections_nest_and_take_further_arguments;
+  it "should ensure that hidden arguments stay in place"
+    hidden_arguments_stay_in_place;
+  it "should ensure that a later field sees the fields given before it"
+    a_later_field_sees_the_fields_given_before_it;
+  it "should ensure that every field must be defined and belong to the result"
+    every_field_must_be_defined_and_belong_to_the_result;
+  it "should ensure that recursion through a field must decrease"
+    recursion_through_a_field_must_decrease;
+  it
+    "should ensure that an irrelevant field may take irrelevant arguments apart"
+    an_irrelevant_field_may_take_irrelevant_arguments_apart;
+  it "should ensure that forms that are not implemented are named"
+    forms_that_are_not_implemented_are_named

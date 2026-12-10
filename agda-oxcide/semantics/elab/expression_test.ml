@@ -526,46 +526,37 @@ bind-result = refl
   rejects (bind ^ sequence_block) "not in scope for do notation: _>>_"
 
 let () =
-  describe "expression"
-    [
-      it "should apply do operands through in-scope operators"
-        do_uses_local_operators_and_lexical_binders;
-      it "should respect shadowing of generated operators under a do bind"
-        do_operators_can_be_shadowed_by_a_bind;
-      it "should ensure that hidden arguments are inserted and can be given"
-        hidden_arguments_are_inserted_and_can_be_given;
-      it
-        "should ensure that hidden lambdas are inserted for hidden function \
-         types"
-        hidden_lambdas_are_inserted_for_hidden_function_types;
-      it
-        "should infer a family from the rigid arguments of a polymorphic \
-         operand"
-        polymorphic_arguments_infer_families_from_hidden_parameters;
-      it
-        "should ensure that functions are applied to as many arguments as they \
-         take"
-        functions_are_applied_to_as_many_arguments_as_they_take;
-      it "should ensure that lambdas need a function type"
-        lambdas_need_a_function_type;
-      it "should check dependent record binders through lexical projections"
-        lambda_record_patterns_use_lexical_projections;
-      it "should reject refutable, repeated, or irrelevant lambda patterns"
-        lambda_record_patterns_must_be_irrefutable_and_relevant;
-      it "should ensure that let and underscore are checked"
-        let_and_underscore_are_checked;
-      it "should check explicit instance arguments"
-        instance_arguments_can_be_passed_explicitly;
-      it "should ensure that a field is projected after a dot"
-        a_field_is_projected_after_a_dot;
-      it
-        "should ensure that a variable given twice does not block what ignores \
-         it"
-        a_variable_given_twice_does_not_block_what_ignores_it;
-      it "should ensure that a stuck application is compared by its arguments"
-        a_stuck_application_is_compared_by_its_arguments;
-      it "should ensure that idiom brackets apply through pure and ap"
-        idiom_brackets_apply_through_pure_and_ap;
-      it "should ensure that record expressions need a record type"
-        record_expressions_need_a_record_type;
-    ]
+  describe "expression" @@ fun it ->
+  it "should apply do operands through in-scope operators"
+    do_uses_local_operators_and_lexical_binders;
+  it "should respect shadowing of generated operators under a do bind"
+    do_operators_can_be_shadowed_by_a_bind;
+  it "should ensure that hidden arguments are inserted and can be given"
+    hidden_arguments_are_inserted_and_can_be_given;
+  it "should ensure that hidden lambdas are inserted for hidden function types"
+    hidden_lambdas_are_inserted_for_hidden_function_types;
+  it "should infer a family from the rigid arguments of a polymorphic operand"
+    polymorphic_arguments_infer_families_from_hidden_parameters;
+  it
+    "should ensure that functions are applied to as many arguments as they take"
+    functions_are_applied_to_as_many_arguments_as_they_take;
+  it "should ensure that lambdas need a function type"
+    lambdas_need_a_function_type;
+  it "should check dependent record binders through lexical projections"
+    lambda_record_patterns_use_lexical_projections;
+  it "should reject refutable, repeated, or irrelevant lambda patterns"
+    lambda_record_patterns_must_be_irrefutable_and_relevant;
+  it "should ensure that let and underscore are checked"
+    let_and_underscore_are_checked;
+  it "should check explicit instance arguments"
+    instance_arguments_can_be_passed_explicitly;
+  it "should ensure that a field is projected after a dot"
+    a_field_is_projected_after_a_dot;
+  it "should ensure that a variable given twice does not block what ignores it"
+    a_variable_given_twice_does_not_block_what_ignores_it;
+  it "should ensure that a stuck application is compared by its arguments"
+    a_stuck_application_is_compared_by_its_arguments;
+  it "should ensure that idiom brackets apply through pure and ap"
+    idiom_brackets_apply_through_pure_and_ap;
+  it "should ensure that record expressions need a record type"
+    record_expressions_need_a_record_type

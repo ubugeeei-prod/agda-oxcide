@@ -262,39 +262,32 @@ proof f g = refl
     )
 
 let () =
-  describe "check"
-    [
-      it "should ensure that owned fixtures check in process"
-        owned_fixtures_check_in_process;
-      it "should ensure that the negative fixture fails for the oracle's reason"
-        the_negative_fixture_fails_for_the_oracle_reason;
-      it "should ensure that diagnostics retain byte origins"
-        diagnostics_keep_exact_byte_origins;
-      it "should ensure that syntax, goals, and budgets never become success"
-        syntax_goals_and_resource_failures_are_not_success;
-      it "should ensure that suppressed lexical messages do not become clean"
-        suppressed_lexical_messages_do_not_become_clean;
-      it "should ensure that checking reuses the exact syntax owner"
-        checking_reuses_the_exact_syntax_owner;
-      it "should ensure that invalid constructors retain exact source locations"
-        invalid_constructor_diagnostics_keep_their_source_location;
-      it
-        "should ensure that duplicate and universe-invalid datatypes never \
-         check"
-        duplicate_and_universe_invalid_datatypes_never_check;
-      it
-        "should ensure that imports resolve through the loader, then the \
-         library"
-        imports_resolve_through_the_loader_then_the_library;
-      it "should keep erasure available to syntax consumers and refuse checking"
-        erasure_is_preserved_before_checking_refuses_it;
-      it "should require an eligible record type for unit eta"
-        fieldless_records_use_eta_at_their_type;
-      it
-        "should compare functions into irrelevant records at constructor fields"
-        irrelevant_results_are_compared_through_constructor_fields;
-      it
-        "should preserve Pi domains, relevant fields, no-eta, and constructor \
-         identity"
-        typed_comparison_preserves_relevant_fields_and_constructor_identity;
-    ]
+  describe "check" @@ fun it ->
+  it "should ensure that owned fixtures check in process"
+    owned_fixtures_check_in_process;
+  it "should ensure that the negative fixture fails for the oracle's reason"
+    the_negative_fixture_fails_for_the_oracle_reason;
+  it "should ensure that diagnostics retain byte origins"
+    diagnostics_keep_exact_byte_origins;
+  it "should ensure that syntax, goals, and budgets never become success"
+    syntax_goals_and_resource_failures_are_not_success;
+  it "should ensure that suppressed lexical messages do not become clean"
+    suppressed_lexical_messages_do_not_become_clean;
+  it "should ensure that checking reuses the exact syntax owner"
+    checking_reuses_the_exact_syntax_owner;
+  it "should ensure that invalid constructors retain exact source locations"
+    invalid_constructor_diagnostics_keep_their_source_location;
+  it "should ensure that duplicate and universe-invalid datatypes never check"
+    duplicate_and_universe_invalid_datatypes_never_check;
+  it "should ensure that imports resolve through the loader, then the library"
+    imports_resolve_through_the_loader_then_the_library;
+  it "should keep erasure available to syntax consumers and refuse checking"
+    erasure_is_preserved_before_checking_refuses_it;
+  it "should require an eligible record type for unit eta"
+    fieldless_records_use_eta_at_their_type;
+  it "should compare functions into irrelevant records at constructor fields"
+    irrelevant_results_are_compared_through_constructor_fields;
+  it
+    "should preserve Pi domains, relevant fields, no-eta, and constructor \
+     identity"
+    typed_comparison_preserves_relevant_fields_and_constructor_identity

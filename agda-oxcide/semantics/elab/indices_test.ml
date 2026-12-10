@@ -168,24 +168,19 @@ f g m n refl = 0
     "cannot decide whether the constructor refl applies"
 
 let () =
-  describe "indices"
-    [
-      it "should ensure that injectivity peels equal constructors"
-        injectivity_peels_equal_constructors;
-      it "should ensure that conflict and cycle rule a case out"
-        conflict_and_cycle_rule_a_case_out;
-      it "should use a later equality to decide an absurd record pattern"
-        an_absurd_record_pattern_can_wait_for_an_index_refinement;
-      it "should retain the guards on eta and dependent record fields"
-        absurd_patterns_keep_record_and_field_guards;
-      it "should ensure that solution instantiates a variable"
-        solution_instantiates_a_variable;
-      it
-        "should ensure that a variable bound outside the clause may be \
-         determined"
-        a_variable_bound_outside_the_clause_may_be_determined;
-      it "should ensure that reflexive equations need K"
-        reflexive_equations_need_k;
-      it "should ensure that equations between stuck terms are undecided"
-        equations_between_stuck_terms_are_undecided;
-    ]
+  describe "indices" @@ fun it ->
+  it "should ensure that injectivity peels equal constructors"
+    injectivity_peels_equal_constructors;
+  it "should ensure that conflict and cycle rule a case out"
+    conflict_and_cycle_rule_a_case_out;
+  it "should use a later equality to decide an absurd record pattern"
+    an_absurd_record_pattern_can_wait_for_an_index_refinement;
+  it "should retain the guards on eta and dependent record fields"
+    absurd_patterns_keep_record_and_field_guards;
+  it "should ensure that solution instantiates a variable"
+    solution_instantiates_a_variable;
+  it "should ensure that a variable bound outside the clause may be determined"
+    a_variable_bound_outside_the_clause_may_be_determined;
+  it "should ensure that reflexive equations need K" reflexive_equations_need_k;
+  it "should ensure that equations between stuck terms are undecided"
+    equations_between_stuck_terms_are_undecided
