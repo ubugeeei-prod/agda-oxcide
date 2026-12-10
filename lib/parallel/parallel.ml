@@ -2,20 +2,6 @@ exception Worker_failed of string
 
 let available () = Multicore.max_domains ()
 
-(* The queue and the results are immutable lists in atomic cells. Taking and
-   adding retry on interference, so no lock is held while an item is
-   processed. *)
-let rec take queue =
-  match Atomic.get queue with
-  | [] -> None
-  | item :: rest as seen ->
-      if Atomic.compare_and_set queue seen rest then Some item else take queue
-
-let rec add results item =
-  let seen = Atomic.get results in
-  if not (Atomic.compare_and_set results seen (item :: seen)) then
-    add results item
-
 let map (type (a : immutable_data) (b : immutable_data)) ?max_workers
     (f : (a -> b) @ portable) (items : a list) : b list =
   let limit =
@@ -32,28 +18,39 @@ let map (type (a : immutable_data) (b : immutable_data)) ?max_workers
     | value -> Ok value
     | exception exn -> Error (Printexc.to_string exn)
   in
-  let values outcomes =
-    List.map
-      (function
-        | Ok value -> value | Error message -> raise (Worker_failed message))
-      outcomes
+  let value = function
+    | Ok value -> value
+    | Error message -> raise (Worker_failed message)
   in
   (* One worker behaves like several: every item runs, then the first failure
      in list order is raised. *)
-  if workers <= 1 then values (List.map outcome items)
+  (* Each worker claims once beyond the last batch before it stops. *)
+  if workers <= 1 || count > min Sys.max_array_length (max_int / 2) then
+    List.map value (List.map outcome items)
   else
-    let queue : (int * a) list Atomic.t =
-      Atomic.make (List.mapi (fun index item -> (index, item)) items)
+    let input = Iarray.of_list items in
+    let results : (b, string) result or_null Atomic.t iarray =
+      Iarray.init count (fun _ -> Atomic.make Null)
     in
-    let results : (int * (b, string) result) list Atomic.t = Atomic.make [] in
+    (* Leave small inputs finely divisible and amortize atomic claims on
+       larger inputs while keeping enough batches for an uneven workload. *)
+    let batch = min 16 (max 1 (count / workers / 16)) in
+    let batches = ((count - 1) / batch) + 1 in
+    let next = Atomic.make 0 in
     let finished = Semaphore.Counting.make 0 in
-    let work () =
+    let (work @ portable) () =
+      (* Each claim owns a contiguous batch and publishes directly to its
+         output slots. *)
       let rec loop () =
-        match take queue with
-        | None -> ()
-        | Some (index, item) ->
-            add results (index, outcome item);
-            loop ()
+        let block = Atomic.fetch_and_add next 1 in
+        if block < batches then (
+          let first = block * batch in
+          let stop = min count (first + batch) in
+          for index = first to stop - 1 do
+            let item = Iarray.get input index in
+            Atomic.set (Iarray.get results index) (This (outcome item))
+          done;
+          loop ())
       in
       loop ();
       Semaphore.Counting.release finished
@@ -64,14 +61,13 @@ let map (type (a : immutable_data) (b : immutable_data)) ?max_workers
       match Multicore.spawn work () with
       | Multicore.Spawned -> incr spawned
       | Multicore.Failed ((), _, _) -> ()
+      | exception Sys_error _ -> ()
     done;
     work ();
     for _ = 0 to !spawned do
       Semaphore.Counting.acquire finished
     done;
-    let ordered =
-      List.sort
-        (fun (left, _) (right, _) -> Int.compare left right)
-        (Atomic.get results)
-    in
-    values (List.map snd ordered)
+    List.init count (fun index ->
+        match Atomic.get (Iarray.get results index) with
+        | This result -> value result
+        | Null -> failwith "Parallel.map: missing result")

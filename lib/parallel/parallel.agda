@@ -2,7 +2,7 @@
 
 module parallel where
 
-open import Agda.Builtin.Nat using (zero; suc; _==_) renaming (Nat to ℕ)
+open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
 open import Agda.Builtin.Bool using (Bool; true; false)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
@@ -150,7 +150,69 @@ fill-map : ∀ {A B : Set} (f : A → B) (items : List A) →
   fill (arrivals f 0 items) (empty items) ≡ map just (map f items)
 fill-map f items = fill-ordered f [] items
 
--- That every item is taken by exactly one worker, and that a worker never
--- reads what another is writing, is not modelled here. The first is covered
--- by the executable cases; the second is checked by the compiler, which
--- requires the applied function to be portable.
+------------------------------------------------------------------------
+-- Claims from the shared counter
+
+infix 4 _<_
+data _<_ : ℕ → ℕ → Set where
+  first : ∀ {n} → zero < suc n
+  later : ∀ {i n} → i < n → suc i < suc n
+
+-- The counter returns its old index. Range checks apply to both the batch
+-- index and the slot index in the possibly shortened final batch.
+claim : ∀ index count → Maybe (index < count)
+claim index zero = nothing
+claim zero (suc count) = just first
+claim (suc index) (suc count) with claim index count
+... | just bound = just (later bound)
+... | nothing = nothing
+
+claim-at-end : ∀ count → claim count count ≡ nothing
+claim-at-end zero = refl
+claim-at-end (suc count) rewrite claim-at-end count = refl
+
+irreflexive : ∀ index → index < index → ⊥
+irreflexive zero ()
+irreflexive (suc index) (later bound) = irreflexive index bound
+
+advances : ∀ index extra → index < suc (index + extra)
+advances zero extra = first
+advances (suc index) extra = later (advances index extra)
+
+distinct-claims : ∀ index extra → index ≢ suc (index + extra)
+distinct-claims index extra = ordered-distinct (advances index extra)
+  where
+    ordered-distinct : ∀ {i j} → i < j → i ≢ j
+    ordered-distinct {i} bound refl = irreflexive i bound
+
+shift : ∀ start {i j} → i < j → start + i < start + j
+shift zero bound = bound
+shift (suc start) bound = later (shift start bound)
+
+extend : ∀ extra {i j} → i < j → i < j + extra
+extend extra first = first
+extend extra (later bound) = later (extend extra bound)
+
+-- A later batch starts at least one full width after the earlier start.
+-- Truncating the final batch can only reduce the valid offsets.
+before-later-batch : ∀ start width gap offset → offset < width →
+  start + offset < start + (width + gap)
+before-later-batch start width gap offset bound =
+  shift start (extend gap bound)
+
+lookup : ∀ {B : Set} → ℕ → Slots B → Maybe (Maybe B)
+lookup index [] = nothing
+lookup zero (s ∷ ss) = just s
+lookup (suc index) (s ∷ ss) = lookup index ss
+
+-- An in-range claim publishes to its own slot. Distinct claims commute
+-- by place-comm, and fill-map assembles the completed slots in input order.
+published : ∀ {B : Set} index (x : B) ss → index < length ss →
+  lookup index (place index x ss) ≡ just (just x)
+published index x [] ()
+published zero x (s ∷ ss) bound = refl
+published (suc index) x (s ∷ ss) (later bound) = published index x ss bound
+
+-- The model assumes the atomic counter linearizes claims and that accepted
+-- claims publish before completion is observed. The native runtime provides
+-- these operations. Executable cases check the resulting map behavior.

@@ -9,18 +9,20 @@ race. Items and results must be immutable data, which crosses domains without
 being copied. Nothing in this library is trusted to be free of races; the
 checks are in the types of `map`.
 
-The queue of items and the list of results are immutable lists in atomic
-cells, updated by compare-and-set, so no lock is held while an item is
-processed. The calling domain takes items too, so progress never depends on a
-spawn succeeding. Every item is processed even if the function raises for
-some; the first failure in list order is then raised as `Worker_failed`. With
-one worker nothing is spawned and the behaviour is the same.
+Workers claim batches from an atomic counter and read their items from an
+immutable array. Each item has one result slot with a single writer. Workers
+publish outcomes to their slots and signal completion. The caller also
+processes batches, then reads the slots in input order after completion.
+Every item runs even if the function raises. The first failure in input order
+is raised as `Worker_failed`. The serial path has the same behavior.
 
-Threads come from the compiler's bundled `threads.posix` library. The number
-of workers is at most the number of items and at most `max_workers`.
+Workers come from the compiler's bundled `threads.posix` library. Their
+number is bounded by the input length and `max_workers`. Batch size ranges
+from one to sixteen items. The input length also bounds the arrays and the
+claim counter, including the final claim each worker makes before stopping.
 
-The safe model proves that results placed by index do not depend on the order
-in which they arrive: two arrivals for different items commute anywhere in the
-sequence, and arrivals in list order fill the slots with the mapped list. It
-does not model the queue, and it does not prove that every item is taken
-exactly once; the named cases count the applications.
+The [Agda model](parallel.agda) proves range witnesses for claims, unique
+counter values, disjoint batch intervals, and ordered result assembly.
+It assumes the atomic counter and publication operations implement their
+runtime contracts. Native tests check order, exactly-once processing,
+multi-domain execution, and failure behavior.
