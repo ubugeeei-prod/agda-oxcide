@@ -1,5 +1,16 @@
 # Delivery and acceptance
 
+The compatibility target covers all user-facing Agda features. Track the
+[language reference](https://agda.readthedocs.io/en/v2.8.0/language/index.html)
+and the [tools manual](https://agda.readthedocs.io/en/v2.8.0/tools/index.html),
+including features outside the pinned packages, compiler backends and FFI,
+interactive operations, library management, and document generation.
+
+Target at least a tenfold speedup over upstream Agda on equivalent large
+workloads. Measure cold checking, checking with retained state, and edits
+independently across increasing project and dependency-graph sizes. Report
+wall time together with CPU, allocation, and peak RSS where available.
+
 ## Phase 1: compatibility
 
 1. Establish pinned developer tools, deterministic test discovery, a source and
