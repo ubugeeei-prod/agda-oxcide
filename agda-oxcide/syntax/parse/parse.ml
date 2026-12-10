@@ -215,10 +215,18 @@ and clause_or_signature cursor first =
     let where_ =
       if keyword cursor "where" then (
         ignore (take cursor);
-        Some (block cursor declaration))
+        Some (Local_where (block cursor declaration)))
+      else if keyword cursor "module" then (
+        let module_token = take cursor in
+        let module_name =
+          if accept cursor Lex.Underscore then None else Some (name cursor)
+        in
+        if not (keyword cursor "where") then fail cursor "expected module where";
+        ignore (take cursor);
+        let body = block cursor declaration in
+        Some (Named_where { module_name; module_token; body }))
       else None
     in
-    if keyword cursor "module" then unsupported cursor "named where module";
     {
       token = first;
       decl =

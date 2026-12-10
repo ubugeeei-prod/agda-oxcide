@@ -216,8 +216,8 @@ let lhs e ctx (clause : Parse.clause) =
 (* Group with-clauses under their parent, expanding ellipses. A clause with
    [k] with-expressions owns the following clauses that are ellipses or carry
    at least [k] more with-patterns than it does. *)
-let rec build_nodes e ctx name (clauses : (int * Parse.clause * lhs) list)
-    parent =
+let rec build_nodes ~allow_named e ctx name
+    (clauses : (int * Parse.clause * lhs) list) parent =
   match clauses with
   | [] -> []
   | (token, clause, lhs) :: rest ->
@@ -237,6 +237,20 @@ let rec build_nodes e ctx name (clauses : (int * Parse.clause * lhs) list)
       let with_patterns =
         inherited @ List.map (pattern_of e ctx) clause.with_patterns
       in
+      (match clause.where_ with
+      | Some (Parse.Named_where module_) ->
+          let variable (pattern : arg_pattern) =
+            match pattern.pattern with P_var _ | P_wild -> true | _ -> false
+          in
+          if
+            (not allow_named) || rest <> [] || with_patterns <> []
+            || clause.withs <> [] || clause.rewrites <> []
+            || not (List.for_all variable patterns)
+          then
+            unsupported e module_.module_token
+              "a named where module on more than one clause or a clause with \
+               matching"
+      | _ -> ());
       let node =
         {
           token;
@@ -250,7 +264,8 @@ let rec build_nodes e ctx name (clauses : (int * Parse.clause * lhs) list)
           used = false;
         }
       in
-      if clause.withs = [] then node :: build_nodes e ctx name rest parent
+      if clause.withs = [] then
+        node :: build_nodes ~allow_named:false e ctx name rest parent
       else
         let wanted = List.length with_patterns + List.length clause.withs in
         let rec split children = function
@@ -261,8 +276,9 @@ let rec build_nodes e ctx name (clauses : (int * Parse.clause * lhs) list)
           | rest -> (List.rev children, rest)
         in
         let children, rest = split [] rest in
-        node.children <- build_nodes e ctx name children (Some node);
-        node :: build_nodes e ctx name rest parent
+        node.children <-
+          build_nodes ~allow_named:false e ctx name children (Some node);
+        node :: build_nodes ~allow_named:false e ctx name rest parent
 
 let rec unused_node nodes =
   List.find_map

@@ -99,9 +99,25 @@ let with_rewrite_and_where_attach_to_their_clause () =
       let rewritten = clause rewritten in
       equal_int ~expected:2 (List.length rewritten.rewrites);
       require
-        (Option.map List.length rewritten.where_ = Some 1)
+        (match rewritten.where_ with
+        | Some (Parse.Local_where [ _ ]) -> true
+        | _ -> false)
         "the where block was not attached"
   | _ -> fail "with clauses were not split into siblings"
+
+let named_where_blocks_keep_their_name_and_layout () =
+  let source =
+    "f x = helper\n  module Help where\n    helper = x\ng = Help.helper 2\n"
+  in
+  let file = parse source in
+  match Parse.declarations file with
+  | [ parent; follower ] -> (
+      ignore (clause follower);
+      match (clause parent).where_ with
+      | Some (Parse.Named_where { module_name = Some name; body = [ _ ]; _ }) ->
+          equal_string ~expected:"Help" (Lex.text (Parse.tokens file) name)
+      | _ -> fail "expected a named where module with one statement")
+  | _ -> fail "expected two clauses"
 
 let telescopes_and_quantifiers_keep_their_binders () =
   match declarations "f : {A : Set} (x y : A) → ∀ {n} m → A\n" with
@@ -320,6 +336,8 @@ let () =
         operators_stay_raw_until_names_resolve;
       it "should ensure that with, rewrite, and where attach to their clause"
         with_rewrite_and_where_attach_to_their_clause;
+      it "should retain the name and layout of a clause module"
+        named_where_blocks_keep_their_name_and_layout;
       it "should ensure that telescopes and quantifiers keep their binders"
         telescopes_and_quantifiers_keep_their_binders;
       it "should ensure that patterns keep dots, absurdity, and aliases"

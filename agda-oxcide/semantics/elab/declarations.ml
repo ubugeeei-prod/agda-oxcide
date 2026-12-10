@@ -169,7 +169,8 @@ and declare_one e ctx (declaration : Parse.declaration) =
   | Parse.Record { name; params; signature; body } ->
       record
         ~body:(fun over ~prepare qualifier list ->
-          enclosed e ~outer:ctx.level ~qualifier ~prepare over list)
+          enclosed e ~outer:ctx.level ~qualifier ~prepare over list
+            (fun _ contents -> contents))
         ~between:(fun fielded list ->
           let private_ = e.private_ and pending = e.pending in
           e.private_ <- true;
@@ -357,10 +358,19 @@ and mutual e ctx (inner : Parse.declaration list) =
   e.fixities <- fixities;
   ignore (declarations_in_block e (hide e.defined ctx) rest)
 
-(* Elaborate the body of a module and answer what it exports, as seen from
-   a context of [outer] slots. [prepare] runs once the body's scope is set
-   up and before its first declaration. *)
-and enclosed e ~outer ?qualifier ?(prepare = fun () -> ()) inner body =
+(* Check a module and pass its local context and exports to [finish] before
+   leaving its scope. Exports are seen from a context of [outer] slots. *)
+and enclosed :
+    'a.
+    state ->
+    outer:int ->
+    ?qualifier:string ->
+    ?prepare:(unit -> unit) ->
+    ctx ->
+    Parse.declaration list ->
+    (ctx -> entity Scope.t -> 'a) ->
+    'a =
+ fun e ~outer ?qualifier ?(prepare = fun () -> ()) inner body finish ->
   let scope = e.scope in
   let exports = e.exports in
   let pending = e.pending in
@@ -370,18 +380,19 @@ and enclosed e ~outer ?qualifier ?(prepare = fun () -> ()) inner body =
   let private_ = e.private_ in
   e.exports <- Scope.empty ();
   e.pending <- [];
+  e.defined <- [];
   e.declared <- Spellings.of_list [];
   e.private_ <- false;
   (match qualifier with
   | Some name -> e.qualifier <- qualified e name
   | None -> ());
   prepare ();
-  ignore (declarations e inner body);
+  let inner = declarations e inner body in
   (match e.pending with
   | (_, missing) :: _ ->
       fail e missing ("missing definition of " ^ text e missing)
   | [] -> ());
-  let contents = retag outer e.exports in
+  let result = finish inner (retag outer e.exports) in
   e.scope <- scope;
   e.exports <- exports;
   e.pending <- pending;
@@ -389,7 +400,7 @@ and enclosed e ~outer ?qualifier ?(prepare = fun () -> ()) inner body =
   e.defined <- defined;
   e.declared <- declared;
   e.private_ <- private_;
-  contents
+  result
 
 and module_ e ctx token name params body =
   let mark = Core.meta_count e.core in
@@ -417,6 +428,7 @@ and module_ e ctx token name params body =
            (fun (name : Parse.expr) -> Parse.name_text e.tokens name)
            name)
       inner body
+      (fun _ contents -> contents)
   in
   (let own, others =
      List.partition (fun (other, _, _) -> other = key) e.deferred
@@ -435,6 +447,30 @@ and module_ e ctx token name params body =
       if not e.private_ then
         e.exports <- Scope.add_module e.exports path contents
   | None -> merge_scope e token ~public:(not e.private_) contents
+
+(* The clause sees local names over all of its slots. Its surrounding scope
+   sees a module whose parameters are the slots introduced by the clause. *)
+let named_where e ~public ~outer ctx (module_ : Parse.where_module) continue =
+  let name =
+    match module_.module_name with
+    | Some token -> text e token
+    | None -> unsupported e module_.module_token "an anonymous where module"
+  in
+  let path = [ name ] in
+  if Scope.find_module e.scope path <> None then
+    fail e module_.module_token ("duplicate definition of module " ^ name);
+  let shadowing = e.shadowing in
+  e.shadowing <- false;
+  e.nesting <- e.nesting + 1;
+  let result, contents =
+    enclosed e ~outer ~qualifier:name ctx module_.body (fun inner contents ->
+        e.shadowing <- shadowing;
+        (continue inner, contents))
+  in
+  e.nesting <- e.nesting - 1;
+  e.scope <- Scope.add_module e.scope path contents;
+  if public then e.exports <- Scope.add_module e.exports path contents;
+  result
 
 (* Local definitions are lifted over the whole context and stay private. *)
 let local_block ~shadowing e ctx (list : Parse.declaration list) continue =

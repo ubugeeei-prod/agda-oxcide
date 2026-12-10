@@ -26,6 +26,17 @@ qualified-next = refl
 selected-value : Opening.selected ≡ Opening.Applied.value
 selected-value = refl
 
+-- The helper uses the clause's argument in the body. From outside the
+-- clause the same argument becomes a parameter of the named module.
+increment : ℕ → ℕ
+increment n = next
+  module Capture where
+    next : ℕ
+    next = suc n
+
+captured-next : ∀ n → Capture.next n ≡ increment n
+captured-next n = refl
+
 -- In a mutual block every signature is declared before any body is checked.
 -- A block is a list of declarations, true for a signature.
 

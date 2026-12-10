@@ -127,6 +127,7 @@ let rec check_source session ~root ~path ~name tokens (file : Parse.t) =
     {
       local_block_term = Declarations.local_block ~shadowing:true;
       local_block_tree = Declarations.local_block ~shadowing:false;
+      named_where = Declarations.named_where;
       extended_lambda = Declarations.extended_lambda;
       with_abstraction = Auxiliary.with_;
       rewriting = Auxiliary.rewrite;

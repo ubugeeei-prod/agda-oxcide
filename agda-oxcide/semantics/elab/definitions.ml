@@ -77,9 +77,16 @@ let define_function e ctx id token nodes =
 
 let infer_definition e ctx name token (clause : Parse.clause) =
   match (clause.rhs, clause.where_) with
-  | Some rhs, None ->
+  | Some rhs, (None | Some (Parse.Named_where _)) ->
       let mark = Core.meta_count e.core in
-      let term, type_ = Expression.infer e ctx rhs in
+      let infer ctx = Expression.infer e ctx rhs in
+      let term, type_ =
+        match clause.where_ with
+        | Some (Parse.Named_where module_) ->
+            e.hooks.named_where e ~public:(not e.private_) ~outer:ctx.level ctx
+              module_ infer
+        | _ -> infer ctx
+      in
       finish_declaration e mark;
       let id = add_function e ctx name (quote e ctx type_) in
       let rec wrap count tree =
@@ -117,14 +124,16 @@ let pattern_binding e (ctx : ctx) token (clause : Parse.clause) =
 
 (* Define a function from its clauses. Clauses that project the result
    define it field by field, each field as a function of its own. *)
-let rec define_group e ctx id name head mine =
+let rec define_group ?(allow_named = true) e ctx id name head mine =
   if not (List.exists Copatterns.projected mine) then
-    define_function e ctx id head (build_nodes e ctx name mine None)
+    define_function e ctx id head
+      (build_nodes ~allow_named e ctx name mine None)
   else
     let mark = Core.meta_count e.core in
     let parts = Copatterns.plan e ctx id name head mine in
     Copatterns.define e parts (fun (part : Copatterns.part) ->
-        define_group e ctx part.auxiliary part.name part.token part.clauses);
+        define_group ~allow_named:false e ctx part.auxiliary part.name
+          part.token part.clauses);
     let own, others =
       List.partition (fun (other, _, _) -> other = id) e.deferred
     in

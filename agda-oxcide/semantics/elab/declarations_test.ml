@@ -233,6 +233,110 @@ let a_definition_cannot_reuse_the_name_of_a_bound_variable () =
   (* A hidden argument that the clause does not bind is not a variable. *)
   accepts "f : {n : ℕ} → ℕ → ℕ\nf m = n\n  where\n  n : ℕ\n  n = m\n"
 
+let named_where_captures_become_module_parameters () =
+  accepts
+    {|
+module Parent (base : ℕ) where
+  f : {A : Set} → (x : A) → ℕ → A
+  f {A} x _ = helper
+    module Captured where
+      helper : A
+      helper = x
+
+  local : Captured.helper {ℕ} 2 91 ≡ 2
+  local = refl
+
+outside : Parent.Captured.helper 7 {ℕ} 2 91 ≡ 2
+outside = refl
+
+module Applied = Parent.Captured 7 {ℕ} 2 91
+applied : Applied.helper ≡ 2
+applied = refl
+
+inferred = helper
+  module Inferred where
+    helper : ℕ
+    helper = 5
+
+computed : Inferred.helper ≡ inferred
+computed = refl
+|}
+
+let named_where_leaves_only_the_module_in_scope () =
+  let parent =
+    {|
+f : ℕ → ℕ
+f n = helper
+  module Named where
+    helper : ℕ
+    helper = n
+|}
+  in
+  rejects (parent ^ "bad : ℕ\nbad = helper\n") "not in scope: helper";
+  rejects
+    {|
+f : ℕ → ℕ
+f n = Named.helper
+  module Named where
+    helper : ℕ
+    helper = n
+|}
+    "not in scope: Named.helper";
+  rejects (parent ^ parent) "duplicate definition of f";
+  rejects
+    ("module Named where\n  value = 0\n" ^ parent)
+    "duplicate definition of module Named";
+  rejects "f : ℕ → ℕ\nf n = n\n  module Named where\n    missing : ℕ\n"
+    "missing definition of missing";
+  rejects
+    "f : ℕ → ℕ\nf n = n\n  module Named where\n    bad : ℕ\n    bad = Set\n"
+    "!=<"
+
+let named_where_respects_privacy () =
+  let parent =
+    {|
+module Parent where
+  private
+    f : ℕ → ℕ
+    f n = hidden
+      module Internal where
+        private
+          hidden : ℕ
+          hidden = n
+
+        shown : ℕ
+        shown = hidden
+
+  module Public = Internal 3
+|}
+  in
+  accepts (parent ^ "test : Parent.Public.shown ≡ 3\ntest = refl\n");
+  rejects
+    (parent ^ "test : ℕ\ntest = Parent.Internal.shown 3\n")
+    "not in scope: Parent.Internal.shown";
+  rejects
+    (parent ^ "test : ℕ\ntest = Parent.Public.hidden\n")
+    "not in scope: Parent.Public.hidden"
+
+let named_where_rejects_unimplemented_parameter_shapes () =
+  rejects
+    {|
+f : ℕ → ℕ
+f zero = helper
+  module Named where
+    helper = 7
+f (suc n) = n
+|}
+    "unsupported: a named where module";
+  rejects
+    {|
+f : ℕ → ℕ
+f n = helper
+  module _ where
+    helper = n
+|}
+    "unsupported: an anonymous where module"
+
 let duplicate_signatures_are_rejected () =
   rejects "data D : Set\ndata D : Set where\n  c : D\n"
     "duplicate definition of D";
@@ -297,6 +401,14 @@ let () =
         "should ensure that a definition cannot reuse the name of a bound \
          variable"
         a_definition_cannot_reuse_the_name_of_a_bound_variable;
+      it "should turn clause captures into parameters of the named module"
+        named_where_captures_become_module_parameters;
+      it "should limit an exported where block to its qualified names"
+        named_where_leaves_only_the_module_in_scope;
+      it "should carry parent and member privacy into the module exports"
+        named_where_respects_privacy;
+      it "should reject unimplemented where module parameter shapes"
+        named_where_rejects_unimplemented_parameter_shapes;
       it "should ensure that duplicate signatures are rejected"
         duplicate_signatures_are_rejected;
       it "should ensure that fixities apply to the whole block"

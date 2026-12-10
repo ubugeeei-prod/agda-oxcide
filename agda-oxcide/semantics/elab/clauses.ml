@@ -326,5 +326,14 @@ and body e p ctx (rhs : rhs) =
             let leaf ctx = Body (Expression.check e ctx expr p.target) in
             match node.where_ with
             | None -> leaf ctx
-            | Some declarations ->
-                e.hooks.local_block_tree e ctx declarations leaf))
+            | Some (Parse.Local_where declarations) ->
+                e.hooks.local_block_tree e ctx declarations leaf
+            | Some (Parse.Named_where module_) ->
+                let owner = Core.global e.core p.owner in
+                let public =
+                  match Scope.find e.exports (Core.short_name owner.name) with
+                  | Some { entity = Global (id, _, _); _ } -> id = p.owner
+                  | _ -> false
+                in
+                e.hooks.named_where e ~public ~outer:p.flexible ctx module_ leaf
+            ))

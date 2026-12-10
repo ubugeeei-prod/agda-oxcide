@@ -122,7 +122,17 @@ and clause = {
   rewrites : expr list;
   withs : with_expr list;
   rhs : expr option;
-  where_ : declaration list option;
+  where_ : where_block option;
+}
+
+and where_block =
+  | Local_where of declaration list
+  | Named_where of where_module
+
+and where_module = {
+  module_name : int option;
+  module_token : int;
+  body : declaration list;
 }
 
 and with_expr = { expression : expr; binder : int option }

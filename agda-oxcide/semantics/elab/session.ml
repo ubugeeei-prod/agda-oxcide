@@ -117,7 +117,7 @@ type node = {
   rewrites : Parse.expr list;
   withs : Parse.with_expr list;
   body : Parse.expr option;
-  where_ : Parse.declaration list option;
+  where_ : Parse.where_block option;
   mutable children : node list;
   mutable used : bool;
 }
@@ -220,6 +220,15 @@ and hooks = {
     term * value;
   local_block_tree :
     state -> ctx -> Parse.declaration list -> (ctx -> tree) -> tree;
+  named_where :
+    'a.
+    state ->
+    public:bool ->
+    outer:int ->
+    ctx ->
+    Parse.where_module ->
+    (ctx -> 'a) ->
+    'a;
   extended_lambda : state -> ctx -> Parse.expr -> value -> term;
   with_abstraction : state -> problem -> ctx -> node -> tree;
   rewriting : state -> problem -> ctx -> Parse.expr -> rhs -> tree;
