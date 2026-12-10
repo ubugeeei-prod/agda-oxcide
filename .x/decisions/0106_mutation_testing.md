@@ -59,6 +59,15 @@ run took 6 min 14 s: 346 killed, 10 timed out, 249 survived. Much of `core` is
 exercised by the elaborator's tests, not its own, so passing those test
 directories as well gives a fairer score. That is the next measurement.
 
+## Removal
+
+The task is an experiment and may be removed whenever it stops paying for
+itself. Removing it means deleting `.x/mutate/`, the `mutate` task and its
+case in `.x/x.ml` and `.x/x_test.ml`, the `mutate` row in `.x/README.md`, the
+`development_only` exception and its two mock cases in `.x/verify`, and the
+`/_build_mut/` line in `.gitignore`. Nothing else depends on it. Tests added
+because of its findings stay: they check behavior on their own.
+
 ## Open questions
 
 - Should survivors be triaged in the record of each module, or only reported?
