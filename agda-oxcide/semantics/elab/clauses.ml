@@ -573,6 +573,22 @@ and split e p (row : row) variable absurd token =
         { slot = variable; data; branches; index_refinements = !index_shapes }
 
 and finish e p (row : row) =
+  match e.clause_modules with
+  | [] -> finish_clause e p row
+  | modules ->
+      let scope = e.scope in
+      e.scope <-
+        List.fold_right
+          (fun (token, name, contents, _) scope ->
+            if token < row.rhs.node.token then
+              Scope.add_module scope [ name ] contents
+            else scope)
+          modules scope;
+      let tree = finish_clause e p row in
+      e.scope <- scope;
+      tree
+
+and finish_clause e p (row : row) =
   let ctx = name_slots e p row in
   List.iter
     (fun ((expr : Parse.expr), slot) ->
@@ -673,4 +689,5 @@ and finish_body e p ctx (rhs : rhs) =
               | Some { entity = Global { id; _ }; _ } -> id = p.owner
               | _ -> false
             in
-            e.hooks.named_where e ~public ~outer:p.flexible ctx module_ leaf))
+            e.hooks.named_where e ~public ~defer_export:true ~outer:p.flexible
+              ctx module_ leaf))

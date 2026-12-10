@@ -45,6 +45,8 @@ let define_function e ctx id token nodes =
       nodes
   in
   e.nesting <- e.nesting + 1;
+  let outer_modules = e.clause_modules in
+  e.clause_modules <- [];
   let tree =
     Clauses.compile e
       {
@@ -58,6 +60,8 @@ let define_function e ctx id token nodes =
         owner_token = token;
       }
   in
+  let clause_modules = List.rev e.clause_modules in
+  e.clause_modules <- outer_modules;
   e.nesting <- e.nesting - 1;
   (match unused_node nodes with
   | Some node ->
@@ -74,6 +78,11 @@ let define_function e ctx id token nodes =
     if count = 0 then tree else wrap (count - 1) (Bind tree)
   in
   install e id (wrap ctx.level tree);
+  List.iter
+    (fun (_, name, contents, public) ->
+      e.scope <- Scope.add_module e.scope [ name ] contents;
+      if public then e.exports <- Scope.add_module e.exports [ name ] contents)
+    clause_modules;
   e.pending <- List.filter (fun (other, _) -> other <> id) e.pending;
   e.group <- (id, token) :: e.group;
   end_group e
@@ -86,8 +95,8 @@ let infer_definition e ctx name token (clause : Parse.clause) =
       let term, type_ =
         match clause.where_ with
         | Some (Parse.Named_where module_) ->
-            e.hooks.named_where e ~public:(not e.private_) ~outer:ctx.level ctx
-              module_ infer
+            e.hooks.named_where e ~public:(not e.private_) ~defer_export:false
+              ~outer:ctx.level ctx module_ infer
         | _ -> infer ctx
       in
       finish_declaration ?defer:(where_deferral e) e mark;

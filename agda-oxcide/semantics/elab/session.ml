@@ -247,6 +247,9 @@ type state = {
   mutable scoped_instances : scoped_instance list;
   mutable erasing : int;
   mutable deferred : (int * int * int) list;
+  (* Collect checked modules until the function's case tree is complete.
+     Constructor order does not determine source scope. *)
+  mutable clause_modules : (int * string * entity Scope.t * bool) list;
   (* Where definitions can learn their types from the enclosing clause. *)
   mutable defer_local_types : bool;
   (* Datatype headers a mutual block declared ahead of their declarations. *)
@@ -278,6 +281,7 @@ and hooks = {
     'a.
     state ->
     public:bool ->
+    defer_export:bool ->
     outer:int ->
     ctx ->
     Parse.where_module ->

@@ -101,3 +101,26 @@ _ = refl
 
 -- Fixity pre-scanning, modules, and local blocks are covered by the
 -- executable cases.
+
+zero-branch : ℕ → ℕ
+zero-branch zero = helper
+  module ZeroBranch where
+  helper : ℕ
+  helper = 7
+zero-branch (suc n) = ZeroBranch.helper
+
+successor-branch : ℕ → ℕ
+successor-branch zero = 0
+successor-branch (suc n) = helper
+  module SuccessorBranch where
+  helper : ℕ
+  helper = n
+
+fixed-argument-omitted : ZeroBranch.helper ≡ 7
+fixed-argument-omitted = refl
+
+earlier-module-in-scope : zero-branch 3 ≡ 7
+earlier-module-in-scope = refl
+
+remaining-argument-exposed : SuccessorBranch.helper 5 ≡ 5
+remaining-argument-exposed = refl

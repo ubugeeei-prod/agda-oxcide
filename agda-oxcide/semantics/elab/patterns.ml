@@ -243,18 +243,13 @@ let rec build_nodes ~allow_named e ctx name
       in
       (match clause.where_ with
       | Some (Parse.Named_where module_) ->
-          let variable (pattern : arg_pattern) =
-            match pattern.pattern with P_var _ | P_wild -> true | _ -> false
-          in
           if
-            (not allow_named) || rest <> [] || with_patterns <> []
-            || clause.withs <> [] || clause.rewrites <> []
-            || clause.using_ <> []
-            || not (List.for_all variable patterns)
+            (not allow_named) || with_patterns <> [] || clause.withs <> []
+            || clause.rewrites <> [] || clause.using_ <> []
           then
             unsupported e module_.module_token
-              "a named where module on more than one clause or a clause with \
-               matching"
+              "a named where module in a with, rewrite, using, or auxiliary \
+               clause"
       | _ -> ());
       let node =
         {
@@ -281,7 +276,7 @@ let rec build_nodes ~allow_named e ctx name
         | _ :: _, None, (_, _, Lhs_ellipsis) :: _ ->
             fail e token "an inline with does not take separate clauses"
         | _ -> ());
-        node :: build_nodes ~allow_named:false e ctx name rest parent)
+        node :: build_nodes ~allow_named e ctx name rest parent)
       else
         let wanted = List.length with_patterns + ordinary in
         let rec split children = function

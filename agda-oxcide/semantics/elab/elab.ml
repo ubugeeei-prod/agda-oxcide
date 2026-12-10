@@ -235,6 +235,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       scoped_instances = [];
       erasing = 0;
       deferred = [];
+      clause_modules = [];
       defer_local_types = false;
       headers = [];
       shadowing = false;

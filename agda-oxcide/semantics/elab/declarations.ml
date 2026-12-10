@@ -485,31 +485,120 @@ and module_ e ctx token name params body =
         e.exports <- Scope.add_module e.exports path contents
   | None -> merge_scope e token ~public:(not e.private_) contents
 
-(* The clause sees local names over all of its slots. Its surrounding scope
-   sees a module whose parameters are the slots introduced by the clause. *)
-let named_where e ~public ~outer ctx (module_ : Parse.where_module) continue =
+(* The clause sees local names over all of its slots. Exported names take
+   only the pattern variables and reconstruct their refined arguments. *)
+let export_clause_module e ~outer original token contents =
+  let rec unrefined count = function
+    | _ when count = 0 -> true
+    | true :: rest -> unrefined (count - 1) rest
+    | _ -> false
+  in
+  if unrefined (original.level - outer) original.bound then retag outer contents
+  else
+    let selected = ref (truncate original outer) in
+    let positions = ref (List.init outer (fun slot -> (slot, slot))) in
+    let rename value =
+      try
+        Core.rename e.core (-1) !selected.level original.level !positions value
+      with Exit ->
+        unsupported e token
+          "a named where module with a reordered dependent telescope"
+    in
+    for slot = outer to original.level - 1 do
+      if slot_bound original slot then (
+        let binder = slot_binder original slot in
+        let current = !selected in
+        let type_ =
+          Core.eval e.core current.env (rename (slot_type original slot))
+        in
+        selected := Context.bind e.core current binder.name binder type_;
+        positions := (slot, current.level) :: !positions)
+    done;
+    let selected = !selected in
+    let arguments =
+      List.init (original.level - outer) (fun offset ->
+          rename (slot_value original (outer + offset)))
+    in
+    let rec wrap count body =
+      if count = 0 then body else wrap (count - 1) (Bind body)
+    in
+    let rec entity = function
+      | Global ({ id; prefix; parameters; reexported = false } as entry)
+        when prefix = original.level ->
+          let original = Core.global e.core id in
+          (match original.definition with
+          | Function _ -> ()
+          | _ ->
+              unsupported e token
+                "a named where module exporting a non-function declaration \
+                 with matching");
+          let head, type_ = global_reference e selected id outer in
+          let body, type_ =
+            List.fold_left
+              (fun (head, type_) argument ->
+                ( App (head, argument),
+                  instantiate_pi e type_ (eval e selected argument) ))
+              (head, type_) arguments
+          in
+          let type_ = close selected (quote e selected type_) in
+          let wrapper =
+            Core.add_global e.core ~name:original.name ~type_
+              ~type_value:(Core.eval e.core [] type_)
+              (Function
+                 {
+                   tree = Some (wrap selected.level (Body body));
+                   constant = None;
+                   builtin = None;
+                 })
+          in
+          Global
+            {
+              entry with
+              id = wrapper;
+              prefix = outer;
+              parameters = parameters + (selected.level - outer);
+            }
+      | Notation notation ->
+          Notation { notation with target = entity notation.target }
+      | other -> other
+    in
+    retag outer (Scope.map contents entity)
+
+let named_where e ~public ~defer_export ~outer ctx
+    (module_ : Parse.where_module) continue =
   let name =
     match module_.module_name with
     | Some token -> text e token
     | None -> unsupported e module_.module_token "an anonymous where module"
   in
   let path = [ name ] in
-  if Scope.find_module e.scope path <> None then
-    fail e module_.module_token ("duplicate definition of module " ^ name);
+  if
+    Scope.find_module e.scope path <> None
+    || defer_export
+       && List.exists (fun (_, found, _, _) -> found = name) e.clause_modules
+  then fail e module_.module_token ("duplicate definition of module " ^ name);
   let shadowing = e.shadowing in
   let defer_local_types = e.defer_local_types in
   e.shadowing <- false;
   e.defer_local_types <- true;
   e.nesting <- e.nesting + 1;
   let result, contents =
-    enclosed e ~outer ~qualifier:name ctx module_.body (fun inner contents ->
+    enclosed e ~outer ~qualifier:name ctx module_.body (fun inner _ ->
         e.shadowing <- shadowing;
         e.defer_local_types <- defer_local_types;
-        (continue inner, contents))
+        let result = continue inner in
+        let contents =
+          export_clause_module e ~outer ctx module_.module_token e.exports
+        in
+        (result, contents))
   in
   e.nesting <- e.nesting - 1;
-  e.scope <- Scope.add_module e.scope path contents;
-  if public then e.exports <- Scope.add_module e.exports path contents;
+  if defer_export then
+    e.clause_modules <-
+      (module_.module_token, name, contents, public) :: e.clause_modules
+  else (
+    e.scope <- Scope.add_module e.scope path contents;
+    if public then e.exports <- Scope.add_module e.exports path contents);
   result
 
 (* Local definitions are lifted over the whole context and stay private. *)

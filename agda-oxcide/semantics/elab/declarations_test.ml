@@ -326,16 +326,37 @@ module Parent where
       rejects
         (parent ^ "test : ℕ\ntest = Parent.Public.hidden\n")
         "not in scope: Parent.Public.hidden");
-  it "should reject unimplemented where module parameter shapes" (fun () ->
-      rejects
+  it "should export only the pattern variables of each named where module"
+    (fun () ->
+      accepts
         {|
 f : ℕ → ℕ
 f zero = helper
-  module Named where
+  module AtZero where
     helper = 7
-f (suc n) = n
+f (suc n) = AtZero.helper
+g : ℕ → ℕ
+g zero = 0
+g (suc n) = helper
+  module AtSuccessor where
+    helper = n
+zero-case : AtZero.helper ≡ 7
+zero-case = refl
+later-clause : f 3 ≡ 7
+later-clause = refl
+successor-case : AtSuccessor.helper 5 ≡ 5
+successor-case = refl
+|};
+      rejects
+        {|
+f : ℕ → ℕ
+f (suc n) = AtZero.helper
+f zero = helper
+  module AtZero where
+    helper = 7
 |}
-        "unsupported: a named where module";
+        "not in scope: AtZero.helper");
+  it "should reject an unsupported anonymous where module" (fun () ->
       rejects
         {|
 f : ℕ → ℕ
