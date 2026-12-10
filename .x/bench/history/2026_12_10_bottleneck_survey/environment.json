@@ -1,0 +1,33 @@
+{
+  "revision": "a588331970009d3ce91c6141335a6ace73bb67f5",
+  "macos": "26.6.2",
+  "build": "25G83",
+  "machine": "arm64",
+  "cpu": "Apple M5",
+  "physical_cores": 10,
+  "ram_bytes": 34359738368,
+  "hyperfine": "hyperfine 2.0.0",
+  "oxcaml": "5.4.0+ox",
+  "dune": "3.22.2",
+  "stdlib_revision": "2a5a0dec0a3cb5c87468ce101388a513d39dbf10",
+  "agx_sha256": "674609770c174d150344e43301cfb1c48eb3bb77c5a923e6ed4dd4f3bae0bc9d",
+  "input_sha256": {
+    "dependent128.agda": "4c4e874df3adf181b503ee888412dba6392be5e85d2350e74760e8c9fa9c4dc3",
+    "Tiny.agda": "5a3af19142d92acd3696057d42ba5d4fbe32746a065977b8e81f98ed779fa74b",
+    "Proof.agda": "2abc72fe08769256882bdb9bbdcd64134777ae7c5e30d506409e9a62875f373f",
+    "lsp_idle.frames": "47533ffef66e04b23e9c0ccf90cd716b11fbdcd514175da6f81bb901f3395899",
+    "lsp_noop.frames": "be89de3922e92746a7c8ccfbbd993b825f6ee089a17e726202a1acf6c119378c",
+    "lsp_edit.frames": "171321b396a0c3d0adb356089fce7e1508ab44c38b53c389d4e6d2f8d3f5891e",
+    "lsp_format.frames": "3f095a8274b7e08397cc5b9af0a06f8d98374ad58238f4e545984116c813d4bc"
+  },
+  "started_utc": {
+    "cli": "2026-12-10T14:43:19Z",
+    "lsp_idle": "2026-12-10T14:43:29Z",
+    "lsp_noop": "2026-12-10T14:43:29Z",
+    "lsp_edit": "2026-12-10T14:43:29Z",
+    "lsp_format": "2026-12-10T14:43:31Z",
+    "scaling": "2026-12-10T14:44:40Z",
+    "heap_algebra": "2026-12-10T14:44:51Z",
+    "heap_edit": "2026-12-10T14:44:56Z"
+  }
+}

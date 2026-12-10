@@ -103,6 +103,8 @@ The [typed boundary comparison](history/2026_12_10_typed_io_boundaries/README.md
 covers import-heavy checking and LSP formatting and synchronization.
 The [scoped callback comparison](history/2026_12_10_io_boundary_checks/README.md)
 checks the cost of statically bounded callback lifetimes.
+The [native bottleneck survey](history/2026_12_10_bottleneck_survey/README.md)
+locates the work in standard-library imports, editor updates, and parallel checks.
 
 ## Continuous collection
 
