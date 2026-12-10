@@ -176,7 +176,20 @@ let a_frozen_metavariable_is_not_solved () =
   Unify.equate st 1 (VFlex (meta, [ EApp x ])) (VFlex (meta, [ EApp x ]));
   Unify.equate st 1 (VFlex (other, [ EApp x ])) (VFlex (meta, [ EApp x ]));
   require (meta_solved st other) "nothing may be solved to a frozen one";
-  require (not (meta_solved st meta)) "a frozen metavariable was solved"
+  require (not (meta_solved st meta)) "a frozen metavariable was solved";
+  (* As an argument it is as good as a variable:
+     ?n (?frozen x) x =?= ?frozen x is solved by the first projection. *)
+  let st = create () in
+  let frozen = fresh_meta st in
+  let solvable = fresh_meta st in
+  freeze_meta st frozen;
+  let fixed = VFlex (frozen, [ EApp x ]) in
+  Unify.equate st 1 (VFlex (solvable, [ EApp x; EApp fixed ])) fixed;
+  require (meta_solved st solvable) "a frozen argument was no pattern";
+  require
+    (Eval.quote st 0 (eval st [] (Meta solvable))
+    = Lam (explicit "x", Lam (explicit "x", Var 1)))
+    "the wrong solution was recorded"
 
 let solutions_stay_in_scope_and_acyclic () =
   let st = create () in

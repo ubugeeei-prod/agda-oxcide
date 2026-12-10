@@ -250,6 +250,10 @@ and unify_level st solving level left right =
 and projected_key variable field = -(1 + field + (4096 * variable))
 and repeated = -1
 
+(* The key under which a frozen metavariable that is an argument is kept:
+   below every key of a variable or of a projection. *)
+and frozen_key meta = min_int + meta
+
 and invert st spine =
   match spine with
   | [] -> Some (0, [])
@@ -266,6 +270,12 @@ and invert st spine =
           | VRigid (variable, [])
             when (not (mapped variable map)) && not (projected variable) ->
               Some (domain + 1, (variable, domain) :: map)
+          | VFlex (frozen, _)
+            when st.metas.(frozen).frozen
+                 && not (List.mem_assoc (frozen_key frozen) map) ->
+              (* A frozen metavariable is a fixed unknown: as an argument it
+                 is as good as a variable. *)
+              Some (domain + 1, (frozen_key frozen, domain) :: map)
           | VRigid (variable, []) when not (projected variable) ->
               (* The same variable again. Which of its positions a solution
                  would mean cannot be told, so it may not mention the
@@ -400,9 +410,14 @@ and rename st meta domain codomain map value =
                       (List.rev outer)
                 | None -> raise Exit)
             | _ -> raise Exit))
-    | VFlex (other, spine) ->
+    | VFlex (other, spine) -> (
         if other = meta then raise Mismatch;
-        rename_spine st meta domain codomain map (Meta other) spine
+        match
+          if st.metas.(other).frozen then List.assoc_opt (frozen_key other) map
+          else None
+        with
+        | Some position -> Var (domain - position - 1)
+        | None -> rename_spine st meta domain codomain map (Meta other) spine)
     | VDef (id, spine) | VBlocked (id, spine, _) ->
         rename_spine st meta domain codomain map (Def id) spine
     | VCon (constructor, fields) ->

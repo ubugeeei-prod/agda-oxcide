@@ -43,6 +43,11 @@ still holds of the new.
 Freezing is what upstream does as well: an equation that would later solve
 such a metavariable would change a type that has been published.
 
+A frozen metavariable is a fixed unknown. As an argument of another
+metavariable it is treated as a variable would be, so that an equation left
+from the signature, in which the new arguments still appear as the frozen
+metavariables, can be solved as a pattern.
+
 ## Evidence
 
 Named cases in `generalization_test`: two variables at two universes, with
