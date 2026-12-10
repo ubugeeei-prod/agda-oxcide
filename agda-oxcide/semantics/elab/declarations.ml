@@ -258,24 +258,48 @@ and declare_one e ctx (declaration : Parse.declaration) =
       declare e spelling (Synonym synonym)
   | Parse.Syntax { name; arguments; notation } ->
       syntax_declaration e token name arguments notation
-  | Parse.Import { opened; name; arguments; alias; directive } ->
-      if arguments <> [] then unsupported e token "import with module arguments";
+  | Parse.Import { opened; name; arguments; alias; directive } -> (
       let module_name = Parse.name_text e.tokens name in
-      let contents = e.hooks.load e token module_name in
-      let contents =
-        if opened then contents else apply_directive e token contents directive
+      let loaded = e.hooks.load e token module_name in
+      let bind (path : string list) contents =
+        match path with
+        | [ name ] -> bind_module e ~public:false name contents
+        | _ -> e.scope <- Scope.add_module e.scope path contents
       in
-      let path =
-        match alias with
-        | Some alias -> [ text e alias ]
-        | None -> components e name
-      in
-      (match path with
-      | [ name ] -> bind_module e ~public:false name contents
-      | _ -> e.scope <- Scope.add_module e.scope path contents);
-      if opened then
-        merge_scope e ~public:directive.public
-          (apply_directive e token contents directive)
+      if arguments = [] then (
+        bind
+          (match alias with
+          | Some alias -> [ text e alias ]
+          | None -> components e name)
+          (if opened then loaded else apply_directive e token loaded directive);
+        if opened then
+          merge_scope e ~public:directive.public
+            (apply_directive e token loaded directive))
+      else
+        (* A file with parameters, given them where it is imported. What is
+           opened, and what [as] names, is the file applied to the
+           arguments; the file's own name is not bound. *)
+        match (opened, alias) with
+        | false, None ->
+            fail e token
+              "an import with arguments needs open, or as and a name for the \
+               applied module"
+        | _, Some alias ->
+            let applied =
+              Applied_modules.apply e ctx token loaded loaded arguments
+            in
+            bind
+              [ text e alias ]
+              (if opened then applied
+               else apply_directive e token applied directive);
+            if opened then
+              merge_scope e ~public:directive.public
+                (apply_directive e token applied directive)
+        | true, None ->
+            merge_scope e ~public:directive.public
+              (Applied_modules.apply e ctx token loaded
+                 (apply_directive e token loaded directive)
+                 arguments))
   | Parse.Open { name; arguments; directive } -> (
       match Scope.find_module e.scope (components e name) with
       | Some contents ->

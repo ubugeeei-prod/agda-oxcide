@@ -167,12 +167,57 @@ b : Setoid.Carrier (Magma.setoid nat) ≡ ℕ
 b = refl
 |}
 
+let a_file_is_applied_where_it_is_imported () =
+  let file =
+    ( "Param",
+      {|module Param (A : Set) (x : A) where
+it : A
+it = x
+id : A → A
+id y = y
+module Inner where
+  twice : A
+  twice = id it
+|}
+    )
+  in
+  let modules = [ file ] in
+  accepts ~modules
+    {|
+open import Param ℕ 3
+a : it ≡ 3
+a = refl
+b : Inner.twice ≡ 3
+b = refl
+import Param Bool true as P
+c : P.it ≡ true
+c = refl
+import Param
+d : Param.id ℕ 3 4 ≡ 4
+d = refl
+|};
+  (* The arguments may be variables of the importing module. *)
+  accepts ~modules
+    "module _ (B : Set) (y : B) where\n\
+    \  open import Param B y using (it)\n\
+    \  a : it ≡ y\n\
+    \  a = refl\n";
+  (* The file's own name is not bound by such an import, *)
+  rejects ~modules "open import Param ℕ 3\nc : ℕ\nc = Param.it\n"
+    "not in scope: Param.it";
+  (* and an import that neither opens nor names the result is refused. *)
+  rejects ~modules "import Param ℕ 3\n"
+    "an import with arguments needs open, or as and a name";
+  rejects ~modules "open import Param ℕ true\n" "Bool !=< Nat"
+
 let () =
   run "applied_modules"
     [
       case "a record is opened for one value" a_record_is_opened_for_one_value;
       case "a module is applied to its parameters"
         a_module_is_applied_to_its_parameters;
+      case "a file is applied where it is imported"
+        a_file_is_applied_where_it_is_imported;
       case "an applied module opened in a record belongs to it"
         an_applied_module_opened_in_a_record_belongs_to_it;
     ]
