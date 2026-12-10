@@ -7,6 +7,9 @@ Record 0191 puts repeated import checking first and asks what reusing parsed
 dependencies saves. Record 0093 proposed sharing checked imports and listed
 what stands in the way.
 
+The [first-import trial](0213_checked_import_sharing_trial.md) measures
+worker-local and cross-worker sharing on a restricted checkpoint.
+
 ## Reusing parsed trees is not the lever
 
 Keeping the tree of every import for each worker made a serial batch of eight

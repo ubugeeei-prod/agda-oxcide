@@ -1,0 +1,313 @@
+--- a/agda-oxcide/semantics/elab/elab.ml
++++ b/agda-oxcide/semantics/elab/elab.ml
+@@ -138 +138 @@
+-let rec check_source session ~load ~solve ~root ~path ~name tokens
++let rec check_source session ~load ~solve ~on_prefix ~root ~path ~name tokens
+@@ -154 +154 @@
+-      load = load_module ~load ~solve;
++      load = load_module ~load ~solve ~on_prefix;
+@@ -218 +218 @@
+-and check_module session ~load ~solve ~root ~path ~name tokens file =
++and check_module session ~load ~solve ~on_prefix ~root ~path ~name tokens file =
+@@ -223 +223 @@
+-  let scope = check_source session ~load ~solve ~root ~path ~name tokens file in
++  let scope = check_source session ~load ~solve ~on_prefix ~root ~path ~name tokens file in
+@@ -232 +232 @@
+-and load_module ~load ~solve e token name =
++and load_module ~load ~solve ~on_prefix e token name =
+@@ -259 +259 @@
+-              check_module session ~load ~solve ~root:false ~path ~name tokens
++              check_module session ~load ~solve ~on_prefix ~root:false ~path ~name tokens
+@@ -262,0 +263 @@
++            if e.root then on_prefix name session;
+@@ -265 +266,24 @@
+-let check session ~load ?solve ~path (file : Parse.t) =
++let leading_import file =
++  match Parse.preamble file, Parse.header file, Parse.declarations file with
++  | [], Some (_, []), { Parse.decl = Parse.Import { name; arguments = []; _ }; _ } :: _ ->
++      Some (Parse.name_text (Parse.tokens file) name)
++  | _ -> None
++
++let snapshot session =
++  let modules = Hashtbl.copy session.modules in
++  Hashtbl.filter_map_inplace
++    (fun _ -> function Checking -> None | Checked _ as state -> Some state)
++    modules;
++  Marshal.to_string { session with modules; view = Interface.view () } []
++
++let restore ~max_steps ~spent image : session =
++  let session : session = Marshal.from_string image 0 in
++  session.core.fuel <- max_steps - spent;
++  session
++
++let root_name ~path (file : Parse.t) =
++  match Parse.header file with
++  | Some (name, _) -> Parse.name_text (Parse.tokens file) name
++  | None -> Filename.remove_extension (Filename.basename path)
++
++let check session ~load ?solve ?(on_prefix = fun _ _ -> ()) ~path (file : Parse.t) =
+@@ -267,5 +291 @@
+-  let name =
+-    match Parse.header file with
+-    | Some (name, _) -> Parse.name_text tokens name
+-    | None -> Filename.remove_extension (Filename.basename path)
+-  in
++  let name = root_name ~path file in
+@@ -274 +294 @@
+-    check_module session ~load ~solve ~root:true ~path ~name tokens file
++    check_module session ~load ~solve ~on_prefix ~root:true ~path ~name tokens file
+--- /dev/null
++++ b/probe/dune
+@@ -0,0 +1,5 @@
++(executable
++ (name checked_import)
++ (libraries agx-parallel agx-text-source agx-syntax.lex agx-syntax.parse
++            agx-semantics.core agx-semantics.elab agx-semantics.library capsule)
++ (ocamlopt_flags (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+--- /dev/null
++++ b/probe/checked_import.ml
+@@ -0,0 +1,244 @@
++module Prim = Capsule.Prim
++module Capsule_mutex = (Capsule.Blocking_sync.Mutex [@alert "-deprecated"])
++
++type input = { name : string; path : string; source : Source.t }
++type artifact = { inputs : input list; spent : int; image : string }
++
++type flight = {
++  finished : Semaphore.Counting.t;
++  artifact : artifact option Atomic.t;
++}
++
++type claim = Owner of flight @@ aliased | Follower of flight @@ aliased | Bypass
++
++let new_flight () =
++  { finished = Semaphore.Counting.make 0; artifact = Atomic.make None }
++
++let finish flight artifact =
++  Atomic.set flight.artifact artifact;
++  Semaphore.Counting.release flight.finished
++
++let await flight =
++  Semaphore.Counting.acquire flight.finished;
++  Semaphore.Counting.release flight.finished;
++  Atomic.get flight.artifact
++
++type capsule_slots = { mutable count : int; mutable entries : (string * flight) list }
++
++type lock_result = { claim : claim @@ aliased many }
++
++let shared_capsule () =
++  let (Prim.Key.P key) = Prim.create () in
++  let mutex = Capsule_mutex.create key in
++  let slots = Capsule.Data.create (fun () -> { count = 0; entries = [] }) in
++  let (claim @ portable) (name : string) =
++    let result =
++      Capsule_mutex.with_lock mutex ~f:(fun password ->
++          let claim = (Prim.access [@mode aliased many]) ~password ~f:(fun access ->
++              let slots = Capsule.Data.unwrap ~access slots in
++              match List.assoc_opt name slots.entries with
++              | Some flight -> Follower flight
++              | None when slots.count >= 16 -> Bypass
++              | None ->
++                  let flight = new_flight () in
++                  slots.count <- slots.count + 1;
++                  slots.entries <- (name, flight) :: slots.entries;
++                  Owner flight)
++          in
++          { claim })
++    in
++    result.claim
++  in
++  claim
++
++let shared_atomic () =
++  let slots : (int * (string * flight) list) Atomic.t = Atomic.make (0, []) in
++  let rec (claim @ portable) (name : string) =
++    let ((count, entries) as observed) = Atomic.get slots in
++    match List.assoc_opt name entries with
++    | Some flight -> Follower flight
++    | None when count >= 16 -> Bypass
++    | None ->
++        let flight = new_flight () in
++        if Atomic.compare_and_set slots observed (count + 1, (name, flight) :: entries)
++        then Owner flight
++        else claim name
++  in
++  claim
++
++let worker_cache () =
++  let slots = Hashtbl.create 16 in
++  fun name ->
++    match Hashtbl.find_opt slots name with
++    | Some flight -> Follower flight
++    | None when Hashtbl.length slots >= 16 -> Bypass
++    | None ->
++        let flight = new_flight () in
++        Hashtbl.add slots name flight;
++        Owner flight
++
++let source path =
++  In_channel.with_open_bin path (fun ch -> Source.of_string (In_channel.input_all ch))
++
++let load_from roots name =
++  let relative = String.concat Filename.dir_sep (String.split_on_char '.' name) ^ ".agda" in
++  let rec find = function
++    | [] -> (
++        match Library.find name with
++        | Some text -> Elab.Loaded ("<builtin>/" ^ name, Source.of_string text)
++        | None -> Elab.Missing)
++    | root :: rest ->
++        let path = Filename.concat root relative in
++        if Sys.file_exists path then Elab.Loaded (path, source path) else find rest
++  in
++  find roots
++
++let check_syntax ~max_steps ~load ~(claim @ nonportable) ~path syntax =
++  let prefix = Elab.leading_import syntax in
++  let root_name = Elab.root_name ~path syntax in
++  let run session ~load ~on_prefix =
++    Elab.check session ~load ~on_prefix ~path syntax;
++    (Elab.definitions session, Core.remaining_steps (Elab.core session))
++  in
++  let fresh () =
++    run (Elab.session ~max_steps ()) ~load ~on_prefix:(fun _ _ -> ())
++  in
++  match Option.fold ~none:Bypass ~some:claim prefix with
++  | Bypass -> (fresh (), 0, 0, 0)
++  | Owner flight ->
++      let inputs = ref [] in
++      let artifact = ref None in
++      let collecting = ref true in
++      let load name =
++        let reply = load name in
++        (match reply with
++        | Elab.Loaded (path, source) when !collecting ->
++            inputs := { name; path; source } :: !inputs
++        | _ -> ());
++        reply
++      in
++      let on_prefix name session =
++        if !collecting && Some name = prefix then (
++          collecting := false;
++          let spent = max_steps - Core.remaining_steps (Elab.core session) in
++          try
++            let image = Elab.snapshot session in
++            if String.length image <= 8 * 1024 * 1024 then
++              artifact := Some { inputs = List.rev !inputs; spent; image }
++          with Invalid_argument _ -> ())
++      in
++      let result =
++        match run (Elab.session ~max_steps ()) ~load ~on_prefix with
++        | result -> result
++        | exception exn ->
++            finish flight None;
++            raise exn
++      in
++      finish flight !artifact;
++      (result, 0, 1, Option.fold ~none:0 ~some:(fun a -> String.length a.image) !artifact)
++  | Follower flight ->
++      let matches input =
++        not (String.equal input.name root_name)
++        && match load input.name with
++           | Elab.Loaded (path, source) ->
++               String.equal path input.path
++               && String.equal (Source.bytes source) (Source.bytes input.source)
++           | Elab.Missing | Elab.Refused _ -> false
++      in
++      (match await flight with
++      | Some artifact when max_steps >= artifact.spent && List.for_all matches artifact.inputs ->
++          let result =
++            try
++              let session = Elab.restore ~max_steps ~spent:artifact.spent artifact.image in
++              Some (run session ~load ~on_prefix:(fun _ _ -> ()))
++            with Elab.Error _ | Elab.Import_failed _ | Core.Resource_exhausted _ -> None
++          in
++          (match result with
++          | Some result -> (result, 1, 0, 0)
++          | None -> (fresh (), 0, 0, 0))
++      | Some _ | None -> (fresh (), 0, 0, 0))
++
++let check_file ~max_steps ~include_path (claim @ nonportable) path =
++  try
++    let tokens = Lex.scan (source path) in
++    if Lex.has_errors tokens then failwith "lexical error";
++    let syntax = Parse.parse tokens in
++    let root = Filename.dirname path in
++    Ok (check_syntax ~max_steps ~load:(load_from [ root; include_path ]) ~claim ~path syntax)
++  with
++  | Elab.Error error -> Error (error.path, error.start, error.message)
++  | Core.Resource_exhausted _ -> Error (path, 0, "resource exhausted")
++
++let verify () =
++  let parse text = Parse.parse (Lex.scan (Source.of_string text)) in
++  let syntax name =
++    parse ("module " ^ name ^ " where\nopen import Common\nid : T → T\nid x = x\n")
++  in
++  let dependency = ref "module Bridge where\npostulate T : Set\n" in
++  let load name =
++    let loaded text = Elab.Loaded (name ^ ".agda", Source.of_string text) in
++    match name with
++    | "Common" -> loaded "module Common where\nopen import Bridge public\n"
++    | "Bridge" -> loaded !dependency
++    | _ -> Elab.Missing
++  in
++  let observe ~claim name =
++    let path = name ^ ".agda" in
++    try
++      let summary, hits, _, _ =
++        check_syntax ~max_steps:100_000 ~load ~claim ~path (syntax name)
++      in
++      (Ok summary, hits)
++    with
++    | Elab.Error error -> (Error (error.path, error.start, error.message), 0)
++  in
++  let verify_cache init =
++    let claim = init () in
++    let baseline name = fst (observe ~claim:(fun _ -> Bypass) name) in
++    let assert_equal name expected_hits =
++      let actual, hits = observe ~claim name in
++      assert (actual = baseline name && hits = expected_hits);
++      actual
++    in
++    assert (Result.is_ok (assert_equal "First" 0));
++    assert (Result.is_ok (assert_equal "Second" 1));
++    assert (Result.is_error (assert_equal "Bridge" 0));
++    dependency := "module Bridge where\npostulate U : Set\n";
++    assert (Result.is_error (assert_equal "Third" 0));
++    dependency := "module Bridge where\npostulate T : Set\n";
++    assert (Result.is_ok (assert_equal "Fourth" 1))
++  in
++  verify_cache worker_cache;
++  verify_cache shared_capsule;
++  verify_cache shared_atomic;
++  print_endline "Cache matches fresh checking across reuse, a cycle, and changed transitive bytes"
++
++let () =
++  let mode = Sys.argv.(1) in
++  if mode = "verify" then (verify (); exit 0);
++  let jobs = int_of_string Sys.argv.(2) in
++  let max_steps = int_of_string Sys.argv.(3) in
++  let include_path = Sys.argv.(4) in
++  let files = Array.to_list (Array.sub Sys.argv 5 (Array.length Sys.argv - 5)) in
++  let check = check_file ~max_steps ~include_path in
++  let results =
++    match mode with
++    | "baseline" -> Parallel.map ~max_workers:jobs (fun path -> check (fun _ -> Bypass) path) files
++    | "worker" -> Parallel.map_with ~max_workers:jobs ~init:worker_cache (fun claim path -> check claim path) files
++    | "capsule" -> let claim = shared_capsule () in Parallel.map ~max_workers:jobs (fun path -> check claim path) files
++    | "atomic" -> let claim = shared_atomic () in Parallel.map ~max_workers:jobs (fun path -> check claim path) files
++    | _ -> invalid_arg "expected baseline, worker, capsule, or atomic"
++  in
++  let hits = ref 0 and owners = ref 0 and bytes = ref 0 in
++  List.iter2
++    (fun path result ->
++      match result with
++      | Ok ((definitions, remaining), reused, checked, image) ->
++          hits := !hits + reused;
++          owners := !owners + checked;
++          bytes := !bytes + image;
++          Printf.printf "%s\t%d\t%d\n" (Filename.basename path) definitions remaining
++      | Error (path, offset, message) ->
++          Printf.printf "error\t%s\t%d\t%s\n" (Filename.basename path) offset message)
++    files results;
++  Printf.eprintf "hits=%d owners=%d snapshot_bytes=%d\n" !hits !owners !bytes
