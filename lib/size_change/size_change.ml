@@ -210,33 +210,40 @@ let components graph =
 (* A call between components is never part of a cycle, so it cannot repeat
    and never needs composing. Dropping such calls leaves every loop. *)
 let keep_cycles graph =
-  let component = components graph in
-  let inside edge =
-    Hashtbl.find component edge.caller = Hashtbl.find component edge.callee
-  in
-  let filter table =
-    let kept = Hashtbl.create (Hashtbl.length table) in
-    Hashtbl.iter
-      (fun key edges ->
-        match List.filter inside edges with
-        | [] -> ()
-        | edges -> Hashtbl.replace kept key edges)
-      table;
-    Hashtbl.reset table;
-    Hashtbl.iter (Hashtbl.replace table) kept
-  in
-  filter graph.outgoing;
-  filter graph.incoming;
-  let pending = Queue.create () in
-  Queue.iter
-    (fun edge -> if inside edge then Queue.add edge pending)
-    graph.pending;
-  Queue.clear graph.pending;
-  Queue.transfer pending graph.pending;
-  graph.count <-
-    Hashtbl.fold
-      (fun _ edges count -> count + List.length edges)
-      graph.outgoing 0
+  (* With only calls of functions to themselves, nothing is dropped. Most
+     groups are one function, so they skip the search. *)
+  if
+    Queue.fold
+      (fun found edge -> found || edge.caller <> edge.callee)
+      false graph.pending
+  then (
+    let component = components graph in
+    let inside edge =
+      Hashtbl.find component edge.caller = Hashtbl.find component edge.callee
+    in
+    let filter table =
+      let kept = Hashtbl.create (Hashtbl.length table) in
+      Hashtbl.iter
+        (fun key edges ->
+          match List.filter inside edges with
+          | [] -> ()
+          | edges -> Hashtbl.replace kept key edges)
+        table;
+      Hashtbl.reset table;
+      Hashtbl.iter (Hashtbl.replace table) kept
+    in
+    filter graph.outgoing;
+    filter graph.incoming;
+    let pending = Queue.create () in
+    Queue.iter
+      (fun edge -> if inside edge then Queue.add edge pending)
+      graph.pending;
+    Queue.clear graph.pending;
+    Queue.transfer pending graph.pending;
+    graph.count <-
+      Hashtbl.fold
+        (fun _ edges count -> count + List.length edges)
+        graph.outgoing 0)
 
 (* Close the graph under composition, then look for an idempotent loop without
    a strictly decreasing argument. Such a loop can repeat forever. *)
