@@ -1,9 +1,32 @@
 open Test_support
 open Source_cases
 
-let the_innermost_binding_of_a_name_wins () =
-  accepts
+let () =
+  describe "heads" @@ fun it ->
+  let vec =
     {|
+data Vec (A : Set) : ℕ → Set where
+  [] : Vec A zero
+  _∷_ : {n : ℕ} → A → Vec A n → Vec A (suc n)
+|}
+  in
+
+  let reflects =
+    {|
+if_then_else_ : {A : Set₁} → Bool → A → A → A
+if true then a else b = a
+if false then a else b = b
+data Reflects {a : Level} (A : Set a) : Bool → Set a where
+  ofʸ : A → Reflects A true
+  ofⁿ : (A → ⊥) → Reflects A false
+of : ∀ {A : Set} {b} → if b then A else (A → ⊥) → Reflects A b
+of {b = false} ¬a = ofⁿ ¬a
+of {b = true} a = ofʸ a
+|}
+  in
+  it "should ensure that the innermost binding of a name wins" (fun () ->
+      accepts
+        {|
 x : ℕ
 x = 1
 inner : ℕ → ℕ
@@ -15,11 +38,11 @@ shadowed = refl
 nested : (λ (y : ℕ) → λ (y : Bool) → y) 0 false ≡ false
 nested = refl
 |};
-  (* A let-bound definition shadows a variable … *)
-  accepts "f : ℕ → ℕ\nf n = let n = 7 in n\na : f 0 ≡ 7\na = refl\n";
-  (* … and so does a variable of a local function. *)
-  accepts
-    {|
+      (* A let-bound definition shadows a variable … *)
+      accepts "f : ℕ → ℕ\nf n = let n = 7 in n\na : f 0 ≡ 7\na = refl\n";
+      (* … and so does a variable of a local function. *)
+      accepts
+        {|
 f : ℕ → ℕ
 f n = g 1
   where
@@ -27,197 +50,24 @@ f n = g 1
   g n = n
 a : f 0 ≡ 1
 a = refl
-|}
-
-let constructors_are_resolved_by_the_expected_type () =
-  let overloaded =
-    {|
+|});
+  it "should ensure that constructors are resolved by the expected type"
+    (fun () ->
+      let overloaded =
+        {|
 data Colour : Set where
   red green : Colour
 data Light : Set where
   red amber : Light
 |}
-  in
-  accepts (overloaded ^ "c : Colour\nc = red\nl : Light\nl = red\n");
-  accepts (overloaded ^ "c : List Colour\nc = red ∷ green ∷ []\n");
-  rejects (overloaded ^ "bad = red\n") "ambiguous constructor";
-  rejects (overloaded ^ "c : Colour\nc = amber\n") "!=<";
-  rejects (overloaded ^ "c : ℕ\nc = red\n") "no constructor of this name builds"
-
-let constructor_parameters_come_from_the_type_not_the_term () =
-  accepts
-    {|
-data Maybe (A : Set) : Set where
-  nothing : Maybe A
-  just : A → Maybe A
-a : Maybe ℕ
-a = just 1
-b : Maybe (Maybe Bool)
-b = just nothing
-c : just 1 ≡ just (0 + 1)
-c = refl
-wrap : ℕ → Maybe ℕ
-wrap = just
-|}
-
-let vec =
-  {|
-data Vec (A : Set) : ℕ → Set where
-  [] : Vec A zero
-  _∷_ : {n : ℕ} → A → Vec A n → Vec A (suc n)
-|}
-
-let a_constructor_takes_its_parameters_as_hidden_arguments () =
-  (* Before its own hidden arguments, by position or by name. *)
-  accepts
-    (vec
-   ^ {|
-a : Vec ℕ 1
-a = _∷_ {ℕ} {0} 1 []
-b : Vec ℕ 1
-b = _∷_ {n = 0} 1 []
-c : Vec ℕ 1
-c = _∷_ {A = ℕ} 1 []
-d : a ≡ b
-d = refl
-data Box (A : Set) : Set where
-  box : A → Box A
-e = box {ℕ} 1
-f : e ≡ box 1
-f = refl
-|}
-    );
-  (* So the first hidden argument is the parameter, not the length. *)
-  rejects (vec ^ "a : Vec ℕ 1\na = _∷_ {0} 1 []\n") "Nat !=< Set";
-  (* A parameter that is written must be the one the type asks for. *)
-  rejects (vec ^ "a : Vec ℕ 1\na = _∷_ {Bool} 1 []\n") "Bool !=< Nat"
-
-let reflects =
-  {|
-if_then_else_ : {A : Set₁} → Bool → A → A → A
-if true then a else b = a
-if false then a else b = b
-data Reflects {a : Level} (A : Set a) : Bool → Set a where
-  ofʸ : A → Reflects A true
-  ofⁿ : (A → ⊥) → Reflects A false
-of : ∀ {A : Set} {b} → if b then A else (A → ⊥) → Reflects A b
-of {b = false} ¬a = ofⁿ ¬a
-of {b = true} a = ofʸ a
-|}
-
-let the_result_of_an_application_is_compared_before_its_arguments () =
-  (* The type of the argument is known only once the result has said which
-     boolean it is; the level of the result is a solved metavariable applied
-     to the argument, which is no dependency. *)
-  accepts
-    ("open import Agda.Primitive using (Level)\n" ^ reflects
-   ^ {|
-r₁ : Reflects ⊥ false
-r₁ = of λ ()
-r₂ : Reflects ℕ true
-r₂ = of 3
-r₃ : Reflects ⊥ false
-r₃ = of (λ x → x)
-|}
-    );
-  rejects
-    ("open import Agda.Primitive using (Level)\n" ^ reflects
-   ^ "r : Reflects ℕ false\nr = of 3\n")
-    "Nat !=< Nat → ⊥";
-  (* A result that does not fit is reported for the application. *)
-  rejects
-    {|
-const : {A B : Set} → A → B → A
-const x _ = x
-b : Bool → ℕ → Bool
-b = const (λ x → x) 5
-|}
-    "!=<";
-  (* A result that is still a metavariable is not compared first: the pair
-     decides what its component is, hidden arguments and all. *)
-  accepts
-    {|
-open import Agda.Builtin.Sigma using (Σ; _,_; fst; snd)
-Both : Set₁
-Both = Σ ({A : Set} → A → A) (λ _ → {A : Set} → A → A → A)
-first : Both → {A : Set} → A → A
-first p = fst p
-second : Both → ℕ → ℕ → ℕ
-second p = snd p
-|};
-  (* A function written out waits for the other arguments when they are to
-     say what its argument is: [v] below takes a hidden argument first,
-     which only the pair tells. *)
-  accepts
-    {|
-open import Agda.Builtin.Sigma using (Σ; _,_; fst; snd)
-map₂ : ∀ {A : Set} {B C : A → Set} → (∀ {x} → B x → C x) → Σ A B → Σ A C
-map₂ f (x , y) = (x , f y)
-P : ℕ → Set
-P n = ∀ {z : ℕ} → z ≡ n → n ≡ z
-Q : ℕ → Set
-Q n = n ≡ n
-t : Σ ℕ P → Σ ℕ Q
-t p = map₂ (λ v → v refl) p
-|};
-  (* An argument that the result depends on is checked first, as before. *)
-  accepts
-    {|
-data Vec (A : Set) : ℕ → Set where
-  nil : Vec A zero
-replicate : {A : Set} (n : ℕ) → A → Vec A zero → Vec A n → Vec A n
-replicate n x e v = v
-a : Vec ℕ zero
-a = replicate zero 1 nil nil
-|}
-
-let sorts_are_names_until_they_are_shadowed () =
-  accepts "a : Set₁\na = Set\n";
-  accepts
-    {|
-open import Agda.Primitive using (Level; lzero; lsuc; Setω)
-u : (ℓ : Level) → Set (lsuc ℓ)
-u ℓ = Set ℓ
-v : u lzero
-v = ℕ
-every : Setω
-every = (ℓ : Level) → Set ℓ
-|};
-  (* Setω is a name of Agda.Primitive, and Prop needs an unsupported option. *)
-  rejects "every : Setω\nevery = (A : Set) → A\n" "not in scope: Setω";
-  rejects "a : Set₁\na = Prop\n" "not in scope: Prop";
-  rejects "a : Set₂\na = Prop₁\n" "not in scope: Prop₁";
-  rejects "a : Set\na = Set ℕ ℕ\n" "at most one explicit level"
-
-let definitions_in_a_module_take_its_parameters () =
-  accepts
-    {|
-module M (A : Set) (a : A) where
-  it : A
-  it = a
-  twice : (A → A) → A
-  twice f = f (f it)
-inside : M.it ℕ 3 ≡ 3
-inside = refl
-applied : M.twice ℕ 3 suc ≡ 5
-applied = refl
-|}
-
-let misused_names_are_reported () =
-  rejects {|
-variable
-  A : Set
-f : ℕ
-f = A
-|} "generalizable variable";
-  rejects "f : .ℕ → ℕ\nf n = n\n" "n is irrelevant"
-
-let () =
-  describe "heads" @@ fun it ->
-  it "should ensure that the innermost binding of a name wins"
-    the_innermost_binding_of_a_name_wins;
-  it "should ensure that constructors are resolved by the expected type"
-    constructors_are_resolved_by_the_expected_type;
+      in
+      accepts (overloaded ^ "c : Colour\nc = red\nl : Light\nl = red\n");
+      accepts (overloaded ^ "c : List Colour\nc = red ∷ green ∷ []\n");
+      rejects (overloaded ^ "bad = red\n") "ambiguous constructor";
+      rejects (overloaded ^ "c : Colour\nc = amber\n") "!=<";
+      rejects
+        (overloaded ^ "c : ℕ\nc = red\n")
+        "no constructor of this name builds");
   it "should infer an overload from typed names in visible arguments" (fun () ->
       accepts
         {|
@@ -326,15 +176,148 @@ bad = wrap one equality
         "!=<");
   it
     "should ensure that constructor parameters come from the type, not the term"
-    constructor_parameters_come_from_the_type_not_the_term;
+    (fun () ->
+      accepts
+        {|
+data Maybe (A : Set) : Set where
+  nothing : Maybe A
+  just : A → Maybe A
+a : Maybe ℕ
+a = just 1
+b : Maybe (Maybe Bool)
+b = just nothing
+c : just 1 ≡ just (0 + 1)
+c = refl
+wrap : ℕ → Maybe ℕ
+wrap = just
+|});
   it "should ensure that a constructor takes its parameters as hidden arguments"
-    a_constructor_takes_its_parameters_as_hidden_arguments;
+    (fun () ->
+      (* Before its own hidden arguments, by position or by name. *)
+      accepts
+        (vec
+       ^ {|
+a : Vec ℕ 1
+a = _∷_ {ℕ} {0} 1 []
+b : Vec ℕ 1
+b = _∷_ {n = 0} 1 []
+c : Vec ℕ 1
+c = _∷_ {A = ℕ} 1 []
+d : a ≡ b
+d = refl
+data Box (A : Set) : Set where
+  box : A → Box A
+e = box {ℕ} 1
+f : e ≡ box 1
+f = refl
+|}
+        );
+      (* So the first hidden argument is the parameter, not the length. *)
+      rejects (vec ^ "a : Vec ℕ 1\na = _∷_ {0} 1 []\n") "Nat !=< Set";
+      (* A parameter that is written must be the one the type asks for. *)
+      rejects (vec ^ "a : Vec ℕ 1\na = _∷_ {Bool} 1 []\n") "Bool !=< Nat");
   it
     "should ensure that the result of an application is compared before its \
-     arguments"
-    the_result_of_an_application_is_compared_before_its_arguments;
-  it "should ensure that sorts are names until they are shadowed"
-    sorts_are_names_until_they_are_shadowed;
-  it "should ensure that definitions in a module take its parameters"
-    definitions_in_a_module_take_its_parameters;
-  it "should ensure that misused names are reported" misused_names_are_reported
+     arguments" (fun () ->
+      (* The type of the argument is known only once the result has said which
+     boolean it is; the level of the result is a solved metavariable applied
+     to the argument, which is no dependency. *)
+      accepts
+        ("open import Agda.Primitive using (Level)\n" ^ reflects
+       ^ {|
+r₁ : Reflects ⊥ false
+r₁ = of λ ()
+r₂ : Reflects ℕ true
+r₂ = of 3
+r₃ : Reflects ⊥ false
+r₃ = of (λ x → x)
+|}
+        );
+      rejects
+        ("open import Agda.Primitive using (Level)\n" ^ reflects
+       ^ "r : Reflects ℕ false\nr = of 3\n")
+        "Nat !=< Nat → ⊥";
+      (* A result that does not fit is reported for the application. *)
+      rejects
+        {|
+const : {A B : Set} → A → B → A
+const x _ = x
+b : Bool → ℕ → Bool
+b = const (λ x → x) 5
+|}
+        "!=<";
+      (* A result that is still a metavariable is not compared first: the pair
+     decides what its component is, hidden arguments and all. *)
+      accepts
+        {|
+open import Agda.Builtin.Sigma using (Σ; _,_; fst; snd)
+Both : Set₁
+Both = Σ ({A : Set} → A → A) (λ _ → {A : Set} → A → A → A)
+first : Both → {A : Set} → A → A
+first p = fst p
+second : Both → ℕ → ℕ → ℕ
+second p = snd p
+|};
+      (* A function written out waits for the other arguments when they are to
+     say what its argument is: [v] below takes a hidden argument first,
+     which only the pair tells. *)
+      accepts
+        {|
+open import Agda.Builtin.Sigma using (Σ; _,_; fst; snd)
+map₂ : ∀ {A : Set} {B C : A → Set} → (∀ {x} → B x → C x) → Σ A B → Σ A C
+map₂ f (x , y) = (x , f y)
+P : ℕ → Set
+P n = ∀ {z : ℕ} → z ≡ n → n ≡ z
+Q : ℕ → Set
+Q n = n ≡ n
+t : Σ ℕ P → Σ ℕ Q
+t p = map₂ (λ v → v refl) p
+|};
+      (* An argument that the result depends on is checked first, as before. *)
+      accepts
+        {|
+data Vec (A : Set) : ℕ → Set where
+  nil : Vec A zero
+replicate : {A : Set} (n : ℕ) → A → Vec A zero → Vec A n → Vec A n
+replicate n x e v = v
+a : Vec ℕ zero
+a = replicate zero 1 nil nil
+|});
+  it "should ensure that sorts are names until they are shadowed" (fun () ->
+      accepts "a : Set₁\na = Set\n";
+      accepts
+        {|
+open import Agda.Primitive using (Level; lzero; lsuc; Setω)
+u : (ℓ : Level) → Set (lsuc ℓ)
+u ℓ = Set ℓ
+v : u lzero
+v = ℕ
+every : Setω
+every = (ℓ : Level) → Set ℓ
+|};
+      (* Setω is a name of Agda.Primitive, and Prop needs an unsupported option. *)
+      rejects "every : Setω\nevery = (A : Set) → A\n" "not in scope: Setω";
+      rejects "a : Set₁\na = Prop\n" "not in scope: Prop";
+      rejects "a : Set₂\na = Prop₁\n" "not in scope: Prop₁";
+      rejects "a : Set\na = Set ℕ ℕ\n" "at most one explicit level");
+  it "should ensure that definitions in a module take its parameters" (fun () ->
+      accepts
+        {|
+module M (A : Set) (a : A) where
+  it : A
+  it = a
+  twice : (A → A) → A
+  twice f = f (f it)
+inside : M.it ℕ 3 ≡ 3
+inside = refl
+applied : M.twice ℕ 3 suc ≡ 5
+applied = refl
+|});
+  it "should ensure that misused names are reported" (fun () ->
+      rejects {|
+variable
+  A : Set
+f : ℕ
+f = A
+|} "generalizable variable";
+      rejects "f : .ℕ → ℕ\nf n = n\n" "n is irrelevant")

@@ -1,180 +1,195 @@
 open Test_support
 open Source_cases
 
-let nat = {|
+let () =
+  describe "pragmas" @@ fun it ->
+  let nat =
+    {|
 data N : Set where
   z : N
   s : N → N
 {-# BUILTIN NATURAL N #-}
 |}
+  in
 
-let bool =
-  {|
+  let bool =
+    {|
 data B : Set where
   ff tt : B
 {-# BUILTIN BOOL B #-}
 {-# BUILTIN TRUE tt #-}
 {-# BUILTIN FALSE ff #-}
 |}
+  in
 
-let equality = {|
+  let equality =
+    {|
 data _≡_ {A : Set} (x : A) : A → Set where
   refl : x ≡ x
 |}
-
-let options_restrict_what_is_accepted () =
-  accepts ~options:"{-# OPTIONS --safe --without-K #-}\n" "x : ℕ\nx = 0\n";
-  rejects ~options:"{-# OPTIONS --safe #-}\n" "postulate\n  A : Set\n"
-    "postulates are not allowed with --safe";
-  accepts "postulate\n  A : Set\n";
-  (* Later options override earlier ones. *)
-  accepts ~options:"{-# OPTIONS --without-K --with-K #-}\n"
-    "uip : (x : ℕ) (p : x ≡ x) → p ≡ refl\nuip x refl = refl\n"
-
-let options_that_cannot_be_honoured_are_refused () =
-  rejects ~options:"{-# OPTIONS --type-in-type #-}\n" "" "unsupported: option";
-  rejects ~options:"{-# OPTIONS --cubical #-}\n" "" "unsupported: option";
-  rejects ~options:"{-# OPTIONS --prop #-}\n" "" "unsupported: option";
-  rejects ~options:"{-# OPTIONS --rewriting #-}\n" "" "unsupported: option";
-  (* These change what must be rejected, which is not implemented. *)
-  rejects ~options:"{-# OPTIONS --level-universe #-}\n" "" "unsupported: option";
-  rejects ~options:"{-# OPTIONS --no-import-sorts #-}\n" ""
-    "unsupported: option";
-  rejects ~options:"{-# OPTIONS -Werror #-}\n" "" "unsupported: option";
-  accepts
-    ~options:"{-# OPTIONS --warning=noUserWarning -WnoUnreachableClauses #-}\n"
-    ""
-
-let pragmas_that_weaken_checking_are_refused () =
-  rejects "{-# TERMINATING #-}\nloop : ℕ → ℕ\nloop n = loop n\n"
-    "unsupported: pragma TERMINATING";
-  rejects "{-# NON_TERMINATING #-}\nloop : ℕ → ℕ\nloop n = loop n\n"
-    "unsupported: pragma NON_TERMINATING";
-  rejects
-    "{-# NO_POSITIVITY_CHECK #-}\n\
-     data Bad : Set where\n\
-    \  bad : (Bad → ℕ) → Bad\n"
-    "unsupported: pragma NO_POSITIVITY_CHECK";
-  rejects "{-# REWRITE x #-}\n" "unsupported: pragma REWRITE";
-  (* Pragmas for code generation do not affect checking. *)
-  accepts
-    "id : ℕ → ℕ\nid n = n\n{-# INLINE id #-}\n{-# COMPILE GHC id = id #-}\n"
-
-let natural_literals_need_a_natural_number_type () =
-  accepts ~bare:true (nat ^ equality ^ "a : s (s z) ≡ 2\na = refl\n");
-  rejects ~bare:true "data U : Set where\n  u : U\n{-# BUILTIN NATURAL U #-}\n"
-    "NATURAL needs exactly two constructors";
-  rejects ~bare:true
-    "data P : Set where\n  a b : P\n{-# BUILTIN NATURAL P #-}\n"
-    "NATURAL needs zero and successor constructors";
-  (* The successor must take a number, not something else. *)
-  rejects ~bare:true
-    "data U : Set where\n\
-    \  u : U\n\
-     data W : Set where\n\
-    \  z : W\n\
-    \  s : U → W\n\
-     {-# BUILTIN NATURAL W #-}\n"
-    "NATURAL needs zero and successor constructors";
-  rejects ~bare:true "{-# BUILTIN NATURAL Missing #-}\n" "expected a datatype"
-
-let an_arithmetic_builtin_must_satisfy_its_equations () =
-  let plus = "_+_ : N → N → N\nz + n = n\ns m + n = s (m + n)\n" in
-  accepts ~bare:true
-    (nat ^ equality ^ plus
-   ^ "{-# BUILTIN NATPLUS _+_ #-}\na : (20 + 22) ≡ 42\na = refl\n");
-  (* Any other function would make literals compute differently from clauses. *)
-  rejects ~bare:true
-    (nat ^ "bad : N → N → N\nbad m n = z\n{-# BUILTIN NATPLUS bad #-}\n")
-    "does not satisfy the defining equations";
-  rejects ~bare:true
-    (nat
-   ^ "bad : N → N → N\n\
-      bad z n = n\n\
-      bad (s m) n = bad m n\n\
-      {-# BUILTIN NATPLUS bad #-}\n")
-    "does not satisfy the defining equations";
-  rejects ~bare:true
-    (nat ^ "one : N → N\none n = n\n{-# BUILTIN NATPLUS one #-}\n")
-    "does not have the type of the builtin";
-  rejects ~bare:true
-    (nat ^ plus ^ "{-# BUILTIN NATPLUS _+_ #-}\n{-# BUILTIN NATTIMES _+_ #-}\n")
-    "does not satisfy the defining equations";
-  rejects ~bare:true
-    (nat
-   ^ "_*_ : N → N → N\nz * n = z\ns m * n = n\n{-# BUILTIN NATTIMES _*_ #-}\n")
-    "needs the builtin NATPLUS first";
-  rejects ~bare:true
-    ("data N : Set where\n  z : N\n  s : N → N\n" ^ plus
-   ^ "{-# BUILTIN NATPLUS _+_ #-}\n")
-    "needs the builtin NATURAL first"
-
-let division_helpers_are_verified_like_the_other_builtins () =
-  let div =
-    "div-helper : N → N → N → N → N\n\
-     div-helper k m z j = k\n\
-     div-helper k m (s n) z = div-helper (s k) m n m\n\
-     div-helper k m (s n) (s j) = div-helper k m n j\n"
   in
-  accepts ~bare:true
-    (nat ^ equality ^ div
-   ^ "{-# BUILTIN NATDIVSUCAUX div-helper #-}\n\
-      a : div-helper 0 2 17 2 ≡ 5\n\
-      a = refl\n");
-  (* A function that ignores its arguments would disagree with the kernel's
+
+  let strict_type =
+    "∀ {a b : Level} {A : Set a} {B : A → Set b} (x : A) → ((y : A) → B y) → B \
+     x"
+  in
+  it "should ensure that options restrict what is accepted" (fun () ->
+      accepts ~options:"{-# OPTIONS --safe --without-K #-}\n" "x : ℕ\nx = 0\n";
+      rejects ~options:"{-# OPTIONS --safe #-}\n" "postulate\n  A : Set\n"
+        "postulates are not allowed with --safe";
+      accepts "postulate\n  A : Set\n";
+      (* Later options override earlier ones. *)
+      accepts ~options:"{-# OPTIONS --without-K --with-K #-}\n"
+        "uip : (x : ℕ) (p : x ≡ x) → p ≡ refl\nuip x refl = refl\n");
+  it "should ensure that options that cannot be honoured are refused" (fun () ->
+      rejects ~options:"{-# OPTIONS --type-in-type #-}\n" ""
+        "unsupported: option";
+      rejects ~options:"{-# OPTIONS --cubical #-}\n" "" "unsupported: option";
+      rejects ~options:"{-# OPTIONS --prop #-}\n" "" "unsupported: option";
+      rejects ~options:"{-# OPTIONS --rewriting #-}\n" "" "unsupported: option";
+      (* These change what must be rejected, which is not implemented. *)
+      rejects ~options:"{-# OPTIONS --level-universe #-}\n" ""
+        "unsupported: option";
+      rejects ~options:"{-# OPTIONS --no-import-sorts #-}\n" ""
+        "unsupported: option";
+      rejects ~options:"{-# OPTIONS -Werror #-}\n" "" "unsupported: option";
+      accepts
+        ~options:
+          "{-# OPTIONS --warning=noUserWarning -WnoUnreachableClauses #-}\n"
+        "");
+  it "should ensure that pragmas that weaken checking are refused" (fun () ->
+      rejects "{-# TERMINATING #-}\nloop : ℕ → ℕ\nloop n = loop n\n"
+        "unsupported: pragma TERMINATING";
+      rejects "{-# NON_TERMINATING #-}\nloop : ℕ → ℕ\nloop n = loop n\n"
+        "unsupported: pragma NON_TERMINATING";
+      rejects
+        "{-# NO_POSITIVITY_CHECK #-}\n\
+         data Bad : Set where\n\
+        \  bad : (Bad → ℕ) → Bad\n"
+        "unsupported: pragma NO_POSITIVITY_CHECK";
+      rejects "{-# REWRITE x #-}\n" "unsupported: pragma REWRITE";
+      (* Pragmas for code generation do not affect checking. *)
+      accepts
+        "id : ℕ → ℕ\nid n = n\n{-# INLINE id #-}\n{-# COMPILE GHC id = id #-}\n");
+  it "should ensure that natural literals need a natural number type" (fun () ->
+      accepts ~bare:true (nat ^ equality ^ "a : s (s z) ≡ 2\na = refl\n");
+      rejects ~bare:true
+        "data U : Set where\n  u : U\n{-# BUILTIN NATURAL U #-}\n"
+        "NATURAL needs exactly two constructors";
+      rejects ~bare:true
+        "data P : Set where\n  a b : P\n{-# BUILTIN NATURAL P #-}\n"
+        "NATURAL needs zero and successor constructors";
+      (* The successor must take a number, not something else. *)
+      rejects ~bare:true
+        "data U : Set where\n\
+        \  u : U\n\
+         data W : Set where\n\
+        \  z : W\n\
+        \  s : U → W\n\
+         {-# BUILTIN NATURAL W #-}\n"
+        "NATURAL needs zero and successor constructors";
+      rejects ~bare:true "{-# BUILTIN NATURAL Missing #-}\n"
+        "expected a datatype");
+  it "should ensure that an arithmetic builtin must satisfy its equations"
+    (fun () ->
+      let plus = "_+_ : N → N → N\nz + n = n\ns m + n = s (m + n)\n" in
+      accepts ~bare:true
+        (nat ^ equality ^ plus
+       ^ "{-# BUILTIN NATPLUS _+_ #-}\na : (20 + 22) ≡ 42\na = refl\n");
+      (* Any other function would make literals compute differently from clauses. *)
+      rejects ~bare:true
+        (nat ^ "bad : N → N → N\nbad m n = z\n{-# BUILTIN NATPLUS bad #-}\n")
+        "does not satisfy the defining equations";
+      rejects ~bare:true
+        (nat
+       ^ "bad : N → N → N\n\
+          bad z n = n\n\
+          bad (s m) n = bad m n\n\
+          {-# BUILTIN NATPLUS bad #-}\n")
+        "does not satisfy the defining equations";
+      rejects ~bare:true
+        (nat ^ "one : N → N\none n = n\n{-# BUILTIN NATPLUS one #-}\n")
+        "does not have the type of the builtin";
+      rejects ~bare:true
+        (nat ^ plus
+       ^ "{-# BUILTIN NATPLUS _+_ #-}\n{-# BUILTIN NATTIMES _+_ #-}\n")
+        "does not satisfy the defining equations";
+      rejects ~bare:true
+        (nat
+       ^ "_*_ : N → N → N\n\
+          z * n = z\n\
+          s m * n = n\n\
+          {-# BUILTIN NATTIMES _*_ #-}\n")
+        "needs the builtin NATPLUS first";
+      rejects ~bare:true
+        ("data N : Set where\n  z : N\n  s : N → N\n" ^ plus
+       ^ "{-# BUILTIN NATPLUS _+_ #-}\n")
+        "needs the builtin NATURAL first");
+  it "should ensure that division helpers are verified like the other builtins"
+    (fun () ->
+      let div =
+        "div-helper : N → N → N → N → N\n\
+         div-helper k m z j = k\n\
+         div-helper k m (s n) z = div-helper (s k) m n m\n\
+         div-helper k m (s n) (s j) = div-helper k m n j\n"
+      in
+      accepts ~bare:true
+        (nat ^ equality ^ div
+       ^ "{-# BUILTIN NATDIVSUCAUX div-helper #-}\n\
+          a : div-helper 0 2 17 2 ≡ 5\n\
+          a = refl\n");
+      (* A function that ignores its arguments would disagree with the kernel's
      division on literals. *)
-  rejects ~bare:true
-    (nat
-   ^ "bad : N → N → N → N → N\n\
-      bad k m n j = z\n\
-      {-# BUILTIN NATDIVSUCAUX bad #-}\n")
-    "does not satisfy the defining equations";
-  rejects ~bare:true
-    (nat ^ div ^ "{-# BUILTIN NATMODSUCAUX div-helper #-}\n")
-    "does not satisfy the defining equations";
-  rejects ~bare:true
-    (nat ^ "two : N → N → N\ntwo m n = n\n{-# BUILTIN NATDIVSUCAUX two #-}\n")
-    "does not have the type of the builtin"
-
-let comparisons_need_the_booleans () =
-  let equal =
-    "_==_ : N → N → B\nz == z = tt\ns m == s n = m == n\n_ == _ = ff\n"
-  in
-  accepts ~bare:true
-    (nat ^ bool ^ equality ^ equal
-   ^ "{-# BUILTIN NATEQUALS _==_ #-}\n\
-      a : (7 == 7) ≡ tt\n\
-      a = refl\n\
-      b : (7 == 8) ≡ ff\n\
-      b = refl\n");
-  rejects ~bare:true
-    (nat ^ bool ^ equal ^ "{-# BUILTIN NATLESS _==_ #-}\n")
-    "does not satisfy the defining equations";
-  rejects ~bare:true "data B : Set where\n  a b c : B\n{-# BUILTIN BOOL B #-}\n"
-    "BOOL needs exactly two constant constructors";
-  rejects ~bare:true
-    "data B : Set where\n\
-    \  ff tt : B\n\
-     {-# BUILTIN BOOL B #-}\n\
-     {-# BUILTIN TRUE tt #-}\n\
-     {-# BUILTIN FALSE tt #-}\n"
-    "TRUE and FALSE need different constructors";
-  rejects ~bare:true
-    "data B : Set where\n\
-    \  ff tt : B\n\
-     data C : Set where\n\
-    \  c : C\n\
-     {-# BUILTIN BOOL B #-}\n\
-     {-# BUILTIN TRUE c #-}\n"
-    "TRUE needs a constructor of BOOL"
-
-let strict_type =
-  "∀ {a b : Level} {A : Set a} {B : A → Set b} (x : A) → ((y : A) → B y) → B x"
-
-let strict_primitives_follow_their_telescope () =
-  let safe = "{-# OPTIONS --safe #-}\n" in
-  accepts ~options:safe
-    {|
+      rejects ~bare:true
+        (nat
+       ^ "bad : N → N → N → N → N\n\
+          bad k m n j = z\n\
+          {-# BUILTIN NATDIVSUCAUX bad #-}\n")
+        "does not satisfy the defining equations";
+      rejects ~bare:true
+        (nat ^ div ^ "{-# BUILTIN NATMODSUCAUX div-helper #-}\n")
+        "does not satisfy the defining equations";
+      rejects ~bare:true
+        (nat
+       ^ "two : N → N → N\ntwo m n = n\n{-# BUILTIN NATDIVSUCAUX two #-}\n")
+        "does not have the type of the builtin");
+  it "should ensure that comparisons need the booleans" (fun () ->
+      let equal =
+        "_==_ : N → N → B\nz == z = tt\ns m == s n = m == n\n_ == _ = ff\n"
+      in
+      accepts ~bare:true
+        (nat ^ bool ^ equality ^ equal
+       ^ "{-# BUILTIN NATEQUALS _==_ #-}\n\
+          a : (7 == 7) ≡ tt\n\
+          a = refl\n\
+          b : (7 == 8) ≡ ff\n\
+          b = refl\n");
+      rejects ~bare:true
+        (nat ^ bool ^ equal ^ "{-# BUILTIN NATLESS _==_ #-}\n")
+        "does not satisfy the defining equations";
+      rejects ~bare:true
+        "data B : Set where\n  a b c : B\n{-# BUILTIN BOOL B #-}\n"
+        "BOOL needs exactly two constant constructors";
+      rejects ~bare:true
+        "data B : Set where\n\
+        \  ff tt : B\n\
+         {-# BUILTIN BOOL B #-}\n\
+         {-# BUILTIN TRUE tt #-}\n\
+         {-# BUILTIN FALSE tt #-}\n"
+        "TRUE and FALSE need different constructors";
+      rejects ~bare:true
+        "data B : Set where\n\
+        \  ff tt : B\n\
+         data C : Set where\n\
+        \  c : C\n\
+         {-# BUILTIN BOOL B #-}\n\
+         {-# BUILTIN TRUE c #-}\n"
+        "TRUE needs a constructor of BOOL");
+  it "should check the telescope and reduction rule of strict primitives"
+    (fun () ->
+      let safe = "{-# OPTIONS --safe #-}\n" in
+      accepts ~options:safe
+        {|
 open import Agda.Builtin.Strict
 
 closed : primForce 2 suc ≡ 3
@@ -183,80 +198,57 @@ closed = refl
 lemma : ∀ (x : ℕ) → primForce x suc ≡ suc x
 lemma x = primForceLemma x suc
 |};
-  rejects ~options:safe
-    {|
+      rejects ~options:safe
+        {|
 open import Agda.Builtin.Strict
 
 neutral : ∀ (x : ℕ) → primForce x suc ≡ suc x
 neutral x = refl
 |}
-    "!=";
-  rejects ~options:safe "primitive\n  bogus : ℕ\n"
-    "unsupported: primitive bogus";
-  rejects ~options:safe "primitive\n  primForce : ℕ\n"
-    "primForce does not have the type of the primitive";
-  rejects "postulate\n  primForce : ℕ\nprimitive\n  primForceLemma : ℕ\n"
-    "primForceLemma needs primForce in scope";
-  rejects ~options:safe
-    ("open import Agda.Primitive using (Level)\n" ^ "primitive\n  primForce : "
-   ^ "∀ {a b : Level} {A : Set a} (B : A → Set b) (x : A) → ((y : A) → B y) → \
-      B x\n")
-    "primForce does not have the type of the primitive";
-  rejects ~options:safe
-    ("open import Agda.Primitive using (Level)\n" ^ "primitive\n  primForce : "
-   ^ strict_type ^ "\n  primForceLemma : " ^ strict_type ^ "\n")
-    "primForceLemma does not have the type of the primitive";
-  rejects ~options:safe
-    "module Inside (X : Set) where\n  primitive\n    primForce : X\n"
-    "primitive declarations in a parameterized context";
-  rejects ~options:safe "primitive\n  primForce = 1\n"
-    "only explicit relevant type signatures can declare primitives"
-
-let the_strict_lemma_needs_the_identity_constructor () =
-  let force =
-    "open import Agda.Primitive using (Level)\nprimitive\n  primForce : "
-    ^ strict_type ^ "\n"
-  in
-  let equality =
-    "data Eq {a : Level} {A : Set a} (x : A) : A → Set a where\n"
-  in
-  let lemma =
-    {|
+        "!=";
+      rejects ~options:safe "primitive\n  bogus : ℕ\n"
+        "unsupported: primitive bogus";
+      rejects ~options:safe "primitive\n  primForce : ℕ\n"
+        "primForce does not have the type of the primitive";
+      rejects "postulate\n  primForce : ℕ\nprimitive\n  primForceLemma : ℕ\n"
+        "primForceLemma needs primForce in scope";
+      rejects ~options:safe
+        ("open import Agda.Primitive using (Level)\n"
+       ^ "primitive\n  primForce : "
+       ^ "∀ {a b : Level} {A : Set a} (B : A → Set b) (x : A) → ((y : A) → B \
+          y) → B x\n")
+        "primForce does not have the type of the primitive";
+      rejects ~options:safe
+        ("open import Agda.Primitive using (Level)\n"
+       ^ "primitive\n  primForce : " ^ strict_type ^ "\n  primForceLemma : "
+       ^ strict_type ^ "\n")
+        "primForceLemma does not have the type of the primitive";
+      rejects ~options:safe
+        "module Inside (X : Set) where\n  primitive\n    primForce : X\n"
+        "primitive declarations in a parameterized context";
+      rejects ~options:safe "primitive\n  primForce = 1\n"
+        "only explicit relevant type signatures can declare primitives");
+  it "should require an identity constructor for the strict lemma" (fun () ->
+      let force =
+        "open import Agda.Primitive using (Level)\nprimitive\n  primForce : "
+        ^ strict_type ^ "\n"
+      in
+      let equality =
+        "data Eq {a : Level} {A : Set a} (x : A) : A → Set a where\n"
+      in
+      let lemma =
+        {|
 {-# BUILTIN EQUALITY Eq #-}
 primitive
   primForceLemma : ∀ {a b : Level} {A : Set a} {B : A → Set b}
     (x : A) (f : (y : A) → B y) → Eq (primForce x f) (f x)
 |}
-  in
-  accepts ~bare:true (force ^ equality ^ "  same : Eq x x\n" ^ lemma);
-  rejects ~bare:true
-    (force ^ equality ^ "  fake : (y : A) → Eq x y\n" ^ lemma)
-    "primForceLemma needs the standard equality type"
-
-let malformed_and_unknown_pragmas_are_errors () =
-  rejects "{-# BUILTIN FROBNICATE ℕ #-}\n" "unsupported: builtin FROBNICATE";
-  rejects "{-# FROBNICATE #-}\n" "unsupported: pragma FROBNICATE";
-  rejects "{-# #-}\n" "empty pragma"
-
-let () =
-  describe "pragmas" @@ fun it ->
-  it "should ensure that options restrict what is accepted"
-    options_restrict_what_is_accepted;
-  it "should ensure that options that cannot be honoured are refused"
-    options_that_cannot_be_honoured_are_refused;
-  it "should ensure that pragmas that weaken checking are refused"
-    pragmas_that_weaken_checking_are_refused;
-  it "should ensure that natural literals need a natural number type"
-    natural_literals_need_a_natural_number_type;
-  it "should ensure that an arithmetic builtin must satisfy its equations"
-    an_arithmetic_builtin_must_satisfy_its_equations;
-  it "should ensure that division helpers are verified like the other builtins"
-    division_helpers_are_verified_like_the_other_builtins;
-  it "should ensure that comparisons need the booleans"
-    comparisons_need_the_booleans;
-  it "should check the telescope and reduction rule of strict primitives"
-    strict_primitives_follow_their_telescope;
-  it "should require an identity constructor for the strict lemma"
-    the_strict_lemma_needs_the_identity_constructor;
-  it "should ensure that malformed and unknown pragmas are errors"
-    malformed_and_unknown_pragmas_are_errors
+      in
+      accepts ~bare:true (force ^ equality ^ "  same : Eq x x\n" ^ lemma);
+      rejects ~bare:true
+        (force ^ equality ^ "  fake : (y : A) → Eq x y\n" ^ lemma)
+        "primForceLemma needs the standard equality type");
+  it "should ensure that malformed and unknown pragmas are errors" (fun () ->
+      rejects "{-# BUILTIN FROBNICATE ℕ #-}\n" "unsupported: builtin FROBNICATE";
+      rejects "{-# FROBNICATE #-}\n" "unsupported: pragma FROBNICATE";
+      rejects "{-# #-}\n" "empty pragma")

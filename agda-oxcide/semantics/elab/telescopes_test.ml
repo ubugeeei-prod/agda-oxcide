@@ -1,27 +1,61 @@
 open Test_support
 open Source_cases
 
-let levels =
-  {|
+let () =
+  describe "telescopes" @@ fun it ->
+  let levels =
+    {|
 open import Agda.Primitive using (Level; lzero; lsuc; _⊔_)
 variable
   a b : Level
   A B : Set a
   x y : A
 |}
-
-let module_parameters_are_generalized () =
-  let variables =
-    "open import Agda.Primitive using (Level)\n\
-     variable\n\
-    \  a : Level\n\
-    \  A : Set a\n"
   in
-  (* The variables a parameter's type mentions become hidden parameters of
+  it "should retain lexical parameters and share earlier telescope levels"
+    (fun () ->
+      accepts
+        {|
+module Owner (X : Set) where
+  variable
+    Family : X → Set
+    selected : (x : X) → Family x
+
+  module Shadow (X : Set) where
+    module Evidence (p : selected ≡ selected) where
+      result : selected ≡ selected
+      result = p
+
+proof :
+  Owner.Shadow.Evidence.result ℕ Bool {λ _ → ℕ} {λ _ → 0} refl ≡ refl
+proof = refl
+|};
+      accepts
+        {|
+open import Agda.Primitive using (Level; lzero)
+variable
+  a : Level
+  Carrier : Set a
+
+module Shared (A : Set a) (x : Carrier) where
+  value : Carrier
+  value = x
+
+shared : Shared.value {lzero} {ℕ} ℕ 0 ≡ 0
+shared = refl
+|});
+  it "should ensure that module parameters are generalized" (fun () ->
+      let variables =
+        "open import Agda.Primitive using (Level)\n\
+         variable\n\
+        \  a : Level\n\
+        \  A : Set a\n"
+      in
+      (* The variables a parameter's type mentions become hidden parameters of
      the module, and of everything in it. *)
-  accepts
-    (variables
-   ^ {|
+      accepts
+        (variables
+       ^ {|
 module _ (f : A → A) where
   twice : A → A
   twice x = f (f x)
@@ -37,12 +71,12 @@ u = refl
 v : Named.self {A = ℕ} 4 ≡ 4
 v = refl
 |}
-    );
-  (* The variables stand before every written parameter, in the order they
+        );
+      (* The variables stand before every written parameter, in the order they
      are first used. *)
-  accepts
-    (variables
-   ^ {|
+      accepts
+        (variables
+       ^ {|
 open import Agda.Primitive using (_⊔_; lzero)
 variable
   b : Level
@@ -65,10 +99,10 @@ record R (A : Set a) (B : Set b) : Set (a ⊔ b) where
 w : R {lzero} {lzero} ℕ Bool
 w = both 1 true
 |}
-    );
-  rejects
-    (variables
-   ^ {|
+        );
+      rejects
+        (variables
+       ^ {|
 open import Agda.Primitive using (_⊔_; lzero)
 variable
   b : Level
@@ -78,34 +112,35 @@ module M (A : Set a) (B : Set b) where
 v : ℕ
 v = M.first {lzero} ℕ {lzero} Bool 1 true
 |}
-    )
-    "unexpected hidden argument";
-  (* A name that an earlier parameter binds is that parameter. *)
-  accepts
-    (variables
-   ^ {|
+        )
+        "unexpected hidden argument";
+      (* A name that an earlier parameter binds is that parameter. *)
+      accepts
+        (variables
+       ^ {|
 data Q (A : Set) (x : A) : Set where
   q : Q A x
 s : Q ℕ 3
 s = q
-|});
-  (* Inside the module the variable is that parameter, not a new one. *)
-  rejects
-    (variables
-   ^ {|
+|}
+        );
+      (* Inside the module the variable is that parameter, not a new one. *)
+      rejects
+        (variables
+       ^ {|
 module _ (x : A) where
   other : A → ℕ
   other y = 0
 bad : other 1 true ≡ 0
 bad = refl
 |}
-    )
-    "!=<";
-  (* The same holds for the parameters of a datatype or a record: the
+        )
+        "!=<";
+      (* The same holds for the parameters of a datatype or a record: the
      variables come first, hidden, and the written names keep their places. *)
-  accepts
-    (variables
-   ^ {|
+      accepts
+        (variables
+       ^ {|
 data Box (x : A) : Set where
   box : Box x
 b : Box 3
@@ -123,14 +158,29 @@ data Later A where
 l : Later ℕ
 l = now 1
 |}
-    )
-
-let a_telescope_gives_each_variable_its_own_levels () =
-  (* The parameters of a module are generalized before they are elaborated,
+        ));
+  it "should ensure that a parameter without a type may get it from the body"
+    (fun () ->
+      accepts
+        {|
+module _ {A : Set} {e} (f : A → A) where
+  g : e ≡ f e → A
+  g _ = e
+t : ℕ
+t = g {e = 3} (λ x → x) refl
+|};
+      (* What neither the telescope nor the body says is still unknown when the
+     module ends. *)
+      rejects
+        "module _ {A : Set} {e} (f : A → A) where\n  g : A → A\n  g x = f x\n"
+        "unsolved metavariable");
+  it "should ensure that a telescope gives each variable its own levels"
+    (fun () ->
+      (* The parameters of a module are generalized before they are elaborated,
      so the variables their types mention are shared, except levels. *)
-  accepts
-    (levels
-   ^ {|
+      accepts
+        (levels
+       ^ {|
 module M (f : A → B) where
   apply : A → B
   apply z = f z
@@ -139,61 +189,4 @@ t = M.apply
 u : (Set → ℕ) → Set → ℕ
 u = M.apply {lsuc lzero} {Set} {lzero} {ℕ}
 |}
-    )
-
-let a_parameter_without_a_type_may_get_it_from_the_body () =
-  accepts
-    {|
-module _ {A : Set} {e} (f : A → A) where
-  g : e ≡ f e → A
-  g _ = e
-t : ℕ
-t = g {e = 3} (λ x → x) refl
-|};
-  (* What neither the telescope nor the body says is still unknown when the
-     module ends. *)
-  rejects "module _ {A : Set} {e} (f : A → A) where\n  g : A → A\n  g x = f x\n"
-    "unsolved metavariable"
-
-let telescope_dependencies_keep_their_lexical_parameters () =
-  accepts
-    {|
-module Owner (X : Set) where
-  variable
-    Family : X → Set
-    selected : (x : X) → Family x
-
-  module Shadow (X : Set) where
-    module Evidence (p : selected ≡ selected) where
-      result : selected ≡ selected
-      result = p
-
-proof :
-  Owner.Shadow.Evidence.result ℕ Bool {λ _ → ℕ} {λ _ → 0} refl ≡ refl
-proof = refl
-|};
-  accepts
-    {|
-open import Agda.Primitive using (Level; lzero)
-variable
-  a : Level
-  Carrier : Set a
-
-module Shared (A : Set a) (x : Carrier) where
-  value : Carrier
-  value = x
-
-shared : Shared.value {lzero} {ℕ} ℕ 0 ≡ 0
-shared = refl
-|}
-
-let () =
-  describe "telescopes" @@ fun it ->
-  it "should retain lexical parameters and share earlier telescope levels"
-    telescope_dependencies_keep_their_lexical_parameters;
-  it "should ensure that module parameters are generalized"
-    module_parameters_are_generalized;
-  it "should ensure that a parameter without a type may get it from the body"
-    a_parameter_without_a_type_may_get_it_from_the_body;
-  it "should ensure that a telescope gives each variable its own levels"
-    a_telescope_gives_each_variable_its_own_levels
+        ))

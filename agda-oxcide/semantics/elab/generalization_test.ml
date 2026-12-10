@@ -1,20 +1,23 @@
 open Test_support
 open Source_cases
 
-let levels =
-  {|
+let () =
+  describe "generalization" @@ fun it ->
+  let levels =
+    {|
 open import Agda.Primitive using (Level; lzero; lsuc; _⊔_)
 variable
   a b : Level
   A B : Set a
   x y : A
 |}
+  in
 
-let the_variables_in_a_variable's_type_are_its_own () =
-  (* [A] and [B] each have a level, in that order before them. *)
-  accepts
-    (levels
-   ^ {|
+  let the_variables_in_a_variable's_type_are_its_own () =
+    (* [A] and [B] each have a level, in that order before them. *)
+    accepts
+      (levels
+     ^ {|
 conv : (A → B) → A → B
 conv f z = f z
 t : (Set → ℕ) → Set → ℕ
@@ -22,58 +25,59 @@ t = conv
 u : (Set → ℕ) → Set → ℕ
 u = conv {lsuc lzero} {Set} {lzero} {ℕ}
 |}
-    );
-  rejects
-    (levels
-   ^ {|
+      );
+    rejects
+      (levels
+     ^ {|
 conv : (A → B) → A → B
 conv f z = f z
 u : (Set → ℕ) → Set → ℕ
 u = conv {lsuc lzero} {lzero} {Set} {ℕ}
 |}
-    )
-    "Level !=< Set₁";
-  (* Where the signature makes two of them equal they are one argument. *)
-  accepts
-    (levels
-   ^ {|
+      )
+      "Level !=< Set₁";
+    (* Where the signature makes two of them equal they are one argument. *)
+    accepts
+      (levels
+     ^ {|
 same : x ≡ y → y ≡ x
 same refl = refl
 t : 1 ≡ 1
 t = same {lzero} {ℕ} {1} {1} refl
 |}
-    );
-  (* A level that the signature names is another one than the level of a
+      );
+    (* A level that the signature names is another one than the level of a
      variable's type, *)
-  accepts
-    (levels
-   ^ {|
+    accepts
+      (levels
+     ^ {|
 both : (A → Set a) → A → Set a
 both P z = P z
 t : (ℕ → Set₁) → ℕ → Set₁
 t = both
 |}
-    );
-  rejects
-    (levels ^ "pair : A → B → Set (a ⊔ b)\npair {A = A} {B = B} _ _ = A → B\n")
-    "Set (A.a ⊔ B.a) !=< Set (a ⊔ b)";
-  (* and the level of a variable's type has no name to give it by. *)
-  rejects
-    (levels ^ "lvl : A → Level\nlvl {a = ℓ} _ = ℓ\n")
-    "unexpected hidden argument pattern";
-  (* Binders of the signature may be typed by the variables. *)
-  accepts
-    (levels
-   ^ {|
+      );
+    rejects
+      (levels ^ "pair : A → B → Set (a ⊔ b)\npair {A = A} {B = B} _ _ = A → B\n")
+      "Set (A.a ⊔ B.a) !=< Set (a ⊔ b)";
+    (* and the level of a variable's type has no name to give it by. *)
+    rejects
+      (levels ^ "lvl : A → Level\nlvl {a = ℓ} _ = ℓ\n")
+      "unexpected hidden argument pattern";
+    (* Binders of the signature may be typed by the variables. *)
+    accepts
+      (levels
+     ^ {|
 cong-app : ∀ {A : Set a} {B : A → Set b} {f g : (x : A) → B x} →
            f ≡ g → (x : A) → f x ≡ g x
 cong-app refl x = refl
 |}
-    )
+      )
+  in
 
-let a_level_left_open_by_a_variable's_type_is_generalized_too () =
-  accepts
-    {|
+  let a_level_left_open_by_a_variable's_type_is_generalized_too () =
+    accepts
+      {|
 open import Agda.Primitive using (Level; lzero; lsuc)
 variable
   Whatever : Set _
@@ -89,9 +93,9 @@ c = elim {lsuc (lsuc lzero)}
 d : {x : Whatever} → x ≡ x
 d = refl
 |};
-  (* A level that the type fixes is not a new argument. *)
-  rejects
-    {|
+    (* A level that the type fixes is not a new argument. *)
+    rejects
+      {|
 open import Agda.Primitive using (Level; lzero; lsuc)
 variable
   Small : Set
@@ -100,15 +104,16 @@ elim ()
 c : ⊥ → ℕ
 c = elim {lzero}
 |}
-    "!=<"
+      "!=<"
+  in
 
-let a_variable's_type_means_what_it_meant_where_it_was_declared () =
-  (* [y : A] was declared with the generalizable [A]. Inside a module that
+  let a_variable's_type_means_what_it_meant_where_it_was_declared () =
+    (* [y : A] was declared with the generalizable [A]. Inside a module that
      has a parameter of that name, the type of [y] is still its own, and
      here it comes out as [B]. *)
-  accepts
-    (levels
-   ^ {|
+    accepts
+      (levels
+     ^ {|
 variable
   ℓ : Level
 module Chain (R : A → B → Set ℓ) {S : A → B → Set ℓ}
@@ -116,11 +121,22 @@ module Chain (R : A → B → Set ℓ) {S : A → B → Set ℓ}
   begin_ : R x y → S x y
   begin_ = reflexive
 |}
-    )
-
-let a_variable_is_an_argument_only_where_it_is_used () =
-  accepts
-    {|
+      )
+  in
+  it "should ensure that the variables in a variable's type are its own"
+    the_variables_in_a_variable's_type_are_its_own;
+  it
+    "should ensure that a level left open by a variable's type is generalized \
+     too"
+    a_level_left_open_by_a_variable's_type_is_generalized_too;
+  it
+    "should ensure that a variable's type means what it meant where it was \
+     declared"
+    a_variable's_type_means_what_it_meant_where_it_was_declared;
+  it "should ensure that a variable is an argument only where it is used"
+    (fun () ->
+      accepts
+        {|
 variable
   A : Set
   n : ℕ
@@ -140,12 +156,11 @@ postulate
 c : 3 ≡ 3
 c = axiom
 |};
-  (* Outside a signature a variable is no value. *)
-  rejects "variable\n  A : Set\nf : ℕ\nf = A\n" "generalizable variable"
-
-let a_variable_captures_its_declaring_module_parameters () =
-  accepts
-    {|
+      (* Outside a signature a variable is no value. *)
+      rejects "variable\n  A : Set\nf : ℕ\nf = A\n" "generalizable variable");
+  it "should capture the variable's declaring module parameters" (fun () ->
+      accepts
+        {|
 module M (X : Set) where
   variable
     u : X
@@ -157,8 +172,8 @@ module M (X : Set) where
 fromNat : M.N.keep ℕ Bool {u = 0} true ≡ refl
 fromNat = refl
 |};
-  rejects
-    {|
+      rejects
+        {|
 module M (X : Set) where
   variable
     u : X
@@ -172,21 +187,4 @@ module N (X : Set) where
   proof : u ≡ u
   proof = refl
 |}
-    "a generalizable variable from a different module context"
-
-let () =
-  describe "generalization" @@ fun it ->
-  it "should ensure that the variables in a variable's type are its own"
-    the_variables_in_a_variable's_type_are_its_own;
-  it
-    "should ensure that a level left open by a variable's type is generalized \
-     too"
-    a_level_left_open_by_a_variable's_type_is_generalized_too;
-  it
-    "should ensure that a variable's type means what it meant where it was \
-     declared"
-    a_variable's_type_means_what_it_meant_where_it_was_declared;
-  it "should ensure that a variable is an argument only where it is used"
-    a_variable_is_an_argument_only_where_it_is_used;
-  it "should capture the variable's declaring module parameters"
-    a_variable_captures_its_declaring_module_parameters
+        "a generalizable variable from a different module context")

@@ -1,9 +1,95 @@
 open Test_support
 open Source_cases
 
-let hidden_arguments_are_inserted_and_can_be_given () =
-  accepts
-    {|
+let () =
+  describe "expression" @@ fun it ->
+  it "should apply do operands through in-scope operators" (fun () ->
+      accepts
+        {|
+module _ (_>>=_ : ℕ → (ℕ → ℕ) → ℕ) (_>>_ : ℕ → ℕ → ℕ) where
+  infixl 2 _>>_
+  steps : ℕ → ℕ
+  steps x = do
+    x ← suc x
+    3
+    y <- suc x
+    _ ← 9
+    x + y
+
+  same : (x : ℕ) → steps x ≡
+         _>>=_ (suc x) (λ y → _>>_ 3 (_>>=_ (suc y) (λ z → _>>=_ 9 (λ _ → y + z))))
+  same x = refl
+
+single : (do ℕ)
+single = do 7
+|};
+      accepts
+        {|
+apply : (F : Set → Set) → ({A : Set} → A → F A) →
+        ({A B : Set} → F A → (A → F B) → F B) →
+        {A B : Set} → F (A → B) → F A → F B
+apply F wrap _>>=_ mf mx = do
+  f ← mf
+  x ← mx
+  wrap (f x)
+|};
+      rejects
+        "postulate\n  _>>=_ : ℕ → (ℕ → ℕ) → ℕ\nbad : ℕ\nbad = do\n  1\n  2\n"
+        "not in scope for do notation: _>>_";
+      rejects "bad : ℕ\nbad = do\n  x ← 1\n  x\n"
+        "not in scope for do notation: _>>=_";
+      rejects
+        "postulate\n\
+        \  _>>=_ : ℕ → (ℕ → ℕ) → ℕ\n\
+         bad : ℕ\n\
+         bad = do\n\
+        \  x ← x\n\
+        \  x\n"
+        "not in scope: x";
+      rejects
+        "postulate\n\
+        \  _>>=_ : ℕ → (ℕ → ℕ) → ℕ\n\
+         bad : ℕ\n\
+         bad = do\n\
+        \  zero ← 1\n\
+        \  zero\n"
+        "constructor or pattern synonym in a do bind");
+  it "should respect shadowing of generated operators under a do bind"
+    (fun () ->
+      let bind = {|
+_>>=_ : {A B : Set} → A → (A → B) → B
+x >>= k = k x
+|} in
+      let sequence_block =
+        {|
+sequence : ℕ
+sequence = do
+  _>>_ ← (λ (_ _ : ℕ) → 7)
+  1
+  2
+|}
+      in
+      accepts
+        (bind ^ {|
+_>>_ : ℕ → ℕ → ℕ
+x >> y = x + y
+|} ^ sequence_block
+       ^ {|
+sequence-result : sequence ≡ 7
+sequence-result = refl
+
+bind-result : (do
+  _>>=_ ← (λ (_ : ℕ) (_ : ℕ → ℕ) → 8)
+  x ← 1
+  x) ≡ 8
+bind-result = refl
+|}
+        );
+      rejects (bind ^ sequence_block) "not in scope for do notation: _>>_");
+  it "should ensure that hidden arguments are inserted and can be given"
+    (fun () ->
+      accepts
+        {|
 id : {A : Set} → A → A
 id x = x
 a : ℕ
@@ -17,23 +103,24 @@ const x _ = x
 d : ℕ
 d = const {B = Bool} 1 true
 |};
-  rejects {|
+      rejects {|
 id : {A : Set} → A → A
 id x = x
 bad : ℕ
 bad = id {Bool} 1
-|} "!=<";
-  rejects {|
+|}
+        "!=<";
+      rejects {|
 f : ℕ → ℕ
 f x = x
 bad : ℕ
 bad = f {ℕ} 1
 |}
-    "unexpected hidden argument"
-
-let hidden_lambdas_are_inserted_for_hidden_function_types () =
-  accepts
-    {|
+        "unexpected hidden argument");
+  it "should ensure that hidden lambdas are inserted for hidden function types"
+    (fun () ->
+      accepts
+        {|
 id : {A : Set} → A → A
 id = λ x → x
 id′ : {A : Set} → A → A
@@ -45,11 +132,11 @@ use f = f 1
 a : use id ≡ 1
 a = refl
 |};
-  rejects "f : ℕ → ℕ\nf = λ {x} → x\n" "hidden"
-
-let polymorphic_arguments_infer_families_from_hidden_parameters () =
-  accepts
-    {|
+      rejects "f : ℕ → ℕ\nf = λ {x} → x\n" "hidden");
+  it "should infer a family from the rigid arguments of a polymorphic operand"
+    (fun () ->
+      accepts
+        {|
 open import Agda.Builtin.Sigma
 
 module _ (A : Set) (_∼_ : A → A → Set)
@@ -67,15 +154,15 @@ module _ (A : Set) (_∼_ : A → A → Set)
          inferred p ≡ join _∼_ trans p
   same p = refl
 |};
-  accepts
-    {|
+      accepts
+        {|
 poly : {n : ℕ} → n ≡ n
 poly = refl
 fixed : {unused : ℕ} → 3 ≡ 3
 fixed = poly
 |};
-  accepts
-    {|
+      accepts
+        {|
 open import Agda.Builtin.Sigma using (Σ; snd)
 
 compose : {A : Set} {B : A → Set} {C : {x : A} → B x → Set₁} →
@@ -87,37 +174,38 @@ module _ (I : Set) (Code : I → Set) (decode : {i : I} → Code i → Set) wher
   unpack : Σ I Code → Set
   unpack = compose decode snd
 |};
-  rejects
-    "poly : {n : ℕ} → n ≡ n\n\
-     poly = refl\n\
-     bad : {unused : ℕ} → 3 ≡ 4\n\
-     bad = poly\n"
-    "!=<"
-
-let functions_are_applied_to_as_many_arguments_as_they_take () =
-  rejects "f : ℕ → ℕ\nf x = x\nbad : ℕ\nbad = f 1 2\n" "is not a function type";
-  rejects "bad : ℕ\nbad = 1 2\n" "is not a function type";
-  accepts
-    {|
+      rejects
+        "poly : {n : ℕ} → n ≡ n\n\
+         poly = refl\n\
+         bad : {unused : ℕ} → 3 ≡ 4\n\
+         bad = poly\n"
+        "!=<");
+  it
+    "should ensure that functions are applied to as many arguments as they take"
+    (fun () ->
+      rejects "f : ℕ → ℕ\nf x = x\nbad : ℕ\nbad = f 1 2\n"
+        "is not a function type";
+      rejects "bad : ℕ\nbad = 1 2\n" "is not a function type";
+      accepts
+        {|
 apply : {A B : Set} → (A → B) → A → B
 apply f x = f x
 a : apply suc 1 ≡ 2
 a = refl
 b : apply (apply (λ f → f) suc) 1 ≡ 2
 b = refl
-|}
-
-let lambdas_need_a_function_type () =
-  rejects "bad : ℕ\nbad = λ x → x\n" "a lambda cannot have the type";
-  accepts "f : ℕ → ℕ → ℕ\nf = λ x y → x + y\n";
-  accepts "f : (A : Set) → A → A\nf = λ A (x : A) → x\n";
-  rejects "f : (A : Set) → A → A\nf = λ A (x : ℕ) → x\n" "!=<";
-  (* Without an expected type the binder's type is found from its use. *)
-  accepts "a : (λ x → x + 1) 1 ≡ 2\na = refl\n"
-
-let lambda_record_patterns_use_lexical_projections () =
-  let body =
-    {|
+|});
+  it "should ensure that lambdas need a function type" (fun () ->
+      rejects "bad : ℕ\nbad = λ x → x\n" "a lambda cannot have the type";
+      accepts "f : ℕ → ℕ → ℕ\nf = λ x y → x + y\n";
+      accepts "f : (A : Set) → A → A\nf = λ A (x : A) → x\n";
+      rejects "f : (A : Set) → A → A\nf = λ A (x : ℕ) → x\n" "!=<";
+      (* Without an expected type the binder's type is found from its use. *)
+      accepts "a : (λ x → x + 1) 1 ≡ 2\na = refl\n");
+  it "should check dependent record binders through lexical projections"
+    (fun () ->
+      let body =
+        {|
 open import Agda.Builtin.Sigma
 
 second : (A : Set) (B : A → Set) (p : Σ A B) → B (fst p)
@@ -138,15 +226,15 @@ typed = λ ((x , y) : Σ ℕ (λ _ → ℕ)) → y
 typed-value : typed (2 , 3) ≡ 3
 typed-value = refl
 |}
-  in
-  accepts body;
-  rejects (body ^ "bad : ℕ\nbad = y\n") "not in scope: y"
-
-let lambda_record_patterns_must_be_irrefutable_and_relevant () =
-  rejects "bad : ℕ → ℕ\nbad = λ (suc n) → n\n"
-    "needs the constructor of a record with eta";
-  rejects
-    {|
+      in
+      accepts body;
+      rejects (body ^ "bad : ℕ\nbad = y\n") "not in scope: y");
+  it "should reject refutable, repeated, or irrelevant lambda patterns"
+    (fun () ->
+      rejects "bad : ℕ → ℕ\nbad = λ (suc n) → n\n"
+        "needs the constructor of a record with eta";
+      rejects
+        {|
 record R : Set where
   no-eta-equality
   constructor wrap
@@ -156,16 +244,16 @@ record R : Set where
 bad : R → ℕ
 bad = λ (wrap v) → v
 |}
-    "needs the constructor of a record with eta";
-  rejects
-    {|
+        "needs the constructor of a record with eta";
+      rejects
+        {|
 open import Agda.Builtin.Sigma
 bad : Σ ℕ (λ _ → ℕ) → ℕ
 bad = λ (x , x) → x
 |}
-    "repeated pattern variable: x";
-  rejects
-    {|
+        "repeated pattern variable: x";
+      rejects
+        {|
 record Secret : Set where
   constructor pack
   field
@@ -174,18 +262,17 @@ record Secret : Set where
 bad : Secret → ℕ
 bad = λ (pack hidden) → hidden
 |}
-    "an irrelevant record field in a lambda binder";
-  rejects
-    {|
+        "an irrelevant record field in a lambda binder";
+      rejects
+        {|
 open import Agda.Builtin.Sigma
 bad : .(Σ ℕ (λ _ → ℕ)) → ℕ
 bad = λ (x , y) → x
 |}
-    "an irrelevant pattern in a lambda binder"
-
-let let_and_underscore_are_checked () =
-  accepts
-    {|
+        "an irrelevant pattern in a lambda binder");
+  it "should ensure that let and underscore are checked" (fun () ->
+      accepts
+        {|
 a : ℕ
 a = let x = 1 ; y = x + x in y * y
 b : a ≡ 4
@@ -201,42 +288,10 @@ pair x y = x ∷ y ∷ []
 e : List ℕ
 e = pair {_} 1 2
 |};
-  rejects "a : ℕ\na = let x = true in x\n" "!=<"
-
-let record_expressions_need_a_record_type () =
-  let r = "record R : Set where\n  field\n    n : ℕ\n    b : Bool\n" in
-  accepts (r ^ "x : R\nx = record { n = 1 ; b = true }\n");
-  accepts (r ^ "x : R\nx = record { b = true ; n = 1 }\n");
-  (* A field that is left out is to be inferred, like an underscore. *)
-  rejects (r ^ "x : R\nx = record { n = 1 }\n") "unsolved metavariable";
-  accepts
-    {|
-open import Agda.Builtin.Unit using (⊤)
-record Setoid : Set₁ where
-  field
-    Carrier : Set
-    _≈_ : Carrier → Carrier → Set
-    extra : ⊤
-s : Setoid
-s = record { _≈_ = _≡_ {A = ℕ} }
-a : Setoid.Carrier s ≡ ℕ
-a = refl
-record Dep : Set where
-  field
-    n : ℕ
-    p : n ≡ 3
-d : Dep
-d = record { p = refl }
-b : Dep.n d ≡ 3
-b = refl
-|};
-  rejects (r ^ "x : R\nx = record { n = 1 ; b = true ; c = 0 }\n") "not a field";
-  rejects (r ^ "x : R\nx = record { n = true ; b = true }\n") "!=<";
-  rejects "x : ℕ\nx = record { n = 1 }\n" "is not a record type"
-
-let instance_arguments_can_be_passed_explicitly () =
-  accepts
-    {|
+      rejects "a : ℕ\na = let x = true in x\n" "!=<");
+  it "should check explicit instance arguments" (fun () ->
+      accepts
+        {|
 it : {A : Set} → {{A}} → A
 it {{x}} = x
 a : it {{3}} ≡ 3
@@ -246,13 +301,14 @@ named {{x = y}} = y
 b : named {{x = 4}} ≡ 4
 b = refl
 |};
-  rejects "it : {{ℕ}} → ℕ\nit {{x}} = x\nn : ℕ\nn = it\n" "no instance found";
-  rejects "it : {A : Set} → {{A}} → A\nit {{x}} = x\nn : ℕ\nn = it {{true}}\n"
-    "!=<"
-
-let a_field_is_projected_after_a_dot () =
-  let records =
-    {|
+      rejects "it : {{ℕ}} → ℕ\nit {{x}} = x\nn : ℕ\nn = it\n"
+        "no instance found";
+      rejects
+        "it : {A : Set} → {{A}} → A\nit {{x}} = x\nn : ℕ\nn = it {{true}}\n"
+        "!=<");
+  it "should ensure that a field is projected after a dot" (fun () ->
+      let records =
+        {|
 record _×_ (A B : Set) : Set where
   constructor _,_
   field
@@ -264,10 +320,10 @@ record Irr (A : Set) : Set where
   field .irr : A
 open Irr
 |}
-  in
-  accepts
-    (records
-   ^ {|
+      in
+      accepts
+        (records
+       ^ {|
 p : ℕ × (Bool × ℕ)
 p = 1 , (true , 3)
 a : p .fst ≡ 1
@@ -283,22 +339,22 @@ d = refl
 swap : ℕ × Bool → Bool × ℕ
 swap q = q .snd , q .fst
 |}
-    );
-  rejects (records ^ "p : ℕ\np = 1 .fst\n") "fst is not a field of Nat";
-  rejects
-    (records ^ "f : ℕ → ℕ × ℕ\nf n = n , n\np : ℕ\np = f .fst\n")
-    "fst is not a field of";
-  (* An irrelevant field has no projection function, in any position. *)
-  rejects
-    (records ^ "bad : {A : Set} → Irr A → Irr A\nbad r = [ r .irr ]\n")
-    "the projection of an irrelevant field cannot be used";
-  rejects
-    (records ^ "bad : {A : Set} → Irr A → Irr A\nbad r = [ irr r ]\n")
-    "the projection of an irrelevant field cannot be used"
-
-let a_variable_given_twice_does_not_block_what_ignores_it () =
-  let compose =
-    {|
+        );
+      rejects (records ^ "p : ℕ\np = 1 .fst\n") "fst is not a field of Nat";
+      rejects
+        (records ^ "f : ℕ → ℕ × ℕ\nf n = n , n\np : ℕ\np = f .fst\n")
+        "fst is not a field of";
+      (* An irrelevant field has no projection function, in any position. *)
+      rejects
+        (records ^ "bad : {A : Set} → Irr A → Irr A\nbad r = [ r .irr ]\n")
+        "the projection of an irrelevant field cannot be used";
+      rejects
+        (records ^ "bad : {A : Set} → Irr A → Irr A\nbad r = [ irr r ]\n")
+        "the projection of an irrelevant field cannot be used");
+  it "should ensure that a variable given twice does not block what ignores it"
+    (fun () ->
+      let compose =
+        {|
 infixr 9 _∘_
 infixr -1 _$_
 _$_ : ∀ {A : Set} {B : A → Set} → ((x : A) → B x) → ((x : A) → B x)
@@ -307,13 +363,13 @@ _∘_ : ∀ {A : Set} {B : A → Set} {C : {x : A} → B x → Set} →
       (∀ {x} (y : B x) → C y) → (g : (x : A) → B x) → ((x : A) → C (g x))
 f ∘ g = λ x → f (g x)
 |}
-  in
-  (* The family of [_$ a] is a metavariable applied to [a] twice: once as a
+      in
+      (* The family of [_$ a] is a metavariable applied to [a] twice: once as a
      variable in scope and once as the argument. It is constant, so it is
      found. *)
-  accepts
-    (compose
-   ^ {|
+      accepts
+        (compose
+       ^ {|
 t : {A B : Set} → A → (B → ⊥) → (A → B) → ⊥
 t a ¬b = ¬b ∘ (_$ a)
 u : {A B : Set} → A → (B → ⊥) → (A → B) → ⊥
@@ -323,12 +379,12 @@ pick n p = p
 good : (n : ℕ) → 3 ≡ 3
 good n = pick n refl
 |}
-    );
-  (* Two equations that each repeat a variable can settle the matter between
+        );
+      (* Two equations that each repeat a variable can settle the matter between
      them: [?g x = f x] shows that [y] is of no use, and [?g y = f y] is then
      a pattern. *)
-  accepts
-    {|
+      accepts
+        {|
 cong : ∀ {A B : Set} (f : A → B) {x y} → x ≡ y → f x ≡ f y
 cong f refl = refl
 icong : ∀ {A B : Set} {f : A → B} {x y} → x ≡ y → f x ≡ f y
@@ -336,28 +392,28 @@ icong = cong _
 icong′ : ∀ {A B : Set} {f : A → B} {x y} → x ≡ y → f x ≡ f y
 icong′ {f = f} {x} {y} p = cong _ p
 |};
-  (* One such equation alone does not. *)
-  rejects
-    {|
+      (* One such equation alone does not. *)
+      rejects
+        {|
 u : (f : ℕ → ℕ) (x : ℕ) → f x ≡ f x → ℕ
 u f x q = x
 v : (f : ℕ → ℕ) (x : ℕ) → ℕ
 v f x = u _ x (refl {x = f x})
 |}
-    "unsolved metavariable";
-  (* A family that must mention the repeated variable is not guessed. *)
-  rejects
-    {|
+        "unsolved metavariable";
+      (* A family that must mention the repeated variable is not guessed. *)
+      rejects
+        {|
 pick : {P : ℕ → ℕ → Set} (n : ℕ) → P n n → P n n
 pick n p = p
 bad : (n : ℕ) → n ≡ n
 bad n = pick n refl
 |}
-    "unsolved metavariable"
-
-let a_stuck_application_is_compared_by_its_arguments () =
-  let decisions =
-    {|
+        "unsolved metavariable");
+  it "should ensure that a stuck application is compared by its arguments"
+    (fun () ->
+      let decisions =
+        {|
 open import Agda.Builtin.Unit using (⊤; tt)
 T : Bool → Set
 T true = ⊤
@@ -377,23 +433,23 @@ toWitness : {A : Set} {a? : Dec A} → True a? → A
 toWitness {a? = true because p} _ = p tt
 toWitness {a? = false because _} ()
 |}
-  in
-  (* [True ?a] against [True d]: every clause of [T] and of [isYes] gives a
+      in
+      (* [True ?a] against [True d]: every clause of [T] and of [isYes] gives a
      constructor or a type, so [T (isYes ?a)] can only be the stuck
      [T (isYes d)] by [?a] being [d]. *)
-  accepts
-    (decisions
-   ^ {|
+      accepts
+        (decisions
+       ^ {|
 use : {A : Set} (d : Dec A) → True d → A
 use d s = toWitness s
 apply : {A : Set} (d : ℕ → Dec A) → True (d 0) → A
 apply d s = toWitness s
 |}
-    );
-  (* A function that may reduce to itself gives no such conclusion:
+        );
+      (* A function that may reduce to itself gives no such conclusion:
      [skip (suc m)] is [skip m] as well. *)
-  rejects
-    {|
+      rejects
+        {|
 skip : ℕ → ℕ
 skip zero = zero
 skip (suc n) = skip n
@@ -404,11 +460,10 @@ use {n} _ = n
 t : (m : ℕ) → P (skip m) → ℕ
 t m p = use p
 |}
-    "unsolved"
-
-let idiom_brackets_apply_through_pure_and_ap () =
-  let maybe =
-    {|
+        "unsolved");
+  it "should ensure that idiom brackets apply through pure and ap" (fun () ->
+      let maybe =
+        {|
 data Maybe (A : Set) : Set where
   nothing : Maybe A
   just : A → Maybe A
@@ -419,10 +474,10 @@ _<*>_ : {A B : Set} → Maybe (A → B) → Maybe A → Maybe B
 just f <*> just x = just (f x)
 _ <*> _ = nothing
 |}
-  in
-  accepts
-    (maybe
-   ^ {|
+      in
+      accepts
+        (maybe
+       ^ {|
 a : ⦇ suc (just 2) ⦈ ≡ just 3
 a = refl
 b : ⦇ just 1 + just 2 ⦈ ≡ just 3
@@ -434,10 +489,10 @@ d = refl
 e : Maybe ℕ
 e = ⦇ _+_ (just 1) (just 2) ⦈
 |}
-    );
-  (* The brackets mean whatever [pure] and [_<*>_] are where they stand. *)
-  accepts
-    {|
+        );
+      (* The brackets mean whatever [pure] and [_<*>_] are where they stand. *)
+      accepts
+        {|
 pure : ℕ → ℕ
 pure n = suc n
 _<*>_ : ℕ → ℕ → ℕ
@@ -445,118 +500,36 @@ m <*> n = m + n
 a : ⦇ 1 2 3 ⦈ ≡ 7
 a = refl
 |};
-  rejects "t : ℕ\nt = ⦇ suc 2 ⦈\n" "not in scope"
-
-let do_uses_local_operators_and_lexical_binders () =
-  accepts
-    {|
-module _ (_>>=_ : ℕ → (ℕ → ℕ) → ℕ) (_>>_ : ℕ → ℕ → ℕ) where
-  infixl 2 _>>_
-  steps : ℕ → ℕ
-  steps x = do
-    x ← suc x
-    3
-    y <- suc x
-    _ ← 9
-    x + y
-
-  same : (x : ℕ) → steps x ≡
-         _>>=_ (suc x) (λ y → _>>_ 3 (_>>=_ (suc y) (λ z → _>>=_ 9 (λ _ → y + z))))
-  same x = refl
-
-single : (do ℕ)
-single = do 7
+      rejects "t : ℕ\nt = ⦇ suc 2 ⦈\n" "not in scope");
+  it "should ensure that record expressions need a record type" (fun () ->
+      let r = "record R : Set where\n  field\n    n : ℕ\n    b : Bool\n" in
+      accepts (r ^ "x : R\nx = record { n = 1 ; b = true }\n");
+      accepts (r ^ "x : R\nx = record { b = true ; n = 1 }\n");
+      (* A field that is left out is to be inferred, like an underscore. *)
+      rejects (r ^ "x : R\nx = record { n = 1 }\n") "unsolved metavariable";
+      accepts
+        {|
+open import Agda.Builtin.Unit using (⊤)
+record Setoid : Set₁ where
+  field
+    Carrier : Set
+    _≈_ : Carrier → Carrier → Set
+    extra : ⊤
+s : Setoid
+s = record { _≈_ = _≡_ {A = ℕ} }
+a : Setoid.Carrier s ≡ ℕ
+a = refl
+record Dep : Set where
+  field
+    n : ℕ
+    p : n ≡ 3
+d : Dep
+d = record { p = refl }
+b : Dep.n d ≡ 3
+b = refl
 |};
-  accepts
-    {|
-apply : (F : Set → Set) → ({A : Set} → A → F A) →
-        ({A B : Set} → F A → (A → F B) → F B) →
-        {A B : Set} → F (A → B) → F A → F B
-apply F wrap _>>=_ mf mx = do
-  f ← mf
-  x ← mx
-  wrap (f x)
-|};
-  rejects "postulate\n  _>>=_ : ℕ → (ℕ → ℕ) → ℕ\nbad : ℕ\nbad = do\n  1\n  2\n"
-    "not in scope for do notation: _>>_";
-  rejects "bad : ℕ\nbad = do\n  x ← 1\n  x\n"
-    "not in scope for do notation: _>>=_";
-  rejects
-    "postulate\n  _>>=_ : ℕ → (ℕ → ℕ) → ℕ\nbad : ℕ\nbad = do\n  x ← x\n  x\n"
-    "not in scope: x";
-  rejects
-    "postulate\n\
-    \  _>>=_ : ℕ → (ℕ → ℕ) → ℕ\n\
-     bad : ℕ\n\
-     bad = do\n\
-    \  zero ← 1\n\
-    \  zero\n"
-    "constructor or pattern synonym in a do bind"
-
-let do_operators_can_be_shadowed_by_a_bind () =
-  let bind = {|
-_>>=_ : {A B : Set} → A → (A → B) → B
-x >>= k = k x
-|} in
-  let sequence_block =
-    {|
-sequence : ℕ
-sequence = do
-  _>>_ ← (λ (_ _ : ℕ) → 7)
-  1
-  2
-|}
-  in
-  accepts
-    (bind ^ {|
-_>>_ : ℕ → ℕ → ℕ
-x >> y = x + y
-|} ^ sequence_block
-   ^ {|
-sequence-result : sequence ≡ 7
-sequence-result = refl
-
-bind-result : (do
-  _>>=_ ← (λ (_ : ℕ) (_ : ℕ → ℕ) → 8)
-  x ← 1
-  x) ≡ 8
-bind-result = refl
-|}
-    );
-  rejects (bind ^ sequence_block) "not in scope for do notation: _>>_"
-
-let () =
-  describe "expression" @@ fun it ->
-  it "should apply do operands through in-scope operators"
-    do_uses_local_operators_and_lexical_binders;
-  it "should respect shadowing of generated operators under a do bind"
-    do_operators_can_be_shadowed_by_a_bind;
-  it "should ensure that hidden arguments are inserted and can be given"
-    hidden_arguments_are_inserted_and_can_be_given;
-  it "should ensure that hidden lambdas are inserted for hidden function types"
-    hidden_lambdas_are_inserted_for_hidden_function_types;
-  it "should infer a family from the rigid arguments of a polymorphic operand"
-    polymorphic_arguments_infer_families_from_hidden_parameters;
-  it
-    "should ensure that functions are applied to as many arguments as they take"
-    functions_are_applied_to_as_many_arguments_as_they_take;
-  it "should ensure that lambdas need a function type"
-    lambdas_need_a_function_type;
-  it "should check dependent record binders through lexical projections"
-    lambda_record_patterns_use_lexical_projections;
-  it "should reject refutable, repeated, or irrelevant lambda patterns"
-    lambda_record_patterns_must_be_irrefutable_and_relevant;
-  it "should ensure that let and underscore are checked"
-    let_and_underscore_are_checked;
-  it "should check explicit instance arguments"
-    instance_arguments_can_be_passed_explicitly;
-  it "should ensure that a field is projected after a dot"
-    a_field_is_projected_after_a_dot;
-  it "should ensure that a variable given twice does not block what ignores it"
-    a_variable_given_twice_does_not_block_what_ignores_it;
-  it "should ensure that a stuck application is compared by its arguments"
-    a_stuck_application_is_compared_by_its_arguments;
-  it "should ensure that idiom brackets apply through pure and ap"
-    idiom_brackets_apply_through_pure_and_ap;
-  it "should ensure that record expressions need a record type"
-    record_expressions_need_a_record_type
+      rejects
+        (r ^ "x : R\nx = record { n = 1 ; b = true ; c = 0 }\n")
+        "not a field";
+      rejects (r ^ "x : R\nx = record { n = true ; b = true }\n") "!=<";
+      rejects "x : ℕ\nx = record { n = 1 }\n" "is not a record type")

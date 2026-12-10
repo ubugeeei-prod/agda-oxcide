@@ -1,9 +1,11 @@
 open Test_support
 open Source_cases
 
-let lib =
-  ( "Lib",
-    {|module Lib where
+let () =
+  describe "imports" @@ fun it ->
+  let lib =
+    ( "Lib",
+      {|module Lib where
 data Colour : Set where
   red green blue : Colour
 infixr 5 _then_
@@ -17,102 +19,13 @@ private
   secret : Colour
   secret = red
 |}
-  )
+    )
+  in
 
-let modules = [ lib ]
+  let modules = [ lib ] in
 
-let an_import_alone_gives_qualified_names () =
-  accepts ~modules "import Lib\nc : Lib.Colour\nc = Lib.red\n";
-  rejects ~modules "import Lib\nc : Colour\nc = red\n" "not in scope: Colour";
-  accepts ~modules "import Lib as L\nc : L.Colour\nc = L.Inner.favourite\n";
-  rejects ~modules "import Lib as L\nc : Lib.Colour\nc = Lib.red\n"
-    "not in scope"
-
-let opening_brings_names_and_fixities_into_scope () =
-  accepts ~modules
+  let two_modules =
     {|
-open import Lib
-c : Colour
-c = red then green then blue
-same : c ≡ green
-same = refl
-d : Colour
-d = Inner.favourite
-|}
-
-let using_hiding_and_renaming_filter_the_names () =
-  accepts ~modules "open import Lib using (Colour; red)\nc : Colour\nc = red\n";
-  rejects ~modules
-    "open import Lib using (Colour; red)\nc : Colour\nc = green\n"
-    "not in scope: green";
-  accepts ~modules "open import Lib hiding (red)\nc : Colour\nc = green\n";
-  rejects ~modules "open import Lib hiding (red)\nc : Colour\nc = red\n"
-    "not in scope: red";
-  accepts ~modules
-    "open import Lib renaming (red to rouge)\n\
-     c : Colour\n\
-     c = rouge then green\n";
-  rejects ~modules
-    "open import Lib renaming (red to rouge)\nc : Colour\nc = red\n"
-    "not in scope: red";
-  accepts ~modules
-    "open import Lib using (Colour) renaming (blue to bleu)\n\
-     c : Colour\n\
-     c = bleu\n";
-  accepts ~modules
-    "open import Lib using (module Inner)\n\
-     open Inner\n\
-     c : Lib.Colour\n\
-     c = favourite\n"
-
-let hiding_a_name_hides_its_module_too () =
-  let record =
-    ( "Rec",
-      "module Rec where\n\
-       open import Agda.Builtin.Nat renaming (Nat to ℕ)\n\
-       record R : Set where\n\
-      \  field\n\
-      \    n : ℕ\n" )
-  in
-  let modules = [ record ] in
-  (* The module alone can be hidden; the name stays. *)
-  accepts ~modules "open import Rec hiding (module R)\nx : Set\nx = R\n";
-  rejects ~modules "open import Rec hiding (module R)\nx : R → ℕ\nx = R.n\n"
-    "not in scope: R.n";
-  (* Hiding the name hides both. *)
-  rejects ~modules "open import Rec hiding (R)\nx : Set\nx = R\n"
-    "not in scope: R";
-  rejects ~modules "open import Rec hiding (R)\nx : Rec.R → ℕ\nx = R.n\n"
-    "not in scope: R.n"
-
-let directives_must_name_exported_things () =
-  rejects ~modules "open import Lib using (purple)\n"
-    "the module does not export purple";
-  rejects ~modules "open import Lib hiding (purple)\n"
-    "the module does not export purple";
-  rejects ~modules "open import Lib renaming (purple to violet)\n"
-    "the module does not export purple";
-  rejects ~modules "open import Lib using (module Outer)\n"
-    "the module does not export the module Outer";
-  (* Private names are not exported. *)
-  rejects ~modules "open import Lib using (secret)\n"
-    "the module does not export secret";
-  rejects ~modules "open import Lib\nc : Colour\nc = secret\n"
-    "not in scope: secret"
-
-let public_openings_are_exported_again () =
-  let reexport =
-    ("Again", "module Again where\nopen import Lib using (Colour; red) public\n")
-  in
-  let quiet =
-    ("Quiet", "module Quiet where\nopen import Lib using (Colour; red)\n")
-  in
-  accepts ~modules:[ lib; reexport ] "open import Again\nc : Colour\nc = red\n";
-  rejects ~modules:[ lib; quiet ] "open import Quiet\nc : Colour\nc = red\n"
-    "not in scope: Colour"
-
-let two_modules =
-  {|
 module A where
   x : ℕ
   x = 0
@@ -132,229 +45,11 @@ module B where
   data E : Set where
     d : E
 |}
-
-let a_name_brought_twice_is_ambiguous_where_it_is_used () =
-  let both = two_modules ^ "open A\nopen B\n" in
-  (* Opening both is no error: a name keeps its module, and what only one
-     of them has is not touched. *)
-  accepts (both ^ "g : A.x ≡ 0\ng = refl\nh : E\nh = d\n");
-  rejects (both ^ "y : ℕ\ny = x\n") "ambiguous name: it could be";
-  rejects (both ^ "y : ℕ\ny = 1 ⊕ 2\n") "ambiguous name";
-  rejects (both ^ "k : ℕ\nk = c\n") "ambiguous name";
-  (* A binder of that name is a variable as ever, *)
-  accepts
-    (both
-   ^ {|
-f : ℕ → ℕ
-f x = x
-g : ℕ → ℕ
-g = λ x → x
-h : ℕ
-h = let x = 3 in x
-i : (x : ℕ) → x ≡ x
-i x = refl
-|}
-    );
-  (* and in a pattern the name is the constructor, if one of them is. *)
-  accepts (both ^ "f : D → ℕ\nf c = 0\n");
-  (* The same thing reached twice is itself, and hiding one of two leaves
-     the other. *)
-  accepts
-    (two_modules
-   ^ {|
-open A
-open A
-open B hiding (x; _⊕_; c)
-y : x ⊕ x ≡ 0
-y = refl
-z : D
-z = c
-|}
-    );
-  (* A name is ambiguous only where both are open, *)
-  rejects
-    (two_modules ^ "open A\nmodule Inner where\n  open B\n  y : ℕ\n  y = x\n")
-    "ambiguous name";
-  accepts
-    (two_modules ^ "open A\nmodule Inner where\n  open B\nz : x ≡ 0\nz = refl\n");
-  (* and also against a definition that was there before. *)
-  rejects
-    (two_modules ^ "x : ℕ\nx = 5\nopen A using (x)\ny : ℕ\ny = x\n")
-    "ambiguous name"
-
-let a_public_opening_exports_a_name_once () =
-  rejects
-    (two_modules ^ "module C where\n  open A public\n  open B public\n")
-    "duplicate definition of";
-  rejects
-    (two_modules ^ "module C where\n  x : ℕ\n  x = 1\n  open A public\n")
-    "duplicate definition of x: the module already exports that name";
-  (* The same thing may be exported twice, constructors share a name, and a
-     private name is not exported. *)
-  accepts
-    (two_modules
-   ^ {|
-module C where
-  open A public
-  open A public
-  open B public using (E; d)
-open C
-y : x ≡ 0
-y = refl
-module Shared where
-  data F : Set where
-    c : F
-module G where
-  open A public using (D; c)
-  open Shared public
-open G
-k : F
-k = c
-|}
-    );
-  accepts
-    (two_modules
-   ^ {|
-module H where
-  private
-    x : ℕ
-    x = 1
-  open A public using (x)
-z : H.x ≡ 0
-z = refl
-|}
-    );
-  (* Fields share a name too, and so does what an opened record makes of
-     them; a definition of a record's module does not. *)
-  let record =
-    "record P : Set where\n  field\n    a : ℕ\n  b : ℕ\n  b = suc a\n"
   in
-  let q body =
-    record ^ "record Q : Set where\n  field\n    p : P\n    q : P\n" ^ body
-  in
-  accepts (q "  open P p public\n  open P q public using (a)\n");
-  accepts
-    (record
-   ^ "record Q : Set where\n  field\n    p : P\n    a : ℕ\n  open P p public\n"
-    );
-  rejects
-    (q "  open P p public\n  open P q public using (b)\n")
-    "duplicate definition of b";
-  rejects
-    (q "  open P p\n  open P q\n  r : ℕ\n  r = b\n")
-    "ambiguous name: more than one opening brings it"
-
-let modules_are_found_checked_once_and_acyclic () =
-  rejects "open import Nowhere\n" "module not found: Nowhere";
-  rejects
-    ~modules:
-      [
-        ("A", "module A where\nopen import B\n");
-        ("B", "module B where\nopen import A\n");
-      ]
-    "open import A\n" "cyclic module dependency";
-  (* An error in an imported module is an error of the import. *)
-  rejects
-    ~modules:[ ("Broken", "module Broken where\nx : Set\nx = Set\n") ]
-    "open import Broken\n" "!=<";
-  (* A module reached twice is the same module. *)
-  accepts
-    ~modules:
-      [
-        lib;
-        ("Left", "module Left where\nopen import Lib public\n");
-        ("Right", "module Right where\nopen import Lib public\n");
-      ]
-    "open import Left\nopen import Right\nc : Colour\nc = red\n"
-
-let a_name_takes_the_module_of_its_name_along () =
-  let lib =
-    ( "Rec",
-      {|module Rec where
-open import Agda.Builtin.Nat using () renaming (Nat to ℕ)
-record R : Set where
-  field
-    n : ℕ
-module Only where
-  x : ℕ
-  x = 1
-|}
-    )
-  in
-  let modules = [ lib ] in
-  accepts ~modules "open import Rec using (R)\nf : R → ℕ\nf r = R.n r\n";
-  accepts ~modules "open import Rec renaming (R to S)\nf : S → ℕ\nf r = S.n r\n";
-  accepts ~modules
-    "open import Rec using () renaming (R to S)\nf : S → ℕ\nf r = S.n r\n";
-  (* Under its old name the module is gone. *)
-  rejects ~modules "open import Rec renaming (R to S)\nf : S → ℕ\nf r = R.n r\n"
-    "not in scope: R.n";
-  (* [module R] is the module without the name, *)
-  rejects ~modules
-    "open import Rec using (module R)\ng : R\ng = record { n = 1 }\n"
-    "not in scope: R";
-  (* and a module is not a name. *)
-  rejects ~modules "open import Rec using (Only)\n"
-    "the module does not export Only"
-
-let modules_of_one_name_are_looked_up_together () =
-  let named =
-    ( "Named",
-      {|module Named where
-open import Agda.Builtin.Nat using () renaming (Nat to ℕ)
-data R : Set where
-  mk : R
-val : ℕ
-val = 1
-module Inner where
-  deep : ℕ
-  deep = 2
-|}
-    )
-  in
-  let other =
-    ( "Other",
-      {|module Other where
-open import Agda.Builtin.Nat using () renaming (Nat to ℕ)
-val : ℕ
-val = 5
-only : ℕ
-only = 7
-|}
-    )
-  in
-  (* A file imported under the name of a datatype it declares: the name
-     reaches into the file and into the datatype's own module. *)
-  accepts ~modules:[ named ]
-    {|
-open import Named as R hiding (val)
-a : R.val ≡ 1
-a = refl
-b : R
-b = R.mk
-c : R.Inner.deep ≡ 2
-c = refl
-|};
-  (* Two files under one name: what only one of them has is found, *)
-  accepts ~modules:[ named; other ]
-    "import Named as M\n\
-     import Other as M\n\
-     a : ℕ\n\
-     a = M.only\n\
-     c : M.R\n\
-     c = M.mk\n";
-  (* what both have is not. *)
-  rejects ~modules:[ named; other ]
-    "import Named as M\nimport Other as M\nb : ℕ\nb = M.val\n"
-    "not in scope: M.val";
-  (* The same file twice is one module. *)
-  accepts ~modules:[ named ]
-    "import Named as M\nimport Named as M\na : ℕ\na = M.val\n"
-
-let exported_constructor_overloads_follow_the_expected_type () =
-  let lib =
-    ( "Choices",
-      {|
+  it "should export constructors with the same name together" (fun () ->
+      let lib =
+        ( "Choices",
+          {|
 module Choices where
 open import Agda.Builtin.Nat renaming (Nat to ℕ)
 open import Agda.Builtin.Bool using (Bool)
@@ -365,11 +60,11 @@ data Left : Set where
 data Right : Set where
   pack : Bool → Right
 |}
-    )
-  in
-  let modules = [ lib ] in
-  accepts ~modules
-    {|
+        )
+      in
+      let modules = [ lib ] in
+      accepts ~modules
+        {|
 open import Choices using (Left; Right; pack)
 
 left : Left
@@ -384,8 +79,8 @@ amount (pack n) = n
 test : amount left ≡ 3
 test = refl
 |};
-  accepts ~modules
-    {|
+      accepts ~modules
+        {|
 import Choices as C renaming (pack to tagged)
 
 left : C.Left
@@ -393,12 +88,11 @@ left = C.tagged 3
 
 right : C.Right
 right = C.tagged true
-|}
-
-let exported_overloads_follow_each_constructor_privacy () =
-  let lib =
-    ( "Choices",
-      {|
+|});
+  it "should preserve private constructors and openings" (fun () ->
+      let lib =
+        ( "Choices",
+          {|
 module Choices where
 open import Agda.Builtin.Nat renaming (Nat to ℕ)
 
@@ -428,23 +122,23 @@ module Exported where
   neighbor-here : NeighborAlias
   neighbor-here = pack 2
 |}
-    )
-  in
-  let modules = [ lib ] in
-  let imported = "import Choices as C\n" in
-  accepts ~modules
-    (imported ^ "good : C.Exported.Public\ngood = C.Exported.pack 3\n");
-  rejects ~modules
-    (imported ^ "bad : C.Exported.HiddenAlias\nbad = C.Exported.pack 3\n")
-    "!=<";
-  rejects ~modules
-    (imported ^ "bad : C.Exported.NeighborAlias\nbad = C.Exported.pack 3\n")
-    "!=<"
-
-let reexported_overloads_stand_beside_local_constructors () =
-  let lib =
-    ( "Choices",
-      {|
+        )
+      in
+      let modules = [ lib ] in
+      let imported = "import Choices as C\n" in
+      accepts ~modules
+        (imported ^ "good : C.Exported.Public\ngood = C.Exported.pack 3\n");
+      rejects ~modules
+        (imported ^ "bad : C.Exported.HiddenAlias\nbad = C.Exported.pack 3\n")
+        "!=<";
+      rejects ~modules
+        (imported ^ "bad : C.Exported.NeighborAlias\nbad = C.Exported.pack 3\n")
+        "!=<");
+  it "should keep re-exported constructors beside newly declared ones"
+    (fun () ->
+      let lib =
+        ( "Choices",
+          {|
 module Choices where
 open import Agda.Builtin.Nat renaming (Nat to ℕ)
 
@@ -457,44 +151,325 @@ module All where
   data Right : Set where
     pack : ℕ → Right
 |}
-    )
-  in
-  accepts ~modules:[ lib ]
-    {|
+        )
+      in
+      accepts ~modules:[ lib ]
+        {|
 import Choices as C
 left : C.All.Left
 left = C.All.pack 2
 right : C.All.Right
 right = C.All.pack 3
-|}
-
-let () =
-  describe "imports" @@ fun it ->
-  it "should export constructors with the same name together"
-    exported_constructor_overloads_follow_the_expected_type;
-  it "should preserve private constructors and openings"
-    exported_overloads_follow_each_constructor_privacy;
-  it "should keep re-exported constructors beside newly declared ones"
-    reexported_overloads_stand_beside_local_constructors;
-  it "should ensure that an import alone gives qualified names"
-    an_import_alone_gives_qualified_names;
+|});
+  it "should ensure that an import alone gives qualified names" (fun () ->
+      accepts ~modules "import Lib\nc : Lib.Colour\nc = Lib.red\n";
+      rejects ~modules "import Lib\nc : Colour\nc = red\n"
+        "not in scope: Colour";
+      accepts ~modules "import Lib as L\nc : L.Colour\nc = L.Inner.favourite\n";
+      rejects ~modules "import Lib as L\nc : Lib.Colour\nc = Lib.red\n"
+        "not in scope");
   it "should ensure that opening brings names and fixities into scope"
-    opening_brings_names_and_fixities_into_scope;
+    (fun () ->
+      accepts ~modules
+        {|
+open import Lib
+c : Colour
+c = red then green then blue
+same : c ≡ green
+same = refl
+d : Colour
+d = Inner.favourite
+|});
   it "should ensure that using, hiding, and renaming filter the names"
-    using_hiding_and_renaming_filter_the_names;
-  it "should ensure that hiding a name hides its module too"
-    hiding_a_name_hides_its_module_too;
-  it "should ensure that directives must name exported things"
-    directives_must_name_exported_things;
-  it "should ensure that public openings are exported again"
-    public_openings_are_exported_again;
-  it "should ensure that a name takes the module of its name along"
-    a_name_takes_the_module_of_its_name_along;
+    (fun () ->
+      accepts ~modules
+        "open import Lib using (Colour; red)\nc : Colour\nc = red\n";
+      rejects ~modules
+        "open import Lib using (Colour; red)\nc : Colour\nc = green\n"
+        "not in scope: green";
+      accepts ~modules "open import Lib hiding (red)\nc : Colour\nc = green\n";
+      rejects ~modules "open import Lib hiding (red)\nc : Colour\nc = red\n"
+        "not in scope: red";
+      accepts ~modules
+        "open import Lib renaming (red to rouge)\n\
+         c : Colour\n\
+         c = rouge then green\n";
+      rejects ~modules
+        "open import Lib renaming (red to rouge)\nc : Colour\nc = red\n"
+        "not in scope: red";
+      accepts ~modules
+        "open import Lib using (Colour) renaming (blue to bleu)\n\
+         c : Colour\n\
+         c = bleu\n";
+      accepts ~modules
+        "open import Lib using (module Inner)\n\
+         open Inner\n\
+         c : Lib.Colour\n\
+         c = favourite\n");
+  it "should ensure that hiding a name hides its module too" (fun () ->
+      let record =
+        ( "Rec",
+          "module Rec where\n\
+           open import Agda.Builtin.Nat renaming (Nat to ℕ)\n\
+           record R : Set where\n\
+          \  field\n\
+          \    n : ℕ\n" )
+      in
+      let modules = [ record ] in
+      (* The module alone can be hidden; the name stays. *)
+      accepts ~modules "open import Rec hiding (module R)\nx : Set\nx = R\n";
+      rejects ~modules "open import Rec hiding (module R)\nx : R → ℕ\nx = R.n\n"
+        "not in scope: R.n";
+      (* Hiding the name hides both. *)
+      rejects ~modules "open import Rec hiding (R)\nx : Set\nx = R\n"
+        "not in scope: R";
+      rejects ~modules "open import Rec hiding (R)\nx : Rec.R → ℕ\nx = R.n\n"
+        "not in scope: R.n");
+  it "should ensure that directives must name exported things" (fun () ->
+      rejects ~modules "open import Lib using (purple)\n"
+        "the module does not export purple";
+      rejects ~modules "open import Lib hiding (purple)\n"
+        "the module does not export purple";
+      rejects ~modules "open import Lib renaming (purple to violet)\n"
+        "the module does not export purple";
+      rejects ~modules "open import Lib using (module Outer)\n"
+        "the module does not export the module Outer";
+      (* Private names are not exported. *)
+      rejects ~modules "open import Lib using (secret)\n"
+        "the module does not export secret";
+      rejects ~modules "open import Lib\nc : Colour\nc = secret\n"
+        "not in scope: secret");
+  it "should ensure that public openings are exported again" (fun () ->
+      let reexport =
+        ( "Again",
+          "module Again where\nopen import Lib using (Colour; red) public\n" )
+      in
+      let quiet =
+        ("Quiet", "module Quiet where\nopen import Lib using (Colour; red)\n")
+      in
+      accepts ~modules:[ lib; reexport ]
+        "open import Again\nc : Colour\nc = red\n";
+      rejects ~modules:[ lib; quiet ] "open import Quiet\nc : Colour\nc = red\n"
+        "not in scope: Colour");
+  it "should ensure that a name takes the module of its name along" (fun () ->
+      let lib =
+        ( "Rec",
+          {|module Rec where
+open import Agda.Builtin.Nat using () renaming (Nat to ℕ)
+record R : Set where
+  field
+    n : ℕ
+module Only where
+  x : ℕ
+  x = 1
+|}
+        )
+      in
+      let modules = [ lib ] in
+      accepts ~modules "open import Rec using (R)\nf : R → ℕ\nf r = R.n r\n";
+      accepts ~modules
+        "open import Rec renaming (R to S)\nf : S → ℕ\nf r = S.n r\n";
+      accepts ~modules
+        "open import Rec using () renaming (R to S)\nf : S → ℕ\nf r = S.n r\n";
+      (* Under its old name the module is gone. *)
+      rejects ~modules
+        "open import Rec renaming (R to S)\nf : S → ℕ\nf r = R.n r\n"
+        "not in scope: R.n";
+      (* [module R] is the module without the name, *)
+      rejects ~modules
+        "open import Rec using (module R)\ng : R\ng = record { n = 1 }\n"
+        "not in scope: R";
+      (* and a module is not a name. *)
+      rejects ~modules "open import Rec using (Only)\n"
+        "the module does not export Only");
   it "should ensure that a name brought twice is ambiguous where it is used"
-    a_name_brought_twice_is_ambiguous_where_it_is_used;
-  it "should ensure that a public opening exports a name once"
-    a_public_opening_exports_a_name_once;
-  it "should ensure that modules of one name are looked up together"
-    modules_of_one_name_are_looked_up_together;
+    (fun () ->
+      let both = two_modules ^ "open A\nopen B\n" in
+      (* Opening both is no error: a name keeps its module, and what only one
+     of them has is not touched. *)
+      accepts (both ^ "g : A.x ≡ 0\ng = refl\nh : E\nh = d\n");
+      rejects (both ^ "y : ℕ\ny = x\n") "ambiguous name: it could be";
+      rejects (both ^ "y : ℕ\ny = 1 ⊕ 2\n") "ambiguous name";
+      rejects (both ^ "k : ℕ\nk = c\n") "ambiguous name";
+      (* A binder of that name is a variable as ever, *)
+      accepts
+        (both
+       ^ {|
+f : ℕ → ℕ
+f x = x
+g : ℕ → ℕ
+g = λ x → x
+h : ℕ
+h = let x = 3 in x
+i : (x : ℕ) → x ≡ x
+i x = refl
+|}
+        );
+      (* and in a pattern the name is the constructor, if one of them is. *)
+      accepts (both ^ "f : D → ℕ\nf c = 0\n");
+      (* The same thing reached twice is itself, and hiding one of two leaves
+     the other. *)
+      accepts
+        (two_modules
+       ^ {|
+open A
+open A
+open B hiding (x; _⊕_; c)
+y : x ⊕ x ≡ 0
+y = refl
+z : D
+z = c
+|}
+        );
+      (* A name is ambiguous only where both are open, *)
+      rejects
+        (two_modules
+       ^ "open A\nmodule Inner where\n  open B\n  y : ℕ\n  y = x\n")
+        "ambiguous name";
+      accepts
+        (two_modules
+       ^ "open A\nmodule Inner where\n  open B\nz : x ≡ 0\nz = refl\n");
+      (* and also against a definition that was there before. *)
+      rejects
+        (two_modules ^ "x : ℕ\nx = 5\nopen A using (x)\ny : ℕ\ny = x\n")
+        "ambiguous name");
+  it "should ensure that a public opening exports a name once" (fun () ->
+      rejects
+        (two_modules ^ "module C where\n  open A public\n  open B public\n")
+        "duplicate definition of";
+      rejects
+        (two_modules ^ "module C where\n  x : ℕ\n  x = 1\n  open A public\n")
+        "duplicate definition of x: the module already exports that name";
+      (* The same thing may be exported twice, constructors share a name, and a
+     private name is not exported. *)
+      accepts
+        (two_modules
+       ^ {|
+module C where
+  open A public
+  open A public
+  open B public using (E; d)
+open C
+y : x ≡ 0
+y = refl
+module Shared where
+  data F : Set where
+    c : F
+module G where
+  open A public using (D; c)
+  open Shared public
+open G
+k : F
+k = c
+|}
+        );
+      accepts
+        (two_modules
+       ^ {|
+module H where
+  private
+    x : ℕ
+    x = 1
+  open A public using (x)
+z : H.x ≡ 0
+z = refl
+|}
+        );
+      (* Fields share a name too, and so does what an opened record makes of
+     them; a definition of a record's module does not. *)
+      let record =
+        "record P : Set where\n  field\n    a : ℕ\n  b : ℕ\n  b = suc a\n"
+      in
+      let q body =
+        record ^ "record Q : Set where\n  field\n    p : P\n    q : P\n" ^ body
+      in
+      accepts (q "  open P p public\n  open P q public using (a)\n");
+      accepts
+        (record
+       ^ "record Q : Set where\n\
+         \  field\n\
+         \    p : P\n\
+         \    a : ℕ\n\
+         \  open P p public\n");
+      rejects
+        (q "  open P p public\n  open P q public using (b)\n")
+        "duplicate definition of b";
+      rejects
+        (q "  open P p\n  open P q\n  r : ℕ\n  r = b\n")
+        "ambiguous name: more than one opening brings it");
+  it "should ensure that modules of one name are looked up together" (fun () ->
+      let named =
+        ( "Named",
+          {|module Named where
+open import Agda.Builtin.Nat using () renaming (Nat to ℕ)
+data R : Set where
+  mk : R
+val : ℕ
+val = 1
+module Inner where
+  deep : ℕ
+  deep = 2
+|}
+        )
+      in
+      let other =
+        ( "Other",
+          {|module Other where
+open import Agda.Builtin.Nat using () renaming (Nat to ℕ)
+val : ℕ
+val = 5
+only : ℕ
+only = 7
+|}
+        )
+      in
+      (* A file imported under the name of a datatype it declares: the name
+     reaches into the file and into the datatype's own module. *)
+      accepts ~modules:[ named ]
+        {|
+open import Named as R hiding (val)
+a : R.val ≡ 1
+a = refl
+b : R
+b = R.mk
+c : R.Inner.deep ≡ 2
+c = refl
+|};
+      (* Two files under one name: what only one of them has is found, *)
+      accepts ~modules:[ named; other ]
+        "import Named as M\n\
+         import Other as M\n\
+         a : ℕ\n\
+         a = M.only\n\
+         c : M.R\n\
+         c = M.mk\n";
+      (* what both have is not. *)
+      rejects ~modules:[ named; other ]
+        "import Named as M\nimport Other as M\nb : ℕ\nb = M.val\n"
+        "not in scope: M.val";
+      (* The same file twice is one module. *)
+      accepts ~modules:[ named ]
+        "import Named as M\nimport Named as M\na : ℕ\na = M.val\n");
   it "should ensure that modules are found, checked once, and acyclic"
-    modules_are_found_checked_once_and_acyclic
+    (fun () ->
+      rejects "open import Nowhere\n" "module not found: Nowhere";
+      rejects
+        ~modules:
+          [
+            ("A", "module A where\nopen import B\n");
+            ("B", "module B where\nopen import A\n");
+          ]
+        "open import A\n" "cyclic module dependency";
+      (* An error in an imported module is an error of the import. *)
+      rejects
+        ~modules:[ ("Broken", "module Broken where\nx : Set\nx = Set\n") ]
+        "open import Broken\n" "!=<";
+      (* A module reached twice is the same module. *)
+      accepts
+        ~modules:
+          [
+            lib;
+            ("Left", "module Left where\nopen import Lib public\n");
+            ("Right", "module Right where\nopen import Lib public\n");
+          ]
+        "open import Left\nopen import Right\nc : Colour\nc = red\n")

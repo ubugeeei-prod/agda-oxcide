@@ -1,8 +1,10 @@
 open Test_support
 open Source_cases
 
-let pair =
-  {|
+let () =
+  describe "applied_modules" @@ fun it ->
+  let pair =
+    {|
 record Pair (A B : Set) : Set where
   constructor _,_
   field
@@ -11,9 +13,10 @@ record Pair (A B : Set) : Set where
   both : A → B → Pair A B
   both x y = record { fst = x ; snd = y }
 |}
+  in
 
-let parameterized =
-  {|
+  let parameterized =
+    {|
 module M (A : Set) (x : A) where
   id : A → A
   id y = y
@@ -23,11 +26,11 @@ module M (A : Set) (x : A) where
     twice : A
     twice = id it
 |}
-
-let a_record_is_opened_for_one_value () =
-  accepts
-    (pair
-   ^ {|
+  in
+  it "should ensure that a record is opened for one value" (fun () ->
+      accepts
+        (pair
+       ^ {|
 p : Pair ℕ Bool
 p = 1 , true
 open Pair p
@@ -41,11 +44,11 @@ module P = Pair p
 d : P.fst ≡ 1
 d = refl
 |}
-    );
-  (* The names follow the directive; what it leaves out is not copied. *)
-  accepts
-    (pair
-   ^ {|
+        );
+      (* The names follow the directive; what it leaves out is not copied. *)
+      accepts
+        (pair
+       ^ {|
 q : Pair ℕ Bool
 q = 1 , true
 open Pair q using (fst) renaming (snd to second)
@@ -54,19 +57,19 @@ a = refl
 b : second ≡ true
 b = refl
 |}
-    );
-  rejects
-    (pair
-   ^ "q : Pair ℕ Bool\n\
-      q = 1 , true\n\
-      open Pair q using (fst)\n\
-      c : Bool\n\
-      c = snd\n")
-    "not in scope: snd";
-  (* In a local block the value may be a variable. *)
-  accepts
-    (pair
-   ^ {|
+        );
+      rejects
+        (pair
+       ^ "q : Pair ℕ Bool\n\
+          q = 1 , true\n\
+          open Pair q using (fst)\n\
+          c : Bool\n\
+          c = snd\n")
+        "not in scope: snd";
+      (* In a local block the value may be a variable. *)
+      accepts
+        (pair
+       ^ {|
 f : Pair ℕ Bool → ℕ
 f p = fst
   where open Pair p
@@ -77,12 +80,11 @@ g p = let open Pair p in fst
 b : g (5 , false) ≡ 5
 b = refl
 |}
-    )
-
-let a_module_is_applied_to_its_parameters () =
-  accepts
-    (parameterized
-   ^ {|
+        ));
+  it "should ensure that a module is applied to its parameters" (fun () ->
+      accepts
+        (parameterized
+       ^ {|
 open M ℕ 3
 a : it ≡ 3
 a = refl
@@ -94,11 +96,11 @@ c = refl
 d : N.Inner.twice ≡ true
 d = refl
 |}
-    );
-  (* With fewer arguments the rest are still asked for. *)
-  accepts
-    (parameterized
-   ^ {|
+        );
+      (* With fewer arguments the rest are still asked for. *)
+      accepts
+        (parameterized
+       ^ {|
 open M ℕ
 a : it 3 ≡ 3
 a = refl
@@ -106,18 +108,60 @@ module N = M ℕ
 b : N.id 4 5 ≡ 5
 b = refl
 |}
-    );
-  rejects
-    (parameterized ^ "open M ℕ 3 4\n")
-    "the module takes 2 arguments, hidden ones included, but is given 3";
-  rejects (parameterized ^ "open M ℕ true\n") "Bool !=< Nat"
-
-let an_applied_module_opened_in_a_record_belongs_to_it () =
-  (* [open M A get public] inside a record: what it brings takes a value of
+        );
+      rejects
+        (parameterized ^ "open M ℕ 3 4\n")
+        "the module takes 2 arguments, hidden ones included, but is given 3";
+      rejects (parameterized ^ "open M ℕ true\n") "Bool !=< Nat");
+  it "should ensure that a file is applied where it is imported" (fun () ->
+      let file =
+        ( "Param",
+          {|module Param (A : Set) (x : A) where
+it : A
+it = x
+id : A → A
+id y = y
+module Inner where
+  twice : A
+  twice = id it
+|}
+        )
+      in
+      let modules = [ file ] in
+      accepts ~modules
+        {|
+open import Param ℕ 3
+a : it ≡ 3
+a = refl
+b : Inner.twice ≡ 3
+b = refl
+import Param Bool true as P
+c : P.it ≡ true
+c = refl
+import Param
+d : Param.id ℕ 3 4 ≡ 4
+d = refl
+|};
+      (* The arguments may be variables of the importing module. *)
+      accepts ~modules
+        "module _ (B : Set) (y : B) where\n\
+        \  open import Param B y using (it)\n\
+        \  a : it ≡ y\n\
+        \  a = refl\n";
+      (* The file's own name is not bound by such an import, *)
+      rejects ~modules "open import Param ℕ 3\nc : ℕ\nc = Param.it\n"
+        "not in scope: Param.it";
+      (* and an import that neither opens nor names the result is refused. *)
+      rejects ~modules "import Param ℕ 3\n"
+        "an import with arguments needs open, or as and a name";
+      rejects ~modules "open import Param ℕ true\n" "Bool !=< Nat");
+  it "should ensure that an applied module opened in a record belongs to it"
+    (fun () ->
+      (* [open M A get public] inside a record: what it brings takes a value of
      the record, like the record's own declarations. *)
-  accepts
-    (parameterized
-   ^ {|
+      accepts
+        (parameterized
+       ^ {|
 record Wrap (A : Set) : Set where
   field
     get : A
@@ -136,11 +180,11 @@ open Wrap w
 d : it ≡ 7
 d = refl
 |}
-    );
-  (* The way bundles are built: a record made from the fields of another,
+        );
+      (* The way bundles are built: a record made from the fields of another,
      and that record's module opened for it. *)
-  accepts
-    {|
+      accepts
+        {|
 record Setoid : Set₁ where
   infix 4 _≈_
   field
@@ -165,58 +209,4 @@ a : Magma._≉_ nat 1 2
 a ()
 b : Setoid.Carrier (Magma.setoid nat) ≡ ℕ
 b = refl
-|}
-
-let a_file_is_applied_where_it_is_imported () =
-  let file =
-    ( "Param",
-      {|module Param (A : Set) (x : A) where
-it : A
-it = x
-id : A → A
-id y = y
-module Inner where
-  twice : A
-  twice = id it
-|}
-    )
-  in
-  let modules = [ file ] in
-  accepts ~modules
-    {|
-open import Param ℕ 3
-a : it ≡ 3
-a = refl
-b : Inner.twice ≡ 3
-b = refl
-import Param Bool true as P
-c : P.it ≡ true
-c = refl
-import Param
-d : Param.id ℕ 3 4 ≡ 4
-d = refl
-|};
-  (* The arguments may be variables of the importing module. *)
-  accepts ~modules
-    "module _ (B : Set) (y : B) where\n\
-    \  open import Param B y using (it)\n\
-    \  a : it ≡ y\n\
-    \  a = refl\n";
-  (* The file's own name is not bound by such an import, *)
-  rejects ~modules "open import Param ℕ 3\nc : ℕ\nc = Param.it\n"
-    "not in scope: Param.it";
-  (* and an import that neither opens nor names the result is refused. *)
-  rejects ~modules "import Param ℕ 3\n"
-    "an import with arguments needs open, or as and a name";
-  rejects ~modules "open import Param ℕ true\n" "Bool !=< Nat"
-
-let () =
-  describe "applied_modules" @@ fun it ->
-  it "should ensure that a record is opened for one value"
-    a_record_is_opened_for_one_value;
-  it "should ensure that a module is applied to its parameters"
-    a_module_is_applied_to_its_parameters;
-  it "should ensure that a file is applied where it is imported"
-    a_file_is_applied_where_it_is_imported;
-  it "should ensure that an applied module opened in a record belongs to it"
-    an_applied_module_opened_in_a_record_belongs_to_it
+|})

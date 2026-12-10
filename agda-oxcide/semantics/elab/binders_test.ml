@@ -1,14 +1,15 @@
 open Test_support
 open Source_cases
 
-let sigma = "open import Agda.Builtin.Sigma using (Σ; _,_; fst; snd)\n"
-
-let a_binder_may_take_a_record_apart () =
-  (* The names of the pattern stand for the projections in the rest of the
+let () =
+  describe "binders" @@ fun it ->
+  let sigma = "open import Agda.Builtin.Sigma using (Σ; _,_; fst; snd)\n" in
+  it "should ensure that a binder may take a record apart" (fun () ->
+      (* The names of the pattern stand for the projections in the rest of the
      type. *)
-  accepts
-    (sigma
-   ^ {|
+      accepts
+        (sigma
+       ^ {|
 second : {A : Set} {B : A → Set} → ((a , b) : Σ A B) → B a
 second (x , y) = y
 use : second {B = λ _ → ℕ} (1 , 2) ≡ 2
@@ -18,32 +19,62 @@ sum (m , n) = m + n , refl
 nested : ((a , (b , c)) : Σ ℕ (λ _ → Σ ℕ (λ _ → ℕ))) → a + b + c ≡ c + b + a → ℕ
 nested (a , (b , c)) eq = a
 |}
-    );
-  (* They shadow variables of the same name. *)
-  accepts
-    (sigma
-   ^ {|
+        );
+      (* They shadow variables of the same name. *)
+      accepts
+        (sigma
+       ^ {|
 open import Agda.Primitive using (Level)
 f : {a : Level} {A : Set a} {B : A → Set a} → ((a , b) : Σ A B) → B a
 f (x , y) = y
 |}
-    );
-  (* And they are gone after the type. *)
-  rejects
-    (sigma ^ "g : ((m , n) : Σ ℕ (λ _ → ℕ)) → ℕ\ng p = m\n")
-    "not in scope: m";
-  (* Only a record with eta is its constructor applied to its projections. *)
-  rejects "g : ((suc n) : ℕ) → n ≡ n\ng m = refl\n"
-    "a pattern binder needs the constructor of a record with eta";
-  rejects
-    (sigma ^ "g : ((a , b , c) : Σ ℕ (λ _ → ℕ)) → ℕ\ng p = 0\n")
-    "a pattern binder needs the constructor of a record with eta"
-
-let a_pattern_binder_may_name_the_whole_and_stand_in_a_module_telescope () =
-  let product = sigma ^ "_×_ : Set → Set → Set\nA × B = Σ A (λ _ → B)\n" in
-  accepts
-    (product
-   ^ {|
+        );
+      (* And they are gone after the type. *)
+      rejects
+        (sigma ^ "g : ((m , n) : Σ ℕ (λ _ → ℕ)) → ℕ\ng p = m\n")
+        "not in scope: m";
+      (* Only a record with eta is its constructor applied to its projections. *)
+      rejects "g : ((suc n) : ℕ) → n ≡ n\ng m = refl\n"
+        "a pattern binder needs the constructor of a record with eta";
+      rejects
+        (sigma ^ "g : ((a , b , c) : Σ ℕ (λ _ → ℕ)) → ℕ\ng p = 0\n")
+        "a pattern binder needs the constructor of a record with eta");
+  it "should ensure that a let may take a record apart" (fun () ->
+      let product = sigma ^ "_×_ : Set → Set → Set\nA × B = Σ A (λ _ → B)\n" in
+      accepts
+        (product
+       ^ {|
+sum : ℕ × (ℕ × ℕ) → ℕ
+sum p = let a , b , c = p in a + b + c
+t : sum (1 , (2 , 3)) ≡ 6
+t = refl
+swap : ℕ × ℕ → ℕ × ℕ
+swap p = let (a , b) = p in b , a
+u : swap (1 , 2) ≡ (2 , 1)
+u = refl
+-- The value need not be a variable, and later bindings see the names.
+both : ℕ → ℕ
+both n = let x , y = (n , suc n)
+             z = x + y
+         in z
+v : both 2 ≡ 5
+v = refl
+|}
+        );
+      (* Only a pattern that cannot fail is a binding, *)
+      rejects "bad : ℕ → ℕ\nbad n = let suc m = n in m\n"
+        "a pattern binder needs the constructor of a record with eta";
+      (* and only in a let. *)
+      rejects
+        (product ^ "bad : ℕ × ℕ → ℕ\nbad p = a\n  where\n  a , b = p\n")
+        "missing type signature for _,_");
+  it
+    "should ensure that a pattern binder may name the whole and stand in a \
+     module telescope" (fun () ->
+      let product = sigma ^ "_×_ : Set → Set → Set\nA × B = Σ A (λ _ → B)\n" in
+      accepts
+        (product
+       ^ {|
 f : (p@(a , b) : ℕ × ℕ) → a + b ≡ fst p + snd p
 f q = refl
 module M (p@(a , b) : ℕ × ℕ) where
@@ -61,63 +92,22 @@ t₂ = refl
 t₃ : N.second (1 , 2) ≡ 2
 t₃ = refl
 |}
-    );
-  (* The names of the pattern are known inside the module only, and are not
+        );
+      (* The names of the pattern are known inside the module only, and are not
      among what it exports. *)
-  rejects
-    (product
-   ^ "module M (p@(a , b) : ℕ × ℕ) where\n\
-     \  sum : ℕ\n\
-     \  sum = a + b\n\
-      leak : ℕ\n\
-      leak = a\n")
-    "not in scope: a";
-  rejects
-    (product
-   ^ "module M (p@(a , b) : ℕ × ℕ) where\n\
-     \  sum : ℕ\n\
-     \  sum = a + b\n\
-      x : ℕ\n\
-      x = M.a (1 , 2)\n")
-    "not in scope: M.a"
-
-let a_let_may_take_a_record_apart () =
-  let product = sigma ^ "_×_ : Set → Set → Set\nA × B = Σ A (λ _ → B)\n" in
-  accepts
-    (product
-   ^ {|
-sum : ℕ × (ℕ × ℕ) → ℕ
-sum p = let a , b , c = p in a + b + c
-t : sum (1 , (2 , 3)) ≡ 6
-t = refl
-swap : ℕ × ℕ → ℕ × ℕ
-swap p = let (a , b) = p in b , a
-u : swap (1 , 2) ≡ (2 , 1)
-u = refl
--- The value need not be a variable, and later bindings see the names.
-both : ℕ → ℕ
-both n = let x , y = (n , suc n)
-             z = x + y
-         in z
-v : both 2 ≡ 5
-v = refl
-|}
-    );
-  (* Only a pattern that cannot fail is a binding, *)
-  rejects "bad : ℕ → ℕ\nbad n = let suc m = n in m\n"
-    "a pattern binder needs the constructor of a record with eta";
-  (* and only in a let. *)
-  rejects
-    (product ^ "bad : ℕ × ℕ → ℕ\nbad p = a\n  where\n  a , b = p\n")
-    "missing type signature for _,_"
-
-let () =
-  describe "binders" @@ fun it ->
-  it "should ensure that a binder may take a record apart"
-    a_binder_may_take_a_record_apart;
-  it "should ensure that a let may take a record apart"
-    a_let_may_take_a_record_apart;
-  it
-    "should ensure that a pattern binder may name the whole and stand in a \
-     module telescope"
-    a_pattern_binder_may_name_the_whole_and_stand_in_a_module_telescope
+      rejects
+        (product
+       ^ "module M (p@(a , b) : ℕ × ℕ) where\n\
+         \  sum : ℕ\n\
+         \  sum = a + b\n\
+          leak : ℕ\n\
+          leak = a\n")
+        "not in scope: a";
+      rejects
+        (product
+       ^ "module M (p@(a , b) : ℕ × ℕ) where\n\
+         \  sum : ℕ\n\
+         \  sum = a + b\n\
+          x : ℕ\n\
+          x = M.a (1 , 2)\n")
+        "not in scope: M.a")

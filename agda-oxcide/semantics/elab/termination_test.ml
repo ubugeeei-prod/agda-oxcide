@@ -1,9 +1,11 @@
 open Test_support
 open Source_cases
 
-let structural_recursion_terminates () =
-  accepts
-    {|
+let () =
+  describe "termination" @@ fun it ->
+  it "should ensure that structural recursion terminates" (fun () ->
+      accepts
+        {|
 double : ℕ → ℕ
 double zero = zero
 double (suc n) = suc (suc (double n))
@@ -14,35 +16,32 @@ half (suc (suc n)) = suc (half n)
 length : {A : Set} → List A → ℕ
 length [] = 0
 length (_ ∷ xs) = suc (length xs)
-|}
-
-let a_call_that_does_not_decrease_is_rejected () =
-  rejects "loop : ℕ → ℕ\nloop n = loop n\n"
-    "termination checking failed for loop";
-  rejects "grow : ℕ → ℕ\ngrow n = grow (suc n)\n"
-    "termination checking failed for grow";
-  rejects "bad : ℕ → ℕ\nbad zero = zero\nbad (suc n) = bad (suc n)\n"
-    "termination checking failed for bad";
-  rejects "x : ℕ\nx = x\n" "termination checking failed for x"
-
-let lexicographic_descent_is_found () =
-  accepts
-    {|
+|});
+  it "should ensure that a call that does not decrease is rejected" (fun () ->
+      rejects "loop : ℕ → ℕ\nloop n = loop n\n"
+        "termination checking failed for loop";
+      rejects "grow : ℕ → ℕ\ngrow n = grow (suc n)\n"
+        "termination checking failed for grow";
+      rejects "bad : ℕ → ℕ\nbad zero = zero\nbad (suc n) = bad (suc n)\n"
+        "termination checking failed for bad";
+      rejects "x : ℕ\nx = x\n" "termination checking failed for x");
+  it "should ensure that lexicographic descent is found" (fun () ->
+      accepts
+        {|
 ack : ℕ → ℕ → ℕ
 ack zero n = suc n
 ack (suc m) zero = ack m (suc zero)
 ack (suc m) (suc n) = ack m (ack (suc m) n)
 |};
-  (* Arguments may swap as long as every cycle decreases. *)
-  accepts {|
+      (* Arguments may swap as long as every cycle decreases. *)
+      accepts {|
 swap : ℕ → ℕ → ℕ
 swap zero n = n
 swap (suc m) n = swap n m
-|}
-
-let mutual_recursion_is_checked_as_a_group () =
-  accepts
-    {|
+|});
+  it "should ensure that mutual recursion is checked as a group" (fun () ->
+      accepts
+        {|
 even : ℕ → Bool
 odd : ℕ → Bool
 even zero = true
@@ -50,17 +49,18 @@ even (suc n) = odd n
 odd zero = false
 odd (suc n) = even n
 |};
-  rejects {|
+      rejects {|
 ping : ℕ → ℕ
 pong : ℕ → ℕ
 ping n = pong n
 pong n = ping n
 |}
-    "termination checking failed"
-
-let recursion_under_a_with_or_a_local_definition_is_tracked () =
-  accepts
-    {|
+        "termination checking failed");
+  it
+    "should ensure that recursion under a with or a local definition is tracked"
+    (fun () ->
+      accepts
+        {|
 _≤?_ : ℕ → ℕ → Bool
 zero ≤? _ = true
 suc m ≤? zero = false
@@ -77,16 +77,16 @@ sum (x ∷ xs) = go x
   go : ℕ → ℕ
   go n = n + sum xs
 |};
-  rejects {|
+      rejects {|
 f : ℕ → ℕ
 f n with n
 ... | m = f m
-|} "termination checking failed"
-
-let a_smaller_argument_must_come_from_a_pattern () =
-  (* The predecessor is computed, not matched, so nothing is known about it. *)
-  rejects
-    {|
+|}
+        "termination checking failed");
+  it "should ensure that a smaller argument must come from a pattern" (fun () ->
+      (* The predecessor is computed, not matched, so nothing is known about it. *)
+      rejects
+        {|
 pred : ℕ → ℕ
 pred zero = zero
 pred (suc n) = n
@@ -94,33 +94,17 @@ f : ℕ → ℕ
 f zero = zero
 f (suc n) = f (pred (suc n))
 |}
-    "termination checking failed for f";
-  (* Nor is a call argument simplified by computation. *)
-  rejects "g : ℕ → ℕ\ng zero = zero\ng (suc n) = g (0 + n)\n"
-    "termination checking failed for g";
-  (* An argument solved by unification is looked through. *)
-  accepts
-    {|
+        "termination checking failed for f";
+      (* Nor is a call argument simplified by computation. *)
+      rejects "g : ℕ → ℕ\ng zero = zero\ng (suc n) = g (0 + n)\n"
+        "termination checking failed for g";
+      (* An argument solved by unification is looked through. *)
+      accepts
+        {|
 data Vec (A : Set) : ℕ → Set where
   [] : Vec A zero
   _∷ᵛ_ : ∀ {n} → A → Vec A n → Vec A (suc n)
 count : ∀ {A} {n} → Vec A n → ℕ
 count [] = 0
 count (x ∷ᵛ xs) = suc (count xs)
-|}
-
-let () =
-  describe "termination" @@ fun it ->
-  it "should ensure that structural recursion terminates"
-    structural_recursion_terminates;
-  it "should ensure that a call that does not decrease is rejected"
-    a_call_that_does_not_decrease_is_rejected;
-  it "should ensure that lexicographic descent is found"
-    lexicographic_descent_is_found;
-  it "should ensure that mutual recursion is checked as a group"
-    mutual_recursion_is_checked_as_a_group;
-  it
-    "should ensure that recursion under a with or a local definition is tracked"
-    recursion_under_a_with_or_a_local_definition_is_tracked;
-  it "should ensure that a smaller argument must come from a pattern"
-    a_smaller_argument_must_come_from_a_pattern
+|})

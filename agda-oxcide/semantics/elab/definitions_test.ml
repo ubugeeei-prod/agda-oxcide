@@ -1,42 +1,11 @@
 open Test_support
 open Source_cases
 
-let a_signature_needs_a_definition_and_the_reverse () =
-  rejects "f : ℕ → ℕ\n" "missing definition of f";
-  rejects "f : ℕ\ng : ℕ\ng = 0\n" "missing definition of f";
-  rejects "f zero = 0\n" "missing type signature for f";
-  rejects "f : ℕ → ℕ\nf n = n\ng n = n\n" "missing type signature for g"
-
-let a_definition_without_a_signature_takes_the_inferred_type () =
-  accepts {|
-two = suc (suc zero)
-a : two ≡ 2
-a = refl
-ℕ′ = ℕ
-b : ℕ′
-b = two
-|};
-  rejects "two = suc (suc zero)\nb : Bool\nb = two\n" "!=<"
-
-let clauses_of_a_function_are_contiguous () =
-  rejects {|
-f : ℕ → ℕ
-f zero = 0
-g : ℕ
-g = 1
-f (suc n) = n
-|}
-    "incomplete pattern matching"
-
-let anonymous_definitions_are_checked_and_not_named () =
-  equal_int ~expected:1 (definitions "_ : 1 + 1 ≡ 2\n_ = refl\n" - 1);
-  accepts "_ : ℕ\n_ = 0\n_ : Bool\n_ = true\n";
-  rejects "_ : 1 + 1 ≡ 3\n_ = refl\n" "!=<";
-  rejects "_ : ℕ\n" "missing definition"
-
-let where_blocks_see_the_clause's_variables () =
-  accepts
-    {|
+let () =
+  describe "definitions" @@ fun it ->
+  let where_blocks_see_the_clause's_variables () =
+    accepts
+      {|
 f : ℕ → ℕ → ℕ
 f m n = helper + helper
   where
@@ -52,29 +21,66 @@ g (suc n) = n
 b : g 0 ≡ 7
 b = refl
 |};
-  (* A where block belongs to one clause only. *)
-  rejects {|
+    (* A where block belongs to one clause only. *)
+    rejects {|
 g : ℕ → ℕ
 g zero = base
   where
   base = 7
 g (suc n) = base
 |}
-    "not in scope: base"
+      "not in scope: base"
+  in
 
-let local_signature =
-  {|
+  let local_signature =
+    {|
 data Witness (A : Set) : Set where
   witness : A → Witness A
 
 Claim : {A : Set} → Witness A → Set
 Claim value = ℕ
 |}
-
-let enclosing_clauses_determine_local_types () =
-  accepts
-    (local_signature
-   ^ {|
+  in
+  it "should ensure that a signature needs a definition and the reverse"
+    (fun () ->
+      rejects "f : ℕ → ℕ\n" "missing definition of f";
+      rejects "f : ℕ\ng : ℕ\ng = 0\n" "missing definition of f";
+      rejects "f zero = 0\n" "missing type signature for f";
+      rejects "f : ℕ → ℕ\nf n = n\ng n = n\n" "missing type signature for g");
+  it
+    "should ensure that a definition without a signature takes the inferred \
+     type" (fun () ->
+      accepts
+        {|
+two = suc (suc zero)
+a : two ≡ 2
+a = refl
+ℕ′ = ℕ
+b : ℕ′
+b = two
+|};
+      rejects "two = suc (suc zero)\nb : Bool\nb = two\n" "!=<");
+  it "should ensure that clauses of a function are contiguous" (fun () ->
+      rejects {|
+f : ℕ → ℕ
+f zero = 0
+g : ℕ
+g = 1
+f (suc n) = n
+|}
+        "incomplete pattern matching");
+  it "should ensure that anonymous definitions are checked and not named"
+    (fun () ->
+      equal_int ~expected:1 (definitions "_ : 1 + 1 ≡ 2\n_ = refl\n" - 1);
+      accepts "_ : ℕ\n_ = 0\n_ : Bool\n_ = true\n";
+      rejects "_ : 1 + 1 ≡ 3\n_ = refl\n" "!=<";
+      rejects "_ : ℕ\n" "missing definition");
+  it "should ensure that where blocks see the clause's variables"
+    where_blocks_see_the_clause's_variables;
+  it "should infer local types from the enclosing clause" (fun () ->
+      accepts
+        (local_signature
+       ^ {|
 use : Witness ℕ → _
 use value = helper value 0
   where
@@ -96,52 +102,52 @@ separate value = helper value 0
   helper : ∀ value (claim : Claim value) → ℕ
   helper (witness _) claim = claim
 |}
-    );
-  accepts {|
+        );
+      accepts {|
 use : ℕ → ℕ
 use n = here n
   where
   here = λ x → x
-|}
-
-let unfinished_local_types_reject_the_enclosing_definition () =
-  rejects
-    (local_signature
-   ^ {|
+|});
+  it "should reject local types that the enclosing clause leaves open"
+    (fun () ->
+      rejects
+        (local_signature
+       ^ {|
 unused : Witness ℕ → ℕ
 unused value = 0
   where
   helper : ∀ value (claim : Claim value) → ℕ
   helper (witness _) claim = claim
 |}
-    )
-    "unsolved metavariable";
-  rejects
-    (local_signature
-   ^ {|
+        )
+        "unsolved metavariable";
+      rejects
+        (local_signature
+       ^ {|
 unused : Witness ℕ → ℕ
 unused value = 0
   module Unused where
     helper : ∀ value (claim : Claim value) → ℕ
     helper (witness _) claim = claim
 |}
-    )
-    "unsolved metavariable";
-  rejects {|
+        )
+        "unsolved metavariable";
+      rejects {|
 bad : ℕ
 bad = helper
   where
   helper : ℕ
   helper = _
 |}
-    "unsolved metavariable"
-
-let a_recursive_call_under_applied_lemmas_is_checked () =
-  (* While a function is being defined its own calls are stuck. A lemma
+        "unsolved metavariable");
+  it "should ensure that a recursive call under applied lemmas is checked"
+    (fun () ->
+      (* While a function is being defined its own calls are stuck. A lemma
      applied to such a call is stuck on it too, and stays so until the
      definition is complete. *)
-  accepts
-    {|
+      accepts
+        {|
 sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
 sym refl = refl
 cong : ∀ {A B : Set} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
@@ -154,10 +160,10 @@ trans refl q = q
 +-suc : ∀ m n → m + suc n ≡ suc (m + n)
 +-suc zero n = refl
 +-suc (suc m) n = trans refl (trans (cong suc (+-suc m n)) refl)
-|}
-
-let postulates_and_generalizable_variables_are_declared () =
-  accepts {|
+|});
+  it "should ensure that postulates and generalizable variables are declared"
+    (fun () ->
+      accepts {|
 postulate
   A : Set
   a : A
@@ -165,8 +171,8 @@ postulate
 x : A
 x = f (f a)
 |};
-  accepts
-    {|
+      accepts
+        {|
 variable
   B : Set
   n : ℕ
@@ -174,27 +180,4 @@ id : B → B
 id x = x
 one : id 1 ≡ 1
 one = refl
-|}
-
-let () =
-  describe "definitions" @@ fun it ->
-  it "should ensure that a signature needs a definition and the reverse"
-    a_signature_needs_a_definition_and_the_reverse;
-  it
-    "should ensure that a definition without a signature takes the inferred \
-     type"
-    a_definition_without_a_signature_takes_the_inferred_type;
-  it "should ensure that clauses of a function are contiguous"
-    clauses_of_a_function_are_contiguous;
-  it "should ensure that anonymous definitions are checked and not named"
-    anonymous_definitions_are_checked_and_not_named;
-  it "should ensure that where blocks see the clause's variables"
-    where_blocks_see_the_clause's_variables;
-  it "should infer local types from the enclosing clause"
-    enclosing_clauses_determine_local_types;
-  it "should reject local types that the enclosing clause leaves open"
-    unfinished_local_types_reject_the_enclosing_definition;
-  it "should ensure that a recursive call under applied lemmas is checked"
-    a_recursive_call_under_applied_lemmas_is_checked;
-  it "should ensure that postulates and generalizable variables are declared"
-    postulates_and_generalizable_variables_are_declared
+|})
