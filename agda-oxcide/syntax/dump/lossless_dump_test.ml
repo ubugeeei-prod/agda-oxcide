@@ -16,8 +16,13 @@ let concrete source =
 let () =
   describe "syntax dump" @@ fun it ->
   it "should represent an empty source with an empty root" (fun () ->
+      let syntax = parse "" in
       equal_string ~expected:"agx-ir lossless v1\ntree\n  root 0..0\nconcrete\n"
-        (Lossless_dump.render (parse "")));
+        (Lossless_dump.render ~max_depth:1 syntax);
+      raises ~expected:"nesting budget"
+        ~matches:(function
+          | Lossless_dump.Resource_exhausted Nesting -> true | _ -> false)
+        (fun () -> ignore (Lossless_dump.render ~max_depth:0 syntax)));
   it
     "should snapshot concrete shape with Unicode, trivia, and a syntax template"
     (fun () ->
@@ -210,18 +215,44 @@ record R (A : Set) : Set where
       let dump = Lossless_dump.render syntax in
       let size = String.length dump in
       equal_string ~expected:dump (Lossless_dump.render ~max_bytes:size syntax);
-      raises ~expected:"output byte budget"
-        ~matches:(function
-          | Lossless_dump.Resource_exhausted Output_bytes -> true | _ -> false)
-        (fun () -> ignore (Lossless_dump.render ~max_bytes:(size - 1) syntax));
+      List.iter
+        (fun max_bytes ->
+          raises ~expected:"output byte budget"
+            ~matches:(function
+              | Lossless_dump.Resource_exhausted Output_bytes -> true
+              | _ -> false)
+            (fun () -> ignore (Lossless_dump.render ~max_bytes syntax)))
+        [ 0; size - 1 ];
       invalid_argument (fun () ->
           ignore (Lossless_dump.render ~max_bytes:(-1) syntax)));
-  it "should apply the nesting budget to concrete expressions" (fun () ->
-      let syntax = parse "x = (((x)))" in
-      raises ~expected:"nesting budget"
-        ~matches:(function
-          | Lossless_dump.Resource_exhausted Nesting -> true | _ -> false)
-        (fun () -> ignore (Lossless_dump.render ~max_depth:4 syntax)));
+  it "should indent concrete expressions at the exact nesting limit" (fun () ->
+      List.iter
+        (fun parens ->
+          let syntax =
+            parse
+              ("x = " ^ String.make parens '(' ^ "x" ^ String.make parens ')')
+          in
+          let depth = 2 + parens and start = 4 + parens in
+          let dump = Lossless_dump.render ~max_depth:depth syntax in
+          let last_row =
+            match List.rev (String.split_on_char '\n' dump) with
+            | "" :: row :: _ -> row
+            | _ -> Test.fail "expected a complete final concrete row"
+          in
+          equal_string
+            ~expected:
+              (Printf.sprintf "%sbody/ident %d..%d"
+                 (String.make (2 * depth) ' ')
+                 start (start + 1))
+            last_row;
+          raises ~expected:"nesting budget"
+            ~matches:(function
+              | Lossless_dump.Resource_exhausted Nesting -> true | _ -> false)
+            (fun () ->
+              ignore (Lossless_dump.render ~max_depth:(depth - 1) syntax)))
+        [ 3; 29; 30; 31 ];
+      invalid_argument (fun () ->
+          ignore (Lossless_dump.render ~max_depth:(-1) (parse ""))));
   it "should allow a leaf at the exact nesting limit" (fun () ->
       let tokens = scan "x" in
       equal_string

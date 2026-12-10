@@ -211,18 +211,33 @@ answer = 42
       require
         (List.mem "  return 42" (String.split_on_char '\n' text))
         "the definition body did not retain the natural literal");
-  it "should enforce output, node, and depth limits without partial output"
+  it "should enforce exact limits on case trees and metavariable solutions"
     (fun () ->
       let result = checked sample in
       let actual = rendered result in
       let bytes = String.length actual in
-      expect (Hir_dump.render ~max_bytes:bytes result) |> to_equal (Ok actual);
-      expect (Hir_dump.render ~max_bytes:(bytes - 1) result)
-      |> to_equal (Error Hir_dump.Output_limit);
-      expect (Hir_dump.render ~max_nodes:1 result)
-      |> to_equal (Error Hir_dump.Node_limit);
-      expect (Hir_dump.render ~max_depth:0 result)
-      |> to_equal (Error Hir_dump.Depth_limit));
+      (* Fixed budgets for the checked snapshot above, including its imported
+         definitions, case branches, and metavariable solutions. *)
+      let nodes = 191 and depth = 13 in
+      expect
+        (Hir_dump.render ~max_bytes:bytes ~max_nodes:nodes ~max_depth:depth
+           result)
+      |> to_equal (Ok actual);
+      List.iter
+        (fun max_bytes ->
+          expect (Hir_dump.render ~max_bytes result)
+          |> to_equal (Error Hir_dump.Output_limit))
+        [ 0; bytes - 1 ];
+      List.iter
+        (fun max_nodes ->
+          expect (Hir_dump.render ~max_nodes result)
+          |> to_equal (Error Hir_dump.Node_limit))
+        [ 0; nodes - 1 ];
+      List.iter
+        (fun max_depth ->
+          expect (Hir_dump.render ~max_depth result)
+          |> to_equal (Error Hir_dump.Depth_limit))
+        [ 0; depth - 1 ]);
   it "should accept the exact node and depth limits of a single axiom"
     (fun () ->
       let result = checked "module Demo where\npostulate T : Set\n" in

@@ -54,3 +54,24 @@ mutations in `do` rendering, ten in `data` and `record` rendering, and one
 in field block rendering. The HIR test detects 26 of the 33 mutations that
 survived in bare-name classification and rendering. Both sides of the ASCII
 cutoff require quotes for U+0080, where two of the remaining mutations differ.
+
+## Tighten assertions on resource limits
+
+Use `64f4c35` as the baseline and strengthen the existing named cases. The
+checked HIR snapshot fits exactly 191 visits and depth 13. The test fixes
+these expectations, checks that the bounded output matches the full dump,
+and checks the error for each limit at zero and one below the requirement.
+The lossless cases verify the final concrete row at depths around the
+64-space indentation boundary. They also distinguish invalid negative
+limits from valid zero budgets that are exhausted by the input.
+
+| Renderer | Sites | Killed before → after | Survived before → after |
+| --- | ---: | ---: | ---: |
+| Lossless syntax | 287 | 190 → 200 | 97 → 87 |
+| Checked HIR | 394 | 290 → 300 | 104 → 94 |
+
+All sites compiled and none timed out. The HIR checks detect six skipped
+visits in values, closures, case trees, arrays, and metavariable rows, plus
+four validations that reject zero in place of a negative limit. The
+lossless checks detect one indentation mutation and nine limit mutations.
+Comparing the reports by location and operator found no new survivors.
