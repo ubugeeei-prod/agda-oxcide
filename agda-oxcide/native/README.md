@@ -7,19 +7,20 @@ verifier. The initial API exposes I64 constants, arithmetic, comparisons,
 direct calls, block parameters, and branches. This is a backend foundation;
 the source compiler and CLI do not use it yet.
 
-`Cranelift.dump` renders the same verified functions before code generation.
-Its `agx-ir cranelift v1` format uses declaration order for functions and
-Cranelift layout order for blocks and instructions. It records symbols,
-signatures, typed SSA definitions, operands, immediates, and branch target
-arguments. The renderer caps output at 1 MiB and returns an error on
-overflow. JIT and object emission consume the verified functions directly.
+`Cranelift.dump` produces a human-readable CLIF dump for inspection and
+snapshot review. The pinned Cranelift writer controls the formatting and
+preserves the verified functions' symbols, signatures, and host calling
+convention. The dump is limited to 1 MiB. Integrations and production
+compilation use the in-memory builder API.
+[Cranelift IR reference](https://github.com/bytecodealliance/wasmtime/blob/main/cranelift/docs/ir.md)
 
-The checked-in `cranelift.snap` covers a comparison, a conditional, jumps
-carrying SSA arguments to a merge block, and a direct call. To review a
-change from the repository root, run
-`./x snap test @agda-oxcide/native/runtest` to stage it and
-`./x snap review agda-oxcide/native/cranelift.snap` to inspect it. Publish
-reviewed bytes with `./x snap accept agda-oxcide/native/cranelift.snap`.
+The Apple AArch64 and System V baselines cover a comparison, a conditional,
+jumps carrying SSA arguments to a merge block, and a direct call. The
+test matches the complete CLIF snapshot for the host calling convention.
+The System V baseline was generated with Cranelift's Linux AArch64 target.
+From the repository root, run `./x snap test @agda-oxcide/native/runtest`
+to stage a change and `./x snap review` to inspect it. Publish the reviewed
+snapshot with `./x snap accept PATH`.
 
 The command buffer carries actual Cranelift operations and indices. It is not
 an additional optimizing language, a persisted cache, or a textual IR format.

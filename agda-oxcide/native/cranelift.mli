@@ -33,6 +33,8 @@ val object_code : t -> entry:func -> string
     is binary object data, never textual or serialized intermediate code. *)
 
 val dump : t -> entry:func -> string
-(** Render the verified pre-codegen Cranelift IR as an [agx-ir cranelift v1]
-    snapshot. The output includes all declared functions. Raises [Error] if
-    verification fails or the snapshot exceeds 1 MiB. *)
+(** A human-readable CLIF dump of all verified functions for inspection and
+    snapshot review. The pinned Cranelift writer controls formatting and retains
+    the host calling convention. Use the in-memory builder for integrations and
+    production compilation. Raises [Error] if verification fails or the output
+    exceeds 1 MiB. *)

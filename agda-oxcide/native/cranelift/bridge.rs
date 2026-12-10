@@ -8,6 +8,7 @@ use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::{AbiParam, InstBuilder, UserFuncName, Value, types};
 use cranelift_codegen::isa::OwnedTargetIsa;
 use cranelift_codegen::settings::{self, Configurable};
+use cranelift_codegen::write::write_function;
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_jit::{JITBuilder, JITModule};
 use cranelift_module::{FuncId, Linkage, Module, default_libcall_names};
@@ -415,10 +416,10 @@ fn compile(words: &[i64], mode: Mode) -> Result<(i64, Vec<u8>), String> {
         }
         Mode::Dump => {
             let mut module = object_module(isa)?;
-            let mut dump = dump::Dump::new();
-            build(&mut module, &program, |module, id, context| {
-                dump.function(module.declarations(), id, &context.func)
-                    .map_err(|e| e.message().to_owned())
+            let mut dump = dump::Dump::default();
+            build(&mut module, &program, |_, _, context| {
+                write_function(&mut dump, &context.func)
+                    .map_err(|_| "Cranelift dump exceeds the byte limit".into())
             })?;
             Ok((0, dump.finish()))
         }

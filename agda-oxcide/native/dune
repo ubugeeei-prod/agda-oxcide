@@ -46,7 +46,7 @@
  (name cranelift_test)
  (modules cranelift_test)
  (libraries agx-native.cranelift agx-parallel agx-exec agx-snap agx-test)
- (deps cranelift.snap))
+ (deps clif_apple_aarch64.snap clif_system_v.snap))
 
 (install
  (section lib)

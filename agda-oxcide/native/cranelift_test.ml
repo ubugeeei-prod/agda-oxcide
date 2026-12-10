@@ -136,7 +136,7 @@ let () =
           require (linked.status = Exec.Exited 0) linked.stderr;
           let ran = Exec.run [ executable ] in
           require (ran.status = Exec.Exited 0) ran.stderr));
-  it "should snapshot verified SSA, branch arguments, and function calls"
+  it "should snapshot verified SSA, branch arguments, and calls in CLIF"
     (fun () ->
       let module_ = Cranelift.create () in
       let add = Cranelift.declare module_ ~parameters:2 in
@@ -159,8 +159,16 @@ let () =
       let snapshot = Cranelift.dump module_ ~entry in
       equal_word ~expected:42 (Cranelift.run module_ ~entry);
       equal_string ~expected:snapshot (Cranelift.dump module_ ~entry);
-      Snap.check ~file:"cranelift.snap"
-        ~path:"agda-oxcide/native/cranelift.snap" snapshot);
+      let host = Exec.run [ "uname"; "-sm" ] in
+      require (host.status = Exec.Exited 0) host.stderr;
+      let file =
+        match String.trim host.stdout with
+        | "Darwin arm64" | "Darwin aarch64" -> "clif_apple_aarch64.snap"
+        | "Darwin x86_64" | "Linux x86_64" | "Linux aarch64" | "Linux arm64" ->
+            "clif_system_v.snap"
+        | host -> failwith ("unsupported CLIF snapshot host " ^ host)
+      in
+      Snap.check ~file ~path:("agda-oxcide/native/" ^ file) snapshot);
   it "should detect a changed instruction in a separate module" (fun () ->
       let dump number =
         let module_, entry = constant number in
@@ -170,7 +178,7 @@ let () =
       equal_string ~expected:first (dump 42);
       require (first <> dump 43) "a changed constant produced identical IR";
       require
-        (Exec.contains (dump min_int) (Printf.sprintf "iconst %d" min_int))
+        (Exec.contains (dump min_int) (Printf.sprintf "iconst.i64 %d" min_int))
         "the signed immediate changed in the dump");
   it "should dump a verified loop without executing it" (fun () ->
       let module_ = Cranelift.create () in
@@ -182,7 +190,7 @@ let () =
       require
         (Exec.contains
            (Cranelift.dump module_ ~entry)
-           "  b1():\n    jump b1()\n")
+           "block1:\n    jump block1\n")
         "the loop backedge is missing");
   it "should refuse a dump larger than its snapshot limit" (fun () ->
       let module_ = Cranelift.create () in
