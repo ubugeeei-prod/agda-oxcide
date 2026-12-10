@@ -145,6 +145,47 @@ c : (3 ⟨ _+_ ⟩_) 2 ≡ 5
 c = refl
 |}
 
+let a_hole_between_two_parts_may_be_left_open () =
+  let pairs =
+    {|
+record _×_ (A B : Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B
+⟨_,_⟩ : ℕ → ℕ → ℕ × ℕ
+⟨ a , b ⟩ = a , b
+|}
+  in
+  accepts
+    (pairs
+   ^ {|
+a : ⟨ 1 ,_⟩ 2 ≡ (1 , 2)
+a = refl
+b : ⟨_, 2 ⟩ 1 ≡ (1 , 2)
+b = refl
+if_then_else_ : Bool → ℕ → ℕ → ℕ
+if true then a else b = a
+if false then a else b = b
+c : (if_then 1 else 2) true ≡ 1
+c = refl
+d : (if true then_else 2) 5 ≡ 5
+d = refl
+apply : (ℕ → ℕ × ℕ) → ℕ → ℕ × ℕ
+apply f n = f n
+e : apply ⟨ 3 ,_⟩ 4 ≡ (3 , 4)
+e = refl
+f : ℕ → ℕ × ℕ
+f = ⟨ 7 ,_⟩
+|}
+    );
+  (* It is a function of the operand that is not there. *)
+  rejects
+    (pairs ^ "bad : ℕ × ℕ\nbad = ⟨ 1 ,_⟩\n")
+    "Nat → Nat × Nat !=< Nat × Nat";
+  (* A variable of that name is the variable. *)
+  accepts (pairs ^ "g : ℕ → ℕ × ℕ\ng ,_⟩ = ⟨ 1 , ,_⟩ ⟩\n")
+
 let a_name_with_an_underscore_is_still_a_name () =
   (* In a pattern it is a variable, and in scope it is that variable. *)
   accepts "a : ℕ → ℕ\na _+ = _+\nb : (_+ 1) 2 ≡ 3\nb = refl\n";
@@ -289,6 +330,8 @@ let () =
         sections_follow_the_precedence_of_their_operator;
       case "operators of several parts have sections too"
         operators_of_several_parts_have_sections_too;
+      case "a hole between two parts may be left open"
+        a_hole_between_two_parts_may_be_left_open;
       case "a name with an underscore is still a name"
         a_name_with_an_underscore_is_still_a_name;
       case "prefix and postfix operators keep to their form"

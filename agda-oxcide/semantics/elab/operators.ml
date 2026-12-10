@@ -33,7 +33,8 @@ let opening e ctx name =
         | Mixfix.Before -> notation.leading && String.equal parts.(0) part
         | Mixfix.After ->
             notation.trailing
-            && String.equal parts.(Array.length parts - 1) part)
+            && String.equal parts.(Array.length parts - 1) part
+        | Mixfix.Within _ -> false)
       (notations_of e ctx part)
   in
   let found side part =
@@ -46,6 +47,43 @@ let opening e ctx name =
   else if name.[size - 1] = '_' then
     found Mixfix.After (String.sub name 0 (size - 1))
   else None
+
+(* [p_q] is two parts of an operator, one following the other, written with
+   the hole between them left open: [,_]] of [[_,_]]. *)
+let joined e ctx name =
+  match String.split_on_char '_' name with
+  | [ first; second ] when first <> "" && second <> "" -> (
+      let follows (notation : Mixfix.notation) =
+        let parts = notation.parts in
+        let rec at index =
+          index + 1 < Array.length parts
+          && (String.equal parts.(index) first
+              && String.equal parts.(index + 1) second
+             || at (index + 1))
+        in
+        at 0
+      in
+      match List.filter follows (notations_of e ctx first) with
+      | [] -> None
+      | notations -> Some (first, second, notations))
+  | _ -> None
+
+(* The operands of a section with the token that left a hole open standing
+   in that hole: inside the function the section is, the token names the
+   operand that is not there. *)
+let section_operands side (origin : Parse.expr) arguments =
+  let hole =
+    match side with
+    | Mixfix.Before -> 0
+    | Mixfix.After -> List.length arguments
+    | Mixfix.Within hole -> hole
+  in
+  let rec insert index = function
+    | rest when index = hole -> Mixfix.Leaf origin :: rest
+    | argument :: rest -> argument :: insert (index + 1) rest
+    | [] -> [ Mixfix.Leaf origin ]
+  in
+  insert 0 arguments
 
 (* In a pattern a name like [_∙] can only be a variable, so [sections] is
    off there. *)
@@ -70,7 +108,11 @@ let classify ~sections e ctx (atom : Parse.expr) =
             match if sections then opening e ctx name else None with
             | Some (side, part, notations) ->
                 Mixfix.Opening (side, atom, part, notations)
-            | None -> Mixfix.Atom atom)
+            | None -> (
+                match if sections then joined e ctx name else None with
+                | Some (first, second, notations) ->
+                    Mixfix.Joined (atom, first, second, notations)
+                | None -> Mixfix.Atom atom))
         | notations -> Mixfix.Part (atom, name, notations))
   | _ -> Mixfix.Atom atom
 
@@ -83,7 +125,8 @@ let resolve_operators ?(sections = true) e ctx (atoms : Parse.expr list) =
         match tokens.(position) with
         | Mixfix.Atom atom
         | Mixfix.Part (atom, _, _)
-        | Mixfix.Opening (_, atom, _, _) ->
+        | Mixfix.Opening (_, atom, _, _)
+        | Mixfix.Joined (atom, _, _, _) ->
             atom
       in
       fail e atom.first "could not parse this operator application"

@@ -29,7 +29,12 @@ val notation : string -> fixity -> notation option
 val holes : notation -> int
 (** The number of arguments the operator takes. *)
 
-type side = Before | After
+type side =
+  | Before
+  | After
+  | Within of int
+      (** Which hole of an operator is left open: its first, its last, or the
+          hole of that index, counted from zero. *)
 
 type 'atom token =
   | Atom of 'atom
@@ -39,6 +44,10 @@ type 'atom token =
       (** A name part written with the hole on one side of it left open, as [_+]
           ([Before]) and [+_] ([After]): the first part of the operators for
           [Before], the last for [After]. *)
+  | Joined of 'atom * string * string * notation list
+      (** Two consecutive name parts written as one token with the hole between
+          them left open, as [,_]] of [[_,_]]: the two spellings and the
+          operators in which they follow each other. *)
 
 type 'atom tree =
   | Leaf of 'atom
@@ -47,8 +56,8 @@ type 'atom tree =
       (** The operator's name, the atom of its first part, and one argument per
           hole in order. *)
   | Section of side * string * 'atom * 'atom tree list
-      (** An operator with its first ([Before]) or last ([After]) hole left
-          open, and the arguments of the other holes in order. *)
+      (** An operator with one hole left open, the atom of the token that left
+          it open, and the arguments of the other holes in order. *)
 
 val resolve : ?max_steps:int -> 'atom token array -> ('atom tree, int) result
 (** Parse the whole sequence by the grammar of Danielsson and Norell. At a
@@ -60,8 +69,10 @@ val resolve : ?max_steps:int -> 'atom token array -> ('atom tree, int) result
     postfix operators. Prefix and postfix operators belong to those forms
     whatever associativity they declare, and a section is the prefix or postfix
     operator that remains when an outer hole is left open. Inner holes accept
-    any expression; operators without outer holes are atoms of applications.
-    Candidates that share a first part are tried longest first.
+    any expression; operators without outer holes are atoms of applications. A
+    [Joined] token is read as its two parts around one operand, and the operator
+    that takes that operand becomes a section [Within] that hole. Candidates
+    that share a first part are tried longest first.
 
     [Error position] is the furthest token at which no parse could continue.
     Backtracking is bounded by [max_steps] (default one million); exceeding it

@@ -23,6 +23,24 @@ let operators =
 let notations =
   List.filter_map (fun (name, fixity) -> Mixfix.notation name fixity) operators
 
+(* A word [p_q] is two parts joined when some operator has [q] follow [p]. *)
+let joined word =
+  match String.split_on_char '_' word with
+  | [ first; second ] when first <> "" && second <> "" -> (
+      let follows (notation : Mixfix.notation) =
+        let parts = notation.parts in
+        let rec at index =
+          index + 1 < Array.length parts
+          && ((parts.(index) = first && parts.(index + 1) = second)
+             || at (index + 1))
+        in
+        at 0
+      in
+      match List.filter follows notations with
+      | [] -> None
+      | candidates -> Some (first, second, candidates))
+  | _ -> None
+
 (* A word is a part when some operator has it as a name part. *)
 let tokens ?(bound = []) words =
   Array.of_list
@@ -34,8 +52,13 @@ let tokens ?(bound = []) words =
                Array.exists (String.equal word) notation.parts)
              notations
          in
-         if candidates = [] || List.mem word bound then Mixfix.Atom word
-         else Mixfix.Part (word, word, candidates))
+         if List.mem word bound then Mixfix.Atom word
+         else if candidates <> [] then Mixfix.Part (word, word, candidates)
+         else
+           match joined word with
+           | Some (first, second, candidates) ->
+               Mixfix.Joined (word, first, second, candidates)
+           | None -> Mixfix.Atom word)
        words)
 
 let rec show = function
@@ -49,7 +72,8 @@ let rec show = function
       ^ String.concat " "
           ((match side with
            | Mixfix.Before -> "before"
-           | Mixfix.After -> "after")
+           | Mixfix.After -> "after"
+           | Mixfix.Within hole -> "within " ^ string_of_int hole)
           :: name :: List.map show arguments)
       ^ ">"
 
@@ -250,6 +274,26 @@ let a_section_is_the_prefix_or_postfix_operator_that_remains () =
   equal_string ~expected:"error" (level "a ‼_");
   equal_string ~expected:"error" (level "⊕_")
 
+let two_parts_joined_leave_the_hole_between_them_open () =
+  equal_string ~expected:"<within 1 ⟨_,_⟩ a>" (resolve "⟨ a ,_⟩");
+  equal_string ~expected:"<within 0 ⟨_,_⟩ b>" (resolve "⟨_, b ⟩");
+  (* The other holes are read as if the open one had been filled. *)
+  equal_string ~expected:"<within 1 ⟨_,_⟩ [_+_ a b]>" (resolve "⟨ a + b ,_⟩");
+  equal_string ~expected:"<within 1 _[_]≔_ m v>" (resolve "m [_]≔ v");
+  equal_string ~expected:"<within 0 if_then_else_ a b>"
+    (resolve "if_then a else b");
+  equal_string ~expected:"<within 0 if_then_ a>" (resolve "if_then a");
+  (* A closed operator is an operand wherever it stands. *)
+  equal_string ~expected:"(f <within 1 ⟨_,_⟩ a> c)" (resolve "f ⟨ a ,_⟩ c");
+  equal_string ~expected:"[_+_ <within 1 ⟨_,_⟩ a> c]" (resolve "⟨ a ,_⟩ + c");
+  equal_string ~expected:"<within 1 ⟨_,_⟩ <within 0 ⟨_,_⟩ b>>"
+    (resolve "⟨ ⟨_, b ⟩ ,_⟩");
+  (* A position that cannot be parsed is reported in the tokens as given. *)
+  equal_string ~expected:"error at 3" (resolve "⟨ a ,_⟩ ⟩");
+  equal_string ~expected:"error at 1" (resolve "a ,_⟩");
+  (* Parts that do not follow each other in any operator are no token. *)
+  equal_string ~expected:"(a ⟩_, b)" (resolve "a ⟩_, b")
+
 let unparsable_sequences_report_how_far_they_got () =
   equal_string ~expected:"error at 1" (resolve "a +");
   equal_string ~expected:"error at 0" (resolve "+ a");
@@ -297,6 +341,8 @@ let () =
         postfix_operators_join_the_left_form_of_their_level;
       case "a section is the prefix or postfix operator that remains"
         a_section_is_the_prefix_or_postfix_operator_that_remains;
+      case "two parts joined leave the hole between them open"
+        two_parts_joined_leave_the_hole_between_them_open;
       case "unparsable sequences report how far they got"
         unparsable_sequences_report_how_far_they_got;
       case "bound names are never operator parts"
