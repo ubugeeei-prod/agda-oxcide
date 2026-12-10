@@ -171,7 +171,7 @@ type obligation = {
 type scoped_instance = {
   instance_id : int;
   instance_prefix : int;
-  instance_name : string;
+  instance_name : string option;
   instance_head : int;
 }
 

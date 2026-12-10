@@ -144,15 +144,22 @@ let resolve e ctx token ~irrelevant domain =
           && candidate.instance_head = head
           && candidate.instance_prefix <= ctx.level
         then
-          match Scope.find e.scope candidate.instance_name with
-          | Some { entity = Global { id; _ }; _ }
-            when id = candidate.instance_id ->
-              let term, type_ =
-                global_reference e ctx id candidate.instance_prefix
-              in
-              if Core.convertible e.core ctx.level type_ domain then
-                choose (Scoped term)
-          | _ -> ())
+          let visible =
+            match candidate.instance_name with
+            | None -> true
+            | Some name -> (
+                match Scope.find e.scope name with
+                | Some { entity = Global { id; _ }; _ } ->
+                    id = candidate.instance_id
+                | _ -> false)
+          in
+          if visible then
+            let term, type_ =
+              global_reference e ctx candidate.instance_id
+                candidate.instance_prefix
+            in
+            if Core.convertible e.core ctx.level type_ domain then
+              choose (Scoped term))
       e.scoped_instances;
   (* A candidate has to be in scope, so the module that declares it is among
      the imports: the candidates that the imports bring are all there are. *)

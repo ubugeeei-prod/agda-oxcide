@@ -15,9 +15,12 @@ let apply_module e ctx token contents filtered arguments =
   Applied_modules.apply ~apply_arguments:Expression.apply_arguments e ctx token
     contents filtered arguments
 
-(* Elaborate declarations in order. Returns the context in which the names
+let ignore_anonymous _ _ = ()
+
+(* Elaborate declarations in order. Return the context in which the names
    they define hide variables of the same name, and those names. *)
-let rec declarations_hiding e ctx (list : Parse.declaration list) =
+let rec declarations_hiding e ctx (list : Parse.declaration list)
+    (on_anonymous @ local) =
   let fixities = e.fixities in
   e.fixities <- declared_fixities e fixities list;
   let ctx = ref ctx in
@@ -37,7 +40,7 @@ let rec declarations_hiding e ctx (list : Parse.declaration list) =
     hidden := e.defined @ !hidden;
     e.defined <- []
   in
-  let rec loop (list : Parse.declaration list) =
+  let rec loop (list : Parse.declaration list) (on_anonymous @ local) =
     match list with
     | [] -> ()
     | { decl = Parse.Clause _; _ } :: _ ->
@@ -48,19 +51,20 @@ let rec declarations_hiding e ctx (list : Parse.declaration list) =
           | rest -> (List.rev clauses, rest)
         in
         let clauses, rest = run [] list in
-        define_clauses e !ctx clauses;
+        define_clauses e !ctx clauses on_anonymous;
         (match clauses with (token, _, _) :: _ -> step token | [] -> ());
-        loop rest
+        loop rest on_anonymous
     | declaration :: rest ->
         declare_one e !ctx declaration;
         step declaration.token;
-        loop rest
+        loop rest on_anonymous
   in
-  loop list;
+  loop list on_anonymous;
   e.fixities <- fixities;
   (!ctx, !hidden)
 
-and declarations e ctx list = fst (declarations_hiding e ctx list)
+and declarations e ctx list =
+  fst (declarations_hiding e ctx list ignore_anonymous)
 
 and declare_one e ctx (declaration : Parse.declaration) =
   let token = declaration.token in
@@ -301,7 +305,7 @@ and declarations_in_block e ctx inner =
      names they define hide variables after the block as well. *)
   let defined = e.defined in
   e.defined <- [];
-  let ctx, hidden = declarations_hiding e ctx inner in
+  let ctx, hidden = declarations_hiding e ctx inner ignore_anonymous in
   e.defined <- hidden @ defined;
   ctx
 
@@ -316,8 +320,8 @@ and instances e ctx token (inner : Parse.declaration list) =
       | Parse.Signature { names; _ } ->
           List.iter
             (fun name ->
-              if (Lex.token e.tokens name).#kind = Lex.Underscore then
-                unsupported e name "an anonymous instance declaration")
+              if (not local) && (Lex.token e.tokens name).#kind = Lex.Underscore
+              then unsupported e name "an anonymous instance declaration")
             names
       | Parse.Clause _ -> ()
       | _ ->
@@ -326,7 +330,13 @@ and instances e ctx token (inner : Parse.declaration list) =
     inner;
   let pending = e.pending and defined = e.defined in
   e.defined <- [];
-  let _, names = declarations_hiding e ctx inner in
+  let _, names =
+    declarations_hiding e ctx inner (fun token id ->
+        if local then Instances.register_scoped e ctx token None id ctx.level
+        else (
+          fresh e token "_" Definition;
+          declare e "_" (global_entity id 0 0)))
+  in
   if List.exists (fun (id, _) -> not (is_pending e id)) pending then
     unsupported e token "an instance with a signature outside its block";
   List.iter
@@ -342,7 +352,7 @@ and instances e ctx token (inner : Parse.declaration list) =
             _;
           }
         when local ->
-          Instances.register_scoped e ctx token name id prefix
+          Instances.register_scoped e ctx token (Some name) id prefix
       | Some
           {
             entity =

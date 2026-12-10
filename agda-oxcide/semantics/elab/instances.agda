@@ -67,3 +67,16 @@ local-result n = read-regional n
 
 local-result-β : local-result (suc 0) ≡ suc 0
 local-result-β = refl
+
+next-regional : (n : ℕ) → Regional (suc n)
+next-regional n = record { amount = suc n }
+
+anonymous-result : ℕ → ℕ
+anonymous-result n = read-regional (suc n)
+  where instance
+    _ : Regional n
+    _ = record { amount = n }
+    _ = next-regional n
+
+anonymous-result-β : anonymous-result 0 ≡ suc 0
+anonymous-result-β = refl

@@ -96,9 +96,10 @@ let infer_definition e ctx name token (clause : Parse.clause) =
         if count = 0 then tree else wrap (count - 1) (Bind tree)
       in
       install e id (wrap ctx.level (Body term));
-      declare e name (global_entity id ctx.level 0);
+      if name <> "_" then declare e name (global_entity id ctx.level 0);
       e.group <- (id, token) :: e.group;
-      end_group e
+      end_group e;
+      id
   | _ -> fail e token ("missing type signature for " ^ name)
 
 (* [let (a , b) = e]: the value is taken apart by the constructor of a
@@ -147,24 +148,32 @@ let rec define_group ?(allow_named = true) e ctx id name head mine =
     e.group <- (id, head) :: e.group;
     end_group e
 
-let rec define_clauses e ctx clauses =
+let rec define_clauses e ctx clauses (on_anonymous @ local) =
   match clauses with
   | [] -> ()
   | (token, (clause : Parse.clause), first) :: _ -> (
       match lhs_root first with
       | None -> fail e token "an ellipsis needs a preceding with clause"
       | Some (name, head) ->
+          let plain_underscore =
+            match first with Lhs_name ("_", _, []) -> true | _ -> false
+          in
           let rec own taken = function
-            | ((_, _, lhs) as entry) :: rest
+            | ((_, (clause : Parse.clause), lhs) as entry) :: rest
               when match lhs_root lhs with
                    | None -> true
-                   | Some (other, _) -> String.equal other name ->
+                   | Some (other, _) ->
+                       String.equal other name
+                       && ((not plain_underscore) || taken = []
+                         || clause.with_patterns <> []) ->
                 own (entry :: taken) rest
             | rest -> (List.rev taken, rest)
           in
           let mine, rest = own [] clauses in
           (match function_of e name with
-          | Some id -> define_group e ctx id name head mine
+          | Some id ->
+              define_group e ctx id name head mine;
+              if name = "_" then on_anonymous head id
           | None
             when e.shadowing
                  && (match Scope.find e.scope name with
@@ -184,10 +193,11 @@ let rec define_clauses e ctx clauses =
                 && clause.withs = [] && clause.rewrites = []
                 && clause.using_ = [] && clause.with_patterns = []
               then (
-                fresh e head name Definition;
-                infer_definition e ctx name head clause)
+                if name <> "_" then fresh e head name Definition;
+                let id = infer_definition e ctx name head clause in
+                if name = "_" then on_anonymous head id)
               else fail e head ("missing type signature for " ^ name));
-          define_clauses e ctx rest)
+          define_clauses e ctx rest on_anonymous)
 
 let declare_signature e ctx ~postulate name (type_ : Parse.expr) =
   let mark = Core.meta_count e.core in

@@ -59,6 +59,40 @@ following = refl
       rejects
         (witness ^ local ^ "outside : ℕ\noutside = value 4\n")
         "no instance found");
+  it
+    "should register typed and inferred anonymous local instances independently"
+    (fun () ->
+      accepts
+        (witness
+       ^ {|
+seed : (n : ℕ) → Witness (suc n)
+seed n = record { amount = suc n }
+
+read : (n : ℕ) → ℕ
+read n = value n + value (suc n)
+  where instance
+    _ : Witness n
+    _ = record { amount = n }
+    _ = seed n
+
+law : read 4 ≡ 9
+law = refl
+|}
+        );
+      rejects
+        (witness
+       ^ {|
+seed : (n : ℕ) → Witness 0
+seed n = record { amount = n }
+
+bad : ℕ
+bad = value 0
+  where instance
+    _ = seed 0
+    _ = seed 1
+|}
+        )
+        "ambiguous instances");
   it "should finish eta expansion or reject unresolved instance bodies"
     (fun () ->
       let unit =
