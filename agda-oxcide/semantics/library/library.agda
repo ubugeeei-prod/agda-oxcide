@@ -7,6 +7,8 @@ open import Agda.Builtin.Nat using (zero; suc; _+_; _-_; _*_; _==_)
 open import Agda.Builtin.Bool using (Bool; false; true)
 open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.Maybe using (Maybe)
+open import Agda.Builtin.Char using (Char; primCharToNat; primNatToChar; primCharEquality)
+open import Agda.Builtin.String using (String; primStringAppend; primStringEquality; primShowNat)
 
 -- The kernel evaluates these builtins directly on literals. The clauses in
 -- the embedded modules remain the definition; these laws are consequences the
@@ -28,6 +30,37 @@ open import Agda.Builtin.Maybe using (Maybe)
 
 literal-arithmetic : (2 + 3) * 4 - 5 ≡ 15
 literal-arithmetic = refl
+
+escaped-character : '猫' ≡ '\x732b'
+escaped-character = refl
+
+escaped-string : "猫😀" ≡ "\x732b\x1f600"
+escaped-string = refl
+
+string-gap : "ab\
+             \cd" ≡ "abcd"
+string-gap = refl
+
+surrogate-string : "\xd800" ≡ "\xfffd"
+surrogate-string = refl
+
+surrogate-character : primNatToChar 55296 ≡ '\xfffd'
+surrogate-character = refl
+
+wrap-character : primNatToChar 1114177 ≡ 'A'
+wrap-character = refl
+
+character-code : primCharToNat '猫' ≡ 29483
+character-code = refl
+
+different-characters : primCharEquality 'A' 'a' ≡ false
+different-characters = refl
+
+append-number : primStringAppend "猫" (primShowNat 42) ≡ "猫42"
+append-number = refl
+
+same-string : primStringEquality "😀" "\x1f600" ≡ true
+same-string = refl
 
 -- Machine integers are bounded; a literal result outside that range is
 -- refused as a resource limit instead of wrapping.

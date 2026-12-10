@@ -82,6 +82,10 @@ val column : t -> int -> int
 (** Read a single field, with the same bounds and EOF behavior as [token]. *)
 
 val text : t -> int -> string
+
+type literal = Text of string | Scalar of int
+
+val literal : t -> int -> (literal, string) result
 val matches : t -> int -> string -> bool [@@zero_alloc]
 val diagnostics : t -> diagnostic list
 val has_errors : t -> bool

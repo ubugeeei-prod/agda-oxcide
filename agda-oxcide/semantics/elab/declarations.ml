@@ -116,7 +116,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
                       let term, _, _ = Generalization.signature e ctx type_ in
                       finish_declaration e mark;
                       let definition =
-                        strict_primitive e token name (eval e ctx term)
+                        primitive e token name (eval e ctx term)
                       in
                       let id = add_function e ctx name term in
                       (Core.global e.core id).definition <- definition;

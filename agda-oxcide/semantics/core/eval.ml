@@ -80,6 +80,7 @@ and apply_global st id arguments =
       | Level_max, [ left; right ] -> level_maximum st left right
       | Level_zero, [] -> zero_level
       | Strict strict, _ -> apply_strict st id strict arguments
+      | Text_operation operation, _ -> apply_text st id operation arguments
       | _ -> VDef (id, spine_of arguments))
   | Axiom | Datatype _ -> VDef (id, spine_of arguments)
   | Constructor _ -> raise (Internal "constructor used as a definition")
@@ -115,6 +116,54 @@ and apply_strict st id strict arguments =
       in
       st.depth <- st.depth - 1;
       result
+  | _ -> VDef (id, spine_of arguments)
+
+and apply_text st id operation arguments =
+  let blocked first second =
+    let blocker = function
+      | VFlex (meta, _) | VBlocked (_, _, meta) -> meta
+      | _ -> rigid
+    in
+    let first = blocker first in
+    VBlocked
+      (id, spine_of arguments, if first = rigid then blocker second else first)
+  in
+  let boolean value =
+    VCon ((if value then st.bool_true else st.bool_false), [])
+  in
+  tick st;
+  match (operation, arguments) with
+  | (Char_to_nat | Nat_to_char | Show_nat), [ input ] -> (
+      let input = force st input in
+      match (operation, input) with
+      | Char_to_nat, VLit (Character scalar) -> VLit (Nat scalar)
+      | Nat_to_char, VLit (Nat number) ->
+          let scalar = number mod 0x110000 in
+          VLit
+            (Character
+               (if scalar >= 0xd800 && scalar <= 0xdfff then 0xfffd else scalar))
+      | Show_nat, VLit (Nat number) -> VLit (Text (string_of_int number))
+      | _ -> blocked input input)
+  | (Char_equal | String_append | String_equal), [ left; right ] -> (
+      let left = force st left and right = force st right in
+      match (operation, left, right) with
+      | Char_equal, VLit (Character left), VLit (Character right) ->
+          boolean (left = right)
+      | String_append, VLit (Text ""), (VLit (Text _) as right) -> right
+      | String_append, (VLit (Text _) as left), VLit (Text "") -> left
+      | String_append, VLit (Text left), VLit (Text right) ->
+          let size = String.length left in
+          if String.length right > Sys.max_string_length - size then
+            raise (Resource_exhausted Literal);
+          charge st (size + String.length right);
+          VLit (Text (left ^ right))
+      | String_equal, VLit (Text left), VLit (Text right) ->
+          if left == right then boolean true
+          else if String.length left <> String.length right then boolean false
+          else (
+            charge st (String.length left);
+            boolean (String.equal left right))
+      | _ -> blocked left right)
   | _ -> VDef (id, spine_of arguments)
 
 and builtin_nat st builtin arguments =

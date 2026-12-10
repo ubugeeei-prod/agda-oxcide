@@ -39,6 +39,34 @@ data Answer : Set where
           require (diagnostic.kind = Check.Typing) "wrong diagnostic category";
           equal_string ~expected:"Bool !=< Nat" diagnostic.message
       | Ok _ -> fail "a boolean checked as a natural");
+  it "should reject surrogate character literals" (fun () ->
+      let text = {|open import Agda.Builtin.Char
+bad : Char
+bad = '\xd800'
+|} in
+      match check text with
+      | Error diagnostic ->
+          equal_string ~expected:"a character literal cannot be a surrogate"
+            diagnostic.message
+      | Ok _ -> fail "a surrogate checked as a character");
+  it "should charge string primitive work against the step budget" (fun () ->
+      let text =
+        "open import Agda.Builtin.String\n" ^ "payload : String\npayload = \""
+        ^ String.make 16_384 'a' ^ "\"\n"
+        ^ "joined : String\njoined = primStringAppend payload payload\n"
+        ^ "open import Agda.Builtin.Equality\n" ^ "proof : joined ≡ \""
+        ^ String.make 32_768 'a' ^ "\"\n" ^ "proof = refl\n"
+      in
+      let source = Source.of_string text in
+      (match Check.run ~max_steps:8_000 source with
+      | Error diagnostic ->
+          require
+            (diagnostic.kind = Check.Resource)
+            "expected resource exhaustion"
+      | Ok _ -> fail "appending string bytes exceeded the available steps");
+      match check text with
+      | Ok _ -> ()
+      | Error diagnostic -> fail diagnostic.message);
   it "should ensure that diagnostics retain byte origins" (fun () ->
       (match check "-- λ\r\n\t\xff" with
       | Error diagnostic ->

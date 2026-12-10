@@ -427,17 +427,224 @@ let scan_line_comment tokens =
       | _ -> advance tokens
   done
 
+let literal_space scalar =
+  scalar <> 0x85 && scalar <> 0x2028 && scalar <> 0x2029 && Utf8.is_space scalar
+
 let scan_quoted tokens quote start =
   advance tokens;
+  let space () =
+    (not (at_end tokens))
+    && literal_space (Utf8.decode tokens.bytes ~offset:tokens.position).#scalar
+  in
   let closed = ref false in
   while (not !closed) && not (at_end tokens) do
-    let byte = tokens.bytes.[tokens.position] in
-    advance tokens;
-    if byte = quote then closed := true
-    else if byte = '\\' && not (at_end tokens) then advance tokens
+    skip_plain tokens quote '\\';
+    if not (at_end tokens) then (
+      let byte = tokens.bytes.[tokens.position] in
+      advance tokens;
+      if byte = quote then closed := true
+      else if byte = '\\' && not (at_end tokens) then
+        if space () then (
+          while space () do
+            advance tokens
+          done;
+          if (not (at_end tokens)) && tokens.bytes.[tokens.position] = '\\' then
+            advance tokens)
+        else advance tokens)
   done;
   if not !closed then
     report tokens Unterminated_literal start (tokens.position - start)
+
+type literal = Text of string | Scalar of int
+type decoded_literal = #{ scalar : int; next : int }
+
+exception Literal_error of string
+
+let invalid_decoding message =
+  #{ scalar = raise (Literal_error message); next = 0 }
+
+let escape_names =
+  Iarray.of_array
+    [|
+      "NUL";
+      "SOH";
+      "STX";
+      "ETX";
+      "EOT";
+      "ENQ";
+      "ACK";
+      "BEL";
+      "BS";
+      "HT";
+      "LF";
+      "VT";
+      "FF";
+      "CR";
+      "SO";
+      "SI";
+      "DLE";
+      "DC1";
+      "DC2";
+      "DC3";
+      "DC4";
+      "NAK";
+      "SYN";
+      "ETB";
+      "CAN";
+      "EM";
+      "SUB";
+      "ESC";
+      "FS";
+      "GS";
+      "RS";
+      "US";
+      "SP";
+    |]
+
+let digit = function
+  | '0' .. '9' as c -> Char.code c - Char.code '0'
+  | 'a' .. 'f' as c -> Char.code c - Char.code 'a' + 10
+  | 'A' .. 'F' as c -> Char.code c - Char.code 'A' + 10
+  | _ -> 16
+
+let literal_number bytes stop radix first =
+  let rec read position value =
+    if position = stop then #{ scalar = value; next = position }
+    else
+      let next = digit bytes.[position] in
+      if next >= radix then #{ scalar = value; next = position }
+      else if value > (0x10ffff - next) / radix then
+        invalid_decoding "character code out of bounds"
+      else read (position + 1) ((radix * value) + next)
+  in
+  if first = stop || digit bytes.[first] >= radix then
+    raise (Literal_error "missing digit in character escape");
+  read first 0
+
+let literal_name bytes stop start spelling =
+  let length = String.length spelling in
+  let rec matches index =
+    index = length
+    || (bytes.[start + index] = spelling.[index] && matches (index + 1))
+  in
+  stop - start >= length && matches 0
+
+let literal_escape bytes stop position =
+  if position = stop then raise (Literal_error "incomplete escape");
+  let next = position + 1 in
+  let single scalar = #{ scalar; next } in
+  match bytes.[position] with
+  | '&' -> single (-1)
+  | 'a' -> single 7
+  | 'b' -> single 8
+  | 't' -> single 9
+  | 'n' -> single 10
+  | 'v' -> single 11
+  | 'f' -> single 12
+  | 'r' -> single 13
+  | ('\\' | '"' | '\'') as c -> single (Char.code c)
+  | '^' when next < stop && bytes.[next] >= '@' && bytes.[next] <= '_' ->
+      #{ scalar = Char.code bytes.[next] - Char.code '@'; next = next + 1 }
+  | 'x' -> literal_number bytes stop 16 next
+  | 'o' -> literal_number bytes stop 8 next
+  | '0' .. '9' -> literal_number bytes stop 10 position
+  | _ ->
+      let decoded = Utf8.decode bytes ~offset:position in
+      if literal_space decoded.#scalar then
+        let rec gap at =
+          if at = stop then invalid_decoding "unterminated string gap"
+          else if bytes.[at] = '\\' then #{ scalar = -1; next = at + 1 }
+          else
+            let decoded = Utf8.decode bytes ~offset:at in
+            if literal_space decoded.#scalar then gap (at + decoded.#width)
+            else invalid_decoding "expected whitespace in string gap"
+        in
+        gap (position + decoded.#width)
+      else if literal_name bytes stop position "DEL" then
+        #{ scalar = 127; next = position + 3 }
+      else
+        let rec name code =
+          if code = Iarray.length escape_names then
+            invalid_decoding "unrecognized escape"
+          else
+            let spelling = Iarray.get escape_names code in
+            let length = String.length spelling in
+            if literal_name bytes stop position spelling then
+              #{ scalar = code; next = position + length }
+            else name (code + 1)
+        in
+        name 0
+
+let literal tokens index =
+  let bounds = token tokens index in
+  let start = bounds.#start + 1 in
+  let stop = bounds.#start + bounds.#length - 1 in
+  let bytes = tokens.bytes in
+  let read position =
+    if bytes.[position] = '\\' then literal_escape bytes stop (position + 1)
+    else
+      let decoded = Utf8.decode bytes ~offset:position in
+      if decoded.#scalar < 0 || position + decoded.#width > stop then
+        raise (Literal_error "invalid UTF-8 in literal");
+      #{ scalar = decoded.#scalar; next = position + decoded.#width }
+  in
+  try
+    if start > stop then raise (Literal_error "unterminated literal");
+    match bounds.#kind with
+    | Character when bytes.[stop] = '\'' ->
+        let rec character position found =
+          if position = stop then
+            if found >= 0 then Ok (Scalar found)
+            else Error "expected one character"
+          else
+            let decoded = read position in
+            if decoded.#scalar < 0 then character decoded.#next found
+            else if found >= 0 then Error "expected one character"
+            else character decoded.#next decoded.#scalar
+        in
+        character start (-1)
+    | String when bytes.[stop] = '"' ->
+        let rec find_escape position =
+          if position = stop || bytes.[position] = '\\' then position
+          else if Char.code bytes.[position] < 0x80 then
+            let width =
+              if position <= stop - 8 then
+                let word = load64 bytes position in
+                if
+                  Int64.logand word 0x8080_8080_8080_8080L = 0L
+                  && not (contains_byte word 0x5c5c_5c5c_5c5c_5c5cL)
+                then 8
+                else 1
+              else 1
+            in
+            find_escape (position + width)
+          else find_escape (read position).#next
+        in
+        let escape = find_escape start in
+        if escape = stop then Ok (Text (String.sub bytes start (stop - start)))
+        else
+          let output = Bytes.create (stop - start) in
+          Bytes.blit_string bytes start output 0 (escape - start);
+          let rec decode position offset =
+            if position = stop then Ok (Text (Bytes.sub_string output 0 offset))
+            else
+              let value = read position in
+              let offset =
+                if value.#scalar < 0 then offset
+                else
+                  let scalar =
+                    if value.#scalar >= 0xd800 && value.#scalar <= 0xdfff then
+                      0xfffd
+                    else value.#scalar
+                  in
+                  offset + Utf8.encode_into output ~offset scalar
+              in
+              decode value.#next offset
+          in
+          decode escape (escape - start)
+    | Character | String -> Error "unterminated literal"
+    | _ -> Error "expected a string or character token"
+  with Literal_error message -> Error message
 
 (* A run of ASCII bytes with [mask] set, then any scalars from 0x80 that
    [accept] admits, repeated. No byte with [word_flag] or [space_flag] is a

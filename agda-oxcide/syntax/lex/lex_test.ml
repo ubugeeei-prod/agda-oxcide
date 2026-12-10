@@ -328,4 +328,52 @@ let () =
       require
         (Lex.text tokens (Lex.count tokens - 2)
         = Printf.sprintf "x%d" (count - 1))
-        "the last name")
+        "the last name");
+  it "should decode quoted values and preserve their source bytes" (fun () ->
+      let source =
+        {| "é" "a\x1f600\&f" "span\
+  \" '\o101' '\^C' '\SOH' '\xD800' |}
+      in
+      preserves_every_byte source;
+      let tokens = scan source in
+      require
+        (not (Lex.has_errors tokens))
+        "the quoted source has lexical errors";
+      let literals =
+        List.init (Lex.count tokens) Fun.id
+        |> List.filter (fun index ->
+               not (Lex.is_trivia (Lex.kind tokens index)))
+        |> List.map (Lex.literal tokens)
+      in
+      match literals with
+      | [
+       Ok (Lex.Text a);
+       Ok (Lex.Text b);
+       Ok (Lex.Text c);
+       Ok (Lex.Scalar d);
+       Ok (Lex.Scalar e);
+       Ok (Lex.Scalar f);
+       Ok (Lex.Scalar g);
+      ] ->
+          equal_string ~expected:"é" a;
+          equal_string ~expected:"a😀f" b;
+          equal_string ~expected:"span" c;
+          equal_int ~expected:65 d;
+          equal_int ~expected:3 e;
+          equal_int ~expected:1 f;
+          equal_int ~expected:0xd800 g
+      | _ -> failf "expected three strings and four characters");
+  it "should reject malformed quoted values during decoding" (fun () ->
+      List.iter
+        (fun text ->
+          match Lex.literal (scan text) 0 with
+          | Error _ -> ()
+          | Ok _ -> failf "unexpectedly decoded %S" text)
+        [
+          {|'ab'|};
+          {|'\&'|};
+          {|"\q"|};
+          {|'\x'|};
+          {|'\x110000'|};
+          {|"unfinished|};
+        ])

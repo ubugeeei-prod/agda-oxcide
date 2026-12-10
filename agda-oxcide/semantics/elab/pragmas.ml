@@ -194,6 +194,47 @@ let strict_primitive e token name type_ =
     fail e token (name ^ " does not have the type of the primitive");
   Primitive (Strict strict)
 
+let primitive e token name expected =
+  let known name =
+    match builtin e name with
+    | Some id -> Def id
+    | None -> fail e token ("primitive needs the " ^ name ^ " builtin")
+  in
+  let arrow domain codomain = Pi (Core.explicit "", domain, codomain) in
+  let validate expected_type definition =
+    if
+      not
+        (Core.convertible e.core 0 expected (Core.eval e.core [] expected_type))
+    then fail e token (name ^ " does not have the type of the primitive");
+    Primitive definition
+  in
+  let operation kind type_ = validate type_ (Text_operation kind) in
+  match name with
+  | "primCharType" | "primStringType" ->
+      validate (Sort (Universe (Def Core.level_zero)))
+        (Text_type
+           (if name = "primCharType" then Character_type else String_type))
+  | "primCharToNat" ->
+      operation Char_to_nat (arrow (known "CHAR") (known "NATURAL"))
+  | "primNatToChar" ->
+      operation Nat_to_char (arrow (known "NATURAL") (known "CHAR"))
+  | "primCharEquality" ->
+      let char = known "CHAR" in
+      ignore (known "TRUE");
+      ignore (known "FALSE");
+      operation Char_equal (arrow char (arrow char (known "BOOL")))
+  | "primStringAppend" ->
+      let string = known "STRING" in
+      operation String_append (arrow string (arrow string string))
+  | "primStringEquality" ->
+      let string = known "STRING" in
+      ignore (known "TRUE");
+      ignore (known "FALSE");
+      operation String_equal (arrow string (arrow string (known "BOOL")))
+  | "primShowNat" ->
+      operation Show_nat (arrow (known "NATURAL") (known "STRING"))
+  | _ -> strict_primitive e token name expected
+
 let pragma e token =
   match pragma_words e token with
   | "OPTIONS" :: options ->
@@ -272,6 +313,17 @@ let pragma e token =
       | "NATLESS" -> function_ Nat_less
       | "NATDIVSUCAUX" -> function_ Nat_div_helper
       | "NATMODSUCAUX" -> function_ Nat_mod_helper
+      | "CHAR" | "STRING" -> (
+          let kind = if builtin = "CHAR" then Character_type else String_type in
+          match Scope.find e.scope name with
+          | Some { entity = Global { id; _ }; _ } -> (
+              match Core.force core (Core.eval core [] (Def id)) with
+              | VDef (id, [])
+                when (Core.global core id).definition
+                     = Primitive (Text_type kind) ->
+                  bind builtin id
+              | _ -> fail e token (builtin ^ " needs its primitive type"))
+          | _ -> fail e token ("expected a type: " ^ name))
       | "BOOL" | "LIST" | "MAYBE" | "UNIT" | "SIGMA" | "EQUALITY" ->
           let id, info = datatype () in
           if

@@ -46,6 +46,15 @@ let rec core_infer e ctx term =
       | Some nat -> VDef (nat, [])
       | None ->
           raise (Ill_typed "a natural literal without the NATURAL builtin"))
+  | Lit (Text _) -> (
+      match builtin e "STRING" with
+      | Some id -> VDef (id, [])
+      | None -> raise (Ill_typed "a string literal without the STRING builtin"))
+  | Lit (Character _) -> (
+      match builtin e "CHAR" with
+      | Some id -> VDef (id, [])
+      | None -> raise (Ill_typed "a character literal without the CHAR builtin")
+      )
   | Proj (record, field, projection) -> (
       let record_type = core_infer e ctx record in
       match
@@ -56,8 +65,7 @@ let rec core_infer e ctx term =
       | None ->
           raise (Ill_typed "a projection from a value that is not a record"))
   | Meta _ -> raise (Ill_typed "an unsolved metavariable")
-  | Lam _ | Con _ | Lit _ ->
-      raise (Ill_typed "this term needs an expected type")
+  | Lam _ | Con _ -> raise (Ill_typed "this term needs an expected type")
 
 and core_sort e ctx term =
   match Core.force e.core (core_infer e ctx term) with

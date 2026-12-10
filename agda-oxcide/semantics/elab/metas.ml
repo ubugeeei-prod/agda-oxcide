@@ -36,6 +36,9 @@ let rec type_of e ctx value =
   | VSort sort -> Some (VSort (Core.successor_sort e.core sort))
   | VLevel _ -> Some (VDef (Core.level_type, []))
   | VLit (Nat _) -> Option.map (fun nat -> VDef (nat, [])) (builtin e "NATURAL")
+  | VLit (Text _) -> Option.map (fun id -> VDef (id, [])) (builtin e "STRING")
+  | VLit (Character _) ->
+      Option.map (fun id -> VDef (id, [])) (builtin e "CHAR")
   | VPi (binder, domain, closure) -> (
       match Option.map (Core.force e.core) (type_of e ctx domain) with
       | Some (VSort domain_sort) -> (
@@ -62,7 +65,7 @@ let rec type_of e ctx value =
             (VFlex (meta, List.rev (take arity own)))
             (drop arity own)
       | _ -> None)
-  | VLam _ | VCon _ | VLit _ -> None
+  | VLam _ | VCon _ -> None
 
 and spine_type e type_ head = function
   | [] -> Some type_

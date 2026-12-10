@@ -161,6 +161,50 @@ primitive
   primForceLemma : ∀ {a b} {A : Set a} {B : A → Set b} (x : A) (f : ∀ x → B x) → primForce x f ≡ f x
 |}
 
+let char =
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+
+module Agda.Builtin.Char where
+
+open import Agda.Builtin.Nat using (Nat)
+open import Agda.Builtin.Bool using (Bool)
+
+private
+  primitive primCharType : Set
+
+Char : Set
+Char = primCharType
+
+{-# BUILTIN CHAR Char #-}
+
+primitive
+  primCharToNat : Char → Nat
+  primNatToChar : Nat → Char
+  primCharEquality : Char → Char → Bool
+|}
+
+let string =
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+
+module Agda.Builtin.String where
+
+open import Agda.Builtin.Nat using (Nat)
+open import Agda.Builtin.Bool using (Bool)
+
+private
+  primitive primStringType : Set
+
+String : Set
+String = primStringType
+
+{-# BUILTIN STRING String #-}
+
+primitive
+  primStringAppend : String → String → String
+  primStringEquality : String → String → Bool
+  primShowNat : Nat → String
+|}
+
 let modules =
   [
     ("Agda.Builtin.Bool", bool);
@@ -171,6 +215,8 @@ let modules =
     ("Agda.Builtin.Unit", unit);
     ("Agda.Builtin.Sigma", sigma);
     ("Agda.Builtin.Strict", strict);
+    ("Agda.Builtin.Char", char);
+    ("Agda.Builtin.String", string);
   ]
 
 let find : string -> string option =

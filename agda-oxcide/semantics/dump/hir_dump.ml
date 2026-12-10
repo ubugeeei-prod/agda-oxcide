@@ -390,6 +390,14 @@ let primitive out (node : Core.primitive) =
   | Level_zero -> add out "level-zero"
   | Level_suc -> add out "level-suc"
   | Level_max -> add out "level-max"
+  | Text_type Character_type -> add out "character-type"
+  | Text_type String_type -> add out "string-type"
+  | Text_operation Char_to_nat -> add out "char-to-nat"
+  | Text_operation Nat_to_char -> add out "nat-to-char"
+  | Text_operation Char_equal -> add out "char-equal"
+  | Text_operation String_append -> add out "string-append"
+  | Text_operation String_equal -> add out "string-equal"
+  | Text_operation Show_nat -> add out "show-nat"
   | Strict Force -> add out "force"
   | Strict (Force_lemma id) ->
       add out "force-lemma[";

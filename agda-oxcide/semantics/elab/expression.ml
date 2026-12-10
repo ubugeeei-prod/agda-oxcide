@@ -287,7 +287,25 @@ and infer e ctx (expr : Parse.expr) =
           | None ->
               fail e expr.first
                 "natural literals need the NATURAL builtin (Agda.Builtin.Nat)")
-      | _ -> unsupported e expr.first "string and character literals")
+      | Lex.String | Lex.Character -> (
+          match Lex.literal e.tokens expr.first with
+          | Error message -> fail e expr.first message
+          | Ok decoded -> (
+              let name, term =
+                match decoded with
+                | Lex.Text text -> ("STRING", Text text)
+                | Lex.Scalar scalar ->
+                    if scalar >= 0xd800 && scalar <= 0xdfff then
+                      fail e expr.first
+                        "a character literal cannot be a surrogate";
+                    ("CHAR", Character scalar)
+              in
+              match builtin e name with
+              | Some id -> (Lit term, VDef (id, []))
+              | None ->
+                  fail e expr.first
+                    ("this literal needs the " ^ name ^ " builtin")))
+      | _ -> raise (Internal "literal token"))
   | Parse.Pi _ | Parse.Arrow _ ->
       let term, sort = check_type e ctx expr in
       (term, VSort sort)

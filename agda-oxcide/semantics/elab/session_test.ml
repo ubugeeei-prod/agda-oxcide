@@ -110,8 +110,9 @@ x = y
   it "should ensure that unsupported constructs are named" (fun () ->
       rejects "instance\n  f : ℕ → ℕ\n  f x = x\n"
         "instance candidates with explicit";
-      rejects "abstract\n  x : ℕ\n  x = 0\n" "unsupported";
-      rejects "x : ℕ\nx = \"text\"\n" "unsupported");
+      rejects "abstract\n  x : ℕ\n  x = 0\n" "unsupported");
+  it "should require the builtin type of a text literal" (fun () ->
+      rejects "x : ℕ\nx = \"text\"\n" "needs the STRING builtin");
   it "should ensure that builtins are bound by the modules that declare them"
     (fun () ->
       (* Literals need NATURAL, which the prelude's import binds. *)

@@ -57,6 +57,15 @@ type builtin =
   | Nat_mod_helper
 
 type strict = Force | Force_lemma of int
+type text_kind = Character_type | String_type
+
+type text_operation =
+  | Char_to_nat
+  | Nat_to_char
+  | Char_equal
+  | String_append
+  | String_equal
+  | Show_nat
 
 type primitive =
   | Level_type
@@ -64,6 +73,8 @@ type primitive =
   | Level_suc
   | Level_max
   | Strict of strict
+  | Text_type of text_kind
+  | Text_operation of text_operation
 
 type function_ = {
   mutable tree : tree option;
@@ -264,6 +275,12 @@ let restore_depth st depth = st.depth <- depth
 let tick st =
   if st.fuel = 0 then raise (Resource_exhausted Steps);
   st.fuel <- st.fuel - 1
+
+let charge st steps =
+  if steps > st.fuel then (
+    st.fuel <- 0;
+    raise (Resource_exhausted Steps));
+  st.fuel <- st.fuel - steps
 
 let enter st =
   if st.depth >= st.max_depth then raise (Resource_exhausted Depth);

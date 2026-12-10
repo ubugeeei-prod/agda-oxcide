@@ -53,14 +53,14 @@ and cubical features remain open. [Roadmap](agda-oxcide/roadmap.md)
 
 | Compatibility corpus | Modules accepted |
 | --- | ---: |
-| Agda standard library | 555 / 1,187 |
+| Agda standard library | 557 / 1,187 |
 | Cubical | 1 / 1,091 |
 | agda-categories | 44 / 502 |
 | agda2hs libraries | 0 / 103 |
 | Agda primitive modules | 0 / 36 |
 
 The table records direct `agx check` results at the pinned revisions on
-2026-12-11. [Compatibility run](.x/bench/history/2026_12_11_hidden_pattern_lambdas/README.md)
+2026-12-11. [Compatibility run](.x/bench/history/2026_12_11_text_literals/README.md)
 
 For a generated signature with 512 independently generalized types,
 the median fresh check took 59 ms with agx and 8.67–8.78 s with Agda 2.8.0
@@ -69,6 +69,10 @@ on the same Apple M2 Max. [Timing conditions and samples](.x/bench/history/2026_
 For `Data.Nat.Properties` and its imports from standard library v2.4, the
 median fresh check took 412–424 ms with agx and 43.01 s with Agda 2.8.0 on
 the same machine. [Timing conditions and samples](.x/bench/history/2026_12_11_overloaded_constructor_sections/README.md#fresh-checks-of-datanatproperties)
+
+For an 8 MiB ASCII string literal, formatting fell from 64 ms to
+9–10 ms with byte-identical output. The isolated lexer was 16.4–16.6
+times faster on the same source. [Timing conditions and samples](.x/bench/history/2026_12_11_text_literals/README.md)
 
 ![Historical verification, compatibility, and performance snapshot](.x/bench/dashboard.svg)
 
