@@ -26,12 +26,40 @@ let relation_on_hidden_variables e ctx expected =
   in
   inspect ctx.level expected
 
+let do_operators e ctx (origin : Parse.expr) statements =
+  let bind = ref false and sequence = ref false in
+  List.iter
+    (function
+      | Parse.Do_then _ -> sequence := true
+      | Parse.Do_bind { name; _ } -> (
+          bind := true;
+          let spelling = binder_spelling e name in
+          if spelling <> "_" && local 0 spelling ctx.names < 0 then
+            match
+              pattern_entity e name
+                (Scope.find e.scope spelling
+                |> Option.map (fun entry -> entry.Scope.entity))
+            with
+            | Some (Constructors _ | Synonym _) ->
+                unsupported e name "constructor or pattern synonym in a do bind"
+            | _ -> ()))
+    statements;
+  let require used name =
+    if !used && local 0 name ctx.names < 0 && Scope.find e.scope name = None
+    then fail e origin.first ("not in scope for do notation: " ^ name)
+  in
+  require bind "_>>=_";
+  require sequence "_>>_"
+
 let rec check e ctx (expr : Parse.expr) expected =
   Core.tick e.core;
   Core.set_origin e.core expr.first;
   match expr.form with
   | Parse.Paren inner -> check e ctx inner expected
   | Parse.Idiom inner -> check_tree e ctx (idiom e ctx expr inner) expected
+  | Parse.Do (statements, result) ->
+      do_operators e ctx expr statements;
+      check_do e ctx expr statements result expected
   | Parse.Lambda (bindings, body) ->
       check_lambda e ctx expr.first (lambda_names e bindings) body expected
   | Parse.Question -> (
@@ -74,9 +102,12 @@ let rec check e ctx (expr : Parse.expr) expected =
               unify e ctx expr.first inferred expected;
               term))
 
-and check_lambda e ctx token names body expected =
+and check_lambda ?continuation e ctx token names body expected =
   match names with
-  | [] -> check e ctx body expected
+  | [] -> (
+      match continuation with
+      | None -> check e ctx body expected
+      | Some rest -> rest ctx expected)
   | (name, _, _, _, _, Some _) :: _ ->
       unsupported e name "a pattern in a lambda binder"
   | (name, spelling, visibility, annotation, _, None) :: rest -> (
@@ -96,13 +127,13 @@ and check_lambda e ctx token names body expected =
             in
             Lam
               ( { binder with name = spelling },
-                check_lambda e inner token rest body
+                check_lambda ?continuation e inner token rest body
                   (Core.instantiate e.core closure (VRigid (ctx.level, []))) ))
           else if binder.visibility <> Explicit then
             let inner = bind e ctx "" binder domain in
             Lam
               ( binder,
-                check_lambda e inner token names body
+                check_lambda ?continuation e inner token names body
                   (Core.instantiate e.core closure (VRigid (ctx.level, []))) )
           else
             fail e name "this binder is hidden but the expected argument is not"
@@ -110,7 +141,7 @@ and check_lambda e ctx token names body expected =
         when refine_to_function e ctx name
                { name = spelling; visibility; irrelevant = false }
                expected ->
-          check_lambda e ctx token names body expected
+          check_lambda ?continuation e ctx token names body expected
       | other ->
           fail e name ("a lambda cannot have the type " ^ show e ctx other))
 
@@ -205,6 +236,13 @@ and infer e ctx (expr : Parse.expr) =
   match expr.form with
   | Parse.Paren inner -> infer e ctx inner
   | Parse.Idiom inner -> infer_tree e ctx (idiom e ctx expr inner)
+  | Parse.Do (statements, result) -> (
+      do_operators e ctx expr statements;
+      match statements with
+      | [] -> infer e ctx result
+      | first :: rest ->
+          let term, type_, arguments = do_step e ctx expr first rest result in
+          apply_arguments e ctx expr.first term type_ arguments)
   | Parse.Ident | Parse.Raw_app _ -> infer_tree e ctx (tree_of e ctx expr)
   | Parse.Literal -> (
       match (Lex.token e.tokens expr.first).#kind with
@@ -236,6 +274,59 @@ and infer e ctx (expr : Parse.expr) =
       fail e expr.first "a hidden argument is not expected here"
   | Parse.Dot _ | Parse.As _ | Parse.Absurd | Parse.Ellipsis ->
       fail e expr.first "this pattern syntax is not an expression"
+
+and check_do e ctx (origin : Parse.expr) statements result expected =
+  match statements with
+  | [] -> check e ctx result expected
+  | first :: rest -> (
+      Core.tick e.core;
+      Core.set_origin e.core origin.first;
+      match Core.force e.core expected with
+      | VPi (binder, domain, closure) when binder.visibility <> Explicit ->
+          let inner = bind e ctx "" binder domain in
+          Lam
+            ( binder,
+              check_do e inner origin statements result
+                (Core.instantiate e.core closure (VRigid (ctx.level, []))) )
+      | expected ->
+          let term, type_, arguments = do_step e ctx origin first rest result in
+          check_application ~check:check_argument ~apply:apply_arguments e ctx
+            origin.first term type_ arguments expected)
+
+and do_step e ctx (origin : Parse.expr) statement rest (result : Parse.expr) =
+  (* Parenthesized operands preserve the block's grouping and prevent an
+     operand from becoming an implicit argument or a postfix projection. *)
+  let explicit ?(arg_binders = []) (expr : Parse.expr) arg_checker =
+    {
+      arg_visibility = Explicit;
+      arg_name = None;
+      arg_tree = Mixfix.Leaf { expr with form = Paren expr };
+      arg_binders;
+      arg_checker;
+    }
+  in
+  let check_rest ctx expected = check_do e ctx origin rest result expected in
+  let name, token, value, continuation =
+    match statement with
+    | Parse.Do_then value ->
+        let checker = if rest = [] then None else Some check_rest in
+        ("_>>_", value.first, value, explicit result checker)
+    | Parse.Do_bind { name; arrow; value } ->
+        let continuation ctx expected =
+          let spelling = binder_spelling e name in
+          let names = [ (name, spelling, Explicit, None, false, None) ] in
+          check_lambda ~continuation:check_rest e ctx name names result expected
+        in
+        let binder : Parse.expr = { first = name; last = name; form = Ident } in
+        ( "_>>=_",
+          arrow,
+          value,
+          explicit ~arg_binders:[ binder ] binder (Some continuation) )
+  in
+  match head_of_name e ctx token name with
+  | Head_term (term, type_) ->
+      (term, type_, [ explicit value None; continuation ])
+  | _ -> unsupported e token "non-function operator in do notation"
 
 and infer_lambda e ctx names body =
   match names with

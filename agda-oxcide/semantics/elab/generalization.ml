@@ -11,19 +11,20 @@ open Metas
    metavariable type that the rest of the declaration must determine. *)
 (* Generalizable variables mentioned by a signature, with the spelling of
    their first use. *)
+let generalized_name e ctx bound name found =
+  if List.exists (String.equal name) bound || local 0 name ctx.names >= 0 then
+    found
+  else
+    match Scope.find e.scope name with
+    | Some { entity = Generalizable index; _ }
+      when not (List.exists (fun (other, _) -> Int.equal index other) found) ->
+        (index, name) :: found
+    | _ -> found
+
 let rec generalized e ctx bound (expr : Parse.expr) found =
   match expr.form with
-  | Parse.Ident when expr.first = expr.last -> (
-      let name = text e expr.first in
-      if List.exists (String.equal name) bound || local 0 name ctx.names >= 0
-      then found
-      else
-        match Scope.find e.scope name with
-        | Some { entity = Generalizable index; _ }
-          when not (List.exists (fun (other, _) -> Int.equal index other) found)
-          ->
-            (index, name) :: found
-        | _ -> found)
+  | Parse.Ident when expr.first = expr.last ->
+      generalized_name e ctx bound (text e expr.first) found
   | Parse.Raw_app atoms ->
       List.fold_left
         (fun found atom -> generalized e ctx bound atom found)
@@ -49,6 +50,20 @@ let rec generalized e ctx bound (expr : Parse.expr) found =
           (bound, found) bindings
       in
       generalized e ctx bound body found
+  | Parse.Do (statements, result) ->
+      let bound, found =
+        List.fold_left
+          (fun (bound, found) -> function
+            | Parse.Do_then action ->
+                let found = generalized_name e ctx bound "_>>_" found in
+                (bound, generalized e ctx bound action found)
+            | Parse.Do_bind { name; value; _ } ->
+                let found = generalized_name e ctx bound "_>>=_" found in
+                let found = generalized e ctx bound value found in
+                (text e name :: bound, found))
+          (bound, found) statements
+      in
+      generalized e ctx bound result found
   | _ -> found
 
 (* Elaborate in the source a generalizable variable was declared in: its

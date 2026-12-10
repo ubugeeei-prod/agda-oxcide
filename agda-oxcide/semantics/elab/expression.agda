@@ -8,6 +8,35 @@ open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.Sigma using (Σ; _,_)
 
+-- The operators are arbitrary parameters. These equations fix the grouping
+-- and the scope of the name introduced by each ordinary bind.
+module _ (_>>=_ : ℕ → (ℕ → ℕ) → ℕ) (_>>_ : ℕ → ℕ → ℕ) where
+
+  do-binds-and-sequences : (n : ℕ) →
+    (do
+      n ← suc n
+      3
+      x <- suc n
+      _ ← 9
+      n + x) ≡
+    _>>=_ (suc n) (λ y → _>>_ 3 (_>>=_ (suc y) (λ x → _>>=_ 9 (λ _ → y + x))))
+  do-binds-and-sequences n = refl
+
+do-terminal-expression : (n : ℕ) → (do n) ≡ n
+do-terminal-expression n = refl
+
+module LeftFixity where
+  infixl 1 _>>_
+
+  _>>_ : ℕ → ℕ → ℕ
+  x >> y = suc x
+
+  do-keeps-its-grouping : (do
+    1
+    2
+    3) ≡ 2
+  do-keeps-its-grouping = refl
+
 -- The relation comes from the operation passed as an argument. Comparing
 -- its hidden binders directly leaves distinct rigid arguments for the
 -- unknown relation. Both checkers elaborate the omitted relation below.

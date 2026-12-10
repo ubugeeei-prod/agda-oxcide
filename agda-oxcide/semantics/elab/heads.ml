@@ -251,6 +251,8 @@ let check_application ~check ~apply e ctx token term type_
         (written_function atom && unknown_domain ctx domain)
         || clauses atom
            && (unknown_domain ctx domain || unknown_result ctx domain)
+    | Waiting ({ arg_binders = _ :: _; arg_checker = Some _; _ }, domain, _) ->
+        unknown_domain ctx domain
     | _ -> false
   in
   let build term operands =

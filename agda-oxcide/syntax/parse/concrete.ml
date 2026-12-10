@@ -25,6 +25,11 @@ and form =
   | Ellipsis
   (* [⦇ f a b ⦈]: an application read through [pure] and [_<*>_]. *)
   | Idiom of expr
+  | Do of do_statement list * expr
+
+and do_statement =
+  | Do_then of expr
+  | Do_bind of { name : int; arrow : int; value : expr }
 
 and binding = {
   visibility : visibility;

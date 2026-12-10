@@ -16,7 +16,7 @@ let starts_atom cursor =
 let starts_tail cursor =
   match kind cursor with
   | Lex.Lambda | Lex.Forall -> true
-  | Lex.Keyword -> word cursor "let"
+  | Lex.Keyword -> word cursor "let" || word cursor "do"
   | _ -> false
 
 let binder_name cursor =
@@ -97,7 +97,7 @@ let rec expression cursor =
     | Lex.Lambda -> lambda cursor
     | Lex.Forall -> forall cursor
     | Lex.Keyword when word cursor "let" -> let_in cursor
-    | Lex.Keyword when word cursor "do" -> unsupported cursor "do notation"
+    | Lex.Keyword when word cursor "do" -> do_block cursor
     | _ ->
         if at_typed_binding cursor then (
           let first = token_at cursor cursor.position in
@@ -322,6 +322,58 @@ and let_in cursor =
   ignore (take cursor);
   let body = expression cursor in
   node cursor first (Let (declarations, body))
+
+and do_block cursor =
+  let first = take cursor in
+  if kind cursor = Lex.Left_brace then
+    unsupported cursor "explicit braces in a do block";
+  let depth = cursor.depth in
+  (* Each preceding statement introduces a continuation around the rest
+     of the block. Keep that depth in force when parsing a nested block. *)
+  let statement cursor =
+    let statement = do_statement cursor in
+    cursor.depth <- cursor.depth + 1;
+    statement
+  in
+  let statements = block cursor statement in
+  cursor.depth <- depth;
+  match List.rev statements with
+  | Do_then result :: statements ->
+      node cursor first (Do (List.rev statements, result))
+  | Do_bind { arrow; _ } :: _ ->
+      fail_at arrow "a do block must end with an expression"
+  | [] -> fail cursor "a do block needs a statement"
+
+and do_statement cursor =
+  if keyword cursor "let" then unsupported cursor "let statement in a do block";
+  let statement = expression cursor in
+  if keyword cursor "where" then unsupported cursor "where clauses in a do bind";
+  let arrow (expr : expr) =
+    expr.first = expr.last
+    &&
+    let tokens = cursor.tokens in
+    Lex.matches tokens expr.first "←" || Lex.matches tokens expr.first "<-"
+  in
+  match statement.form with
+  | Raw_app atoms -> (
+      match List.find_opt arrow atoms with
+      | None -> Do_then statement
+      | Some separator -> (
+          match atoms with
+          | { first = name; last; form = Ident | Underscore }
+            :: delimiter :: rest
+            when name = last && delimiter == separator ->
+              let value =
+                match rest with
+                | [] -> fail_at separator.first "a do bind needs an expression"
+                | [ value ] -> value
+                | first :: _ -> node cursor first.first (Raw_app rest)
+              in
+              Do_bind { name; arrow = separator.first; value }
+          | _ ->
+              fail_at separator.first "unsupported syntax: pattern in a do bind"
+          ))
+  | _ -> Do_then statement
 
 and application cursor =
   if starts_tail cursor then expression cursor

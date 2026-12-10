@@ -382,9 +382,57 @@ a = refl
 |};
   rejects "t : ℕ\nt = ⦇ suc 2 ⦈\n" "not in scope"
 
+let do_uses_local_operators_and_lexical_binders () =
+  accepts
+    {|
+module _ (_>>=_ : ℕ → (ℕ → ℕ) → ℕ) (_>>_ : ℕ → ℕ → ℕ) where
+  infixl 2 _>>_
+  steps : ℕ → ℕ
+  steps x = do
+    x ← suc x
+    3
+    y <- suc x
+    _ ← 9
+    x + y
+
+  same : (x : ℕ) → steps x ≡
+         _>>=_ (suc x) (λ y → _>>_ 3 (_>>=_ (suc y) (λ z → _>>=_ 9 (λ _ → y + z))))
+  same x = refl
+
+single : (do ℕ)
+single = do 7
+|};
+  accepts
+    {|
+apply : (F : Set → Set) → ({A : Set} → A → F A) →
+        ({A B : Set} → F A → (A → F B) → F B) →
+        {A B : Set} → F (A → B) → F A → F B
+apply F wrap _>>=_ mf mx = do
+  f ← mf
+  x ← mx
+  wrap (f x)
+|};
+  rejects "postulate\n  _>>=_ : ℕ → (ℕ → ℕ) → ℕ\nbad : ℕ\nbad = do\n  1\n  2\n"
+    "not in scope for do notation: _>>_";
+  rejects "bad : ℕ\nbad = do\n  x ← 1\n  x\n"
+    "not in scope for do notation: _>>=_";
+  rejects
+    "postulate\n  _>>=_ : ℕ → (ℕ → ℕ) → ℕ\nbad : ℕ\nbad = do\n  x ← x\n  x\n"
+    "not in scope: x";
+  rejects
+    "postulate\n\
+    \  _>>=_ : ℕ → (ℕ → ℕ) → ℕ\n\
+     bad : ℕ\n\
+     bad = do\n\
+    \  zero ← 1\n\
+    \  zero\n"
+    "constructor or pattern synonym in a do bind"
+
 let () =
   describe "expression"
     [
+      it "should apply do operands through in-scope operators"
+        do_uses_local_operators_and_lexical_binders;
       it "should ensure that hidden arguments are inserted and can be given"
         hidden_arguments_are_inserted_and_can_be_given;
       it

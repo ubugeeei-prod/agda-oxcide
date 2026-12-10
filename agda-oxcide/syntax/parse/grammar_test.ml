@@ -126,13 +126,52 @@ let idiom_brackets_stand_alone () =
   rejects "⦇ f a" "expected ⦈ to close the idiom bracket";
   rejects "⦇ ⦈" "expected an expression"
 
+let do_keeps_the_statements_and_source_intervals () =
+  let cursor = cursor "do\n  x ← f y\n  _ <- g x\n  h x\n  x" in
+  let expression = Grammar.expression cursor in
+  let text = Concrete.name_text cursor.tokens in
+  equal_string ~expected:"do\n  x ← f y\n  _ <- g x\n  h x\n  x"
+    (text expression);
+  match expression.form with
+  | Concrete.Do ([ Do_bind first; Do_bind second; Do_then action ], result) ->
+      equal_string ~expected:"x" (Lex.text cursor.tokens first.name);
+      equal_string ~expected:"←" (Lex.text cursor.tokens first.arrow);
+      equal_string ~expected:"f y" (text first.value);
+      equal_string ~expected:"_" (Lex.text cursor.tokens second.name);
+      equal_string ~expected:"<-" (Lex.text cursor.tokens second.arrow);
+      equal_string ~expected:"g x" (text second.value);
+      equal_string ~expected:"h x" (text action);
+      equal_string ~expected:"x" (text result)
+  | _ -> fail "the do statements were not parsed in source order"
+
+let do_reports_unsupported_forms_and_resource_limits () =
+  rejects "do" "a do block needs a statement";
+  rejects "do x ←" "a do bind needs an expression";
+  rejects "do x ← m" "a do block must end with an expression";
+  rejects "do\n  (f x) ← m\n  x" "unsupported syntax: pattern in a do bind";
+  rejects "do\n  x ← m\n    where b → n\n  x"
+    "unsupported syntax: where clauses";
+  rejects "do\n  let x = m\n  x" "unsupported syntax: let statement";
+  rejects "do { x ; y }" "unsupported syntax: explicit braces";
+  let parse max_depth block =
+    Grammar.expression
+      (Cursor.cursor_of ~max_depth (Lex.scan (Source.of_string block)))
+  in
+  let bounded block max_depth =
+    ignore (parse max_depth block);
+    match parse (max_depth - 1) block with
+    | _ -> fail "a do block exceeded its depth limit"
+    | exception Concrete.Resource_exhausted -> ()
+  in
+  bounded "do\n  x\n  x\n  x" 5;
+  bounded "do\n  x\n  do\n    x\n    x" 6
+
 let malformed_expressions_are_errors () =
   rejects "" "expected an expression";
   rejects "(x" "expected right_paren";
   rejects "λ → x" "a lambda needs a binder";
   rejects "∀ → x" "a quantifier needs a binder";
   rejects "(x : A) y" "expected arrow";
-  rejects "do x" "unsupported syntax";
   rejects "1.5" "unsupported syntax";
   rejects "λ (x , y) → x" "unsupported syntax"
 
@@ -157,6 +196,10 @@ let () =
         atoms_keep_their_pattern_forms;
       it "should ensure that idiom brackets stand alone"
         idiom_brackets_stand_alone;
+      it "should preserve do statements and their source intervals"
+        do_keeps_the_statements_and_source_intervals;
+      it "should reject unsupported and excessively long do blocks"
+        do_reports_unsupported_forms_and_resource_limits;
       it "should ensure that malformed expressions are errors"
         malformed_expressions_are_errors;
     ]
