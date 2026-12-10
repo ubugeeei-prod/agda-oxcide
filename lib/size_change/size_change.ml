@@ -95,9 +95,32 @@ let decreases matrix =
 
 type edge = { caller : int; callee : int; relation : matrix }
 
+(* Calls already recorded, compared without the polymorphic runtime
+   comparison: the closure asks about every composed call. *)
+module Calls = Hashtbl.MakePortable (struct
+  type t = edge
+
+  let equal left right =
+    Int.equal left.caller right.caller
+    && Int.equal left.callee right.callee
+    && Int.equal left.relation.rows right.relation.rows
+    && Int.equal left.relation.columns right.relation.columns
+    && String.equal left.relation.cells right.relation.cells
+
+  let hash edge =
+    let cells = edge.relation.cells in
+    let hash =
+      ref ((edge.caller * 65599) + (edge.callee * 257) + edge.relation.rows)
+    in
+    for index = 0 to String.length cells - 1 do
+      hash := (!hash * 31) + Char.code (String.unsafe_get cells index)
+    done;
+    !hash land max_int
+end)
+
 type t = {
   max_edges : int;
-  known : (int * int * int * int * string, unit) Hashtbl.t;
+  known : unit Calls.t;
   outgoing : (int, edge list) Hashtbl.t;
   incoming : (int, edge list) Hashtbl.t;
   pending : edge Queue.t;
@@ -108,7 +131,7 @@ let create ?(max_edges = 20_000) () =
   if max_edges < 0 then invalid_arg "Size_change.create: negative limit";
   {
     max_edges;
-    known = Hashtbl.create 64;
+    known = Calls.create 64;
     outgoing = Hashtbl.create 16;
     incoming = Hashtbl.create 16;
     pending = Queue.create ();
@@ -118,12 +141,11 @@ let create ?(max_edges = 20_000) () =
 let edges graph = graph.count
 
 let add graph ~caller ~callee relation =
-  let key = (caller, callee, relation.rows, relation.columns, relation.cells) in
-  if not (Hashtbl.mem graph.known key) then (
+  let edge = { caller; callee; relation } in
+  if not (Calls.mem graph.known edge) then (
     if graph.count = graph.max_edges then raise Resource_exhausted;
     graph.count <- graph.count + 1;
-    Hashtbl.replace graph.known key ();
-    let edge = { caller; callee; relation } in
+    Calls.replace graph.known edge ();
     let push table key =
       Hashtbl.replace table key
         (edge :: Option.value (Hashtbl.find_opt table key) ~default:[])
