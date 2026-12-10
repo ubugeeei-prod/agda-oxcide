@@ -355,7 +355,7 @@ let abstract ?(inline_count = 0) ?(captures = []) e (p : problem) ctx token
             (fun index slot ->
               match items.(index).item_equation with
               | Rewrite_equation _ -> []
-               | (Plain | Bound_equation _) when index < inline_count -> []
+              | (Plain | Bound_equation _) when index < inline_count -> []
               | Plain | Bound_equation _ ->
                   [
                     {
