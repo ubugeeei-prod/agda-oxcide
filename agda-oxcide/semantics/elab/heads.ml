@@ -224,10 +224,32 @@ let check_application ~check ~apply e ctx token term type_
     | Parse.Paren inner -> written_function inner
     | _ -> false
   in
+  (* A function given by clauses needs its whole type: what a clause may
+     assume about the variables in scope shows in the result as well. *)
+  let rec clauses (expr : Parse.expr) =
+    match expr.form with
+    | Parse.Ext_lambda _ | Parse.Absurd_lambda _ -> true
+    | Parse.Paren inner -> clauses inner
+    | _ -> false
+  in
+  let rec unknown_result (inner : ctx) type_ =
+    match Core.force e.core type_ with
+    | VFlex _ -> true
+    | VPi (binder, domain, closure) -> (
+        let result =
+          Core.instantiate e.core closure (VRigid (inner.level, []))
+        in
+        if binder.visibility <> Explicit then
+          unknown_result (bind e inner "" binder domain) result
+        else match Core.force e.core result with VFlex _ -> true | _ -> false)
+    | _ -> false
+  in
   let waits = function
     | Waiting ({ arg_tree = Mixfix.Leaf atom; arg_checker = None; _ }, domain, _)
       ->
-        written_function atom && unknown_domain ctx domain
+        (written_function atom && unknown_domain ctx domain)
+        || clauses atom
+           && (unknown_domain ctx domain || unknown_result ctx domain)
     | _ -> false
   in
   let build term operands =
@@ -249,19 +271,45 @@ let check_application ~check ~apply e ctx token term type_
           if later.(index) then None else Some (checked operand))
         operands
     in
-    Array.iteri
-      (fun index operand ->
-        if later.(index) then terms.(index) <- Some (checked operand))
-      operands;
-    Array.fold_left
-      (fun term argument -> App (term, Option.get argument))
-      term terms
+    (* The operands that wait are checked by [finish], after whatever the
+       caller does in between. *)
+    let finish () =
+      Array.iteri
+        (fun index operand ->
+          if later.(index) then terms.(index) <- Some (checked operand))
+        operands;
+      Array.fold_left
+        (fun term argument -> App (term, Option.get argument))
+        term terms
+    in
+    finish
   in
   let in_order operands type_ arguments =
-    let term, type_ = apply e ctx token (build term operands) type_ arguments in
+    let term, type_ =
+      apply e ctx token (build term operands ()) type_ arguments
+    in
     let term, type_ = insert_implicit e ctx term type_ in
     unify e ctx token type_ expected;
     term
+  in
+  (* Every argument was set aside and the result is not rigid: the arguments
+     that do not wait are checked, then the result is compared, then those
+     that waited for it. *)
+  let result_between operands type_ =
+    let finish = build term operands in
+    let hole = Def Core.erased in
+    let applied, type_ = insert_implicit e ctx hole type_ in
+    unify e ctx token type_ expected;
+    let rec hidden term arguments =
+      if term == hole then arguments
+      else
+        match term with
+        | App (fn, argument) -> hidden fn (argument :: arguments)
+        | _ -> raise (Internal "implicit arguments")
+    in
+    List.fold_left
+      (fun term argument -> App (term, argument))
+      (finish ()) (hidden applied [])
   in
   (* [r .π] is a projection, not an operand. *)
   let operand (argument : argument) =
@@ -311,10 +359,10 @@ let check_application ~check ~apply e ctx token term type_
            comparing it first would fix it before the arguments have had
            their say, as with [proj₁ p] for a pair of polymorphic
            functions. Upstream compares only a rigid result. *)
-        in_order operands type_ arguments
+        result_between operands type_
     | result, [] ->
         unify e ctx token result expected;
-        build term operands
+        build term operands ()
     | _ -> in_order operands type_ arguments
   in
   plan type_ arguments []

@@ -42,13 +42,38 @@ forced m .m refl = m
   rejects "forced : (m n : ℕ) → m ≡ n → ℕ\nforced m .(suc m) refl = m\n"
     "dot pattern"
 
-let a_variable_bound_outside_the_clause_is_not_instantiated () =
-  rejects {|
+let a_variable_bound_outside_the_clause_may_be_determined () =
+  (* A definition is a function of the variables around it as well, so its
+     indices may say what they are: a module's parameter, *)
+  accepts
+    {|
 module M (n : ℕ) where
   f : n ≡ zero → ℕ
   f refl = 0
+  g : n ≡ zero → n ≡ zero
+  g refl = refl
+t : M.f zero refl ≡ 0
+t = refl
+|};
+  (* the variables of the clause a local definition stands in, *)
+  accepts
+    {|
+trans′ : {x y z : ℕ} → x ≡ y → y ≡ z → x ≡ z
+trans′ {x} {y} {z} x≡y y≡z = helper x≡y
+  where
+  helper : x ≡ y → x ≡ z
+  helper refl = y≡z
+|};
+  (* and those around a function given by clauses. *)
+  accepts
+    {|
+case_of_ : {A B : Set} → A → (A → B) → B
+case x of f = f x
+trans′ : {x y z : ℕ} → x ≡ y → y ≡ z → x ≡ z
+trans′ x≡y y≡z = case x≡y of λ where refl → y≡z
+sym′ : {x y : ℕ} → x ≡ y → y ≡ x
+sym′ p = case p of λ { refl → refl }
 |}
-    "cannot decide whether the constructor refl applies"
 
 let reflexive_equations_need_k () =
   let uip = "uip : (x : ℕ) (p : x ≡ x) → p ≡ refl\nuip x refl = refl\n" in
@@ -79,8 +104,8 @@ let () =
       case "conflict and cycle rule a case out"
         conflict_and_cycle_rule_a_case_out;
       case "solution instantiates a variable" solution_instantiates_a_variable;
-      case "a variable bound outside the clause is not instantiated"
-        a_variable_bound_outside_the_clause_is_not_instantiated;
+      case "a variable bound outside the clause may be determined"
+        a_variable_bound_outside_the_clause_may_be_determined;
       case "reflexive equations need K" reflexive_equations_need_k;
       case "equations between stuck terms are undecided"
         equations_between_stuck_terms_are_undecided;

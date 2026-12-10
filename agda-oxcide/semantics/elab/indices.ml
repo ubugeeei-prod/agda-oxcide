@@ -110,7 +110,10 @@ let constructor_cases e (p : problem) variable =
                     drop info.parameters (arguments_of_spine spine)
                   in
                   match
-                    unify_indices e !ctx ~flexible:p.flexible
+                    (* Any variable in scope may be determined by the
+                       indices, also one bound around this definition: the
+                       definition is a function of those as well. *)
+                    unify_indices e !ctx ~flexible:0
                       (List.combine indices targets)
                   with
                   | Impossible -> Excluded

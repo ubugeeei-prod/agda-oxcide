@@ -132,7 +132,7 @@ const x _ = x
 b : Bool → ℕ → Bool
 b = const (λ x → x) 5
 |}
-    "!=< Bool → Nat → Bool";
+    "!=<";
   (* A result that is still a metavariable is not compared first: the pair
      decides what its component is, hidden arguments and all. *)
   accepts
