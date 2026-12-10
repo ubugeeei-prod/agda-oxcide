@@ -191,6 +191,37 @@ a = f _
 |}
     "unsolved metavariable"
 
+let an_equation_solved_late_still_settles_its_levels () =
+  (* The family [C] of the composition is found only when a postponed
+     equation is retried at the end; its universe level is an obligation
+     that must be settled after that, not before. *)
+  accepts
+    {|
+open import Agda.Primitive using (Level)
+variable
+  a b c : Level
+  A : Set a
+  B : Set b
+if_then_else_ : {X : Set a} → Bool → X → X → X
+if true then x else y = x
+if false then x else y = y
+¬_ : Set a → Set a
+¬ A = A → ⊥
+infixr 9 _∘_
+_∘_ : ∀ {A : Set a} {B : A → Set b} {C : {x : A} → B x → Set c} →
+      (∀ {x} (y : B x) → C y) → (g : (x : A) → B x) →
+      ((x : A) → C (g x))
+f ∘ g = λ x → f (g x)
+data Reflects (A : Set a) : Bool → Set a where
+  ofʸ : A → Reflects A true
+  ofⁿ : ¬ A → Reflects A false
+invert : ∀ {b} → Reflects A b → if b then A else ¬ A
+invert (ofʸ a) = a
+invert (ofⁿ ¬a) = ¬a
+t : Reflects A false → (B → A) → B → ⊥
+t r g = invert r ∘ g
+|}
+
 let () =
   run "metas"
     [
@@ -210,6 +241,8 @@ let () =
         a_projection_of_a_variable_is_as_good_as_a_variable;
       case "a metavariable of a record type is its constructor"
         a_metavariable_of_a_record_type_is_its_constructor;
+      case "an equation solved late still settles its levels"
+        an_equation_solved_late_still_settles_its_levels;
       case "an unknown function type is refined in scope"
         an_unknown_function_type_is_refined_in_scope;
     ]

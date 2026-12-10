@@ -239,17 +239,25 @@ let unsolved e first limit =
    [defer], unsolved ones are left for the definition that follows a
    signature; the caller must check them then. *)
 let finish_declaration ?(defer = false) ?(also = []) e mark =
-  settle e;
-  (match Core.retry e.core with
-  | Some equation ->
-      let names = generic_names equation.level in
-      fail e equation.origin
-        (Printf.sprintf "%s !=< %s"
-           (Core.print e.core names
-              (Core.quote e.core equation.level equation.left))
-           (Core.print e.core names
-              (Core.quote e.core equation.level equation.right)))
-  | None -> ());
+  (* A postponed equation that is solved now may solve a metavariable whose
+     type holds an obligation, and settling an obligation may let another
+     equation through: both are repeated until neither changes anything. *)
+  let rec settle_and_retry () =
+    settle e;
+    let solved = Core.solved_count e.core in
+    (match Core.retry e.core with
+    | Some equation ->
+        let names = generic_names equation.level in
+        fail e equation.origin
+          (Printf.sprintf "%s !=< %s"
+             (Core.print e.core names
+                (Core.quote e.core equation.level equation.left))
+             (Core.print e.core names
+                (Core.quote e.core equation.level equation.right)))
+    | None -> ());
+    if Core.solved_count e.core <> solved then settle_and_retry ()
+  in
+  settle_and_retry ();
   if not defer then (
     (* Ranges left open by an earlier signature are due now as well. *)
     List.iter (fun (first, limit) -> unsolved e first limit) also;
