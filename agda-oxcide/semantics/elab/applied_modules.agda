@@ -97,3 +97,22 @@ apply supplied wanted = wanted ∸ supplied
 apply-leave : ∀ parameters wanted →
   apply parameters (leave parameters wanted) ≡ wanted
 apply-leave parameters wanted = +-∸ wanted parameters
+
+-- A re-export can capture the enclosing module's arguments while still
+-- asking callers for the parameters of the module it re-exports.
+module Enclosing (base : ℕ) where
+  module Source (n : ℕ) where
+    total : ℕ
+    total = base + n
+  module Reexport (k : ℕ) where
+    open Source public
+    local : ℕ
+    local = base + k
+
+module Reexported = Enclosing.Reexport 4 5
+
+reexport-total : Reexported.total 6 ≡ 10
+reexport-total = refl
+
+reexport-local : Reexported.local ≡ 9
+reexport-local = refl

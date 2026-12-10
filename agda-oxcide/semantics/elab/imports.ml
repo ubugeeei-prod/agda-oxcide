@@ -5,12 +5,13 @@ open Session
    uses it, as parameters of the module. *)
 let retag level scope =
   let rec entity = function
-    | Global (id, prefix, parameters) when prefix > level ->
-        let cut = prefix - level in
+    | Global ({ prefix; parameters; _ } as entry) when prefix > level ->
         Global
-          ( id,
-            level,
-            if parameters < 0 then parameters - cut else parameters + cut )
+          {
+            entry with
+            prefix = level;
+            parameters = parameters + (prefix - level);
+          }
     | Notation notation ->
         Notation { notation with target = entity notation.target }
     | other -> other
@@ -22,7 +23,8 @@ let retag level scope =
    reached. *)
 let same_binding (left : entity Scope.entry) (right : entity Scope.entry) =
   match (left.entity, right.entity) with
-  | Global (left_id, _, _), Global (right_id, _, _) when left_id = right_id ->
+  | Global { id = left_id; _ }, Global { id = right_id; _ }
+    when left_id = right_id ->
       Some left
   | Constructors existing, Constructors added ->
       Some
@@ -49,8 +51,8 @@ let bind_module e ~public name contents =
    re-exports them. *)
 let foreign scope =
   let rec entity = function
-    | Global (id, prefix, parameters) when parameters > 0 ->
-        Global (id, prefix, -parameters)
+    | Global ({ parameters; _ } as entry) when parameters > 0 ->
+        Global { entry with parameters = 0; reexported = true }
     | Notation notation ->
         Notation { notation with target = entity notation.target }
     | other -> other
@@ -62,11 +64,11 @@ let foreign scope =
    name with constructors, and fields with fields. *)
 let compatible e (left : entity) (right : entity) =
   let field = function
-    | Global (id, _, _) -> Hashtbl.mem e.session.field_names id
+    | Global { id; _ } -> Hashtbl.mem e.session.field_names id
     | _ -> false
   in
   match (left, right) with
-  | Global (left_id, _, _), Global (right_id, _, _) ->
+  | Global { id = left_id; _ }, Global { id = right_id; _ } ->
       left_id = right_id || (field left && field right)
   | Constructors _, Constructors _ | Notation _, Notation _ -> true
   | left, right -> left = right

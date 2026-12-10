@@ -1,5 +1,8 @@
 # 0097: Applying a module to arguments
 
+[Decision 0203](0203_module_reexport_parameters.md) extends this design to
+re-exports from unapplied modules.
+
 ## Decision
 
 `open M e₁ … eₙ` and `module N = M e₁ … eₙ` apply a module to arguments. For

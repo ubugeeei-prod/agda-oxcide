@@ -42,7 +42,12 @@ exception Visible
 let visible e id =
   let name = Core.short_name (Core.global e.core id).name in
   let matches = function
-    | { Scope.entity = Global (found, 0, 0); _ } -> found = id
+    | {
+        Scope.entity =
+          Global { id = found; prefix = 0; parameters = 0; reexported = false };
+        _;
+      } ->
+        found = id
     | _ -> false
   in
   match Scope.find e.scope name with

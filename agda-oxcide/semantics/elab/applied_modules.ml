@@ -16,9 +16,11 @@ open Heads
 let parameters (contents : entity Scope.t) =
   Scope.fold_names contents None (fun _ (entry : entity Scope.entry) found ->
       match (entry.entity, found) with
-      | Global (id, prefix, count), None when count > 0 ->
+      | Global { id; prefix; parameters = count; reexported = false }, None
+        when count > 0 ->
           Some (id, prefix, count)
-      | Global (id, prefix, count), Some (_, _, least)
+      | ( Global { id; prefix; parameters = count; reexported = false },
+          Some (_, _, least) )
         when count > 0 && count < least ->
           Some (id, prefix, count)
       | _ -> found)
@@ -68,29 +70,46 @@ let apply e (ctx : ctx) token (contents : entity Scope.t)
           if count = 0 then tree else bound (count - 1) (Bind tree)
         in
         let rec entity name = function
-          | Global (member, member_prefix, wanted) when wanted > 0 ->
-              if member_prefix <> prefix || wanted < supplied then
+          | Global
+              {
+                id = member;
+                prefix = member_prefix;
+                parameters = wanted;
+                reexported;
+              }
+            when wanted > 0 ->
+              if
+                member_prefix <> prefix
+                || ((not reexported) && wanted < supplied)
+              then
                 unsupported e token
                   "applying a module whose definitions take different \
                    parameters";
+              let count = min wanted supplied in
               let term, type_ = global_reference e ctx member member_prefix in
               let term =
                 List.fold_left
                   (fun term argument -> App (term, argument))
-                  term given
+                  term
+                  (if count = supplied then given else take count given)
               in
-              let type_ = List.fold_left (instantiate_pi e) type_ values in
+              let type_ =
+                List.fold_left (instantiate_pi e) type_
+                  (if count = supplied then values else take count values)
+              in
               let copy = add_function e ctx name (quote e ctx type_) in
               install e copy (bound ctx.level (Body term));
               if Hashtbl.mem e.session.irrelevant member then
                 Hashtbl.replace e.session.irrelevant copy ();
               if Hashtbl.mem e.session.field_names member then
                 Hashtbl.replace e.session.field_names copy ();
-              Global (copy, ctx.level, wanted - supplied)
-          | Global (_, _, wanted) when wanted < 0 ->
-              unsupported e token
-                "applying a module that passes on the names of a module opened \
-                 without its parameters"
+              Global
+                {
+                  id = copy;
+                  prefix = ctx.level;
+                  parameters = wanted - count;
+                  reexported;
+                }
           | Notation notation ->
               Notation
                 {

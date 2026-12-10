@@ -112,7 +112,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
                       in
                       let id = add_function e ctx name term in
                       (Core.global e.core id).definition <- definition;
-                      declare e name (Global (id, 0, 0)))
+                      declare e name (global_entity id 0 0))
                     names
               | _ ->
                   fail e inner.token
@@ -331,9 +331,21 @@ and instances e ctx token (inner : Parse.declaration list) =
   List.iter
     (fun name ->
       match Scope.find e.scope name with
-      | Some { entity = Global (id, 0, 0); _ } when is_pending e id ->
+      | Some
+          {
+            entity =
+              Global { id; prefix = 0; parameters = 0; reexported = false };
+            _;
+          }
+        when is_pending e id ->
           fail e token ("missing definition of instance " ^ name)
-      | Some { entity = Global (id, 0, 0); _ } -> Instances.register e token id
+      | Some
+          {
+            entity =
+              Global { id; prefix = 0; parameters = 0; reexported = false };
+            _;
+          } ->
+          Instances.register e token id
       | _ -> unsupported e token "this name in an instance block")
     names;
   e.defined <- names @ defined

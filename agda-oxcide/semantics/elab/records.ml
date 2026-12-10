@@ -318,7 +318,8 @@ let record ~body:elaborate ~between e ctx token name params signature body =
             Scope.add !space spelling
               {
                 Scope.entity =
-                  Global (projection, ctx.level, inner.level + 1 - ctx.level);
+                  global_entity projection ctx.level
+                    (inner.level + 1 - ctx.level);
                 fixity = field_fixity spelling;
               })
         fields;
@@ -356,7 +357,8 @@ let record ~body:elaborate ~between e ctx token name params signature body =
                 e.scope <-
                   Scope.add e.scope spelling
                     {
-                      Scope.entity = Global (projections.(index), over.level, 0);
+                      Scope.entity =
+                        global_entity projections.(index) over.level 0;
                       fixity = field_fixity spelling;
                     })
               fields

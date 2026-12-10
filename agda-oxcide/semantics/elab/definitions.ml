@@ -13,7 +13,7 @@ let function_of e name =
          e.pending)
   else
     match Scope.find e.scope name with
-    | Some { entity = Global (id, _, _); _ } when is_pending e id -> Some id
+    | Some { entity = Global { id; _ }; _ } when is_pending e id -> Some id
     | _ -> None
 
 let end_group e =
@@ -96,7 +96,7 @@ let infer_definition e ctx name token (clause : Parse.clause) =
         if count = 0 then tree else wrap (count - 1) (Bind tree)
       in
       install e id (wrap ctx.level (Body term));
-      declare e name (Global (id, ctx.level, 0));
+      declare e name (global_entity id ctx.level 0);
       e.group <- (id, token) :: e.group;
       end_group e
   | _ -> fail e token ("missing type signature for " ^ name)
@@ -205,7 +205,7 @@ let declare_signature e ctx ~postulate name (type_ : Parse.expr) =
     e.pending <- (id, name) :: e.pending;
     if limit > mark then e.deferred <- (id, mark, limit) :: e.deferred);
   (* [_ : T] followed by [_ = e] checks a term without naming it. *)
-  if not anonymous then declare e spelling (Global (id, ctx.level, 0))
+  if not anonymous then declare e spelling (global_entity id ctx.level 0)
 
 let declare_variable e (ctx : ctx) name (type_ : Parse.expr) =
   let session = e.session in

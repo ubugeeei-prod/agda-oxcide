@@ -150,7 +150,12 @@ let strict_primitive e token name type_ =
     | "primForceLemma" ->
         let force =
           match Scope.find e.scope "primForce" with
-          | Some { entity = Global (id, 0, 0); _ }
+          | Some
+              {
+                entity =
+                  Global { id; prefix = 0; parameters = 0; reexported = false };
+                _;
+              }
             when (Core.global core id).definition = Primitive (Strict Force) ->
               Def id
           | _ -> fail e token "primForceLemma needs primForce in scope"
@@ -216,7 +221,7 @@ let pragma e token =
       let bind name id = happened e (Interface.Bound (name, id)) in
       let function_ kind =
         match Scope.find e.scope name with
-        | Some { entity = Global (id, _, _); _ } -> (
+        | Some { entity = Global { id; _ }; _ } -> (
             match (Core.global core id).definition with
             | Function fn ->
                 verify_builtin e token kind id;
@@ -232,8 +237,7 @@ let pragma e token =
       in
       let datatype () =
         match Scope.find e.scope name with
-        | Some { entity = Global (id, _, _); _ } when datatype_of e id <> None
-          ->
+        | Some { entity = Global { id; _ }; _ } when datatype_of e id <> None ->
             (id, Option.get (datatype_of e id))
         | _ -> fail e token ("expected a datatype: " ^ name)
       in

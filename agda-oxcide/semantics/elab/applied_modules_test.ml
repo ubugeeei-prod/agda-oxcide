@@ -114,6 +114,56 @@ b = refl
         (parameterized ^ "open M ℕ 3 4\n")
         "the module takes 2 arguments, hidden ones included, but is given 3";
       rejects (parameterized ^ "open M ℕ true\n") "Bool !=< Nat");
+  it "should preserve parameters of a re-exported module" (fun () ->
+      let definitions =
+        {|
+module Original (n : ℕ) where
+  from-original : ℕ
+  from-original = n
+
+module Container (k : ℕ) where
+  open Original public
+  own : ℕ
+  own = k
+
+module Applied = Container 4
+|}
+      in
+      accepts
+        (definitions
+       ^ {|
+keeps-foreign : Applied.from-original 3 ≡ 3
+keeps-foreign = refl
+gets-own : Applied.own ≡ 4
+gets-own = refl
+|}
+        );
+      rejects (definitions ^ "bad : ℕ\nbad = Applied.from-original\n") "!=<");
+  it "should specialize only the lexical captures of a re-export" (fun () ->
+      accepts
+        {|
+module Parent (base : ℕ) where
+  module Original (x : ℕ) where
+    from-original : ℕ
+    from-original = base + x
+  module Container (k : ℕ) where
+    open Original public
+    own : ℕ
+    own = base + k
+  anchor : ℕ
+  anchor = base
+
+module Direct = Parent.Container 4 5
+keeps-foreign : Direct.from-original 6 ≡ 10
+keeps-foreign = refl
+gets-both : Direct.own ≡ 9
+gets-both = refl
+
+module Applied = Parent 4
+module Then = Applied.Container 5
+same-foreign : Then.from-original 6 ≡ 10
+same-foreign = refl
+|});
   it "should ensure that a file is applied where it is imported" (fun () ->
       let file =
         ( "Param",

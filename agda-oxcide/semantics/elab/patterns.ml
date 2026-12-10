@@ -188,7 +188,7 @@ let rec defined e (tree : Parse.expr Mixfix.tree) =
 
 let awaited e name =
   match Scope.find e.scope name with
-  | Some { entity = Global (id, _, _); _ } -> is_pending e id
+  | Some { entity = Global { id; _ }; _ } -> is_pending e id
   | _ -> false
 
 (* A clause head defines a function whose signature is waiting. When a name

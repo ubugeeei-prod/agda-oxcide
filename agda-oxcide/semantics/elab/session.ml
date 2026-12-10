@@ -23,15 +23,12 @@ and arg_pattern = {
   origin : int;
 }
 
-(* What a name stands for. [Global (id, prefix, parameters)] is a definition
-   that takes its first [prefix] arguments from the context it is used in.
-   Seen from outside the modules it was declared in, the next [parameters]
-   arguments are the parameters of those modules; applying such a module
-   supplies them. A negative count marks parameters of a module that was
-   opened without them and re-exported: they belong to that module, not to
-   the one the name is now seen through. *)
+(* A global takes its first [prefix] arguments from the context it is used
+   in. The next [parameters] belong to the lexical modules that own the
+   name at this point. A re-export from an unapplied module can take further
+   arguments belonging to that module, after the lexical ones. *)
 type entity =
-  | Global of int * int * int
+  | Global of { id : int; prefix : int; parameters : int; reexported : bool }
   | Constructors of int list
   | Generalizable of int
   | Sort_name of universe
@@ -58,6 +55,9 @@ and synonym = {
   parameters : (string * visibility) list;
   stands_for : pattern;
 }
+
+let global_entity id prefix parameters =
+  Global { id; prefix; parameters; reexported = false }
 
 type diagnostic = {
   path : string;
@@ -339,7 +339,7 @@ let ambiguous e token candidates =
   let names =
     List.filter_map
       (function
-        | Global (id, _, _) | Constructors (id :: _) ->
+        | Global { id; _ } | Constructors (id :: _) ->
             Some (Core.global e.core id).name
         | _ -> None)
       candidates
@@ -440,7 +440,7 @@ let fresh e token name naming =
   let shared =
     match (found, naming) with
     | Some { entity = Constructors _; _ }, Constructor -> true
-    | Some { entity = Global (id, _, _); _ }, Field ->
+    | Some { entity = Global { id; _ }; _ }, Field ->
         Hashtbl.mem e.session.field_names id
     | _ -> false
   in
@@ -464,7 +464,7 @@ let field_of e ctx (atom : Parse.expr) =
     when atom.first <> atom.last || local 0 (text e atom.first) ctx.names < 0
     -> (
       match find_entity e atom with
-      | Some (Global (id, _, _)) when Hashtbl.mem e.session.fields id -> Some id
+      | Some (Global { id; _ }) when Hashtbl.mem e.session.fields id -> Some id
       | _ -> None)
   | _ -> None
 

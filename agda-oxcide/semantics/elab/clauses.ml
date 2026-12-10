@@ -526,7 +526,7 @@ and body e p ctx (rhs : rhs) =
                 let owner = Core.global e.core p.owner in
                 let public =
                   match Scope.find e.exports (Core.short_name owner.name) with
-                  | Some { entity = Global (id, _, _); _ } -> id = p.owner
+                  | Some { entity = Global { id; _ }; _ } -> id = p.owner
                   | _ -> false
                 in
                 e.hooks.named_where e ~public ~outer:p.flexible ctx module_ leaf

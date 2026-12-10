@@ -37,7 +37,7 @@ let irrelevant_projection e token =
      record's constructor instead"
 
 let head_of_entity e ctx token = function
-  | Global (id, prefix, _) ->
+  | Global { id; prefix; _ } ->
       if Hashtbl.mem e.session.irrelevant id then irrelevant_projection e token;
       let term, type_ = global_reference e ctx id prefix in
       Head_term (term, type_)
@@ -488,7 +488,7 @@ let constructor_from_arguments e ctx ids (arguments : argument list) =
     if index >= 0 then operand_head ctx.level (List.nth ctx.types index)
     else
       match find_entity e expr with
-      | Some (Global (id, prefix, _)) ->
+      | Some (Global { id; prefix; _ }) ->
           let _, type_ = global_reference e ctx id prefix in
           operand_head ctx.level type_
       | Some (Generalizable index) when e.generalizing <> None ->

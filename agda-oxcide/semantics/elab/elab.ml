@@ -48,16 +48,16 @@ let primitive_module () =
     add (primitive_names ()) "Setω" (Sort_name Omega_name) Mixfix.default_fixity
   in
   let scope =
-    add scope "Level" (Global (Core.level_type, 0, 0)) Mixfix.default_fixity
+    add scope "Level" (global_entity Core.level_type 0 0) Mixfix.default_fixity
   in
   let scope =
-    add scope "lzero" (Global (Core.level_zero, 0, 0)) Mixfix.default_fixity
+    add scope "lzero" (global_entity Core.level_zero 0 0) Mixfix.default_fixity
   in
   let scope =
-    add scope "lsuc" (Global (Core.level_suc, 0, 0)) Mixfix.default_fixity
+    add scope "lsuc" (global_entity Core.level_suc 0 0) Mixfix.default_fixity
   in
   add scope "_⊔_"
-    (Global (Core.level_max, 0, 0))
+    (global_entity Core.level_max 0 0)
     { Mixfix.associativity = Mixfix.Left; level = 6.0 }
 
 let session ?max_steps ?max_depth () =

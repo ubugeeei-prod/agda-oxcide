@@ -49,20 +49,20 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-11 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library. Of those, 316 check.
+1,187 modules under `src` of the pinned standard library. Of those, 338 check.
 Each failure is recorded at its first diagnostic, including those that come
 from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 275 | overload resolution for `zero` inside a pair at line 164 | `Data.Fin.Base` |
-| 53 | an applied module that re-exports names from an unapplied module | `Algebra.Consequences.Propositional` |
+| 277 | overload resolution for `zero` inside a pair at line 164 | `Data.Fin.Base` |
+| 60 | an implicit argument that cannot be inferred | `Algebra.Construct.NaturalChoice.Base` |
 | 43 | `Agda.Builtin.Size` | `Size` |
 | 36 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 | 26 | a reflexive index equation under `--without-K` | `Relation.Binary.Construct.Closure.Reflexive` |
 | 24 | an overloaded constructor with an unresolved expected type | `Data.Maybe.Relation.Unary.Any` |
 | 21 | `Agda.Builtin.Int` | `Data.Integer.Base` |
-| 21 | an applied module that re-exports names from an unapplied module | `Algebra.Properties.Group` |
+| 18 | an equality of polymorphic unit values fails conversion | `Data.Unit.Polymorphic.Properties` |
 
 Behind these are instance search, module application, `do` notation, record
 updates, the builtin modules for strings, characters, input and output, and
