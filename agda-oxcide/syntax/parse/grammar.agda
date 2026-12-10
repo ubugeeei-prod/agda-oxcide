@@ -25,6 +25,14 @@ pick-hidden Number {x} {y} ⦃ instance-value ⦄ = x
 pick-hidden-β : pick-hidden 1 {2} {3} ⦃ 4 ⦄ ≡ 2
 pick-hidden-β = refl
 
+-- Two hidden pattern aliases can share the same parameter type.
+module Pairs {left@(a , b) right@(c , d) : Σ ℕ (λ _ → ℕ)} where
+  endpoints : Σ ℕ (λ _ → ℕ)
+  endpoints = a , d
+
+endpoints-β : Pairs.endpoints {left = 1 , 2} {right = 3 , 4} ≡ (1 , 4)
+endpoints-β = refl
+
 -- Function arrows associate to the right: A → B → C is A → (B → C). A type is
 -- therefore a list of domains and a final result.
 infixr 5 _⇒_

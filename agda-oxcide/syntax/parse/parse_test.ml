@@ -244,6 +244,30 @@ let () =
                 "groups must share one parsed annotation"
           | _ -> fail "unexpected sequence of binder groups")
       | _ -> fail "expected one dependent function signature");
+  it "should retain every pattern in a shared hidden annotation" (fun () ->
+      match
+        Parse.header (parse "module M {p@(a , b) q@(c , d) : Pair} where\n")
+      with
+      | Some
+          ( _,
+            [
+              {
+                visibility = Implicit;
+                names = [ _ ];
+                type_ = Some first;
+                pattern = Some _;
+                _;
+              };
+              {
+                visibility = Implicit;
+                names = [ _ ];
+                type_ = Some second;
+                pattern = Some _;
+                _;
+              };
+            ] ) ->
+          require (first == second) "expected one shared annotation"
+      | _ -> fail "expected two hidden pattern binders");
   it "should scope a telescope let over the remaining binders" (fun () ->
       match
         declarations
