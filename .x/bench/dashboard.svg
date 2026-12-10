@@ -5,9 +5,9 @@
 <text class="number" x="28" y="31" font-size="22">agx</text>
 <text class="muted" x="735" y="29" font-size="12">Verified 2026-12-10</text>
 <path class="rule" d="M28 49H932 M28 151H932"/>
-<text class="number" x="28" y="99" font-size="32">89 / 89</text>
+<text class="number" x="28" y="99" font-size="32">90 / 90</text>
 <text class="muted" x="28" y="126" font-size="13">modules with safe specifications</text>
-<text class="number" x="350" y="99" font-size="32">774</text>
+<text class="number" x="350" y="99" font-size="32">780</text>
 <text class="muted" x="350" y="126" font-size="13">named behavior tests</text>
 <text class="number" x="672" y="99" font-size="32">351 / 2919</text>
 <text class="muted" x="672" y="126" font-size="13">compatibility modules accepted</text>
@@ -17,5 +17,5 @@
 <text class="muted" x="690" y="191" font-size="12">before 501.10 µs</text>
 <text class="accent" x="690" y="216" font-size="12">after 14.94 µs</text>
 <text class="number accent" x="834" y="207" font-size="27">33.5×</text>
-<text class="muted" x="28" y="258" font-size="11">89/89 modules have tests · Scoped models; native refinement remains open.</text>
+<text class="muted" x="28" y="258" font-size="11">90/90 modules have tests · Scoped models; native refinement remains open.</text>
 </svg>
