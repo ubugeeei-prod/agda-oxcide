@@ -14,6 +14,10 @@ val encode : Json.t -> string
 (** Encode one outgoing message, substituting a protocol error when the original
     response exceeds the JSON rendering budget. *)
 
-val run : t -> next:(unit -> string option) -> send:(string -> unit) -> int
+val run :
+  t ->
+  next:(unit -> string option) @ local ->
+  send:(string -> unit) @ local ->
+  int
 (** Run a session over complete JSON bodies. The caller supplies framing and
     I/O. EOF without an exit notification returns status 1. *)

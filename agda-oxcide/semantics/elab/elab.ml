@@ -60,7 +60,7 @@ let primitive_module () =
     (Global (Core.level_max, 0, 0))
     { Mixfix.associativity = Mixfix.Left; level = 6.0 }
 
-let session ?max_steps ?max_depth ?solve () =
+let session ?max_steps ?max_depth () =
   {
     core = Core.create ?max_steps ?max_depth ();
     modules = Hashtbl.create 64;
@@ -74,7 +74,6 @@ let session ?max_steps ?max_depth ?solve () =
     kept_types = Hashtbl.create 16;
     fields = Hashtbl.create 64;
     field_names = Hashtbl.create 64;
-    solve;
   }
 
 (* Definitions of the checked file itself, without its imports. *)
@@ -135,7 +134,8 @@ let source_error path tokens token message =
 (* Check one module in a fresh state. The state carries the stages that
    earlier stages reach indirectly: local blocks, pattern-matching lambdas,
    with and rewrite, and loading of imported modules. *)
-let rec check_source session ~load ~root ~path ~name tokens (file : Parse.t) =
+let rec check_source session ~load ~solve ~root ~path ~name tokens
+    (file : Parse.t) =
   (match Parse.first_erasure file with
   | Some token ->
       raise (source_error path tokens token "unsupported: erasure checking")
@@ -150,7 +150,8 @@ let rec check_source session ~load ~root ~path ~name tokens (file : Parse.t) =
       extended_lambda = Declarations.extended_lambda;
       with_abstraction = Auxiliary.with_;
       rewriting = Auxiliary.rewrite;
-      load = load_module load;
+      load = load_module ~load ~solve;
+      solve;
       generalize = Generalization.instance;
     }
   in
@@ -211,7 +212,7 @@ let rec check_source session ~load ~root ~path ~name tokens (file : Parse.t) =
   | [] -> ());
   Imports.retag 0 e.exports
 
-and load_module load e token name =
+and load_module ~load ~solve e token name =
   let session = e.session in
   match Hashtbl.find_opt session.modules name with
   | Some (Checked scope) -> scope
@@ -234,12 +235,13 @@ and load_module load e token name =
                 raise (source_error path tokens token message)
             in
             let scope =
-              check_source session ~load ~root:false ~path ~name tokens file
+              check_source session ~load ~solve ~root:false ~path ~name tokens
+                file
             in
             Hashtbl.replace session.modules name (Checked scope);
             scope)
 
-let check session ~load ~path (file : Parse.t) =
+let check session ~load ?solve ~path (file : Parse.t) =
   let tokens = Parse.tokens file in
   let name =
     match Parse.header file with
@@ -247,5 +249,7 @@ let check session ~load ~path (file : Parse.t) =
     | None -> Filename.remove_extension (Filename.basename path)
   in
   Hashtbl.replace session.modules name Checking;
-  let scope = check_source session ~load ~root:true ~path ~name tokens file in
+  let scope =
+    check_source session ~load ~solve ~root:true ~path ~name tokens file
+  in
   Hashtbl.replace session.modules name (Checked scope)

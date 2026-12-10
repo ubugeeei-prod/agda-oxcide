@@ -743,6 +743,8 @@ let check_io_boundaries () =
                 "usage";
                 "current";
               ]
+        | [ "Json_rpc" ] -> module_reference
+        | [ "Json_rpc"; ("read_length" | "frame_header") ] -> true
         | [ name ] ->
             List.mem name channels || List.mem name operations
             || (qualified && List.mem name call_names)
@@ -799,11 +801,83 @@ let check_io_boundaries () =
             default.value_description iterator description);
       }
     in
+    let check_retained_state structure =
+      let roots =
+        match path with
+        | "agda-oxcide/semantics/elab/session.ml" -> [ "session" ]
+        | "agda-oxcide/lsp/lsp.ml" -> [ "t" ]
+        | "agda-oxcide/workspace/workspace.ml" -> [ "t"; "document" ]
+        | _ -> []
+      in
+      if roots <> [] then (
+        let declarations = Hashtbl.create 32 in
+        List.iter
+          (fun item ->
+            match item.pstr_desc with
+            | Pstr_type (_, types) ->
+                List.iter
+                  (fun decl ->
+                    Hashtbl.replace declarations decl.ptype_name.txt decl)
+                  types
+            | _ -> ())
+          structure;
+        List.iter
+          (fun root ->
+            if not (Hashtbl.mem declarations root) then
+              fail
+                (Printf.sprintf
+                   "%s: retained state %s is missing from the I/O audit" path
+                   root);
+            let visited = Hashtbl.create 16 in
+            let visit iterator name =
+              if not (Hashtbl.mem visited name) then (
+                Hashtbl.add visited name ();
+                Option.iter
+                  (iterator.Ast_iterator.type_declaration iterator)
+                  (Hashtbl.find_opt declarations name))
+            in
+            let callback location =
+              let position = location.Location.loc_start in
+              fail
+                (Printf.sprintf
+                   "%s:%d:%d: retained state %s cannot store a callback" path
+                   position.pos_lnum
+                   (position.pos_cnum - position.pos_bol + 1)
+                   root)
+            in
+            let retained =
+              {
+                default with
+                typ =
+                  (fun iterator typ ->
+                    (match typ.ptyp_desc with
+                    | Ptyp_arrow _ -> callback typ.ptyp_loc
+                    | Ptyp_constr ({ txt = Lident name; _ }, _) ->
+                        visit iterator name
+                    | Ptyp_constr
+                        ( {
+                            txt =
+                              Ldot
+                                (_, { txt = "loader" | "reader" | "console"; _ });
+                            _;
+                          },
+                          _ ) ->
+                        callback typ.ptyp_loc
+                    | _ -> ());
+                    default.typ iterator typ);
+              }
+            in
+            visit retained root)
+          roots)
+    in
     let lexbuf = Lexing.from_string (read_file path) in
     Location.init lexbuf path;
     if suffix ".mli" path then
       visitor.signature visitor (Parse.interface lexbuf)
-    else visitor.structure visitor (Parse.implementation lexbuf)
+    else
+      let structure = Parse.implementation lexbuf in
+      visitor.structure visitor structure;
+      check_retained_state structure
   in
   List.concat_map files [ "agda-oxcide"; "lib" ]
   |> List.iter (fun path ->

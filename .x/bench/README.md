@@ -101,6 +101,8 @@ dump, proof search, and formatting entrypoints.
 
 The [typed boundary comparison](history/2026_12_10_typed_io_boundaries/README.md)
 covers import-heavy checking and LSP formatting and synchronization.
+The [scoped callback comparison](history/2026_12_10_io_boundary_checks/README.md)
+checks the cost of statically bounded callback lifetimes.
 
 ## Continuous collection
 

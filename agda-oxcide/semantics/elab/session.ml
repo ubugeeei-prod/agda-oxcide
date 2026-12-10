@@ -110,7 +110,6 @@ type session = {
   (* For a datatype, how many of its first parameters were not written but
      come from generalizable variables in the types of those that were. *)
   generalized : (int, int) Hashtbl.t;
-  solve : (goal -> Parse.expr -> term option) option;
 }
 
 type node = {
@@ -240,6 +239,7 @@ and hooks = {
   with_abstraction : state -> problem -> ctx -> node -> tree;
   rewriting : state -> problem -> ctx -> Parse.expr -> rhs -> tree;
   load : state -> int -> string -> entity Scope.t;
+  solve : (goal -> Parse.expr -> term option) option;
   (* The metavariable for a generalizable variable, and its type. *)
   generalize : state -> int -> value * value;
 }

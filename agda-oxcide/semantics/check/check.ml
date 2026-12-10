@@ -192,9 +192,9 @@ let from_syntax ?(max_steps = 100_000_000) ?solve ?(path = "<source>")
             | Missing -> embedded name
             | (Loaded _ | Refused _) as reply -> reply
           in
-          let session = Elab.session ~max_steps ?solve () in
+          let session = Elab.session ~max_steps () in
           try
-            Elab.check session ~load ~path syntax;
+            Elab.check session ~load ?solve ~path syntax;
             Ok { syntax; session }
           with
           | Elab.Import_failed failure ->

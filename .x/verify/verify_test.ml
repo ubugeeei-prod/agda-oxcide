@@ -216,6 +216,64 @@ let () =
                 "val read : in_channel -> unit" "in_channel";
               refuses "agda-oxcide/bin/cli_io.ml" "let p = Unix.getcwd ()"
                 "Unix.getcwd"));
+      it "should keep framing at the root and callbacks out of retained state"
+        (fun () ->
+          with_specifications (fun _ ->
+              Unix.mkdir "lib" 0o700;
+              List.iter
+                (fun path -> Unix.mkdir path 0o700)
+                [
+                  "agda-oxcide/bin";
+                  "agda-oxcide/lsp";
+                  "agda-oxcide/semantics";
+                  "agda-oxcide/semantics/elab";
+                ];
+              let root = "agda-oxcide/bin/agx.ml" in
+              let lsp = "agda-oxcide/lsp/lsp.ml" in
+              let elab = "agda-oxcide/semantics/elab/session.ml" in
+              let lsp_state =
+                "type t = { pending : string list }\n\
+                 let run next = next ()\n\
+                 let reply = Json_rpc.response\n"
+              in
+              let elab_state =
+                "type session = { modules : int list }\n\
+                 type invocation = { load : string -> int }\n"
+              in
+              let write path text =
+                Out_channel.with_open_bin path (fun channel ->
+                    output_string channel text)
+              in
+              let check path text problem =
+                write path text;
+                let result = expect 1 [ "io-boundaries" ] in
+                require
+                  (Exec.contains result.stderr (path ^ ":"))
+                  ("missing source location: " ^ result.stderr);
+                require
+                  (Exec.contains result.stderr problem)
+                  ("missing boundary diagnostic: " ^ result.stderr);
+                write path (if path = lsp then lsp_state else elab_state)
+              in
+              write root
+                "let header = Json_rpc.frame_header\n\
+                 let read = Json_rpc.read_length\n";
+              write lsp lsp_state;
+              write elab elab_state;
+              ignore (expect 0 [ "io-boundaries" ]);
+              check lsp "let read = Json_rpc.read_length"
+                "Json_rpc.read_length belongs at the production I/O boundary";
+              check lsp "module Rpc = Json_rpc"
+                "Json_rpc belongs at the production I/O boundary";
+              check lsp "type t = { send : (string -> unit) option }"
+                "retained state t cannot store a callback";
+              check elab "type session = { load : Check.loader }"
+                "retained state session cannot store a callback";
+              check elab
+                "type callback = string -> unit\n\
+                 type holder = { read : callback option }\n\
+                 type session = { retained : holder }"
+                "retained state session cannot store a callback"));
       it "should ensure that dependency reports fail closed" (fun () ->
           with_dependency_reports (fun report ->
               library "lib/dune" "agx-text-source";

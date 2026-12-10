@@ -77,6 +77,10 @@ See `/Users/nishimura/.codex/RTK.md` for the local shell convention.
   callbacks. Keep channel and OS handle types out of library APIs. Expose
   bytes or slices for output and pass seeds and other environmental inputs
   explicitly.
+- Use JSON-RPC framing operations at the executable root and qualify the
+  JSON-RPC data helpers elsewhere. Keep loader and transport callbacks scoped
+  to the operation using them. Borrow LSP callbacks with `@ local` and keep
+  callable fields out of retained elaboration, LSP, and workspace state.
 - Use `Result` for expected boundary failures. Only a missing optional input
   continues a search. Keep resource exhaustion, protocol failures, I/O
   failures, and semantic diagnostics distinct through reporting.

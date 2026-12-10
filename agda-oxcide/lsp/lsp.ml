@@ -217,13 +217,20 @@ let encode message =
     in
     Json.render fallback
 
-let run session ~next ~send =
+let run session ~(next @ local) ~(send @ local) =
+  let rec send_messages = function
+    | [] -> ()
+    | [ message ] -> send (encode message)
+    | message :: rest ->
+        send (encode message);
+        send_messages rest
+  in
   let rec loop () =
     match next () with
     | None -> 1
     | Some body -> (
         let result = receive session body in
-        List.iter (fun message -> send (encode message)) result.messages;
+        send_messages result.messages;
         match result.exit_code with Some code -> code | None -> loop ())
   in
-  loop ()
+  loop () [@nontail]

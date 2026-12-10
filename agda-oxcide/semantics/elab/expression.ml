@@ -65,7 +65,7 @@ let rec check e ctx (expr : Parse.expr) expected =
   | Parse.Question -> (
       (* A goal is never success by itself. A solver may propose a term; it
          is accepted only after the kernel checker confirms its type. *)
-      match e.session.solve with
+      match e.hooks.solve with
       | None -> fail e expr.first "unsolved goal"
       | Some solve -> (
           match
