@@ -1,7 +1,18 @@
 (executable
  (name verify)
  (modules verify)
- (libraries agx-sexp agx-dev.cargo agx-dev.exec unix))
+ (libraries agx-sexp agx-dev.cargo agx-dev.exec agx-dev.progress unix))
+
+(library
+ (name progress)
+ (public_name agx-dev.progress)
+ (modules progress)
+ (libraries agx-dev.exec unix))
+
+(test
+ (name progress_test)
+ (modules progress_test)
+ (libraries agx-dev.progress agx-dev.exec agx-test-support))
 
 (library
  (name cargo)

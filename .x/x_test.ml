@@ -9,6 +9,8 @@ let mock_child () =
       Printf.printf "cargo-cache=%s\n"
         (Option.value ~default:"missing"
            (Sys.getenv_opt "AGX_CARGO_TARGET_DIR"));
+      Printf.printf "output=%s\n"
+        (Option.value ~default:"missing" (Sys.getenv_opt "AGX_DEV_OUTPUT"));
       exit 0
   | _ -> ()
 
@@ -79,13 +81,19 @@ let system_mode_does_not_require_nix () =
             (Exec.contains result.stdout "--columns=name,version")
             "system toolchain invocation disappeared";
           require
+            (Exec.contains result.stdout "output=compact")
+            "the child did not receive the selected output mode";
+          require
             (Exec.contains result.stdout
                ("cargo-cache="
                ^ Filename.concat
                    (Filename.dirname (Sys.getcwd ()))
                    ".tools/cranelift"))
             "the child did not receive the persistent Cargo cache")
-        [ [ "toolchain" ]; [ "--system"; "toolchain" ] ];
+        [
+          [ "--output"; "compact"; "toolchain" ];
+          [ "--system"; "--output"; "compact"; "toolchain" ];
+        ];
       List.iter
         (fun arguments ->
           require
@@ -95,11 +103,15 @@ let system_mode_does_not_require_nix () =
 
 let () =
   mock_child ();
-  run "x"
+  describe "x"
     [
-      case "planning does not execute" planning_does_not_execute_commands;
-      case "forwarded arguments are literal" forwarded_arguments_remain_literal;
-      case "mutation plans build and forward" mutation_plans_build_and_forward;
-      case "invalid tasks fail" invalid_tasks_are_rejected;
-      case "system mode runs without Nix" system_mode_does_not_require_nix;
+      it "should ensure that planning does not execute"
+        planning_does_not_execute_commands;
+      it "should ensure that forwarded arguments are literal"
+        forwarded_arguments_remain_literal;
+      it "should ensure that mutation plans build and forward"
+        mutation_plans_build_and_forward;
+      it "should ensure that invalid tasks fail" invalid_tasks_are_rejected;
+      it "should ensure that system mode runs without Nix"
+        system_mode_does_not_require_nix;
     ]

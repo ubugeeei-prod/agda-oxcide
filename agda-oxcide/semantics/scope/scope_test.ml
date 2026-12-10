@@ -202,20 +202,21 @@ let modules_of_one_name_stand_side_by_side () =
   require (Scope.find_module scope [ "M" ] <> None) "the module was not bound"
 
 let () =
-  run "scope"
+  describe "scope"
     [
-      case "shared names merge their fixities" shared_names_merge_their_fixities;
-      case "later bindings shadow earlier ones"
+      it "should ensure that shared names merge their fixities"
+        shared_names_merge_their_fixities;
+      it "should ensure that later bindings shadow earlier ones"
         later_bindings_shadow_earlier_ones;
-      case "scopes are persistent" scopes_are_persistent;
-      case "modules of one name stand side by side"
+      it "should ensure that scopes are persistent" scopes_are_persistent;
+      it "should ensure that modules of one name stand side by side"
         modules_of_one_name_stand_side_by_side;
-      case "modules nest without replacing siblings"
+      it "should ensure that modules nest without replacing siblings"
         modules_nest_without_replacing_siblings;
-      case "entities map through nested modules"
+      it "should ensure that entities map through nested modules"
         entities_map_through_nested_modules;
-      case "operator parts follow the bindings"
+      it "should ensure that operator parts follow the bindings"
         operator_parts_follow_the_bindings;
-      case "resolution uses the scope's notations"
+      it "should ensure that resolution uses the scope's notations"
         resolution_uses_the_scope's_notations;
     ]

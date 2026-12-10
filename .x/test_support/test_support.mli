@@ -1,4 +1,6 @@
-type case
+type test
+
+type 'a expectation
 (** Small, dependency-free assertions and named behavioral cases. *)
 
 exception Assertion_failed of string
@@ -9,6 +11,9 @@ val require : bool -> string -> unit
 val equal_int : expected:int -> int -> unit
 val equal_string : expected:string -> string -> unit
 val same : 'a -> 'a -> unit
+val expect : 'a -> 'a expectation [@@zero_alloc]
+val to_equal : ?show:('a -> string) -> 'a -> 'a expectation -> unit
+val to_be : 'a -> 'a expectation -> unit
 
 val measure_allocation :
   string -> iterations:int -> expected:int -> (unit -> int) -> unit
@@ -18,5 +23,5 @@ val measure_allocation :
 
 val raises : expected:string -> matches:(exn -> bool) -> (unit -> unit) -> unit
 val invalid_argument : (unit -> unit) -> unit
-val case : string -> (unit -> unit) -> case
-val run : string -> case list -> unit
+val it : string -> (unit -> unit) -> test
+val describe : string -> test list -> unit

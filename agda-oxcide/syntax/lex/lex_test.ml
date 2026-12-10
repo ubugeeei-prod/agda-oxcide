@@ -231,28 +231,34 @@ let token_storage_keeps_every_token_as_it_grows () =
     "the last name"
 
 let () =
-  run "lex"
+  describe "lex"
     [
-      case "arbitrary bytes partition and reconstruct exactly"
+      it "should ensure that arbitrary bytes partition and reconstruct exactly"
         arbitrary_bytes_partition_without_loss;
-      case "names are maximal and keywords require boundaries"
+      it "should ensure that names are maximal and keywords require boundaries"
         agda_names_are_maximal_and_keywords_require_boundaries;
-      case "comments, pragmas, and holes retain distinct roles"
+      it "should ensure that comments, pragmas, and holes retain distinct roles"
         nested_comments_pragmas_and_holes_remain_distinct;
-      case "quoted text does not start comments" quotes_do_not_start_comments;
-      case "positions handle BOM, CRLF, tabs, and Unicode"
+      it "should ensure that quoted text does not start comments"
+        quotes_do_not_start_comments;
+      it "should ensure that positions handle BOM, CRLF, tabs, and Unicode"
         positions_handle_bom_crlf_tabs_and_unicode;
-      case "malformed input is retained and diagnosed"
+      it "should ensure that malformed input is retained and diagnosed"
         malformed_input_is_retained_and_never_silently_clean;
-      case "resource limits fail distinctly" resource_limits_fail_distinctly;
-      case "long runs do not allocate per byte"
+      it "should ensure that resource limits fail distinctly"
+        resource_limits_fail_distinctly;
+      it "should ensure that long runs do not allocate per byte"
         scanning_long_runs_does_not_allocate_per_byte;
-      case "two dashes begin a comment only at the start of a token"
+      it
+        "should ensure that two dashes begin a comment only at the start of a \
+         token"
         two_dashes_begin_a_comment_only_at_the_start_of_a_token;
-      case "positions after comments count scalars, tabs, and lines"
+      it
+        "should ensure that positions after comments count scalars, tabs, and \
+         lines"
         positions_after_comments_count_scalars_tabs_and_lines;
-      case "names and spaces mix ASCII with longer scalars"
+      it "should ensure that names and spaces mix ASCII with longer scalars"
         names_and_spaces_mix_ascii_with_longer_scalars;
-      case "token storage keeps every token as it grows"
+      it "should ensure that token storage keeps every token as it grows"
         token_storage_keeps_every_token_as_it_grows;
     ]

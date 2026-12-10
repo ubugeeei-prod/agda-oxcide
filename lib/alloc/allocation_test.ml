@@ -15,8 +15,8 @@ let alloc_handles_have_no_per_operation_allocation () =
       !checksum)
 
 let () =
-  run "agx-alloc allocation"
+  describe "agx-alloc allocation"
     [
-      case "alloc handles have no per operation allocation"
+      it "should ensure that alloc handles have no per operation allocation"
         alloc_handles_have_no_per_operation_allocation;
     ]

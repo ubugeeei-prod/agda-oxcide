@@ -191,25 +191,26 @@ let validation_views_and_cursors_allocate_no_per_operation_storage () =
       !sum)
 
 let () =
-  run "text"
+  describe "text"
     [
-      case "immutable validation and mutable-input ownership"
+      it "should handle immutable validation and mutable-input ownership"
         immutable_input_is_validated_without_copying;
-      case "malformed sequences report their origin"
+      it "should ensure that malformed sequences report their origin"
         malformed_sequences_report_the_first_byte;
-      case "borrowed ranges preserve scalar boundaries"
+      it "should ensure that borrowed ranges preserve scalar boundaries"
         borrowed_ranges_require_both_scalar_boundaries;
-      case "views never reach the bytes around them"
+      it "should ensure that views never reach the bytes around them"
         views_never_reach_the_bytes_around_them;
-      case "scalar cursors and folds preserve order"
+      it "should ensure that scalar cursors and folds preserve order"
         scalar_cursors_and_folds_preserve_order;
-      case "equality preserves exact spelling" equality_preserves_exact_spelling;
-      case "builders publish immutable values"
+      it "should ensure that equality preserves exact spelling"
+        equality_preserves_exact_spelling;
+      it "should ensure that builders publish immutable values"
         builders_publish_independent_valid_text;
-      case "all Unicode scalars round-trip"
+      it "should ensure that all Unicode scalars round-trip"
         every_scalar_round_trips_through_the_builder;
-      case "detaching releases large parents"
+      it "should ensure that detaching releases large parents"
         detached_values_do_not_retain_large_parents;
-      case "validation and views allocate no per-call storage"
+      it "should ensure that validation and views allocate no per-call storage"
         validation_views_and_cursors_allocate_no_per_operation_storage;
     ]

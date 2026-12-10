@@ -1,4 +1,5 @@
-type case = { name : string; exercise : unit -> unit }
+type test = { name : string; exercise : unit -> unit }
+type 'a expectation = Expect of 'a [@@unboxed]
 
 exception Assertion_failed of string
 
@@ -15,6 +16,16 @@ let equal_string ~expected actual =
 
 let same expected actual =
   require (expected == actual) "expected the same object"
+
+let[@zero_alloc] expect actual = Expect actual
+
+let to_equal ?show expected (Expect actual) =
+  if expected <> actual then
+    match show with
+    | Some show -> failf "expected %s, got %s" (show expected) (show actual)
+    | None -> fail "expected structurally equal values"
+
+let to_be expected (Expect actual) = same expected actual
 
 let measure_allocation name ~iterations ~expected action =
   Gc.full_major ();
@@ -42,12 +53,17 @@ let invalid_argument exercise =
     ~matches:(function Invalid_argument _ -> true | _ -> false)
     exercise
 
-let case name exercise = { name; exercise }
+let it name exercise =
+  if not (String.starts_with ~prefix:"should " name) then
+    Stdlib.invalid_arg "it: describe the expected behavior with 'should '";
+  { name; exercise }
 
-let run suite cases =
+let describe suite cases =
   Printexc.record_backtrace true;
+  let progress = Sys.getenv_opt "AGX_TEST_PROGRESS" = Some "1" in
   List.iter
     (fun test ->
+      if progress then Printf.printf "test: %s / %s\n%!" suite test.name;
       match test.exercise () with
       | () -> ()
       | exception error ->

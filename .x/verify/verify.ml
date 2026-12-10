@@ -5,6 +5,17 @@ exception Failed of string
 
 let fail message = raise (Failed message)
 let log_number = ref 0
+let native_cases = ref 0
+
+let count_cases text =
+  String.split_on_char '\n' text
+  |> List.fold_left
+       (fun count line ->
+         match List.rev (String.split_on_char ' ' line) with
+         | "passed" :: "cases" :: "named" :: number :: _ ->
+             count + Option.value ~default:0 (int_of_string_opt number)
+         | _ -> count)
+       0
 
 let rec make_directory path =
   if path <> "." && not (Sys.file_exists path) then (
@@ -65,6 +76,47 @@ let run_stdout arguments =
         (Printf.sprintf "%s failed; full logs: %s.*.log\n%s"
            (String.concat " " arguments)
            base result.stderr)
+
+let run_live progress label arguments =
+  Progress.start progress label;
+  let mode = Sys.getenv_opt "AGX_DEV_OUTPUT" in
+  let cases = Unix.isatty Unix.stdout && mode <> Some "compact" in
+  let environment =
+    Unix.environment () |> Array.to_list
+    |> List.filter (fun entry ->
+           not (String.starts_with ~prefix:"AGX_TEST_PROGRESS=" entry))
+    |> fun entries ->
+    Array.of_list
+      (("AGX_TEST_PROGRESS=" ^ if cases then "1" else "0") :: entries)
+  in
+  try
+    let result =
+      Exec.run ~environment ~timeout:5400.
+        ~max_output:(64 * 1024 * 1024)
+        ~on_output:(Progress.feed progress) arguments
+    in
+    incr log_number;
+    let directory = Printf.sprintf ".tools/check_logs/%d" (Unix.getpid ()) in
+    make_directory directory;
+    let base = Printf.sprintf "%s/command_%04d" directory !log_number in
+    List.iter
+      (fun (suffix, text) ->
+        Out_channel.with_open_bin (base ^ suffix) (fun channel ->
+            output_string channel text))
+      [ (".stdout.log", result.stdout); (".stderr.log", result.stderr) ];
+    (if result.status <> Exec.Exited 0 then
+       let output = result.stdout ^ result.stderr in
+       let start = max 0 (String.length output - 8000) in
+       fail
+         (Printf.sprintf "%s failed; full logs: %s.*.log\n%s"
+            (String.concat " " arguments)
+            base
+            (String.sub output start (String.length output - start))));
+    Progress.finish progress;
+    result.stdout ^ result.stderr
+  with error ->
+    Progress.fail progress;
+    raise error
 
 let lines text =
   String.split_on_char '\n' text |> List.filter (fun line -> line <> "")
@@ -255,6 +307,16 @@ let check_licenses () =
   | Error message -> fail ("Cranelift license audit: " ^ message)
 
 let check_native () =
+  let mode =
+    if Sys.getenv_opt "AGX_DEV_OUTPUT" = Some "compact" then Progress.Compact
+    else Rich
+  in
+  let progress =
+    Progress.create ~mode ~interactive:(Unix.isatty Unix.stdout)
+      ~write:(fun text ->
+        print_string text;
+        flush stdout)
+  in
   if not (contains (run [ "ocamlopt"; "-help" ]) "-extension-universe") then
     fail "native checks require OxCaml. Run nix run .#x -- setup.";
   Printf.printf "OxCaml %s%!" (run [ "ocamlopt"; "-version" ]);
@@ -268,12 +330,21 @@ let check_native () =
          "agda-oxcide/native/cranelift/Cargo.toml";
          "--check";
        ]);
-  print_string (run [ "dune"; "build"; "@all" ]);
-  print_string (run [ "dune"; "runtest"; "--force" ]);
+  ignore
+    (run_live progress "Build native executables"
+       [ "dune"; "build"; "--no-buffer"; "@all" ]);
+  let native =
+    run_live progress "Run behavior tests"
+      [ "dune"; "runtest"; "--no-buffer"; "--force" ]
+  in
   let tests =
     Filename.concat (Filename.dirname Sys.executable_name) "verify_test.exe"
   in
-  print_string (run [ tests; Sys.executable_name ]);
+  let verifier =
+    run_live progress "Verify development workflows"
+      [ tests; Sys.executable_name ]
+  in
+  native_cases := count_cases native + count_cases verifier;
   flush stdout
 
 (* Phase 2: agx checks the same specifications that upstream Agda checks. Both

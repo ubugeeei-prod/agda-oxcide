@@ -103,20 +103,23 @@ one = refl
 |}
 
 let () =
-  run "definitions"
+  describe "definitions"
     [
-      case "a signature needs a definition and the reverse"
+      it "should ensure that a signature needs a definition and the reverse"
         a_signature_needs_a_definition_and_the_reverse;
-      case "a definition without a signature takes the inferred type"
+      it
+        "should ensure that a definition without a signature takes the \
+         inferred type"
         a_definition_without_a_signature_takes_the_inferred_type;
-      case "clauses of a function are contiguous"
+      it "should ensure that clauses of a function are contiguous"
         clauses_of_a_function_are_contiguous;
-      case "anonymous definitions are checked and not named"
+      it "should ensure that anonymous definitions are checked and not named"
         anonymous_definitions_are_checked_and_not_named;
-      case "where blocks see the clause's variables"
+      it "should ensure that where blocks see the clause's variables"
         where_blocks_see_the_clause's_variables;
-      case "a recursive call under applied lemmas is checked"
+      it "should ensure that a recursive call under applied lemmas is checked"
         a_recursive_call_under_applied_lemmas_is_checked;
-      case "postulates and generalizable variables are declared"
+      it
+        "should ensure that postulates and generalizable variables are declared"
         postulates_and_generalizable_variables_are_declared;
     ]

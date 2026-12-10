@@ -96,16 +96,20 @@ let invalid_parameters_leave_the_cursor_unchanged () =
   invalid_argument (fun () -> ignore (Alloc.create ~capacity:(-1)))
 
 let () =
-  run "alloc"
+  describe "alloc"
     [
-      case "exhaustive capacity and alignment agree with arithmetic"
+      it
+        "should ensure that exhaustive capacity and alignment agree with \
+         arithmetic"
         capacity_and_alignment_agree_with_integer_arithmetic;
-      case "reset returns the whole capacity" reset_returns_the_whole_capacity;
-      case "bytes are read where they were written"
+      it "should ensure that reset returns the whole capacity"
+        reset_returns_the_whole_capacity;
+      it "should ensure that bytes are read where they were written"
         bytes_are_read_where_they_were_written;
-      case "handles are scoped to their owner" handles_are_scoped_to_their_owner;
-      case "byte access respects allocation bounds"
+      it "should ensure that handles are scoped to their owner"
+        handles_are_scoped_to_their_owner;
+      it "should ensure that byte access respects allocation bounds"
         byte_access_respects_allocation_bounds;
-      case "invalid parameters preserve the cursor"
+      it "should ensure that invalid parameters preserve the cursor"
         invalid_parameters_leave_the_cursor_unchanged;
     ]

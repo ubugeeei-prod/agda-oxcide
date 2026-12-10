@@ -126,17 +126,20 @@ let closing_clears_the_diagnostics () =
   rejected (fun () -> Sync.did_close workspace identifier)
 
 let () =
-  run "sync"
+  describe "sync"
     [
-      case "opening publishes diagnostics for that version"
+      it "should ensure that opening publishes diagnostics for that version"
         opening_publishes_diagnostics_for_that_version;
-      case "a type error is one error diagnostic"
+      it "should ensure that a type error is one error diagnostic"
         a_type_error_is_one_error_diagnostic;
-      case "only Agda documents are opened" only_agda_documents_are_opened;
-      case "a change replaces the whole text" a_change_replaces_the_whole_text;
-      case "a stale version leaves the snapshot alone"
+      it "should ensure that only Agda documents are opened"
+        only_agda_documents_are_opened;
+      it "should ensure that a change replaces the whole text"
+        a_change_replaces_the_whole_text;
+      it "should ensure that a stale version leaves the snapshot alone"
         a_stale_version_leaves_the_snapshot_alone;
-      case "an unusable change closes the document"
+      it "should ensure that an unusable change closes the document"
         an_unusable_change_closes_the_document;
-      case "closing clears the diagnostics" closing_clears_the_diagnostics;
+      it "should ensure that closing clears the diagnostics"
+        closing_clears_the_diagnostics;
     ]

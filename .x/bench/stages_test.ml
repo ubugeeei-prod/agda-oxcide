@@ -101,18 +101,18 @@ let stages_without_a_document_report_no_work () =
   equal_int ~expected:7 (List.length (Stages.agda_workloads ()))
 
 let () =
-  run "stages"
+  describe "stages"
     [
-      case "the fixture is a chain of definitions"
+      it "should ensure that the fixture is a chain of definitions"
         the_fixture_is_a_chain_of_definitions;
-      case "the edit changes one definition and still checks"
+      it "should ensure that the edit changes one definition and still checks"
         the_edit_changes_one_definition_and_still_checks;
-      case "every stage reports the fixture's size"
+      it "should ensure that every stage reports the fixture's size"
         every_stage_reports_the_fixture's_size;
-      case "an unchanged document is not checked again"
+      it "should ensure that an unchanged document is not checked again"
         an_unchanged_document_is_not_checked_again;
-      case "an edited document is checked once per edit"
+      it "should ensure that an edited document is checked once per edit"
         an_edited_document_is_checked_once_per_edit;
-      case "stages without a document report no work"
+      it "should ensure that stages without a document report no work"
         stages_without_a_document_report_no_work;
     ]

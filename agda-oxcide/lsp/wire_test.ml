@@ -102,17 +102,24 @@ let a_request_names_an_open_document () =
   rejected (-32602) (fun () -> Wire.document workspace (object_ []))
 
 let () =
-  run "wire"
+  describe "wire"
     [
-      case "fields are required and typed" fields_are_required_and_typed;
-      case "integers are signed 32-bit" integers_are_signed_32_bit;
-      case "parameters must be an object" parameters_must_be_an_object;
-      case "long text is cut at a scalar boundary"
+      it "should ensure that fields are required and typed"
+        fields_are_required_and_typed;
+      it "should ensure that integers are signed 32-bit"
+        integers_are_signed_32_bit;
+      it "should ensure that parameters must be an object"
+        parameters_must_be_an_object;
+      it "should ensure that long text is cut at a scalar boundary"
         long_text_is_cut_at_a_scalar_boundary;
-      case "ranges use UTF-16 positions" ranges_use_utf16_positions;
-      case "published diagnostics carry a version only when given"
+      it "should ensure that ranges use UTF-16 positions"
+        ranges_use_utf16_positions;
+      it
+        "should ensure that published diagnostics carry a version only when \
+         given"
         published_diagnostics_carry_a_version_only_when_given;
-      case "absent nested objects read as empty"
+      it "should ensure that absent nested objects read as empty"
         absent_nested_objects_read_as_empty;
-      case "a request names an open document" a_request_names_an_open_document;
+      it "should ensure that a request names an open document"
+        a_request_names_an_open_document;
     ]

@@ -106,17 +106,18 @@ let the_number_of_workers_is_validated () =
     "two items"
 
 let () =
-  run "parallel"
+  describe "parallel"
     [
-      case "results keep the order of the items"
+      it "should ensure that results keep the order of the items"
         results_keep_the_order_of_the_items;
-      case "every item is processed exactly once"
+      it "should ensure that every item is processed exactly once"
         every_item_is_processed_exactly_once;
-      case "several domains share the work" several_domains_share_the_work;
-      case "one worker stays on the calling domain"
+      it "should ensure that several domains share the work"
+        several_domains_share_the_work;
+      it "should ensure that one worker stays on the calling domain"
         one_worker_stays_on_the_calling_domain;
-      case "a failure is raised after every item ran"
+      it "should ensure that a failure is raised after every item ran"
         a_failure_is_raised_after_every_item_ran;
-      case "the number of workers is validated"
+      it "should ensure that the number of workers is validated"
         the_number_of_workers_is_validated;
     ]

@@ -236,24 +236,28 @@ let unsupported_declarations_are_named () =
   rejects ".x : ℕ\n.x = 0\n" "unsupported"
 
 let () =
-  run "declarations"
+  describe "declarations"
     [
-      case "mutual blocks declare before they define"
+      it "should ensure that mutual blocks declare before they define"
         mutual_blocks_declare_before_they_define;
-      case "modules qualify and parameterise their contents"
+      it "should ensure that modules qualify and parameterise their contents"
         modules_qualify_and_parameterise_their_contents;
-      case "a module can be given another name"
+      it "should ensure that a module can be given another name"
         a_module_can_be_given_another_name;
-      case "a module may be opened in a telescope"
+      it "should ensure that a module may be opened in a telescope"
         a_module_may_be_opened_in_a_telescope;
-      case "private names stay inside their module"
+      it "should ensure that private names stay inside their module"
         private_names_stay_inside_their_module;
-      case "a definition cannot reuse the name of a bound variable"
+      it
+        "should ensure that a definition cannot reuse the name of a bound \
+         variable"
         a_definition_cannot_reuse_the_name_of_a_bound_variable;
-      case "duplicate signatures are rejected" duplicate_signatures_are_rejected;
-      case "fixities apply to the whole block" fixities_apply_to_the_whole_block;
-      case "blocks accept only what belongs in them"
+      it "should ensure that duplicate signatures are rejected"
+        duplicate_signatures_are_rejected;
+      it "should ensure that fixities apply to the whole block"
+        fixities_apply_to_the_whole_block;
+      it "should ensure that blocks accept only what belongs in them"
         blocks_accept_only_what_belongs_in_them;
-      case "unsupported declarations are named"
+      it "should ensure that unsupported declarations are named"
         unsupported_declarations_are_named;
     ]

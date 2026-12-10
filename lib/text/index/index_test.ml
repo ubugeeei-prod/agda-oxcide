@@ -199,20 +199,24 @@ let position_queries_do_not_allocate_per_operation () =
     failf "position queries allocated %.0f bytes" allocated
 
 let () =
-  run "index"
+  describe "index"
     [
-      case "positions cover Unicode, CRLF, and empty lines"
+      it "should ensure that positions cover Unicode, CRLF, and empty lines"
         positions_cover_unicode_crlf_and_empty_lines;
-      case "checkpoints round-trip at every byte alignment"
+      it "should ensure that checkpoints round-trip at every byte alignment"
         checkpoints_round_trip_across_every_byte_alignment;
-      case "arbitrary boundaries match standard Unicode decoding"
+      it
+        "should ensure that arbitrary boundaries match standard Unicode \
+         decoding"
         arbitrary_boundaries_agree_with_standard_unicode_decoding;
-      case "invalid positions and limits fail safely"
+      it "should ensure that invalid positions and limits fail safely"
         invalid_positions_and_limits_fail_before_mutation;
-      case "lone carriage returns end lines" lone_carriage_returns_end_lines;
-      case "the surrogate boundary is U+10000" the_surrogate_boundary_is_u_10000;
-      case "limits are inclusive" limits_are_inclusive;
-      case "the default limits" default_limits;
-      case "position queries do not allocate per operation"
+      it "should ensure that lone carriage returns end lines"
+        lone_carriage_returns_end_lines;
+      it "should ensure that the surrogate boundary is U+10000"
+        the_surrogate_boundary_is_u_10000;
+      it "should ensure that limits are inclusive" limits_are_inclusive;
+      it "should handle the default limits" default_limits;
+      it "should ensure that position queries do not allocate per operation"
         position_queries_do_not_allocate_per_operation;
     ]

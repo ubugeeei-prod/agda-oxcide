@@ -19,8 +19,8 @@ let source_comparison_has_no_per_operation_allocation () =
       !checksum)
 
 let () =
-  run "agx-text.source allocation"
+  describe "agx-text.source allocation"
     [
-      case "source comparison has no per operation allocation"
+      it "should ensure that source comparison has no per operation allocation"
         source_comparison_has_no_per_operation_allocation;
     ]

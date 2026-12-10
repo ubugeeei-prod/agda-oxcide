@@ -240,21 +240,23 @@ let () =
   | [ _; agx; identity; naturals; recursion ] ->
       executable := absolute agx;
       fixtures := List.map absolute [ identity; naturals; recursion ];
-      run "agx"
+      describe "agx"
         [
-          case "standalone checking"
+          it "should handle standalone checking"
             standalone_checking_uses_no_developer_executable;
-          case "input limits and diagnostics"
+          it "should handle input limits and diagnostics"
             input_diagnostics_and_exit_statuses_are_distinct;
-          case "formatting and linting"
+          it "should handle formatting and linting"
             formatting_and_linting_share_source_behavior;
-          case "rendered proofs check again"
+          it "should ensure that rendered proofs check again"
             rendered_proofs_check_again_as_source;
-          case "several files on several domains"
+          it "should handle several files on several domains"
             several_files_are_checked_on_several_domains;
-          case "standalone language server"
+          it "should handle standalone language server"
             language_server_uses_standalone_framed_io;
-          case "rich, compact, and JSON diagnostics share source ownership"
+          it
+            "should ensure that rich, compact, and JSON diagnostics share \
+             source ownership"
             diagnostic_views_preserve_failures_and_imported_sources;
         ]
   | _ -> fail "agx_test expects the executable and three fixtures"

@@ -97,13 +97,13 @@ let () =
   match Array.to_list Sys.argv with
   | [ _; source ] ->
       launcher := absolute source;
-      run "entry"
+      describe "entry"
         [
-          case "native execution needs no PATH tools"
+          it "should ensure that native execution needs no PATH tools"
             native_tasks_are_preferred_without_path_dependencies;
-          case "every bootstrap preserves argv and exit status"
+          it "should ensure that every bootstrap preserves argv and exit status"
             each_bootstrap_preserves_arguments_and_exit_codes;
-          case "missing tools fail clearly"
+          it "should ensure that missing tools fail clearly"
             missing_tools_produce_an_actionable_failure;
         ]
   | _ -> fail "entry_test expects the POSIX launcher source"

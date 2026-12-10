@@ -173,15 +173,17 @@ let () =
       executable :=
         if Filename.is_relative path then Filename.concat (Sys.getcwd ()) path
         else path;
-      run "bench"
+      describe "bench"
         [
-          case "small workloads"
+          it "should handle small workloads"
             small_workloads_preserve_checksums_and_allocation;
-          case "partial cycles" partial_cycles_have_reference_checksums;
-          case "incremental query work" checking_stages_record_actual_query_work;
-          case "sampled source locations"
+          it "should handle partial cycles"
+            partial_cycles_have_reference_checksums;
+          it "should handle incremental query work"
+            checking_stages_record_actual_query_work;
+          it "should handle sampled source locations"
             heap_profiles_retain_sampled_source_locations;
-          case "invalid arguments fail"
+          it "should ensure that invalid arguments fail"
             invalid_arguments_do_not_become_measurements;
         ]
   | _ -> fail "bench_test expects the benchmark executable"

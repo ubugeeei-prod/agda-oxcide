@@ -37,10 +37,10 @@ let tracked_reads_have_no_per_operation_allocation () =
   equal_int ~expected:42 (Incremental.get engine query)
 
 let () =
-  run "agx-incremental allocation"
+  describe "agx-incremental allocation"
     [
-      case "cached queries have no per operation allocation"
+      it "should ensure that cached queries have no per operation allocation"
         cached_queries_have_no_per_operation_allocation;
-      case "tracked reads have no per operation allocation"
+      it "should ensure that tracked reads have no per operation allocation"
         tracked_reads_have_no_per_operation_allocation;
     ]

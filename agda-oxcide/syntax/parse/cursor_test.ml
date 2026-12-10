@@ -107,16 +107,20 @@ let work_and_nesting_are_bounded () =
       ignore (Cursor.cursor_of ~max_depth:(-1) (Lex.scan (Source.of_string ""))))
 
 let () =
-  run "cursor"
+  describe "cursor"
     [
-      case "trivia is skipped and positions are kept"
+      it "should ensure that trivia is skipped and positions are kept"
         trivia_is_skipped_and_positions_are_kept;
-      case "blocks split at their column" blocks_split_at_their_column;
-      case "a shallower line closes the block" a_shallower_line_closes_the_block;
-      case "a block at or left of its parent is empty"
+      it "should ensure that blocks split at their column"
+        blocks_split_at_their_column;
+      it "should ensure that a shallower line closes the block"
+        a_shallower_line_closes_the_block;
+      it "should ensure that a block at or left of its parent is empty"
         a_block_at_or_left_of_its_parent_is_empty;
-      case "semicolons and closers end items" semicolons_and_closers_end_items;
-      case "expectations report the offending token"
+      it "should ensure that semicolons and closers end items"
+        semicolons_and_closers_end_items;
+      it "should ensure that expectations report the offending token"
         expectations_report_the_offending_token;
-      case "work and nesting are bounded" work_and_nesting_are_bounded;
+      it "should ensure that work and nesting are bounded"
+        work_and_nesting_are_bounded;
     ]

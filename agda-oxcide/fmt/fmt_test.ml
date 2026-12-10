@@ -46,13 +46,14 @@ let clean_input_reuses_its_string_and_edits_are_bounded () =
     (fun () -> ignore (fmt "\xff"))
 
 let () =
-  run "fmt"
+  describe "fmt"
     [
-      case "rules are idempotent and preserve layout"
+      it "should ensure that rules are idempotent and preserve layout"
         rules_are_idempotent_and_preserve_layout;
-      case "comments, literals, and goals are opaque"
+      it "should ensure that comments, literals, and goals are opaque"
         comments_literals_and_goals_are_opaque;
-      case "checked programs remain checked" checked_programs_remain_checked;
-      case "clean strings are reused and edits are bounded"
+      it "should ensure that checked programs remain checked"
+        checked_programs_remain_checked;
+      it "should ensure that clean strings are reused and edits are bounded"
         clean_input_reuses_its_string_and_edits_are_bounded;
     ]

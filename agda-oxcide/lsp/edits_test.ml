@@ -151,18 +151,22 @@ let a_goal_under_the_selection_is_filled_by_a_versioned_edit () =
   | _ -> fail "an action was offered away from the goal"
 
 let () =
-  run "edits"
+  describe "edits"
     [
-      case "formatting returns edits for trailing space"
+      it "should ensure that formatting returns edits for trailing space"
         formatting_returns_edits_for_trailing_space;
-      case "formatting options are validated" formatting_options_are_validated;
-      case "a selection is an ordered pair of positions"
+      it "should ensure that formatting options are validated"
+        formatting_options_are_validated;
+      it "should ensure that a selection is an ordered pair of positions"
         a_selection_is_an_ordered_pair_of_positions;
-      case "a cursor touches a token at either end"
+      it "should ensure that a cursor touches a token at either end"
         a_cursor_touches_a_token_at_either_end;
-      case "a selection touches a token it overlaps"
+      it "should ensure that a selection touches a token it overlaps"
         a_selection_touches_a_token_it_overlaps;
-      case "only quickfixes are offered" only_quickfixes_are_offered;
-      case "a goal under the selection is filled by a versioned edit"
+      it "should ensure that only quickfixes are offered"
+        only_quickfixes_are_offered;
+      it
+        "should ensure that a goal under the selection is filled by a \
+         versioned edit"
         a_goal_under_the_selection_is_filled_by_a_versioned_edit;
     ]

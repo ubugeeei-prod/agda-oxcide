@@ -365,24 +365,29 @@ let unsupported_record_features_are_named () =
   rejects "record R : Set\nx : ℕ\nx = 0\n" "missing definition of R"
 
 let () =
-  run "records"
+  describe "records"
     [
-      case "fields become projections" fields_become_projections;
-      case "records have eta" records_have_eta;
-      case "later fields may depend on earlier ones"
+      it "should ensure that fields become projections"
+        fields_become_projections;
+      it "should ensure that records have eta" records_have_eta;
+      it "should ensure that later fields may depend on earlier ones"
         later_fields_may_depend_on_earlier_ones;
-      case "record constructors are patterns" record_constructors_are_patterns;
-      case "fields must fit the record's universe"
+      it "should ensure that record constructors are patterns"
+        record_constructors_are_patterns;
+      it "should ensure that fields must fit the record's universe"
         fields_must_fit_the_record's_universe;
-      case "declarations after the fields belong to the record's module"
+      it
+        "should ensure that declarations after the fields belong to the \
+         record's module"
         declarations_after_the_fields_belong_to_the_record's_module;
-      case "declarations may stand between the fields"
+      it "should ensure that declarations may stand between the fields"
         declarations_may_stand_between_the_fields;
-      case "a field takes a name that is free" a_field_takes_a_name_that_is_free;
-      case "a field's type is generalized like a signature"
+      it "should ensure that a field takes a name that is free"
+        a_field_takes_a_name_that_is_free;
+      it "should ensure that a field's type is generalized like a signature"
         a_field's_type_is_generalized_like_a_signature;
-      case "the constructor is not in scope inside its record"
+      it "should ensure that the constructor is not in scope inside its record"
         the_constructor_is_not_in_scope_inside_its_record;
-      case "unsupported record features are named"
+      it "should ensure that unsupported record features are named"
         unsupported_record_features_are_named;
     ]

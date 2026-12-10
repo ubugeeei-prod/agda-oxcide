@@ -193,17 +193,25 @@ let () =
   match Array.to_list Sys.argv with
   | [ _; executable ] ->
       checker := absolute executable;
-      run "verify"
+      describe "verify"
         [
-          case "CLI failures remain distinct" cli_failures_remain_distinct;
-          case "dependency reports fail closed" dependency_reports_fail_closed;
-          case "proof discovery includes the processor"
+          it "should ensure that CLI failures remain distinct"
+            cli_failures_remain_distinct;
+          it "should ensure that dependency reports fail closed"
+            dependency_reports_fail_closed;
+          it "should ensure that proof discovery includes the processor"
             proof_discovery_includes_the_processing_package;
-          case "generic libraries cannot depend on the processor"
+          it
+            "should ensure that generic libraries cannot depend on the \
+             processor"
             generic_libraries_cannot_depend_on_the_processor;
-          case "Cargo filenames are scoped to the backend boundary"
+          it
+            "should ensure that Cargo filenames are scoped to the backend \
+             boundary"
             cargo_filenames_are_allowed_only_at_the_backend_boundary;
-          case "Cargo JSON excludes progress and preserves failures"
+          it
+            "should ensure that Cargo JSON excludes progress and preserves \
+             failures"
             cargo_metadata_excludes_progress_and_preserves_failures;
         ]
   | _ -> fail "verify_test expects the verifier executable"

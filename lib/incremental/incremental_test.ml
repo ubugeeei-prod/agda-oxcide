@@ -347,41 +347,45 @@ let saturated_dependency_memo_keeps_all_reads_tracked () =
   equal_int ~expected:(3240 - 65 + 999 + 999 - 1) (Incremental.get engine query)
 
 let () =
-  run "incremental"
+  describe "incremental"
     [
-      case "unrelated changes reuse cached results"
+      it "should ensure that unrelated changes reuse cached results"
         unrelated_changes_reuse_cached_results;
-      case "equal results backdate and changed results propagate"
+      it
+        "should ensure that equal results backdate and changed results \
+         propagate"
         equal_results_backdate_and_changed_results_propagate;
-      case "equal results preserve the published object"
+      it "should ensure that equal results preserve the published object"
         equal_results_preserve_the_published_object;
-      case "branch changes replace obsolete dependencies"
+      it "should ensure that branch changes replace obsolete dependencies"
         branch_changes_replace_obsolete_dependencies;
-      case "readers expire after evaluation"
+      it "should ensure that readers expire after evaluation"
         readers_expire_when_their_evaluation_finishes;
-      case "computation failures do not poison the cache"
+      it "should ensure that computation failures do not poison the cache"
         computation_failures_do_not_poison_the_cache;
-      case "equality failures do not publish results"
+      it "should ensure that equality failures do not publish results"
         equality_failures_do_not_publish_the_new_result;
-      case "cycles remain detectable after failure"
+      it "should ensure that cycles remain detectable after failure"
         cycles_remain_detectable_after_a_failed_attempt;
-      case "evaluation rejects mutation and hidden reads"
+      it "should ensure that evaluation rejects mutation and hidden reads"
         evaluation_rejects_mutation_and_untracked_reads;
-      case "cross-engine access cannot bypass readers"
+      it "should ensure that cross-engine access cannot bypass readers"
         cross_engine_access_cannot_bypass_the_reader;
-      case "independent domains have independent guards"
+      it "should ensure that independent domains have independent guards"
         independent_domains_have_independent_evaluation_guards;
-      case "incremental results agree with 1,001 fresh evaluations"
+      it
+        "should ensure that incremental results agree with 1,001 fresh \
+         evaluations"
         incremental_results_agree_with_fresh_evaluation;
-      case "work exhaustion allows later recomputation"
+      it "should ensure that work exhaustion allows later recomputation"
         work_exhaustion_allows_a_later_recomputation;
-      case "depth exhaustion unwinds the active chain"
+      it "should ensure that depth exhaustion unwinds the active chain"
         depth_exhaustion_unwinds_the_active_chain;
-      case "zero and negative query limits are explicit"
+      it "should ensure that zero and negative query limits are explicit"
         zero_and_negative_query_limits_are_explicit;
-      case "the default depth is 256" default_depth_is_256;
-      case "default depth bounds 5,000 cached dependencies"
+      it "should ensure that the default depth is 256" default_depth_is_256;
+      it "should ensure that default depth bounds 5,000 cached dependencies"
         default_depth_bounds_cached_dependency_revalidation;
-      case "a saturated dependency memo retains every read"
+      it "should ensure that a saturated dependency memo retains every read"
         saturated_dependency_memo_keeps_all_reads_tracked;
     ]

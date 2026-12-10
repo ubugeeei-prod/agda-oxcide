@@ -105,22 +105,24 @@ let byte_appends_copy_the_input_before_it_changes () =
   equal_string ~expected:"123" (Build.contents build)
 
 let () =
-  run "build"
+  describe "build"
     [
-      case "chunked appends preserve published strings"
+      it "should ensure that chunked appends preserve published strings"
         chunked_appends_preserve_published_strings;
-      case "clear retains capacity for reuse" clear_retains_capacity_for_reuse;
-      case "invalid slices preserve contents"
+      it "should ensure that clear retains capacity for reuse"
+        clear_retains_capacity_for_reuse;
+      it "should ensure that invalid slices preserve contents"
         invalid_slices_leave_contents_unchanged;
-      case "limit failures preserve contents"
+      it "should ensure that limit failures preserve contents"
         exceeding_the_limit_leaves_contents_unchanged;
-      case "capacity fits the configured limit" capacity_must_fit_the_limit;
-      case "limits are checked against the largest string"
+      it "should ensure that capacity fits the configured limit"
+        capacity_must_fit_the_limit;
+      it "should ensure that limits are checked against the largest string"
         limits_are_checked_against_the_largest_string;
-      case "capacity grows by doubling within the limit"
+      it "should ensure that capacity grows by doubling within the limit"
         capacity_grows_by_doubling_within_the_limit;
-      case "slice ranges are checked before reading"
+      it "should ensure that slice ranges are checked before reading"
         slice_ranges_are_checked_before_reading;
-      case "byte appends copy before input mutation"
+      it "should ensure that byte appends copy before input mutation"
         byte_appends_copy_the_input_before_it_changes;
     ]

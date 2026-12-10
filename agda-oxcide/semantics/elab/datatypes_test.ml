@@ -82,17 +82,18 @@ absurd ()
 |}
 
 let () =
-  run "datatypes"
+  describe "datatypes"
     [
-      case "parameters and indices are distinguished"
+      it "should ensure that parameters and indices are distinguished"
         parameters_and_indices_are_distinguished;
-      case "a constructor must build its datatype"
+      it "should ensure that a constructor must build its datatype"
         a_constructor_must_build_its_datatype;
-      case "a datatype lives in a sort" a_datatype_lives_in_a_sort;
-      case "constructors must fit the datatype's universe"
+      it "should ensure that a datatype lives in a sort"
+        a_datatype_lives_in_a_sort;
+      it "should ensure that constructors must fit the datatype's universe"
         constructors_must_fit_the_datatype's_universe;
-      case "a signature can precede the constructors"
+      it "should ensure that a signature can precede the constructors"
         a_signature_can_precede_the_constructors;
-      case "an empty datatype has no constructors"
+      it "should ensure that an empty datatype has no constructors"
         an_empty_datatype_has_no_constructors;
     ]

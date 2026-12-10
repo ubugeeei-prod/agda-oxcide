@@ -419,30 +419,46 @@ let datatype_and_constructor_symbols_share_the_source_outline () =
   | _ -> fail "expected datatype outline symbols"
 
 let () =
-  run "lsp"
+  describe "lsp"
     [
-      case "lifecycle and capabilities describe implemented behavior"
+      it
+        "should ensure that lifecycle and capabilities describe implemented \
+         behavior"
         lifecycle_and_capabilities_are_truthful;
-      case "diagnostics retain UTF-16 origins and signed versions"
+      it
+        "should ensure that diagnostics retain UTF-16 origins and signed \
+         versions"
         diagnostics_preserve_unicode_positions_and_signed_versions;
-      case "fmt, symbols, and check share one graph"
+      it "should ensure that fmt, symbols, and check share one graph"
         format_symbols_and_check_share_one_query_graph;
-      case "goals invalidate success and stale messages cannot rewind"
+      it
+        "should ensure that goals invalidate success and stale messages cannot \
+         rewind"
         changed_goals_invalidate_success_and_stale_messages_do_not_rewind;
-      case "rejected changes remove unsynchronized documents"
+      it "should ensure that rejected changes remove unsynchronized documents"
         rejected_changes_remove_unsynchronized_documents;
-      case "protocol errors recover without notification replies"
+      it
+        "should ensure that protocol errors recover without notification \
+         replies"
         protocol_errors_recover_without_spurious_notification_replies;
-      case "framed sessions emit only framed JSON"
+      it "should ensure that framed sessions emit only framed JSON"
         framed_sessions_keep_stdout_free_of_unframed_text;
-      case "proof actions reuse queries and check again as source"
+      it
+        "should ensure that proof actions reuse queries and check again as \
+         source"
         checked_proof_actions_reuse_queries_and_recheck_as_source;
-      case "proof actions respect capabilities, ranges, and failure"
+      it
+        "should ensure that proof actions respect capabilities, ranges, and \
+         failure"
         proof_actions_respect_capabilities_ranges_and_failure;
-      case "full-text batches publish only the last valid snapshot"
+      it
+        "should ensure that full-text batches publish only the last valid \
+         snapshot"
         full_text_batches_publish_only_the_last_valid_snapshot;
-      case "resource failures differ from absent proof actions"
+      it "should ensure that resource failures differ from absent proof actions"
         resource_failures_are_distinct_from_absent_actions;
-      case "datatype and constructor symbols share source outlines"
+      it
+        "should ensure that datatype and constructor symbols share source \
+         outlines"
         datatype_and_constructor_symbols_share_the_source_outline;
     ]

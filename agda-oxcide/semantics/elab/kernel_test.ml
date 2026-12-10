@@ -72,16 +72,16 @@ let a_goal_without_a_candidate_stays_unsolved () =
   | Ok _ -> fail "a goal checked without a solver"
 
 let () =
-  Test_support.run "kernel"
+  Test_support.describe "kernel"
     [
-      case "a variable of the goal's type is accepted"
+      it "should ensure that a variable of the goal's type is accepted"
         a_variable_of_the_goal's_type_is_accepted;
-      case "lambdas are checked against function types"
+      it "should ensure that lambdas are checked against function types"
         lambdas_are_checked_against_function_types;
-      case "constructors take their parameters from the goal"
+      it "should ensure that constructors take their parameters from the goal"
         constructors_take_their_parameters_from_the_goal;
-      case "applications and sorts are inferred"
+      it "should ensure that applications and sorts are inferred"
         applications_and_sorts_are_inferred;
-      case "a goal without a candidate stays unsolved"
+      it "should ensure that a goal without a candidate stays unsolved"
         a_goal_without_a_candidate_stays_unsolved;
     ]

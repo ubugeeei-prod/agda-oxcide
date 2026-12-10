@@ -157,17 +157,20 @@ let spines_and_names_are_viewed_structurally () =
   equal_string ~expected:"A." (short_name "A.")
 
 let () =
-  run "term"
+  describe "term"
     [
-      case "identifiers are dense and stable" identifiers_are_dense_and_stable;
-      case "the reserved globals are the level primitives"
+      it "should ensure that identifiers are dense and stable"
+        identifiers_are_dense_and_stable;
+      it "should ensure that the reserved globals are the level primitives"
         the_reserved_globals_are_the_level_primitives;
-      case "metavariables remember their origin"
+      it "should ensure that metavariables remember their origin"
         metavariables_remember_their_origin;
-      case "stores and work are bounded" stores_and_work_are_bounded;
-      case "terms are equal up to binder names"
+      it "should ensure that stores and work are bounded"
+        stores_and_work_are_bounded;
+      it "should ensure that terms are equal up to binder names"
         terms_are_equal_up_to_binder_names;
-      case "free variables respect binders" free_variables_respect_binders;
-      case "spines and names are viewed structurally"
+      it "should ensure that free variables respect binders"
+        free_variables_respect_binders;
+      it "should ensure that spines and names are viewed structurally"
         spines_and_names_are_viewed_structurally;
     ]

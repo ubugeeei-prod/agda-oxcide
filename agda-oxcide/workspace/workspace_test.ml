@@ -105,18 +105,22 @@ let ownership_total_bytes_and_positions_are_checked () =
   equal_int ~expected:0 point.#line
 
 let () =
-  run "workspace"
+  describe "workspace"
     [
-      case "queries share tokens and no-op changes reuse results"
+      it
+        "should ensure that queries share tokens and no-op changes reuse \
+         results"
         queries_share_tokens_and_noop_changes_reuse_results;
-      case "unrelated documents do not invalidate one another"
+      it "should ensure that unrelated documents do not invalidate one another"
         unrelated_documents_do_not_invalidate_each_other;
-      case "invalid changes never return old success"
+      it "should ensure that invalid changes never return old success"
         invalid_changes_never_return_old_success;
-      case "rejected versions and sizes preserve snapshots"
+      it "should ensure that rejected versions and sizes preserve snapshots"
         rejected_versions_and_sizes_preserve_the_previous_snapshot;
-      case "close, reopen, and unknown queries bound identity"
+      it "should ensure that close, reopen, and unknown queries bound identity"
         close_reopen_and_unknown_queries_have_bounded_identity;
-      case "ownership, total bytes, and UTF-16 positions are checked"
+      it
+        "should ensure that ownership, total bytes, and UTF-16 positions are \
+         checked"
         ownership_total_bytes_and_positions_are_checked;
     ]

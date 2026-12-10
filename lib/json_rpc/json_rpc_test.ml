@@ -222,24 +222,27 @@ let notifications_and_invalid_requests_are_distinct () =
     ]
 
 let () =
-  run "json_rpc"
+  describe "json_rpc"
     [
-      case "frames preserve Unicode byte lengths and boundaries"
+      it
+        "should ensure that frames preserve Unicode byte lengths and boundaries"
         frames_preserve_unicode_bytes_and_boundaries;
-      case "malformed, truncated, and ambiguous frames fail"
+      it "should ensure that malformed, truncated, and ambiguous frames fail"
         malformed_truncated_and_ambiguous_headers_fail;
-      case "input and output quotas count bytes"
+      it "should ensure that input and output quotas count bytes"
         output_and_input_quotas_count_bytes;
-      case "quoted charsets are unwrapped whole"
+      it "should ensure that quoted charsets are unwrapped whole"
         quoted_charsets_are_unwrapped_whole;
-      case "header bytes are visible ASCII or tab"
+      it "should ensure that header bytes are visible ASCII or tab"
         header_bytes_are_visible_ascii_or_tab;
-      case "content lengths are decimal within the budget"
+      it "should ensure that content lengths are decimal within the budget"
         content_lengths_are_decimal_within_the_budget;
-      case "a frame carries 32 header fields" a_frame_carries_32_header_fields;
-      case "the default budget is 16 MiB" the_default_budget_is_16_mib;
-      case "envelopes preserve arbitrary numeric IDs"
+      it "should ensure that a frame carries 32 header fields"
+        a_frame_carries_32_header_fields;
+      it "should ensure that the default budget is 16 MiB"
+        the_default_budget_is_16_mib;
+      it "should ensure that envelopes preserve arbitrary numeric IDs"
         envelopes_preserve_ids_and_refuse_conflicting_fields;
-      case "notifications and invalid requests stay distinct"
+      it "should ensure that notifications and invalid requests stay distinct"
         notifications_and_invalid_requests_are_distinct;
     ]

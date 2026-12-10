@@ -37,10 +37,12 @@ let the_builtin_set_is_explicit () =
     ]
 
 let () =
-  run "library"
+  describe "library"
     [
-      case "every embedded module lexes and parses"
+      it "should ensure that every embedded module lexes and parses"
         every_embedded_module_lexes_and_parses;
-      case "unknown modules are not invented" unknown_modules_are_not_invented;
-      case "the builtin set is explicit" the_builtin_set_is_explicit;
+      it "should ensure that unknown modules are not invented"
+        unknown_modules_are_not_invented;
+      it "should ensure that the builtin set is explicit"
+        the_builtin_set_is_explicit;
     ]

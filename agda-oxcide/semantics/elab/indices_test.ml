@@ -97,16 +97,20 @@ f g m n refl = 0
     "cannot decide whether the constructor refl applies"
 
 let () =
-  run "indices"
+  describe "indices"
     [
-      case "injectivity peels equal constructors"
+      it "should ensure that injectivity peels equal constructors"
         injectivity_peels_equal_constructors;
-      case "conflict and cycle rule a case out"
+      it "should ensure that conflict and cycle rule a case out"
         conflict_and_cycle_rule_a_case_out;
-      case "solution instantiates a variable" solution_instantiates_a_variable;
-      case "a variable bound outside the clause may be determined"
+      it "should ensure that solution instantiates a variable"
+        solution_instantiates_a_variable;
+      it
+        "should ensure that a variable bound outside the clause may be \
+         determined"
         a_variable_bound_outside_the_clause_may_be_determined;
-      case "reflexive equations need K" reflexive_equations_need_k;
-      case "equations between stuck terms are undecided"
+      it "should ensure that reflexive equations need K"
+        reflexive_equations_need_k;
+      it "should ensure that equations between stuck terms are undecided"
         equations_between_stuck_terms_are_undecided;
     ]

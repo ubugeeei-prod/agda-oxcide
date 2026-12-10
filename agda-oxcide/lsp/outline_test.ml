@@ -115,17 +115,19 @@ let the_number_of_symbols_is_bounded () =
     (fun () -> ignore (outline (many 1025)))
 
 let () =
-  run "outline"
+  describe "outline"
     [
-      case "signatures are functions" signatures_are_functions;
-      case "datatypes list their constructors" datatypes_list_their_constructors;
-      case "records list their constructor and fields"
+      it "should ensure that signatures are functions" signatures_are_functions;
+      it "should ensure that datatypes list their constructors"
+        datatypes_list_their_constructors;
+      it "should ensure that records list their constructor and fields"
         records_list_their_constructor_and_fields;
-      case "modules and blocks are entered in source order"
+      it "should ensure that modules and blocks are entered in source order"
         modules_and_blocks_are_entered_in_source_order;
-      case "symbols point at the declared name"
+      it "should ensure that symbols point at the declared name"
         symbols_point_at_the_declared_name;
-      case "unparsable sources have no outline"
+      it "should ensure that unparsable sources have no outline"
         unparsable_sources_have_no_outline;
-      case "the number of symbols is bounded" the_number_of_symbols_is_bounded;
+      it "should ensure that the number of symbols is bounded"
+        the_number_of_symbols_is_bounded;
     ]

@@ -352,28 +352,28 @@ c = refl
     "import Named as M\nimport Named as M\na : ℕ\na = M.val\n"
 
 let () =
-  run "imports"
+  describe "imports"
     [
-      case "an import alone gives qualified names"
+      it "should ensure that an import alone gives qualified names"
         an_import_alone_gives_qualified_names;
-      case "opening brings names and fixities into scope"
+      it "should ensure that opening brings names and fixities into scope"
         opening_brings_names_and_fixities_into_scope;
-      case "using, hiding, and renaming filter the names"
+      it "should ensure that using, hiding, and renaming filter the names"
         using_hiding_and_renaming_filter_the_names;
-      case "hiding a name hides its module too"
+      it "should ensure that hiding a name hides its module too"
         hiding_a_name_hides_its_module_too;
-      case "directives must name exported things"
+      it "should ensure that directives must name exported things"
         directives_must_name_exported_things;
-      case "public openings are exported again"
+      it "should ensure that public openings are exported again"
         public_openings_are_exported_again;
-      case "a name takes the module of its name along"
+      it "should ensure that a name takes the module of its name along"
         a_name_takes_the_module_of_its_name_along;
-      case "a name brought twice is ambiguous where it is used"
+      it "should ensure that a name brought twice is ambiguous where it is used"
         a_name_brought_twice_is_ambiguous_where_it_is_used;
-      case "a public opening exports a name once"
+      it "should ensure that a public opening exports a name once"
         a_public_opening_exports_a_name_once;
-      case "modules of one name are looked up together"
+      it "should ensure that modules of one name are looked up together"
         modules_of_one_name_are_looked_up_together;
-      case "modules are found, checked once, and acyclic"
+      it "should ensure that modules are found, checked once, and acyclic"
         modules_are_found_checked_once_and_acyclic;
     ]

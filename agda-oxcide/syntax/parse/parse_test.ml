@@ -293,35 +293,39 @@ let owned_fixtures_parse () =
     [ "identity.agda"; "nat.agda"; "recursive_nat.agda"; "sort_shadow.agda" ]
 
 let () =
-  run "parse"
+  describe "parse"
     [
-      case "layout separates siblings and continuations"
+      it "should ensure that layout separates siblings and continuations"
         layout_separates_siblings_and_continuations;
-      case "a top-level header owns unindented declarations"
+      it "should ensure that a top-level header owns unindented declarations"
         a_top_level_header_owns_unindented_declarations;
-      case "empty blocks close before the next sibling"
+      it "should ensure that empty blocks close before the next sibling"
         empty_blocks_close_before_the_next_sibling;
-      case "operators stay raw until names resolve"
+      it "should ensure that operators stay raw until names resolve"
         operators_stay_raw_until_names_resolve;
-      case "with, rewrite, and where attach to their clause"
+      it "should ensure that with, rewrite, and where attach to their clause"
         with_rewrite_and_where_attach_to_their_clause;
-      case "telescopes and quantifiers keep their binders"
+      it "should ensure that telescopes and quantifiers keep their binders"
         telescopes_and_quantifiers_keep_their_binders;
-      case "patterns keep dots, absurdity, and aliases"
+      it "should ensure that patterns keep dots, absurdity, and aliases"
         patterns_keep_dots_absurdity_and_aliases;
-      case "imports keep their directives" imports_keep_their_directives;
-      case "records and fixities parse" records_and_fixities_parse;
-      case "lambdas distinguish binders from clauses"
+      it "should ensure that imports keep their directives"
+        imports_keep_their_directives;
+      it "should ensure that records and fixities parse"
+        records_and_fixities_parse;
+      it "should ensure that lambdas distinguish binders from clauses"
         lambdas_distinguish_binders_from_clauses;
-      case "a module telescope may open a module"
+      it "should ensure that a module telescope may open a module"
         a_module_telescope_may_open_a_module;
-      case "pattern synonyms keep their parameters"
+      it "should ensure that pattern synonyms keep their parameters"
         pattern_synonyms_keep_their_parameters;
-      case "syntax declarations keep arguments and notation apart"
+      it
+        "should ensure that syntax declarations keep arguments and notation \
+         apart"
         syntax_declarations_keep_arguments_and_notation_apart;
-      case "unsupported and malformed syntax is an error"
+      it "should ensure that unsupported and malformed syntax is an error"
         unsupported_and_malformed_syntax_is_an_error;
-      case "nesting and node limits are resources"
+      it "should ensure that nesting and node limits are resources"
         nesting_and_node_limits_are_resources;
-      case "owned fixtures parse" owned_fixtures_parse;
+      it "should ensure that owned fixtures parse" owned_fixtures_parse;
     ]

@@ -336,25 +336,36 @@ a = refl
   rejects "t : ℕ\nt = ⦇ suc 2 ⦈\n" "not in scope"
 
 let () =
-  run "expression"
+  describe "expression"
     [
-      case "hidden arguments are inserted and can be given"
+      it "should ensure that hidden arguments are inserted and can be given"
         hidden_arguments_are_inserted_and_can_be_given;
-      case "hidden lambdas are inserted for hidden function types"
+      it
+        "should ensure that hidden lambdas are inserted for hidden function \
+         types"
         hidden_lambdas_are_inserted_for_hidden_function_types;
-      case "functions are applied to as many arguments as they take"
+      it
+        "should ensure that functions are applied to as many arguments as they \
+         take"
         functions_are_applied_to_as_many_arguments_as_they_take;
-      case "lambdas need a function type" lambdas_need_a_function_type;
-      case "let and underscore are checked" let_and_underscore_are_checked;
-      case "instance arguments are declared and passed but not searched"
+      it "should ensure that lambdas need a function type"
+        lambdas_need_a_function_type;
+      it "should ensure that let and underscore are checked"
+        let_and_underscore_are_checked;
+      it
+        "should ensure that instance arguments are declared and passed but not \
+         searched"
         instance_arguments_are_declared_and_passed_but_not_searched;
-      case "a field is projected after a dot" a_field_is_projected_after_a_dot;
-      case "a variable given twice does not block what ignores it"
+      it "should ensure that a field is projected after a dot"
+        a_field_is_projected_after_a_dot;
+      it
+        "should ensure that a variable given twice does not block what ignores \
+         it"
         a_variable_given_twice_does_not_block_what_ignores_it;
-      case "a stuck application is compared by its arguments"
+      it "should ensure that a stuck application is compared by its arguments"
         a_stuck_application_is_compared_by_its_arguments;
-      case "idiom brackets apply through pure and ap"
+      it "should ensure that idiom brackets apply through pure and ap"
         idiom_brackets_apply_through_pure_and_ap;
-      case "record expressions need a record type"
+      it "should ensure that record expressions need a record type"
         record_expressions_need_a_record_type;
     ]

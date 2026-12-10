@@ -367,35 +367,43 @@ let backtracking_is_bounded () =
   | Error _ -> fail "a long left-associative chain did not parse"
 
 let () =
-  run "mixfix"
+  describe "mixfix"
     [
-      case "names split into parts and holes" names_split_into_parts_and_holes;
-      case "precedence and associativity group operands"
+      it "should ensure that names split into parts and holes"
+        names_split_into_parts_and_holes;
+      it "should ensure that precedence and associativity group operands"
         precedence_and_associativity_group_operands;
-      case "application binds tighter than operators"
+      it "should ensure that application binds tighter than operators"
         application_binds_tighter_than_operators;
-      case "prefix, postfix, and closed operators resolve"
+      it "should ensure that prefix, postfix, and closed operators resolve"
         prefix_postfix_and_closed_operators_resolve;
-      case "general mixfix operators resolve" general_mixfix_operators_resolve;
-      case "a part shared with an inner operator ends the hole"
+      it "should ensure that general mixfix operators resolve"
+        general_mixfix_operators_resolve;
+      it "should ensure that a part shared with an inner operator ends the hole"
         a_part_shared_with_an_inner_operator_ends_the_hole;
-      case "one level needs one associativity" one_level_needs_one_associativity;
-      case "prefix operators join the right form of their level"
+      it "should ensure that one level needs one associativity"
+        one_level_needs_one_associativity;
+      it
+        "should ensure that prefix operators join the right form of their level"
         prefix_operators_join_the_right_form_of_their_level;
-      case "postfix operators join the left form of their level"
+      it
+        "should ensure that postfix operators join the left form of their level"
         postfix_operators_join_the_left_form_of_their_level;
-      case "a section is the prefix or postfix operator that remains"
+      it
+        "should ensure that a section is the prefix or postfix operator that \
+         remains"
         a_section_is_the_prefix_or_postfix_operator_that_remains;
-      case "two parts joined leave the hole between them open"
+      it "should ensure that two parts joined leave the hole between them open"
         two_parts_joined_leave_the_hole_between_them_open;
-      case "unparsable sequences report how far they got"
+      it "should ensure that unparsable sequences report how far they got"
         unparsable_sequences_report_how_far_they_got;
-      case "operators continue only with their own parts"
+      it "should ensure that operators continue only with their own parts"
         operators_continue_only_with_their_own_parts;
-      case "right forms take operators of their own level"
+      it "should ensure that right forms take operators of their own level"
         right_forms_take_operators_of_their_own_level;
-      case "every attempt costs a step" every_attempt_costs_a_step;
-      case "bound names are never operator parts"
+      it "should ensure that every attempt costs a step"
+        every_attempt_costs_a_step;
+      it "should bound names are never operator parts"
         bound_names_are_never_operator_parts;
-      case "backtracking is bounded" backtracking_is_bounded;
+      it "should ensure that backtracking is bounded" backtracking_is_bounded;
     ]

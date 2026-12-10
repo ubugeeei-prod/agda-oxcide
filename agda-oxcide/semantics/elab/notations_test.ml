@@ -83,11 +83,12 @@ let a_notation_is_imported_with_its_name () =
     "is not a function type"
 
 let () =
-  run "notations"
+  describe "notations"
     [
-      case "a syntax declaration gives a name a notation"
+      it "should ensure that a syntax declaration gives a name a notation"
         a_syntax_declaration_gives_a_name_a_notation;
-      case "a notation must fit its name" a_notation_must_fit_its_name;
-      case "a notation is imported with its name"
+      it "should ensure that a notation must fit its name"
+        a_notation_must_fit_its_name;
+      it "should ensure that a notation is imported with its name"
         a_notation_is_imported_with_its_name;
     ]

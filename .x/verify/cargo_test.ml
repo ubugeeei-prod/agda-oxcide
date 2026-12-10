@@ -186,20 +186,22 @@ let only_reviewed_packages_can_share_a_license () =
   rejected (check ~packages:[ codegen; unreviewed ] ~source_files ~notices ())
 
 let () =
-  run "cargo"
+  describe "cargo"
     [
-      case "complete inventories and grants pass"
+      it "should ensure that complete inventories and grants pass"
         complete_inventory_and_grants_are_accepted;
-      case "missing rows and grants fail" missing_rows_and_grants_are_rejected;
-      case "unknown licenses require review" unknown_licenses_require_review;
-      case "Unicode grants supplement MIT"
+      it "should ensure that missing rows and grants fail"
+        missing_rows_and_grants_are_rejected;
+      it "should ensure that unknown licenses require review"
+        unknown_licenses_require_review;
+      it "should ensure that Unicode grants supplement MIT"
         unicode_grants_are_required_in_addition_to_mit;
-      case "additional notices and CRLF are preserved"
+      it "should ensure that additional notices and CRLF are preserved"
         additional_notices_and_line_endings_are_preserved;
-      case "the direct dependency boundary is exact"
+      it "should ensure that the direct dependency boundary is exact"
         the_direct_dependency_boundary_is_exact;
-      case "malformed and empty metadata fail closed"
+      it "should ensure that malformed and empty metadata fail closed"
         malformed_or_empty_metadata_never_passes;
-      case "license sharing requires package review"
+      it "should ensure that license sharing requires package review"
         only_reviewed_packages_can_share_a_license;
     ]

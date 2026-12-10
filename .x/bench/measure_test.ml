@@ -80,16 +80,16 @@ let recomputing_an_unchanged_document_is_a_failure () =
     [ statistics 1 0 0; statistics 0 1 0; statistics 0 0 1 ]
 
 let () =
-  run "measure"
+  describe "measure"
     [
-      case "whole cycles and a prefix determine the checksum"
+      it "should ensure that whole cycles and a prefix determine the checksum"
         whole_cycles_and_a_prefix_determine_the_checksum;
-      case "a wrong checksum is a failure that names both"
+      it "should ensure that a wrong checksum is a failure that names both"
         a_wrong_checksum_is_a_failure_that_names_both;
-      case "a batch is timed and its checksum returned"
+      it "should ensure that a batch is timed and its checksum returned"
         a_batch_is_timed_and_its_checksum_returned;
-      case "document work is the difference of two readings"
+      it "should ensure that document work is the difference of two readings"
         document_work_is_the_difference_of_two_readings;
-      case "recomputing an unchanged document is a failure"
+      it "should ensure that recomputing an unchanged document is a failure"
         recomputing_an_unchanged_document_is_a_failure;
     ]

@@ -94,13 +94,14 @@ let output_is_bounded () =
   require (String.length text < 200_000) "an enormous term was printed in full"
 
 let () =
-  run "print"
+  describe "print"
     [
-      case "operators print in mixfix form" operators_print_in_mixfix_form;
-      case "binders show their visibility and relevance"
+      it "should ensure that operators print in mixfix form"
+        operators_print_in_mixfix_form;
+      it "should ensure that binders show their visibility and relevance"
         binders_show_their_visibility_and_relevance;
-      case "bound names avoid capture" bound_names_avoid_capture;
-      case "sorts and literals print compactly"
+      it "should bound names avoid capture" bound_names_avoid_capture;
+      it "should ensure that sorts and literals print compactly"
         sorts_and_literals_print_compactly;
-      case "output is bounded" output_is_bounded;
+      it "should ensure that output is bounded" output_is_bounded;
     ]

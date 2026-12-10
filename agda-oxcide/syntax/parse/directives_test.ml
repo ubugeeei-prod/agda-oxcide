@@ -88,12 +88,16 @@ let malformed_directives_are_refused () =
     "unsupported syntax: fixity in a renaming directive"
 
 let () =
-  run "directives"
+  describe "directives"
     [
-      case "no directive opens everything" no_directive_opens_everything;
-      case "each directive keeps its names in order"
+      it "should ensure that no directive opens everything"
+        no_directive_opens_everything;
+      it "should ensure that each directive keeps its names in order"
         each_directive_keeps_its_names_in_order;
-      case "an empty using opens nothing" an_empty_using_opens_nothing;
-      case "directives of one kind are joined" directives_of_one_kind_are_joined;
-      case "malformed directives are refused" malformed_directives_are_refused;
+      it "should ensure that an empty using opens nothing"
+        an_empty_using_opens_nothing;
+      it "should ensure that directives of one kind are joined"
+        directives_of_one_kind_are_joined;
+      it "should ensure that malformed directives are refused"
+        malformed_directives_are_refused;
     ]

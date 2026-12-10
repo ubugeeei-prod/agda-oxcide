@@ -29,9 +29,9 @@ let () =
     if Filename.is_relative Sys.argv.(1) then
       Filename.concat (Sys.getcwd ()) Sys.argv.(1)
     else Sys.argv.(1);
-  run "mutate"
+  describe "mutate"
     [
-      case "help is printed" help_is_printed;
-      case "invalid invocations are usage errors"
+      it "should ensure that help is printed" help_is_printed;
+      it "should ensure that invalid invocations are usage errors"
         invalid_invocations_are_usage_errors;
     ]

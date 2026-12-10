@@ -335,25 +335,28 @@ let comparisons_do_not_allocate () =
       !total)
 
 let () =
-  run "size_change"
+  describe "size_change"
     [
-      case "comparisons compose like paths" comparisons_compose_like_paths;
-      case "cells outside the matrix are unknown"
+      it "should ensure that comparisons compose like paths"
+        comparisons_compose_like_paths;
+      it "should ensure that cells outside the matrix are unknown"
         cells_outside_the_matrix_are_unknown;
-      case "check agrees with the closure by its definition"
+      it "should check agrees with the closure by its definition"
         check_agrees_with_the_closure_by_definition;
-      case "matrices compose through every middle argument"
+      it "should ensure that matrices compose through every middle argument"
         matrices_compose_through_every_middle_argument;
-      case "composition agrees with its cell definition"
+      it "should ensure that composition agrees with its cell definition"
         composition_agrees_with_its_cell_definition;
-      case "structural recursion terminates" structural_recursion_terminates;
-      case "lexicographic and permuted descent terminate"
+      it "should ensure that structural recursion terminates"
+        structural_recursion_terminates;
+      it "should ensure that lexicographic and permuted descent terminate"
         lexicographic_and_permuted_descent_terminate;
-      case "loops without descent are reported"
+      it "should ensure that loops without descent are reported"
         loops_without_descent_are_reported;
-      case "calls between components are not closed"
+      it "should ensure that calls between components are not closed"
         calls_between_components_are_not_closed;
-      case "duplicate calls and limits are bounded"
+      it "should ensure that duplicate calls and limits are bounded"
         duplicate_calls_and_limits_are_bounded;
-      case "comparisons do not allocate" comparisons_do_not_allocate;
+      it "should ensure that comparisons do not allocate"
+        comparisons_do_not_allocate;
     ]

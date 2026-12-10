@@ -118,22 +118,22 @@ let non_utf8_metadata_is_encoded_as_explicit_bytes_in_json () =
   | None -> fail "missing encoded message"
 
 let () =
-  run "diag"
+  describe "diag"
     [
-      case "rich reports include source, notes, and fixes"
+      it "should ensure that rich reports include source, notes, and fixes"
         rich_reports_include_source_notes_and_fixes;
-      case "compact reports have one line"
+      it "should ensure that compact reports have one line"
         compact_reports_are_single_lines_without_context;
-      case "JSON preserves byte ranges and complete fixes"
+      it "should ensure that JSON preserves byte ranges and complete fixes"
         json_keeps_ranges_and_edits_in_the_same_model;
-      case "terminal controls and bidi overrides are escaped"
+      it "should ensure that terminal controls and bidi overrides are escaped"
         control_bytes_and_bidi_overrides_cannot_escape;
-      case "ranges and output budgets are checked"
+      it "should ensure that ranges and output budgets are checked"
         locations_and_output_limits_are_checked;
-      case "EOF and long lines have bounded excerpts"
+      it "should ensure that EOF and long lines have bounded excerpts"
         eof_and_long_lines_have_bounded_excerpts;
-      case "ANSI stays opt-in and human-facing"
+      it "should ensure that ANSI stays opt-in and human-facing"
         ansi_is_opt_in_and_does_not_reach_compact_or_json;
-      case "non-UTF8 metadata has an explicit byte encoding"
+      it "should ensure that non-UTF8 metadata has an explicit byte encoding"
         non_utf8_metadata_is_encoded_as_explicit_bytes_in_json;
     ]

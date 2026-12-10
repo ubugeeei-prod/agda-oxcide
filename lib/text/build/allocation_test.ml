@@ -15,8 +15,8 @@ let build_reuse_has_no_per_operation_allocation () =
       !checksum)
 
 let () =
-  run "agx-text.build allocation"
+  describe "agx-text.build allocation"
     [
-      case "build reuse has no per operation allocation"
+      it "should ensure that build reuse has no per operation allocation"
         build_reuse_has_no_per_operation_allocation;
     ]

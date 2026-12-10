@@ -203,30 +203,32 @@ let validated_views_preserve_spelling_without_retaining_parents () =
     "interning silently normalized Unicode"
 
 let () =
-  run "intern"
+  describe "intern"
     [
-      case "equal spellings share one symbol" equal_spellings_share_one_symbol;
-      case "all byte values retain their spelling"
+      it "should ensure that equal spellings share one symbol"
+        equal_spellings_share_one_symbol;
+      it "should ensure that all byte values retain their spelling"
         all_byte_values_preserve_their_spelling;
-      case "capacity failures preserve existing symbols"
+      it "should ensure that capacity failures preserve existing symbols"
         capacity_failure_preserves_existing_symbols;
-      case "byte budgets count only new spellings"
+      it "should ensure that byte budgets count only new spellings"
         byte_budget_counts_only_new_spellings;
-      case "spelling limits precede insertion"
+      it "should ensure that spelling limits precede insertion"
         spelling_budget_is_checked_before_insertion;
-      case "collision failures preserve the table"
+      it "should ensure that collision failures preserve the table"
         collision_failure_preserves_the_table;
-      case "zero limits have explicit meaning" zero_limits_have_explicit_meaning;
-      case "the default spelling limit is enforced"
+      it "should ensure that zero limits have explicit meaning"
+        zero_limits_have_explicit_meaning;
+      it "should ensure that the default spelling limit is enforced"
         default_spelling_limit_is_enforced;
-      case "owners, ranges, and limits are checked"
+      it "should ensure that owners, ranges, and limits are checked"
         owners_ranges_and_limits_are_checked;
-      case "large accounting limits do not overflow"
+      it "should ensure that large accounting limits do not overflow"
         oversized_accounting_limits_do_not_overflow;
-      case "dense identities are canonical and owner-scoped"
+      it "should ensure that dense identities are canonical and owner-scoped"
         dense_identities_are_canonical_and_owner_scoped;
-      case "lookup misses do not consume capacity or identity"
+      it "should ensure that lookup misses do not consume capacity or identity"
         lookup_misses_do_not_consume_capacity_or_identity;
-      case "validated views preserve ownership and spelling"
+      it "should ensure that validated views preserve ownership and spelling"
         validated_views_preserve_spelling_without_retaining_parents;
     ]

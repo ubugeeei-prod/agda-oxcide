@@ -211,13 +211,14 @@ d = refl
   rejects ~modules "open import Param ℕ true\n" "Bool !=< Nat"
 
 let () =
-  run "applied_modules"
+  describe "applied_modules"
     [
-      case "a record is opened for one value" a_record_is_opened_for_one_value;
-      case "a module is applied to its parameters"
+      it "should ensure that a record is opened for one value"
+        a_record_is_opened_for_one_value;
+      it "should ensure that a module is applied to its parameters"
         a_module_is_applied_to_its_parameters;
-      case "a file is applied where it is imported"
+      it "should ensure that a file is applied where it is imported"
         a_file_is_applied_where_it_is_imported;
-      case "an applied module opened in a record belongs to it"
+      it "should ensure that an applied module opened in a record belongs to it"
         an_applied_module_opened_in_a_record_belongs_to_it;
     ]

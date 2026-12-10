@@ -39,12 +39,12 @@ let opaque_content_does_not_create_false_goals () =
     "fmt fixes left style diagnostics"
 
 let () =
-  run "lint"
+  describe "lint"
     [
-      case "diagnostics and fixes share token origins"
+      it "should ensure that diagnostics and fixes share token origins"
         diagnostics_and_fixes_share_token_origins;
-      case "truncation never makes dirty input clean"
+      it "should ensure that truncation never makes dirty input clean"
         truncation_never_turns_dirty_input_clean;
-      case "opaque tokens do not create false goals"
+      it "should ensure that opaque tokens do not create false goals"
         opaque_content_does_not_create_false_goals;
     ]

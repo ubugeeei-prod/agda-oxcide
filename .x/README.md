@@ -45,6 +45,11 @@ tasks may invoke Dune themselves and must not retain a parent Dune build session
 | `benchmark` | Retain raw measurements and their environment |
 | `mutate` | Report mutants of a directory that its tests do not notice |
 
+Tests report live phase and group progress, with the running `should …` behavior
+on interactive terminals. Use `./x --output compact test` for concise phase
+summaries. Complete child stdout and stderr remain in `.tools/check_logs/`, and
+failures include the log paths and a bounded excerpt.
+
 `--plan` prints exact argument vectors without executing commands. Tasks do not
 interpret command text through a shell. Child failures stop the task and retain
 their exit status. The native integration harness captures stdout and stderr

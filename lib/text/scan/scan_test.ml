@@ -79,13 +79,18 @@ let invalid_ranges_are_rejected () =
     [ Scan.scalar; Scan.swar ]
 
 let () =
-  run "scan"
+  describe "scan"
     [
-      case "every byte, lane, and subrange agrees with an independent reference"
+      it
+        "should ensure that every byte, lane, and subrange agrees with an \
+         independent reference"
         every_byte_lane_and_subrange_agrees_with_the_reference;
-      case "20,000 seeded random ranges agree with the reference"
+      it
+        "should ensure that 20,000 seeded random ranges agree with the \
+         reference"
         random_ranges_agree_with_the_reference;
-      case "empty and absent ranges return the range end"
+      it "should ensure that empty and absent ranges return the range end"
         empty_and_absent_ranges_return_the_range_end;
-      case "invalid ranges are rejected" invalid_ranges_are_rejected;
+      it "should ensure that invalid ranges are rejected"
+        invalid_ranges_are_rejected;
     ]

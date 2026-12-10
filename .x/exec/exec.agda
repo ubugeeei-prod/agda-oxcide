@@ -10,6 +10,9 @@ open import Agda.Builtin.Equality using (_≡_; refl)
 
 -- A child is polled until it ends or a deadline passes; then both captured
 -- streams are read, but only if neither exceeds the output limit.
+-- Native output callbacks observe growing captures without changing the
+-- collected status or bytes. Their delivery timing is covered by a process
+-- handshake test, not by this polling model.
 
 data ⊥ : Set where
 

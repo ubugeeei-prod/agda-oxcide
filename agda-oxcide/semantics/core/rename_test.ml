@@ -216,24 +216,34 @@ let full_context_renaming_agrees_with_the_general_algorithm () =
     [ 1; 2; 16; 128 ]
 
 let () =
-  run "rename"
+  describe "rename"
     [
-      case "distinct variables take the positions they are given in"
+      it
+        "should ensure that distinct variables take the positions they are \
+         given in"
         distinct_variables_take_the_positions_they_are_given_in;
-      case "only variables and their projections are pattern arguments"
+      it
+        "should ensure that only variables and their projections are pattern \
+         arguments"
         only_variables_and_their_projections_are_pattern_arguments;
-      case "a variable given twice has no position"
+      it "should ensure that a variable given twice has no position"
         a_variable_given_twice_has_no_position;
-      case "a frozen metavariable is an argument like a variable"
+      it
+        "should ensure that a frozen metavariable is an argument like a \
+         variable"
         a_frozen_metavariable_is_an_argument_like_a_variable;
-      case "a value is renamed into the parameters of a solution"
+      it
+        "should ensure that a value is renamed into the parameters of a \
+         solution"
         a_value_is_renamed_into_the_parameters_of_a_solution;
-      case "what a solution cannot say is refused"
+      it "should ensure that what a solution cannot say is refused"
         what_a_solution_cannot_say_is_refused;
-      case "free variables are named by their slots"
+      it "should ensure that free variables are named by their slots"
         free_variables_are_named_by_their_slots;
-      case "full contexts are recognized exactly"
+      it "should ensure that full contexts are recognized exactly"
         complete_contexts_are_recognized_without_forcing_arguments;
-      case "full context renaming agrees with the general algorithm"
+      it
+        "should ensure that full context renaming agrees with the general \
+         algorithm"
         full_context_renaming_agrees_with_the_general_algorithm;
     ]

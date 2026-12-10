@@ -267,27 +267,29 @@ let every_string_prefix_is_checked_without_out_of_bounds_reads () =
   done
 
 let () =
-  run "json"
+  describe "json"
     [
-      case "objects round-trip with whitespace anywhere"
+      it "should ensure that objects round-trip with whitespace anywhere"
         objects_round_trip_with_whitespace_anywhere;
-      case "escapes keep the bytes around them"
+      it "should ensure that escapes keep the bytes around them"
         escapes_keep_the_bytes_around_them;
-      case "nodes and depth are counted per value"
+      it "should ensure that nodes and depth are counted per value"
         nodes_and_depth_are_counted_per_value;
-      case "member lookup is bounded per field"
+      it "should ensure that member lookup is bounded per field"
         member_lookup_is_bounded_per_field;
-      case "the default limits" the_default_limits;
-      case "scalars and number lexemes round-trip"
+      it "should handle the default limits" the_default_limits;
+      it "should ensure that scalars and number lexemes round-trip"
         scalars_and_number_lexemes_round_trip;
-      case "strings decode Unicode and every control"
+      it "should ensure that strings decode Unicode and every control"
         string_decoding_handles_unicode_and_all_controls;
-      case "invalid grammar never becomes a value"
+      it "should ensure that invalid grammar never becomes a value"
         invalid_grammar_never_becomes_a_value;
-      case "duplicate decoded member names are explicit"
+      it "should ensure that duplicate decoded member names are explicit"
         duplicate_decoded_names_are_explicit;
-      case "parsing and output have independent budgets"
+      it "should ensure that parsing and output have independent budgets"
         parsing_and_output_obey_independent_budgets;
-      case "prefixes and arbitrary bytes never escape the parser"
+      it
+        "should ensure that prefixes and arbitrary bytes never escape the \
+         parser"
         every_string_prefix_is_checked_without_out_of_bounds_reads;
     ]

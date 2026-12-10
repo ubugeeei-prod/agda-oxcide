@@ -127,17 +127,21 @@ let an_ellipsis_needs_a_parent () =
   rejects "f : ℕ → ℕ\n... | zero = 0\n" "ellipsis"
 
 let () =
-  run "auxiliary"
+  describe "auxiliary"
     [
-      case "rewrite replaces the left side in the goal"
+      it "should ensure that rewrite replaces the left side in the goal"
         rewrite_replaces_the_left_side_in_the_goal;
-      case "a rewrite takes no pattern in the clauses below"
+      it "should ensure that a rewrite takes no pattern in the clauses below"
         a_rewrite_takes_no_pattern_in_the_clauses_below;
-      case "rewrite needs an equation" rewrite_needs_an_equation;
-      case "with-clauses follow their parent" with_clauses_follow_their_parent;
-      case "with-patterns match the abstracted values in number"
+      it "should ensure that rewrite needs an equation"
+        rewrite_needs_an_equation;
+      it "should ensure that with-clauses follow their parent"
+        with_clauses_follow_their_parent;
+      it
+        "should ensure that with-patterns match the abstracted values in number"
         with_patterns_match_the_abstracted_values_in_number;
-      case "a with-clause may refine the parent's patterns"
+      it "should ensure that a with-clause may refine the parent's patterns"
         a_with_clause_may_refine_the_parent's_patterns;
-      case "an ellipsis needs a parent" an_ellipsis_needs_a_parent;
+      it "should ensure that an ellipsis needs a parent"
+        an_ellipsis_needs_a_parent;
     ]

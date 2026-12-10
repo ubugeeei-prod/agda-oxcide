@@ -101,15 +101,18 @@ let nesting_and_size_are_bounded () =
   equal_int ~expected:deep (depth_of 0 (parse ~max_depth:deep (nested deep)))
 
 let () =
-  run "sexp"
+  describe "sexp"
     [
-      case "atoms and groups are read in order"
+      it "should ensure that atoms and groups are read in order"
         atoms_and_groups_are_read_in_order;
-      case "quoted atoms keep their bytes" quoted_atoms_keep_their_bytes;
-      case "whitespace and comments separate values"
+      it "should ensure that quoted atoms keep their bytes"
+        quoted_atoms_keep_their_bytes;
+      it "should ensure that whitespace and comments separate values"
         whitespace_and_comments_separate_values;
-      case "a file is a sequence of values" a_file_is_a_sequence_of_values;
-      case "malformed input is an error at its position"
+      it "should ensure that a file is a sequence of values"
+        a_file_is_a_sequence_of_values;
+      it "should ensure that malformed input is an error at its position"
         malformed_input_is_an_error_at_its_position;
-      case "nesting and size are bounded" nesting_and_size_are_bounded;
+      it "should ensure that nesting and size are bounded"
+        nesting_and_size_are_bounded;
     ]

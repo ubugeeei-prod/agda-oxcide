@@ -262,28 +262,35 @@ t r g = invert r ∘ g
 |}
 
 let () =
-  run "metas"
+  describe "metas"
     [
-      case "universe levels follow from the types of solutions"
+      it "should ensure that universe levels follow from the types of solutions"
         universe_levels_follow_from_the_types_of_solutions;
-      case "a function type takes the level of both sides"
+      it "should ensure that a function type takes the level of both sides"
         a_function_type_takes_the_level_of_both_sides;
-      case "unsolved metavariables are reported where they arose"
+      it
+        "should ensure that unsolved metavariables are reported where they \
+         arose"
         unsolved_metavariables_are_reported_where_they_arose;
-      case "clauses may determine what a signature left open"
+      it "should ensure that clauses may determine what a signature left open"
         clauses_may_determine_what_a_signature_left_open;
-      case "a binder without a type takes its universe from its use"
+      it
+        "should ensure that a binder without a type takes its universe from \
+         its use"
         a_binder_without_a_type_takes_its_universe_from_its_use;
-      case "a function-valued solution determines universe levels"
+      it
+        "should ensure that a function-valued solution determines universe \
+         levels"
         a_function_valued_solution_determines_universe_levels;
-      case "a projection of a variable is as good as a variable"
+      it
+        "should ensure that a projection of a variable is as good as a variable"
         a_projection_of_a_variable_is_as_good_as_a_variable;
-      case "a metavariable of a record type is its constructor"
+      it "should ensure that a metavariable of a record type is its constructor"
         a_metavariable_of_a_record_type_is_its_constructor;
-      case "a signature's level may depend on a level it binds"
+      it "should ensure that a signature's level may depend on a level it binds"
         a_signature's_level_may_depend_on_a_level_it_binds;
-      case "an equation solved late still settles its levels"
+      it "should ensure that an equation solved late still settles its levels"
         an_equation_solved_late_still_settles_its_levels;
-      case "an unknown function type is refined in scope"
+      it "should ensure that an unknown function type is refined in scope"
         an_unknown_function_type_is_refined_in_scope;
     ]

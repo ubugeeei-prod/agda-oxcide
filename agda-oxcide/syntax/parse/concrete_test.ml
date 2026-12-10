@@ -84,13 +84,14 @@ let declarations_point_at_their_first_token () =
     [ "a"; "data" ]
 
 let () =
-  run "concrete"
+  describe "concrete"
     [
-      case "child intervals lie inside their parent"
+      it "should ensure that child intervals lie inside their parent"
         child_intervals_lie_inside_their_parent;
-      case "spellings are copied exactly" spellings_are_copied_exactly;
-      case "headers split the preamble from the body"
+      it "should ensure that spellings are copied exactly"
+        spellings_are_copied_exactly;
+      it "should ensure that headers split the preamble from the body"
         headers_split_the_preamble_from_the_body;
-      case "declarations point at their first token"
+      it "should ensure that declarations point at their first token"
         declarations_point_at_their_first_token;
     ]

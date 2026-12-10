@@ -379,32 +379,38 @@ let sorts_of_function_types_follow_their_levels () =
   | _ -> fail "the sort of Set is not a universe"
 
 let () =
-  run "unify"
+  describe "unify"
     [
-      case "pattern equations are solved by renaming"
+      it "should ensure that pattern equations are solved by renaming"
         pattern_equations_are_solved_by_renaming;
-      case "projections of a variable are pattern arguments"
+      it "should ensure that projections of a variable are pattern arguments"
         projections_of_a_variable_are_pattern_arguments;
-      case "a repeated variable is an argument the solution ignores"
+      it
+        "should ensure that a repeated variable is an argument the solution \
+         ignores"
         a_repeated_variable_is_an_argument_the_solution_ignores;
-      case "a repetition restricts the metavariable to what is mentioned"
+      it
+        "should ensure that a repetition restricts the metavariable to what is \
+         mentioned"
         a_repetition_restricts_the_metavariable_to_what_is_mentioned;
-      case "a kept metavariable is the one left unsolved"
+      it "should ensure that a kept metavariable is the one left unsolved"
         a_kept_metavariable_is_the_one_left_unsolved;
-      case "a frozen metavariable is not solved"
+      it "should ensure that a frozen metavariable is not solved"
         a_frozen_metavariable_is_not_solved;
-      case "solutions stay in scope and acyclic"
+      it "should ensure that solutions stay in scope and acyclic"
         solutions_stay_in_scope_and_acyclic;
-      case "undecided equations are postponed, not guessed"
+      it "should ensure that undecided equations are postponed, not guessed"
         undecided_equations_are_postponed_not_guessed;
-      case "two metavariables are solved from either side"
+      it "should ensure that two metavariables are solved from either side"
         two_metavariables_are_solved_from_either_side;
-      case "conversion does not solve metavariables"
+      it "should ensure that conversion does not solve metavariables"
         conversion_does_not_solve_metavariables;
-      case "functions are equal up to eta" functions_are_equal_up_to_eta;
-      case "records are equal up to eta and irrelevance"
+      it "should ensure that functions are equal up to eta"
+        functions_are_equal_up_to_eta;
+      it "should ensure that records are equal up to eta and irrelevance"
         records_are_equal_up_to_eta_and_irrelevance;
-      case "level equations are inverted" level_equations_are_inverted;
-      case "sorts of function types follow their levels"
+      it "should ensure that level equations are inverted"
+        level_equations_are_inverted;
+      it "should ensure that sorts of function types follow their levels"
         sorts_of_function_types_follow_their_levels;
     ]

@@ -393,28 +393,33 @@ let irrelevant_arguments_are_checked_then_erased () =
   rejects "f : (ℕ → ℕ) → ℕ\ng : (.ℕ → ℕ) → ℕ\nf h = 0\ng h = f h\n" "!=<"
 
 let () =
-  run "elab"
+  describe "elab"
     [
-      case "implicit arguments and universe levels are inferred"
+      it
+        "should ensure that implicit arguments and universe levels are inferred"
         implicit_arguments_and_universe_levels_are_inferred;
-      case "type errors report both sides" type_errors_report_both_sides;
-      case "indexed families refine types and rule out cases"
+      it "should ensure that type errors report both sides"
+        type_errors_report_both_sides;
+      it "should ensure that indexed families refine types and rule out cases"
         indexed_families_refine_types_and_rule_out_cases;
-      case "coverage and absurdity are checked"
+      it "should ensure that coverage and absurdity are checked"
         coverage_and_absurdity_are_checked;
-      case "recursion must terminate" recursion_must_terminate;
-      case "datatypes must be positive and fit their universe"
+      it "should ensure that recursion must terminate" recursion_must_terminate;
+      it "should ensure that datatypes must be positive and fit their universe"
         datatypes_must_be_positive_and_fit_their_universe;
-      case "without K refuses reflexive equations"
+      it "should ensure that without K refuses reflexive equations"
         without_k_refuses_reflexive_equations;
-      case "with and rewrite abstract the goal"
+      it "should ensure that with and rewrite abstract the goal"
         with_and_rewrite_abstract_the_goal;
-      case "records have projections and eta" records_have_projections_and_eta;
-      case "local definitions and lambdas check"
+      it "should ensure that records have projections and eta"
+        records_have_projections_and_eta;
+      it "should ensure that local definitions and lambdas check"
         local_definitions_and_lambdas_check;
-      case "modules scope and generalize" modules_scope_and_generalize;
-      case "unchecked declarations never pass" unchecked_declarations_never_pass;
-      case "literals compute" literals_compute;
-      case "irrelevant arguments are checked, then erased"
+      it "should ensure that modules scope and generalize"
+        modules_scope_and_generalize;
+      it "should ensure that unchecked declarations never pass"
+        unchecked_declarations_never_pass;
+      it "should ensure that literals compute" literals_compute;
+      it "should ensure that irrelevant arguments are checked, then erased"
         irrelevant_arguments_are_checked_then_erased;
     ]

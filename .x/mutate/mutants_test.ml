@@ -175,27 +175,30 @@ let only_errors_are_located () =
        (Mutants.errors output))
 
 let () =
-  run "mutants"
+  describe "mutants"
     [
-      case "sites follow the source" sites_follow_the_source;
-      case "capacities and marked code are skipped"
+      it "should ensure that sites follow the source" sites_follow_the_source;
+      it "should ensure that capacities and marked code are skipped"
         capacities_and_marked_code_are_skipped;
-      case "assert false is left alone" assert_false_is_left_alone;
-      case "errors before a wrapper map to the next site"
+      it "should ensure that assert false is left alone"
+        assert_false_is_left_alone;
+      it "should ensure that errors before a wrapper map to the next site"
         errors_before_a_wrapper_map_to_the_next_site;
-      case "identifiers are numbered from first"
+      it "should ensure that identifiers are numbered from first"
         identifiers_are_numbered_from_first;
-      case "positions are lines and byte columns"
+      it "should ensure that positions are lines and byte columns"
         positions_are_lines_and_byte_columns;
-      case "malformed sources are reported" malformed_sources_are_reported;
-      case "a source without sites is unchanged"
+      it "should ensure that malformed sources are reported"
+        malformed_sources_are_reported;
+      it "should ensure that a source without sites is unchanged"
         a_source_without_sites_is_unchanged;
-      case "a literal is switched by its identifier"
+      it "should ensure that a literal is switched by its identifier"
         a_literal_is_switched_by_its_identifier;
-      case "every kind instruments to valid syntax"
+      it "should ensure that every kind instruments to valid syntax"
         every_kind_instruments_to_valid_syntax;
-      case "nested sites do not duplicate text"
+      it "should ensure that nested sites do not duplicate text"
         nested_sites_do_not_duplicate_text;
-      case "errors map to the innermost site" errors_map_to_the_innermost_site;
-      case "only errors are located" only_errors_are_located;
+      it "should ensure that errors map to the innermost site"
+        errors_map_to_the_innermost_site;
+      it "should ensure that only errors are located" only_errors_are_located;
     ]

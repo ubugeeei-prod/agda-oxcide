@@ -213,21 +213,28 @@ f = A
   rejects "f : .ℕ → ℕ\nf n = n\n" "n is irrelevant"
 
 let () =
-  run "heads"
+  describe "heads"
     [
-      case "the innermost binding of a name wins"
+      it "should ensure that the innermost binding of a name wins"
         the_innermost_binding_of_a_name_wins;
-      case "constructors are resolved by the expected type"
+      it "should ensure that constructors are resolved by the expected type"
         constructors_are_resolved_by_the_expected_type;
-      case "constructor parameters come from the type, not the term"
+      it
+        "should ensure that constructor parameters come from the type, not the \
+         term"
         constructor_parameters_come_from_the_type_not_the_term;
-      case "a constructor takes its parameters as hidden arguments"
+      it
+        "should ensure that a constructor takes its parameters as hidden \
+         arguments"
         a_constructor_takes_its_parameters_as_hidden_arguments;
-      case "the result of an application is compared before its arguments"
+      it
+        "should ensure that the result of an application is compared before \
+         its arguments"
         the_result_of_an_application_is_compared_before_its_arguments;
-      case "sorts are names until they are shadowed"
+      it "should ensure that sorts are names until they are shadowed"
         sorts_are_names_until_they_are_shadowed;
-      case "definitions in a module take its parameters"
+      it "should ensure that definitions in a module take its parameters"
         definitions_in_a_module_take_its_parameters;
-      case "misused names are reported" misused_names_are_reported;
+      it "should ensure that misused names are reported"
+        misused_names_are_reported;
     ]

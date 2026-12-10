@@ -116,14 +116,19 @@ let builtins_are_bound_by_the_modules_that_declare_them () =
   rejects ~bare:true "data N : Set where\n  z : N\nx : N\nx = 0\n" "NATURAL"
 
 let () =
-  run "session"
+  describe "session"
     [
-      case "names are declared once per block" names_are_declared_once_per_block;
-      case "unbound and qualified names are resolved or reported"
+      it "should ensure that names are declared once per block"
+        names_are_declared_once_per_block;
+      it
+        "should ensure that unbound and qualified names are resolved or \
+         reported"
         unbound_and_qualified_names_are_resolved_or_reported;
-      case "diagnostics point at the offending token"
+      it "should ensure that diagnostics point at the offending token"
         diagnostics_point_at_the_offending_token;
-      case "unsupported constructs are named" unsupported_constructs_are_named;
-      case "builtins are bound by the modules that declare them"
+      it "should ensure that unsupported constructs are named"
+        unsupported_constructs_are_named;
+      it
+        "should ensure that builtins are bound by the modules that declare them"
         builtins_are_bound_by_the_modules_that_declare_them;
     ]

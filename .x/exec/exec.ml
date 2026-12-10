@@ -1,5 +1,6 @@
 type status = Exited of int | Signaled of int | Timed_out
 type result = { status : status; stdout : string; stderr : string }
+type stream = Stdout | Stderr
 
 let rec remove path =
   match (Unix.lstat path).Unix.st_kind with
@@ -24,7 +25,7 @@ let contains text fragment =
   search 0
 
 let run ?(environment = Unix.environment ()) ?(input = "") ?(timeout = 30.)
-    ?(max_output = 16 * 1024 * 1024) arguments =
+    ?(max_output = 16 * 1024 * 1024) ?on_output arguments =
   if timeout <= 0. || (not (Float.is_finite timeout)) || max_output < 0 then
     invalid_arg "Exec.run: invalid capture limit";
   match arguments with
@@ -60,9 +61,51 @@ let run ?(environment = Unix.environment ()) ?(input = "") ?(timeout = 30.)
               ignore (Unix.waitpid [] child);
               reaped := true)
           in
-          Fun.protect ~finally:stop (fun () ->
+          let readers = ref [] in
+          let close () =
+            stop ();
+            List.iter (fun (_, descriptor, _) -> Unix.close descriptor) !readers
+          in
+          Fun.protect ~finally:close (fun () ->
+              (match on_output with
+              | None -> ()
+              | Some _ ->
+                  List.iter
+                    (fun (stream, name) ->
+                      let descriptor =
+                        Unix.openfile (path name) [ Unix.O_RDONLY ] 0
+                      in
+                      readers := (stream, descriptor, ref 0) :: !readers)
+                    [ (Stdout, "output"); (Stderr, "error") ]);
+              let buffer = Bytes.create 8192 in
+              let drain () =
+                match on_output with
+                | None -> ()
+                | Some emit ->
+                    List.iter
+                      (fun (stream, descriptor, received) ->
+                        let rec read () =
+                          let length =
+                            Unix.read descriptor buffer 0 (Bytes.length buffer)
+                          in
+                          if length > 0 then (
+                            if length > max_output - !received then
+                              failwith "Exec.run: capture limit exceeded";
+                            received := !received + length;
+                            emit stream (Bytes.sub_string buffer 0 length);
+                            read ())
+                        in
+                        read ())
+                      !readers
+              in
               let deadline = Unix.gettimeofday () +. timeout in
               let rec wait () =
+                drain ();
+                List.iter
+                  (fun name ->
+                    if (Unix.stat (path name)).Unix.st_size > max_output then
+                      failwith "Exec.run: capture limit exceeded")
+                  [ "output"; "error" ];
                 match Unix.waitpid [ Unix.WNOHANG ] child with
                 | 0, _ ->
                     if Unix.gettimeofday () >= deadline then (
@@ -79,6 +122,7 @@ let run ?(environment = Unix.environment ()) ?(input = "") ?(timeout = 30.)
                         Signaled signal)
               in
               let status = wait () in
+              drain ();
               let read name =
                 let file = path name in
                 if (Unix.stat file).Unix.st_size > max_output then

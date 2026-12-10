@@ -144,14 +144,18 @@ c = axiom
   rejects "variable\n  A : Set\nf : ℕ\nf = A\n" "generalizable variable"
 
 let () =
-  run "generalization"
+  describe "generalization"
     [
-      case "the variables in a variable's type are its own"
+      it "should ensure that the variables in a variable's type are its own"
         the_variables_in_a_variable's_type_are_its_own;
-      case "a level left open by a variable's type is generalized too"
+      it
+        "should ensure that a level left open by a variable's type is \
+         generalized too"
         a_level_left_open_by_a_variable's_type_is_generalized_too;
-      case "a variable's type means what it meant where it was declared"
+      it
+        "should ensure that a variable's type means what it meant where it was \
+         declared"
         a_variable's_type_means_what_it_meant_where_it_was_declared;
-      case "a variable is an argument only where it is used"
+      it "should ensure that a variable is an argument only where it is used"
         a_variable_is_an_argument_only_where_it_is_used;
     ]

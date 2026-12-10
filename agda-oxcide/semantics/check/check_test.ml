@@ -135,22 +135,28 @@ let imports_resolve_through_the_loader_then_the_library () =
   | Ok _ -> fail "a module resolved without a loader"
 
 let () =
-  run "check"
+  describe "check"
     [
-      case "owned fixtures check in process" owned_fixtures_check_in_process;
-      case "the negative fixture fails for the oracle's reason"
+      it "should ensure that owned fixtures check in process"
+        owned_fixtures_check_in_process;
+      it "should ensure that the negative fixture fails for the oracle's reason"
         the_negative_fixture_fails_for_the_oracle_reason;
-      case "diagnostics retain byte origins" diagnostics_keep_exact_byte_origins;
-      case "syntax, goals, and budgets never become success"
+      it "should ensure that diagnostics retain byte origins"
+        diagnostics_keep_exact_byte_origins;
+      it "should ensure that syntax, goals, and budgets never become success"
         syntax_goals_and_resource_failures_are_not_success;
-      case "suppressed lexical messages do not become clean"
+      it "should ensure that suppressed lexical messages do not become clean"
         suppressed_lexical_messages_do_not_become_clean;
-      case "checking reuses the exact syntax owner"
+      it "should ensure that checking reuses the exact syntax owner"
         checking_reuses_the_exact_syntax_owner;
-      case "invalid constructors retain exact source locations"
+      it "should ensure that invalid constructors retain exact source locations"
         invalid_constructor_diagnostics_keep_their_source_location;
-      case "duplicate and universe-invalid datatypes never check"
+      it
+        "should ensure that duplicate and universe-invalid datatypes never \
+         check"
         duplicate_and_universe_invalid_datatypes_never_check;
-      case "imports resolve through the loader, then the library"
+      it
+        "should ensure that imports resolve through the loader, then the \
+         library"
         imports_resolve_through_the_loader_then_the_library;
     ]

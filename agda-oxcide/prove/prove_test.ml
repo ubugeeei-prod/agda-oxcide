@@ -83,17 +83,18 @@ let goals_inside_constructor_clauses_recheck_as_source () =
     "constructor-clause proof edits failed source rechecking"
 
 let () =
-  run "prove"
+  describe "prove"
     [
-      case "synthesized identity checks again as source"
+      it "should ensure that synthesized identity checks again as source"
         synthesized_identity_is_rechecked_as_source;
-      case "open goals retain printable uncaptured names"
+      it "should ensure that open goals retain printable uncaptured names"
         open_goal_names_remain_printable;
-      case "unprovable and malicious candidates never publish"
+      it "should ensure that unprovable and malicious candidates never publish"
         unprovable_and_malicious_candidates_never_publish;
-      case "search limits differ from no candidate found"
+      it "should ensure that search limits differ from no candidate found"
         search_limits_are_distinct_from_no_candidate;
-      case "proof search reuses cached syntax" proof_search_reuses_cached_syntax;
-      case "goals in constructor clauses check again as source"
+      it "should ensure that proof search reuses cached syntax"
+        proof_search_reuses_cached_syntax;
+      it "should ensure that goals in constructor clauses check again as source"
         goals_inside_constructor_clauses_recheck_as_source;
     ]

@@ -113,18 +113,23 @@ let rejected_encoding_preserves_the_destination () =
     [ -1; 7; max_int ]
 
 let () =
-  run "utf8"
+  describe "utf8"
     [
-      case "every Unicode scalar agrees with the standard encoder"
+      it
+        "should ensure that every Unicode scalar agrees with the standard \
+         encoder"
         every_unicode_scalar_agrees_with_the_standard_encoder;
-      case "encoding writes only its own bytes"
+      it "should ensure that encoding writes only its own bytes"
         encoding_writes_only_its_own_bytes;
-      case "malformed sequences are rejected one byte at a time"
+      it
+        "should ensure that malformed sequences are rejected one byte at a time"
         malformed_sequences_never_become_scalars;
-      case "20,000 byte sequences agree with the standard decoder"
+      it
+        "should ensure that 20,000 byte sequences agree with the standard \
+         decoder"
         byte_sequences_agree_with_the_standard_decoder;
-      case "whitespace and boundaries are explicit"
+      it "should ensure that whitespace and boundaries are explicit"
         whitespace_and_boundaries_are_explicit;
-      case "rejected encoding preserves the destination"
+      it "should ensure that rejected encoding preserves the destination"
         rejected_encoding_preserves_the_destination;
     ]

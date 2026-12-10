@@ -29,10 +29,10 @@ let typed_views_have_no_per_operation_allocation () =
       !checksum)
 
 let () =
-  run "agx-text.intern allocation"
+  describe "agx-text.intern allocation"
     [
-      case "intern hits have no per operation allocation"
+      it "should ensure that intern hits have no per operation allocation"
         intern_hits_have_no_per_operation_allocation;
-      case "typed views have no per operation allocation"
+      it "should ensure that typed views have no per operation allocation"
         typed_views_have_no_per_operation_allocation;
     ]

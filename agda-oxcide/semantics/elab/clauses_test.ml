@@ -167,21 +167,22 @@ b = refl
 |}
 
 let () =
-  run "clauses"
+  describe "clauses"
     [
-      case "every case needs a clause" every_case_needs_a_clause;
-      case "a case with an empty argument needs no clause"
+      it "should ensure that every case needs a clause"
+        every_case_needs_a_clause;
+      it "should ensure that a case with an empty argument needs no clause"
         a_case_with_an_empty_argument_needs_no_clause;
-      case "a record with an empty field is empty"
+      it "should ensure that a record with an empty field is empty"
         a_record_with_an_empty_field_is_empty;
-      case "clauses that cannot be reached are rejected"
+      it "should ensure that clauses that cannot be reached are rejected"
         clauses_that_cannot_be_reached_are_rejected;
-      case "later clauses fill the remaining cases"
+      it "should ensure that later clauses fill the remaining cases"
         later_clauses_fill_the_remaining_cases;
-      case "definitions compute by their clauses"
+      it "should ensure that definitions compute by their clauses"
         definitions_compute_by_their_clauses;
-      case "an undecided split waits for another"
+      it "should ensure that an undecided split waits for another"
         an_undecided_split_waits_for_another;
-      case "arities and argument counts are checked"
+      it "should ensure that arities and argument counts are checked"
         arities_and_argument_counts_are_checked;
     ]

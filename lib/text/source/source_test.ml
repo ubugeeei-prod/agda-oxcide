@@ -117,15 +117,18 @@ let overflowing_ranges_are_rejected () =
     [ (max_int, 1); (1, max_int); (min_int, 0); (0, min_int) ]
 
 let () =
-  run "source"
+  describe "source"
     [
-      case "slices agree with the byte sequence"
+      it "should ensure that slices agree with the byte sequence"
         slices_agree_with_the_byte_sequence;
-      case "replacement preserves surrounding bytes and old snapshots"
+      it
+        "should ensure that replacement preserves surrounding bytes and old \
+         snapshots"
         replacement_preserves_surrounding_bytes_and_old_snapshots;
-      case "no-op edits preserve identity"
+      it "should ensure that no-op edits preserve identity"
         no_op_edits_preserve_snapshot_identity;
-      case "slice equality agrees with independent copies"
+      it "should ensure that slice equality agrees with independent copies"
         slice_equality_agrees_with_independent_copies;
-      case "overflowing ranges are rejected" overflowing_ranges_are_rejected;
+      it "should ensure that overflowing ranges are rejected"
+        overflowing_ranges_are_rejected;
     ]

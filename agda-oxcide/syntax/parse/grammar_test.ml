@@ -137,20 +137,26 @@ let malformed_expressions_are_errors () =
   rejects "λ (x , y) → x" "unsupported syntax"
 
 let () =
-  run "grammar"
+  describe "grammar"
     [
-      case "arrows associate to the right" arrows_associate_to_the_right;
-      case "a parenthesized arrow is one domain"
+      it "should ensure that arrows associate to the right"
+        arrows_associate_to_the_right;
+      it "should ensure that a parenthesized arrow is one domain"
         a_parenthesized_arrow_is_one_domain;
-      case "telescopes bind before their codomain"
+      it "should ensure that telescopes bind before their codomain"
         telescopes_bind_before_their_codomain;
-      case "a binder may be a pattern, with or without a name"
+      it "should ensure that a binder may be a pattern, with or without a name"
         a_binder_may_be_a_pattern_with_or_without_a_name;
-      case "quantifiers allow untyped binders" quantifiers_allow_untyped_binders;
-      case "applications stay raw" applications_stay_raw;
-      case "lambdas distinguish binders, clauses, and absurdity"
+      it "should ensure that quantifiers allow untyped binders"
+        quantifiers_allow_untyped_binders;
+      it "should ensure that applications stay raw" applications_stay_raw;
+      it
+        "should ensure that lambdas distinguish binders, clauses, and absurdity"
         lambdas_distinguish_binders_clauses_and_absurdity;
-      case "atoms keep their pattern forms" atoms_keep_their_pattern_forms;
-      case "idiom brackets stand alone" idiom_brackets_stand_alone;
-      case "malformed expressions are errors" malformed_expressions_are_errors;
+      it "should ensure that atoms keep their pattern forms"
+        atoms_keep_their_pattern_forms;
+      it "should ensure that idiom brackets stand alone"
+        idiom_brackets_stand_alone;
+      it "should ensure that malformed expressions are errors"
+        malformed_expressions_are_errors;
     ]

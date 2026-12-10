@@ -221,29 +221,34 @@ let missing_children_have_no_view () =
     [ -1; 4; max_int ]
 
 let () =
-  run "tree"
+  describe "tree"
     [
-      case "reconstruction preserves bytes and owns child arrays"
+      it
+        "should ensure that reconstruction preserves bytes and owns child \
+         arrays"
         reconstruction_preserves_bytes_and_owns_child_arrays;
-      case "red views retain origins and query context"
+      it "should ensure that red views retain origins and query context"
         red_views_retain_origins_and_query_context;
-      case "every source byte belongs to a half-open leaf range"
+      it
+        "should ensure that every source byte belongs to a half-open leaf range"
         every_source_byte_has_one_half_open_leaf_range;
-      case "green reuse depends on bytes and kind"
+      it "should ensure that green reuse depends on bytes and kind"
         green_reuse_depends_on_bytes_and_kind;
-      case "repeated green nodes have distinct red offsets"
+      it "should ensure that repeated green nodes have distinct red offsets"
         repeated_green_nodes_have_distinct_red_offsets;
-      case "zero-width recovery preserves byte lookup"
+      it "should ensure that zero-width recovery preserves byte lookup"
         zero_width_recovery_preserves_byte_lookup;
-      case "invalid ranges, capacities, and owners are rejected"
+      it
+        "should ensure that invalid ranges, capacities, and owners are rejected"
         invalid_ranges_capacities_and_owners_are_rejected;
-      case "cache capacity preserves uncached spellings"
+      it "should ensure that cache capacity preserves uncached spellings"
         cache_capacity_does_not_limit_byte_preservation;
-      case "20,000 nested groups avoid the native call stack"
+      it "should ensure that 20,000 nested groups avoid the native call stack"
         deep_queries_do_not_use_the_native_call_stack;
-      case "missing children have no view" missing_children_have_no_view;
-      case "queries reach leaves and stop at the first match"
+      it "should ensure that missing children have no view"
+        missing_children_have_no_view;
+      it "should ensure that queries reach leaves and stop at the first match"
         queries_reach_leaves_and_stop_at_the_first_match;
-      case "interior nodes are shared by kind and children"
+      it "should ensure that interior nodes are shared by kind and children"
         interior_nodes_are_shared_by_kind_and_children;
     ]

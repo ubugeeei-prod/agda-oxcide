@@ -5,6 +5,7 @@ exception Child_failed of int
 
 let dry_run = ref false
 let system_environment = ref false
+let output_mode = ref "rich"
 
 let child_environment () =
   (* Keep Cargo's cache outside Dune's cleaned action directories without
@@ -13,9 +14,12 @@ let child_environment () =
   let cache = Filename.concat (Sys.getcwd ()) ".tools/cranelift" in
   let retained =
     Unix.environment () |> Array.to_list
-    |> List.filter (fun entry -> not (String.starts_with ~prefix entry))
+    |> List.filter (fun entry ->
+           (not (String.starts_with ~prefix entry))
+           && not (String.starts_with ~prefix:"AGX_DEV_OUTPUT=" entry))
   in
-  Array.of_list ((prefix ^ cache) :: retained)
+  Array.of_list
+    ((prefix ^ cache) :: ("AGX_DEV_OUTPUT=" ^ !output_mode) :: retained)
 
 let execute arguments =
   match arguments with
@@ -47,6 +51,7 @@ let benchmark = "_build/default/.x/bench/bench.exe"
 let mutator = "_build/default/.x/mutate/mutate.exe"
 
 let verify action =
+  if not !dry_run then Printf.printf "▶ Prepare verification runner\n%!";
   build [ ".x/verify/verify.exe" ];
   opam [ verifier; action ]
 
@@ -98,7 +103,7 @@ let setup () =
   toolchain ()
 
 let usage =
-  "Usage: x [--system] [--plan] \
+  "Usage: x [--system] [--plan] [--output rich|compact] \
    <setup|build|test|check|fmt|fmt-check|oracle|toolchain|bench|bench-agda|profile|benchmark|mutate>\n\
    Benchmark, profile, and mutate arguments are forwarded unchanged.\n\
    --plan prints argument vectors without executing commands.\n\
@@ -195,6 +200,9 @@ let main () =
         options rest
     | "--system" :: rest ->
         system_environment := true;
+        options rest
+    | "--output" :: (("rich" | "compact") as mode) :: rest ->
+        output_mode := mode;
         options rest
     | rest -> rest
   in
