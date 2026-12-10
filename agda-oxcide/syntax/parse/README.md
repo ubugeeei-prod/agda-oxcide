@@ -17,6 +17,10 @@ line at that column starts a sibling item, a deeper line continues the current
 item, and a shallower line closes the block. Closing delimiters and `in` also
 close a block. The top-level module owns unindented declarations.
 
+The cursor indexes only significant tokens. Each entry is one unboxed
+32-bit word holding a concrete token index and a line-start flag. Layout
+peeks read single lexer fields and reuse the original token array.
+
 Operator applications stay raw atom sequences. Mixfix parsing depends on the
 fixities and names in scope, so it belongs to semantic resolution, not to this
 grammar. Clause left-hand sides, with-patterns, rewrites, and where blocks are
@@ -37,5 +41,5 @@ record updates, pattern-matching lambda binders,
 floating-point literals, reflection declarations, named where modules, and
 modality annotations. Nesting depth and node count are bounded.
 
-The safe model states the column rule. It does not prove that this parser
-implements Agda's grammar; executable cases beside it cover each form.
+The safe cursor model proves the column rule and the packed entry round trip.
+Executable cases exercise their use and check the behavior of supported forms.

@@ -27,6 +27,44 @@ let trivia_is_skipped_and_positions_are_kept () =
     "line starts were not recorded";
   equal_int ~expected:15 (Cursor.column_at cursor 1)
 
+let packed_entries_preserve_indices_and_line_starts () =
+  let entries = Cursor.Entries.create 3 in
+  List.iter
+    (fun starts_line ->
+      List.iteri
+        (fun position index ->
+          Cursor.Entries.write entries position index starts_line;
+          equal_int ~expected:index (Cursor.Entries.token entries position);
+          require
+            (Cursor.Entries.begins_line entries position = starts_line)
+            "the token index overwrote the line flag")
+        [ 0; 1; 0x7fff_ffff ])
+    [ false; true ]
+
+let a_packed_cursor_keeps_concrete_indices () =
+  let cursor = cursor "a.b -- comment\r\n{-\n comment -}\t c d\n" in
+  List.iteri
+    (fun position (spelling, starts_line, adjacent) ->
+      let token = Cursor.token_at cursor position in
+      equal_string ~expected:spelling (Lex.text cursor.tokens token);
+      require
+        (Cursor.begins_line cursor position = starts_line)
+        "the significant token has the wrong line flag";
+      require
+        (Cursor.adjacent cursor position = adjacent)
+        "concrete token adjacency changed")
+    [
+      ("a", true, true);
+      (".", false, true);
+      ("b", false, false);
+      ("c", true, false);
+      ("d", false, false);
+    ];
+  equal_int ~expected:5 cursor.count;
+  require (Cursor.raw_kind cursor cursor.count = Lex.End) "missing EOF";
+  equal_int ~expected:1 (Cursor.column_at cursor cursor.count);
+  require (not (Cursor.begins_line cursor cursor.count)) "EOF begins a line"
+
 let blocks_split_at_their_column () =
   let cursor = cursor "a b\n  c\nd\n  e f\ng" in
   let items = Cursor.block cursor words in
@@ -111,6 +149,10 @@ let () =
     [
       it "should ensure that trivia is skipped and positions are kept"
         trivia_is_skipped_and_positions_are_kept;
+      it "should preserve the line flag and every bit of an index"
+        packed_entries_preserve_indices_and_line_starts;
+      it "should preserve significant token positions and EOF after packing"
+        a_packed_cursor_keeps_concrete_indices;
       it "should ensure that blocks split at their column"
         blocks_split_at_their_column;
       it "should ensure that a shallower line closes the block"

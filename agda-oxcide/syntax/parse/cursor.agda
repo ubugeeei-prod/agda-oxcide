@@ -3,6 +3,7 @@
 module cursor where
 
 open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
+open import Agda.Builtin.Bool using (Bool; false; true)
 open import Agda.Builtin.Equality using (_≡_; refl)
 
 data ⊥ : Set where
@@ -55,6 +56,49 @@ closes-inner-starts-outer : ∀ c k →
   classify (c + suc k) c ≡ close → classify c c ≡ sibling
 closes-inner-starts-outer c k _ = ≡-column⇒sibling c
 
--- This models the column rule only. Token visibility inside parentheses,
--- explicit separators, and the cursor's resource limits are covered by the
--- executable cases beside the implementation, not by these laws.
+------------------------------------------------------------------------
+-- A packed entry reserves the high half for the first token of a line.
+-- The implementation uses 2³¹ as the boundary and reads the high bit as sign.
+
+data Entry : Set where
+  entry : ℕ → Bool → Entry
+
+encode : ℕ → Entry → ℕ
+encode boundary (entry token false) = token
+encode boundary (entry token true) = boundary + token
+
+step : Entry → Entry
+step (entry token false) = entry (suc token) false
+step (entry token true) = entry token true
+
+decode : ℕ → ℕ → Entry
+decode zero word = entry word true
+decode (suc boundary) zero = entry zero false
+decode (suc boundary) (suc word) = step (decode boundary word)
+
+step-≡ : ∀ {x y} → x ≡ y → step x ≡ step y
+step-≡ refl = refl
+
+infix 4 _<_
+data _<_ : ℕ → ℕ → Set where
+  zero<suc : ∀ {n} → zero < suc n
+  suc<suc : ∀ {m n} → m < n → suc m < suc n
+
+decode-low : ∀ {token boundary} → token < boundary →
+  decode boundary token ≡ entry token false
+decode-low zero<suc = refl
+decode-low (suc<suc smaller) = step-≡ (decode-low smaller)
+
+decode-high : ∀ boundary token →
+  decode boundary (boundary + token) ≡ entry token true
+decode-high zero token = refl
+decode-high (suc boundary) token = step-≡ (decode-high boundary token)
+
+decode-encode : ∀ {token boundary} starts-line → token < boundary →
+  decode boundary (encode boundary (entry token starts-line)) ≡
+  entry token starts-line
+decode-encode false smaller = decode-low smaller
+decode-encode {token} {boundary} true _ = decode-high boundary token
+
+-- Native cases exercise the finite-width representation, token visibility,
+-- explicit separators, the EOF sentinel, and the cursor's resource limits.

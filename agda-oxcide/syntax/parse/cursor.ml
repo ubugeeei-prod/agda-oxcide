@@ -1,9 +1,44 @@
 open Concrete
 
+(* The lower 31 bits are the concrete token index. The sign bit marks a
+   new line. Lex bounds token indices by the source's 31-bit byte length. *)
+module Entries = struct
+  type t = int32_u array
+
+  external make : ('a : any separable). int -> 'a -> 'a array @@ portable
+    = "%makearray_dynamic"
+  [@@layout_poly]
+
+  external get : ('a : any separable). 'a array -> int -> 'a @@ portable
+    = "%array_safe_get"
+  [@@layout_poly]
+
+  external set : ('a : any separable). 'a array -> int -> 'a -> unit @@ portable
+    = "%array_safe_set"
+  [@@layout_poly]
+
+  external box : int32_u -> int32 @@ portable = "%box_int32"
+  external unbox : int32 -> int32_u @@ portable = "%unbox_int32"
+
+  let create count : t = make count #0l
+
+  let[@zero_alloc strict] write (entries : t) position token begins_line =
+    let encoded = if begins_line then token - 0x8000_0000 else token in
+    set entries position (unbox (Int32.of_int encoded))
+
+  let[@zero_alloc strict] read (entries : t) position =
+    Int32.to_int (box (get entries position))
+
+  let[@zero_alloc strict] token entries position =
+    read entries position land 0x7fff_ffff
+
+  let[@zero_alloc strict] begins_line entries position =
+    read entries position < 0
+end
+
 type cursor = {
   tokens : Lex.t;
-  significant : int array;
-  line_start : Bytes.t;
+  significant : Entries.t;
   count : int;
   mutable position : int;
   mutable indent : int;
@@ -16,19 +51,16 @@ type cursor = {
 }
 
 let token_at cursor position =
-  if position < cursor.count then cursor.significant.(position)
+  if position < cursor.count then Entries.token cursor.significant position
   else Lex.count cursor.tokens
 
-let raw_kind cursor position =
-  if position < cursor.count then
-    (Lex.token cursor.tokens cursor.significant.(position)).#kind
-  else Lex.End
+let raw_kind cursor position = Lex.kind cursor.tokens (token_at cursor position)
 
 let column_at cursor position =
-  (Lex.token cursor.tokens (token_at cursor position)).#column
+  Lex.column cursor.tokens (token_at cursor position)
 
 let begins_line cursor position =
-  position < cursor.count && Bytes.get cursor.line_start position = '\001'
+  position < cursor.count && Entries.begins_line cursor.significant position
 
 let visible cursor position =
   position < cursor.count
@@ -52,7 +84,7 @@ let take cursor =
 
 let matches cursor position text =
   position < cursor.count
-  && Lex.matches cursor.tokens cursor.significant.(position) text
+  && Lex.matches cursor.tokens (Entries.token cursor.significant position) text
 
 let word cursor text =
   visible cursor cursor.position && matches cursor cursor.position text
@@ -75,7 +107,8 @@ let expect_word cursor text =
 
 let adjacent cursor position =
   position + 1 < cursor.count
-  && cursor.significant.(position + 1) = cursor.significant.(position) + 1
+  && Entries.token cursor.significant (position + 1)
+     = Entries.token cursor.significant position + 1
 
 let spend cursor =
   if cursor.nodes >= cursor.max_nodes then raise Resource_exhausted;
@@ -142,29 +175,21 @@ let block cursor parse_item =
 let cursor_of ?(max_depth = 1024) ?(max_nodes = 16_000_000) tokens =
   if max_depth < 0 || max_nodes < 0 then
     invalid_arg "Parse.parse: negative limit";
-  let total = Lex.count tokens in
-  let count = ref 0 in
-  for index = 0 to total - 1 do
-    if not (Lex.is_trivia (Lex.token tokens index).#kind) then incr count
-  done;
-  let significant = Array.make !count 0 in
-  let line_start = Bytes.make !count '\000' in
-  let position = ref 0 in
-  let line = ref 0 in
-  for index = 0 to total - 1 do
-    let token = Lex.token tokens index in
-    if not (Lex.is_trivia token.#kind) then (
-      significant.(!position) <- index;
-      if token.#line <> !line then (
-        Bytes.set line_start !position '\001';
-        line := token.#line);
-      incr position)
+  let count = Lex.significant_count tokens in
+  let significant = Entries.create count in
+  let mutable position = 0 in
+  let mutable previous_line = 0 in
+  for index = 0 to Lex.count tokens - 1 do
+    if not (Lex.is_trivia (Lex.kind tokens index)) then (
+      let line = Lex.line tokens index in
+      Entries.write significant position index (line <> previous_line);
+      previous_line <- line;
+      position <- position + 1)
   done;
   {
     tokens;
     significant;
-    line_start;
-    count = !count;
+    count;
     position = 0;
     indent = 0;
     item = -1;

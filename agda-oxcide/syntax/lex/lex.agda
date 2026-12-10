@@ -3,6 +3,7 @@
 module lex where
 
 open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
+open import Agda.Builtin.Bool using (Bool; false; true)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
@@ -183,3 +184,25 @@ bytewise-lossless = lossless (λ b → b) (λ s b → nothing)
 -- decoding, diagnostics, or the token storage and budgets of the scanner,
 -- and it does not show that the OxCaml lexer follows such a rule. It is not
 -- a refinement proof.
+
+------------------------------------------------------------------------
+-- The cursor can count significant tokens from their kind flags. This count
+-- is the size of the parser's projection, for every trivia classification.
+-- A true flag marks a significant token.
+
+significant : List Bool → ℕ
+significant [] = zero
+significant (false ∷ flags) = significant flags
+significant (true ∷ flags) = suc (significant flags)
+
+indices : ℕ → List Bool → List ℕ
+indices start [] = []
+indices start (false ∷ flags) = indices (suc start) flags
+indices start (true ∷ flags) = start ∷ indices (suc start) flags
+
+significant-size : ∀ start flags →
+  length (indices start flags) ≡ significant flags
+significant-size start [] = refl
+significant-size start (false ∷ flags) = significant-size (suc start) flags
+significant-size start (true ∷ flags) =
+  cong suc (significant-size (suc start) flags)

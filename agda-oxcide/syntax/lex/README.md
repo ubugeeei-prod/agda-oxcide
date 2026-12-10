@@ -7,6 +7,9 @@ GiB or more are refused. Token access returns an unboxed product; spellings are
 copied only by the explicit text accessor. Green leaves borrow the same source snapshot. Concrete tokens
 partition every byte; EOF is a virtual zero-width token. Pragmas and holes stay
 semantically visible, while comments and whitespace remain available to tools.
+The high bit of a kind byte marks trivia. The parser counts significant tokens
+directly from the kind buffer, allocates its index once, and reads kind, line,
+and column independently.
 
 An ASCII byte is classified by one table lookup and never decoded. Names,
 blanks, and the insides of comments are skipped in runs; only a tab, a line
@@ -26,4 +29,5 @@ lexical success alone is never checking success. The safe model proves, for
 every scanning rule and input, that token lengths sum to the source length,
 that every token is non-empty, that cutting the source at the token lengths and
 concatenating reproduces it, and that recovery gives each byte its own token.
-It does not refine the byte-class table or the token buffers.
+It also proves that the number of significant tokens is the size of their
+projection. The byte-class table and buffers have native conformance cases.

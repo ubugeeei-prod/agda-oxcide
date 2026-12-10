@@ -11,13 +11,30 @@ let significant tokens =
 let preserves_every_byte text =
   let tokens = scan text in
   let position = ref 0 in
+  let significant = ref 0 in
   for index = 0 to Lex.count tokens - 1 do
     let token = Lex.token tokens index in
     equal_int ~expected:!position token.#start;
     require (token.#length > 0) "a concrete token made no progress";
+    if not (Lex.is_trivia token.#kind) then incr significant;
+    require (Lex.kind tokens index = token.#kind) "kind projection changed";
+    equal_int ~expected:token.#line (Lex.line tokens index);
+    equal_int ~expected:token.#column (Lex.column tokens index);
+    require
+      (Lex.matches tokens index (Lex.text tokens index))
+      "spelling changed";
+    require (not (Lex.matches tokens index "")) "an empty concrete token";
     position := !position + token.#length
   done;
+  equal_int ~expected:!significant (Lex.significant_count tokens);
   equal_int ~expected:(String.length text) !position;
+  let eof = Lex.count tokens in
+  let end_ = Lex.token tokens eof in
+  require (Lex.kind tokens eof = Lex.End) "kind projection lost EOF";
+  equal_int ~expected:end_.#line (Lex.line tokens eof);
+  equal_int ~expected:end_.#column (Lex.column tokens eof);
+  require (Lex.matches tokens eof "") "EOF should match the empty spelling";
+  require (not (Lex.matches tokens eof "x")) "EOF matched a nonempty spelling";
   let store = Tree.create_store ~capacity:0 in
   equal_string ~expected:text (Tree.to_string (Lex.tree store tokens))
 
@@ -128,7 +145,11 @@ let resource_limits_fail_distinctly () =
     (fun index ->
       invalid_argument (fun () ->
           let _ = Lex.token (scan "x") index in
-          ()))
+          ());
+      invalid_argument (fun () -> ignore (Lex.kind (scan "x") index));
+      invalid_argument (fun () -> ignore (Lex.line (scan "x") index));
+      invalid_argument (fun () -> ignore (Lex.column (scan "x") index));
+      invalid_argument (fun () -> ignore (Lex.matches (scan "x") index "")))
     [ -1; 2; max_int ];
   invalid_argument (fun () ->
       ignore (Lex.scan ~max_tokens:(-1) (Source.of_string "")))

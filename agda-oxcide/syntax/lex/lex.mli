@@ -64,9 +64,20 @@ val scan :
 val source : t -> Source.t
 val count : t -> int
 
+val significant_count : t -> int
+[@@zero_alloc strict]
+(** Number of concrete tokens excluding trivia. *)
+
 val token : t -> int -> token
 [@@zero_alloc]
 (** Index [count] returns a virtual zero-width EOF token. *)
+
+val kind : t -> int -> kind [@@zero_alloc]
+val line : t -> int -> int [@@zero_alloc]
+
+val column : t -> int -> int
+[@@zero_alloc]
+(** Read a single field, with the same bounds and EOF behavior as [token]. *)
 
 val text : t -> int -> string
 val matches : t -> int -> string -> bool [@@zero_alloc]

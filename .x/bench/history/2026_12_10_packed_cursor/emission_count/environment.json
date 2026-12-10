@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "baseline_revision": "b86f314be37bbd228e780130f0860d6fb28bdcb9",
+  "final_source_sha256": {
+    "agda-oxcide/syntax/lex/lex.ml": "b17007ee4d39bcbf6982918c95fabc569cb2bb524376ff4121f286902e5d0433",
+    "agda-oxcide/syntax/lex/lex.mli": "cd5abc2626984b8bcd16525599c0d94f9599f3943779df562455cf73653a1b6c",
+    "agda-oxcide/syntax/parse/cursor.ml": "95d951f74a5e630a7a624d96afd51ddfedf88b3ab5e92ea2b91164d0c8158133"
+  },
+  "executable_sha256": {
+    "before": "bfce460b652fcbea88c72a09e3ef5259df3e0ebab74a7044e5c427eb4c9b336b",
+    "after": "3d4737bca35713d0e08ed09034c5b868dd047286d3daaa25aee39b076c84cbad"
+  },
+  "comparison": "Same checkout. Compare the cursor and lexer changes before integrating the compatibility lanes.",
+  "platform": "Darwin 25.4.0",
+  "architecture": "arm64",
+  "cpu": "Apple M5 Pro",
+  "logical_cpus": 15,
+  "memory_bytes": 51539607552,
+  "compiler": "5.4.0+ox",
+  "profile": "release",
+  "arguments": [
+    "bench-agda",
+    "--iterations",
+    "128",
+    "--warmup",
+    "3",
+    "--runs",
+    "1"
+  ],
+  "batches": 11,
+  "schedule": "Alternating order within each pair",
+  "ocamlrunparam": null
+}

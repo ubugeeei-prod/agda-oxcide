@@ -115,11 +115,11 @@ let[@zero_alloc] kind_code = function
   | Decimal -> 2
   | String -> 3
   | Character -> 4
-  | Whitespace -> 5
-  | Newline -> 6
-  | Bom -> 7
-  | Line_comment -> 8
-  | Block_comment -> 9
+  | Whitespace -> 0x85
+  | Newline -> 0x86
+  | Bom -> 0x87
+  | Line_comment -> 0x88
+  | Block_comment -> 0x89
   | Pragma -> 10
   | Hole -> 11
   | Underscore -> 12
@@ -139,6 +139,16 @@ let[@zero_alloc] kind_code = function
   | Invalid -> 26
   | End -> 27
 
+(* Only trivia codes have bit seven set. Count directly over the contiguous
+   kind bytes when a parser needs an exact allocation size. *)
+let[@zero_alloc strict] significant_count tokens =
+  let mutable trivia = 0 in
+  let kinds = tokens.kinds in
+  for index = 0 to tokens.count - 1 do
+    trivia <- trivia + (Char.code (Bytes.unsafe_get kinds index) lsr 7)
+  done;
+  tokens.count - trivia
+
 external get32 : Bytes.t -> int -> int32 @@ portable = "%caml_bytes_get32u"
 
 external set32 : Bytes.t -> int -> int32 -> unit @@ portable
@@ -150,10 +160,25 @@ let field_bytes = 16
 let[@inline] field tokens index slot =
   Int32.to_int (get32 tokens.fields ((index * field_bytes) + (slot * 4)))
 
-let[@zero_alloc] token tokens index =
+let[@inline] is_end tokens index =
   if index < 0 || index > tokens.count then
     invalid_arg "Lex.token: invalid index";
-  if index = tokens.count then
+  index = tokens.count
+
+let[@inline] stored_kind tokens index =
+  kind_of_code (Char.code (Bytes.unsafe_get tokens.kinds index) land 0x7f)
+
+let[@zero_alloc] kind tokens index =
+  if is_end tokens index then End else stored_kind tokens index
+
+let[@zero_alloc] line tokens index =
+  if is_end tokens index then tokens.line else field tokens index 2
+
+let[@zero_alloc] column tokens index =
+  if is_end tokens index then tokens.column else field tokens index 3
+
+let[@zero_alloc] token tokens index =
+  if is_end tokens index then
     #{
        kind = End;
        start = tokens.position;
@@ -163,7 +188,7 @@ let[@zero_alloc] token tokens index =
      }
   else
     #{
-       kind = kind_of_code (Char.code (Bytes.unsafe_get tokens.kinds index));
+       kind = stored_kind tokens index;
        start = field tokens index 0;
        length = field tokens index 1;
        line = field tokens index 2;
@@ -180,8 +205,8 @@ let[@zero_alloc] equal_range tokens start length word =
        ~other_start:0 ~length
 
 let[@zero_alloc] matches tokens index word =
-  let token = token tokens index in
-  equal_range tokens token.#start token.#length word
+  if is_end tokens index then String.length word = 0
+  else equal_range tokens (field tokens index 0) (field tokens index 1) word
 
 let[@zero_alloc] is_trivia = function
   | Whitespace | Newline | Bom | Line_comment | Block_comment -> true
