@@ -289,3 +289,14 @@ input, which omits the 300 result annotations and checks the same
 definition count with the new binary, had medians of 17.42 ms and
 15.64 MiB. Elapsed sample ranges overlap.
 [Raw samples](history/2026_12_10_constructor_disambiguation/samples.json)
+
+## Refining an uncovered dependent branch
+
+A CLI workload checks 200 functions over indexed arguments and one
+reduction witness per function. Seven alternating samples on Darwin arm64
+with OxCaml 5.4.0-ox9 checked 404 definitions in every run. The input with
+explicit absurd clauses had median elapsed times of 31.82 ms before and
+29.22 ms after, with peak RSS medians of 17.20 MiB and 17.25 MiB. The
+version that lets the new checker infer coverage had medians of 30.53 ms
+and 16.80 MiB. Elapsed sample ranges overlap.
+[Raw samples](history/2026_12_10_dependent_coverage/samples.json)

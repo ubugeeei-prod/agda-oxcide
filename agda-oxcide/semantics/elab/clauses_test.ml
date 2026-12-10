@@ -1,17 +1,22 @@
 open Test_support
 open Source_cases
 
-let every_case_needs_a_clause () =
-  accepts
-    "f : Bool → Bool → ℕ\nf true true = 0\nf true false = 1\nf false _ = 2\n";
-  rejects "f : Bool → Bool\nf true = false\n" "incomplete pattern matching";
-  rejects "f : ℕ → ℕ → ℕ\nf zero zero = 0\nf (suc n) m = 1\n"
-    "incomplete pattern matching";
-  rejects "f : Bool → ℕ\n" "missing definition"
-
-let a_case_with_an_empty_argument_needs_no_clause () =
-  accepts
-    {|
+let () =
+  describe "clauses" @@ fun it ->
+  it "should ensure that every case needs a clause" (fun () ->
+      accepts
+        "f : Bool → Bool → ℕ\n\
+         f true true = 0\n\
+         f true false = 1\n\
+         f false _ = 2\n";
+      rejects "f : Bool → Bool\nf true = false\n" "incomplete pattern matching";
+      rejects "f : ℕ → ℕ → ℕ\nf zero zero = 0\nf (suc n) m = 1\n"
+        "incomplete pattern matching";
+      rejects "f : Bool → ℕ\n" "missing definition");
+  it "should ensure that a case with an empty argument needs no clause"
+    (fun () ->
+      accepts
+        {|
 data Fin : ℕ → Set where
   fzero : ∀ {n} → Fin (suc n)
   fsuc : ∀ {n} → Fin n → Fin (suc n)
@@ -26,11 +31,73 @@ explode ()
 no-fin : Fin zero → ℕ
 no-fin ()
 |};
-  rejects "f : ℕ → ⊥\nf ()\n" "not absurd"
+      rejects "f : ℕ → ⊥\nf ()\n" "not absurd");
+  it
+    "should refine coverage using a constructor pattern from a discarded clause"
+    (fun () ->
+      let fin =
+        {|
+data Fin : ℕ → Set where
+  fzero : {n : ℕ} → Fin (suc n)
+  fsuc : {n : ℕ} → Fin n → Fin (suc n)
 
-let a_record_with_an_empty_field_is_empty () =
-  let records =
-    {|
+rank : {n : ℕ} → Fin n → ℕ
+rank fzero = 0
+rank (fsuc i) = suc (rank i)
+|}
+      in
+      accepts
+        (fin
+       ^ {|
+f : (n : ℕ) → (i : Fin (suc n)) → Fin (rank i) → ℕ
+f (suc n) (fsuc i) j = 1
+
+test : f 1 (fsuc fzero) fzero ≡ 1
+test = refl
+
+data _≤_ : ℕ → ℕ → Set where
+  z≤n : {n : ℕ} → 0 ≤ n
+  s≤s : {m n : ℕ} → m ≤ n → suc m ≤ suc n
+
+weaken : {m n : ℕ} → Fin m → .(m ≤ n) → Fin n
+weaken {n = suc n} fzero _ = fzero
+weaken {n = suc n} (fsuc i) _ = fzero
+
+tested : rank (weaken {m = 1} {n = 1} fzero (s≤s z≤n)) ≡ 0
+tested = refl
+|}
+        );
+      rejects
+        (fin
+       ^ {|
+no-pattern : (n : ℕ) → (i : Fin (suc n)) → Fin (rank i) → ℕ
+no-pattern (suc n) i j = 1
+|}
+        )
+        "incomplete pattern matching";
+      rejects
+        (fin
+       ^ {|
+inhabited : (n : ℕ) → (i : Fin (suc (suc n))) → Fin (rank i) → ℕ
+inhabited (suc n) (fsuc i) j = 1
+|}
+        )
+        "incomplete pattern matching";
+      rejects
+        (fin
+       ^ {|
+size : (ℕ → ℕ) → Bool → ℕ
+size g true = 2
+size g false = g 0
+
+blocked : (g : ℕ → ℕ) → (b : Bool) → (i : Fin (size g b)) → Fin (rank i) → ℕ
+blocked g true (fsuc i) j = 1
+|}
+        )
+        "incomplete pattern matching");
+  it "should ensure that a record with an empty field is empty" (fun () ->
+      let records =
+        {|
 data Empty : Set where
 record Irr (A : Set) : Set where
   constructor [_]
@@ -41,10 +108,10 @@ record _×_ (A B : Set) : Set where
     fst : A
     snd : B
 |}
-  in
-  accepts
-    (records
-   ^ {|
+      in
+      accepts
+        (records
+       ^ {|
 a : {W : Set} → Irr Empty → W
 a ()
 b : {W : Set} → .(Irr Empty) → W
@@ -59,21 +126,21 @@ e n (refl , ())
 f : Bool → Irr Empty → ℕ
 f true x = 1
 |}
-    );
-  rejects (records ^ "a : {W : Set} → ℕ × ℕ → W\na ()\n") "not absurd";
-  (* A datatype is empty only when no constructor applies, whatever the
+        );
+      rejects (records ^ "a : {W : Set} → ℕ × ℕ → W\na ()\n") "not absurd";
+      (* A datatype is empty only when no constructor applies, whatever the
      constructors take. *)
-  rejects
-    (records
-   ^ "data Box : Set where\n\
-     \  box : Empty → Box\n\
-      a : {W : Set} → Box → W\n\
-      a ()\n")
-    "this pattern is not absurd: the constructor box applies";
-  (* A record without eta-equality is not looked into. *)
-  rejects
-    (records
-   ^ {|
+      rejects
+        (records
+       ^ "data Box : Set where\n\
+         \  box : Empty → Box\n\
+          a : {W : Set} → Box → W\n\
+          a ()\n")
+        "this pattern is not absurd: the constructor box applies";
+      (* A record without eta-equality is not looked into. *)
+      rejects
+        (records
+       ^ {|
 record R : Set where
   no-eta-equality
   constructor mk
@@ -81,11 +148,11 @@ record R : Set where
 a : {W : Set} → R → W
 a ()
 |}
-    )
-    "this pattern is not absurd: the constructor mk applies";
-  rejects
-    (records
-   ^ {|
+        )
+        "this pattern is not absurd: the constructor mk applies";
+      rejects
+        (records
+       ^ {|
 record R : Set where
   inductive
   constructor mk
@@ -95,17 +162,15 @@ record R : Set where
 a : {W : Set} → R → W
 a ()
 |}
-    )
-    "this pattern is not absurd: the constructor mk applies"
-
-let clauses_that_cannot_be_reached_are_rejected () =
-  rejects "f : ℕ → ℕ\nf n = n\nf zero = 1\n" "unreachable";
-  rejects "f : Bool → ℕ\nf true = 0\nf false = 1\nf _ = 2\n" "unreachable";
-  rejects "f : Bool → ℕ\nf false = 0\nf true\n" "no right-hand side"
-
-let later_clauses_fill_the_remaining_cases () =
-  accepts
-    {|
+        )
+        "this pattern is not absurd: the constructor mk applies");
+  it "should ensure that clauses that cannot be reached are rejected" (fun () ->
+      rejects "f : ℕ → ℕ\nf n = n\nf zero = 1\n" "unreachable";
+      rejects "f : Bool → ℕ\nf true = 0\nf false = 1\nf _ = 2\n" "unreachable";
+      rejects "f : Bool → ℕ\nf false = 0\nf true\n" "no right-hand side");
+  it "should ensure that later clauses fill the remaining cases" (fun () ->
+      accepts
+        {|
 _==_ : ℕ → ℕ → Bool
 zero == zero = true
 suc m == suc n = m == n
@@ -116,11 +181,10 @@ b : (3 == 4) ≡ false
 b = refl
 c : (0 == 4) ≡ false
 c = refl
-|}
-
-let definitions_compute_by_their_clauses () =
-  accepts
-    {|
+|});
+  it "should ensure that definitions compute by their clauses" (fun () ->
+      accepts
+        {|
 _++_ : {A : Set} → List A → List A → List A
 [] ++ ys = ys
 (x ∷ xs) ++ ys = x ∷ (xs ++ ys)
@@ -129,34 +193,32 @@ a = refl
 left-identity : (xs : List ℕ) → [] ++ xs ≡ xs
 left-identity xs = refl
 |};
-  (* The second argument is not inspected, so this is not by computation. *)
-  rejects
-    {|
+      (* The second argument is not inspected, so this is not by computation. *)
+      rejects
+        {|
 _++_ : {A : Set} → List A → List A → List A
 [] ++ ys = ys
 (x ∷ xs) ++ ys = x ∷ (xs ++ ys)
 right-identity : (xs : List ℕ) → xs ++ [] ≡ xs
 right-identity xs = refl
 |}
-    "!=<"
-
-let an_undecided_split_waits_for_another () =
-  (* Matching the equation first is undecided until the Boolean is known. *)
-  accepts
-    {|
+        "!=<");
+  it "should ensure that an undecided split waits for another" (fun () ->
+      (* Matching the equation first is undecided until the Boolean is known. *)
+      accepts
+        {|
 pick : Bool → ℕ
 pick true = 1
 pick false = 2
 f : (b : Bool) → pick b ≡ 1 → Bool
 f true refl = true
 f false ()
-|}
-
-let arities_and_argument_counts_are_checked () =
-  rejects "f : ℕ → ℕ\nf n m = n\n" "too many arguments";
-  (* Clauses may take different numbers of arguments. *)
-  accepts
-    {|
+|});
+  it "should ensure that arities and argument counts are checked" (fun () ->
+      rejects "f : ℕ → ℕ\nf n m = n\n" "too many arguments";
+      (* Clauses may take different numbers of arguments. *)
+      accepts
+        {|
 f : ℕ → ℕ → ℕ
 f zero = λ m → m
 f (suc n) m = n
@@ -164,22 +226,4 @@ a : f 0 5 ≡ 5
 a = refl
 b : f 3 5 ≡ 2
 b = refl
-|}
-
-let () =
-  describe "clauses" @@ fun it ->
-  it "should ensure that every case needs a clause" every_case_needs_a_clause;
-  it "should ensure that a case with an empty argument needs no clause"
-    a_case_with_an_empty_argument_needs_no_clause;
-  it "should ensure that a record with an empty field is empty"
-    a_record_with_an_empty_field_is_empty;
-  it "should ensure that clauses that cannot be reached are rejected"
-    clauses_that_cannot_be_reached_are_rejected;
-  it "should ensure that later clauses fill the remaining cases"
-    later_clauses_fill_the_remaining_cases;
-  it "should ensure that definitions compute by their clauses"
-    definitions_compute_by_their_clauses;
-  it "should ensure that an undecided split waits for another"
-    an_undecided_split_waits_for_another;
-  it "should ensure that arities and argument counts are checked"
-    arities_and_argument_counts_are_checked
+|})

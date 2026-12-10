@@ -55,3 +55,33 @@ no-fields ρ = refl
 
 -- Coverage, the order of splits, and the refinement of types are covered by
 -- the executable cases; this proves only that slots are addressed correctly.
+
+module DependentCoverage where
+  data Fin : ℕ → Set where
+    fzero : {n : ℕ} → Fin (suc n)
+    fsuc : {n : ℕ} → Fin n → Fin (suc n)
+
+  rank : {n : ℕ} → Fin n → ℕ
+  rank fzero = zero
+  rank (fsuc i) = suc (rank i)
+
+  -- Splitting i in the n = zero branch makes its fsuc field or the final
+  -- argument empty.
+  covered : (n : ℕ) → (i : Fin (suc n)) → Fin (rank i) → ℕ
+  covered (suc n) (fsuc i) j = suc zero
+
+  covered-value : covered (suc zero) (fsuc fzero) fzero ≡ suc zero
+  covered-value = refl
+
+  data _≤_ : ℕ → ℕ → Set where
+    z≤n : {n : ℕ} → zero ≤ n
+    s≤s : {m n : ℕ} → m ≤ n → suc m ≤ suc n
+
+  -- The constructor index makes m a successor, so a proof of m ≤ zero
+  -- cannot appear in the n = zero branch.
+  weaken : {m n : ℕ} → Fin m → .(m ≤ n) → Fin n
+  weaken {n = suc n} fzero _ = fzero
+  weaken {n = suc n} (fsuc i) _ = fzero
+
+  weaken-value : rank (weaken {m = 1} {n = 1} fzero (s≤s z≤n)) ≡ zero
+  weaken-value = refl

@@ -116,56 +116,174 @@ let name_slots e (p : problem) (row : row) =
       { ctx with names = Array.to_list names; binders = Array.to_list binders }
 
 exception Undecided_split of int * string
+exception Unproved_branch
+
+let matches_argument visibility name (argument : arg_pattern) =
+  visibility = argument.visibility
+  &&
+  match argument.argument with
+  | None -> true
+  | Some written -> String.equal name written
+
+let empty_argument e (p : problem) =
+  let rec find slot =
+    if slot >= p.ctx.level then None
+    else if slot_bound p.ctx slot && uninhabited e p slot then
+      match Core.force e.core (slot_type p.ctx slot) with
+      | VDef (data, _) ->
+          let info = Option.get (datatype_of e data) in
+          Some
+            (Split
+               {
+                 slot;
+                 data;
+                 branches = Array.make (Array.length info.constructors) None;
+               })
+      | _ -> raise (Internal "empty slot type")
+    else find (slot + 1)
+  in
+  find p.flexible
+
+(* A source pattern may constrain an argument even when that clause was
+   discarded in the current branch. Keep those positions as candidates for
+   one refinement of the types of the remaining arguments. *)
+let prove_empty_branch e (p : problem) frontier discarded =
+  let exception Covered_branch of tree in
+  let conditioned = Array.make (p.ctx.level - p.flexible) false in
+  let rec mark slot pattern =
+    Core.tick e.core;
+    match pattern with
+    | P_con _ when slot >= p.flexible -> conditioned.(slot - p.flexible) <- true
+    | P_as (_, _, pattern) -> mark slot pattern
+    | _ -> ()
+  in
+  let following =
+    List.rev (List.filter (fun slot -> slot.exposed_slot >= frontier) p.exposed)
+  in
+  let rec mark_following exposed (patterns : arg_pattern list) =
+    match (exposed, patterns) with
+    | argument :: exposed, pattern :: rest
+      when matches_argument argument.exposed_visibility argument.exposed_name
+             pattern ->
+        mark argument.exposed_slot pattern.pattern;
+        mark_following exposed rest
+    | argument :: exposed, _ when argument.exposed_visibility <> Explicit ->
+        Core.tick e.core;
+        mark_following exposed patterns
+    | _ -> ()
+  in
+  List.iter
+    (fun row ->
+      Core.tick e.core;
+      List.iter (fun (pattern, slot) -> mark slot pattern) row.active;
+      mark_following following row.rest)
+    discarded;
+  let split ~indexed slot =
+    if (not (slot_bound p.ctx slot)) || (slot_binder p.ctx slot).irrelevant then
+      None
+    else
+      match Core.force e.core (slot_type p.ctx slot) with
+      | VDef (data, _) -> (
+          match datatype_of e data with
+          | Some { record = false; defined = true; indices; _ }
+            when (not indexed) || indices > 0 -> (
+              match constructor_cases e p slot with
+              | Some (data, cases) -> (
+                  let branch (_, fields, outcome) =
+                    Core.tick e.core;
+                    match outcome with
+                    | Excluded -> None
+                    | Undecided _ -> raise Unproved_branch
+                    | Refined (ctx, value) -> (
+                        let ctx =
+                          refine e ctx ~flexible:p.flexible slot value
+                        in
+                        match empty_argument e { p with ctx } with
+                        | Some tree -> Some (fields, tree)
+                        | None -> raise Unproved_branch)
+                  in
+                  match Array.map branch cases with
+                  | branches -> Some (Split { slot; data; branches })
+                  | exception Unproved_branch -> None)
+              | None -> None)
+          | _ -> None)
+      | _ -> None
+  in
+  let try_dependency owner slot =
+    Core.tick e.core;
+    if slot >= p.flexible && slot < owner && conditioned.(slot - p.flexible)
+    then (
+      conditioned.(slot - p.flexible) <- false;
+      match split ~indexed:false slot with
+      | Some tree -> raise (Covered_branch tree)
+      | None -> ())
+  in
+  let rec later_argument slot types bound =
+    if slot > p.flexible then
+      match (types, bound) with
+      | type_ :: types, bound :: tail ->
+          Core.tick e.core;
+          if bound then
+            iter_free_levels p.ctx.level (try_dependency slot)
+              (quote e p.ctx type_);
+          later_argument (slot - 1) types tail
+      | _ -> raise (Internal "coverage context has inconsistent slots")
+  in
+  (* Splitting an indexed argument can also determine earlier variables
+     used by a later argument, even when its value is never mentioned. *)
+  let rec by_index slot =
+    if slot >= p.ctx.level then None
+    else if conditioned.(slot - p.flexible) then (
+      Core.tick e.core;
+      match split ~indexed:true slot with
+      | Some _ as proof -> proof
+      | None -> by_index (slot + 1))
+    else by_index (slot + 1)
+  in
+  if Array.exists Fun.id conditioned then
+    match later_argument (p.ctx.level - 1) p.ctx.types p.ctx.bound with
+    | () -> by_index p.flexible
+    | exception Covered_branch tree -> Some tree
+  else None
 
 let rec compile e (p : problem) =
-  let p, bounds = normalize e p [] in
-  List.fold_right
-    (fun term tree -> Bound (term, tree))
-    bounds (compile_normal e p)
+  let normalized, bounds = normalize e p [] in
+  let tree =
+    match normalized.rows with
+    | [] -> cover_missing e normalized normalized.ctx.level p.rows
+    | row :: _ -> compile_normal e normalized row
+  in
+  List.fold_right (fun term tree -> Bound (term, tree)) bounds tree
 
-and compile_normal e p =
-  match p.rows with
-  | [] -> (
-      (* No clause is left. The case is still covered when a variable has an
-         empty type, possibly an argument that was not introduced yet. *)
-      let rec empty slot =
-        if slot >= p.ctx.level then None
-        else if
-          List.nth p.ctx.bound (p.ctx.level - 1 - slot) && uninhabited e p slot
-        then Some slot
-        else empty (slot + 1)
-      in
-      match empty p.flexible with
-      | Some slot -> (
-          match Core.force e.core (slot_type p.ctx slot) with
-          | VDef (data, _) ->
-              let info = Option.get (datatype_of e data) in
-              Split
-                {
-                  slot;
-                  data;
-                  branches = Array.make (Array.length info.constructors) None;
-                }
-          | _ -> raise (Internal "empty slot type"))
-      | None -> (
-          match Core.force e.core p.target with
-          | VPi (binder, domain, closure) ->
-              let slot = p.ctx.level in
-              let ctx = bind e p.ctx "" binder domain in
-              let target =
-                Core.instantiate e.core closure (VRigid (slot, []))
-              in
-              let exposed =
-                {
-                  exposed_slot = slot;
-                  exposed_visibility = binder.visibility;
-                  exposed_name = binder.name;
-                }
-              in
-              Bind
-                (compile_normal e
-                   { p with ctx; target; exposed = exposed :: p.exposed })
-          | _ ->
+and cover_missing e p frontier discarded =
+  match empty_argument e p with
+  | Some tree -> tree
+  | None -> (
+      match Core.force e.core p.target with
+      | VPi (binder, domain, closure) ->
+          let slot = p.ctx.level in
+          let ctx = bind e p.ctx "" binder domain in
+          let target = Core.instantiate e.core closure (VRigid (slot, [])) in
+          let exposed =
+            {
+              exposed_slot = slot;
+              exposed_visibility = binder.visibility;
+              exposed_name = binder.name;
+            }
+          in
+          Bind
+            (cover_missing e
+               { p with ctx; target; exposed = exposed :: p.exposed }
+               frontier discarded)
+      | _ -> (
+          let proof =
+            match discarded with
+            | [] -> None
+            | _ -> prove_empty_branch e p frontier discarded
+          in
+          match proof with
+          | Some tree -> tree
+          | None ->
               let arguments =
                 List.rev_map
                   (fun exposed ->
@@ -176,47 +294,48 @@ and compile_normal e p =
                 ("incomplete pattern matching: no clause covers "
                 ^ String.concat " "
                     (List.map (fun text -> "(" ^ text ^ ")") arguments))))
-  | row :: _ -> (
-      match row.active with
-      | [] -> if row.rest <> [] then introduce e p row else finish e p row
-      | active ->
-          (* Try another split when its refinements can settle an earlier
-             one. An absurd pattern can also need a constraint from an
-             argument that has yet to be introduced. *)
-          let rec attempt first absurd_waiting = function
-            | [] -> (
-                match first with
-                | Some (token, message) ->
-                    if
-                      absurd_waiting && row.rest <> []
-                      &&
-                      match Core.force e.core p.target with
-                      | VPi _ -> true
-                      | _ -> false
-                    then introduce e p row
-                    else fail e token message
-                | None -> raise (Internal "no split to attempt"))
-            | (pattern, slot) :: rest -> (
-                let token, absurd =
-                  match pattern with
-                  | P_con (_, _, token) -> (token, false)
-                  | P_absurd token -> (token, true)
-                  | _ -> (row.rhs.node.token, false)
-                in
-                match Core.force e.core (slot_value p.ctx slot) with
-                | VRigid (variable, []) -> (
-                    match split e p row variable absurd token with
-                    | tree -> tree
-                    | exception Undecided_split (token, message) ->
-                        attempt
-                          (if first = None then Some (token, message) else first)
-                          (absurd_waiting || absurd) rest)
-                | other ->
-                    fail e token
-                      ("cannot match on " ^ show e p.ctx other
-                     ^ ": it is not a variable or a constructor"))
-          in
-          attempt None false active)
+
+and compile_normal e p row =
+  match row.active with
+  | [] -> if row.rest <> [] then introduce e p row else finish e p row
+  | active ->
+      (* Try another split when its refinements can settle an earlier
+         one. An absurd pattern can also need a constraint from an
+         argument that has yet to be introduced. *)
+      let rec attempt first absurd_waiting = function
+        | [] -> (
+            match first with
+            | Some (token, message) ->
+                if
+                  absurd_waiting && row.rest <> []
+                  &&
+                  match Core.force e.core p.target with
+                  | VPi _ -> true
+                  | _ -> false
+                then introduce e p row
+                else fail e token message
+            | None -> raise (Internal "no split to attempt"))
+        | (pattern, slot) :: rest -> (
+            let token, absurd =
+              match pattern with
+              | P_con (_, _, token) -> (token, false)
+              | P_absurd token -> (token, true)
+              | _ -> (row.rhs.node.token, false)
+            in
+            match Core.force e.core (slot_value p.ctx slot) with
+            | VRigid (variable, []) -> (
+                match split e p row variable absurd token with
+                | tree -> tree
+                | exception Undecided_split (token, message) ->
+                    attempt
+                      (if first = None then Some (token, message) else first)
+                      (absurd_waiting || absurd) rest)
+            | other ->
+                fail e token
+                  ("cannot match on " ^ show e p.ctx other
+                 ^ ": it is not a variable or a constructor"))
+      in
+      attempt None false active
 
 and introduce e p (first : row) =
   match Core.force e.core p.target with
@@ -229,11 +348,7 @@ and introduce e p (first : row) =
           (fun row ->
             match row.rest with
             | pattern :: rest
-              when pattern.visibility = binder.visibility
-                   &&
-                   match pattern.argument with
-                   | None -> true
-                   | Some name -> String.equal name binder.name ->
+              when matches_argument binder.visibility binder.name pattern ->
                 absorb { row with rest } (pattern.pattern, slot)
             | _ when binder.visibility <> Explicit -> row
             | [] ->

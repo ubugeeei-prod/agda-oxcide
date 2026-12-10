@@ -4,23 +4,9 @@ open Session
 
 let free_levels size term =
   let found = ref [] in
-  let rec go depth = function
-    | Var index ->
-        if index >= depth then
-          let level = size - 1 - (index - depth) in
-          if not (List.mem level !found) then found := level :: !found
-    | Def _ | Con _ | Meta _ | Lit _ | Sort (Omega _) -> ()
-    | Lam (_, body) -> go (depth + 1) body
-    | Pi (_, domain, body) ->
-        go depth domain;
-        go (depth + 1) body
-    | App (fn, argument) ->
-        go depth fn;
-        go depth argument
-    | Proj (record, _, _) -> go depth record
-    | Sort (Universe level | Proposition level) -> go depth level
-  in
-  go 0 term;
+  iter_free_levels size
+    (fun level -> if not (List.mem level !found) then found := level :: !found)
+    term;
   !found
 
 (* Is [term], found under [depth] more binders, the same as [needle]?
