@@ -113,3 +113,26 @@ module Declaring (X : Set) where
 
 capture : Declaring.Using.keep ℕ Bool {u = 0} true ≡ refl
 capture = refl
+
+-- A generalizable record is one argument even when several of its fields
+-- are ordinary types that could separately have been generalized.
+module Records where
+  record PairOfTypes : Set₁ where
+    field
+      left right : Set
+
+  variable
+    R : PairOfTypes
+
+  module _ (r : PairOfTypes) where
+    record Box : Set where
+      field value : PairOfTypes.left r
+
+  get : Box R → PairOfTypes.left R
+  get = Box.value
+
+  example : PairOfTypes
+  example = record { left = ℕ ; right = Bool }
+
+  gets-value : get {R = example} (record { value = 7 }) ≡ 7
+  gets-value = refl

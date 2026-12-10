@@ -144,13 +144,15 @@ let rec conform e ctx token solution expected =
 (* A metavariable whose type is a record with eta-equality is the record's
    constructor applied to metavariables for its fields, since every value of
    the record is. For a record without fields that settles it, which is how
-   [_ : ⊤] is known. *)
-let expand_record e obligation =
+   [_ : ⊤] is known. A generalizable record instead stands for the whole
+   implicit argument. Expanding it would leave unrelated field metas. *)
+let expand_record e meta obligation =
   let ctx = obligation.obligation_ctx in
   match Core.force e.core obligation.obligation_type with
   | VDef (data, spine) -> (
       match datatype_of e data with
-      | Some ({ record = true; eta = true; defined = true; _ } as info) -> (
+      | Some ({ record = true; eta = true; defined = true; _ } as info)
+        when not (Hashtbl.mem e.session.kept_types meta) -> (
           Core.tick e.core;
           let constructor = info.constructors.(0) in
           let type_ =
@@ -192,7 +194,7 @@ let settle e =
             obligation.obligation_meta )
         with
         | VFlex (found, _), VFlex (original, _) when Int.equal found original ->
-            expand_record e obligation;
+            expand_record e found obligation;
             e.obligations <- obligation :: e.obligations
         | solution, _ ->
             (* Solved, if only to another metavariable: one that stands for

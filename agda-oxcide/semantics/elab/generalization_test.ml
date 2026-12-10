@@ -188,4 +188,40 @@ module N (X : Set) where
   proof : u ≡ u
   proof = refl
 |}
-        "a generalizable variable from a different module context")
+        "a generalizable variable from a different module context");
+  it "should generalize a record as one implicit argument" (fun () ->
+      accepts
+        {|
+open import Agda.Primitive using (Level; lzero; lsuc; _⊔_)
+
+record Order (a b : Level) : Set (lsuc (a ⊔ b)) where
+  field
+    carrier : Set a
+    relation : Set b
+
+private
+  variable
+    a b : Level
+    R : Order a b
+
+flipOrder : Order a b → Order a b
+flipOrder r = r
+
+module _ (O : Order a b) where
+  record Low : Set a where
+    field value : Order.carrier O
+  record High : Set a where
+    field value : Order.carrier O
+
+convert : Low R → High (flipOrder R)
+convert v = record { value = Low.value v }
+
+example : Order lzero lzero
+example = record { carrier = ℕ ; relation = Bool }
+
+low : Low example
+low = record { value = 2 }
+
+preserves-value : High.value (convert low) ≡ 2
+preserves-value = refl
+|})
