@@ -90,7 +90,9 @@ let visible e id =
 
 type candidate = Local of int | Scoped of term | Global_instance of int
 
-let resolve e ctx token ~irrelevant domain =
+exception Waiting_for_indices of string
+
+let resolve_now e ctx token ~irrelevant domain =
   let head =
     match target e domain with
     | Some head -> head
@@ -98,6 +100,7 @@ let resolve e ctx token ~irrelevant domain =
         unsupported e token "an instance goal without a datatype or record head"
   in
   let selected = ref None in
+  let waiting = ref None in
   (* A checked local witness settles an erased argument. Its identity
      cannot affect the result, so competing evidence need not be read. *)
   let resolved_erased () = irrelevant && !selected <> None in
@@ -105,6 +108,9 @@ let resolve e ctx token ~irrelevant domain =
     match !selected with
     | None -> selected := Some candidate
     | Some _ -> fail e token ("ambiguous instances for " ^ show e ctx domain)
+  in
+  let blocked message =
+    if irrelevant then waiting := Some message else unsupported e token message
   in
   let rec locals index binders types =
     if not (resolved_erased ()) then
@@ -120,21 +126,22 @@ let resolve e ctx token ~irrelevant domain =
              else
                match Core.force e.core type_ with
                | VFlex _ | VBlocked _ ->
-                   unsupported e token
-                     "instance search with a blocked local candidate"
+                   blocked "instance search with a blocked local candidate"
                | VDef (local_head, _) when local_head = head ->
                    if
                      term_has_meta e (quote e ctx type_)
                      || term_has_meta e (quote e ctx domain)
-                   then
-                     unsupported e token
-                       "instance search with unresolved local indices"
+                   then blocked "instance search with unresolved local indices"
                | _ -> ());
           locals (index + 1) binders types
       | [], [] -> ()
       | _ -> raise (Internal "context instance binder and type counts differ")
   in
   locals 0 ctx.binders ctx.types;
+  (match !waiting with
+  | Some message when not (resolved_erased ()) ->
+      raise (Waiting_for_indices message)
+  | _ -> ());
   if not (resolved_erased ()) then
     List.iter
       (fun candidate ->
@@ -190,3 +197,42 @@ let resolve e ctx token ~irrelevant domain =
             else fail e token ("no instance found for " ^ show e ctx domain)
       in
       insert (Def id) (Core.global e.core id).type_value
+
+let resolve e ctx token ~irrelevant domain =
+  match resolve_now e ctx token ~irrelevant domain with
+  | term -> term
+  | exception Waiting_for_indices _ when irrelevant && e.generalizing = None ->
+      (* Later operands and enclosing applications can fix the goal's index.
+         The term is erased either way, but evidence is still required. *)
+      e.erased_instances <-
+        {
+          erased_ctx = ctx;
+          erased_token = token;
+          erased_domain = domain;
+          erased_path = e.path;
+          erased_tokens = e.tokens;
+          erased_scope = e.scope;
+          erased_candidates = e.scoped_instances;
+        }
+        :: e.erased_instances;
+      Def Core.erased
+  | exception Waiting_for_indices message -> unsupported e token message
+
+let verify_erased_instance e request =
+  let origin =
+    {
+      e with
+      path = request.erased_path;
+      tokens = request.erased_tokens;
+      scope = request.erased_scope;
+      scoped_instances = request.erased_candidates;
+    }
+  in
+  (match
+     resolve_now origin request.erased_ctx request.erased_token ~irrelevant:true
+       request.erased_domain
+   with
+  | _ -> ()
+  | exception Waiting_for_indices message ->
+      unsupported origin request.erased_token message);
+  e.obligations <- origin.obligations

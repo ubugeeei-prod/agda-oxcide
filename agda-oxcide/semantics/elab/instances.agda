@@ -39,6 +39,19 @@ read-local n = read-tag (tagged {n})
 read-local-β : read-local 3 ≡ 3
 read-local-β = refl
 
+supply : ∀ {n} → .{{Ready n}} → Tagged n
+supply = tagged
+
+shared-index : ∀ {n} → Tagged n → Tagged n → ℕ
+shared-index {n} _ _ = n
+
+-- The second argument fixes the index requested by the first one.
+relay : ∀ n → .{{_ : Ready n}} → .{{_ : Ready (suc n)}} → ℕ
+relay n = shared-index supply (tagged {n})
+
+relay-β : relay 3 {{ready}} {{ready}} ≡ 3
+relay-β = refl
+
 record Witness (n : ℕ) : Set where
   field
     amount : ℕ

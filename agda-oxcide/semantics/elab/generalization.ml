@@ -86,6 +86,7 @@ let in_source e (variable : generalizable) run =
   e.pending <- origin.pending;
   e.group <- origin.group;
   e.deferred <- origin.deferred;
+  e.erased_instances <- origin.erased_instances;
   result
 
 (* The shared tail identifies the declaration's actual slots. Reuse their

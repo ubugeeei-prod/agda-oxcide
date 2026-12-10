@@ -208,6 +208,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       solve;
       generalize = Generalization.instance;
       resolve_constructor = Expression.resolve_constructor;
+      verify_erased_instance = Instances.verify_erased_instance;
     }
   in
   let e =
@@ -234,6 +235,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       obligations = [];
       constructor_obligations = [];
       scoped_instances = [];
+      erased_instances = [];
       erasing = 0;
       deferred = [];
       clause_modules = [];
@@ -269,6 +271,11 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
   | (_, missing) :: _ ->
       fail e missing ("missing definition of " ^ text e missing)
   | [] -> ());
+  if e.erased_instances <> [] then (
+    Metas.finish_declaration e (Core.meta_count e.core);
+    match e.erased_instances with
+    | [] -> ()
+    | _ -> raise (Internal "unverified erased instances at module exit"));
   Imports.retag 0 e.exports
 
 (* A module is checked with a view of its own, which starts with nothing and

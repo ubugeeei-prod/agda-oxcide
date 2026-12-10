@@ -181,6 +181,16 @@ type scoped_instance = {
   instance_head : int;
 }
 
+type erased_instance = {
+  erased_ctx : ctx;
+  erased_token : int;
+  erased_domain : value;
+  erased_path : string;
+  erased_tokens : Lex.t;
+  erased_scope : entity Scope.t;
+  erased_candidates : scoped_instance list;
+}
+
 type constructor_operand = {
   constructor_visibility : visibility;
   constructor_name : string option;
@@ -250,6 +260,7 @@ type state = {
   mutable obligations : obligation list;
   mutable constructor_obligations : constructor_obligation list;
   mutable scoped_instances : scoped_instance list;
+  mutable erased_instances : erased_instance list;
   mutable erasing : int;
   mutable deferred : (int * int * int) list;
   (* Collect checked modules until the function's case tree is complete.
@@ -301,6 +312,7 @@ and hooks = {
   (* The metavariable for a generalizable variable, and its type. *)
   generalize : state -> int -> value * value;
   resolve_constructor : state -> constructor_obligation -> bool;
+  verify_erased_instance : state -> erased_instance -> unit;
 }
 
 type unification = Unified of ctx | Impossible | Stuck of string

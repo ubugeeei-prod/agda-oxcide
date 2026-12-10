@@ -203,6 +203,52 @@ computed = refl
       rejects
         (prefix ^ "missing : Tagged 0\nmissing = make-tag\n")
         "no instance found");
+  it
+    "should check erased evidence after an enclosing application fixes its \
+     index" (fun () ->
+      let prefix =
+        {|
+data Witness (n : ℕ) : Set where witness : Witness n
+data Tagged (n : ℕ) : Set where tagged : Tagged n
+
+supply : ∀ {n} → .{{Witness n}} → Tagged n
+supply = tagged
+
+combine : ∀ {n} → Tagged n → Tagged n → ℕ
+combine {n} _ _ = n
+|}
+      in
+      accepts
+        (prefix
+       ^ {|
+relay : ∀ n → .{{Witness n}} → .{{Witness (suc n)}} → ℕ
+relay n = combine supply (tagged {n})
+
+computed : relay 3 {{witness}} {{witness}} ≡ 3
+computed = refl
+|}
+        );
+      accepts
+        (prefix
+       ^ {|
+relay : ∀ n → .{{Witness (suc n)}} → ℕ
+relay n = combine supply (tagged {n})
+  where instance
+    exact : Witness n
+    exact = witness
+
+computed : relay 3 {{witness}} ≡ 3
+computed = refl
+|}
+        );
+      rejects
+        (prefix
+       ^ {|
+relay : ∀ n → .{{Witness (suc n)}} → ℕ
+relay n = combine supply (tagged {n})
+|}
+        )
+        "no instance found for Witness");
   it "should follow the lexical visibility of qualified candidates" (fun () ->
       let lib =
         ( "Choices",

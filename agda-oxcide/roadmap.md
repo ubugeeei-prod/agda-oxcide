@@ -55,7 +55,7 @@ from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 135 | an instance index remains unresolved in a reasoning operator at line 264 | `Data.Nat.DivMod` |
+| 135 | the modulus in a congruence lemma remains unresolved at line 303 | `Data.Nat.DivMod` |
 | 45 | `Agda.Builtin.Size` | `Size` |
 | 39 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 | 36 | an implicit argument remains unsolved at line 52 | `Data.List.Relation.Binary.Pointwise.Base` |
