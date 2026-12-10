@@ -133,6 +133,8 @@ The [qualified operator part comparison](history/2026_12_11_qualified_operator_p
 checks mixfix applications selected by a qualified first part.
 The [level strengthening comparison](history/2026_12_11_flat_level_strengthening/README.md)
 measures reusing codomain levels and compares a generated wide signature with Agda.
+The [mixed with comparison](history/2026_12_11_mixed_with_items/README.md)
+checks inline patterns that precede ordinary with expressions.
 The [JSON string comparison](history/2026_12_10_json_string_allocation/README.md)
 tracks the heap and timing cost of string decoding in these editor workloads.
 The [parsed import experiment](history/2026_12_11_parsed_import_reuse/README.md)

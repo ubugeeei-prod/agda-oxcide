@@ -213,9 +213,8 @@ let lhs e ctx (clause : Parse.clause) =
   in
   lhs_of_tree e ctx tree
 
-(* Group with-clauses under their parent, expanding ellipses. A clause with
-   [k] with-expressions owns the following clauses that are ellipses or carry
-   at least [k] more with-patterns than it does. *)
+(* Group with-clauses under their parent, expanding ellipses. Only ordinary
+   with-expressions add written patterns to the following clauses. *)
 let rec build_nodes ~allow_named e ctx name
     (clauses : (int * Parse.clause * lhs) list) parent =
   match clauses with
@@ -264,10 +263,20 @@ let rec build_nodes ~allow_named e ctx name
           used = false;
         }
       in
-      if clause.withs = [] then
-        node :: build_nodes ~allow_named:false e ctx name rest parent
+      let ordinary =
+        List.fold_left
+          (fun count (item : Parse.with_expr) ->
+            if item.inversion = None then count + 1 else count)
+          0 clause.withs
+      in
+      if ordinary = 0 then (
+        (match (clause.withs, clause.rhs, rest) with
+        | _ :: _, None, (_, _, Lhs_ellipsis) :: _ ->
+            fail e token "an inline with does not take separate clauses"
+        | _ -> ());
+        node :: build_nodes ~allow_named:false e ctx name rest parent)
       else
-        let wanted = List.length with_patterns + List.length clause.withs in
+        let wanted = List.length with_patterns + ordinary in
         let rec split children = function
           | ((_, (child : Parse.clause), child_lhs) as entry) :: rest
             when child_lhs = Lhs_ellipsis

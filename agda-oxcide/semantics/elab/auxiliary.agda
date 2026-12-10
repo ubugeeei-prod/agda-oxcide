@@ -109,3 +109,17 @@ shadowed n with suc n in n
 
 shadowed-value : shadowed 3 ≡ 9
 shadowed-value = refl
+
+-- The inline name survives the written with patterns and another abstraction.
+mixed : ℕ → Bool → ℕ
+mixed n b with box k ← box (suc n) | b
+... | true with n
+...   | zero = k
+...   | suc _ = k
+mixed n b | false = k
+
+mixed-true : mixed 3 true ≡ 4
+mixed-true = refl
+
+mixed-false : mixed 3 false ≡ 4
+mixed-false = refl

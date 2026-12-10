@@ -253,16 +253,15 @@ and clause_or_signature ?(erasure = None) cursor first =
         { expression; binder; inversion }
       in
       let first = with_expression () in
+      let ordinary = ref (first.inversion = None) in
       withs := [ first ];
       while accept cursor Lex.Bar do
         let next = with_expression () in
-        (match (first.inversion, next.inversion) with
-        | None, Some (_, arrow) ->
+        (match next.inversion with
+        | Some (_, arrow) when !ordinary ->
             fail_at arrow "an inline with item cannot follow an ordinary one"
-        | Some _, None ->
-            fail_at next.expression.first
-              "unsupported syntax: mixing inline and ordinary with items"
-        | _ -> ());
+        | None -> ordinary := true
+        | Some _ -> ());
         withs := next :: !withs
       done);
     let rhs =

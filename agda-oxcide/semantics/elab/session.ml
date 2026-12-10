@@ -128,7 +128,12 @@ type node = {
 }
 
 type binding = { name : string; slot : int; token : int }
-type rhs = { node : node; rewrites : Parse.expr list }
+
+type rhs = {
+  node : node;
+  rewrites : Parse.expr list;
+  inline_names : (string * int) list;
+}
 
 type row = {
   rhs : rhs;
@@ -150,7 +155,7 @@ type problem = {
   target : value;
   rows : row list;
   exposed : exposed list;
-  equations : binding list;
+  inherited : binding list;
   owner : int;
   owner_token : int;
 }
@@ -249,7 +254,7 @@ and hooks = {
     (ctx -> 'a) ->
     'a;
   extended_lambda : state -> ctx -> Parse.expr -> value -> term;
-  with_abstraction : state -> problem -> ctx -> node -> tree;
+  with_abstraction : state -> problem -> ctx -> rhs -> tree;
   rewriting : state -> problem -> ctx -> Parse.expr -> rhs -> tree;
   load : state -> int -> string -> entity Scope.t;
   solve : (goal -> Parse.expr -> term option) option;

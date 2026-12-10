@@ -104,8 +104,8 @@ let equality_type e token =
    variables, and move the rest of the clause into an auxiliary function
    [aux Δ₁ w… Δ₂]. [rows] builds that function's clauses from the map of
    parent slots to auxiliary slots and the slots of the abstracted values. *)
-let abstract ?(inline = false) e (p : problem) ctx token (items : item list)
-    rows =
+let abstract ?(inline_count = 0) ?(captures = []) e (p : problem) ctx token
+    (items : item list) rows =
   let core = e.core in
   let size = ctx.level in
   let prefix = p.flexible in
@@ -349,27 +349,26 @@ let abstract ?(inline = false) e (p : problem) ctx token (items : item list)
       p.exposed
   in
   let exposed =
-    if inline then original
-    else
-      List.rev
-        (List.concat
-           (List.mapi
-              (fun index slot ->
-                match items.(index).item_equation with
-                | Rewrite_equation _ -> []
-                | Plain | Bound_equation _ ->
-                    [
-                      {
-                        exposed_slot = slot;
-                        exposed_visibility = Explicit;
-                        exposed_name = "w";
-                      };
-                    ])
-              (Array.to_list value_slots)))
-      @ original
+    List.rev
+      (List.concat
+         (List.mapi
+            (fun index slot ->
+              match items.(index).item_equation with
+              | Rewrite_equation _ -> []
+               | (Plain | Bound_equation _) when index < inline_count -> []
+              | Plain | Bound_equation _ ->
+                  [
+                    {
+                      exposed_slot = slot;
+                      exposed_visibility = Explicit;
+                      exposed_name = "w";
+                    };
+                  ])
+            (Array.to_list value_slots)))
+    @ original
   in
-  (* Equation names bound by [in] stay in scope in nested with-clauses. *)
-  let equations =
+  (* Names bound by [in] or an inline pattern stay in nested with-clauses. *)
+  let inherited =
     List.concat
       (List.mapi
          (fun index item ->
@@ -387,7 +386,7 @@ let abstract ?(inline = false) e (p : problem) ctx token (items : item list)
     @ List.map
         (fun (binding : binding) ->
           { binding with slot = of_parent.(binding.slot) })
-        p.equations
+        (captures @ p.inherited)
   in
   let problem =
     {
@@ -395,9 +394,9 @@ let abstract ?(inline = false) e (p : problem) ctx token (items : item list)
       flexible = prefix;
       target = !type_;
       rows =
-        rows of_parent equations equation_slots value_slots (List.rev exposed);
+        rows of_parent inherited equation_slots value_slots (List.rev exposed);
       exposed;
-      equations;
+      inherited;
       owner = auxiliary;
       owner_token = token;
     }

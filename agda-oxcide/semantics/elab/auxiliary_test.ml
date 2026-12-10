@@ -193,6 +193,38 @@ nested n with suc n
 newest : nested 3 ≡ 9
 newest = refl
 |});
+  it "should bind inline patterns before checking ordinary with branches"
+    (fun () ->
+      accepts
+        {|
+open import Agda.Builtin.Sigma
+
+pair : ℕ → Σ ℕ (λ _ → ℕ)
+pair n = n , suc n
+
+choose : ℕ → Bool → ℕ
+choose n b with (x , y) ← pair n | b
+... | true with n
+...   | zero = x
+...   | suc _ = y
+choose n b | false = y
+
+chosen : choose 3 true ≡ 4
+chosen = refl
+
+otherwise : choose 3 false ≡ 4
+otherwise = refl
+|};
+      rejects
+        {|
+bad : ℕ → Bool → ℕ
+bad n b with k ← suc n | suc k | b
+... | zero  | true  = n
+... | zero  | false = n
+... | suc _ | true  = n
+... | suc _ | false = n
+|}
+        "not in scope: k");
   it "should keep the constraint on repeated names written in one clause"
     (fun () ->
       accepts

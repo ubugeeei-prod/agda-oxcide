@@ -83,7 +83,7 @@ type binding_status = Visible | Shadowed | Repeated
 (* Ellipses retain the source tokens of the inherited patterns. Names
    written in the clause take precedence over those inherited from earlier
    clauses, regardless of how the auxiliary telescope orders their slots.
-   Equation names from [with ... in] yield to pattern variables. *)
+   Names inherited from an earlier abstraction yield to pattern variables. *)
 let name_slots e (p : problem) (row : row) =
   let ctx = p.ctx in
   match row.bindings with
@@ -95,13 +95,13 @@ let name_slots e (p : problem) (row : row) =
         | [] -> Visible
         | other :: rest
           when other != binding && String.equal binding.name other.name ->
-            let equation = List.memq binding p.equations in
-            let other_equation = List.memq other p.equations in
-            if equation <> other_equation then
-              if equation then Shadowed else binding_status binding rest
+            let inherited = List.memq binding p.inherited in
+            let other_inherited = List.memq other p.inherited in
+            if inherited <> other_inherited then
+              if inherited then Shadowed else binding_status binding rest
             else if
               binding.token = other.token
-              || (not equation) && binding.token >= clause
+              || (not inherited) && binding.token >= clause
                  && other.token >= clause
             then Repeated
             else if other.token > binding.token then Shadowed
@@ -572,7 +572,7 @@ and body e p ctx (rhs : rhs) =
       if node.withs <> [] then (
         if node.where_ <> None then
           unsupported e node.token "a where block on a with clause";
-        e.hooks.with_abstraction e p ctx node)
+        e.hooks.with_abstraction e p ctx rhs)
       else (
         node.used <- true;
         match node.body with

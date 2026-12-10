@@ -36,7 +36,7 @@ let define_function e ctx id token nodes =
     List.map
       (fun node ->
         {
-          rhs = { node; rewrites = node.rewrites };
+          rhs = { node; rewrites = node.rewrites; inline_names = [] };
           active = [];
           bindings = [];
           dots = [];
@@ -53,7 +53,7 @@ let define_function e ctx id token nodes =
         target = !target;
         rows;
         exposed = [];
-        equations = [];
+        inherited = [];
         owner = id;
         owner_token = token;
       }

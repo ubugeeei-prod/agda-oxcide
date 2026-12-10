@@ -57,51 +57,75 @@ let rewrite e p ctx (equation : Parse.expr) rhs =
         ("rewrite needs a proof of an equation, but this has type "
        ^ show e ctx other)
 
-let with_ e p ctx node =
-  node.used <- true;
-  let items =
-    List.map
-      (fun (with_ : Parse.with_expr) ->
-        let expr = with_.expression in
-        let term, type_ = Expression.infer e ctx expr in
-        let term, type_ = Heads.insert_implicit e ctx term type_ in
-        settle e;
-        let equation =
-          match with_.binder with
-          | None -> Plain
-          | Some binder -> (
-              ignore (equality_type e binder);
-              match Option.map (Core.force e.core) (type_of e ctx type_) with
-              | Some (VSort (VUniverse level)) ->
-                  Bound_equation (binder, Core.quote e.core ctx.level level)
-              | _ ->
-                  fail e expr.first
-                    "cannot determine the universe of this with-expression")
-        in
-        {
-          item_term = term;
-          item_value = eval e ctx term;
-          item_type = type_;
-          item_equation = equation;
-        })
-      node.withs
+let with_item e ctx (with_ : Parse.with_expr) =
+  let expr = with_.expression in
+  let term, type_ = Expression.infer e ctx expr in
+  let term, type_ = Heads.insert_implicit e ctx term type_ in
+  settle e;
+  let equation =
+    match with_.binder with
+    | None -> Plain
+    | Some binder -> (
+        ignore (equality_type e binder);
+        match Option.map (Core.force e.core) (type_of e ctx type_) with
+        | Some (VSort (VUniverse level)) ->
+            Bound_equation (binder, Core.quote e.core ctx.level level)
+        | _ ->
+            fail e expr.first
+              "cannot determine the universe of this with-expression")
   in
-  match node.withs with
-  | { inversion = Some (first, _); _ } :: _ ->
-      let patterns =
-        List.map
-          (fun (item : Parse.with_expr) ->
-            match item.inversion with
-            | Some (pattern, _) -> pattern_of e ctx pattern
-            | None -> raise (Internal "mixed with items"))
-          node.withs
-      in
-      if node.children <> [] then
-        fail e node.token "an inline with does not take separate clauses";
-      let continuation = { node with token = first.first; withs = [] } in
-      abstract ~inline:true e p ctx node.token items
-        (fun of_parent equations _ slots _ ->
-          let bindings = ref equations in
+  {
+    item_term = term;
+    item_value = eval e ctx term;
+    item_type = type_;
+    item_equation = equation;
+  }
+
+let rec inline_names e names pattern =
+  Core.tick e.core;
+  match pattern with
+  | P_var (name, token) -> (name, token) :: names
+  | P_as (name, token, pattern) ->
+      inline_names e ((name, token) :: names) pattern
+  | P_con (_, arguments, _) ->
+      List.fold_left
+        (fun names argument -> inline_names e names argument.pattern)
+        names arguments
+  | P_wild | P_dot _ | P_absurd _ -> names
+
+let with_ e p ctx (rhs : rhs) =
+  let node = rhs.node in
+  node.used <- true;
+  let captures =
+    List.filter_map
+      (fun (name, token) ->
+        let index = local 0 name ctx.names in
+        if index < 0 then None
+        else Some { name; token; slot = ctx.level - 1 - index })
+      rhs.inline_names
+  in
+  let rec inline_patterns patterns = function
+    | ({ Parse.inversion = Some (written, _); _ } : Parse.with_expr) :: rest ->
+        inline_patterns (pattern_of e ctx written :: patterns) rest
+    | ordinary -> (List.rev patterns, ordinary)
+  in
+  let patterns, ordinary = inline_patterns [] node.withs in
+  let inline_count = List.length patterns in
+  let items = List.map (with_item e ctx) node.withs in
+  let add_patterns slots row =
+    let rec add index row = function
+      | [] -> row
+      | pattern :: rest ->
+          add (index + 1) (absorb row (pattern, slots.(index))) rest
+    in
+    add 0 row patterns
+  in
+  match (ordinary, node.withs) with
+  | [], { inversion = Some (written, _); _ } :: _ ->
+      let continuation = { node with token = written.first; withs = [] } in
+      abstract ~inline_count ~captures e p ctx node.token items
+        (fun of_parent inherited _ slots _ ->
+          let bindings = ref inherited in
           List.iteri
             (fun index name ->
               let level = ctx.level - 1 - index in
@@ -113,7 +137,7 @@ let with_ e p ctx node =
                         (fun (binding : binding) ->
                           Core.tick e.core;
                           String.equal binding.name name)
-                        equations)
+                        inherited)
               then
                 bindings :=
                   { name; slot = of_parent.(level); token = node.token }
@@ -121,23 +145,18 @@ let with_ e p ctx node =
             ctx.names;
           let row =
             {
-              rhs = { node = continuation; rewrites = [] };
+              rhs = { node = continuation; rewrites = []; inline_names = [] };
               active = [];
               bindings = !bindings;
               dots = [];
               rest = [];
             }
           in
-          let rec match_patterns index row = function
-            | [] -> row
-            | pattern :: rest ->
-                match_patterns (index + 1)
-                  (absorb row (pattern, slots.(index)))
-                  rest
-          in
-          [ match_patterns 0 row patterns ])
+          [ add_patterns slots row ])
   | _ ->
-      abstract e p ctx node.token items (fun _ equations _ _ exposed ->
+      let inline_names = List.fold_left (inline_names e) [] patterns in
+      abstract ~inline_count ~captures e p ctx node.token items
+        (fun _ inherited _ slots exposed ->
           List.map
             (fun (child : node) ->
               let patterns =
@@ -154,7 +173,8 @@ let with_ e p ctx node =
               in
               let row =
                 {
-                  rhs = { node = child; rewrites = child.rewrites };
+                  rhs =
+                    { node = child; rewrites = child.rewrites; inline_names };
                   active = [];
                   bindings = [];
                   dots = [];
@@ -187,5 +207,6 @@ let with_ e p ctx node =
                     fail e pattern.origin "unexpected hidden pattern"
               in
               let row = align row exposed patterns in
-              { row with bindings = equations @ row.bindings })
+              add_patterns slots
+                { row with bindings = inherited @ row.bindings })
             node.children)

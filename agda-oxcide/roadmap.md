@@ -57,7 +57,7 @@ from imports. These are the largest groups by diagnostic location.
 | ---: | --- | --- |
 | 63 | an implicit argument to `trans` remains unsolved at line 654 | `Data.Nat.Properties` |
 | 43 | `Agda.Builtin.Size` | `Size` |
-| 43 | an inline and ordinary `with` in one clause at line 1200 | `Data.List.Properties` |
+| 45 | a let binding in a telescope at line 1337 | `Data.List.Properties` |
 | 36 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 | 35 | `Agda.Builtin.Char` | `Data.Char.Base` |
 | 26 | a `let` expression expecting `in` at line 260 | `Data.List.Relation.Binary.Pointwise` |
