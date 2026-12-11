@@ -67,6 +67,44 @@ let () =
         check 0xd800 low;
         check 0xdbff low
       done);
+  it "should write each ASCII byte as the model escapes it and read it back"
+    (fun () ->
+      (* Conformance with `written` and `body-written` in json.agda: the
+         renderer writes the short escape or lowercase `\u00XX` the model
+         chooses, and the parser returns the original bytes. *)
+      let escape byte =
+        match byte with
+        | '"' -> "\\\""
+        | '\\' -> "\\\\"
+        | '\b' -> "\\b"
+        | '\012' -> "\\f"
+        | '\n' -> "\\n"
+        | '\r' -> "\\r"
+        | '\t' -> "\\t"
+        | byte when Char.code byte < 32 ->
+            Printf.sprintf "\\u00%x%x"
+              (Char.code byte / 16)
+              (Char.code byte mod 16)
+        | byte -> String.make 1 byte
+      in
+      let check text =
+        let expected =
+          "\""
+          ^ String.concat "" (List.of_seq (Seq.map escape (String.to_seq text)))
+          ^ "\""
+        in
+        let rendered = Json.render (Json.string text) in
+        equal_string ~expected rendered;
+        equal_string ~expected:text (decoded rendered)
+      in
+      for first = 0 to 127 do
+        for second = 0 to 127 do
+          check
+            (String.init 2 (fun index ->
+                 Char.chr (if index = 0 then first else second)))
+        done;
+        check ("é" ^ String.make 1 (Char.chr first) ^ "é")
+      done);
   (* Escapes keep the bytes before and between them. *)
   it "should keep the bytes around escapes" (fun () ->
       equal_string ~expected:"ab\ncd\te" (decoded "\"ab\\ncd\\te\"");

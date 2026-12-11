@@ -307,3 +307,202 @@ pair-injective k {suc high} {low} {suc high′} {low′} below below′ equal
          (+-cancel k (trans (sym (interchange low k (high * k)))
            (trans equal (interchange low′ k (high′ * k)))))
 ... | same-high , same-low = cong suc same-high , same-low
+
+------------------------------------------------------------------------
+-- String escapes written by the renderer read back exactly
+
+-- `quoted` copies a byte unless it is `"`, `\`, or below 0x20. It writes
+-- `\"`, `\\`, `\b`, `\f`, `\n`, `\r`, or `\t` where JSON has a short
+-- escape and `\u00XX` with lowercase hex digits for the other control
+-- bytes. The reader copies plain bytes, resolves escapes through
+-- `escaped_scalar` and `hex_value`, and stops at the closing quote. Bytes
+-- are numbers and `"` is 34, `\` is 92, and `u` is 117. OCaml's
+-- `byte lsr 4` and `byte land 15` are modelled by Agda's builtin division
+-- and remainder by 16; for bytes they agree. The model treats bytes at or
+-- above 0x80 as plain bytes: the writer requires valid UTF-8 and the reader
+-- checks it again, which this model does not cover. A `\uXXXX` escape is
+-- read only when it denotes ASCII, the only kind the writer emits; surrogate
+-- pairs are covered above. Byte and output budgets are not modelled. This
+-- is a proof about the model, not a refinement proof of json.ml.
+
+open import Agda.Builtin.Nat using (_==_; div-helper; mod-helper)
+  renaming (_<_ to _<ᵇ_)
+open import Agda.Builtin.Bool using (Bool; true; false)
+
+infixr 0 if_then_else_
+
+if_then_else_ : {A : Set} → Bool → A → A → A
+if true then x else y = x
+if false then x else y = y
+
+-- The short escape letter `quoted` writes for a byte, if any.
+letter : ℕ → Maybe ℕ
+letter b =
+  if b == 34 then just 34 else if b == 92 then just 92 else
+  if b == 8 then just 98 else if b == 12 then just 102 else
+  if b == 10 then just 110 else if b == 13 then just 114 else
+  if b == 9 then just 116 else nothing
+
+hex-digit : ℕ → ℕ
+hex-digit d = if d <ᵇ 10 then 48 + d else 87 + d
+
+-- `\u00XX` for a control byte, then the bytes that follow.
+unicode-escape : ℕ → List ℕ → List ℕ
+unicode-escape b k =
+  92 ∷ 117 ∷ 48 ∷ 48 ∷ hex-digit (div-helper 0 15 b 15) ∷
+  hex-digit (mod-helper 0 15 b 15) ∷ k
+
+escape-with : Maybe ℕ → ℕ → List ℕ → List ℕ
+escape-with (just c) b k = 92 ∷ c ∷ k
+escape-with nothing b k = if b <ᵇ 32 then unicode-escape b k else b ∷ k
+
+-- The bytes `quoted` writes for the body bs and its closing quote, in front
+-- of the output k that follows them.
+written : List ℕ → List ℕ → List ℕ
+written [] k = 34 ∷ k
+written (b ∷ bs) k = escape-with (letter b) b (written bs k)
+
+-- The scalar `escaped_scalar` returns for a byte after a backslash.
+unletter : ℕ → Maybe ℕ
+unletter c =
+  if c == 34 then just 34 else if c == 92 then just 92 else
+  if c == 47 then just 47 else if c == 98 then just 8 else
+  if c == 102 then just 12 else if c == 110 then just 10 else
+  if c == 114 then just 13 else if c == 116 then just 9 else nothing
+
+hex-value : ℕ → Maybe ℕ
+hex-value c =
+  if c <ᵇ 48 then nothing else if c <ᵇ 58 then just (c ∸ 48) else
+  if c <ᵇ 65 then nothing else if c <ᵇ 71 then just (c ∸ 55) else
+  if c <ᵇ 97 then nothing else if c <ᵇ 103 then just (c ∸ 87) else nothing
+  where
+  open import Agda.Builtin.Nat using () renaming (_-_ to _∸_)
+
+Read : Set
+Read = Maybe (List ℕ × List ℕ)
+
+cons : ℕ → Read → Read
+cons v (just (vs , rest)) = just (v ∷ vs , rest)
+cons v nothing = nothing
+
+ascii : Maybe ℕ → Maybe ℕ → Maybe ℕ → Maybe ℕ → Maybe ℕ
+ascii (just a) (just b) (just c) (just d) =
+  if v <ᵇ 128 then just v else nothing
+  where
+  v = d + 16 * (c + 16 * (b + 16 * a))
+ascii _ _ _ _ = nothing
+
+-- Reading a string body: the decoded bytes and the input after the quote.
+mutual
+  body : List ℕ → Read
+  body [] = nothing
+  body (b ∷ rest) = byte (b == 34) (b == 92) (b <ᵇ 32) b rest
+
+  byte : (closing backslash low : Bool) → ℕ → List ℕ → Read
+  byte true backslash low b rest = just ([] , rest)
+  byte false true low b rest = escaped rest
+  byte false false true b rest = nothing
+  byte false false false b rest = cons b (body rest)
+
+  escaped : List ℕ → Read
+  escaped [] = nothing
+  escaped (c ∷ rest) = after-backslash (c == 117) (unletter c) rest
+
+  after-backslash : Bool → Maybe ℕ → List ℕ → Read
+  after-backslash true found rest = unicode rest
+  after-backslash false (just v) rest = cons v (body rest)
+  after-backslash false nothing rest = nothing
+
+  unicode : List ℕ → Read
+  unicode (a ∷ b ∷ c ∷ d ∷ rest) =
+    resolved (ascii (hex-value a) (hex-value b) (hex-value c) (hex-value d))
+      rest
+  unicode _ = nothing
+
+  resolved : Maybe ℕ → List ℕ → Read
+  resolved (just v) rest = cons v (body rest)
+  resolved nothing rest = nothing
+
+==-sound : ∀ m n → (m == n) ≡ true → m ≡ n
+==-sound zero zero p = refl
+==-sound (suc m) (suc n) p = cong suc (==-sound m n p)
+
+-- Every control byte reads back from its `\u00XX` escape, checked byte by
+-- byte. Bytes 16 to 31 are written as 16 + b because Agda expands literal
+-- patterns only up to 20.
+control-high : ∀ b k → (b <ᵇ 16) ≡ true →
+  body (unicode-escape (16 + b) k) ≡ cons (16 + b) (body k)
+control-high 0 k below = refl
+control-high 1 k below = refl
+control-high 2 k below = refl
+control-high 3 k below = refl
+control-high 4 k below = refl
+control-high 5 k below = refl
+control-high 6 k below = refl
+control-high 7 k below = refl
+control-high 8 k below = refl
+control-high 9 k below = refl
+control-high 10 k below = refl
+control-high 11 k below = refl
+control-high 12 k below = refl
+control-high 13 k below = refl
+control-high 14 k below = refl
+control-high 15 k below = refl
+control-high (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc b)))))))))))))))) k ()
+
+control : ∀ b k → (b <ᵇ 32) ≡ true → body (unicode-escape b k) ≡ cons b (body k)
+control 0 k below = refl
+control 1 k below = refl
+control 2 k below = refl
+control 3 k below = refl
+control 4 k below = refl
+control 5 k below = refl
+control 6 k below = refl
+control 7 k below = refl
+control 8 k below = refl
+control 9 k below = refl
+control 10 k below = refl
+control 11 k below = refl
+control 12 k below = refl
+control 13 k below = refl
+control 14 k below = refl
+control 15 k below = refl
+control (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc b)))))))))))))))) k below = control-high b k below
+
+-- Each byte the renderer writes reads back as itself.
+step : ∀ b k → body (escape-with (letter b) b k) ≡ cons b (body k)
+step b k with b == 34 in e34
+... | true rewrite ==-sound b 34 e34 = refl
+... | false with b == 92 in e92
+...   | true rewrite ==-sound b 92 e92 = refl
+...   | false with b == 8 in e8
+...     | true rewrite ==-sound b 8 e8 = refl
+...     | false with b == 12 in e12
+...       | true rewrite ==-sound b 12 e12 = refl
+...       | false with b == 10 in e10
+...         | true rewrite ==-sound b 10 e10 = refl
+...         | false with b == 13 in e13
+...           | true rewrite ==-sound b 13 e13 = refl
+...           | false with b == 9 in e9
+...             | true rewrite ==-sound b 9 e9 = refl
+...             | false with b <ᵇ 32 in below
+...               | true = control b k below
+...               | false rewrite e34 | e92 | below = refl
+
+-- Reading what the renderer wrote returns the body and stops right after
+-- its closing quote.
+body-written : ∀ bs k → body (written bs k) ≡ just (bs , k)
+body-written [] k = refl
+body-written (b ∷ bs) k =
+  trans (step b (written bs k)) (cong (cons b) (body-written bs k))
+
+-- So distinct bodies are written as distinct bytes.
+written-injective : ∀ bs cs k → written bs k ≡ written cs k → bs ≡ cs
+written-injective bs cs k same = first (just-injective′
+  (trans (sym (body-written bs k))
+    (trans (cong body same) (body-written cs k))))
+  where
+  just-injective′ : ∀ {A : Set} {x y : A} → just x ≡ just y → x ≡ y
+  just-injective′ refl = refl
+  first : ∀ {x y r s : List ℕ} → (x , r) ≡ (y , s) → x ≡ y
+  first refl = refl
