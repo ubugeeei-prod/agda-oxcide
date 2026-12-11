@@ -1,8 +1,8 @@
 type t
 (** A serial LSP session over the shared workspace. Incremental synchronization,
-    versioned diagnostics, formatting edits, flat document symbols, and checked
-    proof actions use the same cached syntax. Proof actions require negotiated
-    support for code-action literals and versioned document edits. *)
+    versioned diagnostics, document and range formatting, flat document symbols,
+    and checked proof actions use the same cached syntax. Proof actions require
+    negotiated support for code-action literals and versioned document edits. *)
 
 type files = {
   includes : string list @@ global;

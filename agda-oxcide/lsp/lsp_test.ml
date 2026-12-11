@@ -1,5 +1,7 @@
 let describe, require, equal_int = Test.(describe, require, equal_int)
-let equal_string, same, fail = Test.(equal_string, same, fail)
+
+let equal_string, same, fail, assert_eq =
+  Test.(equal_string, same, fail, assert_eq)
 
 let () =
   describe "lsp" @@ fun it ->
@@ -61,30 +63,27 @@ let () =
   let replace session version text =
     change session version [ object_ [ ("text", Json.string text) ] ]
   in
-  let edit (first_line, first_column) (last_line, last_column) text =
-    let position line character =
+  let range first last =
+    let position (line, character) =
       object_ [ ("line", Json.int line); ("character", Json.int character) ]
     in
-    object_
-      [
-        ( "range",
-          object_
-            [
-              ("start", position first_line first_column);
-              ("end", position last_line last_column);
-            ] );
-        ("text", Json.string text);
-      ]
+    object_ [ ("start", position first); ("end", position last) ]
+  in
+  let edit first last text =
+    object_ [ ("range", range first last); ("text", Json.string text) ]
   in
   let document_params = object_ [ ("textDocument", identifier) ] in
-  let format_params =
-    object_
-      [
-        ("textDocument", identifier);
-        ( "options",
-          object_ [ ("tabSize", Json.int 2); ("insertSpaces", Json.bool true) ]
-        );
-      ]
+  let format_fields =
+    [
+      ("textDocument", identifier);
+      ( "options",
+        object_ [ ("tabSize", Json.int 2); ("insertSpaces", Json.bool true) ] );
+    ]
+  in
+  let format_params = object_ format_fields in
+  let range_format session first last =
+    call session "textDocument/rangeFormatting"
+      (object_ (("range", range first last) :: format_fields))
   in
   it
     "should ensure that lifecycle and capabilities describe implemented \
@@ -100,6 +99,9 @@ let () =
         (Json.render (field capabilities "positionEncoding"));
       equal_int ~expected:2
         (int_field (field capabilities "textDocumentSync") "change");
+      assert_eq
+        ~expected:(Some (Json.bool true))
+        (Json.member capabilities "documentRangeFormattingProvider");
       require
         (Json.member capabilities "hoverProvider" = None)
         "advertised unimplemented hover";
@@ -217,6 +219,52 @@ let () =
       equal_int ~expected:1 counters.scans;
       equal_int ~expected:1 counters.parses;
       equal_int ~expected:1 counters.checks);
+  it "should return only complete formatting edits inside a UTF-16 selection"
+    (fun () ->
+      let session = Lsp.create () in
+      ignore (initialize session);
+      ignore (open_document session "😀 : Set₁  \r\n😀 = Set\t \r\n");
+      assert_eq ~show:Json.render
+        ~expected:
+          (Json.array
+             [
+               object_
+                 [
+                   ("range", range (0, 9) (0, 11)); ("newText", Json.string "");
+                 ];
+             ])
+        (result (range_format session (0, 0) (0, 99)));
+      assert_eq ~show:Json.render ~expected:(Json.array [])
+        (result (range_format session (0, 10) (1, 0))));
+  it "should insert a final newline only for a nonempty selection reaching EOF"
+    (fun () ->
+      let session = Lsp.create () in
+      ignore (initialize session);
+      ignore (open_document session "x : Set₁\nx = Set");
+      assert_eq ~show:Json.render ~expected:(Json.array [])
+        (result (range_format session (1, 0) (1, 6)));
+      assert_eq ~show:Json.render ~expected:(Json.array [])
+        (result (range_format session (1, 7) (1, 99)));
+      assert_eq ~show:Json.render
+        ~expected:
+          (Json.array
+             [
+               object_
+                 [
+                   ("range", range (1, 7) (1, 7)); ("newText", Json.string "\n");
+                 ];
+             ])
+        (result (range_format session (1, 0) (1, 7))));
+  it "should reject malformed formatting selections" (fun () ->
+      let session = Lsp.create () in
+      ignore (initialize session);
+      ignore (open_document session "😀 : Set₁\n😀 = Set\n");
+      equal_int ~expected:(-32602)
+        (error_code (range_format session (0, 1) (0, 3)));
+      equal_int ~expected:(-32602)
+        (error_code (range_format session (1, 0) (0, 0)));
+      equal_int ~expected:(-32602)
+        (error_code (range_format session (0, 0) (3, 0))));
   it
     "should ensure that goals invalidate success and stale messages cannot \
      rewind" (fun () ->

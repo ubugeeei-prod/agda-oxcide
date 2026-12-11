@@ -19,8 +19,7 @@ let formatting_document document value =
   | _ -> invalid "expected insertSpaces boolean");
   document
 
-let formatting document =
-  let edits = checked_tool (Workspace.fmt document) in
+let format_edits document edits =
   if List.length edits > 4096 then resource ();
   Json.array
     (List.map
@@ -31,6 +30,9 @@ let formatting document =
              ("newText", Json.string edit.inserted);
            ])
        edits)
+
+let formatting document =
+  format_edits document (checked_tool (Workspace.fmt document))
 
 type selected_range = {
   first_line : int;
@@ -55,6 +57,26 @@ let selected_range value =
     || (first_line = last_line && first_column > last_column)
   then invalid "reversed editor range";
   { first_line; first_column; last_line; last_column }
+
+let range_formatting document value =
+  let selection = selected_range (required value "range") in
+  let index = Workspace.positions document in
+  let offset ~line ~character =
+    try Index.byte_offset_clamped index ~line ~character
+    with Invalid_argument _ -> invalid "invalid UTF-16 formatting position"
+  in
+  let first =
+    offset ~line:selection.first_line ~character:selection.first_column
+  in
+  let last =
+    offset ~line:selection.last_line ~character:selection.last_column
+  in
+  if first = last then Json.array []
+  else
+    checked_tool (Workspace.fmt document)
+    |> List.filter (fun (edit : Fmt.edit) ->
+           edit.start >= first && edit.start + edit.removed <= last)
+    |> format_edits document
 
 (* Editor positions as [(line, character)], ordered line first. *)
 let before (line, character) (other_line, other_character) =

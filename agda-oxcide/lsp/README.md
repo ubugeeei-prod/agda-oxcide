@@ -3,8 +3,9 @@
 Run `agx lsp [--include DIR]...` with a client's standard input/output
 transport. The serial session
 implements initialization, shutdown, incremental document synchronization,
-versioned check/lint diagnostics, formatting edits, flat document symbols, and
-checked proof code actions for clients supporting versioned document edits.
+versioned check/lint diagnostics, document and range formatting, flat document
+symbols, and checked proof code actions for clients supporting versioned
+document edits.
 Every feature reads the shared document queries. UTF-16 ranges come from the
 owned text index. Protocol output contains framed JSON only.
 
@@ -25,6 +26,11 @@ surrogate pair are rejected. Range work shares a per-notification budget.
 Stale versions are ignored. A rejected newer update
 invalidates the document's synchronized state: reopen it before requesting
 analysis. Closing clears diagnostics. Document versions use signed LSP integers.
+
+Range formatting returns complete formatter edits contained in the UTF-16
+selection. A nonempty selection reaching the end of the document can include
+the final-newline insertion. Empty selections return no edits. Invalid lines,
+reversed ranges, and positions splitting a surrogate pair are rejected.
 
 For local file URIs, the server searches the checked module's root, each
 `--include` directory in order, and the embedded builtins. An open document

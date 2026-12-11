@@ -58,6 +58,7 @@ let server_capabilities ~proof_actions =
        ( "textDocumentSync",
          object_ [ ("openClose", Json.bool true); ("change", Json.int 2) ] );
        ("documentFormattingProvider", Json.bool true);
+       ("documentRangeFormattingProvider", Json.bool true);
        ("documentSymbolProvider", Json.bool true);
      ]
     @ if proof_actions then [ ("codeActionProvider", Json.bool true) ] else [])
@@ -134,6 +135,7 @@ type method_kind =
   | Watched_files
   | Shutdown_request
   | Format
+  | Range_format
   | Symbols
   | Actions
   | Unknown
@@ -149,13 +151,15 @@ let method_kind = function
   | "workspace/didChangeWatchedFiles" -> Watched_files
   | "shutdown" -> Shutdown_request
   | "textDocument/formatting" -> Format
+  | "textDocument/rangeFormatting" -> Range_format
   | "textDocument/documentSymbol" -> Symbols
   | "textDocument/codeAction" -> Actions
   | _ -> Unknown
 
 let is_notification = function
   | Initialized | Exit | Ignore | Open | Change | Close | Watched_files -> true
-  | Initialize | Shutdown_request | Format | Symbols | Actions | Unknown ->
+  | Initialize | Shutdown_request | Format | Range_format | Symbols | Actions
+  | Unknown ->
       false
 
 (* The response, or for a notification the log message, that reports a
@@ -201,12 +205,14 @@ let serve session (files @ local) (request : Json_rpc.request) method_ ~reply
   | Shutdown_request when not notification ->
       session.phase <- Shutdown;
       reply Json.null
-  | Format when not notification ->
+  | (Format | Range_format) when not notification ->
       let value = params request in
       let document =
         Edits.formatting_document (open_document session value) value
       in
-      reply (Edits.formatting document)
+      reply
+        (if method_ = Range_format then Edits.range_formatting document value
+         else Edits.formatting document)
   | Symbols when not notification ->
       reply (Outline.symbols (open_document session (params request)))
   | Actions when (not notification) && session.proof_actions ->
