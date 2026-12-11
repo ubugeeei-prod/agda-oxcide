@@ -1118,14 +1118,15 @@ let rec constructor_result_head e level type_ =
 (* Check the unique candidate as an ordinary constructor. Only a datatype
    value expected directly in this context supplies its parameters. *)
 let check_constructor ~apply ~check e ctx token ~use ids arguments expected =
-  (* An absurd function among the operands needs its domain, which the
-     result type may determine: [cons (λ ()) none] against
-     [Fresh (x ∷ [])]. Such an application is checked as a function
-     application, which compares the result first, as Agda postpones the
-     absurd lambda until its type is known. *)
+  (* An absurd function or a function given by clauses among the operands
+     needs its domain, which the result type may determine:
+     [cons (λ ()) none] against [Fresh (x ∷ [])], or
+     [(λ { (there ()) }) ∷ …] against [Apart (0 ∷ 1 ∷ [])]. Such an
+     application is checked as a function application, which compares the
+     result first, as Agda postpones the lambda until its type is known. *)
   let rec absurd (expr : Parse.expr) =
     match expr.form with
-    | Parse.Absurd_lambda _ -> true
+    | Parse.Absurd_lambda _ | Parse.Ext_lambda _ -> true
     | Parse.Paren inner -> absurd inner
     | _ -> false
   in

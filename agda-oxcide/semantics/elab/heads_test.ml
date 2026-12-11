@@ -703,7 +703,27 @@ data Fresh {A : Set} : List A → Set where
         (fresh
        ^ "two : (x : ℕ) → Fresh (x ∷ x ∷ [])\n\
           two x = cons (λ ()) (cons (λ ()) none)\n")
-        "not absurd");
+        "not absurd";
+      (* So does a pattern lambda: pinned Agda 2.8.0 accepts [ok] and
+         reports the missing case [here] in [bad]. *)
+      let apart =
+        {|
+data _∈′_ (a : ℕ) : List ℕ → Set where
+  here : ∀ {as} → a ∈′ (a ∷ as)
+  there : ∀ {b as} → a ∈′ as → a ∈′ (b ∷ as)
+data Apart : List ℕ → Set where
+  nil : Apart []
+  _∷_ : ∀ {a as} → (a ∈′ as → ⊥) → Apart as → Apart (a ∷ as)
+|}
+      in
+      accepts
+        (apart
+       ^ "ok : Apart (0 ∷ 1 ∷ [])\nok = (λ { (there ()) }) ∷ ((λ ()) ∷ nil)\n");
+      rejects
+        (apart
+       ^ "bad : Apart (0 ∷ 0 ∷ [])\nbad = (λ { (there ()) }) ∷ ((λ ()) ∷ nil)\n"
+        )
+        "incomplete pattern matching");
   it "should check a pattern lambda after a later operand solves its domain"
     (fun () ->
       let tree =

@@ -52,6 +52,11 @@ has to update the count. `AGX_PATTERN_LAMBDA_DUMP`,
 of another seed to a directory with agx's verdicts. When the dump
 variable is set, the pinned comparison is skipped.
 
+Later, a constructor application with a pattern-lambda operand is checked
+as a function application, which compares the result first. The indices
+are then known when the lambda is checked, all 3,000 cases agree, and the
+test no longer counts known rejections.
+
 The generator avoids overlapping clauses. agx rejects an unreachable
 clause that Agda only warns about (decisions 0064 and 0504), so such
 clauses would only add known wrong rejections. An earlier draft that
