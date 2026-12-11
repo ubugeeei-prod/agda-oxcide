@@ -41,7 +41,9 @@ stage records its own result; missing stages fail the completion gate.
   ownership failures. See [the native adapter](native/README.md).
 - [x] Exact direct Cranelift pins, a locked transitive dependency graph, retained
   license grants, and automated comparisons with source notices.
-- [ ] Lower checked terms and case trees, define runtime representation and
+- [x] Lower bounded, closed Boolean definitions and single-split selectors from
+  checked HIR into one verified, loop-free Cranelift function.
+- [ ] Lower general checked terms and case trees, define runtime representation and
   erasure, and enforce execution budgets before exposing user programs to JIT.
 - [ ] Complete `agx build` and `agx run`, including standalone linking and
   upstream behavior comparisons. Backend tests alone do not establish these.

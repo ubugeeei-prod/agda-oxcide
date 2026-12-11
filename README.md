@@ -43,9 +43,10 @@ dependent pattern matching, `with` and `rewrite`, records with eta, modules and
 imports, generalizable variables, and positivity, coverage, and termination
 checking. Every Agda specification colocated in this repository is checked by
 agx itself as part of `./x check`, alongside upstream Agda.
-The [native adapter](agda-oxcide/native/README.md) constructs Cranelift IR in
-memory and supports verified JIT execution and host object output. Lowering
-checked Agda terms and the `agx build` and `agx run` workflows remain open.
+The native adapter constructs Cranelift IR in memory and supports verified
+JIT execution and host object output. It lowers a bounded subset of checked
+Boolean computations. General lowering and the `agx build` and `agx run`
+workflows remain open. [Native adapter](agda-oxcide/native/README.md)
 Instance search resolves checked candidates in scope. Coinduction, reflection,
 and cubical features remain open. [Roadmap](agda-oxcide/roadmap.md)
 
