@@ -6,7 +6,7 @@ Each case runs as `agda --no-libraries -i .x/fixtures/owned/features <file>`
 with its own `OPTIONS`. The agx status records `agx check` at the commit that
 added the case. A reject case that agx accepts is a parity gap.
 
-agx status: of 8 accept cases, agx accepts 5; of 11 reject cases, agx rejects 10.
+agx status: of 8 accept cases, agx accepts 6; of 11 reject cases, agx rejects 11.
 
 - `ex01_sorted_list_equal`: accept; agx accepts. Marking an embedded proof irrelevant makes lists with different proofs definitionally equal.
 - `ex02_sorted_list_relevant`: reject; agx rejects. With a relevant proof argument, the two lists are not definitionally equal.
@@ -17,8 +17,8 @@ agx status: of 8 accept cases, agx accepts 5; of 11 reject cases, agx rejects 10
 - `ex07_dotted_result`: reject; agx rejects. The return type of a function cannot be marked irrelevant.
 - `ex08_match_irrelevant`: reject; agx rejects. Pattern matching on an irrelevant argument would let the result depend on it.
 - `ex09_match_irrelevant_pair`: reject; agx rejects. Matching an irrelevant record is rejected too: the second component's type would mention the irrelevant first component.
-- `ex10_irrelevant_definitions`: accept; agx rejects (not yet supported). Functions and postulates declared with a dot are irrelevant; they may be used as arguments in irrelevant positions.
-- `ex11_irrelevant_definition_used`: reject; agx accepts **(wrong acceptance)**. An irrelevant postulate can assume anything, so it must never be used relevantly; otherwise it would prove ⊥.
+- `ex10_irrelevant_definitions`: accept; agx accepts. Functions and postulates declared with a dot are irrelevant; they may be used as arguments in irrelevant positions.
+- `ex11_irrelevant_definition_used`: reject; agx rejects. An irrelevant postulate can assume anything, so it must never be used relevantly; otherwise it would prove ⊥.
 - `ex12_irrelevant_fields`: accept; agx accepts. Record fields may be irrelevant; a subset type carries an irrelevant membership certificate.
 - `ex13_projection_needs_flag`: reject; agx rejects. Projections of irrelevant fields may only be used with the unsafe option --irrelevant-projections.
 - `ex14_irrelevant_projections`: accept; agx rejects (not yet supported). With --irrelevant-projections, the projection exists and is itself irrelevant.

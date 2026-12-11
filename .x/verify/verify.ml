@@ -955,6 +955,7 @@ let check_owned_oracle agda ~version =
       "sort_shadow";
       "split_order_fields";
       "trailing_hidden_bound";
+      "irrelevant_definitions";
       "builtin_modules";
       "own_natural";
       "index_cycles";

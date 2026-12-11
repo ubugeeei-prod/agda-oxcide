@@ -290,6 +290,9 @@ type state = {
   mutable scoped_instances : scoped_instance list;
   mutable erased_instances : erased_instance list;
   mutable erasing : int;
+  (* Within the clauses of an irrelevant definition, which can use other
+     irrelevant definitions but not irrelevant variables. *)
+  mutable irrelevant_body : bool;
   mutable deferred : (int * int * int) list;
   (* Collect checked modules until the function's case tree is complete.
      Constructor order does not determine source scope. *)

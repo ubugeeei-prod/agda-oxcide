@@ -28,6 +28,7 @@
   ../../../.x/fixtures/owned/split_order_fields.agda
   ../../../.x/fixtures/owned/split_order_stuck.agda
   ../../../.x/fixtures/owned/trailing_hidden_bound.agda
+  ../../../.x/fixtures/owned/irrelevant_definitions.agda
   ../../../.x/fixtures/owned/wrong_type.agda))
 
 (install

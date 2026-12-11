@@ -645,4 +645,4 @@ b = refl
         "unsupported: abstract and opaque blocks";
       rejects "module M (n : ℕ) where\n  instance\n    x : ℕ\n    x = n\n"
         "unsupported: instance declarations in a parameterized or local context";
-      rejects ".x : ℕ\n.x = 0\n" "unsupported")
+      rejects "variable\n  .x : ℕ\n" "unsupported: irrelevant generalizable")

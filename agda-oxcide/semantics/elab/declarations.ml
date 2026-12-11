@@ -95,11 +95,11 @@ and declare_one e ctx (declaration : Parse.declaration) =
   | Parse.Unquote _ -> unsupported e token "reflection"
   | Parse.Unfolding _ -> unsupported e token "abstract and opaque blocks"
   | Parse.Signature { names; type_; irrelevant; visibility; _ } ->
-      if irrelevant then unsupported e token "irrelevant definitions";
       if visibility <> Parse.Explicit then
         fail e token "only record fields can be declared hidden";
       List.iter
-        (fun name -> declare_signature e ctx ~postulate:false name type_)
+        (fun name ->
+          declare_signature ~irrelevant e ctx ~postulate:false name type_)
         names
   | Parse.Block (kind, inner) -> (
       match kind with
@@ -109,13 +109,10 @@ and declare_one e ctx (declaration : Parse.declaration) =
             (fun (inner : Parse.declaration) ->
               match inner.decl with
               | Parse.Signature { names; type_; irrelevant; _ } ->
-                  (* A dotted postulate may only be used in irrelevant
-                     positions, which agx does not track for declarations. *)
-                  if irrelevant then
-                    unsupported e inner.token "irrelevant definitions";
                   List.iter
                     (fun name ->
-                      declare_signature e ctx ~postulate:true name type_)
+                      declare_signature ~irrelevant e ctx ~postulate:true name
+                        type_)
                     names
               | _ -> fail e inner.token "only type signatures can be postulated")
             inner
@@ -167,7 +164,10 @@ and declare_one e ctx (declaration : Parse.declaration) =
           List.iter
             (fun (inner : Parse.declaration) ->
               match inner.decl with
-              | Parse.Signature { names; type_; _ } ->
+              | Parse.Signature { names; type_; irrelevant; _ } ->
+                  if irrelevant then
+                    unsupported e inner.token
+                      "irrelevant generalizable variables";
                   List.iter
                     (fun name -> declare_variable e ctx name type_)
                     names

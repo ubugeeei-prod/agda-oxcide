@@ -324,7 +324,14 @@ let rec define_clauses e ctx clauses (on_anonymous @ local) =
           let mine, rest = own [] clauses in
           (match function_of e name with
           | Some id ->
-              define_group e ctx id name head mine;
+              (* Like upstream, the clauses of an irrelevant definition
+                 can use irrelevant definitions; irrelevant variables stay
+                 unusable without --irrelevant-projections. *)
+              let outer = e.irrelevant_body in
+              if Ids.mem e.session.irrelevant id then e.irrelevant_body <- true;
+              Fun.protect
+                ~finally:(fun () -> e.irrelevant_body <- outer)
+                (fun () -> define_group e ctx id name head mine);
               if name = "_" then on_anonymous head id
           | None ->
               if Spellings.mem name e.declared then
@@ -342,7 +349,10 @@ let rec define_clauses e ctx clauses (on_anonymous @ local) =
           if rest <> [] then
             define_clauses e (after_let_group e ctx before) rest on_anonymous)
 
-let declare_signature e ctx ~postulate name (type_ : Parse.expr) =
+(* A dotted signature declares an irrelevant definition: its clauses are
+   checked as irrelevant, and it can only be used in irrelevant positions. *)
+let declare_signature ?(irrelevant = false) e ctx ~postulate name
+    (type_ : Parse.expr) =
   let mark = Core.meta_count e.core in
   let term, _, _ = signature e ctx type_ in
   (* The clauses of a function may still determine parts of its signature. *)
@@ -352,6 +362,7 @@ let declare_signature e ctx ~postulate name (type_ : Parse.expr) =
   let spelling = if anonymous then "_" else text e name in
   if not anonymous then fresh e name spelling Definition;
   let id = add_function e ctx spelling term in
+  if irrelevant then Ids.replace e.session.irrelevant id ();
   if postulate then (Core.global e.core id).definition <- Axiom
   else (
     e.pending <- (id, name) :: e.pending;

@@ -321,6 +321,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       scoped_instances = [];
       erased_instances = [];
       erasing = 0;
+      irrelevant_body = false;
       deferred = [];
       clause_modules = [];
       clause_mode = Complete;

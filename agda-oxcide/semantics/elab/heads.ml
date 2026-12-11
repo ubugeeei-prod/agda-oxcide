@@ -34,7 +34,13 @@ let irrelevant_projection e token =
 
 let head_of_entity e ctx token = function
   | Global { id; prefix; _ } ->
-      if Ids.mem e.session.irrelevant id then irrelevant_projection e token;
+      if Ids.mem e.session.irrelevant id then
+        if Ids.mem e.session.field_names id then irrelevant_projection e token
+        else if e.erasing = 0 && not e.irrelevant_body then
+          fail e token
+            (Printf.sprintf
+               "%s is declared irrelevant, so it cannot be used here"
+               (text e token));
       let term, type_ = global_reference e ctx id prefix in
       Head_term (term, type_)
   | Constructors ids -> Head_constructors ids
