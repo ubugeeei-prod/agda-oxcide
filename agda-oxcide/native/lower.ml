@@ -39,29 +39,24 @@ let lower checked ~entry =
         Error
           (Unsupported "entry must be a zero-argument Bool or Nat definition")
 
-let run = function
-  | Boolean program ->
-      Lower_bool.run program
-      |> Result.map (fun value -> Bool value)
-      |> Result.map_error bool_error
-  | Natural program ->
-      Lower_nat.run program
-      |> Result.map (fun value -> Nat value)
-      |> Result.map_error nat_error
+(* Apply the matching operation of the lowering that admitted the program. *)
+let backend ~bool ~nat = function
+  | Boolean program -> bool program |> Result.map_error bool_error
+  | Natural program -> nat program |> Result.map_error nat_error
 
-let dump = function
-  | Boolean program -> Lower_bool.dump program |> Result.map_error bool_error
-  | Natural program -> Lower_nat.dump program |> Result.map_error nat_error
+let run =
+  backend
+    ~bool:(fun program ->
+      Lower_bool.run program |> Result.map (fun value -> Bool value))
+    ~nat:(fun program ->
+      Lower_nat.run program |> Result.map (fun value -> Nat value))
+
+let dump = backend ~bool:Lower_bool.dump ~nat:Lower_nat.dump
 
 let object_code ~max_bytes program =
-  let artifact =
-    match program with
-    | Boolean program ->
-        Lower_bool.object_code program |> Result.map_error bool_error
-    | Natural program ->
-        Lower_nat.object_code program |> Result.map_error nat_error
-  in
-  match artifact with
+  match
+    backend ~bool:Lower_bool.object_code ~nat:Lower_nat.object_code program
+  with
   | Ok bytes when String.length bytes > max_bytes ->
       Error (Limit "native object byte budget exhausted")
   | result -> result
