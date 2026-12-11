@@ -2,8 +2,11 @@ owned/rejected/coverage/abstraction_gap.agda:9:1: typing: incomplete pattern mat
 owned/rejected/coverage/char_gap.agda:9:1: typing: incomplete pattern matching: no clause covers (_)
 owned/rejected/coverage/copattern_missing.agda:14:7: typing: incomplete pattern matching: no clause defines the field second of half
 owned/rejected/coverage/fin_coverage.agda:12:1: typing: incomplete pattern matching: no clause covers (suc n) (fzero (suc n))
+owned/rejected/coverage/inhabited_equation.agda:12:10: typing: this pattern is not absurd: the constructor refl applies
+owned/rejected/coverage/inhabited_fin.agda:16:7: typing: this pattern is not absurd: the constructor fzero applies
 owned/rejected/coverage/le_gap.agda:12:1: typing: incomplete pattern matching: no clause covers (suc m) (suc (suc n)) (s≤s (suc m) (suc n) (s≤s m n _))
 owned/rejected/coverage/literal_gap.agda:9:1: typing: incomplete pattern matching: no clause covers (suc (suc n))
 owned/rejected/coverage/missing_clause.agda:9:1: typing: incomplete pattern matching: no clause covers (false) (false)
 owned/rejected/coverage/missing_suc.agda:12:1: typing: incomplete pattern matching: no clause covers (A) (0) ([])
 owned/rejected/coverage/not_empty.agda:10:7: typing: this pattern is not absurd: the constructor zero applies
+owned/rejected/coverage/unknown_carrier.agda:12:7: typing: cannot match on a value of type A: it is not a defined datatype
