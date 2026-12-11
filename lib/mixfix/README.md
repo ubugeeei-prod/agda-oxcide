@@ -28,7 +28,10 @@ Candidates that share a first part are tried longest first. While an operator
 waits for its next name part, a token with that spelling ends the current hole
 even when it could also continue the hole as an operator of its own; if that
 choice fails, the other is tried. Backtracking is bounded by a step budget, and
-exceeding it is `Resource_exhausted`, distinct from a parse error.
+exceeding it is `Resource_exhausted`, distinct from a parse error. Each pass
+remembers the outcome of every expression parsed from a token at a floor
+with an awaited part, so a repeated attempt costs one step instead of parsing
+again.
 
 The safe model proves how many holes a name has, which operands a level
 admits, that operators which may meet at one level belong to one form, and

@@ -455,4 +455,57 @@ let () =
       (* A long chain stays linear in practice. *)
       match Mixfix.resolve ~max_steps:10_000 (tokens (words @ [ "a" ])) with
       | Ok _ -> ()
-      | Error _ -> fail "a long left-associative chain did not parse")
+      | Error _ -> fail "a long left-associative chain did not parse");
+  it "should parse each hole once in chains whose operators share a part"
+    (fun () ->
+      (* Equational reasoning: both step forms begin with [≈⟨], so the hole
+         of a step that ends with [⟨] is first tried up to a [⟩]. Without
+         remembering parsed holes, [⟨] then opens [_⟨_⟩_] over the rest of
+         the chain, and the attempts grow exponentially with its length. *)
+      let chain =
+        List.filter_map
+          (fun (name, fixity) -> Mixfix.notation name fixity)
+          [
+            ("begin_", fixity Mixfix.Non 1.0);
+            ("_≈⟨_⟩_", fixity Mixfix.Right 2.0);
+            ("_≈⟨_⟨_", fixity Mixfix.Right 2.0);
+            ("_∎", fixity Mixfix.Non 3.0);
+            ("_⟨_⟩_", fixity Mixfix.Left 0.0);
+            ("_$_", fixity Mixfix.Right (-1.0));
+          ]
+      in
+      let token word =
+        match
+          List.filter
+            (fun (notation : Mixfix.notation) ->
+              Array.exists (String.equal word) notation.parts)
+            chain
+        with
+        | [] -> Mixfix.Atom word
+        | candidates -> Mixfix.Part (word, word, candidates)
+      in
+      let steps = 16 in
+      let words =
+        "begin" :: "x0"
+        :: List.concat
+             (List.init steps (fun index ->
+                  let close = if index mod 3 = 0 then "⟩" else "⟨" in
+                  [
+                    "≈⟨"; "p"; "$"; "q"; close; "x" ^ string_of_int (index + 1);
+                  ]))
+        @ [ "∎" ]
+      in
+      let rec expected index =
+        if index = steps then "[_∎ x" ^ string_of_int index ^ "]"
+        else
+          Printf.sprintf "[%s x%d [_$_ p q] %s]"
+            (if index mod 3 = 0 then "_≈⟨_⟩_" else "_≈⟨_⟨_")
+            index
+            (expected (index + 1))
+      in
+      match
+        Mixfix.resolve ~max_steps:5_000 (Array.of_list (List.map token words))
+      with
+      | Ok tree ->
+          equal_string ~expected:("[begin_ " ^ expected 0 ^ "]") (show tree)
+      | Error position -> failf "the chain stopped at token %d" position)

@@ -65,6 +65,12 @@ let same_side found side =
   | Within found, Within side -> found = side
   | (Before | After | Within _), _ -> false
 
+(* The outcome of parsing an expression from one token, with the furthest
+   failure and whether it met a delimiter collision. *)
+type 'atom outcome =
+  | Parsed of 'atom tree * int * int * bool
+  | Failed of int * bool
+
 (* The grammar of Danielsson and Norell. At a precedence level an expression
    is one of three forms, where "tighter" is an expression of a strictly
    higher level or an application:
@@ -207,10 +213,54 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
     | _ -> true
   in
   let level (notation : notation) = notation.fixity.level in
+  (* Backtracking parses the same hole from the same token again, for example
+     at every step of a reasoning chain whose operators share a first part.
+     The outcome depends only on the token, the floor, the awaited part, and
+     the pass, so each pass remembers it. A repeated attempt replays the
+     furthest failure and the delimiter collision it observed, and costs one
+     step. *)
+  let outcomes = Hashtbl.create 64 in
   (* An expression of a level above [floor]. *)
   let rec expression ~stop floor position =
-    let tree, reached, position = start ~stop floor position in
-    continue ~stop floor tree reached false position
+    let key = (position, floor, stop) in
+    match Hashtbl.find_opt outcomes key with
+    | Some outcome -> (
+        spend ();
+        match outcome with
+        | Parsed (tree, next, reached, collision) ->
+            if reached > !furthest then furthest := reached;
+            if collision then delimiter_collision := true;
+            (tree, next)
+        | Failed (reached, collision) ->
+            if collision then delimiter_collision := true;
+            fail reached)
+    | None -> (
+        let outer_furthest = !furthest in
+        let outer_collision = !delimiter_collision in
+        furthest := 0;
+        delimiter_collision := false;
+        let restore () =
+          let reached = !furthest and collision = !delimiter_collision in
+          if outer_furthest > reached then furthest := outer_furthest;
+          if outer_collision then delimiter_collision := true;
+          (reached, collision)
+        in
+        match
+          let tree, reached, position = start ~stop floor position in
+          continue ~stop floor tree reached false position
+        with
+        | tree, next ->
+            let reached, collision = restore () in
+            Hashtbl.replace outcomes key
+              (Parsed (tree, next, reached, collision));
+            (tree, next)
+        | exception No_parse ->
+            let reached, collision = restore () in
+            Hashtbl.replace outcomes key (Failed (reached, collision));
+            raise No_parse
+        | exception error ->
+            ignore (restore ());
+            raise error)
   (* [tree] is complete at level [reached]. [chain] says that it is a
      left-associative form at that level, which may go on. A following
      operator takes it as its first operand if the operator is looser, or
@@ -465,6 +515,7 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
       (* The first parse cut a hole short at a name part that can also
          continue it. Try that reading with the original step budget. *)
       allow_nested_delimiters := true;
+      Hashtbl.reset outcomes;
       parse ()
   | result -> result
 

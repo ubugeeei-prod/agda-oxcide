@@ -261,6 +261,8 @@ The [shorter clause replay](history/2026_12_11_omitted_clause_arguments/README.m
 checks the affected standard-library roots and compares accepted controls.
 The [mixfix equality comparison](history/2026_12_11_mixfix_monomorphic_equality/README.md)
 measures replacing polymorphic equality in operator resolution.
+The [remembered expression comparison](history/2026_12_11_mixfix_hole_outcomes/README.md)
+measures removing exponential backtracking from reasoning chains.
 
 ## Continuous collection
 
