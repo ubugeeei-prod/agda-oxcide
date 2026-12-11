@@ -60,13 +60,13 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch42_coinduction`](ch42_coinduction/README.md) — Coinduction | 20 | 12 | 8 | 12 | 8 |  |  |  |  |  |
 | [`ch43_sized_types`](ch43_sized_types/README.md) — Sized Types | 16 | 9 | 7 | 9 | 7 |  |  |  |  |  |
 | [`ch44_guarded`](ch44_guarded/README.md) — Guarded Type Theory | 10 | 5 | 5 |  |  | 10 |  |  |  |  |
-| [`ch45_cubical`](ch45_cubical/README.md) — Cubical | 32 | 16 | 16 | 8 | 10 | 14 |  |  |  |  |
+| [`ch45_cubical`](ch45_cubical/README.md) — Cubical | 34 | 17 | 17 | 9 | 12 | 13 |  |  |  |  |
 | [`ch46_cubical_compatible`](ch46_cubical_compatible/README.md) — Cubical compatible | 9 | 5 | 4 | 5 | 4 |  |  |  |  |  |
 | [`ch47_two_level`](ch47_two_level/README.md) — Two-Level Type Theory | 14 | 8 | 6 |  | 1 | 13 |  |  |  |  |
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 33 | 18 | 15 | 16 | 13 | 4 |  |  |  |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 14 | 2 |  |  |  |  |  |
-| **Total** | 1029 | 591 | 438 | 480 | 380 | 147 | 1 |  | 21 |  |
+| **Total** | 1031 | 592 | 439 | 481 | 382 | 146 | 1 |  | 21 |  |
 
 ## Wrongly accepted (known)
 

@@ -13,7 +13,7 @@ ex12_partial_faces_disagree	reject	rejected	ch45_cubical/ex12_partial_faces_disa
 ex13_partial_face_missing	reject	rejected	ch45_cubical/ex13_partial_face_missing.agda:13:15: typing: primIMax i (primINeg i) != primINeg i of type I
 ex14_cubical_subtypes	accept	unsupported	ch45_cubical/ex14_cubical_subtypes.agda:13:62: typing: unsupported: the strict universes SSet and SSetω
 ex15_homogeneous_composition	accept	unsupported	ch45_cubical/ex14_cubical_subtypes.agda:13:62: typing: unsupported: the strict universes SSet and SSetω
-ex16_hcomp_base_mismatch	reject	unsupported	ch45_cubical/ex16_hcomp_base_mismatch.agda:13:25: typing: unsupported: hcomp: the cubical Kan operations do not compute in agx yet
+ex16_hcomp_base_mismatch	reject	rejected	ch45_cubical/ex16_hcomp_base_mismatch.agda:13:25: typing: y != x of type A
 ex17_glue_univalence	accept	unsupported	ch45_cubical/ex17_glue_univalence.agda:11:1: typing: unsupported: the builtin module Agda.Builtin.Cubical.Glue
 ex18_circle_and_torus	accept	unsupported	ch45_cubical/ex18_circle_and_torus.agda:15:3: typing: unsupported: higher inductive types (path constructors)
 ex19_hit_boundary_mismatch	reject	unsupported	ch45_cubical/ex18_circle_and_torus.agda:15:3: typing: unsupported: higher inductive types (path constructors)
@@ -30,3 +30,5 @@ ex29_transp_type_formers	accept	accepted
 ex30_transp_stuck_line	reject	rejected	ch45_cubical/ex30_transp_stuck_line.agda:14:11: typing: PathP lzero (λ i → A) (primTransp (λ x → lzero) (λ _ → A) i0 a) (primTransp (λ x → lzero) (λ _ → A) i0 a) !=< PathP lzero (λ i 
 ex31_transp_function_direction	reject	rejected	ch45_cubical/ex31_transp_function_direction.agda:15:18: typing: PathP lzero (λ i → Nat) (f (primTransp (λ j → lzero) (λ j → p (primINeg j)) i0 n)) (f (primTransp (λ j → lzero) (λ j → p 
 ex32_transp_not_fully_applied	reject	rejected	ch45_cubical/ex32_transp_not_fully_applied.agda:13:8: typing: transp must be fully applied
+ex33_hcomp_type_formers	accept	accepted
+ex34_hcomp_not_fully_applied	reject	rejected	ch45_cubical/ex34_hcomp_not_fully_applied.agda:14:9: typing: hcomp must be fully applied

@@ -1013,10 +1013,90 @@ let () =
       rejects_reduced
         "partial : (A : I → Set) → I → A i0 → A i1\npartial A = transp A\n"
         "transp must be fully applied");
+  it "should reduce hcomp and check its base against its sides" (fun () ->
+      let composition =
+        interval
+        ^ "open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)\n\
+           open import Agda.Primitive.Cubical using ()\n\
+          \  renaming (primHComp to hcomp)\n\
+           reflp : {A : Set} {x : A} → x ≡p x\n\
+           reflp {x = x} = λ i → x\n"
+      in
+      let accepts_composed body =
+        accepts ~options:cubical (composition ^ body)
+      in
+      let rejects_composed body fragment =
+        rejects ~options:cubical (composition ^ body) fragment
+      in
+      accepts_composed
+        "compPath : {A : Set} {x y z : A} → x ≡p y → y ≡p z → x ≡p z\n\
+         compPath {x = x} p q i =\n\
+        \  hcomp (λ { j (i = i0) → x ; j (i = i1) → q j }) (p i)\n\
+         ends : {A : Set} {x y z : A} (p : x ≡p y) (q : y ≡p z) →\n\
+        \  compPath p q i0 ≡p x\n\
+         ends p q = reflp\n\
+         full : {A : Set} (a : A) → hcomp {φ = i1} (λ _ _ → a) a ≡p a\n\
+         full a = reflp\n\
+         fun : (f : ℕ → ℕ) (n : ℕ) (i : I) →\n\
+        \  hcomp {A = ℕ → ℕ} {φ = i} (λ _ _ → f) f n ≡p\n\
+        \  hcomp {A = ℕ} {φ = i} (λ _ _ → f n) (f n)\n\
+         fun f n i = reflp\n\
+         eta : (f : ℕ → ℕ) (i : I) →\n\
+        \  hcomp {A = ℕ → ℕ} {φ = i} (λ _ _ → f) f ≡p\n\
+        \  (λ n → hcomp {A = ℕ} {φ = i} (λ _ _ → f n) (f n))\n\
+         eta f i = reflp\n\
+         along : (f : I → ℕ) (k i : I) →\n\
+        \  hcomp {A = I → ℕ} {φ = i} (λ _ _ → f) f k ≡p\n\
+        \  hcomp {A = ℕ} {φ = i} (λ _ _ → f k) (f k)\n\
+         along f k i = reflp\n\
+         square : {A : Set} {x : A} (p : x ≡p x) → (i j : I) →\n\
+        \  Partial (i ∨ ~ i) A\n\
+         square {x = x} p = λ { i j (i = i0) → x ; i j (i = i1) → p j }\n\
+         blank : {A : Set} {x : A} (p : x ≡p x) → I → (i : I) →\n\
+        \  Partial (i ∨ ~ i) A\n\
+         blank {x = x} p = λ { _ i (i = i0) → x ; _ i (i = i1) → p i }\n";
+      (* Upstream keeps these stuck: a variable type, and agx keeps a
+         function stuck when it cannot see the sort of its domain. *)
+      rejects_composed
+        "stuck : {A : Set} (a : A) (i : I) → hcomp {φ = i} (λ _ _ → a) a ≡p a\n\
+         stuck a i = reflp\n"
+        "!=";
+      rejects_composed
+        "stuck : {A : Set} (f : A → ℕ) (a : A) (i : I) →\n\
+        \  hcomp {A = A → ℕ} {φ = i} (λ _ _ → f) f a ≡p f a\n\
+         stuck f a i = reflp\n"
+        "!=";
+      rejects_composed
+        "wrong : {A : Set} (a b : A) → hcomp {φ = i1} (λ j _ → a) a ≡p b\n\
+         wrong a b = reflp\n"
+        "!=";
+      (* The base must agree with the sides at i0. *)
+      rejects_composed
+        "bad : {A : Set} {x y z : A} → x ≡p y → y ≡p z → x ≡p z\n\
+         bad {x = x} p q i =\n\
+        \  hcomp (λ { j (i = i0) → x ; j (i = i1) → q j }) (q i)\n"
+        "y != x of type A";
+      rejects_composed
+        "part : (u : I → Partial i1 ℕ) → ℕ → ℕ\npart u = hcomp u\n"
+        "hcomp must be fully applied";
+      (* Leading variables that differ, or name a constructor, stay
+         refused, and so does a variable where no function is expected. *)
+      rejects_composed
+        "bad : {A : Set} {x : A} (p : x ≡p x) → (i : I) → I →\n\
+        \  Partial (i ∨ ~ i) A\n\
+         bad {x = x} p = λ { j k (j = i0) → x ; k j (k = i1) → p j }\n"
+        "unsupported: cubical face constraints";
+      rejects_composed
+        "bad : Bool → (i : I) → Partial i Bool\n\
+         bad = λ { true i (i = i1) → true }\n"
+        "unsupported: cubical face constraints";
+      rejects_composed "bad : Partial i1 Bool\nbad = λ { j (j = i1) → true }\n"
+        "");
   it "should declare the Kan operations but refuse them at use" (fun () ->
       rejects ~options:cubical
-        (interval ^ "move : {A : Set} → A → A\nmove a = primHComp (λ _ → _) a\n")
-        "primHComp: the cubical Kan operations do not compute";
+        (interval
+       ^ "move : {A : Set} → A → A\nmove a = primComp (λ _ → _) (λ _ → _) a\n")
+        "primComp: the cubical Kan operations do not compute";
       rejects ~options:cubical "primitive\n  primHComp : Set\n"
         "declared only by Agda.Primitive.Cubical";
       rejects ~options:cubical

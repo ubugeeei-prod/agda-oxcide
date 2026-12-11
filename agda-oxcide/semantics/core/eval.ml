@@ -350,6 +350,9 @@ and apply_definition st id definition arguments =
           partial_union st id left_face right_face left right rest arguments
       | Kan (Transport, names), level :: family :: face :: base :: rest ->
           transport st id names level family face base rest arguments
+      | ( Kan (Homogeneous_composition, names),
+          level :: type_ :: face :: sides :: base :: rest ) ->
+          composition st id names level type_ face sides base rest arguments
       | _ -> VDef (id, spine_of arguments))
   | Axiom | Datatype _ ->
       stuck_run st id arguments (VDef (id, spine_of arguments))
@@ -817,6 +820,68 @@ and transport st id names level family face base rest arguments =
                       } ))
           | `Stuck -> stuck line)
       | family -> stuck family)
+
+(* [primHComp {ℓ} {A} {φ} u a] reduces as upstream [primTransHComp] does.
+   It is [u i1 1=1] where [φ] is [i1]. At a function type whose domain is
+   the interval or a type known to be in a universe, applied to [x], it is
+   [hcomp {B x} {φ} (λ i o → u i o x) (a x)]. Every other type keeps the
+   application stuck; decision 0608 records the rules. *)
+and composition st id names level type_ face sides base rest arguments =
+  tick st;
+  let face = force st face in
+  match interval_endpoint st face with
+  | Some Interval_one ->
+      apply_all st
+        (apply st
+           (apply st sides (VDef (names.endpoints.one, [])))
+           (VDef (erased, [])))
+        rest
+  | _ -> (
+      let type_ = force st type_ in
+      let stuck () = interval_stuck id arguments [ face; type_ ] in
+      match type_ with
+      | VPi (binder, domain, codomain) -> (
+          let fibrant =
+            match force st domain with
+            | VDef (head, []) when head = names.interval -> true
+            | domain -> type_in_universe st (rigid_bound st type_) domain
+          in
+          if not fibrant then stuck ()
+          else
+            match rest with
+            | argument :: rest ->
+                (* [λ i o → u i o x], with [u] and [x] in its environment. *)
+                let sides =
+                  VLam
+                    ( Term.explicit "i",
+                      {
+                        env = [ argument; sides ];
+                        body =
+                          Lam
+                            ( { (Term.explicit "o") with irrelevant = true },
+                              App (App (App (Var 3, Var 1), Var 0), Var 2) );
+                      } )
+                in
+                apply_all st
+                  (apply_global st id
+                     [
+                       level;
+                       instantiate st codomain argument;
+                       face;
+                       sides;
+                       apply st base argument;
+                     ])
+                  rest
+            | [] ->
+                (* As for [transp], the composition of functions is the lambda
+                   that applies it. *)
+                VLam
+                  ( binder,
+                    {
+                      env = [ VDef (id, spine_of arguments) ];
+                      body = App (Var 1, Var 0);
+                    } ))
+      | _ -> stuck ())
 
 (* What [transp] does on a line whose value at the fresh variable [size] is
    [line]. *)

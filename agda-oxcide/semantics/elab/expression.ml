@@ -91,6 +91,8 @@ let rec check e ctx (expr : Parse.expr) expected =
       check_lambda e ctx expr.first (lambda_names e bindings) body expected
   | Parse.Ext_lambda clauses when List.for_all face_clause clauses ->
       check_system e ctx expr.first clauses expected
+  | Parse.Ext_lambda clauses when leading_variable e clauses <> None ->
+      check_variable_then_system e ctx expr clauses expected
   | Parse.Ext_lambda clauses when waits_for_domain e ctx clauses expected ->
       postpone_lambda e ctx expr expected
   | Parse.Absurd_lambda _ | Parse.Ext_lambda _ ->
@@ -319,48 +321,22 @@ and check_kan_application e ctx token term =
           | level :: family :: face :: _ ->
               transport_side_condition e ctx token names level family face
           | _ -> fail e token (text e token ^ " must be fully applied"))
+      | Primitive (Kan (Homogeneous_composition, names)) -> (
+          match arguments with
+          | _ :: type_ :: face :: sides :: base :: _ ->
+              composition_base_condition e ctx token names type_ face sides base
+          | _ -> fail e token (text e token ^ " must be fully applied"))
       | _ -> ())
   | _ -> ()
 
 and transport_side_condition e ctx token names level family face =
   let core = e.core in
-  (* Upstream's [forallFaceMaps]: each conjunction of the formula's normal
-     form gives the endpoints of its variables. Its other atoms are ignored
-     when no metavariable blocks them, which only strengthens the check. *)
-  let maps =
-    List.filter_map
-      (fun conjunction ->
-        List.fold_left
-          (fun map (atom, positive) ->
-            match (map, Core.force core atom) with
-            | None, _ -> None
-            | Some map, VRigid (slot, []) -> (
-                match List.assoc_opt slot map with
-                | Some other when other <> positive -> None
-                | Some _ -> Some map
-                | None -> Some ((slot, positive) :: map))
-            | Some _, (VFlex _ | VBlocked _) ->
-                unsupported e token
-                  (text e token ^ ": a formula that waits for a metavariable")
-            | Some map, _ -> Some map)
-          (Some []) conjunction)
-      (Core.interval_form core (eval e ctx face))
-  in
-  let endpoint positive =
-    VDef ((if positive then names.endpoints.one else names.endpoints.zero), [])
-  in
   List.iter
-    (fun map ->
-      let restricted =
-        List.fold_left
-          (fun ctx (slot, positive) ->
-            refine e ctx ~flexible:slot slot (endpoint positive))
-          ctx map
-      in
+    (fun restricted ->
       let line = Core.eval core restricted.env family in
       let fresh = VRigid (ctx.level, []) in
       let left = Core.apply core line fresh in
-      let right = Core.apply core line (endpoint false) in
+      let right = Core.apply core line (endpoint names false) in
       Core.set_origin core token;
       try Core.equate core (ctx.level + 1) left right
       with Mismatch ->
@@ -375,7 +351,107 @@ and transport_side_condition e ctx token names level family face =
         fail e token
           (Printf.sprintf "%s != %s of type %s" (show e inner left)
              (show e inner right) (show e inner sort)))
-    maps
+    (face_contexts e ctx token names face)
+
+(* Upstream's [checkPrimHComp]: [u i0] equals [λ _ → a] as a partial element
+   of [Partial φ A], that is, wherever [φ] holds. *)
+and composition_base_condition e ctx token names type_ face sides base =
+  let core = e.core in
+  List.iter
+    (fun restricted ->
+      let at term = Core.eval core restricted.env term in
+      let side =
+        Core.apply core
+          (Core.apply core (at sides) (endpoint names false))
+          (VDef (Core.erased, []))
+      in
+      let base = at base in
+      Core.set_origin core token;
+      try Core.equate core ctx.level base side
+      with Mismatch ->
+        fail e token
+          (Printf.sprintf "%s != %s of type %s" (show e restricted base)
+             (show e restricted side)
+             (show e restricted (at type_))))
+    (face_contexts e ctx token names face)
+
+and endpoint names positive =
+  VDef ((if positive then names.endpoints.one else names.endpoints.zero), [])
+
+(* Upstream's [forallFaceMaps]: each conjunction of the formula's normal
+   form gives the endpoints of its variables, and the context where they
+   hold. Contradictory conjunctions give none. Other atoms are ignored when
+   no metavariable blocks them, which only strengthens a check. *)
+and face_contexts e ctx token names face =
+  let core = e.core in
+  List.filter_map
+    (fun conjunction ->
+      List.fold_left
+        (fun map (atom, positive) ->
+          match (map, Core.force core atom) with
+          | None, _ -> None
+          | Some map, VRigid (slot, []) -> (
+              match List.assoc_opt slot map with
+              | Some other when other <> positive -> None
+              | Some _ -> Some map
+              | None -> Some ((slot, positive) :: map))
+          | Some _, (VFlex _ | VBlocked _) ->
+              unsupported e token
+                (text e token ^ ": a formula that waits for a metavariable")
+          | Some map, _ -> Some map)
+        (Some []) conjunction)
+    (Core.interval_form core (eval e ctx face))
+  |> List.map
+       (List.fold_left
+          (fun ctx (slot, positive) ->
+            refine e ctx ~flexible:slot slot (endpoint names positive))
+          ctx)
+
+(* [λ { j (i = i0) → u ; j (i = i1) → v }] binds [j] and then is the
+   system [λ { (i = i0) → u ; (i = i1) → v }], as upstream's pattern lambda
+   computes. Every clause must bind the same variable, spelled alike, and
+   end in face constraints. *)
+and leading_variable e (clauses : Parse.lam_clause list) =
+  let variable (clause : Parse.lam_clause) =
+    match clause.patterns with
+    | ({ form = Parse.Ident; _ } as pattern) :: (_ :: _ as rest)
+      when pattern.first = pattern.last
+           && (match find_entity e pattern with
+              | Some (Constructors _ | Synonym _ | Ambiguous _) -> false
+              | _ -> true)
+           && (face_clause { clause with patterns = rest }
+              || leading_variable e [ { clause with patterns = rest } ] <> None
+              ) ->
+        Some (text e pattern.first)
+    | ({ form = Parse.Underscore; _ } as pattern) :: (_ :: _ as rest)
+      when face_clause { clause with patterns = rest }
+           || leading_variable e [ { clause with patterns = rest } ] <> None ->
+        Some (text e pattern.first)
+    | _ -> None
+  in
+  match List.map variable clauses with
+  | Some name :: rest when List.for_all (( = ) (Some name)) rest -> Some name
+  | _ -> None
+
+and check_variable_then_system e ctx (expr : Parse.expr) clauses expected =
+  let name = Option.get (leading_variable e clauses) in
+  match Core.force e.core expected with
+  | VPi (binder, domain, closure) when binder.visibility = Explicit ->
+      let binder = { binder with name } in
+      let inner = bind e ctx (if name = "_" then "" else name) binder domain in
+      let rest =
+        List.map
+          (fun (clause : Parse.lam_clause) ->
+            { clause with patterns = List.tl clause.patterns })
+          clauses
+      in
+      let body =
+        check e inner
+          { expr with form = Parse.Ext_lambda rest }
+          (Core.instantiate e.core closure (VRigid (ctx.level, [])))
+      in
+      Lam (binder, body)
+  | _ -> e.hooks.extended_lambda e ctx expr expected
 
 (* A clause of a system: only face constraints, such as [(i = i0) (j = i1)]. *)
 and face_clause (clause : Parse.lam_clause) =
