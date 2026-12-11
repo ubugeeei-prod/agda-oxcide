@@ -168,11 +168,29 @@ let under_prefix e prefix type_ =
    which Agda reports only as a warning. An instance of a parameterized
    module is indexed under the [prefix] parameters, which outside the module
    it takes first. *)
+(* The key of instances whose type ends in a function application stuck on
+   a variable. Agda's discrimination tree files such a type under a
+   wildcard, so the instance is a candidate for every class. *)
+let unknown_class = -1
+
+(* Whether a type ends, under its hidden binders, in a function application
+   stuck on a variable. *)
+let stuck_result e start type_ =
+  let rec go level type_ =
+    match Core.force e.core type_ with
+    | VPi (binder, _, closure) when hidden binder ->
+        go (level + 1) (Core.instantiate e.core closure (VRigid (level, [])))
+    | VBlocked (_, _, blocker) -> blocker = Core.rigid
+    | _ -> false
+  in
+  go start type_
+
 let register ?(prefix = 0) ?(copy = false) e token id =
   let type_ = under_prefix e prefix (Core.global e.core id).type_value in
   match class_of e prefix type_ with
   | Some (Head_def head) ->
       Ids.replace e.session.instance_prefixes id prefix;
+      let head = if stuck_result e prefix type_ then unknown_class else head in
       happened e (Interface.Instance { head; candidate = id })
   | (Some (Head_var _) | None) when copy -> ()
   | Some (Head_var _) | None ->
@@ -550,6 +568,13 @@ let collect e ctx ~relevant head =
           in
           match prefix with
           | None -> ()
+          (* An irrelevant definition serves only an irrelevant goal, as
+             Agda ignores [instance .a : A] for a relevant one. *)
+          | Some _
+            when not
+                   (relevant_candidate e ~relevant
+                      (Ids.mem e.session.irrelevant id)) ->
+              ()
           | Some prefix ->
               (* A constructor's term omits its datatype's parameters. *)
               let term, type_, parameters =
@@ -568,7 +593,12 @@ let collect e ctx ~relevant head =
                   candidate_global = Some id;
                   candidate_overlap = Ids.find_opt e.session.overlap id;
                 })
-        (List.rev (Interface.candidates e.session.view head))
+        (match Interface.candidates e.session.view unknown_class with
+        | [] -> List.rev (Interface.candidates e.session.view head)
+        | unknown ->
+            (* In the order of declaration, as Agda lists them. *)
+            List.sort_uniq Int.compare
+              (Interface.candidates e.session.view head @ unknown))
   | Head_var _ -> ());
   if !waiting then None else Some (List.rev !found)
 

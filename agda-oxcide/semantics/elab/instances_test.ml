@@ -1482,4 +1482,35 @@ t x = c x
       rejects
         (program "instance\n  i1 : C Bool\n  i1 = record { c = λ _ → 2 }\n")
         "candidates q, i1, q qq";
-      rejects (program "") "candidates q, q qq")
+      rejects (program "") "candidates q, q qq");
+  it "should leave an irrelevant instance to irrelevant goals" (fun () ->
+      let irrelevant =
+        "it : {A : Set} {{_ : A}} → A\n\
+         it {{x}} = x\n\
+         postulate\n\
+        \  A : Set\n\
+        \  instance .a : A\n"
+      in
+      (* Agda's Issue551a. *)
+      rejects (irrelevant ^ "x : A\nx = it\n") "No instance of type A";
+      accepts
+        (irrelevant ^ "postulate\n  f : .{{_ : A}} → Set\nx : Set\nx = f\n"));
+  it "should try an instance of a stuck type for every class" (fun () ->
+      (* Agda's Issue7486: [F d] is stuck on [d], so [i] is a candidate
+         for [A] beside [a], and the goal stays ambiguous. *)
+      let stuck instance_ =
+        "it : {A : Set} {{_ : A}} → A\n\
+         it {{x}} = x\n\
+         postulate\n\
+        \  A : Set\n\
+         data D : Set where\n\
+        \  con : D\n\
+         F : D → Set\n\
+         F con = A\n\
+         postulate\n\
+        \  instance a : A\n" ^ instance_ ^ "x : A\nx = it\n"
+      in
+      rejects
+        (stuck "postulate\n  instance i : {d : D} → F d\n")
+        "candidates a, i";
+      accepts (stuck ""))

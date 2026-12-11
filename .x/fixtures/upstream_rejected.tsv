@@ -60,6 +60,9 @@ TerminationRecordPatternLie.agda	TerminationIssue	typing: termination checking f
 # Conversion, universes, and inference
 Abstract.agda	UnequalTerms	typing: Bool !=< Answer
 InstanceArgumentsNotFound.agda	InstanceNoCandidate	typing: No instance of type A
+Issue551a.agda	InstanceNoCandidate	@15:8: typing: No instance of type A
+Issue7486.agda	UnsolvedConstraints	@39:5: typing: Failed to solve the following constraints: Resolve instance argument of type A; candidates a, i
+Issue7486b.agda	UnsolvedConstraints	@24:5: typing: Failed to solve the following constraints: Resolve instance argument of type A; candidates i, a
 Issue3420-Identity.agda	NotLeqSort	typing: without K, the index A of sort Set a does not fit in the datatype's sort Set
 Issue6654a.agda	ConstructorDoesNotFitInData	typing: this constructor does not fit in the universe of its datatype
 MagicWith.agda	UnequalTerms	typing: the type of the generated with-function is not well-formed: IsZero

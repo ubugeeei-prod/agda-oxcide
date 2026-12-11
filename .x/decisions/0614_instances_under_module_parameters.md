@@ -106,6 +106,23 @@ goal was solved by another instance; pinned Agda lists `i1`, `q`, and `q`
 and leaves the goal unsolved. Each meaning of an ambiguous entry now makes
 its definition visible (third fuzzing family, seed 563).
 
+## Upstream rejections
+
+Running agx on the instance cases of Agda's `test/Fail` found two more
+wrong acceptances, now in `upstream_rejected.tsv`:
+
+- `Issue551a`: an irrelevant definition, `instance .a : A`, was a
+  candidate for a relevant goal. It now serves only an irrelevant goal,
+  as an irrelevant local instance already did; pinned Agda reports
+  `InstanceNoCandidate` for the relevant one and accepts the irrelevant.
+- `Issue7486` and `Issue7486b`: an instance whose type ends in a function
+  application stuck on a variable, `i : {d : D} → F d`, was filed under
+  `F` and so was no candidate for `A`. Agda 2.8.0 files instances in a
+  discrimination tree where such a type is a wildcard, a candidate for
+  every class, and reports the goal `A` unsolved with candidates `a` and
+  `i`. agx now files it under a wildcard key and adds those candidates to
+  every class's, in the order of declaration.
+
 ## Evidence
 
 - Feature cases `ch38/ex21_parameterized_instances` (accept) and
