@@ -98,6 +98,7 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     field_scoped = Ids.create 8;
     bound_copies = Ids.create 8;
     inline = Ids.create 16;
+    let_values = Ids.create 8;
     overlap = Ids.create 8;
     unmatchable = Ids.create 8;
     seals = Ids.create 16;
@@ -199,6 +200,7 @@ end = struct
       field_scoped = Ids.copy state.field_scoped;
       bound_copies = Ids.copy state.bound_copies;
       inline = Ids.copy state.inline;
+      let_values = Ids.copy state.let_values;
       overlap = Ids.copy state.overlap;
       unmatchable = Ids.copy state.unmatchable;
       coinductive = Ids.copy state.coinductive;

@@ -69,7 +69,27 @@ and compare_depth ~sizes core size argument pattern =
         match structural ~sizes core size argument pattern with
         | Lt -> Some 1
         | Le -> Some 0
-        | Unknown -> bounded ~sizes core size argument pattern)
+        | Unknown -> (
+            match constructed ~sizes core size argument pattern with
+            | None -> bounded ~sizes core size argument pattern
+            | depth -> depth))
+
+(* A constructor application is one step above its fields. Upstream's
+   [compareTerm'] takes the infimum of the fields' orders, each within the
+   default cutoff of one, and increases it by one. An unrelated field
+   leaves the application unrelated. *)
+and constructed ~sizes core size argument pattern =
+  match argument with
+  | VCon (_, (_ :: _ as fields)) ->
+      let rec infimum depth = function
+        | [] -> Some (depth - 1)
+        | field :: rest -> (
+            match compare_depth ~sizes core size field pattern with
+            | None -> None
+            | Some found -> infimum (min depth (min found 1)) rest)
+      in
+      infimum 1 fields
+  | _ -> None
 
 and bounded ~sizes core size argument pattern =
   match (argument, pattern) with
@@ -197,6 +217,8 @@ let rec inline_body count = function
   | Bind rest -> inline_body (count + 1) rest
   | Body body -> Some (count, body)
   | Bound _ | Split _ | Split_literal _ | Unreachable | Copattern _ -> None
+
+let inlinable tree = Option.is_some (inline_body 0 tree)
 
 (* [kept] tells which arguments hold calls that must stay visible: a body
    that would drop such an argument is not substituted. *)
@@ -487,7 +509,10 @@ let check e group =
   in
   (* Calls are compared without unfolding the functions being checked. *)
   let remove () =
-    List.iter (fun (_, _, (fn : function_), _) -> fn.tree <- None) functions
+    List.iter
+      (fun (id, _, (fn : function_), _) ->
+        if not (Ids.mem e.session.let_values id) then fn.tree <- None)
+      functions
   in
   remove ();
   let restore () =
@@ -754,6 +779,7 @@ let check e group =
         | Def id when id = sizes.successor && List.length arguments = 1 ->
             Core.apply core (Core.eval core [] head)
               (shape env (List.hd arguments))
+        | Def id when Ids.mem e.session.inline id -> look_through env term
         | Def id -> (
             match canonical_projection id with
             | Some (parameters, field) -> (
@@ -764,7 +790,13 @@ let check e group =
         | _ -> opaque)
     | Proj (record, field, projection) ->
         projected env record field projection ~canonical:false
+    | Def id when Ids.mem e.session.inline id -> look_through env term
     | Def _ | Lam _ | Pi _ | Sort _ -> opaque
+  (* An argument is compared through the functions looked through as
+     INLINE, as their calls are. *)
+  and look_through env term =
+    let unfolded = unfold_inline e core ~kept:(fun _ _ -> false) 16 term in
+    if unfolded == term then opaque else shape env unfolded
   and projected env record field projection ~canonical =
     match Core.force core (shape env record) with
     | VCon _ as value -> Core.project core value field projection

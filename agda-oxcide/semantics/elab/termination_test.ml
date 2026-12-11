@@ -18,6 +18,56 @@ length : {A : Set} → List A → ℕ
 length [] = 0
 length (_ ∷ xs) = suc (length xs)
 |});
+  it "should place a constructor one step above its fields" (fun () ->
+      (* Upstream's compareTerm': [n , n] is at most [suc n], so the field
+         taken from the with-pattern is below it. *)
+      let pair = "data _×_ (A B : Set) : Set where\n  _,_ : A → B → A × B\n" in
+      let source pattern =
+        pair ^ {|
+f : ℕ → ℕ
+f zero = zero
+f (suc n) with |} ^ pattern
+        ^ "\n... | a , b = f a\n"
+      in
+      accepts (source "n , n");
+      (* A field equal to the pattern leaves the pair above it, and a
+         nullary field is unrelated. Agda 2.8.0 rejects both. *)
+      rejects (source "suc n , n") "does not decrease";
+      rejects (source "n , zero") "does not decrease");
+  it "should look through a let definition as upstream substitutes it"
+    (fun () ->
+      accepts
+        {|
+g : ℕ → ℕ
+g zero = zero
+g (suc n) = let m = n in h m
+  where
+  h : ℕ → ℕ
+  h k = g k
+
+f : ℕ → ℕ
+f zero = zero
+f (suc n) =
+  let id : ℕ → ℕ
+      id x = x
+  in f (id n)
+|};
+      rejects {|
+g : ℕ → ℕ
+g zero = zero
+g (suc n) = let m = suc n in g m
+|}
+        "does not decrease";
+      rejects
+        {|
+f : ℕ → ℕ
+f zero = zero
+f (suc n) =
+  let id : ℕ → ℕ
+      id x = x
+  in f (id (suc n))
+|}
+        "does not decrease");
   it "should ensure that a call that does not decrease is rejected" (fun () ->
       rejects "loop : ℕ → ℕ\nloop n = loop n\n"
         "termination checking failed for loop";

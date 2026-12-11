@@ -22,3 +22,7 @@ ex21_lambda_loop	reject	rejected	ch26_termination_checking/ex21_lambda_loop.agda
 ex22_type_level_loop	reject	rejected	ch26_termination_checking/ex22_type_level_loop.agda:11:1: typing: termination checking failed for Tower: a recursive call does not decrease any argument
 ex23_recursion_under_withclause	accept	accepted
 ex24_withclause_loop	reject	rejected	ch26_termination_checking/ex24_withclause_loop.agda:13:1: typing: termination checking failed for spin: a recursive call does not decrease any argument
+ex25_pair_fields_under_withclause	accept	accepted
+ex26_pair_withclause_without_descent	reject	rejected	ch26_termination_checking/ex26_pair_withclause_without_descent.agda:14:1: typing: termination checking failed for f: a recursive call does not decrease any argument
+ex27_letbound_through_helper	accept	accepted
+ex28_letbound_without_descent	reject	rejected	ch26_termination_checking/ex28_letbound_without_descent.agda:10:1: typing: termination checking failed for g: a recursive call does not decrease any argument

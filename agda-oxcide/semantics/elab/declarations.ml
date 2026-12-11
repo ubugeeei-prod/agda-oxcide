@@ -878,11 +878,28 @@ let local_block ~shadowing ~defer_types e ctx (list : Parse.declaration list)
   e.declared <- Spellings.of_list [];
   e.private_ <- true;
   e.nesting <- e.nesting + 1;
+  let start = Core.global_count e.core in
   let inner = declarations e ctx list in
   (match e.pending with
   | (_, missing) :: _ ->
       fail e missing ("missing definition of " ^ text e missing)
   | [] -> ());
+  (* Upstream substitutes a let binding into the body it scopes over, so the
+     termination checker sees its value. A lifted let definition without
+     patterns is looked through as an INLINE function is. Helpers that the
+     block created are not in scope under their own names. *)
+  if shadowing then
+    for id = start to Core.global_count e.core - 1 do
+      let global = Core.global e.core id in
+      match global.definition with
+      | Function { tree = Some tree; _ } when Termination.inlinable tree -> (
+          match Scope.find e.scope (Core.short_name global.name) with
+          | Some { entity = Global { id = found; _ }; _ } when found = id ->
+              Ids.replace e.session.inline id ();
+              Ids.replace e.session.let_values id ()
+          | _ -> ())
+      | _ -> ()
+    done;
   e.shadowing <- outer;
   e.defer_local_types <- defer_local_types;
   e.let_outer <- let_outer;

@@ -228,6 +228,10 @@ type session = {
   (* Functions marked INLINE. Termination checking looks through their
      definitions as Agda does. *)
   inline : unit Ids.t;
+  (* Let definitions without patterns, which upstream substitutes into the
+     body: among those looked through as INLINE, they also stay readable
+     while the group that created them is checked. *)
+  let_values : unit Ids.t;
   (* How instances marked by OVERLAPPABLE, OVERLAPPING, OVERLAPS, or
      INCOHERENT take part in resolving overlap. *)
   overlap : overlap Ids.t;
