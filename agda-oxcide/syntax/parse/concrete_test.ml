@@ -1,5 +1,5 @@
 let describe, require, equal_int = Test.(describe, require, equal_int)
-let equal_string, fail = Test.(equal_string, fail)
+let equal_string, fail, assert_eq = Test.(equal_string, fail, assert_eq)
 
 let () =
   describe "concrete" @@ fun it ->
@@ -21,10 +21,8 @@ let () =
           equal_int ~expected:1 (List.length parameter.names)
       | _ -> fail "the header was not kept");
       let plain = parse "y : X\n" in
-      require (Concrete.header plain = None) "a file without a header has one";
-      require
-        (Concrete.preamble plain = [])
-        "a file without a header has a preamble");
+      assert_eq ~expected:None (Concrete.header plain);
+      assert_eq ~expected:[] (Concrete.preamble plain));
   it "should ensure that child intervals lie inside their parent" (fun () ->
       let rec intervals (expr : Concrete.expr) =
         require (expr.first <= expr.last) "a node ends before it starts";

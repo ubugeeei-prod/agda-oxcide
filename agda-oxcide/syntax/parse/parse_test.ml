@@ -1,6 +1,7 @@
 let describe, require, equal_int = Test.(describe, require, equal_int)
 let equal_string, raises = Test.(equal_string, raises)
 let invalid_argument, fail, failf = Test.(invalid_argument, fail, failf)
+let assert_eq = Test.assert_eq
 
 let () =
   describe "parse" @@ fun it ->
@@ -127,10 +128,10 @@ two = Set
           require
             ((List.hd parent.withs).binder <> None)
             "the equation binder was dropped";
-          require (parent.rhs = None) "a with parent has no body";
+          assert_eq ~expected:None parent.rhs;
           let child = clause child in
           equal_int ~expected:2 (List.length child.with_patterns);
-          require (child.lhs.form = Parse.Ellipsis) "ellipsis was not retained";
+          assert_eq ~expected:Parse.Ellipsis child.lhs.form;
           let rewritten = clause rewritten in
           equal_int ~expected:2 (List.length rewritten.rewrites);
           require
@@ -385,7 +386,7 @@ two = Set
       | [ declaration ] -> (
           match (clause declaration).rhs with
           | Some { form = Parse.Lambda ([ offset; pair ], _); _ } ->
-              require (offset.pattern = None) "the first binder is a plain name";
+              assert_eq ~expected:None offset.pattern;
               require
                 (match pair.pattern with
                 | Some { form = Parse.Paren _; _ } -> true
@@ -584,7 +585,7 @@ two = Set
        { decl = Parse.Record { body = Some body; _ }; _ };
        declaration;
       ] -> (
-          require (level = 5.0) "wrong fixity level";
+          assert_eq ~expected:5.0 level;
           equal_int ~expected:2 (List.length names);
           equal_int ~expected:2 (List.length body);
           match (clause declaration).rhs with

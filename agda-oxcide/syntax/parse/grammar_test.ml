@@ -46,8 +46,8 @@ let () =
       match (expression "(x y : A) {z : B} .(w : C) → D").form with
       | Concrete.Pi ([ first; second; third ], _) ->
           equal_int ~expected:2 (List.length first.names);
-          require (first.visibility = Concrete.Explicit) "first visibility";
-          require (second.visibility = Concrete.Implicit) "second visibility";
+          assert_eq ~expected:Concrete.Explicit first.visibility;
+          assert_eq ~expected:Concrete.Implicit second.visibility;
           require (third.irrelevant && not first.irrelevant) "irrelevance";
           require (third.type_ <> None) "a typed binder lost its type"
       | _ -> fail "the telescope was not parsed");
@@ -138,8 +138,8 @@ let () =
     (fun () ->
       (match (expression "λ {x} y → x").form with
       | Concrete.Lambda ([ hidden; plain ], _) ->
-          require (hidden.visibility = Concrete.Implicit) "hidden binder";
-          require (plain.visibility = Concrete.Explicit) "plain binder"
+          assert_eq ~expected:Concrete.Implicit hidden.visibility;
+          assert_eq ~expected:Concrete.Explicit plain.visibility
       | _ -> fail "binders");
       (match (expression "λ { (c x) → x ; d → e }").form with
       | Concrete.Ext_lambda [ first; second ] ->
