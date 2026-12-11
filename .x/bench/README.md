@@ -508,3 +508,10 @@ Both CLI binaries check 2,099 definitions in the pinned
 `Data/Nat/Properties.agda`, with median elapsed times of 203.8 ms each
 over 21 alternating pairs on Darwin arm64.
 [Decision and corpus comparison](../decisions/0439_unnamed_arrow_scopes.md)
+
+## Exposing later patterns for an undecided split
+
+Both development CLI binaries check 120 definitions in the pinned
+`Data/List/Base.agda`. Median elapsed time was 26.8 ms before and 26.6 ms
+after over 21 alternating pairs on Darwin arm64.
+[Decision and corpus comparison](../decisions/0489_later_patterns_settle_stuck_splits.md)
