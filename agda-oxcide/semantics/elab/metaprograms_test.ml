@@ -823,6 +823,28 @@ applied = refl
          [Nat != Bool]. *)
       accepts (unquoted "s : f ℕ {Bool} true ≡ ℕ\ns = refl\n");
       rejects (unquoted "b : f ℕ {Bool} true ≡ Bool\nb = refl\n") "!=<");
+  it "should number a written hidden lambda but neither of two inserted ones"
+    (fun () ->
+      let unquoted body =
+        header
+        ^ "g : Set → {B C : Set} → B → Set\n\
+           g = unquote (λ h → unify h (lam visible (abs \"S\" (lam visible \
+           (abs \"b\" (var 1 []))))))\n\
+           m : Set → {B : Set} → B → Set\n\
+           m = unquote (λ h → unify h (lam visible (abs \"S\" (lam hidden (abs \
+           \"B\" (lam visible (abs \"b\" (var 1 []))))))))\n" ^ body
+      in
+      (* Pinned Agda 2.8.0 accepts the first and rejects the other two with
+         [Nat != Bool] and [Bool != Nat]: in [g], [var 1] is [S] past both
+         inserted lambdas; in [m], the written [B] is numbered. *)
+      accepts
+        (unquoted
+           "s : g ℕ {Bool} {ℕ} true ≡ ℕ\n\
+            s = refl\n\
+            b : m ℕ {Bool} true ≡ Bool\n\
+            b = refl\n");
+      rejects (unquoted "s : g ℕ {Bool} {ℕ} true ≡ Bool\ns = refl\n") "!=<";
+      rejects (unquoted "b : m ℕ {Bool} true ≡ ℕ\nb = refl\n") "!=<");
   it "should give a lambda without a known type a function type" (fun () ->
       let identity body =
         header

@@ -41,7 +41,12 @@ supplied), or a constructor. Their reflected arguments become argument
 records whose checker unquotes the argument against the type the elaborator
 asks for. Implicit arguments are therefore inserted, instances searched, and
 constructor parameters taken from the expected type, exactly as for written
-code. `lam` needs a function type and inserts hidden lambdas. `pi` checks
+code. `lam` inserts hidden lambdas before a visible one, and their
+variables get no reflected index: a reflected `var` counts the other
+variables of the context, as Agda names reflected variables before it
+checks them ([0596](0596_inserted_lambdas_have_no_index.md)). A `lam`
+whose expected type is not a function type gets one of new
+metavariables. `pi` checks
 both sides as types. `agda-sort` accepts `set` and `lit`. `lit` gives an
 unoverloaded literal. A `word64` literal is refused: pinned Agda fails with
 an internal error (`Unquote.hs:505`) on it. `unknown` is a new metavariable. `meta` is only the
