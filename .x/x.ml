@@ -102,7 +102,7 @@ let dashboard output =
       benchmark;
       "dashboard";
       ".tools/check_logs/verification.json";
-      ".x/bench/history/2026_12_11_fixture_compatibility_5babae4/results.json";
+      ".x/bench/history/2026_12_11_fixture_compatibility_b9fc2ca/results.json";
       ".x/bench/history/2026_12_11_shared_import_state/trunk_samples.csv";
       output;
     ]
