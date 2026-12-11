@@ -111,3 +111,31 @@ module ProjectionDescent where
 
   two : count-many (next (more zero (next (more zero done)))) ≡ 2
   two = refl
+
+-- A function marked INLINE is looked through: [to] calls [go] with its own
+-- argument once [sup ∘ go] is replaced by [λ x → sup (go x)], and a lambda
+-- at the start of a body is one more parameter. Without the pragma the
+-- call to [go] has no arguments to compare.
+module InlinedComposition where
+  infixr 9 _∘_
+  _∘_ : {A B C : Set} → (B → C) → (A → B) → A → C
+  f ∘ g = λ x → f (g x)
+  {-# INLINE _∘_ #-}
+
+  data Tree : Set where
+    leaf : Tree
+    node : (ℕ → Tree) → Tree
+
+  to : Tree → Tree
+  go : Tree → ℕ → Tree
+  to leaf = leaf
+  to (node f) = (node ∘ go) (node f)
+  go leaf _ = leaf
+  go (node f) n = to (f n)
+
+  size : Tree → ℕ
+  size leaf = zero
+  size (node f) = suc (size (f zero))
+
+  _ : size (to (node λ _ → node λ _ → leaf)) ≡ 2
+  _ = refl

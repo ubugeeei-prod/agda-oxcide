@@ -77,21 +77,144 @@ let rec compare_size core size argument pattern =
         | _ -> Unknown)
     | _ -> applied ()
 
-let rec tree_arity = function
-  | Bind rest -> 1 + tree_arity rest
-  | Bound (_, rest) -> tree_arity rest
+(* Agda looks through a function marked INLINE when it checks termination.
+   Such a function defined without patterns is replaced, at a call with
+   enough arguments, by its body with the arguments substituted. Head
+   redexes that this exposes are reduced the same way. Nothing else is
+   unfolded, so no call disappears by computation. *)
+let rec shift cutoff amount = function
+  | Var index when index >= cutoff -> Var (index + amount)
+  | (Var _ | Def _ | Con _ | Meta _ | Lit _ | Sort (Omega _)) as term -> term
+  | Lam (binder, body) -> Lam (binder, shift (cutoff + 1) amount body)
+  | Pi (binder, domain, body) ->
+      Pi (binder, shift cutoff amount domain, shift (cutoff + 1) amount body)
+  | App (fn, argument) ->
+      App (shift cutoff amount fn, shift cutoff amount argument)
+  | Proj (record, field, projection) ->
+      Proj (shift cutoff amount record, field, projection)
+  | Sort (Universe level) -> Sort (Universe (shift cutoff amount level))
+  | Sort (Proposition level) -> Sort (Proposition (shift cutoff amount level))
+
+(* Replace the [count] outermost variables of [body], where [arguments.(i)]
+   stands for variable [count - 1 - i]. *)
+let substitute count (arguments : term array) body =
+  let rec go depth = function
+    | Var index when index >= depth + count -> Var (index - count)
+    | Var index when index >= depth ->
+        shift 0 depth arguments.(count - 1 - (index - depth))
+    | (Var _ | Def _ | Con _ | Meta _ | Lit _ | Sort (Omega _)) as term -> term
+    | Lam (binder, body) -> Lam (binder, go (depth + 1) body)
+    | Pi (binder, domain, body) ->
+        Pi (binder, go depth domain, go (depth + 1) body)
+    | App (fn, argument) -> App (go depth fn, go depth argument)
+    | Proj (record, field, projection) ->
+        Proj (go depth record, field, projection)
+    | Sort (Universe level) -> Sort (Universe (go depth level))
+    | Sort (Proposition level) -> Sort (Proposition (go depth level))
+  in
+  go 0 body
+
+(* Whether variable [index] of [count] substituted variables occurs. *)
+let occurs count index body =
+  let rec go depth = function
+    | Var found -> found = depth + count - 1 - index
+    | Def _ | Con _ | Meta _ | Lit _ | Sort (Omega _) -> false
+    | Lam (_, body) -> go (depth + 1) body
+    | Pi (_, domain, body) -> go depth domain || go (depth + 1) body
+    | App (fn, argument) -> go depth fn || go depth argument
+    | Proj (record, _, _) -> go depth record
+    | Sort (Universe level | Proposition level) -> go depth level
+  in
+  go 0 body
+
+let rec inline_body count = function
+  | Bind rest -> inline_body (count + 1) rest
+  | Body body -> Some (count, body)
+  | Bound _ | Split _ | Split_literal _ | Unreachable -> None
+
+(* [kept] tells which arguments hold calls that must stay visible: a body
+   that would drop such an argument is not substituted. *)
+let rec unfold_inline ?(depth = 0) e core ~kept fuel term =
+  if fuel = 0 then term
+  else
+    let head, arguments = Core.spine_view [] term in
+    let apply head arguments =
+      List.fold_left (fun fn argument -> App (fn, argument)) head arguments
+    in
+    let reduce count body arguments =
+      let given =
+        Array.of_list (List.filteri (fun i _ -> i < count) arguments)
+      in
+      let dropped = ref false in
+      Array.iteri
+        (fun index argument ->
+          Core.tick core;
+          if kept depth argument && not (occurs count index body) then
+            dropped := true)
+        given;
+      if !dropped then term
+      else
+        unfold_inline ~depth e core ~kept (fuel - 1)
+          (apply
+             (substitute count given body)
+             (List.filteri (fun i _ -> i >= count) arguments))
+    in
+    match head with
+    | Lam (_, body) when arguments <> [] -> reduce 1 body arguments
+    | Def id when Hashtbl.mem e.session.inline id -> (
+        match (Core.global core id).definition with
+        | Function { tree = Some tree; _ } -> (
+            match inline_body 0 tree with
+            | Some (count, body) when List.length arguments >= count ->
+                reduce count body arguments
+            | Some (count, _) ->
+                (* The missing arguments become lambdas, as the clause
+                   [f ∘ g = λ x → …] is checked with [x] as a parameter. *)
+                let missing = count - List.length arguments in
+                let rec variables index =
+                  if index < 0 then [] else Var index :: variables (index - 1)
+                in
+                let rec abstract count term =
+                  if count = 0 then term
+                  else abstract (count - 1) (Lam (Core.explicit "", term))
+                in
+                let applied =
+                  apply (shift 0 missing term) (variables (missing - 1))
+                in
+                let unfolded =
+                  unfold_inline ~depth:(depth + missing) e core ~kept fuel
+                    applied
+                in
+                if unfolded == applied then term else abstract missing unfolded
+            | _ -> term)
+        | _ -> term)
+    | _ -> term
+
+(* A body that is a lambda, possibly after inlining, takes further
+   parameters, as the lambdas at the start of a clause's right side do in
+   Agda's termination checker. *)
+let rec body_arity e core ~kept term =
+  match unfold_inline e core ~kept:(fun _ -> kept) 16 term with
+  | Lam (_, body) -> 1 + body_arity e core ~kept body
+  | _ -> 0
+
+let rec tree_arity e core ~kept = function
+  | Bind rest -> 1 + tree_arity e core ~kept rest
+  | Bound (_, rest) -> tree_arity e core ~kept rest
   | Split_literal { cases; fallback; _ } ->
       Iarray.fold_left
-        (fun arity (_, subtree) -> max arity (tree_arity subtree))
-        (tree_arity fallback) cases
+        (fun arity (_, subtree) -> max arity (tree_arity e core ~kept subtree))
+        (tree_arity e core ~kept fallback)
+        cases
   | Split { branches; _ } ->
       Iarray.fold_left
         (fun arity branch ->
           match branch with
-          | Some (_, subtree) -> max arity (tree_arity subtree)
+          | Some (_, subtree) -> max arity (tree_arity e core ~kept subtree)
           | None -> arity)
         0 branches
-  | Body _ | Unreachable -> 0
+  | Body term -> body_arity e core ~kept term
+  | Unreachable -> 0
 
 let[@zero_alloc strict] rec group_member (id : int) (functions @ local) =
   match functions with
@@ -174,7 +297,7 @@ let check e group =
   in
   let arity id =
     match List.find_opt (fun (other, _, _, _) -> other = id) functions with
-    | Some (_, _, _, tree) -> tree_arity tree
+    | Some (_, _, _, tree) -> tree_arity e core ~kept:(fun _ -> false) tree
     | None -> 0
   in
   (* Calls are compared without unfolding the functions being checked. *)
@@ -319,9 +442,47 @@ let check e group =
         Core.project core value field projection
     | _ -> opaque
   in
+  (* Solved metavariables in an argument, such as inferred types, are read
+     through before deciding whether inlining may drop the argument. *)
+  let rec solved level env term =
+    match term with
+    | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> term
+    | Meta _ | App _ -> (
+        match (fst (Core.spine_view [] term), term) with
+        | Meta meta, _ when Core.meta_solved core meta ->
+            Core.quote core level (Core.eval core env term)
+        | _, App (fn, argument) ->
+            App (solved level env fn, solved level env argument)
+        | _ -> term)
+    | Lam (binder, body) ->
+        Lam (binder, solved (level + 1) (VRigid (level, []) :: env) body)
+    | Pi (binder, domain, body) ->
+        Pi
+          ( binder,
+            solved level env domain,
+            solved (level + 1) (VRigid (level, []) :: env) body )
+    | Proj (record, field, projection) ->
+        Proj (solved level env record, field, projection)
+    | Sort (Universe level') -> Sort (Universe (solved level env level'))
+    | Sort (Proposition level') -> Sort (Proposition (solved level env level'))
+  in
+  let inlined env size term =
+    unfold_inline e core
+      ~kept:(fun depth argument ->
+        may_call functions argument
+        &&
+        let rec rigid count env =
+          if count = depth then env
+          else rigid (count + 1) (VRigid (size + count, []) :: env)
+        in
+        may_call functions (solved (size + depth) (rigid 0 env) argument))
+      16 term
+  in
   (* [parameters] are the caller's parameter patterns as values. *)
   let rec calls caller parameters env size term =
     match term with
+    | (App _ | Def _ | Meta _) when inlined env size term != term ->
+        calls caller parameters env size (inlined env size term)
     | App _ | Def _ | Meta _ -> (
         let head, arguments = Core.spine_view [] term in
         match head with
@@ -378,7 +539,14 @@ let check e group =
         calls caller (patterns env size parameters) env size term;
         walk caller rest (shape env term :: env) (size + 1) parameters
     | Unreachable -> ()
-    | Body term -> calls caller (patterns env size parameters) env size term
+    | Body term -> (
+        match inlined env size term with
+        | Lam (_, body) ->
+            (* A lambda at the start of the body is one more parameter. *)
+            walk caller (Body body)
+              (VRigid (size, []) :: env)
+              (size + 1) (size :: parameters)
+        | term -> calls caller (patterns env size parameters) env size term)
     | Split_literal { cases; fallback; _ } ->
         (* Strings and characters have no constructor fields to descend into. *)
         Iarray.iter

@@ -109,6 +109,9 @@ type session = {
   (* The definitions that name a field: a projection, or what applying a
      module made of one. Such names may be shared. *)
   field_names : (int, unit) Hashtbl.t;
+  (* Functions marked INLINE. Termination checking looks through their
+     definitions as Agda does. *)
+  inline : (int, unit) Hashtbl.t;
   (* For a metavariable that stands for a generalizable variable: over how
      many variables it was made, and its type. Such a metavariable is never
      solved once it has become an argument, so its type cannot be read off

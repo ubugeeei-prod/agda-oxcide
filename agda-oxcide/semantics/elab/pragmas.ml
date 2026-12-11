@@ -606,6 +606,15 @@ let pragma e token =
           Core.bind_boolean core ~value id;
           happened e (Interface.Boolean { value; constructor = id })
       | _ -> unsupported e token ("builtin " ^ builtin))
+  | [ "INLINE"; name ] -> (
+      (* Inlining changes no reduction, only what the termination checker
+         sees of a call. *)
+      match Scope.find e.scope name with
+      | Some { entity = Global { id; _ }; _ } -> (
+          match (Core.global e.core id).definition with
+          | Function _ -> Hashtbl.replace e.session.inline id ()
+          | _ -> ())
+      | _ -> ())
   | ( "INLINE" | "NOINLINE" | "COMPILE" | "FOREIGN" | "DISPLAY" | "STATIC"
     | "WARNING_ON_USAGE" | "WARNING_ON_IMPORT" )
     :: _ ->

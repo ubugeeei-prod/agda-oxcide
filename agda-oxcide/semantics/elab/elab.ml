@@ -77,6 +77,7 @@ let session ?max_steps ?max_depth () =
     fields = Hashtbl.create 64;
     applied_records = Hashtbl.create 8;
     field_names = Hashtbl.create 64;
+    inline = Hashtbl.create 16;
   }
 
 (* Definitions of the checked file itself, without its imports. *)
@@ -148,6 +149,7 @@ end = struct
       fields = Hashtbl.copy state.fields;
       applied_records = Hashtbl.copy state.applied_records;
       field_names = Hashtbl.copy state.field_names;
+      inline = Hashtbl.copy state.inline;
       kept_types = Hashtbl.copy state.kept_types;
       generalized = Hashtbl.copy state.generalized;
     }

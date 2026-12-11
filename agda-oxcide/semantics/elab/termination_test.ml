@@ -26,6 +26,38 @@ length (_ ∷ xs) = suc (length xs)
       rejects "bad : ℕ → ℕ\nbad zero = zero\nbad (suc n) = bad (suc n)\n"
         "termination checking failed for bad";
       rejects "x : ℕ\nx = x\n" "termination checking failed for x");
+  it "should ensure that an INLINE function never hides a call" (fun () ->
+      (* The pragma alone proves nothing: without descent the call fails. *)
+      rejects
+        "compose : (ℕ → ℕ) → (ℕ → ℕ) → ℕ → ℕ\n\
+         compose f g = λ x → f (g x)\n\
+         {-# INLINE compose #-}\n\
+         loop : ℕ → ℕ\n\
+         loop = compose suc loop\n"
+        "termination checking failed for loop";
+      (* An argument the body drops keeps its call, so it is not inlined. *)
+      rejects
+        "const : ℕ → ℕ → ℕ\n\
+         const x _ = x\n\
+         {-# INLINE const #-}\n\
+         f : ℕ → ℕ\n\
+         f x = const zero (f x)\n"
+        "termination checking failed for f";
+      (* Without the pragma, the composition is an opaque call. *)
+      rejects
+        "compose : (ℕ → ℕ) → (ℕ → ℕ) → ℕ → ℕ\n\
+         compose f g = λ x → f (g x)\n\
+         down : ℕ → ℕ\n\
+         down zero = zero\n\
+         down (suc n) = compose suc down n\n"
+        "termination checking failed for down";
+      accepts
+        "compose : (ℕ → ℕ) → (ℕ → ℕ) → ℕ → ℕ\n\
+         compose f g = λ x → f (g x)\n\
+         {-# INLINE compose #-}\n\
+         down : ℕ → ℕ\n\
+         down zero = zero\n\
+         down (suc n) = compose suc down n\n");
   it "should preserve descent with a wide enclosing telescope" (fun () ->
       let parameters = List.init 144 (Printf.sprintf "n%d") in
       let source call =
