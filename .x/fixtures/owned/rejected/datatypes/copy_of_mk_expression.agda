@@ -1,5 +1,5 @@
--- Pinned Agda 2.8.0 rejects this module with [UnequalTerms]: the copy of
--- mk that M 1 makes builds an M.T 1.
+-- Pinned Agda 2.8.0 rejects this module with [UnequalTerms].
+-- The copy of mk that M 1 makes builds an M.T 1.
 
 module copy_of_mk_expression where
 open import Agda.Builtin.Nat using (Nat)

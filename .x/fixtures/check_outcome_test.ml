@@ -31,11 +31,29 @@ let owned executable =
         ("should reject every " ^ category ^ " fixture that Agda rejects")
         (fun () ->
           let directory = Filename.concat root category in
-          let diagnostics =
+          let names =
             sorted directory
             |> List.filter (fun name -> Filename.check_suffix name ".agda")
-            |> List.map (fun name ->
-                   reject executable (Filename.concat directory name))
+          in
+          (* [./x oracle] reads the expected error from the first line,
+             dropping its last character, so the header must have exactly
+             this shape. *)
+          List.iter
+            (fun name ->
+              let path = Filename.concat directory name in
+              let header = In_channel.with_open_bin path input_line in
+              let prefix = "-- Pinned Agda 2.8.0 rejects this module with [" in
+              let length = String.length header in
+              require
+                (String.starts_with ~prefix header
+                && length > String.length prefix + 1
+                && (header.[length - 1] = ']' || header.[length - 2] = ']'))
+                (path ^ ": the first line must name the Agda error as [Name]."))
+            names;
+          let diagnostics =
+            List.map
+              (fun name -> reject executable (Filename.concat directory name))
+              names
           in
           let file = ".snap/rejected_" ^ category ^ ".snap" in
           Snap.check ~file ~path:(".x/fixtures/" ^ file)

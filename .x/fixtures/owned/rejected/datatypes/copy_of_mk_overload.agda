@@ -1,5 +1,5 @@
--- Pinned Agda 2.8.0 rejects this module with
--- [CantResolveOverloadedConstructorsTargetingSameDatatype].
+-- Pinned Agda 2.8.0 rejects this module with [CantResolveOverloadedConstructorsTargetingSameDatatype].
+-- Both copies of mk target M.T, so the name cannot be resolved.
 
 module copy_of_mk_overload where
 open import Agda.Builtin.Nat using (Nat)

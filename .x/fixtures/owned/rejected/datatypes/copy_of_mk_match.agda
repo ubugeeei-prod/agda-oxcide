@@ -1,5 +1,5 @@
--- Pinned Agda 2.8.0 rejects this module with [UnequalTerms]: the copy A.mk
--- matches values of M.T 4 only.
+-- Pinned Agda 2.8.0 rejects this module with [UnequalTerms].
+-- The copy A.mk matches values of M.T 4 only.
 
 module copy_of_mk_match where
 open import Agda.Builtin.Nat using (Nat)
