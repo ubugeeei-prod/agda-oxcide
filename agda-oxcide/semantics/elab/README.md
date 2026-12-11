@@ -19,16 +19,19 @@ reads or writes shared mutable state cannot satisfy.
 | `interface` | What a checked module gives its importers, and whether its check saw anything else |
 | `session` | Elaboration state, scope entities, diagnostics, declaring names |
 | `operators` | Mixfix resolution of raw applications, literals, sort subscripts |
+| `indices` | Index unification for one constructor of a split |
 | `metas` | Typed metavariables, level obligations, finishing a declaration |
 | `instances` | Registration and lookup of checked instance candidates by their datatype head |
 | `kernel` | A checker for kernel terms: generated types and goal candidates |
+| `synonyms` | Pattern synonyms: matching arguments to parameters, expansion |
 | `heads` | What a name refers to, constructor overloading, sorts, record expressions, postfix projections |
 | `synonym_terms` | Pattern synonyms read as terms |
 | `binders` | Pattern binders: names for the fields of a bound record |
+| `imports` | Opening modules, `using`/`hiding`/`renaming`, re-export |
+| `notations` | `syntax` declarations: notations in scope under their operator name |
+| `applied_modules` | Modules applied to arguments: a definition for each name |
 | `expression` | Bidirectional checking, application, lambdas, function types, let |
-| `synonyms` | Pattern synonyms: matching arguments to parameters, expansion |
 | `patterns` | Patterns as constraints, clause heads, clause grouping |
-| `indices` | Index unification for one constructor of a split |
 | `clauses` | Clause compilation to case trees and coverage |
 | `copatterns` | Definitions by the fields of a record result |
 | `positivity` | Strict positivity of datatypes and records |
@@ -39,10 +42,8 @@ reads or writes shared mutable state cannot satisfy.
 | `datatypes` | Datatype headers, parameters, constructors, universe fit |
 | `records` | Fields, projections, eta, record modules |
 | `pragmas` | `OPTIONS` and `BUILTIN`, with verified arithmetic builtins |
-| `imports` | Opening modules, `using`/`hiding`/`renaming`, re-export |
 | `abstraction` | Abstracting a value out of a goal and context (`with`) |
 | `auxiliary` | `with` and `rewrite` clauses as auxiliary functions |
-| `applied_modules` | Modules applied to arguments: a definition for each name |
 | `declarations` | Declaration blocks, modules, mutual blocks, local blocks |
 | `elab` | The session's module table and the entry point |
 
@@ -158,11 +159,16 @@ then computes it on literals by machine arithmetic.
 General instance search with overlapping or recursive candidates, erasure
 quantities, `abstract` and `opaque`, coinduction, definitions by projection
 for records without eta-equality or mixed with ordinary clauses, sized types,
-declarations between record fields, non-natural literal patterns, reflection,
-rewriting rules, and cubical features. Each is an explicit error. Known gaps
-against Agda that are *not* errors yet: injectivity
-of indexed constructors is not restricted under `--without-K`, and the sorts
-of datatype indices are not checked against the datatype's sort.
+declarations between record fields, natural literal patterns above 256,
+floating-point literals, overlapping instance fields, reflection, rewriting
+rules, and cubical features. Each is an explicit error. String and character
+literal patterns are supported.
+
+Known gaps against Agda that are *not* errors yet: injectivity of indexed
+constructors is not restricted under `--without-K`, and the sorts of datatype
+indices are not checked against the datatype's sort. The
+[open soundness fixes](../../roadmap.md#open-soundness-fixes) in the roadmap,
+such as positivity across a mutual block, are further gaps of this kind.
 
 Unit-like eta between two neutral values and `Setω₁` and above are not
 implemented; both reject programs that Agda accepts.
