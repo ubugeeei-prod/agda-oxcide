@@ -248,6 +248,63 @@ left = C.All.pack 2
 right : C.All.Right
 right = C.All.pack 3
 |});
+  let numbers =
+    ( "Numbers",
+      {|
+module Numbers where
+
+record Pointed : Set₁ where
+  field
+    Carrier : Set
+    zero : Carrier
+    point : Carrier
+
+data Nat : Set where
+  zero : Nat
+  suc : Nat → Nat
+
+data Fin : Nat → Set where
+  zero : ∀ {n} → Fin (suc n)
+  suc : ∀ {n} → Fin n → Fin (suc n)
+
+module N where
+  pattern none = Nat.zero
+module F where
+  pattern none = Fin.zero
+|}
+    )
+  in
+  it "should join constructors opened after a field of the same name" (fun () ->
+      accepts ~modules:[ numbers ]
+        {|
+open import Numbers using (Pointed; Nat; Fin)
+
+module _ (P : Pointed) where
+  open Pointed P
+  open Nat using (zero; suc)
+  open Fin using (zero; suc)
+  open Fin using (zero)
+  open Pointed P using (zero)
+
+  first : (n : Nat) → Fin (suc (suc n)) → Carrier
+  first n zero = point
+  first n (suc k) = point
+|});
+  it "should join pattern synonyms opened after a field of the same name"
+    (fun () ->
+      accepts ~modules:[ numbers ]
+        {|
+open import Numbers using (Pointed; Nat; Fin; module N; module F)
+
+module _ (P : Pointed) where
+  open Pointed P renaming (zero to none)
+  open N using (none)
+  open F using (none)
+
+  first : (n : Nat) → Fin (Nat.suc n) → Carrier
+  first n none = point
+  first n (Fin.suc k) = point
+|});
   it "should ensure that an import alone gives qualified names" (fun () ->
       accepts ~modules "import Lib\nc : Lib.Colour\nc = Lib.red\n";
       rejects ~modules "import Lib\nc : Colour\nc = red\n"

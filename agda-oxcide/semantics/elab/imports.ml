@@ -170,6 +170,28 @@ let compatible e (left : entity) (right : entity) =
       true
   | left, right -> left = right
 
+(* Add the constructors or pattern synonyms of [added] to an ambiguous name.
+   Agda's scope keeps every binding a name reaches, so with [ℕ.zero],
+   [Fin.zero], and a field [zero] in scope, a pattern [zero] still sees both
+   constructors. Another binding that is already a candidate is kept. *)
+let join_candidate (added : entity Scope.entry) candidates =
+  match added.entity with
+  | Constructors uses ->
+      List.map
+        (function
+          | Constructors before as candidate ->
+              let existing = { added with entity = candidate; quoted = [] } in
+              (merge_constructor_entries added existing uses before).entity
+          | candidate -> candidate)
+        candidates
+  | Synonym synonyms ->
+      List.map
+        (function
+          | Synonym before -> Synonym (merge_synonyms synonyms before)
+          | candidate -> candidate)
+        candidates
+  | _ -> candidates
+
 (* Opening joins constructors and pattern synonyms with existing overloads.
    For other compatible entries the later binding is taken. Incompatible
    entries produce an ambiguous name, reported when the name is used unless
@@ -194,7 +216,8 @@ let overlay e (existing : entity Scope.entry) (added : entity Scope.entry) =
   | before, after
     when compatible e before after && existing.quoted = added.quoted ->
       added
-  | Ambiguous list, after when List.exists (compatible e after) list -> existing
+  | Ambiguous list, after when List.exists (compatible e after) list ->
+      { existing with entity = Ambiguous (join_candidate added list) }
   | before, after ->
       {
         Scope.entity = Ambiguous (candidates before @ candidates after);
