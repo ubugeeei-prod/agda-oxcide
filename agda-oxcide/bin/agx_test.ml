@@ -47,6 +47,33 @@ let () =
               .stdout
             (Printf.sprintf "(%d definitions)" declarations))
         fixtures [ 2; 6; 10 ]);
+  it "should apply command-line safe mode to every checked module" (fun () ->
+      Exec.with_directory (fun directory ->
+          let file name = Filename.concat directory (name ^ ".agda") in
+          let root = file "Root" and leaf = file "Leaf" in
+          write root "module Root where\nopen import Leaf\n";
+          write leaf "module Leaf where\ndata Unit : Set where\n  unit : Unit\n";
+          let check jobs =
+            [ "check"; "--safe"; "--jobs"; jobs; "--diagnostics"; "compact" ]
+          in
+          List.iter
+            (fun jobs ->
+              ignore (run_with_exit 0 (check jobs @ [ root; root; root ])))
+            [ "1"; "2" ];
+          write leaf "module Leaf where\npostulate\n  X : Set\n";
+          ignore (run_with_exit 0 [ "check"; root ]);
+          List.iter
+            (fun jobs ->
+              let result =
+                run_with_exit 1 (check jobs @ [ root; root; root ])
+              in
+              containing result.stderr
+                (leaf ^ ":2:1: typing: postulates are not allowed with --safe"))
+            [ "1"; "2" ];
+          write root
+            "{-# OPTIONS --no-termination-check #-}\nmodule Root where\n";
+          containing (run_with_exit 1 (check "1" @ [ root ])).stderr
+            "[SafeFlagPragma]"));
   it "should widen the major heap for a check unless the runtime chooses it"
     (fun () ->
       (* This runtime reports each change of GC parameters under 0x2000. *)

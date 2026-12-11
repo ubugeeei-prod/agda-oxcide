@@ -62,9 +62,10 @@ let primitive_module () =
     (global_entity Core.level_max 0 0)
     { Mixfix.associativity = Mixfix.Left; level = 6.0 }
 
-let session ?max_steps ?max_depth () =
+let session ?max_steps ?max_depth ?(safe = false) () =
   {
     core = Core.create ?max_steps ?max_depth ();
+    default_options = (if safe then Options.safe_defaults else Options.default);
     primitives = primitive_module ();
     modules = Hashtbl.create 64;
     loaded = Interface.view ();
@@ -158,6 +159,7 @@ end = struct
   let fork (state : session) ~fuel =
     {
       core = Core.fork state.core ~fuel;
+      default_options = state.default_options;
       primitives = state.primitives;
       modules = Hashtbl.copy state.modules;
       loaded = Interface.fork state.loaded;
@@ -343,7 +345,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       defined = [];
       declared = Spellings.of_list [];
       private_ = false;
-      options = Options.default;
+      options = session.default_options;
       leading_options = [];
       warnings = [];
       qualifier = name;

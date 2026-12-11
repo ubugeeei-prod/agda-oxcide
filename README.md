@@ -19,6 +19,9 @@ Compatibility with real Agda packages comes first. Optimization is measured.
 - instance search
 - positivity, coverage, and termination checking
 
+`agx check --safe` applies Agda's safe-mode rules to every module checked in
+the invocation, including imports.
+
 Unsupported features are refused, never accepted. They include cubical,
 reflection, sized types, coinduction, `Prop`, rewriting, and erasure. Some soundness gaps, where agx accepts modules that Agda rejects,
 are still open. The [roadmap](agda-oxcide/roadmap.md) lists both.

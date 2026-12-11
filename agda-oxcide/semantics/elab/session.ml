@@ -135,6 +135,7 @@ type loader = string -> import
 
 type session = {
   core : Core.t;
+  default_options : Options.t;
   primitives : entity Scope.t;
   modules : (string, module_state) Hashtbl.t;
   (* The builtins and instances of every module loaded so far, and those that

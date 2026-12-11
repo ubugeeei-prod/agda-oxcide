@@ -175,6 +175,8 @@ let assign flag value options =
     assigned = (flag, value) :: List.remove_assoc flag options.assigned;
   }
 
+let safe_defaults = assign Safe true default
+
 (* Flags are constant constructors, so comparing them is comparing integers.
    [List.assoc_opt] would call the runtime's polymorphic comparison for each
    assigned flag, on every read of an option. *)

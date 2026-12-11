@@ -58,6 +58,7 @@ val run :
 
 val from_syntax :
   ?max_steps:int ->
+  ?safe:bool ->
   ?solve:(Elab.goal -> Parse.expr -> Core.term option) ->
   ?path:string ->
   ?load:loader ->
@@ -67,7 +68,7 @@ val from_syntax :
 
 type import_cache : value mod contended portable
 
-val import_cache : unit -> import_cache
+val import_cache : ?safe:bool -> unit -> import_cache
 (** A bounded registry for one batch of source checks. *)
 
 val from_syntax_cached :
@@ -85,7 +86,7 @@ val from_syntax_cached :
 
 type serial_import_cache
 
-val serial_import_cache : unit -> serial_import_cache
+val serial_import_cache : ?safe:bool -> unit -> serial_import_cache
 (** An owned cache for one sequential batch, with room for eight keys and one
     large prefix. At capacity, a new demand can replace the oldest key seen only
     once. *)

@@ -12,6 +12,9 @@ type t : immutable_data
 val default : t
 (** The options of a module without [OPTIONS] pragmas. *)
 
+val safe_defaults : t
+(** Initial options when safety was requested on the command line. *)
+
 val apply :
   t -> string list -> (t * (Warnings.name * string) list, string) result
 (** Apply the words of one [OPTIONS] pragma, left to right. An unrecognized,

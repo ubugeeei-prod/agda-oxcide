@@ -300,10 +300,10 @@ let check_syntax ~session ~load ?solve ?observe ~path syntax =
                   message = "internal error: " ^ message;
                 }))
 
-let from_syntax ?(max_steps = 100_000_000) ?solve ?(path = "<source>")
-    ?(load = fun _ -> Missing) syntax =
+let from_syntax ?(max_steps = 100_000_000) ?(safe = false) ?solve
+    ?(path = "<source>") ?(load = fun _ -> Missing) syntax =
   check_syntax
-    ~session:(fun () -> Elab.session ~max_steps ())
+    ~session:(fun () -> Elab.session ~max_steps ~safe ())
     ~load:(with_embedded load) ?solve ~path syntax
 
 type import_input = { name : string; path : string; source : Source.t }
@@ -324,10 +324,10 @@ type flight = {
   ready : Semaphore.Counting.t;
 }
 
-type import_cache = (string * flight) list Atomic.t
+type import_cache = { safe : bool; flights : (string * flight) list Atomic.t }
 type claim = Produce of flight | Follow of flight | Bypass
 
-let import_cache () : import_cache = Atomic.make []
+let import_cache ?(safe = false) () = { safe; flights = Atomic.make [] }
 
 let new_flight demand =
   {
@@ -375,9 +375,8 @@ let await flight =
       Atomic.get flight.publication
   | result -> result
 
-let reuse_import ~max_steps ~path ~load ~speculate ~fits ~restore syntax
-    { inputs; snapshot } =
-  let session () = Elab.session ~max_steps () in
+let reuse_import ~session ~max_steps ~path ~load ~speculate ~fits ~restore
+    syntax { inputs; snapshot } =
   let root = Elab.root_name ~path syntax in
   if
     (not (fits snapshot ~max_steps))
@@ -406,8 +405,8 @@ let reuse_import ~max_steps ~path ~load ~speculate ~fits ~restore syntax
         | Error _ -> retry ())
     | None -> retry ()
 
-let record_import ~max_steps ~path ~load ~name ~demand ~capture ~publish syntax
-    =
+let record_import ~session ~max_steps ~path ~load ~name ~demand ~capture
+    ~publish syntax =
   let inputs = ref [] and count = ref 0 and bytes = ref 0 in
   let recording = ref true in
   let load name =
@@ -439,25 +438,23 @@ let record_import ~max_steps ~path ~load ~name ~demand ~capture ~publish syntax
       (* Save the completed import before checking any declarations in its root. *)
       publish result)
   in
-  check_syntax
-    ~session:(fun () -> Elab.session ~max_steps ())
-    ~load ~observe ~path syntax
+  check_syntax ~session ~load ~observe ~path syntax
 
 let check_cached cache ~max_steps ~path ~load ~speculate syntax =
   let load = with_embedded load in
-  let session () = Elab.session ~max_steps () in
+  let session () = Elab.session ~max_steps ~safe:cache.safe () in
   let fresh () = check_syntax ~session ~load ~path syntax in
   match Elab.leading_import syntax with
   | None -> fresh ()
   | Some name ->
       let rec run () =
-        match claim cache name with
+        match claim cache.flights name with
         | Bypass -> fresh ()
         | Produce flight ->
             Fun.protect
               ~finally:(fun () -> abandon flight)
               (fun () ->
-                record_import ~max_steps ~path ~load ~name
+                record_import ~session ~max_steps ~path ~load ~name
                   ~demand:(fun () -> Atomic.get flight.demand)
                   ~capture:Elab.Import_snapshot.capture
                   ~publish:(publish flight) syntax)
@@ -465,7 +462,7 @@ let check_cached cache ~max_steps ~path ~load ~speculate syntax =
             match await flight with
             | Unrequested -> run ()
             | Finished (Some prefix) ->
-                reuse_import ~max_steps ~path ~load ~speculate
+                reuse_import ~session ~max_steps ~path ~load ~speculate
                   ~fits:Elab.Import_snapshot.fits
                   ~restore:Elab.Import_snapshot.restore syntax prefix
             | Finished None | Pending -> fresh ())
@@ -480,11 +477,13 @@ type serial_entry =
   | Saved of Elab.Import_snapshot.serial import_prefix option
 
 type serial_import_cache = {
+  safe : bool;
   mutable entries : (string * serial_entry) list;
   mutable has_large : bool;
 }
 
-let serial_import_cache () = { entries = []; has_large = false }
+let serial_import_cache ?(safe = false) () =
+  { safe; entries = []; has_large = false }
 
 (* The list has at most eight entries, newest first. Keep finalized
    decisions and remove the oldest observation of a single demand. *)
@@ -499,17 +498,14 @@ let rec retire_oldest_seen = function
 let from_syntax_serial cache ~max_steps ~path ~load ~speculate syntax =
   guard (fun () ->
       let load = with_embedded load in
-      let fresh () =
-        check_syntax
-          ~session:(fun () -> Elab.session ~max_steps ())
-          ~load ~path syntax
-      in
+      let session () = Elab.session ~max_steps ~safe:cache.safe () in
+      let fresh () = check_syntax ~session ~load ~path syntax in
       match Elab.leading_import syntax with
       | None -> fresh ()
       | Some name -> (
           match List.assoc_opt name cache.entries with
           | Some (Saved (Some prefix)) ->
-              reuse_import ~max_steps ~path ~load ~speculate
+              reuse_import ~session ~max_steps ~path ~load ~speculate
                 ~fits:Elab.Import_snapshot.serial_fits
                 ~restore:Elab.Import_snapshot.restore_serial syntax prefix
           | Some Seen ->
@@ -525,7 +521,7 @@ let from_syntax_serial cache ~max_steps ~path ~load ~speculate syntax =
                       :: List.remove_assoc name cache.entries
                 | Pending | Unrequested -> ()
               in
-              record_import ~max_steps ~path ~load ~name
+              record_import ~session ~max_steps ~path ~load ~name
                 ~demand:(fun () -> true)
                 ~capture:
                   (Elab.Import_snapshot.capture_serial
