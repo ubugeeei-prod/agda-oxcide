@@ -94,6 +94,14 @@ corner, unknown in an argument of a function or a variable, and a row for
 each argument the call gives. Only calls inside the caller's component are
 recorded.
 
+Agda eta-expands every clause over the rest of its type before
+extracting calls (`etaExpandClause`), so `f x = g x` at `ℕ → ℕ → ℕ` has a
+second parameter that a call back from `g` can decrease. agx did this only
+under sized types; it now does it for every clause that may make a call.
+This accepts the standard library's `⊞-hom` in
+`Tactic.RingSolver.Core.Polynomial.Homomorphism.Addition`, whose call to
+`⊞-match-hom` passes the environment that the clause leaves implicit.
+
 `--termination-depth=N` is accepted for N ≥ 1; feature case ch26 ex18 now
 checks at depth 2, and ex19 still fails at depth 1.
 

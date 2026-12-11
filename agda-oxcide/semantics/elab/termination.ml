@@ -1706,7 +1706,7 @@ let check e group =
           (apply (shift 0 count term) (count - 1), types, env, size, parameters)
     in
     match remaining with
-    | Some remaining when sized && may_call functions term ->
+    | Some remaining when may_call functions term ->
         go 0
           (Core.eval core env (Core.quote core size remaining))
           types env size parameters

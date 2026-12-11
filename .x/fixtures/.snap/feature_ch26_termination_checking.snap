@@ -36,3 +36,4 @@ ex35_list_selects_recursive_clause	reject	rejected	ch26_termination_checking/ex3
 ex36_closed_argument_repeats	reject	rejected	ch26_termination_checking/ex36_closed_argument_repeats.agda:12:1: typing: termination checking failed for f: a recursive call does not decrease any argument
 ex37_closed_subterm_decreases	accept	accepted
 ex38_increase_then_decrease	accept	accepted
+ex39_eta_expanded_clause	accept	accepted

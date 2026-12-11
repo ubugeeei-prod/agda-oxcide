@@ -1115,6 +1115,21 @@ mutual
          f (suc zero) y = f y (suc zero)\n\
          f (suc (suc x)) y = y\n"
         "termination checking failed for f");
+  it "should eta-expand a clause over the rest of its type" (fun () ->
+      (* Agda's [etaExpandClause]: [f x = g x] is checked as
+         [f x y = g x y], so the call from [g] decreases [f]'s second
+         parameter. Pinned Agda 2.8.0 accepts the first and rejects the
+         second. *)
+      let source call =
+        "mutual\n\
+        \  f : ℕ → ℕ → ℕ\n\
+        \  f x = g x\n\
+        \  g : ℕ → ℕ → ℕ\n\
+        \  g x zero = zero\n\
+        \  g x (suc y) = " ^ call ^ "\n"
+      in
+      accepts (source "f x y");
+      rejects (source "f x (suc y)") "termination checking failed");
   it "should count a decrease up to the termination depth" (fun () ->
       (* [f → g] decreases by two and [g → f] increases by one. Agda accepts
          this at depth 2 and rejects it at the default depth 1. *)
