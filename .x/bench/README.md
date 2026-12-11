@@ -299,6 +299,8 @@ The [curried last binder comparison](history/2026_12_11_curried_last_binder/READ
 measures instantiating the last binder of a curried lambda without a closure record.
 The [option flag comparison](history/2026_12_11_option_flags/README.md)
 measures finding assigned options without polymorphic comparison.
+The [third release-profile comparison](history/2026_12_11_perf_round_three_release/README.md)
+measures the round's seven changes together, including the language server.
 
 ## Continuous collection
 
