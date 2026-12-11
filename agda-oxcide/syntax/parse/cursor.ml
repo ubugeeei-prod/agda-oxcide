@@ -1,5 +1,3 @@
-open Concrete
-
 (* The lower 31 bits are the concrete token index. The sign bit marks a
    new line. Lex bounds token indices by the source's 31-bit byte length. *)
 module Entries = struct
@@ -49,7 +47,7 @@ type cursor = {
   mutable first_erasure : int option;
   max_nodes : int;
   max_depth : int;
-  mutable declaration : cursor -> declaration;
+  mutable declaration : cursor -> Concrete.declaration;
 }
 
 let token_at cursor position =
@@ -75,7 +73,7 @@ let kind cursor =
   if visible cursor cursor.position then raw_kind cursor cursor.position
   else Lex.End
 
-let fail_at token message = raise (Error { token; message })
+let fail_at token message = raise (Concrete.Error { token; message })
 let fail cursor message = fail_at (token_at cursor cursor.position) message
 let unsupported cursor feature = fail cursor ("unsupported syntax: " ^ feature)
 
@@ -140,15 +138,15 @@ let expect_word cursor text =
   else fail cursor ("expected " ^ text)
 
 let spend cursor =
-  if cursor.nodes >= cursor.max_nodes then raise Resource_exhausted;
+  if cursor.nodes >= cursor.max_nodes then raise Concrete.Resource_exhausted;
   cursor.nodes <- cursor.nodes + 1
 
 let node cursor first form =
   spend cursor;
-  { first; last = token_at cursor (cursor.position - 1); form }
+  { Concrete.first; last = token_at cursor (cursor.position - 1); form }
 
 let enter cursor =
-  if cursor.depth >= cursor.max_depth then raise Resource_exhausted;
+  if cursor.depth >= cursor.max_depth then raise Concrete.Resource_exhausted;
   cursor.depth <- cursor.depth + 1
 
 let leave cursor = cursor.depth <- cursor.depth - 1
@@ -236,5 +234,5 @@ let cursor_of ?(max_depth = 1024) ?(max_nodes = 16_000_000) tokens =
     first_erasure = None;
     max_nodes;
     max_depth;
-    declaration = (fun _ -> raise Resource_exhausted);
+    declaration = (fun _ -> raise Concrete.Resource_exhausted);
   }
