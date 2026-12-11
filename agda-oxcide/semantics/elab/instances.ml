@@ -13,7 +13,7 @@ let target e type_ =
 
 let scoped_parameter (binder : binder) =
   (binder.visibility = Implicit && not binder.irrelevant)
-  || (binder.visibility = Instance && binder.irrelevant)
+  || binder.visibility = Instance
 
 let register_scoped ?(irrelevant = false) e ctx token name id prefix =
   let _, type_ = global_reference e ctx id prefix in
@@ -325,15 +325,21 @@ let instantiate e ctx ~fresh candidate =
     candidate.candidate_parameters []
 
 (* The class a type ends in, under its hidden binders. *)
-let rec class_of e level type_ =
-  Core.tick e.core;
-  match Core.force e.core type_ with
-  | VPi (binder, _, closure) when hidden binder ->
-      class_of e (level + 1)
-        (Core.instantiate e.core closure (VRigid (level, [])))
-  | VDef (head, _) -> Some (Head_def head)
-  | VRigid (level, _) -> Some (Head_var level)
-  | _ -> None
+let class_of e start type_ =
+  let rec go level type_ =
+    Core.tick e.core;
+    match Core.force e.core type_ with
+    | VPi (binder, _, closure) when hidden binder ->
+        go (level + 1) (Core.instantiate e.core closure (VRigid (level, [])))
+    | VDef (head, _) -> Some (Head_def head)
+    (* A function stuck on a variable is the class, as in Agda's
+       [getOutputTypeName]; one stuck on a metavariable is not known yet. *)
+    | VBlocked (head, _, blocker) when blocker = Core.rigid ->
+        Some (Head_def head)
+    | VRigid (variable, _) when variable < start -> Some (Head_var variable)
+    | _ -> None
+  in
+  go start type_
 
 (* Registration follows checking the definition. Agda indexes an instance by
    the class its type ends in under hidden binders; one that takes an
@@ -360,10 +366,35 @@ let argument_meta e ctx token (binder : binder) domain =
   if binder.visibility = Instance then Context.fresh_meta e.core ctx
   else typed_meta e ctx token domain
 
-let fits e ctx candidate goal =
-  Core.trial ~commit:false e.core (fun () ->
-      let _, result, _ = instantiate e ctx ~fresh:(raw_meta e ctx) candidate in
-      Core.equate e.core ctx.level result goal)
+let rec mentions_fresh first = function
+  | Meta meta -> meta >= first
+  | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> false
+  | Lam (_, body) -> mentions_fresh first body
+  | Pi (_, domain, body) ->
+      mentions_fresh first domain || mentions_fresh first body
+  | App (fn, argument) ->
+      mentions_fresh first fn || mentions_fresh first argument
+  | Proj (record, _, _) -> mentions_fresh first record
+  | Sort (Universe level | Proposition level) -> mentions_fresh first level
+
+(* Compare a candidate with the goal, undoing every change. A candidate that
+   fits also returns the solution it would give, unless that still mentions a
+   metavariable the comparison made. *)
+let check e ctx candidate goal =
+  let first = Core.meta_count e.core in
+  let solution = ref None in
+  let trial =
+    Core.trial ~commit:false e.core (fun () ->
+        let term, result, _ =
+          instantiate e ctx ~fresh:(raw_meta e ctx) candidate
+        in
+        Core.equate e.core ctx.level result goal;
+        let term = Core.quote e.core ctx.level (eval e ctx term) in
+        if not (mentions_fresh first term) then solution := Some term)
+  in
+  (trial, !solution)
+
+let fits e ctx candidate goal = fst (check e ctx candidate goal)
 
 (* [specific] is strictly more specific than [general] when, with the hidden
    variables of [specific] fixed, [general] can be instantiated to it. *)
@@ -458,23 +489,69 @@ let collect e ctx ~relevant head =
             false
         | _ -> false)
   in
-  List.iteri
-    (fun index ((binder : binder), type_) ->
-      Core.tick e.core;
-      if
-        binder.visibility = Instance
-        && relevant_candidate e ~relevant binder.irrelevant
-        && matches type_
-      then
-        add
-          {
-            candidate_term = Var index;
-            candidate_type = type_;
-            candidate_parameters = 0;
-            candidate_global = None;
-            candidate_overlap = None;
-          })
-    (List.combine ctx.binders ctx.types);
+  let local term type_ =
+    {
+      candidate_term = term;
+      candidate_type = type_;
+      candidate_parameters = 0;
+      candidate_global = None;
+      candidate_overlap = None;
+    }
+  in
+  (* The instance fields of a variable of an eta record type are candidates
+     too, also those of its record fields, as in Agda's [instanceFields]. A
+     variable whose type is not known yet may still have some. *)
+  let rec fields depth term type_ irrelevant =
+    Core.tick e.core;
+    match Core.force e.core type_ with
+    | VFlex _ -> waiting := true
+    | VDef (record, spine) when depth < 16 -> (
+        match datatype_of e record with
+        | Some ({ record = true; eta = true; defined = true; _ } as info)
+          when Array.length info.constructors = 1 ->
+            let constructor = Core.global e.core info.constructors.(0) in
+            let parameters = take info.parameters (arguments_of_spine spine) in
+            let rec walk index type_ =
+              Core.tick e.core;
+              match Core.force e.core type_ with
+              | VPi (binder, domain, closure)
+                when index < Array.length info.projections ->
+                  let field = Proj (term, index, info.projections.(index)) in
+                  let irrelevant = irrelevant || binder.irrelevant in
+                  if
+                    binder.visibility = Instance
+                    && relevant_candidate e ~relevant irrelevant
+                    && matches domain
+                  then add (local field domain);
+                  fields (depth + 1) field domain irrelevant;
+                  walk (index + 1)
+                    (Core.instantiate e.core closure (eval e ctx field))
+              | _ -> ()
+            in
+            walk 0
+              (List.fold_left (instantiate_pi e) constructor.type_value
+                 parameters)
+        | _ -> ())
+    | _ -> ()
+  in
+  let rec locals index binders types env =
+    match (binders, types, env) with
+    | (binder : binder) :: binders, type_ :: types, value :: env ->
+        Core.tick e.core;
+        if
+          binder.visibility = Instance
+          && relevant_candidate e ~relevant binder.irrelevant
+          && matches type_
+        then add (local (Var index) type_);
+        (* Only variables: a let binding is no context variable in Agda. *)
+        (match value with
+        | VRigid (level, []) when level = ctx.level - 1 - index ->
+            fields 0 (Var index) type_ binder.irrelevant
+        | _ -> ());
+        locals (index + 1) binders types env
+    | _ -> ()
+  in
+  locals 0 ctx.binders ctx.types ctx.env;
   List.iter
     (fun scoped ->
       Core.tick e.core;
@@ -559,12 +636,15 @@ and choose e ctx token ~depth ~relevant goal candidates =
       (Printf.sprintf "instance search depth exhausted (limit %d) for %s"
          (Options.instance_search_depth e.options)
          (show e ctx goal));
+  let solutions = ref [] in
   let checked =
     List.filter_map
       (fun candidate ->
-        match fits e ctx candidate goal with
-        | Core.Different -> None
-        | trial -> Some (candidate, trial))
+        match check e ctx candidate goal with
+        | Core.Different, _ -> None
+        | trial, solution ->
+            solutions := (candidate, solution) :: !solutions;
+            Some (candidate, trial))
       candidates
   in
   (* The same global reached through two scopes is one candidate. *)
@@ -582,6 +662,30 @@ and choose e ctx token ~depth ~relevant goal candidates =
   let checked = distinct checked in
   let settled = List.for_all (fun (_, trial) -> trial = Core.Fits) checked in
   let survivors = resolve_overlap e ctx ~settled (List.map fst checked) in
+  (* Agda's [dropSameCandidates]: candidates after the first that give the
+     same solution, or are incoherent, are dropped while they last. *)
+  let survivors =
+    match survivors with
+    | first :: rest when relevant -> (
+        match List.assq first !solutions with
+        | Some solution ->
+            let value = eval e ctx solution in
+            let rec drop = function
+              | other :: rest
+                when incoherent other
+                     ||
+                     match List.assq other !solutions with
+                     | Some other ->
+                         Core.convertible e.core ctx.level value
+                           (eval e ctx other)
+                     | None -> false ->
+                  drop rest
+              | rest -> rest
+            in
+            first :: drop rest
+        | None -> survivors)
+    | _ -> survivors
+  in
   match survivors with
   | [] ->
       fail e token (Printf.sprintf "no instance found for %s" (show e ctx goal))
@@ -617,7 +721,8 @@ and require e ctx token ~depth ~relevant meta goal =
       instance_token = token;
       instance_meta = meta;
       instance_goal = goal;
-      instance_relevant = relevant;
+      (* In an irrelevant position the goal is irrelevant too. *)
+      instance_relevant = relevant && e.erasing = 0;
       instance_depth = depth;
       instance_path = e.path;
       instance_tokens = e.tokens;
@@ -674,10 +779,11 @@ let resolve_obligation e ~final obligation =
   solved
 
 let resolve e ctx token ~irrelevant domain =
-  if not irrelevant then (
+  if (not irrelevant) || e.generalizing = None then (
     Core.set_origin e.core token;
     let meta = Context.fresh_meta e.core ctx in
-    require e ctx token ~depth:0 ~relevant:true (eval e ctx meta) domain;
+    require e ctx token ~depth:0 ~relevant:(not irrelevant) (eval e ctx meta)
+      domain;
     meta)
   else
     match

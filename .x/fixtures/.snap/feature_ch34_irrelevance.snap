@@ -16,4 +16,4 @@ ex15_projection_used_relevantly	reject	unsupported	ch34_irrelevance/ex15_project
 ex16_dependent_irrelevance	accept	accepted
 ex17_dependent_relevant_ih	reject	rejected	ch34_irrelevance/ex17_dependent_relevant_ih.agda:16:34: typing: a is irrelevant, so it cannot be used in a relevant position
 ex18_irrelevant_index	reject	rejected	ch34_irrelevance/ex18_irrelevant_index.agda:15:36: typing: n is irrelevant, so it cannot be used in a relevant position
-ex19_irrelevant_instances	accept	unsupported	ch34_irrelevance/ex19_irrelevant_instances.agda:23:24: typing: unsupported: an instance goal without a datatype or record head
+ex19_irrelevant_instances	accept	accepted

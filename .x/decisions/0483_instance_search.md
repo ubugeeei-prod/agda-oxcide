@@ -53,9 +53,44 @@ resolution" section and of `Agda/TypeChecking/InstanceArguments.hs`:
   variables is generalized is refused as unsupported. Agda would generalize
   it as an instance argument; agx must not make it an ordinary hidden one.
 
-Irrelevant goals keep the earlier resolution with its erased-instance
-verification. `--backtracking-instance-search` stays unsupported: it needs
-nested trials, which `Core.trial` does not allow.
+`--backtracking-instance-search` stays unsupported: it needs nested
+trials, which `Core.trial` does not allow.
+
+## Irrelevant goals and instance fields
+
+A second step moved irrelevant goals to the same search, outside signatures
+that are being generalized:
+
+- Any surviving candidate serves an irrelevant goal, as in Agda's
+  `dropSameCandidates`. A goal asked for in an irrelevant position
+  (`e.erasing > 0`) is irrelevant too, as its metavariable is in Agda.
+- Instance fields of context variables whose type is an eta record, and
+  recursively of their record fields, are candidates (`instanceFields`).
+  Let-bound slots are not context variables and are skipped. A variable
+  whose type is still a metavariable makes the search wait, as Agda's
+  `patternViolation` there does.
+- Candidates after the first that give a definitionally equal solution, or
+  are incoherent, are dropped while they last. A solution that still
+  mentions a metavariable made by the comparison is not compared.
+- A function application stuck on a variable is a class, as Agda's
+  `getOutputTypeName` reads it; one stuck on a metavariable waits.
+- A local instance may take relevant instance arguments, which the search
+  fills when it uses the candidate.
+
+Within a signature that is being generalized the earlier resolution stays:
+there the generalizable variables are still metavariables, and a candidate
+for `NonZero m` would fit `NonZero ?n` by unifying `m` with `n`, which
+`Data.Nat.DivMod` showed. Agda searches only after generalization
+(`computeGeneralization` runs under `postponeInstanceConstraints`).
+
+Corpus at `0418b737`, before and after: 950 and 954 of 2,919 modules
+accepted, with none lost. The standard library gains `Data.Nat.LCM`,
+`Data.Nat.PseudoRandom.LCG`, `Data.Nat.Combinatorics`, and its
+`Specification`.
+
+Pinned Agda accepts `where instance _ = derive n` with two local `Raw`
+candidates for an irrelevant goal and reports the depth for two mutually
+recursive local instances; the unit tests now expect both.
 
 ## Evidence
 
@@ -74,8 +109,7 @@ nested trials, which `Core.trial` does not allow.
 
 ## Open questions
 
-- Instance fields of eta records in the context as candidates.
 - `overlap` record fields and the `FieldOverlap` rule.
 - Generalization over waiting instance arguments.
-- Irrelevant goals through the same search, which would replace the separate
+- Instance search after generalization, which would retire the separate
   erased-instance path.

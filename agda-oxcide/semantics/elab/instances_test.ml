@@ -267,11 +267,12 @@ read-derived n = n
       rejects
         (prefix ^ "run : ℕ → ℕ\nrun n = read-derived n\n" ^ body)
         "no instance found for Raw";
-      rejects
+      (* Any candidate serves an irrelevant goal, as in Agda's
+         [dropSameCandidates]. *)
+      accepts
         (prefix
        ^ "run : ∀ n m → .{{_ : Raw m}} → .{{_ : Raw (suc m)}} → ℕ\n\
-          run n m = read-derived n\n" ^ body)
-        "instance search with unresolved local indices";
+          run n m = read-derived n\n" ^ body);
       rejects
         (prefix
        ^ {|
@@ -285,7 +286,7 @@ cycle n = read-derived n
     wants-derived = raw
 |}
         )
-        "no instance found for Derived");
+        "instance search depth exhausted");
   it "should follow the lexical visibility of qualified candidates" (fun () ->
       let lib =
         ( "Choices",
@@ -473,4 +474,41 @@ postulate
       rejects "instance\n  _ : ℕ\n  _ = 0\n"
         "unsupported: an anonymous instance declaration";
       rejects "k : ℕ\ninstance\n  k = 0\n"
-        "unsupported: an instance with a signature outside its block")
+        "unsupported: an instance with a signature outside its block");
+  it "should use the instance fields of record variables" (fun () ->
+      let generator =
+        {|
+record Positive (n : ℕ) : Set where
+  field half : ℕ
+
+record Generator : Set where
+  field
+    modulus : ℕ
+    {{positive}} : Positive modulus
+
+halve : (n : ℕ) {{_ : Positive n}} → ℕ
+halve n {{p}} = Positive.half p
+
+record Pair : Set where
+  field
+    left right : Generator
+|}
+      in
+      accepts
+        (generator
+       ^ {|
+use : Generator → ℕ
+use g = halve (Generator.modulus g)
+
+first : Pair → ℕ
+first p = halve (Generator.modulus (Pair.left p))
+|}
+        );
+      rejects
+        (generator
+       ^ {|
+twice : (g : Generator) → {{Positive (Generator.modulus g)}} → ℕ
+twice g = halve (Generator.modulus g)
+|}
+        )
+        "ambiguous instances")
