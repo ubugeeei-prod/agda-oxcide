@@ -136,6 +136,7 @@ let data_header ?(is_record = false) e ctx token name params
          })
   in
   if e.root then e.session.definitions <- e.session.definitions + 1;
+  Ids.replace e.session.datatype_sections id e.sections;
   if is_record && limit > mark then
     e.deferred <- (id, mark, limit) :: e.deferred;
   (* An abstract datatype hides its constructors; an opaque block leaves it

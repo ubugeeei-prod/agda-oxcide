@@ -772,6 +772,7 @@ and enclosed :
   let exports = e.exports in
   let pending = e.pending in
   let outer_qualifier = e.qualifier in
+  let sections = e.sections in
   let defined = e.defined in
   let declared = e.declared in
   let private_ = e.private_ in
@@ -785,6 +786,8 @@ and enclosed :
   e.defined <- [];
   e.declared <- Spellings.of_list [];
   e.private_ <- false;
+  e.session.section_count <- e.session.section_count + 1;
+  e.sections <- (e.session.section_count, inner.level) :: sections;
   (match qualifier with
   | Some name ->
       e.qualifier <- qualified e name;
@@ -802,6 +805,7 @@ and enclosed :
   e.scope <- scope;
   e.exports <- exports;
   e.pending <- pending;
+  e.sections <- sections;
   if not (String.equal e.qualifier outer_qualifier) then (
     e.qualifier <- outer_qualifier;
     if e.unfolding.abstract then reveal e);

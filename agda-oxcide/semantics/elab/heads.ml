@@ -231,10 +231,23 @@ let head_of_atom e ctx (atom : Parse.expr) =
    written is checked, the others are those of the expected type when it is
    [known], and metavariables otherwise. [check] checks an argument. *)
 let constructor_fields ~check e ctx id known (arguments : argument list) =
-  let rec go type_ count known (arguments : argument list) =
+  let constructor = constructor_of e id in
+  (* The parameters of the modules still open here come from the context,
+     and the written arguments start after them. *)
+  let shared = shared_parameters e ctx constructor.datatype in
+  let rec go slot type_ count known (arguments : argument list) =
     if count = 0 then (type_, arguments)
     else
       match Core.force e.core type_ with
+      | VPi (_, _, closure) when slot < shared ->
+          let value, known =
+            match known with
+            | value :: known -> (value, known)
+            | [] -> (slot_value ctx slot, [])
+          in
+          go (slot + 1)
+            (Core.instantiate e.core closure value)
+            (count - 1) known arguments
       | VPi (binder, domain, closure) ->
           let given, arguments =
             match arguments with
@@ -262,11 +275,12 @@ let constructor_fields ~check e ctx id known (arguments : argument list) =
             | None, None ->
                 eval e ctx (typed_meta e ctx (Core.origin e.core) domain)
           in
-          go (Core.instantiate e.core closure value) (count - 1) known arguments
+          go (slot + 1)
+            (Core.instantiate e.core closure value)
+            (count - 1) known arguments
       | _ -> raise (Internal "constructor parameter telescope")
   in
-  go (Core.global e.core id).type_value (constructor_of e id).parameters known
-    arguments
+  go 0 (Core.global e.core id).type_value constructor.parameters known arguments
 
 let insert_instance e ctx token term (binder : binder) domain closure =
   let evidence =

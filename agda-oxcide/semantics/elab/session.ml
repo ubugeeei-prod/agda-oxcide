@@ -197,6 +197,8 @@ type session = {
   mutable definitions : int;
   (* Negative usage-warning identities keep synonyms distinct from globals. *)
   mutable next_synonym_warning_id : int;
+  (* Modules entered so far, numbered so that two of one name differ. *)
+  mutable section_count : int;
   literal_names : Spellings.t Ids.t;
   irrelevant : unit Ids.t;
   (* Erased definitions, constructors, and projections ([@0]): usable only
@@ -238,6 +240,9 @@ type session = {
      were copied into takes its parameters as the context binds them: by
      such a copy, its type closed that way. *)
   section_types : term Ids.t;
+  (* By datatype or record type, the modules open where it was declared, as
+     [sections] holds them. *)
+  datatype_sections : (int * int) list Ids.t;
   (* Functions marked INLINE. Termination checking looks through their
      definitions as Agda does. *)
   inline : unit Ids.t;
@@ -502,6 +507,9 @@ type state = {
      the attachments from the complete module, including later pragmas. *)
   mutable deferred_usages : (int * int) list;
   mutable qualifier : string;
+  (* The modules open here, innermost first: each module's number and the
+     context level its parameters end at. *)
+  mutable sections : (int * int) list;
   mutable nesting : int;
   mutable auxiliaries : int;
   mutable obligations : obligation list;
@@ -1089,6 +1097,21 @@ let projection_site e id =
         (fun (info : datatype) -> (id, info.parameters))
         (datatype_of e record)
   | None -> Ids.find_opt e.session.field_origins id
+
+(* How many parameters of a datatype's constructors the context supplies,
+   as Agda's [getDefFreeVars] counts them: those of the innermost module that
+   is open both where the datatype was declared and here. *)
+let shared_parameters e ctx datatype =
+  let rec innermost = function
+    | [] -> 0
+    | (section, level) :: outer ->
+        if List.exists (fun (open_, _) -> open_ = section) e.sections then level
+        else innermost outer
+  in
+  let declared =
+    Option.value ~default:[] (Ids.find_opt e.session.datatype_sections datatype)
+  in
+  min (innermost declared) ctx.level
 
 let projection_origin e id = Option.map fst (projection_site e id)
 

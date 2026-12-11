@@ -55,6 +55,52 @@ module _ {A : Set} (equal : A → A → Set) where
   recover : {x y : A} {r : Related x y} → IsEquality r → equal x y
   recover (exact evidence) = evidence
 |});
+  it "should take a constructor's module parameters from the context" (fun () ->
+      (* Agda's getDefFreeVars: where the module that declared the datatype
+         is open, its parameters are applied already, so written hidden
+         arguments start at the datatype's own. Pinned Agda 2.8.0 accepts
+         each use. *)
+      accepts
+        {|
+module M (A : Set) where
+  data D (n : ℕ) : Set where
+    c : A → D n
+  inside : A → D 2
+  inside a = c {2} a
+
+outside : M.D ℕ 3
+outside = M.c {ℕ} {3} 0
+
+module _ (A : Set) where
+  data E (n : ℕ) : Set where
+    e : A → E n
+  module Inner (B : Set) where
+    deep : A → E 5
+    deep a = e {5} a
+
+module _ (B : Set) where
+  sibling : E ℕ 6
+  sibling = e {ℕ} {6} 1
+
+module N (A : Set) where
+  record V (n : ℕ) : Set where
+    constructor mkV
+    field v : A
+  made : A → V 1
+  made a = mkV {1} a
+
+imported : List ℕ
+imported = [] {_} {ℕ}
+|};
+      rejects
+        {|
+module M (A : Set) where
+  data D (n : ℕ) : Set where
+    c : A → D n
+  inside : A → D 2
+  inside a = c {A} {2} a
+|}
+        "!=<");
   it "should make generalized indices hidden constructor fields" (fun () ->
       accepts
         {|

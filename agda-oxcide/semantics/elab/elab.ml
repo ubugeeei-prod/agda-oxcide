@@ -93,6 +93,7 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     generalizable_count = 0;
     definitions = 0;
     next_synonym_warning_id = -1;
+    section_count = 0;
     irrelevant = Ids.create 16;
     erased = Ids.create 16;
     generalized = Ids.create 16;
@@ -108,6 +109,7 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     field_scoped = Ids.create 8;
     bound_copies = Ids.create 8;
     section_types = Ids.create 8;
+    datatype_sections = Ids.create 64;
     inline = Ids.create 16;
     let_values = Ids.create 8;
     overlap = Ids.create 8;
@@ -199,6 +201,7 @@ end = struct
       generalizable_count = state.generalizable_count;
       definitions = state.definitions;
       next_synonym_warning_id = state.next_synonym_warning_id;
+      section_count = state.section_count;
       literal_names = Ids.copy state.literal_names;
       irrelevant = Ids.copy state.irrelevant;
       erased = Ids.copy state.erased;
@@ -212,6 +215,7 @@ end = struct
       field_scoped = Ids.copy state.field_scoped;
       bound_copies = Ids.copy state.bound_copies;
       section_types = Ids.copy state.section_types;
+      datatype_sections = Ids.copy state.datatype_sections;
       inline = Ids.copy state.inline;
       let_values = Ids.copy state.let_values;
       overlap = Ids.copy state.overlap;
@@ -411,6 +415,7 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       user_warning_sites = None;
       deferred_usages = [];
       qualifier = name;
+      sections = [];
       nesting = 0;
       auxiliaries = 0;
       obligations = [];
@@ -496,6 +501,8 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
         ctx
     | None -> Context.empty ()
   in
+  e.session.section_count <- e.session.section_count + 1;
+  e.sections <- [ (e.session.section_count, ctx.level) ];
   ignore (Declarations.declarations e ctx (Parse.declarations file));
   (match e.deferred with
   | [] -> ()
