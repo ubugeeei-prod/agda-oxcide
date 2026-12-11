@@ -323,6 +323,26 @@ f (pos (suc m)) (pos (suc n)) (pos (suc o)) _ = 0
       rejects
         (source ~proof:"m ≤′ n → " "")
         "no clause covers (pos (suc n)) (pos 0) (pos (suc n)) (_) (_)");
+  (* Upstream's [split'] skips the first clause's variable when a later
+     position blocks, every clause has a constructor there, and an unused
+     constructor leaves a case with no empty argument. Splitting [Q t]
+     first leaves [qc] with an empty field, so [f] covers; splitting [t]
+     first would leave [c] uncovered. Pinned Agda 2.8.0 gives each verdict. *)
+  it "should split a later position first as upstream's split' does" (fun () ->
+      let family field =
+        "data T : Set where\n\
+        \  a b c : T\n\
+         data Q : T → Set where\n\
+        \  qa : Q a\n\
+        \  qc : " ^ field ^ " → Q c\n"
+      in
+      accepts (family "⊥" ^ "f : (t : T) → Q t → ℕ\nf a qa = 0\n");
+      rejects
+        (family "ℕ" ^ "f : (t : T) → Q t → ℕ\nf a qa = 0\n")
+        "no clause covers (c) (qc _)";
+      rejects
+        (family "⊥" ^ "f : (t : T) → Q t → ℕ\nf a _ = 0\n")
+        "no clause covers (c) (_)");
   it "should report a missing case unless its telescope has an empty type"
     (fun () ->
       (* The case [false], [true] has an empty proof only once the
