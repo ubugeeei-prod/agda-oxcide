@@ -298,6 +298,15 @@ type constructor_operands =
       operand_notations : (term Lazy.t list * Mixfix.notation) list;
       operand_erasing : int;
     }
+  (* A lambda with clauses that matches on an argument of a type still to
+     be found waits here as well, as Agda postpones it. *)
+  | Postponed_lambda of {
+      lambda : Parse.expr;
+      lambda_scope : entity Scope.t;
+      lambda_fixities : Mixfix.fixity Names.t;
+      lambda_notations : (term Lazy.t list * Mixfix.notation) list;
+      lambda_erasing : int;
+    }
 
 type constructor_obligation = {
   constructor_ctx : ctx;
@@ -443,6 +452,8 @@ and hooks = {
   (* The metavariable for a generalizable variable, and its type. *)
   generalize : state -> int -> value * value;
   resolve_constructor : state -> constructor_obligation -> bool;
+  (* Check a postponed lambda as it stands. *)
+  force_lambda : state -> constructor_obligation -> unit;
   verify_erased_instance : state -> erased_instance -> unit;
   (* Search again for a postponed instance: [true] once it is solved. *)
   resolve_instance : state -> final:bool -> instance_obligation -> bool;

@@ -71,6 +71,8 @@ let rec check e ctx (expr : Parse.expr) expected =
       check_do e ctx expr statements result expected
   | Parse.Lambda (bindings, body) ->
       check_lambda e ctx expr.first (lambda_names e bindings) body expected
+  | Parse.Ext_lambda clauses when waits_for_domain e ctx clauses expected ->
+      postpone_lambda e ctx expr expected
   | Parse.Absurd_lambda _ | Parse.Ext_lambda _ ->
       (* Compile written hidden patterns before inserting any omitted ones. *)
       e.hooks.extended_lambda e ctx expr expected
@@ -210,6 +212,84 @@ and clause_operand (expr : Parse.expr) =
   | Parse.Raw_app atoms -> List.exists clauses atoms
   | Parse.Paren inner -> clause_operand inner
   | _ -> false
+
+(* A lambda with clauses cannot match on an argument whose type is still a
+   metavariable. Agda postpones it until the type is known; here it waits
+   with the ambiguous constructors, and is checked as it stands if nothing
+   settles the type. A clause that only binds variables is checked now. *)
+and waits_for_domain e ctx (clauses : Parse.lam_clause list) expected =
+  let rec domain level type_ =
+    match Core.force e.core type_ with
+    | VFlex _ -> true
+    | VPi (binder, domain_type, closure) ->
+        if binder.visibility = Explicit then
+          (match Core.force e.core domain_type with
+          | VFlex _ -> true
+          | _ -> false)
+          ||
+          (* The result can depend on what the match learns, so it waits for
+             the result as well. *)
+          match
+            Core.force e.core
+              (Core.instantiate e.core closure (VRigid (level, [])))
+          with
+          | VFlex _ -> true
+          | _ -> false
+        else
+          domain (level + 1)
+            (Core.instantiate e.core closure (VRigid (level, [])))
+    | _ -> false
+  in
+  let rec matches (pattern : Parse.expr) =
+    match pattern.form with
+    | Parse.Underscore | Parse.Braces _ | Parse.Double_braces _ -> false
+    | Parse.Paren inner -> matches inner
+    | Parse.Ident when pattern.first = pattern.last -> (
+        match find_entity e pattern with
+        | Some (Constructors _ | Synonym _ | Ambiguous _) -> true
+        | _ -> false)
+    | _ -> true
+  in
+  let first_explicit (clause : Parse.lam_clause) =
+    List.find_opt
+      (fun (pattern : Parse.expr) ->
+        match pattern.form with
+        | Parse.Braces _ | Parse.Double_braces _ -> false
+        | _ -> true)
+      clause.patterns
+  in
+  domain ctx.level expected
+  && List.exists
+       (fun clause ->
+         match first_explicit clause with
+         | Some pattern -> matches pattern
+         | None -> false)
+       clauses
+
+and postpone_lambda e ctx (expr : Parse.expr) expected =
+  Core.set_origin e.core expr.first;
+  let constructor_meta = Core.meta_count e.core in
+  let term = typed_meta e ctx expr.first expected in
+  e.constructor_obligations <-
+    {
+      constructor_ctx = ctx;
+      constructor_meta;
+      constructor_placeholder = eval e ctx term;
+      constructor_type = expected;
+      constructor_token = expr.first;
+      constructor_candidates = [];
+      constructor_operands =
+        Postponed_lambda
+          {
+            lambda = expr;
+            lambda_scope = e.scope;
+            lambda_fixities = e.fixities;
+            lambda_notations = e.field_notations;
+            lambda_erasing = e.erasing;
+          };
+    }
+    :: e.constructor_obligations;
+  term
 
 and check_type e ctx (expr : Parse.expr) =
   Core.set_origin e.core expr.first;
@@ -1234,7 +1314,69 @@ and check_record_operand e ctx token head expected =
       in
       check_application_head e ctx origin token (head ctx) [] expected
 
-let resolve_constructor e obligation =
+(* Check a postponed lambda once its domain is known, or, with [force],
+   as it stands. *)
+let rec resolve_lambda ~force e obligation =
+  match obligation.constructor_operands with
+  | Postponed_lambda
+      {
+        lambda;
+        lambda_scope;
+        lambda_fixities;
+        lambda_notations;
+        lambda_erasing;
+      } -> (
+      let ctx = obligation.constructor_ctx in
+      let clauses =
+        match lambda.form with Parse.Ext_lambda clauses -> clauses | _ -> []
+      in
+      let scope, fixities, notations, erasing =
+        (e.scope, e.fixities, e.field_notations, e.erasing)
+      in
+      e.scope <- lambda_scope;
+      e.fixities <- lambda_fixities;
+      e.field_notations <- lambda_notations;
+      e.erasing <- lambda_erasing;
+      let restore () =
+        e.scope <- scope;
+        e.fixities <- fixities;
+        e.field_notations <- notations;
+        e.erasing <- erasing
+      in
+      if
+        (not force)
+        && waits_for_domain e ctx clauses obligation.constructor_type
+      then (
+        restore ();
+        false)
+      else
+        let term =
+          (* It belongs to the declaration being finished, which settles
+             what the lambda leaves, including the equations it waited on. *)
+          e.nesting <- e.nesting + 1;
+          Fun.protect
+            ~finally:(fun () ->
+              e.nesting <- e.nesting - 1;
+              restore ())
+            (fun () ->
+              e.hooks.extended_lambda e ctx lambda obligation.constructor_type)
+        in
+        Core.set_origin e.core obligation.constructor_token;
+        match
+          Core.equate e.core ctx.level obligation.constructor_placeholder
+            (eval e ctx term)
+        with
+        | () -> true
+        | exception Mismatch -> raise (Internal "postponed lambda"))
+  | _ -> false
+
+and resolve_constructor e obligation =
+  match obligation.constructor_operands with
+  | Postponed_lambda _ -> resolve_lambda ~force:false e obligation
+  | Bare_constructor | Written_constructor _ ->
+      resolve_written_constructor e obligation
+
+and resolve_written_constructor e obligation =
   let ctx = obligation.constructor_ctx in
   let token = obligation.constructor_token in
   match constructor_result_head e ctx.level obligation.constructor_type with
@@ -1247,6 +1389,7 @@ let resolve_constructor e obligation =
       in
       let term =
         match obligation.constructor_operands with
+        | Postponed_lambda _ -> raise (Internal "postponed lambda")
         | Bare_constructor -> check []
         | Written_constructor
             {
@@ -1291,3 +1434,5 @@ let resolve_constructor e obligation =
       | () -> true
       | exception Mismatch ->
           fail e token "constructor conflicts with the expected result")
+
+let force_lambda e obligation = ignore (resolve_lambda ~force:true e obligation)

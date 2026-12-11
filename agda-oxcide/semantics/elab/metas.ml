@@ -437,8 +437,16 @@ let finish_instances e due =
     pending
 
 let ambiguous_constructor e obligation =
-  fail e obligation.constructor_token
-    "ambiguous constructor: the expected type is not yet known"
+  match obligation.constructor_operands with
+  | Postponed_lambda _ ->
+      (* Nothing settled its type: check it as it stands, which reports
+         what it cannot match on. *)
+      e.constructor_obligations <-
+        List.filter (fun other -> other != obligation) e.constructor_obligations;
+      e.hooks.force_lambda e obligation
+  | Bare_constructor | Written_constructor _ ->
+      fail e obligation.constructor_token
+        "ambiguous constructor: the expected type is not yet known"
 
 (* When checking a saved variable type, the constructor tokens only belong
    to that source. Settle its choices before returning to the caller's file. *)
@@ -448,7 +456,9 @@ let rec finish_constructor_scope e =
   | obligation :: _ ->
       settle e;
       if settle_constructors e then finish_constructor_scope e
-      else ambiguous_constructor e obligation
+      else (
+        ambiguous_constructor e obligation;
+        finish_constructor_scope e)
 
 (* In an equation [f ?x = c (f y)], the known recursive call can supply the
    fields of [?x]. Use a candidate only when its full type fits the original
@@ -768,15 +778,34 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
       finish_instances e due;
       settle_and_retry ());
     (* Ranges left open by an earlier signature are due now as well. *)
+    let due_obligation obligation =
+      let meta = obligation.constructor_meta in
+      meta >= mark
+      || List.exists (fun (first, limit) -> meta >= first && meta < limit) also
+    in
+    (* A postponed lambda is checked as it stands, and what it solves can
+       settle the rest. *)
+    let rec force_lambdas () =
+      match
+        List.find_opt
+          (fun obligation ->
+            due_obligation obligation
+            &&
+            match obligation.constructor_operands with
+            | Postponed_lambda _ -> true
+            | Bare_constructor | Written_constructor _ -> false)
+          (List.rev e.constructor_obligations)
+      with
+      | Some obligation ->
+          ambiguous_constructor e obligation;
+          settle_and_retry ();
+          force_lambdas ()
+      | None -> ()
+    in
+    force_lambdas ();
     List.iter
       (fun obligation ->
-        let meta = obligation.constructor_meta in
-        if
-          meta >= mark
-          || List.exists
-               (fun (first, limit) -> meta >= first && meta < limit)
-               also
-        then ambiguous_constructor e obligation)
+        if due_obligation obligation then ambiguous_constructor e obligation)
       e.constructor_obligations;
     List.iter (fun (first, limit) -> unsolved e first limit) also;
     unsolved e mark (Core.meta_count e.core);

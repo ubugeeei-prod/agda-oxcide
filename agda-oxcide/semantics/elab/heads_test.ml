@@ -680,6 +680,38 @@ postulate
       rejects
         (tree ^ "postulate bad : (u : Tree _) → Any (λ{ (wrap x) → x ≡ x }) u\n")
         "unsolved");
+  it "should postpone a pattern lambda until its argument type is known"
+    (fun () ->
+      let any =
+        {|
+infixr 9 _∘_
+_∘_ : ∀ {A B C : Set} → (B → C) → (A → B) → A → C
+(f ∘ g) x = f (g x)
+postulate
+  _≤_ : ℕ → ℕ → Set
+  refl′ : ∀ {x} → x ≤ x
+data Any (P : ℕ → Set) : List ℕ → Set where
+  here : ∀ {x xs} → P x → Any P (x ∷ xs)
+map : ∀ {P Q : ℕ → Set} → (∀ {x} → P x → Q x) → ∀ {xs} → Any P xs → Any Q xs
+map g (here p) = here (g p)
+postulate
+  xs : List ℕ
+  k : Any (_≡ 3) xs
+|}
+      in
+      (* [map]'s [P] is known only from [k], after the composition. *)
+      accepts
+        (any
+       ^ "test : Any (_≤ 3) xs\n\
+          test = (map (λ { refl → refl′ }) ∘ (λ a → a)) k\n");
+      (* Nothing determines the argument type: the lambda is checked as
+         it stands and cannot match. *)
+      rejects
+        "postulate\n\
+        \  use : ∀ {P : ℕ → Set} → (∀ {x} → P x → ℕ) → ℕ\n\
+         test : ℕ\n\
+         test = use (λ { refl → 0 })\n"
+        "cannot match");
   it "should ensure that sorts are names until they are shadowed" (fun () ->
       accepts "a : Set₁\na = Set\n";
       accepts
