@@ -160,7 +160,7 @@ Each datatype builtin must have Agda's shape, universe, and constructor count
 before it is bound. Rewriting and `with … in` additionally need the
 `EQUALITY` of `Agda.Builtin.Equality`; other relations that Agda accepts as
 `EQUALITY` are refused there as unsupported.
-[Builtin bindings](../../../.x/decisions/0455_builtin_bindings.md)
+[Builtin bindings](../../../.x/decisions/0457_builtin_bindings.md)
 
 ## Not implemented
 
