@@ -1,7 +1,9 @@
 # Remote validation and measurement
 
 CI runs native verification on Blacksmith x64 32-vCPU and ARM64 16-vCPU runners.
-The small checkout job uses 2 vCPU. Choose runner sizes by measured elapsed time
+The small checkout job uses 2 vCPU, and the upstream Agda oracle runs beside
+verification on an 8-vCPU runner. The LSP I/O benchmark and the Testbox
+hydration use 32-vCPU runners. Choose runner sizes by measured elapsed time
 and useful parallelism; do not restrict builds or benchmarks to the smallest tier.
 Actual environment data and full verification/oracle logs are retained as workflow
 artifacts for 30 days. Runner labels alone are not hardware measurements.
