@@ -4,6 +4,7 @@ module heads where
 
 open import Agda.Builtin.Nat using (zero; suc; _==_) renaming (Nat to ℕ)
 open import Agda.Builtin.Bool using (Bool; true; false)
+open import Agda.Builtin.Char using (Char; primCharToNat)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
@@ -32,6 +33,33 @@ module DependentOperand where
 
   finds-domain : apply-choice (right (λ {n} _ → n)) ≡ 4
   finds-domain = refl
+
+module RelationCarrier where
+  Rel : Set → Set₁
+  Rel A = A → A → Set
+
+  data Less : Rel ℕ where
+
+  less-empty : ∀ {x y} → Less x y → ℕ
+  less-empty ()
+
+  data Closure {A : Set} (R : Rel A) (x : A) : A → Set where
+    same : Closure R x x
+
+  carry : ∀ {A : Set} {R : Rel A} (E : Rel A) →
+    (∀ {x y} → R x y → ℕ) →
+    ∀ {x y} → Closure R x y → E x y → E x y
+  carry E code closure equality = equality
+
+  less-char : Rel Char
+  less-char c d = Less (primCharToNat c) (primCharToNat d)
+
+  at-char : ∀ {c d} → Closure less-char c d → c ≡ d → c ≡ d
+  at-char = carry _≡_ less-empty
+
+  inferred-carrier : ∀ {c d} (closure : Closure less-char c d) (eq : c ≡ d) →
+    at-char closure eq ≡ carry {A = Char} {R = less-char} _≡_ less-empty closure eq
+  inferred-carrier closure eq = refl
 
 data Box (A : Set) : Set where
   pack : A → Box A

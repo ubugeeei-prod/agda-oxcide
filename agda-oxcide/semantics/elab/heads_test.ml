@@ -489,6 +489,49 @@ f = refl
       rejects (vec ^ "a : Vec ℕ 1\na = _∷_ {0} 1 []\n") "Nat !=< Set";
       (* A parameter that is written must be the one the type asks for. *)
       rejects (vec ^ "a : Vec ℕ 1\na = _∷_ {Bool} 1 []\n") "Bool !=< Nat");
+  it "should use the expected carrier after checking a dependent relation"
+    (fun () ->
+      let definitions =
+        {|
+open import Agda.Builtin.Char using (Char; primCharToNat)
+open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.Nat using (Nat)
+
+Rel : Set → Set₁
+Rel A = A → A → Set
+
+data Less : Rel Nat where
+
+less-empty : ∀ {x y} → Less x y → Nat
+less-empty ()
+
+data Closure {A : Set} (R : Rel A) (x : A) : A → Set where
+  same : Closure R x x
+
+carry : ∀ {A : Set} {R : Rel A} (E : Rel A) →
+  (∀ {x y} → R x y → Nat) →
+  ∀ {x y} → Closure R x y → E x y → E x y
+carry E code closure equality = equality
+
+less-char : Rel Char
+less-char c d = Less (primCharToNat c) (primCharToNat d)
+
+at-char : ∀ {c d} → Closure less-char c d → c ≡ d → c ≡ d
+|}
+      in
+      let options = "{-# OPTIONS --safe --without-K #-}\n" in
+      accepts ~options ~bare:true
+        (definitions
+       ^ {|
+at-char = carry _≡_ less-empty
+
+reduces : at-char {c = 'a'} same refl ≡ refl
+reduces = refl
+|}
+        );
+      rejects ~options ~bare:true
+        (definitions ^ "at-char = carry {A = Nat} _≡_ less-empty\n")
+        "!=<");
   it
     "should ensure that the result of an application is compared before its \
      arguments" (fun () ->

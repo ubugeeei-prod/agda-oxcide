@@ -250,9 +250,10 @@ let[@zero_alloc strict] rec prepare_operands reversed (prepared @ local)
    one first, and the arguments are checked after, so that they know what
    the result determines: [of λ ()] against [Reflects ⊥ false] learns from
    the result which type the absurd function is to have. An argument that
-   the rest of the type depends on ends this: what was set aside is checked,
-   and the application goes on in order. An overloaded constructor, section,
-   or lambda with clauses can wait for the result through a typed metavariable.
+   the rest of the type depends on checks the pending arguments. Later
+   independent arguments can still wait for an explicit function result.
+   An overloaded constructor, section, or lambda with clauses can wait
+   for the result through a typed metavariable.
    [check] checks one argument and [apply] applies a term to the arguments. *)
 let check_application ~check ~apply e ctx token term type_
     (arguments : argument list) expected =
@@ -403,14 +404,14 @@ let check_application ~check ~apply e ctx token term type_
         let prepared = prepare operands in
         finish term prepared [@nontail]
   in
-  let in_order operands type_ arguments =
+  let in_order term operands type_ arguments =
     let term, type_ = apply e ctx token (build term operands) type_ arguments in
     check_implicit e ctx token term type_ expected
   in
   (* Every argument was set aside and the result is not rigid: the arguments
      that do not wait are checked, then the result is compared, then those
      that waited for it. *)
-  let result_between operands type_ =
+  let result_between term operands type_ =
     let prepared = prepare operands in
     let hole = Def Core.erased in
     let applied = check_implicit e ctx token hole type_ expected in
@@ -491,7 +492,35 @@ let check_application ~check ~apply e ctx token term type_
     | Mixfix.Leaf atom -> written_function atom || clauses atom
     | _ -> false
   in
-  let rec plan defer_functions type_ (arguments : argument list) operands =
+  let function_result =
+    match expected with
+    | VPi ({ visibility = Explicit; _ }, _, _) -> true
+    | _ -> false
+  in
+  (* A shared datatype head pins the carrier without predicting the codomain. *)
+  let constrain_function_domain result =
+    match (result, expected) with
+    | VPi (given, input, _), VPi (wanted, expected_input, _)
+      when given.visibility = Explicit
+           && wanted.visibility = Explicit
+           && given.irrelevant = wanted.irrelevant -> (
+        match (Core.force e.core input, Core.force e.core expected_input) with
+        | (VDef (id, _) as input), (VDef (expected_id, _) as expected_input)
+          when id = expected_id && datatype_of e id <> None ->
+            unify e ctx token input expected_input
+        | _ -> ())
+    | _ -> ()
+  in
+  let rec returns_type level type_ =
+    match Core.force e.core type_ with
+    | VPi (_, _, closure) ->
+        returns_type (level + 1)
+          (Core.instantiate e.core closure (VRigid (level, [])))
+    | VSort _ -> true
+    | _ -> false
+  in
+  let rec plan term applied_family defer_functions type_
+      (arguments : argument list) operands =
     match (Core.force e.core type_, arguments) with
     | VPi (binder, domain, closure), argument :: rest
       when binder.visibility = argument.arg_visibility
@@ -500,7 +529,7 @@ let check_application ~check ~apply e ctx token term type_
               | Some name -> String.equal name binder.name)
            && operand argument
            && not (depends binder domain closure) ->
-        plan defer_functions
+        plan term applied_family defer_functions
           (Core.instantiate e.core closure (VDef (Core.erased, [])))
           rest
           (Waiting (argument, domain, binder.irrelevant) :: operands)
@@ -523,7 +552,8 @@ let check_application ~check ~apply e ctx token term type_
            even when the result type depends on that variable's value. *)
         let argument = check e ctx argument domain in
         let result = Core.instantiate e.core closure (eval e ctx argument) in
-        plan defer_functions result [] (Ready argument :: operands)
+        plan term applied_family defer_functions result []
+          (Ready argument :: operands)
     | ( VPi (binder, domain, closure),
         ({
            arg_visibility = Explicit;
@@ -557,14 +587,14 @@ let check_application ~check ~apply e ctx token term type_
           let origin = tree_token e arg_tree in
           Core.set_origin e.core origin;
           let placeholder = eval e ctx (typed_meta e ctx origin domain) in
-          plan defer_functions
+          plan term applied_family defer_functions
             (Core.instantiate e.core closure placeholder)
             rest
             (Constrained (argument, domain, placeholder) :: operands))
-        else in_order operands type_ arguments
+        else in_order term operands type_ arguments
     | VPi (binder, _, closure), ([] | { arg_visibility = Explicit; _ } :: _)
       when binder.visibility = Implicit && binder.irrelevant ->
-        plan defer_functions
+        plan term applied_family defer_functions
           (Core.instantiate e.core closure (VDef (Core.erased, [])))
           arguments
           (Ready (Def Core.erased) :: operands)
@@ -572,27 +602,40 @@ let check_application ~check ~apply e ctx token term type_
       when binder.visibility = Implicit ->
         Core.set_origin e.core token;
         let meta = typed_meta e ctx token domain in
-        plan defer_functions
+        plan term applied_family defer_functions
           (Core.instantiate e.core closure (eval e ctx meta))
           arguments (Ready meta :: operands)
     | VPi (binder, domain, closure), []
       when binder.visibility = Instance && binder.irrelevant ->
-        plan defer_functions
+        plan term applied_family defer_functions
           (Core.instantiate e.core closure (VDef (Core.erased, [])))
           arguments
           (Erased_instance (token, domain) :: operands)
-    | (VPi _ | VFlex _), [] ->
-        (* A result that is still unknown, or a function, says nothing yet:
-           comparing it first would fix it before the arguments have had
-           their say, as with [proj₁ p] for a pair of polymorphic
-           functions. Upstream compares only a rigid result. *)
-        result_between operands type_
+    | ((VPi _ | VFlex _) as result), [] ->
+        (* A metavariable can become a function with hidden arguments when
+           its inputs are checked, as with [proj₁ p] for a pair of
+           polymorphic functions. *)
+        if applied_family then constrain_function_domain result;
+        result_between term operands type_
     | result, [] ->
         unify e ctx token result expected;
         build term operands
-    | _ -> in_order operands type_ arguments
+    | VPi (binder, domain, closure), argument :: (_ :: _ as rest)
+      when function_result
+           && binder.visibility = Explicit
+           && argument.arg_visibility = Explicit
+           && Option.is_none argument.arg_name
+           && (not binder.irrelevant) && operand argument
+           && returns_type ctx.level domain ->
+        (* A type or family that occurs in the result must be checked first.
+           The resulting type can then guide the remaining proofs. *)
+        let term = build term operands in
+        let argument = check e ctx argument domain in
+        let result = Core.instantiate e.core closure (eval e ctx argument) in
+        plan (App (term, argument)) true defer_functions result rest []
+    | _ -> in_order term operands type_ arguments
   in
-  plan false type_ arguments []
+  plan term false false type_ arguments []
 
 (* A visible identifier gives a type head without checking its expression.
    Use only rigid datatype heads as evidence against a candidate. In
