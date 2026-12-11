@@ -538,3 +538,336 @@ unbox W = D → ⊥
       rejects (literal "D → ℕ")
         "D is not strictly positive, because it occurs to the left of an arrow \
          in a clause in the definition of F")
+
+(* Generated mutual blocks compared with pinned Agda 2.8.0. *)
+let () =
+  describe "positivity differential" @@ fun it ->
+  (* A linear congruential generator, so the cases do not depend on the
+     standard library's [Random]. *)
+  let next state =
+    state := ((!state * 1103515245) + 12345) land 0x7fffffff;
+    !state lsr 8
+  in
+  let pick state n = next state mod n in
+  let helpers =
+    {|data Box (A : Set) : Set where
+  box : A → Box A
+data Neg (A : Set) : Set where
+  neg : (A → ℕ) → Neg A
+data Fn (A B : Set) : Set where
+  fn : (A → B) → Fn A B
+record Wrap (A : Set) : Set where
+  field unwrap : A
+Id : Set → Set
+Id X = X
+Not : Set → Set
+Not X = X → ⊥
+Const : Set → Set
+Const X = ℕ
+Sel : Bool → Set → Set
+Sel true X = X
+Sel false X = X → ℕ
+|}
+  in
+  (* A mutual block of one to three types D0…, each a data type or an
+     inductive record, some with a parameter A, possibly with a type G0 and
+     a type family H0 : Bool → Set defined in the block, and possibly a data
+     type E after the block that uses the group. *)
+  let generate state =
+    let types = 1 + pick state 3 in
+    let parameter = Array.init types (fun _ -> pick state 3 = 0) in
+    let record = Array.init types (fun _ -> pick state 5 = 0) in
+    let synonym = pick state 3 = 0 in
+    let family = pick state 4 = 0 in
+    let outer = pick state 3 = 0 in
+    (* [local] is the extra atom in scope: the parameter A or E. The bodies
+       of G0 and H0 mention neither. *)
+    let rec ty ~local ~defined depth =
+      let atom () =
+        match pick state 7 with
+        | 0 -> "ℕ"
+        | 1 when defined && synonym -> "G0"
+        | 2 when defined && family -> (
+            match pick state 3 with
+            | 0 -> "((b : Bool) → H0 b)"
+            | 1 -> "(H0 true)"
+            | _ -> "(H0 false)")
+        | (3 | 4) when local <> "" -> local
+        | _ ->
+            let j = pick state types in
+            if parameter.(j) then
+              Printf.sprintf "(D%d %s)" j
+                (ty ~local ~defined (max 0 (depth - 1)))
+            else Printf.sprintf "D%d" j
+      in
+      if depth = 0 then atom ()
+      else
+        let sub () = ty ~local ~defined (depth - 1) in
+        match pick state 14 with
+        | 0 | 1 | 2 -> atom ()
+        | 3 -> Printf.sprintf "(%s → %s)" (sub ()) (sub ())
+        | 4 -> Printf.sprintf "(ℕ → %s)" (sub ())
+        | 5 -> Printf.sprintf "(List %s)" (sub ())
+        | 6 -> Printf.sprintf "(Box %s)" (sub ())
+        | 7 -> Printf.sprintf "(Neg %s)" (sub ())
+        | 8 -> Printf.sprintf "(Fn %s %s)" (sub ()) (sub ())
+        | 9 -> Printf.sprintf "(Wrap %s)" (sub ())
+        | 10 -> Printf.sprintf "(Id %s)" (sub ())
+        | 11 -> Printf.sprintf "(Not %s)" (sub ())
+        | 12 -> Printf.sprintf "(Const %s)" (sub ())
+        | _ -> (
+            match pick state 3 with
+            | 0 -> Printf.sprintf "((b : Bool) → Sel b %s)" (sub ())
+            | 1 -> Printf.sprintf "(Sel true %s)" (sub ())
+            | _ -> Printf.sprintf "(Sel false %s)" (sub ()))
+    in
+    let field i =
+      ty ~local:(if parameter.(i) then "A" else "") ~defined:true (pick state 4)
+    in
+    let keyword i = if record.(i) then "record" else "data" in
+    let header i =
+      Printf.sprintf "%s D%d%s : Set" (keyword i) i
+        (if parameter.(i) then " (A : Set)" else "")
+    in
+    let result i =
+      if parameter.(i) then Printf.sprintf "D%d A" i else Printf.sprintf "D%d" i
+    in
+    let body i indent =
+      let buffer = Buffer.create 128 in
+      if record.(i) then (
+        Buffer.add_string buffer (indent ^ "inductive\n" ^ indent ^ "field\n");
+        for k = 0 to pick state 2 do
+          Buffer.add_string buffer
+            (Printf.sprintf "%s  f%d%d : %s\n" indent i k (field i))
+        done)
+      else
+        for k = 0 to pick state 3 do
+          Buffer.add_string buffer (Printf.sprintf "%sc%d%d : " indent i k);
+          for _ = 1 to pick state 3 do
+            Buffer.add_string buffer (field i);
+            Buffer.add_string buffer " → "
+          done;
+          Buffer.add_string buffer (result i);
+          Buffer.add_char buffer '\n'
+        done;
+      Buffer.contents buffer
+    in
+    let closed () = ty ~local:"" ~defined:false (1 + pick state 3) in
+    let buffer = Buffer.create 512 in
+    let add = Buffer.add_string buffer in
+    if pick state 2 = 0 then (
+      add "mutual\n";
+      for i = 0 to types - 1 do
+        add ("  " ^ header i ^ " where\n");
+        add (body i "    ")
+      done;
+      if synonym then add ("  G0 : Set\n  G0 = " ^ closed () ^ "\n");
+      if family then
+        add
+          ("  H0 : Bool → Set\n  H0 true = " ^ closed () ^ "\n  H0 false = "
+         ^ closed () ^ "\n"))
+    else (
+      for i = 0 to types - 1 do
+        add (header i ^ "\n")
+      done;
+      if synonym then add "G0 : Set\n";
+      if family then add "H0 : Bool → Set\n";
+      for i = 0 to types - 1 do
+        add
+          (Printf.sprintf "%s D%d%s where\n" (keyword i) i
+             (if parameter.(i) then " A" else ""));
+        add (body i "  ")
+      done;
+      if synonym then add ("G0 = " ^ closed () ^ "\n");
+      if family then
+        add ("H0 true = " ^ closed () ^ "\nH0 false = " ^ closed () ^ "\n"));
+    if outer then (
+      add "data E : Set where\n";
+      for k = 0 to pick state 2 do
+        add (Printf.sprintf "  e%d : " k);
+        for _ = 0 to pick state 2 do
+          add (ty ~local:"E" ~defined:true (1 + pick state 3));
+          add " → "
+        done;
+        add "E\n"
+      done);
+    Buffer.contents buffer
+  in
+  let source name body =
+    "module " ^ name ^ " where\n" ^ Source_cases.prelude ^ helpers ^ body
+  in
+  (* [A]ccepted, rejected for [P]ositivity, or rejected for an [O]ther
+     reason. *)
+  let verdict name body =
+    match Source_cases.check ~bare:true (source name body) with
+    | Ok _ -> 'A'
+    | Error (diagnostic : Check.diagnostic) ->
+        if Test.contains diagnostic.message "not strictly positive" then 'P'
+        else 'O'
+  in
+  let cases seed count =
+    let state = ref seed in
+    List.init count (fun i ->
+        let name = Printf.sprintf "P%d" i in
+        (name, generate state))
+  in
+  (* Pinned Agda 2.8.0's verdicts on the 1,500 cases from seed 2, in order:
+     [A]ccepted or rejected for [P]ositivity. No case is rejected for another
+     reason. *)
+  let agda =
+    "PAPPPAPAPPAAAPAPAPPPPAPPAAPAAPPAPAPPPPAAAPPPPPPAAAAAPPPPAPPPPAPPPPPPPPPPPAAPAPPPAPPPAAPAPPPPPAPPPAPAAAAAPPAAPPPPPPPPPPAAAAPAPAAAPPPAAAAAAPAAAAPPPAAAAAPPAAPPPPAPAPAPPPPPPPAAAPAPPPPPAPPPAPPAPPPAPPPPAAPAPPAPPPPAPAPPPPPAPPPAPPPPAPPAAAAAAPPPPPAAPPPAAAAPPAPAPPAPAAPAAPAAAPPPPAAPPPPPAAPPPPAPPPPPAAPAAPAPPPPPPPPPPAPAAPPAPPAAPAPAPPPPPPPPPPAAAPPAPPAAAAPAAPPAAAPPAPPPPAPAPPAPAPAAPAAPAAPPPAAAAPPAAAAPPAPPAAPPPPAPAAAPPPPPAAAPAPAPAPPPAAAAPPPPPAPPPPPPAPPPPPAPPAPPPPAPAPPPPAPPPPAPPAAAPPAPAPPAPAPPAPPAAAAPPPPAAPAPPPPPAPPAPPPAPPPAPPPPPAPAPPPPAAPPAPPPPPPPPAAAAPAAAPPAPPAPPPPPPAAPAAAPAAAAPPPPPAPPAPPAPPAAPAAPAPAPAAAAPPPPAPAPPPPPAPPPAPAPPAPAPPAPPPPPAPAAPPAAAAPAAPPPPPPAPPPAPPAPPAPPAPAAPPPPPPAPPAPPAAPPPAPAAPPPPPPPAPAPAPPAAPPAPPAPPPPAPAPPPPAPPAAPAPPPPPAAAPAPPAAAPPAPPPAPAPPAPAPAPPPAAPAAAPPAPAPPAAPAPPPAAPAPPAAPAAPPAAPPPPAAPPPPPAPAAAPPPPPAPAPAAPAPPPAPAAPPAPPPPPPAPPAPAPPPAPPAPPAAAAPAPPPAPPPPPPPPAPAAPPAAPPAPAAPPPAAPAPAAPAPAAAPPPPPPAAPPAPPAAAAPPPPPPPPPPPPPAPPAAAAAPPPPPAPAPPPPPAPPAPPPPPPPAAPPPAAPPPPPPAAPPPPAPPAPPAPAPPPPPAAAPPPAPPAPPPAPPPPPPPPAPPPPAPPPAPAAPAAPAPAPPAAAAPAPAPPAPPAPPPAPPPPPPAPAPPAPPPAPAAAAAAPPAPPPAAPPAPPPPPPAPAPAPPPAPPAAAPAAAPPAAAPAPAAPPAPPPPPAPPPAPPPPAPAAPAAAAAPPAAAPAPAPAPPPPAAPPAAPAAAPAPPPPAPPPAPPPPAPPPPPAPAAPPAAPAPPPPPPAAPAAAPAPPPPPPPPAPAPPAPPPAAPPAPPPPPAPPPPPPAPPAPPPPAAPPAAAPPAPAPAAAPPPAPPPPAAPPPAPPPPPPAPAPPPPPPPPPPAAPPPPAPAAAPAPPAAPPAAAPPPPPPAPAPAPPPPPAPAAPPPPPPPAPAPAPPAAPAPPPPAAPAAAPAAPPAAAAPPPPPPAPAAPPAPPPPPPPPAPPPAAAAAPAAPPAAPAPAPAAAAAAAPPAAPAPAPAPPPPPAPAPPPPAAAAAAPPAAPAAPPAPAPAAPPPAAAAAPPPPPA"
+  in
+  (* Cases agx decides differently, as of the commit that added the test.
+     agx accepts these, which Agda rejects because an occurrence of
+     [D x] anywhere in the mutual block feeds [x] into the parameter of [D],
+     whose own polarity can close a cycle. None of them is a negative
+     recursive occurrence. *)
+  let accepted_by_agx = [ 167; 861; 1136; 1342 ] in
+  (* agx rejects these, which Agda accepts: a parameter used nowhere, or
+     with only positive uses, still blocks an occurrence in its argument. *)
+  let rejected_by_agx =
+    [
+      14;
+      16;
+      39;
+      49;
+      56;
+      97;
+      99;
+      126;
+      127;
+      139;
+      146;
+      196;
+      209;
+      229;
+      245;
+      246;
+      249;
+      331;
+      349;
+      352;
+      367;
+      370;
+      377;
+      379;
+      380;
+      389;
+      414;
+      420;
+      436;
+      457;
+      486;
+      557;
+      561;
+      562;
+      564;
+      565;
+      573;
+      579;
+      582;
+      586;
+      600;
+      622;
+      628;
+      630;
+      670;
+      718;
+      730;
+      763;
+      769;
+      785;
+      793;
+      798;
+      815;
+      844;
+      848;
+      857;
+      875;
+      878;
+      884;
+      912;
+      915;
+      936;
+      937;
+      978;
+      1010;
+      1019;
+      1028;
+      1030;
+      1044;
+      1076;
+      1089;
+      1110;
+      1111;
+      1114;
+      1123;
+      1125;
+      1164;
+      1180;
+      1185;
+      1200;
+      1202;
+      1232;
+      1234;
+      1261;
+      1280;
+      1325;
+      1336;
+      1343;
+      1355;
+      1356;
+      1402;
+      1406;
+      1415;
+      1421;
+      1434;
+      1438;
+      1445;
+      1477;
+      1480;
+      1491;
+      1493;
+      1499;
+    ]
+  in
+  it "should decide generated mutual blocks as pinned Agda does" (fun () ->
+      let cases = cases 2 1500 in
+      Test.equal_string ~expected:"8642e220b849d62eb495b1dff3acea6d"
+        (Digest.to_hex
+           (Digest.string (String.concat "\000" (List.map snd cases))));
+      let disagree = ref [] in
+      List.iteri
+        (fun i (name, body) ->
+          let expected =
+            if List.mem i accepted_by_agx then 'A'
+            else if List.mem i rejected_by_agx then 'P'
+            else agda.[i]
+          in
+          let actual = verdict name body in
+          if actual <> expected then
+            disagree :=
+              Printf.sprintf "P%d: agx %c, expected %c (Agda %c)\n%s" i actual
+                expected agda.[i] body
+              :: !disagree)
+        cases;
+      match List.rev !disagree with
+      | [] -> ()
+      | first :: _ as all ->
+          Test.failf "%d cases changed; the first:\n%s" (List.length all) first);
+  match Sys.getenv_opt "AGX_POSITIVITY_DUMP" with
+  | Some directory ->
+      it "should dump the generated cases" (fun () ->
+          let seed = int_of_string (Sys.getenv "AGX_POSITIVITY_SEED") in
+          let count = int_of_string (Sys.getenv "AGX_POSITIVITY_COUNT") in
+          List.iter
+            (fun (name, body) ->
+              let text = source name body in
+              let channel =
+                open_out_bin (Filename.concat directory (name ^ ".agda"))
+              in
+              output_string channel text;
+              close_out channel;
+              Printf.printf "%s %c\n" name (verdict name body))
+            (cases seed count))
+  | None -> ()
