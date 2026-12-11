@@ -4,6 +4,33 @@ open Source_cases
 
 let () =
   describe "applied_modules" @@ fun it ->
+  it "should infer local module arguments from their use" (fun () ->
+      let declarations =
+        {|
+module Identity (A : Set) (impl : A → A) where
+  run : A → A
+  run = impl
+|}
+      in
+      accepts
+        (declarations
+       ^ {|
+natural : ℕ → ℕ
+natural = run
+  where open Identity _ (λ x → x)
+
+computed : natural 7 ≡ 7
+computed = refl
+|}
+        );
+      rejects
+        (declarations
+       ^ {|
+constant : ℕ
+constant = 0
+  where open Identity _ (λ x → x)
+|})
+        "unsolved metavariable");
   let pair =
     {|
 record Pair (A B : Set) : Set where

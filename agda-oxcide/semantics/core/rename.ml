@@ -40,11 +40,11 @@ let[@zero_alloc strict] rec full_context size = function
 
 (* The positions of the arguments of a metavariable, when they make a
    pattern: how many there are, and the key of each with its position. *)
-let rec invert st spine = exclave_
+let rec invert_spine explicitly_matched st spine = exclave_
   match spine with
   | [] -> Some (0, [])
   | EApp argument :: rest -> (
-      match invert st rest with
+      match invert_spine explicitly_matched st rest with
       | None -> None
       | Some (domain, map) -> (
           match force st argument with
@@ -67,9 +67,11 @@ let rec invert st spine = exclave_
                  && (not (mapped variable map))
                  && not (mapped (projected_key variable field) map) ->
               Some (domain + 1, (projected_key variable field, domain) :: map)
+          | VCon (_, []) when explicitly_matched -> Some (domain + 1, map)
           | _ -> None))
   | EProj _ :: _ -> None
 
+let invert st spine = exclave_ invert_spine false st spine
 let absent = -2
 let min_dense_width = 32
 let max_dense_width = 4096
@@ -237,6 +239,13 @@ let rename_full st meta level value =
   rename_with st meta level level Identity value
 
 type solution = { arity : int; body : term @@ global }
+
+let rename_specialized_level st meta level spine value @ local =
+  match invert_spine true st spine with
+  | None -> None
+  | Some (arity, map) ->
+      let body = rename st meta arity level map value in
+      exclave_ Some { arity; body }
 
 let rename_pattern st meta level spine value @ local =
   let width =

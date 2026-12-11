@@ -412,22 +412,99 @@ let recover_zero_input e (obligation : obligation) id outer =
       | None -> None)
   | _ -> None
 
+let obligation_for e level meta unknown =
+  List.find_opt
+    (fun obligation ->
+      obligation.obligation_ctx.level = level
+      &&
+      match obligation.obligation_meta with
+      | VFlex (other, _) ->
+          other = meta
+          && Core.convertible e.core level obligation.obligation_meta unknown
+      | _ -> false)
+    e.obligations
+
+(* Compare a blocked type family on every inhabitant of a small enumeration.
+   Probes restore all assignments. A choice is valid only when all the other
+   inhabitants are ruled out by conversion. *)
+let enum_input e level id spine blocker result =
+  let core = e.core in
+  match (Core.global core id).definition with
+  | Function { tree = Some _; builtin = None; _ } -> (
+      let rec find = function
+        | [] -> None
+        | EApp (VFlex (meta, _) as unknown) :: _ when meta = blocker ->
+            Some unknown
+        | _ :: rest -> find rest
+      in
+      match find spine with
+      | None -> false
+      | Some unknown -> (
+          match obligation_for e level blocker unknown with
+          | Some { obligation_type; _ } -> (
+              match Core.force core obligation_type with
+              | VDef (data, []) -> (
+                  match datatype_of e data with
+                  | Some
+                      {
+                        defined = true;
+                        record = false;
+                        parameters = 0;
+                        indices = 0;
+                        constructors;
+                        _;
+                      }
+                    when Array.length constructors <= 16
+                         && Array.for_all
+                              (fun id -> (constructor_of e id).fields = 0)
+                              constructors -> (
+                      let exception Ambiguous in
+                      let apply candidate =
+                        List.fold_right
+                          (fun operand fn ->
+                            Core.tick core;
+                            match operand with
+                            | EApp (VFlex (meta, _) as found)
+                              when meta = blocker
+                                   && Core.convertible core level found unknown
+                              ->
+                                Core.apply core fn candidate
+                            | EApp argument -> Core.apply core fn argument
+                            | EProj (field, projection) ->
+                                Core.project core fn field projection)
+                          spine
+                          (VDef (id, []))
+                      in
+                      let select found constructor =
+                        Core.tick core;
+                        let candidate = Core.eval core [] (Con constructor) in
+                        match
+                          Core.probe_equate core level (apply candidate) result
+                        with
+                        | Core.Different -> found
+                        | Core.Fits when found = None -> Some candidate
+                        | Core.Fits | Core.Waits -> raise Ambiguous
+                      in
+                      try
+                        match Array.fold_left select None constructors with
+                        | None -> false
+                        | Some candidate ->
+                            Core.try_equate core level unknown candidate
+                      with Ambiguous -> false)
+                  | _ -> false)
+              | _ -> false)
+          | None -> false))
+  | _ -> false
+
 let recover_constructor e level blocked result =
   let core = e.core in
-  match blocked with
-  | VBlocked (id, EApp (VFlex (meta, _) as unknown) :: outer, blocker)
+  match (blocked, result) with
+  | VBlocked (id, spine, blocker), (VDef _ | VPi _) ->
+      enum_input e level id spine blocker result
+  | VBlocked (id, EApp (VFlex (meta, _) as unknown) :: outer, blocker), _
     when blocker = meta -> (
-      let typed obligation =
-        obligation.obligation_ctx.level = level
-        &&
-        match obligation.obligation_meta with
-        | VFlex (other, _) ->
-            other = meta
-            && Core.convertible core level obligation.obligation_meta unknown
-        | _ -> false
-      in
       let recover f =
-        match List.find_opt typed e.obligations with
+        match obligation_for e level meta unknown with
         | Some obligation -> (
             match f obligation with
             | Some candidate -> Core.try_equate core level unknown candidate

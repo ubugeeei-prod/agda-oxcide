@@ -53,14 +53,14 @@ and cubical features remain open. [Roadmap](agda-oxcide/roadmap.md)
 
 | Compatibility corpus | Modules accepted |
 | --- | ---: |
-| Agda standard library | 656 / 1,187 |
+| Agda standard library | 660 / 1,187 |
 | Cubical | 1 / 1,091 |
-| agda-categories | 98 / 502 |
+| agda-categories | 100 / 502 |
 | agda2hs libraries | 0 / 103 |
 | Agda primitive modules | 0 / 36 |
 
 The table records direct `agx check` results at the pinned revisions on
-2026-12-11. [Compatibility run](.x/bench/history/2026_12_11_later_lambda_families/README.md)
+2026-12-11. [Compatibility run](.x/bench/history/2026_12_11_relatedness_arguments/README.md)
 
 For a generated signature with 512 independently generalized types,
 the median fresh check took 59 ms with agx and 8.67–8.78 s with Agda 2.8.0

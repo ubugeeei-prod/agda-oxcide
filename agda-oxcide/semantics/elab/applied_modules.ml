@@ -48,7 +48,9 @@ let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
                  argument_of e (Mixfix.Leaf argument))
                arguments)
         in
-        finish_declaration e mark;
+        (* A local body's use of the opened members can fix these arguments.
+           The enclosing declaration checks any remaining obligations. *)
+        finish_declaration ~defer:e.defer_local_types e mark;
         let rec given term rest =
           if term == head then rest
           else

@@ -61,10 +61,11 @@ import-computes = refl
       in
       rejects ~modules
         {|
-data Choice : Set where first second : Choice
+data Choice : Set where first second third : Choice
 Pick : Choice → Set
 Pick first = ℕ
 Pick second = Bool
+Pick third = ℕ
 
 data Shape (A : Set) (x : A) : Set where
   shape : Shape A x

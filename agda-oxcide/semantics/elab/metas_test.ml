@@ -22,6 +22,52 @@ bad n prove = prove {fzero} refl
         "unsolved metavariable");
   let polymorphism = "open import Agda.Primitive using (Level; _⊔_)\n" in
 
+  it "should infer a universe through constructor patterns" (fun () ->
+      accepts
+        (polymorphism
+       ^ {|
+variable
+  a b : Level
+
+Select : Set a → Bool → Set b → Set _
+Select A true B = A → B
+Select A false B = B → A
+
+identity : Select ℕ true ℕ
+identity n = n
+|}
+        );
+      rejects {|
+Choose : Bool → Set _
+Choose true = Set
+Choose false = ℕ
+|}
+        "!=<");
+
+  it "should infer the unique enum argument from a blocked type" (fun () ->
+      let declarations =
+        {|
+data Choice : Set where first second third : Choice
+
+Result : ℕ → Choice → ℕ → Set
+Result _ first _ = ℕ
+Result _ second _ = Bool
+|}
+      in
+      let definition =
+        {|
+pass : ∀ {t} → Result 0 t 0 → Result 0 t 0
+pass x = x
+
+checked : ℕ → ℕ
+checked = pass
+|}
+      in
+      accepts (declarations ^ "Result _ third _ = ℕ → ℕ\n" ^ definition);
+      rejects
+        (declarations ^ "Result _ third _ = ℕ\n" ^ definition)
+        "unsolved metavariable");
+
   let a_signature's_level_may_depend_on_a_level_it_binds () =
     accepts
       {|
