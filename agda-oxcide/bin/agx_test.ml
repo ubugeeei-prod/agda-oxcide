@@ -276,6 +276,17 @@ main = 7
         "native: cannot lower main";
       reject_both "main : Set₁\nmain = Set\n" "native: cannot lower main";
       reject_both
+        "open import Agda.Primitive using (Level; lzero)\n\
+         main : Level\n\
+         main = lzero\n"
+        "entry must be a zero-argument Bool or Nat definition";
+      reject_both
+        "open import Agda.Builtin.Bool\n\
+         postulate input : Bool\n\
+         main : Bool\n\
+         main = input\n"
+        "expected a closed Boolean definition";
+      reject_both
         {|open import Agda.Builtin.Nat
 
 copy : Nat → Nat
@@ -330,8 +341,7 @@ main = copy 3
           ignore
             (run_with_exit 4
                [ "run"; Filename.concat directory "missing.agda" ])));
-  it "should publish CLIF only within the exact output and lowering limits"
-    (fun () ->
+  it "should publish CLIF only within the exact output limit" (fun () ->
       let input = "open import Agda.Builtin.Nat\nmain : Nat\nmain = 42\n" in
       let complete = (run_with_exit ~input 0 [ "dump"; "clif"; "-" ]).stdout in
       let bound bytes =
@@ -342,26 +352,32 @@ main = copy 3
       equal_string ~expected:complete exact.stdout;
       let over = run_with_exit ~input 3 (bound (bytes - 1)) in
       equal_string ~expected:"" over.stdout;
-      containing over.stderr "CLIF dump byte budget exhausted";
-      let source = Buffer.create 8_192 in
-      Buffer.add_string source
-        "open import Agda.Builtin.Nat\na0 : Nat\na0 = 0\n";
-      for index = 1 to 255 do
-        Printf.bprintf source "a%d : Nat\na%d = a%d\n" index index (index - 1)
-      done;
-      let input index =
-        Buffer.contents source ^ Printf.sprintf "main : Nat\nmain = a%d\n" index
-      in
-      let exact = run_with_exit ~input:(input 254) 0 [ "run"; "-" ] in
-      equal_string ~expected:"0\n" exact.stdout;
+      containing over.stderr "CLIF dump byte budget exhausted");
+  it "should share the exact native visit limit across result types" (fun () ->
       List.iter
-        (fun command ->
-          let limited =
-            run_with_exit ~input:(input 255) 3 (command @ [ "-" ])
+        (fun (kind, literal) ->
+          let aliases = Buffer.create 8_192 in
+          Printf.bprintf aliases
+            "open import Agda.Builtin.%s\na0 : %s\na0 = %s\n" kind kind literal;
+          for index = 1 to 255 do
+            Printf.bprintf aliases "a%d : %s\na%d = a%d\n" index kind index
+              (index - 1)
+          done;
+          let input index =
+            Buffer.contents aliases
+            ^ Printf.sprintf "main : %s\nmain = a%d\n" kind index
           in
-          equal_string ~expected:"" limited.stdout;
-          containing limited.stderr "native lowering visit budget exhausted")
-        [ [ "dump"; "clif" ]; [ "run" ] ]);
+          let exact = run_with_exit ~input:(input 254) 0 [ "run"; "-" ] in
+          equal_string ~expected:(literal ^ "\n") exact.stdout;
+          List.iter
+            (fun command ->
+              let limited =
+                run_with_exit ~input:(input 255) 3 (command @ [ "-" ])
+              in
+              equal_string ~expected:"" limited.stdout;
+              containing limited.stderr "native lowering visit budget exhausted")
+            [ [ "dump"; "clif" ]; [ "run" ] ])
+        [ ("Bool", "false"); ("Nat", "0") ]);
   it "should show recoverable syntax and withhold rejected checked HIR"
     (fun () ->
       let malformed =
