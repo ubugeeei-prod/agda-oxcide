@@ -47,6 +47,18 @@ InstanceGuessesMeta2.agda	Common/Level.agda
 UnifyWithIrrelevantArgument.agda
 localInstances.agda	Common/Bool.agda,Common/Char.agda,Common/Integer.agda,Common/List.agda,Common/Nat.agda,Common/String.agda
 
+# Prop and proof irrelevance
+BuiltinEqualityInProp.agda
+Issue3324.agda
+Issue3433.agda
+Issue4122-implicit.agda
+Issue4122-match.agda
+Issue5816.agda
+Issue7761.agda
+PropSquash.agda
+PropTests.agda
+SplitPropRecord.agda
+
 # Patterns, rewriting, and inference
 MagicWith.agda
 PostponedUnification.agda

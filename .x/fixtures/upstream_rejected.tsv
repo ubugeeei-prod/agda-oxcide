@@ -38,6 +38,27 @@ LevelUnivFunSorts.agda	InvalidTypeSort	typing: funSort Set₁ LevelUniv is not a
 noLevelUnivData.agda	SortDoesNotAdmitDataDefinitions	typing: LevelUniv does not admit data or record definitions
 noLevelUnivToSet.agda	UnequalSorts	typing: LevelUniv ≡ LevelUniv !=< LevelUniv ≡ Set
 
+# Prop and proof irrelevance
+AmbiguousSet1.agda	AmbiguousName	@5:8: typing: ambiguous name: Set₁
+FunSort-X-Prop-SetOmega.agda	UnequalSorts	@6:13: typing: Prop (_3 A B) !=< Setω
+FunSort-X-Set-Prop.agda	UnequalSorts	@6:13: typing: Prop (_3 A B) !=< Set
+FunSort-X-Set-PropOmega.agda	UnequalSorts	@6:13: typing: Set (_3 A B) !=< Propω
+FunSort-X-SetOmega-PropOmega.agda	UnequalSorts	@6:13: typing: Setω !=< Propω
+Issue3124.agda	SplitInProp	@10:19: typing: cannot split on a datatype in Prop unless the target is in Prop
+Issue3582.agda	UnequalSorts	@8:7: typing: Prop₁ !=< Prop
+Issue5481.agda	SplitInProp	@19:14: typing: cannot split on a datatype in Prop unless the target is in Prop
+Issue6060.agda	CannotGenerateTransportClause	@14:1: typing: cannot generate a transport clause for g: a later argument has type P in Prop
+Issue6639.agda	ConstructorDoesNotFitInData	typing: this constructor does not fit in the universe of its datatype
+Issue7535.agda	CannotGenerateTransportClause	@16:1: typing: cannot generate a transport clause for g: a later argument has type P in Propω
+Issue7707.agda	ConstructorDoesNotFitInData	typing: a field does not fit in the universe of its record
+Issue7761.agda	SplitInProp	@13:7: typing: cannot split on a datatype in Prop unless the target is in Prop
+NeedOptionProp.agda	NeedOptionProp	@9:7: typing: Prop is disabled: it needs the --prop option
+Prop-EqNoEliminator.agda	SplitInProp	@8:14: typing: cannot split on a datatype in Prop unless the target is in Prop
+Prop-LeqNoEliminator.agda	SplitInProp	@15:24: typing: cannot split on a datatype in Prop unless the target is in Prop
+Prop-NoDisjointConstructors.agda	ShouldBeEmpty	typing: this pattern is not absurd: the constructor refl applies
+Prop-NoImpredicativity.agda	UnequalSorts	@4:8: typing: Prop₁ !=< Prop
+Prop-NoMatch.agda	SplitInProp	@11:8: typing: cannot split on a datatype in Prop unless the target is in Prop
+
 # Scope, declarations, relevance, and safe mode
 CantOpenConstructorsFromRecordModule.agda	NotInScope	typing: not in scope: foo
 ClashingDefinition.agda	ClashingDefinition	typing: duplicate definition of X

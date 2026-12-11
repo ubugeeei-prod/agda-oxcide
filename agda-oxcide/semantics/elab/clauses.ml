@@ -348,17 +348,97 @@ let inexact_clause e (p : problem) (row : row) =
 
 exception Undecided_split of int * string
 
-(* Whether a datatype lives in Prop. The kind of its sort does not depend on
-   its parameters or indices, only the level can. *)
-let proposition_datatype e data =
+(* Parameters and indices can change the level, but the sort keeps its kind. *)
+let datatype_sort_is e data matches =
   let rec sort level type_ =
     match Core.force e.core type_ with
     | VPi (_, _, closure) ->
         sort (level + 1) (Core.instantiate e.core closure (VRigid (level, [])))
-    | VSort (VProposition _ | VProposition_omega _) -> true
+    | VSort sort -> matches sort
     | _ -> false
   in
   sort 0 (Core.global e.core data).type_value
+
+let proposition_datatype e data =
+  datatype_sort_is e data (function
+    | VProposition _ | VProposition_omega _ -> true
+    | _ -> false)
+
+(* Agda builds an indexed transport clause when a split can solve its index
+   by substitution. This recognizes one bare-variable equation in Set with
+   a nullary constructor and a Set context after the solved variable. *)
+let has_variable_index_transport e (p : problem) variable data cases =
+  match (datatype_of e data, Core.force e.core (slot_type p.ctx variable)) with
+  | Some { record = false; indices = 1; _ }, VDef (_, EApp index :: _)
+    when datatype_sort_is e data (function VUniverse _ -> true | _ -> false)
+    -> (
+      match Core.force e.core index with
+      | VRigid (index, []) when index < variable && slot_bound p.ctx index ->
+          let rec in_set remaining = function
+            | _ when remaining = 0 -> true
+            | domain :: rest -> (
+                Core.tick e.core;
+                match
+                  Option.map (Core.force e.core) (type_of e p.ctx domain)
+                with
+                | Some (VSort (VUniverse _)) -> in_set (remaining - 1) rest
+                | _ -> false)
+            | [] -> false
+          in
+          in_set (variable - index) (drop (p.ctx.level - variable) p.ctx.types)
+          && Array.exists
+               (function
+                 | _, 0, Refined (ctx, _) -> not (slot_bound ctx index)
+                 | _ -> false)
+               cases
+      | _ -> false)
+  | _ -> false
+
+(* The transport fills arguments after the split, including trailing
+   arguments that the case compiler has yet to introduce. Agda's telescope
+   filler refuses Prop and Propω even when the family of types is constant. *)
+let check_prop_transport e (p : problem) (row : row) variable data cases =
+  if
+    Options.prop e.options
+    && (Options.cubical_compatible e.options
+       || Options.cubical e.options <> `None)
+  then
+    let prop_domain ctx domain =
+      Core.tick e.core;
+      match Option.map (Core.force e.core) (type_of e ctx domain) with
+      | Some (VSort ((VProposition _ | VProposition_omega _) as sort)) ->
+          Some (ctx, domain, sort)
+      | _ -> None
+    in
+    let rec check_tail ctx type_ =
+      match type_ with
+      | VPi (binder, domain, closure) -> (
+          match prop_domain ctx domain with
+          | Some _ as found -> found
+          | None -> (
+              let body =
+                Core.instantiate e.core closure (VRigid (ctx.level, []))
+              in
+              match Core.force e.core body with
+              | VPi _ as tail -> check_tail (bind e ctx "" binder domain) tail
+              | _ -> None))
+      | _ -> None
+    in
+    let suffix = List.rev (take (p.ctx.level - variable - 1) p.ctx.types) in
+    let proof =
+      match List.find_map (prop_domain p.ctx) suffix with
+      | Some _ as found -> found
+      | None -> check_tail p.ctx (Core.force e.core p.target)
+    in
+    match proof with
+    | Some (ctx, domain, sort)
+      when has_variable_index_transport e p variable data cases ->
+        let function_name = Core.short_name (Core.global e.core p.owner).name in
+        fail e row.rhs.node.token
+          ("cannot generate a transport clause for " ^ function_name
+         ^ ": a later argument has type " ^ show e ctx domain ^ " in "
+         ^ show e ctx (VSort sort))
+    | _ -> ()
 
 exception Unproved_branch
 
@@ -902,6 +982,7 @@ and split e p (row : row) variable absurd token =
         | Some { indices; _ } -> indices > 0 && not absurd
         | None -> false
       in
+      if indexed then check_prop_transport e p row variable data cases;
       let index_shapes = ref None in
       let remember ordinal (ctx : ctx) =
         match index_refinements e p.ctx (ctx.level - 1 - variable) ctx with

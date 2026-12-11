@@ -595,6 +595,29 @@ first (l , _) = l
         (declarations ^ "u : Boxed → ℕ\nu (box n) = n\n")
         rule;
       accepts ~options:prop (declarations ^ "k : Boxed → Two\nk (box n) = l\n"));
+  it "should reject a later proof when a cubical split transports arguments"
+    (fun () ->
+      let declarations =
+        "data S : Set where s : S\n\
+         data P : Prop where proof : P\n\
+         data At : S → Set where here : At s\n"
+      in
+      let indexed =
+        declarations ^ "f : (x : S) → At x → P → S\nf .s here q = s\n"
+      in
+      List.iter
+        (fun mode ->
+          let options =
+            "{-# OPTIONS " ^ mode ^ " --prop -WnoUnsupportedIndexedMatch #-}\n"
+          in
+          rejects ~options indexed
+            "cannot generate a transport clause for f: a later argument has \
+             type P in Prop";
+          accepts ~options
+            (declarations ^ "f : (x : S) → P → At x → S\nf .s q here = s\n");
+          accepts ~options (declarations ^ "g : S → P → S\ng s q = s\n"))
+        [ "--cubical"; "--erased-cubical"; "--cubical-compatible" ];
+      accepts ~options:"{-# OPTIONS --prop --without-K #-}\n" indexed);
   it "should split a proof only for a proof, unless no case is left" (fun () ->
       let prop = "{-# OPTIONS --prop #-}\n" in
       let two = "data Two : Prop where\n  one two : Two\n" in
