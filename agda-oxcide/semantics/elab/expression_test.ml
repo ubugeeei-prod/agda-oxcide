@@ -219,6 +219,86 @@ bad : Q true ≡ Q false
 bad = refl
 |};
         ]);
+  it "should compare functions and records by eta at their types" (fun () ->
+      (* As upstream's [compareTerm]: at a function type, two values are
+         compared applied to a fresh variable, and at a record type with
+         eta, a constructor and a neutral value are compared by fields.
+         The fields and the variables of type ⊤ are then equal. *)
+      let prefix =
+        {|
+open import Agda.Builtin.Unit using (⊤; tt)
+
+record R : Set where
+  constructor mk
+  field
+    a : Bool
+    b : ⊤
+open R
+
+record Pair (A : Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : ⊤
+open Pair
+
+record Dependent : Set₁ where
+  constructor mkD
+  field
+    T : Set
+    t : T
+    u : ⊤
+open Dependent
+|}
+      in
+      accepts
+        (prefix
+       ^ {|
+under : (g : ⊤ → Bool) → (λ (y : ⊤) (z : ⊤) → g y) ≡ (λ y z → g z)
+under g = refl
+
+bound : (y z : ⊤) → (λ (h : ⊤ → Bool) → h y) ≡ (λ h → h z)
+bound y z = refl
+
+fields : (g : R → Bool) (r : R) (u : ⊤) → g r ≡ g (mk (a r) u)
+fields g r u = refl
+
+reversed : (g : R → Bool) (r : R) (u : ⊤) → g (mk (a r) u) ≡ g r
+reversed g r u = refl
+
+nested : (g : (Bool → Pair Bool) → Bool) (f : Bool → Pair Bool) →
+         g f ≡ g (λ x → fst (f x) , tt)
+nested g f = refl
+
+dependent : (g : Dependent → Bool) (d : Dependent) (v : ⊤) →
+            g d ≡ g (mkD (T d) (t d) v)
+dependent g d v = refl
+|}
+        );
+      List.iter
+        (fun body -> rejects (prefix ^ body) "!=<")
+        [
+          {|
+bad : (g : Bool → Bool) → (λ (y : Bool) (z : Bool) → g y) ≡ (λ y z → g z)
+bad g = refl
+|};
+          {|
+bad : (g : R → Bool) (r : R) (u : ⊤) → g r ≡ g (mk true u)
+bad g r u = refl
+|};
+          {|
+record S : Set where
+  no-eta-equality
+  constructor mkS
+  field
+    a : Bool
+    b : ⊤
+open S
+
+bad : (g : S → Bool) (s : S) (u : ⊤) → g s ≡ g (mkS (a s) u)
+bad g s u = refl
+|};
+        ]);
   it "should compare proofs of a proposition as equal" (fun () ->
       (* Upstream's [compareIrrelevant]: any two proofs agree, and a
          metavariable among them is solved when it can be. *)

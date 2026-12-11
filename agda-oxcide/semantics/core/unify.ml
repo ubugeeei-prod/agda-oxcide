@@ -2075,12 +2075,34 @@ let proposition st ~(variable_type @ local) level type_ =
       ends_in_prop (variable_type variable) spine
   | _ -> false
 
+(* A record type with eta whose parameters are all given. *)
+let eta_record_type st id spine =
+  match (global st id).definition with
+  | Datatype
+      {
+        record = true;
+        eta = true;
+        defined = true;
+        indices = 0;
+        constructors = [| _ |];
+        projections;
+        irrelevant;
+        parameters;
+        _;
+      } ->
+      Array.length projections = Array.length irrelevant
+      && applied st parameters spine
+  | _ -> false
+
 (* Compare already checked arguments at their common type. Constructor
    parameters come from that type, and arguments determine the types of
    later fields. As upstream's [compareElims], two applications of the
    same variable or definition compare their arguments at the head's
-   domains, so arguments of a singleton type are equal. [variable_type]
-   gives the type of a variable in scope. Otherwise this path does not
+   domains, so arguments of a singleton type are equal. As upstream's
+   [compareTerm], values of a function type are compared applied to a fresh
+   variable, and a constructor of a record type with eta is compared with a
+   neutral value field by field. [variable_type] gives the type of a
+   variable in scope. Otherwise this path does not
    assign metavariables, except as upstream's [compareIrrelevant]: two
    proofs of a proposition are equal, and a metavariable among them is
    solved when it can be. *)
@@ -2089,81 +2111,117 @@ let rec equate_argument st ~(variable_type @ local) level type_ left right =
     tick st;
     enter st;
     let left_value = force st left and right_value = force st right in
-    (match (left_value, right_value) with
-    | _ when proposition st ~variable_type level type_ ->
-        (* A proof may stand inside the evidence wrapper. *)
-        let proof value =
-          match force st value with
-          | VDef (id, [ EApp inner ]) when id = erased -> inner
-          | value -> value
+    (match (force st type_, left_value, right_value) with
+    | VPi (_, domain, codomain), _, _ ->
+        (* As upstream's [compareTerm] at a function type, compare the two
+           applied to a fresh variable at the codomain. *)
+        let fresh = VRigid (level, []) in
+        let variable_type variable =
+          if variable = level then domain else variable_type variable
         in
-        ignore (try_equate st level (proof left) (proof right))
-    | VRigid (left, _), VRigid (right, _)
-      when left >= 0 && left < level && right >= 0 && right < level
-           && eta_unit_type st level type_ ->
-        ()
-    | VRigid (head, left), VRigid (other, right)
-      when head = other && head >= 0 && head < level ->
-        ignore
-          (equate_spine st ~variable_type level (variable_type head) left right)
-    | VDef (head, left), VDef (other, right)
-    | VBlocked (head, left, _), VBlocked (other, right, _)
-      when head = other
-           &&
-           match (left_value, right_value) with
-           | VBlocked (_, _, left), VBlocked (_, _, right) ->
-               left = rigid && right = rigid
-           | _ -> true ->
-        ignore
-          (equate_spine st ~variable_type level (global st head).type_value left
-             right)
-    | VCon (constructor, left), VCon (other, right) when constructor = other ->
-        let info = constructor_info st constructor in
-        let constructor_type =
-          match force st type_ with
-          | VDef (data, spine) when data = info.datatype ->
-              let datatype = datatype_info st data in
-              if
-                (not datatype.defined)
-                || info.parameters <> datatype.parameters
-                || not
-                     (applied st (datatype.parameters + datatype.indices) spine)
-              then raise Mismatch;
-              let rec parameters remaining type_ = function
-                | _ when remaining = 0 -> type_
-                | EApp value :: rest -> (
-                    match force st type_ with
-                    | VPi (_, _, codomain) ->
-                        parameters (remaining - 1)
-                          (instantiate st codomain value)
-                          rest
-                    | _ -> raise Mismatch)
-                | _ -> raise Mismatch
-              in
-              parameters info.parameters (global st constructor).type_value
-                (List.rev spine)
-          | _ -> raise Mismatch
+        equate_argument st ~variable_type (level + 1)
+          (instantiate st codomain fresh)
+          (apply st left_value fresh)
+          (apply st right_value fresh)
+    | VDef (data, spine), VCon _, (VRigid _ | VDef _ | VBlocked _)
+    | VDef (data, spine), (VRigid _ | VDef _ | VBlocked _), VCon _
+      when eta_record_type st data spine ->
+        (* At a record type with eta, upstream compares a constructor with
+           a neutral value field by field, at the fields' types. *)
+        let info = datatype_info st data in
+        let rec fields index type_ =
+          if index < Array.length info.projections then (
+            tick st;
+            match force st type_ with
+            | VPi (_, domain, codomain) ->
+                let projection = info.projections.(index) in
+                let left = project st left_value index projection in
+                if not (irrelevant_field info index) then
+                  equate_argument st ~variable_type level domain left
+                    (project st right_value index projection);
+                fields (index + 1) (instantiate st codomain left)
+            | _ -> raise (Internal "record field telescope"))
         in
-        let rec fields count left right =
-          match (left, right) with
-          | [], [] when count = 0 -> constructor_type
-          | a :: left, b :: right when count > 0 -> (
-              tick st;
-              enter st;
-              let field = fields (count - 1) left right in
-              match force st field with
-              | VPi (_, domain, codomain) ->
-                  equate_argument st ~variable_type level domain a b;
-                  let result = instantiate st codomain a in
-                  st.depth <- st.depth - 1;
-                  result
-              | _ -> raise Mismatch)
-          | _ -> raise Mismatch
-        in
-        if not (same st level (fields info.fields left right) type_) then
-          raise Mismatch
-    | _ -> raise Mismatch);
+        fields 0 (record_fields st info.constructors.(0) spine)
+    | _ -> equate_neutral st ~variable_type level type_ left_value right_value);
     st.depth <- st.depth - 1)
+
+(* [equate_argument] where neither function nor record eta applies. *)
+and equate_neutral st ~(variable_type @ local) level type_ left_value
+    right_value =
+  match (left_value, right_value) with
+  | _ when proposition st ~variable_type level type_ ->
+      (* A proof may stand inside the evidence wrapper. *)
+      let proof value =
+        match force st value with
+        | VDef (id, [ EApp inner ]) when id = erased -> inner
+        | value -> value
+      in
+      ignore (try_equate st level (proof left_value) (proof right_value))
+  | VRigid (left, _), VRigid (right, _)
+    when left >= 0 && left < level && right >= 0 && right < level
+         && eta_unit_type st level type_ ->
+      ()
+  | VRigid (head, left), VRigid (other, right)
+    when head = other && head >= 0 && head < level ->
+      ignore
+        (equate_spine st ~variable_type level (variable_type head) left right)
+  | VDef (head, left), VDef (other, right)
+  | VBlocked (head, left, _), VBlocked (other, right, _)
+    when head = other
+         &&
+         match (left_value, right_value) with
+         | VBlocked (_, _, left), VBlocked (_, _, right) ->
+             left = rigid && right = rigid
+         | _ -> true ->
+      ignore
+        (equate_spine st ~variable_type level (global st head).type_value left
+           right)
+  | VCon (constructor, left), VCon (other, right) when constructor = other ->
+      let info = constructor_info st constructor in
+      let constructor_type =
+        match force st type_ with
+        | VDef (data, spine) when data = info.datatype ->
+            let datatype = datatype_info st data in
+            if
+              (not datatype.defined)
+              || info.parameters <> datatype.parameters
+              || not (applied st (datatype.parameters + datatype.indices) spine)
+            then raise Mismatch;
+            let rec parameters remaining type_ = function
+              | _ when remaining = 0 -> type_
+              | EApp value :: rest -> (
+                  match force st type_ with
+                  | VPi (_, _, codomain) ->
+                      parameters (remaining - 1)
+                        (instantiate st codomain value)
+                        rest
+                  | _ -> raise Mismatch)
+              | _ -> raise Mismatch
+            in
+            parameters info.parameters (global st constructor).type_value
+              (List.rev spine)
+        | _ -> raise Mismatch
+      in
+      let rec fields count left right =
+        match (left, right) with
+        | [], [] when count = 0 -> constructor_type
+        | a :: left, b :: right when count > 0 -> (
+            tick st;
+            enter st;
+            let field = fields (count - 1) left right in
+            match force st field with
+            | VPi (_, domain, codomain) ->
+                equate_argument st ~variable_type level domain a b;
+                let result = instantiate st codomain a in
+                st.depth <- st.depth - 1;
+                result
+            | _ -> raise Mismatch)
+        | _ -> raise Mismatch
+      in
+      if not (same st level (fields info.fields left right) type_) then
+        raise Mismatch
+  | _ -> raise Mismatch
 
 (* Compare two spines of one head of type [type_], innermost argument
    first, and return the type of the applications. An irrelevant argument
