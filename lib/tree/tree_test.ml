@@ -31,8 +31,7 @@ let () =
     let tree = Tree.node store Tree.Root children in
     { store; source; name; unicode; children; tree }
   in
-  it "should ensure that reconstruction preserves bytes and owns child arrays"
-    (fun () ->
+  it "should preserve bytes on reconstruction and own child arrays" (fun () ->
       let example = example () in
       example.children.(0) <- example.unicode;
       equal_string
@@ -48,7 +47,7 @@ let () =
       equal_int
         ~expected:(Source.length example.source)
         (Tree.width example.tree));
-  it "should ensure that red views retain origins and query context" (fun () ->
+  it "should retain origins and query context in red views" (fun () ->
       let root = Tree.root (example ()).tree in
       let comment =
         Tree.Query.find_first (Tree.Query.kind_is Tree.Comment) root |> unwrap
@@ -70,8 +69,7 @@ let () =
       require
         (not (Tree.Query.within ~start:1 ~length:max_int comment))
         "overflowing query range matched");
-  it "should ensure that every source byte belongs to a half-open leaf range"
-    (fun () ->
+  it "should assign every source byte to a half-open leaf range" (fun () ->
       let example = example () in
       let root = Tree.root example.tree in
       for position = 0 to Source.length example.source - 1 do
@@ -86,7 +84,7 @@ let () =
       require
         (Tree.Query.at_byte (Source.length example.source) root = None)
         "EOF has an owner");
-  it "should ensure that green reuse depends on bytes and kind" (fun () ->
+  it "should reuse green nodes by bytes and kind" (fun () ->
       let example = example () in
       let moved = Source.of_string "xxa" in
       same example.name
@@ -96,8 +94,7 @@ let () =
            (Tree.same example.name
               (Tree.token example.store Tree.Comment moved ~start:2 ~length:1)))
         "different kinds shared a green token");
-  it "should ensure that repeated green nodes have distinct red offsets"
-    (fun () ->
+  it "should give repeated green nodes distinct red offsets" (fun () ->
       let example = example () in
       let root =
         Tree.node example.store Tree.Group [| example.name; example.name |]
@@ -105,7 +102,7 @@ let () =
       in
       equal_int ~expected:0 (Tree.offset (Tree.child root 0 |> unwrap));
       equal_int ~expected:1 (Tree.offset (Tree.child root 1 |> unwrap)));
-  it "should ensure that zero-width recovery preserves byte lookup" (fun () ->
+  it "should preserve byte lookup across zero-width recovery" (fun () ->
       let example = example () in
       let empty = Tree.node example.store Tree.Error [||] in
       let tree =
@@ -118,8 +115,7 @@ let () =
           (Option.is_some (Tree.Query.at_byte position (Tree.root tree)))
           "a recovery node obscured a source byte"
       done);
-  it "should ensure that invalid ranges, capacities, and owners are rejected"
-    (fun () ->
+  it "should reject invalid ranges, capacities, and owners" (fun () ->
       let example = example () in
       List.iter
         (fun (start, length) ->
@@ -145,7 +141,7 @@ let () =
       let other = Tree.create_store ~capacity:0 in
       invalid_argument (fun () ->
           ignore (Tree.node other Tree.Root [| example.name |])));
-  it "should ensure that cache capacity preserves uncached spellings" (fun () ->
+  it "should preserve uncached spellings past the cache capacity" (fun () ->
       let store = Tree.create_store ~capacity:1 in
       for code = 0 to 255 do
         let spelling = String.make 1 (Char.chr code) in
@@ -157,7 +153,7 @@ let () =
         equal_string ~expected:spelling (Tree.to_string token)
       done;
       equal_int ~expected:1 (Tree.cached_nodes store));
-  it "should ensure that 20,000 nested groups avoid the native call stack"
+  it "should traverse 20,000 nested groups without the native call stack"
     (fun () ->
       let example = example () in
       let deep = ref example.name in
@@ -174,7 +170,7 @@ let () =
       require
         (Tree.Query.find_first (Tree.Query.kind_is Tree.Comment) root = None)
         "a missing kind matched");
-  it "should ensure that missing children have no view" (fun () ->
+  it "should give missing children no view" (fun () ->
       let root = Tree.root (example ()).tree in
       List.iter
         (fun index ->
@@ -184,8 +180,7 @@ let () =
         [ -1; 4; max_int ]);
   (* Byte lookup ends at a leaf, searches stop at the first match in preorder,
    and range predicates include exactly the nodes inside their range. *)
-  it "should ensure that queries reach leaves and stop at the first match"
-    (fun () ->
+  it "should reach leaves in queries and stop at the first match" (fun () ->
       let example = example () in
       let root = Tree.root example.tree in
       for position = 0 to Source.length example.source - 1 do
@@ -221,8 +216,7 @@ let () =
         = None)
         "both matched with only one of its predicates");
   (* Interior nodes are shared by kind and children; a token is never a node. *)
-  it "should ensure that interior nodes are shared by kind and children"
-    (fun () ->
+  it "should share interior nodes by kind and children" (fun () ->
       let example = example () in
       require
         (Tree.same example.tree
