@@ -50,16 +50,41 @@ let rec last_name : Longident.t -> string = function
   | Ldot (_, name) -> name.txt
   | Lapply (_, right) -> last_name right.txt
 
-let sites ~first source =
+let parse source =
   let lexbuf = Lexing.from_string source in
-  let structure =
-    try Parse.implementation lexbuf
-    with error ->
-      raise
-        (Syntax_error
-           (Printf.sprintf "line %d: %s" lexbuf.lex_curr_p.pos_lnum
-              (Printexc.to_string error)))
-  in
+  try Parse.implementation lexbuf
+  with error ->
+    raise
+      (Syntax_error
+         (Printf.sprintf "line %d: %s" lexbuf.lex_curr_p.pos_lnum
+            (Printexc.to_string error)))
+
+(* The mutation of an operator application, if it has one. *)
+let binary operator left right =
+  match operator with
+  | "&&" | "||" ->
+      Some
+        ( Drop_right { left; right; conjunction = String.equal operator "&&" },
+          "right operand of " ^ operator ^ " dropped" )
+  | _ ->
+      List.assoc_opt operator neighbours
+      |> Option.map (fun other ->
+             ( Binary { left; right; operator; other },
+               Printf.sprintf "%s -> %s" operator other ))
+
+(* Discovery visits an outer site before the sites inside it; a stable sort
+   by position keeps that order for sites that share a start. *)
+let numbered ~first found =
+  List.stable_sort
+    (fun left right ->
+      match Int.compare left.span.start right.span.start with
+      | 0 -> Int.compare right.span.stop left.span.stop
+      | order -> order)
+    found
+  |> List.mapi (fun index site -> { site with id = first + index })
+
+let sites ~first source =
+  let structure = parse source in
   let found = ref [] in
   let capacities = Hashtbl.create 16 in
   let add (expression : expression) kind description =
@@ -107,30 +132,10 @@ let sites ~first source =
           add expression Flip "not removed"
       | Pexp_apply
           ( { pexp_desc = Pexp_ident { txt = Lident operator; _ }; _ },
-            [ (Nolabel, left); (Nolabel, right) ] ) -> (
-          match operator with
-          | "&&" | "||" ->
-              add expression
-                (Drop_right
-                   {
-                     left = operand left;
-                     right = operand right;
-                     conjunction = String.equal operator "&&";
-                   })
-                ("right operand of " ^ operator ^ " dropped")
-          | _ -> (
-              match List.assoc_opt operator neighbours with
-              | Some other ->
-                  add expression
-                    (Binary
-                       {
-                         left = operand left;
-                         right = operand right;
-                         operator;
-                         other;
-                       })
-                    (Printf.sprintf "%s -> %s" operator other)
-              | None -> ()))
+            [ (Nolabel, left); (Nolabel, right) ] ) ->
+          Option.iter
+            (fun (kind, description) -> add expression kind description)
+            (binary operator (operand left) (operand right))
       | Pexp_apply ({ pexp_desc = Pexp_ident { txt = name; _ }; _ }, arguments)
         when List.mem (last_name name) [ "create"; "make" ] ->
           List.iter
@@ -160,14 +165,7 @@ let sites ~first source =
     }
   in
   iterator.structure iterator structure;
-  (* Discovery visits an outer site before the sites inside it; a stable sort
-     by position keeps that order for sites that share a start. *)
-  List.rev !found
-  |> List.stable_sort (fun left right ->
-         match Int.compare left.span.start right.span.start with
-         | 0 -> Int.compare right.span.stop left.span.stop
-         | order -> order)
-  |> List.mapi (fun index site -> { site with id = first + index })
+  numbered ~first (List.rev !found)
 
 type instrumented = { text : string; regions : (int * span) list }
 
