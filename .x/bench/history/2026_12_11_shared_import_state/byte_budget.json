@@ -1,0 +1,13 @@
+{
+  "root_bytes": 16770335,
+  "import_bytes": 7864,
+  "commits": [
+    "7df7262",
+    "238ac4d"
+  ],
+  "result": {
+    "status": 3,
+    "stdout": "checked .tools/next/serial_imports/bytes/Root0.agda (1 definitions)\nchecked .tools/next/serial_imports/bytes/Root1.agda (1 definitions)\nchecked .tools/next/serial_imports/bytes/Root2.agda (1 definitions)\n",
+    "stderr": ".tools/next/serial_imports/bytes/Shared.agda: resource: source byte budget exhausted\n"
+  }
+}

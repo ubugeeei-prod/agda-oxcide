@@ -216,6 +216,8 @@ measures closure instantiation and opt-in GC settings for serial and parallel ch
 The [serial import comparison](history/2026_12_11_serial_checked_imports/README.md)
 measures repeated imports, larger standard-library roots, and the memory cost
 of restoring a large checked image.
+The [shared import state comparison](history/2026_12_11_shared_import_state/README.md)
+measures the effect of keeping checked terms in memory across serial roots.
 
 ## Continuous collection
 
