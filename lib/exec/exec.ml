@@ -24,6 +24,57 @@ let contains text fragment =
   in
   search 0
 
+let capture_limit_exceeded () = failwith "Exec.run: capture limit exceeded"
+
+(* Start [program] with its standard streams redirected to the capture files.
+   The child holds its own copies, so the parent closes its descriptors as soon
+   as the process exists or the spawn fails. *)
+let spawn path environment program arguments =
+  let descriptors = ref [] in
+  let open_file name flags =
+    let descriptor = Unix.openfile (path name) flags 0o600 in
+    descriptors := descriptor :: !descriptors;
+    descriptor
+  in
+  Fun.protect
+    ~finally:(fun () -> List.iter Unix.close !descriptors)
+    (fun () ->
+      let input = open_file "input" [ Unix.O_RDONLY ] in
+      let output = open_file "output" [ Unix.O_WRONLY; Unix.O_CREAT ] in
+      let error = open_file "error" [ Unix.O_WRONLY; Unix.O_CREAT ] in
+      Unix.create_process_env program (Array.of_list arguments) environment
+        input output error)
+
+(* A capture file read from where the previous drain stopped. *)
+type reader = {
+  stream : stream;
+  descriptor : Unix.file_descr;
+  mutable received : int;
+}
+
+(* Pass every byte the child has written since the previous drain to [emit],
+   in order within each stream. *)
+let drain ~max_output buffer emit readers =
+  List.iter
+    (fun reader ->
+      let rec read () =
+        let length =
+          Unix.read reader.descriptor buffer 0 (Bytes.length buffer)
+        in
+        if length > 0 then (
+          if length > max_output - reader.received then
+            capture_limit_exceeded ();
+          reader.received <- reader.received + length;
+          emit reader.stream (Bytes.sub_string buffer 0 length);
+          read ())
+      in
+      read ())
+    readers
+
+let check_capture_size path ~max_output name =
+  if (Unix.stat (path name)).Unix.st_size > max_output then
+    capture_limit_exceeded ()
+
 let run ?(environment = Unix.environment ()) ?(input = "") ?(timeout = 30.)
     ?(max_output = 16 * 1024 * 1024) ?on_output arguments =
   if timeout <= 0. || (not (Float.is_finite timeout)) || max_output < 0 then
@@ -35,24 +86,7 @@ let run ?(environment = Unix.environment ()) ?(input = "") ?(timeout = 30.)
           let path name = Filename.concat directory name in
           Out_channel.with_open_bin (path "input") (fun channel ->
               output_string channel input);
-          let descriptors = ref [] in
-          let open_file name flags =
-            let descriptor = Unix.openfile (path name) flags 0o600 in
-            descriptors := descriptor :: !descriptors;
-            descriptor
-          in
-          let child =
-            Fun.protect
-              ~finally:(fun () -> List.iter Unix.close !descriptors)
-              (fun () ->
-                let input = open_file "input" [ Unix.O_RDONLY ] in
-                let output =
-                  open_file "output" [ Unix.O_WRONLY; Unix.O_CREAT ]
-                in
-                let error = open_file "error" [ Unix.O_WRONLY; Unix.O_CREAT ] in
-                Unix.create_process_env program (Array.of_list arguments)
-                  environment input output error)
-          in
+          let child = spawn path environment program arguments in
           let reaped = ref false in
           let stop () =
             if not !reaped then (
@@ -64,7 +98,7 @@ let run ?(environment = Unix.environment ()) ?(input = "") ?(timeout = 30.)
           let readers = ref [] in
           let close () =
             stop ();
-            List.iter (fun (_, descriptor, _) -> Unix.close descriptor) !readers
+            List.iter (fun reader -> Unix.close reader.descriptor) !readers
           in
           Fun.protect ~finally:close (fun () ->
               (match on_output with
@@ -75,36 +109,20 @@ let run ?(environment = Unix.environment ()) ?(input = "") ?(timeout = 30.)
                       let descriptor =
                         Unix.openfile (path name) [ Unix.O_RDONLY ] 0
                       in
-                      readers := (stream, descriptor, ref 0) :: !readers)
+                      readers :=
+                        { stream; descriptor; received = 0 } :: !readers)
                     [ (Stdout, "output"); (Stderr, "error") ]);
               let buffer = Bytes.create 8192 in
               let drain () =
                 match on_output with
                 | None -> ()
-                | Some emit ->
-                    List.iter
-                      (fun (stream, descriptor, received) ->
-                        let rec read () =
-                          let length =
-                            Unix.read descriptor buffer 0 (Bytes.length buffer)
-                          in
-                          if length > 0 then (
-                            if length > max_output - !received then
-                              failwith "Exec.run: capture limit exceeded";
-                            received := !received + length;
-                            emit stream (Bytes.sub_string buffer 0 length);
-                            read ())
-                        in
-                        read ())
-                      !readers
+                | Some emit -> drain ~max_output buffer emit !readers
               in
               let deadline = Unix.gettimeofday () +. timeout in
               let rec wait () =
                 drain ();
                 List.iter
-                  (fun name ->
-                    if (Unix.stat (path name)).Unix.st_size > max_output then
-                      failwith "Exec.run: capture limit exceeded")
+                  (check_capture_size path ~max_output)
                   [ "output"; "error" ];
                 match Unix.waitpid [ Unix.WNOHANG ] child with
                 | 0, _ ->
@@ -124,9 +142,7 @@ let run ?(environment = Unix.environment ()) ?(input = "") ?(timeout = 30.)
               let status = wait () in
               drain ();
               let read name =
-                let file = path name in
-                if (Unix.stat file).Unix.st_size > max_output then
-                  failwith "Exec.run: capture limit exceeded";
-                In_channel.with_open_bin file In_channel.input_all
+                check_capture_size path ~max_output name;
+                In_channel.with_open_bin (path name) In_channel.input_all
               in
               { status; stdout = read "output"; stderr = read "error" }))
