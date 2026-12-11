@@ -49,6 +49,24 @@ let () =
         [ "1E5"; "1e-5"; "1E+5"; "-0.5e-1" ];
       equal_string ~expected:"\"a b\\\"c\\\\d\""
         (Json.render (Json.string "a b\"c\\d")));
+  it "should combine every surrogate pair into its supplementary scalar"
+    (fun () ->
+      (* Conformance with `pair-bounded` and `pair-injective` in json.agda:
+         each pair decodes to 0x10000 + high offset * 1024 + low offset. *)
+      let check high low =
+        let buffer = Buffer.create 4 in
+        Buffer.add_utf_8_uchar buffer
+          (Uchar.of_int (0x10000 + ((high - 0xd800) lsl 10) + low - 0xdc00));
+        equal_string ~expected:(Buffer.contents buffer)
+          (decoded (Printf.sprintf "\"\\u%04X\\u%04x\"" high low))
+      in
+      for high = 0xd800 to 0xdbff do
+        List.iter (check high) [ 0xdc00; 0xdc01; 0xdffe; 0xdfff ]
+      done;
+      for low = 0xdc00 to 0xdfff do
+        check 0xd800 low;
+        check 0xdbff low
+      done);
   (* Escapes keep the bytes before and between them. *)
   it "should keep the bytes around escapes" (fun () ->
       equal_string ~expected:"ab\ncd\te" (decoded "\"ab\\ncd\\te\"");

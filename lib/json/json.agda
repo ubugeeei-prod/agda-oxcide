@@ -183,3 +183,127 @@ parse-bounded max ts p = run-bounded ts (suc max) [] [] root []⊢ p
 -- or the node and byte budgets, and it does not show that the OxCaml codec
 -- implements this machine or the RFC 8259 grammar. It is not a refinement
 -- proof.
+
+------------------------------------------------------------------------
+-- Surrogate pairs in string escapes
+
+-- `escaped_scalar` reads `\uXXXX`. A high surrogate D800–DBFF must be
+-- followed by `\uXXXX` with a low surrogate DC00–DFFF, and the pair
+-- becomes 0x10000 + ((high - 0xd800) lsl 10) + low - 0xdc00. The model
+-- takes the offsets of the two units within their ranges, high and low
+-- below 1024, and proves that the pair value is below 2^20, so the scalar
+-- lies in U+10000–U+10FFFF, and that distinct pairs give distinct scalars.
+-- It does not model hex digit parsing or the error paths.
+
+open import Agda.Builtin.Nat using (_+_; _*_)
+
+infix 4 _≤_ _<_
+data _≤_ : ℕ → ℕ → Set where
+  z≤n : ∀ {n} → zero ≤ n
+  s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+
+_<_ : ℕ → ℕ → Set
+m < n = suc m ≤ n
+
+data ⊥ : Set where
+
+infixr 4 _,_
+data _×_ (A B : Set) : Set where
+  _,_ : A → B → A × B
+
+≤-refl : ∀ n → n ≤ n
+≤-refl zero = z≤n
+≤-refl (suc n) = s≤s (≤-refl n)
+
+≤-trans : ∀ {l m n} → l ≤ m → m ≤ n → l ≤ n
+≤-trans z≤n below = z≤n
+≤-trans (s≤s below) (s≤s above) = s≤s (≤-trans below above)
+
++-monoʳ : ∀ k {m n} → m ≤ n → k + m ≤ k + n
++-monoʳ zero below = below
++-monoʳ (suc k) below = s≤s (+-monoʳ k below)
+
++-zero : ∀ m → m + zero ≡ m
++-zero zero = refl
++-zero (suc m) = cong suc (+-zero m)
+
++-suc : ∀ m n → m + suc n ≡ suc (m + n)
++-suc zero n = refl
++-suc (suc m) n = cong suc (+-suc m n)
+
++-comm : ∀ m n → m + n ≡ n + m
++-comm zero n = sym (+-zero n)
++-comm (suc m) n = trans (cong suc (+-comm m n)) (sym (+-suc n m))
+
+≡-≤ : ∀ {m n} → m ≡ n → m ≤ n
+≡-≤ {m} refl = ≤-refl m
+
++-monoˡ : ∀ k {m n} → m ≤ n → m + k ≤ n + k
++-monoˡ k {m} {n} below =
+  ≤-trans (≡-≤ (+-comm m k)) (≤-trans (+-monoʳ k below) (≡-≤ (+-comm k n)))
+
+*-mono : ∀ k {m n} → m ≤ n → m * k ≤ n * k
+*-mono k z≤n = z≤n
+*-mono k (s≤s below) = +-monoʳ k (*-mono k below)
+
+-- The offset of the pair within the supplementary planes, for base
+-- k = 1024 = 2^10.
+pair : ℕ → ℕ → ℕ → ℕ
+pair k high low = low + high * k
+
+-- With both offsets below k the pair is below k * k = 2^20, so
+-- 0x10000 + pair ≤ 0x10FFFF. Stated for every base so that no large
+-- literal is unfolded.
+pair-bounded : ∀ k {high low} → high < k → low < k → pair k high low < k * k
+pair-bounded (suc k) {high} {low} (s≤s high-max) (s≤s low-max) =
+  s≤s (≤-trans (+-monoˡ (high * suc k) low-max)
+    (+-monoʳ k (*-mono (suc k) high-max)))
+
+≤-irrefl : ∀ {n} → suc n ≤ n → ⊥
+≤-irrefl (s≤s inner) = ≤-irrefl inner
+
+≤-+ʳ : ∀ m n → m ≤ m + n
+≤-+ʳ zero n = z≤n
+≤-+ʳ (suc m) n = s≤s (≤-+ʳ m n)
+
+-- The supplementary result 0x10000 + pair never equals a unit decoded
+-- alone, which is below 0x10000.
+pair-supplementary : ∀ base {unit} p → unit < base → (base + p ≡ unit → ⊥)
+pair-supplementary base {unit} p below equal =
+  ≤-irrefl (≤-trans below (≤-trans (≤-+ʳ base p) (≡-≤ equal)))
+
+-- Unique base-k decomposition: distinct pairs give distinct scalars.
++-cancel : ∀ k {a b} → k + a ≡ k + b → a ≡ b
++-cancel zero equal = equal
++-cancel (suc k) equal = +-cancel k (suc-injective equal)
+  where
+  suc-injective : ∀ {m n} → suc m ≡ suc n → m ≡ n
+  suc-injective refl = refl
+
+interchange : ∀ d k m → d + (k + m) ≡ k + (d + m)
+interchange zero k m = refl
+interchange (suc d) k m =
+  trans (cong suc (interchange d k m)) (sym (+-suc k (d + m)))
+
+⊥-elim : ∀ {A : Set} → ⊥ → A
+⊥-elim ()
+
+below-base : ∀ {a k} m → a < k → a ≡ k + m → ⊥
+below-base {a} {k} m below equal =
+  ≤-irrefl (≤-trans below (≤-trans (≤-+ʳ k m) (≡-≤ (sym equal))))
+
+pair-injective : ∀ k {high low high′ low′} → low < k → low′ < k →
+  pair k high low ≡ pair k high′ low′ → (high ≡ high′) × (low ≡ low′)
+pair-injective k {zero} {low} {zero} {low′} below below′ equal =
+  refl , trans (sym (+-zero low)) (trans equal (+-zero low′))
+pair-injective k {zero} {low} {suc high′} {low′} below below′ equal =
+  ⊥-elim (below-base (low′ + high′ * k) below
+    (trans (sym (+-zero low)) (trans equal (interchange low′ k (high′ * k)))))
+pair-injective k {suc high} {low} {zero} {low′} below below′ equal =
+  ⊥-elim (below-base (low + high * k) below′
+    (trans (sym (+-zero low′)) (trans (sym equal) (interchange low k (high * k)))))
+pair-injective k {suc high} {low} {suc high′} {low′} below below′ equal
+  with pair-injective k {high} {low} {high′} {low′} below below′
+         (+-cancel k (trans (sym (interchange low k (high * k)))
+           (trans equal (interchange low′ k (high′ * k)))))
+... | same-high , same-low = cong suc same-high , same-low
