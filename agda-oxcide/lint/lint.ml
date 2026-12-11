@@ -27,6 +27,12 @@ let column_at source (token : Lex.token) offset =
   done;
   !column
 
+(* The formatter only inserts the final newline and only removes trailing
+   blanks. *)
+let style_issue (edit : Fmt.edit) =
+  if edit.removed = 0 then (Missing_final_newline, "missing final newline")
+  else (Trailing_whitespace, "trailing whitespace")
+
 let inspect ?(max_diagnostics = 64) tokens =
   if max_diagnostics < 0 then
     invalid_arg "Lint.inspect: negative diagnostic limit";
@@ -46,11 +52,7 @@ let inspect ?(max_diagnostics = 64) tokens =
   for index = 0 to Lex.count tokens do
     (match !edits with
     | edit :: rest when edit.Fmt.token = index ->
-        let code, message =
-          if edit.removed = 0 then
-            (Missing_final_newline, "missing final newline")
-          else (Trailing_whitespace, "trailing whitespace")
-        in
+        let code, message = style_issue edit in
         add index code edit.start edit.removed message (Some edit);
         edits := rest
     | _ -> ());
