@@ -25,4 +25,7 @@ ignored- and swapped-suffix variants. The pinned standard library advances
 from `Data.List.Membership.Setoid.Properties:235:17` to the dependent `Any`
 comparison at 248:15.
 
+The [compatibility replay and performance samples](../bench/history/2026_12_11_blocked_list_prefix/README.md)
+record the affected roots, first diagnostics, and costs on accepted controls.
+
 [Agda 2.8.0 let binding record patterns](https://agda.readthedocs.io/en/v2.8.0/language/let-and-where.html#let-binding-record-patterns)
