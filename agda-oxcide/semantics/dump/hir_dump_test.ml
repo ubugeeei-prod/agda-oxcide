@@ -426,6 +426,44 @@ opened = refl
         (List.mem "axiom @Demo.Large : Setω[0]"
            (String.split_on_char '\n' text))
         "the omega universe was omitted from the axiom type");
+  it "should render copattern trees and the level and omega universes"
+    (fun () ->
+      (* Pinned Agda 2.8.0 checks this module. *)
+      let lines =
+        checked ~path:"Shapes.agda"
+          {|{-# OPTIONS --level-universe --guardedness #-}
+module Shapes where
+open import Agda.Primitive
+
+L : LevelUniv
+L = Level
+
+record Stream (A : Set) : Set where
+  coinductive
+  field
+    head : A
+    tail : Stream A
+open Stream
+
+repeat : {A : Set} → A → Stream A
+head (repeat x) = x
+tail (repeat x) = repeat x
+
+big : Setω₁
+big = Setω
+|}
+        |> rendered |> String.split_on_char '\n'
+      in
+      List.iter
+        (fun expected ->
+          require (List.mem expected lines) ("missing line " ^ expected))
+        [
+          "fn @Shapes.L : LevelUniv {";
+          "  copattern @Shapes.Stream [@Shapes.repeat-head, \
+           @Shapes.repeat-tail]";
+          "fn @Shapes.big : Setω[1] {";
+          "  return Setω[0]";
+        ]);
   it "should reject invalid budget overrides" (fun () ->
       let result = checked "module Demo where\n" in
       invalid_argument (fun () ->
