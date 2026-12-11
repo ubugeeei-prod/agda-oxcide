@@ -105,7 +105,7 @@ let () =
         (fun value ->
           fails_with "unsupported message character encoding"
             (content_type value))
-        [ "\""; "\"\""; "\"utf-8"; "utf-8\""; "\"utf-16\"" ];
+        [ "\""; "\"\""; "\"utf-8"; "utf-8\""; "xutf-8\""; "\"utf-16\"" ];
       fails_with "duplicate Content-Type"
         (framed
            [
@@ -261,4 +261,12 @@ let () =
           "{\"jsonrpc\":\"2.0\",\"method\":\"x\",\"id\":true}";
           "{\"jsonrpc\":\"2.0\",\"method\":\"x\",\"method\":\"y\"}";
           "{\"jsonrpc\":\"2.0\",\"method\":\"x\",\"params\":null}";
-        ])
+        ]);
+  it "should refuse unstructured parameters in outgoing messages" (fun () ->
+      List.iter
+        (fun params ->
+          Test.invalid_argument (fun () ->
+              ignore (Json_rpc.call ~id:(Json.int 1) ~method_:"x" params));
+          Test.invalid_argument (fun () ->
+              ignore (Json_rpc.notification ~method_:"x" params)))
+        [ Json.null; Json.int 1; Json.string "x" ])
