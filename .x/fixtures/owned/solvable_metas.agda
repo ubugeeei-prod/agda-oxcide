@@ -1,0 +1,81 @@
+{-# OPTIONS --safe --without-K #-}
+
+module solvable_metas where
+
+-- Equations that pinned Agda 2.8.0 solves by pattern unification and
+-- pruning. The rejected neighbours in rejected/metas/ are
+-- stuck_sum_motive.agda, successor_family.agda,
+-- pair_component_family.agda, and named_binder_level.agda.
+
+open import Agda.Primitive using (Level; _⊔_)
+open import Agda.Builtin.Bool using (Bool; true; false)
+open import Agda.Builtin.Nat using (Nat; zero; suc; _+_)
+open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.Sigma using (Σ; _,_)
+
+-- Implicit arguments follow from the types of the explicit ones.
+identity : {A : Set} → A → A
+identity x = x
+
+two : Nat
+two = identity (suc (suc zero))
+
+-- ?P x = Nat applies the motive to a distinct bound variable.
+subst : (P : Nat → Set) {x y : Nat} → x ≡ y → P x → P y
+subst P refl p = p
+
+transport : (x y : Nat) → x ≡ y → Nat → Nat
+transport x y e n = subst (λ _ → _) e n
+
+-- plus n d is a call to clauses that is stuck on rigid variables. Its
+-- argument can be pruned because the result t does not mention n or d.
+plus : Nat → Nat → Nat
+plus zero m = m
+plus (suc n) m = suc (plus n m)
+
+swap : (n d t : Nat) → plus n d ≡ plus d n → (Q : Nat → Nat → Set) →
+       Q (plus n d) t → Q (plus d n) t
+swap n d t e Q q = subst (λ x → Q x _) e q
+
+-- ?F x x = zero repeats x, but zero mentions neither position.
+data P : Nat → Set where
+  base : (x : Nat) → P zero
+
+family : (F : Nat → Nat → Nat) → ((x : Nat) → P (F x x)) → Set
+family F g = Nat
+
+repeated : Set
+repeated = family _ base
+
+-- A pair of variables is inverted through its projections.
+uncurry : {C : Σ Nat (λ _ → Nat) → Set} →
+          ((x y : Nat) → C (x , y)) → (p : Σ Nat (λ _ → Nat)) → C p
+uncurry f (x , y) = f x y
+
+pair-sum : (x y : Nat) → uncurry _+_ (x , y) ≡ x + y
+pair-sum x y = refl
+
+-- The arrows are not dependent, so the level of Set _ does not depend on
+-- the Bool that the clauses match.
+Related : {a b : Level} → Set a → Bool → Set b → Set _
+Related A true B = A → B
+Related A false B = B → A
+
+-- The argument of the unknown function is a projection of a call stuck
+-- on x. Neither x nor y occurs in the result r, so the argument is
+-- pruned and the function is constant.
+record Box : Set where
+  no-eta-equality
+  field
+    value : Nat
+open Box
+
+select : Nat → Nat → Box
+select zero y = record { value = y }
+select (suc x) y = record { value = x }
+
+cong : {A B : Set} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+cong f refl = refl
+
+constant : (x y r : Nat) → value (select x y) ≡ value (select y x) → r ≡ r
+constant x y r e = cong _ e

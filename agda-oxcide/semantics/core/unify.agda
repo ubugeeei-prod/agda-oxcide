@@ -446,8 +446,9 @@ cong-constant p q r equality = cong _ equality
 -- Only a call to clauses is finally stuck. Upstream binds _+_ as a
 -- primitive and treats its stuck calls as matchable, so the motive
 -- λ x → Q x _ over n + d stays unsolved and the declaration is rejected
--- (.x/fixtures/owned/stuck_sum_motive.agda). The same motive over
--- a clause-defined addition prunes its argument and solves the unknown.
+-- (.x/fixtures/owned/rejected/metas/stuck_sum_motive.agda). The same
+-- motive over a clause-defined addition prunes its argument and solves
+-- the unknown.
 module StuckArguments where
   plus : ℕ → ℕ → ℕ
   plus zero m = m
@@ -462,7 +463,8 @@ module StuckArguments where
 
   -- An eta record constructor of variables is inverted through its
   -- projections. A data constructor can be matched on instead, so
-  -- (.x/fixtures/owned/successor_family.agda) leaves its family open.
+  -- .x/fixtures/owned/rejected/metas/successor_family.agda leaves its
+  -- family open.
   uncurry : {C : Σ ℕ (λ _ → ℕ) → Set} →
             ((x y : ℕ) → C (x , y)) → (p : Σ ℕ (λ _ → ℕ)) → C p
   uncurry f (x , y) = f x y

@@ -90,6 +90,7 @@
    ../fixtures/owned/identity.agda
    ../fixtures/owned/nat.agda
    ../fixtures/owned/recursive_nat.agda
+   ../fixtures/owned/solvable_metas.agda
    ../fixtures/owned/sort_shadow.agda)
   (sandbox always))
  (action
