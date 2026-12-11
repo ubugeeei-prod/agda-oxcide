@@ -113,6 +113,15 @@ conform warnings to themselves, such as `--allow-unsolved-metas`, which can
 disable error warnings, and which warnings are shown. It is a
 specification proof, not a proof about `warnings.ml` or `session.ml`.
 
+The `declaration_warnings_test.ml` case "should reject modules as the
+warning rejection model" checks five modules. An empty `postulate` and an
+empty `private` block under `-W ignore -WEmptyPostulate` are rejected with
+`-Werror` and accepted with one shown warning without it. Under
+`-W ignore -Werror` nothing is enabled, so the module is accepted with no
+warning. A missing definition, an error warning, is rejected with and
+without `-Werror`. Pinned Agda 2.8.0 gives the same five answers. This is a
+conformance test on five modules, not a refinement proof.
+
 ## Open questions
 
 - Decide `PatternShadowsConstructor`, `UselessPragma` at the remaining
