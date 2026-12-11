@@ -198,6 +198,139 @@ bounded-no-depth (suc s) p = refl
 -- and one validation. The model does not prove that the recursive refresh
 -- keeps every edge of a whole graph faithful across many revisions, and it
 -- takes "recomputed at most once per revision" as the hypothesis s ≢ r.
--- Dependency capture, dynamic dependency sets, cycles, exceptions, and the
--- mutable cells of the OxCaml engine are covered by its tests only. This is
--- not a refinement proof of that code.
+-- Dependency capture, dynamic dependency sets, cycles, and the
+-- mutable cells of the OxCaml engine are covered by its tests only;
+-- exceptions are modelled in the last section. This is not a refinement
+-- proof of that code.
+
+------------------------------------------------------------------------
+-- A failed evaluation leaves no trace
+
+-- `ensure` on a derived query that is not verified at the current revision
+-- first checks the depth budget, then validates the recorded dependencies,
+-- and recomputes when one moved. Every dependency read and the computation
+-- may raise: resource exhaustion, a cycle, or an exception of the callback.
+-- `Fun.protect` then clears `running` and restores `depth`, and the query's
+-- value, change stamp, dependencies, and verification stamp are written only
+-- after the computation returns. The model gives a query its stored state,
+-- takes the outcome of validation and of the computation as inputs, and
+-- proves that a failure changes neither the query nor the depth, so a retry
+-- behaves exactly as the first attempt and a failed check is never cached
+-- as a success. Dependency reads, the step counter, and the reader are not
+-- modelled.
+
+record Query : Set where
+  constructor query
+  field
+    stored : Maybe Cell -- `value` with `changed_at`; nothing before a run
+    verified : Maybe ℕ -- `verified_at`; nothing for -1
+    recorded : List ℕ -- the dependencies, abstractly
+
+open Query
+
+data Outcome : Set where
+  failed : Outcome
+  answered : ℕ → Outcome
+
+record After : Set where
+  constructor after
+  field
+    outcome : Outcome
+    state : Query
+    depth : ℕ
+
+open After
+
+-- What `ensure` observes beyond the query: the dependency check either
+-- raised or answered whether every stamp is where it was, and the
+-- computation either raised or returned a result and its dependencies.
+data Checked : Set where
+  check-raised : Checked
+  checked : Bool → Checked
+
+data Run : Set where
+  run-raised : Run
+  ran : ℕ → List ℕ → Run
+
+-- The recomputation publishes through `publish`: an equal result keeps its
+-- cell, so its change stamp is backdated.
+recompute : (revision depth : ℕ) → Query → Run → After
+recompute revision depth q run-raised = after failed q depth
+recompute revision depth (query nothing verified recorded) (ran result deps) =
+  after (answered result) (query (just (cell result revision)) (just revision) deps)
+    depth
+recompute revision depth (query (just previous) verified recorded) (ran result deps) =
+  after (answered result)
+    (query (just (publish revision previous result)) (just revision) deps) depth
+
+reuse : (revision depth : ℕ) → Query → Checked → Run → After
+reuse revision depth q check-raised run = after failed q depth
+reuse revision depth (query (just previous) verified recorded) (checked true) run =
+  after (answered (value previous))
+    (query (just previous) (just revision) recorded) depth
+reuse revision depth (query nothing verified recorded) (checked true) run =
+  recompute revision depth (query nothing verified recorded) run
+reuse revision depth q (checked false) run = recompute revision depth q run
+
+-- `ensure` for a derived query that is not verified at `revision`.
+ensure : (revision depth max-depth : ℕ) → Query → Checked → Run → After
+ensure revision depth max-depth q check run with depth == max-depth
+... | true = after failed q depth
+... | false = reuse revision depth q check run
+
+-- A failure leaves the query as it was …
+reuse-failed : ∀ r d q c u → outcome (reuse r d q c u) ≡ failed →
+  state (reuse r d q c u) ≡ q
+reuse-failed r d q check-raised u p = refl
+reuse-failed r d (query (just previous) v rs) (checked true) u ()
+reuse-failed r d (query nothing v rs) (checked true) run-raised p = refl
+reuse-failed r d (query nothing v rs) (checked true) (ran x ds) ()
+reuse-failed r d (query nothing v rs) (checked false) run-raised p = refl
+reuse-failed r d (query (just c) v rs) (checked false) run-raised p = refl
+reuse-failed r d (query nothing v rs) (checked false) (ran x ds) ()
+reuse-failed r d (query (just c) v rs) (checked false) (ran x ds) ()
+
+ensure-failed : ∀ r d m q c u → outcome (ensure r d m q c u) ≡ failed →
+  state (ensure r d m q c u) ≡ q
+ensure-failed r d m q c u p with d == m
+... | true = refl
+... | false = reuse-failed r d q c u p
+
+-- … and every outcome restores the depth.
+recompute-depth : ∀ r d q u → depth (recompute r d q u) ≡ d
+recompute-depth r d q run-raised = refl
+recompute-depth r d (query nothing v rs) (ran x ds) = refl
+recompute-depth r d (query (just c) v rs) (ran x ds) = refl
+
+reuse-depth : ∀ r d q c u → depth (reuse r d q c u) ≡ d
+reuse-depth r d q check-raised u = refl
+reuse-depth r d (query (just c) v rs) (checked true) u = refl
+reuse-depth r d (query nothing v rs) (checked true) u = recompute-depth r d _ u
+reuse-depth r d (query nothing v rs) (checked false) u = recompute-depth r d _ u
+reuse-depth r d (query (just c) v rs) (checked false) u = recompute-depth r d _ u
+
+ensure-depth : ∀ r d m q c u → depth (ensure r d m q c u) ≡ d
+ensure-depth r d m q c u with d == m
+... | true = refl
+... | false = reuse-depth r d q c u
+
+-- So a retry after a failure, with whatever the dependencies and the
+-- computation do then, is the same as a first attempt.
+retry : ∀ r d m q c u → outcome (ensure r d m q c u) ≡ failed →
+  ∀ m′ c′ u′ →
+  ensure r (depth (ensure r d m q c u)) m′ (state (ensure r d m q c u)) c′ u′ ≡
+  ensure r d m′ q c′ u′
+retry r d m q c u p m′ c′ u′
+  rewrite ensure-failed r d m q c u p | ensure-depth r d m q c u = refl
+
+nothing≢just : ∀ {x : ℕ} → nothing ≡ just x → ⊥
+nothing≢just ()
+
+-- A query left unverified is marked verified only by an answer: a failed
+-- check never leaves a stamp that a later read would take as success.
+verified-answered : ∀ r d m q c u → verified q ≡ nothing →
+  verified (state (ensure r d m q c u)) ≡ just r →
+  outcome (ensure r d m q c u) ≡ failed → ⊥
+verified-answered r d m q c u fresh marked fails =
+  nothing≢just (trans (sym fresh)
+    (trans (cong verified (sym (ensure-failed r d m q c u fails))) marked))

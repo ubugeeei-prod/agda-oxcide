@@ -122,6 +122,27 @@ let () =
         (fun () -> ignore (Incremental.get p.engine query));
       Incremental.set p.engine p.input 10;
       equal_int ~expected:10 (Incremental.get p.engine query));
+  it "should run a failed query again at the same revision" (fun () ->
+      (* Conformance with `ensure-failed` and `verified-answered` in
+         incremental.agda: a failure marks nothing verified, so a retry
+         without any input change runs the computation again. The callback
+         fails only on its first run to observe this. *)
+      let p = pipeline () in
+      let attempts = ref 0 in
+      let query =
+        Incremental.derive p.engine ~equal:Int.equal (fun reader ->
+            incr attempts;
+            let value = Incremental.read reader (Incremental.source p.input) in
+            if !attempts = 1 then failwith "first attempt" else value)
+      in
+      raises ~expected:"the first failure"
+        ~matches:(function
+          | Failure message -> message = "first attempt" | _ -> false)
+        (fun () -> ignore (Incremental.get p.engine query));
+      equal_int ~expected:2 (Incremental.get p.engine query);
+      equal_int ~expected:2 (Incremental.executions query);
+      equal_int ~expected:2 (Incremental.get p.engine query);
+      equal_int ~expected:2 (Incremental.executions query));
   it "should ensure that equality failures do not publish results" (fun () ->
       let p = pipeline () in
       let query =
