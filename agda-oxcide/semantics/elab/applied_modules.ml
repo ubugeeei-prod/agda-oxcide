@@ -262,6 +262,7 @@ let instance_application e namespace (ctx : ctx) token
             in
             install e copy (bound ctx.level (Body term));
             register_copy e ~member ~copy;
+            Instances.register_copy e token ~prefix:ctx.level ~member ~copy;
             (* The record value is an instance argument: the copy projects. *)
             (match projection_site e member with
             | Some (origin, position) ->
@@ -355,9 +356,6 @@ let (apply @ portable) ~(apply_arguments @ local portable) ?namespace e
                 unsupported e token
                   "applying a module whose definitions take different \
                    parameters";
-              if Ids.mem e.session.instance_projections member then
-                unsupported e token
-                  "applying a record module whose field is declared an instance";
               let count = min wanted supplied in
               let term, type_ = global_reference e ctx member member_prefix in
               let term =
@@ -410,6 +408,7 @@ let (apply @ portable) ~(apply_arguments @ local portable) ?namespace e
                 Ids.replace e.session.section_types copy as_bound;
               install e copy (bound ctx.level (Body term));
               register_copy e ~member ~copy;
+              Instances.register_copy e token ~prefix:ctx.level ~member ~copy;
               (match (site, Ids.find_opt e.session.field_scoped member) with
               | Some (origin, position), _ when position >= consumed ->
                   Ids.replace e.session.field_origins copy

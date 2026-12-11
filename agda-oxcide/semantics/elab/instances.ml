@@ -42,39 +42,45 @@ let register_scoped ?(irrelevant = false) e ctx token name id prefix =
   | None ->
       unsupported e token "a local instance without a direct datatype result"
 
-exception Visible
+exception Visible of int
 
 (* Candidate identity is its global ID. Resolve scope entries as they are now,
    including names introduced by imports, openings, and aliases. The common
-   case is a direct binding, and qualified traversal is charged to the budget. *)
+   case is a direct binding, and qualified traversal is charged to the budget.
+   A visible candidate comes with the number of context variables its entry
+   applies it to: within the parameterized module that declares it, the
+   module's parameters, as Agda's [freeVarsToApply] gives them. *)
 let visible e id =
   let name = Core.short_name (Core.global e.core id).name in
   let rec matches = function
-    | Global { id = found; prefix = 0; parameters = 0; reexported = false } ->
-        found = id
-    | Constructors ids -> List.mem id ids
+    | Global { id = found; prefix; _ } when found = id -> Some prefix
+    | Constructors ids when List.mem id ids -> Some 0
     | Erased_alias target when e.compile_time > 0 -> matches target
-    | _ -> false
+    | _ -> None
   in
-  match Scope.find e.scope name with
-  | Some entry when matches entry.entity -> true
-  | _ -> (
+  match
+    Option.bind (Scope.find e.scope name) (fun entry -> matches entry.entity)
+  with
+  | Some _ as found -> found
+  | None -> (
       let rec visit scope =
         let depth = Core.depth e.core in
         Core.tick e.core;
         Core.enter e.core;
         Scope.fold_names scope () (fun _ entry () ->
             Core.tick e.core;
-            if matches entry.entity then raise Visible);
+            match matches entry.entity with
+            | Some prefix -> raise (Visible prefix)
+            | None -> ());
         Scope.fold_modules scope () (fun _ inner () -> visit inner);
         Core.restore_depth e.core depth
       in
       let depth = Core.depth e.core in
       match visit e.scope with
-      | () -> false
-      | exception Visible ->
+      | () -> None
+      | exception Visible prefix ->
           Core.restore_depth e.core depth;
-          true
+          Some prefix
       | exception error ->
           Core.restore_depth e.core depth;
           raise error)
@@ -143,15 +149,29 @@ let class_of e start type_ =
   in
   go start type_
 
+(* The type of a definition of a parameterized module under the first
+   [prefix] of its binders: the module's parameters, which Agda's
+   [addTypedInstance] keeps in the context rather than in the type. *)
+let under_prefix e prefix type_ =
+  let rec skip level type_ =
+    if level >= prefix then type_
+    else skip (level + 1) (instantiate_pi e type_ (VRigid (level, [])))
+  in
+  skip 0 type_
+
 (* Registration follows checking the definition. Agda indexes an instance by
    the class its type ends in under hidden binders; one that takes an
    explicit argument, or ends in a variable or a sort, is never a candidate,
-   which Agda reports only as a warning. *)
-let register e token id =
-  let type_ = (Core.global e.core id).type_value in
-  match class_of e 0 type_ with
+   which Agda reports only as a warning. An instance of a parameterized
+   module is indexed under the [prefix] parameters, which outside the module
+   it takes first. *)
+let register ?(prefix = 0) ?(copy = false) e token id =
+  let type_ = under_prefix e prefix (Core.global e.core id).type_value in
+  match class_of e prefix type_ with
   | Some (Head_def head) ->
+      Ids.replace e.session.instance_prefixes id prefix;
       happened e (Interface.Instance { head; candidate = id })
+  | (Some (Head_var _) | None) when copy -> ()
   | Some (Head_var _) | None ->
       (* Agda's [getOutputTypeName]: a visible binder after the hidden ones,
          or a variable or sort as the result. *)
@@ -163,7 +183,7 @@ let register e token id =
         | VPi _ -> true
         | _ -> false
       in
-      if visible_binder 0 type_ then
+      if visible_binder prefix type_ then
         warn e token InstanceWithExplicitArg
           ("Instance declarations with explicit arguments are never considered \
             by instance search, so making "
@@ -176,11 +196,17 @@ let register e token id =
            is ignored here."
 
 let is_instance e id =
-  (match class_of e 0 (Core.global e.core id).type_value with
-  | Some (Head_def head) ->
-      List.mem id (Interface.candidates e.session.view head)
-  | _ -> false)
+  Ids.mem e.session.instance_prefixes id
   || List.exists (fun scoped -> scoped.instance_id = id) e.scoped_instances
+
+(* Agda's [applySection] makes the copy of an instance an instance, and so
+   the copy of the projection of a field declared [field instance]. The
+   copy takes the context of the application, [prefix] variables, first. *)
+let register_copy e token ~prefix ~member ~copy =
+  if
+    Ids.mem e.session.instance_prefixes member
+    || Ids.mem e.session.instance_projections member
+  then register ~prefix ~copy:true e token copy
 
 let raw_meta e ctx _ _ = Context.fresh_meta e.core ctx
 
@@ -455,35 +481,45 @@ let collect e ctx ~relevant head =
         (fun id ->
           Core.tick e.core;
           let name = (Core.global e.core id).name in
-          if
+          let prefix =
             (* An anonymous instance is in scope only in its own module, as
                in Agda, under either option. *)
             if String.equal (Core.short_name name) "_" then
-              String.equal name (qualified e "_")
+              if String.equal name (qualified e "_") then
+                Some
+                  (Option.value ~default:0
+                     (Ids.find_opt e.session.instance_prefixes id))
+              else None
             else if Options.qualified_instances e.options then visible e id
             else
-              match
-                Scope.find e.scope
-                  (Core.short_name (Core.global e.core id).name)
-              with
-              | Some { entity = Global { id = found; _ }; _ } -> found = id
-              | Some { entity = Constructors ids; _ } -> List.mem id ids
-              | _ -> false
-          then
-            (* A constructor's term omits its datatype's parameters. *)
-            let term, parameters =
-              match (Core.global e.core id).definition with
-              | Constructor { parameters; _ } -> (Con id, parameters)
-              | _ -> (Def id, 0)
-            in
-            add
-              {
-                candidate_term = term;
-                candidate_type = (Core.global e.core id).type_value;
-                candidate_parameters = parameters;
-                candidate_global = Some id;
-                candidate_overlap = Ids.find_opt e.session.overlap id;
-              })
+              match Scope.find e.scope (Core.short_name name) with
+              | Some { entity = Global { id = found; prefix; _ }; _ }
+                when found = id ->
+                  Some prefix
+              | Some { entity = Constructors ids; _ } when List.mem id ids ->
+                  Some 0
+              | _ -> None
+          in
+          match prefix with
+          | None -> ()
+          | Some prefix ->
+              (* A constructor's term omits its datatype's parameters. *)
+              let term, type_, parameters =
+                match (Core.global e.core id).definition with
+                | Constructor { parameters; _ } ->
+                    (Con id, (Core.global e.core id).type_value, parameters)
+                | _ ->
+                    let term, type_ = global_reference e ctx id prefix in
+                    (term, type_, 0)
+              in
+              add
+                {
+                  candidate_term = term;
+                  candidate_type = type_;
+                  candidate_parameters = parameters;
+                  candidate_global = Some id;
+                  candidate_overlap = Ids.find_opt e.session.overlap id;
+                })
         (List.rev (Interface.candidates e.session.view head))
   | Head_var _ -> ());
   if !waiting then None else Some (List.rev !found)

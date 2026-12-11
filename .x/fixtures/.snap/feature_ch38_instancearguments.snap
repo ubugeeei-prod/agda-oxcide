@@ -18,3 +18,5 @@ ex17_incoherent	accept	accepted
 ex18_no_backtracking	reject	rejected	ch38_instancearguments/ex18_no_backtracking.agda:22:7: typing: Failed to solve the following constraints: Resolve instance argument of type 3 ∈ (3 ∷ (4 ∷ [])); candidates zero, suc
 ex19_backtracking	accept	accepted
 ex20_explicit_argument_candidate	reject	rejected	ch38_instancearguments/ex20_explicit_argument_candidate.agda:15:3: typing: [InstanceWithExplicitArg] Instance declarations with explicit arguments are never considered by instance search, so making co
+ex21_parameterized_instances	accept	accepted
+ex22_copied_instances_ambiguous	reject	rejected	ch38_instancearguments/ex22_copied_instances_ambiguous.agda:23:13: typing: Failed to solve the following constraints: Resolve instance argument of type Default Nat; candidates defaultNat, defaultNat

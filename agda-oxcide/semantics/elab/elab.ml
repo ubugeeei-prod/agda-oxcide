@@ -120,6 +120,7 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     instance_terms = Ids.create 16;
     meta_names = Ids.create 16;
     instance_projections = Ids.create 4;
+    instance_prefixes = Ids.create 64;
     copattern_fields = Ids.create 8;
     shown = [];
     bound_generalized = [];
@@ -242,6 +243,7 @@ end = struct
       instance_terms = Ids.copy state.instance_terms;
       meta_names = Ids.copy state.meta_names;
       instance_projections = Ids.copy state.instance_projections;
+      instance_prefixes = Ids.copy state.instance_prefixes;
       copattern_fields = Ids.copy state.copattern_fields;
       shown = state.shown;
       bound_generalized = [];

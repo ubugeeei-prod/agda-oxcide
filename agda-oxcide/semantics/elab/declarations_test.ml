@@ -972,8 +972,6 @@ b = refl
         \  seen = refl\n");
   it "should ensure that unsupported declarations are named" (fun () ->
       rejects "macro\n  m : ℕ\n  m = 0\n" "a tactic needs the AGDATERM builtin";
-      rejects "module M (n : ℕ) where\n  instance\n    x : ℕ\n    x = n\n"
-        "unsupported: instance declarations in a parameterized or local context";
       rejects "variable\n  .x : ℕ\n" "unsupported: irrelevant generalizable";
       rejects "overlap\n  instance\n    i : ℕ\n    i = 0\n"
         "unsupported: overlapping instance fields")

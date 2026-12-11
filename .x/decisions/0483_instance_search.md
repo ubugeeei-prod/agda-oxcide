@@ -302,4 +302,5 @@ whatever their evidence, as conversion does.
 ## Open questions
 
 - Instances declared in parameterized modules and copied by module
-  application (`module N = M 3`, `open M 4`, `open Q q`).
+  application (`module N = M 3`, `open M 4`, `open Q q`) are described in
+  [`0603_instances_under_module_parameters`](0603_instances_under_module_parameters.md).

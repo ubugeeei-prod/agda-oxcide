@@ -228,7 +228,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
         match e.instance_block with
         | Some nesting when nesting = e.nesting ->
             e.instance_declared <- id :: e.instance_declared;
-            Instances.register e token id
+            Instances.register ~prefix:ctx.level e token id
         | _ -> ()
       in
       List.iter
@@ -646,11 +646,11 @@ and postulates e ctx ~instance (inner : Parse.declaration list) =
       match inner.decl with
       | Parse.Signature { names; type_; irrelevant; erasure; tactic; _ } ->
           refuse_tactic e tactic;
-          if instance && (ctx.level <> 0 || e.nesting <> 0) then
-            unsupported e inner.token
-              "postulated instances in a parameterized or local context";
+          if instance && e.nesting <> 0 then
+            unsupported e inner.token "postulated instances in a local context";
           let declared =
-            if instance then Instances.register e inner.token else ignore
+            if instance then Instances.register ~prefix:ctx.level e inner.token
+            else ignore
           in
           List.iter
             (fun name ->
@@ -670,9 +670,8 @@ and postulates e ctx ~instance (inner : Parse.declaration list) =
 
 and instances e ctx token (inner : Parse.declaration list) =
   let local = e.nesting <> 0 && e.private_ in
-  if (not local) && (ctx.level <> 0 || e.nesting <> 0) then
-    unsupported e token
-      "instance declarations in a parameterized or local context";
+  if (not local) && e.nesting <> 0 then
+    unsupported e token "instance declarations in a local context";
   let nested (declaration : Parse.declaration) =
     match declaration.decl with
     | Parse.Block (Parse.Instance_block, _) -> true
@@ -739,8 +738,8 @@ and instances e ctx token (inner : Parse.declaration list) =
               Instances.register_scoped e ctx token None id ctx.level
             else (
               fresh e token "_" Definition;
-              declare e "_" (global_entity id 0 0);
-              Instances.register e token id)))
+              declare e "_" (global_entity id ctx.level 0);
+              Instances.register ~prefix:ctx.level e token id)))
   in
   if List.exists (fun (id, _) -> not (is_pending e id)) pending then
     unsupported e token "an instance with a signature outside its block";
@@ -760,12 +759,12 @@ and instances e ctx token (inner : Parse.declaration list) =
           Instances.register_scoped e ctx token (Some name) id prefix
       | Some
           {
-            entity =
-              Global { id; prefix = 0; parameters = 0; reexported = false };
+            entity = Global { id; prefix; parameters = 0; reexported = false };
             _;
-          } ->
+          }
+        when prefix = ctx.level ->
           if not (List.mem id e.instance_declared) then
-            Instances.register e token id
+            Instances.register ~prefix e token id
       | _ -> unsupported e token "this name in an instance block")
     names;
   e.instance_declared <- declared;

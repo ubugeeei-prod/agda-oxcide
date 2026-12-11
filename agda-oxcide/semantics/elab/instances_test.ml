@@ -1209,9 +1209,14 @@ record Q : Set where
           use : {{Q}} → P\n\
           use = it\n")
         "No instance of type P";
-      rejects
-        (record ^ "f : Q → P\nf q = p\n  where open Q q\n")
-        "a record module whose field is declared an instance";
+      (* Applying the record module makes the copy of [p] an instance. *)
+      accepts
+        (record
+       ^ "it : {A : Set} → {{A}} → A\n\
+          it {{x}} = x\n\n\
+          f : Q → P\n\
+          f q = it\n\
+         \  where open Q q\n");
       rejects "record R : Set₁ where\n  field instance {A} : Set\n"
         "expected an explicit field signature");
   it "should search for a waiting instance once generalized variables are bound"
@@ -1257,4 +1262,100 @@ variable
 same : (x : A) → (x == x) ≡ true → Bool
 same x _ = true
 |}
-        "No instance of type Eq A was found")
+        "No instance of type Eq A was found");
+  let class_ =
+    "record C (A : Set) : Set where\n  field c : A\nopen C {{...}}\n"
+  in
+  let parameterized =
+    class_
+    ^ {|
+module M (n : ℕ) where
+  instance
+    cn : C ℕ
+    cn = record { c = n }
+  inside : c ≡ n
+  inside = refl
+|}
+  in
+  it "should apply an instance to the parameters of its module" (fun () ->
+      (* Outside its module the instance takes the parameter explicitly, so
+         it is no candidate, as in pinned Agda. *)
+      rejects (parameterized ^ "x : ℕ\nx = c\n") "No instance of type C Nat";
+      (* A hidden parameter is solved by the comparison, or left unsolved. *)
+      accepts
+        (class_
+       ^ {|
+module _ {A : Set} {{_ : C A}} where
+  instance
+    cf : C (ℕ → A)
+    cf = record { c = λ _ → c }
+  postulate instance _ : C Bool
+  b : Bool
+  b = c
+
+instance
+  c0 : C ℕ
+  c0 = record { c = 0 }
+
+f : (ℕ → ℕ)
+f = c
+
+x : f 3 ≡ 0
+x = refl
+|}
+        );
+      rejects
+        (class_
+       ^ "module _ {n : ℕ} where\n  postulate instance cn : C ℕ\nx : ℕ\nx = c\n"
+        )
+        "unsolved metavariable";
+      accepts ~options:"{-# OPTIONS --no-qualified-instances #-}\n"
+        (class_
+       ^ "module M (n : ℕ) where\n\
+         \  instance\n\
+         \    cn : C ℕ\n\
+         \    cn = record { c = n }\n\
+         \  inside : c ≡ n\n\
+         \  inside = refl\n"));
+  it "should make the copies of instances by module application instances"
+    (fun () ->
+      accepts (parameterized ^ "module N = M 3\nx : c ≡ 3\nx = refl\n");
+      accepts (parameterized ^ "open M 4\nx : c ≡ 4\nx = refl\n");
+      rejects (parameterized ^ "module N = M 3\nx : c ≡ 4\nx = refl\n") "!=<";
+      rejects
+        (parameterized ^ "module N = M 3\nopen M 4\nx : ℕ\nx = c\n")
+        "candidates cn, cn";
+      (* Given one of two arguments the copy still takes the other
+         explicitly, so it is no candidate either. *)
+      rejects
+        (class_
+       ^ "module M (n m : ℕ) where\n\
+         \  instance\n\
+         \    cn : C ℕ\n\
+         \    cn = record { c = n + m }\n\
+          module N = M 3\n\
+          x : ℕ\n\
+          x = c\n")
+        "No instance of type C Nat";
+      accepts
+        ~modules:
+          [
+            ( "Parameterized",
+              "module Parameterized where\n" ^ prelude ^ parameterized );
+          ]
+        "open import Parameterized\n\
+         open M 5\n\
+         open C {{...}}\n\
+         x : c ≡ 5\n\
+         x = refl\n";
+      rejects
+        "f : ℕ → ℕ\n\
+         f n = n\n\
+        \  module W where\n\
+        \    instance\n\
+        \      x : ℕ\n\
+        \      x = n\n"
+        "instance declarations in a local context";
+      rejects
+        "f : ℕ → ℕ\nf n = n\n  module W where\n    postulate instance x : ℕ\n"
+        "postulated instances in a local context")
