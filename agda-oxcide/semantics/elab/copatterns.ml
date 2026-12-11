@@ -194,14 +194,14 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
      (List.fold_left (instantiate_pi e)
         (Core.global e.core info.constructors.(0)).type_value
         (take info.parameters (arguments_of_spine spine))));
-  Array.iteri
-    (fun index group ->
-      if group = [] && not instance_fields.(index) then
-        fail e head
-          (Printf.sprintf
-             "incomplete pattern matching: no clause defines the field %s of %s"
-             (field_name index) name))
-    groups;
+  (* A field without clauses is covered when one of its arguments has an
+     empty type, as every field of [Zero .Obj = ⊥] takes an object. That is
+     known once the given fields are defined; see [refute_missing]. *)
+  let missing =
+    List.filter
+      (fun index -> groups.(index) = [] && not instance_fields.(index))
+      (List.init count Fun.id)
+  in
   (* The type of a field's function: the field's type at [id] applied to its
      arguments. Earlier fields appear in it as projections of that value. *)
   let parameters = take info.parameters (arguments_of_spine spine) in
@@ -225,7 +225,7 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
         in
         if Ids.mem e.session.irrelevant projection then
           Ids.replace e.session.irrelevant auxiliary ();
-        (if groups.(index) = [] then
+        (if groups.(index) = [] && not (List.mem index missing) then
            let evidence =
              Instances.resolve e inner head
                ~irrelevant:(irrelevant_field info index)
@@ -273,19 +273,104 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
     if count = 0 then tree else bound (count - 1) (Bind tree)
   in
   install e id (bound inner.level leaf);
-  List.filter (fun part -> part.clauses <> [])
-  @@ List.sort
-       (fun left right -> Int.compare left.first right.first)
-       (List.init count (fun index ->
-            {
-              auxiliary = auxiliaries.(index);
-              name = auxiliary_name index;
-              token = tokens.(index);
-              irrelevant = Ids.mem e.session.irrelevant auxiliaries.(index);
-              first = first.(index);
-              last = last.(index);
-              clauses = List.rev groups.(index);
-            }))
+  let missing =
+    List.map
+      (fun index ->
+        ( auxiliaries.(index),
+          Printf.sprintf
+            "incomplete pattern matching: no clause defines the field %s of %s"
+            (field_name index) name ))
+      missing
+  in
+  ( missing,
+    List.filter (fun part -> part.clauses <> [])
+    @@ List.sort
+         (fun left right -> Int.compare left.first right.first)
+         (List.init count (fun index ->
+              {
+                auxiliary = auxiliaries.(index);
+                name = auxiliary_name index;
+                token = tokens.(index);
+                irrelevant = Ids.mem e.session.irrelevant auxiliaries.(index);
+                first = first.(index);
+                last = last.(index);
+                clauses = List.rev groups.(index);
+              })) )
+
+(* A case tree that splits the variable at [slot], of type [type_], down
+   to an empty datatype: the variable itself, or a field of a record with
+   eta, recursively. Upstream's coverage checker finds such a split for a
+   field that no clause defines. [size] is the number of bound variables. *)
+let rec refutation e size slot type_ =
+  Core.tick e.core;
+  match Core.force e.core type_ with
+  | VDef (data, spine) -> (
+      match datatype_of e data with
+      | Some { record = false; defined = true; constructors = [||]; _ } ->
+          Some
+            (Split
+               {
+                 slot;
+                 data;
+                 branches = Iarray.of_list [];
+                 index_refinements = None;
+               })
+      | Some ({ record = true; eta = true; defined = true; _ } as info)
+        when Array.length info.constructors = 1 ->
+          let constructor = info.constructors.(0) in
+          let count = (constructor_of e constructor).fields in
+          let rec fields position type_ =
+            if position = count then None
+            else
+              match Core.force e.core type_ with
+              | VPi (_, domain, closure) -> (
+                  match
+                    refutation e (size + count) (size + position) domain
+                  with
+                  | Some _ as found -> found
+                  | None ->
+                      fields (position + 1)
+                        (Core.instantiate e.core closure
+                           (VRigid (size + position, []))))
+              | _ -> None
+          in
+          Option.map
+            (fun subtree ->
+              Split
+                {
+                  slot;
+                  data;
+                  branches = Iarray.of_list [ Some (count, subtree) ];
+                  index_refinements = None;
+                })
+            (fields 0
+               (List.fold_left (instantiate_pi e)
+                  (Core.global e.core constructor).type_value
+                  (take info.parameters (arguments_of_spine spine))))
+      | _ -> None)
+  | _ -> None
+
+(* Define each field that no clause gave by an absurd split on one of its
+   arguments, or report it as missing. *)
+let refute_missing e head missing =
+  List.iter
+    (fun (auxiliary, message) ->
+      let rec open_ size type_ =
+        match Core.force e.core type_ with
+        | VPi (_, domain, closure) -> (
+            match refutation e (size + 1) size domain with
+            | Some tree -> Some (Bind tree)
+            | None ->
+                Option.map
+                  (fun tree -> Bind tree)
+                  (open_ (size + 1)
+                     (Core.instantiate e.core closure (VRigid (size, [])))))
+        | _ -> None
+      in
+      match open_ 0 (Core.global e.core auxiliary).type_value with
+      | Some tree -> install e auxiliary tree
+      | None -> fail e head message)
+    missing
 
 (* Hide the fields whose clauses are not all given before [part] begins, run
    [check], and show them again. Upstream checks clause by clause, so a clause

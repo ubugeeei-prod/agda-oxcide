@@ -64,6 +64,26 @@ e : constant ≡ (0 , false)
 e = refl
 |}
         ));
+  it "should ensure that a missing field is covered by an empty argument"
+    (fun () ->
+      (* Every value of [Lift ⊥] holds a [⊥], so [f] and [g] need no
+         clause; with a type that has values they do. *)
+      let record_ =
+        {|
+record Lift (A : Set) : Set where
+  field lower : A
+record R : Set₁ where
+  field
+    A : Set
+    f : A → ℕ
+    g : ∀ {a : A} → f a ≡ f a
+open R
+|}
+      in
+      accepts (record_ ^ "r : R\nr .A = Lift ⊥\n");
+      rejects
+        (record_ ^ "r : R\nr .A = ℕ\n")
+        "incomplete pattern matching: no clause defines the field f of r");
   it "should ensure that fields match, recurse, and use with" (fun () ->
       accepts
         (pair
