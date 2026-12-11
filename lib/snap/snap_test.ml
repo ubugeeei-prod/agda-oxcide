@@ -176,6 +176,10 @@ let () =
               "AGX-SNAP\001\003\000\000\000\000\000\000\000\000";
               "AGX-SNAP\001\000\000\000\000\000\255\255\255\255";
               "AGX-SNAP\001\000\000\000\000\000\000\000\000\000extra";
+              (* A full header with another magic. *)
+              "NOT-SNAP\001\000\000\000\000\000\000\000\000\000";
+              (* A baseline payload although none is present. *)
+              "AGX-SNAP\001\000\001\000\000\000\000\000\000\000x";
             ]));
   it "should bound traversal of the proposal store" (fun () ->
       within_directory (fun _ directory ->
@@ -262,5 +266,9 @@ let () =
             (fun path ->
               invalid_argument (fun () -> ignore (Snap.pending ~directory:path)))
             [ ""; String.make 4097 'x' ];
+          fails ~expected:"directory path is too deep" (fun () ->
+              ignore
+                (Snap.pending
+                   ~directory:(String.concat "/" (List.init 70 (fun _ -> "x")))));
           fails ~expected:"directory path contains .." (fun () ->
               ignore (Snap.pending ~directory:(Filename.concat root "..")))))
