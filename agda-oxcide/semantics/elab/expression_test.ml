@@ -73,7 +73,21 @@ inferred = (λ (@0 n : ℕ) → 0) 1
       rejects ~options
         "h : ((@0 n : ℕ) → ℕ) → ℕ\nh k = k 3\n\nf : ℕ\nf = h (λ n → n)\n"
         "[VariableIsErased]";
-      rejects ~options "f : ℕ → ℕ\nf = λ (@0 n) → 0\n" "an erased lambda binder");
+      rejects ~options "f : ℕ → ℕ\nf = λ (@0 n) → 0\n" "an erased lambda binder";
+      (* [@0 {{A}} → B] takes an erased instance, which instance search can
+         use only in compile-time mode. *)
+      let choose =
+        "choose : (b : Bool) → (@0 {{ b ≡ true }} → ℕ) → (@0 {{ b ≡ false }} → \
+         ℕ) → ℕ\n\
+         choose true x y = x\n\
+         choose false x y = y\n"
+      in
+      accepts ~options choose;
+      rejects ~options
+        (choose
+       ^ "proof : (b : Bool) → @0 {{ b ≡ true }} → b ≡ true\n\
+          proof b {{p}} = p\n")
+        "[VariableIsErased]");
   it "should require a type for an unused let definition" (fun () ->
       rejects
         {|

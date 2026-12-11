@@ -318,57 +318,51 @@ and postpone_lambda e ctx (expr : Parse.expr) expected =
     :: e.constructor_obligations;
   term
 
+(* [A → B] without a name for the argument. [.A → B] is a function whose
+   argument is irrelevant, [{{A}} → B] one whose argument is an instance of
+   [A], and [@0 A → B] one whose argument is erased: its domain is checked
+   in compile-time mode. *)
+and arrow_type e ctx (expr : Parse.expr) ~erased (domain : Parse.expr) codomain
+    =
+  let domain, irrelevant =
+    match domain.form with
+    | Parse.Dot inner -> (inner, true)
+    | _ -> (domain, false)
+  in
+  let domain, visibility =
+    match domain.form with
+    | Parse.Double_braces ({ form; _ } as inner)
+      when match form with Parse.Named _ -> false | _ -> true ->
+        (inner, Instance)
+    | _ -> (domain, Explicit)
+  in
+  let domain_term, domain_sort =
+    erased_position e erased (fun () -> check_type e ctx domain)
+  in
+  let domain_value = eval e ctx domain_term in
+  let irrelevant =
+    irrelevant || proposition_domain e ctx domain_sort domain_value
+  in
+  let binder = { name = "_"; visibility; irrelevant; erased } in
+  (* An unnamed explicit argument cannot be used in the codomain.
+     An unnamed instance may still be used by instance search. *)
+  let inner =
+    Context.bind ~accessible:(visibility = Instance) e.core ctx "" binder
+      domain_value
+  in
+  let codomain_term, codomain_sort = check_type e inner codomain in
+  ( Pi (binder, domain_term, codomain_term),
+    function_sort e ctx expr.first domain_sort codomain_sort )
+
 and check_type e ctx (expr : Parse.expr) =
   Core.set_origin e.core expr.first;
   match expr.form with
   | Parse.Paren inner -> check_type e ctx inner
   | Parse.Pi (bindings, body) -> pi_type e ctx (lambda_names e bindings) body
   | Parse.Erased_arrow (_, domain, codomain) ->
-      (* [@0 A → B] is a function whose argument is erased. Its domain is
-         checked in compile-time mode. *)
-      let domain_term, domain_sort =
-        erased_position e true (fun () -> check_type e ctx domain)
-      in
-      let binder =
-        { name = "_"; visibility = Explicit; irrelevant = false; erased = true }
-      in
-      let inner =
-        Context.bind ~accessible:false e.core ctx "" binder
-          (eval e ctx domain_term)
-      in
-      let codomain_term, codomain_sort = check_type e inner codomain in
-      ( Pi (binder, domain_term, codomain_term),
-        function_sort e ctx expr.first domain_sort codomain_sort )
+      arrow_type e ctx expr ~erased:true domain codomain
   | Parse.Arrow (domain, codomain) ->
-      (* [.A → B] is a function whose argument is irrelevant, and
-         [{{A}} → B] one whose argument is an instance of [A]. *)
-      let domain, irrelevant =
-        match domain.form with
-        | Parse.Dot inner -> (inner, true)
-        | _ -> (domain, false)
-      in
-      let domain, visibility =
-        match domain.form with
-        | Parse.Double_braces ({ form; _ } as inner)
-          when match form with Parse.Named _ -> false | _ -> true ->
-            (inner, Instance)
-        | _ -> (domain, Explicit)
-      in
-      let domain_term, domain_sort = check_type e ctx domain in
-      let domain_value = eval e ctx domain_term in
-      let irrelevant =
-        irrelevant || proposition_domain e ctx domain_sort domain_value
-      in
-      let binder = { name = "_"; visibility; irrelevant; erased = false } in
-      (* An unnamed explicit argument cannot be used in the codomain.
-         An unnamed instance may still be used by instance search. *)
-      let inner =
-        Context.bind ~accessible:(visibility = Instance) e.core ctx "" binder
-          domain_value
-      in
-      let codomain_term, codomain_sort = check_type e inner codomain in
-      ( Pi (binder, domain_term, codomain_term),
-        function_sort e ctx expr.first domain_sort codomain_sort )
+      arrow_type e ctx expr ~erased:false domain codomain
   | _ -> (
       (* What is not a function type is a term; the sorts in it are used. *)
       let unused = e.sorts_unused in

@@ -99,6 +99,8 @@ type generalizable = {
   variable_names : string list;
   variable_telescope : term Lazy.t list;
   variable_type : Parse.expr;
+  (* Declared [@0]: the arguments it becomes are erased. *)
+  variable_erased : bool;
 }
 
 (* Who can see through an abstract or opaque definition. *)
@@ -422,6 +424,8 @@ type generalization = {
   mutable telescope_levels : (int * value * value) list option;
   (* Every metavariable made, newest first: its name and type. *)
   mutable created : (int * string * value) list;
+  (* Those made for variables declared [@0]. *)
+  mutable erased_variables : int list;
   (* The variable whose type is being elaborated, [""] for the signature. *)
   mutable owner : string;
   (* Lifted local definitions can capture this signature's metavariables. *)

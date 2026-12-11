@@ -18,5 +18,5 @@ ex17_instanceargs_and_irrelevance	accept	unsupported	ch22_generalization_of_decl
 ex18_exported_variables	accept	accepted
 ex19_imported_variables	accept	accepted
 ex20_reject_hidden_generalizable_name	reject	rejected	ch22_generalization_of_declared_variables/ex20_reject_hidden_generalizable_name.agda:13:19: typing: not in scope: m
-ex21_erased_generalizable	accept	unsupported	ch22_generalization_of_declared_variables/ex21_erased_generalizable.agda:16:3: typing: unsupported: erased generalizable variables
-ex22_reject_erased_generalizable_use	reject	unsupported	ch22_generalization_of_declared_variables/ex22_reject_erased_generalizable_use.agda:16:3: typing: unsupported: erased generalizable variables
+ex21_erased_generalizable	accept	accepted
+ex22_reject_erased_generalizable_use	reject	rejected	ch22_generalization_of_declared_variables/ex22_reject_erased_generalizable_use.agda:19:18: typing: [VariableIsErased] Variable o is declared erased, so it cannot be used here

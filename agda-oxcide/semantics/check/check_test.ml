@@ -900,11 +900,17 @@ use = same
         (imported.file = Some "Erased.agda")
         "erasure lost its import origin";
       equal_int ~expected:2 imported.line;
-      (match check ("{-# OPTIONS --erasure #-}\n" ^ text) with
-      | Error diagnostic ->
-          equal_string ~expected:"unsupported: erased generalizable variables"
-            diagnostic.message
-      | Ok _ -> fail "an erased generalizable variable was ignored");
+      (match
+         check
+           "{-# OPTIONS --erasure #-}\n\
+            open import Agda.Primitive\n\
+            variable\n\
+           \  @0 ℓ : Level\n\
+            f : Set ℓ → Set ℓ\n\
+            f A = A"
+       with
+      | Error diagnostic -> fail diagnostic.message
+      | Ok _ -> ());
       match
         check "{-# OPTIONS --erasure #-}\ndata One : Set where\n  unit : One"
       with

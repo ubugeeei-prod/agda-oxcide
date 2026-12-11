@@ -566,7 +566,12 @@ let generalize e (ctx : ctx) (g : generalization) term =
       let rec binders earlier = function
         | [] -> []
         | (meta, name, type_) :: rest ->
-            ( { name; visibility = Implicit; irrelevant = false; erased = false },
+            ( {
+                name;
+                visibility = Implicit;
+                irrelevant = false;
+                erased = List.mem meta g.erased_variables;
+              },
               abstract_metas ~arity (List.rev earlier) (quote e ctx type_) )
             :: binders (meta :: earlier) rest
       in
@@ -636,7 +641,9 @@ let instance e index =
           | VFlex (id, _) ->
               Core.keep_meta e.core id;
               Ids.replace e.session.kept_types id (g.outer.level, type_);
-              g.created <- (id, name, type_) :: g.created
+              g.created <- (id, name, type_) :: g.created;
+              if variable.variable_erased then
+                g.erased_variables <- id :: g.erased_variables
           | _ -> raise (Internal "a generalizable variable's metavariable"));
           let entry = (index, meta, type_) in
           g.instances <- entry :: g.instances;
@@ -657,6 +664,7 @@ let new_scope ?(share_levels = false) ~mark outer token =
     instances = [];
     telescope_levels = (if share_levels then Some [] else None);
     created = [];
+    erased_variables = [];
     owner = "";
     captured_references = None;
   }

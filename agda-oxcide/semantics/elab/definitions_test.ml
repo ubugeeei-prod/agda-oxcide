@@ -21,7 +21,25 @@ uses = P
       rejects ~options
         "@0 g : ℕ\ng = 1\n\nf : ℕ\nf = h\n  where h : ℕ\n        h = g\n"
         "[DefinitionIsErased]";
-      rejects ~options "variable\n  @0 n : ℕ\n" "erased generalizable variables");
+      (* A variable declared [@0] becomes an erased argument of what uses
+         it, so it may appear only where nothing runs. *)
+      let variable = "variable\n  @0 n : ℕ\n" in
+      accepts ~options
+        (variable
+       ^ "data Vec (A : Set) : ℕ → Set where\n\
+         \  [] : Vec A zero\n\
+         \  _∷_ : A → Vec A n → Vec A (suc n)\n\
+          size : Vec ℕ n → ℕ\n\
+          size [] = zero\n\
+          size (_ ∷ xs) = suc (size xs)\n\
+          erasedSize : {@0 m : ℕ} → Vec ℕ m → ℕ\n\
+          erasedSize = size\n");
+      rejects ~options
+        (variable ^ "leak : n ≡ n → ℕ\nleak {n} _ = n\n")
+        "[VariableIsErased]";
+      rejects ~options
+        (variable ^ "module M (p : n ≡ n) where\n  leak : ℕ\n  leak = n\n")
+        "[VariableIsErased]");
   it "should use each let definition in the very next binding" (fun () ->
       let source =
         {|

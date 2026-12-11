@@ -175,10 +175,9 @@ and declare_one e ctx (declaration : Parse.declaration) =
                   if irrelevant then
                     unsupported e inner.token
                       "irrelevant generalizable variables";
-                  if Option.is_some erasure then
-                    unsupported e inner.token "erased generalizable variables";
+                  let erased = Option.is_some erasure in
                   List.iter
-                    (fun name -> declare_variable e ctx name type_)
+                    (fun name -> declare_variable e ctx ~erased name type_)
                     names
               | _ ->
                   fail e inner.token
