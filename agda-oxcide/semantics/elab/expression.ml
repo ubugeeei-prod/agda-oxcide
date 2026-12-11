@@ -729,6 +729,34 @@ and apply_with_instances e ctx token pending term type_ arguments =
           (Option.get (field_of e ctx field))
       in
       apply_with_instances e ctx token pending term type_ rest
+  | {
+      arg_visibility = Explicit;
+      arg_tree = Mixfix.Leaf { form = Parse.Dot field; _ };
+      _;
+    }
+    :: rest
+    when copied_field e ctx field ->
+      (* A field of a record from an applied module is a function that
+         takes the record value explicitly: [r .π] is [π r]. *)
+      let term, type_ = insert_implicit e ctx term type_ in
+      let projection, projection_type = infer e ctx field in
+      let record =
+        {
+          arg_visibility = Explicit;
+          arg_name = None;
+          arg_tree = Mixfix.Leaf field;
+          arg_binders = [];
+          arg_checker =
+            Some
+              (fun ctx expected ->
+                unify e ctx field.first type_ expected;
+                term);
+        }
+      in
+      let term, type_ =
+        apply_arguments e ctx field.first projection projection_type [ record ]
+      in
+      apply_with_instances e ctx token pending term type_ rest
   | argument :: rest -> (
       let argument_token = tree_token e argument.arg_tree in
       match Core.force e.core type_ with

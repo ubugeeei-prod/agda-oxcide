@@ -155,3 +155,30 @@ module IrrelevantHiddenFields where
 
   irrelevant : options {0} {{true}} 7 ≡ options {9} {{false}} 7
   irrelevant = refl
+
+-- Applying a module copies a record's fields as functions that take the
+-- module's arguments and then the record value. A postfix projection with
+-- such a copy is that function applied to the value.
+module AppliedFieldProjections where
+  module Keyed (A : Set) where
+    record Entry (B : Set) : Set where
+      constructor entry
+      field
+        key : A
+        value : B
+    open Entry public
+
+  open Keyed Nat
+
+  total : Entry Nat → Nat
+  total e = e .key + e .value
+
+  _ : total (entry 3 4) ≡ 7
+  _ = refl
+
+  -- The copy also projects in a type, here the index of a datatype.
+  data Indexed : Nat → Set where
+    at : (e : Entry Nat) → Indexed (e .key)
+
+  _ : Indexed 5
+  _ = at (entry 5 0)

@@ -635,6 +635,19 @@ let field_of e ctx (atom : Parse.expr) =
       | _ -> None)
   | _ -> None
 
+(* A name for what applying a module made of a record field. It is an
+   ordinary function that takes the record value as its last argument. *)
+let copied_field e ctx (atom : Parse.expr) =
+  match atom.form with
+  | Parse.Ident
+    when atom.first <> atom.last || lookup ctx (text e atom.first) < 0 -> (
+      match find_entity e atom with
+      | Some (Global { id; _ }) ->
+          Hashtbl.mem e.session.field_names id
+          && not (Hashtbl.mem e.session.fields id)
+      | _ -> false)
+  | _ -> false
+
 let builtin e name =
   Interface.builtin ~loaded:e.session.loaded e.session.view name
 
