@@ -9,6 +9,9 @@ let () =
   let field value name = Option.get (Json.member value name) in
   let int_field value name = Option.get (Json.integer (field value name)) in
   let messages (step : Lsp.step) = step.messages in
+  let render_messages values =
+    String.concat "\n" (List.map Json.render values)
+  in
   let only step =
     match messages step with
     | [ value ] -> value
@@ -89,9 +92,8 @@ let () =
       let session = Lsp.create () in
       equal_int ~expected:(-32002)
         (error_code (call session "shutdown" (object_ [])));
-      require
-        (messages (open_document session valid) = [])
-        "accepted a document before initialization";
+      assert_eq ~show:render_messages ~expected:[]
+        (messages (open_document session valid));
       let capabilities = field (result (initialize session)) "capabilities" in
       equal_string ~expected:"\"utf-16\""
         (Json.render (field capabilities "positionEncoding"));
@@ -189,9 +191,7 @@ let () =
         (match field message "method" with
         | Json.String name -> name
         | _ -> fail "expected a notification");
-      require
-        (Workspace.find workspace ~uri = None)
-        "a partial batch remained visible");
+      assert_eq ~expected:None (Workspace.find workspace ~uri));
   it "should share one query graph between fmt, symbols, and check" (fun () ->
       let workspace = Workspace.create () in
       let session = Lsp.create ~workspace () in
@@ -283,9 +283,7 @@ let () =
       ignore
         (change session 2
            [ object_ [ ("text", Json.string ""); ("range", object_ []) ] ]);
-      require
-        (Workspace.find workspace ~uri = None)
-        "served an unsynchronized old snapshot";
+      assert_eq ~expected:None (Workspace.find workspace ~uri);
       equal_int ~expected:(-32602)
         (error_code (call session "textDocument/formatting" format_params));
       ignore (open_document session valid);
@@ -299,14 +297,10 @@ let () =
       ignore (initialize session);
       ignore (open_document session "");
       ignore (replace session 2 valid);
-      require
-        (Workspace.find bounded ~uri = None)
-        "oversized change retained old analysis";
+      assert_eq ~expected:None (Workspace.find bounded ~uri);
       ignore (open_document session "-- x");
       ignore (change session 2 [ edit (0, 4) (0, 4) "x" ]);
-      require
-        (Workspace.find bounded ~uri = None)
-        "oversized range edit retained old analysis");
+      assert_eq ~expected:None (Workspace.find bounded ~uri));
   it "should recover from protocol errors without notification replies"
     (fun () ->
       let session = Lsp.create () in
@@ -314,9 +308,8 @@ let () =
       ignore (initialize session);
       equal_int ~expected:(-32601)
         (error_code (call session "unknown" (object_ [])));
-      require
-        (messages (notify session "unknown" (object_ [])) = [])
-        "replied to unknown notification";
+      assert_eq ~show:render_messages ~expected:[]
+        (messages (notify session "unknown" (object_ [])));
       equal_int ~expected:(-32600)
         (error_code
            (Lsp.receive session
@@ -578,9 +571,7 @@ let () =
              object_ [ ("text", Json.string goal) ];
              object_ [ ("text", Json.string valid); ("range", object_ []) ];
            ]);
-      require
-        (Workspace.find workspace ~uri = None)
-        "partially published a rejected change batch");
+      assert_eq ~expected:None (Workspace.find workspace ~uri));
   it "should distinguish resource failures from absent proof actions" (fun () ->
       let workspace = Workspace.create ~max_steps:0 () in
       let session = Lsp.create ~workspace () in
@@ -661,9 +652,8 @@ let () =
       ignore (initialize session);
       List.iter
         (fun method_ ->
-          require
-            (messages (notify session method_ (object_ [])) = [])
-            "lifecycle notification produced a response")
+          assert_eq ~show:render_messages ~expected:[]
+            (messages (notify session method_ (object_ []))))
         [ "initialized"; "$/setTrace"; "$/cancelRequest" ];
       ignore (open_document session valid);
       let duplicate = only (open_document session goal) in
@@ -675,9 +665,8 @@ let () =
       equal_int ~expected:(-32601)
         (error_code (call session "textDocument/codeAction" document_params));
       ignore (call session "shutdown" (object_ []));
-      require
-        (messages (open_document session valid) = [])
-        "shutdown accepted a document";
+      assert_eq ~show:render_messages ~expected:[]
+        (messages (open_document session valid));
       equal_int ~expected:(-32600)
         (error_code (call session "textDocument/formatting" format_params)));
   it "should report malformed and over-budget messages without exiting"
@@ -691,9 +680,7 @@ let () =
       ignore (call session "shutdown" (object_ []));
       ignore (notify session "exit" (object_ []));
       let ignored = Lsp.receive session deep in
-      require
-        (messages ignored = [])
-        "exited session tried to parse another message";
+      assert_eq ~show:render_messages ~expected:[] (messages ignored);
       assert_eq ~expected:(Some 0) ignored.exit_code);
   it "should snapshot handler failures as log messages and error responses"
     (fun () ->

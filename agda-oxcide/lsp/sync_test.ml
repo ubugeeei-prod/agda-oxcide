@@ -76,7 +76,7 @@ let () =
   it "should open only Agda documents" (fun () ->
       let workspace = Workspace.create () in
       rejected (fun () -> did_open workspace (item ~language:"haskell" 1 valid));
-      require (Workspace.find workspace ~uri = None) "the document was opened");
+      assert_eq ~expected:None (Workspace.find workspace ~uri));
   it "should replace the whole text on a change" (fun () ->
       let workspace = Workspace.create () in
       ignore (did_open workspace (item 1 valid));
@@ -123,7 +123,7 @@ let () =
           | _ -> false)
         (fun () -> ignore (did_change workspace (change 2 [ ranged ])));
       (* The client and the server no longer agree on the text. *)
-      require (Workspace.find workspace ~uri = None) "the document stayed open");
+      assert_eq ~expected:None (Workspace.find workspace ~uri));
   it "should bound the changes and edit work of one message" (fun () ->
       (* Conformance with `replay-count`, `range-charge`, and `within-budget`
          in sync.agda: one message replays at most 4096 changes, and each
@@ -176,7 +176,7 @@ let () =
       let message = did_close workspace identifier in
       equal_int ~expected:0 (count message);
       assert_eq ~expected:None (Json.member (published message) "version");
-      require (Workspace.find workspace ~uri = None) "the document stayed open";
+      assert_eq ~expected:None (Workspace.find workspace ~uri);
       rejected (fun () -> did_close workspace identifier));
   let open_file sync files uri text =
     Sync.did_open sync files
@@ -302,9 +302,7 @@ let () =
           let workspace = Workspace.create () in
           ignore (did_open workspace (item 1 valid));
           rejected (fun () -> did_change workspace (change 2 changes));
-          require
-            (Workspace.find workspace ~uri = None)
-            "the document stayed open")
+          assert_eq ~expected:None (Workspace.find workspace ~uri))
         [
           [ object_ [ ("text", Json.string "x"); ("rangeLength", Json.int 1) ] ];
           [ ranged (position (-1) 0) (position 0 0) ];
@@ -370,9 +368,7 @@ let () =
           assert_eq
             ~expected:[ Json.string main ]
             (List.map (fun message -> field (published message) "uri") messages);
-          require
-            (Workspace.find sync.workspace ~uri:base = None)
-            "the rejected document stayed open");
+          assert_eq ~expected:None (Workspace.find sync.workspace ~uri:base));
   it "should index long lines and reject positions inside a surrogate pair"
     (fun () ->
       let long = "-- " ^ String.make 5000 'x' ^ "\n" in
