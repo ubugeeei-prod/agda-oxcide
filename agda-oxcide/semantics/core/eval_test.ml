@@ -1323,4 +1323,53 @@ let () =
             (Eval.apply st (VDef (level_suc, [ EProj (0, erased) ])) literal));
       let _, zero, _, _ = naturals st in
       rejects "constructor used as a definition" (fun () ->
-          ignore (Eval.eval st [] (App (Def zero, Lit (Nat 0))))))
+          ignore (Eval.eval st [] (App (Def zero, Lit (Nat 0))))));
+  it "should compare level atoms of any shape by their normal forms" (fun () ->
+      let st = create () in
+      let _, zero, _, _ = naturals st in
+      let binder = explicit "x" in
+      (* Without --level-universe, LevelUniv is Set; with it, the two
+         differ. *)
+      require
+        (Eval.same_atom st (VSort VLevel_universe) set_zero)
+        "LevelUniv is Set by default";
+      st.level_universe <- true;
+      (* Each value is built twice so that only normal forms can agree. *)
+      let shapes =
+        [
+          (fun () -> VSort (VUniverse (VLevel (0, []))));
+          (fun () -> VSort (VProposition (VLevel (1, []))));
+          (fun () -> VSort (VOmega 2));
+          (fun () -> VSort (VStrict (VLevel (0, []))));
+          (fun () -> VSort (VStrict_omega 1));
+          (fun () -> VSort (VProposition_omega 0));
+          (fun () -> VSort VInterval_universe);
+          (fun () -> VSort VLevel_universe);
+          (fun () -> VLit (Nat 3));
+          (fun () -> VCon (zero, []));
+          (fun () ->
+            VPi
+              ( binder,
+                VSort (VUniverse (VLevel (0, []))),
+                { env = []; body = Var 0 } ));
+          (fun () -> VLam (binder, { env = []; body = Var 0 }));
+        ]
+      in
+      List.iteri
+        (fun index make ->
+          List.iteri
+            (fun other make_other ->
+              assert_eq ~expected:(index = other)
+                (Eval.same_atom st (make ()) (make_other ())))
+            shapes)
+        shapes;
+      (* Quoting a sort value gives back the sort it stands for. *)
+      List.iter
+        (fun (value, term) -> assert_eq ~expected:term (Eval.quote st 0 value))
+        [
+          (VSort (VOmega 2), Sort (Omega 2));
+          (VSort (VStrict_omega 1), Sort (Strict_omega 1));
+          (VSort (VProposition_omega 0), Sort (Proposition_omega 0));
+          (VSort VInterval_universe, Sort Interval_universe);
+          (VSort VLevel_universe, Sort Level_universe);
+        ])
