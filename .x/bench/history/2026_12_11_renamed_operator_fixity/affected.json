@@ -1,0 +1,106 @@
+[
+  {
+    "file": ".x/fixtures/git/standard_library/src/Data/Float.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Float/Base.agda:25:35: typing: unsupported syntax: fixity in a renaming directive\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Word64/Base.agda:21:1: typing: module not found: Agda.Builtin.Word\n"
+    }
+  },
+  {
+    "file": ".x/fixtures/git/standard_library/src/Data/Float/Base.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Float/Base.agda:25:35: syntax: unsupported syntax: fixity in a renaming directive\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Word64/Base.agda:21:1: typing: module not found: Agda.Builtin.Word\n"
+    }
+  },
+  {
+    "file": ".x/fixtures/git/standard_library/src/Data/Float/Instances.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Float/Base.agda:25:35: typing: unsupported syntax: fixity in a renaming directive\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Word64/Base.agda:21:1: typing: module not found: Agda.Builtin.Word\n"
+    }
+  },
+  {
+    "file": ".x/fixtures/git/standard_library/src/Data/Float/Properties.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Float/Base.agda:25:35: typing: unsupported syntax: fixity in a renaming directive\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Word64/Base.agda:21:1: typing: module not found: Agda.Builtin.Word\n"
+    }
+  },
+  {
+    "file": ".x/fixtures/git/standard_library/src/Reflection/AST/Show.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Float/Base.agda:25:35: typing: unsupported syntax: fixity in a renaming directive\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Word64/Base.agda:21:1: typing: module not found: Agda.Builtin.Word\n"
+    }
+  },
+  {
+    "file": ".x/fixtures/git/agda_categories/src/Categories/Category/Construction/Kleisli.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/agda_categories/src/Categories/Category/Construction/Kleisli.agda:66:17: syntax: unsupported syntax: fixity in a renaming directive\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/agda_categories/src/Categories/Functor/Properties.agda:30:71: typing: Category C.o C.ℓ C.e is not a function type, but it is applied\n"
+    }
+  },
+  {
+    "file": ".x/fixtures/git/agda_categories/src/Categories/Monad/Commutative/Properties.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/agda_categories/src/Categories/Category/Construction/Kleisli.agda:66:17: typing: unsupported syntax: fixity in a renaming directive\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/agda_categories/src/Categories/Functor/Properties.agda:30:71: typing: Category C.o C.ℓ C.e is not a function type, but it is applied\n"
+    }
+  },
+  {
+    "file": ".x/fixtures/git/standard_library/src/Text/Printf.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Float/Base.agda:25:35: typing: unsupported syntax: fixity in a renaming directive\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Word64/Base.agda:21:1: typing: module not found: Agda.Builtin.Word\n"
+    }
+  }
+]

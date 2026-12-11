@@ -73,6 +73,17 @@ let () =
         (parsed.renaming = [ (false, "a", "b"); (true, "M", "N") ])
         "the renamings were not kept in order";
       require parsed.public "public twice was not public");
+  it "should retain the associativity and fractional precedence of a rename"
+    (fun () ->
+      let cursor =
+        Cursor.cursor_of
+          (Lex.scan (Source.of_string "renaming (f to infixr -0.5 _⋆_)"))
+      in
+      match (Directives.directive cursor).renaming with
+      | [ { fixity = Some { associativity = Right; level; token }; _ } ] ->
+          require (level = -0.5) "lost the signed precedence";
+          require (Lex.text cursor.tokens token = "infixr") "lost the token"
+      | _ -> failf "lost the fixity override");
   it "should ensure that malformed directives are refused" (fun () ->
       let rejects text fragment =
         match directive text with
@@ -86,5 +97,5 @@ let () =
       rejects "using x" "expected";
       rejects "using (x y)" "expected";
       rejects "renaming (x)" "expected";
-      rejects "renaming (x to infixl 5 y)"
-        "unsupported syntax: fixity in a renaming directive")
+      rejects "renaming (x to infixl nope y)" "invalid fixity level";
+      rejects "renaming (x to infix)" "expected a fixity level")

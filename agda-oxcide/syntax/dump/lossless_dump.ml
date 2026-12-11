@@ -183,6 +183,12 @@ let directive output depth (value : Parse.directive) =
   List.iter
     (fun (rename : Parse.rename) ->
       item "from" rename.from;
+      Option.iter
+        (fun (fixity : Parse.rename_fixity) ->
+          token_ref output (depth + 1)
+            (Printf.sprintf "fixity %.17g" fixity.level)
+            fixity.token)
+        rename.fixity;
       token_ref output (depth + 1) "to" rename.to_)
     value.renaming;
   if value.public then row output depth "public"

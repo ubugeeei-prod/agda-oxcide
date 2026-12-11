@@ -100,6 +100,31 @@ let word cursor text =
 
 let keyword cursor text = kind cursor = Lex.Keyword && word cursor text
 
+let adjacent cursor position =
+  position + 1 < cursor.count
+  && Entries.token cursor.significant (position + 1)
+     = Entries.token cursor.significant position + 1
+
+let fixity_level cursor token =
+  match kind cursor with
+  | Lex.Decimal | Lex.Negative | Lex.Name -> (
+      let text = Lex.text cursor.tokens (take cursor) in
+      let text =
+        if
+          raw_kind cursor cursor.position = Lex.Dot
+          && adjacent cursor (cursor.position - 1)
+          && raw_kind cursor (cursor.position + 1) = Lex.Decimal
+          && adjacent cursor cursor.position
+        then (
+          ignore (take cursor);
+          text ^ "." ^ Lex.text cursor.tokens (take cursor))
+        else text
+      in
+      match float_of_string_opt text with
+      | Some level when Float.is_finite level -> level
+      | _ -> fail_at token "invalid fixity level")
+  | _ -> fail cursor "expected a fixity level"
+
 let accept cursor expected =
   if kind cursor = expected then (
     ignore (take cursor);
@@ -113,11 +138,6 @@ let expect cursor expected =
 let expect_word cursor text =
   if word cursor text then ignore (take cursor)
   else fail cursor ("expected " ^ text)
-
-let adjacent cursor position =
-  position + 1 < cursor.count
-  && Entries.token cursor.significant (position + 1)
-     = Entries.token cursor.significant position + 1
 
 let spend cursor =
   if cursor.nodes >= cursor.max_nodes then raise Resource_exhausted;

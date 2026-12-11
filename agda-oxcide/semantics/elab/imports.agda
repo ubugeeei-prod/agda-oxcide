@@ -231,3 +231,23 @@ reopen-other-file own selected exported = refl
 reopen-rebound : ∀ selected exported →
   reopen true false selected exported ≡ selected
 reopen-rebound selected exported = refl
+
+module RenamedFixity where
+  open import Agda.Builtin.Nat using (_+_; _-_)
+
+  module Arithmetic where
+    infixr 5 _⊖_
+    _⊖_ : ℕ → ℕ → ℕ
+    _⊖_ = _-_
+
+  open Arithmetic using (_⊖_)
+  open Arithmetic renaming (_⊖_ to infixl 8.5 _⊘_)
+
+  original : 9 ⊖ 4 ⊖ 2 ≡ 7
+  original = refl
+
+  renamed : 9 ⊘ 4 ⊘ 2 ≡ 3
+  renamed = refl
+
+  precedence : 12 ⊘ 7 + 1 ≡ 6
+  precedence = refl

@@ -134,26 +134,7 @@ and module_ cursor first ~opened =
 
 and fixity cursor first associativity =
   ignore (take cursor);
-  let level =
-    match kind cursor with
-    | Lex.Decimal | Lex.Negative | Lex.Name -> (
-        let text = Lex.text cursor.tokens (take cursor) in
-        let text =
-          if
-            raw_kind cursor cursor.position = Lex.Dot
-            && adjacent cursor (cursor.position - 1)
-            && raw_kind cursor (cursor.position + 1) = Lex.Decimal
-            && adjacent cursor cursor.position
-          then (
-            ignore (take cursor);
-            text ^ "." ^ Lex.text cursor.tokens (take cursor))
-          else text
-        in
-        match float_of_string_opt text with
-        | Some level when Float.is_finite level -> level
-        | _ -> fail_at first "invalid fixity level")
-    | _ -> fail cursor "expected a fixity level"
-  in
+  let level = fixity_level cursor first in
   let names = ref [] in
   while kind cursor = Lex.Name do
     names := take cursor :: !names

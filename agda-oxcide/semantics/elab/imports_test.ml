@@ -24,6 +24,41 @@ private
 
   let modules = [ lib ] in
 
+  it "should give a renamed operator its own associativity and precedence"
+    (fun () ->
+      accepts
+        {|
+open import Agda.Builtin.Nat using (_-_)
+module Arithmetic where
+  infixr 5 _⊖_
+  _⊖_ = _-_
+
+open Arithmetic using (_⊖_)
+open Arithmetic renaming (_⊖_ to infixl 8.5 _⊘_)
+
+original : 9 ⊖ 4 ⊖ 2 ≡ 7
+original = refl
+
+renamed : 9 ⊘ 4 ⊘ 2 ≡ 3
+renamed = refl
+
+precedence : 12 ⊘ 7 + 1 ≡ 6
+precedence = refl
+|});
+  it "should treat a fixity on a module rename as inert" (fun () ->
+      accepts
+        {|
+module Package where
+  module Inner where
+    value : ℕ
+    value = 7
+
+open Package renaming (module Inner to infixr -0.5 Renamed)
+
+renamed : Renamed.value ≡ 7
+renamed = refl
+|});
+
   it "should preserve independent parameters of a public import" (fun () ->
       let modules =
         [

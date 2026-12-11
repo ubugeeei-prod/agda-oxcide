@@ -506,18 +506,21 @@ let pending_fixity e name =
   | Some fixity -> fixity
   | None -> Mixfix.default_fixity
 
+let mixfix_fixity associativity level =
+  let associativity =
+    match associativity with
+    | Parse.Left -> Mixfix.Left
+    | Parse.Right -> Mixfix.Right
+    | Parse.Non -> Mixfix.Non
+  in
+  { Mixfix.associativity; level }
+
 let rec declared_fixities e initial (declarations : Parse.declaration list) =
   List.fold_left
     (fun fixities (declaration : Parse.declaration) ->
       match declaration.decl with
       | Parse.Fixity { associativity; level; names } ->
-          let associativity =
-            match associativity with
-            | Parse.Left -> Mixfix.Left
-            | Parse.Right -> Mixfix.Right
-            | Parse.Non -> Mixfix.Non
-          in
-          let fixity = { Mixfix.associativity; level } in
+          let fixity = mixfix_fixity associativity level in
           List.fold_left
             (fun fixities name -> Names.add (text e name) fixity fixities)
             fixities names

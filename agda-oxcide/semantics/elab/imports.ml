@@ -171,13 +171,22 @@ let select e (contents : entity Scope.t) (directive : Parse.directive) =
   in
   (* A name that is used or renamed takes the module of the same name with
      it, if there is one; [module x] is the module alone. *)
-  let add result (item : Parse.item) target =
+  let add result (item : Parse.item) target fixity =
     let name = find item in
     if item.module_ then
       Scope.add_module result [ target ]
         (Option.get (Scope.find_module contents [ name ]))
     else
       let entry = Option.get (Scope.find contents name) in
+      let entry =
+        match fixity with
+        | None -> entry
+        | Some (fixity : Parse.rename_fixity) ->
+            {
+              entry with
+              fixity = mixfix_fixity fixity.associativity fixity.level;
+            }
+      in
       (match entry.entity with
       | Global { id; _ } when not (String.equal name target) ->
           note_literal_name e id target
@@ -228,7 +237,7 @@ let select e (contents : entity Scope.t) (directive : Parse.directive) =
           (fun target -> List.mem target chosen)
           (List.fold_left
              (fun result (item : Parse.item) ->
-               add result item (text e item.name))
+               add result item (text e item.name) None)
              (Scope.empty ()) items)
     | None ->
         let result =
@@ -247,7 +256,7 @@ let select e (contents : entity Scope.t) (directive : Parse.directive) =
   in
   List.fold_left
     (fun result (_, (rename : Parse.rename)) ->
-      add result rename.from (text e rename.to_))
+      add result rename.from (text e rename.to_) rename.fixity)
     base renamed
 
 let apply_directive e _token contents (directive : Parse.directive) =

@@ -168,7 +168,13 @@ and directive = {
 }
 
 and item = { module_ : bool; name : int }
-and rename = { from : item; to_ : int }
+and rename = { from : item; to_ : int; fixity : rename_fixity option }
+
+and rename_fixity = {
+  associativity : associativity;
+  level : float;
+  token : int;
+}
 
 type t = {
   tokens : Lex.t;

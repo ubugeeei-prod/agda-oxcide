@@ -1,6 +1,20 @@
 open Concrete
 open Cursor
 
+let rename_fixity cursor =
+  let associativity =
+    if keyword cursor "infixl" then Some Left
+    else if keyword cursor "infixr" then Some Right
+    else if keyword cursor "infix" then Some Non
+    else None
+  in
+  match associativity with
+  | None -> None
+  | Some associativity ->
+      let token = take cursor in
+      let level = fixity_level cursor token in
+      Some { associativity; level; token }
+
 (* One name of a directive: [x], or [module M] for the module alone. *)
 let import_item cursor =
   let module_ =
@@ -43,10 +57,11 @@ let directive cursor =
       while kind cursor <> Lex.Right_paren do
         let from = import_item cursor in
         expect_word cursor "to";
-        if kind cursor = Lex.Keyword then
-          unsupported cursor "fixity in a renaming directive";
+        let fixity =
+          if kind cursor = Lex.Keyword then rename_fixity cursor else None
+        in
         let to_ = name cursor in
-        renaming := { from; to_ } :: !renaming;
+        renaming := { from; to_; fixity } :: !renaming;
         if kind cursor <> Lex.Right_paren then expect cursor Lex.Semicolon
       done;
       ignore (take cursor))

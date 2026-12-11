@@ -1,5 +1,5 @@
-let describe, equal_string, invalid_argument, raises =
-  Test.(describe, equal_string, invalid_argument, raises)
+let describe, assert_eq, equal_string, invalid_argument, raises =
+  Test.(describe, assert_eq, equal_string, invalid_argument, raises)
 
 let scan text = Lex.scan (Source.of_string text)
 let parse text = Parse.parse (scan text)
@@ -65,6 +65,18 @@ module N = A
   module_alias anchor 128..134
     name 135..136
     target/ident 139..140
+|}
+        (concrete source));
+  it "should render a rename's fixity at its source keyword" (fun () ->
+      let source = "open M renaming (_+_ to infixr -0.5 _⋆_)\n" in
+      assert_eq
+        ~expected:
+          {|  open anchor 0..4
+    module/ident 5..6
+    renaming
+      from 17..20
+      fixity -0.5 24..30
+      to 36..41
 |}
         (concrete source));
   it "should keep with, rewrite, and where details in their clauses" (fun () ->
