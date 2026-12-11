@@ -1,0 +1,68 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #202737;
+  background: #f6f5f1;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: clamp(1rem, 4vw, 3rem);
+}
+
+h1 {
+  margin: 0 0 1.4rem;
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  letter-spacing: -0.045em;
+}
+
+section {
+  background: white;
+  border: 1px solid #d9dce2;
+  border-radius: .7rem;
+  overflow: hidden;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .5rem 1.5rem;
+  align-items: baseline;
+  padding: .8rem 1rem;
+  border-bottom: 1px solid #e5e7ea;
+}
+
+.filename {
+  font: 600 .88rem ui-monospace, monospace;
+}
+
+#status {
+  margin: 0;
+  color: #515a6b;
+  font-size: .88rem;
+}
+
+#status[data-failed="true"] {
+  color: #952626;
+}
+
+#editor {
+  height: max(24rem, 58vh);
+}
+
+#diagnostics {
+  margin: 0;
+  padding: .75rem 1rem .75rem 2.2rem;
+  border-top: 1px solid #e5e7ea;
+}
+
+#diagnostics li {
+  padding: .2rem 0;
+  overflow-wrap: anywhere;
+  font: .85rem ui-monospace, monospace;
+}
