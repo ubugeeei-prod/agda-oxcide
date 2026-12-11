@@ -323,6 +323,25 @@ record %s {a} (A : Set a) : Set (lsuc a) where
     module_ input_module input class_ input function_ input function_ class_
     input class_ function_ class_ function_ builtin function_
 
+(* Under --safe, Agda allows these postulates because the BUILTIN pragmas
+   below define them. *)
+let coinduction =
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --guardedness #-}
+
+module Agda.Builtin.Coinduction where
+
+infix 1000 ♯_
+
+postulate
+  ∞  : ∀ {a} (A : Set a) → Set a
+  ♯_ : ∀ {a} {A : Set a} → A → ∞ A
+  ♭  : ∀ {a} {A : Set a} → ∞ A → A
+
+{-# BUILTIN INFINITY ∞  #-}
+{-# BUILTIN SHARP    ♯_ #-}
+{-# BUILTIN FLAT     ♭  #-}
+|}
+
 let modules =
   [
     ("Agda.Builtin.Bool", bool);
@@ -340,6 +359,7 @@ let modules =
     ("Agda.Builtin.Int", int);
     ("Agda.Builtin.Word", word);
     ("Agda.Builtin.Word.Properties", word_properties);
+    ("Agda.Builtin.Coinduction", coinduction);
     ( "Agda.Builtin.FromNat",
       literal_converter ~module_:"FromNat" ~class_:"Number" ~input_module:"Nat"
         ~input:"Nat" ~function_:"fromNat" ~builtin:"FROMNAT" );

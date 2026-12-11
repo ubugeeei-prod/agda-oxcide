@@ -493,6 +493,105 @@ let element_container e id (info : Core.datatype) constructors bodies =
    every literal by the one binding. Agda checks each builtin once, before
    anything relies on it. agx binds only the builtins whose shape it checks
    completely and refuses the others. *)
+(* Musical coinduction. Agda binds three postulates and then redefines them:
+   [∞] becomes a coinductive record without eta whose constructor is [♯_]
+   and whose one field is [♭], so [♭ (♯ x)] reduces to [x]. An application
+   [♯ e] is checked as a fresh definition by copatterns (see
+   [Expression]), so [e] is not evaluated until it is forced. *)
+let musical e token builtin name bind has_type =
+  let core = e.core in
+  let id =
+    match Scope.find e.scope name with
+    | Some { entity = Global { id; _ }; _ }
+      when (Core.global core id).definition = Axiom ->
+        id
+    | _ -> fail e token ("the builtin " ^ builtin ^ " must be a postulate")
+  in
+  let known required =
+    match Session.builtin e required with
+    | Some id -> id
+    | None ->
+        fail e token
+          (Printf.sprintf "the builtin %s must be bound before %s" required
+             builtin)
+  in
+  let hidden name = { (Core.explicit name) with visibility = Implicit } in
+  let level = Def Core.level_type in
+  let set level = Sort (Universe level) in
+  let infinity inf level content = App (App (Def inf, level), content) in
+  let check expected =
+    if not (has_type id expected) then
+      fail e token
+        (Printf.sprintf "the builtin %s does not have the type Agda gives it"
+           builtin)
+  in
+  match builtin with
+  | "INFINITY" ->
+      check
+        (Pi (hidden "a", level, Pi (Core.explicit "A", set (Var 0), set (Var 1))));
+      bind builtin id
+  | "SHARP" ->
+      let inf = known "INFINITY" in
+      check
+        (Pi
+           ( hidden "a",
+             level,
+             Pi
+               ( hidden "A",
+                 set (Var 0),
+                 Pi (Core.explicit "x", Var 0, infinity inf (Var 2) (Var 1)) )
+           ));
+      (Core.global core inf).definition <-
+        Datatype
+          {
+            parameters = 2;
+            indices = 0;
+            constructors = [| id |];
+            record = true;
+            eta = false;
+            projections = [||];
+            irrelevant = [||];
+            positive = [| true; true |];
+            defined = true;
+          };
+      (Core.global core id).definition <-
+        Constructor
+          {
+            datatype = inf;
+            ordinal = 0;
+            parameters = 2;
+            fields = 1;
+            index_fields = [||];
+          };
+      Ids.replace e.session.coinductive inf ();
+      Ids.replace e.session.unmatchable inf ();
+      bind builtin id
+  | _ ->
+      let inf = known "INFINITY" in
+      ignore (known "SHARP");
+      check
+        (Pi
+           ( hidden "a",
+             level,
+             Pi
+               ( hidden "A",
+                 set (Var 0),
+                 Pi (Core.explicit "x", infinity inf (Var 1) (Var 0), Var 1) )
+           ));
+      let info = Option.get (datatype_of e inf) in
+      (Core.global core id).definition <-
+        Function
+          {
+            tree = Some (Bind (Bind (Bind (Body (Proj (Var 0, 0, id))))));
+            constant = None;
+            builtin = None;
+          };
+      info.projections <- [| id |];
+      info.irrelevant <- [| false |];
+      Ids.replace e.session.fields id (inf, 0);
+      Ids.replace e.session.field_names id ();
+      bind builtin id
+
 let bind_builtin e token builtin name =
   let core = e.core in
   let once builtin ~own ~session =
@@ -554,6 +653,7 @@ let bind_builtin e token builtin name =
     info.parameters = 0 && info.indices = 0 && has_type id set_zero
   in
   match builtin with
+  | "INFINITY" | "SHARP" | "FLAT" -> musical e token builtin name bind has_type
   | "FROMNAT" | "FROMNEG" | "FROMSTRING" -> (
       let kind =
         match builtin with

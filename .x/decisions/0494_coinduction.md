@@ -80,9 +80,39 @@ the same function there.
   not guard; a guarded mutual call through an ordinary function is
   accepted.
 
+## Musical coinduction
+
+`Agda.Builtin.Coinduction` is embedded with the other builtin modules. Its
+header keeps upstream's `--safe` and `--guardedness` and leaves out
+`--level-universe`, which agx refuses; agx allows the postulates of an
+embedded builtin module under `--safe`, as Agda allows postulates that a
+BUILTIN pragma then binds. As in `Rules.Builtin.Coinduction`, binding SHARP
+turns the postulate `∞` into a coinductive record without eta whose
+constructor is `♯_`, with both arguments strictly positive (Agda's
+`defArgOccurrences = [Unused, StrictPos]`), and binding FLAT makes `♭` its
+one projection, so `♭ (♯ x)` reduces to `x`.
+
+`♯ e` checked against `∞ A` follows `checkSharpApplication`: a fresh
+definition `♯-n` over the context whose one copattern clause is
+`♭ (♯-n Γ) = e`, added to the termination group of the definition being
+checked. `♭` always counts as a guarding projection
+(`isCoinductiveProjection`). Each suspension is a different function, so two
+suspensions of the same term are not definitionally equal, as the manual
+warns. `♯_` without exactly one explicit argument, and `♯ e` where the
+expected type is not yet `∞ A`, are refused as unsupported: Agda then checks
+`♯_` as a constructor, which agx would evaluate eagerly.
+
+## Copattern-matching lambdas
+
+A pattern-matching lambda whose clauses project the result
+(`λ where .hd → …`) is checked by the same copattern path as a function,
+for records with eta too. The lambda's clauses run inside the enclosing
+clause, whose termination group is still open, so its calls are checked
+with the enclosing definition.
+
 ## Open questions
 
 - `INLINE` on a coinductive constructor turns a clause returning it into
   copattern clauses in Agda. agx refuses the pragma on such a constructor.
-- Copattern-matching lambdas (`λ where .hd → …`) are still refused.
-- Musical coinduction (`∞`, `♯_`, `♭`) is the next step.
+- A `let` definition used in a clause is substituted by Agda, possibly in a
+  guarded position; agx counts its calls as unguarded.

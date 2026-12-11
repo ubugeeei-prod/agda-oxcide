@@ -291,6 +291,30 @@ mutual
   g n = f (suc n)
 |}
         ));
+  it "should ensure that a pattern-matching lambda can define by copatterns"
+    (fun () ->
+      accepts ~options:guarded
+        (pair ^ stream
+       ^ {|
+p : ℕ × Bool
+p = λ where
+  .fst → 1
+  .snd → true
+a : p ≡ (1 , true)
+a = refl
+from : ℕ → Stream ℕ
+from n = λ where
+  .hd → n
+  .tl → from (suc n)
+b : hd (tl (from 3)) ≡ 4
+b = refl
+|}
+        );
+      rejects ~options:guarded
+        (stream
+       ^ "bad : ℕ → Stream ℕ\nbad n = λ where\n  .hd → n\n  .tl → tl (bad n)\n"
+        )
+        "termination checking failed for bad");
   it "should ensure that no clause matches on a coinductive record" (fun () ->
       rejects ~options:guarded
         (stream ^ "f : Stream ℕ → ℕ\nf record { hd = h ; tl = t } = h\n")

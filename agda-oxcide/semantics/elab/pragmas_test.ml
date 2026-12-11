@@ -887,4 +887,39 @@ neutral cs p = refl
   it "should ignore INLINE on a name that is not a function" (fun () ->
       (* Pinned Agda warns about both and checks the module. *)
       accepts "data N : Set where\n  z : N\n{-# INLINE N #-}\n";
-      accepts "{-# INLINE missing #-}\n")
+      accepts "{-# INLINE missing #-}\n");
+  let guarded = "{-# OPTIONS --guardedness #-}\n" in
+  let musical =
+    "open import Agda.Builtin.Coinduction\n\
+     data Coℕ : Set where\n\
+    \  z : Coℕ\n\
+    \  s : ∞ Coℕ → Coℕ\n"
+  in
+  it "should ensure that ♯ suspends its argument and ♭ forces it" (fun () ->
+      accepts ~options:guarded
+        (musical
+       ^ {|
+inf : Coℕ
+inf = s (♯ inf)
+pred : Coℕ → Coℕ
+pred z = z
+pred (s n) = ♭ n
+forced : ∀ {A : Set} (x : A) → ♭ (♯ x) ≡ x
+forced x = refl
+unfolded : pred inf ≡ inf
+unfolded = refl
+|}
+        );
+      (* Each ♯ is a fresh suspension, and none can be matched on. *)
+      rejects ~options:guarded
+        (musical ^ "p : s (♯ z) ≡ s (♯ z)\np = refl\n")
+        "!=";
+      rejects ~options:guarded
+        (musical ^ "f : ∞ Coℕ → Coℕ\nf (♯ x) = x\n")
+        "only a constructor can be applied to arguments in a pattern";
+      rejects ~options:guarded
+        (musical ^ "f : Coℕ\nf = ♭ (♯ f)\n")
+        "termination checking failed for f";
+      rejects ~options:guarded
+        (musical ^ "id : Coℕ → Coℕ\nid n = n\nf : Coℕ\nf = s (♯ id f)\n")
+        "termination checking failed for f")

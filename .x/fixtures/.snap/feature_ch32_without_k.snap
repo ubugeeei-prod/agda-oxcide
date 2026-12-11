@@ -11,7 +11,7 @@ ex10_k_helper	accept	accepted
 ex11_k_helper_imported	reject	rejected	ch32_without_k/ex11_k_helper_imported.agda:9:1: typing: [CoInfectiveImport] Importing module ch32_without_k.ex10_k_helper not using the --without-K flag from a module which does.
 ex12_k_user_imports_j	accept	accepted
 ex13_structural_descent	reject	rejected	ch32_without_k/ex13_structural_descent.agda:24:1: typing: termination checking failed for noo: a recursive call does not decrease any argument
-ex14_guardedness	reject	rejected	ch32_without_k/ex14_guardedness.agda:11:1: typing: module not found: Agda.Builtin.Coinduction
+ex14_guardedness	reject	rejected	ch32_without_k/ex14_guardedness.agda:21:1: typing: termination checking failed for loop: a recursive call does not decrease any argument
 ex15_small_equality	accept	accepted
 ex16_small_equality_rejected	reject	rejected	ch32_without_k/ex16_small_equality_rejected.agda:9:37: typing: without K, the index A of sort Set ℓ does not fit in the datatype's sort Set
 ex17_large_equality	accept	accepted

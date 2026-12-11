@@ -4,7 +4,7 @@ ex03_function_arguments	accept	accepted
 ex04_mixed_patterns	accept	accepted
 ex05_projection_out_of_scope	reject	rejected	ch24_copatterns/ex05_projection_out_of_scope.agda:15:1: typing: missing type signature for start
 ex06_qualified_projection	accept	accepted
-ex07_postfix_projection	accept	rejected	ch24_copatterns/ex07_postfix_projection.agda:20:3: typing: too many arguments: the remaining type is Enumeration Nat
+ex07_postfix_projection	accept	accepted
 ex08_missing_projection	reject	rejected	ch24_copatterns/ex08_missing_projection.agda:11:9: typing: incomplete pattern matching: no clause defines the field backward of enum-Nat
 ex09_dependent_fields	accept	accepted
 ex10_dependent_mismatch	reject	rejected	ch24_copatterns/ex10_dependent_mismatch.agda:19:18: typing: 3 ≡ 3 !=< 3 ≡ 2

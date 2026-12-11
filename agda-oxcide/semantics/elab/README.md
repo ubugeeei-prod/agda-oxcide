@@ -202,13 +202,22 @@ function or a variable is not guarded at all, and a call to a definition by
 copatterns is a call to each function of its fields. The extra parameter is
 evidence of termination only under `--guardedness`. Forcing a coinductive
 value does not make it structurally smaller.
+
+A pattern-matching lambda whose clauses project the result is defined by
+copatterns like a function. Musical coinduction binds `∞`, `♯_`, and `♭` from
+`Agda.Builtin.Coinduction`: `∞` becomes a coinductive record whose
+constructor is `♯_` and whose field is `♭`. As in Agda, `♯ e` checked against
+`∞ A` is a fresh definition by copatterns over the context, `♭ (♯-n Γ) = e`,
+in the termination group of the definition that contains it, so `e` is not
+evaluated until it is forced and a call in it is guarded by `♭`. Two
+suspensions are equal only when they are the same one.
 [Coinduction](../../../.x/decisions/0494_coinduction.md)
 
 ## Not implemented
 
-Generalization over instance arguments, erasure quantities, musical
-coinduction, copattern-matching lambdas, `INLINE` on a coinductive
-constructor, definitions by projection mixed with ordinary clauses, sized types,
+Generalization over instance arguments, erasure quantities, `INLINE` on a
+coinductive constructor, definitions by projection mixed with ordinary
+clauses, sized types,
 declarations between record fields, natural literal patterns above 256,
 floating-point literals, overlapping instance fields, reflection, rewriting
 rules, and cubical features. Each is an explicit error. String and character

@@ -3,7 +3,7 @@ ex02_opened_projections	accept	accepted
 ex03_recordexpression	accept	accepted
 ex04_prefix_copatterns	accept	accepted
 ex05_postfix_copatterns	accept	accepted
-ex06_copattern_lambda	accept	rejected	ch09_recordtypes/ex06_copattern_lambda.agda:16:3: typing: too many arguments: the remaining type is Pair Nat Nat
+ex06_copattern_lambda	accept	accepted
 ex07_constructordirective	accept	accepted
 ex08_anonymous_constructorname	accept	rejected	ch09_recordtypes/ex08_anonymous_constructorname.agda:19:12: syntax: expected a dotted term
 ex09_reject_abstractrecord_constructorname	reject	rejected	ch09_recordtypes/ex09_reject_abstractrecord_constructorname.agda:13:7: syntax: expected a dotted term

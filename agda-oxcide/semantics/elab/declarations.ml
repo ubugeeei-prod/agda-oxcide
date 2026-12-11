@@ -108,8 +108,12 @@ and declare_one e ctx (declaration : Parse.declaration) =
   | Parse.Block (kind, inner) -> (
       match kind with
       | Parse.Postulate ->
-          if Options.safe e.options then
-            fail e token "postulates are not allowed with --safe";
+          (* An embedded builtin module postulates what its BUILTIN
+             pragmas then define, as Agda.Builtin.Coinduction does. *)
+          if
+            Options.safe e.options
+            && not (String.starts_with ~prefix:"<builtin>/" e.path)
+          then fail e token "postulates are not allowed with --safe";
           List.iter
             (fun (inner : Parse.declaration) ->
               match inner.decl with
@@ -1054,44 +1058,85 @@ let extended_lambda e ctx (expr : Parse.expr) expected =
   e.auxiliaries <- e.auxiliaries + 1;
   let name = Printf.sprintf "λ-%d" e.auxiliaries in
   let id = add_function e ctx name (quote e ctx expected) in
-  let node patterns body =
-    {
-      token = expr.first;
-      patterns;
-      with_patterns = [];
-      rewrites = [];
-      using_ = [];
-      withs = [];
-      body;
-      where_ = None;
-      children = [];
-      used = false;
-    }
+  let projects (clause : Parse.lam_clause) =
+    List.exists
+      (fun (atom : Parse.expr) ->
+        match atom.form with
+        | Parse.Dot inner -> field_of e ctx inner <> None
+        | _ -> false)
+      clause.patterns
   in
-  let nodes =
-    match expr.form with
-    | Parse.Absurd_lambda visibility ->
-        [
-          node
-            [
-              {
-                visibility = visibility_of visibility;
-                argument = None;
-                pattern = P_absurd expr.first;
-                origin = expr.first;
-              };
-            ]
-            None;
-        ]
-    | Parse.Ext_lambda clauses ->
+  match expr.form with
+  | Parse.Ext_lambda clauses when List.exists projects clauses ->
+      (* Clauses that project the result define a record value by
+         copatterns, as the clauses of a function do. *)
+      let mine =
         List.map
           (fun (clause : Parse.lam_clause) ->
-            node
-              (List.map (argument_pattern e ctx)
-                 (resolve_pattern_arguments e ctx clause.patterns))
-              clause.body)
+            let token =
+              match clause.patterns with
+              | atom :: _ -> atom.first
+              | [] -> expr.first
+            in
+            let lhs =
+              applied e ctx
+                (Lhs_name (name, expr.first, []))
+                (resolve_pattern_arguments e ctx clause.patterns)
+            in
+            ( token,
+              {
+                Parse.lhs = expr;
+                with_patterns = [];
+                rewrites = [];
+                using_ = [];
+                withs = [];
+                rhs = clause.body;
+                where_ = None;
+              },
+              lhs ))
           clauses
-    | _ -> raise (Internal "not a pattern-matching lambda")
-  in
-  define_function e ctx id expr.first nodes;
-  lambda_reference e ctx id
+      in
+      define_group ~allow_named:false e ctx id name expr.first mine;
+      fst (global_reference e ctx id ctx.level)
+  | _ ->
+      let node patterns body =
+        {
+          token = expr.first;
+          patterns;
+          with_patterns = [];
+          rewrites = [];
+          using_ = [];
+          withs = [];
+          body;
+          where_ = None;
+          children = [];
+          used = false;
+        }
+      in
+      let nodes =
+        match expr.form with
+        | Parse.Absurd_lambda visibility ->
+            [
+              node
+                [
+                  {
+                    visibility = visibility_of visibility;
+                    argument = None;
+                    pattern = P_absurd expr.first;
+                    origin = expr.first;
+                  };
+                ]
+                None;
+            ]
+        | Parse.Ext_lambda clauses ->
+            List.map
+              (fun (clause : Parse.lam_clause) ->
+                node
+                  (List.map (argument_pattern e ctx)
+                     (resolve_pattern_arguments e ctx clause.patterns))
+                  clause.body)
+              clauses
+        | _ -> raise (Internal "not a pattern-matching lambda")
+      in
+      define_function e ctx id expr.first nodes;
+      lambda_reference e ctx id

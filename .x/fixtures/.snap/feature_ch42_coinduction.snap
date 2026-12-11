@@ -8,13 +8,13 @@ ex07_named_cons_on_rhs	accept	accepted
 ex08_match_on_cons	reject	rejected	ch42_coinduction/ex08_match_on_cons.agda:13:9: typing: pattern matching on coinductive types is not allowed
 ex09_cons_not_guarding	reject	rejected	ch42_coinduction/ex09_cons_not_guarding.agda:13:1: typing: termination checking failed for cycle: a recursive call does not decrease any argument
 ex10_copattern_cycle	accept	accepted
-ex11_copattern_lambda	accept	rejected	ch42_coinduction/ex11_copattern_lambda.agda:14:3: typing: too many arguments: the remaining type is Stream A
+ex11_copattern_lambda	accept	accepted
 ex12_eta_directive_ignored	accept	accepted
 ex13_no_eta_without_pragma	reject	rejected	ch42_coinduction/ex13_no_eta_without_pragma.agda:26:10: typing: xs ≡ xs !=< xs ≡ delay (xs .force)
 ex14_eta_pragma_colist	accept	accepted
 ex15_eta_pragma_safe	reject	rejected	ch42_coinduction/ex15_eta_pragma_safe.agda:15:1: typing: [SafeFlagEta] Cannot use ETA pragma with safe flag.
-ex16_musical_conat	accept	rejected	ch42_coinduction/ex16_musical_conat.agda:9:1: typing: module not found: Agda.Builtin.Coinduction
-ex17_musical_unguarded	reject	rejected	ch42_coinduction/ex17_musical_unguarded.agda:10:1: typing: module not found: Agda.Builtin.Coinduction
-ex18_stream_processors	accept	rejected	ch42_coinduction/ex18_stream_processors.agda:10:1: typing: module not found: Agda.Builtin.Coinduction
-ex19_bisimilar_conats	accept	rejected	ch42_coinduction/ex19_bisimilar_conats.agda:10:1: typing: module not found: Agda.Builtin.Coinduction
-ex20_delay_inside_index	accept	rejected	ch42_coinduction/ex20_delay_inside_index.agda:10:1: typing: module not found: Agda.Builtin.Coinduction
+ex16_musical_conat	accept	accepted
+ex17_musical_unguarded	reject	rejected	ch42_coinduction/ex17_musical_unguarded.agda:16:1: typing: termination checking failed for drain: a recursive call does not decrease any argument
+ex18_stream_processors	accept	accepted
+ex19_bisimilar_conats	accept	accepted
+ex20_delay_inside_index	accept	accepted

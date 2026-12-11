@@ -706,6 +706,39 @@ and check_written_argument e ctx (argument : argument) expected =
   in
   bound ctx argument.arg_binders expected
 
+(* Agda checks [♯ e] against [∞ A] as a fresh definition by copatterns,
+   [♭ (♯-n Γ) = e] over the context, in the mutual block of the definition
+   being checked. Its clause is guarded by [♭], and [e] is not evaluated
+   until the suspension is forced. *)
+and delay e ctx token argument expected =
+  let inf = Option.get (Session.builtin e "INFINITY") in
+  let content =
+    match Core.force e.core expected with
+    | VDef (head, [ EApp content; EApp _ ]) when head = inf -> content
+    | _ -> unsupported e token "♯ where the type ∞ A is not known yet"
+  in
+  let body = check_argument e ctx argument content in
+  e.auxiliaries <- e.auxiliaries + 1;
+  let name = Printf.sprintf "♯-%d" e.auxiliaries in
+  let rec bound count tree =
+    if count = 0 then tree else bound (count - 1) (Bind tree)
+  in
+  let forced = add_function e ctx (name ^ "-♭") (quote e ctx content) in
+  install e forced (bound ctx.level (Body body));
+  let delayed = add_function e ctx name (quote e ctx expected) in
+  install e delayed
+    (bound ctx.level
+       (Copattern { record = inf; fields = Iarray.init 1 (fun _ -> forced) }));
+  e.group <- (delayed, token) :: (forced, token) :: e.group;
+  fst (global_reference e ctx delayed ctx.level)
+
+(* After SHARP is bound, [♯_] is the only constructor that a scope names as
+   a global. *)
+and is_sharp e id =
+  match (Core.global e.core id).definition with
+  | Constructor _ -> true
+  | _ -> false
+
 and infer_tree e ctx tree =
   Instances.postponing e @@ fun () -> infer_tree_now e ctx tree
 
@@ -713,6 +746,8 @@ and infer_tree_now e ctx tree =
   let token = tree_token e tree in
   let head, arguments = head_of_tree e ctx tree in
   match head with
+  | Head_term (Def id, _) when is_sharp e id ->
+      unsupported e token "♯ where the type ∞ A is not known yet"
   | Head_term (term, type_) -> apply_arguments e ctx token term type_ arguments
   | Head_constructors ids ->
       let id =
@@ -1070,6 +1105,11 @@ and check_tree ?(as_operand = false) e ctx (tree : Parse.expr Mixfix.tree)
 
 and check_application_head e ctx tree token head arguments expected =
   match head with
+  | Head_term (Def id, _) when is_sharp e id -> (
+      match arguments with
+      | [ ({ arg_visibility = Explicit; arg_name = None; _ } as argument) ] ->
+          delay e ctx token argument expected
+      | _ -> unsupported e token "♯ without exactly one explicit argument")
   | Head_constructors ids ->
       check_constructor ~apply:apply_arguments ~check:check_argument e ctx token
         ids arguments expected
