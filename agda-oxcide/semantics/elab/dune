@@ -329,6 +329,7 @@
  (modules positivity)
  (libraries
   agx-mixfix
+  agx-semantics.sizes
   agx-syntax.lex
   agx-syntax.parse
   agx-semantics.core

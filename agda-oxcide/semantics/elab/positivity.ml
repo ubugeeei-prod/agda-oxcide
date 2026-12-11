@@ -410,7 +410,32 @@ and telescope e constructor type_ =
     (skip info.parameters (Core.quote e.core 0 (Core.eval e.core [] type_)))
     []
 
-(* The edges from the definition of datatype or record [id]. *)
+(* The type of the first index of datatype [id]: [Size], [Size< j], or
+   something else, as upstream's [isSizeType] tells them apart. *)
+and first_index e id (info : datatype) =
+  let core = e.core in
+  let is name head = Session.builtin e name = Some head in
+  let rec first level value =
+    match Core.force core value with
+    | VPi (_, domain, _) when level = info.parameters -> (
+        match Core.force core domain with
+        | VDef (head, []) when is "SIZE" head -> `Size
+        | VDef (head, [ _ ]) when is "SIZELT" head -> `Bounded
+        | _ -> `Other)
+    | VPi (_, _, closure) ->
+        first (level + 1) (Core.instantiate core closure (VRigid (level, [])))
+    | _ -> `Other
+  in
+  if info.indices = 0 then `Other else first 0 (Core.global core id).type_value
+
+(* Upstream's [sizeIndex]: a first index of a size type counts as a
+   parameter. *)
+and size_index e id info =
+  match first_index e id info with `Size | `Bounded -> 1 | `Other -> 0
+
+(* The edges from the definition of datatype or record [id]. As upstream
+   does, a sized index is a parameter: it occurs in the definition, and the
+   first field of each constructor stands for it, unscanned. *)
 and scan_datatype e g id (info : datatype) written =
   let at =
     {
@@ -423,7 +448,12 @@ and scan_datatype e g id (info : datatype) written =
     }
   in
   let parameters = info.parameters in
-  for i = parameters to parameters + info.indices - 1 do
+  let sized = size_index e id info in
+  let count = parameters + sized in
+  for i = parameters to count - 1 do
+    emit e g (node g (id, i)) at
+  done;
+  for i = count to parameters + info.indices - 1 do
     emit e g (node g (id, i)) (mixed at Is_index)
   done;
   let initial = List.init parameters (fun k -> Argument (parameters - 1 - k)) in
@@ -439,15 +469,17 @@ and scan_datatype e g id (info : datatype) written =
       let ctx, size =
         List.fold_left
           (fun (ctx, size) domain ->
-            scan e g id ctx size fields_at domain;
-            (Other :: ctx, size + 1))
+            if size < count then (Argument size :: ctx, size + 1)
+            else (
+              scan e g id ctx size fields_at domain;
+              (Other :: ctx, size + 1)))
           (initial, parameters) domains
       in
       if info.indices > 0 then
         let _, arguments = Core.spine_view [] target in
         List.iteri
           (fun i index ->
-            if i >= parameters then
+            if i >= count then
               scan e g id ctx size (mixed at (Ind_arg_type constructor)) index)
           arguments)
     info.constructors
@@ -858,6 +890,27 @@ let complete ?(inductive = true) ?(written = [||]) e token origins id =
     }
     :: e.positivity_group
 
+(* Upstream's [sizePolarity] runs after the positivity check. When the
+   first index of a datatype is [Size] and every constructor passes its
+   check, the index is covariant, and as a side effect its occurrence
+   becomes [JustPos] for later groups and those of the later indices are
+   forgotten. *)
+let sized_occurrences e id (info : datatype) occurrences =
+  let parameters = info.parameters in
+  if Sizes.active e && first_index e id info = `Size then
+    let polarities = Sizes.polarities e id in
+    if
+      parameters < Array.length polarities
+      && polarities.(parameters) = Covariant
+    then
+      Ids.replace e.session.occurrences id
+        (Array.mapi
+           (fun i occurrence ->
+             if i < parameters then occurrence
+             else if i = parameters then Just_pos
+             else Mixed)
+           occurrences)
+
 let check_group e start group =
   let core = e.core in
   let limit = Core.global_count core in
@@ -970,7 +1023,8 @@ let check_group e start group =
         (fun (info : datatype) ->
           info.positive <-
             Array.init info.parameters (fun p ->
-                not (not_strictly_positive occurrences.(p))))
+                not (not_strictly_positive occurrences.(p)));
+          sized_occurrences e id info occurrences)
         (datatype_of e id))
     results;
   let loop id =

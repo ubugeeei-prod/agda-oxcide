@@ -162,6 +162,59 @@ data Bad : Set where
       (* Agda.Builtin.IO declares IO strictly positive in both arguments. *)
       accepts
         "open import Agda.Builtin.IO\ndata D : Set where\n  c : IO D → D\n");
+  it "should count a sized index as a parameter as upstream does" (fun () ->
+      (* Each verdict and message is pinned Agda 2.8.0's. *)
+      let sized body =
+        "open import Agda.Builtin.Size\n\
+         postulate k : Set → Size\n\
+         {-# POLARITY k ++ #-}\n" ^ body
+      in
+      let options = "{-# OPTIONS --sized-types #-}\n" in
+      (* A size index occurs where the datatype does, so a strictly positive
+         argument of a size stays strictly positive. *)
+      accepts ~options
+        (sized
+           "data N (j : Size) : Size< j → Set where\n\
+           \  z : {i : Size< j} → N j i\n\
+            data E : Set where\n\
+           \  e : N ∞ (k E) → E\n");
+      accepts ~options
+        (sized
+           "data N : Size → Set where\n\
+           \  z : N ∞\n\
+            data E : Set where\n\
+           \  e : N (k E) → E\n");
+      (* When every constructor passes upstream's [sizePolarity] check, the
+         size index of type [Size] becomes covariant, and its occurrence
+         positive but not strictly. *)
+      rejects ~options
+        (sized
+           "data N : Size → Set where\n\
+           \  z : {i : Size} → N (↑ i)\n\
+            data E : Set where\n\
+           \  e : N (k E) → E\n")
+        "E is not strictly positive, because it occurs in the first argument \
+         of k in the first argument of N in the type of the constructor e in \
+         the definition of E";
+      (* The first field of each constructor stands for the size, so its type
+         is not read. Pinned Agda accepts this, and the proof of ⊥ below. *)
+      accepts ~options
+        "open import Agda.Builtin.Size\n\
+         data D : Size → Set where\n\
+        \  c : (D ∞ → ⊥) → D ∞\n\
+         f : D ∞ → ⊥\n\
+         f (c g) = g (c g)\n\
+         bad : ⊥\n\
+         bad = f (c f)\n";
+      rejects ~options
+        "open import Agda.Builtin.Size\n\
+         data D : Size → Set where\n\
+        \  c : {i : Size} → (D i → ⊥) → D (↑ i)\n"
+        "D is not strictly positive, because it occurs to the left of an arrow \
+         in the type of the constructor c in the definition of D";
+      (* Another first index is an index. *)
+      rejects "data D : ℕ → Set where\n  c : (D 0 → ⊥) → D 0\n"
+        "D is not strictly positive");
   it "should ensure that positivity passes through positive parameters"
     (fun () ->
       accepts
