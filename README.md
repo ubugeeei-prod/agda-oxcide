@@ -51,8 +51,12 @@ Cranelift IR for the same entry point. `agx build object FILE` emits a host
 object exposing the C ABI symbol `agx_entry`. `agx build -o OUTPUT FILE`
 links that entry into a standalone executable using the host C toolchain.
 [Native adapter](agda-oxcide/native/README.md)
-Instance search resolves checked candidates in scope. Coinduction, reflection,
-and cubical features remain open. [Roadmap](agda-oxcide/roadmap.md)
+Instance search resolves checked candidates in scope. Reflection syntax, cubical
+face constraints, `opaque` blocks, and floating-point literals parse, and the
+checker refuses them. Coinduction, sized types, reflection, and cubical features
+remain open. Five known soundness gaps are also open, among them positivity
+across mutual blocks: agx can accept a module that pinned Agda rejects.
+[Roadmap](agda-oxcide/roadmap.md)
 
 ## Measured progress
 
@@ -141,7 +145,9 @@ begin with `-` as its own options, so put `--` before those, as in
 `nix run .#x -- check --full`.
 
 `nix run .#x` builds the task program from the flake. `./x` starts the copy that
-setup built in `_build/` and falls back to `nix run .#x` when `.x/x.ml` is newer.
+setup built in `_build/` and falls back to `nix run .#x` when `.x/x.ml` is newer,
+which is slow; rebuild the copy with `opam exec --switch=. -- dune build .x/x.exe`.
+[Launcher details](.x/README.md)
 Both capture the `nix develop` environment once for each version of `flake.nix`
 and `flake.lock`, keep it in `.tools/nix/`, and reuse it for later tasks. Remove
 `.tools/nix/` to capture it again. Use `nix develop` for an interactive shell
@@ -169,8 +175,9 @@ verification suite, also provide Agda 2.8.0, `jq`, and `sha256sum`, then run:
 ./x oracle
 ```
 
-`--system` uses your current environment and never invokes Nix. Building and
-running agx does not require the upstream Agda oracle or benchmark tools.
+`--system` runs tasks in your current environment instead of the captured Nix
+environment. Building and running agx does not require the upstream Agda oracle
+or benchmark tools.
 
 The tracked `./x` launcher works from a fresh checkout. Use `./x build`, `./x check`, and
 `./x fmt` without spelling opam switch paths. PowerShell users can use
