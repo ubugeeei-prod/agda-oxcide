@@ -260,6 +260,19 @@ let split_assignment entry =
 
 (* Record each toolchain variable as a value to set, or as a prefix to the
    caller's value when the shell only prepended entries, as it does for PATH. *)
+let shell_record (name, value) =
+  if session_variable name then None
+  else
+    match Sys.getenv_opt name with
+    | Some outer when outer = value -> None
+    | Some outer
+      when outer <> "" && String.ends_with ~suffix:(":" ^ outer) value ->
+        Some
+          ( "prefix",
+            name,
+            String.sub value 0 (String.length value - String.length outer) )
+    | _ -> Some ("set", name, value)
+
 let capture_shell cache =
   let rec directory path =
     if path <> "." && not (Sys.file_exists path) then (
@@ -281,20 +294,7 @@ let capture_shell cache =
   let records =
     String.split_on_char '\000' output
     |> List.filter_map split_assignment
-    |> List.filter_map (fun (name, value) ->
-           if session_variable name then None
-           else
-             match Sys.getenv_opt name with
-             | Some outer when outer = value -> None
-             | Some outer
-               when outer <> "" && String.ends_with ~suffix:(":" ^ outer) value
-               ->
-                 Some
-                   ( "prefix",
-                     name,
-                     String.sub value 0
-                       (String.length value - String.length outer) )
-             | _ -> Some ("set", name, value))
+    |> List.filter_map shell_record
   in
   if not (List.exists (fun (_, name, _) -> name = "AGX_DEV_SHELL") records) then
     failwith "nix develop did not provide the development shell";
