@@ -1,6 +1,6 @@
--- Pinned Agda 2.8.0 rejects this module with [UnequalSorts]: f x and f tt
--- are convertible atoms, so Set (f tt ⊔ c) is not Set (f x ⊔ f tt), and
--- accepting it would give Set : Set.
+-- Pinned Agda 2.8.0 rejects this module with [UnequalSorts].
+-- f x and f tt are convertible atoms, so Set (f tt ⊔ c) is not
+-- Set (f x ⊔ f tt); accepting it would give Set : Set.
 
 module level_convertible_atoms where
 open import Agda.Primitive

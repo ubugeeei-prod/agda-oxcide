@@ -1,5 +1,5 @@
--- Pinned Agda 2.8.0 rejects this module with [UnequalSorts]: f 0 and f 1 are
--- equal by irrelevance, so they do not account for c.
+-- Pinned Agda 2.8.0 rejects this module with [UnequalSorts].
+-- f 0 and f 1 are equal by irrelevance, so they do not account for c.
 
 module level_irrelevant_atoms where
 open import Agda.Primitive
