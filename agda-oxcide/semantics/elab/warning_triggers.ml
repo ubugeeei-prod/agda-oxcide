@@ -72,8 +72,8 @@ let trigger options (warning : Warnings.name) =
   | NotAffectedByOpaque | UselessOpaque | UnfoldTransparentName
   | UnfoldingWrongName | MissingTypeSignatureForOpaque ->
       Decided
-  (* Reported when a directive is applied. agx rejects a directive that
-     names what the module does not export, which Agda only warns about. *)
+  (* Reported when a directive is applied, ModuleDoesntExport for each name
+     it mentions that the module does not export. *)
   | DuplicateUsing | UselessHiding | FixityInRenamingModule | ModuleDoesntExport
     ->
       Decided

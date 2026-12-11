@@ -324,6 +324,43 @@ let select e (contents : entity Scope.t) (directive : Parse.directive) =
                      (if item.module_ then "module " else "") ^ text e item.name)
                    useless)))
   | None -> ());
+  (* Agda's [ModuleDoesntExport] is a warning: a name the module does not
+     export is dropped from the directive, which then applies as written
+     without it. *)
+  let exported (item : Parse.item) =
+    let name = text e item.name in
+    if item.module_ then Scope.find_module contents [ name ] <> None
+    else Scope.find contents name <> None
+  in
+  let missing =
+    List.filter
+      (fun item -> not (exported item))
+      (Option.value directive.using ~default:[]
+      @ directive.hiding
+      @ List.map (fun (rename : Parse.rename) -> rename.from) directive.renaming
+      )
+  in
+  let directive =
+    match missing with
+    | [] -> directive
+    | (first : Parse.item) :: _ ->
+        warn e first.name ModuleDoesntExport
+          ("The module doesn't export the following: "
+          ^ String.concat ", "
+              (List.map
+                 (fun (item : Parse.item) ->
+                   (if item.module_ then "module " else "") ^ text e item.name)
+                 missing));
+        {
+          directive with
+          using = Option.map (List.filter exported) directive.using;
+          hiding = List.filter exported directive.hiding;
+          renaming =
+            List.filter
+              (fun (rename : Parse.rename) -> exported rename.from)
+              directive.renaming;
+        }
+  in
   let find (item : Parse.item) =
     let name = text e item.name in
     if item.module_ then (

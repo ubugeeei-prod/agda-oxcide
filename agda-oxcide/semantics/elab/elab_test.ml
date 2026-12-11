@@ -377,7 +377,8 @@ let () =
       rejects
         ~modules:[ ("A", "module A where\nopen import A\n") ]
         "open import A\n" "cyclic module dependency";
-      rejects "open import Agda.Builtin.Nat using (missing)\n" "does not export");
+      rejects "open import Agda.Builtin.Nat using (missing)\nn = missing\n"
+        "not in scope: missing");
   it "should ensure that unchecked declarations never pass" (fun () ->
       rejects "f : ℕ\n" "missing definition";
       rejects "f : ℕ\nf = 0\nf : ℕ\nf = 1\n" "duplicate definition";

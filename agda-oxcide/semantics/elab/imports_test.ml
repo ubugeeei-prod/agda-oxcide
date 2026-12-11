@@ -1,5 +1,6 @@
 let describe = Test.describe
 let accepts, rejects = Source_cases.(accepts, rejects)
+let assert_eq = Test.assert_eq
 
 let () =
   describe "imports" @@ fun it ->
@@ -381,18 +382,35 @@ d = Inner.favourite
         "not in scope: R";
       rejects ~modules "open import Rec hiding (R)\nx : Rec.R → ℕ\nx = R.n\n"
         "not in scope: R.n");
-  it "should ensure that directives must name exported things" (fun () ->
-      rejects ~modules "open import Lib using (purple)\n"
-        "the module does not export purple";
-      rejects ~modules "open import Lib hiding (purple)\n"
-        "the module does not export purple";
-      rejects ~modules "open import Lib renaming (purple to violet)\n"
-        "the module does not export purple";
-      rejects ~modules "open import Lib using (module Outer)\n"
-        "the module does not export the module Outer";
+  it "should drop what a directive names but the module does not export"
+    (fun () ->
+      (* Agda only warns with ModuleDoesntExport and drops the name. *)
+      let warnings body =
+        let source = Source.of_string ("module M where\n" ^ body) in
+        match Check.run ~path:"M.agda" source with
+        | Ok checked ->
+            Ok
+              (List.map
+                 (fun (diagnostic : Check.diagnostic) ->
+                   List.hd (String.split_on_char ' ' diagnostic.message))
+                 (Check.warnings checked))
+        | Error diagnostic -> Error diagnostic.message
+      in
+      assert_eq ~expected:(Ok [ "[ModuleDoesntExport]" ])
+        (warnings
+           "open import Agda.Builtin.Nat using (Nat; missing)\nn : Nat\nn = 0\n");
+      rejects ~modules
+        "open import Lib using (purple)\nc : Lib.Colour\nc = red\n"
+        "not in scope: red";
+      accepts ~modules "open import Lib hiding (purple)\nc : Colour\nc = red\n";
+      rejects ~modules
+        "open import Lib renaming (purple to violet)\nc : Colour\nc = violet\n"
+        "not in scope: violet";
+      accepts ~modules "open import Lib using (module Outer; Colour)\n";
       (* Private names are not exported. *)
-      rejects ~modules "open import Lib using (secret)\n"
-        "the module does not export secret";
+      rejects ~modules
+        "open import Lib using (secret)\nc : Lib.Colour\nc = secret\n"
+        "not in scope: secret";
       rejects ~modules "open import Lib\nc : Colour\nc = secret\n"
         "not in scope: secret");
   it "should reject a name mentioned twice in a directive" (fun () ->
@@ -485,8 +503,8 @@ module Only where
         "open import Rec using (module R)\ng : R\ng = record { n = 1 }\n"
         "not in scope: R";
       (* and a module is not a name. *)
-      rejects ~modules "open import Rec using (Only)\n"
-        "the module does not export Only";
+      rejects ~modules "open import Rec using (Only)\ny : ℕ\ny = Only.x\n"
+        "not in scope: Only.x";
       (* [hiding (module R)] leaves the name without its module, so an alias
          of the same name is the only module [R]. *)
       accepts ~modules
