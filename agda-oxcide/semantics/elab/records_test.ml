@@ -551,6 +551,17 @@ id a = a
 i : Inv {X = Bool} {Y = Bool} {g = id} {f = id} (λ x → refl)
 i = record { back = λ x → x }
 |});
+  it "should type a parameter written without a type from the fields" (fun () ->
+      accepts
+        {|
+record Holder (A : Set) a : Set where
+  field
+    get : A
+    same : get ≡ a
+h : Holder ℕ 3
+h = record { get = 3 ; same = refl }
+|};
+      rejects "record Loose a : Set₁ where\n  field\n    x : Set\n" "unsolved");
   it "should ensure that the constructor is not in scope inside its record"
     (fun () ->
       rejects

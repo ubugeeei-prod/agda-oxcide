@@ -101,7 +101,11 @@ let data_header ?(is_record = false) e ctx token name params
       fail e signature.first
         "the sort of a datatype cannot depend on its indices"
   done;
-  finish_declaration e mark;
+  (* A record parameter written without a type, as [W] in
+     [record PullbackObj W], gets its type from the fields: what the header
+     leaves open is due once they are checked. *)
+  finish_declaration ~defer:is_record e mark;
+  let limit = Core.meta_count e.core in
   if Options.without_k e.options then
     index_sorts e inner signature (eval e inner term) sort;
   let spelling = text e name in
@@ -124,6 +128,8 @@ let data_header ?(is_record = false) e ctx token name params
          })
   in
   if e.root then e.session.definitions <- e.session.definitions + 1;
+  if is_record && limit > mark then
+    e.deferred <- (id, mark, limit) :: e.deferred;
   (* An abstract datatype hides its constructors; an opaque block leaves it
      transparent. *)
   if e.sealing = Sealing_abstract then seal e id;

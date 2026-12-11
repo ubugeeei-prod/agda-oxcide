@@ -390,6 +390,13 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       if !coinductive || (!eta = Some false && not !pattern) then
         Ids.replace e.session.unmatchable id ();
       info.defined <- true;
+      (let own, others =
+         List.partition (fun (other, _, _) -> other = id) e.deferred
+       in
+       e.deferred <- others;
+       if own <> [] then
+         finish_declaration e (Core.meta_count e.core)
+           ~also:(List.map (fun (_, first, last) -> (first, last)) own));
       (* What follows the fields is the rest of the record's module. It is
          elaborated over the parameters, hidden as they are for a projection,
          and one value of the record; a field there is the projection of that
