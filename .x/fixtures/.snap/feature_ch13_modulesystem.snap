@@ -11,9 +11,9 @@ ex10_selected_names	accept	accepted
 ex11_reject_unselected_name	reject	rejected	ch13_modulesystem/ex11_reject_unselected_name.agda:18:11: typing: not in scope: ys
 ex12_hidden_names	accept	accepted
 ex13_reject_hidden_name_use	reject	rejected	ch13_modulesystem/ex13_reject_hidden_name_use.agda:18:5: typing: not in scope: x
-ex14_reject_hide_and_select	reject	accepted
-ex15_reject_hide_and_rename	reject	accepted
-ex16_reject_overlapping_targets	reject	accepted
+ex14_reject_hide_and_select	reject	rejected	ch13_modulesystem/ex14_reject_hide_and_select.agda:11:16: typing: repeated name in import directive: x
+ex15_reject_hide_and_rename	reject	rejected	ch13_modulesystem/ex15_reject_hide_and_rename.agda:11:29: typing: repeated name in import directive: x
+ex16_reject_overlapping_targets	reject	rejected	ch13_modulesystem/ex16_reject_overlapping_targets.agda:12:35: typing: ambiguous imports from the directive for xs
 ex17_submodule_directives	accept	accepted
 ex18_reject_bare_submodule_name	reject	unsupported	ch13_modulesystem/ex18_reject_bare_submodule_name.agda:1:1: typing: unsupported: option -Werror
 ex19_datatype_object_or_submodule	accept	accepted

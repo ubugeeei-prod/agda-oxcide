@@ -159,7 +159,71 @@ let merge_scope e token ~public (contents : entity Scope.t) =
   Scope.fold_modules contents () (fun name inner () ->
       bind_module e ~public name inner)
 
+(* A name that a directive mentions, with its token. [module x] is a
+   different name from [x]. *)
+let mention e (item : Parse.item) = ((item.module_, text e item.name), item.name)
+
+(* [using] may mention a name twice; Agda drops the repeats with a warning. *)
+let distinct_uses e (directive : Parse.directive) =
+  List.fold_left
+    (fun kept (item : Parse.item) ->
+      let ((key, _) as used) = mention e item in
+      if List.mem_assoc key kept then kept else used :: kept)
+    []
+    (Option.value directive.using ~default:[])
+  |> List.rev
+
+(* Report the names mentioned more than once, at the second mention of the
+   first such name. *)
+let reject_repeats e what mentions =
+  let rec repeats seen found = function
+    | [] -> List.rev found
+    | (key, token) :: rest ->
+        if List.mem key seen && not (List.mem_assoc key found) then
+          repeats seen ((key, token) :: found) rest
+        else repeats (key :: seen) found rest
+  in
+  match repeats [] [] mentions with
+  | [] -> ()
+  | (_, token) :: _ as found ->
+      (* Agda lists modules before names, each in name order. *)
+      let found =
+        List.sort
+          (fun ((left_module, left), _) ((right_module, right), _) ->
+            compare (not left_module, left) (not right_module, right))
+          found
+      in
+      let show ((module_, name), _) =
+        if module_ then "module " ^ name else name
+      in
+      fail e token (what found ^ String.concat ", " (List.map show found))
+
+(* Agda's [verifyImportDirective]: no name may be mentioned twice among
+   [using], [hiding], and the sources of [renaming]. *)
+let check_mentions e (directive : Parse.directive) =
+  reject_repeats e
+    (fun found ->
+      if List.length found = 1 then "repeated name in import directive: "
+      else "repeated names in import directive: ")
+    (distinct_uses e directive
+    @ List.map (mention e) directive.hiding
+    @ List.map
+        (fun (rename : Parse.rename) -> mention e rename.from)
+        directive.renaming)
+
+(* Agda's [DuplicateImports]: the names that [using] and [renaming] bring
+   into scope may not overlap. A renamed module is brought in as a module. *)
+let check_targets e (directive : Parse.directive) =
+  reject_repeats e
+    (fun _ -> "ambiguous imports from the directive for ")
+    (distinct_uses e directive
+    @ List.map
+        (fun (rename : Parse.rename) ->
+          ((rename.from.module_, text e rename.to_), rename.to_))
+        directive.renaming)
+
 let select e (contents : entity Scope.t) (directive : Parse.directive) =
+  check_mentions e directive;
   let find (item : Parse.item) =
     let name = text e item.name in
     if item.module_ then (
@@ -195,7 +259,15 @@ let select e (contents : entity Scope.t) (directive : Parse.directive) =
       | Global { id; _ } when not (String.equal name target) ->
           note_literal_name e id target
       | _ -> ());
-      let result = Scope.add result target entry in
+      (* A renamed name joins what is already there under its new name, as
+         when opening: Agda reports the clash, and a use of an ambiguous
+         name is an error. *)
+      let result =
+        Scope.add result target
+          (match Scope.find result target with
+          | Some existing -> overlay e existing entry
+          | None -> entry)
+      in
       match Scope.find_module contents [ name ] with
       | Some inner when not (List.mem name hidden_modules) ->
           Scope.add_module result [ target ] inner
@@ -217,6 +289,8 @@ let select e (contents : entity Scope.t) (directive : Parse.directive) =
   List.iter
     (fun (item : Parse.item) -> if item.module_ then ignore (find item))
     directive.hiding;
+  Option.iter (List.iter (fun item -> ignore (find item))) directive.using;
+  check_targets e directive;
   (* A notation comes and goes with the name it was declared for. *)
   let notations_of keep result =
     Scope.fold_names contents result (fun name entry result ->

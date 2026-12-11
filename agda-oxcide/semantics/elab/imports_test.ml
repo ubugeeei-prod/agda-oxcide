@@ -395,6 +395,55 @@ d = Inner.favourite
         "the module does not export secret";
       rejects ~modules "open import Lib\nc : Colour\nc = secret\n"
         "not in scope: secret");
+  it "should reject a name mentioned twice in a directive" (fun () ->
+      let repeated = "repeated name in import directive: red" in
+      rejects ~modules "open import Lib hiding (red) using (red)\n" repeated;
+      rejects ~modules "open import Lib hiding (red) renaming (red to rouge)\n"
+        repeated;
+      rejects ~modules "open import Lib hiding (red; red)\n" repeated;
+      rejects ~modules "open import Lib renaming (red to a; red to b)\n"
+        repeated;
+      rejects ~modules "open import Lib using (red) renaming (red to rouge)\n"
+        repeated;
+      rejects ~modules
+        "open import Lib hiding (red; green) using (red; green)\n"
+        "repeated names in import directive: green, red";
+      (* A name is repeated even if the module does not export it. *)
+      rejects ~modules
+        "open import Lib using (purple) renaming (purple to violet)\n"
+        "repeated name in import directive: purple";
+      (* Repeats within [using] are dropped, and a module is another name. *)
+      accepts ~modules
+        "open import Lib using (Colour; red; red)\nc : Colour\nc = red\n";
+      accepts ~modules
+        "open import Lib using (Colour; module Inner) renaming (red to Inner)\n\
+         c : Colour\n\
+         c = Inner\n");
+  it "should reject a directive that brings a name in twice" (fun () ->
+      rejects ~modules "open import Lib using (red) renaming (green to red)\n"
+        "ambiguous imports from the directive for red";
+      rejects ~modules
+        "open import Lib renaming (red to rouge; green to rouge)\n"
+        "ambiguous imports from the directive for rouge";
+      rejects ~modules
+        "open import Lib renaming (module Inner to I; red to I; green to I)\n"
+        "ambiguous imports from the directive for I";
+      accepts ~modules
+        "open import Lib renaming (module Inner to I; red to I)\n\
+         c : Colour\n\
+         c = I\n");
+  it "should make a name that a renaming clashes with ambiguous" (fun () ->
+      (* Agda only warns about the clash; a use of the name is an error. *)
+      accepts ~modules "open import Lib renaming (red to green)\n";
+      rejects ~modules
+        "open import Lib renaming (red to Colour)\nc : Lib.Colour\nc = Colour\n"
+        "ambiguous name";
+      accepts ~modules
+        "open import Lib renaming (red to red)\nc : Colour\nc = red\n";
+      accepts ~modules
+        "open import Lib using (Colour) renaming (red to green)\n\
+         c : Colour\n\
+         c = green\n");
   it "should ensure that public openings are exported again" (fun () ->
       let reexport =
         ( "Again",

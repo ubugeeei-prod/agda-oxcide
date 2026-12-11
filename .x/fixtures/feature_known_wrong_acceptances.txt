@@ -8,9 +8,6 @@ ch09_recordtypes/ex28_reject_recursive_without_directive.agda: positivity lane: 
 ch10_letandwhere/ex03_reject_letbinding_datatype_match.agda: parity-gap lane: a let binding cannot match on a datatype constructor
 ch11_mutualrecursion/ex07_reject_typed_parameters_definition.agda: parity-gap lane: a definition in a mutual block cannot repeat typed parameters
 ch11_mutualrecursion/ex14_reject_submodule_inside_mutualblock.agda: parity-gap lane: module definitions are not allowed in mutual blocks
-ch13_modulesystem/ex14_reject_hide_and_select.agda: parity-gap lane: an import directive cannot both hide and select a name
-ch13_modulesystem/ex15_reject_hide_and_rename.agda: parity-gap lane: an import directive cannot both hide and rename a name
-ch13_modulesystem/ex16_reject_overlapping_targets.agda: parity-gap lane: renamings that import one name twice are ambiguous
 ch14_mixfix_operators/ex17_reject_conflicting_fixities.agda: parity-gap lane: a name has at most one fixity declaration
 ch15_syntaxdeclarations/ex05_reject_operator_notation.agda: parity-gap lane: syntax declarations are only for simple names
 ch15_syntaxdeclarations/ex09_reject_notation_section.agda: parity-gap lane: a section of a syntax notation does not parse
