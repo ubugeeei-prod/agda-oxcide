@@ -85,7 +85,8 @@ val from_syntax :
 type import_cache : value mod contended portable
 
 val import_cache : ?safe:bool -> unit -> import_cache
-(** A bounded registry for one batch of source checks. *)
+(** A bounded registry for one batch of source checks, with room for eight
+    names. At capacity, a new name replaces the oldest one checked only once. *)
 
 val from_syntax_cached :
   ?library:library ->
@@ -97,9 +98,11 @@ val from_syntax_cached :
   Parse.t ->
   (t, diagnostic) result
 (** Reuse a checked leading import when its transitive source snapshots match.
-    [speculate] supplies a loader with the same byte accounting as [load] and a
-    rewind operation that restores the original byte allowance and replays the
-    observed prefix on a fresh check. *)
+    The leading import is the first declaration after the OPTIONS pragmas that
+    begin the source: one before the header, or the first in the body of a
+    module without parameters. [speculate] supplies a loader with the same byte
+    accounting as [load] and a rewind operation that restores the original byte
+    allowance and replays the observed prefix on a fresh check. *)
 
 type serial_import_cache
 

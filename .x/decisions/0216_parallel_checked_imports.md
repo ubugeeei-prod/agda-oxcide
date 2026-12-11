@@ -17,7 +17,8 @@ A consumer that cannot load or check with the image retries with a fresh
 session. The CLI restores the byte allowance and replays the matching
 prefix of load replies, keeping the source and location of the diagnostic.
 If a recorded import names the consumer's root, check fresh to preserve
-cycle detection.
+cycle detection. [Decision 0582](0582_leading_imports_after_options.md) also
+admits leading OPTIONS pragmas and an import before the header.
 
 The image is private to the running executable. Its abstract type permits
 only images encoded from a checked session in the same process.

@@ -348,6 +348,17 @@ let new_flight demand =
     ready = Semaphore.Counting.make 0;
   }
 
+(* The registry has at most eight entries, newest first. At capacity, a new
+   name replaces the oldest one whose only check finished without a second
+   demand. Pending and published entries stay. *)
+let rec retire_unrequested = function
+  | [] -> Null
+  | ((_, flight) as entry) :: rest -> (
+      match (retire_unrequested rest, Atomic.get flight.publication) with
+      | This kept, _ -> This (entry :: kept)
+      | Null, Unrequested -> This rest
+      | Null, (Pending | Finished _) -> Null)
+
 let rec claim cache name =
   let entries = Atomic.get cache in
   match List.assoc_opt name entries with
@@ -363,12 +374,18 @@ let rec claim cache name =
           if Atomic.compare_and_set cache entries entries' then Produce flight
           else claim cache name
       | Pending | Finished _ -> Follow flight)
-  | None when List.length entries >= 8 -> Bypass
-  | None ->
-      let flight = new_flight false in
-      if Atomic.compare_and_set cache entries ((name, flight) :: entries) then
-        Produce flight
-      else claim cache name
+  | None -> (
+      let entries' =
+        if List.length entries < 8 then This entries
+        else retire_unrequested entries
+      in
+      match entries' with
+      | Null -> Bypass
+      | This entries' ->
+          let flight = new_flight false in
+          if Atomic.compare_and_set cache entries ((name, flight) :: entries')
+          then Produce flight
+          else claim cache name)
 
 let publish flight result =
   Atomic.set flight.publication result;

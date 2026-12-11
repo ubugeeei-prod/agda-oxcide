@@ -666,12 +666,37 @@ and load_module ~load ~solve ~observe e token ~warning_token name =
             Hashtbl.replace session.modules name (Checked interface);
             import interface)
 
+(* An OPTIONS pragma before the header sets only the root's own options. Its
+   imports are checked with their own options, and importing one compares
+   them with the root's at the import itself. *)
+let options_pragma tokens ({ decl; token } : Parse.declaration) =
+  match decl with
+  | Parse.Pragma -> (
+      match Pragmas.pragma_words (Lex.text tokens token) with
+      | "{-#" :: "OPTIONS" :: _ -> true
+      | _ -> false)
+  | _ -> false
+
+(* The first declaration after the leading OPTIONS pragmas, if the session
+   holds only imports when it is reached. An import written before the header
+   comes before the module's parameters. One in the body comes after them, so
+   the module must have none. *)
 let leading_import file =
-  match (Parse.preamble file, Parse.header file, Parse.declarations file) with
-  | ( [],
-      Some (_, []),
-      { Parse.decl = Parse.Import { name; arguments = []; _ }; _ } :: _ ) ->
-      let name = Parse.name_text (Parse.tokens file) name in
+  let tokens = Parse.tokens file in
+  let rec after_options = function
+    | declaration :: rest when options_pragma tokens declaration ->
+        after_options rest
+    | rest -> rest
+  in
+  let first =
+    match (after_options (Parse.preamble file), Parse.header file) with
+    | declaration :: _, Some _ -> Some declaration
+    | [], Some (_, []) -> List.nth_opt (Parse.declarations file) 0
+    | _ -> None
+  in
+  match first with
+  | Some { decl = Parse.Import { name; arguments = []; _ }; _ } ->
+      let name = Parse.name_text tokens name in
       if String.equal name "Agda.Primitive" then None else Some name
   | _ -> None
 

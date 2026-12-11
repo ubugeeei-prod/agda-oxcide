@@ -320,6 +320,8 @@ The [parallel scaling measurement](history/2026_12_12_parallel_scaling/README.md
 measures a 62-root batch from 1 to 32 jobs and explains where scaling stops.
 The [rejected trials](history/2026_12_12_rejected_trials/README.md)
 of the fourth round record evaluator and table changes that did not pay.
+The [leading import comparison](history/2026_12_12_leading_imports_after_options/README.md)
+measures sharing an import that follows OPTIONS pragmas.
 
 ## Continuous collection
 
