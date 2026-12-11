@@ -11,18 +11,41 @@ let[@zero_alloc strict] rec position key (map : (int * int) list @ local) =
 let[@zero_alloc strict] mapped key (map @ local) =
   match position key map with Null -> false | This _ -> true
 
+(* The arguments of a pattern are distinct variables. A projection of a
+   variable counts as a variable of its own, [fst p] and [snd p] being as
+   good as two variables, provided [p] itself is not also an argument. So
+   does a projection of such a projection, [snd (fst p)], provided neither
+   [p] nor [fst p] is an argument too. Such an argument is kept in the map
+   under a negative key: the variable times [base] plus a code below [base].
+   A field [f] has the code [f], and the field [g] of the field [f] has the
+   code [field_limit + f * field_limit + g]. *)
+let field_limit = 4096
+let base = field_limit * (field_limit + 1)
+let projected_key variable field = -(1 + field + (base * variable))
+
+let nested_key variable inner outer =
+  -(1 + field_limit + (inner * field_limit) + outer + (base * variable))
+
 let[@zero_alloc strict] rec projected variable (map : (int * int) list @ local)
     =
   match map with
   | [] -> false
   | (key, _) :: rest ->
-      (key < 0 && (-key - 1) / 4096 = variable) || projected variable rest
+      (key < 0 && (-key - 1) / base = variable) || projected variable rest
 
-(* The arguments of a pattern are distinct variables. A projection of a
-   variable counts as a variable of its own, [fst p] and [snd p] being as
-   good as two variables, provided [p] itself is not also an argument. Such a
-   pair is kept in the map under a negative key. *)
-let projected_key variable field = -(1 + field + (4096 * variable))
+(* Whether a projection of the field [inner] of [variable] is an argument. *)
+let[@zero_alloc strict] rec nested_under variable inner
+    (map : (int * int) list @ local) =
+  match map with
+  | [] -> false
+  | (key, _) :: rest ->
+      (key < 0
+      && (-key - 1) / base = variable
+      &&
+      let code = (-key - 1) mod base in
+      code >= field_limit && (code - field_limit) / field_limit = inner)
+      || nested_under variable inner rest
+
 let repeated = -1
 
 (* The key under which a frozen metavariable that is an argument is kept:
@@ -63,10 +86,17 @@ let rec invert_spine st spine = exclave_
                  variable at all; then the positions do not matter. *)
               Some (domain + 1, (variable, repeated) :: map)
           | VRigid (variable, [ EProj (field, _) ])
-            when field < 4096
+            when field < field_limit
                  && (not (mapped variable map))
-                 && not (mapped (projected_key variable field) map) ->
+                 && (not (mapped (projected_key variable field) map))
+                 && not (nested_under variable field map) ->
               Some (domain + 1, (projected_key variable field, domain) :: map)
+          | VRigid (variable, [ EProj (outer, _); EProj (inner, _) ])
+            when inner < field_limit && outer < field_limit
+                 && (not (mapped variable map))
+                 && (not (mapped (projected_key variable inner) map))
+                 && not (mapped (nested_key variable inner outer) map) ->
+              Some (domain + 1, (nested_key variable inner outer, domain) :: map)
           | VDef (head, _) when head = erased ->
               (* An irrelevant argument cannot be matched on and any value
                  can stand for it, so it is not inverted: the solution
@@ -166,14 +196,21 @@ let rec rename_with st meta domain codomain (inverse @ local) value =
             match inverse with
             | Identity | Dense _ -> raise Exit
             | Sparse map -> (
+                let argument key rest =
+                  match position key map with
+                  | This position ->
+                      rename_spine st meta domain codomain inverse
+                        (Var (domain - position - 1))
+                        (List.rev rest)
+                  | Null -> raise Exit
+                in
                 match List.rev spine with
-                | EProj (field, _) :: outer when field < 4096 -> (
-                    match position (projected_key variable field) map with
-                    | This position ->
-                        rename_spine st meta domain codomain inverse
-                          (Var (domain - position - 1))
-                          (List.rev outer)
-                    | Null -> raise Exit)
+                | EProj (inner, _) :: EProj (outer, _) :: rest
+                  when inner < field_limit && outer < field_limit
+                       && not (mapped (projected_key variable inner) map) ->
+                    argument (nested_key variable inner outer) rest
+                | EProj (field, _) :: outer when field < field_limit ->
+                    argument (projected_key variable field) outer
                 | _ -> raise Exit)))
     | VFlex (other, spine) -> (
         if other = meta then raise Mismatch;

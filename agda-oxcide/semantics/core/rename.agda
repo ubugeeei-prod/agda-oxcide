@@ -93,9 +93,12 @@ full-complete zero = refl
 full-complete (suc size) rewrite ==-refl size | full-complete size = refl
 
 -- A projection of a variable is an argument too, kept under a key of its
--- own: the field's number plus a base times the variable's. The base is 4096
--- in the implementation, and a field beyond it is not taken for an argument.
--- For fields below the base, different projections have different keys.
+-- own: a code below a base plus the base times the variable's number. In the
+-- implementation a field below 4096 has its own number as its code, and a
+-- field of such a field has 4096 + inner * 4096 + outer. The base is
+-- 4096 * 4097, so both kinds of code are below it and distinct; that coding
+-- is not modeled. A field beyond 4096 is not taken for an argument.
+-- For codes below the base, different projections have different keys.
 -- The implementation negates the key, which keeps it apart from the keys of
 -- variables; that is not modeled.
 

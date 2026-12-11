@@ -220,6 +220,64 @@ let () =
         && Rename.projected_key 0 1 <> Rename.projected_key 1 0
         && Rename.projected_key 0 4095 <> Rename.projected_key 1 0)
         "the keys of projections are negative and distinct");
+  it "should take a projection of a projection for a pattern argument"
+    (fun () ->
+      let st = create () in
+      let meta = fresh_meta st in
+      (* [snd (fst p)]: the spine keeps the outer projection first. *)
+      let nested inner outer =
+        VRigid (0, [ EProj (outer, 200 + outer); EProj (inner, 100 + inner) ])
+      in
+      let projected field = VRigid (0, [ EProj (field, 100 + field) ]) in
+      require
+        (Rename.invert st (spine [ nested 0 1; nested 1 0 ])
+        = Some
+            (2, [ (Rename.nested_key 0 1 0, 1); (Rename.nested_key 0 0 1, 0) ])
+        )
+        "two projections of projections are two arguments";
+      require
+        (Rename.nested_key 0 0 0 <> Rename.projected_key 0 0
+        && Rename.nested_key 0 4095 4095 <> Rename.projected_key 1 0
+        && Rename.nested_key 0 0 1 <> Rename.nested_key 0 1 0)
+        "the keys of nested projections are distinct";
+      (* A nested projection overlaps its variable and the projection it
+         projects, in either order. *)
+      List.iter
+        (fun arguments ->
+          require
+            (Rename.invert st (spine arguments) = None)
+            "an overlapping projection was taken for a pattern argument")
+        [
+          [ nested 0 1; projected 0 ];
+          [ projected 0; nested 0 1 ];
+          [ nested 0 1; variable 0 ];
+          [ variable 0; nested 0 1 ];
+          [ nested 0 1; nested 0 1 ];
+        ];
+      require
+        (Rename.invert st (spine [ nested 0 1; projected 1 ]) <> None)
+        "a projection of another field was refused";
+      require
+        (Rename.invert st (spine [ nested 0 4096 ]) = None)
+        "a field beyond the limit was taken for a pattern argument";
+      let solve arguments value =
+        match Rename.rename_pattern st meta 1 (spine arguments) value with
+        | Some { arity; body } -> Some (arity, body)
+        | None -> None
+        | exception Exit -> None
+      in
+      assert_eq
+        ~expected:(Some (2, App (App (Con 7, Var 1), Var 0)))
+        (solve
+           [ nested 0 1; nested 1 0 ]
+           (VCon (7, [ nested 1 0; nested 0 1 ])));
+      (* An argument [fst p] also renames [snd (fst p)] through it. *)
+      assert_eq
+        ~expected:(Some (1, Proj (Var 0, 1, 201)))
+        (solve [ projected 0 ] (nested 0 1));
+      assert_eq ~expected:None (solve [ nested 0 1 ] (nested 0 0));
+      assert_eq ~expected:None
+        (solve [ nested 0 1 ] (VRigid (0, [ EProj (4096, 0); EProj (0, 0) ]))));
   it "should ensure that a variable given twice has no position" (fun () ->
       let st = create () in
       require

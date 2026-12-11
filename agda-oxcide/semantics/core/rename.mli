@@ -5,6 +5,7 @@ val position : int -> (int * int) list @ local -> int or_null
 
 val mapped : int -> (int * int) list @ local -> bool [@@zero_alloc strict]
 val projected_key : int -> int -> int
+val nested_key : int -> int -> int -> int
 val repeated : int
 val frozen_key : int -> int
 val full_context : int -> Term.spine -> bool [@@zero_alloc strict]

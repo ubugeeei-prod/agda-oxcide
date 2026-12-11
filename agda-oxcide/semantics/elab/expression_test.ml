@@ -1180,6 +1180,30 @@ bad = same (record { item = 1 ; extra = 1 }) other refl
 |}
         )
         "!=<");
+  it "should solve a metavariable from projections of projections" (fun () ->
+      accepts
+        {|
+open import Agda.Builtin.Sigma using (Σ; _,_; fst; snd)
+
+record Cat : Set₁ where
+  field
+    Obj : Set
+    Hom : Obj → Obj → Set
+
+Prod : Cat → Cat → Cat
+Prod C D = record
+  { Obj = Σ (Cat.Obj C) (λ _ → Cat.Obj D)
+  ; Hom = λ a b → Σ (Cat.Hom C (fst a) (fst b)) (λ _ → Cat.Hom D (snd a) (snd b))
+  }
+
+postulate
+  F : Cat → Cat → Set
+  assoc : (A B C : Cat) → F (Prod (Prod A B) C) (Prod A (Prod B C))
+  C : Cat
+
+assoc′ : F (Prod (Prod C C) C) (Prod C (Prod C C))
+assoc′ = assoc _ _ _
+|});
   it "should require a visible record type and still check assignments"
     (fun () ->
       let record = {|
