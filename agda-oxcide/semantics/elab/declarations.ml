@@ -149,7 +149,10 @@ let rec declarations_hiding ?(keyword = false) e ctx
   e.delayed_syntax <- [];
   let ctx = ref ctx in
   let hidden = ref [] in
+  let outer_postponed = e.postponed_definitions in
+  e.postponed_definitions <- Some [];
   let step token =
+    retry_postponed_definitions ~final:false e;
     (* Outside let, a definition cannot take the name of a variable that is
        bound around it: a pattern variable or a module parameter. *)
     if not e.shadowing then
@@ -190,6 +193,8 @@ let rec declarations_hiding ?(keyword = false) e ctx
         loop rest on_anonymous
   in
   loop list on_anonymous;
+  retry_postponed_definitions ~final:true e;
+  e.postponed_definitions <- outer_postponed;
   e.fixities <- fixities;
   (* A keyword block shares the names of the block around it. *)
   (match e.delayed_syntax with

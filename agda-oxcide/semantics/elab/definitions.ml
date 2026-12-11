@@ -105,11 +105,11 @@ let rec copy_clause (node : node) =
 let rec wrap count tree =
   if count = 0 then tree else wrap (count - 1) (Bind tree)
 
-let compile_with_mode e mode problem =
+let compile_with_mode ?postpone e mode problem =
   let outer = e.clause_mode in
   e.clause_mode <- mode;
   Fun.protect
-    (fun () -> Clauses.compile e problem)
+    (fun () -> Clauses.compile ?postpone e problem)
     ~finally:(fun () -> e.clause_mode <- outer)
 
 (* A later rewrite can capture a variable that the decision tree already
@@ -176,7 +176,36 @@ let clause_helpers e (p : problem) (global : Core.global) =
         scan [] [] rows
       else []
 
-let define_function ?(trailing = As_written) e ctx id token nodes =
+(* The open metavariables of the signature of [id]. *)
+let signature_open_count e id =
+  List.fold_left
+    (fun count (other, first, limit) ->
+      if other <> id then count
+      else
+        let count = ref count in
+        for meta = first to limit - 1 do
+          if not (Core.meta_solved e.core meta || Core.meta_frozen e.core meta)
+          then incr count
+        done;
+        !count)
+    0 e.deferred
+
+(* As upstream's mutual block, whose metavariables are frozen when it ends:
+   a function other than [waiting] is declared without its clauses yet. *)
+let mutual_block_open e waiting =
+  List.exists (fun (other, _) -> not (List.mem other waiting)) e.pending
+
+let rec define_function ?(trailing = As_written) e ctx id token nodes =
+  let postpone =
+    e.nesting = 0
+    && signature_open_count e id > 0
+    &&
+    match e.postponed_definitions with
+    | None -> false
+    | Some waiting ->
+        mutual_block_open e
+          (id :: List.map (fun waiting -> waiting.definition) waiting)
+  in
   let mark = Core.meta_count e.core in
   let global = Core.global e.core id in
   let target = ref global.type_value in
@@ -213,12 +242,43 @@ let define_function ?(trailing = As_written) e ctx id token nodes =
       boundaries = [];
     }
   in
-  let tree =
+  let compile () =
+    Clauses.check_absurd_clauses e p;
     match clause_helpers e p global with
-    | [] -> Clauses.compile e p
-    | helpers -> compile_with_mode e (Uses_clause_functions (id, helpers)) p
+    | [] -> Clauses.compile ~postpone e p
+    | helpers ->
+        compile_with_mode ~postpone e (Uses_clause_functions (id, helpers)) p
   in
-  Clauses.check_absurd_clauses e p;
+  if not postpone then
+    finish_function e ctx id token nodes mark outer_modules (compile ())
+  else
+    let obligations = e.obligations
+    and instances = e.instance_obligations
+    and constructors = e.constructor_obligations
+    and sizes = !(e.size_constraints) in
+    match Core.undo_on_error e.core compile with
+    | tree -> finish_function e ctx id token nodes mark outer_modules tree
+    | exception Clauses.Stuck_split (stuck_token, message) ->
+        e.obligations <- obligations;
+        e.instance_obligations <- instances;
+        e.constructor_obligations <- constructors;
+        e.size_constraints := sizes;
+        e.clause_modules <- outer_modules;
+        e.nesting <- e.nesting - 1;
+        e.postponed_definitions <-
+          Some
+            ({
+               definition = id;
+               definition_ctx = ctx;
+               definition_token = token;
+               clauses = nodes;
+               trailing;
+               open_before = signature_open_count e id;
+               stuck = (stuck_token, message);
+             }
+            :: Option.value e.postponed_definitions ~default:[])
+
+and finish_function e ctx id token nodes mark outer_modules tree =
   let clause_modules = List.rev e.clause_modules in
   e.clause_modules <- outer_modules;
   e.nesting <- e.nesting - 1;
@@ -243,6 +303,50 @@ let define_function ?(trailing = As_written) e ctx id token nodes =
   e.pending <- List.filter (fun (other, _) -> other <> id) e.pending;
   e.group <- (id, token) :: e.group;
   end_group e
+
+(* Check the definitions that wait for their signatures again: those whose
+   signatures have fewer open metavariables, or all of them when the block
+   ends, [final]. A definition that is still stuck then reports its split.
+   As in upstream, where the metavariables of a mutual block are frozen
+   when it ends, a definition waits only while another function of the
+   block is declared without its clauses. *)
+let retry_postponed_definitions ~final e =
+  match e.postponed_definitions with
+  | None | Some [] -> ()
+  | Some waiting -> (
+      let final =
+        final
+        || not
+             (mutual_block_open e
+                (List.map (fun waiting -> waiting.definition) waiting))
+      in
+      let ready =
+        List.filter
+          (fun waiting ->
+            final
+            || signature_open_count e waiting.definition < waiting.open_before)
+          waiting
+      in
+      match ready with
+      | [] -> ()
+      | _ ->
+          e.postponed_definitions <-
+            Some
+              (List.filter (fun other -> not (List.memq other ready)) waiting);
+          List.iter
+            (fun waiting ->
+              let check () =
+                define_function ~trailing:waiting.trailing e
+                  waiting.definition_ctx waiting.definition
+                  waiting.definition_token waiting.clauses
+              in
+              if final then (
+                let outer = e.postponed_definitions in
+                e.postponed_definitions <- None;
+                Fun.protect check ~finally:(fun () ->
+                    e.postponed_definitions <- outer))
+              else check ())
+            (List.rev ready))
 
 (* As Agda's [letToAbstract], [let f x {y} = e] without a signature binds
    [f] to [λ x {y} → e], whose binders have unknown types. A variable stays

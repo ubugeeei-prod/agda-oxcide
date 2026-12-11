@@ -393,6 +393,11 @@ let inexact_clause e (p : problem) (row : row) =
 
 exception Undecided_split of int * string
 
+(* No split of a clause could be decided. A definition whose signature still
+   has open metavariables may wait for them, as upstream postpones checking
+   it. *)
+exception Stuck_split of int * string
+
 (* Parameters and indices can change the level, but the sort keeps its kind. *)
 let datatype_sort_is e data matches =
   let rec sort level type_ =
@@ -672,7 +677,8 @@ and compile_normal e p row =
         | [] -> (
             match first with
             | Some (token, message) ->
-                if pending () then introduce e p row else fail e token message
+                if pending () then introduce e p row
+                else raise (Stuck_split (token, message))
             | None -> raise (Internal "no split to attempt"))
         | (pattern, slot) :: rest -> (
             let token, absurd =
@@ -1382,6 +1388,12 @@ and finish_body e p ctx (rhs : rhs) =
             in
             e.hooks.named_where e ~public ~defer_export:true ~outer:p.flexible
               ctx module_ leaf))
+
+(* [postpone]: let a split that no clause could decide escape as
+   [Stuck_split] for the caller to postpone the definition. *)
+let compile ?(postpone = false) e p =
+  try compile e p
+  with Stuck_split (token, message) when not postpone -> fail e token message
 
 (* Check each absurd clause alone from the root of the definition, as
    upstream checks a clause's left-hand side before its coverage (decision

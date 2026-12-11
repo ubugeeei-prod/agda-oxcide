@@ -455,6 +455,7 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       compile_time = 0;
       irrelevant_body = false;
       deferred = [];
+      postponed_definitions = None;
       clause_modules = [];
       clause_mode = Complete;
       defer_local_types = false;

@@ -1362,6 +1362,61 @@ module _ (x : A) (all : ∀[ R ]) where
           h : (x : A) → ∀[ P ] → Set\n\
           h x all = ⊤\n")
         "!=<");
+  it "should check a definition again once a later use solves its signature"
+    (fun () ->
+      (* As [Reflection.AST.Term.lit-injective]: [lit] is an overloaded
+         constructor, so the signature leaves the type of [x] and both sides
+         open, and matching [refl] is stuck. Upstream postpones checking the
+         definition. The forward declared [_≟_] keeps the mutual block open
+         until its clause uses [lit-injective] at [Lit], and the definition
+         is then checked. Without that block the metavariables are frozen
+         and the definition stays stuck. *)
+      let prefix =
+        {|
+data Lit : Set where
+  nat : ℕ → Lit
+
+data Sort : Set where
+  lit : ℕ → Sort
+
+data Term : Set where
+  lit : Lit → Term
+  sort : Sort → Term
+
+data Dec (A : Set) : Set where
+  yes : A → Dec A
+  no : (A → ℕ) → Dec A
+
+map′ : {A B : Set} → (A → B) → (B → A) → Dec A → Dec B
+map′ f g (yes a) = yes (f a)
+map′ f g (no h) = no (λ b → h (g b))
+
+cong : {A B : Set} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+cong f refl = refl
+
+postulate _≟-Lit_ : (l l′ : Lit) → Dec (l ≡ l′)
+|}
+      and injective =
+        {|
+lit-injective : ∀ {x y} → lit x ≡ lit y → x ≡ y
+lit-injective refl = refl
+|}
+      and decide =
+        {|
+lit l ≟ lit l′ = map′ (cong lit) lit-injective (l ≟-Lit l′)
+_ ≟ _ = no (λ _ → 0)
+|}
+      and declaration = "\n_≟_ : (t u : Term) → Dec (t ≡ u)\n" in
+      accepts (prefix ^ declaration ^ injective ^ decide);
+      List.iter
+        (fun source -> rejects source "cannot decide whether the constructor")
+        [
+          prefix ^ injective ^ declaration ^ decide;
+          prefix ^ injective
+          ^ "\n\
+             use : (l l′ : Lit) → lit l ≡ lit l′ → l ≡ l′\n\
+             use l l′ p = lit-injective p\n";
+        ]);
   it "should expand a projected record metavariable" (fun () ->
       (* After [Product 1], the last clause sees [n] as a successor, so
          [Sets n _ls] unfolds to the projections [_ls .fst] and

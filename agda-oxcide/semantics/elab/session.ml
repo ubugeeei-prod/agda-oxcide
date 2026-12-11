@@ -532,6 +532,21 @@ type generalization = {
   mutable captured_references : (int, unit) Hashtbl.t option;
 }
 
+(* A definition whose clauses could not decide a split while its signature
+   still had open metavariables. As upstream's postponed [CheckFunDef], it
+   is checked again once a later declaration solves some of them, and at
+   the end of its block at the latest. [open_before] counts the open
+   metavariables of its signature. *)
+type postponed_definition = {
+  definition : int;
+  definition_ctx : ctx;
+  definition_token : int;
+  clauses : node list;
+  trailing : trailing_arguments;
+  open_before : int;
+  stuck : int * string;
+}
+
 type state = {
   session : session;
   hooks : hooks;
@@ -612,6 +627,9 @@ type state = {
      irrelevant definitions but not irrelevant variables. *)
   mutable irrelevant_body : bool;
   mutable deferred : (int * int * int) list;
+  (* Definitions of the current declaration block that wait for their
+     signatures; [None] where a definition cannot wait. *)
+  mutable postponed_definitions : postponed_definition list option;
   (* Collect checked modules until the function's case tree is complete.
      Constructor order does not determine source scope. *)
   mutable clause_modules : (int * string * entity Scope.t * bool) list;
