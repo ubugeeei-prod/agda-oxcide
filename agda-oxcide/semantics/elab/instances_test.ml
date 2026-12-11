@@ -1213,4 +1213,48 @@ record Q : Set where
         (record ^ "f : Q → P\nf q = p\n  where open Q q\n")
         "a record module whose field is declared an instance";
       rejects "record R : Set₁ where\n  field instance {A} : Set\n"
-        "expected an explicit field signature")
+        "expected an explicit field signature");
+  it "should search for a waiting instance once generalized variables are bound"
+    (fun () ->
+      let group =
+        {|
+record IsGroup (G : Set) : Set where
+  field _∙_ : G → G → G
+open IsGroup {{...}}
+
+record Group : Set₁ where
+  field
+    G : Set
+    {{IsG}} : IsGroup G
+open Group using () renaming (G to [_])
+
+variable
+  G : Group
+
+postulate
+  idem : (x : [ G ]) → (x ∙ x) ≡ x
+
+ℕ-group : Group
+ℕ-group = record { G = ℕ ; IsG = record { _∙_ = λ m n → m } }
+|}
+      in
+      (* The instance is the field of the bound [G], as Agda's Issue3358
+         finds it, so it computes once [G] is given. *)
+      accepts (group ^ "use : (n : ℕ) → n ≡ n\nuse n = idem {G = ℕ-group} n\n");
+      rejects
+        (group ^ "use : (n : ℕ) → n ≡ n\nuse n = idem {G = ℕ-group} (suc n)\n")
+        "!=<";
+      (* No candidate serves a bound variable's class. *)
+      rejects
+        {|
+record Eq (A : Set) : Set where
+  field _==_ : A → A → Bool
+open Eq {{...}}
+
+variable
+  A : Set
+
+same : (x : A) → (x == x) ≡ true → Bool
+same x _ = true
+|}
+        "No instance of type Eq A was found")

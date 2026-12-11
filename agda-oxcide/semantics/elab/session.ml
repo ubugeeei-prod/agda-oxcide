@@ -310,6 +310,11 @@ type session = {
   copattern_fields : (int * int array) Ids.t;
   (* The sealed definitions that the current check sees through. *)
   mutable shown : int list;
+  (* The metavariables that stand for the generalizable variables of the
+     signature just generalized, with how many variables each was made over
+     and its type. Until they are bound, their instance fields are
+     candidates, as those of the bound variables are in Agda. *)
+  mutable bound_generalized : (int * int * value) list;
 }
 
 type node = {
@@ -766,7 +771,16 @@ let render_term e names term =
     if Options.postfix_projections e.options then Postfix else Prefix
   in
   Core.print ~projections
-    ~meta_name:(fun meta -> Ids.find_opt e.session.meta_names meta)
+    ~meta_name:(fun meta ->
+      (* Agda shows a variable that another one's type brought by its own
+         name: [A] for the [xs.A] of [xs : List A]. *)
+      Option.map
+        (fun name ->
+          match String.rindex_opt name '.' with
+          | Some dot when dot + 1 < String.length name ->
+              String.sub name (dot + 1) (String.length name - dot - 1)
+          | _ -> name)
+        (Ids.find_opt e.session.meta_names meta))
     e.core names term
 
 let show_term e ctx term = render_term e (Context.display ctx) term

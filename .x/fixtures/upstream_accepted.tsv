@@ -106,6 +106,7 @@ InstanceArgumentsDontDiscardCandidateUponUnsolvedConstraints.agda
 InstanceArgumentsHidden.agda
 InstanceArgumentsSections.agda
 InstanceGuessesMeta2.agda	Common/Level.agda
+Issue3358.agda
 UnifyWithIrrelevantArgument.agda
 localInstances.agda	Common/Bool.agda,Common/Char.agda,Common/Integer.agda,Common/List.agda,Common/Nat.agda,Common/String.agda
 

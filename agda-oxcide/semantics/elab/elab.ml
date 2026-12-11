@@ -122,6 +122,7 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     instance_projections = Ids.create 4;
     copattern_fields = Ids.create 8;
     shown = [];
+    bound_generalized = [];
     coinductive = Ids.create 8;
     eta_refused = Ids.create 8;
     inductive_records = Ids.create 8;
@@ -241,6 +242,7 @@ end = struct
       instance_projections = Ids.copy state.instance_projections;
       copattern_fields = Ids.copy state.copattern_fields;
       shown = state.shown;
+      bound_generalized = [];
     }
 
   let capture_with (session : session) ~max_steps capture =

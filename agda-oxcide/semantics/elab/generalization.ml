@@ -561,6 +561,33 @@ let generalize e (ctx : ctx) (g : generalization) term =
       List.iter (Core.freeze_meta e.core) metas;
       if Core.postponed e.core <> [] then
         finish_declaration ~defer:true e (Core.meta_count e.core);
+      (* A relevant instance argument that waited for the variables is
+         searched for now that they stand for bound ones, before the other
+         open metavariables take them as arguments. *)
+      let waiting =
+        List.filter
+          (fun obligation ->
+            obligation.instance_deferred && obligation.instance_relevant
+            && instance_meta obligation >= g.mark)
+          e.instance_obligations
+      in
+      if waiting <> [] then (
+        e.session.bound_generalized <-
+          List.map
+            (fun (meta, _, _) ->
+              let level, type_ = Ids.find e.session.kept_types meta in
+              (meta, level, type_))
+            variables;
+        Fun.protect
+          ~finally:(fun () -> e.session.bound_generalized <- [])
+          (fun () ->
+            List.iter
+              (fun obligation ->
+                if List.memq obligation e.instance_obligations then
+                  if Instances.resolve_obligation e ~final:false obligation then
+                    e.instance_obligations <-
+                      List.filter (( != ) obligation) e.instance_obligations)
+              waiting));
       let term = rescope e ctx metas term in
       let arity = ctx.level in
       let rec binders earlier = function
@@ -700,15 +727,16 @@ let signature ?(sorts = false) ?(compile_time = true) e (ctx : ctx)
     || e.instance_obligations != instances
     || Core.postponed e.core <> []
   then finish_declaration ~defer:true e (Core.meta_count e.core);
-  (* Agda generalizes over an instance argument whose search still waits;
-     agx does not yet, so it must not become an ordinary hidden argument. *)
-  List.iter
-    (fun obligation ->
-      if instance_meta obligation >= first && not obligation.instance_deferred
-      then
-        unsupported e obligation.instance_token
-          "an instance argument left to generalization")
-    e.instance_obligations;
+  (* Agda searches for an instance argument that still waits once the
+     generalizable variables are bound, as [computeGeneralization] runs
+     under [postponeInstanceConstraints]. *)
+  e.instance_obligations <-
+    List.map
+      (fun obligation ->
+        if instance_meta obligation >= first && not obligation.instance_deferred
+        then { obligation with instance_deferred = true }
+        else obligation)
+      e.instance_obligations;
   e.generalizing <- enclosing;
   let term, count = generalize e ctx g term in
   (term, sort, count)

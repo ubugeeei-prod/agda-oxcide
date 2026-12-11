@@ -58,8 +58,7 @@ resolution" section and of `Agda/TypeChecking/InstanceArguments.hs`:
   `OverlapLocal1` and `OverlapDupe` place overlap pragmas there. A
   top-level instance signature may be defined after its block.
 - An instance argument still waiting when a signature with generalizable
-  variables is generalized is refused as unsupported. Agda would generalize
-  it as an instance argument; agx must not make it an ordinary hidden one.
+  variables is generalized is searched once they are bound (see below).
 
 With `--backtracking-instance-search` (or its alias
 `--overlapping-instances`), each instance argument of a candidate is
@@ -266,12 +265,30 @@ applying the record module, where Agda's copy becomes one, is refused as
 unsupported until instances in applied modules are. `ch09/ex40` is
 accepted.
 
+## Waiting instance arguments in generalized signatures
+
+A relevant instance argument whose search still waited when a signature
+was generalized was refused as unsupported. Agda checks the signature
+under `postponeInstanceConstraints` and searches once the generalizable
+variables are bound. It does not make the argument a hidden one: in
+`Issue3358`, `x ∙ x` for a generalizable `G : Group` takes the instance
+field `IsG` of the bound `G`, and `Eq A` for a generalizable `A` is
+`InstanceNoCandidate` (`No instance of type Eq A was found in scope.`).
+
+Such an argument is now deferred like an irrelevant one. When the
+signature is generalized, after its variables' metavariables are frozen
+and before the remaining metavariables are made to take them, it is
+searched with those metavariables standing for bound variables
+(`bound_generalized`): their instance fields are candidates, as
+`instanceFields` makes those of context variables, and a frozen
+metavariable in a type is known rather than awaited. The solution
+mentions the frozen metavariable, which generalization then binds.
+`idem : (x : [ G ]) → (x ∙ x) ≡ x` applied to a concrete group computes
+with that group's operation, as in pinned Agda. A variable another
+one's type brings is shown by its own name, `Ord A` rather than
+`Ord xs.A`, as Agda shows it.
+
 ## Open questions
 
-- Generalization over waiting instance arguments. Agda does not make
-  such an argument a hidden one: in `Issue3358`, `x ∙ x` for a
-  generalizable `G : Group` waits until `G` is bound and then takes the
-  instance field of the bound variable. A goal that no candidate can
-  serve, as `Eq A` for a generalizable `A`, is `InstanceNoCandidate` there.
 - Instances declared in parameterized modules and copied by module
   application (`module N = M 3`, `open M 4`, `open Q q`).

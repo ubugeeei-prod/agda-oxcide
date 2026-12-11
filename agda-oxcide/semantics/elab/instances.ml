@@ -325,11 +325,17 @@ let collect e ctx ~relevant head =
   let found = ref [] in
   let add c = found := c :: !found in
   let waiting = ref false in
+  (* A generalizable variable being bound is frozen and stands for a bound
+     variable, whose type is known. *)
+  let bound meta =
+    e.session.bound_generalized <> [] && Core.meta_frozen e.core meta
+  in
   let matches type_ =
     match class_of e ctx.level type_ with
     | Some other -> other = head
     | None -> (
         match Core.force e.core type_ with
+        | VFlex (meta, _) when bound meta -> false
         | VFlex _ | VBlocked _ ->
             waiting := true;
             false
@@ -350,6 +356,7 @@ let collect e ctx ~relevant head =
   let rec fields depth term type_ irrelevant =
     Core.tick e.core;
     match Core.force e.core type_ with
+    | VFlex (meta, _) when bound meta -> ()
     | VFlex _ -> waiting := true
     | VDef (record, spine) when depth < 16 -> (
         match datatype_of e record with
@@ -406,6 +413,15 @@ let collect e ctx ~relevant head =
     | _ -> ()
   in
   locals 0 ctx.binders ctx.types ctx.env;
+  List.iter
+    (fun (meta, level, type_) ->
+      if level <= ctx.level then
+        let rec applied slot term =
+          if slot = level then term
+          else applied (slot + 1) (App (term, Var (ctx.level - 1 - slot)))
+        in
+        fields 0 (applied 0 (Meta meta)) type_ false)
+    e.session.bound_generalized;
   List.iter
     (fun scoped ->
       Core.tick e.core;
