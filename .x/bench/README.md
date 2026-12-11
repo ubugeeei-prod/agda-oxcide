@@ -546,3 +546,11 @@ Both development builds check 2,099 definitions in the pinned
 median retired instructions were 2,913.1 million before and 2,910.8 million
 after. Median peak RSS was 85.2 MiB in both builds.
 [Decision and corpus comparison](../decisions/0509_level_universe.md)
+
+## Disabling universe polymorphism per module
+
+Both development builds check 2,099 definitions in the pinned
+`Data/Nat/Properties.agda`. Over eleven alternating pairs on Darwin arm64,
+median retired instructions were 2,943.1 million before and 2,944.7 million
+after. Median peak RSS was 86.3 MiB in both builds.
+[Decision and corpus comparison](../decisions/0511_universe_monomorphism.md)
