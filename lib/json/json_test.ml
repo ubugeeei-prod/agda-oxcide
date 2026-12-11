@@ -1,4 +1,4 @@
-let describe, require, equal_int = Test.(describe, require, equal_int)
+let describe, assert_eq, equal_int = Test.(describe, assert_eq, equal_int)
 let equal_string, raises = Test.(equal_string, raises)
 let invalid_argument, fail, failf = Test.(invalid_argument, fail, failf)
 
@@ -146,9 +146,10 @@ let () =
         Json.object_
           (List.init count (fun index -> (string_of_int index, Json.null)))
       in
-      require (Json.member ~max_fields:3 (fields 3) "2" = Some Json.null) "last";
+      assert_eq ~expected:(Some Json.null)
+        (Json.member ~max_fields:3 (fields 3) "2");
       resource (fun () -> ignore (Json.member ~max_fields:3 (fields 4) "9"));
-      require (Json.member ~max_fields:0 (fields 0) "x" = None) "empty";
+      assert_eq ~expected:None (Json.member ~max_fields:0 (fields 0) "x");
       ignore (Json.member (fields 100_000) "x");
       resource (fun () -> ignore (Json.member (fields 100_001) "x")));
   (* The defaults admit 16 MiB, 100,000 nodes, and 128 levels. *)

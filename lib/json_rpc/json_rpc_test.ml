@@ -1,5 +1,5 @@
 let describe, require, equal_int = Test.(describe, require, equal_int)
-let equal_string, raises = Test.(equal_string, raises)
+let assert_eq, equal_string, raises = Test.(assert_eq, equal_string, raises)
 
 let () =
   describe "json_rpc" @@ fun it ->
@@ -46,7 +46,7 @@ let () =
         (fun read ->
           equal_string ~expected:"λ😀" (Option.get (read ()));
           equal_string ~expected:"" (Option.get (read ()));
-          require (read () = None) "clean EOF was not a boundary");
+          assert_eq ~expected:None (read ()));
       with_input
         "content-length: 4\r\n\
          Content-Type: application/vscode-jsonrpc; charset=utf8\r\n\
@@ -237,7 +237,7 @@ let () =
         Json_rpc.request
           (Json_rpc.notification ~method_:"hello" (Json.object_ []))
       in
-      require (note.id = None) "notification gained a response ID";
+      assert_eq ~expected:None note.id;
       List.iter
         (fun text ->
           raises ~expected:"invalid JSON-RPC request"
