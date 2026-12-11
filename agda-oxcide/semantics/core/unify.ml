@@ -182,21 +182,17 @@ and unify st solving level left right =
     | _ -> raise Mismatch);
     st.depth <- st.depth - 1)
 
-(* A neutral function and a type constructor can agree at a Pi type.
-   Compare their checked telescopes and applications to a fresh argument.
-   Distinct datatype heads remain nominal. *)
+(* Compare checked functions at a Pi type by applying them to a fresh
+   argument. The applications can determine universes left open by the
+   telescope equations. Distinct datatype heads remain nominal. *)
 and unify_partial_functions st solving level left left_spine right right_spine =
   let left_entry = global st left and right_entry = global st right in
-  let solve_telescope =
-    match (left_entry.definition, right_entry.definition) with
-    | Function { tree = Some _; _ }, Function { tree = Some _; _ } -> false
-    (* Comparing the applied datatype can determine a universe left open
-       in its telescope, as in [Set (a ⊔ ?b)] compared with [Set a]. *)
-    | Function { tree = Some _; _ }, Datatype { defined = true; _ }
-    | Datatype { defined = true; _ }, Function { tree = Some _; _ } ->
-        solving
-    | _ -> raise Mismatch
-  in
+  (match (left_entry.definition, right_entry.definition) with
+  | Function { tree = Some _; _ }, Function { tree = Some _; _ }
+  | Function { tree = Some _; _ }, Datatype { defined = true; _ }
+  | Datatype { defined = true; _ }, Function { tree = Some _; _ } ->
+      ()
+  | _ -> raise Mismatch);
   let consume type_ = function
     | EApp argument -> (
         tick st;
@@ -213,10 +209,10 @@ and unify_partial_functions st solving level left left_spine right right_spine =
       VPi (right_binder, right_domain, right_codomain) )
     when left_binder.visibility = right_binder.visibility
          && not (left_binder.irrelevant || right_binder.irrelevant) ->
-      unify st solve_telescope level left_domain right_domain;
+      unify st solving level left_domain right_domain;
       let fresh = VRigid (level, []) in
       let inner = level + 1 in
-      unify st solve_telescope inner
+      unify st solving inner
         (instantiate st left_codomain fresh)
         (instantiate st right_codomain fresh);
       unify st solving inner

@@ -468,6 +468,40 @@ let () =
       let captured = partial ~result "captured" set (Lam (binder, Var 2)) in
       let bound = partial ~result "bound" set (Lam (binder, Var 0)) in
       assert_eq ~expected:false (Unify.convertible st 1 captured bound));
+  it "should solve partial function universes without leaking trial assignments"
+    (fun () ->
+      let st = create () in
+      let binder = explicit "level" and domain = Def level_type in
+      let family name =
+        let type_ = Pi (binder, domain, Sort (Universe (Var 0))) in
+        add_global st ~name ~type_ ~type_value:(eval st [] type_) Axiom
+      in
+      let carrier = family "carrier" and other = family "other" in
+      let partial name family level =
+        let type_ = Pi (binder, domain, Sort (Universe level)) in
+        let id =
+          add_global st ~name ~type_ ~type_value:(eval st [] type_)
+            (Function
+               {
+                 tree = Some (Bind (Body (App (Def family, level))));
+                 constant = None;
+                 builtin = None;
+               })
+        in
+        VDef (id, [])
+      in
+      let universe = fresh_meta st in
+      let inferred = partial "inferred" carrier (Meta universe) in
+      let expected = partial "expected" carrier (Def level_zero) in
+      let different = partial "different" other (Def level_zero) in
+      assert_eq ~expected:false (Unify.convertible st 0 inferred expected);
+      assert_eq ~expected:Unify.Different
+        (Unify.probe_equate st 0 inferred different);
+      assert_eq ~expected:false (meta_solved st universe);
+      assert_eq ~expected:Unify.Fits (Unify.probe_equate st 0 inferred expected);
+      assert_eq ~expected:false (meta_solved st universe);
+      assert_eq ~expected:true (Unify.try_equate st 0 inferred expected);
+      assert_eq ~expected:true (meta_solved st universe));
   it "should compare a partial datatype with its eta-expanded alias" (fun () ->
       let st = create () in
       let data = datatype_family st and other = datatype_family st in

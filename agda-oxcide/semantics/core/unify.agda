@@ -8,6 +8,7 @@ open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.Unit using (⊤)
+open import Agda.Builtin.Sigma using (Σ; _,_)
 open import Agda.Primitive using (Level; _⊔_)
 
 module ReciprocalLevels where
@@ -43,6 +44,27 @@ iterate f (suc n) = f (iterate f n)
 -- when the checked argument telescopes are applied to a fresh variable.
 partial-functions-agree : ∀ k n → iterate (add-left k) n ≡ iterate (add-right k) n
 partial-functions-agree k n = refl
+
+module ProductPredicates where
+  Pair : Set
+  Pair = Σ Bool (λ _ → Bool)
+
+  Product : ∀ {a b} → (Bool → Set a) → (Bool → Set b) → Pair → Set (a ⊔ b)
+  Product P Q (x , y) = Σ (P x) (λ _ → Q y)
+
+  Pointwise : ∀ {a b} → (Bool → Bool → Set a) → (Bool → Bool → Set b) →
+              Pair → Pair → Set (a ⊔ b)
+  Pointwise R S (x , y) (u , v) = Σ (R x u) (λ _ → S y v)
+
+  data Box {a} (P : Pair → Set a) : Set a where
+    box : Box P
+
+  value : ∀ {a b} {P : Bool → Set a} {Q : Bool → Set b} → Box (Product P Q)
+  value = box
+
+  inferred : ∀ {a b} (R : Bool → Bool → Set a) (S : Bool → Bool → Set b) (xy : Pair) →
+             Box (Pointwise R S xy)
+  inferred R S xy = value
 
 module DatatypeAlias where
   data Index : ℕ → Set where
