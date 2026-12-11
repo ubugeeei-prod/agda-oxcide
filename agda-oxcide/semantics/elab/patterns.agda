@@ -192,3 +192,78 @@ module OperatorPartVariables where
 
   _ : let-bound 2 ≡ 5
   _ = refl
+
+------------------------------------------------------------------------
+-- Eliminating from Prop
+
+-- Under --prop, any two proofs of a proposition are definitionally equal.
+-- A match on a proof is therefore sound only if the result cannot tell
+-- the proofs apart. Agda 2.8.0 allows a match on a datatype in Prop only
+-- when the result type is itself in Prop, or when the match is absurd,
+-- so a datatype in Prop can be eliminated into a type of data or a
+-- universe only when it is empty.
+--
+-- The model reads a proposition as a type of canonical proofs that the
+-- checker identifies. An eliminator `f : P → B` is consistent with
+-- definitional irrelevance when it `Respects` that identification: it
+-- sends any two proofs to equal results. `into-irrelevant` and
+-- `from-empty` prove that both cases Agda allows always respect it.
+-- `TwoProofs` and `RelevantField` show that it fails otherwise: a large
+-- elimination from a proposition with two constructors identifies ⊤ with
+-- ⊥, and a proposition with a field of ℕ would identify 0 with 1.
+--
+-- The model does not cover definitional irrelevance in conversion,
+-- sorts and universe levels, records in Prop, or matches on indices. It is a
+-- specification proof about the model; agx refuses --prop at this commit,
+-- so there is no implementation to compare.
+module PropElimination where
+  data ⊥ : Set where
+
+  record ⊤ : Set where
+    constructor tt
+
+  Irrelevant : Set → Set
+  Irrelevant B = (x y : B) → x ≡ y
+
+  Respects : {P : Set} {ℓ : _} {B : Set ℓ} → (P → B) → Set ℓ
+  Respects {P} f = (x y : P) → f x ≡ f y
+
+  -- Into a proposition, any match respects irrelevance.
+  into-irrelevant : {P B : Set} → Irrelevant B → (f : P → B) → Respects f
+  into-irrelevant irrelevant f x y = irrelevant (f x) (f y)
+
+  -- From an empty proposition, any elimination does, even into Set.
+  from-empty : {P : Set} → (P → ⊥) → {ℓ : _} {B : Set ℓ} → (f : P → B) → Respects f
+  from-empty empty f x y with empty x
+  ... | ()
+
+  -- Two constructors: deciding which one was used is a large elimination
+  -- that cannot respect irrelevance.
+  module TwoProofs where
+    data Two : Set where
+      left right : Two
+
+    which : Two → Set
+    which left = ⊤
+    which right = ⊥
+
+    transport : {A B : Set} → A ≡ B → A → B
+    transport refl a = a
+
+    inconsistent : Respects which → ⊥
+    inconsistent respects = transport (respects left right) tt
+
+  -- One constructor with a field of ℕ: projecting the field is an
+  -- elimination into ℕ that cannot respect irrelevance.
+  module RelevantField where
+    data Boxed : Set where
+      box : ℕ → Boxed
+
+    unbox : Boxed → ℕ
+    unbox (box n) = n
+
+    zero≢one : zero ≡ suc zero → ⊥
+    zero≢one ()
+
+    inconsistent : Respects unbox → ⊥
+    inconsistent respects = zero≢one (respects (box zero) (box (suc zero)))
