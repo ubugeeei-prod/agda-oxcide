@@ -103,14 +103,8 @@ let register_watcher session =
           ]
       in
       [
-        object_
-          [
-            ("jsonrpc", Json.string "2.0");
-            ("id", watch_id);
-            ("method", Json.string "client/registerCapability");
-            ( "params",
-              object_ [ ("registrations", Json.array [ registration ]) ] );
-          ];
+        Json_rpc.call ~id:watch_id ~method_:"client/registerCapability"
+          (object_ [ ("registrations", Json.array [ registration ]) ]);
       ]
 
 let watch_response session value =

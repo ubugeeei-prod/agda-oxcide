@@ -30,5 +30,8 @@ val response : id:Json.t -> Json.t -> Json.t
 val error : id:Json.t -> code:int -> string -> Json.t
 (** An error response with a code and message. *)
 
+val call : id:Json.t -> method_:string -> Json.t -> Json.t
+(** A request to the peer with structured parameters: an object or an array. *)
+
 val notification : method_:string -> Json.t -> Json.t
 (** A notification with structured parameters: an object or an array. *)

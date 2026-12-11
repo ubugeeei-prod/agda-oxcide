@@ -232,12 +232,19 @@ let () =
       let response = Json_rpc.response ~id:(Option.get request.id) Json.null in
       equal_string ~expected:"123456789012345678901234567890"
         (Json.render (Option.get (Json.member response "id"))));
-  it "should keep notifications and invalid requests distinct" (fun () ->
+  it "should keep notifications, calls, and invalid requests distinct"
+    (fun () ->
       let note =
         Json_rpc.request
           (Json_rpc.notification ~method_:"hello" (Json.object_ []))
       in
       assert_eq ~expected:None note.id;
+      let call =
+        Json_rpc.request
+          (Json_rpc.call ~id:(Json.int 7) ~method_:"hello" (Json.array []))
+      in
+      assert_eq ~expected:(Some (Json.int 7)) call.id;
+      equal_string ~expected:"hello" call.method_;
       List.iter
         (fun text ->
           raises ~expected:"invalid JSON-RPC request"

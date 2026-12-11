@@ -150,8 +150,14 @@ let error ~id ~code message =
           [ ("code", Json.int code); ("message", Json.string message) ] );
     ]
 
-let notification ~method_ params =
-  (match params with
+let structured caller = function
   | Json.Object _ | Json.Array _ -> ()
-  | _ -> invalid_arg "Json_rpc.notification: expected structured parameters");
+  | _ -> invalid_arg (caller ^ ": expected structured parameters")
+
+let call ~id ~method_ params =
+  structured "Json_rpc.call" params;
+  envelope [ ("id", id); ("method", Json.string method_); ("params", params) ]
+
+let notification ~method_ params =
+  structured "Json_rpc.notification" params;
   envelope [ ("method", Json.string method_); ("params", params) ]
