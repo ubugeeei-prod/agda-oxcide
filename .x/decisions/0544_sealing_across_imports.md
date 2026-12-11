@@ -81,8 +81,9 @@ Each unfolds `hidden` in its own block and then, outside it, resolves an
 instance of `T 2` that only a sealed `hidden` leaves unambiguous. Pinned
 Agda 2.8.0 accepts such a root. `Sealed` is padded, as in the builtins test of
 decision 0493, so that its check spends enough kernel steps for an image to
-be captured, and later roots restore it from that image, so a disclosure that survived a block, a root, or an
-image would make the search ambiguous.
+be captured, and later roots restore it from that image. So a disclosure
+that survived a block, a root, or an image would make the search
+ambiguous.
 
 Probes outside the suite also gave the same verdicts for an abstract variant
 of `sealed_bottom`, an indexed datatype at a sealed index, and `agx check
