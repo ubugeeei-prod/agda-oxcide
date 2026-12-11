@@ -110,6 +110,40 @@ for records with eta too. The lambda's clauses run inside the enclosing
 clause, whose termination group is still open, so its calls are checked
 with the enclosing definition.
 
+## Productivity model
+
+Module `Productivity` of
+[`termination.agda`](../../agda-oxcide/semantics/elab/termination.agda)
+models a stream by its elements, `ℕ → A`, so every stream in the model is
+total. A corecursive equation `xs = F xs` is guarded when F is contractive:
+streams that agree on their first n elements are sent to streams that agree
+on their first n + 1. It proves:
+
+- `Fix.fixed`: over an inhabited A, a guarded equation has a solution,
+  `solution`, whose element i is settled after i + 1 unfoldings.
+- `Fix.unique`: any two solutions agree everywhere. So a guarded
+  corecursive definition denotes exactly one total stream.
+- `Nats`: `nats = 0 ∷ map suc nats` is guarded, and its solution has 3 at
+  index 3.
+- `Unguarded`: `xs = 0 ∷ tail xs` has the two solutions `0, 0, 0, …` and
+  `0, 1, 1, …`, so it is not guarded.
+- `Delay`: with ∞ as a record without eta, `♭ (♯ x)` reduces to x.
+
+The `pragmas_test.ml` case "should check corecursion as the productivity
+model" checks four programs with musical streams. `from n = cons n (♯ from
+(suc n))` is accepted. `bad = cons 0 (♯ tail bad)`, unguarded in the model,
+is rejected by the termination checker. `nats = cons 0 (♯ map suc nats)` is
+guarded in the model but also rejected, because the call is an argument of
+`map`: the syntactic check is incomplete with respect to the model.
+`♯ (♭ t) ≡ t` is rejected, as each suspension is a fresh function. Pinned
+Agda 2.8.0 gives the same four answers.
+
+The model does not prove that a definition the termination checker accepts
+is contractive. It omits the call matrices and guardedness parameter,
+dependent and indexed coinductive types, copatterns, and sizes. It is a
+specification proof about the stream model, and the test is a conformance
+test on four programs, not a refinement proof about `termination.ml`.
+
 ## Open questions
 
 - `INLINE` on a coinductive constructor turns a clause returning it into
