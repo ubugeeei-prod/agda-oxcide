@@ -48,7 +48,9 @@ because Agda's unreduced term and agx's value are definitionally equal.
 Once a computation has a withheld reflection, agx refuses, rather than
 rejects, any computation that is not canonical. agx also refuses an error
 message that shows a term. `quoteTC` of a value that holds a stand-in is
-refused.
+refused. Like any reflected term, a stand-in is read by de Bruijn index in
+the context where it is unquoted, so one made under `extendContext` and
+unquoted outside it can name a different variable or none, as in Agda.
 
 | Operation | Result |
 | --- | --- |

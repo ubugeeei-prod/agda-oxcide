@@ -719,4 +719,20 @@ applied = refl
       rejects ~options:"{-# OPTIONS --allow-exec #-}\n" (header ^ exec)
         "unsupported: option --allow-exec";
       rejects ~options:"{-# OPTIONS --safe --allow-exec #-}\n" (header ^ exec)
-        "--allow-exec")
+        "--allow-exec");
+  it "should read a withheld term by de Bruijn index where it is unquoted"
+    (fun () ->
+      let quoted =
+        "bindTC (extendContext \"y\" (vArg (def (quote ℕ) [])) (bindTC \
+         (unquoteTC {A = ℕ} (var 0 [])) quoteTC))"
+      in
+      (* Agda 2.8.0 accepts the first and rejects the second. *)
+      accepts
+        (header
+       ^ "open import Agda.Builtin.Equality\nf : ℕ → ℕ\nf = unquote λ h → "
+       ^ quoted
+       ^ " λ t → unify h (lam visible (abs \"z\" t))\nok : f 3 ≡ 3\nok = refl\n"
+        );
+      rejects
+        (header ^ "x : ℕ\nx = unquote λ h → " ^ quoted ^ " (unify h)\n")
+        "a reflected variable is out of scope")

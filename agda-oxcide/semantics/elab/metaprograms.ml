@@ -30,7 +30,7 @@ type run = {
      a type from [getContext]. *)
   mutable withheld : bool;
   (* The withheld terms, by key: the value each stands for and its type. *)
-  stand_ins : (int, value * value Lazy.t) Hashtbl.t;
+  stand_ins : (int, term * term Lazy.t * int) Hashtbl.t;
   (* [withNormalisation]'s setting, which [askNormalisation] reads. *)
   mutable normalising : bool;
   (* The context the computation started in: [inContext] extends it. *)
@@ -41,9 +41,13 @@ type run = {
    would build from the unreduced term it holds and agx cannot. It is an
    application of the erased stand-in to a key, which no computation can
    take apart. Unquoted, it is the value it stands for. *)
-let withhold r value type_ =
+let withhold r (ctx : ctx) value type_ =
   let key = Hashtbl.length r.stand_ins in
-  Hashtbl.replace r.stand_ins key (value, type_);
+  let core = r.e.core in
+  Hashtbl.replace r.stand_ins key
+    ( Core.quote core ctx.level value,
+      lazy (Core.quote core ctx.level (Lazy.force type_)),
+      ctx.level );
   r.withheld <- true;
   VDef (Core.erased, [ EApp (VLit (Metavariable key)) ])
 
@@ -160,8 +164,23 @@ let rec unreflect r ctx value expected =
   | VDef (id, [ EApp key ]) when id = Core.erased -> (
       match view r key with
       | VLit (Metavariable key) when Hashtbl.mem r.stand_ins key ->
-          let value, type_ = Hashtbl.find r.stand_ins key in
-          typed (Core.quote e.core ctx.level value) (Lazy.force type_)
+          (* Like a reflected term, it is read by de Bruijn index in the
+             context where it is unquoted. *)
+          let term, type_, level = Hashtbl.find r.stand_ins key in
+          let at term =
+            if
+              level > ctx.level
+              && Core.free_in_range ctx.level (level - ctx.level) term
+            then raise (Failed "a reflected variable is out of scope");
+            let env =
+              List.init level (fun index ->
+                  let target = ctx.level - 1 - index in
+                  if target >= 0 then VRigid (target, [])
+                  else VDef (Core.erased, []))
+            in
+            Core.eval e.core env term
+          in
+          typed (quote e ctx (at term)) (at (Lazy.force type_))
       | value -> non_canonical r ~value "term")
   | VCon (id, [ index; spine ]) when id = kit.var -> (
       (* Agda numbers the variables of the context only. *)
@@ -404,25 +423,25 @@ let rec run r ctx computation continuations =
       | Some "AGDATCMINFERTYPE", [ term ] ->
           let type_ = inferred r ctx term in
           proceed r ctx
-            (withhold r type_ (lazy (sort_of r ctx type_)))
+            (withhold r ctx type_ (lazy (sort_of r ctx type_)))
             continuations
       | Some "AGDATCMCHECKTYPE", [ term; type_ ] ->
           let type_ = eval e ctx (fst (type_of r ctx type_)) in
           let term = unreflect r ctx term type_ in
           proceed r ctx
-            (withhold r (eval e ctx term) (lazy type_))
+            (withhold r ctx (eval e ctx term) (lazy type_))
             continuations
       | Some ("AGDATCMNORMALISE" | "AGDATCMREDUCE"), [ term ] ->
           let type_ = eval e ctx (fresh_meta e ctx) in
           let term = unreflect r ctx term type_ in
           proceed r ctx
-            (withhold r (eval e ctx term) (lazy type_))
+            (withhold r ctx (eval e ctx term) (lazy type_))
             continuations
       | Some "AGDATCMQUOTETERM", [ _; type_; value ] ->
           if mentions_stand_in r value then
             unsupported e r.token
               "quoteTC of a value that holds a withheld term";
-          proceed r ctx (withhold r value (lazy type_)) continuations
+          proceed r ctx (withhold r ctx value (lazy type_)) continuations
       | Some "AGDATCMUNQUOTETERM", [ _; type_; term ] ->
           proceed r ctx (eval e ctx (unreflect r ctx term type_)) continuations
       | Some "AGDATCMGETTYPE", [ name_value ] ->
@@ -432,7 +451,7 @@ let rec run r ctx computation continuations =
               (Quotation.free_parameters e { r.kit with outer = ctx.level } id)
           in
           proceed r ctx
-            (withhold r type_ (lazy (sort_of r ctx type_)))
+            (withhold r ctx type_ (lazy (sort_of r ctx type_)))
             continuations
       | Some "AGDATCMGETDEFINITION", [ name_value ] ->
           proceed r ctx (definition r ctx (name r name_value)) continuations
@@ -639,7 +658,7 @@ and context r ctx =
             let type_ = Lazy.force type_ in
             let inner = Context.truncate ctx slot in
             let sort = lazy (Kernel.core_infer e inner type_) in
-            let stand = withhold r (eval e inner type_) sort in
+            let stand = withhold r inner (eval e inner type_) sort in
             Quotation.construct pair
               [
                 Lit (Core.text name);
