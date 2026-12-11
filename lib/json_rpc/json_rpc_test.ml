@@ -169,11 +169,16 @@ let () =
         | exception Json_rpc.Framing_error message -> `Error message
       in
       let exhausted = `Error "message body byte budget exhausted" in
+      let show = function
+        | `Length length -> "length " ^ string_of_int length
+        | `End -> "end of input"
+        | `Error message -> "error: " ^ message
+      in
       let check ~max_bytes value digits =
         let expected =
           if value <= max_bytes then `Length value else exhausted
         in
-        require (length ~max_bytes digits = expected) digits
+        assert_eq ~show ~expected (length ~max_bytes digits)
       in
       for max_bytes = 0 to 120 do
         for value = 0 to 130 do
@@ -182,9 +187,8 @@ let () =
         done
       done;
       check ~max_bytes:max_int max_int (string_of_int max_int);
-      require
-        (length ~max_bytes:max_int (string_of_int max_int ^ "0") = exhausted)
-        "a digit past max_int");
+      assert_eq ~show ~expected:exhausted
+        (length ~max_bytes:max_int (string_of_int max_int ^ "0")));
   (* A frame may carry 32 header fields and no more. *)
   it "should accept at most 32 header fields per frame" (fun () ->
       let fields count = List.init count (fun _ -> "X: y\r\n") in
