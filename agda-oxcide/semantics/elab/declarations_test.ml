@@ -261,6 +261,23 @@ mutual
     nil : Forest
     cons : Tree → Forest → Forest
 |};
+      (* Signatures in nested [abstract] and [private] blocks come first too,
+         and keep their sealing. *)
+      let sealed =
+        {|
+mutual
+  abstract
+    even : ℕ → Bool
+    even zero = true
+    even (suc n) = odd n
+  private
+    odd : ℕ → Bool
+    odd zero = false
+    odd (suc n) = even n
+|}
+      in
+      accepts sealed;
+      rejects (sealed ^ "a : even 0 ≡ true\na = refl\n") "!=<";
       rejects "mutual\n  f : ℕ → ℕ\n  g : ℕ → ℕ\n  g n = f n\n"
         "missing definition of f";
       (* Signatures themselves are still read in order. *)

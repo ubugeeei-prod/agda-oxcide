@@ -572,32 +572,43 @@ and mutual e ctx (inner : Parse.declaration list) =
   in
   List.iter refuse inner;
   (* Declare every signature and datatype header first, in source order, then
-     check the rest: a body may use a name whose signature comes later. *)
+     check the rest: a body may use a name whose signature comes later. As
+     Agda's nicifier distributes [private] and [abstract] over the
+     declarations of such a block, the signatures and headers inside one take
+     part too, declared with the block's access and sealing. *)
   let fixities = e.fixities in
   e.fixities <- declared_fixities e fixities inner;
-  let rest =
-    List.filter
-      (fun (declaration : Parse.declaration) ->
-        match declaration.decl with
-        | Parse.Signature _ ->
-            declare_one e ctx declaration;
-            false
-        | Parse.Data { name; params; signature = Some signature; _ } ->
-            let id =
-              data_header e ctx declaration.token name params signature
-            in
-            e.headers <- id :: e.headers;
-            true
-        | Parse.Record { name; params; signature = Some signature; _ } ->
-            let id =
-              data_header e ctx declaration.token name params signature
-                ~is_record:true
-            in
-            e.headers <- id :: e.headers;
-            true
-        | _ -> true)
-      inner
+  let rec header (declaration : Parse.declaration) =
+    match declaration.decl with
+    | Parse.Signature _ ->
+        declare_one e ctx declaration;
+        None
+    | Parse.Data { name; params; signature = Some signature; _ } ->
+        let id = data_header e ctx declaration.token name params signature in
+        e.headers <- id :: e.headers;
+        Some declaration
+    | Parse.Record { name; params; signature = Some signature; _ } ->
+        let id =
+          data_header e ctx declaration.token name params signature
+            ~is_record:true
+        in
+        e.headers <- id :: e.headers;
+        Some declaration
+    | Parse.Block (Parse.Private, inner) ->
+        let private_ = e.private_ in
+        e.private_ <- true;
+        let inner = List.filter_map header inner in
+        e.private_ <- private_;
+        Some { declaration with decl = Parse.Block (Parse.Private, inner) }
+    | Parse.Block (Parse.Abstract, inner) ->
+        let kept = ref [] in
+        sealed_block e Sealing_abstract (fun () ->
+            kept := List.filter_map header inner);
+        let inner = !kept in
+        Some { declaration with decl = Parse.Block (Parse.Abstract, inner) }
+    | _ -> Some declaration
   in
+  let rest = List.filter_map header inner in
   e.fixities <- fixities;
   ignore (declarations_in_block e (hide e.defined ctx) rest)
 
