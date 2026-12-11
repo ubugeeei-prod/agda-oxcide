@@ -37,6 +37,19 @@ let () =
       require
         (Exec.contains result.stdout ".x/verify/verify.exe")
         "native verifier disappeared");
+  it "should forward forced verification and bypass the shared build cache"
+    (fun () ->
+      let result = invoke [ "--plan"; "check"; "--full"; "--no-cache" ] in
+      require (result.status = Exec.Exited 0) result.stderr;
+      require
+        (Exec.contains result.stdout
+           "\"dune\" \"build\" \"--cache=disabled\" \".x/verify/verify.exe\"")
+        "the verifier build can still use the shared cache";
+      require
+        (Exec.contains result.stdout
+           "\"_build/default/.x/verify/verify.exe\" \"all\" \"--full\" \
+            \"--no-cache\"")
+        "the verification options were not forwarded");
   it "should ensure that forwarded arguments are literal" (fun () ->
       let marker = "not shell: $(exit 97)" in
       let result = invoke [ "--plan"; "bench"; marker ] in
@@ -71,7 +84,7 @@ let () =
       require (all.status = Exec.Exited 0) "snapshot test planning failed";
       require
         (Exec.contains all.stdout
-           "\"_build/default/.x/verify/verify.exe\" \"native\"")
+           "\"_build/default/.x/verify/verify.exe\" \"native\" \"--full\"")
         "snapshot collection bypassed the native test workflow";
       let targeted = invoke [ "--plan"; "snap"; "test"; "@lib/diag/runtest" ] in
       require (targeted.status = Exec.Exited 0) "targeted snapshot plan failed";

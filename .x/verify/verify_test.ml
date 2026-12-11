@@ -381,27 +381,32 @@ let () =
                 if Sys.file_exists trace then Sys.remove trace;
                 List.sort String.compare paths
               in
-              let proofs () =
+              let proofs flags =
                 run_with_exit
                   ~environment:(environment directory "allowed")
                   0
-                  [ "proofs"; "--agda"; agda ]
+                  ([ "proofs"; "--agda"; agda ] @ flags)
               in
-              ignore (proofs ());
+              let both = [ ".x/x.agda"; "agda-oxcide/syntax/lex/lex.agda" ] in
+              ignore (proofs [ "--no-cache" ]);
+              require (checked () = both) "uncached proofs did not run";
+              ignore (proofs []);
               require
-                (checked () = [ ".x/x.agda"; "agda-oxcide/syntax/lex/lex.agda" ])
-                "the first run did not check both proofs";
-              let result = proofs () in
+                (checked () = both)
+                "the uncached run left reusable proof results";
+              let result = proofs [] in
               require (checked () = []) "an unchanged proof was checked again";
               require
                 (Exec.contains result.stdout
                    "2 safe specifications · 2 unchanged")
                 "the summary did not report the reused proofs";
+              ignore (proofs [ "--full"; "--no-cache" ]);
+              require (checked () = both) "forced proofs reused cached results";
               Out_channel.with_open_bin "agda-oxcide/syntax/lex/lex.agda"
                 (fun channel ->
                   output_string channel
                     "{-# OPTIONS --safe --without-K #-}\n-- edited\n");
-              ignore (proofs ());
+              ignore (proofs []);
               require
                 (checked () = [ "agda-oxcide/syntax/lex/lex.agda" ])
                 "only the edited directory should be checked again"));

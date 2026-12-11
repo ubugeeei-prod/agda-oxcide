@@ -87,10 +87,13 @@ let mutator = "_build/default/.x/mutate/mutate_run.exe"
 let coverage = "_build/default/.x/cover/cover_run.exe"
 let snapshots = "_build/default/.x/snap/snap_run.exe"
 
-let verify action =
+let verify action arguments =
   if not !dry_run then heading "▶ Prepare verification runner";
-  build [ ".x/verify/verify.exe" ];
-  opam [ verifier; action ]
+  let cache =
+    if List.mem "--no-cache" arguments then [ "--cache=disabled" ] else []
+  in
+  build (cache @ [ ".x/verify/verify.exe" ]);
+  opam (verifier :: action :: arguments)
 
 let toolchain () =
   run
@@ -145,15 +148,21 @@ let usage =
    <setup|build|test|check|fmt|fmt-check|oracle|corpus|toolchain|bench|bench-agda|profile|benchmark|dashboard|mutate|cover|snap>\n\
    Benchmark, profile, corpus, mutate, cover, and snapshot arguments are \
    forwarded unchanged.\n\
+   check and test accept --full to rerun verification and --no-cache to also \
+   bypass cached proofs and Dune's shared build cache.\n\
    --plan prints argument vectors without executing commands.\n\
    --system uses the current environment without invoking Nix."
 
 let valid = function
   | [
-      ( "setup" | "build" | "test" | "check" | "fmt" | "fmt-check" | "oracle"
-      | "toolchain" | "dashboard" );
+      ( "setup" | "build" | "fmt" | "fmt-check" | "oracle" | "toolchain"
+      | "dashboard" );
     ] ->
       true
+  | ("check" | "test") :: flags ->
+      List.for_all
+        (function "--full" | "--no-cache" -> true | _ -> false)
+        flags
   | ("bench" | "bench-agda" | "profile" | "corpus") :: _ -> true
   | ("snap" | "cover") :: _ -> true
   | "mutate" :: _ :: _ -> true
@@ -196,11 +205,11 @@ let dispatch = function
   | [ "setup" ] -> setup ()
   | [ "toolchain" ] -> toolchain ()
   | [ "build" ] -> build [ "--profile"; "dev"; "@all" ]
-  | [ "test" ] -> verify "native"
-  | [ "check" ] -> verify "all"
+  | "test" :: arguments -> verify "native" arguments
+  | "check" :: arguments -> verify "all" arguments
   | [ "fmt" ] -> opam [ "dune"; "fmt" ]
   | [ "fmt-check" ] -> build [ "@fmt" ]
-  | [ "oracle" ] -> verify "oracle"
+  | [ "oracle" ] -> verify "oracle" []
   | "corpus" :: arguments ->
       build
         [ "--profile"; "dev"; "agda-oxcide/bin/agx.exe"; ".x/bench/bench.exe" ];
@@ -232,7 +241,8 @@ let dispatch = function
       if not (List.for_all (String.starts_with ~prefix:"@") targets) then
         invalid_arg "x snap test: expected Dune aliases beginning with @";
       capture_snapshots := true;
-      if targets = [] then verify "native" else build ("--force" :: targets)
+      if targets = [] then verify "native" [ "--full" ]
+      else build ("--force" :: targets)
   | "snap" :: arguments ->
       build [ ".x/snap/snap_run.exe" ];
       opam (snapshots :: arguments)

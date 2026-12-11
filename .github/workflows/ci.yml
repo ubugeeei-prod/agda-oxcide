@@ -78,7 +78,7 @@ jobs:
             .tools/cranelift
           key: cranelift-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('agda-oxcide/native/cranelift/Cargo.toml', 'agda-oxcide/native/cranelift/Cargo.lock', 'flake.nix', 'flake.lock') }}
       - name: Check build, formatting, fixtures, specifications, and native tests
-        run: nix run .#x -- check
+        run: nix run .#x -- check --full --no-cache
       - name: Render verified progress evidence
         run: |
           nix develop --command opam exec --switch=. -- \

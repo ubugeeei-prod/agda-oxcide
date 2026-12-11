@@ -48,10 +48,18 @@ tasks may invoke Dune themselves and must not retain a parent Dune build session
 | `bench` / `bench-agda` | Measure primitives / production checking stages |
 | `profile` | Sample heap allocations with source locations |
 | `benchmark` | Retain raw measurements and their environment |
-| `dashboard` | Render the README figure after a successful `check` |
+| `dashboard` | Render the README figure after a successful `check --full` |
 | `mutate` | Report mutants of a directory that its tests do not notice |
 | `cover` | Report the lines and decision outcomes that no test reaches |
 | `snap` | Collect, review, and accept explicit test snapshot proposals |
+
+`./x check` and `./x test` rerun Dune test actions when their dependencies
+change. The full workspace audits still run during `check`, which also reuses
+successful Agda checks when their inputs match. `./x check --full` reruns all
+test actions and Agda checks and writes the verification report used by the
+dashboard. Add `--no-cache` to bypass Agda proof stamps and Dune's shared build
+cache. `--no-cache` also implies `--full`. Dune still reuses unchanged artifacts
+in the existing build directory during a forced verification.
 
 Keep snapshot baselines in `.snap/` next to their test suites. Run
 `./x snap test` to collect snapshot mismatches. Pass Dune aliases to limit

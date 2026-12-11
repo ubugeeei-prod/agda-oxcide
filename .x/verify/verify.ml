@@ -7,6 +7,8 @@ let fail message = raise (Failed message)
 let log_number = ref 0
 let native_cases = ref 0
 
+type verification = Incremental | Full | Uncached
+
 let excerpt_limit () =
   if Sys.getenv_opt "AGX_DEV_OUTPUT" = Some "compact" then 1600 else 8000
 
@@ -119,15 +121,21 @@ let run_stdout arguments =
            (Progress.failure_excerpt ~limit:(excerpt_limit ())
               ~stdout:result.stdout ~stderr:result.stderr))
 
-let progress_environment () =
-  Unix.environment () |> Array.to_list
-  |> List.filter (fun entry ->
-         not (String.starts_with ~prefix:"AGX_TEST_PROGRESS=" entry))
-  |> fun entries -> Array.of_list ("AGX_TEST_PROGRESS=1" :: entries)
+let progress_environment ~mode =
+  let retained =
+    Unix.environment () |> Array.to_list
+    |> List.filter (fun entry ->
+           not
+             (String.starts_with ~prefix:"AGX_TEST_PROGRESS=" entry
+             || mode = Uncached
+                && String.starts_with ~prefix:"DUNE_CACHE=" entry))
+  in
+  let cache = if mode = Uncached then [ "DUNE_CACHE=disabled" ] else [] in
+  Array.of_list ("AGX_TEST_PROGRESS=1" :: (cache @ retained))
 
-let run_live progress label arguments =
+let run_live ~mode progress label arguments =
   Progress.start progress label;
-  let environment = progress_environment () in
+  let environment = progress_environment ~mode in
   try
     let result =
       Exec.run ~environment ~timeout:5400.
@@ -376,7 +384,7 @@ type background = {
 let native_timeout = 5400.
 let native_output_limit = 64 * 1024 * 1024
 
-let start_background arguments =
+let start_background ~mode arguments =
   incr log_number;
   let directory = log_directory () in
   make_directory directory;
@@ -399,7 +407,8 @@ let start_background arguments =
         let stdout = log ".stdout.log" in
         let stderr = log ".stderr.log" in
         Unix.create_process_env (List.hd arguments) (Array.of_list arguments)
-          (progress_environment ()) input stdout stderr)
+          (progress_environment ~mode)
+          input stdout stderr)
   in
   { pid; arguments; base; started = Unix.gettimeofday (); status = None }
 
@@ -432,12 +441,12 @@ let background_failure background =
        (Progress.failure_excerpt ~limit:(excerpt_limit ())
           ~stdout:(read ".stdout.log") ~stderr:(read ".stderr.log")))
 
-let check_proofs ?background progress agda =
+let check_proofs ?background ~mode progress agda =
   phase ~announce:true progress "Check specifications with Agda" (fun () ->
       let module Directories = Map.Make (String) in
       let targets = proof_targets () in
       let total = List.length targets in
-      let checker = proof_checker agda in
+      let checker = lazy (proof_checker agda) in
       let invocation path =
         [
           agda;
@@ -461,13 +470,18 @@ let check_proofs ?background progress agda =
       in
       let stamp inputs path =
         Filename.concat proof_cache
-          (proof_key ~checker (List.tl (invocation path)) inputs)
+          (proof_key ~checker:(Lazy.force checker)
+             (List.tl (invocation path))
+             inputs)
       in
       let unchanged, changed =
-        List.partition
-          (fun path ->
-            Sys.file_exists (stamp (inputs (Filename.dirname path)) path))
-          targets
+        if mode = Uncached then ([], targets)
+        else
+          List.partition
+            (fun path ->
+              let key = stamp (inputs (Filename.dirname path)) path in
+              mode = Incremental && Sys.file_exists key)
+            targets
       in
       (* Record a success only when the sources still match the inputs that
          were read before Agda started; an edit during the run is checked
@@ -515,11 +529,11 @@ let check_proofs ?background progress agda =
           active;
         Hashtbl.iter (fun pid _ -> ignore (Unix.waitpid [] pid)) active
       in
-      if changed <> [] then make_directory proof_cache;
+      if mode <> Uncached && changed <> [] then make_directory proof_cache;
       let finish () =
         stop ();
         (* A stamp that cannot be written only means the proof runs again. *)
-        try record () with Sys_error _ -> ()
+        if mode <> Uncached then try record () with Sys_error _ -> ()
       in
       Fun.protect ~finally:finish (fun () ->
           (* Check one source per directory at a time. Agda resolves local
@@ -596,8 +610,15 @@ let check_toolchain progress =
            ]);
       Printf.sprintf "OxCaml %s · %d locked packages" compiler packages)
 
-let native_build ~format =
-  [ "dune"; "build"; "--no-buffer"; "--force"; "@all"; "@runtest" ]
+let native_build ~mode ~format =
+  let flags =
+    match mode with
+    | Incremental -> []
+    | Full -> [ "--force" ]
+    | Uncached -> [ "--force"; "--cache=disabled" ]
+  in
+  [ "dune"; "build"; "--no-buffer" ]
+  @ flags @ [ "@all"; "@runtest" ]
   @ if format then [ "@fmt" ] else []
 
 (* Replay what the concurrent build has written so far, then follow it until
@@ -659,10 +680,11 @@ let follow_native progress background =
       stop_background background;
       raise error
 
-let check_native progress ~format =
+let check_native progress ~mode ~format =
   check_toolchain progress;
   let output =
-    run_live progress "Build and test native targets" (native_build ~format)
+    run_live ~mode progress "Build and test native targets"
+      (native_build ~mode ~format)
   in
   native_cases := count_cases output
 
@@ -1263,26 +1285,28 @@ let check_dependencies () =
    use the time that the build spends compiling and testing. The dependency
    audit runs first because it asks Dune for a report and Dune serializes
    access to the build directory. *)
-let check_all progress agda =
+let check_all ~mode progress agda =
   let native = ref None in
   Fun.protect
     ~finally:(fun () -> Option.iter stop_background !native)
     (fun () ->
       phase ~announce:true progress "Audit workspace inputs" (fun () ->
           check_dependencies ();
-          native := Some (start_background (native_build ~format:true));
+          native :=
+            Some (start_background ~mode (native_build ~mode ~format:true));
           check_naming ();
           check_io_boundaries ();
           Printf.sprintf "%d pinned fixtures" (check_fixtures ()));
       let background = Option.get !native in
       check_toolchain progress;
-      check_proofs ~background progress agda;
+      check_proofs ~background ~mode progress agda;
       native_cases := count_cases (follow_native progress background))
 
 let usage =
   "Usage: verify \
    <all|native|proofs|self|fixtures|oracle|naming|dependencies|io-boundaries|licenses> \
-   [--agda PATH]"
+   [--agda PATH]\n\
+   all, native, and proofs also accept [--full] [--no-cache]."
 
 let record_verification () =
   let sources = List.concat_map files implementation_roots in
@@ -1340,12 +1364,24 @@ let record_verification () =
 
 let print_logs () = Printf.printf "Logs  %s/\n%!" (log_directory ())
 
+let parse_invocation () =
+  match Array.to_list Sys.argv with
+  | _ :: action :: arguments ->
+      let supports_mode = List.mem action [ "all"; "native"; "proofs" ] in
+      let rec options agda mode = function
+        | [] -> Some (action, agda, mode)
+        | "--agda" :: path :: rest -> options path mode rest
+        | "--full" :: rest when supports_mode ->
+            options agda (if mode = Uncached then Uncached else Full) rest
+        | "--no-cache" :: rest when supports_mode -> options agda Uncached rest
+        | _ -> None
+      in
+      options "agda" Incremental arguments
+  | _ -> None
+
 let main () =
-  let action, agda =
-    match Array.to_list Sys.argv with
-    | [ _; action ] -> (action, "agda")
-    | [ _; action; "--agda"; path ] -> (action, path)
-    | _ -> ("invalid", "agda")
+  let action, agda, mode =
+    Option.value ~default:("invalid", "agda", Incremental) (parse_invocation ())
   in
   let progress = make_progress () in
   match action with
@@ -1353,18 +1389,18 @@ let main () =
       print_endline usage;
       0
   | "all" ->
-      check_all progress agda;
+      check_all ~mode progress agda;
       phase progress "Check specifications with agx" (fun () ->
           check_self ~build:false);
-      record_verification ();
+      if mode <> Incremental then record_verification ();
       print_logs ();
       0
   | "native" ->
-      check_native progress ~format:false;
+      check_native progress ~mode ~format:false;
       print_logs ();
       0
   | "proofs" ->
-      check_proofs progress agda;
+      check_proofs ~mode progress agda;
       print_logs ();
       0
   | "self" ->

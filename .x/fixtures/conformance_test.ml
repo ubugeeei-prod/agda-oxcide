@@ -397,9 +397,12 @@ let () =
   in
   describe suite @@ fun it ->
   let root =
-    match Sys.getenv_opt "DUNE_SOURCEROOT" with
-    | Some root -> root
-    | None -> failf "expected DUNE_SOURCEROOT from the test action"
+    match
+      (Sys.getenv_opt "AGX_CONFORMANCE_ROOT", Sys.getenv_opt "DUNE_SOURCEROOT")
+    with
+    | Some root, _ | None, Some root -> root
+    | None, None ->
+        failf "expected a conformance workspace root from the test action"
   in
   Unix.chdir root;
   let tree_bytes dump =
