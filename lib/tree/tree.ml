@@ -216,16 +216,11 @@ module Query = struct
     !found
 
   let ancestors combine initial view =
-    let result = ref initial in
-    let current = ref view.parent in
-    while Option.is_some !current do
-      match !current with
-      | None -> ()
-      | Some parent ->
-          result := combine !result parent;
-          current := parent.parent
-    done;
-    !result
+    let rec climb result = function
+      | None -> result
+      | Some parent -> climb (combine result parent) parent.parent
+    in
+    climb initial view.parent
 
   (* The index of the last child starting at or before [relative]. Taking the
      upper bound skips zero-width recovery nodes at the same offset. *)
