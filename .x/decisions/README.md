@@ -47,3 +47,4 @@ numbers, name the file.
 | 0460 | [`0460_builtin_shape_order`](0460_builtin_shape_order.md), [`0460_module_names_match_files`](0460_module_names_match_files.md) |
 | 0468 | [`0468_binder_patterns`](0468_binder_patterns.md), [`0468_literal_split_fallback`](0468_literal_split_fallback.md) |
 | 0483 | [`0483_instance_search`](0483_instance_search.md), [`0483_literal_views`](0483_literal_views.md) |
+| 0493 | [`0493_builtins_once_per_session`](0493_builtins_once_per_session.md), [`0493_overloaded_projections`](0493_overloaded_projections.md) |
