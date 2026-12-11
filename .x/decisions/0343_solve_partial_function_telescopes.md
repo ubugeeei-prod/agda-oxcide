@@ -22,5 +22,8 @@ heads retain a definite mismatch.
 The pinned `Data.List.Membership.Setoid.Properties` now checks all 451
 definitions, including `∈-cartesianProduct⁻` at 333:31.
 
+The [compatibility replay and performance samples](../bench/history/2026_12_11_partial_function_telescopes/README.md)
+record the downstream diagnostics and costs on accepted controls.
+
 [Agda 2.8.0 function eta equality](https://agda.readthedocs.io/en/v2.8.0/language/lambda-abstraction.html#eta-equality) ·
 [Agda 2.8.0 record eta expansion](https://agda.readthedocs.io/en/v2.8.0/language/record-types.html#eta-expansion)
