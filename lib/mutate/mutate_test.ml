@@ -1,4 +1,5 @@
-let describe, require, equal_int = Test.(describe, require, equal_int)
+let describe, assert_eq = Test.(describe, assert_eq)
+let require, equal_int = Test.(require, equal_int)
 let equal_string, raises = Test.(equal_string, raises)
 let failf = Test.failf
 
@@ -9,13 +10,7 @@ let () =
       (fun (site : Mutate.site) -> site.description)
       (Mutate.sites ~first:0 source)
   in
-
-  let equal_strings ~expected actual =
-    equal_string
-      ~expected:(String.concat " | " expected)
-      (String.concat " | " actual)
-  in
-
+  let equal_strings = assert_eq ~show:(String.concat " | ") in
   let parses text =
     match Parse.implementation (Lexing.from_string text) with
     | _ -> ()
@@ -62,7 +57,7 @@ let () =
           (fun (site : Mutate.site) -> site.id)
           (Mutate.sites ~first:40 "let a = 1\nlet b = 2\n")
       in
-      equal_strings ~expected:[ "40"; "41" ] (List.map string_of_int ids));
+      assert_eq ~expected:[ 40; 41 ] ids);
   it "should ensure that positions are lines and byte columns" (fun () ->
       match Mutate.sites ~first:0 "let a =\n  f   10\n" with
       | [ site ] ->
