@@ -52,7 +52,15 @@ agx reports these warnings where Agda does:
 - `PatternShadowsConstructor` when a clause's variables are named, at its
   leaf or absurd split: a variable written in the clause, not an as-pattern
   name, whose type is a datatype, or a record that allows matching, with a
-  constructor of the same name.
+  constructor of the same name. Agda types the variable under the clause's
+  own patterns. The case tree reaches the clause after those splits and
+  perhaps after other clauses' splits, which only refine the type. So a type
+  that is no such datatype at the leaf is none in Agda either. In a row that
+  another clause's split reached (an inexact row), the type may be a datatype
+  only because of that split. Pinned Agda 2.8.0 accepts `f false y = y;
+  f b x = b` with `x : T b` and `T true` a datatype with constructor `x`.
+  There the warning is undecided, as it is for a variable after an absurd
+  pattern, which Agda checks and agx never binds.
 - `CoverageNoExactSplit` under `--exact-split`. A split marks every row that
   has no constructor, literal, or dot pattern at the split position, as
   Agda's `isTrivialPattern` does at a leaf; a record with eta is split lazily

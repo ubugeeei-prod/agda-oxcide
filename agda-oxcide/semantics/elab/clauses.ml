@@ -260,12 +260,39 @@ let shadowed_constructors e ctx (row : row) =
               (fun constructor ->
                 let name = (Core.global e.core constructor).name in
                 if String.equal (Core.short_name name) binding.name then
-                  warn e binding.token PatternShadowsConstructor
-                    ("The pattern variable " ^ binding.name
-                   ^ " has the same name as the constructor " ^ name))
+                  (* Agda types the variable under the clause's own patterns.
+                     A row that another clause's split reached may have a
+                     datatype here only because of that split, which can only
+                     refine the type. Agda's answer is then unknown. *)
+                  if row.inexact then
+                    undecided e binding.token PatternShadowsConstructor
+                  else
+                    warn e binding.token PatternShadowsConstructor
+                      ("The pattern variable " ^ binding.name
+                     ^ " has the same name as the constructor " ^ name))
               info.constructors
         | _ -> ())
     row.bindings
+
+(* An absurd clause ends at its absurd pattern, before the patterns after it
+   are bound. Agda still checks the variables among them. *)
+let absurd_shadowing e ctx (row : row) token =
+  shadowed_constructors e ctx row;
+  let rec binds = function
+    | P_var _ -> true
+    | P_as (_, _, inner) -> binds inner
+    | P_con (_, arguments, _) ->
+        List.exists
+          (fun (argument : arg_pattern) -> binds argument.pattern)
+          arguments
+    | P_wild | P_literal _ | P_dot _ | P_absurd _ -> false
+  in
+  if
+    List.exists (fun (pattern, _) -> binds pattern) row.active
+    || List.exists
+         (fun (argument : arg_pattern) -> binds argument.pattern)
+         row.rest
+  then undecided e token PatternShadowsConstructor
 
 (* Whether a pattern of a row at [slot] stands at the split [variable],
    directly or through a variable it was unified with. *)
@@ -632,7 +659,7 @@ and compile_normal e p row =
               | P_absurd token -> (token, true)
               | _ -> (row.rhs.node.token, false)
             in
-            if absurd then shadowed_constructors e p.ctx row;
+            if absurd then absurd_shadowing e p.ctx row token;
             match Core.force e.core (slot_value p.ctx slot) with
             | VRigid (variable, []) -> (
                 match

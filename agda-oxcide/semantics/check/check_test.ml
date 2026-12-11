@@ -996,8 +996,40 @@ let () =
       Test.assert_eq ~expected:(Ok [])
         (warnings (data ^ "open A\nf : B → B\nf x = x\nf y = x\n"));
       Test.assert_eq ~expected:(Ok [])
-        (warnings (data ^ "f : A.B → A.B\nf z = z\n")));
-
+        (warnings (data ^ "f : A.B → A.B\nf z = z\n"));
+      (* Agda types [x] by the clause's own patterns, where [T b] is stuck.
+         Only the first clause's split makes it [A.B] in agx's case tree, so
+         a fatal warning is left undecided, and none is shown. *)
+      let stuck =
+        bool ^ data
+        ^ "T : Bool → Set\n\
+           T true = A.B\n\
+           T false = Bool\n\
+           f : (b : Bool) → T b → Bool\n\
+           f false y = y\n\
+           f b x = b\n"
+      in
+      Test.assert_eq ~expected:(Ok []) (warnings stuck);
+      let only =
+        "{-# OPTIONS -W ignore -WPatternShadowsConstructor -W error #-}\n"
+      in
+      Test.assert_eq
+        ~expected:
+          (Error
+             "unsupported: --warning=error, as agx does not decide the warning \
+              PatternShadowsConstructor here")
+        (warnings ~options:only stuck);
+      (* Agda checks the variables after an absurd pattern too. *)
+      Test.assert_eq
+        ~expected:
+          (Error
+             "unsupported: --warning=error, as agx does not decide the warning \
+              PatternShadowsConstructor here")
+        (warnings ~options:only
+           (data ^ "data E : Set where\nf : E → A.B → A.B\nf () x\n"));
+      Test.assert_eq ~expected:(Ok [])
+        (warnings ~options:only
+           (data ^ "data E : Set where\nf : A.B → E → A.B\nf z ()\n")));
   it "should report clauses that are not exact under --exact-split" (fun () ->
       let same =
         bool
