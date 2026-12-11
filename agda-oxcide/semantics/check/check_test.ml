@@ -1256,9 +1256,13 @@ let () =
           "data D : Set where\n  c : D\n{-# INLINE c #-}\n";
           "{-# DISPLAY (f) = f #-}\n";
           "{-# OVERLAPPABLE f #-}\n";
-          "record S : Set where\n  coinductive\n  field s : S\n{-# ETA S #-}\n";
         ];
-      Test.assert_eq ~expected:(Ok []) (check (defined ^ "{-# STATIC f #-}\n")))
+      Test.assert_eq ~expected:(Ok []) (check (defined ^ "{-# STATIC f #-}\n")));
+  it "should accept a resolved ETA pragma when useless pragmas are fatal"
+    (fun () ->
+      Test.assert_eq ~expected:(Ok [])
+        (check ~options:(fatal "UselessPragma")
+           "record S : Set where\n  coinductive\n  field s : S\n{-# ETA S #-}\n"))
 
 let () =
   describe "check instance binder warnings" @@ fun it ->
