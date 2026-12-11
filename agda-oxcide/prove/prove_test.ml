@@ -121,4 +121,19 @@ let () =
       match prove "s : (A B : Set) → A → B → A\ns A B x = λ x → ?" with
       | Error diagnostic ->
           equal_string ~expected:"unsolved goal" diagnostic.message
-      | Ok _ -> fail "a shadowed variable was published as a solution")
+      | Ok _ -> fail "a shadowed variable was published as a solution");
+  it "should skip inaccessible assumptions" (fun () ->
+      match prove "f : (A : Set) → A → A\nf A _ = ?" with
+      | Error diagnostic ->
+          equal_string ~expected:"unsolved goal" diagnostic.message
+      | Ok _ -> fail "an inaccessible variable was published as a solution");
+  it "should bound the rendered solution at one mebibyte" (fun () ->
+      let source size =
+        let name = String.make size 'x' in
+        Printf.sprintf "f : (A : Set) → A → A\nf A %s = ?" name
+      in
+      equal_int ~expected:(1024 * 1024)
+        (String.length (solution (source (1024 * 1024))));
+      match prove (source ((1024 * 1024) + 1)) with
+      | Error diagnostic -> assert_eq ~expected:Check.Resource diagnostic.kind
+      | Ok _ -> fail "an oversized solution was rendered")
