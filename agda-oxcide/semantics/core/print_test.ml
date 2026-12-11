@@ -138,6 +138,26 @@ let () =
       equal_string ~expected:"Propω₂" (show (Sort (Proposition_omega 2)));
       equal_string ~expected:"42" (show (Lit (Nat 42)));
       equal_string ~expected:"_5" (show (Meta 5));
+      equal_string ~expected:"_7" (show (Lit (Metavariable 7)));
+      equal_string ~expected:"SSet" (show (Sort (Strict (Def level_zero))));
+      equal_string ~expected:"SSetω" (show (Sort (Strict_omega 0)));
+      equal_string ~expected:"SSetω₃" (show (Sort (Strict_omega 3)));
+      equal_string ~expected:"IUniv" (show (Sort Interval_universe));
+      equal_string ~expected:"LevelUniv" (show (Sort Level_universe));
+      equal_string ~expected:"SizeUniv" (show (Sort Size_universe));
+      (* A copied name prints the last part of the spelling it was copied under. *)
+      equal_string ~expected:"quote x"
+        (show
+           (Lit
+              (Name
+                 (Copied_name
+                    {
+                      target = 0;
+                      stamp = 1;
+                      before_global = 0;
+                      spelling = "M.N.x";
+                      erased = false;
+                    }))));
       require
         (Print.closed_level (suc (suc (Def level_zero))) = Some 2)
         "closed level";

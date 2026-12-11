@@ -92,6 +92,26 @@ let () =
       require
         (compare_literals (Text ("", 0)) (Name (Defined_name 0)) < 0)
         "a name preceded a string");
+  it "should order a copied name by its stamp among the globals" (fun () ->
+      (* A copy made when [before_global] globals existed sorts after the
+         globals defined before it and before those defined after it. *)
+      let copy ~stamp ~before_global =
+        Copied_name
+          { target = 0; stamp; before_global; spelling = "x"; erased = false }
+      in
+      let sign left right = Int.compare (compare_names left right) 0 in
+      assert_eq ~expected:(-1)
+        (sign (copy ~stamp:4 ~before_global:4) (copy ~stamp:7 ~before_global:7));
+      assert_eq ~expected:1
+        (sign (copy ~stamp:7 ~before_global:7) (copy ~stamp:4 ~before_global:4));
+      assert_eq ~expected:(-1)
+        (sign (Defined_name 3) (copy ~stamp:5 ~before_global:4));
+      assert_eq ~expected:1
+        (sign (Defined_name 4) (copy ~stamp:5 ~before_global:4));
+      assert_eq ~expected:1
+        (sign (copy ~stamp:5 ~before_global:4) (Defined_name 3));
+      assert_eq ~expected:(-1)
+        (sign (copy ~stamp:5 ~before_global:4) (Defined_name 4)));
   it "should order metavariable literals after names" (fun () ->
       require (equal_literals (Metavariable 1) (Metavariable 1)) "unequal metas";
       require
