@@ -6,6 +6,40 @@ open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
 open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.Sigma using (Σ; _,_)
 
+module NominalEnum where
+  data Kind : Set where first second : Kind
+  data Flag : Set where on off : Flag
+
+  data Selected : Set where selected : Selected
+  data Unselected : Set where unselected : Unselected
+
+  Pick : Flag → Set
+  Pick on = Selected
+  Pick off = Unselected
+
+  data Front (A : Set) : Set where front : Front A
+  data Back (A : Set) : Set where back : Back A
+
+  Shape : Kind → Set → Set
+  Shape first A = Front A
+  Shape second A = Back A
+
+  make : {k : Kind} {f : Flag} → Shape k (Pick f)
+  make {first} = front
+  make {second} = back
+
+  inferred-front : Front Selected
+  inferred-front = make
+
+  inferred-back : Back Unselected
+  inferred-back = make
+
+  known-front : inferred-front ≡ make {first} {on}
+  known-front = refl
+
+  known-back : inferred-back ≡ make {second} {off}
+  known-back = refl
+
 module ZeroIndex where
   data Fin : ℕ → Set where
     fzero : ∀ {n} → Fin (suc n)

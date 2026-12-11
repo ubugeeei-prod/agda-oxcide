@@ -421,8 +421,9 @@ let obligation_for e level meta unknown =
     e.obligations
 
 (* Compare a blocked type family on every inhabitant of a small enumeration.
-   Probes restore all assignments. A choice is valid only when all the other
-   inhabitants are ruled out by conversion. *)
+   Distinct datatype heads can rule out inhabitants before their arguments
+   settle. Conversion probes restore all assignments, and the chosen input
+   must still satisfy the entire postponed equation. *)
 let enum_input e level id spine blocker result =
   let core = e.core in
   match (Core.global core id).definition with
@@ -468,8 +469,7 @@ let enum_input e level id spine blocker result =
                     when Array.length constructors <= 16
                          && Array.for_all
                               (fun id -> (constructor_of e id).fields = 0)
-                              constructors -> (
-                      let exception Ambiguous in
+                              constructors ->
                       let rec apply id operands candidate =
                         let depth = Core.depth core in
                         Core.enter core;
@@ -496,27 +496,49 @@ let enum_input e level id spine blocker result =
                         Core.restore_depth core depth;
                         value
                       in
-                      let select found constructor =
-                        Core.tick core;
-                        let candidate = Core.eval core [] (Con constructor) in
-                        let application =
-                          Fun.protect
-                            (fun () -> apply id spine candidate)
-                            ~finally:(fun () -> Core.restore_depth core depth)
+                      let choose (compare @ local) =
+                        let rec search position found =
+                          if position = Array.length constructors then
+                            match found with
+                            | Null -> false
+                            | This candidate ->
+                                Core.try_equate core level unknown candidate
+                          else (
+                            Core.tick core;
+                            let candidate =
+                              Core.eval core [] (Con constructors.(position))
+                            in
+                            let application =
+                              Fun.protect
+                                (fun () -> apply id spine candidate)
+                                ~finally:(fun () ->
+                                  Core.restore_depth core depth)
+                            in
+                            match compare application with
+                            | Core.Different -> search (position + 1) found
+                            | Core.Fits when found = Null ->
+                                search (position + 1) (This candidate)
+                            | Core.Fits | Core.Waits -> false)
                         in
-                        match
-                          Core.probe_equate core level application result
-                        with
-                        | Core.Different -> found
-                        | Core.Fits when found = None -> Some candidate
-                        | Core.Fits | Core.Waits -> raise Ambiguous
+                        search 0 Null [@nontail]
                       in
-                      try
-                        match Array.fold_left select None constructors with
-                        | None -> false
-                        | Some candidate ->
-                            Core.try_equate core level unknown candidate
-                      with Ambiguous -> false)
+                      let checked_datatype head =
+                        match (Core.global core head).definition with
+                        | Datatype { defined = true; _ } -> true
+                        | _ -> false
+                      in
+                      (match result with
+                      | VDef (target, _) when checked_datatype target ->
+                          choose (stack_ fun application ->
+                              match Core.force core application with
+                              | VDef (head, _) when checked_datatype head ->
+                                  if head = target then Core.Fits
+                                  else Core.Different
+                              | _ -> Core.Waits)
+                      | _ -> false)
+                      || (choose (stack_ fun application ->
+                              Core.probe_equate core level application result)
+                         [@nontail])
                   | _ -> false)
               | _ -> false)
           | None -> false))

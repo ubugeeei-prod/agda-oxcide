@@ -67,6 +67,110 @@ checked = pass
       rejects
         (declarations ^ "Result _ third _ = ℕ\n" ^ definition)
         "unsolved metavariable");
+  let nominal_family =
+    {|
+data Kind : Set where first second : Kind
+data Flag : Set where on off : Flag
+data Selected : Set where selected : Selected
+data Unselected : Set where unselected : Unselected
+data Impossible : Set where impossible : Impossible
+
+Pick : Flag → Set
+Pick on = Selected
+Pick off = Unselected
+
+data Front (A : Set) : Set where front : Front A
+data Back (A : Set) : Set where back : Back A
+|}
+  in
+  it "should infer a unique datatype head before comparing its arguments"
+    (fun () ->
+      let source =
+        nominal_family
+        ^ {|
+Shape : Kind → Set → Set
+Shape first A = Front A
+Shape second A = Back A
+
+make : {k : Kind} {f : Flag} → Shape k (Pick f)
+make {first} = front
+make {second} = back
+
+inferred : Front Selected
+inferred = make
+
+other : Back Unselected
+other = make
+
+explicit : Front Selected
+explicit = make {first} {on}
+|}
+      in
+      accepts source;
+      rejects
+        (source ^ "invalid : Front Impossible\ninvalid = make\n")
+        "unsolved metavariable");
+  it "should leave two inputs with the same datatype head ambiguous" (fun () ->
+      rejects
+        (nominal_family
+       ^ {|
+Shape : Kind → Set → Set
+Shape first A = Front A
+Shape second A = Front A
+
+make : {k : Kind} {f : Flag} → Shape k (Pick f)
+make {first} = front
+make {second} = front
+
+ambiguous : Front Selected
+ambiguous = make
+|}
+        )
+        "unsolved metavariable");
+  it
+    "should keep an input whose datatype head still depends on another argument"
+    (fun () ->
+      rejects
+        (nominal_family
+       ^ {|
+Other : Flag → Set
+Other on = Front Selected
+Other off = Back Unselected
+
+Shape : Kind → Flag → Set
+Shape first f = Front (Pick f)
+Shape second f = Other f
+
+make : {k : Kind} {f : Flag} → Shape k f
+make {first} = front
+make {second} {on} = front
+make {second} {off} = back
+
+ambiguous : Front Selected
+ambiguous = make
+|}
+        )
+        "unsolved metavariable");
+  it "should roll back wrong parameters while testing enum candidates"
+    (fun () ->
+      accepts
+        {|
+data Choice : Set where first second : Choice
+data One : Set where one : One
+data Two : Set where two : Two
+data Tag (A B : Set) : Set where tag : Tag A B
+
+Result : Choice → Set → Set
+Result first A = Tag A One
+Result second A = Tag One A
+
+make : {c : Choice} {A : Set} → Result c A
+make {first} = tag
+make {second} = tag
+
+checked : Tag One Two
+checked = make
+|});
   it "should infer an enum input through a checked map" (fun () ->
       let declarations =
         {|
