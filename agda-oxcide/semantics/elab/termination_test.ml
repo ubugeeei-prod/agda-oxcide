@@ -149,6 +149,12 @@ f (suc n) =
       rejects "bad : ℕ → ℕ\nbad zero = zero\nbad (suc n) = bad (suc n)\n"
         "termination checking failed for bad";
       rejects "x : ℕ\nx = x\n" "termination checking failed for x");
+  it "should count a smaller numeral below a literal pattern" (fun () ->
+      (* As pinned Agda 2.8.0: a numeral is a proper subterm of a larger
+         literal pattern, and the same numeral is no decrease. *)
+      accepts "f : ℕ → ℕ\nf 5 = f 3\nf _ = 0\n";
+      rejects "f : ℕ → ℕ\nf 3 = f 3\nf _ = 0\n"
+        "termination checking failed for f");
   it "should ensure that an INLINE function never hides a call" (fun () ->
       (* The pragma alone proves nothing: without descent the call fails. *)
       rejects
