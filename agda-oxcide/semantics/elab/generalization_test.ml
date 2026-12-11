@@ -388,3 +388,148 @@ c = mk
 l : Let {m = 2} refl
 l = mk
 |})
+
+(* Generated declarations over generalized variables, compared with pinned
+   Agda 2.8.0. *)
+let () =
+  describe "generalization differential" @@ fun it ->
+  let next state =
+    state := ((!state * 1103515245) + 12345) land 0x7fffffff;
+    !state lsr 8
+  in
+  let pick state n = next state mod n in
+  (* Each template comes right or, one time in four, with one mistake: a
+     wrong name or order for a generalized argument, a variable outside a
+     signature, or a type that does not match. *)
+  let generate state =
+    let buffer = Buffer.create 512 in
+    let add = Buffer.add_string buffer in
+    for d = 0 to pick state 3 do
+      let wrong = pick state 4 = 0 in
+      let pick2 a b = if wrong then b else a in
+      match pick state 13 with
+      | 0 -> add (Printf.sprintf "id%d : A → A\nid%d a = a\n" d d)
+      | 1 ->
+          add
+            (Printf.sprintf "len%d : Vec A n → ℕ\nlen%d {%s = k} _ = k\n" d d
+               (pick2 "n" "m"));
+          if pick state 2 = 0 then
+            add
+              (Printf.sprintf
+                 "use%d : len%d {A = ℕ} (cons 1 nil) ≡ %s\nuse%d = refl\n" d d
+                 (pick2 "1" "2") d)
+      | 2 ->
+          add
+            (Printf.sprintf
+               "head%d : Vec A (suc n) → A\nhead%d (cons a _) = a\n" d d)
+      | 3 -> add (Printf.sprintf "same%d : xs ≡ xs\nsame%d = refl\n" d d)
+      | 4 ->
+          add
+            (Printf.sprintf
+               "app%d : Vec A n → Vec A m → Vec A (%s)\n\
+                app%d nil ys = ys\n\
+                app%d (cons x xs) ys = cons x (app%d xs ys)\n"
+               d (pick2 "n + m" "m + n") d d d)
+      | 5 ->
+          add
+            (Printf.sprintf
+               "data Le%d : ℕ → ℕ → Set where\n\
+               \  z : Le%d zero n\n\
+               \  s : Le%d n m → Le%d (suc n) (suc m)\n\
+                le%d : (k : ℕ) → Le%d k %s\n\
+                le%d zero = z\n\
+                le%d (suc k) = s (le%d k)\n"
+               d d d d d d (pick2 "k" "(suc k)") d d d)
+      | 6 ->
+          add (Printf.sprintf "bad%d : ℕ\nbad%d = %s\n" d d (pick2 "zero" "n"))
+      | 7 ->
+          add
+            (Printf.sprintf "two%d : {B : Set} → A → B → %s\ntwo%d a _ = a\n" d
+               (pick2 "A" "B") d)
+      | 8 ->
+          add
+            (Printf.sprintf
+               "postulate ax%d : Vec A n → Vec B n\n\
+                tail%d : Vec B (suc n) → Vec A %s\n\
+                tail%d (cons _ ys) = ax%d ys\n"
+               d d (pick2 "n" "m") d d)
+      | 9 ->
+          add (Printf.sprintf "ap%d : (a : A) → f a ≡ f a\nap%d a = refl\n" d d);
+          if wrong then
+            add (Printf.sprintf "use%d : A → B\nuse%d a = f a\n" d d)
+      | 10 ->
+          add
+            (Printf.sprintf "ord%d : Vec A n → ℕ\nord%d %s _ = k\n" d d
+               (pick2 "{_} {k}" "{k} {_}"))
+      | 11 ->
+          add
+            (Printf.sprintf "record Box%d : Set₁ where\n  field unbox%d : %s\n"
+               d d (pick2 "Set" "A"))
+      | _ ->
+          add
+            (Printf.sprintf "data Wrap%d : Set₁ where\n  wrap%d : %s → Wrap%d\n"
+               d d (pick2 "Set" "A") d)
+    done;
+    Buffer.contents buffer
+  in
+  let source name body =
+    "module " ^ name ^ " where\n" ^ Source_cases.prelude
+    ^ "data Vec (A : Set) : ℕ → Set where\n\
+      \  nil : Vec A zero\n\
+      \  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)\n\
+       variable\n\
+      \  A B : Set\n\
+      \  n m : ℕ\n\
+      \  xs : Vec A n\n\
+      \  f : A → B\n" ^ body
+  in
+  let verdict name body =
+    match Source_cases.check ~bare:true (source name body) with
+    | Ok _ -> 'A'
+    | Error _ -> 'R'
+  in
+  let cases seed count =
+    let state = ref seed in
+    List.init count (fun i -> (Printf.sprintf "G%d" i, generate state))
+  in
+  (* Pinned Agda 2.8.0's verdicts on the 1,500 cases from seed 1, in order:
+     [A]ccepted or [R]ejected. The rejections are UnequalTerms,
+     GeneralizeNotSupportedHere, and WrongHidingInLHS, and agx agrees on
+     every case. *)
+  let agda =
+    "AARARARAAARAAAAARRAAAAAAAAARAAARAAAAARARRRAARAARAARAARRAAAARAARRAAAAAARAAAAAARARAARARARAARAARAAAARAAARARARAAARRAARAAAARAAAAAAAARARAAARAAARAAARRARAAAARAAAAAAAAAAAAAARRAAARRAARAARAAAAAARARAAAARAAAARRARAAAAARRRARAAAAAARRAAAARAARRAARAAAAAARAARAAAAARAAARARARRAARARAARAAARARRRAAAAAAAAAAAAAARAARAARAARARARARARRARARRRAAAAAAAAAAAAAARRAAAAAAAARAAAAAAAAAAARRARAAAAAAAARARAAAARAARAAAARAAAARAAAARAARRARAARARAAAAAARARRRARAAARAAAAAAAARAAAARARRAARRAAAARAAARAAAAARAAAAAAAAAARRAAAARAAAAARAAAAAAAARAARAAAAAAARAAAAAARARRARRRAARARAAAAAAARAARAAARAAAAAAARAAAAAARAARRRAAAAAAAAAAAAAARAAAAAAAAARAAAARAAAAAAAAAARAAAARAAAAAAAAARARAAAAAARAAAAAAAAAAARRARAAARRARAAARRARRAAAAAAAAAARAAAAAARAAARRAARRARAAAARAARAAAARARARAARRAAAARAAAARAAARAAAARAAARAAAARAAAARRAARRARAAAAAARRARAARRRARAAAAAAAAAAAAAARAARRARARAAAAAAAARAAAAAAARARARRARAAARRAAAAARAAARAARAAARRARRAARRRARARRARAAARRARAAAARRAAAAAAAAARRRARRAAAAAAARAARRAAAAAARAAAAAARARRARRAAAAARAAAAAAAAARARAAAAARAAAAAARARRARAAAARAAARAAARAAAAAAAAAAARARRAAAARAAAARRARRAAAAAAARRRARARAAAAAAAARAAAAAAAARARARARAAAAARARARAAAAAARAAAAARAAAAAAAARAAAAARAAARARAARARAAAARAAAAARRRAAARAAARAARAAAAARRARAAAAAAAAARRAAAARAAAAARAAARAARRRRRAAAAARAAARRAAAAARAAAARAARARAAAAAAARAAAAARAARARAAAARAARAAAAARAARAAARRRAAAARARRAARAARAAAAAARARRAAAAAAAAARRAAARAARARAAAAAAAAAAARARARAAAAARAAARAAAAAAAAAAAAAAAARARAAAAAAARAAARAAARAAARAARAAAAAARRARAAAAARAAAARAAAAAAARAAARARRARAARAAAAAAAAAAAAAAAARRRRAAAAARRAARAAAAAARRAARAAAAAAARAAARRARRRRAAAAAAAARAARARARRAARAAAARAAAAAAAARAAAARAAAARAAARAAAAAAAARRAARARRARAARARRAARAAAAAARARRARAAARARAAAA"
+  in
+  it "should decide generated generalized declarations as pinned Agda does"
+    (fun () ->
+      let cases = cases 1 1500 in
+      Test.equal_string ~expected:"e7236a854bc6ec59979f6395c491889f"
+        (Digest.to_hex
+           (Digest.string (String.concat "\000" (List.map snd cases))));
+      let disagree = ref [] in
+      List.iteri
+        (fun i (name, body) ->
+          let actual = verdict name body in
+          if actual <> agda.[i] then
+            disagree :=
+              Printf.sprintf "G%d: agx %c, Agda %c\n%s" i actual agda.[i] body
+              :: !disagree)
+        cases;
+      match List.rev !disagree with
+      | [] -> ()
+      | first :: _ as all ->
+          Test.failf "%d cases disagree; the first:\n%s" (List.length all) first);
+  match Sys.getenv_opt "AGX_GENERALIZATION_DUMP" with
+  | Some directory ->
+      it "should dump the generated cases" (fun () ->
+          let seed = int_of_string (Sys.getenv "AGX_GENERALIZATION_SEED") in
+          let count = int_of_string (Sys.getenv "AGX_GENERALIZATION_COUNT") in
+          List.iter
+            (fun (name, body) ->
+              let channel =
+                open_out_bin (Filename.concat directory (name ^ ".agda"))
+              in
+              output_string channel (source name body);
+              close_out channel;
+              Printf.printf "%s %c\n" name (verdict name body))
+            (cases seed count))
+  | None -> ()
