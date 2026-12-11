@@ -1,5 +1,19 @@
 # Architecture
 
+This directory holds the Agda-specific implementation: the `agx` entrypoint
+and the syntax, semantics, and tooling libraries it shares. What is supported,
+refused, and still open is tracked in the [roadmap](roadmap.md).
+
+| Component | Responsibility |
+| --- | --- |
+| [`bin/`](bin/README.md) | The `agx` CLI and all production process I/O |
+| [`syntax/`](syntax/README.md) | [Lexing](syntax/lex/README.md), [layout-aware parsing](syntax/parse/README.md), and [lossless dumps](syntax/dump/README.md) |
+| [`semantics/`](semantics/README.md) | [Scope](semantics/scope/README.md), [elaboration](semantics/elab/README.md), [core terms and conversion](semantics/core/README.md), [source checking](semantics/check/README.md), [builtin modules](semantics/library/README.md), and [checked HIR dumps](semantics/dump/README.md) |
+| [`native/`](native/README.md) | Lowering checked HIR to Cranelift and the Rust bridge |
+| [`fmt/`](fmt/README.md), [`lint/`](lint/README.md) | Formatting and linting over the lossless tokens |
+| [`prove/`](prove/README.md) | Bounded proof search for goals |
+| [`workspace/`](workspace/README.md), [`lsp/`](lsp/README.md) | Versioned editor documents and the language server |
+
 ## One source of truth
 
 The front end owns immutable UTF-8 source snapshots. Tokens refer to byte ranges
@@ -81,10 +95,10 @@ append-only semantic arenas, and bounded caches. Do not intern entire files in a
 process-global table. Hashes accelerate lookup; equality confirms cache identity.
 Retain a source snapshot for as long as any token slice refers to it.
 
-The Rust bridge will expose a versioned C ABI with explicit lengths, fixed-width
-fields, status codes, and paired allocation/release operations. Batch each
-function's lowering; never cross the FFI boundary once per token or IR instruction.
-Rust panics must not unwind through OxCaml. GC-managed pointers must not escape a
+The Rust bridge exposes a versioned C ABI with explicit lengths, fixed-width
+fields, status codes, and paired allocation/release operations. One foreign call
+compiles a whole command buffer; never cross the FFI boundary once per token or
+IR instruction. Rust panics must not unwind through OxCaml. GC-managed pointers must not escape a
 call without a documented rooting or copying strategy. Backend-owned native
 buffers must not alias mutable OCaml storage. Backend verification stays enabled
 in validation builds.
@@ -100,9 +114,13 @@ checked result. Cycles, cancellation, failed queries, and concurrent requests ne
 explicit states and tests.
 
 Read-only snapshots can be shared between domains. Mutable arenas and elaboration
-state belong to one owner until published. Work stealing and module parallelism
-come after deterministic sequential behavior; parallelize independent dependency
-components. A canceled edit must never publish results into a newer revision.
+state belong to one owner until published. `agx check` checks the files of one
+request on several domains and shares checked import closures between them; see
+[parallel map](../lib/parallel/README.md) and decision 0216. Each worker keeps
+its own elaboration state, and results are reported in input order. Further
+parallelism follows independent dependency components, after deterministic
+sequential behavior. A canceled edit must never publish results into a newer
+revision.
 
 ## Performance evidence
 
