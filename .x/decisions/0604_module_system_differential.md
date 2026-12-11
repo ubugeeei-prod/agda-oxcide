@@ -39,18 +39,17 @@ are `NotInScope`, `NoSuchModule`, `UnequalTerms`, `AmbiguousName`, and
 
 ## Wrong acceptances
 
-agx accepts 245 cases that Agda rejects, and every case has the same
-cause. agx ignores the parameter that a module application fixes in a
-constructor copy. `open M 1 using (mk)` then `u : M.T 3; u = mk` checks,
-and so does the pattern `A.mk` of `A = M 4` at `M.T 3`. Agda rejects both
-with `UnequalTerms`. When `mk` of `M 1` and of `M 2` are both in scope,
-Agda refuses to resolve them with
+The first run found 245 cases that agx accepted and Agda rejected, all
+with one cause. agx ignored the parameter that a module application fixes
+in a constructor copy. `open M 1 using (mk)` then `u : M.T 3; u = mk`
+checked, and so did the pattern `A.mk` of `A = M 4` at `M.T 3`. Agda
+rejects both with `UnequalTerms`. When `mk` of `M 1` and of `M 2` are
+both in scope, Agda refuses to resolve them with
 `CantResolveOverloadedConstructorsTargetingSameDatatype`, even at
-`M.T 1`, and agx accepts. This was reported to the coordinator with the
-repros `MkA.agda` and `MkP.agda`. The test pins the verdicts and the
-digest of the sources. It counts the disagreements that agx accepts in a
-case using `mk` (245) and fails on any other disagreement, so a fix has to
-update the count. There is no wrong rejection.
+`M.T 1`. The test landed with those 245 pinned as known. 11b5c425
+(decision 0609) fixed them, and agx now agrees with Agda on every case.
+The test pins the verdicts and the digest of the sources and fails on
+any disagreement.
 
 `AGX_MODULES_DUMP`, `AGX_MODULES_SEED`, and `AGX_MODULES_COUNT` write the
 cases of another seed to a directory with agx's verdicts. The pinned
