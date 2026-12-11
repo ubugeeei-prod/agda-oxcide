@@ -32,3 +32,7 @@ ex31_transp_function_direction	reject	rejected	ch45_cubical/ex31_transp_function
 ex32_transp_not_fully_applied	reject	rejected	ch45_cubical/ex32_transp_not_fully_applied.agda:13:8: typing: transp must be fully applied
 ex33_hcomp_type_formers	accept	accepted
 ex34_hcomp_not_fully_applied	reject	rejected	ch45_cubical/ex34_hcomp_not_fully_applied.agda:14:9: typing: hcomp must be fully applied
+ex35_transp_constant_any_face	accept	accepted
+ex36_transp_parameterised_line	reject	rejected	ch45_cubical/ex36_transp_parameterised_line.agda:16:12: typing: PathP lzero (λ i → List lzero Nat) (primTransp (λ x₁ → lzero) (λ _ → List lzero Nat) φ x) (primTransp (λ x₁ → lzero) (
+ex37_transp_level_line	accept	accepted
+ex38_transp_pi_unknown_sort	accept	rejected	ch45_cubical/ex38_transp_pi_unknown_sort.agda:16:8: typing: PathP (lsuc lzero) (λ i → B) (primTransp (λ x → lsuc lzero) (λ i → A i → B) i0 f u) (primTransp (λ x → lsuc lzero) (λ i → A
