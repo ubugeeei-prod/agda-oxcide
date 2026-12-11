@@ -766,4 +766,36 @@ f .(↑ k) (suc {k} n) .force {j} = f k n
        ^ {|g : ∀ k → Nat (↑ k) → S (↑ k)
 g k n .force {j} = g j (any (↑ j))
 |})
-        "termination checking failed for g-force")
+        "termination checking failed for g-force");
+  it "should look through INLINE functions given lambdas, types, and sorts"
+    (fun () ->
+      (* Agda 2.8.0 accepts each call once the INLINE function is unfolded. *)
+      accepts
+        {|app : (ℕ → ℕ) → ℕ → ℕ
+app g x = g x
+{-# INLINE app #-}
+f : ℕ → ℕ
+f zero = zero
+f (suc n) = app (λ m → f m) n
+cst : {A : Set} {B : Set₂} → A → B → A
+cst a _ = a
+{-# INLINE cst #-}
+g : ℕ → ℕ
+g zero = zero
+g (suc n) = cst (g n) ((x : ℕ) → Set)
+cst1 : {A : Set} {B : Set₁} → A → B → A
+cst1 a _ = a
+{-# INLINE cst1 #-}
+h : ℕ → ℕ
+h zero = zero
+h (suc n) = cst1 (h n) (λ (X : Set) → X → X)
+|};
+      rejects
+        {|app : (ℕ → ℕ) → ℕ → ℕ
+app g x = g x
+{-# INLINE app #-}
+f : ℕ → ℕ
+f zero = zero
+f (suc n) = app (λ m → f (suc m)) n
+|}
+        "termination checking failed for f")
