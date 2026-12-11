@@ -743,7 +743,10 @@ let () =
       let term =
         VFlex (duplicate, [ EApp expected; EApp literal; EApp expected ])
       in
-      mismatch (fun () -> Unify.equate st 0 term expected);
+      (* The parameter occurs under the other metavariable, so the
+         equation waits instead of failing the occurs check. *)
+      Unify.equate st 0 term expected;
+      require (postponed st <> []) "the ambiguous equation did not wait";
       require (not (meta_solved st duplicate)) "ambiguous projection was chosen");
   it "should postpone projection of a kept parameter outside its allowed scope"
     (fun () ->

@@ -397,6 +397,48 @@ z = refl
 |}
         )
         "unsolved metavariable");
+  it "should let an occurrence under a stuck call or a metavariable wait"
+    (fun () ->
+      (* Upstream's occurs check fails only for a strongly rigid occurrence.
+         Pinned Agda 2.8.0 accepts [r] and [Indiscrete], and reports the
+         metavariable of [q] as unsolved. *)
+      let stuck =
+        {|
+f : ℕ → ℕ
+f zero = zero
+f (suc n) = n
+
+p : {x : ℕ} → x ≡ f x → x ≡ zero → ℕ
+p _ _ = 0
+|}
+      in
+      accepts (stuck ^ "r : ℕ\nr = p refl refl\n");
+      rejects (stuck ^ "q : _ ≡ zero → ℕ\nq = p refl\n") "unsolved metavariable";
+      accepts
+        {|
+open import Agda.Builtin.Unit using (⊤)
+
+record Lift (A : Set) : Set where
+  constructor lift
+  field lower : A
+
+record Category (Obj : Set) : Set₁ where
+  field
+    _⇒_       : Obj → Obj → Set
+    id        : ∀ {a} → a ⇒ a
+    _∘_       : ∀ {a b c} → b ⇒ c → a ⇒ b → a ⇒ c
+    identity² : ∀ {a} → (id {a} ∘ id) ≡ id
+
+Indiscrete : (A : Set) → Category A
+Indiscrete A = record
+  { _⇒_       = λ _ _ → Lift ⊤
+  ; id        = _
+  ; _∘_       = _
+  ; identity² = refl
+  }
+|};
+      rejects "s : {x : ℕ} → x ≡ suc x → ℕ\ns _ = 0\n\nt : ℕ\nt = s refl\n"
+        "!=<");
   it "should rule out an instance that makes a postponed equation fail"
     (fun () ->
       (* [_%_] reduces to [mod-helper], so [?m % ?o = o % (p * m)] waits.

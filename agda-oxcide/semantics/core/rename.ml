@@ -227,9 +227,10 @@ let rec rename_with st meta domain codomain (inverse @ local) value =
           | _ -> Null
         with
         | This position -> Var (domain - position - 1)
-        | Null ->
-            rename_spine st meta domain codomain inverse (Meta other) spine)
-    | VDef (id, spine) | VBlocked (id, spine, _) ->
+        | Null -> flexible st meta domain codomain inverse (Meta other) spine)
+    | VBlocked (id, spine, _) ->
+        flexible st meta domain codomain inverse (Def id) spine
+    | VDef (id, spine) ->
         rename_spine st meta domain codomain inverse (Def id) spine
     | VCon (constructor, fields) ->
         rename_fields st meta domain codomain inverse constructor fields
@@ -273,6 +274,13 @@ let rec rename_with st meta domain codomain (inverse @ local) value =
   in
   st.depth <- st.depth - 1;
   term
+
+(* Upstream's occurs check fails only for a strongly rigid occurrence. Under
+   another metavariable or a stuck call, the occurrence may still vanish, so
+   the equation waits instead. *)
+and flexible st meta domain codomain (inverse @ local) head spine =
+  try rename_spine st meta domain codomain inverse head spine
+  with Mismatch -> raise Exit
 
 and rename_spine st meta domain codomain (inverse @ local) head spine =
   match spine with
