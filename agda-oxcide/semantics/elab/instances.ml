@@ -438,8 +438,13 @@ let collect e ctx ~relevant head =
       List.iter
         (fun id ->
           Core.tick e.core;
+          let name = (Core.global e.core id).name in
           if
-            if Options.qualified_instances e.options then visible e id
+            (* An anonymous instance is in scope only in its own module, as
+               in Agda, under either option. *)
+            if String.equal (Core.short_name name) "_" then
+              String.equal name (qualified e "_")
+            else if Options.qualified_instances e.options then visible e id
             else
               match
                 Scope.find e.scope

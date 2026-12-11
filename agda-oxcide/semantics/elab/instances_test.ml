@@ -1089,4 +1089,14 @@ not false = true
   it "should refuse a local instance that has no class" (fun () ->
       rejects
         (classes ^ "f : ℕ → ℕ\nf n = n\n  where instance _ = λ (m : ℕ) → m\n")
-        "a local instance without a direct datatype result")
+        "a local instance without a direct datatype result");
+  it "should use an anonymous instance only in its own module" (fun () ->
+      let anonymous =
+        "postulate\n  A : Set\n  f : {{A}} → A\npostulate instance _ : A\n"
+      in
+      accepts (anonymous ^ "test : A\ntest = f\n");
+      accepts ~options:"{-# OPTIONS --no-qualified-instances #-}\n"
+        (anonymous ^ "test : A\ntest = f\n");
+      rejects
+        ~modules:[ ("Anonymous", "module Anonymous where\n" ^ anonymous) ]
+        "open import Anonymous\ntest : A\ntest = f\n" "no instance found for A")

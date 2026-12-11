@@ -157,7 +157,10 @@ of the manual describes for `EqNat`, `OrdNat`, and `NumNat`. A copattern
 definition installs the found term as the field's function. A signature in
 a top-level instance block registers its instance when it is declared, as
 Agda's does, so a later definition of the same block can use it; anonymous
-global instances are registered as well.
+global instances are registered as well. As pinned Agda shows, an
+anonymous instance is a candidate only in its own module: importing the
+module, opened or not, does not bring it, under either value of
+`--qualified-instances`.
 
 ## Copatterns through opened classes
 
