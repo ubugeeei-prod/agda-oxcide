@@ -14,6 +14,19 @@ type report = { diagnostics : diagnostic list; total : int; omitted : int }
 
 let clean report = report.total = 0
 
+(* The column of a byte offset within a token's line, counting one per scalar
+   and advancing tabs to the next stop of eight. *)
+let column_at source (token : Lex.token) offset =
+  let position = ref token.#start in
+  let column = ref token.#column in
+  while !position < offset do
+    let decoded = Utf8.decode source ~offset:!position in
+    column :=
+      !column + if decoded.#scalar = 9 then 8 - ((!column - 1) land 7) else 1;
+    position := !position + decoded.#width
+  done;
+  !column
+
 let inspect ?(max_diagnostics = 64) tokens =
   if max_diagnostics < 0 then
     invalid_arg "Lint.inspect: negative diagnostic limit";
@@ -22,28 +35,12 @@ let inspect ?(max_diagnostics = 64) tokens =
   let total = ref 0 in
   let source = Source.bytes (Lex.source tokens) in
   let add index code start length message fix =
-    if !total < max_diagnostics then (
-      let token = Lex.token tokens index in
-      let position = ref token.#start in
-      let column = ref token.#column in
-      while !position < start do
-        let decoded = Utf8.decode source ~offset:!position in
-        column :=
-          !column
-          + if decoded.#scalar = 9 then 8 - ((!column - 1) land 7) else 1;
-        position := !position + decoded.#width
-      done;
-      diagnostics :=
-        {
-          code;
-          start;
-          length;
-          line = token.#line;
-          column = !column;
-          message;
-          fix;
-        }
-        :: !diagnostics);
+    (if !total < max_diagnostics then
+       let token = Lex.token tokens index in
+       let column = column_at source token start in
+       diagnostics :=
+         { code; start; length; line = token.#line; column; message; fix }
+         :: !diagnostics);
     incr total
   in
   for index = 0 to Lex.count tokens do
