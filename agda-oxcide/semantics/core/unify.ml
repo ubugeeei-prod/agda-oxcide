@@ -204,6 +204,7 @@ and unify st solving level left right =
         if
           left_binder.visibility <> right_binder.visibility
           || left_binder.irrelevant <> right_binder.irrelevant
+          || left_binder.erased <> right_binder.erased
         then raise Mismatch;
         unify st solving level left_domain right_domain;
         let fresh = VRigid (level, []) in

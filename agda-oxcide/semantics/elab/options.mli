@@ -63,6 +63,13 @@ val postfix_projections : t -> bool
 val prop : t -> bool
 (** Whether [Prop ℓ] and [Propω] can be formed, [--prop]. *)
 
+val erasure : t -> bool
+(** Whether [@0] and [@erased] annotations may be written, [--erasure]. *)
+
+val erased_matches : t -> bool
+(** Whether a match on an erased argument with one case is allowed without K,
+    [--erased-matches]. *)
+
 val qualified_instances : t -> bool
 (** Whether instances in scope only under a qualified name are candidates. *)
 

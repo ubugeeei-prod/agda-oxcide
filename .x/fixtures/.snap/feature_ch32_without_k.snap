@@ -5,7 +5,7 @@ ex04_axiom_k_default	accept	accepted
 ex05_uip	reject	rejected	ch32_without_k/ex05_uip.agda:12:10: typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation x = x without K
 ex06_closed_equation_refl	accept	accepted
 ex07_injectivity	accept	accepted
-ex08_k_flag_overrides	accept	unsupported	ch32_without_k/ex08_k_flag_overrides.agda:1:1: typing: unsupported: option --erasure, which --with-K enables after --without-K
+ex08_k_flag_overrides	accept	accepted
 ex09_cubical_compatible	reject	rejected	ch32_without_k/ex09_cubical_compatible.agda:12:7: typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation x = x without K
 ex10_k_helper	accept	accepted
 ex11_k_helper_imported	reject	rejected	ch32_without_k/ex11_k_helper_imported.agda:9:1: typing: [CoInfectiveImport] Importing module ch32_without_k.ex10_k_helper not using the --without-K flag from a module which does.

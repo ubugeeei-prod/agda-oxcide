@@ -9,7 +9,7 @@ ex08_implicit_lambda	accept	accepted
 ex09_instanceargument_lambda	accept	accepted
 ex10_irrelevant_binder	accept	accepted
 ex11_reject_irrelevant_binder_used	reject	rejected	ch04_lambda_abstraction/ex11_reject_irrelevant_binder_used.agda:11:23: typing: n is irrelevant, so it cannot be used in a relevant position
-ex12_erased_binder	accept	unsupported	ch04_lambda_abstraction/ex12_erased_binder.agda:8:13: typing: unsupported: erasure checking
+ex12_erased_binder	accept	accepted
 ex13_matching_lambda_braces	accept	accepted
 ex14_matching_lambda_block	accept	accepted
 ex15_matching_lambda_records	accept	accepted

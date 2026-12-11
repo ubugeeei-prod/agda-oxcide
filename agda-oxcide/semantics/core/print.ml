@@ -72,6 +72,7 @@ let print ?(projections = Prefix) st names term =
       | Pi (binder, domain, codomain) ->
           parenthesize precedence Binder (fun () ->
               if binder.irrelevant then add ".";
+              if binder.erased then add "@0 ";
               if binder.visibility = Explicit && not (free_in 0 codomain) then (
                 go names Operator domain;
                 add " → ";

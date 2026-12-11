@@ -863,7 +863,7 @@ use = same
       in
       exercise (Check.from_syntax_cached (Check.import_cache ()));
       exercise (Check.from_syntax_serial (Check.serial_import_cache ())));
-  it "should keep erasure available to syntax consumers and refuse checking"
+  it "should keep erasure available to syntax consumers and require --erasure"
     (fun () ->
       let text = "variable\n  @0 ℓ : Level\nf : Set\nf = f" in
       let assert_refusal result =
@@ -872,7 +872,10 @@ use = same
             require
               (diagnostic.Check.kind = Check.Typing)
               "erasure became a syntax error";
-            equal_string ~expected:"unsupported: erasure checking"
+            equal_string
+              ~expected:
+                "[AttributeKindNotEnabled] The `@0` annotation is only \
+                 accepted with the --erasure option."
               diagnostic.message;
             diagnostic
         | Ok _ -> fail "an erasure annotation became a checked declaration"
@@ -897,13 +900,16 @@ use = same
         (imported.file = Some "Erased.agda")
         "erasure lost its import origin";
       equal_int ~expected:2 imported.line;
+      (match check ("{-# OPTIONS --erasure #-}\n" ^ text) with
+      | Error diagnostic ->
+          equal_string ~expected:"unsupported: erased generalizable variables"
+            diagnostic.message
+      | Ok _ -> fail "an erased generalizable variable was ignored");
       match
         check "{-# OPTIONS --erasure #-}\ndata One : Set where\n  unit : One"
       with
-      | Error diagnostic ->
-          equal_string ~expected:"unsupported: option --erasure"
-            diagnostic.message
-      | Ok _ -> fail "the erasure mode was silently ignored");
+      | Error diagnostic -> fail diagnostic.message
+      | Ok _ -> ());
   it "should require an eligible record type for unit eta" (fun () ->
       let proof declaration type_ =
         "open import Agda.Builtin.Equality\n" ^ declaration ^ "\nproof : "

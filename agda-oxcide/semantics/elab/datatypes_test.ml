@@ -4,6 +4,13 @@ open Source_cases
 
 let () =
   describe "datatypes" @@ fun it ->
+  it "should erase constructors declared with @0" (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      let tagged = "data T : Set where\n  live : ℕ → T\n  @0 dead : ℕ → T\n" in
+      accepts ~options (tagged ^ "@0 ghost : T\nghost = dead 0\n");
+      rejects ~options
+        (tagged ^ "make : ℕ → T\nmake n = dead n\n")
+        "[DefinitionIsErased]");
   let constructors_must_fit_the_datatype's_universe () =
     rejects "data D : Set where\n  c : Set → D\n"
       "does not fit in the universe of its datatype";

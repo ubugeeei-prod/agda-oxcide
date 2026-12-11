@@ -4,6 +4,17 @@ open Source_cases
 
 let () =
   describe "instances" @@ fun it ->
+  it "should not use an erased local instance at run time" (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      let class_ = "record C : Set where\n  field val : ℕ\nopen C {{...}}\n" in
+      accepts ~options
+        (class_ ^ "f : {{@0 c : C}} → ℕ\nf = 0\n\ng : {{c : C}} → ℕ\ng = val\n");
+      rejects ~options
+        (class_ ^ "f : {{@0 c : C}} → ℕ\nf = val\n")
+        "no instance found";
+      rejects ~options
+        (class_ ^ "instance\n  @0 c : C\n  c = record { val = 0 }\n")
+        "an erased instance");
   let witness =
     {|
 record Witness (n : ℕ) : Set where

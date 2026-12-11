@@ -84,6 +84,7 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     definitions = 0;
     next_synonym_warning_id = -1;
     irrelevant = Ids.create 16;
+    erased = Ids.create 16;
     generalized = Ids.create 16;
     kept_types = Ids.create 16;
     literal_names = Ids.create 4;
@@ -182,6 +183,7 @@ end = struct
       next_synonym_warning_id = state.next_synonym_warning_id;
       literal_names = Ids.copy state.literal_names;
       irrelevant = Ids.copy state.irrelevant;
+      erased = Ids.copy state.erased;
       fields = Ids.copy state.fields;
       module_parameters = Ids.copy state.module_parameters;
       applied_records = Ids.copy state.applied_records;
@@ -303,10 +305,6 @@ let source_error path tokens token message =
    with and rewrite, and loading of imported modules. *)
 let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
     tokens (file : Parse.t) =
-  (match Parse.first_erasure file with
-  | Some token ->
-      raise (source_error path tokens token "unsupported: erasure checking")
-  | None -> ());
   let hooks =
     {
       local_block_term =
@@ -367,6 +365,7 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       instance_block = None;
       instance_declared = [];
       erasing = 0;
+      compile_time = 0;
       irrelevant_body = false;
       deferred = [];
       clause_modules = [];
@@ -404,6 +403,14 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
      in
      e.scope <-
        Scope.add_module scope [ "Agda"; "Primitive" ] session.primitives);
+  (* Agda's [AttributeKindNotEnabled]: erasure annotations need --erasure. *)
+  (match Parse.first_erasure file with
+  | Some token when not (Options.erasure e.options) ->
+      raise
+        (source_error path tokens token
+           "[AttributeKindNotEnabled] The `@0` annotation is only accepted \
+            with the --erasure option.")
+  | Some _ | None -> ());
   Declaration_warnings.check e file;
   ignore (Declarations.declarations e (Context.empty ()) (Parse.preamble file));
   e.declared <- Spellings.of_list [];

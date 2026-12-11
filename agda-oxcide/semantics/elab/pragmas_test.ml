@@ -49,9 +49,9 @@ data _≡_ {A : Set} (x : A) : A → Set where
       rejects ~options:"{-# OPTIONS --prop --no-prop #-}\n"
         "open import Agda.Primitive\ndata E : Prop where\n" "Prop is disabled";
       (* In Agda, --with-K after --without-K turns erased matches back on,
-         which enables erasure. *)
-      rejects ~options:"{-# OPTIONS --without-K --with-K #-}\n" ""
-        "unsupported: option --erasure");
+         which enables erasure, as --erasure does. *)
+      accepts ~options:"{-# OPTIONS --without-K --with-K #-}\n" "";
+      accepts ~options:"{-# OPTIONS --erasure #-}\n" "");
   it "should reject what --safe forbids even when agx does not implement it"
     (fun () ->
       rejects ~options:"{-# OPTIONS --safe --sized-types #-}\n" ""

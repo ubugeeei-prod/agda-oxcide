@@ -1,17 +1,17 @@
-ex01_erased_index	accept	unsupported	ch35_runtime_irrelevance/ex01_erased_index.agda:12:28: typing: unsupported: erasure checking
-ex02_needs_erasure_flag	reject	unsupported	ch35_runtime_irrelevance/ex02_needs_erasure_flag.agda:9:15: typing: unsupported: erasure checking
-ex03_erased_fold	accept	unsupported	ch35_runtime_irrelevance/ex03_erased_fold.agda:10:22: typing: unsupported: erasure checking
-ex04_erased_definition	accept	unsupported	ch35_runtime_irrelevance/ex04_erased_definition.agda:11:1: typing: unsupported: erasure checking
-ex05_erased_definition_used	reject	unsupported	ch35_runtime_irrelevance/ex05_erased_definition_used.agda:10:1: typing: unsupported: erasure checking
-ex06_erased_binding_used	reject	unsupported	ch35_runtime_irrelevance/ex06_erased_binding_used.agda:10:8: typing: unsupported: erasure checking
-ex07_erased_passed_on	accept	unsupported	ch35_runtime_irrelevance/ex07_erased_passed_on.agda:9:15: typing: unsupported: erasure checking
-ex08_erased_match_one_case	accept	unsupported	ch35_runtime_irrelevance/ex08_erased_match_one_case.agda:15:18: typing: unsupported: erasure checking
-ex09_erased_match_branching	reject	unsupported	ch35_runtime_irrelevance/ex09_erased_match_branching.agda:16:18: typing: unsupported: erasure checking
-ex10_erased_ctor	accept	unsupported	ch35_runtime_irrelevance/ex10_erased_ctor.agda:12:3: typing: unsupported: erasure checking
-ex11_erased_ctor_used	reject	unsupported	ch35_runtime_irrelevance/ex11_erased_ctor_used.agda:12:3: typing: unsupported: erasure checking
+ex01_erased_index	accept	accepted
+ex02_needs_erasure_flag	reject	rejected	ch35_runtime_irrelevance/ex02_needs_erasure_flag.agda:9:15: typing: [AttributeKindNotEnabled] The `@0` annotation is only accepted with the --erasure option.
+ex03_erased_fold	accept	accepted
+ex04_erased_definition	accept	accepted
+ex05_erased_definition_used	reject	rejected	ch35_runtime_irrelevance/ex05_erased_definition_used.agda:14:7: typing: [DefinitionIsErased] Identifier spec is declared erased, so it cannot be used here
+ex06_erased_binding_used	reject	rejected	ch35_runtime_irrelevance/ex06_erased_binding_used.agda:11:10: typing: [VariableIsErased] Variable n is declared erased, so it cannot be used here
+ex07_erased_passed_on	accept	accepted
+ex08_erased_match_one_case	accept	accepted
+ex09_erased_match_branching	reject	rejected	ch35_runtime_irrelevance/ex09_erased_match_branching.agda:17:7: typing: [SplitError.ErasedDatatype.SeveralConstructors] Cannot branch on erased argument of datatype Vec Nat n
+ex10_erased_ctor	accept	rejected	ch35_runtime_irrelevance/ex10_erased_ctor.agda:19:18: typing: [DefinitionIsErased] Identifier ghost is declared erased, so it cannot be used here
+ex11_erased_ctor_used	reject	rejected	ch35_runtime_irrelevance/ex11_erased_ctor_used.agda:15:10: typing: [DefinitionIsErased] Identifier dead is declared erased, so it cannot be used here
 ex12_erased_types	accept	rejected	ch35_runtime_irrelevance/ex12_erased_types.agda:9:6: syntax: expected a name
 ex13_erased_type_used	reject	rejected	ch35_runtime_irrelevance/ex13_erased_type_used.agda:9:6: syntax: expected a name
 ex14_erased_modules	accept	rejected	ch35_runtime_irrelevance/ex14_erased_modules.agda:8:8: syntax: expected a module name
-ex15_erased_projection_used	reject	unsupported	ch35_runtime_irrelevance/ex15_erased_projection_used.agda:13:5: typing: unsupported: erasure checking
-ex16_erased_match_without_k	reject	unsupported	ch35_runtime_irrelevance/ex16_erased_match_without_k.agda:11:49: typing: unsupported: erasure checking
-ex17_erased_match_k	accept	unsupported	ch35_runtime_irrelevance/ex17_erased_match_k.agda:10:49: typing: unsupported: erasure checking
+ex15_erased_projection_used	reject	rejected	ch35_runtime_irrelevance/ex15_erased_projection_used.agda:18:13: typing: [DefinitionIsErased] Identifier tag is declared erased, so it cannot be used here
+ex16_erased_match_without_k	reject	rejected	ch35_runtime_irrelevance/ex16_erased_match_without_k.agda:12:13: typing: [SplitError.ErasedDatatype.NoK] Cannot branch on erased argument of datatype x ≡ y because the K rule is turned off
+ex17_erased_match_k	accept	accepted

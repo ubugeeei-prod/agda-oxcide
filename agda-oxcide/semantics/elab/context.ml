@@ -108,6 +108,29 @@ let meta_term ctx id =
 
 let fresh_meta core ctx = meta_term ctx (Core.fresh_meta core)
 
+(* The same context with its erased variables out of the scope of new
+   metavariables. *)
+(* The same context with the slots from [level] on erased. *)
+let erase_from level ctx =
+  let rec mark slot = function
+    | [] -> []
+    | (binder : binder) :: rest ->
+        (if slot >= level then { binder with erased = true } else binder)
+        :: mark (slot - 1) rest
+  in
+  { ctx with binders = mark (ctx.level - 1) ctx.binders }
+
+let without_erased ctx =
+  if List.exists (fun (binder : binder) -> binder.erased) ctx.binders then
+    {
+      ctx with
+      bound =
+        List.map2
+          (fun bound (binder : binder) -> bound && not binder.erased)
+          ctx.bound ctx.binders;
+    }
+  else ctx
+
 let rec local index name = function
   | [] -> -1
   | candidate :: rest ->

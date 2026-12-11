@@ -4,6 +4,24 @@ open Source_cases
 
 let () =
   describe "definitions" @@ fun it ->
+  it "should check erased definitions in compile-time mode" (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      accepts ~options
+        {|
+@0 spec : (@0 n : ℕ) → ℕ
+spec n = helper
+  where helper : ℕ
+        helper = n
+
+postulate @0 P : ℕ
+
+@0 uses : ℕ
+uses = P
+|};
+      rejects ~options
+        "@0 g : ℕ\ng = 1\n\nf : ℕ\nf = h\n  where h : ℕ\n        h = g\n"
+        "[DefinitionIsErased]";
+      rejects ~options "variable\n  @0 n : ℕ\n" "erased generalizable variables");
   it "should use each let definition in the very next binding" (fun () ->
       let source =
         {|

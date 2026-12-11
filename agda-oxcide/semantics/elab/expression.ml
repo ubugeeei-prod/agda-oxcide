@@ -56,7 +56,7 @@ let do_operators e ctx (origin : Parse.expr) statements =
 (* The parser shares the annotation across all names in one typed group.
    Its free names are resolved before any member of the group is bound. *)
 let share_annotation annotation value = function
-  | (_, _, _, Some next, _, _) :: _ when annotation == next ->
+  | (_, _, _, Some next, _, _, _) :: _ when annotation == next ->
       Some (annotation, value)
   | _ -> None
 
@@ -139,7 +139,8 @@ and check_lambda ?continuation ?(shared = None) e ctx token names body expected
       match continuation with
       | None -> check e ctx body expected
       | Some rest -> rest ctx expected)
-  | (name, spelling, visibility, annotation, irrelevant, pattern) :: rest -> (
+  | (name, spelling, visibility, annotation, irrelevant, erased, pattern)
+    :: rest -> (
       (* [λ {A = X} → …] binds the hidden argument named [A]. *)
       let argument, pattern =
         match pattern with
@@ -156,7 +157,10 @@ and check_lambda ?continuation ?(shared = None) e ctx token names body expected
       in
       match Core.force e.core expected with
       | VPi (binder, domain, closure) ->
-          if matches binder then
+          if matches binder && erased && not binder.erased then
+            unsupported e name
+              "an erased lambda binder for an argument that is not erased"
+          else if matches binder then
             let shared =
               match annotation with
               | None -> None
@@ -165,7 +169,7 @@ and check_lambda ?continuation ?(shared = None) e ctx token names body expected
                     match shared with
                     | Some (previous, written) when previous == annotation ->
                         written
-                    | _ -> eval e ctx (fst (check_type e ctx annotation))
+                    | _ -> annotation_type e ctx annotation
                   in
                   unify e ctx name written domain;
                   share_annotation annotation written rest
@@ -206,11 +210,21 @@ and check_lambda ?continuation ?(shared = None) e ctx token names body expected
           fail e name "a named lambda binder needs a known function type"
       | VFlex _
         when refine_to_function e ctx name
-               { name = spelling; visibility; irrelevant = false }
+               {
+                 name = spelling;
+                 visibility;
+                 irrelevant = false;
+                 erased = false;
+               }
                expected ->
           check_lambda ?continuation ~shared e ctx token names body expected
       | other ->
           fail e name ("a lambda cannot have the type " ^ show e ctx other))
+
+(* A binder's written type is checked in compile-time mode. *)
+and annotation_type e ctx annotation =
+  erased_position e true (fun () ->
+      eval e ctx (fst (check_type e ctx annotation)))
 
 (* An application one of whose operands is a lambda with clauses. *)
 and clause_operand (expr : Parse.expr) =
@@ -298,6 +312,7 @@ and postpone_lambda e ctx (expr : Parse.expr) expected =
             lambda_fixities = e.fixities;
             lambda_notations = e.field_notations;
             lambda_erasing = e.erasing;
+            lambda_compile_time = e.compile_time;
           };
     }
     :: e.constructor_obligations;
@@ -308,6 +323,22 @@ and check_type e ctx (expr : Parse.expr) =
   match expr.form with
   | Parse.Paren inner -> check_type e ctx inner
   | Parse.Pi (bindings, body) -> pi_type e ctx (lambda_names e bindings) body
+  | Parse.Erased_arrow (_, domain, codomain) ->
+      (* [@0 A → B] is a function whose argument is erased. Its domain is
+         checked in compile-time mode. *)
+      let domain_term, domain_sort =
+        erased_position e true (fun () -> check_type e ctx domain)
+      in
+      let binder =
+        { name = "_"; visibility = Explicit; irrelevant = false; erased = true }
+      in
+      let inner =
+        Context.bind ~accessible:false e.core ctx "" binder
+          (eval e ctx domain_term)
+      in
+      let codomain_term, codomain_sort = check_type e inner codomain in
+      ( Pi (binder, domain_term, codomain_term),
+        function_sort e ctx expr.first domain_sort codomain_sort )
   | Parse.Arrow (domain, codomain) ->
       (* [.A → B] is a function whose argument is irrelevant, and
          [{{A}} → B] one whose argument is an instance of [A]. *)
@@ -328,7 +359,7 @@ and check_type e ctx (expr : Parse.expr) =
       let irrelevant =
         irrelevant || proposition_domain e ctx domain_sort domain_value
       in
-      let binder = { name = "_"; visibility; irrelevant } in
+      let binder = { name = "_"; visibility; irrelevant; erased = false } in
       (* An unnamed explicit argument cannot be used in the codomain.
          An unnamed instance may still be used by instance search. *)
       let inner =
@@ -366,9 +397,12 @@ and check_type e ctx (expr : Parse.expr) =
 and pi_type ?(shared = None) e ctx names body =
   match names with
   | [] -> check_type e ctx body
-  | (name, spelling, visibility, annotation, irrelevant, pattern) :: rest ->
+  | (name, spelling, visibility, annotation, irrelevant, erased, pattern)
+    :: rest ->
       Core.set_origin e.core name;
       let domain_term, domain_sort, domain, shared =
+        (* The domain of an erased argument is checked in compile-time mode. *)
+        erased_position e erased @@ fun () ->
         match annotation with
         | Some annotation ->
             let term, sort, domain =
@@ -400,7 +434,7 @@ and pi_type ?(shared = None) e ctx names body =
         | Some sort -> proposition_domain e ctx sort domain
         | None -> false
       in
-      let binder = { name = spelling; visibility; irrelevant } in
+      let binder = { name = spelling; visibility; irrelevant; erased } in
       let inner =
         bind e ctx (if spelling = "_" then "" else spelling) binder domain
       in
@@ -479,8 +513,9 @@ and infer e ctx (expr : Parse.expr) =
   | Parse.Pi _ | Parse.Arrow _ ->
       let term, sort = check_type e ctx expr in
       (term, VSort sort)
-  | Parse.Erased_arrow (erasure, _, _) ->
-      unsupported e erasure.at "erasure checking"
+  | Parse.Erased_arrow _ ->
+      let term, sort = check_type e ctx expr in
+      (term, VSort sort)
   | Parse.Underscore ->
       (* The type of an underscore is unknown too, but the two stay linked:
          the type of its solution determines it. *)
@@ -580,7 +615,9 @@ and do_step e ctx (origin : Parse.expr) statement rest (result : Parse.expr) =
     | Parse.Do_bind { name; arrow; value } ->
         let continuation ctx expected =
           let spelling = binder_spelling e name in
-          let names = [ (name, spelling, Explicit, None, false, None) ] in
+          let names =
+            [ (name, spelling, Explicit, None, false, false, None) ]
+          in
           check_lambda ~continuation:check_rest e ctx name names result expected
         in
         let binder : Parse.expr = { first = name; last = name; form = Ident } in
@@ -593,7 +630,7 @@ and do_step e ctx (origin : Parse.expr) statement rest (result : Parse.expr) =
            record value apart and refuses any other pattern. *)
         let continuation ctx expected =
           let names =
-            [ (pattern.first, "_", Explicit, None, false, Some pattern) ]
+            [ (pattern.first, "_", Explicit, None, false, false, Some pattern) ]
           in
           check_lambda ~continuation:check_rest e ctx pattern.first names result
             expected
@@ -641,7 +678,8 @@ and do_step e ctx (origin : Parse.expr) statement rest (result : Parse.expr) =
 and infer_lambda ?(shared = None) e ctx names body =
   match names with
   | [] -> infer e ctx body
-  | (name, spelling, visibility, annotation, irrelevant, pattern) :: rest ->
+  | (name, spelling, visibility, annotation, irrelevant, erased, pattern)
+    :: rest ->
       Core.set_origin e.core name;
       let domain, shared =
         match annotation with
@@ -649,12 +687,12 @@ and infer_lambda ?(shared = None) e ctx names body =
             let domain =
               match shared with
               | Some (previous, domain) when previous == annotation -> domain
-              | _ -> eval e ctx (fst (check_type e ctx annotation))
+              | _ -> annotation_type e ctx annotation
             in
             (domain, share_annotation annotation domain rest)
         | None -> (eval e ctx (fresh_meta e ctx), None)
       in
-      let binder = { name = spelling; visibility; irrelevant } in
+      let binder = { name = spelling; visibility; irrelevant; erased } in
       let inner =
         bind e ctx (if spelling = "_" then "" else spelling) binder domain
       in
@@ -1061,7 +1099,10 @@ and apply_with_instances e ctx token pending term type_ arguments =
             (* Keep checked evidence with the erased argument so conversion
                can use it to fill an irrelevant underscore. *)
             e.erasing <- e.erasing + 1;
-            let proof = check_argument e ctx argument domain in
+            let proof =
+              erased_position e binder.erased (fun () ->
+                  check_argument e ctx argument domain)
+            in
             e.erasing <- e.erasing - 1;
             let erased = App (Def Core.erased, proof) in
             let argument_value =
@@ -1073,7 +1114,10 @@ and apply_with_instances e ctx token pending term type_ arguments =
               (Core.instantiate e.core closure argument_value)
               rest)
           else if matches then
-            let value = check_argument e ctx argument domain in
+            let value =
+              erased_position e binder.erased (fun () ->
+                  check_argument e ctx argument domain)
+            in
             (* A codomain that does not mention the argument does not need
                its value; evaluating it anyway makes an operator chain
                quadratic in its length. *)
@@ -1094,7 +1138,10 @@ and apply_with_instances e ctx token pending term type_ arguments =
               arguments)
           else if binder.visibility = Implicit then (
             Core.set_origin e.core token;
-            let meta = typed_meta e ctx token domain in
+            let meta =
+              erased_position e binder.erased (fun () ->
+                  typed_meta e ctx token domain)
+            in
             apply_with_instances e ctx token pending
               (App (term, meta))
               (Core.instantiate e.core closure (eval e ctx meta))
@@ -1109,7 +1156,9 @@ and apply_with_instances e ctx token pending term type_ arguments =
               arguments
           else if binder.visibility = Instance then
             let term, type_ =
-              insert_instance e ctx argument_token term binder domain closure
+              erased_position e binder.erased (fun () ->
+                  insert_instance e ctx argument_token term binder domain
+                    closure)
             in
             apply_with_instances e ctx token pending term type_ arguments
           else fail e argument_token "unexpected hidden argument"
@@ -1383,23 +1432,26 @@ let rec resolve_lambda ~force e obligation =
         lambda_fixities;
         lambda_notations;
         lambda_erasing;
+        lambda_compile_time;
       } -> (
       let ctx = obligation.constructor_ctx in
       let clauses =
         match lambda.form with Parse.Ext_lambda clauses -> clauses | _ -> []
       in
-      let scope, fixities, notations, erasing =
-        (e.scope, e.fixities, e.field_notations, e.erasing)
+      let scope, fixities, notations, erasing, compile_time =
+        (e.scope, e.fixities, e.field_notations, e.erasing, e.compile_time)
       in
       e.scope <- lambda_scope;
       e.fixities <- lambda_fixities;
       e.field_notations <- lambda_notations;
       e.erasing <- lambda_erasing;
+      e.compile_time <- lambda_compile_time;
       let restore () =
         e.scope <- scope;
         e.fixities <- fixities;
         e.field_notations <- notations;
-        e.erasing <- erasing
+        e.erasing <- erasing;
+        e.compile_time <- compile_time
       in
       if
         (not force)
@@ -1457,6 +1509,7 @@ and resolve_written_constructor e obligation =
               operand_fixities;
               operand_notations;
               operand_erasing;
+              operand_compile_time;
             } ->
             let arguments =
               List.map
@@ -1470,20 +1523,22 @@ and resolve_written_constructor e obligation =
                   })
                 operands
             in
-            let scope, fixities, notations, erasing =
-              (e.scope, e.fixities, e.field_notations, e.erasing)
+            let scope, fixities, notations, erasing, compile_time =
+              (e.scope, e.fixities, e.field_notations, e.erasing, e.compile_time)
             in
             e.scope <- operand_scope;
             e.fixities <- operand_fixities;
             e.field_notations <- operand_notations;
             e.erasing <- operand_erasing;
+            e.compile_time <- operand_compile_time;
             Fun.protect
               (fun () -> check use arguments)
               ~finally:(fun () ->
                 e.scope <- scope;
                 e.fixities <- fixities;
                 e.field_notations <- notations;
-                e.erasing <- erasing)
+                e.erasing <- erasing;
+                e.compile_time <- compile_time)
       in
       Core.set_origin e.core token;
       match

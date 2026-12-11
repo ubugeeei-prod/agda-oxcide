@@ -193,8 +193,8 @@ let record ~body:elaborate ~between e ctx token name params signature body =
               List.iter
                 (fun (field : Parse.declaration) ->
                   match field.decl with
-                  | Parse.Signature { names; type_; irrelevant; visibility; _ }
-                    ->
+                  | Parse.Signature
+                      { names; type_; irrelevant; visibility; erasure } ->
                       List.iter
                         (fun field_name ->
                           let spelling = text e field_name in
@@ -208,8 +208,10 @@ let record ~body:elaborate ~between e ctx token name params signature body =
                              hidden argument of that field. *)
                           let term, field_sort =
                             match
-                              Generalization.signature ~sorts:true e !fielded
-                                type_
+                              Generalization.signature ~sorts:true
+                                ~compile_time:
+                                  (not (Options.without_k e.options))
+                                e !fielded type_
                             with
                             | term, sort, 0 -> (term, sort)
                             | term, _, _ -> (
@@ -236,6 +238,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
                               name = spelling;
                               visibility = visibility_of visibility;
                               irrelevant;
+                              erased = Option.is_some erasure;
                             }
                           in
                           fields := (spelling, binder, term) :: !fields;
@@ -362,6 +365,8 @@ let record ~body:elaborate ~between e ctx token name params signature body =
              wherever its type can. *)
           if binder.irrelevant && not (proposition e with_record field_type)
           then Ids.replace e.session.irrelevant projection ();
+          (* The projection of an erased field is an erased definition. *)
+          if binder.erased then Ids.replace e.session.erased projection ();
           let rec wrap count tree =
             if count = 0 then tree else wrap (count - 1) (Bind tree)
           in

@@ -300,13 +300,15 @@ let data e ctx token name params signature constructors =
       List.iter
         (fun (declaration : Parse.declaration) ->
           match declaration.decl with
-          | Parse.Signature { names = constructor_names; type_; _ } ->
+          | Parse.Signature { names = constructor_names; type_; erasure; _ } ->
               List.iter
                 (fun constructor_name ->
                   let mark = Core.meta_count e.core in
                   let term, constructor_sort =
                     match
-                      Generalization.signature ~sorts:true e inner type_
+                      Generalization.signature ~sorts:true
+                        ~compile_time:(not (Options.without_k e.options))
+                        e inner type_
                     with
                     | term, sort, 0 -> (term, sort)
                     | term, _, _ -> (
@@ -382,6 +384,8 @@ let data e ctx token name params signature constructors =
                   if e.root then
                     e.session.definitions <- e.session.definitions + 1;
                   ids := constructor :: !ids;
+                  if Option.is_some erasure || e.compile_time > 0 then
+                    Ids.replace e.session.erased constructor ();
                   if List.mem constructor_name instance_names then
                     instances := (constructor_name, constructor) :: !instances;
                   incr count;

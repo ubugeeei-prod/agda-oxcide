@@ -3,6 +3,36 @@ let accepts, rejects = Source_cases.(accepts, rejects)
 
 let () =
   describe "expression" @@ fun it ->
+  it "should check erased domains and binder types in compile-time mode"
+    (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      accepts ~options
+        {|
+arrow : @0 ℕ → ℕ
+arrow _ = 0
+
+pi : (@0 A : Set) → (@0 a : A) → Set
+pi A a = ℕ
+
+annotated : (@0 A : Set) → ((A → ℕ) → ℕ) → ℕ
+annotated A k = k (λ (x : A) → 0)
+
+kept : ((@0 n : ℕ) → ℕ) → ℕ
+kept k = k 3
+
+constant : ℕ
+constant = kept (λ n → 0)
+
+inferred : ℕ
+inferred = (λ (@0 n : ℕ) → 0) 1
+|};
+      (* The domain of a function type that is not erased is run-time code. *)
+      rejects ~options "G : (@0 A : Set) → Set\nG A = A → A\n"
+        "[VariableIsErased]";
+      rejects ~options
+        "h : ((@0 n : ℕ) → ℕ) → ℕ\nh k = k 3\n\nf : ℕ\nf = h (λ n → n)\n"
+        "[VariableIsErased]";
+      rejects ~options "f : ℕ → ℕ\nf = λ (@0 n) → 0\n" "an erased lambda binder");
   it "should require a type for an unused let definition" (fun () ->
       rejects
         {|

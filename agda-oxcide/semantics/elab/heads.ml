@@ -22,15 +22,35 @@ let require_prop e token =
 (* A variable whose type is in Prop is irrelevant, but every position that
    accepts it is in Prop too: whatever is built from it is a proof. *)
 let relevant_use e ctx token index =
+  let binder : binder = List.nth ctx.binders index in
+  let name () =
+    let name = List.nth ctx.names index in
+    if name = "" then text e token else name
+  in
   if
-    e.erasing = 0 && (List.nth ctx.binders index).irrelevant
+    e.erasing = 0 && binder.irrelevant
     && not (proposition e ctx (List.nth ctx.types index))
   then
-    let name = List.nth ctx.names index in
     fail e token
       (Printf.sprintf
          "%s is irrelevant, so it cannot be used in a relevant position"
-         (if name = "" then text e token else name))
+         (name ()))
+  else if e.compile_time = 0 && binder.erased then
+    fail e token
+      (Printf.sprintf
+         "[VariableIsErased] Variable %s is declared erased, so it cannot be \
+          used here"
+         (name ()))
+
+(* Agda's [DefinitionIsErased]: an erased definition, constructor, or
+   projection is usable only in compile-time mode. *)
+let erased_use e token id =
+  if e.compile_time = 0 && Ids.mem e.session.erased id then
+    fail e token
+      (Printf.sprintf
+         "[DefinitionIsErased] Identifier %s is declared erased, so it cannot \
+          be used here"
+         (text e token))
 
 (* The global that [quote name] denotes, as Agda's [quote] resolves it: a
    defined name or an unambiguous constructor, never a bound variable. *)
@@ -72,6 +92,7 @@ let irrelevant_projection e token =
 
 let head_of_entity e ctx token = function
   | Global { id; prefix; _ } ->
+      erased_use e token id;
       if Ids.mem e.session.irrelevant id then
         if Ids.mem e.session.field_names id then irrelevant_projection e token
         else if e.erasing = 0 && not e.irrelevant_body then
@@ -87,7 +108,9 @@ let head_of_entity e ctx token = function
       let hidden id =
         (Core.global e.core (constructor_of e id).datatype).sealed
       in
-      match List.filter (fun id -> not (hidden id)) ids with
+      let visible = List.filter (fun id -> not (hidden id)) ids in
+      List.iter (erased_use e token) visible;
+      match visible with
       | [] ->
           fail e token
             (Printf.sprintf
@@ -279,6 +302,7 @@ let check_implicit e ctx token term type_ expected =
 
 (* [r .π]: the field [π] of a value of a record type. *)
 let postfix_projection e ctx token term type_ projection =
+  erased_use e token projection;
   let name = Core.short_name (Core.global e.core projection).name in
   match (Core.force e.core type_, Ids.find_opt e.session.fields projection) with
   | VDef (data, spine), Some (record, index) when record = data ->
@@ -410,7 +434,8 @@ let projection_for_expected e ctx token candidates expected =
    domain it was matched with. *)
 type operand =
   | Ready of term
-  | Waiting of argument * value * bool  (** the domain, and irrelevance *)
+  | Waiting of argument * value * bool * bool
+      (** the domain, irrelevance, and erasure *)
   | Constrained of argument * value * value  (** the domain and placeholder *)
   | Erased_instance of int * value  (** the call site and instance domain *)
 
@@ -528,7 +553,8 @@ let check_application ~check ~apply e ctx token term type_
   in
   let waits = function
     | Constrained _ | Erased_instance _ -> true
-    | Waiting ({ arg_tree = Mixfix.Leaf atom; arg_checker = None; _ }, domain, _)
+    | Waiting
+        ({ arg_tree = Mixfix.Leaf atom; arg_checker = None; _ }, domain, _, _)
       ->
         (written_function atom && unknown_domain ctx.level domain)
         || clauses atom
@@ -538,10 +564,11 @@ let check_application ~check ~apply e ctx token term type_
         || contains_clause atom
            && unknown_result ~through_explicit:true ctx.level domain
         || (absurd_function atom && has_meta (quote e ctx domain))
-    | Waiting ({ arg_tree; arg_checker = None; _ }, domain, _) ->
+    | Waiting ({ arg_tree; arg_checker = None; _ }, domain, _, _) ->
         clausal_operand arg_tree
         && unknown_result ~through_explicit:true ctx.level domain
-    | Waiting ({ arg_binders = _ :: _; arg_checker = Some _; _ }, domain, _) ->
+    | Waiting ({ arg_binders = _ :: _; arg_checker = Some _; _ }, domain, _, _)
+      ->
         unknown_domain ctx.level domain
     | _ -> false
   in
@@ -551,12 +578,15 @@ let check_application ~check ~apply e ctx token term type_
     | Erased_instance (token, domain) ->
         ignore (Instances.resolve e ctx token ~irrelevant:true domain);
         Def Core.erased
-    | Waiting (argument, domain, true) ->
+    | Waiting (argument, domain, true, erased) ->
         e.erasing <- e.erasing + 1;
-        let proof = check e ctx argument domain in
+        let proof =
+          erased_position e erased (fun () -> check e ctx argument domain)
+        in
         e.erasing <- e.erasing - 1;
         App (Def Core.erased, proof)
-    | Waiting (argument, domain, false) -> check e ctx argument domain
+    | Waiting (argument, domain, false, erased) ->
+        erased_position e erased (fun () -> check e ctx argument domain)
     | Constrained (argument, domain, placeholder) -> (
         let term = check e ctx argument domain in
         let token = tree_token e argument.arg_tree in
@@ -604,7 +634,7 @@ let check_application ~check ~apply e ctx token term type_
         (entry.delayed
         &&
         match entry.operand with
-        | Waiting (argument, _, _) -> clausal_operand argument.arg_tree
+        | Waiting (argument, _, _, _) -> clausal_operand argument.arg_tree
         | _ -> false)
         || has_delayed_clauses entry.rest
   in
@@ -754,7 +784,8 @@ let check_application ~check ~apply e ctx token term type_
         plan term applied_family defer_functions
           (Core.instantiate e.core closure (VDef (Core.erased, [])))
           rest
-          (Waiting (argument, domain, binder.irrelevant) :: operands)
+          (Waiting (argument, domain, binder.irrelevant, binder.erased)
+          :: operands)
     | ( VPi (binder, domain, closure),
         ({
            arg_visibility = Explicit;
@@ -834,7 +865,10 @@ let check_application ~check ~apply e ctx token term type_
     | VPi (binder, domain, closure), ([] | { arg_visibility = Explicit; _ } :: _)
       when binder.visibility = Implicit ->
         Core.set_origin e.core token;
-        let meta = typed_meta e ctx token domain in
+        let meta =
+          erased_position e binder.erased (fun () ->
+              typed_meta e ctx token domain)
+        in
         plan term applied_family defer_functions
           (Core.instantiate e.core closure (eval e ctx meta))
           arguments (Ready meta :: operands)
@@ -1068,6 +1102,7 @@ let check_constructor ~apply ~check e ctx token ~use ids arguments expected =
               operand_fixities = e.fixities;
               operand_notations = e.field_notations;
               operand_erasing = e.erasing;
+              operand_compile_time = e.compile_time;
             }
     in
     Core.set_origin e.core token;

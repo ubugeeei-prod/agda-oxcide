@@ -1,5 +1,13 @@
 type visibility = Explicit | Implicit | Instance
-type binder = { name : string; visibility : visibility; irrelevant : bool }
+
+(* [erased] marks quantity 0, written [@0] or [@erased]: the argument is not
+   available at run time. *)
+type binder = {
+  name : string;
+  visibility : visibility;
+  irrelevant : bool;
+  erased : bool;
+}
 
 (* Text offsets mark UTF-8 suffixes. Word limbs are unsigned 32-bit values
    stored as tagged integers so checked import snapshots can serialize them.
@@ -363,7 +371,9 @@ let dummy_meta () =
 
 let zero_level = VLevel (0, [])
 let set_zero = VSort (VUniverse zero_level)
-let explicit name = { name; visibility = Explicit; irrelevant = false }
+
+let explicit name =
+  { name; visibility = Explicit; irrelevant = false; erased = false }
 
 (* Small de Bruijn indices are shared: quotation and metavariable terms build
    them constantly, and terms are immutable. *)
@@ -710,6 +720,7 @@ let rec equal_terms left right =
     ->
       left_binder.visibility = right_binder.visibility
       && left_binder.irrelevant = right_binder.irrelevant
+      && left_binder.erased = right_binder.erased
       && equal_terms left_domain right_domain
       && equal_terms left right
   | App (left_fn, left), App (right_fn, right) ->

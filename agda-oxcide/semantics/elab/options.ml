@@ -240,6 +240,8 @@ let import_sorts options = value options Import_sorts
 let cubical_compatible options = value options Cubical_compatible
 let postfix_projections options = value options Postfix_projections
 let qualified_instances options = value options Qualified_instances
+let erasure options = value options Erasure
+let erased_matches options = value options Erased_matches
 
 let backtracking_instance_search options =
   value options Backtracking_instance_search
@@ -517,22 +519,12 @@ let honoured = function
   | Postfix_projections | Show_implicit | Show_irrelevant
   | Show_identity_substitutions | Keep_pattern_variables
   | Print_pattern_synonyms | Caching | Main | Qualified_instances
-  | Backtracking_instance_search | Prop ->
+  | Backtracking_instance_search | Prop | Erasure | Erased_matches ->
       true
   | _ -> false
 
-(* How to name a setting that agx refuses. Agda's --with-K turns erased
-   matches back on after --without-K or --cubical-compatible turned them off,
-   and that alone enables erasure. *)
-let spelling options name flag value =
-  let written = (if value then "--" else "--no-") ^ name in
-  match flag with
-  | Erasure
-    when (not (raw options Erasure))
-         && not (raw options Erase_record_parameters) ->
-      written ^ ", which --with-K enables after --without-K"
-  | _ -> written
-
+(* How to name a setting that agx refuses. *)
+let spelling name value = (if value then "--" else "--no-") ^ name
 let value_default flag = value default flag
 
 (* Cubical Agda implies --two-level, whose strict universes agx refuses where
@@ -548,7 +540,7 @@ let unsupported options =
           || honoured flag
           || (flag = Two_level && options.cubical <> None)
         then None
-        else Some (spelling options name flag value))
+        else Some (spelling name value))
       switches
   in
   match changed () with

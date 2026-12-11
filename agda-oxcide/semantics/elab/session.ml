@@ -165,6 +165,9 @@ type session = {
   mutable next_synonym_warning_id : int;
   literal_names : Spellings.t Ids.t;
   irrelevant : unit Ids.t;
+  (* Erased definitions, constructors, and projections ([@0]): usable only
+     where nothing runs. *)
+  erased : unit Ids.t;
   (* For the projection of a record field, the record and the field's index. *)
   fields : (int * int) Ids.t;
   (* For a definition in a parameterized module, how many leading arguments
@@ -320,6 +323,7 @@ type instance_obligation = {
   instance_scope : entity Scope.t;
   instance_scoped : scoped_instance list;
   instance_erasing : int;
+  instance_compile_time : int;
   mutable instance_reason : string;
 }
 
@@ -339,6 +343,7 @@ type constructor_operands =
       operand_fixities : Mixfix.fixity Names.t;
       operand_notations : (term Lazy.t list * Mixfix.notation) list;
       operand_erasing : int;
+      operand_compile_time : int;
     }
   (* A lambda with clauses that matches on an argument of a type still to
      be found waits here as well, as Agda postpones it. *)
@@ -348,6 +353,7 @@ type constructor_operands =
       lambda_fixities : Mixfix.fixity Names.t;
       lambda_notations : (term Lazy.t list * Mixfix.notation) list;
       lambda_erasing : int;
+      lambda_compile_time : int;
     }
 
 and constructor_use = Written_use of int | Synonym_use of int
@@ -434,6 +440,9 @@ type state = {
   (* The instances registered that way, so that none is registered twice. *)
   mutable instance_declared : int list;
   mutable erasing : int;
+  (* Above zero in compile-time mode, where erased variables and definitions
+     can be used: in types, erased arguments, and erased definitions. *)
+  mutable compile_time : int;
   (* Within the clauses of an irrelevant definition, which can use other
      irrelevant definitions but not irrelevant variables. *)
   mutable irrelevant_body : bool;
@@ -622,7 +631,20 @@ let render_term e names term =
 
 let show_term e ctx term = render_term e (Context.display ctx) term
 let show e ctx value = show_term e ctx (quote e ctx value)
-let fresh_meta e ctx = Context.fresh_meta e.core ctx
+
+(* In run-time mode a new metavariable cannot depend on erased variables, so
+   its solution cannot use them. *)
+let fresh_meta e ctx =
+  if e.compile_time > 0 then Context.fresh_meta e.core ctx
+  else Context.fresh_meta e.core (Context.without_erased ctx)
+
+(* Check [f] in compile-time mode when [erased]. *)
+let erased_position e erased f =
+  if erased then (
+    e.compile_time <- e.compile_time + 1;
+    Fun.protect ~finally:(fun () -> e.compile_time <- e.compile_time - 1) f)
+  else f ()
+
 let refresh e ctx value = Context.refresh e.core ctx value
 
 let refine e ctx ~flexible slot value =

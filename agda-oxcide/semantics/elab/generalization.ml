@@ -566,7 +566,7 @@ let generalize e (ctx : ctx) (g : generalization) term =
       let rec binders earlier = function
         | [] -> []
         | (meta, name, type_) :: rest ->
-            ( { name; visibility = Implicit; irrelevant = false },
+            ( { name; visibility = Implicit; irrelevant = false; erased = false },
               abstract_metas ~arity (List.rev earlier) (quote e ctx type_) )
             :: binders (meta :: earlier) rest
       in
@@ -664,7 +664,10 @@ let new_scope ?(share_levels = false) ~mark outer token =
 (* Elaborate a signature in the section context and return its type over that
    context. The generalizable variables it mentions are metavariables while
    it is elaborated; those that are left become hidden arguments. *)
-let signature ?(sorts = false) e (ctx : ctx) (type_ : Parse.expr) =
+(* A type signature is checked in compile-time mode, except, without K, the
+   type of a constructor or a field ([compile_time] false). *)
+let signature ?(sorts = false) ?(compile_time = true) e (ctx : ctx)
+    (type_ : Parse.expr) =
   let enclosing = e.generalizing in
   let g = new_scope ~mark:(Core.meta_count e.core) ctx type_.first in
   e.generalizing <- Some g;
@@ -674,7 +677,9 @@ let signature ?(sorts = false) e (ctx : ctx) (type_ : Parse.expr) =
   let constructors = e.constructor_obligations in
   let instances = e.instance_obligations in
   let first = Core.meta_count e.core in
-  let term, sort = Expression.check_type e ctx type_ in
+  let term, sort =
+    erased_position e compile_time (fun () -> Expression.check_type e ctx type_)
+  in
   e.sorts_unused <- unused;
   if e.constructor_obligations == constructors then settle e;
   (* A later argument may have removed a dependency that made an earlier

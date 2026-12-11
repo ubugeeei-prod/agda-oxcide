@@ -148,6 +148,21 @@ record Sub (R : ℕ → ℕ → Set) : Set₁ where
 
 let () =
   describe "records" @@ fun it ->
+  it "should erase fields declared with @0" (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      let record =
+        "record R : Set where\n  constructor mk\n  field @0 x : ℕ\n"
+      in
+      accepts ~options (record ^ "make : (@0 n : ℕ) → R\nmake n = mk n\n");
+      rejects ~options
+        (record ^ "f : R → ℕ\nf (mk y) = y\n")
+        "[VariableIsErased]";
+      rejects ~options
+        (record ^ "f : R → ℕ\nf r = R.x r\n")
+        "[DefinitionIsErased]";
+      rejects ~options
+        (record ^ "open R\n\nf : R → ℕ\nf r = r .x\n")
+        "[DefinitionIsErased]");
   it "should check wide record assignments in declaration order" (fun () ->
       let names = List.init 40 (Printf.sprintf "f%02d") in
       let declarations =

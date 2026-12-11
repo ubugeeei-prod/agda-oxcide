@@ -11,6 +11,9 @@ let target e type_ =
       | _ -> None)
   | _ -> None
 
+(* An erased local is an instance candidate only in compile-time mode. *)
+let usable_erasure e (binder : binder) = e.compile_time > 0 || not binder.erased
+
 let scoped_parameter (binder : binder) =
   (binder.visibility = Implicit && not binder.irrelevant)
   || binder.visibility = Instance
@@ -116,6 +119,7 @@ let rec resolve_now e ctx token ~settled ~trail ~irrelevant domain =
           (if
              binder.visibility = Instance
              && ((not binder.irrelevant) || irrelevant || e.erasing > 0)
+             && usable_erasure e binder
            then
              if Core.convertible e.core ctx.level type_ domain then
                choose (Local index)
@@ -582,11 +586,12 @@ let collect e ctx ~relevant head =
         if
           binder.visibility = Instance
           && relevant_candidate e ~relevant binder.irrelevant
-          && matches type_
+          && usable_erasure e binder && matches type_
         then add (local (Var index) type_);
         (* Only variables: a let binding is no context variable in Agda. *)
         (match value with
-        | VRigid (level, []) when level = ctx.level - 1 - index ->
+        | VRigid (level, [])
+          when level = ctx.level - 1 - index && usable_erasure e binder ->
             fields 0 (Var index) type_ binder.irrelevant
         | _ -> ());
         locals (index + 1) binders types env
@@ -811,6 +816,7 @@ and require e ctx token ~depth ~relevant meta goal =
       instance_scope = e.scope;
       instance_scoped = e.scoped_instances;
       instance_erasing = e.erasing;
+      instance_compile_time = e.compile_time;
       instance_reason = "";
     }
   in
@@ -866,6 +872,7 @@ let resolve_obligation e ~final obligation =
       scope = obligation.instance_scope;
       scoped_instances = obligation.instance_scoped;
       erasing = obligation.instance_erasing;
+      compile_time = obligation.instance_compile_time;
     }
   in
   let solved = attempt origin ~final obligation in

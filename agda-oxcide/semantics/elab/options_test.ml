@@ -185,7 +185,7 @@ let () =
       assert_eq ~expected:(Some "--verbose") (unsupported [ "-v 3" ]);
       assert_eq ~expected:(Some "--verbose") (unsupported [ "-v3" ]);
       (* Options that imply another are named by what they imply. *)
-      assert_eq ~expected:(Some "--erasure")
+      assert_eq ~expected:(Some "--erase-record-parameters")
         (unsupported [ "--erase-record-parameters" ]);
       assert_eq ~expected:(Some "--cohesion") (unsupported [ "--flat-split" ]);
       assert_eq ~expected:(Some "--no-require-unique-meta-solutions")
@@ -195,11 +195,14 @@ let () =
       assert_eq ~expected:(Some "--instance-search-depth")
         (unsupported [ "--instance-search-depth=deep" ]);
       assert_eq ~expected:None (unsupported [ "-Werror" ]);
-      (* Erasure mode changes quantities even without written annotations. *)
-      assert_eq ~expected:(Some "--erasure") (unsupported [ "--erasure" ]);
-      assert_eq
-        ~expected:(Some "--erasure, which --with-K enables after --without-K")
-        (unsupported [ "--cubical-compatible --with-K" ]);
+      (* Erasure is implemented, also when --with-K turns it on after
+         --cubical-compatible, and so are erased matches. *)
+      assert_eq ~expected:None (unsupported [ "--erasure" ]);
+      assert_eq ~expected:None (unsupported [ "--cubical-compatible --with-K" ]);
+      assert_eq ~expected:None (unsupported [ "--erasure --erased-matches" ]);
+      assert_eq ~expected:true (Options.erasure (options [ "--erasure" ]));
+      assert_eq ~expected:false
+        (Options.erased_matches (options [ "--erasure --without-K" ]));
       assert_eq ~expected:None (unsupported [ "--with-K --without-K" ]));
 
   it "should start from Agda's default for every pragma flag" (fun () ->

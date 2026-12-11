@@ -425,11 +425,14 @@ let rec define_clauses e ctx clauses (on_anonymous @ local) =
                  unusable without --irrelevant-projections. *)
               let outer = e.irrelevant_body in
               if Ids.mem e.session.irrelevant id then e.irrelevant_body <- true;
+              (* The clauses of an erased definition are checked in
+                 compile-time mode. *)
               Fun.protect
                 ~finally:(fun () -> e.irrelevant_body <- outer)
                 (fun () ->
-                  checking_body e id (fun () ->
-                      define_group e ctx id name head mine));
+                  erased_position e (Ids.mem e.session.erased id) (fun () ->
+                      checking_body e id (fun () ->
+                          define_group e ctx id name head mine)));
               (if e.shadowing then
                  match Scope.find own name with
                  | Some entry -> e.scope <- Scope.add e.scope name entry
@@ -455,8 +458,8 @@ let rec define_clauses e ctx clauses (on_anonymous @ local) =
 
 (* A dotted signature declares an irrelevant definition: its clauses are
    checked as irrelevant, and it can only be used in irrelevant positions. *)
-let declare_signature ?(irrelevant = false) ?(declared = ignore) e ctx
-    ~postulate name (type_ : Parse.expr) =
+let declare_signature ?(irrelevant = false) ?(erased = false)
+    ?(declared = ignore) e ctx ~postulate name (type_ : Parse.expr) =
   let mark = Core.meta_count e.core in
   (* Like upstream, what a type signature declares, such as a
      pattern-matching lambda, does not belong to an opaque block. *)
@@ -480,6 +483,11 @@ let declare_signature ?(irrelevant = false) ?(declared = ignore) e ctx
     done;
   let id = add_function e ctx spelling term in
   if irrelevant then Ids.replace e.session.irrelevant id ();
+  (* In compile-time mode every new definition is erased, as in Agda's hard
+     compile-time mode. *)
+  if erased || e.compile_time > 0 then (
+    if e.instance_block <> None then unsupported e name "an erased instance";
+    Ids.replace e.session.erased id ());
   if postulate then (
     Ids.remove e.session.seals id;
     (Core.global e.core id).definition <- Axiom)

@@ -98,7 +98,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
       fail e token
         "Unfolding declarations can only appear as the first declaration \
          immediately after `opaque`."
-  | Parse.Signature { names; type_; irrelevant; visibility; _ } ->
+  | Parse.Signature { names; type_; irrelevant; visibility; erasure } ->
       if visibility <> Parse.Explicit then
         fail e token "only record fields can be declared hidden";
       let declared id =
@@ -110,8 +110,8 @@ and declare_one e ctx (declaration : Parse.declaration) =
       in
       List.iter
         (fun name ->
-          declare_signature ~irrelevant ~declared e ctx ~postulate:false name
-            type_)
+          declare_signature ~irrelevant ~erased:(Option.is_some erasure)
+            ~declared e ctx ~postulate:false name type_)
         names
   | Parse.Block (kind, inner) -> (
       match kind with
@@ -171,10 +171,12 @@ and declare_one e ctx (declaration : Parse.declaration) =
           List.iter
             (fun (inner : Parse.declaration) ->
               match inner.decl with
-              | Parse.Signature { names; type_; irrelevant; _ } ->
+              | Parse.Signature { names; type_; irrelevant; erasure; _ } ->
                   if irrelevant then
                     unsupported e inner.token
                       "irrelevant generalizable variables";
+                  if Option.is_some erasure then
+                    unsupported e inner.token "erased generalizable variables";
                   List.iter
                     (fun name -> declare_variable e ctx name type_)
                     names
@@ -458,7 +460,7 @@ and postulates e ctx ~instance (inner : Parse.declaration list) =
   List.iter
     (fun (inner : Parse.declaration) ->
       match inner.decl with
-      | Parse.Signature { names; type_; irrelevant; _ } ->
+      | Parse.Signature { names; type_; irrelevant; erasure; _ } ->
           if instance && (ctx.level <> 0 || e.nesting <> 0) then
             unsupported e inner.token
               "postulated instances in a parameterized or local context";
@@ -467,8 +469,8 @@ and postulates e ctx ~instance (inner : Parse.declaration list) =
           in
           List.iter
             (fun name ->
-              declare_signature ~irrelevant ~declared e ctx ~postulate:true name
-                type_)
+              declare_signature ~irrelevant ~erased:(Option.is_some erasure)
+                ~declared e ctx ~postulate:true name type_)
             names
       | Parse.Block (Parse.Instance_block, children) ->
           postulates e ctx ~instance:true children

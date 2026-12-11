@@ -4,6 +4,36 @@ open Source_cases
 
 let () =
   describe "heads" @@ fun it ->
+  it "should allow erased variables and definitions only in compile-time mode"
+    (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      accepts ~options
+        {|
+@0 spec : ℕ → ℕ
+spec n = n
+
+keep : (@0 n : ℕ) → (@0 m : ℕ) → ℕ
+keep n m = 0
+
+pass : (@0 n : ℕ) → ℕ
+pass n = keep n (spec n)
+
+implicit : {@0 n : ℕ} → ℕ
+implicit {n} = keep n 0
+
+typed : (@0 n : ℕ) → n ≡ n → ℕ
+typed n p = 0
+|};
+      rejects ~options "leak : (@0 n : ℕ) → ℕ\nleak n = n\n"
+        "[VariableIsErased]";
+      rejects ~options "@0 spec : ℕ\nspec = 0\n\nrun : ℕ\nrun = spec\n"
+        "[DefinitionIsErased]";
+      (* An inferred argument of a function that is not erased cannot use an
+         erased variable either. *)
+      rejects ~options
+        "id : {A : Set} → A → A\nid x = x\n\nf : (@0 n : ℕ) → ℕ\nf n = id n\n"
+        "[VariableIsErased]";
+      rejects "f : @0 ℕ → ℕ\nf _ = 0\n" "[AttributeKindNotEnabled]");
   let vec =
     {|
 data Vec (A : Set) : ℕ → Set where

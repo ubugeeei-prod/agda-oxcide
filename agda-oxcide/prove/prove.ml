@@ -44,7 +44,9 @@ let rec synthesize remaining goal =
           let name = fresh names in
           Option.map
             (fun body ->
-              Core.Lam ({ Core.name; visibility; irrelevant = false }, body))
+              Core.Lam
+                ( { Core.name; visibility; irrelevant = false; erased = false },
+                  body ))
             (synthesize remaining (Elab.goal_enter goal name)))
 
 let solution_byte_limit = 1024 * 1024

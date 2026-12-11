@@ -4,6 +4,56 @@ open Source_cases
 
 let () =
   describe "clauses" @@ fun it ->
+  it "should match on an erased argument only where Agda allows it" (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      let vec =
+        {|
+data Vec (A : Set) : ℕ → Set where
+  []  : Vec A 0
+  _∷_ : ∀ {n} → A → Vec A n → Vec A (suc n)
+|}
+      in
+      accepts ~options
+        (vec
+       ^ {|
+foo : (n : ℕ) (@0 xs : Vec ℕ n) → ℕ
+foo zero    []       = 0
+foo (suc n) (x ∷ xs) = foo n xs
+
+data W : Set where
+  w : ℕ → W
+
+ignore : @0 W → ℕ
+ignore (w n) = 0
+|}
+        );
+      rejects ~options "f : @0 Bool → Bool\nf true = true\nf false = false\n"
+        "[SplitError.ErasedDatatype.SeveralConstructors]";
+      rejects ~options
+        "data W : Set where\n  w : ℕ → W\n\nf : @0 W → ℕ\nf (w n) = n\n"
+        "[VariableIsErased]";
+      rejects ~options
+        "data W : Set where\n  w : ℕ → W\n\ng : ℕ → @0 W → ℕ\ng k (w n) = n\n"
+        "[VariableIsErased]";
+      let without_k = "{-# OPTIONS --erasure --without-K #-}\n" in
+      rejects ~options:without_k
+        "t : {A : Set} (P : A → Set) {x y : A} → @0 x ≡ y → P x → P y\n\
+         t P refl p = p\n"
+        "[SplitError.ErasedDatatype.NoK]";
+      rejects ~options:without_k
+        "data U : Set where\n  u : U\n\ng : @0 U → U\ng u = u\n"
+        "[SplitError.ErasedDatatype.NoErasedMatches]";
+      accepts
+        ~options:"{-# OPTIONS --erasure --without-K --erased-matches #-}\n"
+        "data U : Set where\n  u : U\n\ng : @0 U → U\ng u = u\n";
+      rejects ~options "f : @0 ℕ → ℕ\nf 0 = 0\nf _ = 1\n"
+        "[SplitError.ErasedDatatype.SeveralConstructors]";
+      rejects ~options
+        "open import Agda.Builtin.String\n\n\
+         f : @0 String → ℕ\n\
+         f \"a\" = 0\n\
+         f _ = 1\n"
+        "a match on an erased argument");
   it "should ensure that every case needs a clause" (fun () ->
       accepts
         "f : Bool → Bool → ℕ\n\

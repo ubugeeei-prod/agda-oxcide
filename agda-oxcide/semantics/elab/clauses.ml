@@ -34,6 +34,39 @@ let select_literal e (p : problem) slot literal =
 (* Decompose constructor patterns against slots whose value is already a
    constructor: bind each field to a defined slot and drop rows that name
    another constructor. Returns the terms of the new slots in creation order. *)
+(* Agda's rule for a match on an erased argument at run time: at most one
+   case may be possible. Without K, the datatype must not be indexed, and
+   unless it is a record with eta-equality, --erased-matches must be on. *)
+let erased_match e ctx variable token data ~possible =
+  let datatype = show e ctx (slot_type ctx variable) in
+  let cannot tag reason =
+    fail e token
+      (Printf.sprintf
+         "[SplitError.ErasedDatatype.%s] Cannot branch on erased argument of \
+          datatype %s%s"
+         tag datatype reason)
+  in
+  let info = Option.get (datatype_of e data) in
+  if possible > 1 then cannot "SeveralConstructors" ""
+  else if Options.without_k e.options then
+    if info.indices > 0 then cannot "NoK" " because the K rule is turned off"
+    else if
+      (not (info.record && info.eta)) && not (Options.erased_matches e.options)
+    then
+      cannot "NoErasedMatches"
+        " because the option --erased-matches is not active"
+
+let erased_match_cases e (p : problem) variable token data cases =
+  let possible =
+    Array.fold_left
+      (fun count (_, _, outcome) ->
+        match outcome with
+        | Refined _ -> count + 1
+        | Excluded | Undecided _ -> count)
+      0 cases
+  in
+  erased_match e p.ctx variable token data ~possible
+
 let rec normalize e (p : problem) bounds =
   let found =
     List.find_map
@@ -41,9 +74,10 @@ let rec normalize e (p : problem) bounds =
         List.find_map
           (fun (pattern, slot) ->
             match pattern with
-            | P_con _ ->
+            | P_con (_, _, token) ->
                 Option.map
-                  (fun (constructor, fields) -> (slot, constructor, fields))
+                  (fun (constructor, fields) ->
+                    (slot, constructor, fields, token))
                   (canonical e p.ctx slot)
             | _ -> None)
           row.active)
@@ -51,8 +85,12 @@ let rec normalize e (p : problem) bounds =
   in
   match found with
   | None -> (p, List.rev bounds)
-  | Some (slot, constructor, fields) ->
+  | Some (slot, constructor, fields, token) ->
       let info = constructor_of e constructor in
+      (* A match on an erased argument has one case here. *)
+      let erased_slot = (slot_binder p.ctx slot).erased && e.compile_time = 0 in
+      if erased_slot then
+        erased_match e p.ctx slot token info.datatype ~possible:1;
       let parameters =
         match Core.force e.core (slot_type p.ctx slot) with
         | VDef (_, spine) -> take info.parameters (arguments_of_spine spine)
@@ -88,6 +126,9 @@ let rec normalize e (p : problem) bounds =
                                  p.exposed) ->
                       slot_type !ctx variable
                   | _ -> domain
+                in
+                let binder =
+                  if erased_slot then { binder with erased = true } else binder
                 in
                 ctx := define e !ctx "" binder domain field;
                 type_ := Core.instantiate e.core closure field;
@@ -784,6 +825,8 @@ and split_literal e p variable token =
       "cannot match on a variable that is bound outside this definition";
   if (slot_binder p.ctx variable).irrelevant && e.erasing = 0 then
     fail e token "cannot match on an irrelevant argument";
+  if (slot_binder p.ctx variable).erased && e.compile_time = 0 then
+    unsupported e token "a match on an erased argument";
   let owns slot =
     slot = variable
     ||
@@ -914,6 +957,9 @@ and split e p (row : row) variable absurd token =
     (slot_binder p.ctx variable).irrelevant && (not absurd) && e.erasing = 0
     && not (proposition e p.ctx (slot_type p.ctx variable))
   then fail e token "cannot match on an irrelevant argument";
+  let erased_scrutinee =
+    (slot_binder p.ctx variable).erased && (not absurd) && e.compile_time = 0
+  in
   match constructor_cases e p variable with
   | None -> (
       let message =
@@ -977,6 +1023,7 @@ and split e p (row : row) variable absurd token =
                        (name constructor) ))
           | Refined _ | Excluded -> ())
         cases;
+      if erased_scrutinee then erased_match_cases e p variable token data cases;
       let indexed =
         match datatype_of e data with
         | Some { indices; _ } -> indices > 0 && not absurd
@@ -1006,6 +1053,11 @@ and split e p (row : row) variable absurd token =
             | Refined _ when absurd -> None
             | Refined (ctx, value) ->
                 if indexed then remember ordinal ctx;
+                (* What a match on an erased argument binds is erased too. *)
+                let ctx =
+                  if erased_scrutinee then Context.erase_from p.ctx.level ctx
+                  else ctx
+                in
                 let ctx = refine e ctx ~flexible:p.flexible variable value in
                 let target = refresh e ctx p.target in
                 (* Agda splits a record with eta lazily. *)

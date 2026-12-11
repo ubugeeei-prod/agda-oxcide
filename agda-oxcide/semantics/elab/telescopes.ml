@@ -62,6 +62,7 @@ let rec bind_generalized e ctx bound index =
               name = variable.variable ^ "." ^ level.variable;
               visibility = Implicit;
               irrelevant = false;
+              erased = false;
             }
             (VDef (Core.level_type, [])))
         ctx own
@@ -92,7 +93,9 @@ let rec bind_generalized e ctx bound index =
         e.obligations
       |> List.sort_uniq (fun (left, _) (right, _) -> Int.compare left right)
     in
-    let binder name = { name; visibility = Implicit; irrelevant = false } in
+    let binder name =
+      { name; visibility = Implicit; irrelevant = false; erased = false }
+    in
     let bind_variable ctx type_ =
       bound := (index, ctx.level) :: !bound;
       bind e ctx variable.variable (binder variable.variable) type_
@@ -157,6 +160,7 @@ let bind_parameters ?(generalize = false) ?(infer_generalized = false)
               name = spelling;
               visibility = visibility_of binding.visibility;
               irrelevant = binding.irrelevant;
+              erased = Option.is_some binding.erasure;
             }
             type_
         in
@@ -166,7 +170,7 @@ let bind_parameters ?(generalize = false) ?(infer_generalized = false)
           | Some type_ -> (
               match shared with
               | Some (previous, value) when previous == type_ -> value
-              | _ -> eval e ctx (fst (Expression.check_type e ctx type_)))
+              | _ -> Expression.annotation_type e ctx type_)
           | None -> eval e ctx (fresh_meta e ctx)
         in
         let continue_with_type inner type_ =
