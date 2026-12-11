@@ -112,6 +112,37 @@ data _≡_ {A : Set} (x : A) : A → Set where
         ~modules:
           [ ("Sized", "{-# OPTIONS --sized-types #-}\nmodule Sized where\n") ]
         "open import Sized\n" "[InfectiveImport]");
+  (* Conformance with SafeImports in imports.agda (record 0461): checking
+     each module's direct imports rejects exactly the programs in which a
+     --safe module depends on one without --safe, and the error blames the
+     --safe module whose direct import lacks the flag. Pinned Agda 2.8.0
+     gives the same answers and the same blamed import. *)
+  it "should blame the direct import as the safe import model does" (fun () ->
+      let safe = "{-# OPTIONS --safe #-}\n" in
+      let leaf = ("Leaf", "module Leaf where\npostulate\n  A : Set\n") in
+      let safe_leaf =
+        ( "Safe_leaf",
+          safe ^ "module Safe_leaf where\ndata U : Set where\n  u : U\n" )
+      in
+      let middle options target =
+        ( "Middle",
+          options ^ "module Middle where\nopen import " ^ target ^ " public\n"
+        )
+      in
+      rejects ~options:safe
+        ~modules:[ leaf; middle "" "Leaf" ]
+        "open import Middle\n"
+        "Importing module Middle not using the --safe flag";
+      rejects ~options:safe
+        ~modules:[ leaf; middle safe "Leaf" ]
+        "open import Middle\n" "Importing module Leaf not using the --safe flag";
+      accepts ~options:safe
+        ~modules:[ safe_leaf; middle safe "Safe_leaf" ]
+        "open import Middle\n";
+      accepts ~modules:[ leaf; middle "" "Leaf" ] "open import Middle\n";
+      accepts
+        ~modules:[ safe_leaf; middle safe "Safe_leaf" ]
+        "open import Middle\n");
   it "should select projection notation without changing which terms check"
     (fun () ->
       let pack =

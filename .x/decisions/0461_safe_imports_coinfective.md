@@ -49,3 +49,18 @@ flag from the imported module's own options, not from its importer. This
 is a specification proof about the model. It is not a proof about agx,
 which accepts the probe at this commit. A conformance case for the probe
 belongs with the fix.
+
+## Conformance test
+
+The coinfective import check landed in `c958f2e2`
+([0481](0481_typed_pragma_options.md)). The `pragmas_test.ml` case "should
+blame the direct import as the safe import model does" runs five chains
+`Top → Middle → leaf`. With a `--safe` top over a middle without the flag,
+the error names `Middle`, as in the example above. With a `--safe` middle
+over a leaf that has a postulate, the error names `Leaf`. That is
+`blame`: the module rejected is the `--safe` one whose direct import lacks
+the flag. A chain that is `--safe` throughout, a chain with no `--safe`
+module, and a top without the flag over a `--safe` middle are all
+accepted. Pinned Agda 2.8.0 gives the same five answers and names the
+same imports. This is a conformance test on five graphs, not a refinement
+proof about `options.ml` or `check.ml`.
