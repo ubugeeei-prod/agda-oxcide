@@ -134,9 +134,7 @@ let () =
         "refactor";
       require (not (Edits.wants_quickfix (context (Some [])))) "an empty filter";
       rejected (-32602) (fun () -> Edits.wants_quickfix (object_ [])));
-  it
-    "should ensure that a goal under the selection is filled by a versioned \
-     edit" (fun () ->
+  it "should fill a goal under the selection with a versioned edit" (fun () ->
       let action_params first last =
         object_
           [

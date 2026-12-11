@@ -85,9 +85,7 @@ let () =
     call session "textDocument/rangeFormatting"
       (object_ (("range", range first last) :: format_fields))
   in
-  it
-    "should ensure that lifecycle and capabilities describe implemented \
-     behavior" (fun () ->
+  it "should advertise only implemented lifecycle and capabilities" (fun () ->
       let session = Lsp.create () in
       equal_int ~expected:(-32002)
         (error_code (call session "shutdown" (object_ [])));
@@ -265,9 +263,7 @@ let () =
         (error_code (range_format session (1, 0) (0, 0)));
       equal_int ~expected:(-32602)
         (error_code (range_format session (0, 0) (3, 0))));
-  it
-    "should ensure that goals invalidate success and stale messages cannot \
-     rewind" (fun () ->
+  it "should fail checks with goals and ignore older versions" (fun () ->
       let workspace = Workspace.create () in
       let session = Lsp.create ~workspace () in
       ignore (initialize session);

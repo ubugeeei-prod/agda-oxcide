@@ -101,9 +101,7 @@ let () =
           | Workspace.Resource_exhausted Workspace.Uri_identities -> true
           | _ -> false)
         (fun () -> ignore (open_ workspace "file:///other.agda" valid)));
-  it
-    "should ensure that ownership, total bytes, and UTF-16 positions are \
-     checked" (fun () ->
+  it "should check ownership, total bytes, and UTF-16 positions" (fun () ->
       let workspace =
         Workspace.create ~max_total_bytes:(String.length valid) ()
       in
