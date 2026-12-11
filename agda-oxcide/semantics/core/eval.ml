@@ -649,6 +649,19 @@ and instantiate st closure argument =
   st.depth <- st.depth - 1;
   value
 
+(* [instantiate] for a closure that has not been built: the last binder of a
+   curried lambda applied in [apply_body]. *)
+and instantiate_body st env body argument =
+  enter st;
+  let value =
+    match body with
+    | Var 0 -> argument
+    | Var index -> lookup env (index - 1)
+    | body -> eval st (argument :: env) body
+  in
+  st.depth <- st.depth - 1;
+  value
+
 (* Apply a value to several arguments in order. A lambda whose body is
    another lambda takes the next argument straight into its environment,
    instead of building the inner closure only to apply it at once. Each
@@ -671,7 +684,7 @@ and apply_body st env body argument rest =
       enter st;
       st.depth <- st.depth - 1;
       apply_body st (argument :: env) inner next rest
-  | _ -> apply_all st (instantiate st { env; body } argument) rest
+  | _ -> apply_all st (instantiate_body st env body argument) rest
 
 and apply st fn argument =
   match fn with

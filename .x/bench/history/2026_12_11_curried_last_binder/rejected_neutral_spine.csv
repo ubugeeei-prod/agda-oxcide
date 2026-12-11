@@ -1,0 +1,9 @@
+workload,build,ocamlrunparam,jobs,rep,exit,user_s,max_rss_kib,instructions,output_md5_prefix
+boolean,neutral,,1,1,0,0.09,55796,1414866874,c565fd34
+cat2,neutral,,1,1,1,0.36,122880,5222461399,ecd7789e
+nat,neutral,,1,1,0,0.18,88064,2433005066,b6466460
+three,neutral,,1,1,0,0.25,103680,3286595427,49224b48
+boolean,main6,,1,1,0,0.12,56064,1376075604,c565fd34
+cat2,main6,,1,1,1,0.35,121856,4997926991,ecd7789e
+nat,main6,,1,1,0,0.22,88320,2372191059,b6466460
+three,main6,,1,1,0,0.27,103936,3214973914,49224b48

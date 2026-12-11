@@ -295,6 +295,8 @@ The [name order comparison](history/2026_12_11_name_order/README.md)
 measures ordering scope names without a call into the runtime.
 The [large-heap space overhead comparison](history/2026_12_11_large_heap_space_overhead/README.md)
 explains the peak memory of long serial batches and measures lowering the overhead once the heap is large.
+The [curried last binder comparison](history/2026_12_11_curried_last_binder/README.md)
+measures instantiating the last binder of a curried lambda without a closure record.
 
 ## Continuous collection
 
