@@ -925,4 +925,26 @@ unfolded = refl
         "termination checking failed for f";
       rejects ~options:guarded
         (musical ^ "id : Coℕ → Coℕ\nid n = n\nf : Coℕ\nf = s (♯ id f)\n")
-        "termination checking failed for f")
+        "termination checking failed for f");
+  it "should refuse each pragma that --safe forbids with Agda's error"
+    (fun () ->
+      List.iter
+        (fun (pragma, message) ->
+          rejects ~options:"{-# OPTIONS --safe #-}\n"
+            ("data X : Set where\n{-# " ^ pragma ^ " #-}\nf : X → X\nf x = x\n")
+            message)
+        [
+          ( "COMPILE GHC X = data X",
+            "[PragmaCompiled] COMPILE pragma not allowed" );
+          ("ETA X", "[SafeFlagEta] Cannot use ETA pragma");
+          ("INJECTIVE X", "[SafeFlagInjective] Cannot use INJECTIVE pragma");
+          ("NON_COVERING", "[SafeFlagNoCoverageCheck] Cannot use NON_COVERING");
+          ( "NO_POSITIVITY_CHECK",
+            "[SafeFlagNoPositivityCheck] Cannot use NO_POSITIVITY_CHECK" );
+          ( "NO_UNIVERSE_CHECK",
+            "[SafeFlagNoUniverseCheck] Cannot use NO_UNIVERSE_CHECK" );
+          ( "NON_TERMINATING",
+            "[SafeFlagNonTerminating] Cannot use NON_TERMINATING" );
+          ("POLARITY X", "[SafeFlagPolarity] Cannot use POLARITY pragma");
+          ("TERMINATING", "[SafeFlagTerminating] Cannot use TERMINATING pragma");
+        ])
