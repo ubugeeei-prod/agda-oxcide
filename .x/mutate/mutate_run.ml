@@ -114,6 +114,26 @@ let build targets files =
   in
   List.length (Mirror.build ~root:mirror files render)
 
+(* Count the mutants and list those that survived, in the order of the source. *)
+let report directory targets ~not_compiled ~killed ~timed_out ~survived =
+  let sites =
+    List.fold_left
+      (fun count target -> count + List.length target.sites)
+      0 targets
+  in
+  let mutants = killed + timed_out + List.length survived in
+  Printf.printf
+    "%s: %d sites, %d left out, %d mutants: %d killed, %d timed out, %d survived\n"
+    directory sites (sites - mutants) mutants killed timed_out
+    (List.length survived);
+  if not_compiled > 0 then
+    Printf.printf "%d sites did not compile and were left out\n" not_compiled;
+  List.iter
+    (fun (path, (site : Mutate.site)) ->
+      Printf.printf "  %s:%d:%d  %s\n" path site.line site.column
+        site.description)
+    survived
+
 let main () =
   let timeout, directories =
     match List.tl (Array.to_list Sys.argv) with
@@ -195,23 +215,8 @@ let main () =
             | Survived -> survived := (target.path, site) :: !survived)
         target.sites)
     targets;
-  let sites =
-    List.fold_left
-      (fun count target -> count + List.length target.sites)
-      0 targets
-  in
-  let mutants = !killed + !timed_out + List.length !survived in
-  Printf.printf
-    "%s: %d sites, %d left out, %d mutants: %d killed, %d timed out, %d survived\n"
-    directory sites (sites - mutants) mutants !killed !timed_out
-    (List.length !survived);
-  if not_compiled > 0 then
-    Printf.printf "%d sites did not compile and were left out\n" not_compiled;
-  List.iter
-    (fun (path, (site : Mutate.site)) ->
-      Printf.printf "  %s:%d:%d  %s\n" path site.line site.column
-        site.description)
-    (List.rev !survived)
+  report directory targets ~not_compiled ~killed:!killed ~timed_out:!timed_out
+    ~survived:(List.rev !survived)
 
 let () =
   try main ()
