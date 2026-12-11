@@ -128,4 +128,35 @@ b = refl
       rejects "f : ℕ → ℕ\n... | zero = 0\n" "ellipsis";
       rejects
         "x : ℕ\nx = 0\ndata D : Set where\n  c : D\nf : D → ℕ\nf M.c = 0\n"
-        "must be a constructor")
+        "must be a constructor");
+  it "should reject unusable numeric and textual literal patterns" (fun () ->
+      rejects "f : ℕ → ℕ\nf -1 = 0\nf _ = 1\n"
+        "negative literals cannot be used in patterns";
+      accepts "f : ℕ → ℕ\nf -0 = 0\nf _ = 1\na : f 0 ≡ 0\na = refl\n";
+      accepts "f : ℕ → ℕ\nf 256 = 0\nf _ = 1\na : f 256 ≡ 0\na = refl\n";
+      rejects "f : ℕ → ℕ\nf 257 = 0\nf _ = 1\n"
+        "unsupported: this literal pattern";
+      rejects ~bare:true
+        "module test where\ndata T : Set where\n  t : T\nf : T → T\nf 0 = t\n"
+        "unsupported: this literal pattern";
+      let chars = "open import Agda.Builtin.Char\n" in
+      rejects
+        (chars ^ "f : Char → ℕ\nf '\\55296' = 0\nf _ = 1\n")
+        "a character literal cannot be a surrogate";
+      rejects
+        "open import Agda.Builtin.String\n\
+         f : String → ℕ\n\
+         f \"\\q\" = 0\n\
+         f _ = 1\n"
+        "escape");
+  it "should reject expressions that are not patterns" (fun () ->
+      rejects "f : (ℕ → ℕ) → ℕ\nf (λ x → x) = 0\n" "this is not a pattern";
+      rejects
+        "record P : Set where\n\
+        \  field\n\
+        \    x : ℕ\n\
+         f : P → ℕ\n\
+         f record { x = a ; x = b } = a\n"
+        "duplicate record field: x";
+      rejects "f : ℕ → ℕ\nf record { absent = a } = a\n"
+        "no record in scope has the written fields")
