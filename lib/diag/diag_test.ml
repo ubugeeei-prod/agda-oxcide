@@ -136,6 +136,32 @@ let () =
             (Json.member encoded "hex" = Some (Json.string "ff"))
             "raw metadata bytes changed"
       | None -> fail "missing encoded message");
+  it "should write every byte as the two hex digits it decodes from" (fun () ->
+      (* Conformance with `decode-encode` and `encode-digits` in diag.agda:
+         byte i becomes digits i lsr 4 and i land 15, and reading the digits
+         back as 16 * high + low returns every byte. *)
+      let message = String.init 256 Char.chr ^ "\255" in
+      let json = Json.parse (Diag.render Json { (example ()) with message }) in
+      match
+        Option.bind (Json.member json "message") (fun encoded ->
+            Json.member encoded "hex")
+      with
+      | Some (Json.String hex) ->
+          let digit index =
+            match hex.[index] with
+            | '0' .. '9' as c -> Char.code c - 48
+            | 'a' .. 'f' as c -> Char.code c - 87
+            | c -> fail (Printf.sprintf "not a lowercase hex digit: %C" c)
+          in
+          equal_string ~expected:message
+            (String.init
+               (String.length hex / 2)
+               (fun index ->
+                 Char.chr ((16 * digit (2 * index)) + digit ((2 * index) + 1))));
+          require
+            (String.length hex = 2 * String.length message)
+            "the hex text has an odd length"
+      | _ -> fail "missing hex message");
   it "should bound multiline excerpts and retain informational severity"
     (fun () ->
       let bytes = "prefix " ^ String.make 300 'x' ^ "\r\nlast\n" in
