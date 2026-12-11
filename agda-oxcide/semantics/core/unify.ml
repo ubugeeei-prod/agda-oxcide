@@ -2164,9 +2164,9 @@ let recover_blocked_suffix st level id blocker left right =
       | _ -> false)
   | _ -> false
 
-(* Once the ordinary equations have settled, try remaining family equations
-   and constructor refinements that need the typed elaboration context. *)
-let try_stuck_family st ~(recover @ local) =
+(* Once the ordinary equations have settled, try the remaining family
+   equations that upstream solves by inverting an eta record constructor. *)
+let try_stuck_family st =
   let rec field_variables = function
     | [] -> Some []
     | field :: rest -> (
@@ -2254,14 +2254,6 @@ let try_stuck_family st ~(recover @ local) =
               when id = other && blocker = other_blocker && is_undefined blocker
               ->
                 recover_blocked_suffix st equation.level id blocker left right
-            | (VBlocked _ as blocked), (VLit (Nat 0) as result)
-            | (VLit (Nat 0) as result), (VBlocked _ as blocked)
-            | (VBlocked _ as blocked), (VCon (_, [ _ ]) as result)
-            | (VCon (_, [ _ ]) as result), (VBlocked _ as blocked) ->
-                recover equation.level blocked result
-            | (VBlocked _ as blocked), ((VDef _ | VPi _) as result)
-            | ((VDef _ | VPi _) as result), (VBlocked _ as blocked) ->
-                recover equation.level blocked result
             | _ -> false
           with Exit | Mismatch ->
             st.depth <- depth;

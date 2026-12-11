@@ -471,9 +471,11 @@ ambiguous = make
 |}
         )
         "unsolved metavariable");
-  it "should roll back wrong parameters while testing enum candidates"
+  it "should not try each input of a family whose clauses share a head"
     (fun () ->
-      accepts
+      (* Only [first] fits, but both clauses return [Tag], so pinned
+         Agda 2.8.0 leaves [Result _c _A =< Tag One Two] blocked on [_c]. *)
+      rejects
         {|
 data Choice : Set where first second : Choice
 data One : Set where one : One
@@ -490,7 +492,8 @@ make {second} = tag
 
 checked : Tag One Two
 checked = make
-|});
+|}
+        "unsolved metavariable");
   it "should infer an enum input through a checked map" (fun () ->
       let declarations =
         {|

@@ -1,3 +1,4 @@
+owned/rejected/metas/enumerated_input_guess.agda:23:7: typing: unsolved metavariable: this implicit argument cannot be inferred
 owned/rejected/metas/erased_argument_solution.agda:12:13: typing: [UnsolvedConstraints] Cannot solve erasure constraint: the solution wrap A uses an erased definition
 owned/rejected/metas/erased_projection_solution.agda:15:15: typing: [UnsolvedConstraints] Cannot solve erasure constraint: the solution r .value uses an erased definition
 owned/rejected/metas/goal_type.agda:10:9: typing: unsolved goal
@@ -14,6 +15,7 @@ owned/rejected/metas/pair_component_family.agda:22:22: typing: unsolved metavari
 owned/rejected/metas/partial_application_spine.agda:36:29: typing: unsolved metavariable: this implicit argument cannot be inferred
 owned/rejected/metas/pending_goal.agda:8:9: typing: unsolved goal
 owned/rejected/metas/pending_hole.agda:8:11: typing: unsolved goal
+owned/rejected/metas/recursive_input_guess.agda:26:17: typing: unsolved metavariable: this implicit argument cannot be inferred
 owned/rejected/metas/stuck_sum_motive.agda:19:37: typing: unsolved metavariable: this implicit argument cannot be inferred
 owned/rejected/metas/successor_family.agda:18:22: typing: unsolved metavariable: this implicit argument cannot be inferred
 owned/rejected/metas/unconstrained_list.agda:11:9: typing: unsolved metavariable: this implicit argument cannot be inferred

@@ -426,9 +426,8 @@ let () =
         assert_eq ~expected:false (meta_solved st meta);
         (st, meta, left, right)
       in
-      let recover _ _ _ = false in
       let st, meta, left, right = run field in
-      assert_eq ~expected:true (Unify.try_stuck_family st ~recover);
+      assert_eq ~expected:true (Unify.try_stuck_family st);
       assert_eq
         ~expected:
           (Lam
@@ -436,7 +435,7 @@ let () =
         (Eval.quote st 0 (eval st [] (Meta meta)));
       assert_eq ~expected:true (Unify.convertible st 1 left right);
       let st, meta, _, _ = run record in
-      assert_eq ~expected:false (Unify.try_stuck_family st ~recover);
+      assert_eq ~expected:false (Unify.try_stuck_family st);
       assert_eq ~expected:false (meta_solved st meta));
   it "should recover an assignable family over an eta record constructor"
     (fun () ->
@@ -452,8 +451,7 @@ let () =
         let result = VDef (carrier data, []) in
         Unify.equate st 3 family result;
         assert_eq ~expected:false (meta_solved st meta);
-        let recover _ _ _ = fail "unexpected blocked application" in
-        assert_eq ~expected (Unify.try_stuck_family st ~recover);
+        assert_eq ~expected (Unify.try_stuck_family st);
         assert_eq ~expected (Unify.convertible st 3 family result)
       in
       let assignable _ _ = () and datatype id = id in
@@ -477,8 +475,7 @@ let () =
       let meta = fresh_meta st in
       let family = VFlex (meta, [ EApp chosen; EApp (variable 0) ]) in
       Unify.equate st 1 family (VDef (data, []));
-      let recover _ _ _ = fail "unexpected blocked application" in
-      assert_eq ~expected:false (Unify.try_stuck_family st ~recover);
+      assert_eq ~expected:false (Unify.try_stuck_family st);
       assert_eq ~expected:false (meta_solved st meta);
       equal_int ~expected:1 (List.length (postponed st)));
   it "should compare partial functions using their checked telescopes"
@@ -884,34 +881,6 @@ let () =
         ~expected:(Some { level = 0; left; right = set_value; origin = 17 })
         (Unify.retry st);
       equal_int ~expected:29 (origin st));
-  it "should recover a blocked zero equation in either orientation" (fun () ->
-      let check reverse =
-        let st = create ~max_steps:1024 () in
-        let nat =
-          add_global st ~name:"Nat" ~type_:set ~type_value:set_value Axiom
-        in
-        let select, chosen = selection ~result_type:(fun _ -> Def nat) st in
-        let driver = VFlex (fresh_meta st, []) in
-        let zero = VLit (Nat 0) in
-        let blocked = select driver zero in
-        if reverse then Unify.equate st 0 zero blocked
-        else Unify.equate st 0 blocked zero;
-        let unrelated = VFlex (fresh_meta st, [ EApp set_value ]) in
-        Unify.equate st 0 unrelated set_value;
-        let recover level call result =
-          equal_int ~expected:0 level;
-          assert_eq ~expected:blocked call;
-          assert_eq ~expected:zero result;
-          Unify.equate st level driver chosen;
-          true
-        in
-        assert_eq ~expected:true (Unify.try_stuck_family st ~recover);
-        assert_eq ~expected:None (Unify.retry st);
-        assert_eq ~expected:true (Unify.convertible st 0 blocked zero);
-        equal_int ~expected:1 (List.length (postponed st))
-      in
-      check false;
-      check true);
   it "should compare a blocked call when its reduction returns a rigid argument"
     (fun () ->
       let st = create () in
@@ -2850,42 +2819,9 @@ let () =
       let meta = fresh_meta st in
       let family = VFlex (meta, [ EApp choice; EApp (VLit (Nat 0)) ]) in
       Unify.equate st 0 family (VDef (carrier, []));
-      let recover _ _ _ = fail "unexpected blocked application" in
-      assert_eq ~expected:false (Unify.try_stuck_family st ~recover);
+      assert_eq ~expected:false (Unify.try_stuck_family st);
       assert_eq ~expected:false (meta_solved st meta);
       equal_int ~expected:1 (List.length (postponed st)));
-  it "should skip unresolved refinements and recover a later equation"
-    (fun () ->
-      let st = create ~max_steps:1024 () in
-      let nat, _, _ = naturals st in
-      let select, chosen = selection ~result_type:(fun _ -> Def nat) st in
-      (* Without the NATURAL builtin a literal has no constructor form, so
-         inversion leaves these equations to the recovery. *)
-      bind_naturals st ~zero:(-1) ~suc:(-1);
-      let unknown () = VFlex (fresh_meta st, []) in
-      let ready = unknown () in
-      let zero = VLit (Nat 0) and one = VLit (Nat 1) in
-      let valid = select ready zero and blocked = select (unknown ()) zero in
-      Unify.equate st 0 valid zero;
-      Unify.equate st 0 blocked zero;
-      Unify.equate st 0 (select (unknown ()) one) one;
-      let attempted = ref [] in
-      let recover level call expected =
-        assert_eq ~expected:zero expected;
-        attempted := call :: !attempted;
-        if call = blocked then (
-          enter st;
-          raise Exit)
-        else (
-          Unify.equate st level ready chosen;
-          true)
-      in
-      assert_eq ~expected:true (Unify.try_stuck_family st ~recover);
-      assert_eq ~expected:[ valid; blocked ] !attempted;
-      equal_int ~expected:0 (depth st);
-      assert_eq ~expected:None (Unify.retry st);
-      assert_eq ~expected:zero (Eval.force st valid);
-      equal_int ~expected:2 (List.length (postponed st)));
   it "should preserve reflexive and strict ordering between omega sorts"
     (fun () ->
       let st = create () in
