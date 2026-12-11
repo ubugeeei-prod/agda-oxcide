@@ -124,6 +124,18 @@ let typed_meta e ctx token type_ =
     :: e.obligations;
   term
 
+(* An omitted hidden irrelevant argument, or an omitted irrelevant field: as
+   upstream, a metavariable that must be solved, so evidence is required
+   even though its value is erased. Conversion can solve it from erased
+   evidence that it meets. *)
+let irrelevant_meta e ctx token type_ =
+  let id = Core.meta_count e.core in
+  e.erasing <- e.erasing + 1;
+  let meta = typed_meta e ctx token type_ in
+  e.erasing <- e.erasing - 1;
+  Core.mark_irrelevant_goal e.core id;
+  App (Def Core.erased, meta)
+
 (* Make the type of a solution agree with the type its position demands.
    A solution that is a function has no type to read off, but against a
    function type its body can be examined under the bound variable: that is
@@ -173,7 +185,8 @@ let expand_eta e meta obligation =
             match Core.force e.core !type_ with
             | VPi (binder, domain, closure) ->
                 let field =
-                  if binder.irrelevant then Def Core.erased
+                  if binder.irrelevant then
+                    irrelevant_meta e ctx obligation.obligation_token domain
                   else typed_meta e ctx obligation.obligation_token domain
                 in
                 term := App (!term, field);

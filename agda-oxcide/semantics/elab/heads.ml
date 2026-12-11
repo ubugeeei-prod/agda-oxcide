@@ -175,11 +175,12 @@ let insert_instance e ctx token term (binder : binder) domain closure =
    arguments it still takes. *)
 let rec insert_hidden ~delay_erased e ctx pending term type_ =
   match Core.force e.core type_ with
-  | VPi (binder, _, closure)
+  | VPi (binder, domain, closure)
     when binder.visibility = Implicit && binder.irrelevant ->
+      let evidence = irrelevant_meta e ctx (Core.origin e.core) domain in
       insert_hidden ~delay_erased e ctx pending
-        (App (term, Def Core.erased))
-        (Core.instantiate e.core closure (VDef (Core.erased, [])))
+        (App (term, evidence))
+        (Core.instantiate e.core closure (eval e ctx evidence))
   | VPi (binder, domain, closure) when binder.visibility = Implicit ->
       let meta = typed_meta e ctx (Core.origin e.core) domain in
       insert_hidden ~delay_erased e ctx pending
@@ -757,12 +758,14 @@ let check_application ~check ~apply e ctx token term type_
           | `Clauses | `Other ->
               plan term applied_family defer_functions result rest operands)
         else in_order term operands type_ arguments
-    | VPi (binder, _, closure), ([] | { arg_visibility = Explicit; _ } :: _)
+    | VPi (binder, domain, closure), ([] | { arg_visibility = Explicit; _ } :: _)
       when binder.visibility = Implicit && binder.irrelevant ->
+        Core.set_origin e.core token;
+        let evidence = irrelevant_meta e ctx token domain in
         plan term applied_family defer_functions
-          (Core.instantiate e.core closure (VDef (Core.erased, [])))
+          (Core.instantiate e.core closure (eval e ctx evidence))
           arguments
-          (Ready (Def Core.erased) :: operands)
+          (Ready evidence :: operands)
     | VPi (binder, domain, closure), ([] | { arg_visibility = Explicit; _ } :: _)
       when binder.visibility = Implicit ->
         Core.set_origin e.core token;
@@ -1268,7 +1271,9 @@ let check_record ?inherit_field ~check ~check_member e ctx (expr : Parse.expr)
                       e.erasing <- e.erasing - 1
                   | None when Option.is_some inherit_field ->
                       ignore (missing_field binder projection domain)
-                  | None -> ());
+                  | None ->
+                      (* An omitted irrelevant field still needs evidence. *)
+                      ignore (irrelevant_meta e ctx expr.first domain));
                   term := App (!term, Def Core.erased);
                   type_ :=
                     Core.instantiate e.core closure (VDef (Core.erased, []))

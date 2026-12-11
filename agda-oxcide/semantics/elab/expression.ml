@@ -947,11 +947,13 @@ and apply_with_instances e ctx token pending term type_ arguments =
               (App (term, value))
               (Core.instantiate e.core closure argument_value)
               rest
-          else if binder.visibility = Implicit && binder.irrelevant then
+          else if binder.visibility = Implicit && binder.irrelevant then (
+            Core.set_origin e.core token;
+            let evidence = irrelevant_meta e ctx token domain in
             apply_with_instances e ctx token pending
-              (App (term, Def Core.erased))
-              (Core.instantiate e.core closure (VDef (Core.erased, [])))
-              arguments
+              (App (term, evidence))
+              (Core.instantiate e.core closure (eval e ctx evidence))
+              arguments)
           else if binder.visibility = Implicit then (
             Core.set_origin e.core token;
             let meta = typed_meta e ctx token domain in

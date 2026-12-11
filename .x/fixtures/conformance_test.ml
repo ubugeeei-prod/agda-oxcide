@@ -70,7 +70,7 @@ let cases =
       Check
         (Error
            ".x/fixtures/git/agda_categories/src/Categories/Utils/EqReasoning.agda:39:22: \
-            typing: cannot match on a value of type _45999 ℓa ℓb ℓr ℓs A B R S \
+            typing: cannot match on a value of type _46003 ℓa ℓb ℓr ℓs A B R S \
             a b c d x y z w f g eq₁ eq₂ eq₃ eq₄: it is not a defined datatype\n")
     );
     ( ".x/fixtures/git/agda_categories/src/Categories/Category/Instance/Simplex.agda",
