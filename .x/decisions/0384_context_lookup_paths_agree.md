@@ -17,8 +17,8 @@ with a later binding replacing an earlier one, and proves:
   index for every name, including absent ones.
 
 This is a specification proof about the model. It does not cover
-`Scope.Names`, the threshold at which `push_name` starts the index, the
-rebuild in `with_names`, or `truncate`. The executable conformance test
+`Scope.Names` or `truncate`; record 0403 covers the threshold at which
+`push_name` starts the index and the rebuild in `with_names`. The executable conformance test
 "should agree with the innermost-first scan below and above the index"
 binds 70 names drawn from five, so the index starts partway through, and
 compares `Context.lookup` with a first-match scan of `names` after every

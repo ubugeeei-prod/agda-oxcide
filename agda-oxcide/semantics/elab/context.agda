@@ -189,3 +189,258 @@ _ = refl
 
 _ : indexed ((121 ∷ []) ∷ (120 ∷ []) ∷ (120 ∷ []) ∷ []) (120 ∷ []) ≡ just 1
 _ = refl
+
+------------------------------------------------------------------------
+-- The index starts at the threshold and survives `with_names`
+
+-- `push_name` keeps no index below `index_threshold` (32). When the level
+-- reaches it, the index is built by folding over `List.rev names`, oldest
+-- first, and from then on each binding adds its name. `with_names` drops
+-- the index below the threshold and otherwise replays `push_name` over the
+-- new names from level 0. The model takes the threshold as any positive
+-- number, the persistent map as a function from names to levels, and the
+-- folds as left folds over the reversed list, and proves that the indices
+-- stay valid, so `lookup` agrees with the scan after every `bind`,
+-- `define`, and `with_names`. That `with_names` receives as many names as
+-- the context has levels is assumed, as `hide` maintains. `Scope.Names`
+-- itself, the other context fields, and `truncate` are not modelled.
+
+Index : Set
+Index = Name → Maybe ℕ
+
+choose : {B : Set} → Bool → B → B → B
+choose true yes no = yes
+choose false yes no = no
+
+-- `Scope.Names.add name level index`.
+add : Name → ℕ → Index → Index
+add name level ix other = choose (same other name) (just level) (ix other)
+
+-- `Scope.no_names ()`.
+empty-index : Index
+empty-index name = nothing
+
+foldl : {S B : Set} → (S → B → S) → S → List B → S
+foldl step state [] = state
+foldl step state (x ∷ xs) = foldl step (step state x) xs
+
+infixl 5 _ʳ++_
+_ʳ++_ : List A → List A → List A
+[] ʳ++ ys = ys
+(x ∷ xs) ʳ++ ys = xs ʳ++ (x ∷ ys)
+
+reverse : List A → List A
+reverse xs = xs ʳ++ []
+
+sym : ∀ {B : Set} {x y : B} → x ≡ y → y ≡ x
+sym refl = refl
+
+-- A left fold over `List.rev (newest ∷ older)` ends with the newest.
+foldl-ʳ++ : {S B : Set} (step : S → B → S) → ∀ state (xs ys : List B) →
+  foldl step state (xs ʳ++ ys) ≡ foldl step (foldl step state (reverse xs)) ys
+foldl-ʳ++ step state [] ys = refl
+foldl-ʳ++ step state (x ∷ xs) ys =
+  trans (foldl-ʳ++ step state xs (x ∷ ys))
+    (cong (λ before → foldl step before ys)
+      (sym (foldl-ʳ++ step state xs (x ∷ []))))
+
+foldl-reverse : {S B : Set} (step : S → B → S) → ∀ state newest (older : List B) →
+  foldl step state (reverse (newest ∷ older)) ≡
+  step (foldl step state (reverse older)) newest
+foldl-reverse step state newest older = foldl-ʳ++ step state older (newest ∷ [])
+
+subst : {B : Set} (P : B → Set) {x y : B} → x ≡ y → P x → P y
+subst P refl holds = holds
+
+infixr 4 _,_
+data _×_ (B C : Set) : Set where
+  _,_ : B → C → B × C
+
+-- The fold that builds the first index: the slot counter and the map.
+data Built : Set where
+  built : ℕ → Index → Built
+
+build-step : Built → Name → Built
+build-step (built slot ix) name = built (suc slot) (add name slot ix)
+
+build : List Name → Index
+build names with foldl build-step (built 0 empty-index) (reverse names)
+... | built slot ix = ix
+
+Agrees : List Name → Index → Set
+Agrees names ix = ∀ other → ix other ≡ index names other
+
+add-agrees : ∀ names name ix → Agrees names ix →
+  Agrees (name ∷ names) (add name (size names) ix)
+add-agrees names name ix agrees other with same other name
+... | true = refl
+... | false = agrees other
+
+BuiltFor : List Name → Built → Set
+BuiltFor names (built slot ix) = (slot ≡ size names) × Agrees names ix
+
+built-step : ∀ names name state → BuiltFor names state →
+  BuiltFor (name ∷ names) (build-step state name)
+built-step names name (built .(size names) ix) (refl , agrees) =
+  refl , add-agrees names name ix agrees
+
+built-for : ∀ names →
+  BuiltFor names (foldl build-step (built 0 empty-index) (reverse names))
+built-for [] = refl , λ other → refl
+built-for (name ∷ names) =
+  subst (BuiltFor (name ∷ names))
+    (sym (foldl-reverse build-step (built 0 empty-index) name names))
+    (built-step names name _ (built-for names))
+
+build-agrees : ∀ names → Agrees names (build names)
+build-agrees names
+  with foldl build-step (built 0 empty-index) (reverse names) | built-for names
+... | built slot ix | sized , agrees = agrees
+
+-- `push_name level name names indices` with threshold `limit`.
+push : (limit level : ℕ) → Name → List Name → List Index → List Index
+push limit level name names (ix ∷ rest) = add name level ix ∷ ix ∷ rest
+push limit level name names [] =
+  choose (suc level == limit) (add name level (build names) ∷ []) []
+
+infix 4 _≤_
+data _≤_ : ℕ → ℕ → Set where
+  z≤n : ∀ {n} → zero ≤ n
+  s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+
+-- No index below the threshold; from it on, an index that agrees with
+-- the model of the names.
+data Valid (limit : ℕ) (names : List Name) : List Index → Set where
+  small : size names < limit → Valid limit names []
+  large : ∀ {ix rest} → limit ≤ size names → Agrees names ix →
+    Valid limit names (ix ∷ rest)
+
+≤-step : ∀ {m n} → m ≤ n → m ≤ suc n
+≤-step z≤n = z≤n
+≤-step (s≤s below) = s≤s (≤-step below)
+
+==-≤ : ∀ m n → (m == n) ≡ true → n ≤ m
+==-≤ zero zero same = z≤n
+==-≤ (suc m) (suc n) same = s≤s (==-≤ m n same)
+
+-- Below the threshold and not at it, the next level is still below it.
+<-next : ∀ {m n} → m < n → (suc m == n) ≡ false → suc m < n
+<-next {zero} {suc zero} z<s ()
+<-next {zero} {suc (suc n)} z<s different = s<s z<s
+<-next {suc m} {suc n} (s<s below) different = s<s (<-next below different)
+
+push-valid : ∀ limit names name previous indices →
+  Valid limit names indices → (size names < limit → previous ≡ names) →
+  Valid limit (name ∷ names) (push limit (size names) name previous indices)
+push-valid limit names name previous (ix ∷ rest) (large at agrees) same =
+  large (≤-step at) (add-agrees names name ix agrees)
+push-valid limit names name previous [] (small below) same
+  with suc (size names) == limit in reached
+... | true =
+  large (==-≤ (suc (size names)) limit reached)
+    (subst (λ older → Agrees (name ∷ names) (add name (size names) (build older)))
+      (sym (same below))
+      (add-agrees names name (build names) (build-agrees names)))
+... | false = small (<-next below reached)
+
+-- `lookup`: the scan without an index, the index otherwise.
+lookup : List Name → List Index → Name → Maybe ℕ
+lookup names [] name = local name names
+lookup names (ix ∷ rest) name =
+  mapMaybe (λ slot → size names - 1 - slot) (ix name)
+
+lookup-valid : ∀ limit names indices name → Valid limit names indices →
+  lookup names indices name ≡ local name names
+lookup-valid limit names [] name (small below) = refl
+lookup-valid limit names (ix ∷ rest) name (large at agrees) =
+  trans (cong (mapMaybe (λ slot → size names - 1 - slot)) (agrees name))
+    (indexed-local names name)
+
+-- `bind` and `define` push the new name with the old names, so the index
+-- stays valid and lookups keep agreeing with the scan.
+bind-valid : ∀ limit names name indices → Valid limit names indices →
+  Valid limit (name ∷ names) (push limit (size names) name names indices)
+bind-valid limit names name indices valid =
+  push-valid limit names name names indices valid (λ below → refl)
+
+-- `with_names` replays the names from level 0. `previous` keeps the names
+-- only while the level is below the threshold.
+data Replay : Set where
+  replay : (level : ℕ) (previous : List Name) (indices : List Index) → Replay
+
+open import Agda.Builtin.Nat using () renaming (_<_ to _<ᵇ_)
+
+replay-step : ℕ → Replay → Name → Replay
+replay-step limit (replay level previous indices) name =
+  replay (suc level)
+    (choose {List Name} (suc level <ᵇ limit) (name ∷ previous) [])
+    (push limit level name previous indices)
+
+Replayed : ℕ → List Name → Replay → Set
+Replayed limit names (replay level previous indices) =
+  (level ≡ size names) × ((size names < limit → previous ≡ names) ×
+    Valid limit names indices)
+
+data ⊥ : Set where
+
+⊥-elim : {B : Set} → ⊥ → B
+⊥-elim ()
+
+<ᵇ-false : ∀ m n → (m <ᵇ n) ≡ false → m < n → ⊥
+<ᵇ-false zero (suc n) () z<s
+<ᵇ-false (suc m) (suc n) refuted (s<s below) = <ᵇ-false m n refuted below
+
+kept : ∀ limit names name previous → (size names < limit → previous ≡ names) →
+  (size (name ∷ names) < limit →
+    choose {List Name} (suc (size names) <ᵇ limit) (name ∷ previous) [] ≡
+      name ∷ names)
+kept limit names name previous same below
+  with suc (size names) <ᵇ limit in fits
+... | true = cong (name ∷_) (same (<-pred below))
+  where
+  <-pred : ∀ {m n} → suc m < n → m < n
+  <-pred (s<s below) = <-step below
+... | false =
+  ⊥-elim {[] ≡ name ∷ names} (<ᵇ-false (suc (size names)) limit fits below)
+
+replayed-step : ∀ limit names name state → Replayed limit names state →
+  Replayed limit (name ∷ names) (replay-step limit state name)
+replayed-step limit names name (replay .(size names) previous indices)
+  (refl , same , valid) =
+  refl , kept limit names name previous same ,
+    push-valid limit names name previous indices valid same
+
+replayed : ∀ limit → 0 < limit → ∀ names →
+  Replayed limit names (foldl (replay-step limit) (replay 0 [] []) (reverse names))
+replayed limit positive [] = refl , (λ below → refl) , small positive
+replayed limit positive (name ∷ names) =
+  subst (Replayed limit (name ∷ names))
+    (sym (foldl-reverse (replay-step limit) (replay 0 [] []) name names))
+    (replayed-step limit names name _ (replayed limit positive names))
+
+-- The indices `with_names` installs for names at a context of their size.
+renamed : ℕ → List Name → List Index
+renamed limit names with size names <ᵇ limit
+... | true = []
+... | false with foldl (replay-step limit) (replay 0 [] []) (reverse names)
+...   | replay level previous indices = indices
+
+<ᵇ-true : ∀ m n → (m <ᵇ n) ≡ true → m < n
+<ᵇ-true zero (suc n) holds = z<s
+<ᵇ-true (suc m) (suc n) holds = s<s (<ᵇ-true m n holds)
+
+renamed-valid : ∀ limit → 0 < limit → ∀ names →
+  Valid limit names (renamed limit names)
+renamed-valid limit positive names with size names <ᵇ limit in below
+... | true = small (<ᵇ-true (size names) limit below)
+... | false
+  with foldl (replay-step limit) (replay 0 [] []) (reverse names)
+     | replayed limit positive names
+...   | replay level previous indices | sized , same , valid = valid
+
+-- So after `with_names`, as after `bind`, lookups agree with the scan.
+renamed-lookup : ∀ limit → 0 < limit → ∀ names name →
+  lookup names (renamed limit names) name ≡ local name names
+renamed-lookup limit positive names name =
+  lookup-valid limit names (renamed limit names) name
+    (renamed-valid limit positive names)

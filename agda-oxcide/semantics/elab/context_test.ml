@@ -36,8 +36,10 @@ let () =
 
   it "should agree with the innermost-first scan below and above the index"
     (fun () ->
-      (* Conformance with `indexed-local` in context.agda: the level index
-         and the linear scan both return the innermost binding. *)
+      (* Conformance with `indexed-local`, `bind-valid`, and
+         `renamed-lookup` in context.agda: the level index and the linear
+         scan both return the innermost binding, below and above the
+         threshold, after `with_names`, and after binding past it. *)
       let core = Core.create () in
       let pool = [| "a"; "b"; "c"; "d"; "e" |] in
       let rec first index name = function
@@ -57,7 +59,9 @@ let () =
         let name = pool.(level * level mod Array.length pool) in
         ctx := Context.bind core !ctx name (binder name) set;
         check !ctx;
-        check (Context.with_names !ctx (List.rev !ctx.names))
+        let renamed = Context.with_names !ctx (List.rev !ctx.names) in
+        check renamed;
+        check (Context.bind core renamed "c" (binder "c") set)
       done);
 
   let state () = Core.create () in
