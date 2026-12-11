@@ -967,7 +967,8 @@ let () =
              })
       in
       let call type_ value =
-        Unify.returns_distinct_head st identity [ EApp value; EApp type_ ]
+        let spine = [ EApp value; EApp type_ ] in
+        Unify.returns_distinct_head st 0 identity ~blocked:spine ~fixed:spine
       in
       let field = VDef (level_type, []) in
       let carrier = VDef ((constructor_info st mk).datatype, []) in
