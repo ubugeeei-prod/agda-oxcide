@@ -61,6 +61,16 @@
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
+(test
+ (name lower_entry_test)
+ (modules lower_entry_test)
+ (libraries
+  agx-native.cranelift
+  agx-native.lower_entry
+  agx-semantics.check
+  agx-text-source
+  agx-test))
+
 (library
  (name lower_bool)
  (public_name agx-native.lower_bool)
@@ -157,6 +167,7 @@
   cranelift.agda
   lower.agda
   lower_bool.agda
+  lower_entry.agda
   lower_nat.agda))
 
 (install
