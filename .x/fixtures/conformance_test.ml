@@ -24,8 +24,8 @@ let cases =
       ],
       Check
         (Error
-           ".x/fixtures/git/agda2hs/lib/base/Haskell/Law/Applicative/Def.agda:14:5: \
-            typing: unsupported syntax: declaration overlap\n") );
+           ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim.agda:26:3: typing: \
+            unsupported: erasure checking\n") );
     ( ".x/fixtures/git/agda_categories/src/Categories/2-Category.agda",
       [
         ".x/fixtures/git/agda_categories/src";
