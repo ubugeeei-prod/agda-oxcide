@@ -164,6 +164,24 @@ let () =
       require
         (normal st (App (App (constant, set), Def level_type)) = set)
         "the wrong variable was returned");
+  it "should take curried arguments in order within one binder of depth"
+    (fun () ->
+      let curried =
+        Lam (explicit "x", Lam (explicit "y", Lam (explicit "z", Var 1)))
+      in
+      let applied =
+        App (App (App (curried, Lit (Nat 1)), Lit (Nat 2)), Lit (Nat 3))
+      in
+      let st = create ~max_depth:1 () in
+      assert_eq ~expected:(VLit (Nat 2)) (Eval.eval st [] applied);
+      equal_int ~expected:0 (depth st);
+      assert_eq
+        ~expected:(Lam (explicit "z", Lit (Nat 2)))
+        (normal (create ~max_depth:2 ())
+           (App (App (curried, Lit (Nat 1)), Lit (Nat 2))));
+      raises ~expected:"depth budget"
+        ~matches:(function Resource_exhausted Depth -> true | _ -> false)
+        (fun () -> ignore (Eval.eval (create ~max_depth:0 ()) [] applied)));
   it "should quote neutral applications in their original argument order"
     (fun () ->
       let st = create () in

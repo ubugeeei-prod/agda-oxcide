@@ -17,7 +17,10 @@ Terms use de Bruijn indices. Values use levels, shared closures, and reversed
 elimination spines. Constructors do not store datatype parameters. Functions
 defined by clauses evaluate through a case tree: `Bind` takes an argument,
 `Split` branches on a slot's constructor, `Bound` defines a slot, and `Body`
-is a term over all slots. A match on a neutral value stays stuck; a match
+is a term over all slots. A lambda applied to several arguments at once
+takes each further argument directly into its environment when its body is
+another lambda, without building the intermediate closures. A match on a
+neutral value stays stuck; a match
 blocked on a metavariable or an undefined function is retried when that
 blocker is resolved. A stuck value records what it waits for, also when the
 wait is inherited from a stuck argument, so it is never run again while

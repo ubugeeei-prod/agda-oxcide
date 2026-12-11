@@ -269,6 +269,8 @@ The [scope rebuild comparison](history/2026_12_11_scope_rebuilds/README.md)
 measures deriving applied and opened scopes without reinserting names.
 The [rejected checker trials](history/2026_12_11_rejected_checker_trials/README.md)
 record evaluator, lexer, scope-order, and module-copy experiments that were not merged.
+The [curried application comparison](history/2026_12_11_curried_application/README.md)
+measures applying nested lambdas without building their intermediate closures.
 
 ## Continuous collection
 

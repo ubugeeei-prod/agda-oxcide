@@ -215,7 +215,7 @@ and eval_application st env head first rest =
           in
           VDef (id, spine)
       | definition -> apply_definition st id definition (first :: rest))
-  | _ -> List.fold_left (apply st) (apply st (eval st env head) first) rest
+  | _ -> apply_from st (eval st env head) first rest
 
 and global_value st id =
   match st.globals.(id).definition with
@@ -286,7 +286,7 @@ and apply_strict st id strict arguments =
               | Force -> apply st continuation input
               | Force_lemma refl -> VCon (refl, [])
             in
-            List.fold_left (apply st) result rest
+            apply_all st result rest
       in
       st.depth <- st.depth - 1;
       result
@@ -488,7 +488,7 @@ and run st id tree env size arguments all =
   | Body body ->
       tick st;
       let value = eval st env body in
-      List.fold_left (apply st) value arguments
+      apply_all st value arguments
   | Bind rest -> (
       match arguments with
       | argument :: remaining ->
@@ -554,6 +554,30 @@ and instantiate st closure argument =
   in
   st.depth <- st.depth - 1;
   value
+
+(* Apply a value to several arguments in order. A lambda whose body is
+   another lambda takes the next argument straight into its environment,
+   instead of building the inner closure only to apply it at once. Each
+   binder taken this way passes the depth check that [instantiate] makes. *)
+and apply_all st fn = function
+  | [] -> fn
+  | argument :: rest -> apply_from st fn argument rest
+
+and apply_from st fn argument rest =
+  match (fn, rest) with
+  | VLam (_, { env; body = Lam (_, inner) }), next :: rest ->
+      enter st;
+      st.depth <- st.depth - 1;
+      apply_body st (argument :: env) inner next rest
+  | _ -> apply_all st (apply st fn argument) rest
+
+and apply_body st env body argument rest =
+  match (body, rest) with
+  | Lam (_, inner), next :: rest ->
+      enter st;
+      st.depth <- st.depth - 1;
+      apply_body st (argument :: env) inner next rest
+  | _ -> apply_all st (instantiate st { env; body } argument) rest
 
 and apply st fn argument =
   match fn with
