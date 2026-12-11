@@ -393,8 +393,9 @@ let syntax_sources =
        f = λ { (suc n) → n ; zero → zero }\n\
        g = record {",
       "<stdin>:3:13: syntax: expected a record field or module name\n" );
-    ( "unquoteDecl f = quoteTerm",
-      "<stdin>:1:1: syntax: unsupported syntax: declaration unquoteDecl\n" );
+    ("unquoteDecl f g = m (quote h) quoteTerm unquote\nmacro\n  m = n", "");
+    ( "unquoteDecl data D = m",
+      "<stdin>:1:13: syntax: unsupported syntax: unquoteDecl data\n" );
     ( "{-# OPTIONS --safe --without-K #-",
       "<stdin>:1:1: lexical: unterminated block comment\n" );
   ]

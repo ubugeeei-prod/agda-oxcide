@@ -127,6 +127,10 @@ pred {zero} = 0
 values : pred {3} ≡ 5
 values = refl
 |});
+  it "should refuse reflection until it is checked" (fun () ->
+      rejects "x : ℕ\nx = quote x\n" "unsupported: reflection";
+      rejects "unquoteDecl f = m\n" "unsupported: reflection";
+      rejects "macro\n  m : ℕ\n  m = 0\n" "unsupported: macros");
   it "should refuse face constraints in patterns and expressions" (fun () ->
       rejects "f : ℕ → ℕ\nf (n = 0) = 0\n"
         "unsupported: cubical face constraints";

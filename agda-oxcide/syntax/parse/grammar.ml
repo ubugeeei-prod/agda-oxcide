@@ -12,6 +12,9 @@ type parenthesized_declaration =
   | Telescope_declaration of int * declaration list
   | Let_atom of expr
 
+let reflection_keyword cursor =
+  word cursor "quote" || word cursor "quoteTerm" || word cursor "unquote"
+
 (* [⦇] and [⦈] standing alone are idiom brackets, never names. *)
 let closes_idiom cursor = kind cursor = Lex.Name && word cursor "⦈"
 
@@ -22,7 +25,7 @@ let starts_atom cursor =
   | Lex.String | Lex.Character | Lex.Left_paren | Lex.Left_brace
   | Lex.Left_instance | Lex.Dot ->
       true
-  | Lex.Keyword -> word cursor "record"
+  | Lex.Keyword -> word cursor "record" || reflection_keyword cursor
   | _ -> false
 
 let starts_tail cursor =
@@ -865,6 +868,9 @@ and atom cursor =
           let inner = atom cursor in
           node cursor first (Dot inner))
     | Lex.Keyword when word cursor "record" -> record cursor first
+    | Lex.Keyword when reflection_keyword cursor ->
+        ignore (take cursor);
+        node cursor first Quote
     | _ -> fail cursor "expected an expression"
   in
   leave cursor;

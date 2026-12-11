@@ -92,6 +92,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
   | Parse.Clause _ -> raise (Internal "clauses are grouped by the caller")
   | Parse.Fixity _ -> ()
   | Parse.Pragma -> pragma e token
+  | Parse.Unquote _ -> unsupported e token "reflection"
   | Parse.Signature { names; type_; irrelevant; visibility; _ } ->
       if irrelevant then unsupported e token "irrelevant definitions";
       if visibility <> Parse.Explicit then
@@ -175,6 +176,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
           ignore (declarations_in_block e ctx inner);
           e.private_ <- private_
       | Parse.Mutual -> mutual e ctx inner
+      | Parse.Macro -> unsupported e token "macros"
       | Parse.Abstract | Parse.Opaque ->
           unsupported e token "abstract and opaque blocks"
       | Parse.Instance_block -> instances e ctx token inner

@@ -471,6 +471,39 @@ let () =
           equal_string ~expected:"z" (text name);
           equal_string ~expected:"suc w" (text successor)
       | _ -> fail "the binds and alternatives were not kept");
+  it "should keep reflection keywords as atoms of an application" (fun () ->
+      match
+        (expression "def (quote f) (quoteTerm x ∷ unquote m ∷ [])").form
+      with
+      | Concrete.Raw_app
+          [
+            _;
+            {
+              form =
+                Concrete.Paren
+                  {
+                    form = Concrete.Raw_app [ { form = Concrete.Quote; _ }; _ ];
+                    _;
+                  };
+              _;
+            };
+            {
+              form =
+                Concrete.Paren
+                  {
+                    form =
+                      Concrete.Raw_app
+                        ({ form = Concrete.Quote; _ }
+                        :: _ :: _
+                        :: { form = Concrete.Quote; _ }
+                        :: _);
+                    _;
+                  };
+              _;
+            };
+          ] ->
+          ()
+      | _ -> fail "the reflection keywords were not atoms");
   it "should ensure that malformed expressions are errors" (fun () ->
       rejects "" "expected an expression";
       rejects "(x" "expected right_paren";

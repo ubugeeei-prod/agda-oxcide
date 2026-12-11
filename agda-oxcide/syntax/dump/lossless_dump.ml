@@ -162,6 +162,7 @@ let block_name = function
   | Parse.Variable -> "variable"
   | Parse.Field -> "field"
   | Parse.Opaque -> "opaque"
+  | Parse.Macro -> "macro"
 
 let erasure output depth (entry : Parse.erasure) =
   token_ref output depth "erasure" entry.at;
@@ -294,6 +295,7 @@ let rec expression output depth role (value : Parse.expr) =
       entries fields modules
   | Ellipsis -> node "ellipsis"
   | Idiom body -> wrap "idiom" body
+  | Quote -> node "quote"
   | Equal (left, right) ->
       node "equal";
       nested "left" left;
@@ -467,6 +469,10 @@ and declaration output depth (value : Parse.declaration) =
               token_ref output (next + 1) "body" body)
         arguments;
       List.iter (name "notation") notation
+  | Unquote { names; value } ->
+      node "unquote";
+      List.iter (name "name") names;
+      expr "value" value
 
 let concrete output syntax =
   row output 0 "concrete";

@@ -31,6 +31,9 @@ and form =
   | Idiom of expr
   (* [i = i0] in parentheses: a face constraint of a cubical pattern. *)
   | Equal of expr * expr
+  (* [quote], [quoteTerm], or [unquote]: a reflection keyword, applied to
+     what follows it like a function. *)
+  | Quote
   | Do of do_statement list * expr
 
 and do_statement =
@@ -131,6 +134,8 @@ and decl =
       arguments : syntax_argument list;
       notation : int list;
     }
+  (* [unquoteDecl x y = e] or [unquoteDef x = e]: names a macro defines. *)
+  | Unquote of { names : int list; value : expr }
 
 and associativity = Left | Right | Non
 
@@ -144,6 +149,7 @@ and block =
   | Variable
   | Field
   | Opaque
+  | Macro
 
 and clause = {
   lhs : expr;

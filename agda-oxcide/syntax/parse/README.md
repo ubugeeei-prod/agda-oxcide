@@ -49,8 +49,9 @@ Adjacent inline items share one coverage problem during elaboration.
 
 The parser rejects explicit braces within `do` blocks. Idiom brackets accept
 `⦇ … ⦈` and the adjacent ASCII `(| … |)`, without alternatives. Other forms
-that report a syntax error include floating-point literals, reflection
-declarations, and other modality annotations. Nesting depth and node count are bounded.
+that report a syntax error include floating-point literals, `unquoteDecl
+data`, and other modality annotations. Reflection keywords, `unquoteDecl`,
+`unquoteDef`, and `macro` blocks parse; the checker refuses them. Nesting depth and node count are bounded.
 
 The safe cursor model proves the column rule and the packed entry round trip.
 Executable cases exercise their use and check the behavior of supported forms.
