@@ -49,6 +49,23 @@ let supports_proof_actions capabilities =
   in
   versioned && literals
 
+(* Advertise only implemented features. Synchronization accepts incremental
+   changes (kind 2) in UTF-16 positions. *)
+let server_capabilities ~proof_actions =
+  object_
+    ([
+       ("positionEncoding", Json.string "utf-16");
+       ( "textDocumentSync",
+         object_ [ ("openClose", Json.bool true); ("change", Json.int 2) ] );
+       ("documentFormattingProvider", Json.bool true);
+       ("documentSymbolProvider", Json.bool true);
+     ]
+    @ if proof_actions then [ ("codeActionProvider", Json.bool true) ] else [])
+
+let server_info =
+  object_
+    [ ("name", Json.string "agx"); ("version", Json.string "development") ]
+
 let initialize session ~watch_files request =
   let value = params request in
   let capabilities = require_object (required value "capabilities") in
@@ -64,25 +81,8 @@ let initialize session ~watch_files request =
   session.phase <- Running;
   object_
     [
-      ( "capabilities",
-        object_
-          ([
-             ("positionEncoding", Json.string "utf-16");
-             ( "textDocumentSync",
-               object_ [ ("openClose", Json.bool true); ("change", Json.int 2) ]
-             );
-             ("documentFormattingProvider", Json.bool true);
-             ("documentSymbolProvider", Json.bool true);
-           ]
-          @
-          if session.proof_actions then
-            [ ("codeActionProvider", Json.bool true) ]
-          else []) );
-      ( "serverInfo",
-        object_
-          [
-            ("name", Json.string "agx"); ("version", Json.string "development");
-          ] );
+      ("capabilities", server_capabilities ~proof_actions:session.proof_actions);
+      ("serverInfo", server_info);
     ]
 
 let watch_method = "workspace/didChangeWatchedFiles"
