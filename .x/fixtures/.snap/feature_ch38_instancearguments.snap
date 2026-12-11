@@ -5,7 +5,7 @@ ex04_class_as_tuple_type	accept	rejected	ch38_instancearguments/ex04_class_as_tu
 ex05_local_candidate	accept	accepted
 ex06_recursive_instances	accept	rejected	ch38_instancearguments/ex06_recursive_instances.agda:24:3: typing: missing type signature for _==_
 ex07_search_depth	reject	rejected	ch38_instancearguments/ex07_search_depth.agda:22:10: typing: instance search depth exhausted (limit 500) for Eq X
-ex08_hidden_candidate	accept	rejected	ch38_instancearguments/ex08_hidden_candidate.agda:20:18: typing: too many arguments: the remaining type is Default Nat
+ex08_hidden_candidate	accept	accepted
 ex09_ctor_candidate	accept	accepted
 ex10_ctor_candidate_fails	reject	rejected	ch38_instancearguments/ex10_ctor_candidate_fails.agda:25:17: typing: no instance found for 1 ≡ 0
 ex11_qualified_instances	accept	rejected	ch38_instancearguments/ex11_qualified_instances.agda:17:3: typing: missing type signature for myFun

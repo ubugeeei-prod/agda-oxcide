@@ -84,6 +84,20 @@ open R
       rejects
         (record_ ^ "r : R\nr .A = ℕ\n")
         "incomplete pattern matching: no clause defines the field f of r");
+  it "should ensure that a qualified projection copy names its projection"
+    (fun () ->
+      (* [R.x] after [open M ℕ] is a copy that still projects. *)
+      accepts
+        {|
+module M (A : Set) where
+  record R : Set where
+    field x : A
+open M ℕ
+r : R
+r .R.x = 3
+t : R.x r ≡ 3
+t = refl
+|});
   it "should ensure that fields match, recurse, and use with" (fun () ->
       accepts
         (pair

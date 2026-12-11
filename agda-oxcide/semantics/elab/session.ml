@@ -911,6 +911,10 @@ let named_entity e ctx (atom : Parse.expr) =
 let fields_of e ctx (atom : Parse.expr) =
   match named_entity e ctx atom with
   | Some (Global { id; _ }) when Ids.mem e.session.fields id -> [ id ]
+  (* A copy that still projects, as [Initial.⊥] after [open Init (Sets o)],
+     is its original projection. *)
+  | Some (Global { id; _ }) when Option.is_some (projection_origin e id) ->
+      [ Option.get (projection_origin e id) ]
   | Some entity -> (
       match field_candidates e entity with
       | Some candidates ->
