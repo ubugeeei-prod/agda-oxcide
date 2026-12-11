@@ -62,17 +62,6 @@ let prove sync (files @ local) document =
       | _ -> Workspace.prove document)
   | _ -> Workspace.prove document
 
-(* An error reported at the start of the document because its range lies in
-   another file or cannot be computed. *)
-let unplaced_error message =
-  object_
-    [
-      ("range", zero_range);
-      ("severity", Json.int 1);
-      ("source", Json.string "agx");
-      ("message", Json.string (bounded_text message));
-    ]
-
 let diagnostics document checked =
   let messages =
     try

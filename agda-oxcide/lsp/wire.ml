@@ -43,8 +43,6 @@ let bounded_text value =
 let point line character =
   object_ [ ("line", Json.int line); ("character", Json.int character) ]
 
-let zero_range = object_ [ ("start", point 0 0); ("end", point 0 0) ]
-
 let range document start length =
   let index = Workspace.positions document in
   let first = Index.position index ~offset:start in
@@ -55,14 +53,23 @@ let range document start length =
       ("end", point last.#line last.#character);
     ]
 
-let diagnostic document ~severity ~start ~length message =
+let diagnostic_at range ~severity message =
   object_
     [
-      ("range", range document start length);
+      ("range", range);
       ("severity", Json.int severity);
       ("source", Json.string "agx");
       ("message", Json.string (bounded_text message));
     ]
+
+let diagnostic document ~severity ~start ~length message =
+  diagnostic_at (range document start length) ~severity message
+
+(* An error reported at the start of the document because its range lies in
+   another file or cannot be computed. *)
+let unplaced_error =
+  let zero_range = object_ [ ("start", point 0 0); ("end", point 0 0) ] in
+  fun message -> diagnostic_at zero_range ~severity:1 message
 
 let publish ~uri ?version diagnostics =
   Json_rpc.notification ~method_:"textDocument/publishDiagnostics"
