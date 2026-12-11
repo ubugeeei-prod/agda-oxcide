@@ -180,6 +180,11 @@ module Remainder where
 unit-eta : (x y : ⊤) → x ≡ y
 unit-eta _ _ = refl
 
+-- Two applications of one head compare their arguments at the head's
+-- domains, so arguments of a fieldless eta record do not distinguish them.
+same-head-unit-arguments : (g : ⊤ → Bool) (x y : ⊤) → g x ≡ g y
+same-head-unit-arguments _ _ _ = refl
+
 record WrappedUnit : Set where
   field
     content : ⊤

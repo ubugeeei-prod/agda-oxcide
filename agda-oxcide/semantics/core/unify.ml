@@ -1863,16 +1863,36 @@ let singleton_term st level type_ =
 
 (* Compare already checked arguments at their common type. Constructor
    parameters come from that type, and arguments determine the types of
-   later fields. This path does not assign metavariables. *)
-let rec equate_argument st level type_ left right =
+   later fields. As upstream's [compareElims], two applications of the
+   same variable or definition compare their arguments at the head's
+   domains, so arguments of a singleton type are equal. [variable_type]
+   gives the type of a variable in scope. This path does not assign
+   metavariables. *)
+let rec equate_argument st ~(variable_type @ local) level type_ left right =
   if not (same st level left right) then (
     tick st;
     enter st;
-    (match (force st left, force st right) with
-    | VRigid (left, []), VRigid (right, [])
+    let left_value = force st left and right_value = force st right in
+    (match (left_value, right_value) with
+    | VRigid (left, _), VRigid (right, _)
       when left >= 0 && left < level && right >= 0 && right < level
            && eta_unit_type st level type_ ->
         ()
+    | VRigid (head, left), VRigid (other, right)
+      when head = other && head >= 0 && head < level ->
+        ignore
+          (equate_spine st ~variable_type level (variable_type head) left right)
+    | VDef (head, left), VDef (other, right)
+    | VBlocked (head, left, _), VBlocked (other, right, _)
+      when head = other
+           &&
+           match (left_value, right_value) with
+           | VBlocked (_, _, left), VBlocked (_, _, right) ->
+               left = rigid && right = rigid
+           | _ -> true ->
+        ignore
+          (equate_spine st ~variable_type level (global st head).type_value left
+             right)
     | VCon (constructor, left), VCon (other, right) when constructor = other ->
         let info = constructor_info st constructor in
         let constructor_type =
@@ -1909,7 +1929,7 @@ let rec equate_argument st level type_ left right =
               let field = fields (count - 1) left right in
               match force st field with
               | VPi (_, domain, codomain) ->
-                  equate_argument st level domain a b;
+                  equate_argument st ~variable_type level domain a b;
                   let result = instantiate st codomain a in
                   st.depth <- st.depth - 1;
                   result
@@ -1921,38 +1941,46 @@ let rec equate_argument st level type_ left right =
     | _ -> raise Mismatch);
     st.depth <- st.depth - 1)
 
+(* Compare two spines of one head of type [type_], innermost argument
+   first, and return the type of the applications. An irrelevant argument
+   needs no comparison. *)
+and equate_spine st ~(variable_type @ local) level type_ left right =
+  match (left, right) with
+  | [], [] -> type_
+  | EApp a :: left, EApp b :: right -> (
+      tick st;
+      enter st;
+      let type_ = equate_spine st ~variable_type level type_ left right in
+      match force st type_ with
+      | VPi (binder, domain, codomain) ->
+          if not binder.irrelevant then
+            equate_argument st ~variable_type level domain a b;
+          let result = instantiate st codomain a in
+          st.depth <- st.depth - 1;
+          result
+      | _ -> raise Mismatch)
+  | _ -> raise Mismatch
+
 (* The caller has checked that both values are types. Start with ordinary
    conversion, including solving the constructor's inferred parameters.
    A failed comparison can use the datatype's telescope to give its
    arguments a common type. *)
-let equate_types st level left right =
+let equate_types st ~(variable_type @ local) level left right =
   match equate st level left right with
   | () -> ()
   | exception Mismatch -> (
       let depth = st.depth in
-      let rec arguments type_ left right =
-        match (left, right) with
-        | [], [] -> type_
-        | EApp a :: ls, EApp b :: rs -> (
-            tick st;
-            enter st;
-            let type_ = arguments type_ ls rs in
-            match force st type_ with
-            | VPi (_, domain, codomain) ->
-                equate_argument st level domain a b;
-                let result = instantiate st codomain a in
-                st.depth <- st.depth - 1;
-                result
-            | _ -> raise Mismatch)
-        | _ -> raise Mismatch
-      in
       try
         match (force st left, force st right) with
         | VDef (id, left), VDef (other, right) when id = other -> (
             let entry = global st id in
             match entry.definition with
             | Datatype _ -> (
-                match force st (arguments entry.type_value left right) with
+                match
+                  force st
+                    (equate_spine st ~variable_type level entry.type_value left
+                       right)
+                with
                 | VSort _ -> ()
                 | _ -> raise Mismatch)
             | _ -> raise Mismatch)

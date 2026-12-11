@@ -12,6 +12,8 @@ let () =
   let eval st = Eval.eval st in
 
   let variable level = VRigid (level, []) in
+  (* The variable types of a comparison that never reaches a variable head. *)
+  let no_variable_type _ = fail "unexpected variable head" in
 
   let mismatch action =
     raises ~expected:"Term.Mismatch"
@@ -2260,11 +2262,66 @@ let () =
       let x = variable 0 and y = variable 1 in
       let at arg = VDef (family, [ EApp arg ]) in
       mismatch (fun () -> Unify.equate st 2 x y);
-      mismatch (fun () -> Unify.equate_types st 2 x y);
+      mismatch (fun () ->
+          Unify.equate_types st ~variable_type:no_variable_type 2 x y);
       mismatch (fun () -> Unify.equate st 2 (at x) (at y));
-      Unify.equate_types st 2 (at x) (at y);
+      Unify.equate_types st ~variable_type:no_variable_type 2 (at x) (at y);
       unit.eta <- false;
-      mismatch (fun () -> Unify.equate_types st 2 (at x) (at y)));
+      mismatch (fun () ->
+          Unify.equate_types st ~variable_type:no_variable_type 2 (at x) (at y)));
+  it "should compare applications of one head at its domains" (fun () ->
+      let st = create ~max_steps:4096 () in
+      let unit, _ = unit_record st in
+      let nat, _, _ = naturals st in
+      let erased = { (explicit "e") with irrelevant = true } in
+      (* Slot 0 is [g : ⊤ → .ℕ → ℕ → ℕ]; slots 1 and 2 are of type ⊤. *)
+      let head_type =
+        Pi
+          ( explicit "u",
+            Def unit,
+            Pi (erased, Def nat, Pi (explicit "n", Def nat, Def nat)) )
+      in
+      let variable_type slot =
+        if slot = 0 then eval st [] head_type else VDef (unit, [])
+      in
+      let nat_value = VDef (nat, []) in
+      let compare left right =
+        Unify.equate_argument st ~variable_type 3 nat_value left right
+      in
+      (* A spine lists the last argument first. *)
+      let g u e n = VRigid (0, [ EApp n; EApp e; EApp u ]) in
+      let zero = VLit (Nat 0) and one = VLit (Nat 1) in
+      compare (g (variable 1) zero zero) (g (variable 2) one zero);
+      equal_int ~expected:0 (depth st);
+      mismatch (fun () ->
+          compare (g (variable 1) zero zero) (g (variable 2) zero one));
+      mismatch (fun () ->
+          compare (VRigid (0, [ EApp (variable 1) ])) (g (variable 2) zero one));
+      mismatch (fun () ->
+          Unify.equate_argument st
+            ~variable_type:(fun _ -> nat_value)
+            3 nat_value
+            (VRigid (0, [ EApp zero ]))
+            (VRigid (0, [ EApp one ])));
+      (* A definition's arguments are compared at its own type. *)
+      let p =
+        add_global st ~name:"p"
+          ~type_:(Pi (explicit "u", Def unit, Def nat))
+          ~type_value:(eval st [] (Pi (explicit "u", Def unit, Def nat)))
+          Axiom
+      in
+      let call blocker argument =
+        if blocker = Term.rigid then VDef (p, [ EApp argument ])
+        else VBlocked (p, [ EApp argument ], blocker)
+      in
+      compare (call Term.rigid (variable 1)) (call Term.rigid (variable 2));
+      compare
+        (VBlocked (p, [ EApp (variable 1) ], Term.rigid))
+        (VBlocked (p, [ EApp (variable 2) ], Term.rigid));
+      (* A call blocked on a metavariable may still reduce. *)
+      let blocker = fresh_meta st in
+      mismatch (fun () ->
+          compare (call blocker (variable 1)) (call blocker (variable 2))));
   it "should synthesize singleton sections with relevant and erased fields"
     (fun () ->
       let st = create ~max_steps:4096 () in
@@ -2292,13 +2349,17 @@ let () =
       assert_eq
         ~expected:(Some (Lam (outer, expected)))
         (Unify.singleton_term st 0 function_type);
-      Unify.equate_argument st 2 carrier (variable 0) (variable 1);
-      Unify.equate_argument st 2 carrier (variable 1) (variable 0);
+      Unify.equate_argument st ~variable_type:no_variable_type 2 carrier
+        (variable 0) (variable 1);
+      Unify.equate_argument st ~variable_type:no_variable_type 2 carrier
+        (variable 1) (variable 0);
       equal_int ~expected:0 (depth st);
       mismatch (fun () ->
-          Unify.equate_argument st 2 carrier (variable 2) (variable 1));
+          Unify.equate_argument st ~variable_type:no_variable_type 2 carrier
+            (variable 2) (variable 1));
       mismatch (fun () ->
-          Unify.equate_argument st 2 carrier (variable 0) (variable 2)));
+          Unify.equate_argument st ~variable_type:no_variable_type 2 carrier
+            (variable 0) (variable 2)));
   it "should use the supplied parameter when constructing a singleton record"
     (fun () ->
       let st = create ~max_steps:4096 () in
@@ -2334,7 +2395,8 @@ let () =
       let carrier = VDef (node, []) in
       assert_eq ~expected:None (Unify.singleton_term st 0 carrier);
       mismatch (fun () ->
-          Unify.equate_argument st 2 carrier (variable 0) (variable 1)));
+          Unify.equate_argument st ~variable_type:no_variable_type 2 carrier
+            (variable 0) (variable 1)));
   it "should report exhausted budgets while searching for singleton terms"
     (fun () ->
       let no_steps = create ~max_steps:0 () in
@@ -2397,7 +2459,8 @@ let () =
           add "Predicate" (Pi (explicit "x", carrier, set)) (Datatype info)
         in
         let at value = VDef (predicate, [ EApp value ]) in
-        Unify.equate_types st 2 (at left) (at right)
+        Unify.equate_types st ~variable_type:no_variable_type 2 (at left)
+          (at right)
       in
       let partial = App (Def outcome, Def hidden) in
       let carrier = App (partial, Def hidden) in
@@ -2468,7 +2531,7 @@ let () =
       let compare ~carrier ~index =
         let carrier = VDef (packet, [ EApp (VLit (Nat carrier)) ]) in
         let instance value = VCon (make, [ value; VLit (Nat index) ]) in
-        Unify.equate_argument st 2 carrier
+        Unify.equate_argument st ~variable_type:no_variable_type 2 carrier
           (instance (variable 0))
           (instance (variable 1))
       in

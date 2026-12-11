@@ -123,7 +123,10 @@ and core_check e ctx term expected =
   | _ -> (
       let head, arguments = Core.spine_view [] term in
       let agree inferred =
-        try Core.equate_types e.core ctx.level inferred expected
+        try
+          Core.equate_types e.core
+            ~variable_type:(stack_ fun slot -> slot_type ctx slot)
+            ctx.level inferred expected
         with Mismatch ->
           raise
             (Ill_typed

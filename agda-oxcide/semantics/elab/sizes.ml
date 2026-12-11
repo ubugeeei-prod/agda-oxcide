@@ -562,8 +562,14 @@ let rec leq_type e ctx token inferred expected =
               (Core.global core left).type_value
               (arguments_of_spine left_spine)
               (arguments_of_spine right_spine)
-          else Core.equate_types core ctx.level a b)
-  | a, b -> Core.equate_types core ctx.level a b
+          else
+            Core.equate_types core
+              ~variable_type:(stack_ fun slot -> slot_type ctx slot)
+              ctx.level a b [@nontail])
+  | a, b ->
+      Core.equate_types core
+        ~variable_type:(stack_ fun slot -> slot_type ctx slot)
+        ctx.level a b [@nontail]
 
 and leq_arguments e ctx token polarities type_ lefts rights =
   let rec go position type_ lefts rights =

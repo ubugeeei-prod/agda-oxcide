@@ -1438,11 +1438,17 @@ let unify e ctx token inferred expected =
     fail e token
       (Printf.sprintf "%s !=< %s" (show e ctx inferred) (show e ctx expected))
   in
-  try Core.equate_types e.core ctx.level inferred expected
+  try
+    Core.equate_types e.core
+      ~variable_type:(stack_ fun slot -> slot_type ctx slot)
+      ctx.level inferred expected
   with Mismatch -> (
     if not (e.hooks.expand_projected e ctx inferred expected) then mismatch ()
     else
-      try Core.equate_types e.core ctx.level inferred expected
+      try
+        Core.equate_types e.core
+          ~variable_type:(stack_ fun slot -> slot_type ctx slot)
+          ctx.level inferred expected
       with Mismatch -> mismatch ())
 
 (* Abstract and opaque definitions. Outside the scope that may unfold it, a

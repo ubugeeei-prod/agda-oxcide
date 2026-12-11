@@ -166,6 +166,59 @@ record Wrapper (A : Set) : Set where
       rejects
         (prefix ^ "bad : (x y : Wrapper ℕ) → x ≡ y\nbad _ _ = refl\n")
         "!=<");
+  it "should compare applications of one head at its argument types" (fun () ->
+      (* As upstream's [compareElims]: arguments of type ⊤ are equal by
+         eta, so the applications are equal too. *)
+      let prefix =
+        {|
+open import Agda.Builtin.Unit using (⊤)
+
+T : Bool → Set
+T true = ⊤
+T false = ⊤
+
+postulate
+  P : ⊤ → ⊤ → Set
+  h : ⊤ → ℕ
+|}
+      in
+      accepts
+        (prefix
+       ^ {|
+same : (g : ⊤ → Bool) (y z : ⊤) → g y ≡ g z
+same g y z = refl
+
+refined : (d : Bool) (g : T d → Bool) (y z : T d) → g y ≡ g z
+refined true g y z = refl
+refined false g y z = refl
+
+defined : (y z : ⊤) → P y z ≡ P z y
+defined y z = refl
+
+postulated : (y z : ⊤) → suc (h y) ≡ suc (h z)
+postulated y z = refl
+
+erased : (g : .ℕ → Bool) → g 0 ≡ g 1
+erased g = refl
+|}
+        );
+      List.iter
+        (fun body -> rejects (prefix ^ body) "!=<")
+        [
+          {|
+bad : (g : Bool → Bool) (y z : Bool) → g y ≡ g z
+bad g y z = refl
+|};
+          {|
+bad : (g : ⊤ → Bool → Bool) (y : ⊤) → g y true ≡ g y false
+bad g y = refl
+|};
+          {|
+postulate Q : Bool → Set
+bad : Q true ≡ Q false
+bad = refl
+|};
+        ]);
   it "should scope shared binder types outside the whole typed group" (fun () ->
       accepts
         {|
