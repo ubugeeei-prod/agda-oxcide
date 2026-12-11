@@ -335,8 +335,13 @@ data _≤ᴺ_ : ℕ → ℕ → Set where
   z≤n : ∀ {n} → zero ≤ᴺ n
   s≤s : ∀ {m n} → m ≤ᴺ n → suc m ≤ᴺ suc n
 
+-- Prove the arithmetic for a symbolic radix. Splitting a column while
+-- the radix is concrete would expand the large numeral into successors.
+pack-with : ℕ → ℕ → ℕ → ℕ
+pack-with m column code = column * suc m + code
+
 pack : ℕ → ℕ → ℕ
-pack column code = column * 65536 + code
+pack = pack-with 65535
 
 column-of code-of : ℕ → ℕ
 column-of entry = div-helper 0 65535 entry 65535
@@ -364,29 +369,33 @@ mod-step k m (suc j) n = mod-step (suc k) m j n
 +-assoc zero b c = refl
 +-assoc (suc a) b c = cong suc (+-assoc a b c)
 
-column-acc : ∀ q column code → code ≤ᴺ 65535 →
-  div-helper q 65535 (pack column code) 65535 ≡ q + column
-column-acc q zero code below =
-  trans (div-short q 65535 code 65535 below) (sym (+-zero q))
-column-acc q (suc column) code below =
-  trans (cong (λ n → div-helper q 65535 n 65535)
-           (+-assoc 65536 (column * 65536) code))
-    (trans (div-step q 65535 65535 (pack column code))
-      (trans (column-acc (suc q) column code below) (sym (+-suc q column))))
+column-acc : ∀ m q column code → code ≤ᴺ m →
+  div-helper q m (pack-with m column code) m ≡ q + column
+column-acc m q zero code below =
+  trans (div-short q m code m below) (sym (+-zero q))
+column-acc m q (suc column) code below =
+  trans (cong (λ n → div-helper q m n m)
+           (+-assoc (suc m) (column * suc m) code))
+    (trans (div-step q m m (pack-with m column code))
+      (trans (column-acc m (suc q) column code below) (sym (+-suc q column))))
 
 -- `entry lsr 16` reads back the column …
 column-pack : ∀ column code → code ≤ᴺ 65535 →
   column-of (pack column code) ≡ column
-column-pack column code below = column-acc 0 column code below
+column-pack column code below = column-acc 65535 0 column code below
 
 -- … and `entry land 0xffff` the code.
+code-acc : ∀ m column code → code ≤ᴺ m →
+  mod-helper 0 m (pack-with m column code) m ≡ code
+code-acc m zero code below = mod-short 0 m code m below
+code-acc m (suc column) code below =
+  trans (cong (λ n → mod-helper 0 m n m)
+           (+-assoc (suc m) (column * suc m) code))
+    (trans (mod-step 0 m m (pack-with m column code))
+      (code-acc m column code below))
+
 code-pack : ∀ column code → code ≤ᴺ 65535 → code-of (pack column code) ≡ code
-code-pack zero code below = mod-short 0 65535 code 65535 below
-code-pack (suc column) code below =
-  trans (cong (λ n → mod-helper 0 65535 n 65535)
-           (+-assoc 65536 (column * 65536) code))
-    (trans (mod-step 0 65535 65535 (pack column code))
-      (code-pack column code below))
+code-pack column code below = code-acc 65535 column code below
 
 -- Packing keeps columns in order, so the packed row stays sorted for the
 -- binary search of `get`.
@@ -400,12 +409,12 @@ subst-≤ˡ refl p = p
 subst-≤ʳ : ∀ {a b c} → b ≡ c → a ≤ᴺ b → a ≤ᴺ c
 subst-≤ʳ refl p = p
 
--- A code below 65536 stays below the next column's first entry.
-pack-below : ∀ column code → code ≤ᴺ 65535 →
-  suc (pack column code) ≤ᴺ pack (suc column) 0
-pack-below column code below =
-  subst-≤ˡ (+-suc (column * 65536) code)
+-- A code within the radix stays below the next column's first entry.
+pack-below : ∀ m column code → code ≤ᴺ m →
+  suc (pack-with m column code) ≤ᴺ pack-with m (suc column) 0
+pack-below m column code below =
+  subst-≤ˡ (+-suc (column * suc m) code)
     (subst-≤ʳ
-       (trans (+-comm (column * 65536) 65536)
-          (sym (+-zero (65536 + column * 65536))))
-       (+-mono (column * 65536) (s≤s below)))
+       (trans (+-comm (column * suc m) (suc m))
+          (sym (+-zero (suc m + column * suc m))))
+       (+-mono (column * suc m) (s≤s below)))

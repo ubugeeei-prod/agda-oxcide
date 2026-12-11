@@ -105,6 +105,12 @@ sparse-entry encodings read back what they store. The bit-level model of the
 old two-bit packing is gone; the sixteen-bit packing is modelled with
 multiplication, division, and remainder.
 
+The sparse-entry proofs work with a symbolic radix and specialise the
+round trips to 16 bits. This keeps the addition after a column split
+neutral during elaboration. A concrete left operand of 65,536
+otherwise expands into successors and exhausts agx's depth limit.
+Both pinned Agda and agx check the parameterised proof.
+
 ## Evidence
 
 Seed 1 after this change: agx accepts T189 and T715, which Agda rejects,
