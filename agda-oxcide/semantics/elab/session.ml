@@ -139,6 +139,18 @@ type unfolding = { abstract : bool; block : int; everything : bool }
    an equal one, or the argument is unused. *)
 type polarity = Covariant | Contravariant | Invariant | Nonvariant
 
+(* How an argument of a definition occurs in it, as the positivity checker
+   computes it (Agda's [Occurrence]): in arbitrary positions, only
+   negatively, positively but not strictly, strictly positively, strictly
+   positively under a datatype constructor or [∞], or not at all. *)
+type occurrence =
+  | Mixed
+  | Just_neg
+  | Just_pos
+  | Strict_pos
+  | Guard_pos
+  | Unused
+
 (* A comparison [left ≤ right] of sizes that waits for metavariables, in the
    context it was made in. *)
 type size_constraint = {
@@ -273,6 +285,11 @@ type session = {
   (* Under --sized-types, the polarities of the arguments of datatypes and
      records, computed when a comparison first needs them. *)
   polarities : polarity array Ids.t;
+  (* How each argument of a datatype, record, or function occurs in its
+     definition (Agda's [defArgOccurrences]). A mutual group stores those of
+     its members when it is checked; other functions get theirs when an
+     occurrence first passes through them. *)
+  occurrences : occurrence array Ids.t;
   (* Level metavariables of the sorts of types left to be inferred, such as
      the type of an unannotated binder. Such a type may turn out to be a
      size type, whose sort SizeUniv is no [Set ℓ]; the level is then that of

@@ -4,6 +4,81 @@ open Source_cases
 
 let () =
   describe "positivity" @@ fun it ->
+  it "should combine occurrences as upstream's semiring" (fun () ->
+      let all =
+        Session.[ Mixed; Just_neg; Just_pos; Strict_pos; Guard_pos; Unused ]
+      in
+      let plus, times = Positivity.(plus, times) in
+      List.iter
+        (fun a ->
+          assert_eq ~expected:a (plus Session.Unused a);
+          assert_eq ~expected:a (times Session.Strict_pos a);
+          assert_eq ~expected:Session.Unused (times Session.Unused a);
+          assert_eq ~expected:a (plus a a);
+          List.iter
+            (fun b ->
+              assert_eq ~expected:(plus a b) (plus b a);
+              assert_eq ~expected:(times a b) (times b a);
+              List.iter
+                (fun c ->
+                  assert_eq ~expected:(plus (plus a b) c) (plus a (plus b c));
+                  assert_eq
+                    ~expected:(times (times a b) c)
+                    (times a (times b c));
+                  assert_eq
+                    ~expected:(plus (times a b) (times a c))
+                    (times a (plus b c)))
+                all)
+            all)
+        all;
+      (* A negative occurrence under a negative one is positive, but not
+         strictly. *)
+      assert_eq ~expected:Session.Just_pos
+        (times Session.Just_neg Session.Just_neg);
+      assert_eq ~expected:Session.Mixed
+        (plus Session.Just_neg Session.Strict_pos);
+      assert_eq ~expected:Session.Strict_pos
+        (plus Session.Guard_pos Session.Strict_pos));
+  it "should merge parallel edges as their sum" (fun () ->
+      (* Upstream's [mergeEdges] agrees with [oplus] on labels and keeps the
+         trail of the edge that decides the label. *)
+      let all =
+        Session.[ Mixed; Just_neg; Just_pos; Strict_pos; Guard_pos; Unused ]
+      in
+      List.iter
+        (fun existing ->
+          List.iter
+            (fun added ->
+              let edge =
+                {
+                  Positivity.source = 0;
+                  target = 0;
+                  label = existing;
+                  before = [];
+                  after = [ Positivity.Is_index ];
+                  site = 1;
+                }
+              in
+              Positivity.merge edge added [] [ Positivity.Matched ] 2;
+              assert_eq ~expected:(Positivity.plus existing added) edge.label;
+              let decided_by_added =
+                edge.site = 2 && edge.after = [ Positivity.Matched ]
+              in
+              assert_eq
+                ~expected:
+                  (match (existing, added) with
+                  | Session.Mixed, _ | _, Session.Unused -> false
+                  | _, Session.Mixed | Session.Unused, _ -> true
+                  | Session.Just_neg, Session.Just_neg -> false
+                  | _, Session.Just_neg -> true
+                  | Session.Just_neg, _ -> false
+                  | _, Session.Just_pos -> true
+                  | Session.Just_pos, _ -> false
+                  | _, Session.Strict_pos -> true
+                  | _ -> false)
+                decided_by_added)
+            all)
+        all);
   it "should ensure that strictly positive datatypes are accepted" (fun () ->
       accepts
         {|
@@ -220,7 +295,8 @@ data S A where
 data T : Set where
   node : P T → T
 |}
-        "T is not strictly positive, because it occurs in an argument of P";
+        "T is not strictly positive, because it occurs in the first argument \
+         of P";
       rejects
         {|
 data D (A B : Set) : Set where
@@ -229,7 +305,8 @@ data D (A B : Set) : Set where
 data T : Set where
   t : D T T → T
 |}
-        "T is not strictly positive, because it occurs in an argument of D");
+        "T is not strictly positive, because it occurs in the first argument \
+         of D");
   it "should reject a negative occurrence through a datatype defined earlier"
     (fun () ->
       rejects
@@ -333,40 +410,6 @@ data Bad where
       rejects (block d_of_e e_of_d) "not strictly positive";
       rejects (block e_of_d d_of_e) "not strictly positive";
       accepts (block "  data D : Set where\n    d : D → D\n" e_of_d));
-  it "should label components as the component specification requires"
-    (fun () ->
-      (* [Graph.Components] in positivity.agda (decision 0458) assumes that
-         two nodes share a label exactly when each reaches the other. Check
-         Tarjan's labelling against that on every graph of up to four
-         nodes, self-loops included. *)
-      for count = 1 to 4 do
-        for edges = 0 to (1 lsl (count * count)) - 1 do
-          let arc a b = edges land (1 lsl ((a * count) + b)) <> 0 in
-          let successors =
-            Array.init count (fun a ->
-                List.filter (arc a) (List.init count Fun.id))
-          in
-          let reach = Array.init count (fun a -> Array.init count (arc a)) in
-          for a = 0 to count - 1 do
-            reach.(a).(a) <- true
-          done;
-          for k = 0 to count - 1 do
-            for a = 0 to count - 1 do
-              for b = 0 to count - 1 do
-                if reach.(a).(k) && reach.(k).(b) then reach.(a).(b) <- true
-              done
-            done
-          done;
-          let component = Positivity.components count successors in
-          for a = 0 to count - 1 do
-            for b = 0 to count - 1 do
-              assert_eq
-                ~expected:(reach.(a).(b) && reach.(b).(a))
-                (component.(a) = component.(b))
-            done
-          done
-        done
-      done);
   it "should follow occurrences through functions of the group" (fun () ->
       rejects {|
 data D : Set
@@ -375,9 +418,9 @@ data D where
   c : (F → ⊥) → D
 F = D
 |}
-        "D is not strictly positive, because it occurs in a clause in the \
-         definition of F, which occurs to the left of an arrow in the type of \
-         the constructor c in the definition of D";
+        "D is not strictly positive, because it occurs in the definition of F, \
+         which occurs to the left of an arrow in the type of the constructor c \
+         in the definition of D";
       rejects
         {|
 mutual
@@ -499,8 +542,8 @@ unbox W = ℕ → D
       (* A projected value left of an arrow is still negative. *)
       rejects
         (source "(unbox W → ⊥)")
-        "D is not strictly positive, because it occurs in a clause in the \
-         definition of W-unbox";
+        "D is not strictly positive, because it occurs in the definition of \
+         W-unbox";
       rejects
         {|
 record Box (A : Set₁) : Set₁ where
@@ -516,6 +559,335 @@ data D where
 unbox W = D → ⊥
 |}
         "D is not strictly positive, because it occurs to the left of an arrow");
+  it "should feed an argument of a group member into its parameter node"
+    (fun () ->
+      (* Upstream's graph has a node per argument of each member. [D (D ℕ)]
+         anywhere in the group makes [D] occur in [D]'s own parameter, which
+         occurs negatively, though no value of [D] is ever negative. Pinned
+         Agda 2.8.0 rejects each of these. *)
+      rejects
+        {|
+data D (A : Set) : Set
+data E : Set
+data D A where
+  c : (A → ⊥) → D A
+data E where
+  e : D (D ℕ) → E
+|}
+        "D is not strictly positive, because it occurs in the first argument \
+         of D (in the type of the constructor e in the definition of E), which \
+         occurs to the left of an arrow in the type of the constructor c in \
+         the definition of D";
+      rejects
+        {|
+mutual
+  data D (A : Set) : Set where
+    c : (A → ⊥) → D A
+  F : Set
+  F = D (D ℕ)
+|}
+        "D is not strictly positive";
+      (* Outside the group the stored occurrence of the parameter decides. *)
+      rejects
+        {|
+data D (A : Set) : Set where
+  c : (A → ⊥) → D A
+data E : Set where
+  e : D E → E
+|}
+        "E is not strictly positive, because it occurs in the first argument \
+         of D in the type of the constructor e in the definition of E";
+      accepts
+        {|
+data D (A : Set) : Set where
+  c : (A → ⊥) → D A
+data E : Set where
+  e : D ℕ → E
+|});
+  it "should ignore an unused argument as upstream does" (fun () ->
+      (* An unused parameter, and a function that ignores its argument,
+         inside and outside the group. Pinned Agda 2.8.0 accepts each. *)
+      accepts "data D (A : Set) : Set where\n  c : D (D A → ℕ) → D A\n";
+      accepts "data L (A : Set) : Set where\n  c : L (A → ℕ) → L A\n";
+      accepts
+        {|
+data Box (A : Set) : Set where
+  box : A → Box A
+Const : Set → Set
+Const X = ℕ
+data D : Set
+G : Set
+data D where
+  c : List (ℕ → G) → D
+G = Const (Box D)
+|};
+      accepts
+        {|
+Const : Set → Set
+Const X = ℕ
+data D : Set where
+  c : Const (D → ℕ) → D
+|});
+  it "should store how each argument of a function occurs" (fun () ->
+      (* A function outside the group passes on how it uses its argument:
+         strictly positively, negatively, or both, by clause. *)
+      let through definition field =
+        definition ^ "data D : Set where\n  c : " ^ field ^ " → D\n"
+      in
+      let positive = "P : Set → Set\nP X = ℕ → X\n" in
+      let negative = "N : Set → Set\nN X = X → ℕ\n" in
+      let by_clause =
+        "S : Bool → Set → Set\nS true X = X\nS false X = X → ℕ\n"
+      in
+      accepts (through positive "P D");
+      rejects (through negative "N D") "D is not strictly positive";
+      rejects (through negative "N (N D)") "D is not strictly positive";
+      (* A constructor type is normalised, so a closed selector reduces. *)
+      accepts (through by_clause "S true D");
+      rejects (through by_clause "S false D") "D is not strictly positive";
+      rejects
+        (through by_clause "((b : Bool) → S b D)")
+        "D is not strictly positive, because it occurs in the second argument \
+         of S");
+  it "should not unfold the functions of the group in constructor types"
+    (fun () ->
+      (* Upstream checks positivity before the functions of the group are
+         known to terminate, so [H true] stays as it is. Pinned Agda 2.8.0
+         rejects this. *)
+      rejects
+        {|
+mutual
+  data D : Set where
+    c : H true → D
+  H : Bool → Set
+  H true = D
+  H false = D → ⊥
+|}
+        "D is not strictly positive, because it occurs to the left of an arrow \
+         in the definition of H, which occurs in the type of the constructor c \
+         in the definition of D";
+      accepts
+        {|
+H : Bool → Set
+H true = ℕ
+H false = ℕ → ⊥
+data D : Set where
+  c : H false → D
+|});
+  it "should name each position as upstream does" (fun () ->
+      (* Each message is pinned Agda 2.8.0's, without the final period. *)
+      let guarded = "{-# OPTIONS --guardedness #-}\n" in
+      let coinduction = "open import Agda.Builtin.Coinduction\n" in
+      accepts ~options:guarded
+        (coinduction
+       ^ "data Stream (A : Set) : Set where\n\
+         \  _∷_ : A → ∞ (Stream A) → Stream A\n");
+      rejects ~options:guarded
+        (coinduction ^ "data Bad : Set where\n  bad : ∞ (Bad → ⊥) → Bad\n")
+        "Bad is not strictly positive, because it occurs to the left of an \
+         arrow under ∞ in the type of the constructor bad in the definition of \
+         Bad";
+      rejects
+        "data Bad (F : Set → Set) : Set where\n  bad : F (Bad F) → Bad F\n"
+        "Bad is not strictly positive, because it occurs in an argument of a \
+         bound variable at position 0 which uses its argument with polarity * \
+         in the type of the constructor bad in the definition of Bad";
+      (* An index is used in arbitrary ways, and so is a parameter that a
+         constructor's target uses as an index. *)
+      rejects
+        "data I : Set → Set where\n\
+        \  i : I ℕ\n\
+         data E : Set where\n\
+        \  e : I E → E\n"
+        "E is not strictly positive, because it occurs in the first argument \
+         of I in the type of the constructor e in the definition of E";
+      rejects
+        {|
+data I : Set → Set
+data E : Set
+data I where
+  i : I ℕ
+data E where
+  e : I E → E
+|}
+        "I is not strictly positive, because it occurs in the type of the \
+         constructor e in the definition of E, which occurs in the first \
+         argument of I (in the type of the constructor e in the definition of \
+         E), which is an index of I";
+      rejects
+        {|
+data Eq (A : Set₁) (a : A) : A → Set where
+  rfl : Eq A a a
+data E : Set where
+  e : Eq Set E ℕ → E
+|}
+        "E is not strictly positive, because it occurs in the second argument \
+         of Eq in the type of the constructor e in the definition of E";
+      rejects
+        {|
+data D : Set
+record R : Set where
+  inductive
+  field f : D → ⊥
+data D where
+  c : R → D
+|}
+        "D is not strictly positive, because it occurs to the left of an arrow \
+         in the definition of R, which occurs in the type of the constructor c \
+         in the definition of D");
+  it "should read a function's arguments through its whole definition"
+    (fun () ->
+      let through definition =
+        definition ^ "data D : Set where\n  c : F D → D\n"
+      in
+      (* A let binding occurs where its variable does. *)
+      rejects
+        (through "F : Set → Set\nF X = let Y = X → ℕ in Y\n")
+        "D is not strictly positive";
+      accepts (through "F : Set → Set\nF X = let Y = ℕ → X in Y\n");
+      (* A lambda takes the next argument, and a body that is a function
+         takes the rest. *)
+      rejects
+        (through "F : Set → Set\nF = λ X → X → ℕ\n")
+        "D is not strictly positive";
+      accepts (through "F : Set → Set\nF = λ X → ℕ → X\n");
+      rejects
+        (through "N : Set → Set\nN X = X → ℕ\nF : Set → Set\nF = N\n")
+        "D is not strictly positive";
+      (* Nothing is known of a postulate or of an abstract definition
+         outside its scope. *)
+      rejects
+        (through "postulate F : Set → Set\n")
+        "D is not strictly positive, because it occurs in the first argument \
+         of F in the type of the constructor c in the definition of D";
+      rejects
+        (through "abstract\n  F : Set → Set\n  F X = ℕ → X\n")
+        "D is not strictly positive, because it occurs in the first argument \
+         of F";
+      (* Mutually recursive functions are solved together. *)
+      let parity odd =
+        "mutual\n\
+        \  Ev : ℕ → Set → Set\n\
+        \  Ev zero X = X\n\
+        \  Ev (suc n) X = Od n X\n\
+        \  Od : ℕ → Set → Set\n\
+        \  Od zero X = " ^ odd
+        ^ "\n\
+          \  Od (suc n) X = Ev n X\n\
+           data D : Set where\n\
+          \  c : (n : ℕ) → Ev n D → D\n"
+      in
+      accepts (parity "ℕ → X");
+      rejects (parity "X → ℕ")
+        "D is not strictly positive, because it occurs in the second argument \
+         of Ev");
+  it "should read every form of a function in the group" (fun () ->
+      (* Pinned Agda 2.8.0 decides each module the same way. A function
+         that the group defines and a constructor type applies is read
+         through its case tree. *)
+      let in_group clauses field =
+        "data D : Set\nF : Char → Set\n" ^ clauses
+        ^ "data D where\n  c : (x : Char) → " ^ field ^ " → D\n"
+      in
+      let char = "open import Agda.Builtin.Char\n" in
+      rejects
+        (char ^ in_group "F 'a' = List D\nF _ = D → ℕ\n" "F x")
+        "D is not strictly positive, because it occurs to the left of an arrow \
+         in the definition of F, which occurs in the type of the constructor c \
+         in the definition of D";
+      accepts (char ^ in_group "F 'a' = List D\nF _ = ℕ → D\n" "F x");
+      (* A proper match uses the argument in arbitrary ways; a record
+         pattern of an eta record is no proper match. *)
+      rejects
+        {|
+data D : Set
+F : List Set → Set
+data D where
+  c : F (D ∷ []) → D
+F [] = ℕ
+F (x ∷ xs) = ℕ
+|}
+        "D is not strictly positive, because it occurs in the first argument \
+         of F (in the type of the constructor c in the definition of D), which \
+         occurs as matched against in the definition of F, which occurs in the \
+         type of the constructor c in the definition of D";
+      accepts
+        {|
+record P : Set₁ where
+  constructor _,_
+  field
+    fst snd : Set
+data D : Set
+F : P → Set
+F (a , b) = ℕ → a
+data D where
+  c : F (D , ℕ) → D
+|};
+      (* A definition by copatterns of a record without eta. *)
+      let copattern result =
+        "record R : Set₁ where\n\
+        \  no-eta-equality\n\
+        \  field T : Set\n\
+         mutual\n\
+        \  data D : Set where\n\
+        \    c : R.T r → D\n\
+        \  r : R\n\
+        \  R.T r = " ^ result ^ "\n"
+      in
+      rejects (copattern "D → ℕ") "D is not strictly positive";
+      accepts (copattern "ℕ → D"));
+  it "should solve the functions an occurrence passes through" (fun () ->
+      (* [W] is in the group, so its body is not normalised and the stored
+         occurrences of the functions it applies decide. They form a
+         diamond, and the type of [F] unfolds to a function type. *)
+      let through definitions body =
+        definitions ^ "data D : Set\nW : Set\ndata D where\n  c : W → D\nW = "
+        ^ body ^ "\n"
+      in
+      let diamond =
+        "K : Set → Set\n\
+         K X = ℕ → X\n\
+         G : Set → Set\n\
+         G X = K X\n\
+         H : Set → Set\n\
+         H X = K X\n\
+         F : Set → Set\n\
+         F X = G (H (G X))\n"
+      in
+      accepts (through diamond "F D");
+      let alias = "Op : Set₁ → Set₁\nOp A = A → A\nF : Op Set\nF X = X → ℕ\n" in
+      rejects (through alias "F D") "D is not strictly positive";
+      (* An argument that the outer [Const] ignores is never asked for. *)
+      accepts
+        (through "Const : Set → Set\nConst X = ℕ\n" "Const (Const (D → ℕ))"));
+  it "should count arguments in upstream's words" (fun () ->
+      let at position =
+        "data T (A B C E : Set) : Set where\n\
+        \  t : (C → ⊥) → (E → ⊥) → T A B C E\n\
+         data E : Set where\n\
+        \  e : T ℕ ℕ " ^ position ^ " → E\n"
+      in
+      rejects (at "E ℕ")
+        "E is not strictly positive, because it occurs in the third argument \
+         of T in the type of the constructor e in the definition of E";
+      rejects (at "ℕ E")
+        "E is not strictly positive, because it occurs in the 4th argument of \
+         T in the type of the constructor e in the definition of E";
+      (* A parameter that a constructor's target uses as an index. *)
+      rejects
+        {|
+data I (A : Set) : Set → Set
+data E : Set
+data I A where
+  i : I A A
+data E where
+  e : I E ℕ → E
+|}
+        "I is not strictly positive, because it occurs in the type of the \
+         constructor e in the definition of E, which occurs in the first \
+         argument of I (in the type of the constructor e in the definition of \
+         E), which occurs in an index of the target type of the constructor i \
+         in the definition of I");
   it "should follow occurrences through every kind of clause" (fun () ->
       (* Literal patterns, a missing absurd case, and an absurd clause of a
          function in the same mutual block. Agda agrees on each. *)
@@ -529,7 +901,7 @@ unbox W = D → ⊥
       rejects
         (through (signature ^ "H true refl = D → ℕ\nH false ()\n"))
         "D is not strictly positive, because it occurs to the left of an arrow \
-         in a clause in the definition of H";
+         in the definition of H";
       let literal result =
         "data D : Set\nF : ℕ → Set\nF 0 = ℕ\nF _ = " ^ result
         ^ "\ndata D where\n  c : (n : ℕ) → F n → D\n"
@@ -537,7 +909,7 @@ unbox W = D → ⊥
       accepts (literal "List D");
       rejects (literal "D → ℕ")
         "D is not strictly positive, because it occurs to the left of an arrow \
-         in a clause in the definition of F")
+         in the definition of F")
 
 (* Generated mutual blocks compared with pinned Agda 2.8.0. *)
 let () =
@@ -717,120 +1089,6 @@ Sel false X = X → ℕ
   let agda =
     "PAPPPAPAPPAAAPAPAPPPPAPPAAPAAPPAPAPPPPAAAPPPPPPAAAAAPPPPAPPPPAPPPPPPPPPPPAAPAPPPAPPPAAPAPPPPPAPPPAPAAAAAPPAAPPPPPPPPPPAAAAPAPAAAPPPAAAAAAPAAAAPPPAAAAAPPAAPPPPAPAPAPPPPPPPAAAPAPPPPPAPPPAPPAPPPAPPPPAAPAPPAPPPPAPAPPPPPAPPPAPPPPAPPAAAAAAPPPPPAAPPPAAAAPPAPAPPAPAAPAAPAAAPPPPAAPPPPPAAPPPPAPPPPPAAPAAPAPPPPPPPPPPAPAAPPAPPAAPAPAPPPPPPPPPPAAAPPAPPAAAAPAAPPAAAPPAPPPPAPAPPAPAPAAPAAPAAPPPAAAAPPAAAAPPAPPAAPPPPAPAAAPPPPPAAAPAPAPAPPPAAAAPPPPPAPPPPPPAPPPPPAPPAPPPPAPAPPPPAPPPPAPPAAAPPAPAPPAPAPPAPPAAAAPPPPAAPAPPPPPAPPAPPPAPPPAPPPPPAPAPPPPAAPPAPPPPPPPPAAAAPAAAPPAPPAPPPPPPAAPAAAPAAAAPPPPPAPPAPPAPPAAPAAPAPAPAAAAPPPPAPAPPPPPAPPPAPAPPAPAPPAPPPPPAPAAPPAAAAPAAPPPPPPAPPPAPPAPPAPPAPAAPPPPPPAPPAPPAAPPPAPAAPPPPPPPAPAPAPPAAPPAPPAPPPPAPAPPPPAPPAAPAPPPPPAAAPAPPAAAPPAPPPAPAPPAPAPAPPPAAPAAAPPAPAPPAAPAPPPAAPAPPAAPAAPPAAPPPPAAPPPPPAPAAAPPPPPAPAPAAPAPPPAPAAPPAPPPPPPAPPAPAPPPAPPAPPAAAAPAPPPAPPPPPPPPAPAAPPAAPPAPAAPPPAAPAPAAPAPAAAPPPPPPAAPPAPPAAAAPPPPPPPPPPPPPAPPAAAAAPPPPPAPAPPPPPAPPAPPPPPPPAAPPPAAPPPPPPAAPPPPAPPAPPAPAPPPPPAAAPPPAPPAPPPAPPPPPPPPAPPPPAPPPAPAAPAAPAPAPPAAAAPAPAPPAPPAPPPAPPPPPPAPAPPAPPPAPAAAAAAPPAPPPAAPPAPPPPPPAPAPAPPPAPPAAAPAAAPPAAAPAPAAPPAPPPPPAPPPAPPPPAPAAPAAAAAPPAAAPAPAPAPPPPAAPPAAPAAAPAPPPPAPPPAPPPPAPPPPPAPAAPPAAPAPPPPPPAAPAAAPAPPPPPPPPAPAPPAPPPAAPPAPPPPPAPPPPPPAPPAPPPPAAPPAAAPPAPAPAAAPPPAPPPPAAPPPAPPPPPPAPAPPPPPPPPPPAAPPPPAPAAAPAPPAAPPAAAPPPPPPAPAPAPPPPPAPAAPPPPPPPAPAPAPPAAPAPPPPAAPAAAPAAPPAAAAPPPPPPAPAAPPAPPPPPPPPAPPPAAAAAPAAPPAAPAPAPAAAAAAAPPAAPAPAPAPPPPPAPAPPPPAAAAAAPPAAPAAPPAPAPAAPPPAAAAAPPPPPA"
   in
-  (* Cases agx decides differently, as of the commit that added the test.
-     agx accepts these, which Agda rejects because an occurrence of
-     [D x] anywhere in the mutual block feeds [x] into the parameter of [D],
-     whose own polarity can close a cycle. None of them is a negative
-     recursive occurrence. *)
-  let accepted_by_agx = [ 167; 861; 1136; 1342 ] in
-  (* agx rejects these, which Agda accepts: a parameter used nowhere, or
-     with only positive uses, still blocks an occurrence in its argument. *)
-  let rejected_by_agx =
-    [
-      14;
-      16;
-      39;
-      49;
-      56;
-      97;
-      99;
-      126;
-      127;
-      139;
-      146;
-      196;
-      209;
-      229;
-      245;
-      246;
-      249;
-      331;
-      349;
-      352;
-      367;
-      370;
-      377;
-      379;
-      380;
-      389;
-      414;
-      420;
-      436;
-      457;
-      486;
-      557;
-      561;
-      562;
-      564;
-      565;
-      573;
-      579;
-      582;
-      586;
-      600;
-      622;
-      628;
-      630;
-      670;
-      718;
-      730;
-      763;
-      769;
-      785;
-      793;
-      798;
-      815;
-      844;
-      848;
-      857;
-      875;
-      878;
-      884;
-      912;
-      915;
-      936;
-      937;
-      978;
-      1010;
-      1019;
-      1028;
-      1030;
-      1044;
-      1076;
-      1089;
-      1110;
-      1111;
-      1114;
-      1123;
-      1125;
-      1164;
-      1180;
-      1185;
-      1200;
-      1202;
-      1232;
-      1234;
-      1261;
-      1280;
-      1325;
-      1336;
-      1343;
-      1355;
-      1356;
-      1402;
-      1406;
-      1415;
-      1421;
-      1434;
-      1438;
-      1445;
-      1477;
-      1480;
-      1491;
-      1493;
-      1499;
-    ]
-  in
   it "should decide generated mutual blocks as pinned Agda does" (fun () ->
       let cases = cases 2 1500 in
       Test.equal_string ~expected:"8642e220b849d62eb495b1dff3acea6d"
@@ -839,22 +1097,16 @@ Sel false X = X → ℕ
       let disagree = ref [] in
       List.iteri
         (fun i (name, body) ->
-          let expected =
-            if List.mem i accepted_by_agx then 'A'
-            else if List.mem i rejected_by_agx then 'P'
-            else agda.[i]
-          in
           let actual = verdict name body in
-          if actual <> expected then
+          if actual <> agda.[i] then
             disagree :=
-              Printf.sprintf "P%d: agx %c, expected %c (Agda %c)\n%s" i actual
-                expected agda.[i] body
+              Printf.sprintf "P%d: agx %c, Agda %c\n%s" i actual agda.[i] body
               :: !disagree)
         cases;
       match List.rev !disagree with
       | [] -> ()
       | first :: _ as all ->
-          Test.failf "%d cases changed; the first:\n%s" (List.length all) first);
+          Test.failf "%d cases disagree; the first:\n%s" (List.length all) first);
   match Sys.getenv_opt "AGX_POSITIVITY_DUMP" with
   | Some directory ->
       it "should dump the generated cases" (fun () ->

@@ -52,7 +52,7 @@ SafeFlagNoUniverseCheck.agda	SafeFlagNoUniverseCheck	@9:1: typing: [SafeFlagNoUn
 # Positivity, termination, and guardedness
 AbstractTermination.agda	TerminationIssue	typing: termination checking failed for f: a recursive call does not decrease any argument
 Issue503.agda	TerminationIssue	typing: termination checking failed for div: a recursive call does not decrease any argument
-BadInductionRecursion1.agda	NotStrictlyPositive	typing: D is not strictly positive, because it occurs in a clause in the definition of D′
+BadInductionRecursion1.agda	NotStrictlyPositive	typing: D is not strictly positive, because it occurs in the definition of D′
 CoinductiveUnitRecord.agda	TerminationIssue	typing: termination checking failed for bad: a recursive call does not decrease any argument
 NotStrictlyPositiveInMutual.agda	NotStrictlyPositive	typing: Cheat is not strictly positive, because it occurs to the left of an arrow
 TerminationRecordPatternLie.agda	TerminationIssue	typing: termination checking failed for g: a recursive call does not decrease any argument
@@ -180,7 +180,7 @@ Issue203.agda	ConstructorDoesNotFitInData	typing: this constructor does not fit 
 Issue216.agda	UnequalSorts	typing: Set (lsuc i) !=< Set i	Common/Level.agda
 Issue2408-error.agda	UnequalSorts	typing: Set (lsuc (l _)) !=< Set₁	Fail/Issue2408/LevelDependentOnIrrelevant.agda
 Issue4267a.agda	NoKnownRecordWithSuchFields	typing: no record in scope has the written fields	Fail/Issue4267/M.agda
-Issue464.agda	NotStrictlyPositive	typing: U is not strictly positive, because it occurs in an argument of ⟦_⟧ not known to be strictly positive	Common/Level.agda
+Issue464.agda	NotStrictlyPositive	typing: U is not strictly positive, because it occurs in the second argument of ⟦_⟧	Common/Level.agda
 Issue555c.agda	ConstructorDoesNotFitInData	typing: a field does not fit in the universe of its record	Common/Level.agda
 Issue738.agda	SplitError.UnificationStuck	typing: cannot decide whether the constructor mkb applies: λ x → a ≟ λ x → b	Common/Equality.agda,Common/Level.agda
 

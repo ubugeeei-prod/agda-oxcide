@@ -966,6 +966,7 @@ let check_owned_oracle agda ~version =
       "scoped_helpers";
       "solvable_metas";
       "positivity_accepted";
+      "positivity_occurrences";
       "inductivity_declared";
       "candidate_constructors";
       "opened_fields";

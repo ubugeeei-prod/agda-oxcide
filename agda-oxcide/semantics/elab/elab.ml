@@ -127,6 +127,7 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     eta_refused = Ids.create 8;
     inductive_records = Ids.create 8;
     polarities = Ids.create 8;
+    occurrences = Ids.create 64;
     open_sorts = Ids.create 8;
   }
 
@@ -232,6 +233,7 @@ end = struct
       eta_refused = Ids.copy state.eta_refused;
       inductive_records = Ids.copy state.inductive_records;
       polarities = Ids.copy state.polarities;
+      occurrences = Ids.copy state.occurrences;
       open_sorts = Ids.copy state.open_sorts;
       kept_types = Ids.copy state.kept_types;
       generalized = Ids.copy state.generalized;
@@ -677,6 +679,10 @@ and load_module ~load ~solve ~observe e token ~warning_token name =
                  ^ " through the import of " ^ name)
             in
             Hashtbl.replace session.modules name (Checked interface);
+            (* What the imported module defined belongs to no group of this
+               one. *)
+            if e.positivity_group = [] then
+              e.positivity_start <- Core.global_count session.core;
             import interface)
 
 (* An OPTIONS pragma before the header sets only the root's own options. Its

@@ -1,96 +1,390 @@
 open Core
 open Session
 
-(* Strict positivity, as Agda checks it for a mutual group. Every datatype
-   and record completed while some declaration of the group is still open
-   joins the group. When nothing is open any more, [close] builds the
-   occurrence graph of the group: an edge X → Y says that X occurs in the
-   definition of Y, which is a constructor field of a datatype or record, or
-   a clause of a function defined in the group. A datatype is rejected when
-   a path from it back to itself passes through an edge that is not strictly
-   positive. Declarations created by the group are discovered from the
-   datatypes, so cycles through functions, such as [F = D] with [F] to the
-   left of an arrow in [D], are found as well. *)
+(* Strict positivity, as Agda 2.8.0 checks it for a mutual group
+   ([Agda.TypeChecking.Positivity]). Every datatype and record completed
+   while some declaration of the group is still open joins the group, and
+   so does every function created meanwhile that is linked to them by
+   mentions. When nothing is open any more,
+   [close] builds the occurrence graph of the group. Its nodes are the
+   members and their argument positions; an edge says that its source
+   occurs in the definition of its target, labelled with how it occurs.
+   The label of a walk is the product of its edges, and that of a set of
+   walks is their sum. A datatype is rejected when the walks from it back
+   to itself are not all strictly positive. The walks from an argument
+   position of a member to the member are how that argument occurs; they
+   are stored for later groups. Arguments of functions outside any group
+   are computed the same way, per strongly connected component of the
+   functions, when an occurrence first passes through them. *)
 
-(* Where an occurrence stands. [Inside] is strictly positive; every other
-   place names the first position that is not. *)
-type place =
-  | Inside
+(* The occurrence semiring ([Agda.TypeChecking.Positivity.Occurrence]):
+   [plus] combines alternative walks and [times] the edges of a walk. *)
+let plus left right =
+  match (left, right) with
+  | Mixed, _ | _, Mixed -> Mixed
+  | Unused, other | other, Unused -> other
+  | Just_neg, Just_neg -> Just_neg
+  | Just_neg, _ | _, Just_neg -> Mixed
+  | Guard_pos, other | other, Guard_pos -> other
+  | Strict_pos, other | other, Strict_pos -> other
+  | Just_pos, Just_pos -> Just_pos
+
+let times left right =
+  match (left, right) with
+  | Unused, _ | _, Unused -> Unused
+  | Mixed, _ | _, Mixed -> Mixed
+  | Just_neg, Just_neg -> Just_pos
+  | Just_neg, _ | _, Just_neg -> Just_neg
+  | Just_pos, _ | _, Just_pos -> Just_pos
+  | Guard_pos, _ | _, Guard_pos -> Guard_pos
+  | Strict_pos, Strict_pos -> Strict_pos
+
+(* Not strictly positive: upstream's [o <= JustPos]. *)
+let not_strictly_positive = function
+  | Mixed | Just_neg | Just_pos -> true
+  | Strict_pos | Guard_pos | Unused -> false
+
+(* Where an occurrence stands, for diagnostics: upstream's [Where]. *)
+type where_ =
   | Left_of_arrow
-  | Argument_of of int
-  | Variable_argument
-  | In_sort
+  | Def_arg of int * int
+  | Under_inf
+  | Var_arg of int
+  | Meta_arg
+  | Con_arg_type of int
+  | Ind_arg_type of int
+  | Matched
+  | Is_index
+  | In_def_of of int
 
-let worse place reason = match place with Inside -> reason | _ -> place
+(* What a variable of a scanned definition stands for: one of its
+   arguments, a value bound in its case tree, which occurs wherever the
+   variable does, or nothing that the graph tracks. *)
+type entry = Argument of int | Alias of term * entry list * int | Other
 
-(* Parameter positivity. A parameter is strictly positive when it occurs in
-   the constructor fields only as the result of a function type, inside
-   strictly positive parameters of a defined datatype, or in its own position
-   of a recursive occurrence. *)
+(* An edge of the graph. [before] and [after] are upstream's [OccursWhere]
+   halves, innermost first: where the occurrence stands before and after
+   its target was chosen. [site] is the constructor whose type holds it,
+   or -1. *)
+type edge = {
+  source : int;
+  target : int;
+  mutable label : occurrence;
+  mutable before : where_ list;
+  mutable after : where_ list;
+  mutable site : int;
+}
 
-let rec occurs_in variable depth term =
-  let occurs = occurs_in variable in
+(* The occurrence graph of one block. Node keys are [(id, -1)] for a
+   definition and [(id, i)] for its argument [i]. *)
+type graph = {
+  members : (int, unit) Hashtbl.t;
+  nodes : (int * int, int) Hashtbl.t;
+  mutable keys : (int * int) array;
+  mutable count : int;
+  edges : (int * int, edge) Hashtbl.t;
+  infinity : int;
+}
+
+(* Where the scan stands: the target node, the label so far, the argument
+   positions outside the block whose occurrences still multiply it, and the
+   trail for diagnostics. The positions are looked up only when something
+   occurs under them, so a function is analysed only if an occurrence
+   passes through it. *)
+type at = {
+  target : int;
+  known : occurrence;
+  unresolved : (int * int) list;
+  trail_before : where_ list;
+  trail_after : where_ list;
+  site : int;
+}
+
+let node g key =
+  match Hashtbl.find_opt g.nodes key with
+  | Some index -> index
+  | None ->
+      let index = g.count in
+      if index = Array.length g.keys then (
+        let grown = Array.make (max 16 (2 * index)) (0, 0) in
+        Array.blit g.keys 0 grown 0 index;
+        g.keys <- grown);
+      g.keys.(index) <- key;
+      g.count <- index + 1;
+      Hashtbl.replace g.nodes key index;
+      index
+
+(* Two edges between the same nodes: upstream's [mergeEdges], which keeps
+   the trail of the edge that decides the label. *)
+let merge edge label before after site =
+  let take () =
+    edge.label <- label;
+    edge.before <- before;
+    edge.after <- after;
+    edge.site <- site
+  in
+  match (edge.label, label) with
+  | Mixed, _ -> ()
+  | _, Mixed -> take ()
+  | _, Unused -> ()
+  | Unused, _ -> take ()
+  | Just_neg, Just_neg -> ()
+  | _, Just_neg ->
+      take ();
+      edge.label <- Mixed
+  | Just_neg, _ -> edge.label <- Mixed
+  | _, Just_pos -> take ()
+  | Just_pos, _ -> ()
+  | _, Strict_pos -> take ()
+  | Strict_pos, _ -> ()
+  | Guard_pos, Guard_pos -> ()
+
+let keep at where_ = { at with trail_after = where_ :: at.trail_after }
+
+let mixed at where_ =
+  {
+    at with
+    known = Mixed;
+    unresolved = [];
+    trail_after = where_ :: at.trail_after;
+  }
+
+let factor at occurrence where_ =
+  {
+    at with
+    known = times at.known occurrence;
+    trail_after = where_ :: at.trail_after;
+  }
+
+let retarget at target known where_ =
+  {
+    at with
+    target;
+    known;
+    unresolved = [];
+    trail_before = at.trail_after @ at.trail_before;
+    trail_after = [ where_ ];
+  }
+
+(* A datatype guards its arguments; a record or a function does not. *)
+let guarding e id =
+  match datatype_of e id with
+  | Some { record = false; _ } -> Guard_pos
+  | _ -> Strict_pos
+
+let projection_owner e id =
+  match Ids.find_opt e.session.fields id with
+  | Some (owner, _) -> Some owner
+  | None -> None
+
+(* How many arguments a definition's type takes. The written binders are
+   counted as they stand; only what follows them is evaluated, in case it
+   unfolds to more. *)
+let arity e id =
+  let core = e.core in
+  let rec semantic level value =
+    Core.tick core;
+    match Core.force core value with
+    | VPi (_, _, closure) ->
+        semantic (level + 1)
+          (Core.instantiate core closure (VRigid (level, [])))
+    | _ -> level
+  in
+  let rec syntactic level env term =
+    Core.tick core;
+    match term with
+    | Pi (_, _, body) -> syntactic (level + 1) (VRigid (level, []) :: env) body
+    | _ -> semantic level (Core.eval core env term)
+  in
+  syntactic 0 [] (Core.global core id).type_
+
+(* A function whose occurrences can be computed, with its case tree: it
+   has a definition in scope and is not a projection, whose occurrences
+   are fixed. *)
+let analysable_function e id =
+  let global = Core.global e.core id in
+  match global.definition with
+  | Function ({ tree = Some tree; _ } as fn)
+    when (not global.sealed) && projection_owner e id = None ->
+      Some (fn, tree)
+  | _ -> None
+
+let analysable e id = Option.is_some (analysable_function e id)
+
+(* The definitions [term] mentions. *)
+let rec iter_defs (on_def : int -> unit) term =
   match term with
-  | Var index -> index = variable + depth
-  | Def _ | Con _ | Meta _ | Lit _
-  | Sort
-      ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-      | Level_universe | Size_universe ) ->
-      false
-  | Lam (_, body) -> occurs (depth + 1) body
-  | Pi (_, domain, body) -> occurs depth domain || occurs (depth + 1) body
-  | App (fn, argument) -> occurs depth fn || occurs depth argument
-  | Proj (record, _, _) -> occurs depth record
-  | Sort (Universe level | Proposition level | Strict level) ->
-      occurs depth level
+  | Def id -> on_def id
+  | Var _ | Con _ | Meta _ | Lit _ | Sort _ -> ()
+  | Lam (_, body) -> iter_defs on_def body
+  | Pi (_, domain, codomain) ->
+      iter_defs on_def domain;
+      iter_defs on_def codomain
+  | App (fn, a) ->
+      iter_defs on_def fn;
+      iter_defs on_def a
+  | Proj (record, _, _) -> iter_defs on_def record
 
-let rec parameter_positive e ~self variable depth term =
-  let occurs = occurs_in variable in
+(* The terms of a function's definition, and the field functions of a
+   definition by copatterns. *)
+let iter_definition e id (on_term : term -> unit) =
+  let rec walk = function
+    | Body term -> on_term term
+    | Bind rest -> walk rest
+    | Bound (term, rest) ->
+        on_term term;
+        walk rest
+    | Split { branches; _ } ->
+        Iarray.iter
+          (function Some (_, subtree) -> walk subtree | None -> ())
+          branches
+    | Split_literal { cases; fallback; _ } ->
+        Iarray.iter (fun (_, subtree) -> walk subtree) cases;
+        walk fallback
+    | Unreachable -> ()
+    | Copattern { fields; _ } ->
+        Iarray.iter
+          (fun field -> if field <> Core.erased then on_term (Def field))
+          fields
+  in
+  Option.iter (fun (_, tree) -> walk tree) (analysable_function e id)
+
+(* How argument [i] of [id] occurs in it, for a definition outside the
+   block being scanned. Like upstream, a projection keeps its record value
+   strictly positive, and anything without known occurrences, such as a postulate or an abstract definition
+   outside its scope, uses them in arbitrary ways. *)
+let rec argument_occurrence e id i =
+  let global = Core.global e.core id in
+  if global.sealed then Mixed
+  else if projection_owner e id <> None then if i = 0 then Strict_pos else Mixed
+  else
+    let stored () = Ids.find_opt e.session.occurrences id in
+    let occurrences =
+      match stored () with
+      | Some occurrences -> Some occurrences
+      | None when analysable e id ->
+          analyse e id;
+          stored ()
+      | None -> None
+    in
+    match occurrences with
+    | Some occurrences when i < Array.length occurrences -> occurrences.(i)
+    | _ -> Mixed
+
+and resolve e at =
+  List.fold_left
+    (fun occurrence (id, i) ->
+      match occurrence with
+      | Unused -> Unused
+      | _ -> times occurrence (argument_occurrence e id i))
+    at.known at.unresolved
+
+and emit e g source at =
+  match resolve e at with
+  | Unused -> ()
+  | label -> (
+      let key = (source, at.target) in
+      match Hashtbl.find_opt g.edges key with
+      | Some edge -> merge edge label at.trail_before at.trail_after at.site
+      | None ->
+          Hashtbl.replace g.edges key
+            {
+              source;
+              target = at.target;
+              label;
+              before = at.trail_before;
+              after = at.trail_after;
+              site = at.site;
+            })
+
+(* The occurrences in [term], a part of the definition of [owner], under
+   the variables [ctx] of which there are [size]. *)
+and scan e g owner ctx size at term =
+  Core.tick e.core;
   match term with
   | Pi (_, domain, codomain) ->
-      (not (occurs depth domain))
-      && parameter_positive e ~self variable (depth + 1) codomain
-  | Lam (_, body) -> parameter_positive e ~self variable (depth + 1) body
-  | _ -> (
+      scan e g owner ctx size (factor at Just_neg Left_of_arrow) domain;
+      scan e g owner (Other :: ctx) (size + 1) at codomain
+  | Lam (_, body) -> scan e g owner (Other :: ctx) (size + 1) at body
+  | Sort _ | Lit _ -> ()
+  | Var _ | Def _ | Con _ | Meta _ | App _ | Proj _ ->
       let head, arguments = Core.spine_view [] term in
-      let absent () =
-        List.for_all (fun argument -> not (occurs depth argument)) arguments
-      in
-      match head with
-      | Var index when index - depth = variable -> absent ()
-      | Def id -> (
-          match datatype_of e id with
-          (* Like upstream, an abstract datatype publishes no occurrence
-             information outside its scope. *)
-          | Some info when info.defined && not (Core.global e.core id).sealed ->
-              List.for_all Fun.id
-                (List.mapi
-                   (fun position argument ->
-                     if
-                       position < Array.length info.positive
-                       && info.positive.(position)
-                     then parameter_positive e ~self variable depth argument
-                     else not (occurs depth argument))
-                   arguments)
-          | Some info when id = self ->
-              (* A recursive occurrence may pass a parameter along unchanged
-                 in its own position. *)
-              List.for_all Fun.id
-                (List.mapi
-                   (fun position argument ->
-                     position = info.parameters - 1 - variable
-                     && argument = Var (variable + depth)
-                     || not (occurs depth argument))
-                   arguments)
-          | _ -> absent ())
-      | _ -> not (occurs depth term))
+      spine e g owner ctx size at head arguments []
 
-(* The fields of a constructor, after its datatype parameters, as de Bruijn
-   domains in order. Like upstream, which instantiates a definition fully
-   before computing its occurrences, solved metavariables are replaced by
-   their solutions: an implicit level argument elaborated inside a record
-   field is a solved metavariable applied to the context. *)
-let fields e constructor =
+and occur e g owner at = function
+  | Argument position -> emit e g (node g (owner, position)) at
+  | Alias (term, ctx, size) -> scan e g owner ctx size at term
+  | Other -> ()
+
+and argument e g owner ctx size at = function
+  | `Term term -> scan e g owner ctx size at term
+  | `Entry entry -> occur e g owner at entry
+
+(* [head] applied to the written [terms] and then to the arguments [extra]
+   that eta-expansion added. *)
+and spine e g owner ctx size at head terms extra =
+  let arguments =
+    List.map (fun a -> `Term a) terms @ List.map (fun a -> `Entry a) extra
+  in
+  let arguments_at f =
+    List.iteri (fun i a -> argument e g owner ctx size (f i) a) arguments
+  in
+  match head with
+  | Var index ->
+      Option.iter (occur e g owner at) (List.nth_opt ctx index);
+      arguments_at (fun i -> mixed at (Var_arg i))
+  | Con _ -> arguments_at (fun _ -> at)
+  | Meta meta when Core.meta_solved e.core meta ->
+      (* Upstream instantiates metavariables before it computes occurrences. *)
+      let applied = List.fold_left (fun fn a -> App (fn, a)) head terms in
+      let head, terms =
+        Core.spine_view [] (Core.instantiate_solved e.core size applied)
+      in
+      spine e g owner ctx size at head terms extra
+  | Meta _ -> arguments_at (fun _ -> mixed at Meta_arg)
+  | Proj (record, _, projection) ->
+      definition e g owner ctx size at projection (`Term record :: arguments)
+  | Def id -> (
+      match projection_owner e id with
+      | Some owner_record ->
+          (* Upstream applies a projection to its record value only. *)
+          let parameters =
+            (Option.get (datatype_of e owner_record)).parameters
+          in
+          let rec drop count = function
+            | _ :: rest when count > 0 -> drop (count - 1) rest
+            | rest -> rest
+          in
+          definition e g owner ctx size at id (drop parameters arguments)
+      | None ->
+          if Hashtbl.mem g.members id then emit e g (node g (id, -1)) at;
+          definition e g owner ctx size at id arguments)
+  | Lam _ | Pi _ | Sort _ | Lit _ | App _ ->
+      scan e g owner ctx size at head;
+      arguments_at (fun i -> mixed at (Var_arg i))
+
+(* The arguments of [id] applied in the definition of [owner]. *)
+and definition e g owner ctx size at id arguments =
+  let member = Hashtbl.mem g.members id in
+  let guard = guarding e id in
+  List.iteri
+    (fun i a ->
+      let at =
+        if id = g.infinity && i = 1 then factor at Guard_pos Under_inf
+        else if member then retarget at (node g (id, i)) guard (Def_arg (id, i))
+        else
+          let at = factor at guard (Def_arg (id, i)) in
+          { at with unresolved = (id, i) :: at.unresolved }
+      in
+      argument e g owner ctx size at a)
+    arguments
+
+(* The fields of a constructor after its datatype parameters, as de Bruijn
+   domains in order, and its target, in normal form: upstream normalises
+   the constructor telescope before it computes occurrences, so a field
+   [Sel true D] is [D], and solved metavariables are replaced by their
+   solutions. *)
+and telescope e constructor =
   let info = constructor_of e constructor in
   let rec skip count term =
     if count = 0 then term
@@ -99,397 +393,560 @@ let fields e constructor =
       | Pi (_, _, body) -> skip (count - 1) body
       | _ -> raise (Internal "constructor parameter telescope")
   in
-  let rec each depth remaining term acc =
-    if remaining = 0 then List.rev acc
+  let rec each remaining term acc =
+    if remaining = 0 then (List.rev acc, term)
     else
       match term with
-      | Pi (_, domain, rest) ->
-          each (depth + 1) (remaining - 1) rest ((depth, domain) :: acc)
+      | Pi (_, domain, rest) -> each (remaining - 1) rest (domain :: acc)
       | _ -> raise (Internal "constructor field telescope")
   in
-  each 0 info.fields
+  each info.fields
     (skip info.parameters
-       (Core.instantiate_solved e.core 0 (Core.global e.core constructor).type_))
+       (let type_ = (Core.global e.core constructor).type_ in
+        Core.quote e.core 0 (Core.eval e.core [] type_)))
     []
 
-(* Which parameters of datatype [id] occur strictly positively in its
-   constructor fields, given what [info.positive] of each datatype says. *)
-let parameters e id (info : datatype) =
-  let positive = Array.make info.parameters true in
+(* The edges from the definition of datatype or record [id]. *)
+and scan_datatype e g id (info : datatype) =
+  let at =
+    {
+      target = node g (id, -1);
+      known = guarding e id;
+      unresolved = [];
+      trail_before = [];
+      trail_after = [ In_def_of id ];
+      site = -1;
+    }
+  in
+  let parameters = info.parameters in
+  for i = parameters to parameters + info.indices - 1 do
+    emit e g (node g (id, i)) (mixed at Is_index)
+  done;
+  let initial = List.init parameters (fun k -> Argument (parameters - 1 - k)) in
   Array.iter
     (fun constructor ->
-      List.iter
-        (fun (depth, domain) ->
-          for parameter = 0 to info.parameters - 1 do
-            if
-              positive.(parameter)
-              && not
-                   (parameter_positive e ~self:id
-                      (info.parameters - 1 - parameter)
-                      depth domain)
-            then positive.(parameter) <- false
-          done)
-        (fields e constructor))
-    info.constructors;
-  positive
+      let at = { at with site = constructor } in
+      let fields_at =
+        if info.record then at else keep at (Con_arg_type constructor)
+      in
+      let domains, target = telescope e constructor in
+      let ctx, size =
+        List.fold_left
+          (fun (ctx, size) domain ->
+            scan e g id ctx size fields_at domain;
+            (Other :: ctx, size + 1))
+          (initial, parameters) domains
+      in
+      if info.indices > 0 then
+        let _, arguments = Core.spine_view [] target in
+        List.iteri
+          (fun i index ->
+            if i >= parameters then
+              scan e g id ctx size (mixed at (Ind_arg_type constructor)) index)
+          arguments)
+    info.constructors
 
-(* Record which parameters of a completed datatype occur strictly
-   positively, and enter it in the open mutual group. [token] locates its
-   definition and [origins] the type of each constructor for diagnostics.
-   A record declared without [inductive] must not be recursive. The
-   parameters are settled again with the whole group by [close]. *)
-let complete ?(inductive = true) e token origins id =
-  let info = Option.get (datatype_of e id) in
-  info.positive <- parameters e id info;
-  e.positivity_group <- (id, token, origins, inductive) :: e.positivity_group
-
-(* Upstream computes the occurrences of the parameters of a mutual block
-   from the occurrence graph of the whole block, so a parameter can pass
-   through a datatype of the block that is defined later, as [A] passes
-   through [A *] in [record _+ A] of [Data.List.Kleene.Base]. Start from
-   every parameter of the group strictly positive and drop each one with
-   an occurrence that is not, until nothing changes. This is the greatest
-   fixed point; a cycle through strictly positive positions only keeps its
-   parameters. Each round drops at least one parameter, so the rounds are
-   bounded by the parameters of the group. *)
-let settle e group =
-  let infos =
-    List.map (fun (id, _, _, _) -> (id, Option.get (datatype_of e id))) group
+(* The edges from the definition of function [id], a clause at a time as
+   its case tree holds them. Like upstream, which expands every clause to
+   the arity of the type, a body that is a function takes the remaining
+   arguments. *)
+and scan_function e g id tree =
+  let at =
+    {
+      target = node g (id, -1);
+      known = Strict_pos;
+      unresolved = [];
+      trail_before = [];
+      trail_after = [ In_def_of id ];
+      site = -1;
+    }
   in
+  let arity = arity e id in
+  (* A split variable stands for the argument it came from. *)
+  let split_entry ctx size slot =
+    match List.nth_opt ctx (size - 1 - slot) with
+    | Some (Argument _ as entry) -> entry
+    | _ -> Other
+  in
+  let matched ctx size slot =
+    occur e g id (mixed at Matched) (split_entry ctx size slot)
+  in
+  let rec body ctx size bound term =
+    match term with
+    | Lam (_, rest) when bound < arity ->
+        body (Argument bound :: ctx) (size + 1) (bound + 1) rest
+    | _ ->
+        let head, arguments = Core.spine_view [] term in
+        let extra =
+          List.init (max 0 (arity - bound)) (fun k -> Argument (bound + k))
+        in
+        spine e g id ctx size at head arguments extra
+  in
+  let rec walk ctx size bound tree =
+    Core.tick e.core;
+    match tree with
+    | Body term -> body ctx size bound term
+    | Bind rest -> walk (Argument bound :: ctx) (size + 1) (bound + 1) rest
+    | Bound (term, rest) ->
+        walk (Alias (term, ctx, size) :: ctx) (size + 1) bound rest
+    | Split { slot; data; branches; _ } ->
+        (* Matching on an eta record is not a proper match. *)
+        if not (Core.eta_record e.core data) then matched ctx size slot;
+        let field = split_entry ctx size slot in
+        Iarray.iter
+          (function
+            | Some (count, subtree) ->
+                walk
+                  (List.init count (fun _ -> field) @ ctx)
+                  (size + count) bound subtree
+            | None -> ())
+          branches
+    | Split_literal { slot; cases; fallback } ->
+        matched ctx size slot;
+        Iarray.iter (fun (_, subtree) -> walk ctx size bound subtree) cases;
+        walk ctx size bound fallback
+    | Unreachable -> ()
+    | Copattern { fields; _ } ->
+        (* Each field function takes the same arguments. *)
+        let arguments = List.init bound (fun k -> Argument k) in
+        Iarray.iter
+          (fun field ->
+            if field <> Core.erased then
+              spine e g id ctx size at (Def field) [] arguments)
+          fields
+  in
+  walk [] 0 0 tree
+
+(* How each argument of each target occurs in it: the sum over the walks
+   from the argument's node to the target's node. A backward search from
+   each target labels the nodes with walks to the target; a label only
+   grows, and each can grow four times. Also the walks from every target
+   back to itself. The labels live in one array, and each search resets
+   only the nodes it reached, so a search costs what it reaches. *)
+and closure e g targets =
+  let count = g.count in
+  let incoming = Array.make count [] and outgoing = Array.make count [] in
+  Hashtbl.iter
+    (fun _ (edge : edge) ->
+      incoming.(edge.target) <- edge :: incoming.(edge.target);
+      outgoing.(edge.source) <- edge :: outgoing.(edge.source))
+    g.edges;
+  let value = Array.make count Unused in
+  let queue = Queue.create () in
+  List.map
+    (fun (id, arity) ->
+      let goal = Hashtbl.find g.nodes (id, -1) in
+      let reached = ref [ goal ] in
+      value.(goal) <- Strict_pos;
+      Queue.add goal queue;
+      while not (Queue.is_empty queue) do
+        let w = Queue.pop queue in
+        List.iter
+          (fun (edge : edge) ->
+            Core.tick e.core;
+            let v = edge.source in
+            let candidate = plus value.(v) (times edge.label value.(w)) in
+            if candidate <> value.(v) then (
+              if value.(v) = Unused then reached := v :: !reached;
+              value.(v) <- candidate;
+              Queue.add v queue))
+          incoming.(w)
+      done;
+      let occurrences =
+        Array.init arity (fun i ->
+            match Hashtbl.find_opt g.nodes (id, i) with
+            | Some index -> value.(index)
+            | None -> Unused)
+      in
+      let loop =
+        List.fold_left
+          (fun loop (edge : edge) ->
+            plus loop (times edge.label value.(edge.target)))
+          Unused outgoing.(goal)
+      in
+      List.iter (fun v -> value.(v) <- Unused) !reached;
+      (id, occurrences, loop))
+    targets
+
+(* Build the graph of the functions [members], which form a strongly
+   connected component of the functions they mention, and store the
+   occurrences of their arguments. *)
+and solve e members =
+  let g = graph e members in
   List.iter
-    (fun (_, (info : datatype)) ->
-      info.positive <- Array.make info.parameters true)
-    infos;
-  let rec round () =
-    let changed =
-      List.fold_left
-        (fun changed (id, (info : datatype)) ->
-          let positive = parameters e id info in
-          if positive = info.positive then changed
-          else (
-            info.positive <- positive;
-            true))
-        false infos
-    in
-    if changed then round ()
-  in
-  round ()
+    (fun id ->
+      Option.iter
+        (fun (_, tree) -> scan_function e g id tree)
+        (analysable_function e id))
+    members;
+  List.iter
+    (fun (id, occurrences, _) ->
+      Ids.replace e.session.occurrences id occurrences)
+    (closure e g (List.map (fun id -> (id, arity e id)) members))
 
-(* The occurrence graph. Nodes are dense indices of globals of the group;
-   [where] is the constructor whose field holds the occurrence, or -1 for a
-   clause of a function. *)
-type edge = { source : int; target : int; where : int; place : place }
+and graph e members =
+  let table = Hashtbl.create 16 in
+  List.iter (fun id -> Hashtbl.replace table id ()) members;
+  {
+    members = table;
+    nodes = Hashtbl.create 64;
+    keys = [||];
+    count = 0;
+    edges = Hashtbl.create 64;
+    infinity =
+      (match Session.builtin e "INFINITY" with Some id -> id | None -> -1);
+  }
 
-let name e id = Core.short_name (Core.global e.core id).name
+(* The functions an analysable function mentions whose occurrences are
+   still to be computed. *)
+and dependencies e id =
+  let found = Hashtbl.create 8 in
+  iter_definition e id
+    (iter_defs (fun other ->
+         if
+           (not (Hashtbl.mem found other))
+           && (not (Ids.mem e.session.occurrences other))
+           && analysable e other
+         then Hashtbl.replace found other ()));
+  Hashtbl.fold (fun other () acc -> other :: acc) found []
 
-let describe_place e = function
-  | Inside -> ""
-  | Left_of_arrow -> " to the left of an arrow"
-  | Argument_of id ->
-      " in an argument of " ^ name e id ^ " not known to be strictly positive"
-  | Variable_argument -> " in an argument of a bound variable"
-  | In_sort -> " in a sort"
-
-let describe_where e where =
-  if where < 0 then " in a clause"
-  else
-    let constructor = constructor_of e where in
-    match datatype_of e constructor.datatype with
-    | Some { record = true; _ } -> ""
-    | _ -> " in the type of the constructor " ^ name e where
-
-(* Strongly connected components by Tarjan's algorithm with an explicit
-   stack, so a long chain of definitions cannot exhaust the native stack. *)
-let components count (successors : int list array) =
-  let index = Array.make count (-1) in
-  let low = Array.make count 0 in
-  let component = Array.make count (-1) in
-  let on_stack = Array.make count false in
-  let stack = ref [] in
-  let counter = ref 0 in
-  let visit node frames =
-    index.(node) <- !counter;
-    low.(node) <- !counter;
+(* Compute the occurrences of analysable function [root] and of the
+   functions it depends on, a strongly connected component at a time in
+   dependency order, by Tarjan's algorithm with an explicit stack. *)
+and analyse e root =
+  let index = Hashtbl.create 16 and low = Hashtbl.create 16 in
+  let on_stack = Hashtbl.create 16 in
+  let stack = ref [] and counter = ref 0 in
+  let visit id frames =
+    Core.tick e.core;
+    Hashtbl.replace index id !counter;
+    Hashtbl.replace low id !counter;
     incr counter;
-    stack := node :: !stack;
-    on_stack.(node) <- true;
-    (node, successors.(node)) :: frames
+    stack := id :: !stack;
+    Hashtbl.replace on_stack id ();
+    (id, dependencies e id) :: frames
+  in
+  let lower id value =
+    if value < Hashtbl.find low id then Hashtbl.replace low id value
   in
   let rec run = function
     | [] -> ()
-    | (node, next :: rest) :: frames ->
-        let frames = (node, rest) :: frames in
-        if index.(next) < 0 then run (visit next frames)
+    | (id, next :: rest) :: frames ->
+        let frames = (id, rest) :: frames in
+        if not (Hashtbl.mem index next) then run (visit next frames)
         else (
-          if on_stack.(next) then low.(node) <- min low.(node) index.(next);
+          if Hashtbl.mem on_stack next then lower id (Hashtbl.find index next);
           run frames)
-    | (node, []) :: frames ->
-        (if low.(node) = index.(node) then
-           let rec pop () =
+    | (id, []) :: frames ->
+        (if Hashtbl.find low id = Hashtbl.find index id then
+           let rec pop acc =
              match !stack with
              | member :: rest ->
                  stack := rest;
-                 on_stack.(member) <- false;
-                 component.(member) <- node;
-                 if member <> node then pop ()
-             | [] -> ()
+                 Hashtbl.remove on_stack member;
+                 if member = id then member :: acc else pop (member :: acc)
+             | [] -> acc
            in
-           pop ());
+           solve e (pop []));
         (match frames with
-        | (parent, _) :: _ -> low.(parent) <- min low.(parent) low.(node)
+        | (parent, _) :: _ -> lower parent (Hashtbl.find low id)
         | [] -> ());
         run frames
   in
-  for node = 0 to count - 1 do
-    if index.(node) < 0 then run (visit node [])
-  done;
-  component
+  run (visit root [])
+
+let name e id = Core.short_name (Core.global e.core id).name
+
+let nth = function
+  | 0 -> "first"
+  | 1 -> "second"
+  | 2 -> "third"
+  | n -> string_of_int (n + 1) ^ "th"
+
+let describe e = function
+  | Left_of_arrow -> "to the left of an arrow"
+  | Def_arg (id, i) -> "in the " ^ nth i ^ " argument of " ^ name e id
+  | Under_inf -> "under ∞"
+  | Var_arg i ->
+      "in an argument of a bound variable at position " ^ string_of_int i
+      ^ " which uses its argument with polarity *"
+  | Meta_arg -> "in an argument of a metavariable"
+  | Con_arg_type c -> "in the type of the constructor " ^ name e c
+  | Ind_arg_type c ->
+      "in an index of the target type of the constructor " ^ name e c
+  | Matched -> "as matched against"
+  | Is_index -> "as an index"
+  | In_def_of id -> "in the definition of " ^ name e id
+
+(* Upstream shows one arrow of a trail: the outermost after the target was
+   chosen, and none before. Trails here are innermost first. *)
+let without_arrows trail = List.filter (fun w -> w <> Left_of_arrow) trail
+
+let outermost_arrow trail =
+  let rec go = function
+    | [] -> ([], false)
+    | w :: rest ->
+        let rest, seen = go rest in
+        if w = Left_of_arrow then
+          if seen then (rest, true) else (w :: rest, true)
+        else (w :: rest, seen)
+  in
+  fst (go trail)
+
+(* One edge of the reported walk: the verb that introduces it and its
+   text. *)
+let describe_edge e edge =
+  let after = outermost_arrow edge.after in
+  let verb, text =
+    match List.rev after with
+    | [ In_def_of id; Is_index ] -> ("is", "an index of " ^ name e id)
+    | _ -> ("occurs", String.concat " " (List.map (describe e) after))
+  in
+  match without_arrows edge.before with
+  | [] -> (verb, text)
+  | before ->
+      ( verb,
+        text ^ " (" ^ String.concat " " (List.map (describe e) before) ^ ")" )
+
+(* A shortest walk from [goal] back to itself through an edge that is not
+   strictly positive, as upstream's [productOfEdgesInBoundedWalk]. *)
+let reason g goal =
+  let count = g.count in
+  let outgoing = Array.make count [] and incoming = Array.make count [] in
+  let edges =
+    Hashtbl.fold (fun _ (edge : edge) acc -> edge :: acc) g.edges []
+    |> List.sort (fun a b ->
+           compare
+             (g.keys.(a.source), g.keys.(a.target))
+             (g.keys.(b.source), g.keys.(b.target)))
+  in
+  List.iter
+    (fun (edge : edge) ->
+      outgoing.(edge.source) <- edge :: outgoing.(edge.source);
+      incoming.(edge.target) <- edge :: incoming.(edge.target))
+    (List.rev edges);
+  (* Breadth-first distances and the edge that reaches each node first. *)
+  let search start next endpoint =
+    let distance = Array.make count (-1) and via = Array.make count None in
+    let queue = Queue.create () in
+    distance.(start) <- 0;
+    Queue.add start queue;
+    while not (Queue.is_empty queue) do
+      let w = Queue.pop queue in
+      List.iter
+        (fun (edge : edge) ->
+          let v = endpoint edge in
+          if distance.(v) < 0 then (
+            distance.(v) <- distance.(w) + 1;
+            via.(v) <- Some edge;
+            Queue.add v queue))
+        next.(w)
+    done;
+    (distance, via)
+  in
+  let from_goal, forward =
+    search goal outgoing (fun (edge : edge) -> edge.target)
+  in
+  let to_goal, backward =
+    search goal incoming (fun (edge : edge) -> edge.source)
+  in
+  let best =
+    List.fold_left
+      (fun best (edge : edge) ->
+        if
+          not_strictly_positive edge.label
+          && from_goal.(edge.source) >= 0
+          && to_goal.(edge.target) >= 0
+        then
+          let length = from_goal.(edge.source) + to_goal.(edge.target) in
+          match best with
+          | Some (shortest, _) when shortest <= length -> best
+          | _ -> Some (length, edge)
+        else best)
+      None edges
+  in
+  match best with
+  | None -> raise (Internal "positivity walk")
+  | Some (_, wrong) ->
+      let rec into node acc =
+        if node = goal then acc
+        else
+          match forward.(node) with
+          | Some edge -> into edge.source (edge :: acc)
+          | None -> raise (Internal "positivity walk")
+      in
+      let rec out_of node acc =
+        if node = goal then List.rev acc
+        else
+          match backward.(node) with
+          | Some edge -> out_of edge.target (edge :: acc)
+          | None -> raise (Internal "positivity walk")
+      in
+      let walk = into wrong.source [] @ (wrong :: out_of wrong.target []) in
+      (* Consecutive edges with the same trail read as one. *)
+      let rec unique = function
+        | a :: (b :: _ as rest) when a.after = b.after ->
+            unique (a :: List.tl rest)
+        | a :: rest -> a :: unique rest
+        | [] -> []
+      in
+      (wrong, unique walk)
+
+(* Record the completed datatype [id] in the open mutual group. [token]
+   locates its definition and [origins] the type of each constructor for
+   diagnostics. A record declared without [inductive] must not be
+   recursive. *)
+let complete ?(inductive = true) e token origins id =
+  e.positivity_group <- (id, token, origins, inductive) :: e.positivity_group
 
 let check_group e start group =
   let core = e.core in
   let limit = Core.global_count core in
-  let datatypes = Hashtbl.create 16 in
+  let datatypes =
+    List.sort compare (List.map (fun (id, _, _, _) -> id) group)
+  in
+  (* The functions of the group that can lie on a walk through one of its
+     datatypes: those linked to a datatype by mentions in either direction.
+     A function created before the group's first datatype belongs to the
+     group only if it was defined after that datatype was declared, which
+     shows as a mention of something newer. The others cannot change a
+     verdict; their occurrences are computed when an occurrence first
+     passes through them. *)
+  let first = List.hd datatypes in
+  let window =
+    List.filter (analysable e) (List.init (limit - start) (fun k -> start + k))
+  in
+  let mentioned =
+    List.map
+      (fun id ->
+        let found = ref [] in
+        iter_definition e id (iter_defs (fun other -> found := other :: !found));
+        (id, !found))
+      window
+  in
+  let candidate = Hashtbl.create 16 in
+  List.iter (fun id -> Hashtbl.replace candidate id ()) datatypes;
   List.iter
-    (fun (id, token, origins, _) ->
-      Hashtbl.replace datatypes id (token, origins))
-    group;
-  (* A global created by the group whose definition can mention the group:
-     its datatypes and records, and its functions. *)
-  let member id =
-    id >= start && id < limit
-    && (Hashtbl.mem datatypes id
-       ||
-       match (Core.global core id).definition with
-       | Function _ -> true
-       | _ -> false)
+    (fun (id, found) ->
+      if id > first || List.exists (fun other -> other >= first) found then
+        Hashtbl.replace candidate id ())
+    mentioned;
+  let linked = Hashtbl.create 16 in
+  let link a b =
+    Hashtbl.replace linked a
+      (b :: Option.value ~default:[] (Hashtbl.find_opt linked a))
   in
-  let dense = Hashtbl.create 16 in
-  let ids = ref [||] in
-  let count = ref 0 in
-  let queue = Queue.create () in
-  let node id =
-    match Hashtbl.find_opt dense id with
-    | Some index -> index
-    | None ->
-        let index = !count in
-        if index = Array.length !ids then (
-          let grown = Array.make (max 16 (2 * index)) 0 in
-          Array.blit !ids 0 grown 0 index;
-          ids := grown);
-        !ids.(index) <- id;
-        incr count;
-        Hashtbl.replace dense id index;
-        Queue.add id queue;
-        index
+  let mention owner other =
+    if other <> owner && Hashtbl.mem candidate other then (
+      link owner other;
+      link other owner)
   in
-  let edges = ref [] in
-  let known = Hashtbl.create 16 in
-  let emit source target where place =
-    let source = node source in
-    let key = (source, target, place = Inside) in
-    if not (Hashtbl.mem known key) then (
-      Hashtbl.replace known key ();
-      edges := { source; target; where; place } :: !edges)
-  in
-  (* Collect the occurrences of group members in [term], a part of the
-     definition of node [target]. *)
-  let rec scan target where place term =
-    Core.tick core;
-    let scan = scan target where in
-    match term with
-    | Pi (_, domain, codomain) ->
-        scan (worse place Left_of_arrow) domain;
-        scan place codomain
-    | Lam (_, body) -> scan place body
-    | Sort (Universe level | Proposition level | Strict level) ->
-        scan (worse place In_sort) level
-    | Sort
-        ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-        | Level_universe | Size_universe )
-    | Lit _ | Var _ ->
-        ()
-    (* Upstream reads a projection as an elimination of its record value,
-       which keeps the position of the value. *)
-    | Proj (record, _, _) -> scan place record
-    | Def _ | Con _ | Meta _ | App _ -> (
-        let head, arguments = Core.spine_view [] term in
-        match head with
-        | Def id -> (
-            if member id then emit id target where place;
-            match datatype_of e id with
-            (* An abstract datatype publishes no parameter positivity
-               outside its scope. *)
-            | Some info when info.defined && not (Core.global core id).sealed ->
-                List.iteri
-                  (fun position argument ->
-                    if
-                      position < Array.length info.positive
-                      && info.positive.(position)
-                    then scan place argument
-                    else scan (worse place (Argument_of id)) argument)
-                  arguments
-            | _ -> (
-                match Ids.find_opt e.session.fields id with
-                | Some (owner, _) ->
-                    (* The record value of a projection keeps its place;
-                       the record's parameters do not. *)
-                    let parameters =
-                      match datatype_of e owner with
-                      | Some info -> info.parameters
-                      | None -> List.length arguments
-                    in
-                    List.iteri
-                      (fun position argument ->
-                        if position = parameters then scan place argument
-                        else scan (worse place (Argument_of id)) argument)
-                      arguments
-                | None ->
-                    List.iter (scan (worse place (Argument_of id))) arguments))
-        | Con _ -> List.iter (scan place) arguments
-        | Meta meta ->
-            if Core.meta_solved core meta then
-              scan place (Core.quote core 0 (Core.eval core [] (Meta meta)));
-            List.iter (scan (worse place Variable_argument)) arguments
-        | _ ->
-            scan place head;
-            List.iter (scan (worse place Variable_argument)) arguments)
-  in
-  let rec scan_tree target tree =
-    Core.tick core;
-    match tree with
-    | Body term -> scan target (-1) Inside term
-    | Bind rest -> scan_tree target rest
-    | Bound (term, rest) ->
-        scan target (-1) Inside term;
-        scan_tree target rest
-    | Split { branches; _ } ->
-        Iarray.iter
-          (function
-            | Some (_, subtree) -> scan_tree target subtree | None -> ())
-          branches
-    | Split_literal { cases; fallback; _ } ->
-        Iarray.iter (fun (_, subtree) -> scan_tree target subtree) cases;
-        scan_tree target fallback
-    | Unreachable -> ()
-    (* A definition by copatterns is what the functions of its fields are. *)
-    | Copattern { fields; _ } ->
-        Iarray.iter
-          (fun field ->
-            if field <> Core.erased then scan target (-1) Inside (Def field))
-          fields
-  in
-  (* Datatypes in definition order, so the first one is reported first. *)
-  let ordered = List.sort compare (List.map (fun (id, _, _, _) -> id) group) in
-  List.iter (fun id -> ignore (node id)) ordered;
-  while not (Queue.is_empty queue) do
-    let id = Queue.pop queue in
-    let target = Hashtbl.find dense id in
-    match (Core.global core id).definition with
-    | Datatype info ->
-        Array.iter
-          (fun constructor ->
-            List.iter
-              (fun (_, domain) -> scan target constructor Inside domain)
-              (fields e constructor))
-          info.constructors
-    | Function { tree = Some tree; _ } -> scan_tree target tree
-    | Function { tree = None; constant = Some value; _ } ->
-        scan target (-1) Inside (Core.quote core 0 value)
-    | _ -> ()
-  done;
-  let count = !count and ids = !ids in
-  let outgoing = Array.make count [] in
   List.iter
-    (fun edge -> outgoing.(edge.source) <- edge :: outgoing.(edge.source))
-    !edges;
-  let component =
-    components count (Array.map (List.map (fun edge -> edge.target)) outgoing)
+    (fun (id, found) ->
+      if Hashtbl.mem candidate id then List.iter (mention id) found)
+    mentioned;
+  List.iter
+    (fun id ->
+      Array.iter
+        (fun constructor ->
+          iter_defs (mention id) (Core.global core constructor).type_)
+        (Option.get (datatype_of e id)).constructors)
+    datatypes;
+  let reached = Hashtbl.create 16 in
+  let rec visit = function
+    | [] -> ()
+    | id :: rest ->
+        if Hashtbl.mem reached id then visit rest
+        else (
+          Hashtbl.replace reached id ();
+          visit
+            (List.rev_append
+               (Option.value ~default:[] (Hashtbl.find_opt linked id))
+               rest))
   in
-  let cyclic edge = component.(edge.source) = component.(edge.target) in
-  let bad =
-    List.filter (fun edge -> edge.place <> Inside && cyclic edge) !edges
+  visit datatypes;
+  let functions =
+    List.filter_map
+      (fun id ->
+        if Hashtbl.mem reached id then
+          Option.map
+            (fun (fn, tree) -> (id, fn, tree))
+            (analysable_function e id)
+        else None)
+      window
   in
-  let rejected id =
-    let scc = component.(Hashtbl.find dense id) in
-    List.find_opt (fun edge -> component.(edge.source) = scc) bad
+  let g = graph e (datatypes @ List.map (fun (id, _, _) -> id) functions) in
+  (* Upstream normalises constructor types before the functions of the
+     group are known to terminate, so it unfolds none of them there. *)
+  List.iter (fun (_, (fn : function_), _) -> fn.tree <- None) functions;
+  Fun.protect
+    ~finally:(fun () ->
+      List.iter
+        (fun (_, (fn : function_), tree) -> fn.tree <- Some tree)
+        functions)
+    (fun () ->
+      List.iter
+        (fun id -> scan_datatype e g id (Option.get (datatype_of e id)))
+        datatypes);
+  List.iter (fun (id, _, tree) -> scan_function e g id tree) functions;
+  let results =
+    closure e g
+      (List.map
+         (fun id ->
+           let info = Option.get (datatype_of e id) in
+           (id, info.parameters + info.indices))
+         datatypes
+      @ List.map (fun (id, _, _) -> (id, arity e id)) functions)
   in
-  match
-    List.find_map
-      (fun id -> Option.map (fun edge -> (id, edge)) (rejected id))
-      ordered
-  with
-  | None ->
-      (* A record that reaches itself, directly or through other definitions
-         of the group, must declare its inductivity, as Agda requires. *)
-      let size = Array.make count 0 in
-      Array.iter (fun root -> size.(root) <- size.(root) + 1) component;
-      let recursive id =
-        let index = Hashtbl.find dense id in
-        size.(component.(index)) > 1
-        || List.exists (fun edge -> edge.target = index) outgoing.(index)
+  List.iter
+    (fun (id, occurrences, _) ->
+      Ids.replace e.session.occurrences id occurrences;
+      Option.iter
+        (fun (info : datatype) ->
+          info.positive <-
+            Array.init info.parameters (fun p ->
+                not (not_strictly_positive occurrences.(p))))
+        (datatype_of e id))
+    results;
+  let loop id =
+    let _, _, loop = List.find (fun (other, _, _) -> other = id) results in
+    loop
+  in
+  match List.find_opt (fun id -> not_strictly_positive (loop id)) datatypes with
+  | Some id ->
+      let wrong, walk = reason g (node g (id, -1)) in
+      let steps = List.map (describe_edge e) walk in
+      let text =
+        snd (List.hd steps)
+        ^ String.concat ""
+            (List.map
+               (fun (verb, text) -> ", which " ^ verb ^ " " ^ text)
+               (List.tl steps))
       in
+      (* Point at the constructor type with the occurrence that is not
+         strictly positive, or else at the reported definition. *)
+      let entry id = List.find (fun (other, _, _, _) -> other = id) group in
+      let location =
+        if wrong.site < 0 then
+          let _, token, _, _ = entry id in
+          token
+        else
+          let constructor = constructor_of e wrong.site in
+          let _, _, origins, _ = entry constructor.datatype in
+          origins.(constructor.ordinal)
+      in
+      fail e location
+        (name e id ^ " is not strictly positive, because it occurs " ^ text)
+  | None ->
+      (* A record that reaches itself must declare its inductivity, as
+         Agda requires. *)
       List.iter
         (fun (id, token, _, inductive) ->
-          if (not inductive) && recursive id then
+          if (not inductive) && loop id <> Unused then
             fail e token
               ("Recursive record " ^ name e id
              ^ " needs to be declared as either inductive or coinductive"))
         (List.sort compare group)
-  | Some (id, wrong) ->
-      let first = Hashtbl.find dense id in
-      let scc = component.(first) in
-      (* The shortest path between two nodes of the component. *)
-      let path from goal =
-        let previous = Array.make count None in
-        let seen = Array.make count false in
-        let frontier = Queue.create () in
-        seen.(from) <- true;
-        Queue.add from frontier;
-        while (not (Queue.is_empty frontier)) && not seen.(goal) do
-          List.iter
-            (fun edge ->
-              if (not seen.(edge.target)) && component.(edge.target) = scc then (
-                seen.(edge.target) <- true;
-                previous.(edge.target) <- Some edge;
-                Queue.add edge.target frontier))
-            outgoing.(Queue.pop frontier)
-        done;
-        let rec back node acc =
-          if node = from then acc
-          else
-            match previous.(node) with
-            | Some edge -> back edge.source (edge :: acc)
-            | None -> raise (Internal "positivity path")
-        in
-        back goal []
-      in
-      let cycle =
-        path first wrong.source @ (wrong :: path wrong.target first)
-      in
-      let steps =
-        List.map
-          (fun edge ->
-            describe_place e edge.place
-            ^ describe_where e edge.where
-            ^ " in the definition of "
-            ^ name e ids.(edge.target))
-          cycle
-      in
-      (* Point at the constructor type with the occurrence that is not
-         strictly positive, or else at the reported definition. *)
-      let location =
-        let definition = fst (Hashtbl.find datatypes id) in
-        if wrong.where < 0 then definition
-        else
-          let constructor = constructor_of e wrong.where in
-          match Hashtbl.find_opt datatypes constructor.datatype with
-          | Some (_, origins) when constructor.ordinal < Array.length origins ->
-              origins.(constructor.ordinal)
-          | _ -> definition
-      in
-      fail e location
-        (name e id ^ " is not strictly positive, because it occurs"
-        ^ String.concat ", which occurs" steps)
 
 (* Check the open group when none of its declarations is open any more, or
    unconditionally with [force] at the end of a file. *)
@@ -502,6 +959,4 @@ let close ?(force = false) e =
     let group = e.positivity_group and start = e.positivity_start in
     e.positivity_group <- [];
     e.positivity_start <- Core.global_count e.core;
-    if group <> [] then (
-      settle e group;
-      check_group e start group))
+    if group <> [] then check_group e start group)
