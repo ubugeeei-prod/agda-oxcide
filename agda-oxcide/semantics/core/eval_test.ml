@@ -638,6 +638,82 @@ let () =
         (call equal (Text (bytes, 1)) (Text (bytes, 1)));
       assert_eq ~expected:(Con false_)
         (call equal (Text (bytes, 0)) (Text (bytes, 1))));
+  it "should dispatch text literal cases by their visible length and bytes"
+    (fun () ->
+      let st = create () in
+      let nat, _, _, _ = naturals st in
+      let string = add st "String" set (Primitive (Text_type String_type)) in
+      let match_ =
+        add st "classify"
+          (Pi (explicit "input", Def string, Def nat))
+          (function_ ())
+      in
+      let branch n = Body (Lit (Nat n)) in
+      install st match_
+        (Bind
+           (Split_literal
+              {
+                slot = 0;
+                cases =
+                  [|
+                    (text "z", branch 1);
+                    (text "aa", branch 2);
+                    (text "猫", branch 3);
+                  |];
+                fallback = branch 0;
+              }));
+      List.iter
+        (fun (literal, expected) ->
+          assert_eq ~expected:(Lit (Nat expected))
+            (normal st (App (Def match_, Lit literal))))
+        [
+          (text "", 0);
+          (Text ("x猫z", 4), 1);
+          (Text ("preaa", 3), 2);
+          (text "ab", 0);
+          (Text ("xx猫", 2), 3);
+          (text "犬", 0);
+          (text "猫a", 0);
+        ]);
+  it "should charge text pattern matching at the long comparison boundary"
+    (fun () ->
+      let run ~steps ~input ~pattern =
+        let st = create ~max_steps:steps () in
+        let nat, _, _, _ = naturals st in
+        let string = add st "String" set (Primitive (Text_type String_type)) in
+        let match_ =
+          add st "matches"
+            (Pi (explicit "input", Def string, Def nat))
+            (function_ ())
+        in
+        install st match_
+          (Bind
+             (Split_literal
+                {
+                  slot = 0;
+                  cases = [| (pattern, Body (Lit (Nat 1))) |];
+                  fallback = Body (Lit (Nat 0));
+                }));
+        normal st (App (Def match_, Lit input))
+      in
+      let sample prefix count =
+        Text (prefix ^ String.make count 'a', String.length prefix)
+      in
+      let same ~steps count =
+        run ~steps ~input:(sample "left" count) ~pattern:(sample "r" count)
+      in
+      let exhaust count steps =
+        raises ~expected:"step budget"
+          ~matches:(function Resource_exhausted Steps -> true | _ -> false)
+          (fun () -> ignore (same ~steps count))
+      in
+      assert_eq ~expected:(Lit (Nat 1)) (same ~steps:2 63);
+      assert_eq ~expected:(Lit (Nat 1)) (same ~steps:3 64);
+      assert_eq ~expected:(Lit (Nat 1)) (same ~steps:4 128);
+      exhaust 64 2;
+      exhaust 128 3;
+      assert_eq ~expected:(Lit (Nat 0))
+        (run ~steps:2 ~input:(sample "left" 64) ~pattern:(sample "r" 65)));
   it "should retry list-to-string conversion after a blocked tail or head"
     (fun () ->
       let st = create () in

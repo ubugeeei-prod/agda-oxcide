@@ -64,7 +64,29 @@ let () =
         (Print.print st [ "x" ] (Lam (explicit "x", Var 1)));
       equal_string ~expected:"λ x₁ → x₁"
         (Print.print st [ "x" ] (Lam (explicit "x", Var 0)));
+      equal_string ~expected:"λ x₂ → x₂"
+        (Print.print st [ "x₁"; "x" ] (Lam (explicit "x", Var 0)));
       equal_string ~expected:"@3" (Print.print st [ "x" ] (Var 3)));
+  it "should preserve grouping through nested binders and projections"
+    (fun () ->
+      let st, plus, _, _, _, f = state () in
+      let field =
+        add_global st ~name:"M.field" ~type_:set ~type_value:set_value Axiom
+      in
+      let show = Print.print st [ "y"; "x" ] in
+      let sum = app (Def plus) [ Var 1; Var 0 ] in
+      equal_string ~expected:"λ a → λ b → a"
+        (show (Lam (explicit "a", Lam (explicit "b", Var 1))));
+      equal_string ~expected:"Set → Set → Set"
+        (show (Pi (explicit "_", set, Pi (explicit "_", set, set))));
+      equal_string ~expected:"(A : Set → Set) → A"
+        (show (Pi (explicit "A", Pi (explicit "_", set, set), Var 0)));
+      equal_string ~expected:"x + y → Set" (show (Pi (explicit "A", sum, set)));
+      equal_string ~expected:"field (x + y)" (show (Proj (sum, 0, field)));
+      equal_string ~expected:"f (field x)"
+        (show (App (Def f, Proj (Var 1, 0, field))));
+      equal_string ~expected:"f (Set y)"
+        (show (App (Def f, Sort (Universe (Var 0))))));
   it "should ensure that sorts and literals print compactly" (fun () ->
       let st, _, _, _, _, _ = state () in
       let show = Print.print st [ "ℓ" ] in
@@ -93,6 +115,21 @@ let () =
       require
         (Print.closed_level (suc (Var 0)) = None)
         "an open level is closed");
+  it "should show only the visible text and escape literal delimiters"
+    (fun () ->
+      let st, _, _, _, _, _ = state () in
+      let show = Print.print st [] in
+      equal_string ~expected:"\"\\n\\\"\"" (show (Lit (Text ("x\n\"", 1))));
+      equal_string ~expected:"'\\x732b'" (show (Lit (Character 0x732b))));
+  it "should abbreviate an argument only after crossing the output limit"
+    (fun () ->
+      let st, _, _, _, _, _ = state () in
+      let call = App (Var 0, Lit (Nat 42)) in
+      let at_limit = String.make 65_535 'f'
+      and above = String.make 65_536 'f' in
+      equal_string ~expected:(at_limit ^ " 42")
+        (Print.print st [ at_limit ] call);
+      equal_string ~expected:(above ^ " …") (Print.print st [ above ] call));
   it "should ensure that output is bounded" (fun () ->
       let st, _, _, _, _, f = state () in
       let rec deep count =

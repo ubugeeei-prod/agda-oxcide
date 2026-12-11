@@ -1,5 +1,6 @@
 let describe, require, equal_int = Test.(describe, require, equal_int)
 let equal_string, raises = Test.(equal_string, raises)
+let assert_eq = Test.assert_eq
 let invalid_argument = Test.invalid_argument
 
 open Term
@@ -13,6 +14,45 @@ let () =
   let axiom st name =
     add_global st ~name ~type_:set ~type_value:set_value Axiom
   in
+  it "should compare literals by kind and the visible bytes of text" (fun () ->
+      let shared = "x猫" in
+      let cases =
+        [
+          (Nat 0, (0, 0, ""));
+          (Nat max_int, (0, max_int, ""));
+          (text "", (1, 0, ""));
+          (Text ("prefix", 6), (1, 0, ""));
+          (text "a", (1, 1, "a"));
+          (Text ("xa", 1), (1, 1, "a"));
+          (text "z", (1, 1, "z"));
+          (text "aa", (1, 2, "aa"));
+          (Text ("yzaa", 2), (1, 2, "aa"));
+          (text shared, (1, 4, "x猫"));
+          (Text (shared, 1), (1, 3, "猫"));
+          (Text ("猫猫", 3), (1, 3, "猫"));
+          (Text ("猫犬", 3), (1, 3, "犬"));
+          (text "x犬", (1, 4, "x犬"));
+          (Character 0x61, (2, 0x61, ""));
+          (Character 0x732b, (2, 0x732b, ""));
+        ]
+      in
+      let sign order = Int.compare order 0 in
+      List.iter
+        (fun (left, left_key) ->
+          List.iter
+            (fun (right, right_key) ->
+              let expected = Stdlib.compare left_key right_key in
+              assert_eq ~expected:(sign expected)
+                (sign (compare_literals left right));
+              assert_eq ~expected:(expected = 0) (equal_literals left right))
+            cases)
+        cases);
+  it "should extract the visible text at either end of a shared buffer"
+    (fun () ->
+      let bytes = "x猫" in
+      equal_string ~expected:bytes (text_contents bytes 0);
+      equal_string ~expected:"猫" (text_contents bytes 1);
+      equal_string ~expected:"" (text_contents bytes (String.length bytes)));
   it "should ensure that identifiers are dense and stable" (fun () ->
       let st = create () in
       let reserved = global_count st in
@@ -103,6 +143,37 @@ let () =
       assert (free_in_prefix 1 term = false);
       assert (free_in_prefix 2 term = true);
       assert (free_in_range 2 1 term = true));
+  it "should find free variables in ranges across each binder and term form"
+    (fun () ->
+      let x = explicit "x" in
+      let cases =
+        [
+          (Var 0, [ 0 ]);
+          (Lam (x, Var 0), []);
+          (Lam (x, Lam (x, Var 2)), [ 0 ]);
+          (Pi (x, Var 2, Var 0), [ 2 ]);
+          (Pi (x, Var 0, App (Var 3, Var 2)), [ 0; 1; 2 ]);
+          (App (Var 2, Var 1), [ 1; 2 ]);
+          (Proj (Var 3, 0, 7), [ 3 ]);
+          (Sort (Proposition (Var 1)), [ 1 ]);
+          (Sort (Omega 0), []);
+          (Lit (Nat 0), []);
+        ]
+      in
+      List.iter
+        (fun (term, free) ->
+          for start = 0 to 4 do
+            for count = 0 to 4 do
+              let expected =
+                List.exists
+                  (fun slot -> start <= slot && slot < start + count)
+                  free
+              in
+              assert_eq ~expected (free_in_range start count term);
+              if start = 0 then assert_eq ~expected (free_in_prefix count term)
+            done
+          done)
+        cases);
   it "should ensure that terms are equal up to binder names" (fun () ->
       let lam name body = Lam (explicit name, body) in
       require (equal_terms (lam "x" (Var 0)) (lam "y" (Var 0))) "names matter";
@@ -128,6 +199,28 @@ let () =
       require
         (equal_terms (Proj (Var 0, 1, 7)) (Proj (Var 0, 1, 8)))
         "the projection's display identity matters");
+  it "should distinguish term components that affect conversion" (fun () ->
+      let x = explicit "x" in
+      let implicit = { x with visibility = Implicit } in
+      let cases =
+        [
+          (Lam (x, Var 0), Lam (implicit, Var 0));
+          (Pi (x, Var 0, Var 0), Pi (x, Var 1, Var 0));
+          (Pi (x, Var 0, Var 0), Pi (x, Var 0, Var 1));
+          (App (Var 0, Var 2), App (Var 1, Var 2));
+          (App (Var 0, Var 1), App (Var 0, Var 2));
+          (Proj (Var 0, 1, 7), Proj (Var 0, 2, 7));
+          (Proj (Var 0, 1, 7), Proj (Var 1, 1, 7));
+          (Sort (Universe (Var 0)), Sort (Universe (Var 1)));
+          (Sort (Proposition (Var 0)), Sort (Universe (Var 0)));
+          (Sort (Omega 0), Sort (Omega 1));
+        ]
+      in
+      List.iter
+        (fun (left, right) ->
+          assert_eq ~expected:false (equal_terms left right))
+        cases;
+      assert_eq ~expected:true (equal_terms (Sort (Omega 1)) (Sort (Omega 1))));
   it "should ensure that free variables respect binders" (fun () ->
       require (free_in 0 (Var 0)) "a variable is not free in itself";
       require (not (free_in 0 (Var 1))) "another variable is free";
