@@ -1,5 +1,8 @@
 @@ portable
 
+(** A JSON value. Number lexemes retain their exact spelling, including integers
+    beyond the machine range. Object member order and duplicate names are
+    preserved. *)
 type t = private
   | Null
   | Bool of bool
@@ -7,15 +10,16 @@ type t = private
   | String of string
   | Array of t list
   | Object of (string * t) list
-      (** Number lexemes retain their exact spelling, including integers beyond
-          the machine range. Object member order and duplicate names are
-          preserved. *)
 
-type error = { offset : int; message : string }
+val parse : ?max_bytes:int -> ?max_nodes:int -> ?max_depth:int -> string -> t
+(** Strict RFC 8259 syntax and UTF-8. Unpaired escaped surrogates are rejected.
+    Raise [Error] for malformed input and [Resource_exhausted] past a limit. *)
 
-exception Error of error
-exception Resource_exhausted
-exception Duplicate_member of string
+val render : ?max_bytes:int -> ?max_nodes:int -> ?max_depth:int -> t -> string
+(** Invalid UTF-8 strings are rejected. Input and output limits are independent.
+    Raise [Error] for an invalid string and [Resource_exhausted] past a limit. *)
+
+(** {1 Construction} *)
 
 val null : t
 val bool : bool -> t
@@ -24,18 +28,31 @@ val string : string -> t
 val array : t list -> t
 val object_ : (string * t) list -> t
 
-val parse : ?max_bytes:int -> ?max_nodes:int -> ?max_depth:int -> string -> t
-(** Strict RFC 8259 syntax and UTF-8. Unpaired escaped surrogates are rejected. *)
-
-val render : ?max_bytes:int -> ?max_nodes:int -> ?max_depth:int -> t -> string
-(** Invalid UTF-8 strings are rejected. Input and output limits are independent. *)
+(** {1 Inspection} *)
 
 val member : ?max_fields:int -> t -> string -> t option
 (** Reject duplicate occurrences of the requested, decoded name. Protocol
-    consumers must not silently choose between conflicting field values. *)
+    consumers must not silently choose between conflicting field values. A value
+    other than an object has no members. *)
 
 val object_member : ?max_fields:int -> (string * t) list -> string -> t option
 (** Apply the same lookup and bounds to fields already decoded as an object. *)
 
 val integer : t -> int option
 (** Only integer lexemes in the machine range are accepted; no rounding. *)
+
+(** {1 Failures}
+
+    Negative limits raise [Invalid_argument]. *)
+
+type error = { offset : int; message : string }
+
+exception Error of error
+(** Malformed input at a byte [offset], or an invalid string while rendering. *)
+
+exception Resource_exhausted
+(** A byte, value, depth, or field limit was reached. The input may be
+    well-formed. *)
+
+exception Duplicate_member of string
+(** A looked-up name occurs more than once in the object. *)
