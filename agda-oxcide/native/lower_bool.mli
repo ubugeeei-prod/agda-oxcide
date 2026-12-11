@@ -8,9 +8,11 @@ type error = Unsupported of string | Resource_limit | Backend_error of string
 val lower : Check.t -> entry:int -> (t, error) result
 (** Lower a checked zero-argument global of type `Agda.Builtin.Bool.Bool`.
     Accepts its two nullary constructors, earlier closed Boolean definitions,
-    and applications of earlier unary Boolean functions whose return tree is an
-    argument, a constructor, or an exhaustive split with such leaves. At most
-    256 expressions are visited and 8,192 command words reserved. *)
+    and applications of earlier explicit unary Boolean selectors. A selector
+    returns an expression or splits exhaustively on its receiver. Its result
+    expressions can use constructors, the receiver, and earlier selectors. All
+    emitted branches share the budget of 256 expression visits and 8,192 command
+    words. *)
 
 val run : t -> (bool, error) result
 (** Verify and execute the bounded native function. *)

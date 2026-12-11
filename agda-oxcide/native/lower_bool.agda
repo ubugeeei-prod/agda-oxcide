@@ -25,19 +25,43 @@ decode-encode true = refl
 data Leaf : Set where
   input : Leaf
   literal : Bool → Leaf
+  call : Leaf → Leaf → Leaf → Leaf
+
+on-bool : Bool → Bool → Bool → Bool
+on-bool false no yes = no
+on-bool true no yes = yes
+
+on-word : Word → Word → Word → Word
+on-word low no yes = no
+on-word high no yes = yes
+
+branch-preserves : (condition no yes : Bool) →
+  on-word (encode condition) (encode no) (encode yes) ≡
+  encode (on-bool condition no yes)
+branch-preserves false no yes = refl
+branch-preserves true no yes = refl
 
 leaf : Leaf → Bool → Bool
 leaf input value = value
 leaf (literal result) value = result
+leaf (call no yes argument) value =
+  on-bool (leaf argument value) (leaf no false) (leaf yes true)
 
 native-leaf : Leaf → Word → Word
 native-leaf input value = value
 native-leaf (literal result) value = encode result
+native-leaf (call no yes argument) value =
+  on-word (native-leaf argument value) (native-leaf no low) (native-leaf yes high)
 
 leaf-preserves : (body : Leaf) (value : Bool) →
   native-leaf body (encode value) ≡ encode (leaf body value)
 leaf-preserves input value = refl
 leaf-preserves (literal result) value = refl
+leaf-preserves (call no yes argument) value
+  rewrite leaf-preserves argument value
+        | leaf-preserves no false
+        | leaf-preserves yes true =
+    branch-preserves (leaf argument value) (leaf no false) (leaf yes true)
 
 select : Leaf → Leaf → Bool → Bool
 select no yes false = leaf no false
@@ -108,6 +132,19 @@ always-true _ = true
 const-selected : Bool
 const-selected = always-true false
 
+invert : Bool → Bool
+invert b = flip (identity b)
+
+branch-select : Bool → Bool
+branch-select false = invert false
+branch-select true = flip true
+
+nested-false : Bool
+nested-false = branch-select true
+
+nested-true : Bool
+nested-true = branch-select false
+
 flip-true-witness : flip-true ≡ false
 flip-true-witness = refl
 
@@ -122,3 +159,9 @@ two-flips-witness = refl
 
 const-selected-witness : const-selected ≡ true
 const-selected-witness = refl
+
+nested-false-witness : nested-false ≡ false
+nested-false-witness = refl
+
+nested-true-witness : nested-true ≡ true
+nested-true-witness = refl

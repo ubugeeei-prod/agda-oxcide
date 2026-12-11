@@ -9,14 +9,16 @@ the source compiler and CLI do not use it yet.
 
 `Lower_bool` lowers closed, zero-argument computations from checked HIR into
 one native function. It encodes the checked builtin Boolean constructors as
-zero and one. Earlier closed definitions are expanded inline, and explicit
-unary Boolean selectors become Cranelift branches and a typed merge. Selector
-leaves return their argument or a Boolean constructor. The resulting function
-has only forward edges and returns either zero or one.
+zero and one. Earlier closed definitions are expanded inline. Explicit unary
+Boolean selectors can use their receiver, Boolean constructors, and earlier
+selectors in their result expressions, including the branches of a split.
+Each split produces Cranelift branches and a typed merge. The resulting
+function has only forward edges and returns either zero or one.
 
-Lowering visits at most 256 expressions. One selector adds at most 25 command
-words, and the entry and return use at most 15 further words. The native
-builder is capped at 8,192 words. The private result supports JIT execution,
+Lowering visits at most 256 expressions across all emitted branches. One
+selector adds at most 25 command words, and the entry and return use at most
+15 further words. The native builder is capped at 8,192 words. The private
+result supports JIT execution,
 host object emission, and inspection through Cranelift's human-readable
 dump. The emitted object exports `agx_entry` with the same zero-argument
 I64 calling convention. `lower_bool.agda` models Boolean representation,

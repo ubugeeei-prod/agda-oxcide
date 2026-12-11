@@ -46,6 +46,8 @@ let () =
           ("alias-false", false);
           ("two-flips", true);
           ("const-selected", true);
+          ("nested-false", false);
+          ("nested-true", true);
         ]);
   it "should link host objects for both checked Boolean outcomes" (fun () ->
       let checked = Lazy.force model in
@@ -78,7 +80,7 @@ let () =
               require
                 (ran.status = Exec.Exited 0)
                 ("linked object disagrees with Agda witness for " ^ name)))
-        [ ("alias-false", 0); ("two-flips", 1) ]);
+        [ ("nested-false", 0); ("nested-true", 1) ]);
   it "should expose the verified branch and merge in the official CLIF dump"
     (fun () ->
       let native = lower (Lazy.force model) "lower_bool.flip-true" in
@@ -93,6 +95,19 @@ let () =
           require (has "brif v1, block1, block2") "missing Boolean branch";
           require (has "jump block3(") "missing jump passing a Boolean";
           require (has "block3(v0: i64):") "missing typed merge parameter");
+  it "should emit both nested splits and their forward merge in official CLIF"
+    (fun () ->
+      let native = lower (Lazy.force model) "lower_bool.nested-true" in
+      match Lower_bool.dump native with
+      | Error _ -> fail "could not dump the nested selectors"
+      | Ok text ->
+          let lines = String.split_on_char '\n' text |> List.map String.trim in
+          let count prefix =
+            List.length (List.filter (String.starts_with ~prefix) lines)
+          in
+          assert_eq ~expected:3 (count "brif ");
+          assert_eq ~expected:2 (count "jump block9(");
+          assert_eq ~expected:1 (count "block9(v2: i64):"));
   it "should reject entries and bodies outside the represented subset"
     (fun () ->
       let checked =
@@ -124,14 +139,23 @@ hidden {b} = b
 implicit-call : Bool
 implicit-call = hidden {true}
 
-id : Bool → Bool
-id b = b
+early-selector : Bool → Bool
+late-selector : Bool → Bool
+early-selector false = true
+early-selector true = late-selector true
+late-selector b = b
 
-nested-selector : Bool → Bool
-nested-selector b = id b
+forward-leaf : Bool
+forward-leaf = early-selector false
 
-nested-call : Bool
-nested-call = nested-selector false
+static-value : Bool
+static-value = true
+
+capture : Bool → Bool
+capture _ = static-value
+
+captured : Bool
+captured = capture false
 
 module Shadow where
   data Other : Set where
@@ -156,7 +180,8 @@ module Shadow where
           "first";
           "hidden";
           "implicit-call";
-          "nested-call";
+          "forward-leaf";
+          "captured";
           "Shadow.value";
         ]);
   it "should validate the constructor layout of an overridden Boolean module"
@@ -201,4 +226,37 @@ module Shadow where
         (Lower_bool.run (lower checked "chains.b255"));
       match Lower_bool.lower checked ~entry:(entry checked "chains.b256") with
       | Error Lower_bool.Resource_limit -> ()
-      | _ -> fail "expected the lowering visit limit")
+      | _ -> fail "expected the lowering visit limit");
+  it "should charge nested selector visits in an unselected branch" (fun () ->
+      let text = Buffer.create 8_192 in
+      Buffer.add_string text
+        "module branch_limit where\nopen import Agda.Builtin.Bool\n";
+      Buffer.add_string text "g0 : Bool → Bool\ng0 b = b\n";
+      for index = 1 to 126 do
+        Printf.bprintf text "g%d : Bool → Bool\ng%d b = g%d b\n" index index
+          (index - 1)
+      done;
+      Buffer.add_string text
+        {|
+limit : Bool → Bool
+limit false = false
+limit true = g125 true
+
+past : Bool → Bool
+past false = false
+past true = g126 true
+
+exact : Bool
+exact = limit false
+
+over : Bool
+over = past false
+|};
+      let checked = checked ~path:"branch_limit.agda" (Buffer.contents text) in
+      assert_eq ~expected:(Ok false)
+        (Lower_bool.run (lower checked "branch_limit.exact"));
+      match
+        Lower_bool.lower checked ~entry:(entry checked "branch_limit.over")
+      with
+      | Error Lower_bool.Resource_limit -> ()
+      | _ -> fail "expected the unselected branch to spend the visit budget")

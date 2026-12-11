@@ -52,14 +52,30 @@ type lowering = {
   mutable remaining : int;
 }
 
-let selector state id input =
+let rec emit state owner receiver term =
+  if state.remaining = 0 then raise_notrace (Refused Resource_limit);
+  state.remaining <- state.remaining - 1;
+  match (term, receiver) with
+  | Core.Var 0, Some input -> input
+  | Core.Con constructor, _ -> constant state.boolean state.block constructor
+  | Core.Def id, None -> (
+      earlier owner id;
+      match definition state.checked id with
+      | ( Core.Def datatype,
+          Core.Function
+            { tree = Some (Core.Body term); constant = None; builtin = None } )
+        when datatype = state.boolean.datatype ->
+          emit state id None term
+      | _ -> unsupported "expected a closed Boolean definition")
+  | Core.App (Core.Def id, argument), _ ->
+      earlier owner id;
+      let input = emit state owner receiver argument in
+      selector state id input
+  | _ -> unsupported "unsupported Boolean expression"
+
+and selector state id input =
   let boolean = state.boolean in
-  let leaf block = function
-    | Core.Var 0 -> input
-    | Core.Con constructor -> constant boolean block constructor
-    | _ ->
-        unsupported "Boolean selector must return its argument or a constructor"
-  in
+  let receiver = Some input in
   match definition state.checked id with
   | ( Core.Pi (binder, Core.Def domain, Core.Def codomain),
       Core.Function
@@ -69,7 +85,7 @@ let selector state id input =
          && binder.visibility = Core.Explicit
          && not binder.irrelevant -> (
       match tree with
-      | Core.Body term -> leaf state.block term
+      | Core.Body term -> emit state id receiver term
       | Core.Split
           {
             slot = 0;
@@ -80,34 +96,22 @@ let selector state id input =
         when data = boolean.datatype ->
           let yes_block, _ = Cranelift.block state.entry ~parameters:0 in
           let no_block, _ = Cranelift.block state.entry ~parameters:0 in
-          let join, result = Cranelift.block state.entry ~parameters:1 in
           Cranelift.branch state.block input ~yes:yes_block ~no:no_block;
-          Cranelift.jump yes_block join [| leaf yes_block yes |];
-          Cranelift.jump no_block join [| leaf no_block no |];
+          state.block <- yes_block;
+          let yes = emit state id receiver yes in
+          let yes_exit = state.block in
+          state.block <- no_block;
+          let no = emit state id receiver no in
+          let no_exit = state.block in
+          (* A nested selector may end in its own merge. Allocate the outer
+             merge after both branches to keep their exit edges forward. *)
+          let join, result = Cranelift.block state.entry ~parameters:1 in
+          Cranelift.jump yes_exit join [| yes |];
+          Cranelift.jump no_exit join [| no |];
           state.block <- join;
           result.(0)
       | _ -> unsupported "Boolean selector requires an exhaustive single split")
   | _ -> unsupported "expected an explicit unary Boolean selector"
-
-let rec emit state owner term =
-  if state.remaining = 0 then raise_notrace (Refused Resource_limit);
-  state.remaining <- state.remaining - 1;
-  match term with
-  | Core.Con constructor -> constant state.boolean state.block constructor
-  | Core.Def id -> (
-      earlier owner id;
-      match definition state.checked id with
-      | ( Core.Def datatype,
-          Core.Function
-            { tree = Some (Core.Body term); constant = None; builtin = None } )
-        when datatype = state.boolean.datatype ->
-          emit state id term
-      | _ -> unsupported "expected a closed Boolean definition")
-  | Core.App (Core.Def id, argument) ->
-      earlier owner id;
-      let input = emit state owner argument in
-      selector state id input
-  | _ -> unsupported "unsupported Boolean expression"
 
 let lower checked ~entry:id =
   try
@@ -120,7 +124,7 @@ let lower checked ~entry:id =
         let entry = Cranelift.declare program ~parameters:0 in
         let block, _ = Cranelift.block entry ~parameters:0 in
         let state = { checked; boolean; entry; block; remaining = 256 } in
-        let result = emit state id term in
+        let result = emit state id None term in
         Cranelift.return state.block result;
         Ok { program; entry }
     | _ -> unsupported "entry must be a represented zero-argument definition"
