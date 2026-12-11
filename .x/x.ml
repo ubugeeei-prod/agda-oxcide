@@ -28,39 +28,47 @@ let heading text =
   Printf.printf "%s\n%!"
     (if color then "\027[1;34m" ^ text ^ "\027[0m" else text)
 
+let split_assignment entry =
+  match String.index_opt entry '=' with
+  | Some index ->
+      Some
+        ( String.sub entry 0 index,
+          String.sub entry (index + 1) (String.length entry - index - 1) )
+  | None -> None
+
+(* The current environment with each named variable replaced: [Some value]
+   sets it and [None] removes it. Replacements come first. *)
+let environment_with replacements =
+  let retained =
+    Unix.environment () |> Array.to_list
+    |> List.filter (fun entry ->
+           match split_assignment entry with
+           | Some (name, _) -> not (List.mem_assoc name replacements)
+           | None -> true)
+  in
+  let assignments =
+    List.filter_map
+      (fun (name, value) -> Option.map (fun value -> name ^ "=" ^ value) value)
+      replacements
+  in
+  Array.of_list (assignments @ retained)
+
 let child_environment () =
   (* Keep Cargo's cache outside Dune's cleaned action directories without
      mutating the environment of this process. *)
   let cache = Filename.concat (Sys.getcwd ()) ".tools/cranelift" in
-  let replaced =
-    [
-      "AGX_CARGO_TARGET_DIR=";
-      "AGX_DEV_OUTPUT=";
-      "AGX_DEV_COLOR=";
-      "AGX_SNAP_DIR=";
-    ]
-  in
-  let retained =
-    Unix.environment () |> Array.to_list
-    |> List.filter (fun entry ->
-           not
-             (List.exists
-                (fun prefix -> String.starts_with ~prefix entry)
-                replaced))
-  in
-  let environment =
-    ("AGX_CARGO_TARGET_DIR=" ^ cache)
-    :: ("AGX_DEV_OUTPUT=" ^ !output_mode)
-    :: ("AGX_DEV_COLOR=" ^ !color_mode)
-    :: retained
-  in
-  let environment =
+  let snapshots =
     if !capture_snapshots then
-      ("AGX_SNAP_DIR=" ^ Filename.concat (Sys.getcwd ()) ".tools/snap")
-      :: environment
-    else environment
+      Some (Filename.concat (Sys.getcwd ()) ".tools/snap")
+    else None
   in
-  Array.of_list environment
+  environment_with
+    [
+      ("AGX_SNAP_DIR", snapshots);
+      ("AGX_CARGO_TARGET_DIR", Some cache);
+      ("AGX_DEV_OUTPUT", Some !output_mode);
+      ("AGX_DEV_COLOR", Some !color_mode);
+    ]
 
 let execute arguments =
   match arguments with
@@ -250,14 +258,6 @@ let session_variable name =
       "out";
     ]
 
-let split_assignment entry =
-  match String.index_opt entry '=' with
-  | Some index ->
-      Some
-        ( String.sub entry 0 index,
-          String.sub entry (index + 1) (String.length entry - index - 1) )
-  | None -> None
-
 (* Record each toolchain variable as a value to set, or as a prefix to the
    caller's value when the shell only prepended entries, as it does for PATH. *)
 let shell_record (name, value) =
@@ -316,31 +316,24 @@ let shell_environment cache =
     | [ "" ] | [] -> []
     | _ -> failwith ("malformed development environment: " ^ cache)
   in
-  let updates =
-    In_channel.with_open_bin cache In_channel.input_all
-    |> String.split_on_char '\000'
-    |> records
-    |> List.map (fun (mode, name, value) ->
-           match (mode, Sys.getenv_opt name) with
-           | "set", _ -> (name, value)
-           | "prefix", Some outer when outer <> "" -> (name, value ^ outer)
-           | "prefix", _ ->
-               let length = String.length value in
-               ( name,
-                 if length > 0 && value.[length - 1] = ':' then
-                   String.sub value 0 (length - 1)
-                 else value )
-           | _ -> failwith ("malformed development environment: " ^ cache))
+  (* A prefix applies to the caller's value, or stands alone without it. *)
+  let resolve mode name recorded =
+    match (mode, Sys.getenv_opt name) with
+    | "set", _ -> recorded
+    | "prefix", Some outer when outer <> "" -> recorded ^ outer
+    | "prefix", _ ->
+        let length = String.length recorded in
+        if length > 0 && recorded.[length - 1] = ':' then
+          String.sub recorded 0 (length - 1)
+        else recorded
+    | _ -> failwith ("malformed development environment: " ^ cache)
   in
-  let retained =
-    Unix.environment () |> Array.to_list
-    |> List.filter (fun entry ->
-           match split_assignment entry with
-           | Some (name, _) -> not (List.mem_assoc name updates)
-           | None -> true)
-  in
-  Array.of_list
-    (List.map (fun (name, value) -> name ^ "=" ^ value) updates @ retained)
+  In_channel.with_open_bin cache In_channel.input_all
+  |> String.split_on_char '\000'
+  |> records
+  |> List.map (fun (mode, name, recorded) ->
+         (name, Some (resolve mode name recorded)))
+  |> environment_with
 
 let enter_environment () =
   if
