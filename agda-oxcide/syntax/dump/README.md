@@ -23,5 +23,8 @@ Both entry points return a complete in-memory string or raise
 `Resource_exhausted` when the output or nesting budget is exhausted.
 
 The [Agda model](lossless_dump.agda) proves byte order and budget accounting over
-abstract output atoms. [Snapshots and native tests](lossless_dump_test.ml) check
+abstract output atoms, and that the tree section's leaf rows read back as the
+source for every lexer partition and quote-free labelling.
+[`lossless_corpus_test.ml`](../../../.x/fixtures/lossless_corpus_test.ml) checks
+the same round trip on every pinned corpus file and malformed variants. [Snapshots and native tests](lossless_dump_test.ml) check
 the rendered layout, recovery, and limits.
