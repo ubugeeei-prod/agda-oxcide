@@ -667,4 +667,67 @@ Product 0 _ = ⊤
 Product 1 (a , _) = a
 Product (suc n) (a , as) = a × Product n as
 |}
-        ))
+        ));
+  it "should expand a projected function into a record by its fields" (fun () ->
+      (* The equivalence of [?D] is a function into a record. Comparing the
+         products projects it under binders, and its fields solve once it
+         is the record of field functions. *)
+      let category =
+        {|
+record IsE {A : Set} (R : A → A → Set) : Set where
+  field
+    refl′ : ∀ {x} → R x x
+
+record Pair (A B : Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B
+
+record Cat : Set₁ where
+  field
+    Obj : Set
+    Hom : Obj → Obj → Set
+    Eq : ∀ {a b} → Hom a b → Hom a b → Set
+    equiv : ∀ {a b} → IsE (Eq {a} {b})
+
+Prod : Cat → Cat → Cat
+Prod C D = record
+  { Obj = Pair (Cat.Obj C) (Cat.Obj D)
+  ; Hom = λ a b → Pair (Cat.Hom C (Pair.fst a) (Pair.fst b))
+                       (Cat.Hom D (Pair.snd a) (Pair.snd b))
+  ; Eq = λ f g → Pair (Cat.Eq C (Pair.fst f) (Pair.fst g))
+                      (Cat.Eq D (Pair.snd f) (Pair.snd g))
+  ; equiv = record
+    { refl′ = IsE.refl′ (Cat.equiv C) , IsE.refl′ (Cat.equiv D) }
+  }
+
+record Fun (C D : Cat) : Set where
+  field
+    F₀ : Cat.Obj C → Cat.Obj D
+
+pair : ∀ {C D₁ D₂} → Fun C D₁ → Fun C D₂ → Fun C (Prod D₁ D₂)
+pair F G = record { F₀ = λ x → Fun.F₀ F x , Fun.F₀ G x }
+
+idF : ∀ {C} → Fun C C
+idF = record { F₀ = λ x → x }
+
+const : ∀ {C D} → Cat.Obj D → Fun C D
+const d = record { F₀ = λ _ → d }
+|}
+      in
+      accepts
+        (category
+       ^ {|
+constˡ : ∀ {C D} → Cat.Obj C → Fun D (Prod C D)
+constˡ c = pair (const c) idF
+|}
+        );
+      (* Nothing determines the first category here. *)
+      rejects
+        (category
+       ^ {|
+loose : ∀ {D} → Fun D (Prod _ D)
+loose = pair (const _) idF
+|})
+        "unsolved")

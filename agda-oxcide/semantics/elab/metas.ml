@@ -167,48 +167,100 @@ let rec conform e ctx token solution expected =
    implicit argument. Expanding it would leave unrelated field metas. *)
 let expand_eta e meta obligation =
   let ctx = obligation.obligation_ctx in
-  match Core.force e.core obligation.obligation_type with
-  | VDef (data, spine) -> (
-      match datatype_of e data with
-      | Some ({ record = true; eta = true; defined = true; _ } as info)
-        when not (Ids.mem e.session.kept_types meta) -> (
-          Core.tick e.core;
-          let constructor = info.constructors.(0) in
-          let type_ =
-            ref
-              (List.fold_left (instantiate_pi e)
-                 (Core.global e.core constructor).type_value
-                 (take info.parameters (arguments_of_spine spine)))
+  let token = obligation.obligation_token in
+  let eta_record type_ =
+    match Core.force e.core type_ with
+    | VDef (data, spine) -> (
+        match datatype_of e data with
+        | Some ({ record = true; eta = true; defined = true; _ } as info) ->
+            Some (info, spine)
+        | _ -> None)
+    | _ -> None
+  in
+  (* The record's constructor applied to a fresh metavariable per field. *)
+  let record_value inner (info : Core.datatype) spine =
+    Core.tick e.core;
+    let constructor = info.constructors.(0) in
+    let type_ =
+      ref
+        (List.fold_left (instantiate_pi e)
+           (Core.global e.core constructor).type_value
+           (take info.parameters (arguments_of_spine spine)))
+    in
+    let term = ref (Con constructor) in
+    for _ = 1 to (constructor_of e constructor).fields do
+      match Core.force e.core !type_ with
+      | VPi (binder, domain, closure) ->
+          let field =
+            if binder.irrelevant then irrelevant_meta e inner token domain
+            else typed_meta e inner token domain
           in
-          let term = ref (Con constructor) in
-          for _ = 1 to (constructor_of e constructor).fields do
-            match Core.force e.core !type_ with
-            | VPi (binder, domain, closure) ->
-                let field =
-                  if binder.irrelevant then
-                    irrelevant_meta e ctx obligation.obligation_token domain
-                  else typed_meta e ctx obligation.obligation_token domain
-                in
-                term := App (!term, field);
-                type_ := Core.instantiate e.core closure (eval e ctx field)
-            | _ -> raise (Internal "record constructor arity")
-          done;
-          let depth = Core.depth e.core in
-          try
-            Core.equate e.core ctx.level obligation.obligation_meta
-              (eval e ctx !term)
-          with Mismatch -> Core.restore_depth e.core depth)
-      | _ -> ())
-  | VPi _ as type_ when not (Ids.mem e.session.kept_types meta) -> (
-      match Core.singleton_term e.core ctx.level type_ with
-      | Some solution -> (
-          let depth = Core.depth e.core in
-          try
-            Core.equate e.core ctx.level obligation.obligation_meta
-              (eval e ctx solution)
-          with Mismatch -> Core.restore_depth e.core depth)
-      | None -> ())
-  | _ -> ()
+          term := App (!term, field);
+          type_ := Core.instantiate e.core closure (eval e inner field)
+      | _ -> raise (Internal "record constructor arity")
+    done;
+    !term
+  in
+  let equate solution =
+    let depth = Core.depth e.core in
+    try
+      Core.equate e.core ctx.level obligation.obligation_meta
+        (eval e ctx solution)
+    with Mismatch -> Core.restore_depth e.core depth
+  in
+  (* A function into an eta record is a function to the constructor applied
+     to fields that are functions of the same arguments. Upstream expands a
+     metavariable of type [Δ → R] in this way only once an equation projects
+     it, as [?f x .π = t] does, so only such a metavariable is expanded. *)
+  let projected () =
+    List.exists
+      (fun (equation : Core.postponed) ->
+        Core.tick e.core;
+        let projects value =
+          match Core.force e.core value with
+          | VFlex (found, spine) ->
+              Int.equal found meta
+              && List.exists
+                   (function EProj _ -> true | EApp _ -> false)
+                   spine
+          | _ -> false
+        in
+        projects equation.left || projects equation.right)
+      (Core.postponed e.core)
+  in
+  let rec function_value inner binders type_ =
+    match Core.force e.core type_ with
+    | VPi (binder, domain, closure) ->
+        let variable = VRigid (inner.level, []) in
+        function_value
+          (bind e inner binder.name binder domain)
+          (binder :: binders)
+          (Core.instantiate e.core closure variable)
+    | result -> (
+        match eta_record result with
+        | Some (info, spine) ->
+            let body = record_value inner info spine in
+            Some
+              (List.fold_left
+                 (fun body binder -> Lam (binder, body))
+                 body binders)
+        | None -> None)
+  in
+  if not (Ids.mem e.session.kept_types meta) then
+    match Core.force e.core obligation.obligation_type with
+    | VDef _ as type_ -> (
+        match eta_record type_ with
+        | Some (info, spine) -> equate (record_value ctx info spine)
+        | None -> ())
+    | VPi _ as type_ -> (
+        match Core.singleton_term e.core ctx.level type_ with
+        | Some solution -> equate solution
+        | None when projected () -> (
+            match function_value ctx [] type_ with
+            | Some solution -> equate solution
+            | None -> ())
+        | None -> ())
+    | _ -> ()
 
 let settle e =
   let progress = ref true in

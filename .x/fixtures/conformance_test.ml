@@ -33,9 +33,9 @@ let cases =
       ],
       Check
         (Error
-           ".x/fixtures/git/agda_categories/src/Categories/Functor/Construction/Constant.agda:33:12: \
-            typing: unsolved metavariable: this implicit argument cannot be \
-            inferred\n") );
+           ".x/fixtures/git/agda_categories/src/Categories/Category/Monoidal/Braided.agda:34:5: \
+            typing: this declaration cannot stand before the last field of a \
+            record\n") );
     ( ".x/fixtures/git/agda_categories/src/Categories/Bicategory/Construction/Spans.agda",
       [
         ".x/fixtures/git/agda_categories/src";
@@ -43,9 +43,9 @@ let cases =
       ],
       Check
         (Error
-           ".x/fixtures/git/agda_categories/src/Categories/Functor/Construction/Constant.agda:33:12: \
-            typing: unsolved metavariable: this implicit argument cannot be \
-            inferred\n") );
+           ".x/fixtures/git/agda_categories/src/Categories/Category/Monoidal/Braided.agda:34:5: \
+            typing: this declaration cannot stand before the last field of a \
+            record\n") );
     ( ".x/fixtures/git/agda_categories/src/Categories/Category/CMonoidEnriched.agda",
       [
         ".x/fixtures/git/agda_categories/src";
