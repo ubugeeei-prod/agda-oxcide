@@ -1,8 +1,6 @@
 open Concrete
 open Cursor
 
-let name = Cursor.name
-
 type telescope_part =
   | Parameters of int * binding list
   | Local_declarations of int * declaration list
