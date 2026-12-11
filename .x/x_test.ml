@@ -1,4 +1,5 @@
-let describe, require = Test.(describe, require)
+let describe, assert_eq = Test.(describe, assert_eq)
+let require, equal_string = Test.(require, equal_string)
 let executable = Filename.concat (Sys.getcwd ()) "x.exe"
 
 let mock_child () =
@@ -40,6 +41,15 @@ let mock_child () =
           exit 97)
   | _ -> ()
 
+(* This test executable, which stands in for the tools that x runs. *)
+let mock_tool directory name =
+  let self =
+    if Filename.is_relative Sys.executable_name then
+      Filename.concat (Sys.getcwd ()) Sys.executable_name
+    else Sys.executable_name
+  in
+  Unix.symlink self (Filename.concat directory name)
+
 let invoke ?environment arguments =
   let previous = Sys.getcwd () in
   Unix.chdir "..";
@@ -52,7 +62,7 @@ let () =
   describe "x" @@ fun it ->
   it "should ensure that planning does not execute" (fun () ->
       let result = invoke [ "--plan"; "check" ] in
-      require (result.status = Exec.Exited 0) "planning failed";
+      assert_eq ~expected:(Exec.Exited 0) result.status;
       require
         (Exec.contains result.stdout
            "\"_build/default/.x/verify/verify.exe\" \"all\"")
@@ -76,7 +86,7 @@ let () =
   it "should ensure that forwarded arguments are literal" (fun () ->
       let marker = "not shell: $(exit 97)" in
       let result = invoke [ "--plan"; "bench"; marker ] in
-      require (result.status = Exec.Exited 0) "planning failed";
+      assert_eq ~expected:(Exec.Exited 0) result.status;
       require
         (Exec.contains result.stdout (Printf.sprintf "%S" marker))
         "argument spelling was lost");
@@ -95,7 +105,7 @@ let () =
         "the benchmark did not receive the server and arguments");
   it "should ensure that mutation plans build and forward" (fun () ->
       let result = invoke [ "--plan"; "mutate"; "lib/size_change" ] in
-      require (result.status = Exec.Exited 0) "planning failed";
+      assert_eq ~expected:(Exec.Exited 0) result.status;
       require
         (Exec.contains result.stdout ".x/mutate/mutate_run.exe")
         "the mutator is not built";
@@ -104,49 +114,41 @@ let () =
         "the directory was not forwarded");
   it "should ensure that coverage plans build and forward" (fun () ->
       let result = invoke [ "--plan"; "cover"; "--missed"; "lib/json" ] in
-      require (result.status = Exec.Exited 0) "planning failed";
+      assert_eq ~expected:(Exec.Exited 0) result.status;
       require
         (Exec.contains result.stdout ".x/cover/cover_run.exe")
         "the coverage runner is not built";
       require
         (Exec.contains result.stdout "\"--missed\" \"lib/json\"")
         "the arguments were not forwarded";
-      require
-        ((invoke [ "--plan"; "cover" ]).status = Exec.Exited 0)
-        "the default directories were refused");
+      assert_eq ~expected:(Exec.Exited 0) (invoke [ "--plan"; "cover" ]).status);
   it "should collect snapshots through native tests and forward review paths"
     (fun () ->
       let all = invoke [ "--plan"; "snap"; "test" ] in
-      require (all.status = Exec.Exited 0) "snapshot test planning failed";
+      assert_eq ~expected:(Exec.Exited 0) all.status;
       require
         (Exec.contains all.stdout
            "\"_build/default/.x/verify/verify.exe\" \"native\" \"--full\"")
         "snapshot collection bypassed the native test workflow";
       let targeted = invoke [ "--plan"; "snap"; "test"; "@lib/diag/runtest" ] in
-      require (targeted.status = Exec.Exited 0) "targeted snapshot plan failed";
+      assert_eq ~expected:(Exec.Exited 0) targeted.status;
       require
         (Exec.contains targeted.stdout
            "\"build\" \"--force\" \"@lib/diag/runtest\"")
         "the test alias did not rerun";
       let marker = "lib/diag/literal $(exit 97).snap" in
       let review = invoke [ "--plan"; "snap"; "review"; marker ] in
-      require (review.status = Exec.Exited 0) "snapshot review plan failed";
+      assert_eq ~expected:(Exec.Exited 0) review.status;
       require
         (Exec.contains review.stdout
            (Printf.sprintf
               "\"_build/default/.x/snap/snap_run.exe\" \"review\" %S" marker))
         "the review path changed before reaching the driver";
-      require
-        ((invoke [ "--plan"; "snap"; "test"; "--root" ]).status = Exec.Exited 2)
-        "a non-alias argument was accepted");
+      assert_eq ~expected:(Exec.Exited 2)
+        (invoke [ "--plan"; "snap"; "test"; "--root" ]).status);
   it "should enable proposals only during snapshot collection" (fun () ->
       Exec.with_directory (fun directory ->
-          let self =
-            if Filename.is_relative Sys.executable_name then
-              Filename.concat (Sys.getcwd ()) Sys.executable_name
-            else Sys.executable_name
-          in
-          Unix.symlink self (Filename.concat directory "opam");
+          mock_tool directory "opam";
           let environment =
             [| "PATH=" ^ directory; "AGX_X_MOCK=1"; "AGX_SNAP_DIR=stale" |]
           in
@@ -168,7 +170,7 @@ let () =
       let result =
         invoke [ "--plan"; "corpus"; "--fixture"; "agda"; "--jobs"; "3" ]
       in
-      require (result.status = Exec.Exited 0) "planning failed";
+      assert_eq ~expected:(Exec.Exited 0) result.status;
       require
         (Exec.contains result.stdout
            "\"--profile\" \"dev\" \"agda-oxcide/bin/agx.exe\" \
@@ -182,9 +184,7 @@ let () =
   it "should ensure that invalid tasks fail" (fun () ->
       List.iter
         (fun arguments ->
-          require
-            ((invoke arguments).status = Exec.Exited 2)
-            "invalid task was accepted")
+          assert_eq ~expected:(Exec.Exited 2) (invoke arguments).status)
         [
           [ "missing" ];
           [ "check"; "unexpected" ];
@@ -198,14 +198,7 @@ let () =
       Exec.with_directory (fun root ->
           let tools = Filename.concat root "path" in
           Unix.mkdir tools 0o700;
-          List.iter
-            (fun name ->
-              Unix.symlink
-                (if Filename.is_relative Sys.executable_name then
-                   Filename.concat (Sys.getcwd ()) Sys.executable_name
-                 else Sys.executable_name)
-                (Filename.concat tools name))
-            [ "nix"; "opam"; "agda" ];
+          List.iter (mock_tool tools) [ "nix"; "opam"; "agda" ];
           List.iter
             (fun name ->
               Out_channel.with_open_bin (Filename.concat root name) (fun _ ->
@@ -235,20 +228,12 @@ let () =
                     (Exec.contains result.stdout "output=compact")
                     "entering the shell dropped a global option")
                 [ (); () ];
-              require
-                (In_channel.with_open_bin "nix_entries.log" In_channel.input_all
-                = "develop\n")
-                "the development shell was evaluated again")));
+              (* The development shell is evaluated once. *)
+              equal_string ~expected:"develop\n"
+                (In_channel.with_open_bin "nix_entries.log" In_channel.input_all))));
   it "should ensure that system mode runs without Nix" (fun () ->
       Exec.with_directory (fun directory ->
-          let self =
-            if Filename.is_relative Sys.executable_name then
-              Filename.concat (Sys.getcwd ()) Sys.executable_name
-            else Sys.executable_name
-          in
-          List.iter
-            (fun name -> Unix.symlink self (Filename.concat directory name))
-            [ "opam"; "agda" ];
+          List.iter (mock_tool directory) [ "opam"; "agda" ];
           let environment = [| "PATH=" ^ directory; "AGX_X_MOCK=1" |] in
           List.iter
             (fun arguments ->
@@ -285,9 +270,7 @@ let () =
             ];
           List.iter
             (fun arguments ->
-              require
-                ((invoke arguments).status = Exec.Exited 0)
-                "global option order changed task behavior")
+              assert_eq ~expected:(Exec.Exited 0) (invoke arguments).status)
             [
               [ "--system"; "--plan"; "build" ];
               [ "--plan"; "--system"; "build" ];
