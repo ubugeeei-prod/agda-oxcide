@@ -167,86 +167,91 @@ let json_label (label : label) =
       ("message", json_text label.message);
     ]
 
+let json_fix (fix : fix) =
+  Json.object_
+    [
+      ("location", json_location fix.span);
+      ("replacement", json_text fix.replacement);
+      ("message", json_text fix.message);
+    ]
+
+(* One schema-1 object and a newline, within [max_bytes] in total. *)
+let json ~max_bytes diagnosis =
+  if max_bytes = 0 then raise Resource_exhausted;
+  Json.render ~max_bytes:(max_bytes - 1)
+    (Json.object_
+       [
+         ("schema", Json.int 1);
+         ("severity", Json.string (severity diagnosis.severity));
+         ("code", json_text diagnosis.code);
+         ("message", json_text diagnosis.message);
+         ("primary", json_label diagnosis.primary);
+         ("related", Json.array (List.map json_label diagnosis.related));
+         ("notes", Json.array (List.map json_text diagnosis.notes));
+         ("fixes", Json.array (List.map json_fix diagnosis.fixes));
+       ])
+  ^ "\n"
+
+let compact buffer diagnosis =
+  location buffer diagnosis.primary.span;
+  Build.append buffer ": ";
+  clipped buffer diagnosis.code;
+  Build.append buffer ": ";
+  clipped buffer diagnosis.message;
+  Build.append buffer "\n"
+
+let related buffer ~color (label : label) =
+  Build.append buffer "  ├─ related: ";
+  location buffer label.span;
+  Build.append buffer "\n";
+  excerpt buffer ~color label
+
+let note buffer text =
+  Build.append buffer "  ╰─ note: ";
+  clipped buffer text;
+  Build.append buffer "\n"
+
+let help buffer (fix : fix) =
+  Build.append buffer "  ╰─ help: ";
+  clipped buffer fix.message;
+  let removes = String.length fix.replacement = 0 in
+  Build.append buffer (if removes then "\n     remove " else "\n     replace ");
+  location buffer fix.span;
+  if not removes then (
+    Build.append buffer " with ";
+    clipped buffer fix.replacement);
+  Build.append buffer "\n"
+
+let rich buffer ~color diagnosis =
+  if color then Build.append buffer "\027[1;31m";
+  Build.append buffer (severity diagnosis.severity);
+  if color then Build.append buffer "\027[0m";
+  Build.append buffer " · ";
+  clipped buffer diagnosis.code;
+  Build.append buffer ": ";
+  clipped buffer diagnosis.message;
+  Build.append buffer "\n  ╭─ ";
+  location buffer diagnosis.primary.span;
+  Build.append buffer "\n";
+  excerpt buffer ~color diagnosis.primary;
+  List.iter (related buffer ~color) diagnosis.related;
+  List.iter (note buffer) diagnosis.notes;
+  List.iter (help buffer) diagnosis.fixes
+
 let render ?(color = false) ?(max_bytes = 65536) mode diagnosis =
   if max_bytes < 0 || max_bytes > 1_048_576 then
     invalid_arg "Diag.render: output limit";
+  let report append =
+    let buffer =
+      Build.create ~initial_capacity:(min 1024 max_bytes) ~limit:max_bytes
+    in
+    append buffer;
+    Build.contents buffer
+  in
   try
-    if mode = Json then (
-      if max_bytes = 0 then raise Resource_exhausted;
-      Json.render ~max_bytes:(max_bytes - 1)
-        (Json.object_
-           [
-             ("schema", Json.int 1);
-             ("severity", Json.string (severity diagnosis.severity));
-             ("code", json_text diagnosis.code);
-             ("message", json_text diagnosis.message);
-             ("primary", json_label diagnosis.primary);
-             ("related", Json.array (List.map json_label diagnosis.related));
-             ("notes", Json.array (List.map json_text diagnosis.notes));
-             ( "fixes",
-               Json.array
-                 (List.map
-                    (fun (fix : fix) ->
-                      Json.object_
-                        [
-                          ("location", json_location fix.span);
-                          ("replacement", json_text fix.replacement);
-                          ("message", json_text fix.message);
-                        ])
-                    diagnosis.fixes) );
-           ])
-      ^ "\n")
-    else
-      let buffer =
-        Build.create ~initial_capacity:(min 1024 max_bytes) ~limit:max_bytes
-      in
-      (match mode with
-      | Compact ->
-          location buffer diagnosis.primary.span;
-          Build.append buffer ": ";
-          clipped buffer diagnosis.code;
-          Build.append buffer ": ";
-          clipped buffer diagnosis.message;
-          Build.append buffer "\n"
-      | Rich ->
-          if color then Build.append buffer "\027[1;31m";
-          Build.append buffer (severity diagnosis.severity);
-          if color then Build.append buffer "\027[0m";
-          Build.append buffer " · ";
-          clipped buffer diagnosis.code;
-          Build.append buffer ": ";
-          clipped buffer diagnosis.message;
-          Build.append buffer "\n  ╭─ ";
-          location buffer diagnosis.primary.span;
-          Build.append buffer "\n";
-          excerpt buffer ~color diagnosis.primary;
-          List.iter
-            (fun (label : label) ->
-              Build.append buffer "  ├─ related: ";
-              location buffer label.span;
-              Build.append buffer "\n";
-              excerpt buffer ~color label)
-            diagnosis.related;
-          List.iter
-            (fun note ->
-              Build.append buffer "  ╰─ note: ";
-              clipped buffer note;
-              Build.append buffer "\n")
-            diagnosis.notes;
-          List.iter
-            (fun (fix : fix) ->
-              Build.append buffer "  ╰─ help: ";
-              clipped buffer fix.message;
-              let removes = String.length fix.replacement = 0 in
-              Build.append buffer
-                (if removes then "\n     remove " else "\n     replace ");
-              location buffer fix.span;
-              if not removes then (
-                Build.append buffer " with ";
-                clipped buffer fix.replacement);
-              Build.append buffer "\n")
-            diagnosis.fixes
-      | Json -> assert false);
-      Build.contents buffer
+    match mode with
+    | Json -> json ~max_bytes diagnosis
+    | Compact -> report (fun buffer -> compact buffer diagnosis)
+    | Rich -> report (fun buffer -> rich buffer ~color diagnosis)
   with Invalid_argument _ | Json.Resource_exhausted ->
     raise Resource_exhausted
