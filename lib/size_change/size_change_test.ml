@@ -1,4 +1,5 @@
-let describe, require, equal_int = Test.(describe, require, equal_int)
+let describe, assert_eq = Test.(describe, assert_eq)
+let require, equal_int = Test.(require, equal_int)
 let raises, invalid_argument = Test.(raises, invalid_argument)
 let measure_allocation = Test.measure_allocation
 
@@ -52,7 +53,7 @@ let () =
                 all)
             all)
         all;
-      require (compose_order Lt Lt = Lt) "< ∘ < is not <");
+      assert_eq ~expected:Lt (compose_order Lt Lt));
   it "should ensure that cells outside the matrix are unknown" (fun () ->
       let known = matrix ~rows:2 ~columns:3 (fun _ _ -> Lt) in
       for row = -2 to 4 do
@@ -185,9 +186,9 @@ let () =
       let composed = compose ~first ~second in
       equal_int ~expected:1 (rows composed);
       equal_int ~expected:2 (columns composed);
-      require (get composed 0 0 = Unknown) "an unrelated pair became related";
-      require (get composed 0 1 = Lt) "a decrease was lost";
-      require (get composed 5 5 = Unknown) "a cell outside the matrix is known";
+      assert_eq ~expected:Unknown (get composed 0 0);
+      assert_eq ~expected:Lt (get composed 0 1);
+      assert_eq ~expected:Unknown (get composed 5 5);
       let identity = of_rows [ [ Le; Unknown ]; [ Unknown; Le ] ] in
       require (equal (compose ~first ~second:identity) first) "right identity";
       require
@@ -304,9 +305,7 @@ let () =
       for index = 1 to 299 do
         add chain ~caller:index ~callee:(index - 1) (of_rows [ [ Le ] ])
       done;
-      require
-        (check chain = None)
-        "a call chain without a cycle does not terminate";
+      assert_eq ~expected:None (check chain);
       (* A failing loop is found behind and in front of a chain. *)
       let looping = create ~max_edges:400 () in
       for index = 1 to 150 do
@@ -314,7 +313,7 @@ let () =
       done;
       add looping ~caller:75 ~callee:75 (of_rows [ [ Le ] ]);
       add looping ~caller:0 ~callee:0 (of_rows [ [ Lt ] ]);
-      require (check looping = Some 75) "the loop inside the chain was lost";
+      assert_eq ~expected:(Some 75) (check looping);
       (* Mutual recursion stays one component and keeps its closure. *)
       require
         (not
