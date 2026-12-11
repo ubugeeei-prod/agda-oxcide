@@ -38,3 +38,11 @@ path. [Wasm_of_ocaml overview](https://ocsigen.org/js_of_ocaml/latest/js_of_ocam
 The build carries the agx, Monaco, and Wasm_of_ocaml license notices in
 `dist/licenses/`. The compiler and standard library are from the
 [pinned OxCaml source](https://github.com/oxcaml/oxcaml/tree/5b5f19c242ee617ba50e88a43d89fb45afb744bd).
+
+## GitHub Pages
+
+The Wasm editor workflow builds and tests changes to the checker and app on
+`main` and retains a Pages artifact. To publish, enable GitHub Actions as the
+repository's Pages source, then dispatch the Wasm editor workflow on `main`
+with its `deploy` input enabled. The deploy job uses the artifact from the
+same tested run.
