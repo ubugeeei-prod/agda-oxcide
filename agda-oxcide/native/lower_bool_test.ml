@@ -95,19 +95,25 @@ let () =
           require (has "brif v1, block1, block2") "missing Boolean branch";
           require (has "jump block3(") "missing jump passing a Boolean";
           require (has "block3(v0: i64):") "missing typed merge parameter");
-  it "should emit both nested splits and their forward merge in official CLIF"
+  it "should snapshot nested splits and their forward merge in official CLIF"
     (fun () ->
       let native = lower (Lazy.force model) "lower_bool.nested-true" in
-      match Lower_bool.dump native with
-      | Error _ -> fail "could not dump the nested selectors"
-      | Ok text ->
-          let lines = String.split_on_char '\n' text |> List.map String.trim in
-          let count prefix =
-            List.length (List.filter (String.starts_with ~prefix) lines)
-          in
-          assert_eq ~expected:3 (count "brif ");
-          assert_eq ~expected:2 (count "jump block9(");
-          assert_eq ~expected:1 (count "block9(v2: i64):"));
+      let clif =
+        match Lower_bool.dump native with
+        | Ok clif -> clif
+        | Error _ -> fail "could not dump the nested selectors"
+      in
+      let host = Exec.run [ "uname"; "-sm" ] in
+      require (host.status = Exec.Exited 0) host.stderr;
+      let abi =
+        match String.trim host.stdout with
+        | "Darwin arm64" | "Darwin aarch64" -> "apple_aarch64"
+        | "Darwin x86_64" | "Linux x86_64" | "Linux aarch64" | "Linux arm64" ->
+            "system_v"
+        | host -> fail ("unsupported CLIF snapshot host " ^ host)
+      in
+      let file = ".snap/lower_bool_" ^ abi ^ ".snap" in
+      Snap.check ~file ~path:("agda-oxcide/native/" ^ file) clif);
   it "should reject entries and bodies outside the represented subset"
     (fun () ->
       let checked =

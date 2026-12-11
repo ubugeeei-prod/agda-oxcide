@@ -69,8 +69,12 @@
   agx-semantics.check
   agx-text-source
   agx-exec
+  agx-snap
   agx-test)
- (deps lower_bool.agda))
+ (deps
+  lower_bool.agda
+  .snap/lower_bool_apple_aarch64.snap
+  .snap/lower_bool_system_v.snap))
 
 (install
  (section lib)
