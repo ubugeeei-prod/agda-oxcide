@@ -17,13 +17,6 @@ let copy_source (input @ local) length =
   Bytes.blit input 0 (borrow_ bytes) 0 length;
   Source.of_string (publish_bytes bytes)
 
-let regular_size channel ~limit =
-  match Unix.LargeFile.fstat (Unix.descr_of_in_channel channel) with
-  | { Unix.LargeFile.st_kind = Unix.S_REG; st_size; _ }
-    when st_size > 0L && st_size <= Int64.of_int limit ->
-      Some (Int64.to_int st_size)
-  | _ | (exception Unix.Unix_error _) -> None
-
 let rec fill_source channel (bytes @ local) ~used ~length =
   if used = length then used
   else
@@ -64,13 +57,22 @@ let read_sized channel ~length ~limit =
         Build.append_bytes_slice build buffer ~start:0 ~length:1;
         read_chunks channel limit build buffer
 
+(* A regular file whose size fits the limit is read into one buffer of that
+   size. Other inputs are read in chunks. *)
+let read_opened channel (stat : Unix.LargeFile.stats) ~limit =
+  if
+    stat.st_kind = Unix.S_REG && stat.st_size > 0L
+    && stat.st_size <= Int64.of_int limit
+  then read_sized channel ~length:(Int64.to_int stat.st_size) ~limit
+  else read_channel channel limit
+
 let read_file path limit =
   if limit < 0 || limit > Sys.max_string_length then
     invalid_arg "read_file: source byte limit";
   In_channel.with_open_bin path (fun channel ->
-      match regular_size channel ~limit with
-      | Some length -> read_sized channel ~length ~limit
-      | None -> read_channel channel limit)
+      match Unix.LargeFile.fstat (Unix.descr_of_in_channel channel) with
+      | stat -> read_opened channel stat ~limit
+      | exception Unix.Unix_error _ -> read_channel channel limit)
 
 let read_import path ~limit =
   match
@@ -91,13 +93,7 @@ let read_import path ~limit =
           let stat = Unix.LargeFile.fstat fd in
           if stat.st_kind <> Unix.S_REG then
             Error (Cli_io.Io_error (path ^ ": expected a regular import file"))
-          else
-            let source =
-              if stat.st_size > 0L && stat.st_size <= Int64.of_int limit then
-                read_sized channel ~length:(Int64.to_int stat.st_size) ~limit
-              else read_channel channel limit
-            in
-            Result.map Option.some source)
+          else Result.map Option.some (read_opened channel stat ~limit))
 
 let read : type a. a Cli_io.input -> limit:int -> (a, Cli_io.read_error) result
     =
