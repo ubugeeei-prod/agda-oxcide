@@ -838,3 +838,240 @@ f zero = zero
 f (suc n) = app (λ m → f (suc m)) n
 |}
         "termination checking failed for f")
+
+(* Generated call graphs compared with pinned Agda 2.8.0. *)
+let () =
+  describe "termination differential" @@ fun it ->
+  (* A linear congruential generator, so the cases do not depend on the
+     standard library's [Random]. *)
+  let next state =
+    state := ((!state * 1103515245) + 12345) land 0x7fffffff;
+    !state lsr 8
+  in
+  let pick state n = next state mod n in
+  (* One to three functions f0… over ℕ of one or two arguments, defined in
+     one mutual block. Each splits its arguments by one of a few covering
+     shapes, and each right-hand side calls functions of the block with
+     arguments built from the pattern variables. *)
+  let generate state =
+    let functions = 1 + pick state 3 in
+    let arity = Array.init functions (fun _ -> 1 + pick state 2) in
+    (* The clause shapes of a function: each clause is its patterns and the
+       variables they bind. *)
+    let shapes f =
+      let rest = if arity.(f) = 2 then [ ("y", [ "y" ]) ] else [] in
+      let with_rest patterns =
+        List.map
+          (fun (pattern, bound) ->
+            let tail = List.map fst rest in
+            (pattern :: tail, bound @ List.concat_map snd rest))
+          patterns
+      in
+      match pick state (if arity.(f) = 2 then 5 else 3) with
+      | 0 -> with_rest [ ("x", [ "x" ]) ]
+      | 1 -> with_rest [ ("zero", []); ("(suc x)", [ "x" ]) ]
+      | 2 ->
+          with_rest
+            [ ("zero", []); ("(suc zero)", []); ("(suc (suc x))", [ "x" ]) ]
+      | 3 -> [ ([ "x"; "zero" ], [ "x" ]); ([ "x"; "(suc y)" ], [ "x"; "y" ]) ]
+      | _ ->
+          [
+            ([ "zero"; "y" ], [ "y" ]);
+            ([ "(suc x)"; "zero" ], [ "x" ]);
+            ([ "(suc x)"; "(suc y)" ], [ "x"; "y" ]);
+          ]
+    in
+    let rec expression bound depth =
+      let variable () =
+        match bound with
+        | [] -> "zero"
+        | _ -> List.nth bound (pick state (List.length bound))
+      in
+      if depth = 0 then match pick state 4 with 0 -> "zero" | _ -> variable ()
+      else
+        match pick state 8 with
+        | 0 -> variable ()
+        | 1 -> "zero"
+        | 2 -> "(suc " ^ expression bound (depth - 1) ^ ")"
+        | 3 ->
+            "("
+            ^ expression bound (depth - 1)
+            ^ " + "
+            ^ expression bound (depth - 1)
+            ^ ")"
+        | _ ->
+            let g = pick state functions in
+            (* Mostly pattern variables, so that many calls decrease. *)
+            let argument () =
+              match pick state 10 with
+              | 0 | 1 | 2 | 3 | 4 | 5 -> variable ()
+              | 6 -> "zero"
+              | 7 -> "(suc " ^ variable () ^ ")"
+              | _ -> expression bound (depth - 1)
+            in
+            let arguments = List.init arity.(g) (fun _ -> argument ()) in
+            "(f" ^ string_of_int g ^ " " ^ String.concat " " arguments ^ ")"
+    in
+    let buffer = Buffer.create 512 in
+    let add = Buffer.add_string buffer in
+    let mutual = pick state 2 = 0 in
+    let indent = if mutual then "  " else "" in
+    if mutual then add "mutual\n";
+    let signature f =
+      Printf.sprintf "%sf%d : %sℕ\n" indent f
+        (String.concat "" (List.init arity.(f) (fun _ -> "ℕ → ")))
+    in
+    if not mutual then
+      for f = 0 to functions - 1 do
+        add (signature f)
+      done;
+    for f = 0 to functions - 1 do
+      if mutual then add (signature f);
+      let rec clauses = function
+        | [] -> ()
+        | (patterns, bound) :: rest ->
+            add
+              (Printf.sprintf "%sf%d %s = %s\n" indent f
+                 (String.concat " " patterns)
+                 (expression bound (1 + pick state 3)));
+            clauses rest
+      in
+      clauses (shapes f)
+    done;
+    Buffer.contents buffer
+  in
+  let source name body =
+    "module " ^ name ^ " where\n" ^ Source_cases.prelude ^ body
+  in
+  (* [A]ccepted, rejected for [T]ermination, or rejected for an [O]ther
+     reason. *)
+  let verdict name body =
+    match Source_cases.check ~bare:true (source name body) with
+    | Ok _ -> 'A'
+    | Error (diagnostic : Check.diagnostic) ->
+        if Test.contains diagnostic.message "termination checking failed" then
+          'T'
+        else 'O'
+  in
+  let cases seed count =
+    let state = ref seed in
+    List.init count (fun i -> (Printf.sprintf "T%d" i, generate state))
+  in
+  (* Pinned Agda 2.8.0's verdicts on the 1,500 cases from seed 1, in order:
+     [A]ccepted or rejected for [T]ermination. No case is rejected for another
+     reason. *)
+  let agda =
+    "TTATATATTTTTATTTATTTTTATTTTTATTTTTATATTTTTTTTTTATAATTTAAAATTATTTATATAATATTATTTAATTTATTTAATATTTTTATATTTTTATATTATAAATATTTTATAATTTATTTTTAAATTATTATATTAATTTTATATTTTTTTTTTTTTTTATTTATTTTTTATTATTTTTTTTTTTATATATTTTAAATTATTTTTTTATTTTATTTTTATTTTTATTATTTAATAAAATTATTATATTTATTATATATAAAATATTTTATTATAAATAATAATTAAAAAATTTTTTTAAATTAATTATTAATATATATTATTTTTAAATAATAATTATAATTATTTTTTTTTTATTATTTTTTTTATATTATTTTATTTTTATTTTATTATTTTTTATATATATATATTTTTATATATATATTTAATTAATTATTTTTTTATTTTATTTTTTATATAATAAATAATTATATTTTTTTTTAAATTTTTTTTTTTTTTTTATTTAATATTTTTAATATTTTAATTATTTTTAATTTTTATTTTTATATTATAAATTATTAAATTAATTTATATTATTTATTTTAATTTTTATATAAAAAATTTTTTTTTTTTTTTAATAAATTAATTTATTTTTTTTTTTTATTTTATTTTTTTTAATATTTTTTATAATAATTTTATAATTTTTTTATTTTTATATTTTTTTTTTTTATAAATAATTTTTTATTTTTTAATTTTTTATTTTAATATATTTTAATTTTTTATTTATATTTTAATTTTATAATTATATTTTTTTAATATTATTTTTATAAAATTTATATTTAATTATAATATAAATTAAAAATTTTTTATTTTTTATAATATTATATTATTAAATTTATTTTATATATTTTTATTTTTTTATTTTTTTTTATAATAAATAATTATTTATTTTATTTTTTATATATTATTTTTAATTTTATTTTATATATTAATTATTATTTTATTTAATATTTTTATTTTTTTTATTTTTATATATAATTTTTTTATTTTATATTTTTAATTTTTAATAAATTATAATTTATATATTTTTTAATTTTTAATTTTTTTATTTTTTATAAATATTTTTTTTTAAAATATTATTTATTATTTTATTTTTTTAATTTTTTATAAATATTTATTTTTTTTAATTTTTAATTTATTTTATTTTATAATTTTTTTTTTTTTAATTTTTTATAATATTTTTTATTTTTAATTATATTATTAATATTTATTTATTATTTATTTTTTAAATTTATAAATTTTTTTATTTATATTATATTTTTTTATTATTATTATTTATTAAATTATTTTTAAAAATTTTTATATTTTTAATTTTTTTTTATATTTTAATTAATTTTATATTTTTTTTATATTATAATATTATATATTTAAATTATTTTTATATTTTATTTTAAATTATTTTTAATTTATATATTATTTTATAATATTTTTTATTTTTTTTTTTATTTTTAT"
+  in
+  (* Cases agx decides differently, as of the commit that added the test.
+     agx accepts these, which Agda rejects: a closed [zero] passed where the
+     clause matched [suc zero], which Agda does not count as smaller. *)
+  let accepted_by_agx = [ 189; 715 ] in
+  (* agx rejects these, which Agda accepts. *)
+  let rejected_by_agx =
+    [
+      22;
+      55;
+      69;
+      111;
+      112;
+      115;
+      127;
+      147;
+      210;
+      279;
+      292;
+      295;
+      317;
+      344;
+      431;
+      435;
+      470;
+      478;
+      530;
+      534;
+      553;
+      555;
+      570;
+      587;
+      624;
+      625;
+      637;
+      696;
+      724;
+      781;
+      789;
+      816;
+      819;
+      823;
+      829;
+      830;
+      841;
+      925;
+      931;
+      1012;
+      1053;
+      1079;
+      1087;
+      1102;
+      1104;
+      1119;
+      1164;
+      1195;
+      1197;
+      1222;
+      1261;
+      1277;
+      1281;
+      1283;
+      1285;
+      1318;
+      1328;
+      1329;
+      1380;
+      1387;
+      1422;
+      1435;
+      1451;
+      1480;
+    ]
+  in
+  it "should decide generated call graphs as pinned Agda does" (fun () ->
+      let cases = cases 1 1500 in
+      Test.equal_string ~expected:"e5c2ecc59d0598828a979aa6024ed7b1"
+        (Digest.to_hex
+           (Digest.string (String.concat "\000" (List.map snd cases))));
+      let disagree = ref [] in
+      List.iteri
+        (fun i (name, body) ->
+          let expected =
+            if List.mem i accepted_by_agx then 'A'
+            else if List.mem i rejected_by_agx then 'T'
+            else agda.[i]
+          in
+          let actual = verdict name body in
+          if actual <> expected then
+            disagree :=
+              Printf.sprintf "T%d: agx %c, expected %c (Agda %c)\n%s" i actual
+                expected agda.[i] body
+              :: !disagree)
+        cases;
+      match List.rev !disagree with
+      | [] -> ()
+      | first :: _ as all ->
+          Test.failf "%d cases changed; the first:\n%s" (List.length all) first);
+  match Sys.getenv_opt "AGX_TERMINATION_DUMP" with
+  | Some directory ->
+      it "should dump the generated cases" (fun () ->
+          let seed = int_of_string (Sys.getenv "AGX_TERMINATION_SEED") in
+          let count = int_of_string (Sys.getenv "AGX_TERMINATION_COUNT") in
+          List.iter
+            (fun (name, body) ->
+              let channel =
+                open_out_bin (Filename.concat directory (name ^ ".agda"))
+              in
+              output_string channel (source name body);
+              close_out channel;
+              Printf.printf "%s %c\n" name (verdict name body))
+            (cases seed count))
+  | None -> ()
