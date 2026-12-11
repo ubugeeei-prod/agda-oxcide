@@ -23,5 +23,19 @@ Each lane starts in its own worktree from the latest `main`. The integrator
 reviews shared interface or toolchain changes, applies verified commits to
 current `main`, and pushes them in order. A browser toolchain probe runs before
 adding a publication workflow. As of `7e02d9d`, the repository reports that
-GitHub Pages is disabled. The supported Wasm runtime and its compatibility
-with the pinned OxCaml toolchain remain to be demonstrated.
+GitHub Pages is disabled.
+
+## Verification
+
+`dfcbbf1` adds range formatting. A native stdio replay returned exactly one
+edit for a UTF-16 selection on a CRLF document containing an emoji. Applying
+it removed the selected line's trailing spaces and retained the other line.
+
+The default WasmGC integer representation truncated constants in the lexer
+and LSP validation, preventing ordinary requests. Wasm_of_ocaml `6.4.1+ox`
+with portable integers keeps the checker on its existing 63-bit integer
+path. The Wasm runtime resolves OxCaml's local array allocation through its
+GC allocator. A Chromium test under `/agda-oxcide/` loads the Wasm, checks an
+embedded Nat import, and observes an error marker appear and clear when a
+Word64 equality is edited. This is browser integration evidence for those
+cases. Deployment verification requires the public artifact.
