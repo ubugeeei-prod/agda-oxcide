@@ -180,4 +180,22 @@ values = refl
          f record { x = a ; x = b } = a\n"
         "duplicate record field: x";
       rejects "f : ℕ → ℕ\nf record { absent = a } = a\n"
-        "no record in scope has the written fields")
+        "no record in scope has the written fields");
+  it "should reject clause shapes that define nothing they can check" (fun () ->
+      rejects "f : ℕ → ℕ\nf n with n\n... x | zero = 0\n... x | suc m = m\n"
+        "an ellipsis cannot take further patterns";
+      rejects "f : ℕ\n... | x = 0\n" "an ellipsis needs a preceding with clause";
+      rejects "module M where\n  f : ℕ\n  f = 0\nM.f = 1\n"
+        "expected a function clause");
+  it "should refuse a named where module below a with clause" (fun () ->
+      (* Pinned Agda accepts this; it is refused as unsupported. *)
+      rejects
+        {|
+f : ℕ → ℕ
+f n with n
+... | k = h
+  module W where
+    h : ℕ
+    h = 0
+|}
+        "unsupported: a named where module in a with")

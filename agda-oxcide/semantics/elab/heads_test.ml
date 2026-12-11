@@ -735,4 +735,17 @@ maps to back _ = record { to = to ; back = back }
 bad : Maps (Σ ℕ (λ _ → ℕ)) ℕ
 bad = maps snd (true ,_) (λ _ → refl)
 |}
-        "!=< Nat")
+        "!=< Nat");
+  it "should reject a constructor whose datatype nothing determines" (fun () ->
+      rejects
+        {|
+data A : Set where
+  c : ℕ → A
+data B : Set where
+  c : ℕ → B
+f : ℕ
+f = (λ y → 0) (c 1)
+|}
+        "ambiguous constructor: the expected type is not yet known");
+  it "should require a record type for a record expression" (fun () ->
+      rejects "f : ℕ → ℕ\nf = record { }\n" "is not a record type")

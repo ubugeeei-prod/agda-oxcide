@@ -465,4 +465,12 @@ postulate
       in
       rejects (general ^ "pick : D ℕ\npick = it\n") "ambiguous instances";
       accepts
-        (general ^ "{-# OVERLAPPABLE anything #-}\npick : D ℕ\npick = it\n"))
+        (general ^ "{-# OVERLAPPABLE anything #-}\npick : D ℕ\npick = it\n"));
+  it "should name the forms of an instance block that are not supported"
+    (fun () ->
+      (* Pinned Agda accepts both. They are refused as unsupported rather
+         than checked differently. *)
+      rejects "instance\n  _ : ℕ\n  _ = 0\n"
+        "unsupported: an anonymous instance declaration";
+      rejects "k : ℕ\ninstance\n  k = 0\n"
+        "unsupported: an instance with a signature outside its block")

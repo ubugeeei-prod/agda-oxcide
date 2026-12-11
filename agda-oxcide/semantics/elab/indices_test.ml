@@ -332,6 +332,42 @@ bad : (F : ℕ → ℕ → Set) →
 bad F refl = refl
 |}
         "without K");
+  it "should contract a lambda index only when it applies the binders in order"
+    (fun () ->
+      let options = "{-# OPTIONS --without-K #-}\n" in
+      (* Swapped binders are not F itself, so G is solved to the swap. *)
+      accepts ~options
+        {|
+swap : (F G : ℕ → ℕ → Set) →
+       (λ x y → F y x) ≡ (λ x y → G x y) → F 1 0 ≡ G 0 1
+swap F G refl = refl
+
+repeated : (F G : ℕ → ℕ → Set) →
+           (λ x y → F x x) ≡ (λ x y → G x y) → F 1 1 ≡ G 1 0
+repeated F G refl = refl
+|};
+      rejects ~options
+        {|
+swap : (F G : ℕ → ℕ → Set) →
+       (λ x y → F y x) ≡ (λ x y → G x y) → F 0 1 ≡ G 0 1
+swap F G refl = refl
+|}
+        "!=<";
+      rejects ~options
+        {|
+repeated : (F G : ℕ → ℕ → Set) →
+           (λ x y → F x x) ≡ (λ x y → G x y) → F 1 0 ≡ G 1 0
+repeated F G refl = refl
+|}
+        "!=<";
+      (* A constant argument leaves both sides stuck lambdas. *)
+      rejects ~options
+        {|
+fixed : (F G : ℕ → ℕ → Set) →
+        (λ x → F x 0) ≡ (λ x → G x 0) → F 1 0 ≡ G 1 0
+fixed F G refl = refl
+|}
+        "cannot decide whether the constructor refl applies");
   it "should refine one field of an eta record and keep its other fields"
     (fun () ->
       let options = "{-# OPTIONS --without-K #-}\n" in

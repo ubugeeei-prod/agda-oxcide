@@ -667,7 +667,8 @@ b = refl
       rejects "variable\n  x = 0\n"
         "only type signatures can declare generalizable variables";
       rejects "field\n  x : ℕ\n" "a field block belongs in a record declaration";
-      rejects "{x} : ℕ\n" "only record fields can be declared hidden");
+      rejects "{x} : ℕ\n" "only record fields can be declared hidden";
+      rejects "constructor c\n" "this directive belongs in a record declaration");
   it "should unfold abstract definitions only in abstract definitions"
     (fun () ->
       let block = "abstract\n  secret : ℕ\n  secret = 2\n" in
@@ -818,4 +819,6 @@ b = refl
       rejects "macro\n  m : ℕ\n  m = 0\n" "unsupported: macros";
       rejects "module M (n : ℕ) where\n  instance\n    x : ℕ\n    x = n\n"
         "unsupported: instance declarations in a parameterized or local context";
-      rejects "variable\n  .x : ℕ\n" "unsupported: irrelevant generalizable")
+      rejects "variable\n  .x : ℕ\n" "unsupported: irrelevant generalizable";
+      rejects "overlap\n  instance\n    i : ℕ\n    i = 0\n"
+        "unsupported: overlapping instance fields")

@@ -768,8 +768,19 @@ neutral cs p = refl
             "the type of EQUALITY must be a polymorphic relation" );
           ( "data E : Set where\n  first second : E\n",
             "EQUALITY needs a datatype with exactly one constructor" );
+          ( "record E {A : Set} (x y : A) : Set where\n",
+            "EQUALITY must be a data type with a single constructor" );
+          ( "data E {A : Set} (x : A) : A → Set where\n\
+            \  same : (y : A) → E x y\n",
+            "wrong type of constructor of EQUALITY" );
+          ( "data E {A : Set} (x : A) : A → Set where\n  same : E x x → E x x\n",
+            "wrong type of constructor of EQUALITY" );
         ]);
   it "should ensure that malformed and unknown pragmas are errors" (fun () ->
       rejects "{-# BUILTIN FROBNICATE ℕ #-}\n" "unsupported: builtin FROBNICATE";
       rejects "{-# FROBNICATE #-}\n" "unsupported: pragma FROBNICATE";
-      rejects "{-# #-}\n" "empty pragma")
+      rejects "{-# #-}\n" "empty pragma");
+  it "should ignore INLINE on a name that is not a function" (fun () ->
+      (* Pinned Agda warns about both and checks the module. *)
+      accepts "data N : Set where\n  z : N\n{-# INLINE N #-}\n";
+      accepts "{-# INLINE missing #-}\n")

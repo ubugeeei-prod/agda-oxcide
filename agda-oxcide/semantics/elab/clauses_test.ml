@@ -459,6 +459,13 @@ rewrite-result-value = refl
     (fun () ->
       rejects "f : .(n : ℕ) → ℕ\nf 0 = 0\nf _ = 1\n"
         "cannot match on an irrelevant argument";
+      (* A text literal is split by its own rule, not as a constructor. *)
+      rejects
+        "open import Agda.Builtin.String\n\
+         f : .String → ℕ\n\
+         f \"a\" = 0\n\
+         f _ = 1\n"
+        "cannot match on an irrelevant argument";
       rejects "f : ℕ\nf 3 = 0\n" "too many arguments: the remaining type is";
       rejects
         {|
@@ -470,4 +477,33 @@ select n = helper
   ... | 0 = 1
   ... | _ = 2
 |}
-        "cannot with on a variable bound outside this definition")
+        "cannot with on a variable bound outside this definition");
+  it "should select text literals column by column" (fun () ->
+      accepts
+        {|
+open import Agda.Builtin.String
+f : String → String → ℕ
+f x "a" = 0
+f "b" y = 1
+f _ _ = 2
+first-column : f "c" "a" ≡ 0
+first-column = refl
+second-column : f "b" "c" ≡ 1
+second-column = refl
+neither : f "c" "c" ≡ 2
+neither = refl
+|});
+  it "should check a where block attached to a with clause" (fun () ->
+      accepts
+        {|
+g : ℕ → ℕ
+g n with n + 0
+  where
+  k : ℕ
+  k = 0
+... | zero = 0
+... | suc m = m
+
+t : g 3 ≡ 2
+t = refl
+|})

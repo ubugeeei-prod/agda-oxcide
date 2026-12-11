@@ -1044,4 +1044,16 @@ record Item {{index : ℕ}} : Set where
 
 bad = record { proof = refl }
 |}
-        "inferring an instance or irrelevant record parameter")
+        "inferring an instance or irrelevant record parameter");
+  it "should refuse to infer the type of pattern syntax and hidden arguments"
+    (fun () ->
+      rejects "f = λ { zero → zero ; (suc n) → n }\n"
+        "a pattern-matching lambda needs an expected type";
+      rejects "f = λ ()\n" "a pattern-matching lambda needs an expected type";
+      rejects "f = {zero}\n" "a hidden argument is not expected here";
+      rejects "f = {{zero}}\n" "a hidden argument is not expected here";
+      rejects "f = .zero\n" "this pattern syntax is not an expression";
+      rejects "f = ...\n" "this pattern syntax is not an expression");
+  it "should require the module that a record expression opens" (fun () ->
+      rejects "record R : Set where\n  field x : ℕ\nr : R\nr = record { M }\n"
+        "no module M in scope")
