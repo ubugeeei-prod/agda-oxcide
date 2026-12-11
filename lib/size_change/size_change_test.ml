@@ -51,6 +51,29 @@ let () =
             all)
         all;
       assert_eq ~expected:Lt (compose_order Lt Lt));
+  it "should compute composition on cell codes" (fun () ->
+      (* Conformance with `code-compose`, `code-best`, `column-pack`, and
+         `order-pack` in size_change.agda. *)
+      let code = function Unknown -> 0 | Le -> 1 | Lt -> 2 in
+      let orders = [ Unknown; Le; Lt ] in
+      List.iter
+        (fun left ->
+          List.iter
+            (fun right ->
+              let l = code left and r = code right in
+              equal_int
+                ~expected:(if l = 0 || r = 0 then 0 else max l r)
+                (code (compose_order left right));
+              equal_int ~expected:(max l r) (code (best left right)))
+            orders)
+        orders;
+      let columns = 20_000 in
+      require (not (uses_dense_rows ~rows:1 ~columns)) "expected sparse rows";
+      let order column = List.nth orders (column mod 3) in
+      let sparse = matrix ~rows:1 ~columns (fun _ column -> order column) in
+      List.iter
+        (fun column -> assert_eq ~expected:(order column) (get sparse 0 column))
+        [ 0; 1; 2; 3; 4; 5; 4095; 4096; 16_383; 19_998; columns - 1 ]);
   it "should ensure that cells outside the matrix are unknown" (fun () ->
       let known = matrix ~rows:2 ~columns:3 (fun _ _ -> Lt) in
       for row = -2 to 4 do
