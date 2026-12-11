@@ -1241,23 +1241,68 @@ let unsafe_pragma = function
       Some ("[" ^ warning ^ "] Cannot use " ^ word ^ " pragma with safe flag.")
   | _ -> None
 
-let import_warning e token body =
-  let tokens = Lex.scan (Source.of_string body) in
-  let rec next index =
-    if Lex.is_trivia (Lex.kind tokens index) then next (index + 1) else index
-  in
-  let message = next (next 0 + 1) in
+let rec pragma_token tokens index =
+  if Lex.is_trivia (Lex.kind tokens index) then pragma_token tokens (index + 1)
+  else index
+
+let warning_message e token kind tokens message =
   if
     Lex.has_errors tokens
     || Lex.kind tokens message <> Lex.String
-    || Lex.kind tokens (next (message + 1)) <> Lex.End
-  then fail e token "WARNING_ON_IMPORT expects one string literal";
+    || Lex.kind tokens (pragma_token tokens (message + 1)) <> Lex.End
+  then fail e token (kind ^ " expects one string literal");
   match Lex.literal tokens message with
-  | Ok (Lex.Text message) -> Interface.warn_on_import e.session.view message
-  | Ok (Lex.Scalar _) -> fail e token "WARNING_ON_IMPORT expects a string"
-  | Error message -> fail e token ("WARNING_ON_IMPORT: " ^ message)
+  | Ok (Lex.Text message) -> message
+  | Ok (Lex.Scalar _) -> fail e token (kind ^ " expects a string")
+  | Error message -> fail e token (kind ^ ": " ^ message)
 
-let pragma e token =
+let import_warning e token body =
+  let tokens = Lex.scan (Source.of_string body) in
+  let message = pragma_token tokens (pragma_token tokens 0 + 1) in
+  Interface.warn_on_import e.session.view
+    (warning_message e token "WARNING_ON_IMPORT" tokens message)
+
+let usage_warning e ctx token body =
+  let tokens = Lex.scan (Source.of_string body) in
+  let rec name path index =
+    if Lex.kind tokens index <> Lex.Name then
+      fail e token "WARNING_ON_USAGE expects a name";
+    let component = Lex.text tokens index in
+    let next = pragma_token tokens (index + 1) in
+    if Lex.kind tokens next = Lex.Dot then
+      name (component :: path) (pragma_token tokens (next + 1))
+    else (List.rev path, component, next)
+  in
+  let path, name, message =
+    name [] (pragma_token tokens (pragma_token tokens 0 + 1))
+  in
+  let message = warning_message e token "WARNING_ON_USAGE" tokens message in
+  Interface.note_usage_warning e.session.view;
+  if path = [] && Context.lookup ctx name >= 0 then
+    warn e token UselessPragma ("Not a defined name: " ^ name)
+  else
+    let entry =
+      Option.bind (Scope.find_module e.scope path) (fun scope ->
+          Scope.find scope name)
+    in
+    let rec attach = function
+      | Global { id; _ } -> Interface.warn_on_usage e.session.view id message
+      | Constructors ids ->
+          List.iter
+            (fun id -> Interface.warn_on_usage e.session.view id message)
+            ids
+      | Ambiguous fields
+        when Option.is_some (field_candidates e (Ambiguous fields)) ->
+          List.iter attach fields
+      | _ -> ()
+    in
+    match entry with
+    | Some entry -> attach entry.entity
+    | None ->
+        warn e token NotInScope
+          ("Not in scope: " ^ String.concat "." (path @ [ name ]))
+
+let pragma e ctx token =
   let body = pragma_body e token in
   let words = pragma_words body in
   (match words with
@@ -1304,7 +1349,7 @@ let pragma e token =
       | _ -> fail e token "ETA pragma is only applicable to coinductive records"
       )
   | "WARNING_ON_IMPORT" :: _ -> import_warning e token body
-  | "WARNING_ON_USAGE" :: _ -> Interface.note_usage_warning e.session.view
+  | "WARNING_ON_USAGE" :: _ -> usage_warning e ctx token body
   | ("INLINE" | "NOINLINE" | "COMPILE" | "FOREIGN" | "DISPLAY" | "STATIC") :: _
     ->
       ()

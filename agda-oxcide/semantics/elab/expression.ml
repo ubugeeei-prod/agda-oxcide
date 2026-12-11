@@ -754,7 +754,7 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
                 fail e (tree_token e tree)
                   "this notation binds a variable here: a name is expected"
           in
-          ( head_of_entity e ctx origin.first notation.target,
+          ( head_of_use e ctx origin.first notation.target,
             List.map
               (fun (binders, body) ->
                 {
@@ -776,7 +776,7 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
             Option.bind (qualifier e origin) (fun scope ->
                 Scope.find scope name)
           with
-          | Some entry -> head_of_entity e ctx origin.first entry.entity
+          | Some entry -> head_of_use e ctx origin.first entry.entity
           | None -> fail e origin.first ("not in scope: " ^ name)
         else head_of_name e ctx origin.first name
       in
@@ -928,7 +928,7 @@ and projection_head e ctx token candidates arguments expected =
         ( projection_for_record e token candidates record,
           before @ (checked :: after) )
   in
-  match head_of_entity e ctx token chosen with
+  match head_of_use e ctx token chosen with
   | Head_term (term, type_) -> (term, type_, arguments)
   | _ -> raise (Internal "an overloaded projection names a definition")
 
@@ -954,8 +954,10 @@ and apply_with_instances e ctx token pending term type_ arguments =
       let term, type_ = insert_implicit e ctx term type_ in
       let candidates = Option.get (overloaded_field e ctx field) in
       let record = principal_record e ctx field.first type_ in
+      let chosen = projection_for_record e field.first candidates record in
+      warn_entity_use e field.first chosen;
       let term, type_ =
-        match projection_for_record e field.first candidates record with
+        match chosen with
         | Global { id; _ } when Ids.mem e.session.fields id ->
             postfix_projection e ctx field.first term type_ id
         | chosen -> (
@@ -989,9 +991,10 @@ and apply_with_instances e ctx token pending term type_ arguments =
     when field_of e ctx field <> None ->
       (* [r .π] is the field [π] of [r]. *)
       let term, type_ = insert_implicit e ctx term type_ in
+      let projection = Option.get (field_of e ctx field) in
+      warn_named_use e field.first projection;
       let term, type_ =
-        postfix_projection e ctx field.first term type_
-          (Option.get (field_of e ctx field))
+        postfix_projection e ctx field.first term type_ projection
       in
       apply_with_instances e ctx token pending term type_ rest
   | {

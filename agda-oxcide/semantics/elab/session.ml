@@ -394,6 +394,7 @@ type state = {
   mutable leading_options : int list;
   (* The warnings reported so far, newest first. *)
   mutable warnings : Warnings.report list;
+  mutable warned_usages : int list Ids.t option;
   mutable qualifier : string;
   mutable nesting : int;
   mutable auxiliaries : int;
@@ -523,6 +524,33 @@ let warn e token warning message =
   if Warnings.fatal (Options.warning_mode e.options) warning then
     fail e token ("[" ^ Warnings.name warning ^ "] " ^ message)
   else e.warnings <- { Warnings.warning; token; message } :: e.warnings
+
+let warn_user e token message =
+  if Warnings.enabled (Options.warning_mode e.options) UserWarning then (
+    (* A single message can be emitted at many source positions. *)
+    Core.charge e.core (String.length message + 1);
+    warn e token UserWarning message)
+
+let warn_named_use e token id =
+  match Interface.usage_warning e.session.view id with
+  | None -> ()
+  | Some message ->
+      let sites =
+        match e.warned_usages with
+        | Some sites -> sites
+        | None ->
+            let sites = Ids.create 8 in
+            e.warned_usages <- Some sites;
+            sites
+      in
+      let reported = Option.value (Ids.find_opt sites token) ~default:[] in
+      if not (List.mem id reported) then (
+        warn_user e token message;
+        Ids.replace sites token (id :: reported))
+
+let warn_entity_use e token = function
+  | Global { id; _ } | Constructors [ id ] -> warn_named_use e token id
+  | _ -> ()
 
 (* Here Agda may raise a warning that agx does not decide. Under
    --warning=error that could stop Agda, so the module is refused. *)

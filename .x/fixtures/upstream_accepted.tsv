@@ -22,8 +22,9 @@ OverloadedConInParamModule.agda
 RecordFromModule.agda
 RenameSetToMixfix.agda
 TopLevelImport.agda	Succeed/Nat.agda
-WarningOnImport.agda	Succeed/WarningOnImport/Impo.agda	UserWarning@1:1
-WarningOnUsage2.agda	Succeed/WarningOnUsage.agda
+WarningOnImport.agda	Succeed/WarningOnImport/Impo.agda	UserWarning@1:1,UserWarning@3:5
+WarningOnUsage.agda		UserWarning@14:25,UselessPragma@22:3,NotInScope@23:3
+WarningOnUsage2.agda	Succeed/WarningOnUsage.agda	UserWarning@5:9
 
 # Universes and conversion
 CompareLevel.agda	Common/Level.agda

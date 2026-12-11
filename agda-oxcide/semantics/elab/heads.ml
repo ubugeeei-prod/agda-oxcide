@@ -31,7 +31,9 @@ let rec quoted_name e ctx (name : Parse.expr) =
         fail e name.first
           ("quote: " ^ text e name.first ^ " is a variable, not a defined name");
       match find_entity e name with
-      | Some (Global { id; _ }) | Some (Constructors [ id ]) -> id
+      | Some (Global { id; _ }) | Some (Constructors [ id ]) ->
+          warn_named_use e name.first id;
+          id
       | Some (Constructors _) ->
           fail e name.first ("quote: ambiguous name " ^ text e name.last)
       | Some (Ambiguous candidates) -> ambiguous e name.first candidates
@@ -98,6 +100,10 @@ let head_of_entity e ctx token = function
       | Some candidates -> Head_projections candidates
       | None -> ambiguous e token candidates)
 
+let head_of_use e ctx token entity =
+  warn_entity_use e token entity;
+  head_of_entity e ctx token entity
+
 let strict_universe e token =
   if not (Options.two_level e.options) then
     fail e token
@@ -126,7 +132,7 @@ let scoped_head e ctx scope token name =
   match suffixed_sort scope name with
   | None -> (
       match exact with
-      | Some entry -> Some (head_of_entity e ctx token entry.entity)
+      | Some entry -> Some (head_of_use e ctx token entry.entity)
       | None -> None)
   | Some (Suffixed_sort (universe, level)) when Option.is_none exact ->
       Some (fixed_sort e token universe level)

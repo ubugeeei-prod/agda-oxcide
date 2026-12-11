@@ -17,6 +17,7 @@ type 'scope t = {
   options : Options.t;
   warnings : Warnings.report list;
   import_warning : string option;
+  usage_warnings : (int * string) list;
   undecided_usage_warning : bool;
   cost : int;
   reusable : bool;
@@ -46,6 +47,8 @@ type 'scope view = {
   mutable log : 'scope event list;
   mutable reusable : bool;
   mutable import_warning : string option;
+  mutable local_usage : string Ids.t option;
+  mutable imported_usage : string Ids.t option;
   mutable undecided_usage_warning : bool;
   mutable nested : int;
 }
@@ -65,6 +68,8 @@ let view () =
     log = [];
     reusable = true;
     import_warning = None;
+    local_usage = None;
+    imported_usage = None;
     undecided_usage_warning = false;
     nested = 0;
   }
@@ -84,9 +89,27 @@ let fork view =
     log = view.log;
     reusable = view.reusable;
     import_warning = view.import_warning;
+    local_usage = Option.map Ids.copy view.local_usage;
+    imported_usage = Option.map Ids.copy view.imported_usage;
     undecided_usage_warning = view.undecided_usage_warning;
     nested = view.nested;
   }
+
+let bring_usage_warnings view = function
+  | [] -> ()
+  | warnings ->
+      let table =
+        match view.imported_usage with
+        | Some table -> table
+        | None ->
+            let table = Ids.create 8 in
+            view.imported_usage <- Some table;
+            table
+      in
+      List.iter
+        (fun (id, message) ->
+          if not (Ids.mem table id) then Ids.add table id message)
+        warnings
 
 let rec apply : type scope. scope view -> scope event -> unit =
  fun view -> function
@@ -96,7 +119,8 @@ let rec apply : type scope. scope view -> scope event -> unit =
         if not interface.reusable then view.reusable <- false;
         if interface.undecided_usage_warning then
           view.undecided_usage_warning <- true;
-        List.iter (apply view) interface.events)
+        List.iter (apply view) interface.events;
+        bring_usage_warnings view interface.usage_warnings)
   | Bound (name, id) -> Hashtbl.replace view.builtins name id
   | Literal_converter (From_nat, id) -> view.from_nat <- id
   | Literal_converter (From_neg, id) -> view.from_neg <- id
@@ -183,6 +207,23 @@ let spend view steps = view.nested <- view.nested + steps
 let warn_on_import view message = view.import_warning <- Some message
 let note_usage_warning view = view.undecided_usage_warning <- true
 
+let warn_on_usage view id message =
+  let table =
+    match view.local_usage with
+    | Some table -> table
+    | None ->
+        let table = Ids.create 8 in
+        view.local_usage <- Some table;
+        table
+  in
+  Ids.replace table id message
+
+let usage_warning view id =
+  let find = function None -> None | Some table -> Ids.find_opt table id in
+  match find view.imported_usage with
+  | Some _ as warning -> warning
+  | None -> find view.local_usage
+
 let finish ~loaded view ~id ~path ~source ~scope ~options ~warnings ~steps =
   Ids.replace loaded.brought id ();
   {
@@ -194,6 +235,11 @@ let finish ~loaded view ~id ~path ~source ~scope ~options ~warnings ~steps =
     options;
     warnings;
     import_warning = view.import_warning;
+    usage_warnings =
+      (match view.local_usage with
+      | None -> []
+      | Some table ->
+          Ids.fold (fun id message found -> (id, message) :: found) table []);
     undecided_usage_warning = view.undecided_usage_warning;
     cost = steps - view.nested;
     reusable = view.reusable;

@@ -92,7 +92,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
   match declaration.decl with
   | Parse.Clause _ -> raise (Internal "clauses are grouped by the caller")
   | Parse.Fixity _ -> ()
-  | Parse.Pragma -> pragma e token
+  | Parse.Pragma -> pragma e ctx token
   | Parse.Unquote _ -> unsupported e token "reflection"
   | Parse.Unfolding _ ->
       fail e token
@@ -463,7 +463,7 @@ and postulates e ctx ~instance (inner : Parse.declaration list) =
             names
       | Parse.Block (Parse.Instance_block, children) ->
           postulates e ctx ~instance:true children
-      | Parse.Pragma -> pragma e inner.token
+      | Parse.Pragma -> pragma e ctx inner.token
       | _ -> fail e inner.token "only type signatures can be postulated")
     inner
 

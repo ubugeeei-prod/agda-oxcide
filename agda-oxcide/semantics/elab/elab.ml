@@ -343,6 +343,7 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       options = session.default_options;
       leading_options = [];
       warnings = [];
+      warned_usages = None;
       qualifier = name;
       nesting = 0;
       auxiliaries = 0;
@@ -500,14 +501,7 @@ and load_module ~load ~solve ~observe e token ~warning_token name =
     happened e (Interface.Imported (name, interface));
     (* Cache the imported check before charging for this source occurrence. *)
     Option.iter (fun observe -> observe name session) observe;
-    Option.iter
-      (fun message ->
-        if Warnings.enabled (Options.warning_mode e.options) UserWarning then (
-          (* A shared message can be emitted by every written import. Charge
-             for the bytes the checker will format, even on a cache hit. *)
-          Core.charge e.core (String.length message + 1);
-          warn e warning_token UserWarning message))
-      interface.import_warning;
+    Option.iter (warn_user e warning_token) interface.import_warning;
     if interface.undecided_usage_warning then
       undecided e warning_token UserWarning;
     interface.scope

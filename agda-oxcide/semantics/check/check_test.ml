@@ -469,6 +469,82 @@ module Leaf where
       require
         (Result.is_ok (check "{-# OPTIONS -WnoUserWarning #-}\n"))
         "a suppressed warning spent its reporting budget");
+  it "should attach usage warnings to the resolved definition" (fun () ->
+      let leaf =
+        {|module Leaf where
+postulate T : Set
+postulate old : T → T
+before = old
+{-# WARNING_ON_USAGE old "Use fresh instead" #-}
+after = old
+|}
+      in
+      let load = function
+        | "Leaf" -> Check.Loaded ("Leaf.agda", Source.of_string leaf)
+        | _ -> Check.Missing
+      in
+      let warnings ~path source =
+        match Check.run ~path ~load (Source.of_string source) with
+        | Error diagnostic -> fail diagnostic.message
+        | Ok checked ->
+            List.map
+              (fun (warning : Check.diagnostic) ->
+                Printf.sprintf "%d:%d %s" warning.line warning.column
+                  warning.message)
+              (Check.warnings checked)
+      in
+      let message = "[UserWarning] Use fresh instead" in
+      equal_string ~expected:("6:9 " ^ message)
+        (String.concat "\n" (warnings ~path:"Leaf.agda" leaf));
+      equal_string
+        ~expected:("3:13 " ^ message ^ "\n4:12 " ^ message)
+        (String.concat "\n"
+           (warnings ~path:"Root.agda"
+              {|module Root where
+open import Leaf renaming (old to renamed)
+qualified = Leaf.old
+renamed₁ = renamed
+shadowed : (old : T → T) → T → T
+shadowed old = old
+|})));
+  it "should report usage warnings for constructor terms and projections"
+    (fun () ->
+      match
+        Check.run ~path:"Uses.agda"
+          (Source.of_string
+             {|module Uses where
+data D : Set where
+  old : D
+{-# WARNING_ON_USAGE old "Use another constructor" #-}
+make : D
+make = old
+copy : D → D
+copy old = old
+
+record R : Set where
+  field oldField : D
+open R
+{-# WARNING_ON_USAGE R.oldField "Use another field" #-}
+take : R → D
+take r = r .oldField
+|})
+      with
+      | Error diagnostic -> fail diagnostic.message
+      | Ok checked ->
+          let warnings =
+            List.map
+              (fun (warning : Check.diagnostic) ->
+                (warning.line, warning.column, warning.message))
+              (Check.warnings checked)
+          in
+          Test.assert_eq
+            ~expected:
+              [
+                (6, 8, "[UserWarning] Use another constructor");
+                (8, 12, "[UserWarning] Use another constructor");
+                (15, 13, "[UserWarning] Use another field");
+              ]
+            warnings);
   it "should reuse a leading import only while its dependency bytes match"
     (fun () ->
       let exercise from_cache =
@@ -482,7 +558,8 @@ module Leaf where
           Source.of_string
             ("module Common where\n\
               open import Bridge public\n\
-              {-# WARNING_ON_IMPORT \"Use a newer module\" #-}\n"
+              {-# WARNING_ON_IMPORT \"Use a newer module\" #-}\n\
+              {-# WARNING_ON_USAGE T \"Use a newer type\" #-}\n"
             ^ String.concat "" identities)
         in
         let load = function
@@ -536,7 +613,12 @@ module Leaf where
             Result.get_ok (compare ~max_steps:100_000 name)
           in
           Test.assert_eq
-            ~expected:[ "[UserWarning] Use a newer module" ]
+            ~expected:
+              [
+                "[UserWarning] Use a newer module";
+                "[UserWarning] Use a newer type";
+                "[UserWarning] Use a newer type";
+              ]
             warnings
         in
         accept "First";
