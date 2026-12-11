@@ -407,6 +407,53 @@ let background_failure background =
   failed_with_logs background.arguments background.base
     ~stdout:(read ".stdout.log") ~stderr:(read ".stderr.log")
 
+(* Check each group of sources, one source per directory at a time: Agda
+   resolves local imports there and can write their interface files as well.
+   [on_pass] receives each source that checks. A failed concurrent
+   [background] build stops the run; any other status of it is kept for the
+   native phase. *)
+let run_proof_groups ?background progress ~invocation ~completed ~total ~on_pass
+    groups =
+  let completed = ref completed in
+  let pending = groups |> List.to_seq |> Queue.of_seq in
+  let workers = proof_workers () in
+  let active = Hashtbl.create workers in
+  let stop () =
+    Hashtbl.iter
+      (fun pid _ ->
+        try Unix.kill pid Sys.sigkill
+        with Unix.Unix_error (Unix.ESRCH, _, _) -> ())
+      active;
+    Hashtbl.iter (fun pid _ -> ignore (Unix.waitpid [] pid)) active
+  in
+  Fun.protect ~finally:stop (fun () ->
+      while !completed < total do
+        while Hashtbl.length active < workers && not (Queue.is_empty pending) do
+          match Queue.take pending with
+          | [] -> assert false
+          | path :: rest ->
+              let arguments = invocation path in
+              let pid, log = spawn_logged (Array.of_list arguments) in
+              Hashtbl.add active pid (path, rest, arguments, log)
+        done;
+        let pid, status = Unix.waitpid [] (-1) in
+        match background with
+        | Some background when pid = background.pid ->
+            background.status <- Some status;
+            if status <> Unix.WEXITED 0 then background_failure background
+        | _ -> (
+            match Hashtbl.find_opt active pid with
+            | None -> ()
+            | Some (path, rest, arguments, log) ->
+                Hashtbl.remove active pid;
+                ignore (command_output ~expected:0 arguments status log);
+                on_pass path;
+                incr completed;
+                Progress.update progress ~completed:!completed ~total
+                  (Filename.basename path);
+                if rest <> [] then Queue.add rest pending)
+      done)
+
 let check_proofs ?background ~mode progress agda =
   phase ~announce:true progress "Check specifications with Agda" (fun () ->
       let targets = proof_targets () in
@@ -444,57 +491,16 @@ let check_proofs ?background ~mode progress agda =
           !passed
       in
       let reused = List.length unchanged in
-      let completed = ref reused in
-      let pending = directory_groups changed |> List.to_seq |> Queue.of_seq in
-      let workers = proof_workers () in
-      let active = Hashtbl.create workers in
-      let stop () =
-        Hashtbl.iter
-          (fun pid _ ->
-            try Unix.kill pid Sys.sigkill
-            with Unix.Unix_error (Unix.ESRCH, _, _) -> ())
-          active;
-        Hashtbl.iter (fun pid _ -> ignore (Unix.waitpid [] pid)) active
-      in
       if mode <> Uncached && changed <> [] then make_directory proof_cache;
-      let finish () =
-        stop ();
-        (* A stamp that cannot be written only means the proof runs again. *)
-        if mode <> Uncached then try record () with Sys_error _ -> ()
-      in
-      Fun.protect ~finally:finish (fun () ->
-          (* Check one source per directory at a time. Agda resolves local
-             imports there and can write their interface files as well. *)
-          while !completed < total do
-            while
-              Hashtbl.length active < workers && not (Queue.is_empty pending)
-            do
-              match Queue.take pending with
-              | [] -> assert false
-              | path :: rest ->
-                  let arguments = invocation path in
-                  let pid, log = spawn_logged (Array.of_list arguments) in
-                  Hashtbl.add active pid (path, rest, arguments, log)
-            done;
-            let pid, status = Unix.waitpid [] (-1) in
-            match background with
-            | Some background when pid = background.pid ->
-                (* The concurrent build ended first. Stop at once when it
-                   failed; otherwise keep its status for the native phase. *)
-                background.status <- Some status;
-                if status <> Unix.WEXITED 0 then background_failure background
-            | _ -> (
-                match Hashtbl.find_opt active pid with
-                | None -> ()
-                | Some (path, rest, arguments, log) ->
-                    Hashtbl.remove active pid;
-                    ignore (command_output ~expected:0 arguments status log);
-                    passed := path :: !passed;
-                    incr completed;
-                    Progress.update progress ~completed:!completed ~total
-                      (Filename.basename path);
-                    if rest <> [] then Queue.add rest pending)
-          done);
+      Fun.protect
+        ~finally:(fun () ->
+          (* A stamp that cannot be written only means the proof runs again. *)
+          if mode <> Uncached then try record () with Sys_error _ -> ())
+        (fun () ->
+          run_proof_groups ?background progress ~invocation ~completed:reused
+            ~total
+            ~on_pass:(fun path -> passed := path :: !passed)
+            (directory_groups changed));
       if reused = 0 then Printf.sprintf "%d safe specifications" total
       else Printf.sprintf "%d safe specifications · %d unchanged" total reused)
 
