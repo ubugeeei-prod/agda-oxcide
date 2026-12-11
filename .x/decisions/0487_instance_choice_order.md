@@ -62,8 +62,9 @@ of order, and that `instances.ml` follows them:
 
 These differences were reported by the instance lane and come from its
 reading of Agda's source. This record has not reproduced them with pinned
-Agda. Whether Agda is order-independent when its overlap relation is
-transitive remains an open question. So `order-independent` is a property
+Agda. [Decision 0502](0502_overlap_insertion_order.md) proves that a
+transcription of Agda's procedure is order-independent when its overlap
+relation is transitive, and gives a counterexample otherwise. So `order-independent` is a property
 of the model's rule, not a guarantee about Agda or agx.
 
 ## Conformance test
