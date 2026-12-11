@@ -22,7 +22,12 @@ rejection is checked; agreement on the reason is reviewed in the snapshot.
 [`upstream_rejected.tsv`](upstream_rejected.tsv) selects cases from the pinned
 Agda checkout's `test/Fail` directory. Every tab-separated row gives an
 unchanged upstream filename, its Agda error code without brackets, and an
-agx compact diagnostic fragment including the diagnostic stage. An optional
+agx compact diagnostic fragment including the diagnostic stage. Separate
+multiple Agda codes with commas when unlocated diagnostics come first and
+the last code is reported in the selected source. For example,
+`UnsolvedConstraints,UnsolvedMetaVariables` requires the constraint summary
+followed immediately by the located error. Prefix the agx fragment with
+`@line:column: ` to check a particular source position. An optional
 fourth column lists supporting source paths relative to Agda's `test/`
 directory, separated by commas. Include direct and transitive imports that
 are outside the builtin library, for example
@@ -35,7 +40,7 @@ declared supporting files. The include roots are Agda's `test/Fail` and
 `test/` directories. Run just this suite with
 `dune build @.x/fixtures/upstream_rejected/runtest`. `./x oracle` also checks
 each selected case with pinned Agda, in a private copy of its declared files,
-requiring exit 42 and the recorded first error in the selected source. Run
+requiring exit 42 and the recorded initial sequence of errors. Run
 only this part of the oracle with
 `./x oracle --upstream-rejected`.
 
