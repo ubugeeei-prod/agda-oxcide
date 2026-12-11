@@ -5,11 +5,9 @@ let measure_allocation = Test.measure_allocation
 
 open Size_change
 
-(* Calls between four functions of two parameters, cells as order codes. *)
-type call = { from : int; into : int; codes : int list }
-
 let () =
   describe "size_change" @@ fun it ->
+  let d ?(usable = true) depth = decrease ~usable depth in
   let of_rows rows =
     let rows = Array.of_list (List.map Array.of_list rows) in
     matrix ~rows:(Array.length rows)
@@ -24,79 +22,118 @@ let () =
     graph
   in
   let terminates calls = check (graph calls) = None in
-  it "should ensure that comparisons compose like paths" (fun () ->
-      let all = [ Unknown; Le; Lt ] in
+  let compose = compose ~cutoff:0 and idempotent = idempotent ~cutoff:0 in
+  let compose_order = compose_order ~cutoff:0 in
+  it "should read back the depth and usability of an order" (fun () ->
+      assert_eq ~expected:None (depth unknown);
+      assert_eq ~expected:(Some 0) (depth le);
+      require (not (usable le)) "le is not usable";
+      assert_eq ~expected:(Some 1) (depth lt);
+      require (usable lt) "lt is usable";
+      List.iter
+        (fun k ->
+          assert_eq ~expected:(Some k) (depth (d k));
+          assert_eq ~expected:(Some k) (depth (d ~usable:false k)))
+        [ -16383; -2; -1; 0; 1; 2; 16383 ];
+      (* Depths saturate. *)
+      assert_eq ~expected:(Some 16383) (depth (d 20_000));
+      assert_eq ~expected:(Some (-16383)) (depth (d (-20_000)));
+      (* Raw increases and decreases keep any depth, as Agda's do. *)
+      assert_eq ~expected:(Some (-1)) (depth (increase 1 le));
+      assert_eq ~expected:(Some 3) (depth (increase (-2) lt));
+      assert_eq ~expected:None (depth (increase 1 unknown));
+      require (usable (set_usable true le)) "set_usable";
+      assert_eq ~expected:unknown (set_usable true unknown));
+  it "should cut off depths as Agda's decr does" (fun () ->
+      (* With cutoff 0, depths are -0 to 1; with cutoff 2, -2 to 3. *)
+      assert_eq ~expected:unknown (decr ~cutoff:0 ~usable:true (-1));
+      assert_eq ~expected:le (decr ~cutoff:0 ~usable:false 0);
+      assert_eq ~expected:lt (decr ~cutoff:0 ~usable:true 5);
+      assert_eq ~expected:(d (-2)) (decr ~cutoff:2 ~usable:true (-2));
+      assert_eq ~expected:unknown (decr ~cutoff:2 ~usable:true (-3));
+      assert_eq ~expected:(d 3) (decr ~cutoff:2 ~usable:true 9));
+  it "should compose comparisons as Agda's semiring does" (fun () ->
+      let all =
+        [
+          unknown;
+          le;
+          lt;
+          d 0;
+          d ~usable:false 1;
+          d (-1);
+          d ~usable:false (-1);
+          d 2;
+        ]
+      in
       List.iter
         (fun a ->
-          (* ≤ is the identity and ? absorbs. *)
-          assert_eq ~expected:a (compose_order Le a);
-          assert_eq ~expected:a (compose_order a Le);
-          assert_eq ~expected:Unknown (compose_order Unknown a);
-          assert_eq ~expected:Unknown (compose_order a Unknown);
-          (* best is idempotent and commutative. *)
-          assert_eq ~expected:a (best a a);
+          (* Unknown absorbs and is the neutral element of best. *)
+          assert_eq ~expected:unknown (compose_order unknown a);
+          assert_eq ~expected:unknown (compose_order a unknown);
+          assert_eq ~expected:a (best unknown a);
+          assert_eq ~expected:a (best a unknown);
+          assert_eq ~expected:unknown (worst unknown a);
+          assert_eq ~expected:unknown (worst a unknown);
+          require (not_worse a a) "not worse than itself";
+          require (not_worse a unknown) "not worse than unknown";
           List.iter
             (fun b ->
-              assert_eq ~expected:(best b a) (best a b);
-              List.iter
-                (fun c ->
-                  (* Composition is associative and distributes over best. *)
-                  assert_eq
-                    ~expected:(compose_order a (compose_order b c))
-                    (compose_order (compose_order a b) c);
-                  assert_eq
-                    ~expected:(best (compose_order a b) (compose_order a c))
-                    (compose_order a (best b c)))
-                all)
+              assert_eq ~expected:(compose_order b a) (compose_order a b))
             all)
         all;
-      assert_eq ~expected:Lt (compose_order Lt Lt));
-  it "should compute composition on cell codes" (fun () ->
-      (* Conformance with `code-compose`, `code-best`, `column-pack`, and
-         `order-pack` in size_change.agda. *)
-      let code = function Unknown -> 0 | Le -> 1 | Lt -> 2 in
-      let orders = [ Unknown; Le; Lt ] in
-      List.iter
-        (fun left ->
-          List.iter
-            (fun right ->
-              let l = code left and r = code right in
-              equal_int
-                ~expected:(if l = 0 || r = 0 then 0 else max l r)
-                (code (compose_order left right));
-              equal_int ~expected:(max l r) (code (best left right)))
-            orders)
-        orders;
+      (* An increase followed by a larger decrease is a usable decrease:
+         [suc y] for [y], then [x] for [suc (suc x)]. *)
+      assert_eq ~expected:lt (compose_order (d ~usable:false (-1)) (d 2));
+      assert_eq ~expected:lt (compose_order lt lt);
+      assert_eq ~expected:unknown (compose_order (d ~usable:false (-1)) le);
+      assert_eq ~expected:(d 0) (compose_order le (d 0));
+      (* A usable decrease wins over an unusable larger one; otherwise the
+         deeper wins and a tie keeps the first. *)
+      assert_eq ~expected:lt (best (d ~usable:false 2) lt);
+      assert_eq ~expected:lt (best lt (d ~usable:false 2));
+      assert_eq ~expected:(d 2) (best lt (d 2));
+      assert_eq ~expected:le (best le (d 0));
+      assert_eq ~expected:(d 0) (best (d 0) le);
+      (* The worse of two picks the unusable one unless it decreases more. *)
+      assert_eq ~expected:le (worst le lt);
+      assert_eq ~expected:lt (worst (d ~usable:false 2) lt);
+      assert_eq ~expected:le (worst lt le);
+      assert_eq ~expected:lt (worst (d ~usable:false 3) lt |> worst lt);
+      assert_eq ~expected:(d 1) (worst (d 2) (d 1));
+      (* Agda's notWorse. *)
+      require
+        (not_worse unknown (d (-1)))
+        "unknown is not worse than an increase";
+      require (not (not_worse unknown le)) "unknown is worse than le";
+      require (not (not_worse le lt)) "le is worse than lt";
+      require (not (not_worse le (d 0))) "unusable is worse than usable";
+      require (not_worse (d 0) le) "usable is not worse";
+      require (decreasing lt && not (decreasing le)) "decreasing";
+      require (not (decreasing (d ~usable:false 1))) "an unusable decrease");
+  it "should pack cells and sparse entries in sixteen bits" (fun () ->
       let columns = 20_000 in
       require (not (uses_dense_rows ~rows:1 ~columns)) "expected sparse rows";
-      let order column = List.nth orders (column mod 3) in
+      let order column =
+        match column mod 4 with
+        | 0 -> unknown
+        | 1 -> le
+        | 2 -> d (-16383)
+        | _ -> d 16383
+      in
       let sparse = matrix ~rows:1 ~columns (fun _ column -> order column) in
+      let dense = matrix ~rows:2 ~columns:4 (fun _ column -> order column) in
       List.iter
         (fun column -> assert_eq ~expected:(order column) (get sparse 0 column))
-        [ 0; 1; 2; 3; 4; 5; 4095; 4096; 16_383; 19_998; columns - 1 ]);
-  it "should pack entries with the shifts and masks the word model reads"
-    (fun () ->
-      (* Conformance with `packed-value`, `unpacked-column`, and
-         `unpacked-order` in size_change.agda. The expression restates the
-         packing of `matrix_rows`. *)
-      let largest = max_int lsr 2 in
-      List.iter
-        (fun column ->
-          for code = 0 to 2 do
-            let entry = (column lsl 2) lor code in
-            equal_int ~expected:((column * 4) + code) entry;
-            equal_int ~expected:column (entry lsr 2);
-            equal_int ~expected:code (entry land 3)
-          done)
-        ([ 0; 1; 2; 3; 4095; 4096; largest - 1; largest ]
-        @ List.init 60 (fun shift -> 1 lsl shift)
-        @ List.init 61 (fun shift -> largest lsr shift)));
+        [ 0; 1; 2; 3; 4; 5; 4095; 4096; 16_383; 19_998; columns - 1 ];
+      for column = 0 to 3 do
+        assert_eq ~expected:(order column) (get dense 1 column)
+      done);
   it "should ensure that cells outside the matrix are unknown" (fun () ->
-      let known = matrix ~rows:2 ~columns:3 (fun _ _ -> Lt) in
+      let known = matrix ~rows:2 ~columns:3 (fun _ _ -> lt) in
       for row = -2 to 4 do
         for column = -2 to 5 do
           let outside = row < 0 || row >= 2 || column < 0 || column >= 3 in
-          if outside then assert_eq ~expected:Unknown (get known row column)
+          if outside then assert_eq ~expected:unknown (get known row column)
         done
       done);
   it "should reject rows whose columns repeat, go back, or leave the matrix"
@@ -112,7 +149,7 @@ let () =
                          let rec each = function
                            | [] -> ()
                            | column :: rest ->
-                               emit column Lt;
+                               emit column lt;
                                each rest
                          in
                          each cells [@nontail]))))
@@ -120,63 +157,95 @@ let () =
         [ 3; 20_000 ];
       invalid_argument (fun () ->
           ignore (matrix_rows ~rows:(-1) ~columns:2 (fun _ _ -> ()))));
+  (* The definition of composition, cell by cell: [best] over the middle
+     parameters in increasing order, from unknown. *)
+  let reference_compose ~first ~second =
+    matrix ~rows:(rows second) ~columns:(columns first) (fun row column ->
+        let result = ref unknown in
+        for middle = 0 to min (columns second) (rows first) - 1 do
+          result :=
+            best !result
+              (compose_order (get second row middle) (get first middle column))
+        done;
+        !result)
+  in
   it "should compose sparse rows with dense and sparse rows" (fun () ->
       let wide = 144 in
       let first =
         matrix_rows ~rows:wide ~columns:wide (fun row emit ->
-            emit row Le;
-            if row + 2 < wide then emit (row + 2) Lt)
+            emit row le;
+            if row + 2 < wide then emit (row + 2) lt)
       in
       let compare right_rows =
         let second =
           matrix ~rows:right_rows ~columns:wide (fun row column ->
-              if row + 1 = column then Le
-              else if (2 * row) + 1 = column then Lt
-              else Unknown)
+              if row + 1 = column then d 0
+              else if (2 * row) + 1 = column then d ~usable:false (-1)
+              else unknown)
         in
-        let composed = compose ~first ~second in
-        for row = 0 to right_rows - 1 do
-          for column = 0 to wide - 1 do
-            let expected = ref Unknown in
-            for middle = 0 to wide - 1 do
-              expected :=
-                best !expected
-                  (compose_order (get second row middle)
-                     (get first middle column))
-            done;
-            assert_eq ~expected:!expected (get composed row column)
-          done
-        done
+        require
+          (equal (compose ~first ~second) (reference_compose ~first ~second))
+          "sparse composition"
       in
       compare 3;
-      compare wide;
-      let graph = create () in
-      add graph ~caller:0 ~callee:1 first;
-      add graph ~caller:0 ~callee:1 first;
-      equal_int ~expected:1 (edges graph));
+      compare wide);
   it "should compare matrices by their dimensions and cells" (fun () ->
-      let square = of_rows [ [ Lt; Le ]; [ Unknown; Le ] ] in
-      require (equal square (of_rows [ [ Lt; Le ]; [ Unknown; Le ] ])) "same";
-      require (not (equal square (of_rows [ [ Lt; Le ] ]))) "fewer rows";
+      let square = of_rows [ [ lt; le ]; [ unknown; le ] ] in
+      require (equal square (of_rows [ [ lt; le ]; [ unknown; le ] ])) "same";
+      require (not (equal square (of_rows [ [ lt; le ] ]))) "fewer rows";
       require
-        (not (equal square (of_rows [ [ Lt ]; [ Unknown ] ])))
+        (not (equal square (of_rows [ [ lt ]; [ unknown ] ])))
         "fewer columns";
       require
-        (not (equal square (of_rows [ [ Le; Le ]; [ Unknown; Le ] ])))
+        (not (equal square (of_rows [ [ le; le ]; [ unknown; le ] ])))
         "another cell";
       (* Wide matrices keep their known cells sparsely. *)
       let wide cell =
         matrix_rows ~rows:200 ~columns:200 (fun row emit -> emit row cell)
       in
-      require (equal (wide Lt) (wide Lt)) "same sparse cells";
-      require (not (equal (wide Lt) (wide Le))) "other sparse cells";
-      (* A graph records a call again when its matrix differs only in
-         dimensions. *)
-      let graph = create () in
-      add graph ~caller:0 ~callee:1 (of_rows [ [ Lt ] ]);
-      add graph ~caller:0 ~callee:1 (of_rows [ [ Lt; Unknown ] ]);
-      add graph ~caller:0 ~callee:1 (of_rows [ [ Lt ]; [ Unknown ] ]);
-      equal_int ~expected:3 (edges graph));
+      require (equal (wide lt) (wide lt)) "same sparse cells";
+      require (not (equal (wide lt) (wide le))) "other sparse cells");
+  it "should order matrices by their information as Agda does" (fun () ->
+      let show = function
+        | Less -> "less"
+        | Less_equal -> "less or equal"
+        | Equal -> "equal"
+        | Greater_equal -> "greater or equal"
+        | Greater -> "greater"
+        | Any -> "any"
+      in
+      let compare left right =
+        show (compare_information (of_rows left) (of_rows right))
+      in
+      Test.equal_string ~expected:"equal" (compare [ [ lt ] ] [ [ lt ] ]);
+      Test.equal_string ~expected:"less" (compare [ [ unknown ] ] [ [ lt ] ]);
+      Test.equal_string ~expected:"less" (compare [ [ le; lt ] ] [ [ lt; lt ] ]);
+      Test.equal_string ~expected:"greater"
+        (compare [ [ lt; le ] ] [ [ le; le ] ]);
+      Test.equal_string ~expected:"any" (compare [ [ lt; le ] ] [ [ le; lt ] ]);
+      (* Usability and depth that disagree are incomparable; a usable cell
+         of the same depth is only greater or equal. *)
+      Test.equal_string ~expected:"any"
+        (compare [ [ d ~usable:false 2 ] ] [ [ lt ] ]);
+      Test.equal_string ~expected:"greater or equal"
+        (compare [ [ d 0 ] ] [ [ le ] ]);
+      Test.equal_string ~expected:"less or equal"
+        (compare [ [ le; lt ] ] [ [ d 0; lt ] ]);
+      Test.equal_string ~expected:"any" (compare [ [ lt ] ] [ [ lt; lt ] ]);
+      Test.equal_string ~expected:"equal" (compare [] []);
+      (* Cell by cell, notWorse; an unknown cell is not worse than an
+         increase. *)
+      require
+        (not_worse_matrix
+           (of_rows [ [ lt; unknown ] ])
+           (of_rows [ [ le; d (-1) ] ]))
+        "not worse";
+      require
+        (not
+           (not_worse_matrix
+              (of_rows [ [ lt; unknown ] ])
+              (of_rows [ [ le; le ] ])))
+        "worse");
   it "should choose dense rows for small, empty, or short matrices" (fun () ->
       require (uses_dense_rows ~rows:128 ~columns:128) "small";
       require (uses_dense_rows ~rows:100_000 ~columns:0) "no columns";
@@ -188,146 +257,15 @@ let () =
         (fun () ->
           ignore
             (matrix_rows ~rows:Sys.max_array_length ~columns:200 (fun _ _ -> ()))));
-  it "should compose sparse matrices whose middle dimensions differ" (fun () ->
-      (* [second] names middle arguments that [first] does not have; those
-         relate nothing. *)
-      let first =
-        matrix_rows ~rows:150 ~columns:150 (fun row emit -> emit row Lt)
-      in
-      let second =
-        matrix_rows ~rows:150 ~columns:200 (fun row emit ->
-            emit row Le;
-            emit (row + 50) Lt)
-      in
-      let composed = compose ~first ~second in
-      for row = 0 to 149 do
-        for column = 0 to 149 do
-          let expected = ref Unknown in
-          for middle = 0 to 149 do
-            expected :=
-              best !expected
-                (compose_order (get second row middle) (get first middle column))
-          done;
-          assert_eq ~expected:!expected (get composed row column)
-        done
-      done);
-  it "should check agrees with the closure by its definition" (fun () ->
-      let order_of_code = function 0 -> Unknown | 1 -> Le | _ -> Lt in
-      let call_generator =
-        let open QCheck2.Gen in
-        map3
-          (fun from into codes -> { from; into; codes })
-          (int_range 0 3) (int_range 0 3)
-          (list_size (return 4) (int_range 0 2))
-      in
-      let call_matrix call =
-        let codes = Array.of_list call.codes in
-        matrix ~rows:2 ~columns:2 (fun row column ->
-            order_of_code codes.((row * 2) + column))
-      in
-      (* Compose adjacent pairs to a fixed point, then find the least function
-             with an idempotent self-call that decreases nothing. *)
-      let reference_check calls =
-        let edges =
-          ref
-            (List.map
-               (fun call -> (call.from, call.into, call_matrix call))
-               calls)
-        in
-        let known (caller, callee, relation) =
-          List.exists
-            (fun (other_caller, other_callee, other) ->
-              other_caller = caller && other_callee = callee
-              && equal other relation)
-            !edges
-        in
-        let changed = ref true in
-        while !changed do
-          changed := false;
-          List.iter
-            (fun (caller, middle, first) ->
-              List.iter
-                (fun (other, callee, second) ->
-                  let edge = (caller, callee, compose ~first ~second) in
-                  if other = middle && not (known edge) then (
-                    edges := edge :: !edges;
-                    changed := true))
-                !edges)
-            !edges
-        done;
-        List.fold_left
-          (fun failing (caller, callee, relation) ->
-            if
-              caller = callee && idempotent relation && not (decreases relation)
-            then
-              match failing with
-              | Some other when other <= caller -> failing
-              | _ -> Some caller
-            else failing)
-          None !edges
-      in
-      let checked calls =
-        let graph = create () in
-        List.iter
-          (fun call ->
-            add graph ~caller:call.from ~callee:call.into (call_matrix call))
-          calls;
-        check graph
-      in
-      let print_calls calls =
-        String.concat "; "
-          (List.map
-             (fun call ->
-               Printf.sprintf "%d->%d [%s]" call.from call.into
-                 (String.concat " " (List.map string_of_int call.codes)))
-             calls)
-      in
-      QCheck2.Test.check_exn
-        ~rand:(Random.State.make [| 0x5c7 |])
-        (QCheck2.Test.make ~name:"closure" ~count:2000 ~print:print_calls
-           QCheck2.Gen.(list_size (int_range 0 7) call_generator)
-           (fun calls -> checked calls = reference_check calls)));
-  it "should ensure that matrices compose through every middle argument"
-    (fun () ->
-      (* f x y calls g y x; g a b calls h a. *)
-      let first = of_rows [ [ Unknown; Le ]; [ Lt; Unknown ] ] in
-      let second = of_rows [ [ Lt; Unknown ] ] in
-      let composed = compose ~first ~second in
-      equal_int ~expected:1 (rows composed);
-      equal_int ~expected:2 (columns composed);
-      assert_eq ~expected:Unknown (get composed 0 0);
-      assert_eq ~expected:Lt (get composed 0 1);
-      assert_eq ~expected:Unknown (get composed 5 5);
-      let identity = of_rows [ [ Le; Unknown ]; [ Unknown; Le ] ] in
-      require (equal (compose ~first ~second:identity) first) "right identity";
-      require
-        (equal (compose ~first:identity ~second:first) first)
-        "left identity";
-      require (idempotent identity) "the identity is not idempotent";
-      require (not (decreases identity)) "the identity decreases");
   it "should ensure that composition agrees with its cell definition" (fun () ->
-      (* The definition of composition, cell by cell, as the reference. *)
-      let reference_compose ~first ~second =
-        matrix ~rows:(rows second) ~columns:(columns first) (fun row column ->
-            let result = ref Unknown in
-            for middle = 0 to min (columns second) (rows first) - 1 do
-              result :=
-                best !result
-                  (compose_order (get second row middle)
-                     (get first middle column))
-            done;
-            !result)
+      let orders =
+        [| unknown; le; lt; d (-1); d ~usable:false (-1); d 2; d 0 |]
       in
-      (* Deterministic matrices over every order, with mismatched middle sizes. *)
       let generated ~seed ~rows ~columns =
         matrix ~rows ~columns (fun row column ->
-            match
-              ((seed * 31) + (row * 7) + (column * 13) + (seed * row * column))
-              mod 3
-            with
-            | 0 -> Unknown
-            | 1 -> Le
-            | _ -> Lt)
+            orders.(((seed * 31) + (row * 7) + (column * 13)
+                    + (seed * row * column))
+                    mod Array.length orders))
       in
       let sizes = [ 0; 1; 2; 3; 5; 9 ] in
       List.iter
@@ -352,101 +290,121 @@ let () =
                 sizes)
             sizes)
         sizes;
-      (* Every 2×2 pair, exhaustively. *)
-      let all = [| Unknown; Le; Lt |] in
-      let of_code code =
-        matrix ~rows:2 ~columns:2 (fun row column ->
-            let digit = (row * 2) + column in
-            let rec power n = if n = 0 then 1 else 3 * power (n - 1) in
-            all.(code / power digit mod 3))
-      in
-      for left = 0 to 80 do
-        for right = 0 to 80 do
-          let first = of_code left and second = of_code right in
-          require
-            (equal (compose ~first ~second) (reference_compose ~first ~second))
-            "a 2×2 composition differs from its definition"
-        done
-      done);
-  it "should ensure that structural recursion terminates" (fun () ->
-      require (terminates [ (0, 0, [ [ Lt ] ]) ]) "f (suc n) = f n";
-      require (terminates [ (0, 0, [ [ Lt; Unknown ] ]) ]) "an ignored argument";
+      (* With a cutoff, composition is not associative, so the order of the
+         products matters. *)
+      let r = of_rows [ [ unknown; d ~usable:false (-1) ]; [ d 2; unknown ] ] in
+      let r2 = compose ~first:r ~second:r in
+      let r3 = compose ~first:r2 ~second:r in
       require
-        (terminates [ (0, 1, [ [ Lt ] ]); (1, 0, [ [ Lt ] ]) ])
+        (not
+           (equal (compose ~first:r ~second:r3) (compose ~first:r3 ~second:r)))
+        "composition with a cutoff is associative");
+  it "should ensure that matrices compose through every middle argument"
+    (fun () ->
+      (* f x y calls g y x; g a b calls h a. *)
+      let first = of_rows [ [ unknown; le ]; [ lt; unknown ] ] in
+      let second = of_rows [ [ lt; unknown ] ] in
+      let composed = compose ~first ~second in
+      equal_int ~expected:1 (rows composed);
+      equal_int ~expected:2 (columns composed);
+      assert_eq ~expected:unknown (get composed 0 0);
+      assert_eq ~expected:lt (get composed 0 1);
+      let identity = of_rows [ [ le; unknown ]; [ unknown; le ] ] in
+      require (equal (compose ~first ~second:identity) first) "right identity";
+      require
+        (equal (compose ~first:identity ~second:first) first)
+        "left identity";
+      require (idempotent identity) "the identity is not idempotent";
+      require (not (decreases identity)) "the identity decreases");
+  it "should ensure that structural recursion terminates" (fun () ->
+      require (terminates [ (0, 0, [ [ lt ] ]) ]) "f (suc n) = f n";
+      require (terminates [ (0, 0, [ [ lt; unknown ] ]) ]) "an ignored argument";
+      require
+        (terminates [ (0, 1, [ [ lt ] ]); (1, 0, [ [ lt ] ]) ])
         "even and odd";
       require
-        (terminates [ (0, 1, [ [ Le ] ]); (1, 0, [ [ Lt ] ]) ])
-        "one decreasing step in a cycle");
+        (terminates [ (0, 1, [ [ le ] ]); (1, 0, [ [ lt ] ]) ])
+        "one decreasing step in a cycle";
+      require
+        (not (terminates [ (0, 0, [ [ d ~usable:false 1 ] ]) ]))
+        "an unusable decrease");
   it "should ensure that lexicographic and permuted descent terminate"
     (fun () ->
-      (* Ackermann: ack m (suc n) calls ack m n and ack (suc m) _ calls ack m _. *)
       require
         (terminates
            [
-             (0, 0, [ [ Lt; Unknown ]; [ Unknown; Unknown ] ]);
-             (0, 0, [ [ Le; Unknown ]; [ Unknown; Lt ] ]);
+             (0, 0, [ [ lt; unknown ]; [ unknown; unknown ] ]);
+             (0, 0, [ [ le; unknown ]; [ unknown; lt ] ]);
            ])
         "lexicographic descent";
-      (* f (suc x) y = f y x: each call swaps, every two calls decrease both. *)
       require
-        (terminates [ (0, 0, [ [ Unknown; Le ]; [ Lt; Unknown ] ]) ])
-        "descent through a permutation");
-  it "should ensure that loops without descent are reported" (fun () ->
-      require (not (terminates [ (0, 0, [ [ Le ] ]) ])) "f n = f n";
-      require (not (terminates [ (0, 0, [ [ Unknown ] ]) ])) "f n = f (g n)";
-      require (not (terminates [ (0, 0, []) ])) "a constant loop";
+        (terminates [ (0, 0, [ [ unknown; le ]; [ lt; unknown ] ]) ])
+        "descent through a permutation";
+      (* f (suc (suc x)) y = f (suc y) x: an increase by one, then a
+         decrease by two. Pinned Agda 2.8.0 accepts it. *)
       require
-        (not (terminates [ (0, 1, [ [ Le ] ]); (1, 0, [ [ Le ] ]) ]))
-        "mutual recursion without descent";
-      require
-        (not (terminates [ (0, 0, [ [ Unknown; Le ]; [ Le; Unknown ] ]) ]))
-        "f x y = f y x";
-      (* The least failing function is reported. *)
-      assert_eq ~expected:(Some 1)
-        (check
-           (graph
-              [ (3, 3, [ [ Le ] ]); (1, 1, [ [ Le ] ]); (2, 2, [ [ Lt ] ]) ]));
-      require (terminates []) "an empty graph does not terminate");
-  it "should ensure that calls between components are not closed" (fun () ->
-      let chain = create ~max_edges:400 () in
-      for index = 1 to 299 do
-        add chain ~caller:index ~callee:(index - 1) (of_rows [ [ Le ] ])
-      done;
-      assert_eq ~expected:None (check chain);
-      (* A failing loop is found behind and in front of a chain. *)
-      let looping = create ~max_edges:400 () in
-      for index = 1 to 150 do
-        add looping ~caller:index ~callee:(index - 1) (of_rows [ [ Le ] ])
-      done;
-      add looping ~caller:75 ~callee:75 (of_rows [ [ Le ] ]);
-      add looping ~caller:0 ~callee:0 (of_rows [ [ Lt ] ]);
-      assert_eq ~expected:(Some 75) (check looping);
-      (* Mutual recursion stays one component and keeps its closure. *)
+        (terminates
+           [
+             ( 0,
+               0,
+               [
+                 [ d 0; unknown; unknown ];
+                 [ unknown; unknown; d ~usable:false (-1) ];
+                 [ unknown; d 2; unknown ];
+               ] );
+           ])
+        "an increase cancelled by a larger decrease");
+  it "should keep only the least informative calls, as Agda does" (fun () ->
+      (* f (suc zero) y = f y zero: Agda keeps the call, which repeats
+         without a decrease, and drops its square, which decreases. *)
       require
         (not
            (terminates
               [
-                (0, 1, [ [ Le ] ]);
-                (1, 2, [ [ Lt ] ]);
-                (2, 0, [ [ Unknown ] ]);
-                (3, 0, [ [ Lt ] ]);
+                ( 0,
+                  0,
+                  [
+                    [ d 0; unknown; unknown ];
+                    [ unknown; unknown; le ];
+                    [ unknown; lt; le ];
+                  ] );
+              ]))
+        "the square is more informative";
+      (* A call less informative than one recorded replaces it; one at
+         least as informative is dropped. *)
+      let graph = create () in
+      add graph ~caller:0 ~callee:0 (of_rows [ [ lt ] ]);
+      add graph ~caller:0 ~callee:0 (of_rows [ [ lt ] ]);
+      add graph ~caller:0 ~callee:0 (of_rows [ [ d 2 ] ]);
+      equal_int ~expected:1 (edges graph);
+      add graph ~caller:0 ~callee:0 (of_rows [ [ le ] ]);
+      equal_int ~expected:2 (edges graph);
+      assert_eq ~expected:(Some 0) (check graph));
+  it "should ensure that loops without descent are reported" (fun () ->
+      require (not (terminates [ (0, 0, [ [ le ] ]) ])) "f n = f n";
+      require (not (terminates [ (0, 0, [ [ unknown ] ]) ])) "f n = f (g n)";
+      require (not (terminates [ (0, 0, []) ])) "a constant loop";
+      require
+        (not (terminates [ (0, 1, [ [ le ] ]); (1, 0, [ [ le ] ]) ]))
+        "mutual recursion without descent";
+      require
+        (not (terminates [ (0, 0, [ [ unknown; le ]; [ le; unknown ] ]) ]))
+        "f x y = f y x";
+      require
+        (not
+           (terminates
+              [
+                (0, 1, [ [ le ] ]); (1, 2, [ [ lt ] ]); (2, 0, [ [ unknown ] ]);
               ]))
         "a cycle through an unknown argument";
-      require
-        (terminates
-           [
-             (0, 1, [ [ Le ] ]);
-             (1, 2, [ [ Lt ] ]);
-             (2, 0, [ [ Le ] ]);
-             (3, 0, [ [ Le ] ]);
-           ])
-        "a cycle with one decreasing call");
-  it "should ensure that duplicate calls and limits are bounded" (fun () ->
-      let graph = create () in
-      let call = of_rows [ [ Lt ] ] in
-      add graph ~caller:0 ~callee:0 call;
-      add graph ~caller:0 ~callee:0 (of_rows [ [ Lt ] ]);
-      equal_int ~expected:1 (edges graph);
+      (* The least failing function is reported. *)
+      assert_eq ~expected:(Some 1)
+        (check
+           (graph
+              [ (3, 3, [ [ le ] ]); (1, 1, [ [ le ] ]); (2, 2, [ [ lt ] ]) ]));
+      require (terminates []) "an empty graph does not terminate");
+  it "should ensure that calls and their closure are bounded" (fun () ->
+      let call = of_rows [ [ lt ] ] in
       let small = create ~max_edges:1 () in
       add small ~caller:0 ~callee:1 call;
       raises ~expected:"Size_change.Resource_exhausted"
@@ -466,19 +424,19 @@ let () =
         ~matches:(function Resource_exhausted -> true | _ -> false)
         (fun () -> add empty ~caller:0 ~callee:0 call);
       invalid_argument (fun () -> ignore (create ~max_edges:(-1) ()));
+      invalid_argument (fun () -> ignore (create ~cutoff:(-1) ()));
       invalid_argument (fun () ->
-          ignore (matrix ~rows:(-1) ~columns:0 (fun _ _ -> Le)));
+          ignore (matrix ~rows:(-1) ~columns:0 (fun _ _ -> le)));
       invalid_argument (fun () ->
-          ignore (matrix ~rows:0 ~columns:(-1) (fun _ _ -> Le))));
+          ignore (matrix ~rows:0 ~columns:(-1) (fun _ _ -> le))));
   it "should ensure that comparisons do not allocate" (fun () ->
-      let call = of_rows [ [ Lt; Le ]; [ Unknown; Lt ] ] in
+      let call = of_rows [ [ lt; le ]; [ unknown; lt ] ] in
       measure_allocation "size_change_get" ~iterations:100_000 ~expected:200_000
         (fun () ->
           let total = ref 0 in
           for _ = 1 to 100_000 do
-            match compose_order (get call 0 0) (get call 1 1) with
-            | Lt -> total := !total + 2
-            | Le -> total := !total + 1
-            | Unknown -> ()
+            let order = compose_order (get call 0 0) (get call 1 1) in
+            if decreasing order then total := !total + 2
+            else if order <> unknown then total := !total + 1
           done;
           !total))

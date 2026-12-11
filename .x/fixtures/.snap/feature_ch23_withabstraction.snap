@@ -22,7 +22,7 @@ ex21_rewriting_needs_equation	reject	rejected	ch23_withabstraction/ex21_rewritin
 ex22_rewriting_wrong_direction	reject	rejected	ch23_withabstraction/ex22_rewriting_wrong_direction.agda:16:32: typing: P ((a + 0) + 0) !=< P (a + 0)
 ex23_abstraction_equality	accept	accepted
 ex24_case_alternative	accept	accepted
-ex25_termination_under_abstraction	reject	rejected	ch23_withabstraction/ex25_termination_under_abstraction.agda:18:1: typing: termination checking failed for fails: a recursive call does not decrease any argument
+ex25_termination_under_abstraction	reject	rejected	ch23_withabstraction/ex25_termination_under_abstraction.agda:19:1: typing: termination checking failed for fails-with-1: a recursive call does not decrease any argument
 ex26_termination_call_abstracted	accept	accepted
 ex27_helper_translation	accept	accepted
 ex28_ill_typed_pair	reject	rejected	ch23_withabstraction/ex28_ill_typed_pair.agda:17:1: typing: the type of the generated with-function is not well-formed: B (p .fst) !=< B w

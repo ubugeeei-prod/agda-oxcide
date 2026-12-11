@@ -91,3 +91,7 @@ val instance_search_depth : t -> int
 val inversion_max_depth : t -> int
 (** The bound on nested inversions of a function's clauses,
     [--inversion-max-depth]. *)
+
+val termination_depth : t -> int
+(** How far the termination checker counts a decrease or an increase,
+    [--termination-depth] (default 1). *)

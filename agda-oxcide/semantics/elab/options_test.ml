@@ -191,6 +191,9 @@ let () =
       assert_eq ~expected:(Some "--no-require-unique-meta-solutions")
         (unsupported [ "--no-require-unique-meta-solutions" ]);
       assert_eq ~expected:None (unsupported [ "--instance-search-depth 10" ]);
+      assert_eq ~expected:None (unsupported [ "--termination-depth=2" ]);
+      assert_eq ~expected:(Some "--termination-depth")
+        (unsupported [ "--termination-depth=0" ]);
       assert_eq ~expected:None (unsupported [ "--no-qualified-instances" ]);
       assert_eq ~expected:(Some "--instance-search-depth")
         (unsupported [ "--instance-search-depth=deep" ]);
@@ -300,6 +303,9 @@ let () =
         (Options.inversion_max_depth (options [ "--inversion-max-depth=10" ]));
       assert_eq ~expected:(Some "--inversion-max-depth")
         (Options.unsupported (options [ "--inversion-max-depth=-1" ]));
+      assert_eq ~expected:1 (Options.termination_depth Options.default);
+      assert_eq ~expected:3
+        (Options.termination_depth (options [ "--termination-depth=3" ]));
       (* Options that imply others, as Agda's accessors report them. *)
       let cubical = options [ "--cubical" ] in
       assert_eq ~expected:(true, true, true)

@@ -1067,7 +1067,68 @@ f1 (suc x) = x
 f2 zero = (f2 (suc (f0 zero)))
 f2 (suc zero) = (suc zero)
 f2 (suc (suc x)) = (f2 x)
-|})
+|});
+  it "should compare arguments with patterns as Agda's compareTerm' does"
+    (fun () ->
+      (* Pinned Agda 2.8.0 rejects the first: it counts the closed [zero]
+         below [suc zero], but keeps only the least informative of the
+         composed calls, and the call itself repeats without a decrease.
+         The same holds with the literal [0] and the pattern [1]. *)
+      rejects
+        "f : ℕ → ℕ → ℕ\n\
+         f zero y = zero\n\
+         f (suc zero) y = f y zero\n\
+         f (suc (suc x)) y = y\n"
+        "termination checking failed for f";
+      rejects
+        "f : ℕ → ℕ → ℕ\nf zero y = zero\nf 1 y = f y 0\nf (suc (suc x)) y = y\n"
+        "termination checking failed for f";
+      (* Agda accepts these: [suc zero] is below [suc (suc zero)]; an
+         increase by one is cancelled by a decrease by two; a nullary
+         constructor is not larger than any pattern. *)
+      accepts
+        {|f : ℕ → ℕ → ℕ
+f zero y = zero
+f (suc zero) y = y
+f (suc (suc zero)) y = f y (suc zero)
+f (suc (suc (suc x))) y = y
+g : ℕ → ℕ → ℕ
+g zero y = zero
+g (suc zero) y = y
+g (suc (suc x)) y = g (suc y) x
+mutual
+  h : ℕ → ℕ → ℕ
+  h zero y = suc (k y)
+  h (suc x) zero = l x
+  h (suc x) (suc y) = suc (l x)
+  k : ℕ → ℕ
+  k zero = zero
+  k (suc zero) = zero
+  k (suc (suc x)) = l (suc x)
+  l : ℕ → ℕ
+  l x = h zero zero
+|};
+      (* A loop that does not decrease stays rejected. *)
+      rejects
+        "f : ℕ → ℕ → ℕ\n\
+         f zero y = zero\n\
+         f (suc zero) y = f y (suc zero)\n\
+         f (suc (suc x)) y = y\n"
+        "termination checking failed for f");
+  it "should count a decrease up to the termination depth" (fun () ->
+      (* [f → g] decreases by two and [g → f] increases by one. Agda accepts
+         this at depth 2 and rejects it at the default depth 1. *)
+      let body =
+        {|f : ℕ → ℕ
+g : ℕ → ℕ
+f zero = zero
+f (suc zero) = suc zero
+f (suc (suc x)) = g x
+g y = f (suc y)
+|}
+      in
+      accepts ~options:"{-# OPTIONS --termination-depth=2 #-}\n" body;
+      rejects body "termination checking failed")
 
 (* Generated call graphs compared with pinned Agda 2.8.0. *)
 let () =
@@ -1193,14 +1254,8 @@ let () =
   let agda =
     "TTATATATTTTTATTTATTTTTATTTTTATTTTTATATTTTTTTTTTATAATTTAAAATTATTTATATAATATTATTTAATTTATTTAATATTTTTATATTTTTATATTATAAATATTTTATAATTTATTTTTAAATTATTATATTAATTTTATATTTTTTTTTTTTTTTATTTATTTTTTATTATTTTTTTTTTTATATATTTTAAATTATTTTTTTATTTTATTTTTATTTTTATTATTTAATAAAATTATTATATTTATTATATATAAAATATTTTATTATAAATAATAATTAAAAAATTTTTTTAAATTAATTATTAATATATATTATTTTTAAATAATAATTATAATTATTTTTTTTTTATTATTTTTTTTATATTATTTTATTTTTATTTTATTATTTTTTATATATATATATTTTTATATATATATTTAATTAATTATTTTTTTATTTTATTTTTTATATAATAAATAATTATATTTTTTTTTAAATTTTTTTTTTTTTTTTATTTAATATTTTTAATATTTTAATTATTTTTAATTTTTATTTTTATATTATAAATTATTAAATTAATTTATATTATTTATTTTAATTTTTATATAAAAAATTTTTTTTTTTTTTTAATAAATTAATTTATTTTTTTTTTTTATTTTATTTTTTTTAATATTTTTTATAATAATTTTATAATTTTTTTATTTTTATATTTTTTTTTTTTATAAATAATTTTTTATTTTTTAATTTTTTATTTTAATATATTTTAATTTTTTATTTATATTTTAATTTTATAATTATATTTTTTTAATATTATTTTTATAAAATTTATATTTAATTATAATATAAATTAAAAATTTTTTATTTTTTATAATATTATATTATTAAATTTATTTTATATATTTTTATTTTTTTATTTTTTTTTATAATAAATAATTATTTATTTTATTTTTTATATATTATTTTTAATTTTATTTTATATATTAATTATTATTTTATTTAATATTTTTATTTTTTTTATTTTTATATATAATTTTTTTATTTTATATTTTTAATTTTTAATAAATTATAATTTATATATTTTTTAATTTTTAATTTTTTTATTTTTTATAAATATTTTTTTTTAAAATATTATTTATTATTTTATTTTTTTAATTTTTTATAAATATTTATTTTTTTTAATTTTTAATTTATTTTATTTTATAATTTTTTTTTTTTTAATTTTTTATAATATTTTTTATTTTTAATTATATTATTAATATTTATTTATTATTTATTTTTTAAATTTATAAATTTTTTTATTTATATTATATTTTTTTATTATTATTATTTATTAAATTATTTTTAAAAATTTTTATATTTTTAATTTTTTTTTATATTTTAATTAATTTTATATTTTTTTTATATTATAATATTATATATTTAAATTATTTTTATATTTTATTTTAAATTATTTTTAATTTATATATTATTTTATAATATTTTTTATTTTTTTTTTTATTTTTAT"
   in
-  (* Cases agx decides differently. agx accepts these, which Agda rejects:
-     Agda keeps only the least informative of the composed calls, so the
-     call that repeats without a decrease survives. *)
-  let accepted_by_agx = [ 189; 715 ] in
-  (* agx rejects these, which Agda accepts: Agda counts a nullary
-     constructor as not larger than any pattern, and keeps the depth of an
-     increase. *)
-  let rejected_by_agx = [ 555; 1053; 1422 ] in
+  (* Cases agx decides differently: none. *)
+  let accepted_by_agx = [] and rejected_by_agx = [] in
   it "should decide generated call graphs as pinned Agda does" (fun () ->
       let cases = cases 1 1500 in
       Test.equal_string ~expected:"e5c2ecc59d0598828a979aa6024ed7b1"

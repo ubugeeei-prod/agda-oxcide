@@ -158,6 +158,7 @@ type t = {
   option_warnings : (Warnings.name * string) list;
   instance_search_depth : int;
   inversion_max_depth : int;
+  termination_depth : int;
   (* Options outside the flags that agx does not implement, newest first. *)
   refused : string list;
 }
@@ -171,6 +172,7 @@ let default =
     instance_search_depth = 500;
     (* Upstream's default, as [Core.default_max_inversion_depth]. *)
     inversion_max_depth = 50;
+    termination_depth = 1;
     refused = [];
   }
 
@@ -256,6 +258,7 @@ let backtracking_instance_search options =
 
 let instance_search_depth options = options.instance_search_depth
 let inversion_max_depth options = options.inversion_max_depth
+let termination_depth options = options.termination_depth
 
 let enable_cubical variant options =
   { options with cubical = Some variant }
@@ -382,6 +385,11 @@ let take_argument options name argument =
       match int_of_string_opt argument with
       | Some depth when depth >= 0 ->
           { options with inversion_max_depth = depth }
+      | _ -> { options with refused = ("--" ^ name) :: options.refused })
+  | "termination-depth" -> (
+      (* Agda counts a decrease or an increase up to this depth. *)
+      match int_of_string_opt argument with
+      | Some depth when depth >= 1 -> { options with termination_depth = depth }
       | _ -> { options with refused = ("--" ^ name) :: options.refused })
   | _ -> { options with refused = ("--" ^ name) :: options.refused }
 

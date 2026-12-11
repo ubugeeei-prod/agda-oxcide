@@ -1,7 +1,7 @@
 open Core
 open Session
 
-type order = Size_change.order = Unknown | Le | Lt
+type order = Size_change.order
 
 let is_opaque = function VDef (id, []) -> id = Core.erased | _ -> false
 
@@ -34,132 +34,150 @@ type sizes = { successor : int; bound : int -> value option }
 
 let no_sizes = { successor = -1; bound = (fun _ -> None) }
 
-(* Agda counts how much smaller an argument is: [Some k] is a decrease by
-   [k], negative for an increase, and [None] is unknown. A successor of
-   sizes moves it by one in either direction, so a later decrease can
-   cancel an increase: [j : Size< ↑ k] is below the pattern [↑ k]. A cell
-   of the call matrix keeps only the sign, as Agda's default cutoff does. *)
-let order_of = function
-  | Some depth when depth > 0 -> Lt
-  | Some 0 -> Le
-  | Some _ | None -> Unknown
+(* What Agda's comparison reads besides the two values: the constructors of
+   ℕ, which a literal stands for, how far a constructor is above its
+   fields, the sizes, and the cutoff, Agda's [--termination-depth] less
+   one. *)
+type context = {
+  store : Core.t;
+  zero : int;
+  suc : int;
+  offset : int -> int;
+  sizes : sizes;
+  cutoff : int;
+}
 
-(* How a call argument relates to a parameter pattern of the caller. *)
-let rec compare_size ?(sizes = no_sizes) core size argument pattern =
-  order_of (compare_depth ~sizes core size argument pattern)
+(* The shapes of a pattern and of a term that Agda's comparison tells apart.
+   The fields of a constructor are in order. A literal of ℕ is its
+   constructor form, as Agda's [constructorForm] gives it; a pattern of ℕ is
+   a constructor pattern, as agx's case tree splits on the constructors. *)
+type shape =
+  | Variable of int * value
+  | Constructor of int * value list
+  | Successor of value
+  | Other
 
-and compare_depth ~sizes core size argument pattern =
-  let argument = Core.force core argument in
-  let pattern = Core.force core pattern in
-  let successor = function
-    | VDef (id, [ EApp inner ]) when id = sizes.successor -> Some inner
-    | _ -> None
-  in
-  if is_opaque argument || is_opaque pattern then None
-  else if same_shape core size argument pattern then Some 0
+let shape context value =
+  match Core.force context.store value with
+  | VRigid (level, spine)
+    when List.for_all (function EApp _ | EProj _ -> true) spine ->
+      (* Agda strips the projections of an inductive record, so [x .fst]
+         is [x], and an applied variable is the variable. *)
+      Variable (level, value)
+  | VCon (constructor, fields) -> Constructor (constructor, List.rev fields)
+  | VLit (Nat 0) when context.zero >= 0 -> Constructor (context.zero, [])
+  | VLit (Nat number) when context.suc >= 0 && number > 0 ->
+      Constructor (context.suc, [ VLit (Nat (number - 1)) ])
+  | VDef (id, [ EApp inner ]) when id = context.sizes.successor ->
+      Successor inner
+  | _ -> Other
+
+let le = Size_change.le
+let unknown = Size_change.unknown
+
+(* Agda's [supremum]: a right fold of [maxO] from unknown. *)
+let supremum orders = List.fold_right Size_change.best orders unknown
+
+(* Agda's [subTerm]: whether [term] is [pattern] or a part of it. *)
+let rec sub_term context size term pattern =
+  if equal context size term pattern then le
   else
-    match (successor argument, successor pattern) with
-    | Some argument, Some pattern ->
-        compare_depth ~sizes core size argument pattern
-    | Some argument, None ->
-        Option.map pred (compare_depth ~sizes core size argument pattern)
-    | None, Some inner ->
-        Option.map succ (compare_depth ~sizes core size argument inner)
-    | None, None -> (
-        match structural ~sizes core size argument pattern with
-        | Lt -> Some 1
-        | Le -> Some 0
-        | Unknown -> (
-            match constructed ~sizes core size argument pattern with
-            | None -> bounded ~sizes core size argument pattern
-            | depth -> depth))
+    match shape context pattern with
+    | Constructor (_, fields) ->
+        Size_change.set_usable true
+          (Size_change.increase (-1)
+             (supremum (List.map (sub_term context size term) fields)))
+    | Variable _ | Successor _ | Other -> unknown
 
-(* A constructor application is one step above its fields. Upstream's
-   [compareTerm'] takes the infimum of the fields' orders, each within the
-   default cutoff of one, and increases it by one. An unrelated field
-   leaves the application unrelated. A record constructor does not
-   increase: with a record pair [_,_], Agda 2.8.0 accepts
-   [g (x , y) = f (w x)] after [f (w (c x)) = g (x , x)] when [w]
-   constructs a record, with or without eta, and rejects it when [w] is a
-   datatype constructor. *)
-and constructed ~sizes core size argument pattern =
-  match argument with
-  | VCon (constructor, (_ :: _ as fields)) ->
-      let step =
-        if
-          (Core.datatype_info core
-             (Core.constructor_info core constructor).datatype)
-            .record
-        then 0
-        else 1
-      in
-      let rec infimum depth = function
-        | [] -> Some (depth - step)
-        | field :: rest -> (
-            match compare_depth ~sizes core size field pattern with
-            | None -> None
-            | Some found -> infimum (min depth (min found 1)) rest)
-      in
-      infimum 1 fields
-  | _ -> None
+(* Agda's [equal] in [subTerm]: the same constructors over the same
+   variables. *)
+and equal context size term pattern =
+  match (Core.force context.store term, shape context pattern) with
+  | (VRigid (_, []) as variable), Variable (_, value) ->
+      same_shape context.store size variable value
+  | term, Constructor (constructor, fields) -> (
+      match shape context term with
+      | Constructor (other, arguments) ->
+          other = constructor
+          && List.length arguments = List.length fields
+          && List.for_all2 (equal context size) arguments fields
+      | Variable _ | Successor _ | Other -> false)
+  | _ -> false
 
-and bounded ~sizes core size argument pattern =
-  match (argument, pattern) with
-  | VRigid (variable, []), VRigid (_, []) -> (
-      match sizes.bound variable with
-      | Some above ->
-          Option.map succ (compare_depth ~sizes core size above pattern)
-      | None -> None)
-  | _ -> None
+(* Agda's [compareTerm']: how a call argument relates to a parameter
+   pattern of the caller. *)
+let rec compare_term context size argument pattern =
+  if is_opaque (Core.force context.store argument) then unknown
+  else
+    match (shape context argument, shape context pattern) with
+    | Variable (level, value), _ -> (
+        match shape context pattern with
+        | Variable (_, other) when same_shape context.store size value other ->
+            le
+        | _ -> compare_variable context size level pattern)
+    | Successor argument, Successor pattern ->
+        compare_term context size argument pattern
+    | Successor argument, _ ->
+        Size_change.increase 1 (compare_term context size argument pattern)
+    | Constructor _, Constructor (constructor, fields)
+      when List.exists
+             (fun field ->
+               match
+                 Size_change.depth (sub_term context size argument field)
+               with
+               | Some depth -> depth >= 0
+               | None -> false)
+             fields ->
+        Size_change.decr ~cutoff:context.cutoff ~usable:true
+          (context.offset constructor)
+    | Constructor (constructor, arguments), Constructor (other, fields)
+      when constructor = other ->
+        (* Agda's [compareConArgs]. *)
+        if List.length arguments <> List.length fields then unknown
+        else
+          List.fold_left2
+            (fun order argument field ->
+              Size_change.compose_order ~cutoff:context.cutoff order
+                (compare_term context size argument field))
+            le arguments fields
+    | Constructor (_, []), _ -> le
+    | Constructor (constructor, first :: rest), _ ->
+        (* Agda's [infimum], a left fold of [minO]. *)
+        Size_change.increase
+          (context.offset constructor)
+          (List.fold_left
+             (fun order argument ->
+               Size_change.worst order
+                 (compare_term context size argument pattern))
+             (compare_term context size first pattern)
+             rest)
+    | Other, _ ->
+        (* Agda's [subTerm] on anything else: without dot patterns, nothing
+           else equals a pattern. *)
+        unknown
 
-and structural ~sizes core size argument pattern =
-  let compare_size = compare_size ~sizes in
-  let applied () =
-    match argument with
-    | VRigid (variable, _ :: _) ->
-        compare_size core size (VRigid (variable, [])) pattern
-    | _ -> Unknown
-  in
-  match pattern with
-  | VCon (constructor, fields) -> (
-      let rec contained = function
-        | [] -> Unknown
-        | field :: rest -> (
-            match compare_size core size argument field with
-            | Unknown -> contained rest
-            | Lt -> Lt
-            | Le ->
-                let datatype =
-                  (Core.constructor_info core constructor).datatype
-                in
-                if not (Core.eta_record core datatype) then Lt
-                else if
-                  List.exists
-                    (fun field -> compare_size core size argument field = Lt)
-                    rest
-                then Lt
-                else Le)
-      in
-      (* Eta can introduce a record constructor around any neutral receiver.
-           Dropping that wrapper preserves only the descent of the field. *)
-      match contained fields with
-      | (Lt | Le) as order -> order
-      | Unknown -> (
-          match argument with
-          | VCon (other, others)
-            when other = constructor && List.length others = List.length fields
-            ->
-              let orders = List.map2 (compare_size core size) others fields in
-              if List.mem Unknown orders then Unknown
-              else if List.mem Lt orders then Lt
-              else Le
-          | _ -> applied ()))
-  | VLit (Nat number) -> (
-      (* The proper subterms of a compact numeral are its predecessors. *)
-      match argument with
-      | VLit (Nat smaller) when smaller < number -> Lt
-      | _ -> Unknown)
-  | _ -> applied ()
+(* Agda's [compareVar]: how a variable of the call relates to a pattern. *)
+and compare_variable context size level pattern =
+  match shape context pattern with
+  | Variable (_, value) -> (
+      if same_shape context.store size (VRigid (level, [])) value then le
+      else
+        (* A bound of sizes is compared with a bare pattern variable. *)
+        match (context.sizes.bound level, value) with
+        | Some above, VRigid (_, []) ->
+            Size_change.set_usable true
+              (Size_change.increase (-1)
+                 (compare_term context size above pattern))
+        | _ -> unknown)
+  | Successor inner ->
+      Size_change.set_usable true
+        (Size_change.increase (-1) (compare_variable context size level inner))
+  | Constructor (constructor, fields) ->
+      Size_change.set_usable true
+        (Size_change.increase
+           (-context.offset constructor)
+           (supremum (List.map (compare_variable context size level) fields)))
+  | Other -> unknown
 
 (* Agda looks through a function marked INLINE when it checks termination.
    Such a function defined without patterns is replaced, at a call with
@@ -594,79 +612,87 @@ let check e group =
   (* The roots of the components in the order Agda checks them: each after
      those it calls. A component is cyclic when it has a call inside. *)
   let roots = ref [] and cyclic = Hashtbl.create 8 in
-  (try
-     let successors = Hashtbl.create 8 in
-     List.iter
-       (fun (id, _, _, tree) ->
-         let found = ref (mentioned [] (Core.global core id).type_) in
-         let rec visit count = function
-           | Bind rest -> visit (count + 1) rest
-           | Bound (term, rest) ->
-               found := clause_mentions 8 count !found term;
-               visit (count + 1) rest
-           | Body term -> found := clause_mentions 8 count !found term
-           | Split { branches; _ } ->
-               Iarray.iter
-                 (function
-                   | Some (fields, subtree) -> visit (count + fields) subtree
-                   | None -> ())
-                 branches
-           | Split_literal { cases; fallback; _ } ->
-               Iarray.iter (fun (_, subtree) -> visit count subtree) cases;
-               visit count fallback
-           | Copattern { fields; _ } ->
-               Iarray.iter (fun field -> found := field :: !found) fields
-           | Unreachable -> ()
-         in
-         Core.tick core;
-         visit 0 tree;
-         Hashtbl.replace successors id
-           (List.filter (fun other -> group_member other functions) !found))
-       functions;
-     (* Tarjan's algorithm over the group, which is bounded by its size. *)
-     let index = Hashtbl.create 8 and low = Hashtbl.create 8 in
-     let stack = ref [] and counter = ref 0 in
-     let rec connect id =
-       Hashtbl.replace index id !counter;
-       Hashtbl.replace low id !counter;
-       incr counter;
-       stack := id :: !stack;
-       List.iter
-         (fun next ->
-           Core.tick core;
-           if not (Hashtbl.mem index next) then (
-             connect next;
-             Hashtbl.replace low id
-               (min (Hashtbl.find low id) (Hashtbl.find low next)))
-           else if not (Hashtbl.mem component next) then
-             Hashtbl.replace low id
-               (min (Hashtbl.find low id) (Hashtbl.find index next)))
-         (Option.value ~default:[] (Hashtbl.find_opt successors id));
-       if Hashtbl.find low id = Hashtbl.find index id then (
-         roots := id :: !roots;
-         let rec pop () =
-           match !stack with
-           | member :: rest ->
-               stack := rest;
-               Hashtbl.replace component member id;
-               if member <> id then (
-                 Hashtbl.replace cyclic id ();
-                 pop ())
-           | [] -> ()
-         in
-         pop ();
-         if
-           List.mem id
-             (Option.value ~default:[] (Hashtbl.find_opt successors id))
-         then Hashtbl.replace cyclic id ())
-     in
-     List.iter
-       (fun (id, _, _, _) -> if not (Hashtbl.mem index id) then connect id)
-       functions;
-     roots := List.rev !roots
-   with error ->
-     restore ();
-     raise error);
+  (match functions with
+  | [ (id, _, _, _) ] ->
+      (* Most groups are one function. Without a self-call the walk records
+         nothing, so its clauses need not be read for one. *)
+      Hashtbl.replace component id id;
+      Hashtbl.replace cyclic id ();
+      roots := [ id ]
+  | _ -> (
+      try
+        let successors = Hashtbl.create 8 in
+        List.iter
+          (fun (id, _, _, tree) ->
+            let found = ref (mentioned [] (Core.global core id).type_) in
+            let rec visit count = function
+              | Bind rest -> visit (count + 1) rest
+              | Bound (term, rest) ->
+                  found := clause_mentions 8 count !found term;
+                  visit (count + 1) rest
+              | Body term -> found := clause_mentions 8 count !found term
+              | Split { branches; _ } ->
+                  Iarray.iter
+                    (function
+                      | Some (fields, subtree) -> visit (count + fields) subtree
+                      | None -> ())
+                    branches
+              | Split_literal { cases; fallback; _ } ->
+                  Iarray.iter (fun (_, subtree) -> visit count subtree) cases;
+                  visit count fallback
+              | Copattern { fields; _ } ->
+                  Iarray.iter (fun field -> found := field :: !found) fields
+              | Unreachable -> ()
+            in
+            Core.tick core;
+            visit 0 tree;
+            Hashtbl.replace successors id
+              (List.filter (fun other -> group_member other functions) !found))
+          functions;
+        (* Tarjan's algorithm over the group, which is bounded by its size. *)
+        let index = Hashtbl.create 8 and low = Hashtbl.create 8 in
+        let stack = ref [] and counter = ref 0 in
+        let rec connect id =
+          Hashtbl.replace index id !counter;
+          Hashtbl.replace low id !counter;
+          incr counter;
+          stack := id :: !stack;
+          List.iter
+            (fun next ->
+              Core.tick core;
+              if not (Hashtbl.mem index next) then (
+                connect next;
+                Hashtbl.replace low id
+                  (min (Hashtbl.find low id) (Hashtbl.find low next)))
+              else if not (Hashtbl.mem component next) then
+                Hashtbl.replace low id
+                  (min (Hashtbl.find low id) (Hashtbl.find index next)))
+            (Option.value ~default:[] (Hashtbl.find_opt successors id));
+          if Hashtbl.find low id = Hashtbl.find index id then (
+            roots := id :: !roots;
+            let rec pop () =
+              match !stack with
+              | member :: rest ->
+                  stack := rest;
+                  Hashtbl.replace component member id;
+                  if member <> id then (
+                    Hashtbl.replace cyclic id ();
+                    pop ())
+              | [] -> ()
+            in
+            pop ();
+            if
+              List.mem id
+                (Option.value ~default:[] (Hashtbl.find_opt successors id))
+            then Hashtbl.replace cyclic id ())
+        in
+        List.iter
+          (fun (id, _, _, _) -> if not (Hashtbl.mem index id) then connect id)
+          functions;
+        roots := List.rev !roots
+      with error ->
+        restore ();
+        raise error));
   (* Whether Agda has confirmed that a component terminates: one without a
      cycle at once, another once it is checked. *)
   let confirmed = Hashtbl.create 8 in
@@ -694,11 +720,6 @@ let check e group =
         || has_calls fallback
     | Body term -> may_call functions term
     | Unreachable | Copattern _ -> false
-  in
-  let arity id =
-    match List.find_opt (fun (other, _, _, _) -> other = id) functions with
-    | Some (_, _, _, tree) -> tree_arity e core ~kept:(fun _ -> false) tree
-    | None -> 0
   in
   (* While Agda checks a component, it unfolds only the functions whose
      termination it has confirmed: none of the component, and those of the
@@ -763,19 +784,22 @@ let check e group =
   in
   (* The guardedness of a call from [caller] that is eliminated by
      [projections] recursive coinductive projections. *)
+  let cutoff = Options.termination_depth e.options - 1 in
+  (* Agda's guardedness of a call, the corner of its matrix: unknown in an
+     argument of a function or a variable, and otherwise the number of
+     recursive coinductive projections that define [caller] less the
+     [projections] that eliminate the call. agx counts them in guarded groups
+     only, where the corner can be evidence of termination. *)
   let corner ~guarded caller projections =
-    if not guarded_group then None
+    if not guarded then Size_change.unknown
+    else if not guarded_group then Size_change.decrease ~usable:true 0
     else
       let count, root = depth caller in
       if
-        (not guarded)
-        || Options.without_k e.options
-           && not (ends_in_data e (Core.global core root).type_value)
-      then Some Unknown
-      else
-        let difference = count - projections in
-        Some
-          (if difference > 0 then Lt else if difference = 0 then Le else Unknown)
+        Options.without_k e.options
+        && not (ends_in_data e (Core.global core root).type_value)
+      then Size_change.unknown
+      else Size_change.decr ~cutoff ~usable:true (count - projections)
   in
   (* A caller's structural parameters are read with every function of the
      group unfoldable, as before the walk, and only once a call of that caller
@@ -804,7 +828,7 @@ let check e group =
         cell := Some known;
         known
   in
-  let graph = ref (Size_change.create ()) in
+  let graph = ref (Size_change.create ~cutoff ()) in
   (* The environment, its size, the types of the variables, and the
      variables usable for size decrease at the leaf whose calls are being
      compared. *)
@@ -831,7 +855,34 @@ let check e group =
         }
     | _ -> no_sizes
   in
-  let record ~corner caller parameters size callee arguments =
+  let context =
+    {
+      store = core;
+      zero = Option.value ~default:(-1) (builtin e "ZERO");
+      suc = Option.value ~default:(-1) (builtin e "SUC");
+      offset =
+        (fun constructor ->
+          (* Agda's [offsetFromConstructor]: a constructor of a record with
+             eta, or of one not declared inductive, is not above its
+             fields. *)
+          let data = (Core.constructor_info core constructor).datatype in
+          match datatype_of e data with
+          | Some { record = true; _ }
+            when Core.eta_record core data
+                 || not (Ids.mem e.session.inductive_records data) ->
+              0
+          | _ -> 1);
+      sizes;
+      cutoff;
+    }
+  in
+  (* Agda's call matrix: a row for each argument of the call and a column for
+     each parameter of the caller, after the corner. *)
+  let rec record ~corner caller parameters size callee arguments =
+    (* Agda's graph has only the calls inside the component. *)
+    if Hashtbl.find_opt component callee = Hashtbl.find_opt component caller
+    then record_inside ~corner caller parameters size callee arguments
+  and record_inside ~corner caller parameters size callee arguments =
     let arguments = Array.of_list arguments in
     let parameters = Array.of_list parameters in
     let counts =
@@ -840,32 +891,27 @@ let check e group =
           fun column -> column < Array.length structural && structural.(column)
       | None -> fun _ -> true
     in
-    let shift = if corner = None then 0 else 1 in
-    (* With sizes, a clause is eta-expanded over the rest of its type, so a
-       call may pass more arguments than the callee's case tree binds. *)
-    let given = if sized then Array.length arguments else 0 in
-    let rows = max (arity callee) given + shift
-    and columns = Array.length parameters + shift in
+    let rows = Array.length arguments + 1
+    and columns = Array.length parameters + 1 in
     let base row column =
-      if row >= Array.length arguments || not (counts column) then Unknown
-      else compare_size ~sizes core size arguments.(row) parameters.(column)
+      if not (counts column) then Size_change.unknown
+      else compare_term context size arguments.(row) parameters.(column)
     in
     let relation row column =
-      if row < shift || column < shift then
-        match corner with
-        | Some order when row = 0 && column = 0 -> order
-        | _ -> Unknown
-      else base (row - shift) (column - shift)
+      if row = 0 || column = 0 then
+        if row = 0 && column = 0 then corner else Size_change.unknown
+      else base (row - 1) (column - 1)
     in
     let matrix =
       if Size_change.uses_dense_rows ~rows ~columns then
         Size_change.matrix ~rows ~columns relation
       else
-        (* Only an argument with the same rigid head can relate to a bare
-           parameter. Every other parameter keeps the complete comparison. *)
+        (* Only a variable with the same rigid head relates to a bare
+           parameter. Every other argument keeps the complete comparison. *)
         let variables = Hashtbl.create columns in
-        let other = ref [] in
+        let other = ref [] and every = ref [] in
         for column = Array.length parameters - 1 downto 0 do
+          if counts column then every := column :: !every;
           match Core.force core parameters.(column) with
           | _ when not (counts column) -> ()
           | VRigid (level, []) ->
@@ -876,36 +922,40 @@ let check e group =
           | _ -> other := column :: !other
         done;
         Size_change.matrix_rows ~rows ~columns (fun row emit ->
-            if row < shift then
-              match corner with
-              | Some order when order <> Unknown -> emit 0 order
-              | _ -> ()
+            if row = 0 then (
+              if corner <> Size_change.unknown then emit 0 corner)
             else
-              let row = row - shift in
-              let emit column order = emit (column + shift) order in
-              if row < Array.length arguments then
-                let related =
-                  match Core.force core arguments.(row) with
-                  | VRigid (level, _) ->
-                      Option.value ~default:[]
-                        (Hashtbl.find_opt variables level)
-                  | _ -> []
-                in
-                let rec merge left right =
-                  match (left, right) with
-                  | col :: next, [] ->
-                      emit col Le;
-                      merge next []
-                  | col :: next, head :: _ when col < head ->
-                      emit col Le;
-                      merge next right
-                  | _, col :: next ->
-                      let order = base row col in
-                      if order <> Unknown then emit col order;
-                      merge left next
-                  | [], [] -> ()
-                in
-                merge related !other [@nontail])
+              let row = row - 1 in
+              let emit column order = emit (column + 1) order in
+              match Core.force core arguments.(row) with
+              | VRigid (level, _) ->
+                  let rec merge left right =
+                    match (left, right) with
+                    | col :: next, [] ->
+                        emit col Size_change.le;
+                        merge next []
+                    | col :: next, head :: _ when col < head ->
+                        emit col Size_change.le;
+                        merge next right
+                    | _, col :: next ->
+                        let order = base row col in
+                        if order <> Size_change.unknown then emit col order;
+                        merge left next
+                    | [], [] -> ()
+                  in
+                  merge
+                    (Option.value ~default:[]
+                       (Hashtbl.find_opt variables level))
+                    !other [@nontail]
+              | _ ->
+                  let rec each = function
+                    | [] -> ()
+                    | col :: rest ->
+                        let order = base row col in
+                        if order <> Size_change.unknown then emit col order;
+                        each rest
+                  in
+                  each !every [@nontail])
     in
     Size_change.add !graph ~caller ~callee matrix
   in
@@ -1263,18 +1313,29 @@ let check e group =
                          && Core.free_in (index - (count - scope)) other)
                        needed
                 in
+                (* An argument that is the whole right side keeps the
+                   guardedness of the call. *)
+                let direct index =
+                  match term with Var other -> other = index | _ -> false
+                in
                 let _, found =
                   List.fold_left
                     (fun (index, found) source ->
                       ( index + 1,
                         match source with
                         | Some argument
-                          when used index && not (List.memq argument found) ->
-                            argument :: found
+                          when used index
+                               && not
+                                    (List.exists
+                                       (fun (other, _) -> other == argument)
+                                       found) ->
+                            (argument, direct index) :: found
                         | _ -> found ))
                     (0, []) sources
                 in
-                Some (found @ arguments)
+                Some
+                  (found
+                  @ List.map (fun argument -> (argument, false)) arguments)
           | Unreachable | Copattern _ -> None
           | Split_literal { slot; cases; fallback } -> (
               match Lazy.force (List.nth values (count - 1 - slot)) with
@@ -1328,16 +1389,17 @@ let check e group =
   let rec calls ~guarded caller parameters env size term =
     match field_call term with
     | Field (callee, arguments, rest) ->
+        let corner = corner ~guarded caller 0 in
         List.iter
           (fun leaf ->
-            record ~corner:None caller (Lazy.force parameters) size leaf
+            record ~corner caller (Lazy.force parameters) size leaf
               (List.map (shape env) arguments))
           (leaves callee);
-        List.iter (calls ~guarded caller parameters env size) arguments;
+        List.iter (calls ~guarded:false caller parameters env size) arguments;
         List.iter
           (function
             | Apply argument ->
-                calls ~guarded caller parameters env size argument
+                calls ~guarded:false caller parameters env size argument
             | Project _ -> ())
           rest
     | Ordinary -> ordinary_calls ~guarded caller parameters env size term
@@ -1365,7 +1427,8 @@ let check e group =
                     eliminations
                && reduced callee arguments ->
             List.iter
-              (calls ~guarded:false caller parameters env size)
+              (fun (argument, _) ->
+                calls ~guarded:false caller parameters env size argument)
               (Option.get !reduction)
         | Def callee when group_member callee functions ->
             let projections =
@@ -1401,31 +1464,53 @@ let check e group =
               (calls ~guarded:false caller parameters env size)
               arguments)
     | App _ | Def _ | Meta _ -> (
+        (* Agda's guardedness: a constructor keeps it for its arguments, the
+           record of a projection keeps it, and any other argument loses
+           it. *)
         let head, arguments = Core.spine_view [] term in
         match head with
         | Def callee
           when group_member callee functions && reduced callee arguments ->
             List.iter
-              (calls ~guarded caller parameters env size)
+              (fun (argument, direct) ->
+                calls ~guarded:(guarded && direct) caller parameters env size
+                  argument)
               (Option.get !reduction)
         | Def callee when group_member callee functions ->
+            let corner = corner ~guarded caller 0 in
             List.iter
               (fun leaf ->
-                record ~corner:None caller (Lazy.force parameters) size leaf
+                record ~corner caller (Lazy.force parameters) size leaf
                   (List.map (shape env) arguments))
               (leaves callee);
-            List.iter (calls ~guarded caller parameters env size) arguments
+            List.iter
+              (calls ~guarded:false caller parameters env size)
+              arguments
         | Meta _ ->
             (* A solved metavariable may hide calls: inspect its value,
                    which is a term over the variables in scope. *)
             let expanded = Core.quote core size (Core.eval core env term) in
             if meta_free expanded then
               calls ~guarded caller parameters (identity size) size expanded
-        | Def _ ->
+        | Def id ->
+            let receiver =
+              match canonical_projection id with
+              | Some (parameters, _) -> parameters
+              | None -> -1
+            in
+            List.iteri
+              (fun index argument ->
+                calls
+                  ~guarded:(guarded && index = receiver)
+                  caller parameters env size argument)
+              arguments
+        | Con _ ->
             List.iter (calls ~guarded caller parameters env size) arguments
         | _ ->
-            calls ~guarded caller parameters env size head;
-            List.iter (calls ~guarded caller parameters env size) arguments)
+            calls ~guarded:false caller parameters env size head;
+            List.iter
+              (calls ~guarded:false caller parameters env size)
+              arguments)
     | Lam (_, body) ->
         calls ~guarded caller parameters
           (VRigid (size, []) :: env)
@@ -1803,7 +1888,7 @@ let check e group =
      List.iter
        (fun root ->
          if Hashtbl.mem cyclic root then (
-           graph := Size_change.create ();
+           graph := Size_change.create ~cutoff ();
            List.iter
              (fun (id, _, _, tree) ->
                if Hashtbl.find_opt component id = Some root && has_calls tree

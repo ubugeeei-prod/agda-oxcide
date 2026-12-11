@@ -15,8 +15,8 @@ ex14_non_terminating_pragma	accept	unsupported	ch26_termination_checking/ex14_no
 ex15_non_terminating_no_unfold	reject	unsupported	ch26_termination_checking/ex15_non_terminating_no_unfold.agda:11:1: typing: unsupported: pragma NON_TERMINATING
 ex16_terminating_unfolds	accept	unsupported	ch26_termination_checking/ex16_terminating_unfolds.agda:9:1: typing: unsupported: pragma TERMINATING
 ex17_non_terminating_under_safe	reject	rejected	ch26_termination_checking/ex17_non_terminating_under_safe.agda:10:1: typing: [SafeFlagNonTerminating] Cannot use NON_TERMINATING pragma with safe flag.
-ex18_depth_two	accept	unsupported	ch26_termination_checking/ex18_depth_two.agda:1:1: typing: unsupported: option --termination-depth
-ex19_depth_default	reject	rejected	ch26_termination_checking/ex19_depth_default.agda:13:1: typing: termination checking failed for f: a recursive call does not decrease any argument
+ex18_depth_two	accept	accepted
+ex19_depth_default	reject	rejected	ch26_termination_checking/ex19_depth_default.agda:17:1: typing: termination checking failed for g: a recursive call does not decrease any argument
 ex20_local_helper_loop	reject	rejected	ch26_termination_checking/ex20_local_helper_loop.agda:12:1: typing: termination checking failed for outer: a recursive call does not decrease any argument
 ex21_lambda_loop	reject	rejected	ch26_termination_checking/ex21_lambda_loop.agda:15:1: typing: termination checking failed for run: a recursive call does not decrease any argument
 ex22_type_level_loop	reject	rejected	ch26_termination_checking/ex22_type_level_loop.agda:11:1: typing: termination checking failed for Tower: a recursive call does not decrease any argument
@@ -26,3 +26,13 @@ ex25_pair_fields_under_withclause	accept	accepted
 ex26_pair_withclause_without_descent	reject	rejected	ch26_termination_checking/ex26_pair_withclause_without_descent.agda:14:1: typing: termination checking failed for f: a recursive call does not decrease any argument
 ex27_letbound_through_helper	accept	accepted
 ex28_letbound_without_descent	reject	rejected	ch26_termination_checking/ex28_letbound_without_descent.agda:10:1: typing: termination checking failed for g: a recursive call does not decrease any argument
+ex29_call_selects_base_clause	accept	accepted
+ex30_successor_selects_base_clause	accept	accepted
+ex31_boolean_selects_base_clause	accept	accepted
+ex32_empty_list_selects_base_clause	accept	accepted
+ex33_literal_selects_catch_all	accept	accepted
+ex34_literal_selects_recursive_clause	reject	rejected	ch26_termination_checking/ex34_literal_selects_recursive_clause.agda:10:1: typing: termination checking failed for f: a recursive call does not decrease any argument
+ex35_list_selects_recursive_clause	reject	rejected	ch26_termination_checking/ex35_list_selects_recursive_clause.agda:12:1: typing: termination checking failed for g: a recursive call does not decrease any argument
+ex36_closed_argument_repeats	reject	rejected	ch26_termination_checking/ex36_closed_argument_repeats.agda:12:1: typing: termination checking failed for f: a recursive call does not decrease any argument
+ex37_closed_subterm_decreases	accept	accepted
+ex38_increase_then_decrease	accept	accepted

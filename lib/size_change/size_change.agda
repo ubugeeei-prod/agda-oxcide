@@ -2,7 +2,10 @@
 
 module size_change where
 
-open import Agda.Builtin.Nat using (zero; suc) renaming (Nat to ℕ)
+open import Agda.Builtin.Nat
+  using (zero; suc; _+_; _*_; div-helper; mod-helper) renaming (Nat to ℕ)
+open import Agda.Builtin.Int using (pos; negsuc) renaming (Int to ℤ)
+open import Agda.Builtin.Bool using (Bool; true; false)
 open import Agda.Builtin.Equality using (_≡_; refl)
 
 data ⊥ : Set where
@@ -12,223 +15,6 @@ infix 3 ¬_
 ¬_ : Set → Set
 ¬ A = A → ⊥
 
-------------------------------------------------------------------------
--- Comparisons
-
--- An argument of a call is unrelated to a parameter (⁇), not larger than
--- it (≤), or strictly smaller (<).
-data Order : Set where
-  ⁇ ≤ < : Order
-
--- Following one call and then another composes their comparisons.
-infixl 7 _∘_
-
-_∘_ : Order → Order → Order
-⁇ ∘ o = ⁇
-≤ ∘ o = o
-< ∘ ⁇ = ⁇
-< ∘ ≤ = <
-< ∘ < = <
-
--- Two paths between the same pair keep the better comparison.
-infixl 6 _⊔_
-
-_⊔_ : Order → Order → Order
-⁇ ⊔ o = o
-≤ ⊔ ⁇ = ≤
-≤ ⊔ ≤ = ≤
-≤ ⊔ < = <
-< ⊔ o = <
-
-------------------------------------------------------------------------
--- Composition is a monoid with a zero
-
-∘-identityˡ : ∀ o → ≤ ∘ o ≡ o
-∘-identityˡ o = refl
-
-∘-identityʳ : ∀ o → o ∘ ≤ ≡ o
-∘-identityʳ ⁇ = refl
-∘-identityʳ ≤ = refl
-∘-identityʳ < = refl
-
-∘-zeroˡ : ∀ o → ⁇ ∘ o ≡ ⁇
-∘-zeroˡ o = refl
-
-∘-zeroʳ : ∀ o → o ∘ ⁇ ≡ ⁇
-∘-zeroʳ ⁇ = refl
-∘-zeroʳ ≤ = refl
-∘-zeroʳ < = refl
-
--- Closing a call graph under composition is well defined.
-∘-assoc : ∀ a b c → (a ∘ b) ∘ c ≡ a ∘ (b ∘ c)
-∘-assoc ⁇ b c = refl
-∘-assoc ≤ b c = refl
-∘-assoc < ⁇ c = refl
-∘-assoc < ≤ c = refl
-∘-assoc < < ⁇ = refl
-∘-assoc < < ≤ = refl
-∘-assoc < < < = refl
-
-∘-comm : ∀ a b → a ∘ b ≡ b ∘ a
-∘-comm ⁇ ⁇ = refl
-∘-comm ⁇ ≤ = refl
-∘-comm ⁇ < = refl
-∘-comm ≤ ⁇ = refl
-∘-comm ≤ ≤ = refl
-∘-comm ≤ < = refl
-∘-comm < ⁇ = refl
-∘-comm < ≤ = refl
-∘-comm < < = refl
-
-------------------------------------------------------------------------
--- The better comparison is a semilattice
-
-⊔-idem : ∀ o → o ⊔ o ≡ o
-⊔-idem ⁇ = refl
-⊔-idem ≤ = refl
-⊔-idem < = refl
-
-⊔-comm : ∀ a b → a ⊔ b ≡ b ⊔ a
-⊔-comm ⁇ ⁇ = refl
-⊔-comm ⁇ ≤ = refl
-⊔-comm ⁇ < = refl
-⊔-comm ≤ ⁇ = refl
-⊔-comm ≤ ≤ = refl
-⊔-comm ≤ < = refl
-⊔-comm < ⁇ = refl
-⊔-comm < ≤ = refl
-⊔-comm < < = refl
-
-⊔-assoc : ∀ a b c → (a ⊔ b) ⊔ c ≡ a ⊔ (b ⊔ c)
-⊔-assoc ⁇ b c = refl
-⊔-assoc ≤ ⁇ c = refl
-⊔-assoc ≤ ≤ ⁇ = refl
-⊔-assoc ≤ ≤ ≤ = refl
-⊔-assoc ≤ ≤ < = refl
-⊔-assoc ≤ < c = refl
-⊔-assoc < b c = refl
-
-⊔-identityˡ : ∀ o → ⁇ ⊔ o ≡ o
-⊔-identityˡ o = refl
-
--- Matrix composition takes the best path through every middle argument; it is
--- associative because composition distributes over the better comparison.
-∘-distribˡ-⊔ : ∀ a b c → a ∘ (b ⊔ c) ≡ (a ∘ b) ⊔ (a ∘ c)
-∘-distribˡ-⊔ ⁇ b c = refl
-∘-distribˡ-⊔ ≤ b c = refl
-∘-distribˡ-⊔ < ⁇ c = refl
-∘-distribˡ-⊔ < ≤ ⁇ = refl
-∘-distribˡ-⊔ < ≤ ≤ = refl
-∘-distribˡ-⊔ < ≤ < = refl
-∘-distribˡ-⊔ < < c = refl
-
-------------------------------------------------------------------------
--- Iterating a loop
-
--- o ^ n follows the same call n times.
-infixr 8 _^_
-
-_^_ : Order → ℕ → Order
-o ^ zero = ≤
-o ^ suc n = o ∘ o ^ n
-
--- A loop that strictly decreases an argument decreases it every time around.
-<-iterates : ∀ n → < ^ suc n ≡ <
-<-iterates zero = refl
-<-iterates (suc n) rewrite <-iterates n = refl
-
--- A loop that only preserves an argument never decreases it, however often
--- it runs. This is why an idempotent loop needs a strict decrease.
-≤-iterates : ∀ n → ≤ ^ n ≡ ≤
-≤-iterates zero = refl
-≤-iterates (suc n) = ≤-iterates n
-
-≤-never-decreases : ∀ n → ¬ (≤ ^ n ≡ <)
-≤-never-decreases n p rewrite ≤-iterates n = ≤≢< p
-  where
-  ≤≢< : ¬ (≤ ≡ <)
-  ≤≢< ()
-
--- An unknown comparison stays unknown.
-⁇-iterates : ∀ n → ⁇ ^ suc n ≡ ⁇
-⁇-iterates n = refl
-
--- Every comparison is idempotent, so a matrix that is idempotent as a whole
--- is the fixed point reached by iterating its loop.
-∘-idem : ∀ o → o ∘ o ≡ o
-∘-idem ⁇ = refl
-∘-idem ≤ = refl
-∘-idem < = refl
-
--- These laws are the algebra of call matrices. They do not prove the
--- size-change principle itself: that every infinite call sequence must contain
--- an infinitely decreasing thread relies on Ramsey's theorem and is assumed.
-
-------------------------------------------------------------------------
--- Cell codes compute composition
-
--- Matrices store an order as a code: 0 for ⁇, 1 for ≤, 2 for <. The dense
--- composition loop skips zero codes, takes the larger of two nonzero codes
--- for `compose_order`, and keeps a cell's code only when a larger one
--- arrives, which is `best`. Sparse rows pack a column and an order as
--- `(column lsl 2) lor code`, read back with `lsr 2` and `land 3`. The model
--- proves that these code operations agree with `_∘_` and `_⊔_`, that a
--- row of products folded on codes is the code of the folded orders, and
--- that packing reads back the column and the order and keeps columns in
--- order, with `lsl 2`, `lor`, `lsr 2`, and `land 3` taken as `* 4`, `+`,
--- Agda's division by 4, and remainder by 4 on nonnegative columns no larger
--- than `max_int lsr 2`. It does not model the byte strings, the touched-column
--- list of sparse composition, or the size limits. This is not a refinement
--- proof of size_change.ml; the conformance test checks the code laws on
--- every pair of orders.
-
-open import Agda.Builtin.Nat using (_+_; _*_; div-helper; mod-helper)
-open import Agda.Builtin.List using (List; []; _∷_)
-
-code : Order → ℕ
-code ⁇ = 0
-code ≤ = 1
-code < = 2
-
-decode : ℕ → Order
-decode 0 = ⁇
-decode 1 = ≤
-decode (suc (suc _)) = <
-
-decode-code : ∀ o → decode (code o) ≡ o
-decode-code ⁇ = refl
-decode-code ≤ = refl
-decode-code < = refl
-
-max : ℕ → ℕ → ℕ
-max zero n = n
-max (suc m) zero = suc m
-max (suc m) (suc n) = suc (max m n)
-
--- `if left > right then left else right` on two nonzero codes, or zero.
-compose-code : ℕ → ℕ → ℕ
-compose-code zero right = zero
-compose-code (suc left) zero = zero
-compose-code (suc left) (suc right) = max (suc left) (suc right)
-
-code-compose : ∀ a b → code (a ∘ b) ≡ compose-code (code a) (code b)
-code-compose ⁇ b = refl
-code-compose ≤ ⁇ = refl
-code-compose ≤ ≤ = refl
-code-compose ≤ < = refl
-code-compose < ⁇ = refl
-code-compose < ≤ = refl
-code-compose < < = refl
-
-code-best : ∀ a b → code (a ⊔ b) ≡ max (code a) (code b)
-code-best ⁇ b = refl
-code-best ≤ ⁇ = refl
-code-best ≤ ≤ = refl
-code-best ≤ < = refl
-code-best < ⁇ = refl
-code-best < ≤ = refl
-code-best < < = refl
-
 cong : ∀ {A B : Set} (f : A → B) {x y} → x ≡ y → f x ≡ f y
 cong f refl = refl
 
@@ -237,40 +23,6 @@ cong₂ f refl refl = refl
 
 trans : ∀ {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
 trans refl q = q
-
--- One cell of a composed matrix: the best path through every middle
--- argument, starting from ⁇ as the loop starts from a zero byte.
-cell : List Order → List Order → Order
-cell (a ∷ as) (b ∷ bs) = (a ∘ b) ⊔ cell as bs
-cell _ _ = ⁇
-
-cell-code : List ℕ → List ℕ → ℕ
-cell-code (a ∷ as) (b ∷ bs) = max (compose-code a b) (cell-code as bs)
-cell-code _ _ = 0
-
-codes : List Order → List ℕ
-codes [] = []
-codes (o ∷ os) = code o ∷ codes os
-
--- The code loop computes the code of the composed cell.
-cell-codes : ∀ as bs → code (cell as bs) ≡ cell-code (codes as) (codes bs)
-cell-codes [] bs = refl
-cell-codes (a ∷ as) [] = refl
-cell-codes (a ∷ as) (b ∷ bs) =
-  trans (code-best (a ∘ b) (cell as bs))
-    (cong₂ max (code-compose a b) (cell-codes as bs))
-
--- Skipping a zero code is sound: an unknown step contributes nothing.
-skip-unknown : ∀ o → (⁇ ∘ o) ⊔ ⁇ ≡ ⁇
-skip-unknown o = refl
-
--- Packing a sparse entry.
-pack : ℕ → Order → ℕ
-pack column o = column * 4 + code o
-
-column-of order-of : ℕ → ℕ
-column-of entry = div-helper 0 3 entry 3
-order-of entry = mod-helper 0 3 entry 3
 
 sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
 sym refl = refl
@@ -283,199 +35,377 @@ sym refl = refl
 +-zero zero = refl
 +-zero (suc m) = cong suc (+-zero m)
 
--- `entry lsr 2` reads back the column …
-column-acc : ∀ q c o → div-helper q 3 (pack c o) 3 ≡ q + c
-column-acc q zero ⁇ = sym (+-zero q)
-column-acc q zero ≤ = sym (+-zero q)
-column-acc q zero < = sym (+-zero q)
-column-acc q (suc c) o = trans (column-acc (suc q) c o) (sym (+-suc q c))
++-comm : ∀ m n → m + n ≡ n + m
++-comm zero n = sym (+-zero n)
++-comm (suc m) n = trans (cong suc (+-comm m n)) (sym (+-suc n m))
 
-column-pack : ∀ c o → column-of (pack c o) ≡ c
-column-pack c o = column-acc 0 c o
+------------------------------------------------------------------------
+-- Comparisons, as Agda 2.8.0's Agda.Termination.Order has them
 
--- … and `entry land 3` the order.
-order-pack : ∀ c o → decode (order-of (pack c o)) ≡ o
-order-pack zero ⁇ = refl
-order-pack zero ≤ = refl
-order-pack zero < = refl
-order-pack (suc c) o = order-pack c o
+-- An argument of a call is unrelated to a parameter (⁇), or smaller by a
+-- number of constructors, `decr u k`, which is an increase when k is
+-- negative and which may be usable as evidence of termination (u). Agda's
+-- matrix-shaped orders are never built by its comparison, so they are not
+-- modelled.
+data Order : Set where
+  ⁇ : Order
+  decr : Bool → ℤ → Order
 
+le lt : Order
+le = decr false (pos 0)
+lt = decr true (pos 1)
+
+_∨_ : Bool → Bool → Bool
+true ∨ b = true
+false ∨ b = b
+
+∨-comm : ∀ a b → (a ∨ b) ≡ (b ∨ a)
+∨-comm true true = refl
+∨-comm true false = refl
+∨-comm false true = refl
+∨-comm false false = refl
+
+-- Integer addition.
+_⊖_ : ℕ → ℕ → ℤ
+m ⊖ zero = pos m
+zero ⊖ suc n = negsuc n
+suc m ⊖ suc n = m ⊖ n
+
+infixl 6 _+ᶻ_
+
+_+ᶻ_ : ℤ → ℤ → ℤ
+pos m +ᶻ pos n = pos (m + n)
+pos m +ᶻ negsuc n = m ⊖ suc n
+negsuc m +ᶻ pos n = n ⊖ suc m
+negsuc m +ᶻ negsuc n = negsuc (suc (m + n))
+
++ᶻ-comm : ∀ a b → a +ᶻ b ≡ b +ᶻ a
++ᶻ-comm (pos m) (pos n) = cong pos (+-comm m n)
++ᶻ-comm (pos m) (negsuc n) = refl
++ᶻ-comm (negsuc m) (pos n) = refl
++ᶻ-comm (negsuc m) (negsuc n) = cong (λ k → negsuc (suc k)) (+-comm m n)
+
+-- Strictly less, as a Boolean.
+_<ᴺ_ : ℕ → ℕ → Bool
+m <ᴺ zero = false
+zero <ᴺ suc n = true
+suc m <ᴺ suc n = m <ᴺ n
+
+_<ᶻ_ : ℤ → ℤ → Bool
+pos m <ᶻ pos n = m <ᴺ n
+pos m <ᶻ negsuc n = false
+negsuc m <ᶻ pos n = true
+negsuc m <ᶻ negsuc n = n <ᴺ m
+
+-ᶻ_ : ℕ → ℤ
+-ᶻ zero = pos zero
+-ᶻ suc n = negsuc n
+
+if_then_else_ : {A : Set} → Bool → A → A → A
+if true then x else y = x
+if false then x else y = y
+
+-- Agda's smart constructor `decr` for a cutoff c, Agda's
+-- --termination-depth less one: below -c is unknown, above c + 1 becomes
+-- c + 1.
+cut : ℕ → Bool → ℤ → Order
+cut c u k =
+  if k <ᶻ (-ᶻ c) then ⁇ else (if pos c <ᶻ k then decr u (pos (suc c)) else decr u k)
+
+-- `.*.`: following one call and then another.
+compose : ℕ → Order → Order → Order
+compose c ⁇ o = ⁇
+compose c (decr u k) ⁇ = ⁇
+compose c (decr u k) (decr v l) = cut c (u ∨ v) (k +ᶻ l)
+
+------------------------------------------------------------------------
+-- The laws composition keeps
+
+compose-comm : ∀ c a b → compose c a b ≡ compose c b a
+compose-comm c ⁇ ⁇ = refl
+compose-comm c ⁇ (decr v l) = refl
+compose-comm c (decr u k) ⁇ = refl
+compose-comm c (decr u k) (decr v l) =
+  cong₂ (cut c) (∨-comm u v) (+ᶻ-comm k l)
+
+compose-zeroˡ : ∀ c o → compose c ⁇ o ≡ ⁇
+compose-zeroˡ c o = refl
+
+compose-zeroʳ : ∀ c o → compose c o ⁇ ≡ ⁇
+compose-zeroʳ c ⁇ = refl
+compose-zeroʳ c (decr u k) = refl
+
+-- `le` is the identity on the orders within the cutoff.
+cut-within : ∀ c u k → k <ᶻ (-ᶻ c) ≡ false → pos c <ᶻ k ≡ false →
+  cut c u k ≡ decr u k
+cut-within c u k below above rewrite below | above = refl
+
++ᶻ-zero : ∀ k → pos 0 +ᶻ k ≡ k
++ᶻ-zero (pos n) = refl
++ᶻ-zero (negsuc n) = refl
+
+le-identity : ∀ c u k → k <ᶻ (-ᶻ c) ≡ false → pos c <ᶻ k ≡ false →
+  compose c le (decr u k) ≡ decr u k
+le-identity c u k below above
+  rewrite +ᶻ-zero k | below | above = refl
+
+-- With a cutoff, composition is not associative: an increase by one, then
+-- decreases by two and two. Agda therefore composes in a fixed order,
+-- the original call first, which the closure follows.
+not-associative :
+  ¬ (compose 0 (compose 0 (decr false (negsuc 0)) (decr true (pos 2)))
+       (decr true (pos 2))
+     ≡ compose 0 (decr false (negsuc 0))
+         (compose 0 (decr true (pos 2)) (decr true (pos 2))))
+not-associative ()
+
+-- The decrease that Agda's own example needs: `suc y` for the parameter y,
+-- then `x` for the pattern `suc (suc x)`, is a usable decrease.
+increase-then-decrease :
+  compose 0 (decr false (negsuc 0)) (decr true (pos 2)) ≡ lt
+increase-then-decrease = refl
+
+------------------------------------------------------------------------
+-- Iterating a loop at the default cutoff
+
+infixr 8 _^_
+
+_^_ : Order → ℕ → Order
+o ^ zero = le
+o ^ suc n = compose 0 o (o ^ n)
+
+-- A loop that strictly decreases an argument decreases it every time around.
+lt-iterates : ∀ n → lt ^ suc n ≡ lt
+lt-iterates zero = refl
+lt-iterates (suc n) rewrite lt-iterates n = refl
+
+-- A loop that only preserves an argument never decreases it, however often
+-- it runs. This is why an idempotent loop needs a strict decrease.
+le-iterates : ∀ n → le ^ n ≡ le
+le-iterates zero = refl
+le-iterates (suc n) rewrite le-iterates n = refl
+
+le≢lt : ¬ (le ≡ lt)
+le≢lt ()
+
+le-never-decreases : ∀ n → ¬ (le ^ n ≡ lt)
+le-never-decreases n p rewrite le-iterates n = le≢lt p
+
+-- An unknown comparison stays unknown.
+⁇-iterates : ∀ n → ⁇ ^ suc n ≡ ⁇
+⁇-iterates n = refl
+
+------------------------------------------------------------------------
+-- The better of two comparisons, `maxO`
+
+_≥ᶻ_ : ℤ → ℤ → Bool
+k ≥ᶻ l = if k <ᶻ l then false else true
+
+-- A usable decrease wins over an unusable one; otherwise the deeper one
+-- wins, and a tie keeps the first.
+best : Order → Order → Order
+best ⁇ o = o
+best (decr u k) ⁇ = decr u k
+best (decr false k) (decr true l) =
+  if pos 0 <ᶻ l then decr true l
+  else (if k <ᶻ l then decr true l else decr false k)
+best (decr true k) (decr false l) =
+  if pos 0 <ᶻ k then decr true k
+  else (if k <ᶻ l then decr false l else decr true k)
+best (decr u k) (decr v l) = if k <ᶻ l then decr v l else decr u k
+
+best-identityˡ : ∀ o → best ⁇ o ≡ o
+best-identityˡ o = refl
+
+best-identityʳ : ∀ o → best o ⁇ ≡ o
+best-identityʳ ⁇ = refl
+best-identityʳ (decr u k) = refl
+
+-- `best` is not commutative: on a tie it keeps the first, so the closure
+-- folds the middle parameters in Agda's order.
+best-not-commutative :
+  ¬ (best (decr false (pos 0)) (decr true (pos 0))
+     ≡ best (decr true (pos 0)) (decr false (pos 0)))
+best-not-commutative ()
+
+-- Agda's `notWorse`, which decides whether a call is idempotent.
+not-worse : Order → Order → Bool
+not-worse o ⁇ = true
+not-worse ⁇ (decr v l) = l <ᶻ pos 0
+not-worse (decr u k) (decr v l) =
+  if l <ᶻ pos 0 then true else (if k <ᶻ l then false else (u ∨ (if v then false else true)))
+
+<ᴺ-irrefl : ∀ n → (n <ᴺ n) ≡ false
+<ᴺ-irrefl zero = refl
+<ᴺ-irrefl (suc n) = <ᴺ-irrefl n
+
+<ᶻ-irrefl : ∀ k → (k <ᶻ k) ≡ false
+<ᶻ-irrefl (pos n) = <ᴺ-irrefl n
+<ᶻ-irrefl (negsuc n) = <ᴺ-irrefl n
+
+either-not : ∀ u → (u ∨ (if u then false else true)) ≡ true
+either-not true = refl
+either-not false = refl
+
+-- Every order is not worse than itself, so a matrix that composes to itself
+-- is idempotent.
+not-worse-refl : ∀ o → not-worse o o ≡ true
+not-worse-refl ⁇ = refl
+not-worse-refl (decr u k) with k <ᶻ pos 0
+... | true = refl
+... | false rewrite <ᶻ-irrefl k = either-not u
+
+-- A strict usable decrease, Agda's `decreasing`.
+decreasing : Order → Bool
+decreasing ⁇ = false
+decreasing (decr false k) = false
+decreasing (decr true k) = pos 0 <ᶻ k
+
+-- These laws are the algebra of call matrices. They do not prove the
+-- size-change principle itself: that every infinite call sequence must
+-- contain an infinitely decreasing thread relies on Ramsey's theorem and is
+-- assumed. Nor do they prove that Agda's closure, which keeps only the least
+-- informative calls, decides the same as the full one: it does not, and agx
+-- follows Agda's.
+
+------------------------------------------------------------------------
+-- Cell codes
+
+-- A cell stores an order in sixteen bits: 0 for ⁇, and otherwise twice the
+-- biased depth `k + 16384` plus the usable bit, so a depth in ±16383 has a
+-- nonzero code. The model works on the biased depth b, a natural number.
+bit : Bool → ℕ
+bit true = 1
+bit false = 0
+
+encode : Bool → ℕ → ℕ
+encode u b = bit u + (b + b)
+
+half : ℕ → ℕ
+half zero = zero
+half (suc zero) = zero
+half (suc (suc n)) = suc (half n)
+
+odd : ℕ → Bool
+odd zero = false
+odd (suc zero) = true
+odd (suc (suc n)) = odd n
+
+half-double : ∀ b → half (b + b) ≡ b
+half-double zero = refl
+half-double (suc b) rewrite +-suc b b = cong suc (half-double b)
+
+odd-double : ∀ b → odd (b + b) ≡ false
+odd-double zero = refl
+odd-double (suc b) rewrite +-suc b b = odd-double b
+
+-- `code lsr 1` reads back the biased depth …
+half-suc-double : ∀ b → half (suc (b + b)) ≡ b
+half-suc-double zero = refl
+half-suc-double (suc b) rewrite +-suc b b = cong suc (half-suc-double b)
+
+odd-suc-double : ∀ b → odd (suc (b + b)) ≡ true
+odd-suc-double zero = refl
+odd-suc-double (suc b) rewrite +-suc b b = odd-suc-double b
+
+depth-code : ∀ u b → half (encode u b) ≡ b
+depth-code false b = half-double b
+depth-code true b = half-suc-double b
+
+-- … and `code land 1` the usable bit.
+usable-code : ∀ u b → odd (encode u b) ≡ u
+usable-code false b = odd-double b
+usable-code true b = odd-suc-double b
+
+-- A biased depth of at least one never codes as unknown.
+code-known : ∀ u b → ¬ (encode u (suc b) ≡ 0)
+code-known false b ()
+code-known true b ()
+
+------------------------------------------------------------------------
+-- Sparse entries
+
+-- A sparse row packs a column and a code as `(column lsl 16) lor code`,
+-- read back with `lsr 16` and `land 0xffff`. The model reads these as
+-- `column * 65536 + code`, division, and remainder, on a code below 65536;
+-- the conformance test checks the round trip on a wide row. It does not
+-- model OCaml's operators as bit operations.
 infix 4 _≤ᴺ_
 data _≤ᴺ_ : ℕ → ℕ → Set where
   z≤n : ∀ {n} → zero ≤ᴺ n
   s≤s : ∀ {m n} → m ≤ᴺ n → suc m ≤ᴺ suc n
 
+pack : ℕ → ℕ → ℕ
+pack column code = column * 65536 + code
+
+column-of code-of : ℕ → ℕ
+column-of entry = div-helper 0 65535 entry 65535
+code-of entry = mod-helper 0 65535 entry 65535
+
+-- Agda's `div-helper` and `mod-helper` before and after a full step.
+div-short : ∀ k m n j → n ≤ᴺ j → div-helper k m n j ≡ k
+div-short k m zero j below = refl
+div-short k m (suc n) (suc j) (s≤s below) = div-short k m n j below
+
+div-step : ∀ k m j n → div-helper k m (suc (j + n)) j ≡ div-helper (suc k) m n m
+div-step k m zero n = refl
+div-step k m (suc j) n = div-step k m j n
+
+mod-short : ∀ k m n j → n ≤ᴺ j → mod-helper k m n j ≡ k + n
+mod-short k m zero j below = sym (+-zero k)
+mod-short k m (suc n) (suc j) (s≤s below) =
+  trans (mod-short (suc k) m n j below) (sym (+-suc k n))
+
+mod-step : ∀ k m j n → mod-helper k m (suc (j + n)) j ≡ mod-helper 0 m n m
+mod-step k m zero n = refl
+mod-step k m (suc j) n = mod-step (suc k) m j n
+
++-assoc : ∀ a b c → (a + b) + c ≡ a + (b + c)
++-assoc zero b c = refl
++-assoc (suc a) b c = cong suc (+-assoc a b c)
+
+column-acc : ∀ q column code → code ≤ᴺ 65535 →
+  div-helper q 65535 (pack column code) 65535 ≡ q + column
+column-acc q zero code below =
+  trans (div-short q 65535 code 65535 below) (sym (+-zero q))
+column-acc q (suc column) code below =
+  trans (cong (λ n → div-helper q 65535 n 65535)
+           (+-assoc 65536 (column * 65536) code))
+    (trans (div-step q 65535 65535 (pack column code))
+      (trans (column-acc (suc q) column code below) (sym (+-suc q column))))
+
+-- `entry lsr 16` reads back the column …
+column-pack : ∀ column code → code ≤ᴺ 65535 →
+  column-of (pack column code) ≡ column
+column-pack column code below = column-acc 0 column code below
+
+-- … and `entry land 0xffff` the code.
+code-pack : ∀ column code → code ≤ᴺ 65535 → code-of (pack column code) ≡ code
+code-pack zero code below = mod-short 0 65535 code 65535 below
+code-pack (suc column) code below =
+  trans (cong (λ n → mod-helper 0 65535 n 65535)
+           (+-assoc 65536 (column * 65536) code))
+    (trans (mod-step 0 65535 65535 (pack column code))
+      (code-pack column code below))
+
 -- Packing keeps columns in order, so the packed row stays sorted for the
 -- binary search of `get`.
-pack-ordered : ∀ c d o p → suc c ≤ᴺ d → suc (pack c o) ≤ᴺ pack d p
-pack-ordered zero (suc d) ⁇ p below = s≤s z≤n
-pack-ordered zero (suc d) ≤ p below = s≤s (s≤s z≤n)
-pack-ordered zero (suc d) < p below = s≤s (s≤s (s≤s z≤n))
-pack-ordered (suc c) (suc d) o p (s≤s below) =
-  s≤s (s≤s (s≤s (s≤s (pack-ordered c d o p below))))
++-mono : ∀ a {m n} → m ≤ᴺ n → a + m ≤ᴺ a + n
++-mono zero p = p
++-mono (suc a) p = s≤s (+-mono a p)
 
-------------------------------------------------------------------------
--- The packing operators are these shifts and masks
+subst-≤ˡ : ∀ {a b c} → a ≡ b → a ≤ᴺ c → b ≤ᴺ c
+subst-≤ˡ refl p = p
 
--- The proofs above read `lsl 2`, `lor`, `lsr 2`, and `land 3` as `* 4`,
--- `+`, division by 4, and remainder by 4. The model below represents an
--- (n + 2)-bit machine word by its bits, least significant first, with
--- `lsl` and `lsr` logical shifts and `lor` and `land` bitwise. A column
--- below 2^n is an n-bit word whose two extra top bits are zero; with 63-bit
--- ints and n = 61 that holds for every column up to `max_int lsr 2`,
--- which `matrix_rows` checks. It proves that `(column lsl 2) lor code`
--- has the value `pack` gives it, that `lsr 2` returns the column, and
--- that `land 3` returns the code's bits. It does not show that OCaml's
--- operators are these bit operations; the conformance test checks the
--- round trip on a wide row.
+subst-≤ʳ : ∀ {a b c} → b ≡ c → a ≤ᴺ b → a ≤ᴺ c
+subst-≤ʳ refl p = p
 
-open import Agda.Builtin.Bool using (Bool; true; false)
-
-data Word : ℕ → Set where
-  [] : Word zero
-  _∷_ : ∀ {n} → Bool → Word n → Word (suc n)
-
-bit : Bool → ℕ
-bit true = 1
-bit false = 0
-
-value : ∀ {n} → Word n → ℕ
-value [] = 0
-value (b ∷ w) = bit b + (value w + value w)
-
-_∨ᵇ_ _∧ᵇ_ : Bool → Bool → Bool
-true ∨ᵇ b = true
-false ∨ᵇ b = b
-true ∧ᵇ b = b
-false ∧ᵇ b = false
-
-lor land : ∀ {n} → Word n → Word n → Word n
-lor [] [] = []
-lor (a ∷ as) (b ∷ bs) = (a ∨ᵇ b) ∷ lor as bs
-land [] [] = []
-land (a ∷ as) (b ∷ bs) = (a ∧ᵇ b) ∷ land as bs
-
-blank : ∀ n → Word n
-blank zero = []
-blank (suc n) = false ∷ blank n
-
--- A zero bit on top, and the word without its top bit.
-fill : ∀ {n} → Word n → Word (suc n)
-fill [] = false ∷ []
-fill (b ∷ w) = b ∷ fill w
-
-init : ∀ {n} → Word (suc n) → Word n
-init (b ∷ []) = []
-init (b ∷ (c ∷ w)) = b ∷ init (c ∷ w)
-
--- Shifts by one: left drops the top bit, right drops the bottom bit.
-lsl1 lsr1 : ∀ {n} → Word (suc n) → Word (suc n)
-lsl1 w = false ∷ init w
-lsr1 (b ∷ w) = fill w
-
-lsl2 lsr2 : ∀ {n} → Word (suc (suc n)) → Word (suc (suc n))
-lsl2 w = lsl1 (lsl1 w)
-lsr2 w = lsr1 (lsr1 w)
-
--- The mask 3: two low ones.
-three : ∀ n → Word (suc (suc n))
-three n = true ∷ (true ∷ blank n)
-
--- An order's code as the two low bits of a word.
-code-word : ∀ n → Order → Word (suc (suc n))
-code-word n ⁇ = false ∷ (false ∷ blank n)
-code-word n ≤ = true ∷ (false ∷ blank n)
-code-word n < = false ∷ (true ∷ blank n)
-
--- `(column lsl 2) lor code` with the column's top two bits zero.
-packed : ∀ {n} → Word n → Order → Word (suc (suc n))
-packed {n} c o = lor (lsl2 (fill (fill c))) (code-word n o)
-
-init-fill : ∀ {n} (w : Word n) → init (fill w) ≡ w
-init-fill [] = refl
-init-fill (b ∷ []) = refl
-init-fill (b ∷ (c ∷ w)) = cong (b ∷_) (init-fill (c ∷ w))
-
-init-cons-fill : ∀ {n} (c : Word n) → init (false ∷ fill c) ≡ false ∷ c
-init-cons-fill [] = refl
-init-cons-fill (b ∷ w) = cong (false ∷_) (init-fill (b ∷ w))
-
--- Shifting left by two moves the column above two zero bits.
-shifted : ∀ {n} (c : Word n) → lsl2 (fill (fill c)) ≡ false ∷ (false ∷ c)
-shifted c =
-  trans (cong (λ w → false ∷ init (false ∷ w)) (init-fill (fill c)))
-    (cong (false ∷_) (init-cons-fill c))
-
-lor-blank : ∀ {n} (c : Word n) → lor c (blank n) ≡ c
-lor-blank [] = refl
-lor-blank (true ∷ c) = cong (true ∷_) (lor-blank c)
-lor-blank (false ∷ c) = cong (false ∷_) (lor-blank c)
-
-land-blank : ∀ {n} (c : Word n) → land c (blank n) ≡ blank n
-land-blank [] = refl
-land-blank (true ∷ c) = cong (false ∷_) (land-blank c)
-land-blank (false ∷ c) = cong (false ∷_) (land-blank c)
-
-low₀ low₁ : Order → Bool
-low₀ ≤ = true
-low₀ _ = false
-low₁ < = true
-low₁ _ = false
-
--- The packed word is the code's two bits below the column.
-packed-bits : ∀ {n} (c : Word n) o → packed c o ≡ low₀ o ∷ (low₁ o ∷ c)
-packed-bits {n} c o rewrite shifted c = at o
-  where
-  at : ∀ o → lor (false ∷ (false ∷ c)) (code-word n o) ≡ low₀ o ∷ (low₁ o ∷ c)
-  at ⁇ = cong (λ w → false ∷ (false ∷ w)) (lor-blank c)
-  at ≤ = cong (λ w → true ∷ (false ∷ w)) (lor-blank c)
-  at < = cong (λ w → false ∷ (true ∷ w)) (lor-blank c)
-
-quadruple : ∀ v → (v + v) + (v + v) ≡ v * 4
-quadruple zero = refl
-quadruple (suc v)
-  rewrite +-suc v v | +-suc (v + v) (suc (v + v)) | +-suc (v + v) (v + v)
-        | quadruple v = refl
-
--- So `(column lsl 2) lor code` is `column * 4 + code`, as `pack` says …
-packed-value : ∀ {n} (c : Word n) o → value (packed c o) ≡ pack (value c) o
-packed-value c o rewrite packed-bits c o = at o
-  where
-  v = value c
-  at : ∀ o → value (low₀ o ∷ (low₁ o ∷ c)) ≡ pack v o
-  at ⁇ = trans (quadruple v) (sym (+-zero (v * 4)))
-  at ≤ = trans (cong suc (quadruple v)) (sym (trans (+-suc (v * 4) 0) (cong suc (+-zero (v * 4)))))
-  at < rewrite +-suc (v + v) (v + v) =
-    trans (cong (λ m → suc (suc m)) (quadruple v))
-      (sym (trans (+-suc (v * 4) 1) (cong suc (trans (+-suc (v * 4) 0) (cong suc (+-zero (v * 4)))))))
-
-fill-value : ∀ {n} (w : Word n) → value (fill w) ≡ value w
-fill-value [] = refl
-fill-value (b ∷ w) rewrite fill-value w = refl
-
--- … `entry lsr 2` is the column …
-unpacked-column : ∀ {n} (c : Word n) o → value (lsr2 (packed c o)) ≡ value c
-unpacked-column c o rewrite packed-bits c o =
-  trans (fill-value (fill c)) (fill-value c)
-
--- … and `entry land 3` is the code.
-blank-value : ∀ n → value (blank n) ≡ 0
-blank-value zero = refl
-blank-value (suc n) rewrite blank-value n = refl
-
-∧-true : ∀ b → (b ∧ᵇ true) ≡ b
-∧-true true = refl
-∧-true false = refl
-
-unpacked-order : ∀ {n} (c : Word n) o → land (packed c o) (three n) ≡ code-word n o
-unpacked-order {n} c o rewrite packed-bits c o | land-blank c = at o
-  where
-  at : ∀ o → (low₀ o ∧ᵇ true) ∷ ((low₁ o ∧ᵇ true) ∷ blank n) ≡ code-word n o
-  at ⁇ = refl
-  at ≤ = refl
-  at < = refl
-
-code-word-value : ∀ n o → value (code-word n o) ≡ code o
-code-word-value n ⁇ rewrite blank-value n = refl
-code-word-value n ≤ rewrite blank-value n = refl
-code-word-value n < rewrite blank-value n = refl
+-- A code below 65536 stays below the next column's first entry.
+pack-below : ∀ column code → code ≤ᴺ 65535 →
+  suc (pack column code) ≤ᴺ pack (suc column) 0
+pack-below column code below =
+  subst-≤ˡ (+-suc (column * 65536) code)
+    (subst-≤ʳ
+       (trans (+-comm (column * 65536) 65536)
+          (sym (+-zero (65536 + column * 65536))))
+       (+-mono (column * 65536) (s≤s below)))
