@@ -124,13 +124,17 @@ the flake app or through the tracked launcher; both run the same task program:
 
 | Task | Nix | Launcher |
 | --- | --- | --- |
-| Install the pinned toolchain and fixtures | `nix run .#x -- setup` | `./x setup` |
-| Build every target | `nix run .#x -- build` | `./x build` |
-| Run the native tests | `nix run .#x -- test` | `./x test` |
-| Verify a change | `nix run .#x -- check` | `./x check` |
+| Install the pinned toolchain and fixtures | `nix run .#x setup` | `./x setup` |
+| Build every target | `nix run .#x build` | `./x build` |
+| Run the native tests | `nix run .#x test` | `./x test` |
+| Verify a change | `nix run .#x check` | `./x check` |
 | Reproduce CI verification | `nix run .#x -- check --full --no-cache` | `./x check --full --no-cache` |
-| Format the sources | `nix run .#x -- fmt` | `./x fmt` |
-| Run the upstream Agda oracle | `nix run .#x -- oracle` | `./x oracle` |
+| Format the sources | `nix run .#x fmt` | `./x fmt` |
+| Run the upstream Agda oracle | `nix run .#x oracle` | `./x oracle` |
+
+Nix passes the words after `.#x` to the task program but reads arguments that
+begin with `-` as its own options, so put `--` before those, as in
+`nix run .#x -- check --full`.
 
 `nix run .#x` builds the task program from the flake. `./x` starts the copy that
 setup built in `_build/` and falls back to `nix run .#x` when `.x/x.ml` is newer.
