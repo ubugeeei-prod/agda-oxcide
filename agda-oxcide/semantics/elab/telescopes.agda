@@ -30,6 +30,22 @@ two-universes = Apply.apply
 in-order : (Set → ℕ) → Set → ℕ
 in-order = Apply.apply {lsuc lzero} {Set} {lzero} {ℕ}
 
+module Homogeneous where
+  private
+    variable
+      Domain Codomain : Set
+      R : Domain → Codomain → Set
+
+  Reflexive : {T : Set} → (T → T → Set) → Set
+  Reflexive relation = ∀ {x} → relation x x
+
+  module Relation (point : Reflexive R) where
+    diagonal : ∀ x → R x x
+    diagonal x = point {x}
+
+  diagonal-is-refl : Relation.diagonal {R = _≡_} refl 4 ≡ refl
+  diagonal-is-refl = refl
+
 -- 2. A parameter may be a pattern, with or without a name for the whole.
 -- The names of the pattern are the projections of the parameter.
 _×_ : Set → Set → Set

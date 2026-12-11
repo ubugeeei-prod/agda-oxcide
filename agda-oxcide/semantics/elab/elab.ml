@@ -256,7 +256,8 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
     | Some (_, params) ->
         let mark = Core.meta_count e.core in
         let ctx =
-          Telescopes.bind_parameters ~generalize:true ~patterns:true
+          Telescopes.bind_parameters ~generalize:true ~infer_generalized:true
+            ~patterns:true
             ~local:(fun ctx declaration ->
               Declarations.declare_one e ctx declaration;
               ctx)

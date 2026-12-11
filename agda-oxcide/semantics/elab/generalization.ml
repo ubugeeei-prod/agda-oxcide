@@ -439,7 +439,7 @@ let instance e index =
             else g.owner ^ "." ^ variable.variable
           in
           let instances = g.instances and owner = g.owner in
-          g.instances <- [];
+          g.instances <- Option.value g.telescope_levels ~default:[];
           g.owner <- name;
           let mark = Core.meta_count e.core in
           let term =
@@ -477,24 +477,34 @@ let instance e index =
               Hashtbl.replace e.session.kept_types id (g.outer.level, type_);
               g.created <- (id, name, type_) :: g.created
           | _ -> raise (Internal "a generalizable variable's metavariable"));
-          g.instances <- (index, meta, type_) :: g.instances;
+          let entry = (index, meta, type_) in
+          g.instances <- entry :: g.instances;
+          (match g.telescope_levels with
+          | Some levels when owner = "" -> (
+              match Core.force e.core type_ with
+              | VDef (id, []) when id = Core.level_type ->
+                  g.telescope_levels <- Some (entry :: levels)
+              | _ -> ())
+          | _ -> ());
           (meta, type_))
+
+let new_scope ?(share_levels = false) outer token =
+  {
+    outer;
+    token;
+    instances = [];
+    telescope_levels = (if share_levels then Some [] else None);
+    created = [];
+    owner = "";
+    captured_references = None;
+  }
 
 (* Elaborate a signature in the section context and return its type over that
    context. The generalizable variables it mentions are metavariables while
    it is elaborated; those that are left become hidden arguments. *)
 let signature ?(sorts = false) e (ctx : ctx) (type_ : Parse.expr) =
   let enclosing = e.generalizing in
-  let g =
-    {
-      outer = ctx;
-      token = type_.first;
-      instances = [];
-      created = [];
-      owner = "";
-      captured_references = None;
-    }
-  in
+  let g = new_scope ctx type_.first in
   e.generalizing <- Some g;
   (* [sorts]: the sort of the type is wanted, as for a record's field. *)
   let unused = e.sorts_unused in

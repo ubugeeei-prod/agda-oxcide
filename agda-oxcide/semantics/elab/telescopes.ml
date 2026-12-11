@@ -123,10 +123,10 @@ let rec bind_generalized e ctx bound index =
    generalizable variables that the parameters' types mention become hidden
    parameters before all of them, as they would become hidden arguments of a
    signature. A name that an earlier parameter binds is that parameter. *)
-let bind_parameters ?(generalize = false) ?(patterns = false) ?local e ctx
-    (params : Parse.binding list) =
-  let ctx =
-    if not generalize then ctx
+let bind_parameters ?(generalize = false) ?(infer_generalized = false)
+    ?(patterns = false) ?local e ctx (params : Parse.binding list) =
+  let found =
+    if not generalize then []
     else
       let _, found =
         List.fold_left
@@ -139,10 +139,7 @@ let bind_parameters ?(generalize = false) ?(patterns = false) ?local e ctx
             (List.map (text e) binding.names @ bound, found))
           ([], []) params
       in
-      let bound = ref [] in
-      List.fold_left
-        (fun ctx (index, _) -> bind_generalized e ctx bound index)
-        ctx (List.rev found)
+      List.rev found
   in
   let rec bind_group ctx shared = function
     | [] -> ctx
@@ -230,4 +227,56 @@ let bind_parameters ?(generalize = false) ?(patterns = false) ?local e ctx
                 bind_group inner None rest
             | Some _, [] -> bind_group ctx None rest))
   in
-  bind_group ctx None params
+  match (found, params) with
+  | [], _ | _, [] -> bind_group ctx None params
+  | _, { names = token :: _; _ } :: _
+    when infer_generalized
+         && List.for_all
+              (fun (binding : Parse.binding) ->
+                binding.local = None && binding.pattern = None
+                && binding.type_ <> None)
+              params ->
+      (* A parameter such as [Reflexive R] can equate the types of the
+         arguments of [R] before they become module parameters. *)
+      let scope = Generalization.new_scope ~share_levels:true ctx token in
+      let previous = e.generalizing in
+      let mark = Core.meta_count e.core in
+      e.generalizing <- Some scope;
+      let inner = bind_group ctx None params in
+      finish_declaration ~defer:true e mark;
+      e.generalizing <- previous;
+      let rec wrap level binders types tail =
+        if level = ctx.level then tail
+        else
+          match (binders, types) with
+          | binder :: binders, type_ :: types ->
+              Core.tick e.core;
+              let level = level - 1 in
+              let domain = Core.quote e.core level type_ in
+              wrap level binders types (Pi (binder, domain, tail))
+          | _ -> raise (Internal "module parameter telescope")
+      in
+      let telescope =
+        wrap inner.level inner.binders inner.types (Sort (Omega 0))
+      in
+      let telescope, _ = Generalization.generalize e ctx scope telescope in
+      let rec bind_telescope (ctx : ctx) telescope =
+        Core.tick e.core;
+        match Core.force e.core telescope with
+        | VPi (binder, domain, body) ->
+            let spelling = if binder.name = "_" then "" else binder.name in
+            let inner = bind e ctx spelling binder domain in
+            let rest = Core.instantiate e.core body (VRigid (ctx.level, [])) in
+            bind_telescope inner rest
+        | VSort _ -> ctx
+        | _ -> raise (Internal "generalized parameter telescope")
+      in
+      bind_telescope ctx (eval e ctx telescope)
+  | _, _ ->
+      let bound = ref [] in
+      let outer =
+        List.fold_left
+          (fun ctx (index, _) -> bind_generalized e ctx bound index)
+          ctx found
+      in
+      bind_group outer None params

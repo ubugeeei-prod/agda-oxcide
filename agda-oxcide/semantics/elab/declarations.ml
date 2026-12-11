@@ -468,7 +468,7 @@ and module_ e ctx token name params body =
   let scope = e.scope and exports = e.exports in
   let declared = e.declared in
   let inner =
-    bind_parameters ~generalize:true ~patterns:true
+    bind_parameters ~generalize:true ~infer_generalized:true ~patterns:true
       ~local:(fun ctx declaration ->
         declare_one e ctx declaration;
         ctx)

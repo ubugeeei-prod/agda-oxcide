@@ -55,7 +55,7 @@ from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 53 | the reflexivity parameter requires a homogeneous relation at line 167 | `Data.List.Relation.Binary.Pointwise` |
+| 53 | an index remains unresolved in `lookup⁻` at line 256 | `Data.List.Relation.Binary.Pointwise` |
 | 46 | `Agda.Builtin.Size` | `Size` |
 | 43 | the list monad alias has an unresolved implicit parameter at line 124 | `Data.List.Effectful` |
 | 40 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |

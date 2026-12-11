@@ -229,6 +229,8 @@ type generalization = {
   token : int;
   (* The variables the signature, or the type now being elaborated, names. *)
   mutable instances : (int * value * value) list;
+  (* A module can reuse a level that an earlier written parameter mentions. *)
+  mutable telescope_levels : (int * value * value) list option;
   (* Every metavariable made, newest first: its name and type. *)
   mutable created : (int * string * value) list;
   (* The variable whose type is being elaborated, [""] for the signature. *)
