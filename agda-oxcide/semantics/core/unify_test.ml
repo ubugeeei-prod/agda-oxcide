@@ -1651,6 +1651,28 @@ let () =
       in
       check false;
       check true);
+  it "should accept erased evidence whose reuse fails the occurs check"
+    (fun () ->
+      (* As upstream's [compareIrrelevant]: in [Data.Rational.Unnormalised
+         .Properties], an earlier argument solved one witness to the other,
+         so [_m := _m] was tried, and the [_/_] applications were reported
+         unequal. *)
+      let st = create () in
+      let _, _, suc = naturals st in
+      let erase value = VDef (erased, [ EApp value ]) in
+      let meta = fresh_meta st in
+      mark_irrelevant_goal st meta;
+      let hole = VFlex (meta, [ EApp (variable 0) ]) in
+      List.iter
+        (fun (left, right) ->
+          assert_eq ~expected:Unify.Fits
+            (Unify.trial ~commit:true st (fun () ->
+                 Unify.equate st 1 left right)))
+        [
+          (erase (erase hole), erase hole);
+          (erase hole, erase (VCon (suc, [ hole ])));
+        ];
+      assert_eq ~expected:false (meta_solved st meta));
   it "should keep an erased goal open when its witness cannot be reused"
     (fun () ->
       let st = create () in

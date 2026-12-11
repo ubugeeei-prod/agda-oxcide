@@ -882,7 +882,15 @@ and reuse_erased_evidence st level left right =
         | VFlex (meta, spine) when st.metas.(meta).irrelevant_goal -> (
             match proof with
             | VDef (id, _) when id = erased -> false
-            | _ -> assign st level meta spine proof)
+            | _ -> (
+                (* As upstream's [compareIrrelevant], a failed assignment,
+                   such as [_m := _m] once the witnesses agree, falls back
+                   without an error. *)
+                let depth = st.depth in
+                try assign st level meta spine proof
+                with Mismatch ->
+                  st.depth <- depth;
+                  false))
         | _ -> false
       in
       if not (reuse right left) then ignore (reuse left right)
