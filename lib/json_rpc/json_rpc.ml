@@ -2,6 +2,14 @@ exception Framing_error of string
 exception Invalid_request
 
 let fail message = raise (Framing_error message)
+let default_body_limit = 16 * 1024 * 1024
+
+(* A parameter value without one pair of surrounding double quotes. *)
+let unquote value =
+  let length = String.length value in
+  if length >= 2 && value.[0] = '"' && value.[length - 1] = '"' then
+    String.sub value 1 (length - 2)
+  else value
 
 let validate_content_type value =
   let parts = String.split_on_char ';' (String.lowercase_ascii value) in
@@ -9,15 +17,7 @@ let validate_content_type value =
     (fun parameter ->
       match String.split_on_char '=' parameter with
       | [ name; value ] when String.trim name = "charset" ->
-          let value = String.trim value in
-          let value =
-            if
-              String.length value >= 2
-              && value.[0] = '"'
-              && value.[String.length value - 1] = '"'
-            then String.sub value 1 (String.length value - 2)
-            else value
-          in
+          let value = unquote (String.trim value) in
           if value <> "utf-8" && value <> "utf8" then
             fail "unsupported message character encoding"
       | _ -> ())
@@ -82,7 +82,7 @@ let header_line next_byte header consumed =
   done;
   Bytes.sub_string header 0 !length
 
-let read_length ?(max_bytes = 16 * 1024 * 1024) next_byte =
+let read_length ?(max_bytes = default_body_limit) next_byte =
   if max_bytes < 0 then invalid_arg "Json_rpc.read_length: negative limit";
   let header = Bytes.create 8192 in
   let consumed = ref 0 in
@@ -112,7 +112,7 @@ let read_length ?(max_bytes = 16 * 1024 * 1024) next_byte =
       | Some _ as length -> length
       | None -> fail "missing Content-Length")
 
-let frame_header ?(max_bytes = 16 * 1024 * 1024) length =
+let frame_header ?(max_bytes = default_body_limit) length =
   if max_bytes < 0 then invalid_arg "Json_rpc.frame_header: negative limit";
   if length < 0 then invalid_arg "Json_rpc.frame_header: negative length";
   if length > max_bytes then fail "message body byte budget exhausted";
