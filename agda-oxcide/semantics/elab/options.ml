@@ -136,11 +136,13 @@ let specials =
     ("safe", Safe, false);
   ]
 
-let describe flag =
-  List.find (fun (_, candidate, _) -> candidate = flag) (switches @ specials)
+(* Built once: every unassigned option read looks up its default here. *)
+let flags = switches @ specials
 
-let default_of flag =
-  let _, _, value = describe flag in
+let default_of (flag : flag) =
+  let _, _, value =
+    List.find (fun (_, candidate, _) -> candidate = flag) flags
+  in
   value
 
 type cubical = Full | Erased
@@ -185,13 +187,13 @@ let rec find_flag (flag : flag) = function
   | (assigned, value) :: rest ->
       if assigned = flag then Some value else find_flag flag rest
 
-let rec raw_flag (flag : flag) default = function
-  | [] -> default
+let rec raw_flag (flag : flag) = function
+  | [] -> default_of flag
   | (assigned, value) :: rest ->
-      if assigned = flag then value else raw_flag flag default rest
+      if assigned = flag then value else raw_flag flag rest
 
 let assigned options flag = find_flag flag options.assigned
-let raw options flag = raw_flag flag (default_of flag) options.assigned
+let raw options flag = raw_flag flag options.assigned
 
 (* Agda's [setDefault]: assign the value only to an unset flag. *)
 let set_default flag value options =
