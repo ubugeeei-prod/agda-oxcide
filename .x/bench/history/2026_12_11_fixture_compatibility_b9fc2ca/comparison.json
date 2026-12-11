@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "revision": "b9fc2ca254f8da0326448701d7edcb8015989ec8",
+  "previous_revision": "5babae40a1f0b395f04efd472a4e70fb9fff0a78",
+  "accepted": 839,
+  "previous_accepted": 824,
+  "rejected": 2080,
+  "incomplete": 0,
+  "semantic_diagnostics": {
+    "syntax": 262,
+    "typing": 1818
+  },
+  "fixtures": [
+    {
+      "name": "standard_library",
+      "total": 1187,
+      "previous_accepted": 708,
+      "accepted": 721,
+      "input_order_matches": true,
+      "gained": [
+        ".x/fixtures/git/standard_library/src/Data/Char.agda",
+        ".x/fixtures/git/standard_library/src/Data/Char/Instances.agda",
+        ".x/fixtures/git/standard_library/src/Data/Char/Properties.agda",
+        ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda",
+        ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/Enumerates/Setoid/Properties.agda",
+        ".x/fixtures/git/standard_library/src/Data/String/Instances.agda",
+        ".x/fixtures/git/standard_library/src/Data/String/Properties.agda",
+        ".x/fixtures/git/standard_library/src/Data/Word.agda",
+        ".x/fixtures/git/standard_library/src/Data/Word/Instances.agda",
+        ".x/fixtures/git/standard_library/src/Data/Word/Properties.agda",
+        ".x/fixtures/git/standard_library/src/Data/Word64.agda",
+        ".x/fixtures/git/standard_library/src/Data/Word64/Instances.agda",
+        ".x/fixtures/git/standard_library/src/Data/Word64/Properties.agda"
+      ],
+      "lost": [],
+      "changed_accepted_output": [],
+      "changed_accepted_status": []
+    },
+    {
+      "name": "cubical",
+      "total": 1091,
+      "previous_accepted": 1,
+      "accepted": 1,
+      "input_order_matches": true,
+      "gained": [],
+      "lost": [],
+      "changed_accepted_output": [],
+      "changed_accepted_status": []
+    },
+    {
+      "name": "agda_categories",
+      "total": 502,
+      "previous_accepted": 115,
+      "accepted": 117,
+      "input_order_matches": true,
+      "gained": [
+        ".x/fixtures/git/agda_categories/src/Categories/Category/Construction/PathCategory.agda",
+        ".x/fixtures/git/agda_categories/src/Data/Quiver/Paths.agda"
+      ],
+      "lost": [],
+      "changed_accepted_output": [],
+      "changed_accepted_status": []
+    },
+    {
+      "name": "agda2hs",
+      "total": 103,
+      "previous_accepted": 0,
+      "accepted": 0,
+      "input_order_matches": true,
+      "gained": [],
+      "lost": [],
+      "changed_accepted_output": [],
+      "changed_accepted_status": []
+    },
+    {
+      "name": "agda",
+      "total": 36,
+      "previous_accepted": 0,
+      "accepted": 0,
+      "input_order_matches": true,
+      "gained": [],
+      "lost": [],
+      "changed_accepted_output": [],
+      "changed_accepted_status": []
+    }
+  ]
+}
