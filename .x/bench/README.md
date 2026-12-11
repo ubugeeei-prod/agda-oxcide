@@ -76,6 +76,9 @@ The expected disk import counts and source bytes in the CSV describe the fixture
 for each edit. System call counts and physical reads require a system profiler.
 [Initial release baseline](history/2026_12_11_lsp_io/README.md)
 
+The [range-edit comparison](history/2026_12_11_lsp_range_edits/README.md)
+compares the same small edit sent as a full snapshot and as a range.
+
 ## Compatibility collection
 
 Run `./x corpus` to sample the full pinned corpus with the development
