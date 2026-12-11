@@ -1082,4 +1082,89 @@ bad = record { proof = refl }
       rejects "f = ...\n" "this pattern syntax is not an expression");
   it "should require the module that a record expression opens" (fun () ->
       rejects "record R : Set where\n  field x : ℕ\nr : R\nr = record { M }\n"
-        "no module M in scope")
+        "no module M in scope");
+  (* Pinned Agda 2.8.0 checks or rejects each of the following modules as
+     agx does. *)
+  it "should let the record type choose an overloaded postfix projection"
+    (fun () ->
+      accepts
+        {|
+record A : Set where
+  field π : ℕ
+record B : Set where
+  field π : Bool
+open A
+open B
+
+f : A → ℕ
+f r = r .π
+
+g : B → Bool
+g r = r .π
+|});
+  it "should check a lambda only against a function type" (fun () ->
+      rejects "f : ℕ\nf = λ x → x\n" "a lambda cannot have the type");
+  it "should check sections against the function types they stand for"
+    (fun () ->
+      accepts
+        {|
+if_then_else_ : {A : Set} → Bool → A → A → A
+if true then x else y = x
+if false then x else y = y
+
+f : ℕ → ℕ → ℕ
+f = if true then_else_
+
+g : Bool → ℕ
+g = if_then 1 else 2
+
+h : ℕ → ℕ
+h = _+ 3
+
+k : ℕ → ℕ
+k = 2 *_
+
+apply : (ℕ → ℕ → ℕ) → ℕ
+apply op = op 1 2
+
+t : h 1 ≡ 4
+t = refl
+
+u : apply _*_ ≡ 2
+u = refl
+|};
+      (* A section is no polymorphic function. *)
+      rejects {|
+g : ({A : Set} → A → A) → ℕ
+g h = h 1
+
+t : ℕ
+t = g (_+ 0)
+|}
+        "!=<");
+  it "should desugar do statements without a binding to _>>_" (fun () ->
+      accepts
+        {|
+record M (F : Set → Set) : Set₁ where
+  field
+    _>>=_ : {A B : Set} → F A → (A → F B) → F B
+    _>>_ : {A B : Set} → F A → F B → F B
+open M {{...}}
+
+record Id (A : Set) : Set where
+  constructor box
+  field unbox : A
+
+instance
+  mId : M Id
+  mId = record { _>>=_ = λ x f → f (Id.unbox x) ; _>>_ = λ _ y → y }
+
+prog : Id ℕ
+prog = do
+  box 1
+  x ← box 2
+  box x
+
+t : Id.unbox prog ≡ 2
+t = refl
+|})
