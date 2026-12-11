@@ -5,16 +5,24 @@ It checks one editable module and shows the server's versioned UTF-16
 diagnostics. The checker can read its embedded Agda builtin modules. The
 worker has no project filesystem.
 
+The TypeScript entrypoint wires the editor to the checker. `src/editor.ts`
+owns the Monaco configuration and markers. `src/checker.ts` schedules edits
+and accepts diagnostics for the current document version. The diagnostics view
+renders checker state into the page, and `public/backend/worker.js` adapts the
+browser worker to agx's LSP entrypoint.
+
 ## Build and verify
 
 With the repository toolchain from `./x setup`, install Binaryen 119 or later,
-Node.js 24, and the pnpm version pinned in [package.json](package.json).
-Run these commands from the repository root.
+Node.js 24.11 or later in the 24 series, and the pinned pnpm version. The app
+uses Vite+ for formatting, lint, type checking, the build, and preview.
+Run these commands from the repository root. [Package pins](package.json)
 
 ```sh
 opam install --switch=. --yes 'wasm_of_ocaml-compiler.6.4.1+ox'
 opam exec --switch=. -- dune build --profile wasm apps/wasm_editor/agx_worker.bc.wasm.js
 pnpm --dir apps/wasm_editor install --frozen-lockfile
+pnpm --dir apps/wasm_editor check
 pnpm --dir apps/wasm_editor build
 pnpm --dir apps/wasm_editor exec playwright install chromium
 pnpm --dir apps/wasm_editor test

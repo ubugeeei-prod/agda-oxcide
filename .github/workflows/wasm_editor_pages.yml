@@ -68,6 +68,7 @@ jobs:
         working-directory: apps/wasm_editor
         run: |
           pnpm install --frozen-lockfile
+          pnpm check
           pnpm build
           pnpm exec playwright install --with-deps chromium
           pnpm test

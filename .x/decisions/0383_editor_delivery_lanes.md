@@ -44,3 +44,12 @@ The GitHub Actions deployment from `3bcbaef` built and tested the artifact
 with pinned Binaryen 129 before publishing it. The same Playwright test passed
 against the public site. [Deployment run](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48751611228) ·
 [Playground](https://ubugeeei-prod.github.io/agda-oxcide/)
+
+## Browser client structure
+
+Vite+ runs formatting, lint, TypeScript checking, and the static build from
+the editor package. The entrypoint composes a Monaco adapter, a diagnostics
+view, and a check scheduler. The scheduler keeps one version in flight and
+only renders a reply for the current document version. The classic browser
+worker owns the LSP session and loads the generated Wasm runtime alongside
+its assets. Playwright still runs against the built site at `/agda-oxcide/`.

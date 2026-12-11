@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
 
 test("checks an edited Agda module on a project-relative static site", async ({ page }) => {
-  const wasm = page.waitForResponse((response) =>
-    new URL(response.url()).pathname.startsWith("/agda-oxcide/backend/")
-    && response.url().endsWith(".wasm")
+  const wasm = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.startsWith("/agda-oxcide/backend/") &&
+      response.url().endsWith(".wasm"),
   );
   await page.goto("./");
   const status = page.getByRole("status");

@@ -2,10 +2,10 @@
   "name": "agx-wasm-editor",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.25.1",
   "scripts": {
-    "build": "vite build",
-    "preview": "vite preview",
+    "build": "vp build",
+    "check": "vp check",
+    "preview": "vp preview",
     "test": "playwright test"
   },
   "dependencies": {
@@ -13,6 +13,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
-    "vite": "7.3.8"
-  }
+    "vite-plus": "1.10.0"
+  },
+  "packageManager": "pnpm@12.25.1"
 }
