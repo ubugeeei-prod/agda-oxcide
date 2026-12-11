@@ -375,7 +375,19 @@ and apply_definition st id definition arguments =
       | Path_apply, _ :: _ :: left :: right :: path :: point :: rest ->
           path_apply st id left right path point rest arguments
       | ( Partial_union _,
-          _ :: left_face :: right_face :: _ :: left :: right :: rest ) ->
+          level :: left_face :: right_face :: family :: left :: right :: rest )
+        ->
+          (* The proof of [IsOne] that a partial element is applied to is
+             irrelevant, so a stuck union keeps the canonical one. *)
+          let rest, arguments =
+            match rest with
+            | _ :: later ->
+                let rest = VDef (erased, []) :: later in
+                ( rest,
+                  level :: left_face :: right_face :: family :: left :: right
+                  :: rest )
+            | [] -> (rest, arguments)
+          in
           partial_union st id left_face right_face left right rest arguments
       | Kan (Transport, names), level :: family :: face :: base :: rest ->
           transport st id names level family face base rest arguments

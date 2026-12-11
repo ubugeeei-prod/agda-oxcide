@@ -424,6 +424,9 @@ type obligation = {
   obligation_token : int;
   obligation_mode : obligation_mode;
   obligation_irrelevant : bool;
+  (* The type of an unannotated binder, as in [∀ i → …]. Upstream gives it
+     a sort metavariable, so under Cubical Agda it may be the interval. *)
+  obligation_binder : bool;
 }
 
 type scoped_instance = {

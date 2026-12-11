@@ -927,7 +927,7 @@ and pi_type ?(shared = None) e ctx names body =
             | _ ->
                 Core.set_origin e.core name;
                 let sort = VUniverse (fresh_universe_level e ctx) in
-                expect_meta_type e ctx name domain (VSort sort);
+                expect_meta_type ~binder:true e ctx name domain (VSort sort);
                 sort)
       in
       ( Pi (binder, domain_term, codomain_term),

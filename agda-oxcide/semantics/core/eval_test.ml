@@ -1544,6 +1544,27 @@ let () =
         | VDef (id, [ EApp _ ]) -> id = element
         | _ -> false)
         "the side is applied to the extra argument";
+      (* A stuck union applied to a proof keeps the canonical proof. *)
+      let union = add st "por" set (Primitive (Partial_union endpoints)) in
+      let unite extra =
+        Eval.eval st
+          [ VRigid (0, []) ]
+          (List.fold_left
+             (fun fn argument -> App (fn, argument))
+             (Def union)
+             ([
+                Def level_zero; Var 0; Var 0; Def data; Def element; Def element;
+              ]
+             @ extra))
+      in
+      require
+        (match unite [ Var 0 ] with
+        | VDef (id, EApp proof :: _) -> id = union && proof = VDef (erased, [])
+        | _ -> false)
+        "the proof becomes the canonical one";
+      require
+        (match unite [] with VDef (id, _) -> id = union | _ -> false)
+        "a union without a proof stays as it is";
       require
         (match
            Eval.eval st [] (App (App (Def comp, level), constant (Def data)))

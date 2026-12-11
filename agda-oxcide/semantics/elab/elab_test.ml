@@ -1140,6 +1140,18 @@ let () =
        ^ "part : (A : Set) → A → A\n\
           part A = comp (λ _ → A) (λ _ → isOneEmpty)\n")
         "comp must be fully applied");
+  it "should let an unannotated binder range over the interval" (fun () ->
+      accepts ~options:cubical
+        (interval
+       ^ "middle : {A : Set} (u : ∀ i → Partial i1 A) (j : I) → A\n\
+          middle u j = u (j ∧ ~ j) 1=1\n\
+          same : (i : I) (u : Partial i Bool) (v : Partial (~ i) Bool)\n\
+         \  (o p : IsOne (i ∨ ~ i)) → Bool → Bool\n\
+          same i u v o p b = b\n");
+      (* The function type has the sort of its codomain. *)
+      rejects ~options:cubical
+        (interval ^ "Faces : Set\nFaces = ∀ i → Partial i Bool\n")
+        "SSet !=< Set");
   it "should declare the Kan operations only in their module" (fun () ->
       rejects ~options:cubical "primitive\n  primHComp : Set\n"
         "declared only by Agda.Primitive.Cubical";

@@ -40,3 +40,7 @@ ex39_comp_reductions	accept	accepted
 ex40_comp_base_mismatch	reject	rejected	ch45_cubical/ex40_comp_base_mismatch.agda:15:3: typing: y != x of type A
 ex41_comp_forward_sides	reject	rejected	ch45_cubical/ex41_comp_forward_sides.agda:19:15: typing: PathP lzero (λ i → A i1) (primHComp lzero (A i1) r (λ i → λ o → primTransp (λ i₁ → lzero) (λ i₁ → A (primIMax i₁ i)) i (pr
 ex42_comp_not_fully_applied	reject	rejected	ch45_cubical/ex42_comp_not_fully_applied.agda:13:9: typing: comp must be fully applied
+ex43_untyped_interval_binder	accept	accepted
+ex44_untyped_interval_binder_sort	reject	rejected	ch45_cubical/ex44_untyped_interval_binder_sort.agda:15:9: typing: SSet !=< Set
+ex45_partial_union_proofs	accept	accepted
+ex46_partial_union_sides	reject	rejected	ch45_cubical/ex46_partial_union_sides.agda:16:24: typing: PathP lzero (λ i₁ → Nat) (primPOr lzero i (primINeg i) (λ x → Nat) u v _) (primPOr lzero i (primINeg i) (λ x → Nat) u v _) !=< Path

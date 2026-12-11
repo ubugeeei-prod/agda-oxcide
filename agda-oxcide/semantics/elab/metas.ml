@@ -11,7 +11,7 @@ let fresh_universe_level e ctx =
 (* A metavariable inserted for an argument of a known type. Once it is solved,
    the type of its solution must agree with that type; this is what determines
    universe levels such as the [a] in [{A : Set a}]. *)
-let expect_meta_type e ctx token meta type_ =
+let expect_meta_type ?(binder = false) e ctx token meta type_ =
   let mode =
     if e.compile_time > 0 then Compile_time
     else if Options.erasure e.options then Run_time_with_erasure
@@ -25,6 +25,7 @@ let expect_meta_type e ctx token meta type_ =
       obligation_token = token;
       obligation_mode = mode;
       obligation_irrelevant = e.erasing > 0;
+      obligation_binder = binder;
     }
     :: e.obligations;
   Sizes.bounded_meta e ctx token meta type_
@@ -484,23 +485,47 @@ let settle e =
         | solution, _ ->
             (* Solved, if only to another metavariable: one that stands for
                a generalizable variable has a type to compare with. *)
-            let waiting_for_erasure =
-              needs_erasure_check obligation
-              && check_solution_erasure e obligation solution <> Usable
+            (* The interval [I : IUniv] as the type of an unannotated
+               binder. agx gave the binder [Set ℓ] for a fresh [ℓ], which
+               only the sort of the function type reads: a function type
+               out of [I] has the sort of its codomain, as one out of
+               [Set lzero] does. *)
+            let interval =
+              obligation.obligation_binder
+              && Options.cubical e.options <> `None
+              &&
+              match
+                (Core.force e.core solution, obligation.obligation_type)
+              with
+              | VDef (id, []), VSort (VUniverse level)
+                when (Core.global e.core id).definition
+                     = Primitive Interval_type -> (
+                  try
+                    Core.equate e.core obligation.obligation_ctx.level level
+                      Core.zero_level;
+                    true
+                  with Mismatch -> false)
+              | _ -> false
             in
-            if
-              (not
-                 (conform e obligation.obligation_ctx
-                    obligation.obligation_token solution
-                    obligation.obligation_type))
-              (* Not readable yet when the solution still has unsolved
+            if interval then ()
+            else
+              let waiting_for_erasure =
+                needs_erasure_check obligation
+                && check_solution_erasure e obligation solution <> Usable
+              in
+              if
+                (not
+                   (conform e obligation.obligation_ctx
+                      obligation.obligation_token solution
+                      obligation.obligation_type))
+                (* Not readable yet when the solution still has unsolved
                  parts; try again after more is known. *)
-              && term_has_meta e
-                   (Core.quote e.core obligation.obligation_ctx.level solution)
-              || waiting_for_erasure
-            then e.obligations <- obligation :: e.obligations;
-            if adopt_record_fields e ~covered obligation solution then
-              adopted := true)
+                && term_has_meta e
+                     (Core.quote e.core obligation.obligation_ctx.level solution)
+                || waiting_for_erasure
+              then e.obligations <- obligation :: e.obligations;
+              if adopt_record_fields e ~covered obligation solution then
+                adopted := true)
       pending;
     progress :=
       (Core.solved_count e.core <> solved || !adopted) && e.obligations <> []
