@@ -14,3 +14,7 @@ val run : t -> (value, error) result
 
 val dump : t -> (string, error) result
 (** Verify the same computation and return a human-readable CLIF dump. *)
+
+val object_code : max_bytes:int -> t -> (string, error) result
+(** Emit a verified host object that exports [agx_entry], a function with no
+    arguments and an I64 result. Booleans return zero or one. *)

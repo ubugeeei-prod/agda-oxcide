@@ -50,3 +50,16 @@ let run = function
 let dump = function
   | Boolean program -> Lower_bool.dump program |> Result.map_error bool_error
   | Natural program -> Lower_nat.dump program |> Result.map_error nat_error
+
+let object_code ~max_bytes program =
+  let artifact =
+    match program with
+    | Boolean program ->
+        Lower_bool.object_code program |> Result.map_error bool_error
+    | Natural program ->
+        Lower_nat.object_code program |> Result.map_error nat_error
+  in
+  match artifact with
+  | Ok bytes when String.length bytes > max_bytes ->
+      Error (Limit "native object byte budget exhausted")
+  | result -> result

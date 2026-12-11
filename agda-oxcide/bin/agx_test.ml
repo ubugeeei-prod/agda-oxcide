@@ -341,6 +341,46 @@ main = copy 3
           ignore
             (run_with_exit 4
                [ "run"; Filename.concat directory "missing.agda" ])));
+  it "should emit a checked host object with a callable entry" (fun () ->
+      let input = "open import Agda.Builtin.Nat\nmain : Nat\nmain = 6 * 7\n" in
+      let object_ =
+        run_with_exit ~environment:without_path ~input 0
+          [ "build"; "object"; "-" ]
+      in
+      equal_string ~expected:"" object_.stderr;
+      Exec.with_directory (fun directory ->
+          let driver = Filename.concat directory "driver.c" in
+          let artifact = Filename.concat directory "main.o" in
+          let linked = Filename.concat directory "linked" in
+          write artifact object_.stdout;
+          write driver
+            {|#include <stdint.h>
+extern int64_t agx_entry(void);
+int main(void) { return agx_entry() == 42 ? 0 : 1; }
+|};
+          let link = Exec.run [ "cc"; driver; artifact; "-o"; linked ] in
+          require (link.status = Exec.Exited 0) link.stderr;
+          let result = Exec.run [ linked ] in
+          require (result.status = Exec.Exited 0) "the object did not return 42"));
+  it "should withhold object bytes on checking and resource failures" (fun () ->
+      let build input code arguments =
+        let result =
+          run_with_exit ~input code ([ "build"; "object" ] @ arguments)
+        in
+        equal_string ~expected:"" result.stdout;
+        result.stderr
+      in
+      containing
+        (build "open import Agda.Builtin.Nat\nmain : Nat\nmain = ?\n" 1 [ "-" ])
+        "unsolved goal";
+      containing
+        (build "main : Set₁\nmain = Set\n" 1 [ "-" ])
+        "cannot lower main";
+      containing
+        (build "open import Agda.Builtin.Nat\nmain : Nat\nmain = 42\n" 3
+           [ "--max-steps"; "0"; "-" ])
+        "resource";
+      ignore (run_with_exit 2 [ "build"; "object"; "-"; "-" ]));
   it "should publish CLIF only within the exact output limit" (fun () ->
       let input = "open import Agda.Builtin.Nat\nmain : Nat\nmain = 42\n" in
       let complete = (run_with_exit ~input 0 [ "dump"; "clif"; "-" ]).stdout in

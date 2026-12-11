@@ -46,6 +46,21 @@ kind = Set
             "missing the zero-argument CLIF function";
           assert_eq ~expected:(Ok expected) (Lower.run program))
         [ ("boolean", Lower.Bool false); ("natural", Lower.Nat 42) ]);
+  it "should publish an object only within its byte budget" (fun () ->
+      List.iter
+        (fun name ->
+          let program = Result.get_ok (lower name) in
+          let bytes =
+            Result.get_ok (Lower.object_code ~max_bytes:65536 program)
+          in
+          let length = String.length bytes in
+          require (length > 0) "expected a native object";
+          assert_eq ~expected:(Ok bytes)
+            (Lower.object_code ~max_bytes:length program);
+          match Lower.object_code ~max_bytes:(length - 1) program with
+          | Error (Lower.Limit _) -> ()
+          | _ -> fail "expected a native object byte limit")
+        [ "boolean"; "natural" ]);
   it "should refuse a checked result type outside the native subset" (fun () ->
       match lower "kind" with
       | Error (Lower.Unsupported _) -> ()

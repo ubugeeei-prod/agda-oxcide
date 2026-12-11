@@ -6,6 +6,7 @@ let ( let+ ) result f = Result.map f result
 let usage =
   "Usage: agx <check|fmt|lint|prove> [OPTIONS] FILE...\n\
   \       agx run [OPTIONS] FILE\n\
+  \       agx build object [OPTIONS] FILE\n\
   \       agx dump <lossless|hir|clif> [OPTIONS] FILE\n\
   \       agx lsp"
 
@@ -19,6 +20,11 @@ let run_usage =
    Execute the checked module's top-level Bool or Nat main and print its \
    result."
 
+let object_usage =
+  "Usage: agx build object [OPTIONS] FILE\n\n\
+   Emit a host object for the checked module's top-level Bool or Nat main.\n\
+   Write the object bytes to standard output."
+
 type dump = Lossless | Hir | Clif
 type dump_request = { stage : dump; max_dump_bytes : int }
 
@@ -28,6 +34,7 @@ type command_kind =
   | Linting
   | Proving
   | Running
+  | Building_object
   | Dumping of dump
 
 type input_files = { first : string; rest : string list }
@@ -39,6 +46,7 @@ type command =
   | Lint of input_files
   | Prove of { files : input_files; max_search : int }
   | Run of string
+  | Build_object of string
   | Dump of dump_request * string
 
 type color = Auto | Always | Never
@@ -332,6 +340,7 @@ let rec process_files process = function
       | Error _ as failure -> failure)
 
 let dump_byte_limit = 1024 * 1024
+let object_byte_limit = 1024 * 1024
 
 let native_entry checked path =
   let syntax = Check.syntax checked in
@@ -484,7 +493,8 @@ let parse_request mode arguments =
                   max_dump_bytes := value),
               "N Maximum dump bytes (up to 1 MiB)" );
           ]
-      | Checking | Formatting | Linting | Proving | Running -> [])
+      | Checking | Formatting | Linting | Proving | Running | Building_object ->
+          [])
     @ [
         ( "--diagnostics",
           Arg.Symbol
@@ -521,6 +531,7 @@ let parse_request mode arguments =
     (match mode with
     | Dumping _ -> dump_usage
     | Running -> run_usage
+    | Building_object -> object_usage
     | _ -> usage);
   let files =
     match List.rev !files with
@@ -543,6 +554,8 @@ let parse_request mode arguments =
     | Linting -> Lint files
     | Proving -> Prove { files; max_search = !max_search }
     | Running -> Run (single_file "run expects exactly one file")
+    | Building_object ->
+        Build_object (single_file "build object expects exactly one file")
     | Dumping stage ->
         Dump
           ( { stage; max_dump_bytes = !max_dump_bytes },
@@ -687,6 +700,19 @@ let execute ~reader
             | Lower.Nat value -> string_of_int value ^ "\n"))
         file
       |> finish
+  | Build_object file ->
+      process
+        (fun ~path ~display source ->
+          let+ bytes =
+            with_native_entry ~path ~display ~check:(check ~path ~display)
+              source (fun checked ~entry ->
+                Result.bind
+                  (Lower.lower checked ~entry)
+                  (Lower.object_code ~max_bytes:object_byte_limit))
+          in
+          write_stdout bytes)
+        file
+      |> finish
   | Dump (request, file) ->
       process
         (fun ~path ~display source ->
@@ -709,6 +735,12 @@ let main ~reader arguments =
   | _ :: "run" :: _ ->
       use_binary_streams ();
       parse_request Running (Array.sub arguments 1 (Array.length arguments - 1))
+      |> execute ~reader
+  | [ _; "build"; ("--help" | "-h") ] -> print_line object_usage
+  | _ :: "build" :: "object" :: _ ->
+      use_binary_streams ();
+      parse_request Building_object
+        (Array.sub arguments 2 (Array.length arguments - 2))
       |> execute ~reader
   | [ _; "dump"; ("--help" | "-h") ] -> print_line dump_usage
   | _ :: "dump" :: (("lossless" | "hir" | "clif") as stage) :: _ ->

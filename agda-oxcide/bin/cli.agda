@@ -3,7 +3,7 @@
 module cli where
 
 open import Agda.Builtin.Bool using (Bool; false; true)
-open import Agda.Builtin.Nat using (Nat)
+open import Agda.Builtin.Nat using (Nat; zero; suc)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Equality using (_≡_; refl)
 
@@ -69,6 +69,32 @@ limit-withholds = refl
 complete-publishes : (bytes : Nat) →
   publish-native checked local (rendered bytes) ≡ written bytes
 complete-publishes bytes = refl
+
+fits : Nat → Nat → Bool
+fits capacity zero = true
+fits zero (suc bytes) = false
+fits (suc capacity) (suc bytes) = fits capacity bytes
+
+object-result : Nat → Nat → Native
+object-result capacity bytes with fits capacity bytes
+... | true = rendered bytes
+... | false = limited
+
+fits-capacity : (bytes : Nat) → fits bytes bytes ≡ true
+fits-capacity zero = refl
+fits-capacity (suc bytes) = fits-capacity bytes
+
+exceeds-capacity : (bytes : Nat) → fits bytes (suc bytes) ≡ false
+exceeds-capacity zero = refl
+exceeds-capacity (suc bytes) = exceeds-capacity bytes
+
+object-at-limit : (bytes : Nat) →
+  publish-native checked local (object-result bytes bytes) ≡ written bytes
+object-at-limit bytes rewrite fits-capacity bytes = refl
+
+object-over-limit : (bytes : Nat) →
+  publish-native checked local (object-result bytes (suc bytes)) ≡ withheld
+object-over-limit bytes rewrite exceeds-capacity bytes = refl
 
 data Value : Set where
   boolean : Bool → Value

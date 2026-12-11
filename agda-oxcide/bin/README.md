@@ -55,6 +55,10 @@ the [supported Bool and Nat subset](../native/README.md). It prints `true`,
 returns status 0. The command uses the same checked entry and lowering as
 `agx dump clif`, with the usual source and typing budgets.
 
+`agx build object FILE` writes the verified host object for the same entry
+to standard output. The object exports `agx_entry`, a zero-argument function
+returning a signed 64-bit integer. A Boolean result is encoded as zero or one.
+
 `agx lsp` serves the initial language server over framed standard input/output.
 It shares cached analysis across diagnostics, formatting, and document symbols.
 See [the LSP implementation](../lsp/README.md) for capabilities and bounds.
