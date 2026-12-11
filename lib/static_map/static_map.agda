@@ -55,8 +55,9 @@ placed-member-is-found (different inequality) value with inequality refl
 -- and slot functions as given, represents the tables as functions, and
 -- proves that each step keeps every key placed so far findable by the
 -- lookup of `find_slice`. It does not model the hash functions, the sorting
--- of buckets by size, the probe and retry budgets, or the serial-numbered
--- marks, which the model reads as a fresh set for each displacement tried.
+-- of buckets by size or the probe and retry budgets. It reads the
+-- serial-numbered marks as a fresh set for each displacement tried; the
+-- last section proves that reading sound.
 
 open import Agda.Builtin.Nat using (zero; suc; _==_)
 open import Agda.Builtin.Bool using (Bool; true; false)
@@ -391,3 +392,155 @@ _ : ∀ slot bucket stored keys key → AllPlaced slot bucket stored keys →
   key ∈ keys → find slot bucket stored key ≡ true
 _ = λ slot bucket stored keys key all member →
   placed-found slot bucket stored key (all key member)
+
+------------------------------------------------------------------------
+-- Serial-numbered marks act as a fresh set for each displacement
+
+-- `layout` never clears `marks`. Each displacement tried by `seek` takes
+-- the next value of `serial`, and `fits` reads a slot as proposed in this
+-- attempt when `marks.(slot) = !serial`. The model below keeps the stamps
+-- as a function from slots to serial numbers, runs the same checks as
+-- `fits`, and proves that while every stamp is at most the last serial
+-- used, the stamped search agrees with the fresh-list `fits` above for
+-- every displacement in turn, failed attempts and their partial stamps
+-- included. The probe budget, `Retry`, and the seeds are not modelled.
+
+record Attempt : Set where
+  constructor attempt
+  field
+    verdict : Bool
+    trail : Nat → Nat
+
+open Attempt
+
+choose : Bool → Nat → Nat → Nat
+choose true chosen other = chosen
+choose false chosen other = other
+
+stamp : Nat → Nat → (Nat → Nat) → Nat → Nat
+stamp target serial stamps index = choose (index == target) serial (stamps index)
+
+serial-fits : Slots → Nat → (Nat → Maybe Key) → Nat → (Nat → Nat) →
+  List Key → Attempt
+serial-fits slot displacement entries serial stamps [] = attempt true stamps
+serial-fits slot displacement entries serial stamps (key ∷ keys)
+  with (stamps (slot displacement key) == serial) ∨
+       occupied (entries (slot displacement key))
+... | true = attempt false stamps
+... | false =
+  serial-fits slot displacement entries serial
+    (stamp (slot displacement key) serial stamps) keys
+
+-- The stamps that equal the serial are exactly the marks of the list model.
+Agree : Nat → (Nat → Nat) → List Nat → Set
+Agree serial stamps marks = ∀ index → (stamps index == serial) ≡ marked index marks
+
+agree-stamp : ∀ serial stamps marks target → Agree serial stamps marks →
+  Agree serial (stamp target serial stamps) (target ∷ marks)
+agree-stamp serial stamps marks target agree index with index == target
+... | true = ==-refl serial
+... | false = agree index
+
+serial-agrees : ∀ slot displacement entries serial stamps marks keys →
+  Agree serial stamps marks →
+  verdict (serial-fits slot displacement entries serial stamps keys) ≡
+  fits slot displacement entries marks keys
+serial-agrees slot displacement entries serial stamps marks [] agree = refl
+serial-agrees slot displacement entries serial stamps marks (key ∷ keys) agree
+  rewrite agree (slot displacement key)
+  with marked (slot displacement key) marks ∨
+       occupied (entries (slot displacement key))
+... | true = refl
+... | false =
+  serial-agrees slot displacement entries serial
+    (stamp (slot displacement key) serial stamps)
+    (slot displacement key ∷ marks) keys
+    (agree-stamp serial stamps marks (slot displacement key) agree)
+
+infix 4 _≤_
+data _≤_ : Nat → Nat → Set where
+  z≤n : ∀ {n} → zero ≤ n
+  s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+
+≤-refl : ∀ n → n ≤ n
+≤-refl zero = z≤n
+≤-refl (suc n) = s≤s (≤-refl n)
+
+≤-step : ∀ {m n} → m ≤ n → m ≤ suc n
+≤-step z≤n = z≤n
+≤-step (s≤s below) = s≤s (≤-step below)
+
+≡-≤ : ∀ {l m n} → l ≡ m → m ≤ n → l ≤ n
+≡-≤ refl below = below
+
+-- A stamp from an earlier serial never equals a later one.
+earlier : ∀ {m n} → m ≤ n → (m == suc n) ≡ false
+earlier {zero} z≤n = refl
+earlier (s≤s below) = earlier below
+
+Stamped : Nat → (Nat → Nat) → Set
+Stamped serial stamps = ∀ index → stamps index ≤ serial
+
+-- So stamps at or below the last serial are a fresh, empty set of marks.
+fresh : ∀ serial stamps → Stamped serial stamps → Agree (suc serial) stamps []
+fresh serial stamps stamped index = earlier (stamped index)
+
+stamp-stamped : ∀ serial stamps target → Stamped serial stamps →
+  Stamped serial (stamp target serial stamps)
+stamp-stamped serial stamps target stamped index with index == target
+... | true = ≤-refl serial
+... | false = stamped index
+
+-- An attempt, successful or not, stamps only with its own serial.
+serial-stamped : ∀ slot displacement entries serial stamps keys →
+  Stamped serial stamps →
+  Stamped serial (trail (serial-fits slot displacement entries serial stamps keys))
+serial-stamped slot displacement entries serial stamps [] stamped = stamped
+serial-stamped slot displacement entries serial stamps (key ∷ keys) stamped
+  with (stamps (slot displacement key) == serial) ∨
+       occupied (entries (slot displacement key))
+... | true = stamped
+... | false =
+  serial-stamped slot displacement entries serial
+    (stamp (slot displacement key) serial stamps) keys
+    (stamp-stamped serial stamps (slot displacement key) stamped)
+
+lift : ∀ serial stamps → Stamped serial stamps → Stamped (suc serial) stamps
+lift serial stamps stamped index = ≤-step (stamped index)
+
+-- `seek` with fresh lists of marks: the first displacement that fits.
+seek : Slots → (Nat → Maybe Key) → List Key → List Nat → Maybe Nat
+seek slot entries keys [] = nothing
+seek slot entries keys (displacement ∷ rest)
+  with fits slot displacement entries [] keys
+... | true = just displacement
+... | false = seek slot entries keys rest
+
+-- `seek` as implemented: one serial per displacement, stamps never cleared.
+serial-seek : Slots → (Nat → Maybe Key) → List Key → Nat → (Nat → Nat) →
+  List Nat → Maybe Nat
+serial-seek slot entries keys serial stamps [] = nothing
+serial-seek slot entries keys serial stamps (displacement ∷ rest)
+  with serial-fits slot displacement entries (suc serial) stamps keys
+... | attempt true after = just displacement
+... | attempt false after = serial-seek slot entries keys (suc serial) after rest
+
+-- Both searches choose the same displacement.
+serial-seek-agrees : ∀ slot entries keys serial stamps displacements →
+  Stamped serial stamps →
+  serial-seek slot entries keys serial stamps displacements ≡
+  seek slot entries keys displacements
+serial-seek-agrees slot entries keys serial stamps [] stamped = refl
+serial-seek-agrees slot entries keys serial stamps (displacement ∷ rest) stamped
+  with serial-fits slot displacement entries (suc serial) stamps keys in run
+... | attempt found after
+  rewrite trans (sym (cong verdict run))
+    (serial-agrees slot displacement entries (suc serial) stamps [] keys
+      (fresh serial stamps stamped))
+  with fits slot displacement entries [] keys
+... | true = refl
+... | false =
+  serial-seek-agrees slot entries keys (suc serial) after rest
+    λ index → ≡-≤ (cong (λ result → trail result index) (sym run))
+      (serial-stamped slot displacement entries (suc serial) stamps keys
+        (lift serial stamps stamped) index)

@@ -82,6 +82,23 @@ let () =
       require
         (not (Static_map.mem table "Agda.Builtin.Example.Name-8192"))
         "false hit");
+  it "should find every member of tables of each size up to 300" (fun () ->
+      (* Indirect evidence for `serial-seek-agrees` in static_map.agda:
+         rejected displacements leave stale marks behind, and later attempts
+         must still place each key where lookup finds it. *)
+      for size = 1 to 300 do
+        let entries =
+          Array.init size (fun index -> (Printf.sprintf "k%d" index, index))
+        in
+        let table = Static_map.build entries |> built in
+        Array.iter
+          (fun (key, value) ->
+            assert_eq ~expected:(Some value) (Static_map.find table key))
+          entries;
+        require
+          (not (Static_map.mem table (Printf.sprintf "k%d" size)))
+          "false hit"
+      done);
   it "should reject duplicates independently of their values" (fun () ->
       assert_eq ~expected:(Error (Static_map.Duplicate "same"))
         (Static_map.build [| ("z", 0); ("same", 1); ("same", 2) |]);
