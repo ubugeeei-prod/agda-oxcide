@@ -1,0 +1,542 @@
+[
+  {
+    "file": "Data/List/Extrema.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Extrema.agda:208:42: typing: unsolved metavariable: this implicit argument cannot be inferred"
+    }
+  },
+  {
+    "file": "Data/List/Extrema/Nat.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Extrema.agda:208:42: typing: unsolved metavariable: this implicit argument cannot be inferred"
+    }
+  },
+  {
+    "file": "Data/List/Membership/Propositional/Properties.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 0,
+      "signal": null,
+      "timedOut": false,
+      "report": "checked .x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda (147 definitions)"
+    }
+  },
+  {
+    "file": "Data/List/Membership/Propositional/Properties/WithK.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Binary/Sublist/Heterogeneous/Properties.agda:610:23: typing: this is not a pattern"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/BagAndSetEquality.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Binary/Sublist/Heterogeneous/Properties.agda:610:23: typing: this is not a pattern"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Disjoint/DecPropositional.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Disjoint/DecSetoid.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Disjoint/Propositional/Properties.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Disjoint/Setoid/Properties.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Permutation/Propositional/Properties/WithK.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Binary/Sublist/Heterogeneous/Properties.agda:610:23: typing: this is not a pattern"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Prefix/Heterogeneous/Properties.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Prefix/Homogeneous/Properties.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Prefix/Propositional/Properties.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Subset/Propositional/Properties.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Binary/Sublist/Heterogeneous/Properties.agda:610:23: typing: this is not a pattern"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Suffix/Heterogeneous/Properties.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Suffix/Homogeneous/Properties.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Suffix/Propositional/Properties.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Unary/All/Properties.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Unary/AllPairs/Properties.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Unary/Grouped/Properties.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Unary/Linked/Properties.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Unary/Sorted/TotalOrder/Properties.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Unary/Unique/DecPropositional/Properties.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Unary/Unique/DecSetoid/Properties.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Unary/Unique/Propositional/Properties.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Unary/Unique/Setoid/Properties.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Sort.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Sort/MergeSort.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/List/Sort/MergeSort/Properties.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/String.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Extrema.agda:208:42: typing: unsolved metavariable: this implicit argument cannot be inferred"
+    }
+  },
+  {
+    "file": "Data/Vec.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/Vec/Bounded.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/Vec/Bounded/Base.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Data/Vec/Bounded/Show.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Text/Tabular/List.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K"
+    }
+  },
+  {
+    "file": "Text/Tabular/Vec.agda",
+    "before": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda:404:5: typing: the type of the generated with-function is not well-formed: an unsolved metavariable"
+    },
+    "after": {
+      "status": 1,
+      "signal": null,
+      "timedOut": false,
+      "report": ".x/fixtures/git/standard_library/src/Data/List/Extrema.agda:208:42: typing: unsolved metavariable: this implicit argument cannot be inferred"
+    }
+  }
+]
