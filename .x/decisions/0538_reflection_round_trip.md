@@ -72,3 +72,13 @@ rejects. [`0567_quote_what_unquote_built`](0567_quote_what_unquote_built.md)
 fixes that.
 
 `unquoteDecl` has not landed yet.
+
+## The Nat-literal wrong acceptance is closed
+
+agx used to turn reflected `Nat` constructors into literals on unquote, so
+`quoteTerm (unquote (give (quoteTerm (suc (suc zero))))) ≡ lit (nat 2)`
+checked. After the reflection lane's fix, `metaprograms_test.ml` checks
+that unquoting `suc` applied to a constructor or a literal quotes back in
+constructor form, and that both claims of a literal are rejected. Pinned
+Agda 2.8.0 gives the same verdicts.
+
