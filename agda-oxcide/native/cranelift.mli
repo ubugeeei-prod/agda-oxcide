@@ -11,17 +11,44 @@ type binary = Add | Sub | Mul | And | Or | Xor
 type comparison = Equal | Not_equal | Signed_less | Unsigned_less
 
 exception Error of string
+(** A builder limit was reached, an operand belongs to another function or
+    module, an arity does not match, or the backend rejected the module. *)
 
 val create : ?max_words:int -> unit -> t
+(** A builder whose commands fit in [max_words] words, between 4 and the default
+    of 1,000,000. *)
+
 val declare : t -> parameters:int -> func
+(** A function of 0 to 64 parameters. A builder holds at most 4096 functions. *)
+
 val block : func -> parameters:int -> block * value array
+(** A block and its 0 to 64 parameters. The first block of a function is its
+    entry and receives the function's arguments. A function holds at most 4096
+    blocks. *)
+
+(** {1 Instructions}
+
+    Each instruction appends to an unterminated block. [jump], [branch], and
+    [return] terminate it. Every block must be terminated before compiling. *)
+
 val iconst : block -> int -> value
 val binary : block -> binary -> value -> value -> value
+
 val compare : block -> comparison -> value -> value -> value
+(** One when the comparison holds and zero otherwise. *)
+
 val call : block -> func -> value array -> value
 val jump : block -> block -> value array -> unit
+
 val branch : block -> value -> yes:block -> no:block -> unit
+(** Continue at [yes] when the value is nonzero. Both targets take no
+    parameters. *)
+
 val return : block -> value -> unit
+
+(** {1 Compilation}
+
+    The entry function takes no parameters. *)
 
 val run : t -> entry:func -> int64
 (** Verify, compile, execute a zero-argument function, then release its code.
