@@ -791,6 +791,62 @@ int main(void) { return agx_entry() == 42 ? 0 : 1; }
           equal_string
             ~expected:(Printf.sprintf "no goals %s\n" root)
             (run_with_exit 0 [ "prove"; root ]).stdout));
+  it "should use the file name for anonymous top-level modules" (fun () ->
+      Exec.with_directory (fun directory ->
+          let path file = Filename.concat directory file in
+          write (path "Leaf.agda")
+            "module _ where\n\
+             open import Agda.Builtin.Nat\n\
+             value : Nat\n\
+             value = 42\n";
+          let root = path "Main.agda" in
+          write root
+            "module _ where\n\
+             open import Agda.Builtin.Nat\n\
+             open import Leaf\n\
+             main : Nat\n\
+             main = value\n";
+          equal_string
+            ~expected:(Printf.sprintf "checked %s (1 definitions)\n" root)
+            (run_with_exit 0 [ "check"; root ]).stdout;
+          equal_string ~expected:"42\n" (run_with_exit 0 [ "run"; root ]).stdout));
+  it "should require a declared name for an imported qualified module"
+    (fun () ->
+      Exec.with_directory (fun directory ->
+          let nested = Filename.concat directory "Nested" in
+          Unix.mkdir nested 0o700;
+          let leaf = Filename.concat nested "Leaf.agda" in
+          let root = Filename.concat directory "Root.agda" in
+          write root "module Root where\nopen import Nested.Leaf\n";
+          List.iter
+            (fun header ->
+              write leaf (header ^ "postulate A : Set\n");
+              let result = run_with_exit 1 [ "check"; root ] in
+              containing result.stderr
+                "has the inferred module name Leaf instead of Nested.Leaf")
+            [ ""; "module _ where\n" ];
+          write leaf "module Nested.Leaf where\npostulate A : Set\n";
+          ignore (run_with_exit 0 [ "check"; root ])));
+  it "should reject a file name that cannot be an inferred module name"
+    (fun () ->
+      Exec.with_directory (fun directory ->
+          List.iter
+            (fun name ->
+              let path = Filename.concat directory (name ^ ".agda") in
+              write path "module _ where\npostulate A : Set\n";
+              containing (run_with_exit 1 [ "check"; path ]).stderr
+                "the file name cannot be used as an inferred module name")
+            [ "Foo.Bar"; "123"; "Bad Name"; "_" ]));
+  it "should infer names from a basename with leading and trailing trivia"
+    (fun () ->
+      Exec.with_directory (fun directory ->
+          let root = Filename.concat directory " Main .agda" in
+          write root
+            "module _ where\n\
+             open import Agda.Builtin.Nat\n\
+             main : Nat\n\
+             main = 42\n";
+          equal_string ~expected:"42\n" (run_with_exit 0 [ "run"; root ]).stdout));
   it "should report import read failures in input order on every domain"
     (fun () ->
       Exec.with_directory (fun directory ->

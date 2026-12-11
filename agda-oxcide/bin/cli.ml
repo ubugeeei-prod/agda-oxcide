@@ -453,12 +453,7 @@ let dump_byte_limit = 1024 * 1024
 let object_byte_limit = 1024 * 1024
 
 let native_entry checked path =
-  let syntax = Check.syntax checked in
-  let module_name =
-    match Parse.header syntax with
-    | Some (name, _) -> Parse.name_text (Parse.tokens syntax) name
-    | None -> Filename.remove_extension (Filename.basename path)
-  in
+  let module_name = Check.module_name ~path (Check.syntax checked) in
   let name = module_name ^ ".main" in
   let rec find id =
     if id < Check.Hir.first_definition then None

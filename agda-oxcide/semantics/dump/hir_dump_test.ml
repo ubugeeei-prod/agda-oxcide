@@ -103,7 +103,9 @@ second = same
       in
       let name select = List.map select examples |> String.concat "-" in
       let text =
-        checked ~path:(name fst ^ ".agda") "id : {A : Set} → A → A\nid x = x\n"
+        checked
+          ~path:(name fst ^ ".virtual")
+          "id : {A : Set} → A → A\nid x = x\n"
         |> rendered
       in
       require
@@ -133,7 +135,8 @@ second = same
       List.iter
         (fun (name, reference) ->
           let text =
-            checked ~path:(name ^ ".agda") "id : {A : Set} → A → A\nid x = x\n"
+            checked ~path:(name ^ ".virtual")
+              "id : {A : Set} → A → A\nid x = x\n"
             |> rendered
           in
           let prefix = "fn " ^ reference ^ " : " in

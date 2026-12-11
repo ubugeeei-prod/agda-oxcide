@@ -25,8 +25,8 @@ type loader = string -> import
     the embedded library. *)
 
 val module_name : path:string -> Parse.t -> string
-(** The name of the checked module: the name in its header, or the file name
-    without its extension for a file without a header. *)
+(** The written name, or the file's basename without its extension for an
+    anonymous or omitted module header. *)
 
 val import_roots : path:string -> includes:string list -> Parse.t -> string list
 (** Search the checked module's root before the explicit include directories. *)

@@ -26,6 +26,26 @@ WarningOnImport.agda	Succeed/WarningOnImport/Impo.agda	UserWarning@1:1,UserWarni
 WarningOnUsage.agda		UserWarning@14:25,UselessPragma@22:3,NotInScope@23:3
 WarningOnUsage2.agda	Succeed/WarningOnUsage.agda	UserWarning@5:9
 
+# Anonymous top-level modules
+AnonymousModule.agda
+AnonymousModuleWithParameter.agda
+DeadCodePatSyn.agda	Succeed/DeadCodePatSyn/Lib.agda
+DefaultFixity.agda	Common/Equality.agda,Common/Level.agda
+EmptyRenamingAndHiding.agda
+InstanceSearchExplicitArgumentNoLooping.agda
+Issue1346ModuleFixity.agda
+Issue1759-record.agda
+Issue1944-module-copy.agda
+Issue2668.agda
+Issue2827.agda
+Issue2911.agda
+Issue3818.agda	Succeed/Issue3818/M.agda
+Issue3930.agda
+Issue5583.agda	Succeed/Imports/Issue5583.agda
+ParameterisedAnonymousModule.agda
+PatternShadowsConstructor.agda
+UselessHiding.agda
+
 # Universes and conversion
 CompareLevel.agda	Common/Level.agda
 ComputedLevels.agda	Common/Level.agda

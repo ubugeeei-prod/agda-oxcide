@@ -304,6 +304,36 @@ let source_error path tokens token message =
       message;
     }
 
+let written_module_name file =
+  match Parse.header file with
+  | Some ({ form = Parse.Underscore; _ }, _) | None -> None
+  | Some (name, _) -> Some name
+
+let inferred_module_name path =
+  Filename.remove_extension (Filename.basename path)
+
+let root_name ~path file =
+  match written_module_name file with
+  | Some name -> Parse.name_text (Parse.tokens file) name
+  | None -> inferred_module_name path
+
+let check_inferred_module_name path tokens name =
+  (* A file contributes one module name component. Read it with the same
+     lexer that reads components in a written module header. *)
+  let spelling = Lex.scan (Source.of_string name) in
+  let rec first_name index =
+    let kind = Lex.kind spelling index in
+    if Lex.is_trivia kind then first_name (index + 1) else kind = Lex.Name
+  in
+  if
+    Lex.has_errors spelling
+    || Lex.significant_count spelling <> 1
+    || not (first_name 0)
+  then
+    raise
+      (source_error path tokens 0
+         "the file name cannot be used as an inferred module name")
+
 (* Check one module in a fresh state. The state carries the stages that
    earlier stages reach indirectly: local blocks, pattern-matching lambdas,
    with and rewrite, and loading of imported modules. *)
@@ -557,13 +587,21 @@ and load_module ~load ~solve ~observe e token ~warning_token name =
               with Parse.Error { token; message } ->
                 raise (source_error path tokens token message)
             in
-            (match Parse.header file with
-            | Some (header, _) ->
+            (match written_module_name file with
+            | Some header ->
                 let declared = Parse.name_text tokens header in
                 if not (String.equal declared name) then
                   fail e token
                     (Printf.sprintf "%s declares the module %s instead of %s"
                        path declared name)
+            | None when Filename.check_suffix path ".agda" ->
+                let inferred = inferred_module_name path in
+                check_inferred_module_name path tokens inferred;
+                if not (String.equal inferred name) then
+                  fail e token
+                    (Printf.sprintf
+                       "%s has the inferred module name %s instead of %s" path
+                       inferred name)
             | None -> ());
             let interface =
               try
@@ -579,11 +617,6 @@ and load_module ~load ~solve ~observe e token ~warning_token name =
             in
             Hashtbl.replace session.modules name (Checked interface);
             import interface)
-
-let root_name ~path file =
-  match Parse.header file with
-  | Some (name, _) -> Parse.name_text (Parse.tokens file) name
-  | None -> Filename.remove_extension (Filename.basename path)
 
 let leading_import file =
   match (Parse.preamble file, Parse.header file, Parse.declarations file) with
@@ -613,12 +646,14 @@ let check session ~load ?solve ?observe ?(library = No_library) ~path
     (file : Parse.t) =
   let tokens = Parse.tokens file in
   let name = root_name ~path file in
-  (match Parse.header file with
-  | Some (header, _) when not (matches_file_name ~path name) ->
+  (match written_module_name file with
+  | Some header when not (matches_file_name ~path name) ->
       raise
         (source_error path tokens header.first
            (Printf.sprintf "the module name %s does not match the file name %s"
               name path))
+  | None when Filename.check_suffix path ".agda" ->
+      check_inferred_module_name path tokens name
   | Some _ | None -> ());
   Hashtbl.replace session.modules name Checking;
   let interface =

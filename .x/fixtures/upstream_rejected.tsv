@@ -13,6 +13,41 @@ WithoutK-PatternMatchingLambdas1.agda	SplitError.UnificationStuck	typing: cannot
 WithoutK-PatternSynonyms1.agda	SplitError.UnificationStuck	typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation x = x without K
 WrongDotPattern.agda	UnequalTerms	typing: this dot pattern is zero, but the position is forced to be suc n
 
+# Anonymous top-level modules
+BuiltinMustBeDef.agda	BuiltinMustBeDef	@5:1: typing: expected a defined name: fromNat
+DisallowedOverlaps.agda	UnsolvedConstraints	@27:9: typing: unsolved instance constraint: ambiguous instances (2 candidates) for A
+Issue.1947.agda	InvalidFileName	@1:1: typing: the file name cannot be used as an inferred module name
+Issue1194j.agda	UnequalTerms	@21:10: typing: D₁ !=< D₂
+Issue1194m.agda	AmbiguousName	@23:11: typing: ambiguous name: it could be Issue1194m.A._∷_ or Issue1194m.B._∷_
+Issue1239.agda	UnsolvedInteractionMetas	@28:10: typing: unsolved goal
+Issue1322.agda	InvalidInstanceHeadType	@20:19: typing: instance search needs a goal whose type is a datatype, record, postulate, or variable
+Issue1436-17.agda	NoParseForApplication	@50:9: typing: the operator part ∙ belongs to declarations with different precedence levels or associativity
+Issue1436-19.agda	NoParseForApplication	@23:13: typing: could not parse this operator application
+Issue1436-20.agda	NoParseForApplication	@23:13: typing: could not parse this operator application
+Issue1436-21.agda	NoParseForApplication	@19:13: typing: could not parse this operator application
+Issue1886-modality.agda	UnexpectedModalityAnnotationInParameter	@8:17: typing: unexpected modality annotation in parameter A
+Issue1886-relevance.agda	UnexpectedModalityAnnotationInParameter	@7:9: typing: unexpected modality annotation in parameter A
+Issue1913.agda	InstanceNoCandidate	@17:5: typing: no instance found for D
+Issue1913b.agda	InstanceNoCandidate	@17:13: typing: no instance found for D	Fail/Imports/Issue1913-I.agda,Fail/Imports/Issue1913-M.agda
+Issue2001.agda	CannotEliminateWithPattern	@20:10: typing: too many arguments: the remaining type is P x
+Issue2089.agda	NoSuchModule	@9:21: typing: no module M.Private in scope
+Issue2199.agda	NotInScope	@16:9: typing: not in scope: Id
+Issue2324.agda	WithOnFreeVariable	@10:14: typing: cannot with on a variable bound outside this definition
+Issue2402-1.agda	CoverageIssue	@11:1: typing: incomplete pattern matching: no clause covers (false)	Common/Bool.agda
+Issue2446b.agda	SplitError.UnificationStuck	@8:5: typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation x = x without K
+Issue2576MissingData.agda	MissingTypeSignature.Data	@3:6: typing: the datatype A has no signature
+Issue2788a.agda	NeedOptionCubical	@3:1: typing: the INTERVAL builtin needs --cubical or --erased-cubical
+Issue2790.agda	SplitError.UnificationStuck	@7:10: typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation x = x without K
+Issue3074.agda	WrongHidingInLHS	@11:13: typing: unexpected hidden pattern
+Issue3163.agda	NotInScope	@11:8: typing: not in scope: A
+Issue4121-1.agda	NotInScope	@15:5: typing: not in scope: c′
+Issue4121-2.agda	NotInScope	@13:5: typing: not in scope: c′
+Issue4373.agda	InstanceNoCandidate	@10:8: typing: no instance found for T	Fail/Issue4373/A.agda
+LetInstance.agda	InstanceNoCandidate	@12:20: typing: no instance found for C A
+MultipleNotations.agda	MultipleFixityDecls	@6:8: typing: multiple fixity or syntax declarations for c
+NoDotInPatSyn.agda	DotPatternInPatternSynonym	@12:21: typing: unsupported: a dot pattern in a pattern synonym
+SafeFlagNoUniverseCheck.agda	SafeFlagNoUniverseCheck	@9:1: typing: [SafeFlagNoUniverseCheck] Cannot use NO_UNIVERSE_CHECK pragma with safe flag.
+
 # Positivity, termination, and guardedness
 AbstractTermination.agda	TerminationIssue	typing: termination checking failed for f: a recursive call does not decrease any argument
 Issue503.agda	TerminationIssue	typing: termination checking failed for div: a recursive call does not decrease any argument
@@ -40,9 +75,9 @@ noLevelUnivToSet.agda	UnequalSorts	typing: LevelUniv ≡ LevelUniv !=< LevelUniv
 
 # Prop and proof irrelevance
 AmbiguousSet1.agda	AmbiguousName	@5:8: typing: ambiguous name: Set₁
-FunSort-X-Prop-SetOmega.agda	UnequalSorts	@6:13: typing: Prop (_3 A B) !=< Setω
-FunSort-X-Set-Prop.agda	UnequalSorts	@6:13: typing: Prop (_3 A B) !=< Set
-FunSort-X-Set-PropOmega.agda	UnequalSorts	@6:13: typing: Set (_3 A B) !=< Propω
+FunSort-X-Prop-SetOmega.agda	UnequalSorts	@6:13: typing: Prop _4 !=< Setω
+FunSort-X-Set-Prop.agda	UnequalSorts	@6:13: typing: Prop _4 !=< Set
+FunSort-X-Set-PropOmega.agda	UnequalSorts	@6:13: typing: Set _4 !=< Propω
 FunSort-X-SetOmega-PropOmega.agda	UnequalSorts	@6:13: typing: Setω !=< Propω
 Issue3124.agda	SplitInProp	@10:19: typing: cannot split on a datatype in Prop unless the target is in Prop
 Issue3582.agda	UnequalSorts	@8:7: typing: Prop₁ !=< Prop
