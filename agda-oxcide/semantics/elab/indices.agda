@@ -400,3 +400,75 @@ module Occurs where
     sym′ refl = refl
     trans′ : ∀ {A : Set} {a b c : A} → a ≡ b → b ≡ c → a ≡ c
     trans′ refl q = q
+
+------------------------------------------------------------------------
+-- Natural-number literals are constructor trees
+
+-- `unify_indices` decides an equation between a `Nat` literal and a
+-- literal or a constructor without unfolding the literal: equal literals
+-- agree, `n = zero` holds only for n = 0, `n = suc t` becomes `n - 1 = t`
+-- for n > 0, and every other case is impossible. In the term model of
+-- `Occurs` a literal stands for its constructor tree, with constructor 0
+-- as `zero` and 1 as `suc`. The proofs below show that each of these
+-- decisions keeps exactly the solutions of the equation it replaces. They
+-- do not cover other literal types, which are compared by value, or
+-- whether the elaborator's `ZERO` and `SUC` builtins are these
+-- constructors.
+
+module Literals where
+  open import Agda.Builtin.List using (List; []; _∷_)
+  open Occurs using (Term; con; Value; node; eval; Assignment; Heads)
+
+  lit : ℕ → Term
+  lit zero = con 0 []
+  lit (suc n) = con 1 (lit n ∷ [])
+
+  numeral : ℕ → Value
+  numeral zero = node 0 []
+  numeral (suc n) = node 1 (numeral n ∷ [])
+
+  -- A literal has the same value under every assignment.
+  lit-value : ∀ σ φ n → eval σ φ (lit n) ≡ numeral n
+  lit-value σ φ zero = refl
+  lit-value σ φ (suc n) rewrite lit-value σ φ n = refl
+
+  peel : ∀ {u v} → node 1 (u ∷ []) ≡ node 1 (v ∷ []) → u ≡ v
+  peel refl = refl
+
+  -- Equal literals agree and different ones conflict.
+  numeral-injective : ∀ m n → numeral m ≡ numeral n → m ≡ n
+  numeral-injective zero zero equal = refl
+  numeral-injective zero (suc n) ()
+  numeral-injective (suc m) zero ()
+  numeral-injective (suc m) (suc n) equal with numeral-injective m n (peel equal)
+  ... | refl = refl
+
+  -- A literal against a constructor: either `zero` with no fields and the
+  -- literal 0, or `suc` with one field holding the predecessor. Any other
+  -- constructor or field count, and 0 against `suc`, are impossible.
+  data Against (n c : ℕ) (vs : List Value) : Set where
+    at-zero : n ≡ 0 → c ≡ 0 → vs ≡ [] → Against n c vs
+    at-suc : ∀ k → n ≡ suc k → c ≡ 1 → vs ≡ (numeral k ∷ []) → Against n c vs
+
+  against : ∀ n c vs → numeral n ≡ node c vs → Against n c vs
+  against zero .0 .[] refl = at-zero refl refl refl
+  against (suc k) .1 .(numeral k ∷ []) refl = at-suc k refl refl refl
+
+  -- So `suc k = suc t` holds exactly when `k = t` does …
+  suc-step : ∀ σ φ k t →
+    numeral (suc k) ≡ eval σ φ (con 1 (t ∷ [])) → numeral k ≡ eval σ φ t
+  suc-step σ φ k t equal = peel equal
+
+  suc-step′ : ∀ σ φ k t →
+    numeral k ≡ eval σ φ t → numeral (suc k) ≡ eval σ φ (con 1 (t ∷ []))
+  suc-step′ σ φ k t equal rewrite equal = refl
+
+  -- … `0 = suc t` never holds …
+  zero-suc : ∀ σ φ t → ¬ (numeral 0 ≡ eval σ φ (con 1 (t ∷ [])))
+  zero-suc σ φ t ()
+
+  -- … and no literal equals a constructor other than `zero` and `suc`.
+  other : ∀ σ φ n c ts → ¬ (c ≡ 0) → ¬ (c ≡ 1) → ¬ (numeral n ≡ eval σ φ (con c ts))
+  other σ φ n c ts not-zero not-suc equal with against n c _ equal
+  ... | at-zero _ is-zero _ = not-zero is-zero
+  ... | at-suc _ _ is-suc _ = not-suc is-suc
