@@ -33,15 +33,15 @@ WebAssembly.
 
 | Compatibility corpus | Modules accepted |
 | --- | ---: |
-| Agda standard library | 721 / 1,187 |
+| Agda standard library | 777 / 1,187 |
 | Cubical | 1 / 1,091 |
-| agda-categories | 117 / 502 |
+| agda-categories | 148 / 502 |
 | agda2hs libraries | 0 / 103 |
 | Agda primitive modules | 0 / 36 |
-| Total | 839 / 2,919 |
+| Total | 926 / 2,919 |
 
-These counts come from `agx check` at `b9fc2ca` against the pinned fixtures.
-[Run](.x/bench/history/2026_12_11_fixture_compatibility_b9fc2ca/README.md)
+These counts come from `agx check` at `dd5fbe1` against the pinned fixtures.
+[Run](.x/bench/history/2026_12_11_fixture_compatibility_dd5fbe1/README.md)
 · [Feature suite: every chapter of the Agda manual](.x/fixtures/owned/features/README.md)
 
 Native test coverage at `4ed925e`: 96.01% of lines and 90.22% of branch
