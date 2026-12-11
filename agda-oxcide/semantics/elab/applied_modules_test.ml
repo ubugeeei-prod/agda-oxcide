@@ -626,3 +626,202 @@ module O = N ℕ
       in
       rejects ~modules:[ library ] "import Sealed\nmodule M = Sealed\n"
         ("Sealed.pair, " ^ hidden))
+
+(* Generated module applications, opens, and re-exports, compared with
+   pinned Agda 2.8.0. A wrong acceptance here is a scope leak. *)
+let () =
+  describe "module system differential" @@ fun it ->
+  let next state =
+    state := ((!state * 1103515245) + 12345) land 0x7fffffff;
+    !state lsr 8
+  in
+  let pick state n = next state mod n in
+  (* Each template sits in its own module [W<d>] so that its opens stay
+     local, and comes right or, one time in four, with one mistake: a
+     private, hidden, renamed-away, or not re-exported name, an ambiguous
+     defined name, or a parameter left unapplied. *)
+  let generate state =
+    let buffer = Buffer.create 512 in
+    let add = Buffer.add_string buffer in
+    for d = 0 to pick state 3 do
+      let wrong = pick state 4 = 0 in
+      let pick2 a b = if wrong then b else a in
+      let n = 1 + pick state 3 in
+      let w lines =
+        add (Printf.sprintf "module W%d where\n" d);
+        List.iter
+          (fun line -> Buffer.add_string buffer ("  " ^ line ^ "\n"))
+          lines
+      in
+      let t body = [ "t : ℕ"; "t = " ^ body ] in
+      match pick state 18 with
+      | 0 ->
+          w (("module A = M " ^ string_of_int n) :: t (pick2 "A.k" "A.hidden"))
+      | 1 ->
+          w
+            (Printf.sprintf "open M %d using (k%s)" n (pick2 "" "; mk")
+            :: t (pick2 "k" "deep"))
+      | 2 ->
+          w
+            (Printf.sprintf "open M %d hiding (k)" n
+            :: t (pick2 "Inner.deep" "k"))
+      | 3 ->
+          w (Printf.sprintf "open M %d renaming (k to j)" n :: t (pick2 "j" "k"))
+      | 4 ->
+          w
+            ([
+               "module P where";
+               Printf.sprintf "  open M %d %susing (k)" n (pick2 "public " "");
+             ]
+            @ t "P.k")
+      | 5 ->
+          w
+            (Printf.sprintf "module B = M.Inner%s"
+               (pick2 (" " ^ string_of_int n) "")
+            :: t "B.deep")
+      | 6 ->
+          w
+            ([
+               Printf.sprintf "open M %d using (k)" n;
+               Printf.sprintf "open M %d %s" (n + 1)
+                 (pick2 "renaming (k to k2)" "using (k)");
+             ]
+            @ t "k")
+      | 7 ->
+          w
+            [
+              Printf.sprintf "open M %d using (mk)" n;
+              Printf.sprintf "open M %d using (mk)" (n + 1);
+              Printf.sprintf "u : M.T %d" (if wrong then n + 2 else n);
+              "u = mk";
+            ]
+      | 8 -> w (t (pick2 (Printf.sprintf "M.k %d" n) "M.k"))
+      | 9 ->
+          w [ Printf.sprintf "open M %d %s" n (pick2 "public" "") ];
+          add (Printf.sprintf "u%d : ℕ\nu%d = W%d.k\n" d d d)
+      | 10 ->
+          w
+            [
+              "private"; "  p : ℕ"; "  p = " ^ string_of_int n; "q : ℕ"; "q = p";
+            ];
+          add (Printf.sprintf "u%d : ℕ\nu%d = W%d.%s\n" d d d (pick2 "q" "p"))
+      | 11 ->
+          w
+            [
+              Printf.sprintf "module A = M %d" (if wrong then n + 1 else n);
+              Printf.sprintf "u : M.T %d → ℕ" n;
+              "u A.mk = 0";
+            ]
+      | 12 ->
+          w
+            (Printf.sprintf "open M %d renaming (Inner to I)" n
+            :: t (pick2 "I.deep" "Inner.deep"))
+      | 13 ->
+          w
+            ([
+               "k : ℕ";
+               "k = 0";
+               Printf.sprintf "open M %d %s" n
+                 (pick2 "renaming (k to k1)" "using (k)");
+             ]
+            @ t "k")
+      | 14 ->
+          w
+            ([ "module _ (m : ℕ) where"; "  g : ℕ"; "  g = m" ]
+            @ t (pick2 (Printf.sprintf "g %d" n) "g"))
+      | 15 ->
+          w
+            ([ "open R" ]
+            @ t (pick2 (Printf.sprintf "f (record { f = %d })" n) "f"))
+      | 16 ->
+          w
+            ([
+               "module P where";
+               Printf.sprintf "  open M %d public renaming (k to j)" n;
+             ]
+            @ t (pick2 "P.j" "P.k"))
+      | _ ->
+          w
+            ([
+               Printf.sprintf "module A = M %d using (Inner)" n; "open A.Inner";
+             ]
+            @ t (pick2 "deep" "A.k"))
+    done;
+    Buffer.contents buffer
+  in
+  let source name body =
+    "module " ^ name ^ " where\n" ^ Source_cases.prelude
+    ^ "module M (n : ℕ) where\n\
+      \  k : ℕ\n\
+      \  k = n\n\
+      \  data T : Set where\n\
+      \    mk : T\n\
+      \  private\n\
+      \    hidden : ℕ\n\
+      \    hidden = n\n\
+      \  module Inner where\n\
+      \    deep : ℕ\n\
+      \    deep = suc n\n\
+       record R : Set where\n\
+      \  field\n\
+      \    f : ℕ\n" ^ body
+  in
+  let verdict name body =
+    match Source_cases.check ~bare:true (source name body) with
+    | Ok _ -> 'A'
+    | Error _ -> 'R'
+  in
+  let cases seed count =
+    let state = ref seed in
+    List.init count (fun i -> (Printf.sprintf "S%d" i, generate state))
+  in
+  match Sys.getenv_opt "AGX_MODULES_DUMP" with
+  | Some directory ->
+      it "should dump the generated cases" (fun () ->
+          let seed = int_of_string (Sys.getenv "AGX_MODULES_SEED") in
+          let count = int_of_string (Sys.getenv "AGX_MODULES_COUNT") in
+          List.iter
+            (fun (name, body) ->
+              let channel =
+                open_out_bin (Filename.concat directory (name ^ ".agda"))
+              in
+              output_string channel (source name body);
+              close_out channel;
+              Printf.printf "%s %c\n" name (verdict name body))
+            (cases seed count))
+  | None ->
+      (* Pinned Agda 2.8.0's verdicts on the 3,000 cases from seed 1, in order:
+         [A]ccepted or [R]ejected. *)
+      let agda =
+        "RRRRRRRRAARARRRARARRRRRRRARRARRARRRARRARARARRARARRRAAAARARAAAAAAARRRAAAAAARARAAAAARAARRARRARARARARRRAARRRRRRARAARRRARRAAARAARRRARAAARRAAAARAARRRRRARRRAARRRRARAARRARRRARARARARAAAAAARRAAARRRARARARARARARRARRARRRRRARRRARRAARRAARRARARAARRRAAAAARARARARAAARRRAARRRARARRARRRRRRARRAARRAAARRRRRAARRRRRRRRRAARARARRRRRRARRRARAARARARRAARARRAARRARAARARARRAAARRARARAAAAAAARRRRAARRRAAAARAARARRRRRRRARRRRRARRAAAAARAAARARRRAAARAARRARRRAARRAARRAAARRRARRRRRAAARARARRRRRRARRARRRRARRARAARRARRARARARAARARARRRAAAAARRRAARRAARRRRRRRRRRARARRRAARRRARRARRRRRAARARRRARRAAAAARAARRARARAAAARAARAARRRRRRAARRRRRRRRARRARARRRRARARRRRARARARRARARRARRAARRAAARARARAAAAARAAAAARAAAAARRRAARRRRRAARARRRARRRRARARAAAARRAARRRAARRRAAARRAARRRAAARRARARRRARRARRRARRRARRARAARRRRRRRARRRRARARRRAARARRARRARRRARAAAARAAARARAARRARRAARARRAARARRARARAAAAARRARARARRARRRARRARRAARRRRRRARRARARRRRRARAAARARRARRRRAAAARARRRARRRARRAARRRAARRRAARRAARAAAAARRRRAARRRRRAARRRARARRRARRRAAARAARRARRRARARRARAAAAARAARRARRRRRAARRRRRRRRARARAARRRARRRRARAAAAARRRRRARRRRRRARAAARARRAARARAARRRAAARRRRRRAARARARRARARRARARAAARRRRARARRARRARRARARRARRARRRRAAARRARAARRAAARARAARAARRRRRRRARARRARARRRARARRRARRRRRAARRARRARARRRAAARARAAARARARRRARAARRAAARAARRARRARRRARRARRAARRRAAAAARRAARRARRRRAARARARARAARRRRAARRAARRRARRAAAARRRRARARAAAARRRRAAAARAAARRARRRARRAAAAAAARARAARAAARAARRRARAAARRARRRRRAARAARARRRRARRRARRRAAARRRARRARRRAARRRRRRRRRRAAAARRRARRRAAARRAARAARRRRRRRARARRRARRRRAAARAARRAARAAARARARRARRRARRARRAAARRRRARRARRRRARAAARAARRRRARRRRRRRRARARARAARRAARAARAARAARRRRRAARRARRARRARRRRARRRARRRRAARRAAARRARARAARAAAAARRRAARAARRRRAARARAARRARRARRRRARARRRRRAAARRAARRAAAARRRAARRARARRARRRAARARAARRARARAAARARAAARRRARAARAARRRARAAARAAAARRRAARRRRRRRARRRARARARARAAARARAAARRRRRARRRRAARRARRARRRRRRAAAAAAARRRRRRARARARRRAARRARARRRRAARAAAARRAAARRRRRRAARRRARRRRAAARARRAARRRAARARARRRRRRAAAARARARARARARRARAARRRRRARRRARAARRAARRAARAARRARAARAARARRAAARRAARRARRRARRARARARARARAAAAARRAAAARRARRRRRAAAARRARRAARRRARARAARRAARRRRRRAAARAARARRARRRRARRRAARRAAAARARRAAARRRARARRRARRARAARARRARRRARRARRRRAARRAARRARRARRARAARAARRRARARARARRAARRARAARRAAARARRRARARRRRARARARRARAAAAARRAARRRAAAARRRARRRARAAAARRRARAARRRRARRRARARARRRRRRRAARRRRAAARRAARAARAAARRRRARAARARRRRRRRRRARRARRRRARRRAAARARRRARAAAAAAARRRARARARAARARAAARRRARRRRARRRAARARAAARRRAAARRRRAAAARAARRARRAAARRRRRRRRARARARARAAAARAAAAARRRRRAARAARARARRRRAAARAAAARAAARRRARRRRAAARRAARRARAAARARRRARRRRRAAARRRRRRAARARARARRARARARRRARARRAARRRAAARRRRRAARRRRRRRRRARRARRAARRARAAAAARRARRARRAARARRARRARAAARRRAAAAAARARAARARARRRARRAARARRAARRRAARARRAARRAAARRAAAAAARRRRAAAARRRAARARRRARRRRRARRRARRARAAARRAARAARRRRARARRRRRRRRAAARRRAARRRAARRARRRRRRRAAARAAAARRAARAARRRRARARRRARAARRRAAARAARRARARRRARAAARARRRRRRRRRARRARARAARRRRRARARRRRRRARRRRRAAARARRARRARRRRRAAARRRAAARRRAARRRAAARARAAAAAAARAAAARRARRAARRARARAARARRRARRAAAAAAARRRARRARRAARRAARARRRRARARRAARRARAARRAARRRRARRAAARARAAARRRRRARRRRRAAAAARAARRARAARAARRARRAAAARARRAAARRRRRARAAARRARRRRRRAARAAARRAAARRARARRARARRARRRARAARAAAAAARRRARRARRRARRRRRRAARARAAAAAARRARARRARRARAARRARAAARRARARARRARRARARARAAAARRRRRRRRRARRAAAARARRAARARRRARRRARRRARAARAARRAARRRRAARRRRRARRRRRRAAR"
+      in
+      (* agx accepts a constructor of an applied module at the type of another
+         application, [mk] of [M 1] at [M.T 3] or the pattern [A.mk] of [M 4]
+         at [M.T 3], and two such [mk] that Agda refuses to resolve. Agda
+         rejects these; they are wrong acceptances waiting for a fix. *)
+      let known body = Test.contains body "mk" in
+      it "should scope generated module applications as pinned Agda does"
+        (fun () ->
+          let cases = cases 1 3000 in
+          Test.equal_string ~expected:"0334355722ea0871266f1784de80b73e"
+            (Digest.to_hex
+               (Digest.string (String.concat "\000" (List.map snd cases))));
+          let found = ref 0 in
+          let disagree = ref [] in
+          List.iteri
+            (fun i (name, body) ->
+              let actual = verdict name body in
+              if actual <> agda.[i] then
+                if actual = 'A' && known body then incr found
+                else
+                  disagree :=
+                    Printf.sprintf "S%d: agx %c, Agda %c\n%s" i actual agda.[i]
+                      body
+                    :: !disagree)
+            cases;
+          (match List.rev !disagree with
+          | [] -> ()
+          | first :: _ as all ->
+              Test.failf "%d cases disagree; the first:\n%s" (List.length all)
+                first);
+          Test.equal_int ~expected:245 !found)
