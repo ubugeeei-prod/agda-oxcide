@@ -33,3 +33,5 @@ pattern synonyms, and ordinary function name parts used as binders.
 The safe Agda witness states computation with two consecutive constructor
 patterns and a named hidden operand. Native compiler refinement remains
 open.
+
+[Paired release controls and counters](../bench/history/2026_12_11_mixfix_lambda/README.md)
