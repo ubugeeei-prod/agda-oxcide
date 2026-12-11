@@ -210,6 +210,11 @@ let rec expression output depth role (value : Parse.expr) =
     node kind;
     nested "body" body
   in
+  let binder kind bindings body =
+    node kind;
+    List.iter (binding output (depth + 1)) bindings;
+    nested "body" body
+  in
   let field (name, body) =
     token_ref output (depth + 1) "field" name;
     expression output (depth + 2) "value" body
@@ -229,23 +234,12 @@ let rec expression output depth role (value : Parse.expr) =
       node "named";
       token_ref output (depth + 1) "name" name;
       nested "value" body
-  | Lambda (bindings, body) ->
-      node "lambda";
-      List.iter (binding output (depth + 1)) bindings;
-      nested "body" body
+  | Lambda (bindings, body) -> binder "lambda" bindings body
   | Absurd_lambda kind -> node ("absurd_lambda " ^ visibility kind)
   | Ext_lambda clauses ->
       node "ext_lambda";
-      List.iter
-        (fun (clause : Parse.lam_clause) ->
-          row output (depth + 1) "lambda_clause";
-          List.iter (expression output (depth + 2) "pattern") clause.patterns;
-          Option.iter (expression output (depth + 2) "body") clause.body)
-        clauses
-  | Pi (bindings, body) ->
-      node "pi";
-      List.iter (binding output (depth + 1)) bindings;
-      nested "body" body
+      lambda_clauses output (depth + 1) "lambda_clause" clauses
+  | Pi (bindings, body) -> binder "pi" bindings body
   | Arrow (left, right) ->
       node "arrow";
       nested "domain" left;
@@ -318,16 +312,17 @@ let rec expression output depth role (value : Parse.expr) =
               nested "match" pattern;
               token_ref output (depth + 2) "arrow" arrow;
               expression output (depth + 2) "value" value;
-              List.iter
-                (fun (clause : Parse.lam_clause) ->
-                  row output (depth + 2) "alternative";
-                  List.iter
-                    (expression output (depth + 3) "pattern")
-                    clause.patterns;
-                  Option.iter (expression output (depth + 3) "body") clause.body)
-                alternatives)
+              lambda_clauses output (depth + 2) "alternative" alternatives)
         statements;
       nested "result" body
+
+and lambda_clauses output depth role clauses =
+  List.iter
+    (fun (clause : Parse.lam_clause) ->
+      row output depth role;
+      List.iter (expression output (depth + 1) "pattern") clause.patterns;
+      Option.iter (expression output (depth + 1) "body") clause.body)
+    clauses
 
 and binding output depth (value : Parse.binding) =
   let attributes = if value.irrelevant then " irrelevant" else "" in
