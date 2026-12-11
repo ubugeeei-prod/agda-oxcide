@@ -164,8 +164,7 @@ data _≡₀_ {ℓ} {A : Set ℓ} (x : A) : A → Set where
         "without K, the index A of sort Set ℓ does not fit in the datatype's \
          sort Set";
       accepts small_equality;
-      rejects
-        ~options:"{-# OPTIONS --cubical-compatible #-}\n"
+      rejects ~options:"{-# OPTIONS --cubical-compatible #-}\n"
         "data Small : Set → Set where\n"
         "without K, the index Set of sort Set₁ does not fit";
       accepts ~options:without_k
