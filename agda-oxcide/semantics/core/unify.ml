@@ -314,13 +314,13 @@ and constructor_headed st id =
     | Unreachable -> true
     | Split_literal { cases; fallback; _ } ->
         leaves fallback env size
-        && Array.for_all
+        && Iarray.for_all
              (fun (_, subtree) ->
                tick st;
                leaves subtree env size)
              cases
     | Split { branches; _ } ->
-        Array.for_all
+        Iarray.for_all
           (function
             | None -> true
             | Some (count, subtree) ->
@@ -424,11 +424,11 @@ and returns_distinct_head st level id ~blocked ~fixed =
     | Bound (_, rest), _, _ -> leaves (None :: env) blocked fixed rest
     | Split_literal { cases; fallback; _ }, _, _ ->
         leaves env blocked fixed fallback
-        && Array.for_all
+        && Iarray.for_all
              (fun (_, subtree) -> leaves env blocked fixed subtree)
              cases
     | Split { branches; _ }, _, _ ->
-        Array.for_all
+        Iarray.for_all
           (function
             | None -> true
             | Some (count, subtree) ->

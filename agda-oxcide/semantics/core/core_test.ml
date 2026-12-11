@@ -80,7 +80,7 @@ let () =
                        data = nat;
                        index_refinements = None;
                        branches =
-                         [|
+                         [:
                            Some (0, Body (Var 0));
                            Some
                              ( 1,
@@ -88,7 +88,7 @@ let () =
                                  (App
                                     (Con suc, App (App (Def plus, Var 0), Var 1)))
                              );
-                         |];
+                         :];
                      })))
     | _ -> fail "not a function");
     (nat, zero, suc, plus)

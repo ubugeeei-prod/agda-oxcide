@@ -114,14 +114,45 @@ let core (session : session) = session.core
 
 module Import_snapshot : sig @@ portable
   type t : immutable_data
+  type serial
 
   val capture : session -> max_steps:int -> t option
   val fits : t -> max_steps:int -> bool
   val restore : t -> max_steps:int -> session option
+
+  val capture_serial :
+    session -> max_steps:int -> allow_large:bool -> serial option
+
+  val is_large : serial -> bool
+  val serial_fits : serial -> max_steps:int -> bool
+  val restore_serial : serial -> max_steps:int -> session option
 end = struct
   type t = { image : string; steps : int }
 
-  let capture (session : session) ~max_steps =
+  type serial =
+    | Encoded of t
+    | Forked of { state : session; steps : int; large : bool }
+
+  let fork (state : session) ~fuel =
+    {
+      core = Core.fork state.core ~fuel;
+      modules = Hashtbl.copy state.modules;
+      loaded = Interface.fork state.loaded;
+      view = Interface.view ();
+      interfaces = state.interfaces;
+      generalizables = Array.copy state.generalizables;
+      generalizable_count = state.generalizable_count;
+      definitions = state.definitions;
+      literal_names = Hashtbl.copy state.literal_names;
+      irrelevant = Hashtbl.copy state.irrelevant;
+      fields = Hashtbl.copy state.fields;
+      applied_records = Hashtbl.copy state.applied_records;
+      field_names = Hashtbl.copy state.field_names;
+      kept_types = Hashtbl.copy state.kept_types;
+      generalized = Hashtbl.copy state.generalized;
+    }
+
+  let capture_with (session : session) ~max_steps capture =
     let steps = max_steps - Core.remaining_steps session.core in
     if
       session.core.depth <> 0
@@ -140,18 +171,52 @@ end = struct
         let saved : session =
           { session with modules; view = Interface.view () }
         in
-        let buffer = Bytes.create (2 * 1024 * 1024) in
-        (* Images never leave this process. The abstract type admits only images
-         encoded from a [session] here. Preserve its graph sharing and reject
-         any suspended computation that would require encoding a closure. *)
-        let length =
-          Marshal.to_buffer buffer 0 (Bytes.length buffer) saved []
-        in
-        Some { image = Bytes.sub_string buffer 0 length; steps }
+        Some (capture saved steps)
       with Failure _ | Invalid_argument _ | Out_of_memory | Stack_overflow ->
         None
 
+  let encode state limit finish =
+    let buffer = Bytes.create limit in
+    (* Images stay in this process. Preserve sharing, with suspended
+       computations refused by the closure-free encoder. *)
+    let length = Marshal.to_buffer buffer 0 limit state [] in
+    finish buffer length
+
+  let encoded state steps =
+    let image =
+      encode state
+        (2 * 1024 * 1024)
+        (fun buffer length -> Bytes.sub_string buffer 0 length)
+    in
+    { image; steps }
+
+  let capture session ~max_steps = capture_with session ~max_steps encoded
+
+  let ready_to_share (state : session) =
+    Array.for_all
+      (fun variable -> List.for_all Lazy.is_val variable.variable_telescope)
+      state.generalizables
+
+  let capture_serial session ~max_steps ~allow_large =
+    capture_with session ~max_steps (fun state steps ->
+        let entries =
+          Core.global_count state.core + Core.meta_count state.core
+        in
+        let large = steps > 65_536 || entries > 4_096 in
+        let fits =
+          (not large) || (allow_large && steps <= 524_288 && entries <= 65_536)
+        in
+        if fits && ready_to_share state then
+          Forked { state = fork state ~fuel:state.core.fuel; steps; large }
+        else Encoded (encoded state steps))
+
+  let is_large = function Encoded _ -> false | Forked { large; _ } -> large
   let fits snapshot ~max_steps = snapshot.steps <= max_steps
+
+  let serial_fits snapshot ~max_steps =
+    match snapshot with
+    | Encoded image -> fits image ~max_steps
+    | Forked { steps; _ } -> steps <= max_steps
 
   let restore snapshot ~max_steps =
     if not (fits snapshot ~max_steps) then None
@@ -161,6 +226,14 @@ end = struct
           session.core.fuel <- max_steps - snapshot.steps;
           Some session
       | exception (Failure _ | Invalid_argument _ | Out_of_memory) -> None
+
+  let restore_serial snapshot ~max_steps =
+    match snapshot with
+    | Encoded image -> restore image ~max_steps
+    | Forked { state; steps; _ } when steps <= max_steps -> (
+        try Some (fork state ~fuel:(max_steps - steps))
+        with Out_of_memory -> None)
+    | Forked _ -> None
 end
 
 let source_error path tokens token message =

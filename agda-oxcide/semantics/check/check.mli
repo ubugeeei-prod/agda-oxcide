@@ -76,6 +76,22 @@ val from_syntax_cached :
     rewind operation that restores the original byte allowance and replays the
     observed prefix on a fresh check. *)
 
+type serial_import_cache
+
+val serial_import_cache : unit -> serial_import_cache
+(** An owned cache for one sequential batch, with room for one large prefix. *)
+
+val from_syntax_serial :
+  serial_import_cache ->
+  max_steps:int ->
+  path:string ->
+  load:loader ->
+  speculate:(unit -> loader * (unit -> loader)) ->
+  Parse.t ->
+  (t, diagnostic) result
+(** Reuse the same validated import prefix in a caller-ordered batch. The cache
+    and results belong to its calling domain. *)
+
 val declarations : t -> int
 (** Definitions published by the checked source, excluding its imports. *)
 

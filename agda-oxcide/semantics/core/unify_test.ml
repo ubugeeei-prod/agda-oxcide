@@ -102,7 +102,7 @@ let () =
               {
                 slot = 0;
                 data;
-                branches = [| Some (0, Body (Var 0)) |];
+                branches = [: Some (0, Body (Var 0)) :];
                 index_refinements = None;
               }))
     in
@@ -185,10 +185,10 @@ let () =
                    slot = 0;
                    data = datatype;
                    branches =
-                     [|
+                     [:
                        Some (0, Body (Var 0));
                        Some (1, Body (App (Con suc, recursive_call)));
-                     |];
+                     :];
                    index_refinements = None;
                  })));
     fun left right -> eval st [ right; left ] (App (App (Def id, Var 1), Var 0))
@@ -800,7 +800,7 @@ let () =
       let st = create ~max_steps:1024 () in
       let nat, _, _ = naturals st in
       let choose =
-        literal_cases st nat [| (Nat 0, Body (Var 0)) |] (Body (Lit (Nat 9)))
+        literal_cases st nat [: (Nat 0, Body (Var 0)) :] (Body (Lit (Nat 9)))
       in
       let left = VFlex (fresh_meta st, [])
       and right = VFlex (fresh_meta st, []) in
@@ -945,7 +945,7 @@ let () =
           {
             slot = 0;
             data = nat;
-            branches = [| None; Some (1, Unreachable) |];
+            branches = [: None; Some (1, Unreachable) :];
             index_refinements = None;
           }
       in
@@ -1004,7 +1004,7 @@ let () =
       let fixed n = Bound (Lit (Nat n), Body (Var 0)) in
       let call =
         literal_cases st datatype
-          [| (Nat 0, fixed 10); (Nat 7, fixed 20); (Nat 11, fixed 30) |]
+          [: (Nat 0, fixed 10); (Nat 7, fixed 20); (Nat 11, fixed 30) :]
           (fixed 40)
       in
       let argument = VLit (Nat 2) in
@@ -1030,7 +1030,7 @@ let () =
           else (constant, argument, 1)
         in
         let call =
-          literal_cases st datatype [| (Nat 0, zero_case) |] fallback
+          literal_cases st datatype [: (Nat 0, zero_case) :] fallback
         in
         let meta = fresh_meta st in
         let hole = VFlex (meta, []) in
@@ -1615,7 +1615,7 @@ let () =
             (Split_literal
                {
                  slot = 0;
-                 cases = [| (Nat 0, Body (Def unit)) |];
+                 cases = [: (Nat 0, Body (Def unit)) :];
                  fallback = Body (Def nat);
                })
         in

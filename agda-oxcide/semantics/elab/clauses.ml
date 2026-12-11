@@ -225,7 +225,8 @@ let empty_argument e (p : problem) =
                {
                  slot;
                  data;
-                 branches = Array.make (Array.length info.constructors) None;
+                 branches =
+                   Iarray.init (Array.length info.constructors) (fun _ -> None);
                  index_refinements = None;
                })
       | _ -> raise (Internal "empty slot type")
@@ -287,7 +288,8 @@ let prove_empty_branch e (p : problem) frontier discarded =
             when (not indexed) || indices > 0 -> (
               match constructor_cases e p slot with
               | Some (data, cases) -> (
-                  let branch (_, fields, outcome) =
+                  let branch index =
+                    let _, fields, outcome = cases.(index) in
                     Core.tick e.core;
                     match outcome with
                     | Excluded -> None
@@ -300,7 +302,7 @@ let prove_empty_branch e (p : problem) frontier discarded =
                         | Some tree -> Some (fields, tree)
                         | None -> raise Unproved_branch)
                   in
-                  match Array.map branch cases with
+                  match Iarray.init (Array.length cases) branch with
                   | branches ->
                       Some
                         (Split
@@ -551,7 +553,9 @@ and split_literal e p variable token =
     let target = refresh e ctx p.target in
     (literal, compile e { p with ctx; rows; target })
   in
-  let cases = Array.of_list (List.map branch (Literal_cases.bindings !cases)) in
+  let cases =
+    Iarray.of_list (List.map branch (Literal_cases.bindings !cases))
+  in
   let fallback = compile e { p with rows = List.map snd fallback } in
   Split_literal { slot = variable; cases; fallback }
 
@@ -663,8 +667,8 @@ and split e p (row : row) variable absurd token =
             shapes.(ordinal) <- facts
       in
       let branches =
-        Array.mapi
-          (fun ordinal (_, fields, outcome) ->
+        Iarray.init (Array.length cases) (fun ordinal ->
+            let _, fields, outcome = cases.(ordinal) in
             match outcome with
             | Excluded | Undecided _ -> None
             | Refined _ when absurd -> None
@@ -673,11 +677,15 @@ and split e p (row : row) variable absurd token =
                 let ctx = refine e ctx ~flexible:p.flexible variable value in
                 let target = refresh e ctx p.target in
                 Some (fields, compile e { p with ctx; target }))
-          cases
       in
       if absurd then row.rhs.node.used <- true;
       Split
-        { slot = variable; data; branches; index_refinements = !index_shapes }
+        {
+          slot = variable;
+          data;
+          branches;
+          index_refinements = Option.map Iarray.of_array !index_shapes;
+        }
 
 and finish e p (row : row) =
   match e.clause_modules with

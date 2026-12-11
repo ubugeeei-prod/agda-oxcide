@@ -38,6 +38,9 @@ type 'scope view
 val view : unit -> 'scope view
 (** Nothing bound and nothing imported. *)
 
+val fork : 'scope view -> 'scope view
+(** Copy the writable indexes while sharing the immutable events and values. *)
+
 val happened : loaded:'scope view -> 'scope view -> 'scope event -> unit
 (** The module being checked did something. Both views receive it, and it is
     kept for the module's interface. For an import, everything that the imported

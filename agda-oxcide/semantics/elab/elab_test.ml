@@ -2,6 +2,61 @@ let describe, require, failf = Test.(describe, require, failf)
 
 let () =
   describe "elab" @@ fun it ->
+  it "should restore a large import with private writes and shared terms"
+    (fun () ->
+      let spent = 65_537 in
+      let max_steps = spent + 2 in
+      let initial = Elab.session ~max_steps () in
+      let core = Elab.core initial in
+      let size = 2 * 1024 * 1024 in
+      let tree = Core.Body (Lit (Text (String.make size 'a', 0))) in
+      let type_ = Core.Def Core.level_type in
+      let type_value = Core.VDef (Core.level_type, []) in
+      let id =
+        Core.add_global core ~name:"shared" ~type_ ~type_value
+          (Function { tree = Some tree; constant = None; builtin = None })
+      in
+      let meta = Core.fresh_meta core in
+      Core.charge core spent;
+      require
+        (Elab.Import_snapshot.capture_serial initial ~max_steps
+           ~allow_large:false
+        = None)
+        "a compact checkpoint refuses the large import";
+      let snapshot =
+        match
+          Elab.Import_snapshot.capture_serial initial ~max_steps
+            ~allow_large:true
+        with
+        | Some snapshot -> snapshot
+        | None -> failf "the large checkpoint was refused"
+      in
+      require (Elab.Import_snapshot.is_large snapshot) "use the structural path";
+      require
+        (Elab.Import_snapshot.restore_serial snapshot ~max_steps:(spent - 1)
+        = None)
+        "a restoration must pay for the checked import";
+      let restore () =
+        match Elab.Import_snapshot.restore_serial snapshot ~max_steps with
+        | Some session -> Elab.core session
+        | None -> failf "the checkpoint could not be restored"
+      in
+      let function_at core =
+        match (Core.global core id).definition with
+        | Function function_ -> function_
+        | _ -> failf "the checked function is missing"
+      in
+      let first = restore () in
+      Core.freeze_meta first meta;
+      (function_at first).tree <- None;
+      (Core.global core id).definition <- Axiom;
+      let second = restore () in
+      require (Core.remaining_steps second = 2) "charge the saved work once";
+      require (not (Core.meta_frozen second meta)) "isolate meta writes";
+      match (function_at second).tree with
+      | Some restored -> require (restored == tree) "share the immutable tree"
+      | None -> failf "the saved tree was changed");
+
   let prelude =
     "open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)\n\
      open import Agda.Builtin.Bool using (Bool; true; false)\n\

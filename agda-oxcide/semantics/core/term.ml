@@ -86,14 +86,14 @@ type tree =
   | Split of {
       slot : int;
       data : int;
-      branches : (int * tree) option array;
+      branches : (int * tree) option iarray;
       (* Forced shapes of existing slots, by branch and de Bruijn index.
          Only termination checking reads these. *)
-      index_refinements : (int * term) list array option;
+      index_refinements : (int * term) list iarray option;
     }
   | Split_literal of {
       slot : int;
-      cases : (literal * tree) array;
+      cases : (literal * tree) iarray;
       fallback : tree;
     }
   | Unreachable
@@ -328,6 +328,67 @@ let create ?(max_steps = 100_000_000) ?(max_depth = 20_000)
     (add_global st ~name:"_" ~type_:set
        ~type_value:(VSort (VUniverse zero_level)) Axiom);
   st
+
+(* A new owner gets fresh writable entries. Terms, values, and checked case
+   trees are immutable and keep their sharing. *)
+let fork st ~fuel =
+  let copy_definition = function
+    | Function { tree; constant; builtin } ->
+        Function { tree; constant; builtin }
+    | Datatype data ->
+        Datatype
+          {
+            parameters = data.parameters;
+            indices = data.indices;
+            constructors = Array.copy data.constructors;
+            record = data.record;
+            eta = data.eta;
+            projections = Array.copy data.projections;
+            irrelevant = Array.copy data.irrelevant;
+            positive = Array.copy data.positive;
+            defined = data.defined;
+          }
+    | Constructor constructor ->
+        Constructor
+          {
+            datatype = constructor.datatype;
+            ordinal = constructor.ordinal;
+            parameters = constructor.parameters;
+            fields = constructor.fields;
+            index_fields = Array.copy constructor.index_fields;
+          }
+    | (Axiom | Primitive _) as definition -> definition
+  in
+  let globals = Array.copy st.globals in
+  for id = 0 to st.global_count - 1 do
+    let { name; type_; type_value; definition } = globals.(id) in
+    globals.(id) <-
+      { name; type_; type_value; definition = copy_definition definition }
+  done;
+  let metas = Array.copy st.metas in
+  for id = 0 to st.meta_count - 1 do
+    let { solution; origin; frozen; kept; irrelevant_goal } = metas.(id) in
+    metas.(id) <- { solution; origin; frozen; kept; irrelevant_goal }
+  done;
+  {
+    globals;
+    global_count = st.global_count;
+    max_globals = st.max_globals;
+    metas;
+    meta_count = st.meta_count;
+    max_metas = st.max_metas;
+    postponed = st.postponed;
+    solved = st.solved;
+    solution_trail = st.solution_trail;
+    fuel;
+    depth = st.depth;
+    max_depth = st.max_depth;
+    origin = st.origin;
+    nat_zero = st.nat_zero;
+    nat_suc = st.nat_suc;
+    bool_true = st.bool_true;
+    bool_false = st.bool_false;
+  }
 
 let bind_naturals st ~zero ~suc =
   st.nat_zero <- zero;

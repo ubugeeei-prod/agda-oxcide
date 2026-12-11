@@ -123,7 +123,7 @@ and emit_tree state owner inputs bound first_split = function
       {
         slot;
         data;
-        branches = [| Some (0, no); Some (0, yes) |];
+        branches = [: Some (0, no); Some (0, yes) :];
         index_refinements = None;
       }
     when slot >= 0 && slot < bound && data = state.boolean.datatype ->

@@ -208,14 +208,22 @@ let speculate_imports budget load () =
   in
   (probe, rewind)
 
+type import_cache =
+  | Concurrent of Check.import_cache
+  | Sequential of Check.serial_import_cache
+
 let check_source ?cache ~read_import ~max_bytes ~includes budget ~path ~display
     source =
   with_parsed_source ~read_import ~max_bytes ~includes budget ~path ~display
     source (fun ~load syntax ->
       match cache with
       | None -> Check.from_syntax ~max_steps:budget.steps ~path ~load syntax
-      | Some cache ->
+      | Some (Concurrent cache) ->
           Check.from_syntax_cached cache ~max_steps:budget.steps ~path ~load
+            ~speculate:(speculate_imports budget load)
+            syntax
+      | Some (Sequential cache) ->
+          Check.from_syntax_serial cache ~max_steps:budget.steps ~path ~load
             ~speculate:(speculate_imports budget load)
             syntax)
 
@@ -229,8 +237,8 @@ let check_file ~cache ~reader ~max_bytes ~includes budget path =
     (fun ~display source ->
       let read_import path ~limit = reader.read (Import path) ~limit in
       let+ result =
-        check_source ~cache ~read_import ~max_bytes ~includes budget ~path
-          ~display source
+        check_source ~cache:(Concurrent cache) ~read_import ~max_bytes ~includes
+          budget ~path ~display source
       in
       check_summary budget display result)
 
@@ -560,7 +568,7 @@ let execute ~reader
           (* An import's checked image can first help its third use. *)
           match files.rest with
           | [] | [ _ ] -> None
-          | _ -> Some (Check.import_cache ())
+          | _ -> Some (Sequential (Check.serial_import_cache ()))
         in
         process_inputs
           (fun ~path ~display source ->

@@ -86,14 +86,14 @@ let () =
                  data = nat;
                  index_refinements = None;
                  branches =
-                   [|
+                   [:
                      Some (0, Body (Var 0));
                      Some
                        ( 1,
                          Body
                            (App (Con suc, App (App (Def plus, Var 0), Var 1)))
                        );
-                   |];
+                   :];
                })));
     (nat, zero, suc, plus)
   in
@@ -198,13 +198,13 @@ let () =
         Split { slot; data = nat; branches; index_refinements = None }
       in
       let compare_predecessor =
-        split 2 [| Some (0, Body (Lit (Nat 11))); Some (1, Body (Var 0)) |]
+        split 2 [: Some (0, Body (Lit (Nat 11))); Some (1, Body (Var 0)) :]
       in
       install st nested
         (Bind
            (Bound
               ( App (Con suc, Var 0),
-                split 1 [| None; Some (1, compare_predecessor) |] )));
+                split 1 [: None; Some (1, compare_predecessor) :] )));
       let at n = normal st (App (Def nested, Lit (Nat n))) in
       assert_eq ~expected:(Lit (Nat 11)) (at 0);
       assert_eq ~expected:(Lit (Nat 0)) (at 1);
@@ -282,7 +282,7 @@ let () =
              (Split_literal
                 {
                   slot = 0;
-                  cases = [| (Nat 0, Body (Lit (Nat 1))) |];
+                  cases = [: (Nat 0, Body (Lit (Nat 1))) :];
                   fallback = Body (Lit (Nat 2));
                 }));
         let input = fresh_meta st in
@@ -462,7 +462,7 @@ let () =
                 data = pair;
                 index_refinements = None;
                 branches =
-                  [| Some (2, Body (App (App (Con mk, Var 0), Var 1))) |];
+                  [: Some (2, Body (App (App (Con mk, Var 0), Var 1))) :];
               }));
       let variable = VRigid (0, []) in
       (match Eval.eval st [ variable ] (App (Def swap, Var 0)) with
@@ -831,11 +831,11 @@ let () =
               {
                 slot = 0;
                 cases =
-                  [|
+                  [:
                     (text "z", branch 1);
                     (text "aa", branch 2);
                     (text "猫", branch 3);
-                  |];
+                  :];
                 fallback = branch 0;
               }));
       List.iter
@@ -867,7 +867,7 @@ let () =
              (Split_literal
                 {
                   slot = 0;
-                  cases = [| (pattern, Body (Lit (Nat 1))) |];
+                  cases = [: (pattern, Body (Lit (Nat 1))) :];
                   fallback = Body (Lit (Nat 0));
                 }));
         normal st (App (Def match_, Lit input))
@@ -898,7 +898,9 @@ let () =
       let match_ =
         add st "lookup" (Pi (explicit "n", Def nat, Def nat)) (function_ ())
       in
-      let cases = Array.init 256 (fun n -> (Nat n, Body (Lit (Nat (n + 1))))) in
+      let cases =
+        Iarray.init 256 (fun n -> (Nat n, Body (Lit (Nat (n + 1)))))
+      in
       install st match_
         (Bind (Split_literal { slot = 0; cases; fallback = Body (Lit (Nat 0)) }));
       assert_eq ~expected:(Lit (Nat 256))

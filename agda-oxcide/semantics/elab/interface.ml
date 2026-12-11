@@ -53,6 +53,23 @@ let view () =
     nested = 0;
   }
 
+let fork view =
+  {
+    builtins = Hashtbl.copy view.builtins;
+    instances = Hashtbl.copy view.instances;
+    brought = Hashtbl.copy view.brought;
+    zero = view.zero;
+    suc = view.suc;
+    true_ = view.true_;
+    false_ = view.false_;
+    from_nat = view.from_nat;
+    from_neg = view.from_neg;
+    from_string = view.from_string;
+    log = view.log;
+    reusable = view.reusable;
+    nested = view.nested;
+  }
+
 let rec apply : type scope. scope view -> scope event -> unit =
  fun view -> function
   | Imported (_, interface) ->

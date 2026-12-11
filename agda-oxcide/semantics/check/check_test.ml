@@ -232,80 +232,82 @@ bad = '\xd800'
       | Ok _ -> fail "a module resolved without a loader");
   it "should reuse a leading import only while its dependency bytes match"
     (fun () ->
-      let cache = Check.import_cache () in
-      let dependency = ref "module Bridge where\npostulate T : Set\n" in
-      let common =
-        let identities =
-          List.init 256 (fun i ->
-              Printf.sprintf "f%d : (A : Set) → A → A\nf%d A x = x\n" i i)
+      let exercise from_cache =
+        let dependency = ref "module Bridge where\npostulate T : Set\n" in
+        let common =
+          let identities =
+            List.init 256 (fun i ->
+                Printf.sprintf "f%d : (A : Set) → A → A\nf%d A x = x\n" i i)
+          in
+          Source.of_string
+            ("module Common where\nopen import Bridge public\n"
+            ^ String.concat "" identities)
         in
-        Source.of_string
-          ("module Common where\nopen import Bridge public\n"
-          ^ String.concat "" identities)
+        let load = function
+          | "Common" -> Check.Loaded ("Common.agda", common)
+          | "Bridge" ->
+              Check.Loaded ("Bridge.agda", Source.of_string !dependency)
+          | _ -> Check.Missing
+        in
+        let validations = ref 0 and rewinds = ref 0 in
+        let speculate () =
+          incr validations;
+          ( load,
+            fun () ->
+              incr rewinds;
+              load )
+        in
+        let compare ~max_steps name =
+          let text =
+            Printf.sprintf
+              "module %s where\nopen import Common\nid : T → T\nid x = x\n" name
+          in
+          let syntax =
+            Result.get_ok
+              (Result.bind (Check.scan (Source.of_string text)) Check.parse)
+          in
+          let path = name ^ ".agda" in
+          let summarize =
+            Result.map (fun result ->
+                (Check.declarations result, Check.remaining_steps result))
+          in
+          let fresh =
+            Check.from_syntax ~max_steps ~path ~load syntax |> summarize
+          in
+          let cached =
+            from_cache ~max_steps ~path ~load ~speculate syntax |> summarize
+          in
+          Test.assert_eq ~expected:fresh cached;
+          cached
+        in
+        let accept name =
+          ignore (Result.get_ok (compare ~max_steps:100_000 name))
+        in
+        accept "First";
+        accept "Second";
+        equal_int ~expected:0 !validations;
+        accept "Third";
+        equal_int ~expected:1 !validations;
+        equal_int ~expected:0 !rewinds;
+        require
+          (Result.is_error (compare ~max_steps:0 "Limited"))
+          "a warmed import bypassed the step budget";
+        require
+          (Result.is_error (compare ~max_steps:100_000 "Bridge"))
+          "a warmed import hid an import cycle";
+        equal_int ~expected:1 !validations;
+        dependency := "module Bridge where\npostulate Other : Set\n";
+        require
+          (Result.is_error (compare ~max_steps:100_000 "Changed"))
+          "a changed transitive dependency used the original definitions";
+        equal_int ~expected:2 !validations;
+        equal_int ~expected:1 !rewinds;
+        dependency := "module Bridge where\npostulate T : Set\n";
+        accept "Restored";
+        equal_int ~expected:3 !validations
       in
-      let load = function
-        | "Common" -> Check.Loaded ("Common.agda", common)
-        | "Bridge" -> Check.Loaded ("Bridge.agda", Source.of_string !dependency)
-        | _ -> Check.Missing
-      in
-      let validations = ref 0 and rewinds = ref 0 in
-      let speculate () =
-        incr validations;
-        ( load,
-          fun () ->
-            incr rewinds;
-            load )
-      in
-      let compare ~max_steps name =
-        let text =
-          Printf.sprintf
-            "module %s where\nopen import Common\nid : T → T\nid x = x\n" name
-        in
-        let syntax =
-          Result.get_ok
-            (Result.bind (Check.scan (Source.of_string text)) Check.parse)
-        in
-        let path = name ^ ".agda" in
-        let summarize =
-          Result.map (fun result ->
-              (Check.declarations result, Check.remaining_steps result))
-        in
-        let fresh =
-          Check.from_syntax ~max_steps ~path ~load syntax |> summarize
-        in
-        let cached =
-          Check.from_syntax_cached cache ~max_steps ~path ~load ~speculate
-            syntax
-          |> summarize
-        in
-        Test.assert_eq ~expected:fresh cached;
-        cached
-      in
-      let accept name =
-        ignore (Result.get_ok (compare ~max_steps:100_000 name))
-      in
-      accept "First";
-      accept "Second";
-      equal_int ~expected:0 !validations;
-      accept "Third";
-      equal_int ~expected:1 !validations;
-      equal_int ~expected:0 !rewinds;
-      require
-        (Result.is_error (compare ~max_steps:0 "Limited"))
-        "a warmed import bypassed the step budget";
-      require
-        (Result.is_error (compare ~max_steps:100_000 "Bridge"))
-        "a warmed import hid an import cycle";
-      equal_int ~expected:1 !validations;
-      dependency := "module Bridge where\npostulate Other : Set\n";
-      require
-        (Result.is_error (compare ~max_steps:100_000 "Changed"))
-        "a changed transitive dependency used the original definitions";
-      equal_int ~expected:2 !validations;
-      equal_int ~expected:1 !rewinds;
-      dependency := "module Bridge where\npostulate T : Set\n";
-      accept "Restored";
-      equal_int ~expected:3 !validations);
+      exercise (Check.from_syntax_cached (Check.import_cache ()));
+      exercise (Check.from_syntax_serial (Check.serial_import_cache ())));
   it "should check imports that exceed the cache capacity without saving them"
     (fun () ->
       let cache = Check.import_cache () in

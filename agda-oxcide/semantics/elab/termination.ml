@@ -81,11 +81,11 @@ let rec tree_arity = function
   | Bind rest -> 1 + tree_arity rest
   | Bound (_, rest) -> tree_arity rest
   | Split_literal { cases; fallback; _ } ->
-      Array.fold_left
+      Iarray.fold_left
         (fun arity (_, subtree) -> max arity (tree_arity subtree))
         (tree_arity fallback) cases
   | Split { branches; _ } ->
-      Array.fold_left
+      Iarray.fold_left
         (fun arity branch ->
           match branch with
           | Some (_, subtree) -> max arity (tree_arity subtree)
@@ -163,11 +163,11 @@ let check e group =
     | Bind rest -> has_calls rest
     | Bound (term, rest) -> may_call functions term || has_calls rest
     | Split { branches; _ } ->
-        Array.exists
+        Iarray.exists
           (function Some (_, subtree) -> has_calls subtree | None -> false)
           branches
     | Split_literal { cases; fallback; _ } ->
-        Array.exists (fun (_, subtree) -> has_calls subtree) cases
+        Iarray.exists (fun (_, subtree) -> has_calls subtree) cases
         || has_calls fallback
     | Body term -> may_call functions term
     | Unreachable -> false
@@ -381,7 +381,7 @@ let check e group =
     | Body term -> calls caller (patterns env size parameters) env size term
     | Split_literal { cases; fallback; _ } ->
         (* Strings and characters have no constructor fields to descend into. *)
-        Array.iter
+        Iarray.iter
           (fun (_, subtree) ->
             Core.tick core;
             walk caller subtree env size parameters)
@@ -393,7 +393,7 @@ let check e group =
           let refinements =
             match index_refinements with
             | None -> []
-            | Some branches -> branches.(ordinal)
+            | Some branches -> Iarray.get branches ordinal
           in
           let rec update index values = function
             | [] -> values
@@ -413,7 +413,7 @@ let check e group =
           in
           walk caller subtree env size parameters
         in
-        Array.iteri
+        Iarray.iteri
           (fun ordinal branch ->
             match branch with
             | None -> ()

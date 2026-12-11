@@ -352,9 +352,9 @@ let rec tree out depth indent (node @ shared) =
       add out "split_literal ";
       numbered out "$" slot;
       add out " {";
-      for index = 0 to shared_length cases - 1 do
+      for index = 0 to Iarray.length cases - 1 do
         visit out (depth + 1);
-        let key, branch = shared_get cases index in
+        let key, branch = Iarray.get cases index in
         line out (indent + 1);
         add out "| ";
         literal out key;
@@ -377,12 +377,12 @@ let rec tree out depth indent (node @ shared) =
       def out data;
       add out " {";
       let _, datatype = Check.Hir.definition out.checked data in
-      for ordinal = 0 to shared_length branches - 1 do
+      for ordinal = 0 to Iarray.length branches - 1 do
         visit out (depth + 1);
         line out (indent + 1);
         add out "| ";
         arm out datatype ordinal;
-        match shared_get branches ordinal with
+        match Iarray.get branches ordinal with
         | None -> add out "] → missing"
         | Some (fields, body) ->
             add out ", ";

@@ -55,6 +55,47 @@ beyond (y ∷ ys) = beyond ys
 -- The native stores are growable arrays with a capacity limit; resizing and
 -- the limit are covered by the executable cases.
 
+-- Publishing a private branch table preserves every ordinal, including
+-- missing branches and lookups beyond the end.
+publish : List A → List A
+publish [] = []
+publish (x ∷ xs) = x ∷ publish xs
+
+published-branch : ∀ (branches : List A) ordinal →
+  publish branches ⟨ ordinal ⟩ ≡ branches ⟨ ordinal ⟩
+published-branch [] ordinal = refl
+published-branch (x ∷ xs) zero = refl
+published-branch (x ∷ xs) (suc ordinal) = published-branch xs ordinal
+
+-- A checkpoint keeps a checked payload and a table of writable entries.
+-- A root edits its own table and keeps the payload shared.
+record Checkpoint (Payload Entry : Set) : Set where
+  constructor checkpoint
+  field
+    payload : Payload
+    entries : List Entry
+
+replace : List A → ℕ → A → List A
+replace [] i value = []
+replace (x ∷ xs) zero value = value ∷ xs
+replace (x ∷ xs) (suc i) value = x ∷ replace xs i value
+
+write-entry : ∀ {Payload Entry : Set} →
+  Checkpoint Payload Entry → ℕ → Entry → Checkpoint Payload Entry
+write-entry (checkpoint payload entries) i value =
+  checkpoint payload (replace entries i value)
+
+write-keeps-payload : ∀ {Payload Entry : Set}
+  (saved : Checkpoint Payload Entry) i value →
+  Checkpoint.payload (write-entry saved i value) ≡ Checkpoint.payload saved
+write-keeps-payload (checkpoint payload entries) i value = refl
+
+write-keeps-size : ∀ (entries : List A) i value →
+  size (replace entries i value) ≡ size entries
+write-keeps-size [] i value = refl
+write-keeps-size (x ∷ xs) zero value = refl
+write-keeps-size (x ∷ xs) (suc i) value rewrite write-keeps-size xs i value = refl
+
 -- Moving the offset in an immutable string and detaching a shorter backing
 -- range describe the same tail. Bytes stand for the UTF-8 storage here.
 drop : ℕ → List A → List A

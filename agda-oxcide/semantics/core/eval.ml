@@ -162,7 +162,7 @@ let rec literal_branch st cases fallback literal lower upper =
   else (
     tick st;
     let middle = lower + ((upper - lower) / 2) in
-    let key, branch = Array.unsafe_get cases middle in
+    let key, branch = Iarray.unsafe_get cases middle in
     (match (literal, key) with
     | Text (left, start), Text (right, other_start) ->
         let length = String.length left - start in
@@ -471,7 +471,7 @@ and run st id tree env size arguments all =
   | Split { slot; data; branches; _ } -> (
       let scrutinee = force st (lookup env (size - 1 - slot)) in
       let branch ordinal fields =
-        match branches.(ordinal) with
+        match Iarray.get branches ordinal with
         | Some (count, subtree) ->
             run st id subtree (fields @ env) (size + count) arguments all
         | None -> VBlocked (id, spine_of all, rigid)
@@ -505,7 +505,7 @@ and[@inline never] run_literal st id slot cases fallback env size arguments all
   match force st (lookup env (size - 1 - slot)) with
   | VLit literal ->
       let branch =
-        literal_branch st cases fallback literal 0 (Array.length cases)
+        literal_branch st cases fallback literal 0 (Iarray.length cases)
       in
       run st id branch env size arguments all
   | VFlex (meta, _) -> VBlocked (id, spine_of all, meta)

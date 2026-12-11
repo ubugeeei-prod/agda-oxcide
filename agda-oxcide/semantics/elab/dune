@@ -770,6 +770,7 @@
  (name elab_test)
  (modules elab_test)
  (libraries
+  agx-semantics.core
   agx-semantics.elab
   agx-semantics.library
   agx-text-source
