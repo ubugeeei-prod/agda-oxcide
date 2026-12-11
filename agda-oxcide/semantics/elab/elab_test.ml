@@ -794,7 +794,15 @@ let () =
         ^ " }) →\n  Sub Bool (i ∨ ~ i) (λ _ → true)\nback i x = x\n"
       in
       accepts ~options:cubical (back "true");
-      rejects ~options:cubical (back "false") "!=<");
+      rejects ~options:cubical (back "false") "!=<";
+      (* A clause whose face lies inside another face's agrees with it. *)
+      accepts ~options:cubical
+        (interval
+       ^ "open import Agda.Builtin.Cubical.Sub\n\
+          two : (i j : I) → Sub Bool (i ∨ (i ∧ j)) (λ _ → true) →\n\
+         \  Sub Bool (i ∨ (i ∧ j))\n\
+         \    (λ { (i = i1) → true ; (i = i1) (j = i1) → true })\n\
+          two i j x = x\n"));
   it "should declare the Kan operations but refuse them at use" (fun () ->
       rejects ~options:cubical
         (interval
