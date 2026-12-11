@@ -102,20 +102,8 @@ let read_failure display = function
 let diagnostic_failure ?(recovered_output = "") display diagnostic =
   Diagnostic { display; diagnostic; recovered_output }
 
-let diagnostic_without_span kind message : Check.diagnostic =
-  {
-    kind;
-    source = None;
-    file = None;
-    start = 0;
-    length = 0;
-    line = 1;
-    column = 1;
-    message;
-  }
-
 let resource_failure display message =
-  diagnostic_failure display (diagnostic_without_span Check.Resource message)
+  diagnostic_failure display (Check.resource_diagnostic message)
 
 let with_source ~read_source ~max_bytes budget path use =
   let display = if path = "-" then "<stdin>" else one_line path in
@@ -140,7 +128,7 @@ let loader ~read_import ~max_bytes ~includes budget path syntax =
       | Error Cli_io.Input_limit -> Check.Refused (Import_limit candidate)
       | Error (Cli_io.Io_error message) -> Check.Refused (Import_read message))
 
-let render_source_diagnostic ~mode ~color ~kind ~status display
+let render_source_diagnostic ~mode ~color ~kind display
     (diagnostic : Check.diagnostic) =
   let display =
     match diagnostic.file with Some file -> one_line file | None -> display
@@ -161,21 +149,18 @@ let render_source_diagnostic ~mode ~color ~kind ~status display
       fixes = [];
     }
   in
-  let err =
-    try Diag.render ~color mode diagnosis
-    with Diag.Resource_exhausted ->
-      Diag.render ~color mode
-        {
-          diagnosis with
-          message = one_line diagnostic.message ^ "…";
-          notes = [ "Diagnostic text was truncated to the output budget." ];
-        }
-  in
-  (status, err)
+  try Diag.render ~color mode diagnosis
+  with Diag.Resource_exhausted ->
+    Diag.render ~color mode
+      {
+        diagnosis with
+        message = one_line diagnostic.message ^ "…";
+        notes = [ "Diagnostic text was truncated to the output budget." ];
+      }
 
 let render_diagnostic ~mode ~color display (diagnostic : Check.diagnostic) =
   let render ~kind ~status =
-    render_source_diagnostic ~mode ~color ~kind ~status display diagnostic
+    (status, render_source_diagnostic ~mode ~color ~kind display diagnostic)
   in
   match diagnostic.kind with
   | Check.Lexical -> render ~kind:"lexical" ~status:1
@@ -288,11 +273,10 @@ let format_failure ~mode ~color failure =
       report 3
         (Printf.sprintf "%s: resource: tooling budget exhausted\n" display)
   | Native_rejection (display, message) ->
-      let _, err =
-        render_source_diagnostic ~mode ~color ~kind:"native" ~status:1 display
-          (diagnostic_without_span Check.Typing message)
-      in
-      report 1 err
+      (* A rejected main concerns the whole module, so it has no span. *)
+      report 1
+        (render_source_diagnostic ~mode ~color ~kind:"native" display
+           { (Check.resource_diagnostic message) with kind = Check.Typing })
   | Needs_formatting display ->
       report 1 (Printf.sprintf "%s: needs formatting\n" display)
   | Lint_findings -> report 1 ""
