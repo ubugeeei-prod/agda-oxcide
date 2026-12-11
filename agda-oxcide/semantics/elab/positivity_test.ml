@@ -317,4 +317,20 @@ record Pair (A B : Set) : Set where
   field
     first : A
     second : B
-|})
+|});
+  it "should read a definition by copatterns through its field functions"
+    (fun () ->
+      (* Pinned Agda 2.8.0 rejects this module for the same reason. *)
+      rejects
+        {|
+record R : Set₁ where
+  field T : Set
+
+mutual
+  data D : Set where
+    c : R.T r → D
+
+  r : R
+  R.T r = D → ℕ
+|}
+        "D is not strictly positive, because it occurs to the left of an arrow")
