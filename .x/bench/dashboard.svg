@@ -7,7 +7,7 @@
 <path class="rule" d="M28 49H932 M28 151H932"/>
 <text class="number" x="28" y="99" font-size="32">113 / 113</text>
 <text class="muted" x="28" y="126" font-size="13">modules with safe specifications</text>
-<text class="number" x="350" y="99" font-size="32">1,394</text>
+<text class="number" x="350" y="99" font-size="32">1,399</text>
 <text class="muted" x="350" y="126" font-size="13">named behavior tests</text>
 <text class="number" x="672" y="99" font-size="32">824 / 2,919</text>
 <text class="muted" x="672" y="126" font-size="13">pinned modules accepted · 5babae4</text>
