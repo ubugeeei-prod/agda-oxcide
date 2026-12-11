@@ -566,6 +566,35 @@ first : ∀ {n} → Levels n → ℕ
 first (l , _) = l
 |}
         "it is not a defined datatype");
+  it "should eliminate from Prop as the Prop elimination model" (fun () ->
+      (* [PropElimination] in patterns.agda (decision 0508). Pinned Agda
+         2.8.0 gives the same five answers. *)
+      let declarations =
+        "data Two : Prop where\n\
+        \  l r : Two\n\
+         data Empty : Prop where\n\
+         record Unit : Set where\n\
+         data Void : Set where\n\
+         data Boxed : Prop where\n\
+        \  box : ℕ → Boxed\n"
+      in
+      let prop = "{-# OPTIONS --prop #-}\n" in
+      let rule =
+        "cannot split on a datatype in Prop unless the target is in Prop"
+      in
+      (* A large elimination from two constructors. *)
+      rejects ~options:prop
+        (declarations ^ "f : Two → Set\nf l = Unit\nf r = Void\n")
+        rule;
+      (* From an empty proposition, even into Set. *)
+      accepts ~options:prop (declarations ^ "g : Empty → Set\ng ()\n");
+      (* Into a proposition. *)
+      accepts ~options:prop (declarations ^ "h : Two → Two\nh l = r\nh r = l\n");
+      (* Projecting a relevant field. *)
+      rejects ~options:prop
+        (declarations ^ "u : Boxed → ℕ\nu (box n) = n\n")
+        rule;
+      accepts ~options:prop (declarations ^ "k : Boxed → Two\nk (box n) = l\n"));
   it "should split a proof only for a proof, unless no case is left" (fun () ->
       let prop = "{-# OPTIONS --prop #-}\n" in
       let two = "data Two : Prop where\n  one two : Two\n" in

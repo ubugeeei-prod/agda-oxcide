@@ -44,6 +44,13 @@ outside `Prop`; only matching on it is restricted.
 
 The model omits definitional irrelevance in conversion, sorts and universe
 levels, records in `Prop`, and matches on indices. It is a specification
-proof about the model. agx refuses `--prop` at this commit, so there is no
-implementation to compare. When `--prop` lands, the five programs above
-are the conformance cases to add.
+proof about the model.
+
+## Conformance test
+
+`--prop` landed in `561eb7c1` ([0528](0528_prop.md)). The `clauses_test.ml`
+case "should eliminate from Prop as the Prop elimination model" checks the
+five programs above. agx rejects the first and the fourth with "cannot split
+on a datatype in Prop unless the target is in Prop" and accepts the other
+three, as pinned Agda 2.8.0 does. This is a conformance test on five
+programs, not a refinement proof about `clauses.ml`.
