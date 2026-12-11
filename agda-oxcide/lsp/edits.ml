@@ -100,6 +100,42 @@ let parse_code_actions value =
   let selection = selected_range (required value "range") in
   if wants_quickfix (required value "context") then Quickfix selection else Skip
 
+(* Replace every solved goal, within 1 MiB of replacement text in total. *)
+let goal_edits document tokens solutions =
+  let remaining = ref (1024 * 1024) in
+  List.map
+    (fun (solution : Prove.solution) ->
+      if String.length solution.replacement > !remaining then resource ();
+      remaining := !remaining - String.length solution.replacement;
+      let token = Lex.token tokens solution.token in
+      object_
+        [
+          ("range", range document token.#start token.#length);
+          ("newText", Json.string solution.replacement);
+        ])
+    solutions
+
+(* One quick fix that edits exactly the document version that was checked. *)
+let fill_goals document edits =
+  let document_edit =
+    object_
+      [
+        ( "textDocument",
+          object_
+            [
+              ("uri", Json.string (Workspace.uri document));
+              ("version", Json.int (Workspace.version document));
+            ] );
+        ("edits", Json.array edits);
+      ]
+  in
+  object_
+    [
+      ("title", Json.string "Fill checked goals in this document");
+      ("kind", Json.string "quickfix");
+      ("edit", object_ [ ("documentChanges", Json.array [ document_edit ]) ]);
+    ]
+
 let proof_actions ?(prove @ local = Workspace.prove) document = function
   | Skip -> Json.array []
   | Quickfix selection -> (
@@ -108,49 +144,13 @@ let proof_actions ?(prove @ local = Workspace.prove) document = function
       | Error _ -> Json.array []
       | Ok result ->
           let tokens = Parse.tokens (Check.syntax result.checked) in
-          if
-            not
-              (List.exists
-                 (fun (solution : Prove.solution) ->
-                   touches document selection (Lex.token tokens solution.token))
-                 result.solutions)
-          then Json.array []
+          let selected (solution : Prove.solution) =
+            touches document selection (Lex.token tokens solution.token)
+          in
+          if not (List.exists selected result.solutions) then Json.array []
           else
-            let remaining = ref (1024 * 1024) in
-            let edits =
-              List.map
-                (fun (solution : Prove.solution) ->
-                  if String.length solution.replacement > !remaining then
-                    resource ();
-                  remaining := !remaining - String.length solution.replacement;
-                  let token = Lex.token tokens solution.token in
-                  object_
-                    [
-                      ("range", range document token.#start token.#length);
-                      ("newText", Json.string solution.replacement);
-                    ])
-                result.solutions
-            in
-            let document_edit =
-              object_
-                [
-                  ( "textDocument",
-                    object_
-                      [
-                        ("uri", Json.string (Workspace.uri document));
-                        ("version", Json.int (Workspace.version document));
-                      ] );
-                  ("edits", Json.array edits);
-                ]
-            in
             Json.array
               [
-                object_
-                  [
-                    ("title", Json.string "Fill checked goals in this document");
-                    ("kind", Json.string "quickfix");
-                    ( "edit",
-                      object_
-                        [ ("documentChanges", Json.array [ document_edit ]) ] );
-                  ];
+                fill_goals document
+                  (goal_edits document tokens result.solutions);
               ])
