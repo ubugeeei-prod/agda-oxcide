@@ -348,6 +348,8 @@ and apply_definition st id definition arguments =
       | ( Partial_union _,
           _ :: left_face :: right_face :: _ :: left :: right :: rest ) ->
           partial_union st id left_face right_face left right rest arguments
+      | Kan (Transport, names), level :: family :: face :: base :: rest ->
+          transport st id names level family face base rest arguments
       | _ -> VDef (id, spine_of arguments))
   | Axiom | Datatype _ ->
       stuck_run st id arguments (VDef (id, spine_of arguments))
@@ -767,6 +769,230 @@ and partial_union st id left_face right_face left right rest arguments =
       | Some Interval_one -> apply_all st right rest
       | Some _ -> apply_all st left rest
       | None -> interval_stuck id arguments [ left_face; right_face ])
+
+(* [primTransp {ℓ} A φ a] reduces as upstream [primTransHComp] does, one
+   type former at a time; decision 0607 records the rules. It is [a] where
+   [φ] is [i1]. Otherwise the line [A] is opened at a fresh interval
+   variable, and its type former decides:
+   - a universe, a datatype without parameters or indices, a record without
+     parameters or fields, and the builtin types with constant transport
+     ([Level], [Char], [String], [Word64]) transport to [a];
+   - a function type, whose domain is the interval or a type known to be
+     in a universe, transports an argument [u] backwards along the domain
+     and the result forwards along the codomain.
+   Every other line keeps the application stuck. *)
+and transport st id names level family face base rest arguments =
+  tick st;
+  let face = force st face in
+  let stuck line = interval_stuck id arguments [ face; line ] in
+  match interval_endpoint st face with
+  | Some Interval_one -> apply_all st base rest
+  | _ -> (
+      match force st family with
+      | VLam (_, closure) as family -> (
+          (* No rigid variable of [family] is at [size] or above, so a
+             variable there is fresh, and quotation at [size + 1] abstracts
+             it. *)
+          let size = rigid_bound st family in
+          let line = force st (instantiate st closure (VRigid (size, []))) in
+          match transport_line st names size line with
+          | `Base -> apply_all st base rest
+          | `Function (binder, domain, codomain) -> (
+              match rest with
+              | argument :: rest ->
+                  apply_all st
+                    (transport_function st id names size level face base domain
+                       codomain argument)
+                    rest
+              | [] ->
+                  (* Upstream keeps the transport of a function unreduced
+                     until it is applied, and its type-directed conversion
+                     applies it to a fresh variable. agx's conversion is
+                     untyped, so the transport is a lambda that applies it. *)
+                  VLam
+                    ( binder,
+                      {
+                        env = [ VDef (id, spine_of arguments) ];
+                        body = App (Var 1, Var 0);
+                      } ))
+          | `Stuck -> stuck line)
+      | family -> stuck family)
+
+(* What [transp] does on a line whose value at the fresh variable [size] is
+   [line]. *)
+and transport_line st names size line =
+  match line with
+  | VSort (VUniverse _) -> `Base
+  | VDef (head, []) when not st.globals.(head).sealed -> (
+      match st.globals.(head).definition with
+      | Datatype { parameters = 0; indices = 0; record = false; _ } -> `Base
+      | Datatype { parameters = 0; record = true; projections = [||]; _ } ->
+          `Base
+      | Primitive (Text_type _ | Word_type) -> `Base
+      | Primitive Level_type when not st.level_universe -> `Base
+      | _ -> `Stuck)
+  | VPi (binder, domain, codomain) -> (
+      let domain = force st domain in
+      match domain with
+      | VDef (head, []) when head = names.interval ->
+          `Function (binder, `Interval, codomain)
+      | _ when type_in_universe st (size + 1) domain ->
+          `Function (binder, `Fibrant domain, codomain)
+      | _ -> `Stuck)
+  | _ -> `Stuck
+
+(* Whether the type [value] is known to live in [Set ℓ] for some [ℓ].
+   Upstream transports a function's argument only along such a domain or
+   along the interval. agx cannot see the sort of a variable, so a type that
+   is a variable or a stuck application counts as unknown, and the
+   transport stays stuck. [level] is a fresh level for the codomain of a
+   function type. *)
+and type_in_universe st level value =
+  tick st;
+  match force st value with
+  | VSort (VUniverse _) -> true
+  | VDef (head, spine) when not st.globals.(head).sealed -> (
+      match st.globals.(head).definition with
+      | Datatype _ | Axiom | Primitive (Text_type _ | Word_type | Level_type) ->
+          let rec target type_ = function
+            | [] -> (
+                match force st type_ with
+                | VSort (VUniverse _) ->
+                    not
+                      (st.level_universe
+                      && st.globals.(head).definition = Primitive Level_type)
+                | _ -> false)
+            | argument :: rest -> (
+                match force st type_ with
+                | VPi (_, _, closure) ->
+                    target (instantiate st closure argument) rest
+                | _ -> false)
+          in
+          target st.globals.(head).type_value (arguments_of spine)
+      | Primitive Path_apply -> (
+          (* [p r] for [p : PathP A x y] is in [A r]. *)
+          match arguments_of spine with
+          | [ _; line; _; _; _; point ] -> (
+              match force st (apply st line point) with
+              | VSort (VUniverse _) -> true
+              | _ -> false)
+          | _ -> false)
+      | _ -> false)
+  | VPi (_, domain, closure) -> (
+      let codomain = instantiate st closure (VRigid (level, [])) in
+      type_in_universe st (level + 1) codomain
+      &&
+      match force st domain with
+      | VDef (head, []) -> (
+          match st.globals.(head).definition with
+          | Primitive Interval_type -> true
+          | _ -> type_in_universe st (level + 1) domain)
+      | domain -> type_in_universe st (level + 1) domain)
+  | _ -> false
+
+(* Upstream's [doPiKanOp] for [transp], with [i] the fresh variable [size]
+   and [A] and [B] the domain and codomain of the line there:
+     transp (λ i → (x : A i) → B i x) φ f u
+       = transp (λ i → B i (v i)) φ (f (v i0))
+     where v i = transp (λ j → A (i ∨ ~ j)) (φ ∨ i) u.
+   Along the interval, [v i] is [u]. The new transports take [ℓ], the
+   level of the whole function type, at the same points: agx does not know
+   the level of the domain or codomain alone. *)
+and transport_function st id names size level face base domain codomain argument
+    =
+  let outer = List.init size (fun index -> VRigid (size - 1 - index, [])) in
+  let { zero; max; _ } = names.endpoints in
+  let binder = Term.explicit in
+  let applied fn arguments =
+    List.fold_left (fun fn argument -> App (fn, argument)) fn arguments
+  in
+  (* Closures below see the [size] outer variables and then the extra
+     values listed after them, so under [depth] binders extra [k] is
+     [Var (depth + size + k)]. *)
+  let extra depth k = Var (depth + size + k) in
+  let filler =
+    match domain with
+    | `Interval -> None
+    | `Fibrant domain ->
+        let line =
+          VLam (binder "i", { env = outer; body = quote st (size + 1) domain })
+        in
+        (* [i ∨ ~ j] under [λ i] and [λ j]. *)
+        let point =
+          App (App (Def max, Var 1), App (Def names.negation, Var 0))
+        in
+        let along k = Lam (binder "j", App (extra 2 k, point)) in
+        Some
+          (VLam
+             ( binder "i",
+               {
+                 env = outer @ [ line; face; argument; level ];
+                 body =
+                   applied (Def id)
+                     [
+                       along 3;
+                       along 0;
+                       App (App (Def max, extra 1 1), Var 0);
+                       extra 1 2;
+                     ];
+               } ))
+  in
+  let codomain =
+    Lam
+      ( binder "x",
+        quote st (size + 2) (instantiate st codomain (VRigid (size + 1, []))) )
+  in
+  let line, start =
+    match filler with
+    | None ->
+        ( VLam
+            ( binder "i",
+              { env = outer @ [ argument ]; body = App (codomain, extra 1 0) }
+            ),
+          argument )
+    | Some filler ->
+        ( VLam
+            ( binder "i",
+              {
+                env = outer @ [ filler ];
+                body = App (codomain, App (extra 1 0, Var 0));
+              } ),
+          apply st filler (VDef (zero, [])) )
+  in
+  apply_global st id [ level; line; face; apply st base start ]
+
+(* One more than the largest level of a rigid variable in [value], or 0. *)
+and rigid_bound st value =
+  let rec go bound value =
+    tick st;
+    enter st;
+    let bound = visit bound value in
+    st.depth <- st.depth - 1;
+    bound
+  and visit bound value =
+    match force st value with
+    | VRigid (level, spine) -> spine_bound (Int.max bound (level + 1)) spine
+    | VFlex (_, spine) | VDef (_, spine) | VBlocked (_, spine, _) ->
+        spine_bound bound spine
+    | VCon (_, fields) -> List.fold_left go bound fields
+    | VLam (_, closure) -> List.fold_left go bound closure.env
+    | VPi (_, domain, closure) ->
+        List.fold_left go (go bound domain) closure.env
+    | VSort (VUniverse level | VProposition level | VStrict level) ->
+        go bound level
+    | VSort
+        ( VOmega _ | VStrict_omega _ | VProposition_omega _ | VInterval_universe
+        | VLevel_universe | VSize_universe )
+    | VLit _ ->
+        bound
+    | VLevel (_, atoms) ->
+        List.fold_left (fun bound (atom, _) -> go bound atom) bound atoms
+  and spine_bound bound spine =
+    List.fold_left
+      (fun bound -> function EApp value -> go bound value | EProj _ -> bound)
+      bound spine
+  in
+  go 0 value
 
 (* A stuck interval operation waits for the first operand that waits for a
    metavariable, so it runs again once that is solved. *)

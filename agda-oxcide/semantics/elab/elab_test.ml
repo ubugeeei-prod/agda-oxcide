@@ -874,11 +874,149 @@ let () =
         (path
        ^ "bad : (p : a ≡p a) (i : I) (x : A) → p i ≡ x\nbad p i x = refl\n")
         "p i ≡ p i !=< p i ≡ x");
+  it "should reduce transp by type former and check its side condition"
+    (fun () ->
+      let transport =
+        interval
+        ^ "open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)\n\
+           open import Agda.Builtin.String\n\
+           open import Agda.Builtin.Char\n\
+           open import Agda.Builtin.Word\n\
+           open import Agda.Primitive\n\
+           reflp : ∀ {ℓ} {A : Set ℓ} {x : A} → x ≡p x\n\
+           reflp {x = x} = λ i → x\n\
+           open import Agda.Primitive.Cubical using ()\n\
+          \  renaming (primTransp to transp)\n"
+      in
+      let accepts_reduced body = accepts ~options:cubical (transport ^ body) in
+      let rejects_reduced body fragment =
+        rejects ~options:cubical (transport ^ body) fragment
+      in
+      rejects ~options:cubical
+        (interval ^ "move = primTransp\n")
+        "primTransp must be fully applied";
+      accepts_reduced
+        "record ⊤ : Set where\n\
+         one : {A : Set} (a : A) → transp (λ _ → A) i1 a ≡p a\n\
+         one a = reflp\n\
+         nat : (n : ℕ) (φ : I) → transp (λ _ → ℕ) φ n ≡p n\n\
+         nat n φ = reflp\n\
+         three : transp (λ _ → ℕ) i0 3 ≡p 3\n\
+         three = reflp\n\
+         set : (A : Set) → transp (λ _ → Set) i0 A ≡p A\n\
+         set A = reflp\n\
+         unit : (u : ⊤) → transp (λ _ → ⊤) i0 u ≡p u\n\
+         unit u = reflp\n\
+         text : (s : String) (c : Char) (w : Word64) (l : Level) →\n\
+        \  transp (λ _ → String) i0 s ≡p s\n\
+         text s c w l = λ i → transp (λ _ → String) i0 s\n\
+         char : (c : Char) → transp (λ _ → Char) i0 c ≡p c\n\
+         char c = reflp\n\
+         word : (w : Word64) → transp (λ _ → Word64) i0 w ≡p w\n\
+         word w = reflp\n\
+         level : (l : Level) → transp (λ _ → Level) i0 l ≡p l\n\
+         level l = reflp\n\
+         fun : (f : ℕ → Bool) (n : ℕ) → transp (λ _ → ℕ → Bool) i0 f n ≡p f n\n\
+         fun f n = reflp\n\
+         eta : (f : ℕ → ℕ) (i : I) → transp (λ _ → ℕ → ℕ) i f ≡p f\n\
+         eta f i = reflp\n\
+         along : (f : I → ℕ) (i : I) → transp (λ _ → I → ℕ) i0 f i ≡p f i\n\
+         along f i = reflp\n\
+         types : (f : Set → Set) (A : Set) → transp (λ _ → Set → Set) i0 f A \
+         ≡p f A\n\
+         types f A = reflp\n\
+         lists : (f : List ℕ → ℕ) (l : List ℕ) →\n\
+        \  transp (λ _ → List ℕ → ℕ) i0 f l ≡p transp (λ _ → ℕ) i0\n\
+        \    (f (transp (λ _ → List ℕ) i0 l))\n\
+         lists f l = reflp\n\
+         postulate F : ℕ → Set\n\
+         family : (f : F 1 → ℕ) (x : F 1) →\n\
+        \  transp (λ _ → F 1 → ℕ) i0 f x ≡p f (transp (λ _ → F 1) i0 x)\n\
+         family f x = reflp\n\
+         higher : (f : (ℕ → ℕ) → ℕ) (g : ℕ → ℕ) →\n\
+        \  transp (λ _ → (ℕ → ℕ) → ℕ) i0 f g ≡p f g\n\
+         higher f g = reflp\n\
+         points : (f : (I → ℕ) → ℕ) (g : I → ℕ) →\n\
+        \  transp (λ _ → (I → ℕ) → ℕ) i0 f g ≡p f g\n\
+         points f g = reflp\n\
+         dependent : (P : ℕ → Set) (f : (n : ℕ) → P n) (n : ℕ) →\n\
+        \  transp (λ _ → (n : ℕ) → P n) i0 f n ≡p transp (λ _ → P n) i0 (f n)\n\
+         dependent P f n = reflp\n\
+         backwards : (p : ℕ ≡p ℕ) (f : ℕ → ℕ) (n : ℕ) →\n\
+        \  transp (λ i → p i → ℕ) i0 f n ≡p f (transp (λ i → p (~ i)) i0 n)\n\
+         backwards p f n = reflp\n\
+         forwards : {A B : Set} (p : A ≡p B) (f : ℕ → A) (n : ℕ) →\n\
+        \  transp (λ i → ℕ → p i) i0 f n ≡p transp (λ i → p i) i0 (f n)\n\
+         forwards p f n = reflp\n\
+         constant : {A B : Set} (p : A ≡p B) (i : I) → A → p i\n\
+         constant p i a = transp (λ j → p (i ∧ j)) (~ i) a\n\
+         applied : (n : ℕ) → transp (λ _ → ℕ → ℕ) i0 (λ m → m + n) 2 ≡p 2 + n\n\
+         applied n = reflp\n\
+         two : transp (λ _ → ℕ → ℕ → ℕ) i0 _+_ 1 2 ≡p 3\n\
+         two = reflp\n";
+      (* Upstream keeps these stuck: a line of a variable type, a domain
+         whose sort is unknown, a record with fields, and an abstract type. *)
+      rejects_reduced
+        "stuck : {A : Set} (a : A) → transp (λ _ → A) i0 a ≡p a\n\
+         stuck a = reflp\n"
+        "!=";
+      rejects_reduced
+        "stuck : {A : Set} (f : A → ℕ) (a : A) → transp (λ _ → A → ℕ) i0 f a \
+         ≡p f a\n\
+         stuck f a = reflp\n"
+        "!=";
+      rejects_reduced
+        "record R : Set where\n\
+        \  field r : ℕ\n\
+         stuck : (x : R) → transp (λ _ → R) i0 x ≡p x\n\
+         stuck x = reflp\n"
+        "!=";
+      rejects_reduced
+        "abstract\n\
+        \  data D : Set where\n\
+        \    d : D\n\
+         stuck : (x : D) → transp (λ _ → D) i0 x ≡p x\n\
+         stuck x = reflp\n"
+        "!=";
+      rejects_reduced
+        "wrong : transp (λ _ → Bool) i0 true ≡p false\nwrong = reflp\n" "!=";
+      rejects_reduced
+        "wrong : (p : ℕ ≡p ℕ) (f : ℕ → ℕ) (n : ℕ) →\n\
+        \  transp (λ i → p i → ℕ) i0 f n ≡p f (transp (λ i → p i) i0 n)\n\
+         wrong p f n = reflp\n"
+        "!=";
+      (* The side condition: the line is constant where the formula holds. *)
+      rejects_reduced
+        "coerce : {A B : Set} → A ≡p B → A → B\n\
+         coerce p a = transp (λ i → p i) i1 a\n"
+        "p i != A of type Set";
+      rejects_reduced
+        "coerce : {A B : Set} (p : A ≡p B) (i : I) → A → p i\n\
+         coerce p i a = transp (λ j → p (i ∧ j)) i a\n"
+        "p i != A of type Set";
+      accepts_reduced
+        "postulate f : Bool → I\n\
+         move : ℕ → ℕ\n\
+         move n = transp (λ _ → ℕ) (f true ∧ f false) n\n";
+      rejects_reduced
+        "postulate f : Bool → I\n\
+         move : {A B : Set} → A ≡p B → (i : I) → A → B\n\
+         move p i = transp (λ j → p j) (f true ∨ (i ∧ ~ i))\n"
+        "p i != A of type Set";
+      (* No endpoints make [~ i ∧ i] hold, so nothing is compared. *)
+      accepts_reduced
+        "move : {A B : Set} → A ≡p B → (i : I) → A → B\n\
+         move p i = transp (λ j → p j) (~ i ∧ i)\n";
+      rejects_reduced
+        "move : {A B : Set} → A ≡p B → A → B\nmove p = transp (λ j → p j) _\n"
+        "unsupported: transp: a formula that waits for a metavariable";
+      rejects_reduced
+        "partial : (A : I → Set) → I → A i0 → A i1\npartial A = transp A\n"
+        "transp must be fully applied");
   it "should declare the Kan operations but refuse them at use" (fun () ->
       rejects ~options:cubical
-        (interval
-       ^ "move : {A : Set} → A → A\nmove a = primTransp (λ _ → _) i0 a\n")
-        "primTransp: the cubical Kan operations do not compute";
+        (interval ^ "move : {A : Set} → A → A\nmove a = primHComp (λ _ → _) a\n")
+        "primHComp: the cubical Kan operations do not compute";
       rejects ~options:cubical "primitive\n  primHComp : Set\n"
         "declared only by Agda.Primitive.Cubical";
       rejects ~options:cubical

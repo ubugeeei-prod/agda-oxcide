@@ -594,24 +594,31 @@ let primitive e token name expected =
       Primitive (Sub_out (builtin_id "SUBIN"))
   | "primPOr" | "primTransp" | "primHComp" | "primComp" ->
       (* Only the embedded Agda.Primitive.Cubical declares these, with
-         upstream's types. The Kan operations are refused where they are
-         used. *)
+         upstream's types. *)
       ignore (builtin_id "ISONE");
       if not (String.equal e.qualifier "Agda.Primitive.Cubical") then
         fail e token (name ^ " is declared only by Agda.Primitive.Cubical");
+      let endpoints : interval_names =
+        {
+          zero = builtin_id "IZERO";
+          one = builtin_id "IONE";
+          min = builtin_id "primIMin";
+          max = builtin_id "primIMax";
+        }
+      in
+      let names () =
+        {
+          interval = builtin_id "INTERVAL";
+          endpoints;
+          negation = builtin_id "primINeg";
+        }
+      in
       Primitive
         (match name with
-        | "primPOr" ->
-            Partial_union
-              {
-                zero = builtin_id "IZERO";
-                one = builtin_id "IONE";
-                min = builtin_id "primIMin";
-                max = builtin_id "primIMax";
-              }
-        | "primTransp" -> Kan Transport
-        | "primHComp" -> Kan Homogeneous_composition
-        | _ -> Kan Composition)
+        | "primPOr" -> Partial_union endpoints
+        | "primTransp" -> Kan (Transport, names ())
+        | "primHComp" -> Kan (Homogeneous_composition, names ())
+        | _ -> Kan (Composition, names ()))
   | _ -> (
       match unevaluated_type e token name with
       | Some type_ -> validate type_ Unevaluated

@@ -300,6 +300,83 @@ and path_boundary e ctx token family body x y =
              (show e ctx (Core.apply e.core family endpoint))))
     [ ("IZERO", x); ("IONE", y) ]
 
+(* Upstream's [checkPrimTrans]. [primTransp {ℓ} A φ] must be applied at
+   least to its line and formula, and the line must be constant where [φ]
+   holds: under each assignment of endpoints that makes [φ] [i1], [A] equals
+   [λ _ → A i0]. Every application of a Kan operation that the elaborator
+   builds from source passes here. *)
+and check_kan_application e ctx token term =
+  let rec spine term arguments =
+    match term with
+    | App (fn, argument) -> spine fn (argument :: arguments)
+    | head -> (head, arguments)
+  in
+  match spine term [] with
+  | Def id, arguments -> (
+      match (Core.global e.core id).definition with
+      | Primitive (Kan (Transport, names)) -> (
+          match arguments with
+          | level :: family :: face :: _ ->
+              transport_side_condition e ctx token names level family face
+          | _ -> fail e token (text e token ^ " must be fully applied"))
+      | _ -> ())
+  | _ -> ()
+
+and transport_side_condition e ctx token names level family face =
+  let core = e.core in
+  (* Upstream's [forallFaceMaps]: each conjunction of the formula's normal
+     form gives the endpoints of its variables. Its other atoms are ignored
+     when no metavariable blocks them, which only strengthens the check. *)
+  let maps =
+    List.filter_map
+      (fun conjunction ->
+        List.fold_left
+          (fun map (atom, positive) ->
+            match (map, Core.force core atom) with
+            | None, _ -> None
+            | Some map, VRigid (slot, []) -> (
+                match List.assoc_opt slot map with
+                | Some other when other <> positive -> None
+                | Some _ -> Some map
+                | None -> Some ((slot, positive) :: map))
+            | Some _, (VFlex _ | VBlocked _) ->
+                unsupported e token
+                  (text e token ^ ": a formula that waits for a metavariable")
+            | Some map, _ -> Some map)
+          (Some []) conjunction)
+      (Core.interval_form core (eval e ctx face))
+  in
+  let endpoint positive =
+    VDef ((if positive then names.endpoints.one else names.endpoints.zero), [])
+  in
+  List.iter
+    (fun map ->
+      let restricted =
+        List.fold_left
+          (fun ctx (slot, positive) ->
+            refine e ctx ~flexible:slot slot (endpoint positive))
+          ctx map
+      in
+      let line = Core.eval core restricted.env family in
+      let fresh = VRigid (ctx.level, []) in
+      let left = Core.apply core line fresh in
+      let right = Core.apply core line (endpoint false) in
+      Core.set_origin core token;
+      try Core.equate core (ctx.level + 1) left right
+      with Mismatch ->
+        let inner =
+          bind e restricted "i" (Core.explicit "i") (interval_type e token)
+        in
+        let sort =
+          VSort
+            (VUniverse
+               (Core.apply core (Core.eval core restricted.env level) fresh))
+        in
+        fail e token
+          (Printf.sprintf "%s != %s of type %s" (show e inner left)
+             (show e inner right) (show e inner sort)))
+    maps
+
 (* A clause of a system: only face constraints, such as [(i = i0) (j = i1)]. *)
 and face_clause (clause : Parse.lam_clause) =
   let face (pattern : Parse.expr) =
@@ -1269,7 +1346,12 @@ and infer_tree_now e ctx tree =
   match head with
   | Head_term (Def id, _) when is_sharp e id ->
       unsupported e token "♯ where the type ∞ A is not known yet"
-  | Head_term (term, type_) -> apply_arguments e ctx token term type_ arguments
+  | Head_term (term, type_) ->
+      let ((term, _) as result) =
+        apply_arguments e ctx token term type_ arguments
+      in
+      check_kan_application e ctx token term;
+      result
   | Head_constructors (ids, reference) ->
       let id =
         match ids with
@@ -1701,8 +1783,12 @@ and check_application_head e ctx tree token head arguments expected =
       check_constructor ~apply:apply_arguments ~check:check_argument e ctx token
         ~use:(Written_use reference) ids arguments expected
   | Head_term (term, type_) ->
-      check_application ~check:check_argument ~apply:apply_arguments e ctx token
-        term type_ arguments expected
+      let term =
+        check_application ~check:check_argument ~apply:apply_arguments e ctx
+          token term type_ arguments expected
+      in
+      check_kan_application e ctx token term;
+      term
   | Head_projections candidates ->
       let term, type_, arguments =
         projection_head e ctx token candidates arguments (Some expected)

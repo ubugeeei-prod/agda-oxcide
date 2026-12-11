@@ -125,7 +125,7 @@ let rec head_of_entity ?last e ctx token = function
   | Global { id; prefix; _ } ->
       erased_use ?last e token id;
       (match (Core.global e.core id).definition with
-      | Primitive (Kan _) ->
+      | Primitive (Kan ((Homogeneous_composition | Composition), _)) ->
           unsupported e token
             (text e token
            ^ ": the cubical Kan operations do not compute in agx yet")

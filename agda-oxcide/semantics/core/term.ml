@@ -254,9 +254,14 @@ type interval_names = { zero : int; one : int; min : int; max : int }
    [primShowQName]. *)
 type name_operation = Name_equal | Name_less | Show_name
 
-(* The Kan operations of Cubical Agda. They are declared but not computed:
-   the elaborator refuses every use of them. *)
+(* The Kan operations of Cubical Agda. [transp] reduces for the type
+   formers that decision 0607 lists. The elaborator refuses every use of the
+   others. *)
 type kan_operation = Transport | Homogeneous_composition | Composition
+
+(* The globals that a Kan operation's reductions build terms from: the
+   interval type and its operations. *)
+type kan_names = { interval : int; endpoints : interval_names; negation : int }
 
 type primitive =
   | Level_type
@@ -286,7 +291,7 @@ type primitive =
   (* [primPOr]: the union of two partial elements, which picks the one
      whose face is [i1]. *)
   | Partial_union of interval_names
-  | Kan of kan_operation
+  | Kan of kan_operation * kan_names
   (* The application [p r] of a path [p : PathP A x y], with the arguments
      [ℓ A x y p r]. At an endpoint it is [x] or [y], whatever [p] is, and
      upstream calls it [IApply]. *)

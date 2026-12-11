@@ -198,6 +198,12 @@ first-ok = refl
         "unsupported: unquoting a pattern-matching lambda";
       rejects (run "_")
         "unsupported: a metaprogram that waits for a metavariable";
+      rejects ~options:"{-# OPTIONS --cubical #-}\n"
+        (header
+       ^ "open import Agda.Primitive.Cubical\n\
+          x : ℕ → ℕ\n\
+          x = unquote (λ h → unify h (def (quote primTransp) []))\n")
+        "unsupported: a cubical Kan operation in a reflected term";
       rejects
         (run
            "unify h (def (quote _+_) (arg (arg-info visible (modality \

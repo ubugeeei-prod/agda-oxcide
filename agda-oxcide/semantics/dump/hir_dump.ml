@@ -521,9 +521,9 @@ let primitive out (node : Core.primitive) =
   | Name_operation Show_name -> add out "show-name"
   | Unevaluated -> add out "unevaluated"
   | Partial_union _ -> add out "partial-union"
-  | Kan Transport -> add out "transport"
-  | Kan Homogeneous_composition -> add out "homogeneous-composition"
-  | Kan Composition -> add out "composition"
+  | Kan (Transport, _) -> add out "transport"
+  | Kan (Homogeneous_composition, _) -> add out "homogeneous-composition"
+  | Kan (Composition, _) -> add out "composition"
   | Path_apply -> add out "path-apply"
   | Sub_out _ -> add out "sub-out"
 

@@ -276,6 +276,9 @@ let rec unreflect r ctx value expected =
       let id = name r defined in
       (match (Core.global e.core id).definition with
       | Constructor _ -> raise (Failed "def applied to a constructor")
+      | Primitive (Kan _) ->
+          (* Its side condition is checked only for written applications. *)
+          unsupported e r.token "a cubical Kan operation in a reflected term"
       | _ -> ());
       let term, type_ =
         global_reference e ctx id
