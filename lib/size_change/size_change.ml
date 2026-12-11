@@ -276,16 +276,16 @@ let create ?(max_edges = 20_000) () =
 
 let edges graph = graph.count
 
+(* The calls that a function makes or receives, by the table given. *)
+let calls table node = Option.value (Hashtbl.find_opt table node) ~default:[]
+
 let add graph ~caller ~callee relation =
   let edge = { caller; callee; relation } in
   if not (Calls.mem graph.known edge) then (
     if graph.count = graph.max_edges then raise Resource_exhausted;
     graph.count <- graph.count + 1;
     Calls.replace graph.known edge ();
-    let push table key =
-      Hashtbl.replace table key
-        (edge :: Option.value (Hashtbl.find_opt table key) ~default:[])
-    in
+    let push table key = Hashtbl.replace table key (edge :: calls table key) in
     push graph.outgoing caller;
     push graph.incoming callee;
     Queue.add edge graph.pending)
@@ -299,9 +299,7 @@ let components graph =
   let stack = ref [] in
   let counter = ref 0 in
   let successors node =
-    List.map
-      (fun edge -> edge.callee)
-      (Option.value (Hashtbl.find_opt graph.outgoing node) ~default:[])
+    List.map (fun edge -> edge.callee) (calls graph.outgoing node)
   in
   let visit node frames =
     Hashtbl.replace index node !counter;
@@ -391,12 +389,12 @@ let check graph =
       (fun next ->
         add graph ~caller:edge.caller ~callee:next.callee
           (compose ~first:edge.relation ~second:next.relation))
-      (Option.value (Hashtbl.find_opt graph.outgoing edge.callee) ~default:[]);
+      (calls graph.outgoing edge.callee);
     List.iter
       (fun previous ->
         add graph ~caller:previous.caller ~callee:edge.callee
           (compose ~first:previous.relation ~second:edge.relation))
-      (Option.value (Hashtbl.find_opt graph.incoming edge.caller) ~default:[])
+      (calls graph.incoming edge.caller)
   done;
   let failing = ref None in
   Hashtbl.iter
