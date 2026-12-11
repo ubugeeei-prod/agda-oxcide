@@ -819,18 +819,31 @@ int main(void) { return agx_entry() == 42 ? 0 : 1; }
           let identity index =
             Printf.sprintf "f%d : (A : Set) → A → A\nf%d A x = x\n" index index
           in
-          ignore (file "Shared" (String.concat "" (List.init 192 identity)));
+          (* Keep the import above the minimum work for a checked snapshot. *)
+          ignore (file "Shared" (String.concat "" (List.init 384 identity)));
           let root name = file name "open import Shared\nU : Set₁\nU = Set\n" in
           let preceding = List.map root [ "First"; "Second"; "Third" ] in
           let roots = preceding @ [ root "Fourth" ] in
-          let check status steps =
+          let arguments steps inputs =
             let options = [ "--jobs"; "1"; "--diagnostics"; "compact" ] in
-            run_with_exit status
-              ([ "check"; "--max-steps"; steps ] @ options @ roots)
+            [ "check"; "--max-steps"; string_of_int steps ] @ options @ inputs
           in
-          ignore (check 0 "6000");
+          let sufficient = 32_768 in
+          ignore (run_with_exit 0 (arguments sufficient roots));
+          let cold = [ List.hd roots ] in
+          let rec least_steps exhausted sufficient =
+            if sufficient - exhausted = 1 then sufficient
+            else
+              let steps = exhausted + ((sufficient - exhausted) / 2) in
+              let result = Exec.run (executable :: arguments steps cold) in
+              match result.status with
+              | Exec.Exited 0 -> least_steps exhausted steps
+              | Exec.Exited 3 -> least_steps steps sufficient
+              | _ -> fail (result.stdout ^ result.stderr)
+          in
+          let per_root = least_steps 0 sufficient in
           (* The fourth file still pays for its already checked import. *)
-          let limited = check 3 "4800" in
+          let limited = run_with_exit 3 (arguments (7 * per_root / 2) roots) in
           let summary path = "checked " ^ path ^ " (1 definitions)\n" in
           equal_string
             ~expected:(String.concat "" (List.map summary preceding))

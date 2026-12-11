@@ -13,8 +13,11 @@ eight names, 256 recorded inputs per image, 1 MiB of source bytes per prefix,
 and 2 MiB per image.
 
 The CLI regression uses four roots with the same import. A tighter allowance
-accepts the first three and reports resource exhaustion at the fourth. The
-Agda model proves that replaying the same charges preserves exhaustion and
-remaining resources across the full list.
+accepts the first three and reports resource exhaustion at the fourth.
+The limit is three and a half times the measured cost of checking one
+root by itself, so changes to kernel work do not move the asserted failure.
+The fixture keeps enough imported declarations to publish a snapshot.
+The Agda model proves that replaying the same charges preserves exhaustion
+and remaining resources across the full list.
 
 [Checked import registry](0216_parallel_checked_imports.md)
