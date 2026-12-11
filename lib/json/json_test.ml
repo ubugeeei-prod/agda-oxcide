@@ -155,6 +155,20 @@ let () =
             (start ^ "\\n\\q\"", 5, "invalid string escape");
           ]
       done);
+  it "should locate truncated and malformed Unicode escapes" (fun () ->
+      List.iter
+        (fun (text, offset, message) ->
+          match Json.parse text with
+          | _ -> failf "accepted %S" text
+          | exception Json.Error error ->
+              assert_eq ~expected:(offset, message) (error.offset, error.message))
+        [
+          ("\"\\u", 3, "truncated Unicode escape");
+          ("\"\\u0", 4, "truncated Unicode escape");
+          ("\"\\u123", 6, "truncated Unicode escape");
+          ("\"\\u12x4\"", 5, "invalid Unicode escape");
+          ("\"\\u0g\"", 4, "invalid Unicode escape");
+        ]);
   (* A value costs one node and one level per container around it; an object
    member costs a node for its name too. *)
   it "should count nodes and depth per value" (fun () ->
