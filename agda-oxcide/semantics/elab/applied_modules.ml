@@ -351,6 +351,9 @@ let (apply @ portable) ~(apply_arguments @ local portable) ?namespace e
                 unsupported e token
                   "applying a module whose definitions take different \
                    parameters";
+              if Ids.mem e.session.instance_projections member then
+                unsupported e token
+                  "applying a record module whose field is declared an instance";
               let count = min wanted supplied in
               let term, type_ = global_reference e ctx member member_prefix in
               let term =

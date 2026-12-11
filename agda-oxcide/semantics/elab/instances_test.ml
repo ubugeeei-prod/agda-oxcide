@@ -1183,4 +1183,34 @@ instance
 
 hello : String
 hello = "hello"
-|})
+|});
+  it "should declare the projection of an instance field keyword an instance"
+    (fun () ->
+      let record =
+        {|
+postulate
+  P : Set
+
+record Q : Set where
+  constructor mkQ
+  field instance p : P
+|}
+      in
+      (* The constructor takes the field explicitly, and a local [Q] is no
+         candidate for [P], as in pinned Agda. *)
+      accepts
+        (record
+       ^ "open Q {{...}}\n\nuse : {{Q}} → P\nuse = p\n\nmk : P → Q\nmk = mkQ\n"
+        );
+      rejects
+        (record
+       ^ "it : {A : Set} → {{A}} → A\n\
+          it {{x}} = x\n\n\
+          use : {{Q}} → P\n\
+          use = it\n")
+        "No instance of type P";
+      rejects
+        (record ^ "f : Q → P\nf q = p\n  where open Q q\n")
+        "a record module whose field is declared an instance";
+      rejects "record R : Set₁ where\n  field instance {A} : Set\n"
+        "expected an explicit field signature")

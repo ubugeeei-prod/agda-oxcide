@@ -253,6 +253,25 @@ C 0` (`UnequalTerms`), the solution first. A metavariable that stands for
 a generalizable variable is shown by the variable's name, so the
 generalized goal reads `Ready m`, as in Agda, instead of `Ready _0`.
 
+## The instance keyword on a field
+
+`field instance p : P` was refused as "expected a field signature". Pinned
+Agda reads it as an ordinary explicit field whose projection is declared
+an instance: the constructor takes `p` explicitly, a local `{{Q}}` is no
+candidate for `P` (`it` fails with `InstanceNoCandidate`), and
+`where open Q q` makes the copy `p : P` an instance. agx now accepts the
+declaration and records the projection (`instance_projections`). The
+projection itself takes the record explicitly, so it is never a candidate;
+applying the record module, where Agda's copy becomes one, is refused as
+unsupported until instances in applied modules are. `ch09/ex40` is
+accepted.
+
 ## Open questions
 
-- Generalization over waiting instance arguments.
+- Generalization over waiting instance arguments. Agda does not make
+  such an argument a hidden one: in `Issue3358`, `x ∙ x` for a
+  generalizable `G : Group` waits until `G` is bound and then takes the
+  instance field of the bound variable. A goal that no candidate can
+  serve, as `Eq A` for a generalizable `A`, is `InstanceNoCandidate` there.
+- Instances declared in parameterized modules and copied by module
+  application (`module N = M 3`, `open M 4`, `open Q q`).

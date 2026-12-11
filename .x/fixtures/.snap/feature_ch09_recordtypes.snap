@@ -37,4 +37,4 @@ ex36_superclass_instancefield	accept	accepted
 ex37_reject_conflicting_instancefields	reject	rejected	ch09_recordtypes/ex37_reject_conflicting_instancefields.agda:36:9: typing: Failed to solve the following constraints: Resolve instance argument of type Eq A; candidates NumA .eqA, OrdA .eqA
 ex38_overlappable_instancefields	accept	accepted
 ex39_omitted_instancefield_clauses	accept	accepted
-ex40_instancefield_keyword	accept	rejected	ch09_recordtypes/ex40_instancefield_keyword.agda:14:9: typing: expected a field signature
+ex40_instancefield_keyword	accept	accepted

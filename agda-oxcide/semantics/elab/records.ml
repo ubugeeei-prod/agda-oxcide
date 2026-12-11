@@ -121,6 +121,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       let coinductive = ref false in
       let fields = ref [] in
       let overlapping = ref [] in
+      let instances = ref [] in
       let fielded = ref inner in
       let total = ref sort in
       let sorts = ref [] in
@@ -188,6 +189,23 @@ let record ~body:elaborate ~between e ctx token name params signature body =
                 List.concat_map
                   (fun (field : Parse.declaration) ->
                     match field.decl with
+                    (* [field instance p : P] declares the projection an
+                       instance; the field itself is ordinary. *)
+                    | Parse.Block (Parse.Instance_block, inner) ->
+                        List.map
+                          (fun (inner : Parse.declaration) ->
+                            (match inner.decl with
+                            | Parse.Signature
+                                { names; visibility = Parse.Explicit; _ } ->
+                                List.iter
+                                  (fun name ->
+                                    instances := text e name :: !instances)
+                                  names
+                            | _ ->
+                                fail e inner.token
+                                  "expected an explicit field signature");
+                            inner)
+                          inner
                     | Parse.Block (Parse.Overlap, inner) ->
                         List.map
                           (fun (inner : Parse.declaration) ->
@@ -390,6 +408,8 @@ let record ~body:elaborate ~between e ctx token name params signature body =
           in
           if e.root then e.session.definitions <- e.session.definitions + 1;
           projections.(index) <- projection;
+          if List.mem spelling !instances then
+            Ids.replace e.session.instance_projections projection ();
           if List.mem spelling !overlapping then
             Ids.replace e.session.overlap projection Field_overlap;
           Ids.replace e.session.fields projection (id, index);

@@ -300,6 +300,10 @@ type session = {
   (* The names of metavariables that stand for generalizable variables, as
      Agda shows them: [m], or [xs.n.1] for one their types leave open. *)
   meta_names : string Ids.t;
+  (* Projections of fields declared [field instance p : P]. Agda declares
+     the projection an instance; it takes the record explicitly, so it is a
+     candidate only where applying the record module gives its value. *)
+  instance_projections : unit Ids.t;
   (* For a definition by copatterns of an eta record, the record and the
      functions that define its fields, as the copattern tree of a lazy
      record holds them. *)
