@@ -1,5 +1,5 @@
 let describe, require, equal_int = Test.(describe, require, equal_int)
-let equal_string, fail = Test.(equal_string, fail)
+let equal_string, fail, assert_eq = Test.(equal_string, fail, assert_eq)
 
 let () =
   describe "agx" @@ fun it ->
@@ -910,9 +910,7 @@ int main(void) { return agx_entry() == 42 ? 0 : 1; }
           equal_int ~expected:1 (List.length (for_uri other));
           List.iter
             (fun value ->
-              require
-                (field value "version" = Some (integer 1))
-                "dependent version changed")
+              assert_eq ~expected:(Some (integer 1)) (field value "version"))
             root_messages;
           match
             List.map (fun value -> field value "diagnostics") root_messages
