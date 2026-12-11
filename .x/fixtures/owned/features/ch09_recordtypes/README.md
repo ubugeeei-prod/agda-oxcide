@@ -47,6 +47,6 @@ Each case states its expected Agda 2.8.0 outcome in its header.
 
 ## agx status
 
-agx rejects 13 of the 12 rejected cases. It accepts `ex28_reject_recursive_without_directive`, a parity gap
+agx rejects 11 of the 12 rejected cases. It accepts `ex28_reject_recursive_without_directive`, a parity gap
 reported to the parity-gap lane: agx does not require `inductive` or `coinductive` on a recursive record.
 agx refuses 10 of the 28 accepted cases: `ex06_copattern_lambda`, `ex08_anonymous_constructorname`, `ex13_unknown_fieldname_warning`, `ex27_finite_depth_tree`, `ex33_infinite_stream`, `ex35_stream_eta_warning`, `ex36_superclass_instancefield`, `ex38_overlappable_instancefields`, `ex39_omitted_instancefield_clauses`, `ex40_instancefield_keyword`.
