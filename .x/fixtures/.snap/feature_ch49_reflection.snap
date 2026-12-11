@@ -2,22 +2,22 @@ ex01_name_literals	accept	accepted
 ex02_name_out_of_scope	reject	rejected	ch49_reflection/ex02_name_out_of_scope.agda:11:17: typing: not in scope: Nowhere
 ex03_name_fixity	accept	unsupported	ch49_reflection/ex03_name_fixity.agda:15:73: typing: unsupported: floating-point literals
 ex04_quoted_terms	accept	accepted
-ex05_plus_to_times	accept	unsupported	ch49_reflection/ex05_plus_to_times.agda:15:1: typing: unsupported: macros
-ex06_goal_directed_solver	accept	unsupported	ch49_reflection/ex06_goal_directed_solver.agda:16:1: typing: unsupported: macros
-ex07_metaprogram_reports_error	reject	unsupported	ch49_reflection/ex07_metaprogram_reports_error.agda:14:1: typing: unsupported: macros
+ex05_plus_to_times	accept	accepted
+ex06_goal_directed_solver	accept	accepted
+ex07_metaprogram_reports_error	reject	rejected	ch49_reflection/ex07_metaprogram_reports_error.agda:19:10: typing: refused to fill a hole of Nat
 ex08_run_metaprogram	accept	accepted
 ex09_ill_typed_solution	reject	rejected	ch49_reflection/ex09_ill_typed_solution.agda:14:9: typing: primStringType !=< Nat
-ex10_default_arguments	accept	unsupported	ch49_reflection/ex10_default_arguments.agda:22:15: typing: unsupported: the TC operation quoteTC
+ex10_default_arguments	accept	accepted
 ex11_define_declared	accept	unsupported	ch49_reflection/ex11_define_declared.agda:31:1: typing: unsupported: reflection
 ex12_declare_and_define	accept	unsupported	ch49_reflection/ex11_define_declared.agda:31:1: typing: unsupported: reflection
 ex13_generated_datatype	accept	unsupported	ch49_reflection/ex13_generated_datatype.agda:21:13: syntax: unsupported syntax: unquoteDecl data
 ex14_define_undeclared	reject	unsupported	ch49_reflection/ex11_define_declared.agda:31:1: typing: unsupported: reflection
-ex15_inspect_definitions	accept	unsupported	ch49_reflection/ex15_inspect_definitions.agda:25:14: typing: unsupported: the TC operation getDefinition
+ex15_inspect_definitions	accept	unsupported	ch49_reflection/ex15_inspect_definitions.agda:34:12: typing: unsupported: quoteTC of a value that holds a withheld term
 ex16_catch_failures	accept	accepted
-ex17_recursive_metaprogram	reject	unsupported	ch49_reflection/ex17_recursive_metaprogram.agda:13:1: typing: unsupported: macros
+ex17_recursive_metaprogram	reject	unsupported	ch49_reflection/ex17_recursive_metaprogram.agda:15:42: typing: unsupported: quoteTerm of a variable that a pattern defines
 ex18_exec_needs_flag	reject	rejected	ch49_reflection/ex18_exec_needs_flag.agda:11:1: typing: module not found: Agda.Builtin.Reflection.External
 ex19_axiom_under_safe	reject	unsupported	ch49_reflection/ex19_axiom_under_safe.agda:16:1: typing: unsupported: reflection
-ex20_value_term_roundtrip	accept	unsupported	ch49_reflection/ex20_value_term_roundtrip.agda:20:7: typing: unsupported: the TC operation quoteTC
+ex20_value_term_roundtrip	accept	accepted
 ex21_round_trip_keeps_constructors	accept	accepted
 ex22_constructors_are_not_literals	reject	rejected	ch49_reflection/ex22_constructors_are_not_literals.agda:18:8: typing: con quote suc (arg (arg-info visible (modality relevant quantity-ω)) (con quote suc (arg (arg-info visible (modality relevant qua
 ex23_application_names	accept	accepted

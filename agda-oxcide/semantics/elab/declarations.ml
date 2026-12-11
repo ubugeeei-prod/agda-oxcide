@@ -112,6 +112,26 @@ let face_systems e (clauses : (int * Parse.clause) list) =
   in
   group clauses
 
+(* Agda's [checkMacroType]: the last argument of a macro is the hole, of
+   type [Term], and its result is [TC ⊤]. *)
+let check_macro_type e token id =
+  let term_type = Quotation.tactic_type e token in
+  let rec last level type_ =
+    match Core.force e.core type_ with
+    | VPi (binder, domain, closure) -> (
+        let codomain = Core.instantiate e.core closure (VRigid (level, [])) in
+        match Core.force e.core codomain with
+        | VPi _ -> last (level + 1) codomain
+        | _ -> (level, VPi (binder, domain, closure)))
+    | other -> (level, other)
+  in
+  let level, result = last 0 (Core.global e.core id).type_value in
+  let expected = Core.eval e.core [] term_type in
+  match Core.equate e.core level result expected with
+  | () -> ()
+  | exception Mismatch ->
+      fail e token "Result type of a macro must be Term → TC ⊤"
+
 (* Elaborate declarations in order. Return the context in which the names
    they define hide variables of the same name, and those names. *)
 let rec declarations_hiding ?(keyword = false) e ctx
@@ -192,6 +212,11 @@ and declare_one e ctx (declaration : Parse.declaration) =
       if visibility <> Parse.Explicit then
         fail e token "only record fields can be declared hidden";
       let declared id =
+        (match e.macro_block with
+        | Some nesting when nesting = e.nesting ->
+            check_macro_type e token id;
+            Ids.replace e.session.macros id ()
+        | _ -> ());
         match e.instance_block with
         | Some nesting when nesting = e.nesting ->
             e.instance_declared <- id :: e.instance_declared;
@@ -297,7 +322,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
           ignore (declarations_in_block e ctx inner);
           e.private_ <- private_
       | Parse.Mutual -> mutual e ctx inner
-      | Parse.Macro -> unsupported e token "macros"
+      | Parse.Macro -> macros e ctx inner
       | Parse.Overlap -> unsupported e token "overlapping instance fields"
       | Parse.Abstract ->
           sealed_block e Sealing_abstract (fun () ->
@@ -704,6 +729,23 @@ and instances e ctx token (inner : Parse.declaration list) =
     names;
   e.instance_declared <- declared;
   e.defined <- names @ defined
+
+(* A [macro] block: function definitions that an application runs on its
+   quoted arguments and a hole. Agda allows only functions in it. *)
+and macros e ctx (inner : Parse.declaration list) =
+  List.iter
+    (fun (declaration : Parse.declaration) ->
+      match declaration.decl with
+      | Parse.Signature _ | Parse.Clause _ -> ()
+      | _ ->
+          unsupported e declaration.token
+            "a declaration other than a function in a macro block")
+    inner;
+  let block = e.macro_block in
+  e.macro_block <- Some e.nesting;
+  Fun.protect
+    ~finally:(fun () -> e.macro_block <- block)
+    (fun () -> ignore (declarations_in_block e ctx inner))
 
 and mutual e ctx (inner : Parse.declaration list) =
   (* As in Agda's [mkOldMutual], a module or a nested mutual block in a

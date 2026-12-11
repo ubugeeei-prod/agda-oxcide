@@ -25,7 +25,7 @@ reads or writes shared mutable state cannot satisfy.
 | `instances` | Registration of instance candidates by their class, and instance search |
 | `kernel` | A checker for kernel terms: generated types and goal candidates |
 | `synonyms` | Pattern synonyms: matching arguments to parameters, expansion |
-| `metaprograms` | `unquote` and tactic arguments: the TC interpreter and unquoting of reflected terms |
+| `metaprograms` | `unquote`, tactic arguments, and macros: the TC interpreter and unquoting of reflected terms |
 | `quotation` | `quoteTerm`: checked terms as reflected `Term` values |
 | `heads` | What a name refers to, constructor overloading, sorts, record expressions, postfix projections |
 | `synonym_terms` | Pattern synonyms read as terms |

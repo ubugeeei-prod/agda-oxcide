@@ -202,6 +202,9 @@ type session = {
   mutable next_copied_name : int;
   literal_names : Spellings.t Ids.t;
   irrelevant : unit Ids.t;
+  (* The functions of [macro] blocks: an application of one runs it on its
+     arguments, quoted, and a hole. *)
+  macros : unit Ids.t;
   (* Erased definitions, constructors, and projections ([@0]): usable only
      where nothing runs. *)
   erased : unit Ids.t;
@@ -538,6 +541,8 @@ type state = {
      value, which has lost the term's form, such as [suc zero] for the
      literal [1]; quoteTerm reads the term. *)
   mutable unquoted : (int * (term * term * int)) list;
+  (* While the declarations of a macro block are checked: its nesting. *)
+  mutable macro_block : int option;
   mutable erasing : int;
   (* Above zero in compile-time mode, where erased variables and definitions
      can be used: in types, erased arguments, and erased definitions. *)
@@ -610,6 +615,16 @@ and hooks = {
   (* Run a tactic, a value of type [Term → TC ⊤], on a metavariable of a
      type: Agda's [unquoteTactic]. *)
   run_tactic : state -> ctx -> int -> value -> term -> value -> unit;
+  (* Apply a macro to the arguments it takes, as Agda's [checkApplication]
+     does: against [expected] when it is given. The term, its type, and the
+     arguments that are left. *)
+  macro :
+    state ->
+    ctx ->
+    Parse.expr ->
+    Parse.expr Mixfix.tree list ->
+    value option ->
+    term * value * Parse.expr Mixfix.tree list;
   with_abstraction : state -> problem -> ctx -> rhs -> tree;
   rewriting : state -> problem -> ctx -> Parse.expr -> rhs -> tree;
   load : state -> int -> warning_token:int -> string -> entity Scope.t;

@@ -16,5 +16,5 @@ ex15_implicit_quantifier_notation	accept	accepted
 ex16_unnamed_implicit_argument	accept	accepted
 ex17_reject_unsolved_implicit	reject	rejected	ch05_implicit_arguments/ex17_reject_unsolved_implicit.agda:15:5: typing: unsolved metavariable: this implicit argument cannot be inferred
 ex18_tacticargument	accept	accepted
-ex19_tacticargument_dependencies	accept	unsupported	ch05_implicit_arguments/ex19_tacticargument_dependencies.agda:25:9: typing: unsupported: the TC operation quoteTC
+ex19_tacticargument_dependencies	accept	accepted
 ex20_reject_failing_tacticargument	reject	rejected	ch05_implicit_arguments/ex20_reject_failing_tacticargument.agda:20:7: typing: no value for this argument

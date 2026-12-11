@@ -420,7 +420,7 @@ skip n b = error
           typed {n} = n\n\
           x : ℕ → ℕ\n\
           x b = typed\n")
-        "unsupported: a metaprogram that inspects a type from getContext";
+        "unsupported: a metaprogram that inspects a withheld reflection";
       rejects ~bare:true
         (tactics
        ^ "\n\
@@ -432,7 +432,7 @@ skip n b = error
           typed {n} = n\n\
           x : ℕ → ℕ\n\
           x b = typed\n")
-        "unsupported: a metaprogram that shows a term after getContext";
+        "unsupported: an error that shows a term once a reflection is withheld";
       ());
   it "should refuse tactics where Agda does not run them" (fun () ->
       let header =
@@ -468,4 +468,234 @@ skip n b = error
           three {n} = n\n\
           x : three ≡ 4\n\
           x = refl\n")
-        "!=")
+        "!=");
+  it "should apply macros and run the TC operations as pinned Agda does"
+    (fun () ->
+      (* Agda 2.8.0 accepts the same file. *)
+      accepts ~bare:true
+        {|module test where
+open import Agda.Builtin.Nat using (zero; suc; _+_; _*_) renaming (Nat to ℕ)
+open import Agda.Builtin.Bool using (Bool; true; false)
+open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.List using (List; []; _∷_)
+open import Agda.Builtin.Unit
+open import Agda.Builtin.Sigma
+open import Agda.Builtin.String
+open import Agda.Builtin.Reflection
+
+pattern vArg x = arg (arg-info visible (modality relevant quantity-ω)) x
+
+len : {A : Set} → List A → ℕ
+len [] = 0
+len (_ ∷ xs) = suc (len xs)
+
+postulate
+  Secret : Set
+  oracle : (A : Set) → A
+
+macro
+  byOracle : Term → TC ⊤
+  byOracle hole = bindTC (inferType hole) λ goal → unify hole (def (quote oracle) (vArg goal ∷ []))
+
+found : Secret
+found = byOracle
+
+checked : ℕ
+checked = unquote λ h → bindTC (checkType (lit (nat 3)) (def (quote ℕ) [])) (unify h)
+checked-ok : checked ≡ 3
+checked-ok = refl
+
+normal : ℕ
+normal = unquote λ h → bindTC (normalise (def (quote _+_) (vArg (lit (nat 2)) ∷ vArg (lit (nat 3)) ∷ []))) (unify h)
+normal-ok : normal ≡ 5
+normal-ok = refl
+
+reduced : ℕ
+reduced = unquote λ h → bindTC (reduce (def (quote _*_) (vArg (lit (nat 2)) ∷ vArg (lit (nat 3)) ∷ []))) (unify h)
+reduced-ok : reduced ≡ 6
+reduced-ok = refl
+
+round : ℕ
+round = unquote λ h → bindTC (quoteTC (2 + 3)) λ t → bindTC (unquoteTC {A = ℕ} t) λ n → bindTC (quoteTC (suc n)) (unify h)
+round-ok : round ≡ 6
+round-ok = refl
+
+typeOf : Set₁
+typeOf = unquote λ h → bindTC (getType (quote len)) (unify h)
+typeOf-ok : typeOf ≡ ({A : Set} → List A → ℕ)
+typeOf-ok = refl
+
+record Pair : Set where
+  constructor _,,_
+  field
+    fst′ : ℕ
+    {snd′} : Bool
+
+data Two : Set where
+  one two : Two
+
+countCons : Name → ℕ
+countCons _ = 0
+
+kind : Definition → ℕ
+kind (data-type pars cs) = 10 * pars + len cs
+kind (record-type c fs) = 100 + len fs
+kind (data-cons d q) = 200
+kind axiom = 300
+kind prim-fun = 400
+kind (function cs) = 500
+
+defKind : Name → Term → TC ⊤
+defKind n h = bindTC (getDefinition n) λ d → unify h (lit (nat (kind d)))
+
+k1 : unquote (defKind (quote Two)) ≡ 2
+k1 = refl
+k2 : unquote (defKind (quote Pair)) ≡ 102
+k2 = refl
+k3 : unquote (defKind (quote one)) ≡ 200
+k3 = refl
+k4 : unquote (defKind (quote Secret)) ≡ 300
+k4 = refl
+k5 : unquote (defKind (quote primStringAppend)) ≡ 400
+k5 = refl
+k6 : unquote (defKind (quote len)) ≡ 500
+k6 = refl
+k7 : unquote (defKind (quote List)) ≡ 22
+k7 = refl
+
+recordCon : Name → Term → TC ⊤
+recordCon n h = bindTC (getDefinition n) λ where
+  (record-type c (_ ∷ arg (arg-info v _) f ∷ [])) → unify h (con c (vArg (lit (nat 1)) ∷ arg (arg-info v (modality relevant quantity-ω)) (con (quote true) []) ∷ []))
+  _ → typeError []
+built : Pair
+built = unquote (recordCon (quote Pair))
+built-ok : built ≡ (_,,_ 1 {true})
+built-ok = refl
+
+extended : ℕ → ℕ
+extended = unquote λ h → extendContext "x" (vArg (def (quote ℕ) [])) (returnTC tt) >>= λ _ → unify h (lam visible (abs "n" (var 0 [])))
+  where
+    _>>=_ : {A B : Set} → TC A → (A → TC B) → TC B
+    _>>=_ = bindTC
+extended-ok : extended 4 ≡ 4
+extended-ok = refl
+
+ask : Bool
+ask = unquote λ h → withNormalisation true (bindTC askNormalisation λ b → bindTC (quoteTC b) (unify h))
+ask-ok : ask ≡ true
+ask-ok = refl
+
+ask2 : Bool
+ask2 = unquote λ h → bindTC askNormalisation λ b → bindTC (quoteTC b) (unify h)
+ask2-ok : ask2 ≡ false
+ask2-ok = refl
+
+isM : Bool
+isM = unquote λ h → bindTC (isMacro (quote byOracle)) λ b → bindTC (quoteTC b) (unify h)
+isM-ok : isM ≡ true
+isM-ok = refl
+
+printed : ℕ
+printed = unquote λ h → bindTC (debugPrint "tc" 100 (strErr "x" ∷ [])) λ _ → unify h (lit (nat 1))
+
+inCtx : ℕ
+inCtx = unquote λ h → bindTC (inContext (("y" , vArg (def (quote ℕ) [])) ∷ []) getContext) λ Γ → unify h (lit (nat (len Γ)))
+inCtx-ok : inCtx ≡ 1
+inCtx-ok = refl
+
+macro
+  plus : Term → Term → TC ⊤
+  plus (def (quote _+_) (a ∷ b ∷ [])) hole = unify hole (def (quote _*_) (a ∷ b ∷ []))
+  plus v hole = unify hole v
+  named : Name → Term → TC ⊤
+  named n hole = unify hole (lit (name n))
+  hid : {n : ℕ} → Term → TC ⊤
+  hid {n} hole = unify hole (lit (nat n))
+  fun : Term → TC ⊤
+  fun hole = unify hole (lam visible (abs "x" (var 0 [])))
+
+times : (a b : ℕ) → plus (a + b) ≡ a * b
+times a b = refl
+nm : named len ≡ quote len
+nm = refl
+h1 : hid {3} ≡ 3
+h1 = refl
+applied : fun 4 ≡ 4
+applied = refl
+|});
+  let operations =
+    header
+    ^ "pattern vArg′ x = arg (arg-info visible (modality relevant quantity-ω)) x\n"
+  in
+  it "should reject and refuse what pinned Agda rejects or agx withholds"
+    (fun () ->
+      (* Agda 2.8.0 rejects the first four as agx does and accepts the
+         last, which inspects the reflection of a type. *)
+      rejects
+        (operations
+       ^ "y : ℕ\n\
+          y = unquote λ h → bindTC (extendContext \"z\" (vArg′ (def (quote ℕ) \
+          [])) (unquoteTC {A = ℕ} (var 0 []))) λ n → bindTC (quoteTC n) (unify \
+          h)\n")
+        "Local variable 'z' escaping in result of extendContext";
+      rejects
+        (operations ^ "macro\n  m : ℕ → TC ⊤\n  m _ = returnTC tt\n")
+        "Result type of a macro must be Term → TC ⊤";
+      rejects
+        (operations
+       ^ "y : ℕ\n\
+          y = unquote λ h → bindTC (inferType (lit (string \"3\"))) λ t → \
+          unify h t\n")
+        "";
+      rejects
+        (operations
+       ^ "macro\n\
+         \  m : Term → TC ⊤\n\
+         \  m h = unify h (lit (nat 2))\n\
+          y : ℕ → ℕ\n\
+          y = m\n")
+        "!=<";
+      rejects
+        (operations
+       ^ "isDef : Term → ℕ\n\
+          isDef (def _ _) = 1\n\
+          isDef _ = 0\n\
+          y : ℕ\n\
+          y = unquote λ h → bindTC (inferType h) λ t → unify h (lit (nat \
+          (isDef t)))\n")
+        "unsupported: a metaprogram that inspects a withheld reflection";
+      rejects
+        (operations
+       ^ "y : Term\n\
+          y = unquote λ h → bindTC (inferType (lit (nat 1))) λ t → bindTC \
+          (quoteTC t) (unify h)\n")
+        "unsupported: quoteTC of a value that holds a withheld term";
+      rejects
+        (operations
+       ^ "y : ℕ\n\
+          y = unquote λ h → bindTC (getDefinition (quote suc)) λ where\n\
+         \  (data-cons _ q) → bindTC (withNormalisation false (returnTC q)) λ \
+          _ → typeError (termErr (lit (nat 1)) ∷ [])\n\
+         \  _ → typeError []\n")
+        "1";
+      rejects
+        (operations
+       ^ "y : ℕ\n\
+          y = unquote λ h → bindTC (withNormalisation (isTrue h) (returnTC \
+          tt)) λ _ → unify h (lit (nat 1))\n\
+         \  where\n\
+         \    postulate isTrue : Term → Bool\n")
+        "non-canonical boolean";
+      rejects
+        (operations
+       ^ "y : ℕ\n\
+          y = unquote λ h → bindTC (inContext (tt ∷ []) getContext) λ _ → \
+          unify h (lit (nat 1))\n")
+        "";
+      rejects
+        (operations
+       ^ "postulate a : Arg Term\n\
+          z : ℕ\n\
+          z = unquote λ h → bindTC (extendContext \"z\" a (returnTC tt)) λ _ → \
+          unify h (lit (nat 1))\n")
+        "non-canonical argument")

@@ -1024,6 +1024,9 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
   match tree with
   | Mixfix.Section_operand (origin, level) ->
       (head_of_local e ctx origin.last (ctx.level - level - 1), [])
+  | Mixfix.Leaf atom when Option.is_some (macro_entity e ctx atom) ->
+      let term, type_, rest = e.hooks.macro e ctx atom [] None in
+      (Head_term (term, type_), List.map (argument_of e) rest)
   | Mixfix.Leaf atom -> (
       match head_of_atom e ctx atom with
       | Some head -> (head, [])
@@ -1051,6 +1054,10 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
       let type_ = eval e ctx (fresh_meta e ctx) in
       let term = e.hooks.unquote e ctx keyword.first tactic type_ in
       (Head_term (term, type_), List.map (argument_of e) arguments)
+  | Mixfix.Apply (Mixfix.Leaf atom, arguments)
+    when Option.is_some (macro_entity e ctx atom) ->
+      let term, type_, rest = e.hooks.macro e ctx atom arguments None in
+      (Head_term (term, type_), List.map (argument_of e) rest)
   | Mixfix.Apply (head, arguments) ->
       let head, earlier = head_of_tree e ctx head in
       (head, earlier @ List.map (argument_of e) arguments)
@@ -1518,6 +1525,25 @@ and check_tree ?(as_operand = false) e ctx (tree : Parse.expr Mixfix.tree)
          | VPi (binder, _, _) -> binder.visibility = Explicit
          | _ -> true ->
       e.hooks.unquote e ctx keyword.first tactic expected
+  (* A macro is checked as [unquote] of its application, against the type
+     when it takes no more arguments. *)
+  | (Mixfix.Leaf atom | Mixfix.Apply (Mixfix.Leaf atom, _))
+    when Option.is_some (macro_entity e ctx atom)
+         &&
+         match Core.force e.core expected with
+         | VPi (binder, _, _) -> binder.visibility = Explicit
+         | _ -> true -> (
+      let arguments =
+        match tree with Mixfix.Apply (_, arguments) -> arguments | _ -> []
+      in
+      match e.hooks.macro e ctx atom arguments (Some expected) with
+      | term, _, [] -> term
+      | term, type_, rest ->
+          let term, type_ =
+            apply_arguments e ctx atom.first term type_
+              (List.map (argument_of e) rest)
+          in
+          check_implicit e ctx atom.first term type_ expected)
   | Mixfix.Leaf atom
     when match atom.form with Parse.Ident -> false | _ -> true ->
       check e ctx atom expected

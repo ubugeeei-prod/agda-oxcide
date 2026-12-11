@@ -95,6 +95,7 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     section_count = 0;
     next_copied_name = 0;
     irrelevant = Ids.create 16;
+    macros = Ids.create 4;
     erased = Ids.create 16;
     generalized = Ids.create 16;
     kept_types = Ids.create 16;
@@ -205,6 +206,7 @@ end = struct
       next_copied_name = state.next_copied_name;
       literal_names = Ids.copy state.literal_names;
       irrelevant = Ids.copy state.irrelevant;
+      macros = Ids.copy state.macros;
       erased = Ids.copy state.erased;
       fields = Ids.copy state.fields;
       module_parameters = Ids.copy state.module_parameters;
@@ -378,6 +380,7 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       extended_lambda = Declarations.extended_lambda;
       unquote = Metaprograms.unquote;
       run_tactic = Metaprograms.run_tactic;
+      macro = Metaprograms.macro;
       with_abstraction = Auxiliary.with_;
       rewriting = Auxiliary.rewrite;
       load = load_module ~load ~solve ~observe;
@@ -430,6 +433,7 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       instance_block = None;
       instance_declared = [];
       unquoted = [];
+      macro_block = None;
       erasing = 0;
       compile_time = 0;
       irrelevant_body = false;

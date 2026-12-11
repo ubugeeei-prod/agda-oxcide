@@ -107,6 +107,17 @@ let irrelevant_projection e token =
     "the projection of an irrelevant field cannot be used: match on the \
      record's constructor instead"
 
+(* The macro that [atom] names, if it names one that no variable hides. *)
+let macro_entity e ctx (atom : Parse.expr) =
+  match atom.form with
+  | Parse.Ident
+    when atom.first <> atom.last || lookup ctx (text e atom.first) < 0 -> (
+      match find_entity e atom with
+      | Some (Global { id; _ } as entity) when Ids.mem e.session.macros id ->
+          Some entity
+      | _ -> None)
+  | _ -> None
+
 let rec head_of_entity ?last e ctx token = function
   | Erased_alias original as alias ->
       check_alias_use ?last e token alias;

@@ -29,7 +29,28 @@ type run = {
   (* Whether the computation was given a value that agx withholds, such as
      a type from [getContext]. *)
   mutable withheld : bool;
+  (* The withheld terms, by key: the value each stands for and its type. *)
+  stand_ins : (int, value * value Lazy.t) Hashtbl.t;
+  (* [withNormalisation]'s setting, which [askNormalisation] reads. *)
+  mutable normalising : bool;
+  (* The context the computation started in: [inContext] extends it. *)
+  origin : ctx;
 }
+
+(* A withheld term: the reflection of [value], of type [type_], which Agda
+   would build from the unreduced term it holds and agx cannot. It is an
+   application of the erased stand-in to a key, which no computation can
+   take apart. Unquoted, it is the value it stands for. *)
+let withhold r value type_ =
+  let key = Hashtbl.length r.stand_ins in
+  Hashtbl.replace r.stand_ins key (value, type_);
+  r.withheld <- true;
+  VDef (Core.erased, [ EApp (VLit (Metavariable key)) ])
+
+(* A withheld value that is never unquoted, such as a function's clauses. *)
+let withheld_value r =
+  r.withheld <- true;
+  VDef (Core.erased, [])
 
 let need e token name =
   match builtin e name with
@@ -50,7 +71,7 @@ let view r value =
    it. *)
 let non_canonical r ?value what =
   if r.withheld then
-    unsupported r.e r.token "a metaprogram that inspects a type from getContext";
+    unsupported r.e r.token "a metaprogram that inspects a withheld reflection";
   (match value with
   | Some (VFlex _) ->
       unsupported r.e r.token "a metaprogram that waits for a metavariable"
@@ -136,6 +157,12 @@ let rec unreflect r ctx value expected =
     term
   in
   match view r value with
+  | VDef (id, [ EApp key ]) when id = Core.erased -> (
+      match view r key with
+      | VLit (Metavariable key) when Hashtbl.mem r.stand_ins key ->
+          let value, type_ = Hashtbl.find r.stand_ins key in
+          typed (Core.quote e.core ctx.level value) (Lazy.force type_)
+      | value -> non_canonical r ~value "term")
   | VCon (id, [ index; spine ]) when id = kit.var -> (
       (* Agda numbers the variables of the context only. *)
       match Quotation.agx_index ctx.level ctx.env (natural r index) with
@@ -345,7 +372,7 @@ let message r ctx parts =
              | VLit (Name (Copied_name { spelling; _ })) -> short_name spelling
              | _ when r.withheld ->
                  unsupported r.e r.token
-                   "a metaprogram that shows a term after getContext"
+                   "an error that shows a term once a reflection is withheld"
              | value -> show r.e ctx value)
          | _ -> non_canonical r "error part")
        (items r parts))
@@ -374,11 +401,206 @@ let rec run r ctx computation continuations =
           proceed r ctx (catch r ctx first handler) continuations
       | Some "AGDATCMGETCONTEXT", [] ->
           proceed r ctx (eval e ctx (context r ctx)) continuations
+      | Some "AGDATCMINFERTYPE", [ term ] ->
+          let type_ = inferred r ctx term in
+          proceed r ctx
+            (withhold r type_ (lazy (sort_of r ctx type_)))
+            continuations
+      | Some "AGDATCMCHECKTYPE", [ term; type_ ] ->
+          let type_ = eval e ctx (fst (type_of r ctx type_)) in
+          let term = unreflect r ctx term type_ in
+          proceed r ctx
+            (withhold r (eval e ctx term) (lazy type_))
+            continuations
+      | Some ("AGDATCMNORMALISE" | "AGDATCMREDUCE"), [ term ] ->
+          let type_ = eval e ctx (fresh_meta e ctx) in
+          let term = unreflect r ctx term type_ in
+          proceed r ctx
+            (withhold r (eval e ctx term) (lazy type_))
+            continuations
+      | Some "AGDATCMQUOTETERM", [ _; type_; value ] ->
+          if mentions_stand_in r value then
+            unsupported e r.token
+              "quoteTC of a value that holds a withheld term";
+          proceed r ctx (withhold r value (lazy type_)) continuations
+      | Some "AGDATCMUNQUOTETERM", [ _; type_; term ] ->
+          proceed r ctx (eval e ctx (unreflect r ctx term type_)) continuations
+      | Some "AGDATCMGETTYPE", [ name_value ] ->
+          let id = name r name_value in
+          let _, type_ =
+            global_reference e ctx id
+              (Quotation.free_parameters e { r.kit with outer = ctx.level } id)
+          in
+          proceed r ctx
+            (withhold r type_ (lazy (sort_of r ctx type_)))
+            continuations
+      | Some "AGDATCMGETDEFINITION", [ name_value ] ->
+          proceed r ctx (definition r ctx (name r name_value)) continuations
+      | Some "AGDATCMEXTENDCONTEXT", [ _; _; text; argument; computation ] ->
+          let (binder : binder), domain = context_entry r ctx text argument in
+          let inner = bind e ctx binder.name binder domain in
+          let value = run r inner computation [] in
+          if mentions_level e value ctx.level then
+            raise
+              (Failed
+                 ("Local variable '" ^ (binder : binder).name
+                ^ "' escaping in result of extendContext"));
+          proceed r ctx value continuations
+      | Some "AGDATCMINCONTEXT", [ _; _; telescope; computation ] ->
+          let inner =
+            List.fold_left
+              (fun inner entry ->
+                match view r entry with
+                | VCon (_, [ text; argument ]) ->
+                    let (binder : binder), domain =
+                      context_entry r inner text argument
+                    in
+                    bind e inner binder.name binder domain
+                | value -> non_canonical r ~value "telescope")
+              r.origin
+              (List.rev (items r telescope))
+          in
+          proceed r ctx (run r inner computation []) continuations
+      | Some "AGDATCMWITHNORMALISATION", [ _; _; flag; computation ] ->
+          let previous = r.normalising in
+          r.normalising <- boolean r flag;
+          let value =
+            Fun.protect
+              ~finally:(fun () -> r.normalising <- previous)
+              (fun () -> run r ctx computation [])
+          in
+          proceed r ctx value continuations
+      | Some "AGDATCMASKNORMALISATION", [] ->
+          proceed r ctx (bool_value r r.normalising) continuations
+      | Some "AGDATCMISMACRO", [ name_value ] ->
+          proceed r ctx
+            (bool_value r (Ids.mem e.session.macros (name r name_value)))
+            continuations
+      | Some "AGDATCMDEBUGPRINT", [ _; _; _ ] ->
+          proceed r ctx (VCon (r.unit, [])) continuations
       | Some _, _ ->
           unsupported e r.token
             ("the TC operation " ^ short_name (Core.global e.core id).name)
       | None, _ -> non_canonical r "type checking computation")
   | value -> non_canonical r ~value "type checking computation"
+
+(* Agda's [inferExpr] of a reflected term: its type. *)
+and inferred r ctx term =
+  let e = r.e in
+  let type_ = eval e ctx (fresh_meta e ctx) in
+  ignore (unreflect r ctx term type_);
+  type_
+
+and sort_of r ctx type_ =
+  Kernel.core_infer r.e ctx (Core.quote r.e.core ctx.level type_)
+
+(* A name and a reflected [Arg Type] as a binder and its domain. *)
+and context_entry r ctx text argument =
+  match view r argument with
+  | VCon (id, [ info; type_ ]) when id = r.kit.arg ->
+      let visibility = argument_info r info in
+      let domain, _ = type_of r ctx type_ in
+      ({ (Core.explicit (text_of r text)) with visibility }, eval r.e ctx domain)
+  | value -> non_canonical r ~value "argument"
+
+and boolean r value =
+  match (view r value, builtin r.e "TRUE", builtin r.e "FALSE") with
+  | VCon (id, []), Some found, _ when id = found -> true
+  | VCon (id, []), _, Some found when id = found -> false
+  | value, _, _ -> non_canonical r ~value "boolean"
+
+and bool_value r flag =
+  VCon (need r.e r.token (if flag then "TRUE" else "FALSE"), [])
+
+(* Agda's [getDefinition]. A function's clauses are withheld: agx's case
+   trees are not the clauses Agda reflects. *)
+and definition r ctx id =
+  let e = r.e in
+  let constructor name fields = VCon (need e r.token name, List.rev fields) in
+  let names ids =
+    eval e ctx
+      (Quotation.list r.kit
+         (List.map (fun id -> Lit (Name (Defined_name id))) ids))
+  in
+  match (Core.global e.core id).definition with
+  | Datatype _ -> (
+      let info = Core.datatype_info e.core id in
+      let free =
+        Quotation.free_parameters e { r.kit with outer = ctx.level } id
+      in
+      match datatype_of e id with
+      | Some { record = true; _ } ->
+          let constructor_id = info.constructors.(0) in
+          let rec fields count type_ binders =
+            if count = 0 then List.rev binders
+            else
+              match Core.force e.core type_ with
+              | VPi (binder, _, closure) ->
+                  fields (count - 1)
+                    (Core.instantiate e.core closure Quotation.left_out)
+                    (binder :: binders)
+              | _ -> raise (Internal "record constructor telescope")
+          in
+          let _, rest =
+            Quotation.skip e info.parameters
+              (Core.global e.core constructor_id).type_value
+          in
+          let binders = fields (Array.length info.projections) rest [] in
+          let projections =
+            List.mapi
+              (fun index (binder : binder) ->
+                Quotation.arg r.kit binder
+                  (Lit (Name (Defined_name info.projections.(index)))))
+              binders
+          in
+          constructor "AGDADEFINITIONRECORDDEF"
+            [
+              VLit (Name (Defined_name constructor_id));
+              eval e ctx (Quotation.list r.kit projections);
+            ]
+      | _ ->
+          constructor "AGDADEFINITIONDATADEF"
+            [
+              VLit (Nat (info.parameters - free));
+              names (Array.to_list info.constructors);
+            ])
+  | Constructor _ ->
+      let quantity =
+        if Ids.mem e.session.erased id then r.kit.quantity_zero
+        else r.kit.quantity
+      in
+      constructor "AGDADEFINITIONDATACONSTRUCTOR"
+        [
+          VLit (Name (Defined_name (constructor_of e id).datatype));
+          VCon (quantity, []);
+        ]
+  | Axiom -> constructor "AGDADEFINITIONPOSTULATE" []
+  | Primitive _ -> constructor "AGDADEFINITIONPRIMITIVE" []
+  | Function _ -> constructor "AGDADEFINITIONFUNDEF" [ withheld_value r ]
+
+(* Whether [value] holds a withheld term. *)
+and mentions_stand_in r value =
+  let e = r.e in
+  let rec go value =
+    tick e.core;
+    match Core.force e.core value with
+    | VDef (id, _) when id = Core.erased -> true
+    | VRigid (_, spine)
+    | VFlex (_, spine)
+    | VDef (_, spine)
+    | VBlocked (_, spine, _) ->
+        List.exists (function EApp value -> go value | EProj _ -> false) spine
+    | VCon (_, fields) -> List.exists go fields
+    | VLam (_, closure) -> List.exists go closure.env
+    | VPi (_, domain, closure) -> go domain || List.exists go closure.env
+    | VSort _ | VLit _ | VLevel _ -> false
+  in
+  go value
+
+(* Whether [value] mentions the variable at [level]. *)
+and mentions_level e value level =
+  let quoted = Core.quote e.core (level + 1) value in
+  Core.free_in 0 quoted
 
 and proceed r ctx value = function
   | [] -> value
@@ -398,18 +620,22 @@ and context r ctx =
   in
   let rec entries slot binders telescope env =
     match (binders, telescope, env) with
-    | (binder : binder) :: binders, type_ :: telescope, value :: env -> (
+    | ( (binder : binder) :: binders,
+        (type_ : term Lazy.t) :: telescope,
+        value :: env ) -> (
         tick e.core;
         let rest () = entries (slot - 1) binders telescope env in
         match value with
         | VRigid (found, []) when found = slot ->
-            ignore type_;
-            r.withheld <- true;
             let name = if binder.name = "" then "_" else binder.name in
+            let type_ = Lazy.force type_ in
+            let inner = Context.truncate ctx slot in
+            let sort = lazy (Kernel.core_infer e inner type_) in
+            let stand = withhold r (eval e inner type_) sort in
             Quotation.construct pair
               [
                 Lit (Core.text name);
-                Quotation.arg r.kit binder (Def Core.erased);
+                Quotation.arg r.kit binder (Core.quote e.core ctx.level stand);
               ]
             :: rest ()
         | _ -> rest ())
@@ -517,6 +743,9 @@ let start e ctx token =
         Pragmas.reflection_operations;
     pattern_lambda = lazy (need e token "AGDATERMEXTLAM");
     withheld = false;
+    stand_ins = Hashtbl.create 4;
+    normalising = false;
+    origin = ctx;
   }
 
 (* Agda's [unquoteTactic]: run [tactic] on [hole], a new metavariable of
@@ -550,3 +779,122 @@ let unquote e ctx token tactic expected =
   let hole = Metas.typed_meta e ctx token expected in
   run_on_hole r ctx (eval e ctx tactic) hole expected;
   hole
+
+(* Agda's application of a macro: [m a₁ … aₙ] is [unquote (m a₁' … aₖ')]
+   applied to [aₖ₊₁ … aₙ], where [a₁ … aₖ] are the arguments that fill the
+   macro's telescope without its last argument, the hole. An argument whose
+   domain is written [Term] is [quoteTerm aᵢ], one whose domain is [Name] is
+   [quote aᵢ], and others are as written. [expected] is the type of the
+   result when no arguments are left. *)
+let macro e ctx (atom : Parse.expr) trees expected =
+  let token = atom.first in
+  let entity = Option.get (Heads.macro_entity e ctx atom) in
+  let id, prefix =
+    match entity with
+    | Global { id; prefix; _ } -> (id, min prefix ctx.level)
+    | _ -> raise (Internal "a macro is a global")
+  in
+  let term_type = builtin e "AGDATERM" and name_type = builtin e "QNAME" in
+  (* The telescope as written, after the parameters supplied from the
+     context and without the hole. *)
+  let rec telescope skip = function
+    | Pi (_, _, codomain) when skip > 0 -> telescope (skip - 1) codomain
+    | Pi (binder, domain, (Pi _ as codomain)) ->
+        (binder, domain) :: telescope 0 codomain
+    | _ -> []
+  in
+  let quoting (domain : term) (argument : Operators.argument) =
+    match (domain, argument.arg_tree) with
+    | Def found, tree when Some found = term_type ->
+        {
+          argument with
+          arg_checker =
+            Some
+              (fun ctx expected ->
+                let term, type_ = Expression.infer_tree e ctx tree in
+                let reflected, reflected_type =
+                  Quotation.quote_term e ctx token term type_
+                in
+                Session.unify e ctx token reflected_type expected;
+                reflected);
+        }
+    | Def found, Mixfix.Leaf name when Some found = name_type ->
+        {
+          argument with
+          arg_checker =
+            Some
+              (fun ctx expected ->
+                let literal, type_ = Heads.name_literal e ctx token name in
+                Session.unify e ctx token type_ expected;
+                Lit literal);
+        }
+    | Def found, _ when Some found = name_type ->
+        fail e token "quote: not a defined name"
+    | _ -> argument
+  in
+  (* Agda's [insertImplicit]: a hidden binder that no argument names is
+     skipped; an argument that fits no binder ends the macro's arguments. *)
+  let rec split binders (trees : Parse.expr Mixfix.tree list) taken =
+    match (binders, trees) with
+    | [], _ | _, [] -> (List.rev taken, trees)
+    | ((binder : binder), domain) :: rest, tree :: later -> (
+        let argument = Operators.argument_of e tree in
+        let fits =
+          argument.arg_visibility = binder.visibility
+          &&
+          match argument.arg_name with
+          | None -> true
+          | Some name -> String.equal name binder.name
+        in
+        if fits then split rest later (quoting domain argument :: taken)
+        else
+          match binder.visibility with
+          | Explicit -> (List.rev taken, trees)
+          | Implicit | Instance -> split rest trees taken)
+  in
+  let arguments, rest =
+    split (telescope prefix (Core.global e.core id).type_) trees []
+  in
+  let head, head_type =
+    match Heads.head_of_entity e ctx token entity with
+    | Head_term (term, type_) -> (term, type_)
+    | _ -> raise (Internal "a macro is a global")
+  in
+  let tactic =
+    Heads.check_application ~check:Expression.check_argument
+      ~apply:Expression.apply_arguments e ctx token head head_type arguments
+      (eval e ctx (Quotation.tactic_type e token))
+  in
+  let r = start e ctx token in
+  match (expected, rest) with
+  | Some expected, [] ->
+      let hole = Metas.typed_meta e ctx token expected in
+      run_on_hole r ctx (eval e ctx tactic) hole expected;
+      (hole, expected, [])
+  | _ ->
+      (* Agda's [unquote v a b]: the hole is a function of new types, the
+         arguments are checked against them, and then the tactic runs. *)
+      let rest = List.map (Operators.argument_of e) rest in
+      let rec telescope inner = function
+        | [] -> fresh_meta e inner
+        | (argument : Operators.argument) :: later ->
+            let binder =
+              { (Core.explicit "x") with visibility = argument.arg_visibility }
+            in
+            let domain =
+              Metas.typed_meta e inner token
+                (VSort (Sizes.open_sort e (Metas.fresh_universe_level e inner)))
+            in
+            Pi
+              ( binder,
+                domain,
+                telescope (bind e inner "x" binder (eval e inner domain)) later
+              )
+      in
+      let hole_type = eval e ctx (telescope ctx rest) in
+      let hole = Metas.typed_meta e ctx token hole_type in
+      let applied, type_ =
+        Expression.apply_arguments e ctx token hole hole_type rest
+      in
+      run_on_hole r ctx (eval e ctx tactic) hole hole_type;
+      (applied, type_, [])
