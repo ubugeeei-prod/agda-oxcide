@@ -340,6 +340,76 @@ primitive
       rejects ~options:safe
         (open_word ^ "primitive primWord64FromNat : Word64 → ℕ\n")
         "primWord64FromNat does not have the type of the primitive");
+  it
+    "should admit word injectivity only with its checked conversion and \
+     identity type" (fun () ->
+      let safe = "{-# OPTIONS --safe --without-K #-}\n" in
+      let proof =
+        {|
+primitive
+  primWord64ToNatInjective :
+    ∀ a b → primWord64ToNat a ≡ primWord64ToNat b → a ≡ b
+|}
+      in
+      let imports =
+        "open import Agda.Builtin.Word\nopen import Agda.Builtin.Equality\n"
+      in
+      let accepts_source source = accepts ~options:safe ~bare:true source in
+      let rejects_source source message =
+        rejects ~options:safe ~bare:true source message
+      in
+      accepts_source (imports ^ proof);
+      accepts_source
+        {|
+open import Agda.Builtin.Word renaming (primWord64ToNat to toℕ)
+open import Agda.Builtin.Equality
+primitive
+  primWord64ToNatInjective : ∀ a b → toℕ a ≡ toℕ b → a ≡ b
+|};
+      rejects_source
+        (imports ^ proof
+       ^ {|
+unfinished : (w : Word64) → w ≡ w
+unfinished w = primWord64ToNatInjective w w ?
+|}
+        )
+        "unsolved goal";
+      rejects_source
+        (imports ^ "primitive primWord64ToNatInjective : Word64 → Word64\n")
+        "primWord64ToNatInjective does not have the type of the primitive";
+      rejects_source
+        ({|
+open import Agda.Builtin.Nat
+open import Agda.Builtin.Equality
+primitive primWord64Type : Set
+Word64 = primWord64Type
+{-# BUILTIN WORD64 Word64 #-}
+primWord64ToNat : Word64 → Nat
+primWord64ToNat _ = 0
+|}
+       ^ proof)
+        "primWord64ToNatInjective needs the checked Word64 conversion";
+      rejects_source
+        {|
+open import Agda.Builtin.Nat
+open import Agda.Builtin.Word
+data Eq (x : Nat) : Nat → Set where
+  fake : (y : Nat) → Eq x y
+{-# BUILTIN EQUALITY Eq #-}
+primitive primWord64ToNatInjective : Set
+|}
+        "primWord64ToNatInjective needs the standard equality type");
+  it "should keep word injectivity stuck on neutral proofs" (fun () ->
+      rejects ~options:"{-# OPTIONS --safe --without-K #-}\n" ~bare:true
+        {|
+open import Agda.Builtin.Word
+open import Agda.Builtin.Word.Properties
+open import Agda.Builtin.Equality
+neutral : (w : Word64) (p : primWord64ToNat w ≡ primWord64ToNat w) →
+  primWord64ToNatInjective w w p ≡ refl
+neutral w p = refl
+|}
+        "!=<");
   it "should reject malformed integer and equality representations" (fun () ->
       let integer = "data I : Set where\n  pos neg : N → I\n" in
       let bind = "{-# BUILTIN INTEGER I #-}\n" in

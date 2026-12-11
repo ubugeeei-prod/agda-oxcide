@@ -396,8 +396,18 @@ and apply_text st id operation arguments =
   | _ -> VDef (id, spine_of arguments)
 
 and apply_word st id operation arguments =
-  match arguments with
-  | [ input ] -> (
+  let blocked = function
+    | VFlex (meta, _) | VBlocked (_, _, meta) ->
+        VBlocked (id, spine_of arguments, meta)
+    | _ -> VBlocked (id, spine_of arguments, rigid)
+  in
+  match (operation, arguments) with
+  | Word_to_nat_injective refl, [ _; _; proof ] -> (
+      tick st;
+      match force st proof with
+      | VCon (constructor, []) when constructor = refl -> VCon (refl, [])
+      | proof -> blocked proof)
+  | (Word_from_nat | Word_to_nat), [ input ] -> (
       tick st;
       match (operation, force st input) with
       | Word_from_nat, VLit (Nat number) ->
@@ -406,9 +416,7 @@ and apply_word st id operation arguments =
       | Word_to_nat, VLit (Word { high; low }) ->
           if high > max_int lsr 32 then raise (Resource_exhausted Literal);
           VLit (Nat ((high lsl 32) lor low))
-      | _, (VFlex (meta, _) | VBlocked (_, _, meta)) ->
-          VBlocked (id, spine_of arguments, meta)
-      | _ -> VBlocked (id, spine_of arguments, rigid))
+      | _, input -> blocked input)
   | _ -> VDef (id, spine_of arguments)
 
 and string_from_list st { nil; cons } value =

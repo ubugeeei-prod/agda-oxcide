@@ -216,6 +216,7 @@ answer = 42
           {|
 module Words where
 open import Agda.Builtin.Word
+open import Agda.Builtin.Word.Properties
 open import Agda.Builtin.Equality
 same : primWord64FromNat 4294967296 ≡ _
 same = refl
@@ -231,6 +232,7 @@ same = refl
           "= word64-type";
           "= word64-from-nat";
           "= word64-to-nat";
+          "= word64-to-nat-injective[#Agda.Builtin.Equality.refl]";
           "= word64[4294967296]";
         ]);
   it "should snapshot literal branches, scoped bindings, and solved values"

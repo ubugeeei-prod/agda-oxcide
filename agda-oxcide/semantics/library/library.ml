@@ -258,6 +258,19 @@ primitive
   primWord64FromNat : Nat → Word64
 |}
 
+let word_properties =
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+
+module Agda.Builtin.Word.Properties where
+
+open import Agda.Builtin.Word
+open import Agda.Builtin.Equality
+
+primitive
+  primWord64ToNatInjective :
+    ∀ a b → primWord64ToNat a ≡ primWord64ToNat b → a ≡ b
+|}
+
 let literal_converter ~module_ ~class_ ~input_module ~input ~function_ ~builtin
     =
   Printf.sprintf
@@ -296,6 +309,7 @@ let modules =
     ("Agda.Builtin.String", string);
     ("Agda.Builtin.Int", int);
     ("Agda.Builtin.Word", word);
+    ("Agda.Builtin.Word.Properties", word_properties);
     ( "Agda.Builtin.FromNat",
       literal_converter ~module_:"FromNat" ~class_:"Number" ~input_module:"Nat"
         ~input:"Nat" ~function_:"fromNat" ~builtin:"FROMNAT" );

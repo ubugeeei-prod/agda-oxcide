@@ -399,6 +399,36 @@ let () =
       assert_eq
         ~expected:(VLit (Word { high = 0; low = 42 }))
         (Eval.force st stuck));
+  it "should wait for reflexivity evidence before reducing word injectivity"
+    (fun () ->
+      let st = create () in
+      let _, refl, other, _ = naturals st in
+      let injective =
+        add st "injective" set
+          (Primitive (Word_operation (Word_to_nat_injective refl)))
+      in
+      let word = VLit (Word { high = 1; low = 0 }) in
+      let apply proof =
+        Eval.apply st
+          (Eval.apply st (Eval.apply st (VDef (injective, [])) word) word)
+          proof
+      in
+      assert_eq ~expected:(VCon (refl, [])) (apply (VCon (refl, [])));
+      let proof = VRigid (0, []) in
+      let spine proof = [ EApp proof; EApp word; EApp word ] in
+      assert_eq
+        ~expected:(VBlocked (injective, spine proof, rigid))
+        (apply proof);
+      let proof = VCon (other, []) in
+      assert_eq
+        ~expected:(VBlocked (injective, spine proof, rigid))
+        (apply proof);
+      let id = fresh_meta st in
+      let proof = VFlex (id, []) in
+      let stuck = apply proof in
+      assert_eq ~expected:(VBlocked (injective, spine proof, id)) stuck;
+      st.metas.(id).solution <- Some (VCon (refl, []));
+      assert_eq ~expected:(VCon (refl, [])) (Eval.force st stuck));
   it "should reduce natural subtraction and multiplication on literals"
     (fun () ->
       let st = create () in

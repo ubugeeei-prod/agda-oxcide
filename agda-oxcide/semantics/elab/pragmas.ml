@@ -115,9 +115,46 @@ let verify_builtin e token kind id =
                builtin")
         equations
 
+let primitive_identity e token name =
+  let core = e.core in
+  let equality, refl =
+    match (builtin e "EQUALITY", builtin e "REFL") with
+    | Some equality, Some refl -> (equality, refl)
+    | _ -> fail e token (name ^ " needs the EQUALITY builtin")
+  in
+  let hidden name domain body =
+    Pi ({ (explicit name) with visibility = Implicit }, domain, body)
+  in
+  let set index = Sort (Universe (Var index)) in
+  let level = Def level_type in
+  let equality_type =
+    hidden "a" level
+      (hidden "A" (set 0)
+         (Pi (explicit "x", Var 0, Pi (explicit "y", Var 1, set 3))))
+  in
+  let refl_result =
+    List.fold_left
+      (fun fn arg -> App (fn, arg))
+      (Def equality)
+      [ Var 2; Var 1; Var 0; Var 0 ]
+  in
+  let refl_type =
+    hidden "a" level (hidden "A" (set 0) (hidden "x" (Var 0) refl_result))
+  in
+  let has_type id expected =
+    Core.convertible core 0 (Core.global core id).type_value
+      (Core.eval core [] expected)
+  in
+  let info = Core.constructor_info core refl in
+  if
+    info.datatype <> equality || info.parameters <> 3 || info.fields <> 0
+    || (not (has_type equality equality_type))
+    || not (has_type refl refl_type)
+  then fail e token (name ^ " needs the standard equality type");
+  (equality, refl)
+
 (* Primitive declarations install kernel operations only after checking their
-   complete dependent types. For the strict lemma, also check that the
-   equality builtin and its constructor form ordinary identity. *)
+   complete dependent types. *)
 let strict_primitive e token name type_ =
   let core = e.core in
   let level = Def level_type in
@@ -160,29 +197,7 @@ let strict_primitive e token name type_ =
               Def id
           | _ -> fail e token "primForceLemma needs primForce in scope"
         in
-        let equality, refl =
-          match (builtin e "EQUALITY", builtin e "REFL") with
-          | Some equality, Some refl -> (equality, refl)
-          | _ -> fail e token "primForceLemma needs the EQUALITY builtin"
-        in
-        let equality_type =
-          hidden "a" level
-            (hidden "A" (set 0)
-               (explicit_pi "x" (Var 0) (explicit_pi "y" (Var 1) (set 3))))
-        in
-        let refl_type =
-          hidden "a" level
-            (hidden "A" (set 0)
-               (hidden "x" (Var 0)
-                  (apply (Def equality) [ Var 2; Var 1; Var 0; Var 0 ])))
-        in
-        let info = Core.constructor_info core refl in
-        if
-          info.datatype <> equality || info.parameters <> 3 || info.fields <> 0
-          || (not
-                (has_type (Core.global core equality).type_value equality_type))
-          || not (has_type (Core.global core refl).type_value refl_type)
-        then fail e token "primForceLemma needs the standard equality type";
+        let equality, refl = primitive_identity e token name in
         let lhs = apply force [ Var 5; Var 4; Var 3; Var 2; Var 1; Var 0 ] in
         let rhs = App (Var 0, Var 1) in
         ( Force_lemma refl,
@@ -315,6 +330,30 @@ let primitive e token name expected =
       validate
         (arrow (known "NATURAL") (known "WORD64"))
         (Word_operation Word_from_nat)
+  | "primWord64ToNatInjective" ->
+      let word = known "WORD64" and nat = known "NATURAL" in
+      let to_nat =
+        match builtin e "WORD64TONAT" with
+        | Some id
+          when (Core.global e.core id).definition
+               = Primitive (Word_operation Word_to_nat)
+               && has_type id (arrow word nat) ->
+            id
+        | _ -> fail e token (name ^ " needs the checked Word64 conversion")
+      in
+      let equality, refl = primitive_identity e token name in
+      let eq type_ left right =
+        List.fold_left
+          (fun fn arg -> App (fn, arg))
+          (Def equality)
+          [ Def Core.level_zero; type_; left; right ]
+      in
+      let convert index = App (Def to_nat, Var index) in
+      let evidence = eq nat (convert 1) (convert 0) in
+      let result = eq word (Var 2) (Var 1) in
+      validate
+        (arrow word (arrow word (arrow evidence result)))
+        (Word_operation (Word_to_nat_injective refl))
   | "primCharToNat" ->
       operation Char_to_nat (arrow (known "CHAR") (known "NATURAL"))
   | "primNatToChar" ->
