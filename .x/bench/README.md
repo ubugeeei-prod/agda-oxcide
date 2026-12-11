@@ -538,3 +538,11 @@ Linux testbox gave the same 810 / 1,187 outcomes. The medians were 49.56 s
 before and 50.86 s after, with ranges of 49.54–49.74 s and 49.37–51.10 s.
 Peak RSS was 664 MiB both times.
 [Decision and corpus comparison](../decisions/0496_cubical_interval_kernel.md)
+
+## Checking the dedicated level universe
+
+Both development builds check 2,099 definitions in the pinned
+`Data/Nat/Properties.agda`. Over eleven alternating pairs on Darwin arm64,
+median retired instructions were 2,913.1 million before and 2,910.8 million
+after. Median peak RSS was 85.2 MiB in both builds.
+[Decision and corpus comparison](../decisions/0509_level_universe.md)
