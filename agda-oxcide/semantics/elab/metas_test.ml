@@ -615,4 +615,25 @@ bad n = probe n _
       (* Upstream leaves these open. *)
       rejects "x : ∀ m → _ + suc m ≡ suc m\nx m = refl\n" "unsolved";
       rejects "x : ∀ m → _ + (m + m) ≡ m + m\nx m = refl\n" "unsolved";
-      rejects "x : ∀ m n → _ + m ≡ n\nx m n = refl\n" "unsolved")
+      rejects "x : ∀ m n → _ + m ≡ n\nx m n = refl\n" "unsolved");
+  (* Conformance with PatternFragment in core/unify.agda (record 0446): a
+     metavariable is solved from a spine of distinct variables and a
+     right-hand side that mentions only them. A constructor in the spine,
+     a variable outside it, or a repeated variable that the right-hand
+     side mentions leaves several solutions or none, and the input is
+     refused. Pinned Agda 2.8.0 gives the same answers. *)
+  it "should solve metavariables exactly in the pattern fragment model"
+    (fun () ->
+      let pick spine family body =
+        "pick : {F : " ^ family ^ "} → (" ^ spine ^ " → " ^ body
+        ^ ") → ℕ\npick _ = 0\nt : ℕ\nt = pick (λ _ → refl)\n"
+      in
+      let pick2 spine family body =
+        "pick : {F : " ^ family ^ "} → (" ^ spine ^ " → " ^ body
+        ^ ") → ℕ\npick _ = 0\nt : ℕ\nt = pick (λ _ _ → refl)\n"
+      in
+      accepts (pick2 "(x y : ℕ)" "ℕ → ℕ → ℕ" "F x y ≡ y");
+      accepts (pick "(x : ℕ)" "ℕ → ℕ → ℕ" "F x x ≡ zero");
+      rejects (pick "(x : ℕ)" "ℕ → ℕ" "F (suc x) ≡ x") "unsolved";
+      rejects (pick2 "(x y : ℕ)" "ℕ → ℕ" "F x ≡ y") "unsolved";
+      rejects (pick "(x : ℕ)" "ℕ → ℕ → ℕ" "F x x ≡ x") "unsolved")

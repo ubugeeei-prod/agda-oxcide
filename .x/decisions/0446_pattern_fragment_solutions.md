@@ -34,3 +34,18 @@ it says nothing about eta or about reductions that make an argument a
 variable. This is a specification of the rule, not a proof about
 `unify.ml` or `metas.ml`. The lane fixing meta solutions outside the
 fragment owns the executable conformance cases.
+
+## Conformance test
+
+The pattern-fragment fix landed in `29f86341`, `320eb54a`, and `833246e9`
+([0488](0488_pattern_fragment_metavariables.md)). The `metas_test.ml`
+case "should solve metavariables exactly in the pattern fragment model"
+checks one program for each case of the model. agx accepts `F x y ≡ y`
+over distinct variables (`exists`, `unique`) and `F x x ≡ zero`, which
+does not mention the repeated variable. It refuses `F (suc x) ≡ x`
+(`pred₁`, `pred₂`), `F x ≡ y` with y outside the spine (`outside`), and
+`F x x ≡ x` (`first`, `second`), each with an unsolved metavariable.
+Pinned Agda 2.8.0 accepts and refuses the same programs. For the
+outside variable it reports `MetaCannotDependOn` rather than an unsolved
+constraint. This is a conformance test on five programs, not a
+refinement proof about `unify.ml`.
