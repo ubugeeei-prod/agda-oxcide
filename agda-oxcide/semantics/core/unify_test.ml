@@ -1937,6 +1937,20 @@ let () =
       Unify.equate st 0 b zero_level;
       assert_eq ~expected:None (Unify.retry st);
       assert_eq ~expected:[] (postponed st));
+  it "should postpone a level that is its own maximum under arguments"
+    (fun () ->
+      (* [?a x = ?a x ⊔ ?b x] bounds [?b] by [?a] without solving either. *)
+      let st = create () in
+      let upper = fresh_meta st and lower = fresh_meta st in
+      let a = VFlex (upper, [ EApp (variable 0) ])
+      and b = VFlex (lower, [ EApp (variable 0) ]) in
+      Unify.equate st 1 a (Eval.level_maximum st a b);
+      equal_int ~expected:1 (List.length (postponed st));
+      assert_eq ~expected:false (meta_solved st upper);
+      assert_eq ~expected:false (meta_solved st lower);
+      (* Its own successor is still a contradiction. *)
+      let impossible = Eval.level_maximum st (Eval.level_successor st a) b in
+      assert_eq ~expected:Unify.Different (Unify.probe_equate st 1 a impossible));
   it "should reject a level bound containing its own successor" (fun () ->
       let st = create () in
       let a = VFlex (fresh_meta st, []) and b = VFlex (fresh_meta st, []) in

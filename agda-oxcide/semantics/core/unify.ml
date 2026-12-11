@@ -680,10 +680,24 @@ and unify_level st solving level left right =
                 atoms))
       else None
     in
+    (* [?a = ?a ⊔ b] only bounds [b] by [?a]; it waits instead of failing
+       the occurs check. [?a = suc ?a ⊔ b] still fails it. *)
+    let among meta offset (_, atoms) =
+      List.exists
+        (fun (atom, other_offset) ->
+          tick st;
+          other_offset <= offset
+          &&
+          match force st atom with
+          | VFlex (other, _) -> other = meta
+          | _ -> false)
+        atoms
+    in
     let assign (constant, atoms) other =
       match atoms with
       | [ (atom, offset) ] when constant = 0 || constant <= offset -> (
           match force st atom with
+          | VFlex (meta, _) when among meta offset other -> false
           | VFlex (meta, spine) -> (
               match subtract other offset with
               | Some value ->
