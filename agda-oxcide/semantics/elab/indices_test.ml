@@ -91,6 +91,64 @@ literal ()
 |};
       rejects "f : ∀ n → n ≡ n → ⊥\nf n ()\n" "not absurd";
       rejects "f : zero ≡ zero → ⊥\nf ()\n" "not absurd");
+  it "should rule out a cycle only through constructors" (fun () ->
+      let pred = "pred : ℕ → ℕ\npred zero = zero\npred (suc m) = m\n" in
+      accepts
+        (pred
+       ^ {|
+peeled : ∀ n → suc n ≡ suc (suc n) → ⊥
+peeled n ()
+mixed : ∀ n (xs : List ℕ) → xs ≡ pred n ∷ xs → ⊥
+mixed n xs ()
+reduced : ∀ n → n ≡ 1 + n → ⊥
+reduced n ()
+|}
+        );
+      (* n = 1 solves this equation, so an absurd pattern would prove ⊥. *)
+      rejects
+        (pred ^ "never : ∀ n → n ≡ suc (pred n) → ⊥\nnever n ()\n")
+        "n occurs in suc (pred n)";
+      rejects
+        (pred ^ "never : ∀ n → n ≡ suc (suc (pred n)) → ⊥\nnever n ()\n")
+        "n occurs in suc (suc (pred n))";
+      rejects
+        {|
+data Tree : Set where
+  leaf : Tree
+  node : (ℕ → Tree) → Tree
+
+never : ∀ t → t ≡ node (λ _ → t) → ⊥
+never t ()
+|}
+        "t occurs in node (λ _ → t)");
+  it "should leave equations through record constructors undecided" (fun () ->
+      let box =
+        "record Box : Set where\n\
+        \  constructor box\n\
+        \  field\n\
+        \    unbox : ℕ\n\
+         open Box\n"
+      in
+      (* Pinned Agda expands b and finds a cycle. The cycle rule here follows
+         only datatype constructors, so it leaves this equation undecided. *)
+      rejects
+        (box ^ "eta : ∀ b → b ≡ box (suc (unbox b)) → ⊥\neta b ()\n")
+        "b occurs in box (suc (b .unbox))";
+      rejects
+        (box
+       ^ {|
+predBox : ℕ → Box
+predBox zero = box zero
+predBox (suc m) = box m
+never : ∀ n → n ≡ suc (unbox (predBox n)) → ⊥
+never n ()
+|}
+        )
+        "n occurs in suc (predBox n .unbox)";
+      (* Eta makes this equation reflexive, so refl applies. *)
+      rejects
+        (box ^ "same : ∀ b → b ≡ box (unbox b) → ⊥\nsame b ()\n")
+        "b occurs in box (b .unbox)");
   it "should use a later equality to decide an absurd record pattern" (fun () ->
       let record =
         {|

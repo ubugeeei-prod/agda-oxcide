@@ -35,7 +35,8 @@ data Answer : Set where
       definitions "split_order_fields.agda" 17;
       definitions "trailing_hidden_bound.agda" 5;
       definitions "builtin_modules.agda" 8;
-      definitions "own_natural.agda" 7);
+      definitions "own_natural.agda" 7;
+      definitions "index_cycles.agda" 9);
   it "should ensure that the negative fixture fails for the oracle's reason"
     (fun () ->
       match check (fixture "wrong_type.agda") with

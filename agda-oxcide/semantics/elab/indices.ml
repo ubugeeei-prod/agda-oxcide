@@ -44,6 +44,41 @@ let eta_index_variable e ctx value =
   in
   match value with VLam _ -> open_lambdas ctx.level value | _ -> value
 
+(* Whether [slot] occurs strongly rigidly in a constructor-headed [value]:
+   reached from the root through fully applied constructors of inductive
+   datatypes alone. Only such an occurrence makes [x = c …] a cycle, since a
+   solution would then be a proper part of itself. An occurrence under a
+   stuck application, a projection, a lambda, or a metavariable can vanish
+   once that part computes: [n = suc (pred n)] holds for [n = 1]. Record
+   constructors are not followed, so an equation through one stays
+   undecided. Irrelevant fields are the erased value and mention no slot.
+   [force] puts each value in weak-head normal form first, like Agda's
+   [forceNotFree] before its cycle rule. This is [rigid?] of [Occurs] in
+   indices.agda, whose [true] answers [decided-cycle] proves sound. *)
+let occurs_strongly_rigid e slot value =
+  let under_constructor value =
+    match Core.force e.core value with
+    | VCon (id, fields) -> (
+        let info = constructor_of e id in
+        match datatype_of e info.datatype with
+        | Some { record = false; _ } when List.length fields = info.fields ->
+            Some fields
+        | _ -> None)
+    | _ -> None
+  in
+  let rec rigid value =
+    Core.tick e.core;
+    match Core.force e.core value with
+    | VRigid (x, []) -> x = slot
+    | value -> (
+        match under_constructor value with
+        | Some fields -> List.exists rigid fields
+        | None -> false)
+  in
+  match under_constructor value with
+  | Some fields -> List.exists rigid fields
+  | None -> false
+
 (* First-order unification of datatype indices over the flexible slots. *)
 let rec unify_indices e ctx ~flexible equations =
   match equations with
@@ -56,13 +91,12 @@ let rec unify_indices e ctx ~flexible equations =
       let right = read right in
       let solve slot value =
         if mentions e ctx slot value then
-          match value with
-          | VCon _ -> Impossible
-          | _ ->
-              Stuck
-                (Printf.sprintf "%s occurs in %s"
-                   (show e ctx (VRigid (slot, [])))
-                   (show e ctx value))
+          if occurs_strongly_rigid e slot value then Impossible
+          else
+            Stuck
+              (Printf.sprintf "%s occurs in %s"
+                 (show e ctx (VRigid (slot, [])))
+                 (show e ctx value))
         else unify_indices e (refine e ctx ~flexible slot value) ~flexible rest
       in
       let undecided () =
