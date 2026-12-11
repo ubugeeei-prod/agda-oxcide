@@ -40,22 +40,23 @@ agx refused `--rewriting`, so it refused 15 of the 16 cases of
 
 ## Decision
 
-agx implements rewriting for first-order linear rules and refuses the rest:
+agx implements rewriting for first-order rules and refuses the rest:
 
 - `Rewriting` binds relations and checks rules as above, with Agda's warnings
   and texts. Each warning is decided, so `--warning=error` is no longer
   refused around `REWRITE` pragmas.
 - It refuses, as unsupported: constructor, primitive, inlined, and possibly
   projection-like heads (a later argument typed by a datatype applied to
-  exactly the earlier ones, unless `--no-projection-like` applies); non-linear
-  left-hand sides; patterns at function types other than variables; patterns
+  exactly the earlier ones, unless `--no-projection-like` applies); patterns
+  at function types other than variables; patterns
   that Agda would match by projections; irrelevant arguments; rules with
   metavariables or blocked left-hand sides; relations hidden behind
   definitions; a function rule with unused unbound arguments; a rule while a
   definition is pending (Agda's mutual-block check); `--prop` and Cubical
   Agda. `--confluence-check` and `--local-confluence-check` stay refused
   options.
-- A pattern is a telescope variable, a definition or constructor applied to
+- A pattern is a telescope variable, a repeated variable compared with its
+  first occurrence, a definition or constructor applied to
   patterns, or a literal compared after matching. Natural literals match
   `zero` and `suc` patterns, and a constructor of a record with eta matches
   any value by its projections.

@@ -2,7 +2,7 @@
    names a relation, and [REWRITE q] turns the type [Γ → rel us lhs rhs] of
    [q] into the rule [lhs ↦ rhs], which reduction then applies to stuck
    applications of the head of [lhs]. agx accepts the rules whose left-hand
-   sides are first-order and linear and refuses the rest; decision 0567
+   sides are first-order and refuses the rest; decision 0567
    records the fragment. Agda reports an illegal rule as a warning and
    ignores it. *)
 
@@ -162,17 +162,29 @@ let free_variables depth term =
   go 0 term;
   List.sort Int.compare !found
 
-(* Agda's [patternFrom], restricted to first-order linear patterns. The type
+(* Agda's [patternFrom], restricted to first-order patterns. The type
    of each argument decides how it is matched: a variable at a function type
    stands for its eta-expansion, and a pattern at a record type with eta
    other than a variable or the constructor would match by projections. *)
 let patterns e token ~bound head_type arguments =
   let core = e.core in
   let refuse feature = unsupported e token ("a rewrite rule " ^ feature) in
-  let variable level =
-    if List.mem level !bound then refuse "with a non-linear left-hand side";
-    bound := level :: !bound;
-    Rewrite_variable level
+  (* Agda's [nonLinMatch] binds a variable at its first occurrence and
+     compares each later one with that binding. *)
+  let variable type_ level =
+    if List.mem level !bound then
+      let first_order =
+        match type_ with
+        | VDef (data, _) -> (
+            match (Core.global core data).definition with
+            | Datatype _ -> not (Core.eta_record core data)
+            | _ -> false)
+        | _ -> false
+      in
+      Rewrite_repeat (level, first_order)
+    else (
+      bound := level :: !bound;
+      Rewrite_variable level)
   in
   let rec pattern type_ value =
     let type_ = Core.force core type_ in
@@ -186,7 +198,7 @@ let patterns e token ~bound head_type arguments =
     if waiting type_ || waiting value then
       refuse "whose left-hand side waits for a definition or metavariable";
     match (type_, value) with
-    | _, VRigid (level, []) -> variable level
+    | _, VRigid (level, []) -> variable type_ level
     | VPi _, _ -> refuse "that matches a function"
     | _, VLit literal -> Rewrite_literal literal
     | _, VCon (constructor, fields) ->

@@ -156,6 +156,185 @@ let () =
         (rules "f-1 #-}\n{-# REWRITE f-0")
         "[RewriteLHSReduces] f-0 is not a legal rewrite rule, since the \
          left-hand side f zero reduces to 1");
+  it "should compare the occurrences of a repeated variable" (fun () ->
+      let rules =
+        relation
+        ^ "postulate\n\
+          \  f : ℕ → ℕ → ℕ\n\
+          \  f-any : (x y : ℕ) → f x y ≡ 1\n\
+          \  f-diag : (x : ℕ) → f x x ≡ 0\n\
+          \  q : ℕ\n\
+          \  j : ℕ → ℕ\n\
+           {-# REWRITE f-any f-diag #-}\n"
+      in
+      (* Each equation is checked against pinned Agda 2.8.0: equal
+         literals, a literal and successors, equal successors; then
+         distinct literals, constructors, variables, and a postulate, which
+         fall through to f-any. *)
+      accepts ~options:rewriting
+        (rules
+       ^ "a : f 2 2 ≡ 0\n\
+          a = refl\n\
+          c : f 2 (suc (suc zero)) ≡ 0\n\
+          c = refl\n\
+          d : (n : ℕ) → f (suc n) (suc n) ≡ 0\n\
+          d n = refl\n\
+          b : f 2 3 ≡ 1\n\
+          b = refl\n\
+          e : (n : ℕ) → f zero (suc n) ≡ 1\n\
+          e n = refl\n\
+          g : (n m : ℕ) → f n m ≡ 1\n\
+          g n m = refl\n\
+          h : (n : ℕ) → f n q ≡ 1\n\
+          h n = refl\n\
+          l : (n : ℕ) → f 3 n ≡ 1\n\
+          l n = refl\n\
+          m : (n : ℕ) → f (suc n) 3 ≡ 1\n\
+          m n = refl\n\
+          s : (n : ℕ) → f (j n) (j n) ≡ 0\n\
+          s n = refl\n");
+      (* Agda tells j n from j m by the domain of j and rewrites by f-any;
+         agx leaves the application stuck. *)
+      rejects ~options:rewriting
+        (rules ^ "t : (n m : ℕ) → f (j n) (j m) ≡ 1\nt n m = refl\n")
+        "!=<";
+      (* A comparison that waits for a metavariable fires once it is
+         solved. Without f-any, which would apply at once. *)
+      accepts ~options:rewriting
+        (relation
+       ^ "postulate\n\
+         \  f : ℕ → ℕ → ℕ\n\
+         \  f-diag : (x : ℕ) → f x x ≡ 0\n\
+          {-# REWRITE f-diag #-}\n\
+          both : {n : ℕ} → f n 2 ≡ 0 → n ≡ 2 → ℕ\n\
+          both _ _ = 0\n\
+          use : ℕ\n\
+          use = both refl refl\n");
+      let records =
+        relation
+        ^ "record P : Set where\n\
+          \  constructor _,_\n\
+          \  field\n\
+          \    fst snd : ℕ\n\
+           postulate\n\
+          \  A : Set\n\
+          \  a b : A\n\
+          \  pf : P → P → ℕ\n\
+          \  pf-any : (x y : P) → pf x y ≡ 1\n\
+          \  pf-diag : (x : P) → pf x x ≡ 0\n\
+          \  af : A → A → ℕ\n\
+          \  af-any : (x y : A) → af x y ≡ 1\n\
+          \  af-diag : (x : A) → af x x ≡ 0\n\
+           {-# REWRITE pf-any pf-diag af-any af-diag #-}\n"
+      in
+      (* A record with eta is compared with its projections. *)
+      accepts ~options:rewriting
+        (records
+       ^ "u : (p : P) → pf p (P.fst p , P.snd p) ≡ 0\n\
+          u p = refl\n\
+          v : (p : P) → pf (P.fst p , P.snd p) p ≡ 0\n\
+          v p = refl\n\
+          x : af a a ≡ 0\n\
+          x = refl\n");
+      (* Agda decides these by the variables' types and accepts them. agx
+         does not know that distinct values of a record type or of a
+         postulated type differ, so it leaves the application stuck rather
+         than try the next rule. The last compares a field with a
+         projection. *)
+      rejects ~options:rewriting
+        (records ^ "w : (p q : P) → pf p q ≡ 1\nw p q = refl\n")
+        "!=<";
+      rejects ~options:rewriting (records ^ "y : af a b ≡ 1\ny = refl\n") "!=<";
+      rejects ~options:rewriting
+        (records ^ "z : (p : P) → pf p (P.fst p , 0) ≡ 1\nz p = refl\n")
+        "!=<";
+      (* Distinct constructors, successors of distinct variables, a
+         postulate applied to distinct literals, fields of record values, an
+         irrelevant field, and a variable whose type is a variable. *)
+      accepts ~options:rewriting
+        (relation
+       ^ "postulate\n\
+         \  f : ℕ → ℕ → ℕ\n\
+         \  f-any : (x y : ℕ) → f x y ≡ 1\n\
+         \  f-diag : (x : ℕ) → f x x ≡ 0\n\
+         \  j : ℕ → ℕ\n\
+         \  bf : Bool → Bool → ℕ\n\
+         \  bf-any : (x y : Bool) → bf x y ≡ 1\n\
+         \  bf-diag : (x : Bool) → bf x x ≡ 0\n\
+         \  q : (A : Set) → A → A → ℕ\n\
+         \  q-diag : (A : Set) (x : A) → q A x x ≡ 0\n\
+          {-# REWRITE f-any f-diag bf-any bf-diag q-diag #-}\n\
+          a1 : bf true false ≡ 1\n\
+          a1 = refl\n\
+          a2 : bf true true ≡ 0\n\
+          a2 = refl\n\
+          a3 : (n m : ℕ) → f (suc n) (suc m) ≡ 1\n\
+          a3 n m = refl\n\
+          a4 : f (j 2) (j 3) ≡ 1\n\
+          a4 = refl\n\
+          a5 : q ℕ 2 2 ≡ 0\n\
+          a5 = refl\n\
+          record P : Set where\n\
+         \  constructor _,_\n\
+         \  field\n\
+         \    fst snd : ℕ\n\
+          record R : Set where\n\
+         \  constructor r\n\
+         \  field\n\
+         \    n : ℕ\n\
+         \    .e : n ≡ n\n\
+          postulate\n\
+         \  pf : P → P → ℕ\n\
+         \  pf-any : (x y : P) → pf x y ≡ 1\n\
+         \  pf-diag : (x : P) → pf x x ≡ 0\n\
+         \  rf : R → R → ℕ\n\
+         \  rf-diag : (x : R) → rf x x ≡ 0\n\
+          {-# REWRITE pf-any pf-diag rf-diag #-}\n\
+          a6 : pf (1 , 2) (1 , 3) ≡ 1\n\
+          a6 = refl\n\
+          a7 : (x : R) → rf x (r (R.n x) refl) ≡ 0\n\
+          a7 x = refl\n\
+          a8 : (p : P) → f (P.fst p) (P.snd p) ≡ 1\n\
+          a8 p = refl\n\
+          a9 : (p : P) → f (P.fst p) (P.fst p) ≡ 0\n\
+          a9 p = refl\n");
+      (* At a type that is a variable, j 2 and j 3 could be equal by eta, so
+         agx does not try q-any, which Agda applies. *)
+      rejects ~options:rewriting
+        (relation
+       ^ "postulate\n\
+         \  j : ℕ → ℕ\n\
+         \  q : (A : Set) → A → A → ℕ\n\
+         \  q-any : (A : Set) (x y : A) → q A x y ≡ 1\n\
+         \  q-diag : (A : Set) (x : A) → q A x x ≡ 0\n\
+          {-# REWRITE q-any q-diag #-}\n\
+          c : q ℕ (j 2) (j 3) ≡ 1\n\
+          c = refl\n")
+        "!=<";
+      (* Comparisons below a postulate and against a function stuck on a
+         metavariable wait for it. *)
+      accepts ~options:rewriting
+        (relation
+       ^ "postulate\n\
+         \  f : ℕ → ℕ → ℕ\n\
+         \  f-diag : (x : ℕ) → f x x ≡ 0\n\
+         \  j : ℕ → ℕ\n\
+          {-# REWRITE f-diag #-}\n\
+          g : ℕ → ℕ\n\
+          g zero = zero\n\
+          g (suc n) = n\n\
+          b0 : {n : ℕ} → f (j n) (j 2) ≡ 0 → n ≡ 2 → ℕ\n\
+          b0 _ _ = 0\n\
+          u0 : ℕ\n\
+          u0 = b0 refl refl\n\
+          b1 : {n : ℕ} → f (g n) 0 ≡ 0 → n ≡ 0 → ℕ\n\
+          b1 _ _ = 0\n\
+          u1 : ℕ\n\
+          u1 = b1 refl refl\n\
+          b2 : {n : ℕ} → f 0 (g n) ≡ 0 → n ≡ 0 → ℕ\n\
+          b2 _ _ = 0\n\
+          u2 : ℕ\n\
+          u2 = b2 refl refl\n"));
   it "should leave out a rule whose head returns other arguments" (fun () ->
       let rules =
         "g : ℕ → ℕ → ℕ\n\
@@ -376,18 +555,22 @@ let () =
           use x = refl\n")
         "x ≡ x !=< x ≡ c";
       (* [not-an-instance]: matching p x x by union would rewrite p c (k c).
-         Agda compares the two bindings and leaves that term alone; agx
-         refuses the rule. *)
+         Agda compares the two bindings and leaves that term alone, as agx
+         does. *)
+      let diagonal =
+        relation
+        ^ "postulate\n\
+          \  A : Set\n\
+          \  c : A\n\
+          \  k : A → A\n\
+          \  p : A → A → A\n\
+          \  diagonal : (x : A) → p x x ≡ x\n\
+           {-# REWRITE diagonal #-}\n"
+      in
+      accepts ~options:rewriting (diagonal ^ "use : p c c ≡ c\nuse = refl\n");
       rejects ~options:rewriting
-        (relation
-       ^ "postulate\n\
-         \  A : Set\n\
-         \  c : A\n\
-         \  k : A → A\n\
-         \  p : A → A → A\n\
-         \  diagonal : (x : A) → p x x ≡ x\n\
-          {-# REWRITE diagonal #-}\n")
-        "unsupported: a rewrite rule with a non-linear left-hand side");
+        (diagonal ^ "use : p c (k c) ≡ c\nuse = refl\n")
+        "p c (k c) ≡ p c (k c) !=< p c (k c) ≡ c");
   (* Pinned Agda 2.8.0 gives each verdict below. A variable that occurs on
      the right only below a binder is still unbound, so its rule is left out
      and the equation stays unproved. *)
@@ -477,12 +660,6 @@ let () =
         "a rewrite rule for a constructor";
       refused "postulate s : zero ≡ 1\n{-# REWRITE s #-}\n"
         "a rewrite rule for a constructor";
-      refused
-        "postulate\n\
-        \  f : ℕ → ℕ → ℕ\n\
-        \  f-n : (n : ℕ) → f n n ≡ n\n\
-         {-# REWRITE f-n #-}\n"
-        "a rewrite rule with a non-linear left-hand side";
       refused
         "postulate\n  f : (ℕ → ℕ) → ℕ\n  f-s : f suc ≡ 0\n{-# REWRITE f-s #-}\n"
         "a rewrite rule that matches a function";

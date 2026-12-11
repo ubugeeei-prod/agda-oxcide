@@ -82,10 +82,13 @@ so it runs this file now that `rewriting.ml` has landed.
 `Rewriting.check_rule` warns `RewriteVariablesNotBoundByLHS` where `bound`
 fails and `RewriteLHSNotDefinitionOrConstructor` where the left-hand side
 has no head symbol, and leaves the rule out, as Agda does. `patterns`
-refuses a non-linear left-hand side, so matching by union only ever sees
-linear patterns, which is where `match-sound` holds. Agda compares the
-bindings of a non-linear pattern instead; agx refuses those rules, which
-is a wrong rejection and not a wrong acceptance.
+marks each repeated occurrence of a variable, and the matcher in `eval.ml`
+binds the first occurrence and compares each later one with it, as Agda
+does. So matching by union is used only on linear patterns, where
+`match-sound` holds. Without types, the comparison decides only what does
+not depend on them. Otherwise it leaves the application stuck and tries no
+further rule. That can reject where Agda accepts, but it never applies a
+rule that Agda would not apply.
 
 The case "should rewrite only by rules that Legal admits" in
 [`rewriting_test.ml`](../../agda-oxcide/semantics/elab/rewriting_test.ml)
@@ -93,11 +96,10 @@ is a conformance test for these three conditions. It pairs each
 counterexample of `Conditions` and `NonLinear` with an Agda module. A legal
 rule fires below a symbol. With the unbound rule `k x ≡ g y` or the
 variable rule `x ≡ c` present, `refl` does not prove `k x ≡ g y` or
-`x ≡ c`, so the rule was left out. The non-linear rule `p x x ≡ x` is
-refused. Pinned Agda 2.8.0 gives the same verdicts on the first three. On
-the fourth, it accepts the rule, proves `p c c ≡ c` by `refl`, and refuses
-`p c (k c) ≡ c` with `UnequalTerms`. That refusal is the instance that
-`not-an-instance` rules out.
+`x ≡ c`, so the rule was left out. For the non-linear rule `p x x ≡ x`,
+`refl` proves `p c c ≡ c` but not `p c (k c) ≡ c`, which is the instance
+that `not-an-instance` rules out. Pinned Agda 2.8.0 gives the same
+verdicts, refusing the last with `UnequalTerms`.
 
 This is a conformance test, not a refinement proof: it checks the
 implementation on one program per condition.

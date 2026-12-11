@@ -367,14 +367,18 @@ type meta = {
 }
 
 (* The left-hand side of a rewrite rule, Agda's non-linear patterns
-   restricted to the first-order linear fragment that agx accepts. A
-   variable is a level of the rule's telescope, bound once. An application
+   restricted to the first-order fragment that agx accepts. A variable is a
+   level of the rule's telescope, bound by its first occurrence; a repeated
+   occurrence is compared with that binding, and its flag tells whether the
+   variable's type is a datatype without eta, at which distinct neutral
+   values are not convertible. An application
    pattern matches a stuck application of the same definition, or a
    constructor with its fields, to exactly as many arguments. A literal is
    compared after the variables are bound, as Agda compares a term pattern.
    Decision 0567 records the fragment. *)
 type rewrite_pattern =
   | Rewrite_variable of int
+  | Rewrite_repeat of int * bool
   | Rewrite_application of int * rewrite_pattern list
   | Rewrite_literal of literal
 

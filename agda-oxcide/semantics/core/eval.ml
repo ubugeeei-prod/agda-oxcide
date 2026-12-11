@@ -174,9 +174,11 @@ let rec literal_branch st cases fallback literal lower upper =
     else if order < 0 then literal_branch st cases fallback literal lower middle
     else literal_branch st cases fallback literal (middle + 1) upper)
 
-(* The outcome of matching a rewrite rule: it applies, it cannot apply, or
-   it may apply once the blocker is resolved. *)
-type rewrite_match = Matched | Unmatched | Waiting of int
+(* The outcome of matching a rewrite rule: it applies, it cannot apply, it
+   may apply once the blocker is resolved, or agx cannot decide whether two
+   occurrences of a variable are convertible, which leaves the application
+   stuck without trying the remaining rules. *)
+type rewrite_match = Matched | Unmatched | Waiting of int | Undecided
 
 let[@inline] rewriting_active st = Iarray.length st.rewriting.heads <> 0
 
@@ -409,6 +411,7 @@ and try_rewrite st arguments count stuck blocker = function
             st.depth <- st.depth - 1;
             value
         | Unmatched, _ -> try_rewrite st arguments count stuck blocker rest
+        | Undecided, _ -> try_rewrite st arguments count stuck blocker []
         | Waiting waiting, _ ->
             try_rewrite st arguments count stuck
               (if blocker = rigid then waiting else blocker)
@@ -422,6 +425,8 @@ and match_rewrite st bound pattern value =
   | Rewrite_variable level ->
       bound.(level) <- value;
       Matched
+  | Rewrite_repeat (level, first_order) ->
+      same_value st first_order bound.(level) value
   | Rewrite_literal literal -> match_literal st literal value
   | Rewrite_application (head, patterns) ->
       tick st;
@@ -481,6 +486,118 @@ and match_all st bound patterns = function
         | _ -> Unmatched
       in
       go patterns arguments
+
+(* Agda compares a repeated pattern variable with its first binding by
+   typed conversion. Without types, agx decides the cases that do not
+   depend on them: identical values are convertible, and distinct
+   constructors or literals are not. At a datatype without eta
+   ([first_order]), distinct variables, constructors, and postulates
+   without rules are not convertible either, nor are their applications
+   to arguments that are not. A lambda or a stuck function could be
+   convertible with something else, so those stay undecided. A mismatch
+   is reported only when it is certain. *)
+and same_value st first_order left right =
+  if left == right then Matched
+  else (
+    tick st;
+    enter st;
+    let datatype_constructor constructor =
+      not (eta_record st (constructor_info st constructor).datatype)
+    in
+    (* A head that no rule or clause can change. *)
+    let settled = function
+      | VRigid (variable, _) -> Some (-variable - 1)
+      | VDef (id, _)
+        when st.globals.(id).definition = Axiom && rewrite_rules_for st id = []
+        ->
+          Some id
+      | VCon (constructor, _) when datatype_constructor constructor ->
+          Some constructor
+      | _ -> None
+    in
+    (* Two applications of one head differ when their arguments do, if the
+       head cannot compute and their type has no eta. *)
+    let rec spines certain left right =
+      match (left, right) with
+      | [], [] -> Matched
+      | EApp left :: lefts, EApp right :: rights -> (
+          match same_value st false left right with
+          | Matched -> spines certain lefts rights
+          | Unmatched when not certain -> Undecided
+          | outcome -> outcome)
+      | EProj (field, left) :: lefts, EProj (other, right) :: rights
+        when field = other && left = right ->
+          spines certain lefts rights
+      | _ -> if certain then Unmatched else Undecided
+    in
+    let rec fields first_order left right =
+      match (left, right) with
+      | left :: lefts, right :: rights -> (
+          match same_value st first_order left right with
+          | Matched -> fields first_order lefts rights
+          | outcome -> outcome)
+      | _ -> Matched
+    in
+    let outcome =
+      match (force st left, force st right) with
+      | VFlex (meta, _), _ | _, VFlex (meta, _) -> Waiting meta
+      | VBlocked (_, _, blocker), _
+        when blocker <> rigid && not (is_undefined blocker) ->
+          Waiting blocker
+      | _, VBlocked (_, _, blocker)
+        when blocker <> rigid && not (is_undefined blocker) ->
+          Waiting blocker
+      | VLit left, VLit right ->
+          if equal_literals left right then Matched else Unmatched
+      | VLit (Nat number), VCon (constructor, [ predecessor ])
+      | VCon (constructor, [ predecessor ]), VLit (Nat number)
+        when constructor = st.nat_suc ->
+          if number = 0 then Unmatched
+          else same_value st true (VLit (Nat (number - 1))) predecessor
+      (* Distinct constructors at one type belong to a datatype, since a
+         record has one. *)
+      | VCon (left, lefts), VCon (right, rights) ->
+          if left <> right then Unmatched
+          else fields (left = st.nat_suc) lefts rights
+      (* A record with eta: compare the fields with the other side's
+         projections, as conversion does. *)
+      | (VCon (constructor, values), other | other, VCon (constructor, values))
+        when not (datatype_constructor constructor) ->
+          let info =
+            datatype_info st (constructor_info st constructor).datatype
+          in
+          (* Irrelevant fields are convertible. *)
+          let rec go field = function
+            | [] -> Matched
+            | _ :: values when irrelevant_field info field ->
+                go (field + 1) values
+            | value :: values -> (
+                match
+                  same_value st false value
+                    (project st other field info.projections.(field))
+                with
+                | Matched -> go (field + 1) values
+                | outcome -> outcome)
+          in
+          go 0 (List.rev values)
+      | (VRigid (left, lefts) as head), VRigid (right, rights) when left = right
+        ->
+          spines (first_order && settled head <> None) lefts rights
+      | ( ((VDef (left, lefts) | VBlocked (left, lefts, _)) as head),
+          (VDef (right, rights) | VBlocked (right, rights, _)) )
+        when left = right ->
+          spines (first_order && settled head <> None) lefts rights
+      | VLit _, other | other, VLit _ -> (
+          match settled other with
+          | Some _ when first_order -> Unmatched
+          | _ -> Undecided)
+      | left, right -> (
+          match (settled left, settled right) with
+          | Some left, Some right when first_order && left <> right -> Unmatched
+          | _ -> Undecided)
+    in
+    st.depth <- st.depth - 1;
+    outcome)
 
 and match_literal st literal value =
   tick st;
