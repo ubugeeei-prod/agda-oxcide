@@ -345,4 +345,62 @@ module O = N ℕ
 |}
       in
       accepts (applied ^ "y : ℕ → ℕ\ny x = O.⟪ x ⟫\n");
-      accepts (applied ^ "open O\ny : ℕ → ℕ\ny x = ⟪ x ⟫\n"))
+      accepts (applied ^ "open O\ny : ℕ → ℕ\ny x = ⟪ x ⟫\n"));
+  it "should reject copying an abstract record whose constructor is hidden"
+    (fun () ->
+      (* Pinned Agda 2.8.0 reports NotInScope for the constructor at each
+         rejected application below and checks each accepted one. *)
+      let inner named =
+        "module Inner (A : Set₁) where\n\
+        \  abstract\n\
+        \    record Pair : Set₁ where\n"
+        ^ (if named then "      constructor pair\n" else "")
+        ^ "      field\n        fst : A\n"
+      in
+      let hidden = "the constructor of an abstract record" in
+      rejects
+        (inner false ^ "module M = Inner Set\n")
+        ("Inner.Pair.constructor, " ^ hidden);
+      rejects (inner true ^ "open Inner Set\n") ("Inner.pair, " ^ hidden);
+      (* An alias copies too, and so does a re-export. *)
+      rejects
+        (inner false ^ "module Outer where\n  open Inner Set public\n"
+       ^ "module M = Outer\n")
+        hidden;
+      (* A named constructor is reachable from abstract definitions in the
+         module around its record's; [Pair.constructor] only within it. *)
+      let in_abstract named =
+        inner named
+        ^ "abstract\n\
+          \  f : Set₁\n\
+          \  f = Set\n\
+          \    where\n\
+          \      module M = Inner Set\n"
+      in
+      accepts (in_abstract true);
+      rejects (in_abstract false) hidden;
+      (* Abstract data hides its constructors from the copy, and a filtered
+         application or the record's own module copies no constructor. *)
+      accepts
+        "module Inner where\n\
+        \  abstract\n\
+        \    data Box : Set₁ where\n\
+        \      box : Set → Box\n\
+         module M = Inner\n";
+      accepts
+        (inner false
+       ^ "  x : Set₁\n\
+         \  x = A\n\
+          module M = Inner Set using (x)\n\
+          module N = Inner.Pair\n");
+      let library =
+        ( "Sealed",
+          "module Sealed where\n\
+           abstract\n\
+          \  record Pair : Set₁ where\n\
+          \    constructor pair\n\
+          \    field\n\
+          \      fst : Set\n" )
+      in
+      rejects ~modules:[ library ] "import Sealed\nmodule M = Sealed\n"
+        ("Sealed.pair, " ^ hidden))

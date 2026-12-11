@@ -17,3 +17,5 @@ ex16_whereblocks_sealed	accept	accepted
 ex17_reject_whereblock_helper_outside	reject	rejected	ch20_abstractdefinitions/ex17_reject_whereblock_helper_outside.agda:22:15: typing: helper ≡ helper !=< helper ≡ 1
 ex18_recursion_across_sealed_blocks	accept	accepted
 ex19_submodule_sees_through	accept	accepted
+ex20_reject_copied_sealed_pair	reject	rejected	ch20_abstractdefinitions/ex20_reject_copied_sealed_pair.agda:16:1: typing: Not in scope: ch20_abstractdefinitions.ex20_reject_copied_sealed_pair.Inner.Pair.constructor, the constructor of an abstract 
+ex21_named_pair_copied_inside	accept	accepted

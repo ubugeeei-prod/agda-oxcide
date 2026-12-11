@@ -255,6 +255,9 @@ and declare_one e ctx (declaration : Parse.declaration) =
             if opened then contents
             else apply_directive e token contents directive
           in
+          (* An alias copies its target as an application does, even with
+             no arguments. *)
+          if arguments = [] then Applied_modules.check_copy e token selected;
           let applied =
             match params with
             | [] -> apply_module e ctx token contents selected arguments

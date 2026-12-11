@@ -44,6 +44,65 @@ let parameters (contents : entity Scope.t) =
   in
   search contents None
 
+(* The constructor of an abstract record that a module application would
+   copy, if the copy cannot see it. Agda's [applySection] copies a record
+   with its constructor, and an abstract constructor is reachable only in
+   abstract mode, from the module that holds its datatype or below:
+   [isAccessibleDef] treats a constructor as declared one module up from its
+   own, so a named constructor is seen from around the record's module and
+   [R.constructor] only from within it. Elsewhere the copy fails with
+   [NotInScope]. *)
+let hidden_record_constructor e (copied : entity Scope.t) =
+  let parent name =
+    String.sub name 0 (Option.value ~default:0 (String.rindex_opt name '.'))
+  in
+  let hidden record =
+    match (datatype_of e record, Ids.find_opt e.session.seals record) with
+    | ( Some { record = true; constructors = [| constructor |]; _ },
+        Some { owner = Abstract_in { file; _ }; _ } ) ->
+        let name = (Core.global e.core constructor).name in
+        let module_ = parent (parent name) in
+        if
+          e.unfolding.abstract && String.equal file e.path
+          && within ~module_ e.qualifier
+        then None
+        else Some name
+    | _ -> None
+  in
+  let rec search (scope : entity Scope.t) =
+    let found =
+      Scope.fold_names scope None (fun _ (entry : entity Scope.entry) found ->
+          match found with
+          | Some _ -> found
+          | None -> (
+              match entry.entity with
+              | Global { id; _ } -> hidden id
+              | Constructors ids ->
+                  List.find_map
+                    (fun id -> hidden (constructor_of e id).datatype)
+                    ids
+              | _ -> None))
+    in
+    match found with
+    | Some _ -> found
+    | None ->
+        Scope.fold_modules scope None (fun _ inner found ->
+            match found with Some _ -> found | None -> search inner)
+  in
+  search copied
+
+(* Reject a module application that copies [copied] when it holds an
+   abstract record whose constructor the copy cannot see. *)
+let check_copy e token copied =
+  match hidden_record_constructor e copied with
+  | Some name ->
+      fail e token
+        (Printf.sprintf
+           "Not in scope: %s, the constructor of an abstract record, which \
+            this module application copies"
+           name)
+  | None -> ()
+
 (* [R {{...}}], as upstream's [RecordModuleInstance]: each definition of
    [R] is copied with the last of the module's parameters, the record value
    for a record module, taken as an instance argument. The other parameters
@@ -133,6 +192,7 @@ let instance_application e (ctx : ctx) token (contents : entity Scope.t)
 let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
     (contents : entity Scope.t) (filtered : entity Scope.t)
     (arguments : Parse.expr list) =
+  if arguments <> [] then check_copy e token filtered;
   if arguments = [] then filtered
   else if
     match arguments with
