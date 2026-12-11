@@ -22,7 +22,7 @@ steps. See the [checked import decision](../../.x/decisions/0216_parallel_checke
 Input uses a reusable byte buffer and the owned text buffer without a temporary
 string per read. Defaults bound each file to 16 MiB, aggregate source to 64 MiB,
 file count to 1024, and shared checking work to one hundred million steps. Reading verifies
-EOF even at the exact byte limit. No developer executable is invoked by agx.
+EOF even at the exact byte limit. Source checking runs in the agx process.
 
 Source diagnostics default to the owned rich renderer. Use `--diagnostics compact`
 for a single-line, low-token view or `--diagnostics json` for schema-1 records
@@ -59,7 +59,12 @@ returns status 0. The command uses the same checked entry and lowering as
 to standard output. The object exports `agx_entry`, a zero-argument function
 returning a signed 64-bit integer. A Boolean result is encoded as zero or one.
 
-`agx lsp` serves the initial language server over framed standard input/output.
+`agx build -o OUTPUT FILE` links that object into a host executable with
+`cc` on `PATH`. The executable prints the same result as `agx run FILE`.
+Choose a new output path in an existing directory.
+
+`agx lsp [--include DIR]...` serves the language server over framed standard
+input/output. Open import files are checked against their editor contents.
 It shares cached analysis across diagnostics, formatting, and document symbols.
 See [the LSP implementation](../lsp/README.md) for capabilities and bounds.
 

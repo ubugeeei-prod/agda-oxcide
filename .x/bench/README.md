@@ -197,6 +197,9 @@ The [argument checking comparison](history/2026_12_11_local_operands/README.md)
 measures stack-local scratch in typing and native editor sessions.
 The [clause scope comparison](history/2026_12_11_clause_renames/README.md)
 measures sharing of unchanged scope tails during pattern name updates.
+The [editor import comparison](history/2026_12_11_lsp_import_edits/README.md)
+measures the time from editing a standard-library module to publishing its
+dependents' diagnostics, with a standalone editor control.
 The [JSON cursor comparison](history/2026_12_11_local_json_cursor/README.md)
 measures the allocation removed by scoping the reader to one parse.
 The [OxCaml article experiments](history/2026_12_11_oxcaml_article_checks/README.md)
