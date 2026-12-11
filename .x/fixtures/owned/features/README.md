@@ -34,7 +34,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch16_syntactic_sugar`](ch16_syntactic_sugar/README.md) — Syntactic Sugar | 19 | 12 | 7 | 6 | 5 | 4 |  |  | 4 |  |
 | [`ch17_patternsynonyms`](ch17_patternsynonyms/README.md) — Pattern Synonyms | 12 | 5 | 7 | 5 | 7 |  |  |  |  |  |
 | [`ch18_literal_overloading`](ch18_literal_overloading/README.md) — Literal Overloading | 12 | 6 | 6 | 2 | 6 |  |  |  | 4 |  |
-| [`ch19_built_ins`](ch19_built_ins/README.md) — Built-ins | 42 | 27 | 15 | 14 | 12 | 11 | 1 |  | 4 |  |
+| [`ch19_built_ins`](ch19_built_ins/README.md) — Built-ins | 42 | 27 | 15 | 15 | 12 | 11 | 1 |  | 3 |  |
 | [`ch20_abstractdefinitions`](ch20_abstractdefinitions/README.md) — Abstract definitions | 18 | 8 | 10 | 8 | 9 | 1 |  |  |  |  |
 | [`ch21_opaquedefinitions`](ch21_opaquedefinitions/README.md) — Opaque definitions | 16 | 8 | 8 | 8 | 6 | 2 |  |  |  |  |
 | [`ch22_generalization_of_declared_variables`](ch22_generalization_of_declared_variables/README.md) — Generalization of Declared Variables | 22 | 17 | 5 | 14 | 4 | 3 |  |  | 1 |  |
@@ -53,7 +53,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch35_runtime_irrelevance`](ch35_runtime_irrelevance/README.md) — Run-time Irrelevance | 17 | 9 | 8 |  | 1 | 14 |  |  | 2 |  |
 | [`ch36_modalities`](ch36_modalities/README.md) — Modalities | 11 | 6 | 5 |  |  | 11 |  |  |  |  |
 | [`ch37_polarity`](ch37_polarity/README.md) — Polarity Annotations | 14 | 5 | 9 |  |  | 14 |  |  |  |  |
-| [`ch38_instancearguments`](ch38_instancearguments/README.md) — Instance Arguments | 20 | 12 | 8 | 7 | 7 | 1 |  |  | 5 |  |
+| [`ch38_instancearguments`](ch38_instancearguments/README.md) — Instance Arguments | 20 | 12 | 8 | 8 | 7 | 1 |  |  | 4 |  |
 | [`ch39_lossy_unification`](ch39_lossy_unification/README.md) — Lossy Unification | 8 | 5 | 3 | 1 | 2 | 5 |  |  |  |  |
 | [`ch40_rewriting`](ch40_rewriting/README.md) — Rewriting | 16 | 9 | 7 |  | 1 | 15 |  |  |  |  |
 | [`ch41_pragmas`](ch41_pragmas/README.md) — Pragmas | 19 | 10 | 9 | 5 | 3 | 11 |  |  |  |  |
@@ -66,7 +66,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 20 | 13 | 7 |  | 7 | 2 |  |  | 11 |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 11 | 2 |  |  |  | 3 |  |
-| **Total** | 980 | 566 | 414 | 365 | 317 | 228 | 1 |  | 69 |  |
+| **Total** | 980 | 566 | 414 | 367 | 317 | 228 | 1 |  | 67 |  |
 
 ## Wrongly accepted (known)
 
