@@ -98,7 +98,7 @@ let foreign scope =
    name with constructors, and fields with fields. *)
 let compatible e (left : entity) (right : entity) =
   let field = function
-    | Global { id; _ } -> Hashtbl.mem e.session.field_names id
+    | Global { id; _ } -> Ids.mem e.session.field_names id
     | _ -> false
   in
   match (left, right) with

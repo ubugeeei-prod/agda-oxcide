@@ -476,8 +476,7 @@ let instance e index =
                           g.created) ->
                   let type_ = VDef (Core.level_type, []) in
                   Core.keep_meta e.core meta;
-                  Hashtbl.replace e.session.kept_types meta
-                    (g.outer.level, type_);
+                  Ids.replace e.session.kept_types meta (g.outer.level, type_);
                   g.created <- (meta, name ^ ".ℓ", type_) :: g.created
               | _ -> ())
             (List.rev e.obligations);
@@ -487,7 +486,7 @@ let instance e index =
           (match meta with
           | VFlex (id, _) ->
               Core.keep_meta e.core id;
-              Hashtbl.replace e.session.kept_types id (g.outer.level, type_);
+              Ids.replace e.session.kept_types id (g.outer.level, type_);
               g.created <- (id, name, type_) :: g.created
           | _ -> raise (Internal "a generalizable variable's metavariable"));
           let entry = (index, meta, type_) in

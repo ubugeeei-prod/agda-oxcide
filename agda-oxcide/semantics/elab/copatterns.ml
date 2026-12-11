@@ -125,7 +125,7 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
                    "clauses of %s both with and without a projection" name)
           | Some (field, field_token, before, after, rebuild) ->
               let index =
-                match Hashtbl.find_opt e.session.fields field with
+                match Ids.find_opt e.session.fields field with
                 | Some (record, index) when record = data -> index
                 | _ ->
                     fail e field_token
@@ -189,8 +189,8 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
           add_function e ctx (auxiliary_name index)
             (close_above ctx.level inner (quote e inner type_))
         in
-        if Hashtbl.mem e.session.irrelevant projection then
-          Hashtbl.replace e.session.irrelevant auxiliary ();
+        if Ids.mem e.session.irrelevant projection then
+          Ids.replace e.session.irrelevant auxiliary ();
         auxiliary)
       info.projections
   in
@@ -224,7 +224,7 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
            auxiliary = auxiliaries.(index);
            name = auxiliary_name index;
            token = tokens.(index);
-           irrelevant = Hashtbl.mem e.session.irrelevant auxiliaries.(index);
+           irrelevant = Ids.mem e.session.irrelevant auxiliaries.(index);
            first = first.(index);
            last = last.(index);
            clauses = List.rev groups.(index);

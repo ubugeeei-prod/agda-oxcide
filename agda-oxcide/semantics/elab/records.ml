@@ -311,10 +311,10 @@ let record ~body:elaborate ~between e ctx token name params signature body =
           in
           if e.root then e.session.definitions <- e.session.definitions + 1;
           projections.(index) <- projection;
-          Hashtbl.replace e.session.fields projection (id, index);
-          Hashtbl.replace e.session.field_names projection ();
+          Ids.replace e.session.fields projection (id, index);
+          Ids.replace e.session.field_names projection ();
           if binder.irrelevant then
-            Hashtbl.replace e.session.irrelevant projection ();
+            Ids.replace e.session.irrelevant projection ();
           let rec wrap count tree =
             if count = 0 then tree else wrap (count - 1) (Bind tree)
           in
@@ -343,7 +343,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       (* Agda matches on a record with eta, one declared with [pattern],
          or a recursive one whose eta was not turned off explicitly. *)
       if !eta = Some false && not !pattern then
-        Hashtbl.replace e.session.unmatchable id ();
+        Ids.replace e.session.unmatchable id ();
       info.defined <- true;
       (* What follows the fields is the rest of the record's module. It is
          elaborated over the parameters, hidden as they are for a projection,

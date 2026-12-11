@@ -161,7 +161,7 @@ let rec unfold_inline ?(depth = 0) e core ~kept fuel term =
     in
     match head with
     | Lam (_, body) when arguments <> [] -> reduce 1 body arguments
-    | Def id when Hashtbl.mem e.session.inline id -> (
+    | Def id when Ids.mem e.session.inline id -> (
         match (Core.global core id).definition with
         | Function { tree = Some tree; _ } -> (
             match inline_body 0 tree with
@@ -376,7 +376,7 @@ let check e group =
      [pred (suc n)] from contributing evidence about [n]. *)
   let opaque = Core.eval core [] (Def Core.erased) in
   let canonical_projection id =
-    match Hashtbl.find_opt e.session.fields id with
+    match Ids.find_opt e.session.fields id with
     | Some (record, field) -> (
         match datatype_of e record with
         | Some

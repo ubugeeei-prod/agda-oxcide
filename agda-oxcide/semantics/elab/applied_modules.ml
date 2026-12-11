@@ -103,16 +103,15 @@ let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
               let copy = add_function e ctx name (quote e ctx type_) in
               install e copy (bound ctx.level (Body term));
               (match record_origin e member with
-              | Some record ->
-                  Hashtbl.replace e.session.applied_records copy record
+              | Some record -> Ids.replace e.session.applied_records copy record
               | None -> ());
               (match e.generalizing with
               | Some generalizing -> capture_reference generalizing copy
               | None -> ());
-              if Hashtbl.mem e.session.irrelevant member then
-                Hashtbl.replace e.session.irrelevant copy ();
-              if Hashtbl.mem e.session.field_names member then
-                Hashtbl.replace e.session.field_names copy ();
+              if Ids.mem e.session.irrelevant member then
+                Ids.replace e.session.irrelevant copy ();
+              if Ids.mem e.session.field_names member then
+                Ids.replace e.session.field_names copy ();
               Global
                 {
                   id = copy;

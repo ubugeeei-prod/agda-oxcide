@@ -280,6 +280,8 @@ The [space overhead curve](history/2026_12_11_batch_space_overhead/README.md)
 chooses the major-heap setting that one-shot checks apply at startup.
 The [shared quotation comparison](history/2026_12_11_shared_quotation/README.md)
 measures reusing the term of a repeated value when reading back normal forms.
+The [identity table comparison](history/2026_12_11_identity_tables/README.md)
+measures hashing and comparing session table keys as integers.
 
 ## Continuous collection
 

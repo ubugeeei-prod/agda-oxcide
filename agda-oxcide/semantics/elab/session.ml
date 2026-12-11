@@ -1,6 +1,7 @@
 open Core
 open Context
 module Names = Scope.Names
+module Ids = Interface.Ids
 
 (* Spellings declared in the current block, searched on every declaration. *)
 module Spellings = Set.MakePortable (String)
@@ -100,29 +101,29 @@ type session = {
   mutable generalizables : generalizable array;
   mutable generalizable_count : int;
   mutable definitions : int;
-  literal_names : (int, Spellings.t) Hashtbl.t;
-  irrelevant : (int, unit) Hashtbl.t;
+  literal_names : Spellings.t Ids.t;
+  irrelevant : unit Ids.t;
   (* For the projection of a record field, the record and the field's index. *)
-  fields : (int, int * int) Hashtbl.t;
+  fields : (int * int) Ids.t;
   (* Type names made by applying a module, and the record each applies. *)
-  applied_records : (int, int) Hashtbl.t;
+  applied_records : int Ids.t;
   (* The definitions that name a field: a projection, or what applying a
      module made of one. Such names may be shared. *)
-  field_names : (int, unit) Hashtbl.t;
+  field_names : unit Ids.t;
   (* Functions marked INLINE. Termination checking looks through their
      definitions as Agda does. *)
-  inline : (int, unit) Hashtbl.t;
+  inline : unit Ids.t;
   (* Records declared [no-eta-equality] without [pattern]: no clause can
      match on their constructor. *)
-  unmatchable : (int, unit) Hashtbl.t;
+  unmatchable : unit Ids.t;
   (* For a metavariable that stands for a generalizable variable: over how
      many variables it was made, and its type. Such a metavariable is never
      solved once it has become an argument, so its type cannot be read off
      a solution. *)
-  kept_types : (int, int * value) Hashtbl.t;
+  kept_types : (int * value) Ids.t;
   (* For a datatype, how many of its first parameters were not written but
      come from generalizable variables in the types of those that were. *)
-  generalized : (int, int) Hashtbl.t;
+  generalized : int Ids.t;
 }
 
 type node = {
@@ -444,7 +445,7 @@ let datatype_of e id =
 let record_origin e id =
   match (Core.global e.core id).definition with
   | Datatype { record = true; defined = true; _ } -> Some id
-  | Function _ -> Hashtbl.find_opt e.session.applied_records id
+  | Function _ -> Ids.find_opt e.session.applied_records id
   | _ -> None
 
 let constructor_of e id =
@@ -615,7 +616,7 @@ let fresh e token name naming =
     | Some { entity = Constructors _; _ }, Constructor -> true
     | Some { entity = Synonym _; _ }, Pattern_synonym -> true
     | Some { entity = Global { id; _ }; _ }, Field ->
-        Hashtbl.mem e.session.field_names id
+        Ids.mem e.session.field_names id
     | _ -> false
   in
   let taken =
@@ -637,7 +638,7 @@ let field_of e ctx (atom : Parse.expr) =
   | Parse.Ident
     when atom.first <> atom.last || lookup ctx (text e atom.first) < 0 -> (
       match find_entity e atom with
-      | Some (Global { id; _ }) when Hashtbl.mem e.session.fields id -> Some id
+      | Some (Global { id; _ }) when Ids.mem e.session.fields id -> Some id
       | _ -> None)
   | _ -> None
 
@@ -649,8 +650,7 @@ let copied_field e ctx (atom : Parse.expr) =
     when atom.first <> atom.last || lookup ctx (text e atom.first) < 0 -> (
       match find_entity e atom with
       | Some (Global { id; _ }) ->
-          Hashtbl.mem e.session.field_names id
-          && not (Hashtbl.mem e.session.fields id)
+          Ids.mem e.session.field_names id && not (Ids.mem e.session.fields id)
       | _ -> false)
   | _ -> false
 
@@ -703,17 +703,17 @@ let standard_equality e =
 
 let note_literal_name e id name =
   let names =
-    match Hashtbl.find_opt e.session.literal_names id with
+    match Ids.find_opt e.session.literal_names id with
     | Some names -> names
     | None -> Spellings.of_list []
   in
-  Hashtbl.replace e.session.literal_names id (Spellings.add name names)
+  Ids.replace e.session.literal_names id (Spellings.add name names)
 
 let literal_converter e kind =
   let id = Interface.literal_converter e.session.view kind in
   if id < 0 || kind = Interface.From_neg then id
   else
-    match Hashtbl.find_opt e.session.literal_names id with
+    match Ids.find_opt e.session.literal_names id with
     | Some names
       when Spellings.exists
              (fun name ->

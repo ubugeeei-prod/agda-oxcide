@@ -675,8 +675,7 @@ and split e p (row : row) variable absurd token =
         ("cannot match on a value of type "
         ^ show e p.ctx (slot_type p.ctx variable)
         ^ ": it is not a defined datatype")
-  | Some (data, _) when (not absurd) && Hashtbl.mem e.session.unmatchable data
-    ->
+  | Some (data, _) when (not absurd) && Ids.mem e.session.unmatchable data ->
       fail e token
         ("cannot match on the record "
         ^ Core.short_name (Core.global e.core data).name

@@ -761,7 +761,7 @@ let pragma e token =
       match Scope.find e.scope name with
       | Some { entity = Global { id; _ }; _ } -> (
           match (Core.global e.core id).definition with
-          | Function _ -> Hashtbl.replace e.session.inline id ()
+          | Function _ -> Ids.replace e.session.inline id ()
           | _ -> ())
       | _ -> ())
   | ( "INLINE" | "NOINLINE" | "COMPILE" | "FOREIGN" | "DISPLAY" | "STATIC"

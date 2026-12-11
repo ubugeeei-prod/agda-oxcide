@@ -5,7 +5,7 @@ open Session
 (* Whether a term has a metavariable that is still to be solved. One that
    stands for a generalizable variable is not: it is what it will stay. *)
 let rec term_has_meta e = function
-  | Meta meta -> not (Hashtbl.mem e.session.kept_types meta)
+  | Meta meta -> not (Ids.mem e.session.kept_types meta)
   | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> false
   | Lam (_, body) -> term_has_meta e body
   | Pi (_, domain, body) -> term_has_meta e domain || term_has_meta e body
@@ -57,7 +57,7 @@ let rec type_of e ctx value =
           | _ -> None)
       | _ -> None)
   | VFlex (meta, spine) -> (
-      match Hashtbl.find_opt e.session.kept_types meta with
+      match Ids.find_opt e.session.kept_types meta with
       | Some (arity, type_) when List.length spine >= arity ->
           (* The metavariable over the variables it was made over, then
              whatever it is applied to beyond those. *)
@@ -156,7 +156,7 @@ let expand_eta e meta obligation =
   | VDef (data, spine) -> (
       match datatype_of e data with
       | Some ({ record = true; eta = true; defined = true; _ } as info)
-        when not (Hashtbl.mem e.session.kept_types meta) -> (
+        when not (Ids.mem e.session.kept_types meta) -> (
           Core.tick e.core;
           let constructor = info.constructors.(0) in
           let type_ =
@@ -183,7 +183,7 @@ let expand_eta e meta obligation =
               (eval e ctx !term)
           with Mismatch -> Core.restore_depth e.core depth)
       | _ -> ())
-  | VPi _ as type_ when not (Hashtbl.mem e.session.kept_types meta) -> (
+  | VPi _ as type_ when not (Ids.mem e.session.kept_types meta) -> (
       match Core.singleton_term e.core ctx.level type_ with
       | Some solution -> (
           let depth = Core.depth e.core in

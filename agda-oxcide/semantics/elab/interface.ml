@@ -1,5 +1,13 @@
 type literal = From_nat | From_neg | From_string
 
+(* Identities are dense, so the key itself spreads them over the buckets. *)
+module Ids = Hashtbl.MakePortable (struct
+  type t = int
+
+  let equal = Int.equal
+  let hash id = id land max_int
+end)
+
 type 'scope t = {
   id : int;
   path : string;
@@ -20,9 +28,9 @@ and 'scope event =
 
 type 'scope view = {
   builtins : (string, int) Hashtbl.t;
-  instances : (int, int list) Hashtbl.t;
+  instances : int list Ids.t;
   (* The interfaces whose events the view has, by identifier. *)
-  brought : (int, unit) Hashtbl.t;
+  brought : unit Ids.t;
   mutable zero : int;
   mutable suc : int;
   mutable true_ : int;
@@ -39,8 +47,8 @@ type 'scope view = {
 let view () =
   {
     builtins = Hashtbl.create 16;
-    instances = Hashtbl.create 8;
-    brought = Hashtbl.create 16;
+    instances = Ids.create 8;
+    brought = Ids.create 16;
     zero = -1;
     suc = -1;
     true_ = -1;
@@ -56,8 +64,8 @@ let view () =
 let fork view =
   {
     builtins = Hashtbl.copy view.builtins;
-    instances = Hashtbl.copy view.instances;
-    brought = Hashtbl.copy view.brought;
+    instances = Ids.copy view.instances;
+    brought = Ids.copy view.brought;
     zero = view.zero;
     suc = view.suc;
     true_ = view.true_;
@@ -73,8 +81,8 @@ let fork view =
 let rec apply : type scope. scope view -> scope event -> unit =
  fun view -> function
   | Imported (_, interface) ->
-      if not (Hashtbl.mem view.brought interface.id) then (
-        Hashtbl.replace view.brought interface.id ();
+      if not (Ids.mem view.brought interface.id) then (
+        Ids.replace view.brought interface.id ();
         if not interface.reusable then view.reusable <- false;
         List.iter (apply view) interface.events)
   | Bound (name, id) -> Hashtbl.replace view.builtins name id
@@ -87,9 +95,9 @@ let rec apply : type scope. scope view -> scope event -> unit =
   | Boolean { value; constructor } ->
       if value then view.true_ <- constructor else view.false_ <- constructor
   | Instance { head; candidate } ->
-      Hashtbl.replace view.instances head
+      Ids.replace view.instances head
         (candidate
-        :: Option.value (Hashtbl.find_opt view.instances head) ~default:[])
+        :: Option.value (Ids.find_opt view.instances head) ~default:[])
 
 let naturals view = if view.zero < 0 then None else Some (view.zero, view.suc)
 
@@ -128,7 +136,7 @@ let bound view name = Hashtbl.find_opt view.builtins name
 (* Walk what the import would bring, once per interface, without changing the
    view. *)
 let conflict view interface =
-  let visited = Hashtbl.create 8 in
+  let visited = Ids.create 8 in
   let rec events = function
     | [] -> None
     | Imported (_, inner) :: rest -> (
@@ -148,21 +156,21 @@ let conflict view interface =
         else events rest
     | (Naturals _ | Boolean _ | Instance _) :: rest -> events rest
   and visit interface =
-    if Hashtbl.mem view.brought interface.id || Hashtbl.mem visited interface.id
-    then None
+    if Ids.mem view.brought interface.id || Ids.mem visited interface.id then
+      None
     else (
-      Hashtbl.replace visited interface.id ();
+      Ids.replace visited interface.id ();
       events interface.events)
   in
   visit interface
 
 let candidates view head =
-  Option.value (Hashtbl.find_opt view.instances head) ~default:[]
+  Option.value (Ids.find_opt view.instances head) ~default:[]
 
 let spend view steps = view.nested <- view.nested + steps
 
 let finish ~loaded view ~id ~path ~source ~scope ~steps =
-  Hashtbl.replace loaded.brought id ();
+  Ids.replace loaded.brought id ();
   {
     id;
     path;

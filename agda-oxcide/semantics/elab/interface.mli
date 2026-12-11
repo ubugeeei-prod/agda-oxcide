@@ -2,6 +2,10 @@
 
 type literal = From_nat | From_neg | From_string
 
+module Ids : Hashtbl.S with type key = int
+(** Tables keyed by global, metavariable, and interface identities. They hash
+    and compare keys as integers. *)
+
 (** What a checked module gives to the modules that import it.
 
     Checking a module binds builtins and registers instances for the whole

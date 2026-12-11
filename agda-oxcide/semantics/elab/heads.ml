@@ -34,7 +34,7 @@ let irrelevant_projection e token =
 
 let head_of_entity e ctx token = function
   | Global { id; prefix; _ } ->
-      if Hashtbl.mem e.session.irrelevant id then irrelevant_projection e token;
+      if Ids.mem e.session.irrelevant id then irrelevant_projection e token;
       let term, type_ = global_reference e ctx id prefix in
       Head_term (term, type_)
   | Constructors ids -> Head_constructors ids
@@ -199,11 +199,9 @@ let check_implicit e ctx token term type_ expected =
 (* [r .π]: the field [π] of a value of a record type. *)
 let postfix_projection e ctx token term type_ projection =
   let name = Core.short_name (Core.global e.core projection).name in
-  match
-    (Core.force e.core type_, Hashtbl.find_opt e.session.fields projection)
-  with
+  match (Core.force e.core type_, Ids.find_opt e.session.fields projection) with
   | VDef (data, spine), Some (record, index) when record = data ->
-      if Hashtbl.mem e.session.irrelevant projection then
+      if Ids.mem e.session.irrelevant projection then
         irrelevant_projection e token;
       let info = Option.get (datatype_of e data) in
       let parameters = take info.parameters (arguments_of_spine spine) in

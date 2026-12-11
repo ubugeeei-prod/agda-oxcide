@@ -71,7 +71,7 @@ let data_header ?(is_record = false) e ctx token name params
          })
   in
   if e.root then e.session.definitions <- e.session.definitions + 1;
-  Hashtbl.replace e.session.generalized id (inner.level - ctx.level - written);
+  Ids.replace e.session.generalized id (inner.level - ctx.level - written);
   declare e spelling (global_entity id ctx.level 0);
   ignore token;
   id
@@ -93,7 +93,7 @@ let reopen_parameters e ctx id (params : Parse.binding list) token =
   (* Parameters that came from generalizable variables keep those names; the
      names written here are for the parameters that were written there. *)
   let generalized =
-    Option.value ~default:0 (Hashtbl.find_opt e.session.generalized id)
+    Option.value ~default:0 (Ids.find_opt e.session.generalized id)
   in
   for position = ctx.level to info.parameters - 1 do
     match Core.force e.core !type_ with
