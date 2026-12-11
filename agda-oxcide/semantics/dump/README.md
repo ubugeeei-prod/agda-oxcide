@@ -48,7 +48,9 @@ stored value. `bind` consumes an argument and `bind = term` adds a local
 binding. A split uses `$n` for the oldest-first case-tree slot. Each `|` arm
 shows its constructor when available and carries its exact ordinal.
 `missing` identifies an absent arm. `unreachable` identifies an existing
-tree node.
+tree node. A match on string or character literals prints
+`split_literal $n`, one `| literal → { … }` arm per literal,
+and a final `| _ → { … }` fallback.
 
 ## Terms and values
 

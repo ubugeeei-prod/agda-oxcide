@@ -39,7 +39,9 @@ and instance arguments, with, rewrite, where blocks, irrefutable lambda binder
 patterns, and layout-delimited `do` blocks with ordinary and pattern binds,
 `where` alternatives of a bind, `let` statements, and sequencing. A
 parenthesized `i = i0` is a cubical face constraint; the checker refuses it
-until interval types exist.
+until interval types exist. Floating-point literals such as `0.0`, `overlap`
+instance fields, and `unfolding` declarations also parse, and the checker
+refuses them.
 
 Instance arguments and binders accept both `{{ … }}` and `⦃ … ⦄`. The
 concrete tree retains written `@0` and `@erased` annotations for syntax
@@ -49,9 +51,15 @@ Adjacent inline items share one coverage problem during elaboration.
 
 The parser rejects explicit braces within `do` blocks. Idiom brackets accept
 `⦇ … ⦈` and the adjacent ASCII `(| … |)`, without alternatives. Other forms
-that report a syntax error include floating-point literals, `unquoteDecl
-data`, and other modality annotations. Reflection keywords, `unquoteDecl`,
-`unquoteDef`, and `macro` blocks parse; the checker refuses them. Nesting depth and node count are bounded.
+that report a syntax error include `unquoteDecl data` and modality annotations
+other than erasure. Reflection keywords, `unquoteDecl`, `unquoteDef`, and
+`macro` blocks parse; the checker refuses them. Nesting depth and node count
+are bounded.
 
-The safe cursor model proves the column rule and the packed entry round trip.
-Executable cases exercise their use and check the behavior of supported forms.
+The safe models prove the layout column rule and the packed cursor entry round
+trip (`cursor.agda`), that splitting lines into layout items loses no line
+(`parse.agda`, `items-lossless`), that consecutive `using` or `hiding` lists
+join (`directives.agda`), and small span and erasure-annotation laws
+(`concrete.agda`). `grammar.agda` is checked Agda that uses the parsed forms.
+None is a proof that the OxCaml parser implements Agda's grammar. Executable
+cases exercise the parser and check the behavior of supported forms.

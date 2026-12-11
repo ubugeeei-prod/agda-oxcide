@@ -20,5 +20,10 @@ Declaration-level reuse and parallel scheduling are not implemented yet.
 The safe model proves that a stale or equal version leaves a snapshot
 untouched, that versions never go back over any sequence of changes, that
 every read equals a fresh check of the current text, and that a second read or
-an equal-text change does not run the checker again. It is a model of one
-document and one query; it does not refine the dependency graph.
+an equal-text change does not run the checker again. A second model keeps the
+sizes of the open documents and proves that opening, changing, and closing keep
+the byte and document counters equal to their sum and count and within the
+source, total, and document limits. Neither models URIs, identities, the
+dependency graph between stages, or backdating, and neither is a refinement
+proof of `workspace.ml`; the executable cases compare edited results with fresh
+checks.

@@ -21,6 +21,12 @@ shadows an earlier one, that binding or removing one name leaves others
 unchanged, and that a removed name is unbound. It also
 proves that merging fixities has the undeclared fixity as its identity and the
 conflict as its zero, and is idempotent and commutative, so the fixity of a
-shared name does not depend on the order of imports. It models a scope as a
-list of bindings; nested modules and the operator index are covered by
-executable cases.
+shared name does not depend on the order of imports. Looking a qualified
+name up in two modules of one name ignores a module without it, keeps an
+ambiguous name ambiguous, treats one definition reached twice as that
+definition, and does not depend on which module was bound first. Filtering
+and rebinding a scope give the same names and the same operator index as
+rebuilding it binding by binding. These models treat a scope as an ordered
+list of bindings and the operator index as any per-binding step. The balanced
+maps, nested modules, and what `index_parts` computes are covered by executable
+cases. None of this is a refinement proof of `scope.ml`.

@@ -203,7 +203,7 @@ set-same (cell src rev at res n) rewrite ==-refl src = refl
 
 -- These laws model one document and one derived result with a pure checker.
 -- They do not prove the dependency graph between stages, result backdating,
--- byte and identity limits, closing and reopening, or that the engine's
+-- identity limits, closing and reopening, or that the engine's
 -- mutable stamps follow this model. It is not a refinement proof of the OxCaml
 -- code; the executable cases compare edited results with fresh checks.
 
