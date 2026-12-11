@@ -57,6 +57,13 @@ type 'atom tree =
 
 exception No_parse
 
+(* A monomorphic test: polymorphic equality on [side] calls the runtime. *)
+let same_side found side =
+  match (found, side) with
+  | Before, Before | After, After -> true
+  | Within found, Within side -> found = side
+  | (Before | After | Within _), _ -> false
+
 (* The grammar of Danielsson and Norell. At a precedence level an expression
    is one of three forms, where "tighter" is an expression of a strictly
    higher level or an application:
@@ -114,7 +121,7 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
     &&
     match tokens.(position) with
     | Opening (found, _, spelling, candidates) ->
-        found = side
+        same_side found side
         && spelling = notation.parts.(index)
         && named notation candidates
     | Atom _ | Part _ | Qualified_part _ | Joined _ -> false
@@ -144,7 +151,7 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
     if position >= count then []
     else
       match tokens.(position) with
-      | Opening (found, _, _, candidates) when found = side ->
+      | Opening (found, _, _, candidates) when same_side found side ->
           longest_first
             (List.filter
                (fun notation ->
@@ -169,18 +176,22 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
         | result -> result
         | exception No_parse -> first_success position rest)
   in
-  let spelling position =
-    if position >= count then None
-    else
-      match tokens.(position) with
-      | Part (_, spelling, _) | Opening (After, _, spelling, _) -> Some spelling
-      | Atom _ | Qualified_part _
-      | Opening ((Before | Within _), _, _, _)
-      | Joined _ ->
-          None
+  (* [stop] is the name part that the enclosing operator is waiting for.
+     Compare spellings directly: this runs at every token of every attempt. *)
+  let stops stop position =
+    match stop with
+    | None -> false
+    | Some stop -> (
+        position < count
+        &&
+        match tokens.(position) with
+        | Part (_, spelling, _) | Opening (After, _, spelling, _) ->
+            String.equal spelling stop
+        | Atom _ | Qualified_part _
+        | Opening ((Before | Within _), _, _, _)
+        | Joined _ ->
+            false)
   in
-  (* [stop] is the name part that the enclosing operator is waiting for. *)
-  let stops stop position = stop <> None && spelling position = stop in
   let delimiter_boundary position =
     match tokens.(position) with
     | Part (_, spelling, candidates)
