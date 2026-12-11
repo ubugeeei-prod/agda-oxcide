@@ -104,6 +104,29 @@ let () =
 
   let normal st term = Eval.quote st 0 (Eval.eval st [] term) in
 
+  let booleans st =
+    let bool = add st "Bool" set (datatype ()) in
+    let constructor name ordinal =
+      add st name (Def bool)
+        (Constructor
+           {
+             datatype = bool;
+             ordinal;
+             parameters = 0;
+             fields = 0;
+             index_fields = [||];
+           })
+    in
+    let true_ = constructor "true" 0 in
+    let false_ = constructor "false" 1 in
+    complete st bool [| true_; false_ |] [||];
+    (bool, true_, false_)
+  in
+
+  let text_primitive st name operation =
+    Def (add st name set (Primitive (Text_operation operation)))
+  in
+
   let builtin_function st ~operand ~result ~arity builtin body =
     let rec signature = function
       | 0 -> result
@@ -299,21 +322,7 @@ let () =
     (fun () ->
       let st = create () in
       let nat, _, _, _ = naturals st in
-      let bool = add st "Bool" set (datatype ()) in
-      let boolean name ordinal =
-        add st name (Def bool)
-          (Constructor
-             {
-               datatype = bool;
-               ordinal;
-               parameters = 0;
-               fields = 0;
-               index_fields = [||];
-             })
-      in
-      let true_ = boolean "true" 0 in
-      let false_ = boolean "false" 1 in
-      complete st bool [| true_; false_ |] [||];
+      let bool, true_, false_ = booleans st in
       let comparison builtin =
         builtin_function st ~operand:(Def nat) ~result:(Def bool) ~arity:2
           builtin (Body (Con true_))
@@ -498,15 +507,137 @@ let () =
       raises ~expected:"step budget"
         ~matches:(function Resource_exhausted Steps -> true | _ -> false)
         (fun () -> ignore (Eval.eval st [] (strict_call force set identity))));
-  it "should charge for string escapes and quotation marks" (fun () ->
-      let st = create ~max_steps:4 () in
-      let show =
-        add st "primShowString" set (Primitive (Text_operation Show_string))
+  it "should classify characters at the ASCII and Latin-1 boundaries" (fun () ->
+      let st = create () in
+      let _, true_, false_ = booleans st in
+      bind_boolean st ~value:true true_;
+      bind_boolean st ~value:false false_;
+      let check property name ~yes ~no =
+        let primitive = text_primitive st name (Char_property property) in
+        let expect constructor scalar =
+          assert_eq ~expected:(Con constructor)
+            (normal st (App (primitive, Lit (Character scalar))))
+        in
+        List.iter (expect true_) yes;
+        List.iter (expect false_) no
       in
-      let call = App (Def show, Lit (text "\t")) in
+      check Digit "primIsDigit" ~yes:[ 0x30; 0x39 ] ~no:[ 0x2f; 0x3a; 0x661 ];
+      check Hex_digit "primIsHexDigit"
+        ~yes:[ 0x30; 0x39; 0x41; 0x46; 0x61; 0x66 ]
+        ~no:[ 0x2f; 0x3a; 0x40; 0x47; 0x60; 0x67; 0x661 ];
+      check Ascii "primIsAscii" ~yes:[ 0x7f ] ~no:[ 0x80 ];
+      check Latin1 "primIsLatin1" ~yes:[ 0xff ] ~no:[ 0x100 ]);
+  it "should wrap natural character codes and replace surrogates" (fun () ->
+      let st = create () in
+      let char = text_primitive st "primNatToChar" Nat_to_char in
+      List.iter
+        (fun (code, scalar) ->
+          assert_eq ~expected:(Lit (Character scalar))
+            (normal st (App (char, Lit (Nat code)))))
+        [
+          (0xd7ff, 0xd7ff);
+          (0xd800, 0xfffd);
+          (0xdfff, 0xfffd);
+          (0xe000, 0xe000);
+          (0x10ffff, 0x10ffff);
+          (0x110000, 0);
+          (0x11d800, 0xfffd);
+        ]);
+  it "should quote single characters at UTF-8 width and escape boundaries"
+    (fun () ->
+      let st = create () in
+      let show = text_primitive st "primShowChar" Show_char in
+      List.iter
+        (fun (scalar, quoted) ->
+          assert_eq
+            ~expected:(Lit (text quoted))
+            (normal st (App (show, Lit (Character scalar)))))
+        [
+          (0, "'\\NUL'");
+          (0x20, "' '");
+          (0x7e, "'~'");
+          (0x7f, "'\\DEL'");
+          (0x80, "'\\128'");
+          (0x07ff, "'\u{07ff}'");
+          (0x0800, "'\u{0800}'");
+          (0xfffd, "'�'");
+          (0x10000, "'\u{10000}'");
+        ]);
+  it "should quote string suffixes and delimit ambiguous escapes" (fun () ->
+      let st = create () in
+      let show = text_primitive st "primShowString" Show_string in
+      List.iter
+        (fun (bytes, start, quoted) ->
+          assert_eq
+            ~expected:(Lit (text quoted))
+            (normal st (App (show, Lit (Text (bytes, start))))))
+        [
+          ("", 0, "\"\"");
+          ("xx plain猫😀", 2, "\" plain猫😀\"");
+          ( "xx pre\"mid\\post\x7fa\000z",
+            2,
+            "\" pre\\\"mid\\\\post\\DELa\\NULz\"" );
+          ("\014H\014I", 0, "\"\\SO\\&H\\SOI\"");
+          ( "\u{0080}0\u{0080}:\u{2028}9\u{2028}/\u{2028}",
+            0,
+            "\"\\128\\&0\\128:\\8232\\&9\\8232/\\8232\"" );
+        ]);
+  it "should charge for string escapes and quotation marks" (fun () ->
+      let show steps =
+        let st = create ~max_steps:steps () in
+        let show = text_primitive st "primShowString" Show_string in
+        normal st (App (show, Lit (text "\t")))
+      in
       raises ~expected:"step budget"
         ~matches:(function Resource_exhausted Steps -> true | _ -> false)
-        (fun () -> ignore (Eval.eval st [] call)));
+        (fun () -> ignore (show 4));
+      assert_eq ~expected:(Lit (text "\"\\t\"")) (show 5));
+  it "should convert a string suffix to ordered Unicode scalars and back"
+    (fun () ->
+      let st = create () in
+      let nil = add st "nil" set Axiom and cons = add st "cons" set Axiom in
+      let to_list =
+        text_primitive st "primStringToList" (String_to_list { nil; cons })
+      in
+      let from_list =
+        text_primitive st "primStringFromList" (String_from_list { nil; cons })
+      in
+      let suffix = "a\u{0080}\u{0800}\u{10000}z" in
+      let characters =
+        List.fold_right
+          (fun scalar tail ->
+            App (App (Con cons, Lit (Character scalar)), tail))
+          [ 0x61; 0x80; 0x0800; 0x10000; 0x7a ]
+          (Con nil)
+      in
+      assert_eq ~expected:(Con nil) (normal st (App (to_list, Lit (text ""))));
+      assert_eq ~expected:characters
+        (normal st (App (to_list, Lit (Text ("xx" ^ suffix, 2)))));
+      assert_eq
+        ~expected:(Lit (text suffix))
+        (normal st (App (from_list, characters))));
+  it "should concatenate and compare strings using only their visible bytes"
+    (fun () ->
+      let st = create () in
+      let _, true_, false_ = booleans st in
+      bind_boolean st ~value:true true_;
+      bind_boolean st ~value:false false_;
+      let append = text_primitive st "primStringAppend" String_append in
+      let equal = text_primitive st "primStringEquality" String_equal in
+      let call primitive left right =
+        normal st (App (App (primitive, Lit left), Lit right))
+      in
+      let left = Text ("xx猫", 2) and right = Text ("y😀", 1) in
+      assert_eq ~expected:(Lit (text "猫😀")) (call append left right);
+      assert_eq ~expected:(Lit (text "猫😀")) (call append (text "猫") (text "😀"));
+      assert_eq ~expected:(Con true_) (call equal left (Text ("z猫", 1)));
+      assert_eq ~expected:(Con false_) (call equal left (text "犬"));
+      assert_eq ~expected:(Con false_) (call equal left (text "猫x"));
+      let bytes = "x猫" in
+      assert_eq ~expected:(Con true_)
+        (call equal (Text (bytes, 1)) (Text (bytes, 1)));
+      assert_eq ~expected:(Con false_)
+        (call equal (Text (bytes, 0)) (Text (bytes, 1))));
   it "should retry list-to-string conversion after a blocked tail or head"
     (fun () ->
       let st = create () in
