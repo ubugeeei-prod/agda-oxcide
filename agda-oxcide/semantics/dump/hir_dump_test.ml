@@ -525,7 +525,27 @@ omega = wrapω₂ _ Setω
                  && String.ends_with ~suffix line)
                lines)
             ("missing solution " ^ suffix))
-        [ "= Prop[level[0]]"; "= SizeUniv"; "= Propω[0]"; "= Setω[1]" ]);
+        [ "= Prop[level[0]]"; "= SizeUniv"; "= Propω[0]"; "= Setω[1]" ];
+      (* Pinned Agda 2.8.0 checks this module too. *)
+      let lines =
+        checked ~path:"Levels.agda"
+          {|{-# OPTIONS --level-universe #-}
+module Levels where
+open import Agda.Primitive
+wrap : (A : Set₁) → A → A
+wrap _ x = x
+u : LevelUniv
+u = wrap _ Level
+|}
+        |> rendered |> String.split_on_char '\n'
+      in
+      require
+        (List.exists
+           (fun line ->
+             String.starts_with ~prefix:"?" line
+             && String.ends_with ~suffix:"= LevelUniv" line)
+           lines)
+        "missing solution = LevelUniv");
   it "should name each natural builtin and render sorts written as terms"
     (fun () ->
       (* Pinned Agda 2.8.0 checks this module. *)
