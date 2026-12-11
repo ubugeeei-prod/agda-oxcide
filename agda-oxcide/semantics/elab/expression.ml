@@ -60,6 +60,18 @@ let share_annotation annotation value = function
       Some (annotation, value)
   | _ -> None
 
+(* The scope entry of an operator name, if a [syntax] declaration gives it:
+   one in scope, or one of the module that qualifies the operator. *)
+let notation_entry e ctx name origin =
+  match
+    if qualified_operator origin then
+      Option.bind (qualifier e origin) (fun scope -> Scope.find scope name)
+    else if lookup ctx name < 0 then Scope.find e.scope name
+    else None
+  with
+  | Some { Scope.entity = Notation _; _ } as entry -> entry
+  | _ -> None
+
 let rec check e ctx (expr : Parse.expr) expected =
   Core.tick e.core;
   Core.set_origin e.core expr.first;
@@ -721,16 +733,14 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
           ),
         [] )
   | Mixfix.Operator (name, origin, arguments)
-    when (not (qualified_operator origin))
-         && lookup ctx name < 0
-         &&
-         match Scope.find e.scope name with
+    when match notation_entry e ctx name origin with
          | Some { entity = Notation _; _ } -> true
          | _ -> false -> (
       (* A notation from a [syntax] declaration: its target applied to the
          holes in the target's order, with the names in binder holes bound in
-         the argument they belong to. *)
-      match Scope.find e.scope name with
+         the argument they belong to. A qualified one, as [x SR.≈⟨ p ⟩ y],
+         is the notation of that module. *)
+      match notation_entry e ctx name origin with
       | Some { entity = Notation notation; _ } ->
           let holes = Array.of_list arguments in
           let binder index =
@@ -766,8 +776,6 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
             Option.bind (qualifier e origin) (fun scope ->
                 Scope.find scope name)
           with
-          | Some { entity = Notation _; _ } ->
-              unsupported e origin.first "qualified syntax declaration"
           | Some entry -> head_of_entity e ctx origin.first entry.entity
           | None -> fail e origin.first ("not in scope: " ^ name)
         else head_of_name e ctx origin.first name

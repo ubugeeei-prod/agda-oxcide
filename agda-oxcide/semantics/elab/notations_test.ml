@@ -106,6 +106,20 @@ chain = 1 + 1 ≡⟨ refl ⟩ 2 ≡⟨ refl ⟩ 2 ∎
         "is not a function type";
       rejects ~modules "open import Lib hiding (plus)\na : ℕ\na = 1 ⊞ 2\n"
         "is not a function type");
+  it "should ensure that a qualified notation is its module's notation"
+    (fun () ->
+      (* [M.≈⟨_⟩] names the notation that [M] declares, as in
+         [x SR.≈⟨ p ⟩ y] for a reasoning module opened by name. *)
+      accepts
+        {|
+module M where
+  step : (x : ℕ) {y : ℕ} → y ≡ y → x ≡ y → x ≡ y
+  step x _ p = p
+  syntax step x q p = x ≈⟨ p ⟩ q
+  infixr 2 step
+t : 3 ≡ 3
+t = 3 M.≈⟨ refl ⟩ refl
+|});
   it "should resolve a qualified operator through its module's fixity"
     (fun () ->
       accepts
