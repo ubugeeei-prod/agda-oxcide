@@ -124,7 +124,7 @@ let cases =
       [ ".x/fixtures/git/standard_library/src" ],
       Check
         (Error
-           ".x/fixtures/git/standard_library/src/Data/Vec/Functional/Relation/Binary/Pointwise/Properties.agda:127:3: \
+           ".x/fixtures/git/standard_library/src/Data/Vec/Functional/Relation/Binary/Pointwise/Properties.agda:128:19: \
             typing: the type of the generated with-function is not \
             well-formed: an unsolved metavariable\n") );
     ( ".x/fixtures/git/standard_library/src/Algebra/Properties/CommutativeSemiring/Binomial.agda",
@@ -160,6 +160,9 @@ let cases =
         (Error
            ".x/fixtures/git/standard_library/src/Relation/Binary/TypeClasses.agda:13:25: \
             typing: unexpected hidden argument\n") );
+    ( ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda",
+      [ ".x/fixtures/git/standard_library/src" ],
+      Check (Ok 147) );
     ( ".x/fixtures/git/standard_library/src/Data/List/Membership/Setoid/Properties.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 451) );
@@ -207,6 +210,9 @@ let cases =
     ( ".x/fixtures/git/standard_library/src/Data/Word64/Base.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 4) );
+    ( ".x/fixtures/git/standard_library/src/Data/Word64/Properties.agda",
+      [ ".x/fixtures/git/standard_library/src" ],
+      Check (Ok 17) );
     ( ".x/fixtures/git/standard_library/src/Function/HalfAdjointEquivalence.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 28) );
