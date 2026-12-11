@@ -31,7 +31,7 @@ The TypeScript entrypoint `src/main.ts` composes the page.
 - `src/examples.ts` holds the curated modules.
 - `public/backend/worker.js` adapts the browser worker to agx's LSP entrypoint.
 
-[Design record](../../.x/decisions/0458_playground_typography.md)
+[Design record](../../.x/decisions/0459_playground_typography.md)
 
 ## Build and verify
 

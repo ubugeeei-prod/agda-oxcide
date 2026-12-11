@@ -1,4 +1,4 @@
-# 0458: Typeset the playground as a quiet expert tool
+# 0459: Typeset the playground as a quiet expert tool
 
 The playground from
 [`0383_editor_delivery_lanes`](0383_editor_delivery_lanes.md) proved that the checker runs in the browser. Its
