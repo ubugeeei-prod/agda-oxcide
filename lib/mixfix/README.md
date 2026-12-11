@@ -21,8 +21,13 @@ A section is written with a hole left open next to a name part, `_+ 1` or
 `1 +_`. It is the prefix or postfix operator that remains: `_∘ f ∘ g` is the
 function of the operand before `∘ (f ∘ g)`, and `_+ 1 + 2` does not parse.
 The first and the last hole of an operator with several parts can be left
-open in the same way. The caller says which tokens are such openings and
-supplies the meaning of the `Section` node.
+open in the same way, together or alone; both open give `Section_ends`. Inner
+holes are left open by a `Joined` token that writes consecutive name parts as
+one, such as `,_]` of `[_,_]`: one open inner hole gives a `Section` at
+`Within` that hole, and several give `Section_holes`. A first part resolved in
+a namespace arrives as a `Qualified_part`. The caller says which tokens are
+openings and gives the section nodes and their `Section_operand` placeholders
+their meaning.
 
 Candidates that share a first part are tried longest first. While an operator
 waits for its next name part, a token with that spelling ends the current hole

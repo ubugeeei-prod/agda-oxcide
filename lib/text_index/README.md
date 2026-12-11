@@ -3,14 +3,17 @@
 Map immutable source bytes to zero-based UTF-16 positions and back. Keep line
 starts/content ends plus scalar-aligned checkpoints every 64 bytes. Queries use
 binary search and bounded decoding around a checkpoint instead of rescanning a
-long line. Both conversion entrypoints return unboxed results and have checked
-zero-allocation contracts.
+long line. `position`, `byte_offset`, and `byte_offset_clamped` return unboxed
+results and have checked zero-allocation contracts. `byte_offset_prefix`
+resolves a position by scanning a source prefix within a byte budget, without
+building an index, and returns `None` when the budget is too small.
 
 CR, LF, and CRLF are explicit line endings. Byte positions inside a scalar or
-line ending clamp backward; reverse conversion rejects positions outside a line
-or splitting a surrogate pair. Malformed source bytes each occupy one recovery
-unit without rewriting the source. Protocol adapters may apply their own
-out-of-range policy before calling this strict API.
+line ending clamp backward. `byte_offset` rejects positions outside a line or
+splitting a surrogate pair; `byte_offset_clamped` instead clamps a column past
+the end of a line to that end; the language server uses it for editor
+ranges. Malformed source bytes each occupy one recovery unit without rewriting
+the source.
 
 Source bytes and line count are bounded. Tests check every byte alignment around
 checkpoints, seeded Unicode boundaries against the standard decoder, malformed
