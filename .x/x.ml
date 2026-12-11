@@ -95,6 +95,7 @@ let run arguments =
 
 let opam arguments = run ([ "opam"; "exec"; "--switch=."; "--" ] @ arguments)
 let build targets = opam ([ "dune"; "build" ] @ targets)
+let agx = "_build/default/agda-oxcide/bin/agx.exe"
 let verifier = "_build/default/.x/verify/verify.exe"
 let benchmark = "_build/default/.x/bench/bench.exe"
 let mutator = "_build/default/.x/mutate/mutate_run.exe"
@@ -365,9 +366,7 @@ let dispatch = function
   | "corpus" :: arguments ->
       build
         [ "--profile"; "dev"; "agda-oxcide/bin/agx.exe"; ".x/bench/bench.exe" ];
-      opam
-        (benchmark :: "corpus" :: "_build/default/agda-oxcide/bin/agx.exe"
-       :: arguments)
+      opam (benchmark :: "corpus" :: agx :: arguments)
   | [ "dashboard" ] -> dashboard ".x/bench/dashboard.svg"
   | [ "dashboard"; "--output"; output ] -> dashboard output
   | (("bench" | "bench-agda" | "profile") as action) :: arguments ->
@@ -375,9 +374,7 @@ let dispatch = function
       opam (benchmark :: action :: arguments)
   | "bench-lsp" :: arguments ->
       build_release_server ();
-      opam
-        (benchmark :: "bench-lsp" :: "_build/default/agda-oxcide/bin/agx.exe"
-       :: arguments)
+      opam (benchmark :: "bench-lsp" :: agx :: arguments)
   | "mutate" :: arguments ->
       build [ ".x/mutate/mutate_run.exe" ];
       opam (mutator :: arguments)
@@ -400,14 +397,7 @@ let dispatch = function
         | _ -> ".tools/benchmarks"
       in
       build_release_server ();
-      run
-        [
-          "node";
-          ".x/bench/collect.mjs";
-          "_build/default/agda-oxcide/bin/agx.exe";
-          benchmark;
-          output;
-        ]
+      run [ "node"; ".x/bench/collect.mjs"; agx; benchmark; output ]
   | _ -> invalid_arg "x: invalid task"
 
 let main () =
