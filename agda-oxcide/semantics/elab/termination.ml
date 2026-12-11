@@ -496,11 +496,16 @@ let check e group =
      group unfoldable, as before the walk, and only once a call of that caller
      is recorded: most walked functions record none. *)
   let structural = List.map (fun (id, _, _, _) -> (id, ref None)) functions in
+  (* Every caller is a function of the group. Another would count every
+     column. *)
+  let outside = ref (Some None) in
   let structural_of caller =
-    match List.assoc_opt caller structural with
-    | None -> None
-    | Some { contents = Some known } -> known
-    | Some cell ->
+    let cell =
+      Option.value (List.assoc_opt caller structural) ~default:outside
+    in
+    match !cell with
+    | Some known -> known
+    | None ->
         let known =
           if Options.without_k e.options then (
             restore ();

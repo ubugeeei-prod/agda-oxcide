@@ -1149,6 +1149,60 @@ let () =
       | App (App (_, left), right) ->
           require (left == right) "a repeated value was read back twice"
       | _ -> fail "expected an application of the pair");
+  it "should keep a quotation table's entries as it grows" (fun () ->
+      let table = Eval.Quoted.create () in
+      let count = 3 * Eval.Quoted.initial_capacity in
+      let values = Array.init count (fun step -> VLit (Nat step)) in
+      let terms = Array.init count (fun step -> Lit (Nat step)) in
+      let hash value = Eval.Quoted.hash_key value 0 in
+      Array.iteri
+        (fun step value ->
+          Eval.Quoted.add table ~hash:(hash value) value 0 terms.(step))
+        values;
+      require
+        (Array.length table.Eval.Quoted.levels > Eval.Quoted.initial_capacity)
+        "the table did not grow";
+      (* Probing stops after eight slots, so a value can go unrecorded, but a
+         recorded value keeps its own term through each doubling. *)
+      let found = ref 0 in
+      Array.iteri
+        (fun step value ->
+          match Eval.Quoted.find table ~hash:(hash value) value 0 with
+          | This term ->
+              require (term == terms.(step)) "a value found another term";
+              incr found
+          | Null -> ())
+        values;
+      require (2 * !found > count) "most recorded values were lost";
+      (* Identity, not structure, finds an entry. *)
+      let copy = VLit (Nat 0) in
+      match Eval.Quoted.find table ~hash:(hash copy) copy 0 with
+      | This _ -> fail "a structurally equal value found an entry"
+      | Null -> ());
+  it "should read a chain deeper than the sharing threshold back whole"
+    (fun () ->
+      let st = create () in
+      let pair = add st "pair" set Axiom in
+      (* The table starts partway down the chain, so most levels are looked up
+         in it, and a missed lookup reads the level back again. *)
+      let depth = 6000 in
+      let rec graph step inner =
+        if step > depth then inner
+        else
+          graph (step + 1)
+            (VDef (pair, [ EApp inner; EApp inner; EApp (VLit (Nat step)) ]))
+      in
+      let rec check step term =
+        match term with
+        | Lit (Nat 0) -> equal_int ~expected:0 step
+        | App (App (App (Def head, Lit (Nat found)), left), _) ->
+            require
+              (head = pair && found = step)
+              "a level of the chain was read back wrongly";
+            check (step - 1) left
+        | _ -> fail "expected an application of the pair"
+      in
+      check depth (Eval.quote st 0 (graph 1 (VLit (Nat 0)))));
   it "should charge list conversion only for the visible text suffix" (fun () ->
       let run steps =
         let st = create ~max_steps:steps () in
