@@ -54,14 +54,14 @@ and cubical features remain open. [Roadmap](agda-oxcide/roadmap.md)
 
 | Compatibility corpus | Modules accepted |
 | --- | ---: |
-| Agda standard library | 691 / 1,187 |
+| Agda standard library | 694 / 1,187 |
 | Cubical | 1 / 1,091 |
-| agda-categories | 100 / 502 |
+| agda-categories | 115 / 502 |
 | agda2hs libraries | 0 / 103 |
 | Agda primitive modules | 0 / 36 |
 
-The table records direct `agx check` results at `8ef6d7b` against the pinned
-revisions on 2026-12-11. [Compatibility run](.x/bench/history/2026_12_11_fixture_compatibility/README.md)
+The table records 2,919 completed `agx check` outcomes at `f102778`
+against the pinned revisions on 2026-12-11. [Compatibility run](.x/bench/history/2026_12_11_fixture_compatibility_f102778/README.md)
 
 For 32 modules importing `Data.Nat.Properties`, sharing checked import state
 reduced median serial check time from 14.18 s to 1.59 s. Peak memory measured
