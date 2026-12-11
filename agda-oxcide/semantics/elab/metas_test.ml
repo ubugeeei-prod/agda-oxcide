@@ -82,6 +82,40 @@ x = P (λ A → A → A)
       accepts (source "Set₁");
       rejects (source "Set₂") "Set₁ !=< Set₂");
 
+  it "should compare calls of a function declared ahead of its clauses"
+    (fun () ->
+      (* Agda 2.8.0 does not wait for [Coeff]'s clauses to solve [i]. *)
+      accepts
+        {|
+data Flat : ℕ → Set
+Coeff : ℕ → Set
+Normalised : ∀ {i} → List (Coeff i) → Set
+
+data Flat where
+  K : Flat zero
+  S : ∀ {n} (xs : List (Coeff n)) {xn : Normalised xs} → Flat (suc n)
+
+Coeff n = Flat n
+
+Normalised _ = ℕ
+|};
+      (* Nor does it wait to find that the arguments differ. *)
+      rejects
+        {|
+F : ℕ → Set
+
+postulate x : F (suc zero)
+
+G : F zero → Set
+G y = ℕ
+
+z : Set
+z = G x
+
+F n = ℕ
+|}
+        "F 1 !=< F 0");
+
   it "should skip the arguments a recursive call only passes on" (fun () ->
       (* Upstream's polarity: [go]'s where-module parameters reach it only
          through its own recursive call, so they are nonvariant and the

@@ -1470,6 +1470,38 @@ let () =
       in
       check (Body (Lit (Nat 1))) ~expected:false;
       mismatch (fun () -> check (Body (Var 0)) ~expected:true));
+  it "should compare calls of a function that awaits its clauses" (fun () ->
+      let st = create ~max_steps:4096 () in
+      let nat, _, _ = naturals st in
+      let declare name =
+        let type_ = Pi (explicit "n", Def nat, set) in
+        add_global st ~name ~type_ ~type_value:(eval st [] type_)
+          (Function { tree = None; constant = None; builtin = None })
+      in
+      let pending = declare "F" and other = declare "G" in
+      let call id blocker argument =
+        VBlocked (id, [ EApp argument ], undefined blocker)
+      in
+      let meta = fresh_meta st in
+      (* Upstream does not block on missing clauses: it compares arguments. *)
+      Unify.equate st 1
+        (call pending pending (VFlex (meta, [ EApp (variable 0) ])))
+        (call pending pending (variable 0));
+      require
+        (Unify.convertible st 1
+           (VFlex (meta, [ EApp (variable 0) ]))
+           (variable 0))
+        "the argument was not compared";
+      mismatch (fun () ->
+          Unify.equate st 1
+            (call pending pending (VLit (Nat 1)))
+            (call pending pending (VLit (Nat 0))));
+      (* A call stuck on another function's clauses still waits. *)
+      let waiting = fresh_meta st in
+      Unify.equate st 1
+        (call pending other (VFlex (waiting, [ EApp (variable 0) ])))
+        (call pending other (variable 0));
+      assert_eq ~expected:false (meta_solved st waiting));
   it "should count neither own recursive arguments nor solved metavariables"
     (fun () ->
       let st = create ~max_steps:4096 () in

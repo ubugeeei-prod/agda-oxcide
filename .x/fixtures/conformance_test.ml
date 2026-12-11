@@ -176,9 +176,8 @@ let cases =
       [ ".x/fixtures/git/standard_library/src" ],
       Check
         (Error
-           ".x/fixtures/git/standard_library/src/Data/Record.agda:164:50: \
-            typing: unsolved metavariable: this implicit argument cannot be \
-            inferred\n") );
+           ".x/fixtures/git/standard_library/src/Data/Record.agda:175:54: \
+            typing: could not parse this operator application\n") );
     ( ".x/fixtures/git/standard_library/src/Data/String/Properties.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 27) );

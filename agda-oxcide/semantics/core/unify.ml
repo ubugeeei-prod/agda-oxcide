@@ -339,8 +339,16 @@ and unify st solving level left right =
     | ( VBlocked (left_id, left_spine, left_blocker),
         VBlocked (right_id, right_spine, right_blocker) )
       when left_id = right_id ->
-        let left_blocker = settled_or_frozen st left_blocker
-        and right_blocker = settled_or_frozen st right_blocker in
+        (* A function declared ahead of its clauses is neutral until they
+           arrive. Upstream does not block on missing clauses, so it
+           compares two of its calls by their arguments. *)
+        let undefined_here blocker =
+          if is_undefined blocker && undefined_function blocker = left_id then
+            rigid
+          else settled_or_frozen st blocker
+        in
+        let left_blocker = undefined_here left_blocker
+        and right_blocker = undefined_here right_blocker in
         if left_blocker = rigid && right_blocker = rigid then
           unify_stuck_spines st solving level left_id left_spine right_spine
         else if
