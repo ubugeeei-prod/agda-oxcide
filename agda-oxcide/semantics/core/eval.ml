@@ -180,6 +180,45 @@ type rewrite_match = Matched | Unmatched | Waiting of int
 
 let[@inline] rewriting_active st = Iarray.length st.rewriting.heads <> 0
 
+let with_operand_capture st operation (action @ local) =
+  let previous = st.operand_capture in
+  st.operand_capture <- Some { operation; operands = [||]; next_operand = 0 };
+  Fun.protect ~finally:(fun () -> st.operand_capture <- previous) action
+
+let captured_operand st computation =
+  match st.operand_capture with
+  | None -> None
+  | Some capture ->
+      let capacity = Array.length capture.operands in
+      let rec search left index =
+        if left = 0 then None
+        else
+          let index = if index = 0 then capacity - 1 else index - 1 in
+          match capture.operands.(index) with
+          | Some (value, operand) when value == computation -> Some operand
+          | Some _ -> search (left - 1) index
+          | None -> None
+      in
+      search capacity capture.next_operand
+
+let remember_operand st capture computation env body =
+  tick st;
+  (* TC computations are normally consumed in evaluation order. A bounded
+     window keeps the source of recent calls without retaining an entire
+     metaprogram's evaluation history. *)
+  if Array.length capture.operands = 0 then
+    capture.operands <- Array.make 64 None;
+  let index = capture.next_operand in
+  capture.operands.(index) <- Some (computation, { env; body });
+  capture.next_operand <-
+    (if index + 1 = Array.length capture.operands then 0 else index + 1);
+  computation
+
+let captures_operand st capture = function
+  | App (App (Def id, _), _) ->
+      id = capture.operation && rewrite_rules_for st id = []
+  | _ -> false
+
 type interval_view =
   | Interval_endpoint of primitive
   | Interval_meet of value * value
@@ -198,17 +237,22 @@ let rec eval st env term =
       | None -> VFlex (id, []))
   | Lam (binder, body) -> VLam (binder, { env; body })
   | Pi (binder, domain, body) -> VPi (binder, eval st env domain, { env; body })
-  | App (fn, argument) -> (
+  | App (fn, operand) -> (
       (* Most operands are variables: read them without the stack check,
          poll, and dispatch that a call to [eval] pays on entry. *)
       let argument =
-        match argument with
+        match operand with
         | Var index -> lookup env index
-        | _ -> eval st env argument
+        | _ -> eval st env operand
       in
-      match fn with
-      | App _ | Def _ -> eval_application st env fn argument []
-      | _ -> apply st (eval st env fn) argument)
+      match st.operand_capture with
+      | Some capture when captures_operand st capture fn ->
+          let computation = eval_application st env fn argument [] in
+          remember_operand st capture computation env operand
+      | _ -> (
+          match fn with
+          | App _ | Def _ -> eval_application st env fn argument []
+          | _ -> apply st (eval st env fn) argument))
   | Proj (record, field, projection) ->
       project st (eval st env record) field projection
   | Sort sort -> VSort (eval_sort st env sort)

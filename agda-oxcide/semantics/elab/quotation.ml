@@ -162,7 +162,7 @@ let rec mentions_number = function
       mentions_number level
   | Sort _ -> false
 
-let rec instantiate e token level env term =
+let rec instantiate ~read_back e token level env term =
   tick e.core;
   let head, arguments = Core.spine_view [] term in
   match head with
@@ -181,7 +181,9 @@ let rec instantiate e token level env term =
              && Core.convertible e.core level value
                   (Core.eval e.core env solution) ->
           (* The term that unquote gave the hole, as Agda solves it. *)
-          instantiate e token level env solution
+          instantiate ~read_back e token level env solution
+      | _, _ when not read_back ->
+          unsupported e token "quoteTC of a solution without recorded syntax"
       | value, _ ->
           let solution = Core.quote e.core level value in
           (* agx's value of [suc zero] is the literal [1]: the form of a
@@ -190,26 +192,26 @@ let rec instantiate e token level env term =
             unsupported e token
               "quoteTerm of a solved metavariable whose solution holds a \
                natural number";
-          instantiate e token level env solution)
+          instantiate ~read_back e token level env solution)
   | _ when arguments <> [] ->
       List.fold_left
         (fun head argument ->
-          App (head, instantiate e token level env argument))
-        (instantiate e token level env head)
+          App (head, instantiate ~read_back e token level env argument))
+        (instantiate ~read_back e token level env head)
         arguments
-  | Lam (binder, body) -> Lam (binder, under e token level env body)
+  | Lam (binder, body) -> Lam (binder, under ~read_back e token level env body)
   | Pi (binder, domain, codomain) ->
       Pi
         ( binder,
-          instantiate e token level env domain,
-          under e token level env codomain )
+          instantiate ~read_back e token level env domain,
+          under ~read_back e token level env codomain )
   | Proj (record, field, projection) ->
-      Proj (instantiate e token level env record, field, projection)
+      Proj (instantiate ~read_back e token level env record, field, projection)
   (* A sort is reflected from the value of its level. *)
   | _ -> term
 
-and under e token level env body =
-  instantiate e token (level + 1) (VRigid (level, []) :: env) body
+and under ~read_back e token level env body =
+  instantiate ~read_back e token (level + 1) (VRigid (level, []) :: env) body
 
 (* Whether de Bruijn index [index] occurs in [term]. *)
 let rec occurs index = function
@@ -228,16 +230,20 @@ let map_level f = function
   | Strict level -> Strict (f level)
   | sort -> sort
 
-(* The term without its innermost binder, which it does not use. *)
-let rec lower depth = function
-  | Var index when index > depth -> var (index - 1)
-  | Lam (binder, body) -> Lam (binder, lower (depth + 1) body)
+(* Remove unused variables at the front of a term's context. *)
+let rec lower count depth = function
+  | Var index when index >= depth + count -> var (index - count)
+  | Lam (binder, body) -> Lam (binder, lower count (depth + 1) body)
   | Pi (binder, domain, codomain) ->
-      Pi (binder, lower depth domain, lower (depth + 1) codomain)
-  | App (head, argument) -> App (lower depth head, lower depth argument)
+      Pi
+        ( map_tactic (lower count depth) binder,
+          lower count depth domain,
+          lower count (depth + 1) codomain )
+  | App (head, argument) ->
+      App (lower count depth head, lower count depth argument)
   | Proj (record, field, projection) ->
-      Proj (lower depth record, field, projection)
-  | Sort sort -> Sort (map_level (lower depth) sort)
+      Proj (lower count depth record, field, projection)
+  | Sort sort -> Sort (map_level (lower count depth) sort)
   | term -> term
 
 (* Whether [term] applies a projection to its record, which Agda writes as
@@ -259,7 +265,7 @@ let rec eta_contract e = function
       match eta_contract e body with
       | App (head, Var 0) as body
         when (not (occurs 0 head)) && not (projection e body) ->
-          lower 0 head
+          lower 1 0 head
       | body -> Lam (binder, body))
   | Pi (binder, domain, codomain) ->
       Pi (binder, eta_contract e domain, eta_contract e codomain)
@@ -500,7 +506,9 @@ and skip e count type_ =
 (* [quoteTerm term] for a [term] of type [type_] checked in [ctx]. *)
 let quote_term e ctx token term type_ =
   let kit = kit e token ~outer:ctx.level in
-  let term = eta_contract e (instantiate e token ctx.level ctx.env term) in
+  let term =
+    eta_contract e (instantiate ~read_back:true e token ctx.level ctx.env term)
+  in
   let reflected =
     reflect e kit ctx.level ctx.env
       (List.map Option.some ctx.types)
@@ -508,11 +516,7 @@ let quote_term e ctx token term type_ =
   in
   (reflected, VDef (kit.term_type, []))
 
-(* TC normalisation reads back a value, including reductions inside
-   arguments and binders. The TC operations preserve the lambda shape of
-   that result, while the surface [quoteTerm] eta-contracts its input. *)
-let reflect_normal_form e ctx kit value type_ =
-  let term = Core.quote e.core ctx.level value in
+let reflect_tc_term e ctx kit term type_ =
   let path_apply = builtin e "PATHAPPLY" in
   let rec representable term =
     tick e.core;
@@ -524,6 +528,9 @@ let reflect_normal_form e ctx kit value type_ =
                 (Core.short_name (Core.global e.core id).name))
     (* Agda 2.8.0 quotes a word literal with the constructor for naturals. *)
     | Meta _ | Lit (Word _) -> false
+    (* The ordinary reflector reduces redexes. TC needs the checked
+       application structure before evaluation can erase it. *)
+    | App ((Lam _ | Pi _ | Lit _ | Sort _), _) -> false
     | Lam (_, body) -> representable body
     | App (head, argument) | Pi (_, head, argument) ->
         representable head && representable argument
@@ -544,6 +551,40 @@ let reflect_normal_form e ctx kit value type_ =
          (List.map Option.some ctx.types)
          term expected)
   else None
+
+(* TC normalisation reads back a value, including reductions inside
+   arguments and binders. TC operations preserve the lambda shape of
+   their result, while the surface [quoteTerm] eta-contracts its input. *)
+let reflect_normal_form e ctx kit value type_ =
+  reflect_tc_term e ctx kit (Core.quote e.core ctx.level value) type_
+
+let reflect_operand e ctx kit token (operand : closure) type_ =
+  let rec prefix count env =
+    if env == ctx.env then Some count
+    else match env with _ :: rest -> prefix (count + 1) rest | [] -> None
+  in
+  let closed term = not (Core.free_in_prefix max_int term) in
+  let originally_closed = closed operand.body in
+  let body =
+    if originally_closed then Some operand.body
+    else
+      match prefix 0 operand.env with
+      | Some count when not (Core.free_in_prefix count operand.body) ->
+          Some (if count = 0 then operand.body else lower count 0 operand.body)
+      | _ -> None
+  in
+  Option.bind body (fun body ->
+      let depth = Core.depth e.core in
+      Fun.protect
+        ~finally:(fun () -> Core.restore_depth e.core depth)
+        (fun () ->
+          match instantiate ~read_back:false e token ctx.level ctx.env body with
+          | term ->
+              if originally_closed && not (closed term) then None
+              else reflect_tc_term e ctx kit term type_
+          | exception Error diagnostic
+            when String.starts_with ~prefix:"unsupported:" diagnostic.message ->
+              None))
 
 (* [Term → TC ⊤]: the type of [unquote]'s argument and of the metaprogram
    of a [@(tactic t)] attribute. *)

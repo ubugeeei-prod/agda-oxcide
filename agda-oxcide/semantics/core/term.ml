@@ -416,6 +416,15 @@ exception Invalid_function_sort
 exception Resource_exhausted of resource
 exception Internal of string
 
+(* Operand syntax kept while running a metaprogram. The produced value
+   identifies the particular application, including when its value is
+   definitionally equal to another application's value. *)
+type operand_capture = {
+  operation : int;
+  mutable operands : (value * closure) option array;
+  mutable next_operand : int;
+}
+
 type t = {
   mutable globals : global array;
   mutable global_count : int;
@@ -427,6 +436,7 @@ type t = {
   mutable solved : int;
   mutable solution_trail : (int * value option) list option;
   mutable preserved_meta_scopes : int list;
+  mutable operand_capture : operand_capture option;
   mutable fuel : int;
   mutable depth : int;
   max_depth : int;
@@ -542,6 +552,7 @@ let create ?(max_steps = 100_000_000) ?(max_depth = 20_000)
       solved = 0;
       solution_trail = None;
       preserved_meta_scopes = [];
+      operand_capture = None;
       fuel = max_steps;
       depth = 0;
       max_depth;
@@ -642,6 +653,7 @@ let fork st ~fuel =
     solved = st.solved;
     solution_trail = st.solution_trail;
     preserved_meta_scopes = st.preserved_meta_scopes;
+    operand_capture = None;
     fuel;
     depth = st.depth;
     max_depth = st.max_depth;

@@ -33,3 +33,6 @@ a concrete reflected term. Pinned Agda 2.8.0 accepts both cases, and
 rejects the fixture that requires the `word64` constructor.
 
 [TC normalisation and standard-library measurements](../bench/history/2026_12_12_tc_normal_forms/README.md)
+
+The [unreduced operand follow-up](0606_quote_tc_operand_syntax.md)
+adds capture and replay where checked syntax is available.

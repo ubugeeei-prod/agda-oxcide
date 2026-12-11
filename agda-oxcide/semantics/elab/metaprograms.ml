@@ -795,9 +795,20 @@ let rec run r ctx computation continuations =
           if mentions_stand_in r value then
             unsupported e r.token
               "quoteTC of a value that holds a withheld term";
-          proceed r ctx
-            (quote_value r ctx ~normalising:!(r.normalising) value (lazy type_))
-            continuations
+          let reflected =
+            if !(r.normalising) then
+              quote_value r ctx ~normalising:true value (lazy type_)
+            else
+              match
+                Option.bind (Core.captured_operand e.core computation)
+                  (fun operand ->
+                    Quotation.reflect_operand e ctx r.kit r.token operand
+                      (lazy type_))
+              with
+              | Some term -> eval e ctx term
+              | None -> withhold r ctx value (lazy type_)
+          in
+          proceed r ctx reflected continuations
       | Some "AGDATCMUNQUOTETERM", [ _; type_; term ] ->
           proceed r ctx (eval e ctx (unreflect r ctx term type_)) continuations
       | Some "AGDATCMGETTYPE", [ name_value ] ->
@@ -1162,9 +1173,14 @@ let start e ctx token =
     clause = None;
   }
 
+let capture_operands e (execute @ local) =
+  match builtin e "AGDATCMQUOTETERM" with
+  | Some operation -> Core.with_operand_capture e.core operation execute
+  | None -> execute ()
+
 (* Agda's [unquoteTactic]: run [tactic] on [hole], a new metavariable of
    [type_] applied to the context, reflected as [meta x []]. *)
-let run_on_hole r ctx tactic hole type_ =
+let run_on_hole r ctx (tactic @ local) hole type_ =
   let e = r.e in
   let meta =
     match Core.spine_view [] hole with
@@ -1175,12 +1191,15 @@ let run_on_hole r ctx tactic hole type_ =
   let reflected =
     App (App (Con r.kit.meta, Lit (Metavariable meta)), Con r.kit.nil)
   in
-  try ignore (run r ctx (Core.apply e.core tactic (eval e ctx reflected)) [])
-  with Failed message -> fail e r.token message
+  let execute () =
+    let tactic = tactic () in
+    ignore (run r ctx (Core.apply e.core tactic (eval e ctx reflected)) [])
+  in
+  try capture_operands e execute with Failed message -> fail e r.token message
 
 (* The tactic of an omitted argument. *)
 let run_tactic e ctx token tactic hole type_ =
-  run_on_hole (start e ctx token) ctx tactic hole type_
+  run_on_hole (start e ctx token) ctx (fun () -> tactic) hole type_
 
 (* [unquote tactic] against [expected]: the tactic, of type [Term → TC ⊤], is
    run on a new hole of type [expected], which is the result. *)
@@ -1191,7 +1210,7 @@ let unquote e ctx token tactic expected =
   in
   let r = start e ctx token in
   let hole = Metas.typed_meta e ctx token expected in
-  run_on_hole r ctx (eval e ctx tactic) hole expected;
+  run_on_hole r ctx (fun () -> eval e ctx tactic) hole expected;
   hole
 
 (* Agda's application of a macro: [m a₁ … aₙ] is [unquote (m a₁' … aₖ')]
@@ -1283,7 +1302,7 @@ let macro e ctx (atom : Parse.expr) trees expected =
   match (expected, rest) with
   | Some expected, [] ->
       let hole = Metas.typed_meta e ctx token expected in
-      run_on_hole r ctx (eval e ctx tactic) hole expected;
+      run_on_hole r ctx (fun () -> eval e ctx tactic) hole expected;
       (hole, expected, [])
   | _ ->
       (* Agda's [unquote v a b]: the hole is a function of new types, the
@@ -1313,7 +1332,7 @@ let macro e ctx (atom : Parse.expr) trees expected =
       (* As Agda checks the application against the type, before the
          tactic runs. *)
       Option.iter (Session.unify e ctx token type_) expected;
-      run_on_hole r ctx (eval e ctx tactic) hole hole_type;
+      run_on_hole r ctx (fun () -> eval e ctx tactic) hole hole_type;
       (applied, type_, [])
 
 (* [TC ⊤]. *)
@@ -1384,7 +1403,9 @@ let declarations e ctx token (kind : Parse.unquote) names value =
   Fun.protect
     ~finally:(fun () -> e.generated <- [])
     (fun () ->
-      (try ignore (run r ctx (eval e inner computation) [])
+      (try
+         capture_operands e (fun () ->
+             ignore (run r ctx (eval e inner computation) []))
        with Failed message -> fail e token message);
       (* Agda's [isDefined] for each name the declaration told. *)
       List.iter

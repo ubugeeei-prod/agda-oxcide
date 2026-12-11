@@ -30,3 +30,4 @@ ex29_extra_arguments_meet_the_type	reject	rejected	ch49_reflection/ex29_extra_ar
 ex30_inserted_lambdas_have_no_index	reject	rejected	ch49_reflection/ex30_inserted_lambdas_have_no_index.agda:25:11: typing: Nat ≡ Nat !=< Nat ≡ Bool
 ex31_generated_clauses_must_cover	reject	rejected	ch49_reflection/ex31_generated_clauses_must_cover.agda:15:1: typing: incomplete pattern matching: no clause covers (suc n)
 ex32_generated_recursion_must_terminate	reject	rejected	ch49_reflection/ex32_generated_recursion_must_terminate.agda:28:1: typing: termination checking failed for loop: a recursive call does not decrease any argument
+ex33_unreduced_tc_operands	accept	accepted

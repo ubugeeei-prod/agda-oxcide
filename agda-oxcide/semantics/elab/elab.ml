@@ -256,6 +256,7 @@ end = struct
       || session.core.postponed <> []
       || Option.is_some session.core.solution_trail
       || session.core.preserved_meta_scopes <> []
+      || Option.is_some session.core.operand_capture
       || session.definitions <> 0 || steps < 1_024
     then None
     else
