@@ -258,4 +258,8 @@ let () =
       in
       Snap.check ~file:".snap/fill_goals.snap"
         ~path:"agda-oxcide/lsp/.snap/fill_goals.snap"
-        (String.concat "\n" lines ^ "\n"))
+        (String.concat "\n" lines ^ "\n"));
+  it "should report lexical exhaustion while formatting as a resource error"
+    (fun () ->
+      let nested = String.concat "" (List.init 300 (fun _ -> "{- ")) in
+      rejected (-32001) (fun () -> formatting (open_ nested) (options ())))

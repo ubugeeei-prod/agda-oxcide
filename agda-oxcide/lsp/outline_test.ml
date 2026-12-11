@@ -143,4 +143,10 @@ let () =
       raises ~expected:"a resource error"
         ~matches:(function
           | Wire.Request_error (-32001, _) -> true | _ -> false)
-        (fun () -> ignore (outline (source 1000))))
+        (fun () -> ignore (outline (source 1000))));
+  it "should report lexical exhaustion as a resource error" (fun () ->
+      raises ~expected:"a resource error"
+        ~matches:(function
+          | Wire.Request_error (-32001, _) -> true | _ -> false)
+        (fun () ->
+          ignore (outline (String.concat "" (List.init 300 (fun _ -> "{- "))))))
