@@ -375,43 +375,43 @@ let dump_ir ~path ~display ~max_bytes ~check { stage; max_dump_bytes } source =
       with_native_entry ~path ~display ~check source
         (Clif_dump.render ~max_bytes:max_dump_bytes)
 
+let lint_diagnosis ~display ~source (diagnostic : Lint.diagnostic) =
+  let span ~start ~length =
+    Diag.span ~source ~path:display ~start ~length ~line:diagnostic.line
+      ~column:diagnostic.column ()
+  in
+  let fixes =
+    match diagnostic.fix with
+    | None -> []
+    | Some edit ->
+        [
+          {
+            Diag.span = span ~start:edit.start ~length:edit.removed;
+            replacement = edit.inserted;
+            message = "apply the formatting fix";
+          };
+        ]
+  in
+  {
+    Diag.severity = Warning;
+    code = "lint";
+    message = diagnostic.message;
+    primary =
+      {
+        span = span ~start:diagnostic.start ~length:diagnostic.length;
+        message = "";
+      };
+    related = [];
+    notes = [];
+    fixes;
+  }
+
 let lint_source ~mode ~color ~display ~source tokens =
   let result = Lint.inspect tokens in
   List.iter
-    (fun (diagnostic : Lint.diagnostic) ->
-      let span =
-        Diag.span ~source ~path:display ~start:diagnostic.start
-          ~length:diagnostic.length ~line:diagnostic.line
-          ~column:diagnostic.column ()
-      in
-      let fixes =
-        match diagnostic.fix with
-        | None -> []
-        | Some edit ->
-            let span =
-              Diag.span ~source ~path:display ~start:edit.start
-                ~length:edit.removed ~line:diagnostic.line
-                ~column:diagnostic.column ()
-            in
-            [
-              {
-                Diag.span;
-                replacement = edit.inserted;
-                message = "apply the formatting fix";
-              };
-            ]
-      in
+    (fun diagnostic ->
       Cli_io.write Cli_io.Stderr
-        (Diag.render ~color mode
-           {
-             severity = Warning;
-             code = "lint";
-             message = diagnostic.message;
-             primary = { span; message = "" };
-             related = [];
-             notes = [];
-             fixes;
-           }))
+        (Diag.render ~color mode (lint_diagnosis ~display ~source diagnostic)))
     result.diagnostics;
   if result.omitted <> 0 then (
     Cli_io.write Cli_io.Stderr
