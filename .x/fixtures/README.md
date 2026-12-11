@@ -14,7 +14,7 @@ produced. An infrastructure error is never an expected rejection.
 `positivity`, `termination`, and `unification`. The first line of each module
 names the upstream error, as in
 `-- Pinned Agda 2.8.0 rejects this module with [UnequalTerms].`, and
-`./x oracle` confirms that Agda reports it. `rejected_test.ml` requires agx to
+`./x oracle` confirms that Agda reports it. `check_outcome_test.ml` requires agx to
 exit with status 1 on every module and compares its compact diagnostics with
 the category's snapshot in `.snap/rejected_<category>.snap`. Agreement on
 rejection is checked; agreement on the reason is reviewed in the snapshot.
@@ -39,6 +39,16 @@ each selected case with pinned Agda, in a private copy of its declared files,
 requiring exit 42 and the recorded first error in the selected source. Run
 only this part of the oracle with
 `./x oracle --upstream-rejected`.
+
+[`upstream_accepted.tsv`](upstream_accepted.tsv) selects unchanged modules
+from Agda's `test/Succeed` directory. Each row gives a filename and an optional
+second column for supporting files in the same format as the rejection
+inventory. The include roots are `test/Succeed` and `test/`. Each Dune test
+requires agx to exit 0 and report that it checked the selected source.
+Warnings are allowed. Run the suite with
+`dune build @.x/fixtures/upstream_accepted/runtest`. `./x oracle` also checks
+the selected modules with pinned Agda using private copies of the declared
+inputs. Select only that suite with `./x oracle --upstream-accepted`.
 
 `owned/features/` transcribes every feature of the Agda user manual's
 language reference as owned cases, one directory per manual page in reading
