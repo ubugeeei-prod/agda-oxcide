@@ -25,6 +25,10 @@ test("links to the documentation and the repository", async ({ page }) => {
     documentation,
   );
   await expect(links.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", repository);
+  await expect(links.getByRole("link", { name: "Playground" })).toHaveAttribute(
+    "href",
+    "playground/",
+  );
   await expect(page.getByRole("link", { name: "Read the documentation" })).toHaveAttribute(
     "href",
     documentation,
@@ -58,6 +62,7 @@ test("keeps the page within a 320 pixel viewport", async ({ page }) => {
   expect(scrollWidth).toBe(clientWidth);
   await expect(page.getByRole("heading", { level: 1 })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("link", { name: "GitHub" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("link", { name: "Playground" })).toBeInViewport({ ratio: 1 });
 });
 
 test("shows a visible focus ring on its links", async ({ page }) => {

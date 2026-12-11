@@ -36,7 +36,10 @@ the handoff's filter.
 script. Its lengths are the handoff's container units on an 8 : 5 canvas,
 limited by the window's height so the composition fits wide windows. Below
 56rem the name, the sentence, and the figure stack in that order. The red
-stone lies over `#7c252b` in soft light at opacity 0.7.
+stone lies in soft light at opacity 0.7 over `#7c252b` and over the figure,
+which is at opacity 0.85. Offsets are calibrated to the owner's reference
+screenshot, as the decision record explains. The masthead links to the
+documentation, the repository, and the playground.
 
 ## Playground
 

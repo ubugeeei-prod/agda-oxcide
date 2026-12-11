@@ -61,12 +61,14 @@ a:focus-visible {
   background: var(--red);
 }
 
-/* Red stone: a texture made for this design, laid over the red in soft light. */
+/* Red stone: a texture made for this design, laid in soft light over the
+   red and the figure, so the engraving reads as printed on the stone. The
+   name, painted after it at the same level, stays clear. */
 .brand-canvas::before {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: 0;
+  z-index: 2;
   background: url("/design/agda-oxcide/assets/red-stone.png") center / 100% auto;
   filter: grayscale(1) brightness(1.9);
   mix-blend-mode: soft-light;
@@ -79,7 +81,7 @@ a:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: calc(2.22 * var(--u)) 3.61cqw;
+  padding: calc(2.16 * var(--u)) 3.23cqw calc(2.22 * var(--u)) 3.35cqw;
 }
 
 .home {
@@ -99,39 +101,44 @@ a:focus-visible {
 .title {
   position: absolute;
   z-index: 2;
-  top: calc(10.41 * var(--u));
-  left: 3.2cqw;
+  top: calc(10.28 * var(--u));
+  left: 2.95cqw;
   /* The name breaks only after its hyphen. */
   width: min-content;
   margin: 0;
-  font-size: calc(18.25 * var(--u));
+  font-size: calc(18.39 * var(--u));
   font-weight: 580;
   font-stretch: 88%;
   line-height: 0.84;
   letter-spacing: -0.065em;
 }
 
+/* The handoff places the brand figure at 59.03% wide, 2.43% past the right
+   edge, and 7.77% down. These values, like the text offsets above, are
+   calibrated to the owner's reference screenshot, which differs from the
+   handoff's percentages by up to 5px. */
 .archive {
   position: absolute;
   inset: 0;
   z-index: 1;
   margin: 0;
+  opacity: 0.85;
   pointer-events: none;
 }
 
 .archive img {
   position: absolute;
-  top: calc(4.856 * var(--u));
-  right: calc(-2.43 * var(--u));
-  width: calc(59.03 * var(--u));
+  top: calc(4.527 * var(--u));
+  right: calc(-2.647 * var(--u));
+  width: calc(59.33 * var(--u));
   height: auto;
 }
 
 .introduction {
   position: absolute;
   z-index: 3;
-  bottom: calc(4.17 * var(--u));
-  left: 3.75cqw;
+  bottom: calc(3.91 * var(--u));
+  left: 3.43cqw;
   font-size: max(calc(1.53 * var(--u)), 1rem);
   font-weight: 400;
   line-height: 1.33;
@@ -169,8 +176,15 @@ a:focus-visible {
     font-size: 1.75rem;
   }
 
+  .masthead {
+    align-items: flex-start;
+  }
+
   .masthead nav {
-    gap: 1.25rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.25rem 1.25rem;
+    padding-top: 0.375rem;
     font-size: 0.9375rem;
   }
 

@@ -20,6 +20,19 @@ images. It replaces the screenshot measurements of
   handoff's 8 : 5 geometry. The unit is the smaller of 1% of the width and
   1.6% of the height, so the composition fits wide windows. Below 56rem the
   name, the sentence, and the figure stack.
+- The owner's reference screenshot and the handoff's brand CSS disagree by up
+  to 5px, and the screenshot's figure is softer. The landing page follows
+  the screenshot: the offsets, the heading's size (18.39 units, not 18.25),
+  and the figure's box are calibrated to its measured boxes, and every text
+  box and the figure land within 2px of it at 1564 × 978. The stone lies in
+  soft light over the figure as well as the red, and the figure is at
+  opacity 0.85. The handoff's SVG rendered as is gives the same flat,
+  brighter ink as our images, so the softer tone is not in the SVG. The
+  composite was chosen by measuring the mean ink of the linework against the
+  screenshot: (189, 172, 164) against (192, 171, 166), with the stone
+  crossing the lines. The screenshot's lines are still a little more broken
+  than ours.
+- The landing page adds a Playground link after GitHub, in the same style.
 - The playground loads `styles.css`, then `playground-refinement.css`, then
   `playground.css`, on `<body class="playground-page" data-texture="subtle">`.
   The DOM uses the handoff's classes: the frontispiece with the wordmark and
