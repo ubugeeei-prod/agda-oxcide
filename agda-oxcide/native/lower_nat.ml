@@ -162,17 +162,23 @@ let lower checked ~entry:id =
   | Core.Resource_exhausted Core.Literal -> Error Out_of_range
   | Cranelift.Error message -> Error (Backend_error message)
 
-let run native =
-  try
-    let result = Cranelift.run native.program ~entry:native.entry in
-    if result = Int64.of_int native.expected then Ok native.expected
-    else Error (Backend_error "native natural result disagrees with lowering")
+(* Report a Cranelift failure in the entry as a backend error. *)
+let backend operation native =
+  try operation native.program ~entry:native.entry
   with Cranelift.Error message -> Error (Backend_error message)
+
+let run native =
+  backend
+    (fun program ~entry ->
+      if Cranelift.run program ~entry = Int64.of_int native.expected then
+        Ok native.expected
+      else Error (Backend_error "native natural result disagrees with lowering"))
+    native
 
 let object_code native =
-  try Ok (Cranelift.object_code native.program ~entry:native.entry)
-  with Cranelift.Error message -> Error (Backend_error message)
+  backend
+    (fun program ~entry -> Ok (Cranelift.object_code program ~entry))
+    native
 
 let dump native =
-  try Ok (Cranelift.dump native.program ~entry:native.entry)
-  with Cranelift.Error message -> Error (Backend_error message)
+  backend (fun program ~entry -> Ok (Cranelift.dump program ~entry)) native

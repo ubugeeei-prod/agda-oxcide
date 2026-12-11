@@ -168,19 +168,26 @@ let lower checked ~entry:id =
   | Refused error -> Error error
   | Cranelift.Error message -> Error (Backend_error message)
 
-let run native =
-  try
-    match Cranelift.run native.program ~entry:native.entry with
-    | 0L -> Ok false
-    | 1L -> Ok true
-    | _ ->
-        Error (Backend_error "native Boolean result outside its representation")
+(* Report a Cranelift failure in the entry as a backend error. *)
+let backend operation native =
+  try operation native.program ~entry:native.entry
   with Cranelift.Error message -> Error (Backend_error message)
+
+let run native =
+  backend
+    (fun program ~entry ->
+      match Cranelift.run program ~entry with
+      | 0L -> Ok false
+      | 1L -> Ok true
+      | _ ->
+          Error
+            (Backend_error "native Boolean result outside its representation"))
+    native
 
 let object_code native =
-  try Ok (Cranelift.object_code native.program ~entry:native.entry)
-  with Cranelift.Error message -> Error (Backend_error message)
+  backend
+    (fun program ~entry -> Ok (Cranelift.object_code program ~entry))
+    native
 
 let dump native =
-  try Ok (Cranelift.dump native.program ~entry:native.entry)
-  with Cranelift.Error message -> Error (Backend_error message)
+  backend (fun program ~entry -> Ok (Cranelift.dump program ~entry)) native
