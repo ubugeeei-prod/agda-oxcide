@@ -1052,3 +1052,41 @@ module LevelOrder where
 
   _ : fits true set-a (set-a ∷ set-a ∷ []) ≡ true
   _ = refl
+
+------------------------------------------------------------------------
+-- Zero is the only addend that returns the other
+
+-- `invert_successor_sum` in `unify.ml` solves `?x + m ≟ m`, with m a
+-- variable, by assigning zero (record 0473). Committing to one solution is
+-- sound only when the equation has no other; otherwise the checker would
+-- fix a value that the program leaves open, as the pattern fragment
+-- section explains. `zero-solves` and `only-zero` prove
+-- that zero solves `x + m ≡ m` for every m and that no other x does, so
+-- the assignment loses no solution whatever m later becomes.
+--
+-- The model is addition on ℕ with Agda's clauses. It does not model the
+-- unifier, the forms it leaves open, such as `?x + suc m ≟ suc m`, or
+-- metavariables; it is a specification of the rule, not a proof about
+-- `unify.ml`.
+module ZeroSum where
+  data Empty : Set where
+
+  suc-injective : ∀ {m n} → suc m ≡ suc n → m ≡ n
+  suc-injective refl = refl
+
+  +-suc : ∀ m n → m + suc n ≡ suc (m + n)
+  +-suc zero n = refl
+  +-suc (suc m) n rewrite +-suc m n = refl
+
+  -- A successor never returns its second addend.
+  never-back : ∀ x m → suc (x + m) ≡ m → Empty
+  never-back x zero ()
+  never-back x (suc m) p rewrite +-suc x m = never-back x m (suc-injective p)
+
+  zero-solves : ∀ m → zero + m ≡ m
+  zero-solves m = refl
+
+  only-zero : ∀ x m → x + m ≡ m → x ≡ zero
+  only-zero zero m _ = refl
+  only-zero (suc x) m p with never-back x m p
+  ... | ()

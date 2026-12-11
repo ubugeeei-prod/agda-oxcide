@@ -17,3 +17,12 @@ rejected. The unifier lane agreed to this change in
 
 `Data.Integer.Properties` now stops at 1344:15, an unsolved implicit
 argument of `comm∧idˡ⇒idʳ`.
+
+## Specification
+
+Module `ZeroSum` of [`unify.agda`](../../agda-oxcide/semantics/core/unify.agda)
+proves on ℕ with Agda's clauses for addition that zero solves `x + m ≡ m`
+for every m (`zero-solves`) and that no other x does (`only-zero`). The
+assignment therefore loses no solution, whatever m later becomes. This is
+a specification proof about addition, not a proof about `unify.ml`; the
+cases in `metas_test.ml` check the implementation.
