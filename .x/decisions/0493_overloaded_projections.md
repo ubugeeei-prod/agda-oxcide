@@ -38,3 +38,48 @@ postulated record value that makes the name ambiguous, and copies of one
 projection made with different parameters. The corpus comparison on a testbox
 (base `a7314656`) accepted 2 more `standard_library` modules and 14 more
 `agda_categories` modules, with no module regressing.
+
+## Update: copies and qualified names
+
+The agda-categories corpus showed three gaps, and the rule changed as
+follows:
+
+- A copy remembers its original projection together with the position of
+  the record value among its own arguments. Applying a module again keeps
+  the origin while that position is not among the arguments it supplies.
+  Before, a module applied to all of its parameters lost the origin of a
+  copy it had made, and `Categories.Morphism.Isomorphism` saw two candidates
+  where Agda sees one.
+- A definition copied in a record's module after its fields takes the
+  record's value, and Agda treats it as projection-like. It matches exactly
+  when the principal argument has that record type. Applying a module keeps
+  this while the value is not supplied. Any other copy from a given value is
+  tried with its whole type, so it matches only when its first argument has
+  the record type. Among a record's fields, the context binds the earlier
+  fields as variables, as in Agda, so a copy made there from a field can
+  match through that field's type: Agda then reports several candidates
+  too. This replaces the earlier projection-like guess from argument
+  counts, which matched module parameters of a record type.
+- A qualified name looks in every module of its first name, as Agda's
+  `resolveName` does, and fields with different projections found there
+  are candidates of one overloaded projection. Joining modules of one name
+  used to drop such a name (`dinatural.α` in `Categories.Diagram.End`,
+  `Equiv.sym` in `Categories.Diagram.Pullback.Properties`).
+
+The feature cases `ch24_copatterns/ex16` to `ex19` pin these verdicts, and
+each was checked against pinned Agda 2.8.0.
+
+Two refinements came with `--no-projection-like` support (decision 0539):
+
+- A copy of a projection that is given a variable for the record value
+  stays a projection of that variable's slot, as Agda's `copyDef` keeps it,
+  unless the module was checked with `--no-projection-like`. Inside the
+  module the copy already takes the variable; outside, the variable is an
+  argument again. A group of copies of one projection is represented by a
+  copy that still takes the record value where there is one.
+- Opening keeps distinct definitions of a field name side by side even when
+  they copy one projection, as Agda's scope checker keeps distinct names.
+  They count as one candidate only where the name is used. Before, the later
+  one replaced the other, so a projection opened beside a copy from a given
+  variable was no longer overloaded and its use was not refused as Agda
+  refuses it.
