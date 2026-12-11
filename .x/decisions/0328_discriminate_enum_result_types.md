@@ -23,4 +23,7 @@ counterparts. The executable cases also cover ambiguous equal heads, an
 unresolved alternative, an impossible residual equality, and rollback of
 parameter assignments made during a failed probe.
 
+The [compatibility replay and performance samples](../bench/history/2026_12_11_enum_result_types/README.md)
+record the changed first diagnostic and the cost on accepted controls.
+
 [Agda 2.8.0 constructor-headed inversion](https://hackage-content.haskell.org/package/Agda-2.8.0/docs/Agda-TypeChecking-Injectivity.html)
