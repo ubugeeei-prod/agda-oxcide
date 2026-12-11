@@ -62,37 +62,34 @@ let prove sync (files @ local) document =
       | _ -> Workspace.prove document)
   | _ -> Workspace.prove document
 
+(* An error in an imported file is reported with that file's position. *)
+let check_error document (error : Check.diagnostic) =
+  match error.file with
+  | None ->
+      diagnostic document ~severity:1 ~start:error.start ~length:error.length
+        error.message
+  | Some path ->
+      unplaced_error
+        (Printf.sprintf "%s:%d:%d: %s" path error.line error.column
+           error.message)
+
+let lint_warnings document =
+  match Workspace.lint document with
+  | Error _ -> []
+  | Ok report ->
+      List.map
+        (fun (warning : Lint.diagnostic) ->
+          diagnostic document ~severity:2 ~start:warning.start
+            ~length:warning.length warning.message)
+        report.diagnostics
+
 let diagnostics document checked =
   let messages =
     try
       let checked =
-        match checked with
-        | None -> []
-        | Some (error : Check.diagnostic) -> (
-            match error.file with
-            | None ->
-                [
-                  diagnostic document ~severity:1 ~start:error.start
-                    ~length:error.length error.message;
-                ]
-            | Some path ->
-                [
-                  unplaced_error
-                    (Printf.sprintf "%s:%d:%d: %s" path error.line error.column
-                       error.message);
-                ])
+        Option.to_list (Option.map (check_error document) checked)
       in
-      let linted =
-        match Workspace.lint document with
-        | Error _ -> []
-        | Ok report ->
-            List.map
-              (fun (error : Lint.diagnostic) ->
-                diagnostic document ~severity:2 ~start:error.start
-                  ~length:error.length error.message)
-              report.diagnostics
-      in
-      checked @ linted
+      checked @ lint_warnings document
     with Index.Resource_exhausted ->
       [ unplaced_error "position index resource budget exhausted" ]
   in
