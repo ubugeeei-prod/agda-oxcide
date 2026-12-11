@@ -143,6 +143,106 @@ let withs cursor =
   done;
   List.rev !withs
 
+let module_name cursor =
+  if kind cursor = Lex.Name then qualified_name cursor
+  else fail cursor "expected a module name"
+
+(* [M e using (x)] after an [open]. *)
+let opened_module cursor first =
+  let name = module_name cursor in
+  let arguments = module_arguments cursor in
+  let directive = directive cursor in
+  { token = first; decl = Open { name; arguments; directive } }
+
+(* [unfolding x y] at the start of an [opaque] block. *)
+let unfolding cursor first =
+  ignore (take cursor);
+  let names = ref [] in
+  while kind cursor = Lex.Name do
+    names := qualified_name cursor :: !names
+  done;
+  if !names = [] then fail cursor "expected a name to unfold";
+  { token = first; decl = Unfolding (List.rev !names) }
+
+(* [unquoteDecl x y = e] or [unquoteDef x = e]. *)
+let unquote cursor first =
+  ignore (take cursor);
+  if keyword cursor "data" then unsupported cursor "unquoteDecl data";
+  let names = ref [] in
+  while kind cursor = Lex.Name do
+    names := take cursor :: !names
+  done;
+  if !names = [] then fail cursor "expected a name to define";
+  expect cursor Lex.Equals;
+  let value = expression cursor in
+  { token = first; decl = Unquote { names = List.rev !names; value } }
+
+(* [pattern p x {y} = e], or a lone [pattern] record directive at the end of
+   a record. *)
+let pattern_synonym cursor first =
+  ignore (take cursor);
+  if kind cursor = Lex.End then { token = first; decl = Record_directive first }
+  else
+    let name = name cursor in
+    let parameters = ref [] in
+    let running = ref true in
+    while !running do
+      match kind cursor with
+      | Lex.Name -> parameters := (take cursor, Explicit) :: !parameters
+      | Lex.Left_brace | Lex.Left_instance ->
+          let visibility = hidden_open cursor in
+          if kind cursor <> Lex.Name then
+            fail cursor "expected the name of a parameter";
+          let parameter = take cursor in
+          close_group cursor visibility;
+          parameters := (parameter, visibility) :: !parameters
+      | _ -> running := false
+    done;
+    expect cursor Lex.Equals;
+    let body = expression cursor in
+    {
+      token = first;
+      decl = Pattern_synonym { name; parameters = List.rev !parameters; body };
+    }
+
+(* [syntax f x (λ y → B) = notation]: the notation of [f], with holes for
+   its arguments and binders over them. *)
+let syntax cursor first =
+  ignore (take cursor);
+  let name = name cursor in
+  let arguments = ref [] in
+  while kind cursor <> Lex.Equals do
+    match kind cursor with
+    | Lex.Name | Lex.Underscore -> arguments := Hole (take cursor) :: !arguments
+    | Lex.Left_paren ->
+        ignore (take cursor);
+        expect cursor Lex.Lambda;
+        let binders = ref [] in
+        while kind cursor = Lex.Name || kind cursor = Lex.Underscore do
+          binders := take cursor :: !binders
+        done;
+        if !binders = [] then fail cursor "expected a binder name";
+        expect cursor Lex.Arrow;
+        if kind cursor <> Lex.Name then
+          fail cursor "expected the name of a hole";
+        let body = take cursor in
+        expect cursor Lex.Right_paren;
+        arguments := Binding (List.rev !binders, body) :: !arguments
+    | _ -> fail cursor "expected an argument of the syntax declaration"
+  done;
+  expect cursor Lex.Equals;
+  let notation = ref [] in
+  while kind cursor <> Lex.End && kind cursor <> Lex.Semicolon do
+    notation := take cursor :: !notation
+  done;
+  if !notation = [] then fail cursor "expected a notation";
+  {
+    token = first;
+    decl =
+      Syntax
+        { name; arguments = List.rev !arguments; notation = List.rev !notation };
+  }
+
 (* The telescope of a module: parameters, and between them [(open M e)] or
    [(let open M e)], which opens a module for the parameters after it and
    for the body. *)
@@ -159,16 +259,6 @@ let rec module_telescope cursor =
       local = Some declaration;
     }
   in
-  let opening () =
-    let first = take cursor in
-    let name =
-      if kind cursor = Lex.Name then qualified_name cursor
-      else fail cursor "expected a module name"
-    in
-    let arguments = module_arguments cursor in
-    let directive = directive cursor in
-    { token = first; decl = Open { name; arguments; directive } }
-  in
   let running = ref true in
   while !running do
     if
@@ -176,7 +266,7 @@ let rec module_telescope cursor =
       && matches cursor (cursor.position + 1) "open"
     then (
       ignore (take cursor);
-      let opened = opening () in
+      let opened = opened_module cursor (take cursor) in
       expect cursor Lex.Right_paren;
       params := !params @ [ local opened ] @ parameters cursor)
     else if starts_parenthesized cursor "let" then (
@@ -357,14 +447,7 @@ and declaration cursor =
           ignore (take cursor);
           if keyword cursor "import" then import cursor first ~opened:true
           else if keyword cursor "module" then module_ cursor first ~opened:true
-          else
-            let name =
-              if kind cursor = Lex.Name then qualified_name cursor
-              else fail cursor "expected a module name"
-            in
-            let arguments = module_arguments cursor in
-            let directive = directive cursor in
-            { token = first; decl = Open { name; arguments; directive } })
+          else opened_module cursor first)
         else if word cursor "import" then import cursor first ~opened:false
         else if word cursor "infix" then fixity cursor first Non
         else if word cursor "infixl" then fixity cursor first Left
@@ -380,25 +463,9 @@ and declaration cursor =
         else if word cursor "opaque" then block_of Opaque
         else if word cursor "macro" then block_of Macro
         else if word cursor "overlap" then block_of Overlap
-        else if word cursor "unfolding" then (
-          ignore (take cursor);
-          let names = ref [] in
-          while kind cursor = Lex.Name do
-            names := qualified_name cursor :: !names
-          done;
-          if !names = [] then fail cursor "expected a name to unfold";
-          { token = first; decl = Unfolding (List.rev !names) })
-        else if word cursor "unquoteDecl" || word cursor "unquoteDef" then (
-          ignore (take cursor);
-          if keyword cursor "data" then unsupported cursor "unquoteDecl data";
-          let names = ref [] in
-          while kind cursor = Lex.Name do
-            names := take cursor :: !names
-          done;
-          if !names = [] then fail cursor "expected a name to define";
-          expect cursor Lex.Equals;
-          let value = expression cursor in
-          { token = first; decl = Unquote { names = List.rev !names; value } })
+        else if word cursor "unfolding" then unfolding cursor first
+        else if word cursor "unquoteDecl" || word cursor "unquoteDef" then
+          unquote cursor first
         else if word cursor "constructor" then (
           ignore (take cursor);
           { token = first; decl = Record_constructor (name cursor) })
@@ -407,74 +474,8 @@ and declaration cursor =
           || word cursor "eta-equality"
           || word cursor "no-eta-equality"
         then { token = first; decl = Record_directive (take cursor) }
-        else if word cursor "pattern" then (
-          ignore (take cursor);
-          if kind cursor = Lex.End then
-            { token = first; decl = Record_directive first }
-          else
-            let name = name cursor in
-            let parameters = ref [] in
-            let running = ref true in
-            while !running do
-              match kind cursor with
-              | Lex.Name -> parameters := (take cursor, Explicit) :: !parameters
-              | Lex.Left_brace | Lex.Left_instance ->
-                  let visibility = hidden_open cursor in
-                  if kind cursor <> Lex.Name then
-                    fail cursor "expected the name of a parameter";
-                  let parameter = take cursor in
-                  close_group cursor visibility;
-                  parameters := (parameter, visibility) :: !parameters
-              | _ -> running := false
-            done;
-            expect cursor Lex.Equals;
-            let body = expression cursor in
-            {
-              token = first;
-              decl =
-                Pattern_synonym
-                  { name; parameters = List.rev !parameters; body };
-            })
-        else if word cursor "syntax" then (
-          ignore (take cursor);
-          let name = name cursor in
-          let arguments = ref [] in
-          while kind cursor <> Lex.Equals do
-            match kind cursor with
-            | Lex.Name | Lex.Underscore ->
-                arguments := Hole (take cursor) :: !arguments
-            | Lex.Left_paren ->
-                ignore (take cursor);
-                expect cursor Lex.Lambda;
-                let binders = ref [] in
-                while kind cursor = Lex.Name || kind cursor = Lex.Underscore do
-                  binders := take cursor :: !binders
-                done;
-                if !binders = [] then fail cursor "expected a binder name";
-                expect cursor Lex.Arrow;
-                if kind cursor <> Lex.Name then
-                  fail cursor "expected the name of a hole";
-                let body = take cursor in
-                expect cursor Lex.Right_paren;
-                arguments := Binding (List.rev !binders, body) :: !arguments
-            | _ -> fail cursor "expected an argument of the syntax declaration"
-          done;
-          expect cursor Lex.Equals;
-          let notation = ref [] in
-          while kind cursor <> Lex.End && kind cursor <> Lex.Semicolon do
-            notation := take cursor :: !notation
-          done;
-          if !notation = [] then fail cursor "expected a notation";
-          {
-            token = first;
-            decl =
-              Syntax
-                {
-                  name;
-                  arguments = List.rev !arguments;
-                  notation = List.rev !notation;
-                };
-          })
+        else if word cursor "pattern" then pattern_synonym cursor first
+        else if word cursor "syntax" then syntax cursor first
         else unsupported cursor ("declaration " ^ Lex.text cursor.tokens first)
     | Lex.End -> fail cursor "expected a declaration"
     | _ -> clause_or_signature cursor first
@@ -492,10 +493,7 @@ and declaration cursor =
 
 and import cursor first ~opened =
   ignore (take cursor);
-  let name =
-    if kind cursor = Lex.Name then qualified_name cursor
-    else fail cursor "expected a module name"
-  in
+  let name = module_name cursor in
   let arguments = module_arguments cursor in
   let alias =
     if word cursor "as" then (
