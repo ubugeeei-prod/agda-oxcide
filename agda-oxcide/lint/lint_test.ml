@@ -1,5 +1,5 @@
 let describe, require, equal_int = Test.(describe, require, equal_int)
-let fail, invalid_argument = Test.(fail, invalid_argument)
+let fail, invalid_argument, assert_eq = Test.(fail, invalid_argument, assert_eq)
 
 let () =
   describe "lint" @@ fun it ->
@@ -73,4 +73,14 @@ let () =
       equal_int ~expected:1 (List.length report.diagnostics);
       equal_int ~expected:5 report.total;
       equal_int ~expected:4 report.omitted;
-      require (not (Lint.clean report)) "omitted diagnostics became clean")
+      require (not (Lint.clean report)) "omitted diagnostics became clean");
+  it "should count columns inside a whitespace run kept before trailing blanks"
+    (fun () ->
+      let report = inspect "x\t\xc2\xa0 \n" in
+      match report.diagnostics with
+      | [ trailing ] ->
+          assert_eq ~expected:Lint.Trailing_whitespace trailing.code;
+          equal_int ~expected:4 trailing.start;
+          equal_int ~expected:1 trailing.length;
+          equal_int ~expected:10 trailing.column
+      | _ -> fail "expected one trailing whitespace diagnostic")
