@@ -958,6 +958,7 @@ let check_owned_oracle agda ~version =
       "irrelevant_definitions";
       "builtin_modules";
       "own_natural";
+      "sibling_builtins";
       "index_cycles";
       "abstracted_fields";
       "scoped_helpers";

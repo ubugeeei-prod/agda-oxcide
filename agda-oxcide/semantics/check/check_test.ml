@@ -43,6 +43,45 @@ data Answer : Set where
       definitions "solvable_metas.agda" 19;
       definitions "positivity_accepted.agda" 32;
       definitions "inductivity_declared.agda" 15);
+  it "should let a module see the builtins of the modules checked before it"
+    (fun () ->
+      (* As in pinned Agda, the session binds NATURAL once, and a later
+         module that does not import the binding still folds its numerals. *)
+      let load name =
+        let path = String.map (function '.' -> '/' | c -> c) name ^ ".agda" in
+        match fixture path with
+        | text -> Check.Loaded (path, Source.of_string text)
+        | exception Sys_error _ -> Check.Missing
+      in
+      let siblings imports =
+        Check.run ~load ~path:"Siblings.agda"
+          (Source.of_string
+             ("module Siblings where\n"
+             ^ String.concat ""
+                 (List.map (fun name -> "import " ^ name ^ "\n") imports)))
+      in
+      (match
+         Check.run ~load ~path:"sibling_builtins.agda"
+           (Source.of_string (fixture "sibling_builtins.agda"))
+       with
+      | Ok result -> equal_int ~expected:1 (Check.declarations result)
+      | Error error -> fail error.message);
+      (match siblings [ "Agda.Builtin.Nat"; "sibling_builtins.own_nat" ] with
+      | Error diagnostic ->
+          Test.assert_eq ~expected:(Some "sibling_builtins/own_nat.agda")
+            diagnostic.file;
+          equal_string ~expected:"duplicate binding for builtin NATURAL"
+            diagnostic.message
+      | Ok _ -> fail "a session bound NATURAL twice");
+      match siblings [ "sibling_builtins.own_nat"; "Agda.Builtin.Nat" ] with
+      | Error diagnostic ->
+          Test.assert_eq ~expected:None diagnostic.file;
+          equal_string
+            ~expected:
+              "duplicate binding for builtin NATURAL through the import of \
+               Agda.Builtin.Nat"
+            diagnostic.message
+      | Ok _ -> fail "a session bound NATURAL twice");
   it "should ensure that the negative fixture fails for the oracle's reason"
     (fun () ->
       match check (fixture "wrong_type.agda") with

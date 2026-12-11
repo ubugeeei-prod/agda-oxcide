@@ -315,6 +315,52 @@ primitive
         "open import Agda.Builtin.Nat\n\
          open import Agda.Builtin.Char\n\
          open import Agda.Builtin.String\n");
+  it "should bind each builtin once among the modules a session checks"
+    (fun () ->
+      let modules =
+        [
+          ( "Own",
+            "module Own where\n\
+             data N : Set where\n\
+            \  suc : N → N\n\
+            \  zero : N\n\
+             {-# BUILTIN NATURAL N #-}\n" );
+          ("Uses", "module Uses where\nopen import Agda.Builtin.Nat\ntwo = 2\n");
+          ("Numeral", "module Numeral where\nthree = 3\n");
+          ( "Converter",
+            "module Converter where\n\
+             open import Agda.Builtin.Nat\n\
+             from : Nat → Nat\n\
+             from n = n\n\
+             {-# BUILTIN FROMNAT from #-}\n" );
+          ( "Other_converter",
+            "module Other_converter where\n\
+             open import Agda.Builtin.Nat\n\
+             other : Nat → Nat\n\
+             other n = n\n\
+             {-# BUILTIN FROMNAT other #-}\n" );
+        ]
+      in
+      (* Neither module imports the other, but the second one checked sees
+         the binding of the first, as in Agda. *)
+      rejects ~bare:true ~modules "import Uses\nimport Own\n"
+        "duplicate binding for builtin NATURAL";
+      rejects ~bare:true ~modules "import Converter\nimport Other_converter\n"
+        "duplicate binding for builtin FROMNAT";
+      (* Agda's own modules are precompiled: Agda reports their binding where
+         they are imported. *)
+      rejects ~bare:true ~modules "import Own\nimport Uses\n"
+        "duplicate binding for builtin NATURAL through the import of \
+         Agda.Builtin.Nat";
+      (* A numeral in a module that binds no NATURAL is one of the session's. *)
+      accepts ~bare:true ~modules
+        "open import Agda.Builtin.Equality\n\
+         open import Own\n\
+         import Numeral\n\
+         three : Numeral.three ≡ suc (suc (suc zero))\n\
+         three = refl\n";
+      rejects ~bare:true ~modules "import Numeral\nimport Own\n"
+        "natural literals need the NATURAL builtin");
   it "should ensure that an arithmetic builtin must satisfy its equations"
     (fun () ->
       let plus = "_+_ : N → N → N\nz + n = n\ns m + n = s (m + n)\n" in

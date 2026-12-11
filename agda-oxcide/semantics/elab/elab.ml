@@ -477,8 +477,16 @@ and load_module ~load ~solve e token name =
                        path declared name)
             | None -> ());
             let interface =
-              check_module session ~load ~solve ~observe:None ~root:false ~path
-                ~name tokens file
+              try
+                check_module session ~load ~solve ~observe:None ~root:false
+                  ~path ~name tokens file
+              with
+              | Duplicate_builtin builtin
+              when e.root || not (library_module e)
+              ->
+                fail e token
+                  ("duplicate binding for builtin " ^ builtin
+                 ^ " through the import of " ^ name)
             in
             Hashtbl.replace session.modules name (Checked interface);
             import interface)

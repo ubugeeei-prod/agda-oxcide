@@ -486,15 +486,24 @@ let element_container e id (info : Core.datatype) constructors bodies =
            bodies
   | None -> false
 
-(* Agda binds each builtin once among the module and everything it imports,
-   and checks that the bound definition has the builtin's shape before
+(* Agda binds each builtin once in a session: among the module and
+   everything it imports, and among the modules that the session checked
+   before it, which it sees although it does not import them. A session
+   therefore never holds two bindings of a builtin, and the kernel folds
+   every literal by the one binding. Agda checks each builtin once, before
    anything relies on it. agx binds only the builtins whose shape it checks
    completely and refuses the others. *)
 let bind_builtin e token builtin name =
   let core = e.core in
-  let bind builtin id =
-    if Interface.bound e.session.view builtin <> None then
+  let once builtin ~own ~session =
+    if own || (session && not (Session.library_module e)) then
       fail e token ("duplicate binding for builtin " ^ builtin);
+    if session then raise (Duplicate_builtin builtin)
+  in
+  let bind builtin id =
+    once builtin
+      ~own:(Interface.bound e.session.view builtin <> None)
+      ~session:(Session.builtin e builtin <> None);
     happened e (Interface.Bound (builtin, id))
   in
   let set_zero = Sort (Universe (Def Core.level_zero)) in
@@ -554,8 +563,9 @@ let bind_builtin e token builtin name =
       in
       match Scope.find e.scope name with
       | Some { entity = Global { id; prefix = 0; parameters = 0; _ }; _ } ->
-          if Interface.literal_converter e.session.view kind >= 0 then
-            fail e token ("duplicate binding for builtin " ^ builtin);
+          once builtin
+            ~own:(Interface.literal_converter e.session.view kind >= 0)
+            ~session:(Interface.literal_converter e.session.loaded kind >= 0);
           note_literal_name e id name;
           happened e (Interface.Literal_converter (kind, id))
       | Some { entity = Global _; _ } ->

@@ -35,6 +35,41 @@ let () =
       same checked (Result.get_ok (Workspace.check first));
       equal_int ~expected:1 (Workspace.statistics first).scans;
       equal_int ~expected:1 (Workspace.statistics first).checks);
+  it "should fold each document's numerals by its own builtins" (fun () ->
+      (* Two documents bind NATURAL differently. A numeral folded by the other
+         document's binding would make [pred 3] zero. *)
+      let document ~own =
+        (if own then
+           "data N : Set where\n\
+           \  suc : N → N\n\
+           \  zero : N\n\
+            {-# BUILTIN NATURAL N #-}\n"
+         else "open import Agda.Builtin.Nat renaming (Nat to N)\n")
+        ^ "open import Agda.Builtin.Equality\n\
+           pred : N → N\n\
+           pred zero = zero\n\
+           pred (suc n) = n\n\
+           three : pred 3 ≡ 2\n\
+           three = refl\n"
+      in
+      let workspace = Workspace.create () in
+      let own = open_ workspace "file:///own.agda" (document ~own:true) in
+      let builtin =
+        open_ workspace "file:///builtin.agda" (document ~own:false)
+      in
+      let definitions document =
+        match Workspace.check document with
+        | Ok checked -> Check.declarations checked
+        | Error diagnostic -> Test.fail diagnostic.message
+      in
+      equal_int ~expected:5 (definitions own);
+      equal_int ~expected:2 (definitions builtin);
+      Workspace.change workspace own ~version:2
+        (Source.of_string (document ~own:true ^ "\n"));
+      Workspace.change workspace builtin ~version:2
+        (Source.of_string (document ~own:false ^ "\n"));
+      equal_int ~expected:2 (definitions builtin);
+      equal_int ~expected:5 (definitions own));
   it "should never return an old success after an invalid change" (fun () ->
       let workspace = Workspace.create () in
       let document = open_ workspace "file:///identity.agda" valid in

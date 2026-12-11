@@ -92,6 +92,88 @@ let () =
             ~expected:(dependency ^ ": resource: source byte budget exhausted\n")
             err)
         [ "1"; "2" ]);
+  it "should fold each root's numerals by its own builtins in one invocation"
+    (fun () ->
+      (* Each root imports the same module first, so later roots restore its
+         checked image. The two kinds of root bind NATURAL differently, and a
+         numeral folded by the other binding would make [pred 3] zero. *)
+      let common =
+        "module Common where\n"
+        ^ String.concat ""
+            (List.init 256 (fun i ->
+                 Printf.sprintf "f%d : (A : Set) → A → A\nf%d A x = x\n" i i))
+      in
+      let own =
+        "module Own where\n\
+         data N : Set where\n\
+        \  suc : N → N\n\
+        \  zero : N\n\
+         {-# BUILTIN NATURAL N #-}\n"
+      in
+      let root name ~own =
+        let nat, import =
+          if own then ("N", "Own") else ("Nat", "Agda.Builtin.Nat")
+        in
+        ( name ^ ".agda",
+          Printf.sprintf
+            "module %s where\n\
+             open import Common\n\
+             open import %s\n\
+             open import Agda.Builtin.Equality\n\
+             pred : %s → %s\n\
+             pred zero = zero\n\
+             pred (suc n) = n\n\
+             three : pred 3 ≡ 2\n\
+             three = refl\n"
+            name import nat nat )
+      in
+      let roots =
+        List.init 6 (fun index ->
+            if index mod 2 = 0 then root ("Own" ^ string_of_int index) ~own:true
+            else root ("Builtin" ^ string_of_int index) ~own:false)
+      in
+      let files =
+        (Filename.concat "include" "Common.agda", common)
+        :: (Filename.concat "include" "Own.agda", own)
+        :: roots
+      in
+      let read : type a. a input -> limit:int -> (a, read_error) result =
+       fun input ~limit:_ ->
+        match input with
+        | Stdin -> Error (Io_error "unexpected standard input")
+        | File path -> (
+            match List.assoc_opt path files with
+            | Some text -> Ok (Source.of_string text)
+            | None -> Error (Io_error "missing in-memory file"))
+        | Import path ->
+            Ok (Option.map Source.of_string (List.assoc_opt path files))
+      in
+      List.iter
+        (fun jobs ->
+          let out = Buffer.create 128 and err = Buffer.create 128 in
+          let console =
+            console (fun stream text ->
+                Buffer.add_string
+                  (match stream with Stdout -> out | Stderr -> err)
+                  text)
+          in
+          let status =
+            Cli.run ~reader:{ read } ~console
+              (Array.of_list
+                 ([ "agx"; "check"; "--jobs"; jobs; "--include"; "include" ]
+                 @ List.map fst roots))
+          in
+          equal_string ~expected:"" (Buffer.contents err);
+          equal_int ~expected:0 status;
+          equal_string
+            ~expected:
+              (String.concat ""
+                 (List.map
+                    (fun (path, _) ->
+                      Printf.sprintf "checked %s (2 definitions)\n" path)
+                    roots))
+            (Buffer.contents out))
+        [ "1"; "4" ]);
   it "should report an output failure as an I/O error" (fun () ->
       let reader = { read = (fun _ ~limit:_ -> failwith "unexpected read") } in
       let err = Buffer.create 32 in

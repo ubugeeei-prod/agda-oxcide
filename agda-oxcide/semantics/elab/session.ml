@@ -73,6 +73,11 @@ type diagnostic = {
 
 exception Error of diagnostic
 
+(* A module of Agda's own library bound a builtin that a module the session
+   checked earlier, but that it does not import, had bound. Agda loads its
+   library precompiled and reports the binding where the module is imported. *)
+exception Duplicate_builtin of string
+
 type generalizable = {
   variable : string;
   variable_tokens : Lex.t;
@@ -753,6 +758,10 @@ let copied_field e ctx (atom : Parse.expr) =
 
 let builtin e name =
   Interface.builtin ~loaded:e.session.loaded e.session.view name
+
+let library_module e =
+  String.starts_with ~prefix:"Agda.Builtin." e.qualifier
+  || String.equal e.qualifier "Agda.Primitive"
 
 (* Agda accepts any polymorphic relation with one reflexivity constructor as
    EQUALITY. Rewriting, equations of [with … in], and the primitives that

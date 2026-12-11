@@ -26,6 +26,8 @@
   ../../../.x/fixtures/owned/own_natural.agda
   ../../../.x/fixtures/owned/recursive_nat.agda
   ../../../.x/fixtures/owned/scoped_helpers.agda
+  ../../../.x/fixtures/owned/sibling_builtins.agda
+  (glob_files ../../../.x/fixtures/owned/sibling_builtins/*.agda)
   ../../../.x/fixtures/owned/solvable_metas.agda
   ../../../.x/fixtures/owned/sort_shadow.agda
   ../../../.x/fixtures/owned/split_order_fields.agda

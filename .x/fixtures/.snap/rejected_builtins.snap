@@ -9,6 +9,8 @@ owned/rejected/builtins/natural_axiom.agda:7:1: typing: expected a datatype: N
 owned/rejected/builtins/natural_then_imported.agda:12:1: typing: duplicate binding for builtin NATURAL through the import of Agda.Builtin.Nat
 owned/rejected/builtins/rebound_bool_bottom.agda:14:1: typing: duplicate binding for builtin BOOL
 owned/rejected/builtins/rebound_natural_bottom.agda:16:1: typing: duplicate binding for builtin NATURAL
+owned/rejected/builtins/siblings/uses_nat.agda:4:1: typing: duplicate binding for builtin NATURAL through the import of Agda.Builtin.Nat
+owned/rejected/builtins/siblings/own_nat.agda:8:1: typing: duplicate binding for builtin NATURAL
 owned/rejected/builtins/single_list.agda:8:1: typing: LIST needs exactly two constructors
 owned/rejected/builtins/swapped_booleans.agda:11:1: typing: duplicate binding for builtin BOOL
 owned/rejected/builtins/true_axiom.agda:11:1: typing: expected a constructor: b
