@@ -1,4 +1,4 @@
-type t = { program : Cranelift.t; entry : Cranelift.func; expected : int }
+type t = { native : Lower_entry.t; expected : int }
 
 type error =
   | Unsupported of string
@@ -6,9 +6,8 @@ type error =
   | Resource_limit
   | Backend_error of string
 
-exception Refused of error
-
-let unsupported message = raise_notrace (Refused (Unsupported message))
+let definition, earlier, unsupported =
+  Lower_entry.(definition, earlier, unsupported)
 
 type natural = { datatype : int; zero : int; suc : int }
 type value = #{ code : Cranelift.value; magnitude : int }
@@ -19,11 +18,6 @@ type lowering = {
   block : Cranelift.block;
   mutable remaining : int;
 }
-
-let definition checked id =
-  if id < Check.Hir.first_definition || id >= Check.Hir.global_count checked
-  then unsupported "global outside the checked HIR";
-  Check.Hir.definition checked id
 
 let explicit (binder : Core.binder) =
   binder.visibility = Core.Explicit && not binder.irrelevant
@@ -78,11 +72,9 @@ let arithmetic state id =
       | _ -> unsupported "unsupported natural builtin")
   | _ -> unsupported "expected a checked natural arithmetic builtin"
 
-let earlier owner id =
-  if id >= owner then unsupported "reference must precede its caller"
-
 let spend state =
-  if state.remaining = 0 then raise_notrace (Refused Resource_limit);
+  if state.remaining = 0 then
+    raise_notrace (Lower_entry.Refused Lower_entry.Resource_limit);
   state.remaining <- state.remaining - 1
 
 let literal block magnitude =
@@ -125,7 +117,7 @@ let rec emit state owner term =
       let value = emit state owner operand in
       emit_binary state.block Plus value (literal state.block 1)
   | Core.Def id -> (
-      earlier owner id;
+      earlier ~owner id;
       match definition state.checked id with
       | ( Core.Def datatype,
           Core.Function
@@ -134,7 +126,7 @@ let rec emit state owner term =
           emit state id term
       | _ -> unsupported_value "expected a closed natural definition")
   | Core.App (Core.App (Core.Def id, left), right) ->
-      earlier owner id;
+      earlier ~owner id;
       spend state;
       let operation = arithmetic state id in
       let left = emit state owner left in
@@ -149,36 +141,30 @@ let lower checked ~entry:id =
         Core.Function
           { tree = Some (Core.Body term); constant = None; builtin = None } ) ->
         let natural = natural checked datatype in
-        let program = Cranelift.create ~max_words:8_192 () in
-        let entry = Cranelift.declare program ~parameters:0 in
-        let block, _ = Cranelift.block entry ~parameters:0 in
+        let native, block = Lower_entry.create () in
         let state = { checked; natural; block; remaining = 256 } in
         let result = emit state id term in
         Cranelift.return block result.#code;
-        Ok { program; entry; expected = result.#magnitude }
+        Ok { native; expected = result.#magnitude }
     | _ -> unsupported "entry must be a represented zero-argument definition"
   with
-  | Refused error -> Error error
+  | Lower_entry.Refused (Lower_entry.Unsupported reason) ->
+      Error (Unsupported reason)
+  | Lower_entry.Refused Lower_entry.Resource_limit -> Error Resource_limit
   | Core.Resource_exhausted Core.Literal -> Error Out_of_range
   | Cranelift.Error message -> Error (Backend_error message)
 
-(* Report a Cranelift failure in the entry as a backend error. *)
-let backend operation native =
-  try operation native.program ~entry:native.entry
-  with Cranelift.Error message -> Error (Backend_error message)
+let backend_error message = Backend_error message
 
-let run native =
-  backend
-    (fun program ~entry ->
-      if Cranelift.run program ~entry = Int64.of_int native.expected then
-        Ok native.expected
-      else Error (Backend_error "native natural result disagrees with lowering"))
-    native
+let run lowered =
+  match Lower_entry.run lowered.native with
+  | Ok value when value = Int64.of_int lowered.expected -> Ok lowered.expected
+  | Ok _ ->
+      Error (Backend_error "native natural result disagrees with lowering")
+  | Error message -> Error (Backend_error message)
 
-let object_code native =
-  backend
-    (fun program ~entry -> Ok (Cranelift.object_code program ~entry))
-    native
+let object_code lowered =
+  Lower_entry.object_code lowered.native |> Result.map_error backend_error
 
-let dump native =
-  backend (fun program ~entry -> Ok (Cranelift.dump program ~entry)) native
+let dump lowered =
+  Lower_entry.dump lowered.native |> Result.map_error backend_error

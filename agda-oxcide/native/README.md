@@ -45,6 +45,10 @@ truncates at zero. The native result uses the zero-argument I64 ABI, with
 the exact result and bounds every accepted intermediate. Native tests execute
 Cranelift arithmetic and link the emitted objects independently.
 
+`Lower_entry` holds the steps both lowerings share. It reads earlier checked
+definitions, raises their refusals, reserves the zero-argument entry, and
+reports Cranelift failures from execution, object emission, and dumps.
+
 `Cranelift.dump` produces a human-readable CLIF dump for inspection and
 snapshot review. The pinned Cranelift writer controls the formatting and
 preserves the verified functions' symbols, signatures, and host calling

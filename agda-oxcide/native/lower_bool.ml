@@ -1,16 +1,10 @@
-type t = { program : Cranelift.t; entry : Cranelift.func }
+type t = Lower_entry.t
 type error = Unsupported of string | Resource_limit | Backend_error of string
 
-exception Refused of error
-
-let unsupported message = raise_notrace (Refused (Unsupported message))
+let definition, earlier, unsupported =
+  Lower_entry.(definition, earlier, unsupported)
 
 type boolean = { datatype : int; false_ : int; true_ : int }
-
-let definition checked id =
-  if id < Check.Hir.first_definition || id >= Check.Hir.global_count checked
-  then unsupported "global outside the checked HIR";
-  Check.Hir.definition checked id
 
 let boolean checked datatype =
   let constructor id ordinal name =
@@ -40,9 +34,6 @@ let constant boolean block constructor =
   if constructor = boolean.false_ then Cranelift.iconst block 0
   else if constructor = boolean.true_ then Cranelift.iconst block 1
   else unsupported "constructor outside the checked Boolean type"
-
-let earlier owner id =
-  if id >= owner then unsupported "reference must precede its caller"
 
 type lowering = {
   checked : Check.t;
@@ -75,7 +66,8 @@ let rec selector_type datatype arity = function
   | _ -> false
 
 let spend state =
-  if state.remaining = 0 then raise_notrace (Refused Resource_limit);
+  if state.remaining = 0 then
+    raise_notrace (Lower_entry.Refused Lower_entry.Resource_limit);
   state.remaining <- state.remaining - 1
 
 (* Terms address bindings from the newest. Case-tree split slots are in
@@ -87,7 +79,7 @@ let rec emit state owner inputs term =
       argument inputs (inputs.#arity - 1 - index)
   | Core.Con constructor -> constant state.boolean state.block constructor
   | Core.Def id when inputs.#arity = 0 -> (
-      earlier owner id;
+      earlier ~owner id;
       match definition state.checked id with
       | ( Core.Def datatype,
           Core.Function
@@ -96,11 +88,11 @@ let rec emit state owner inputs term =
           emit state id (closed ()) term
       | _ -> unsupported "expected a closed Boolean definition")
   | Core.App (Core.Def id, operand) ->
-      earlier owner id;
+      earlier ~owner id;
       let first = emit state owner inputs operand in
       selector state id #{ arity = 1; first = This first; second = Null }
   | Core.App (Core.App (Core.Def id, left), right) ->
-      earlier owner id;
+      earlier ~owner id;
       spend state;
       let first = emit state owner inputs left in
       let second = emit state owner inputs right in
@@ -156,38 +148,30 @@ let lower checked ~entry:id =
         Core.Function
           { tree = Some (Core.Body term); constant = None; builtin = None } ) ->
         let boolean = boolean checked datatype in
-        let program = Cranelift.create ~max_words:8_192 () in
-        let entry = Cranelift.declare program ~parameters:0 in
-        let block, _ = Cranelift.block entry ~parameters:0 in
+        let native, block = Lower_entry.create () in
+        let entry = native.entry in
         let state = { checked; boolean; entry; block; remaining = 256 } in
         let result = emit state id (closed ()) term in
         Cranelift.return state.block result;
-        Ok { program; entry }
+        Ok native
     | _ -> unsupported "entry must be a represented zero-argument definition"
   with
-  | Refused error -> Error error
+  | Lower_entry.Refused (Lower_entry.Unsupported reason) ->
+      Error (Unsupported reason)
+  | Lower_entry.Refused Lower_entry.Resource_limit -> Error Resource_limit
   | Cranelift.Error message -> Error (Backend_error message)
 
-(* Report a Cranelift failure in the entry as a backend error. *)
-let backend operation native =
-  try operation native.program ~entry:native.entry
-  with Cranelift.Error message -> Error (Backend_error message)
+let backend_error message = Backend_error message
 
 let run native =
-  backend
-    (fun program ~entry ->
-      match Cranelift.run program ~entry with
-      | 0L -> Ok false
-      | 1L -> Ok true
-      | _ ->
-          Error
-            (Backend_error "native Boolean result outside its representation"))
-    native
+  match Lower_entry.run native with
+  | Ok 0L -> Ok false
+  | Ok 1L -> Ok true
+  | Ok _ ->
+      Error (Backend_error "native Boolean result outside its representation")
+  | Error message -> Error (Backend_error message)
 
 let object_code native =
-  backend
-    (fun program ~entry -> Ok (Cranelift.object_code program ~entry))
-    native
+  Lower_entry.object_code native |> Result.map_error backend_error
 
-let dump native =
-  backend (fun program ~entry -> Ok (Cranelift.dump program ~entry)) native
+let dump native = Lower_entry.dump native |> Result.map_error backend_error
