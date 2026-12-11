@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "digest": "sha256 of consecutive UTF-8 relative path, NUL, decimal byte length, NUL, raw bytes, ordered by path bytes",
+  "fixtures": [
+    {
+      "name": "standard_library",
+      "revision": "2a5a0dec0a3cb5c87468ce101388a513d39dbf10",
+      "checked_roots": 1187,
+      "verified_sources": 1187,
+      "verified_bytes": 5126635,
+      "source_sha256": "705add84c8e220158c623edb220882e06b82a1db3d84ba71d1b71e2ce5065931"
+    },
+    {
+      "name": "cubical",
+      "revision": "b150186d2544e7efeddd31e5d14a8b9ecbb100f7",
+      "checked_roots": 1091,
+      "verified_sources": 1091,
+      "verified_bytes": 7467314,
+      "source_sha256": "35e2d69c6c0f872001b00033224a2363aae64b6a849cc3df12f89ebd7f1b7441"
+    },
+    {
+      "name": "agda_categories",
+      "revision": "02be9337ad5bf0dedae84cefd58b11f25b18855a",
+      "checked_roots": 502,
+      "verified_sources": 502,
+      "verified_bytes": 2170441,
+      "source_sha256": "545ada2c975fbc2913989538d9f8d56e33e8576d81b17c2d8882154257cc5957"
+    },
+    {
+      "name": "agda2hs",
+      "revision": "abc5e129424a42cebf9730c35401a8823667b595",
+      "checked_roots": 103,
+      "verified_sources": 103,
+      "verified_bytes": 259090,
+      "source_sha256": "7c2af8871f7aaf4d739687c6536f46cb4c8ddeea61aee37885dbe70bcc8ef609"
+    },
+    {
+      "name": "agda",
+      "revision": "3d04bacca842729f9c0869b9287256321b5f450f",
+      "checked_roots": 36,
+      "verified_sources": 36,
+      "verified_bytes": 55015,
+      "source_sha256": "facf107654e2ebdc049a3671d2463285f5455b74b5947ef97ea9d2ca4e0ccaab"
+    }
+  ]
+}

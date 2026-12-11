@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "previous_revision": "f1027784fdc2f68c7708e8baa3aff01389021e69",
+  "revision": "5babae40a1f0b395f04efd472a4e70fb9fff0a78",
+  "previous_accepted": 810,
+  "accepted": 824,
+  "rejected": 2095,
+  "incomplete": 0,
+  "semantic_diagnostics": {
+    "syntax": 262,
+    "typing": 1833
+  },
+  "fixtures": [
+    {
+      "name": "standard_library",
+      "total": 1187,
+      "previous_accepted": 694,
+      "accepted": 708,
+      "gained": [
+        ".x/fixtures/git/standard_library/src/Data/Bytestring/Base.agda",
+        ".x/fixtures/git/standard_library/src/Data/Bytestring/Builder/Base.agda",
+        ".x/fixtures/git/standard_library/src/Data/Bytestring/Builder/Primitive.agda",
+        ".x/fixtures/git/standard_library/src/Data/Bytestring/Primitive.agda",
+        ".x/fixtures/git/standard_library/src/Data/Fin/Show.agda",
+        ".x/fixtures/git/standard_library/src/Data/Integer/Show.agda",
+        ".x/fixtures/git/standard_library/src/Data/List/Membership/Setoid/Properties.agda",
+        ".x/fixtures/git/standard_library/src/Data/Nat/Show.agda",
+        ".x/fixtures/git/standard_library/src/Data/Word/Base.agda",
+        ".x/fixtures/git/standard_library/src/Data/Word64/Base.agda",
+        ".x/fixtures/git/standard_library/src/Data/Word64/Literals.agda",
+        ".x/fixtures/git/standard_library/src/Data/Word64/Primitive.agda",
+        ".x/fixtures/git/standard_library/src/Data/Word64/Unsafe.agda",
+        ".x/fixtures/git/standard_library/src/System/Console/ANSI.agda"
+      ],
+      "lost": [],
+      "changed_accepted_output": []
+    },
+    {
+      "name": "cubical",
+      "total": 1091,
+      "previous_accepted": 1,
+      "accepted": 1,
+      "gained": [],
+      "lost": [],
+      "changed_accepted_output": []
+    },
+    {
+      "name": "agda_categories",
+      "total": 502,
+      "previous_accepted": 115,
+      "accepted": 115,
+      "gained": [],
+      "lost": [],
+      "changed_accepted_output": []
+    },
+    {
+      "name": "agda2hs",
+      "total": 103,
+      "previous_accepted": 0,
+      "accepted": 0,
+      "gained": [],
+      "lost": [],
+      "changed_accepted_output": []
+    },
+    {
+      "name": "agda",
+      "total": 36,
+      "previous_accepted": 0,
+      "accepted": 0,
+      "gained": [],
+      "lost": [],
+      "changed_accepted_output": []
+    }
+  ]
+}
