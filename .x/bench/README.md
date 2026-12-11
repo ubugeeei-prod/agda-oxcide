@@ -515,3 +515,10 @@ Both development CLI binaries check 120 definitions in the pinned
 `Data/List/Base.agda`. Median elapsed time was 26.8 ms before and 26.6 ms
 after over 21 alternating pairs on Darwin arm64.
 [Decision and corpus comparison](../decisions/0489_later_patterns_settle_stuck_splits.md)
+
+## Rewriting to an endpoint that uses the original expression
+
+Both development CLI binaries check 2,099 definitions in the pinned
+`Data/Nat/Properties.agda`. Median elapsed time was 172.6 ms before and
+174.1 ms after over 21 alternating pairs on Darwin arm64.
+[Decision and corpus comparison](../decisions/0495_rewrite_right_endpoints.md)
