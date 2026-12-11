@@ -1,0 +1,4 @@
+owned/rejected/imports/broken_dep.agda:6:5: typing: Set₁ !=< Nat
+owned/rejected/imports/cycle_b.agda:4:1: typing: cyclic module dependency through cycle_a
+owned/rejected/imports/cycle_a.agda:4:1: typing: cyclic module dependency through cycle_b
+owned/rejected/imports/broken_dep.agda:6:5: typing: Set₁ !=< Nat
