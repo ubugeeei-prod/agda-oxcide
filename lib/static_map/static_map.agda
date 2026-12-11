@@ -716,3 +716,157 @@ shifted-below : ∀ {n} (w : Word n) b → b ≤ n → word-value (lsr (n ∸ b)
 shifted-below {n} w b fits =
   ≡-≤ (cong suc (lsr-above (n ∸ b) w))
     (≤-trans (above-below (n ∸ b) w) (≡-≤ (cong pow2 (∸-∸ n b fits)) (≤-refl _)))
+
+------------------------------------------------------------------------
+-- Bucket mixing keeps every fingerprint bit
+
+-- `bucket_index` masks `fingerprint lxor (fingerprint lsr (Sys.int_size /
+-- 2))`. The model extends the word model with a bitwise `lxor` and proves
+-- that this mixing step loses no information: with a shift h and an n-bit
+-- word where n ≤ 3h, `y lxor (y lsr h) lxor (y lsr 2h)` recovers the
+-- fingerprint. On 63-bit OCaml ints h = 31 and 63 ≤ 93, so distinct
+-- fingerprints give distinct mixed words and two keys share a bucket only
+-- through the mask. The proof uses that `lsr` distributes over `lxor`, that
+-- shifts compose by addition, and that shifting by at least n clears the
+-- word. It does not model the hash function or the mask's choice of bits,
+-- and it assumes OCaml's `lxor` and `lsr` are these bitwise operations;
+-- the conformance test checks the inverse on edge words.
+
+_⊕_ : Bool → Bool → Bool
+true ⊕ b = not b
+  where
+  not : Bool → Bool
+  not true = false
+  not false = true
+false ⊕ b = b
+
+lxor : ∀ {n} → Word n → Word n → Word n
+lxor [] [] = []
+lxor (a ∷ as) (b ∷ bs) = (a ⊕ b) ∷ lxor as bs
+
+mix : ∀ {n} → Nat → Word n → Word n
+mix h w = lxor w (lsr h w)
+
+unmix : ∀ {n} → Nat → Word n → Word n
+unmix h y = lxor (lxor y (lsr h y)) (lsr (h + h) y)
+
+blank : ∀ n → Word n
+blank n = ones zero n
+
+cong₂ : ∀ {A B C : Set} (f : A → B → C) {a b c d} → a ≡ b → c ≡ d → f a c ≡ f b d
+cong₂ f refl refl = refl
+
+⊕-assoc : ∀ a b c → ((a ⊕ b) ⊕ c) ≡ (a ⊕ (b ⊕ c))
+⊕-assoc true true c = ⊕-not c
+  where
+  ⊕-not : ∀ c → c ≡ (true ⊕ (true ⊕ c))
+  ⊕-not true = refl
+  ⊕-not false = refl
+⊕-assoc true false c = refl
+⊕-assoc false b c = refl
+
+⊕-self : ∀ a → (a ⊕ a) ≡ false
+⊕-self true = refl
+⊕-self false = refl
+
+⊕-false : ∀ a → (a ⊕ false) ≡ a
+⊕-false true = refl
+⊕-false false = refl
+
+lxor-assoc : ∀ {n} (a b c : Word n) → lxor (lxor a b) c ≡ lxor a (lxor b c)
+lxor-assoc [] [] [] = refl
+lxor-assoc (a ∷ as) (b ∷ bs) (c ∷ cs) = cong₂ _∷_ (⊕-assoc a b c) (lxor-assoc as bs cs)
+
+lxor-self : ∀ {n} (a : Word n) → lxor a a ≡ blank n
+lxor-self [] = refl
+lxor-self (a ∷ as) = cong₂ _∷_ (⊕-self a) (lxor-self as)
+
+lxor-blank : ∀ {n} (a : Word n) → lxor a (blank n) ≡ a
+lxor-blank [] = refl
+lxor-blank (a ∷ as) = cong₂ _∷_ (⊕-false a) (lxor-blank as)
+
+blank-lxor : ∀ {n} (a : Word n) → lxor (blank n) a ≡ a
+blank-lxor [] = refl
+blank-lxor (a ∷ as) = cong (a ∷_) (blank-lxor as)
+
+fill-lxor : ∀ {n} (a b : Word n) → fill (lxor a b) ≡ lxor (fill a) (fill b)
+fill-lxor [] [] = refl
+fill-lxor (a ∷ as) (b ∷ bs) = cong ((a ⊕ b) ∷_) (fill-lxor as bs)
+
+shift-lxor : ∀ {n} (a b : Word n) → shift (lxor a b) ≡ lxor (shift a) (shift b)
+shift-lxor [] [] = refl
+shift-lxor (a ∷ as) (b ∷ bs) = fill-lxor as bs
+
+lsr-lxor : ∀ {n} s (a b : Word n) → lsr s (lxor a b) ≡ lxor (lsr s a) (lsr s b)
+lsr-lxor zero a b = refl
+lsr-lxor (suc s) a b = trans (cong (lsr s) (shift-lxor a b)) (lsr-lxor s (shift a) (shift b))
+
+lsr-lsr : ∀ {n} s t (w : Word n) → lsr t (lsr s w) ≡ lsr (s + t) w
+lsr-lsr zero t w = refl
+lsr-lsr (suc s) t w = lsr-lsr s t (shift w)
+
+shift-fill : ∀ {n} (w : Word n) → shift (fill w) ≡ fill (shift w)
+shift-fill [] = refl
+shift-fill (b ∷ w) = refl
+
+lsr-fill : ∀ {n} s (w : Word n) → lsr s (fill w) ≡ fill (lsr s w)
+lsr-fill zero w = refl
+lsr-fill (suc s) w = trans (cong (lsr s) (shift-fill w)) (lsr-fill s (shift w))
+
+shift-blank : ∀ n → shift (blank n) ≡ blank n
+shift-blank zero = refl
+shift-blank (suc n) = fill-blank n
+  where
+  fill-blank : ∀ n → fill (blank n) ≡ blank (suc n)
+  fill-blank zero = refl
+  fill-blank (suc n) = cong (false ∷_) (fill-blank n)
+
+lsr-blank : ∀ s n → lsr s (blank n) ≡ blank n
+lsr-blank zero n = refl
+lsr-blank (suc s) n = trans (cong (lsr s) (shift-blank n)) (lsr-blank s n)
+
+-- Shifting an n-bit word by n clears it.
+lsr-width : ∀ {n} (w : Word n) → lsr n w ≡ blank n
+lsr-width [] = refl
+lsr-width {suc n} (b ∷ w) =
+  trans (lsr-fill n w) (trans (cong fill (lsr-width w)) (shift-blank (suc n)))
+
+-- Shifting by at least the width clears the word.
+split : ∀ m k → m ≤ k → Σ Nat (λ t → k ≡ m + t)
+split zero k z≤n = k , refl
+split (suc m) (suc k) (s≤s below) with split m k below
+... | t , equal = t , cong suc equal
+
+lsr-past : ∀ {n} s (w : Word n) → n ≤ s → lsr s w ≡ blank n
+lsr-past {n} s w wide with split n s wide
+... | t , refl = trans (sym (lsr-lsr n t w)) (trans (cong (lsr t) (lsr-width w)) (lsr-blank t n))
+
+-- `unmix` inverts the bucket mixing whenever n ≤ 3h.
+unmix-mix : ∀ {n} h (w : Word n) → n ≤ (h + h) + h → unmix h (mix h w) ≡ w
+unmix-mix {n} h x wide =
+  trans (cong₂ (λ a b → lxor (lxor (lxor x l1) a) b) once twice)
+    (trans (cong (λ a → lxor a (lxor l2 (blank n))) collapse)
+      (trans (cong (lxor (lxor x l2)) (lxor-blank l2))
+        (trans (lxor-assoc x l2 l2) (trans (cong (lxor x) (lxor-self l2)) (lxor-blank x)))))
+  where
+  l1 = lsr h x
+  l2 = lsr (h + h) x
+  once : lsr h (lxor x l1) ≡ lxor l1 l2
+  once = trans (lsr-lxor h x l1) (cong (lxor l1) (lsr-lsr h h x))
+  twice : lsr (h + h) (lxor x l1) ≡ lxor l2 (blank n)
+  twice = trans (lsr-lxor (h + h) x l1)
+    (cong (lxor l2) (trans (lsr-lsr h (h + h) x) (lsr-past (h + (h + h)) x
+      (≡-≤ refl (≤-trans wide (≡-≤ (+-assoc h h h) (≤-refl _)))))))
+    where
+    +-assoc : ∀ a b c → (a + b) + c ≡ a + (b + c)
+    +-assoc zero b c = refl
+    +-assoc (suc a) b c = cong suc (+-assoc a b c)
+  collapse : lxor (lxor x l1) (lxor l1 l2) ≡ lxor x l2
+  collapse = trans (lxor-assoc x l1 (lxor l1 l2))
+    (cong (lxor x) (trans (sym (lxor-assoc l1 l1 l2))
+      (trans (cong (λ a → lxor a l2) (lxor-self l1)) (blank-lxor l2))))
+
+-- Hence mixing is injective: equal mixed words come from equal fingerprints.
+mix-injective : ∀ {n} h (a b : Word n) → n ≤ (h + h) + h → mix h a ≡ mix h b → a ≡ b
+mix-injective h a b wide equal =
+  trans (sym (unmix-mix h a wide)) (trans (cong (unmix h) equal) (unmix-mix h b wide))

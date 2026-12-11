@@ -118,6 +118,22 @@ let () =
             require (0 <= slot && slot < size) "slot outside the table")
           words
       done);
+  it "should mix bucket fingerprints without losing bits" (fun () ->
+      (* Conformance with `unmix-mix` in static_map.agda: the mixing step of
+         `bucket_index` is inverted by y lxor (y lsr h) lxor (y lsr 2h). *)
+      let half = Sys.int_size / 2 in
+      let mix word = word lxor (word lsr half) in
+      let unmix mixed =
+        mixed lxor (mixed lsr half) lxor (mixed lsr (half + half))
+      in
+      let words =
+        [ 0; 1; -1; 2; -2; min_int; max_int; 0x5555_5555_5555_5555 ]
+        @ List.init 63 (fun shift -> 1 lsl shift)
+        @ List.init 63 (fun shift -> -1 lsl shift)
+      in
+      List.iter
+        (fun word -> assert_eq ~expected:word (unmix (mix word)))
+        words);
   it "should reject duplicates independently of their values" (fun () ->
       assert_eq ~expected:(Error (Static_map.Duplicate "same"))
         (Static_map.build [| ("z", 0); ("same", 1); ("same", 2) |]);
