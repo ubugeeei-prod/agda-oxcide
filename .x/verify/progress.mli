@@ -1,9 +1,17 @@
+(** The phases of a verification run as status lines on a terminal or in a log.
+
+    A phase begins with [start], follows its work through [update] or the output
+    given to [feed], and ends with [finish] or [fail]. Rich output keeps one
+    bounded activity line; compact output writes only phase summaries. *)
+
 type mode = Rich | Compact
 type color = Auto | Always | Never
 type t
 
 val color_enabled :
   color -> interactive:bool -> no_color:bool -> term:string option -> bool
+(** Whether to color the output. [Auto] colors an interactive terminal unless
+    [no_color] holds or [term] is [Some "dumb"]. *)
 
 val create :
   ?clock:(unit -> float) ->
@@ -13,19 +21,25 @@ val create :
   write:(string -> unit) ->
   unit ->
   t
+(** Report through [write]. [clock] defaults to the wall clock. *)
 
 val start : ?announce:bool -> ?since:float -> t -> string -> unit
 (** Begin a phase. [since] dates work that began earlier on the same clock, such
     as a build that ran concurrently with previous phases. *)
 
 val update : t -> completed:int -> total:int -> string -> unit
+(** Show the count of completed items and the name of the latest one. *)
 
 val feed : t -> Exec.stream -> string -> unit
 (** Accept arbitrary output chunks. Complete lines are formatted once; raw
     process capture remains the caller's responsibility. *)
 
 val finish : ?detail:string -> t -> unit
+(** End the phase with its elapsed time and [detail], by default the groups and
+    tests that the fed output reported as passed. *)
+
 val fail : t -> unit
+(** End the phase as failed. *)
 
 val failure_excerpt : limit:int -> stdout:string -> stderr:string -> string
 (** Prefer the first compiler or test diagnostic. Keep the excerpt within
