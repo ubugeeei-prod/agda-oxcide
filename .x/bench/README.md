@@ -70,13 +70,11 @@ and safe Agda specifications. They explicitly leave line and branch coverage
 unmeasured and native implementation refinement open. Named-case counts include
 the integration suites. These are distinct from language compatibility.
 
-The compatibility card reads the dated
-[five-fixture acceptance report](history/2026_12_10_dependent_and_record_coverage/README.md).
-Timing and allocation read every retained batch in the
-[full-context comparison](history/2026_12_10_full_context/README.md), including
-slower workloads. An isolated solver ratio is not a whole-compiler or upstream
-Agda speedup. CI rendering reuses those historical performance and compatibility
-observations; it does not relabel them as fresh measurements.
+The compatibility card reads the complete
+[five-fixture run at `f102778`](history/2026_12_11_fixture_compatibility_f102778/README.md).
+The timing panel reads the 32-root `Data.Nat.Properties` batch in the
+[paired serial check comparison](history/2026_12_11_shared_import_state/README.md).
+CI uses the same `./x dashboard` task with its artifact path as `--output`.
 
 The [packed cursor](history/2026_12_10_packed_cursor/README.md) and
 [ordinary application](history/2026_12_10_plain_application/README.md)

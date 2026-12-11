@@ -4,10 +4,10 @@ let benchmark, profile = Measure.(benchmark, profile)
 let usage =
   "Usage: performance <list|fixture|bench|bench-agda|profile> [WORKLOAD] \
    [OPTIONS]\n\
-  \       performance dashboard VERIFICATION COMPATIBILITY BEFORE AFTER OUTPUT\n\
+  \       performance dashboard VERIFICATION COMPATIBILITY SERIAL OUTPUT\n\
   \       performance corpus AGX [OPTIONS]"
 
-let dashboard verification compatibility before after output =
+let dashboard verification compatibility serial output =
   let read path = In_channel.with_open_bin path In_channel.input_all in
   let verification = Json.parse (read verification) in
   let hashes =
@@ -21,7 +21,7 @@ let dashboard verification compatibility before after output =
   let svg =
     Dashboard.render ~verification
       ~compatibility:(Json.parse (read compatibility))
-      ~before:(read before) ~after:(read after)
+      ~serial:(read serial)
   in
   let temporary, channel =
     Filename.open_temp_file ~temp_dir:(Filename.dirname output) ".dashboard"
@@ -130,8 +130,8 @@ let () =
           (Workloads.workloads () @ agda_workloads () @ Solve.workloads ())
     | [ _; "fixture" ] -> print_string (agda_fixture ~edited:false)
     | [ _; "fixture"; "edited" ] -> print_string (agda_fixture ~edited:true)
-    | [ _; "dashboard"; verification; compatibility; before; after; output ] ->
-        dashboard verification compatibility before after output
+    | [ _; "dashboard"; verification; compatibility; serial; output ] ->
+        dashboard verification compatibility serial output
     | _ :: "corpus" :: executable :: arguments ->
         Corpus.main executable arguments
     | _ :: "bench" :: _ -> parse_and_run (Benchmark Small)

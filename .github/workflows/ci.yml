@@ -80,14 +80,7 @@ jobs:
       - name: Check build, formatting, fixtures, specifications, and native tests
         run: nix run .#x -- check --full --no-cache
       - name: Render verified progress evidence
-        run: |
-          nix develop --command opam exec --switch=. -- \
-            _build/default/.x/bench/bench.exe dashboard \
-            .tools/check_logs/verification.json \
-            .x/bench/history/2026_12_10_dependent_and_record_coverage/results.json \
-            .x/bench/history/2026_12_10_full_context/before.csv \
-            .x/bench/history/2026_12_10_full_context/after.csv \
-            .tools/check_logs/dashboard.svg
+        run: nix run .#x -- dashboard --output .tools/check_logs/dashboard.svg
       - uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cranelift-cache.outputs.cache-hit != 'true'
         with:

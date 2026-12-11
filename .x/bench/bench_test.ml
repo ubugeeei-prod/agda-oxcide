@@ -208,31 +208,18 @@ let () =
                "{\"schema\":1,\"date\":\"2026-12-10\",\"modules\":1,\"specifications\":1,\"tested_modules\":1,\"native_cases\":1,\"source_hashes\":%S}"
                hashes.stdout);
           write "compatibility.json"
-            "{\"schema\":1,\"summary\":{\"date\":\"2026-12-10\",\"total\":10,\"accepted\":1}}";
-          let csv =
-            "workload,sample,iterations,wall_ns,cpu_ns,allocated_bytes,bytes_per_op,checksum\n"
-            ^ String.concat ""
-                (List.map
-                   (fun name -> name ^ ",1,1,100,100,100,100,1\n")
-                   [
-                     "agda_solve_8";
-                     "agda_solve_32";
-                     "agda_solve_128";
-                     "agda_solve_512";
-                     "agda_implicit_32";
-                     "agda_check";
-                   ])
-          in
-          write "before.csv" csv;
-          write "after.csv" csv;
+            "{\"schema\":1,\"compiler_revision\":\"f102778\",\"working_tree\":false,\"summary\":{\"date\":\"2026-12-10\",\"total\":10,\"accepted\":1,\"incomplete\":0}}";
+          write "serial.csv"
+            "workload,pair,order,variant,wall_ns,instructions,cycles,peak_rss_bytes\n\
+             properties_32,1,1,before,12000000000,3,4,5\n\
+             properties_32,1,2,after,1000000000,3,4,5\n";
           let arguments =
             "dashboard"
             :: List.map path
                  [
                    "verification.json";
                    "compatibility.json";
-                   "before.csv";
-                   "after.csv";
+                   "serial.csv";
                    "dashboard.svg";
                  ]
           in
@@ -242,6 +229,9 @@ let () =
           in
           let published = read () in
           require (Exec.contains published "<svg ") "missing SVG publication";
+          require
+            (Exec.contains published "Before · 12.00 s")
+            "missing serial comparison";
           write "source" "changed source";
           let result = Exec.run (executable :: arguments) in
           assert_eq ~expected:(Exec.Exited 1) result.status;

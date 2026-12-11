@@ -26,51 +26,58 @@ let escape text =
     text;
   Buffer.contents buffer
 
-let samples text =
-  let table = Hashtbl.create 16 in
-  match String.split_on_char '\n' text with
-  | header :: rows
-    when String.starts_with ~prefix:"workload,sample,iterations," header ->
-      List.iter
-        (fun line ->
-          if line <> "" then (
-            let fields = String.split_on_char ',' line |> Array.of_list in
-            if Array.length fields < 8 then
-              invalid_arg "Dashboard: malformed sample";
-            let iterations = int_of_string fields.(2) in
-            let wall = Int64.of_string fields.(3) in
-            if iterations <= 0 || wall <= 0L then
-              invalid_arg "Dashboard: invalid measurement";
-            let ns = Int64.to_float wall /. float iterations in
-            let bytes = float_of_string fields.(6) in
-            if
-              ns <= 0. || bytes < 0.
-              || not (Float.is_finite ns && Float.is_finite bytes)
-            then invalid_arg "Dashboard: invalid measurement";
-            let old =
-              Option.value ~default:[] (Hashtbl.find_opt table fields.(0))
-            in
-            Hashtbl.replace table fields.(0) ((ns, bytes) :: old)))
-        rows;
-      table
-  | _ -> invalid_arg "Dashboard: missing sample header"
-
 let median values =
   match List.sort Float.compare values with
   | [] -> invalid_arg "Dashboard: no samples"
-  | values -> List.nth values (List.length values / 2)
+  | values ->
+      let size = List.length values in
+      let middle = size / 2 in
+      let upper = List.nth values middle in
+      if size mod 2 = 0 then (List.nth values (middle - 1) +. upper) /. 2.
+      else upper
 
-let measurement table name =
-  match Hashtbl.find_opt table name with
-  | None -> invalid_arg ("Dashboard: missing workload " ^ name)
-  | Some values -> (median (List.map fst values), median (List.map snd values))
+let serial_comparison csv =
+  let append (before, after) line =
+    match String.split_on_char ',' line with
+    | [ "properties_32"; pair; _; variant; wall; _; _; _ ] -> (
+        match (int_of_string_opt pair, Int64.of_string_opt wall) with
+        | Some pair, Some wall when pair > 0 && wall > 0L -> (
+            let sample = (pair, Int64.to_float wall) in
+            match variant with
+            | "before" -> (sample :: before, after)
+            | "after" -> (before, sample :: after)
+            | _ -> invalid_arg "Dashboard: unknown serial sample variant")
+        | _ -> invalid_arg "Dashboard: invalid serial measurement")
+    | "properties_32" :: _ -> invalid_arg "Dashboard: malformed serial sample"
+    | _ -> (before, after)
+  in
+  match String.split_on_char '\n' csv with
+  | "workload,pair,order,variant,wall_ns,instructions,cycles,peak_rss_bytes"
+    :: rows ->
+      let before, after = List.fold_left append ([], []) rows in
+      let ids samples = List.map fst samples |> List.sort Int.compare in
+      let pairs = ids before in
+      if pairs <> ids after || pairs <> List.sort_uniq Int.compare pairs then
+        invalid_arg "Dashboard: unmatched serial samples";
+      ( median (List.map snd before),
+        median (List.map snd after),
+        List.length pairs )
+  | _ -> invalid_arg "Dashboard: missing serial sample header"
 
-let time ns =
-  if ns < 1000. then Printf.sprintf "%.0f ns" ns
-  else if ns < 1_000_000. then Printf.sprintf "%.2f µs" (ns /. 1000.)
-  else Printf.sprintf "%.2f ms" (ns /. 1_000_000.)
+let count value =
+  let digits = string_of_int value in
+  let size = String.length digits in
+  let buffer = Buffer.create (size + (size / 3)) in
+  String.iteri
+    (fun index digit ->
+      if index > 0 && (size - index) mod 3 = 0 then Buffer.add_char buffer ',';
+      Buffer.add_char buffer digit)
+    digits;
+  Buffer.contents buffer
 
-let render ~verification ~compatibility ~before ~after =
+let seconds ns = Printf.sprintf "%.2f s" (ns /. 1e9)
+
+let render ~verification ~compatibility ~serial =
   if integer verification "schema" <> 1 || integer compatibility "schema" <> 1
   then invalid_arg "Dashboard: unsupported schema";
   let modules = integer verification "modules" in
@@ -84,7 +91,14 @@ let render ~verification ~compatibility ~before ~after =
   and accepted = integer summary "accepted" in
   if total = 0 || accepted > total then
     invalid_arg "Dashboard: inconsistent compatibility coverage";
-  let baseline = samples before and optimized = samples after in
+  if
+    integer summary "incomplete" <> 0
+    || field compatibility "working_tree" <> Json.bool false
+  then invalid_arg "Dashboard: expected a complete compatibility snapshot";
+  let revision = string compatibility "compiler_revision" in
+  if String.length revision < 7 then
+    invalid_arg "Dashboard: missing compatibility revision";
+  let old, now, pairs = serial_comparison serial in
   let buffer = Buffer.create 8192 in
   let add format = Printf.bprintf buffer format in
   let text ?(class_ = "") x y size content =
@@ -98,10 +112,10 @@ let render ~verification ~compatibility ~before ~after =
   add "<title id=\"title\">agx measured progress</title>\n";
   add
     "<desc id=\"description\">Colocated safe specification models, named \
-     behavior tests, pinned compatibility corpus module acceptance, and a \
-     512-variable solver microbenchmark. Line/branch coverage: not measured. \
-     Native implementation refinement: open. Historical solver timing is not a \
-     whole-compiler or upstream Agda comparison.</desc>\n";
+     behavior tests, pinned compatibility corpus module acceptance, and median \
+     wall time for serial checking of 32 roots importing Data.Nat.Properties. \
+     Coverage indicators count modules and cases. Native implementation \
+     refinement: open.</desc>\n";
   add
     "<style>svg{background:#fff;color:#17212b;font-family:ui-sans-serif,system-ui,sans-serif}text{fill:currentColor}.muted{fill:#64717d}.number{font-weight:600;letter-spacing:-1px}.rule{stroke:#e4e8eb}.before{fill:#b7c0c8}.after{fill:#007f84}.accent{fill:#007f84}@media(prefers-color-scheme:dark){svg{background:#0d1117;color:#e6edf3}.muted{fill:#93a1ad}.rule{stroke:#29333d}.before{fill:#667582}.after,.accent{fill:#58d1cb}}</style>\n";
   let date = string verification "date" in
@@ -109,30 +123,29 @@ let render ~verification ~compatibility ~before ~after =
   text ~class_:"muted" 735 29 12
     ("Verified " ^ String.sub date 0 (min 10 (String.length date)));
   add "<path class=\"rule\" d=\"M28 49H932 M28 151H932\"/>\n";
-  text ~class_:"number" 28 99 32 (Printf.sprintf "%d / %d" specs modules);
+  text ~class_:"number" 28 99 32 (count specs ^ " / " ^ count modules);
   text ~class_:"muted" 28 126 13 "modules with safe specifications";
-  text ~class_:"number" 350 99 32 (string_of_int cases);
+  text ~class_:"number" 350 99 32 (count cases);
   text ~class_:"muted" 350 126 13 "named behavior tests";
-  text ~class_:"number" 672 99 32 (Printf.sprintf "%d / %d" accepted total);
-  text ~class_:"muted" 672 126 13 "compatibility modules accepted";
-  let old, _ = measurement baseline "agda_solve_512"
-  and now, _ = measurement optimized "agda_solve_512" in
+  text ~class_:"number" 672 99 32 (count accepted ^ " / " ^ count total);
+  text ~class_:"muted" 672 126 13
+    ("pinned modules accepted · " ^ String.sub revision 0 7);
   let largest = max old now in
-  text 28 194 15 "512-variable metavariable solve";
-  text ~class_:"muted" 28 218 12 "Isolated workload · median time";
+  text 28 185 15 "Serial checking";
+  text ~class_:"muted" 28 205 12 "32 roots importing Data.Nat.Properties";
+  text ~class_:"muted" 28 224 12
+    (Printf.sprintf "Median wall time · %d paired runs" pairs);
   add
     "<rect class=\"before\" x=\"350\" y=\"184\" width=\"%.2f\" height=\"5\" \
      rx=\"2\"/><rect class=\"after\" x=\"350\" y=\"209\" width=\"%.2f\" \
      height=\"5\" rx=\"2\"/>\n"
     (old /. largest *. 320.)
     (now /. largest *. 320.);
-  text ~class_:"muted" 690 191 12 ("before " ^ time old);
-  text ~class_:"accent" 690 216 12 ("after " ^ time now);
+  text ~class_:"muted" 690 191 12 ("Before · " ^ seconds old);
+  text ~class_:"accent" 690 216 12 ("Shared · " ^ seconds now);
   text ~class_:"number accent" 834 207 27 (Printf.sprintf "%.1f×" (old /. now));
   text ~class_:"muted" 28 258 11
-    (Printf.sprintf
-       "%d/%d modules have tests · Scoped models; native refinement remains \
-        open."
-       tests modules);
+    (count tests ^ " / " ^ count modules
+   ^ " modules have tests · Native refinement remains open");
   add "</svg>\n";
   Buffer.contents buffer

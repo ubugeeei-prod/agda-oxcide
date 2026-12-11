@@ -1,8 +1,4 @@
 val render :
-  verification:Json.t ->
-  compatibility:Json.t ->
-  before:string ->
-  after:string ->
-  string
-(** Render a reproducible README snapshot from verification metadata, a pinned
-    compatibility report, and complete before/after benchmark CSVs. *)
+  verification:Json.t -> compatibility:Json.t -> serial:string -> string
+(** Render the README snapshot from verification metadata, a complete pinned
+    compatibility report, and paired serial-check samples in CSV format. *)

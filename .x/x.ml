@@ -95,6 +95,18 @@ let verify action arguments =
   build (cache @ [ ".x/verify/verify.exe" ]);
   opam (verifier :: action :: arguments)
 
+let dashboard output =
+  build [ ".x/bench/bench.exe" ];
+  opam
+    [
+      benchmark;
+      "dashboard";
+      ".tools/check_logs/verification.json";
+      ".x/bench/history/2026_12_11_fixture_compatibility_f102778/results.json";
+      ".x/bench/history/2026_12_11_shared_import_state/trunk_samples.csv";
+      output;
+    ]
+
 let toolchain () =
   run
     [
@@ -150,6 +162,7 @@ let usage =
    forwarded unchanged.\n\
    check and test accept --full to rerun verification and --no-cache to also \
    bypass cached proofs and Dune's shared build cache.\n\
+   dashboard accepts --output PATH for the generated SVG.\n\
    --plan prints argument vectors without executing commands.\n\
    --system uses the current environment without invoking Nix."
 
@@ -167,6 +180,7 @@ let valid = function
   | ("snap" | "cover") :: _ -> true
   | "mutate" :: _ :: _ -> true
   | [ "benchmark" ] | [ "benchmark"; _ ] -> true
+  | [ "dashboard"; "--output"; _ ] -> true
   | _ -> false
 
 let on_path program =
@@ -348,18 +362,8 @@ let dispatch = function
       opam
         (benchmark :: "corpus" :: "_build/default/agda-oxcide/bin/agx.exe"
        :: arguments)
-  | [ "dashboard" ] ->
-      build [ ".x/bench/bench.exe" ];
-      opam
-        [
-          benchmark;
-          "dashboard";
-          ".tools/check_logs/verification.json";
-          ".x/bench/history/2026_12_10_dependent_and_record_coverage/results.json";
-          ".x/bench/history/2026_12_10_full_context/before.csv";
-          ".x/bench/history/2026_12_10_full_context/after.csv";
-          ".x/bench/dashboard.svg";
-        ]
+  | [ "dashboard" ] -> dashboard ".x/bench/dashboard.svg"
+  | [ "dashboard"; "--output"; output ] -> dashboard output
   | (("bench" | "bench-agda" | "profile") as action) :: arguments ->
       build [ "--profile"; "release"; ".x/bench/bench.exe" ];
       opam (benchmark :: action :: arguments)

@@ -15,38 +15,35 @@ let () =
       ]
   in
 
-  let compatibility =
+  let compatibility ?(incomplete = 0) ?(working_tree = false) () =
     Json.object_
       [
         ("schema", Json.int 1);
+        ("compiler_revision", Json.string "f1027780123456789");
+        ("working_tree", Json.bool working_tree);
         ( "summary",
           Json.object_
             [
               ("date", Json.string "2026-12-10");
-              ("total", Json.int 100);
-              ("accepted", Json.int 10);
+              ("total", Json.int 2919);
+              ("accepted", Json.int 810);
+              ("incomplete", Json.int incomplete);
             ] );
       ]
   in
 
   let csv =
-    "workload,sample,iterations,wall_ns,cpu_ns,allocated_bytes,bytes_per_op,checksum\n"
-    ^ String.concat ""
-        (List.map
-           (fun name -> name ^ ",1,1,100,100,100,100,1\n")
-           [
-             "agda_solve_8";
-             "agda_solve_32";
-             "agda_solve_128";
-             "agda_solve_512";
-             "agda_implicit_32";
-             "agda_check";
-           ])
+    "workload,pair,order,variant,wall_ns,instructions,cycles,peak_rss_bytes\n\
+     properties_32,1,1,after,1000000000,3,4,5\n\
+     properties_32,1,2,before,12000000000,3,4,5\n\
+     properties_8,1,1,before,90000000000,3,4,5\n\
+     properties_32,2,1,before,16000000000,3,4,5\n\
+     properties_32,2,2,after,3000000000,3,4,5\n"
   in
 
-  let render ?(verification = verification) ?(compatibility = compatibility)
-      ?(before = csv) () =
-    Dashboard.render ~verification ~compatibility ~before ~after:csv
+  let render ?(verification = verification) ?(compatibility = compatibility ())
+      ?(serial = csv) () =
+    Dashboard.render ~verification ~compatibility ~serial
   in
 
   let contains text part =
@@ -63,22 +60,37 @@ let () =
         [
           "<svg ";
           "4 / 4";
-          "10 / 100";
+          "810 / 2,919";
           "20</text>";
           "named behavior tests";
-          "compatibility modules accepted";
-          "Line/branch coverage: not measured";
+          "pinned modules accepted · f102778";
+          "Coverage indicators count modules and cases";
           "refinement: open";
-          "1.0×";
+          "32 roots importing Data.Nat.Properties";
+          "Median wall time · 2 paired runs";
+          "Before · 14.00 s";
+          "Shared · 2.00 s";
+          "7.0×";
           "</svg>";
         ]);
   it "should ensure that missing measurements fail closed" (fun () ->
       invalid_argument (fun () ->
           ignore (render ~verification:(Json.object_ []) ()));
-      invalid_argument (fun () -> ignore (render ~before:"" ()));
+      invalid_argument (fun () -> ignore (render ~serial:"" ()));
+      invalid_argument (fun () ->
+          ignore
+            (render
+               ~serial:(csv ^ "properties_32,3,1,before,14000000000,3,4,5\n")
+               ()));
       invalid_argument (fun () ->
           ignore
             (render ~compatibility:(Json.object_ [ ("schema", Json.int 2) ]) ())));
+  it "should reject incomplete or dirty compatibility snapshots" (fun () ->
+      invalid_argument (fun () ->
+          ignore (render ~compatibility:(compatibility ~incomplete:1 ()) ()));
+      invalid_argument (fun () ->
+          ignore
+            (render ~compatibility:(compatibility ~working_tree:true ()) ())));
   it "should ensure that SVG metadata is escaped" (fun () ->
       let verification =
         Json.object_

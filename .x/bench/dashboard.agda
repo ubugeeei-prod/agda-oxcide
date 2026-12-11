@@ -3,6 +3,7 @@
 module dashboard where
 
 open import Agda.Builtin.Nat using (Nat; zero; suc)
+open import Agda.Builtin.Bool using (Bool; true; false)
 open import Agda.Builtin.Equality using (_≡_; refl)
 
 data _≤_ : Nat → Nat → Set where
@@ -20,6 +21,18 @@ bounded zero done = z≤n
 bounded (suc total) zero = z≤n
 bounded (suc total) (suc done) = s≤s (bounded total done)
 
--- The native renderer validates scopes and finite measurements before
--- scaling. Native tests cover CSV parsing and SVG escaping. This model does
--- not establish line coverage, native refinement, or floating-point accuracy.
+eligible : Bool → Nat → Bool
+eligible true incomplete = false
+eligible false zero = true
+eligible false (suc incomplete) = false
+
+incomplete-is-ineligible : ∀ dirty incomplete →
+  eligible dirty (suc incomplete) ≡ false
+incomplete-is-ineligible true incomplete = refl
+incomplete-is-ineligible false incomplete = refl
+
+dirty-is-ineligible : ∀ incomplete → eligible true incomplete ≡ false
+dirty-is-ineligible incomplete = refl
+
+-- Native tests cover paired CSV samples and SVG escaping. This model scopes
+-- the count and the snapshot guard. Native refinement remains open.
