@@ -10,6 +10,15 @@ its include roots. Agda's nested submodules are outside that scope.
 different outcomes: a negative test passes only if its expected diagnostic is
 produced. An infrastructure error is never an expected rejection.
 
+`owned/rejected/` groups modules that pinned Agda rejects by category, such as
+`positivity`, `termination`, and `unification`. The first line of each module
+names the upstream error, as in
+`-- Pinned Agda 2.8.0 rejects this module with [UnequalTerms].`, and
+`./x oracle` confirms that Agda reports it. `rejected_test.ml` requires agx to
+exit with status 1 on every module and compares its compact diagnostics with
+the category's snapshot in `.snap/rejected_<category>.snap`. Agreement on
+rejection is checked; agreement on the reason is reviewed in the snapshot.
+
 The corpus includes the Agda standard library, Cubical, agda-categories,
 agda2hs's Agda libraries, and Agda's primitive modules. The manifest records
 the exact revisions, upstream Agda 2.8.0 smoke entrypoints, and native
@@ -23,5 +32,7 @@ metadata, which declares BSD-3-Clause. The corpus uses its Agda source as
 test input. The versioned results report the Agda source checks, without
 exercising Haskell generation or upstream's full regression suites.
 
-See the [module acceptance snapshot](../bench/history/2026_12_10_dependent_and_record_coverage/README.md)
-for native results and scope. The oracle smoke command is `./x oracle`.
+Run `./x corpus` to collect agx outcomes for every corpus module. Recorded runs
+live in the [benchmark history](../bench/README.md#compatibility-collection), and
+the [root README](../../README.md#measured-progress) cites the most recent one.
+The oracle smoke command is `./x oracle`.
