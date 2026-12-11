@@ -47,7 +47,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch29_sort_system`](ch29_sort_system/README.md) — Sort System | 15 | 9 | 6 | 2 | 4 | 5 |  |  | 4 |  |
 | [`ch30_cumulativity`](ch30_cumulativity/README.md) — Cumulativity | 9 | 5 | 4 | 1 | 2 | 6 |  |  |  |  |
 | [`ch31_prop`](ch31_prop/README.md) — Prop | 18 | 10 | 8 |  | 1 | 17 |  |  |  |  |
-| [`ch32_without_k`](ch32_without_k/README.md) — Without K | 17 | 10 | 7 | 9 | 6 | 1 |  | 1 |  |  |
+| [`ch32_without_k`](ch32_without_k/README.md) — Without K | 17 | 10 | 7 | 9 | 7 | 1 |  |  |  |  |
 | [`ch33_safe_agda`](ch33_safe_agda/README.md) — Safe Agda | 29 | 4 | 25 | 4 | 25 |  |  |  |  |  |
 | [`ch34_irrelevance`](ch34_irrelevance/README.md) — Irrelevance | 19 | 8 | 11 | 6 | 10 | 3 |  |  |  |  |
 | [`ch35_runtime_irrelevance`](ch35_runtime_irrelevance/README.md) — Run-time Irrelevance | 17 | 9 | 8 |  | 1 | 14 |  |  | 2 |  |
@@ -66,7 +66,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 20 | 13 | 7 |  | 7 | 2 |  |  | 11 |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 11 | 2 |  |  |  | 3 |  |
-| **Total** | 973 | 561 | 412 | 303 | 279 | 294 | 1 | 4 | 92 |  |
+| **Total** | 973 | 561 | 412 | 303 | 280 | 294 | 1 | 3 | 92 |  |
 
 ## Wrongly accepted (known)
 
@@ -75,4 +75,3 @@ agx accepts these modules although pinned Agda rejects them. Each is a soundness
 - `.x/fixtures/owned/features/ch09_recordtypes/ex28_reject_recursive_without_directive.agda`: positivity lane: a recursive record must be declared inductive or coinductive (RecursiveRecordNeedsInductivity)
 - `.x/fixtures/owned/features/ch24_copatterns/ex15_ambiguous_projection.agda`: parity-gap lane: an overloaded projection must be disambiguated (AmbiguousOverloadedProjection)
 - `.x/fixtures/owned/features/ch27_positivity_checking/ex12_cycle_two_types.agda`: positivity lane: positivity is checked across the types of a mutual block
-- `.x/fixtures/owned/features/ch32_without_k/ex13_structural_descent.agda`: data-sort lane: without K, the termination order does not descend through equality proofs

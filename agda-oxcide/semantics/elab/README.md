@@ -135,7 +135,9 @@ its indices must fit there too. A datatype in `Prop ℓ` is compared as
 `Set ℓ`. A group of functions must pass size-change termination checking over
 structural orderings before anything else may depend on it. Call arguments are
 compared as written: variables, constructors, and solved metavariables are
-looked through, and nothing is reduced. Missing definitions, duplicate
+looked through, and nothing is reduced. With `--without-K`, the only
+parameters that count are those whose type, under its own arguments, is a
+datatype or a record. Missing definitions, duplicate
 definitions, unsolved metavariables, unsolved constraints, and goals are
 errors.
 

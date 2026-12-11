@@ -265,6 +265,32 @@ let refresh_environment core size env =
   in
   refresh slots env [@nontail]
 
+(* Without K, a parameter counts for structural descent only when its type,
+   under its own arguments, is a datatype or a record type (Agda's [setMasks],
+   issue #1023). Matching at another type can make a value smaller only
+   through an equation such as [WOne ≡ X], which K would be needed to trust.
+   A parameter after the declared telescope, such as one bound by a lambda
+   in the body, is never structural. *)
+let structural_parameters e type_ =
+  let core = e.core in
+  let rec target level type_ =
+    match Core.force core type_ with
+    | VPi (_, _, closure) ->
+        target (level + 1) (Core.instantiate core closure (VRigid (level, [])))
+    | VDef (id, _) -> datatype_of e id <> None
+    | _ -> false
+  in
+  let rec telescope level type_ =
+    Core.tick core;
+    match Core.force core type_ with
+    | VPi (_, domain, closure) ->
+        target level domain
+        :: telescope (level + 1)
+             (Core.instantiate core closure (VRigid (level, [])))
+    | _ -> []
+  in
+  Array.of_list (telescope 0 type_)
+
 (* Check a group of mutually recursive functions. Each recursive call found in
    a case-tree leaf is compared with the caller's parameter patterns; the call
    graph is then closed and inspected by the size-change library. *)
@@ -300,6 +326,15 @@ let check e group =
     | Some (_, _, _, tree) -> tree_arity e core ~kept:(fun _ -> false) tree
     | None -> 0
   in
+  let structural =
+    List.map
+      (fun (id, _, _, _) ->
+        ( id,
+          if Options.without_k e.options then
+            Some (structural_parameters e (Core.global core id).type_value)
+          else None ))
+      functions
+  in
   (* Calls are compared without unfolding the functions being checked. *)
   List.iter (fun (_, _, (fn : function_), _) -> fn.tree <- None) functions;
   let restore () =
@@ -312,8 +347,14 @@ let check e group =
     let arguments = Array.of_list arguments in
     let parameters = Array.of_list parameters in
     let rows = arity callee and columns = Array.length parameters in
+    let counts =
+      match List.assoc_opt caller structural with
+      | Some (Some structural) ->
+          fun column -> column < Array.length structural && structural.(column)
+      | Some None | None -> fun _ -> true
+    in
     let relation row column =
-      if row >= Array.length arguments then Unknown
+      if row >= Array.length arguments || not (counts column) then Unknown
       else compare_size core size arguments.(row) parameters.(column)
     in
     let matrix =
@@ -326,6 +367,7 @@ let check e group =
         let other = ref [] in
         for column = columns - 1 downto 0 do
           match Core.force core parameters.(column) with
+          | _ when not (counts column) -> ()
           | VRigid (level, []) ->
               let previous =
                 Option.value ~default:[] (Hashtbl.find_opt variables level)

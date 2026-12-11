@@ -183,6 +183,41 @@ example = refl
       rejects ~options
         (counter ^ "count (step rest) = count (copy (step (step rest)))\n")
         "termination checking failed for count");
+  it "should count descent only at datatypes without K" (fun () ->
+      let options = "{-# OPTIONS --without-K #-}\n" in
+      (* At the type [X], [f] is smaller than [wrap f] only because matching
+         [refl] identified [X] with [WOne]. *)
+      let wrapped =
+        {|
+data WOne : Set
+FOne : Set
+
+data WOne where
+  wrap : FOne → WOne
+FOne = ⊥ → WOne
+
+postulate iso : WOne ≡ FOne
+
+noo : (X : Set) → (WOne ≡ X) → X → ⊥
+noo .WOne refl (wrap f) = noo FOne iso f
+|}
+      in
+      rejects ~options wrapped "termination checking failed for noo";
+      accepts wrapped;
+      accepts ~options
+        {|
+data Tree : Set where
+  leaf : Tree
+  node : (ℕ → Tree) → Tree
+
+depth : Tree → ℕ
+depth leaf = zero
+depth (node branch) = suc (depth (branch zero))
+
+sum : {A : Set} → (A → ℕ) → List A → ℕ
+sum f [] = zero
+sum f (x ∷ xs) = f x + sum f xs
+|});
   it "should ensure that lexicographic descent is found" (fun () ->
       accepts
         {|
