@@ -1346,4 +1346,28 @@ prog = do
 
 t : Id.unbox prog ≡ 2
 t = refl
+|});
+  it "should infer do blocks and check them under implicit binders" (fun () ->
+      (* A do block that heads an application or an operator is inferred,
+         and an implicit binder of the expected type is introduced first.
+         Pinned Agda 2.8.0 accepts this module. *)
+      accepts
+        {|data Maybe (A : Set) : Set where
+  nothing : Maybe A
+  just : A → Maybe A
+_>>=_ : {A B : Set} → Maybe A → (A → Maybe B) → Maybe B
+nothing >>= _ = nothing
+just x >>= f = f x
+t1 : {A : Set} → Maybe ℕ
+t1 = do
+  x ← just 1
+  just (suc x)
+t2 : ℕ
+t2 = (do
+  let f = suc
+  f) 1
+t3 : Maybe ℕ
+t3 = ((do
+  x ← just 1
+  just x) >>= λ y → just y)
 |})
