@@ -42,8 +42,18 @@ let hex = function
   | 'A' .. 'F' as digit -> Char.code digit - Char.code 'A' + 10
   | _ -> -1
 
+(* A document path ends in a file name. A final empty or dot segment, as in
+   [file:///] or [file:///p/..], names a directory. *)
+let names_file path =
+  let name =
+    match String.rindex_opt path '/' with
+    | Some slash -> String.sub path (slash + 1) (String.length path - slash - 1)
+    | None -> path
+  in
+  name <> "" && name <> "." && name <> ".."
+
 (* Percent-decode a local file URI into a normalized absolute path. Queries,
-   fragments, NUL bytes, and invalid UTF-8 are refused. *)
+   fragments, NUL bytes, invalid UTF-8, and directory paths are refused. *)
 let file_path uri =
   let start = path_start uri in
   let length = String.length uri in
@@ -53,7 +63,8 @@ let file_path uri =
     let rec decode index =
       if index = length then
         let path = Buffer.contents path in
-        if Utf8.valid path then Some (normalize path) else None
+        if Utf8.valid path && names_file path then Some (normalize path)
+        else None
       else
         match uri.[index] with
         | '\000' | '?' | '#' -> None

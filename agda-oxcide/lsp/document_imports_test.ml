@@ -111,6 +111,21 @@ let () =
           "file:///p/Main.agda#fragment";
           "file:///p/%ff/Main.agda";
         ]);
+  it "should refuse file URIs that name a directory" (fun () ->
+      let read _ ~limit:_ = Test.fail "unexpected file read" in
+      List.iter
+        (fun uri ->
+          assert_eq
+            ~expected:[ Json.string "module not found: Lib" ]
+            (diagnose ~read uri))
+        [
+          "file:///";
+          "file://localhost/";
+          "file:///project/";
+          "file:///project%2F";
+          "file:///project/.";
+          "file:///project/Main.agda/..";
+        ]);
   it "should refresh only dependent documents when a closed import changes"
     (fun () ->
       let root = "file:///project/Main.agda" in
