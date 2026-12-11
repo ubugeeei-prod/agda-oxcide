@@ -168,9 +168,20 @@ and argument_pattern e ctx (tree : Parse.expr Mixfix.tree) =
           origin = inner.first;
         }
   in
+  (* [n@{suc m}] names a hidden argument and matches it. *)
+  let named_hidden name visibility inner =
+    let argument = hidden visibility inner in
+    { argument with pattern = P_as (text e name, name, argument.pattern) }
+  in
   match tree with
   | Mixfix.Leaf { form = Parse.Braces inner; _ } -> hidden Implicit inner
   | Mixfix.Leaf { form = Parse.Double_braces inner; _ } -> hidden Instance inner
+  | Mixfix.Leaf { form = Parse.As (name, { form = Parse.Braces inner; _ }); _ }
+    ->
+      named_hidden name Implicit inner
+  | Mixfix.Leaf
+      { form = Parse.As (name, { form = Parse.Double_braces inner; _ }); _ } ->
+      named_hidden name Instance inner
   | _ ->
       {
         visibility = Explicit;

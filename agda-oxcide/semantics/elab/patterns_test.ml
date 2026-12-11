@@ -117,6 +117,16 @@ b : dup (1 ∷ 2 ∷ []) ≡ 1 ∷ 1 ∷ 2 ∷ []
 b = refl
 |};
       rejects "f : ℕ → ℕ → ℕ\nf n n = n\n" "repeated pattern variable");
+  it "should name a hidden argument that a pattern matches" (fun () ->
+      accepts
+        {|
+pred : {n : ℕ} → ℕ
+pred n@{suc m} = n + m
+pred {zero} = 0
+
+values : pred {3} ≡ 5
+values = refl
+|});
   it "should refuse face constraints in patterns and expressions" (fun () ->
       rejects "f : ℕ → ℕ\nf (n = 0) = 0\n"
         "unsupported: cubical face constraints";
