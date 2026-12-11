@@ -118,3 +118,103 @@ _ = refl
 
 -- Binders, the reordering of the clause's variables around the fresh one, and
 -- the re-check of the generated type are covered by the executable cases.
+
+------------------------------------------------------------------------
+-- Variables whose types mention the scrutinee are retyped
+
+-- `with e` abstracts e in the goal and also in the type of every variable
+-- of the clause whose type mentions e; those variables are bound again,
+-- after the fresh variable, with the abstracted type. A variable that kept
+-- its old type would no longer be related to the fresh variable that the
+-- with-clauses match on. The model below works on the term language above
+-- and a context given as a list of closed variable types. It proves that
+-- the abstracted type of a variable mentions the fresh variable exactly
+-- when the variable's type contains e (`retyped-iff`), that such a
+-- variable's abstracted type differs from its old one (`stale-differs`),
+-- and that instantiating the fresh variable with e restores every type of
+-- the context (`plug-context`). Dependency order among the retyped
+-- variables, binders inside types, and conversion up to reduction are not
+-- modelled; this is a specification of the rule, not a proof about
+-- `abstraction.ml`.
+
+-- e occurs in t.
+data Sub (e : Term) : Term → Set where
+  here : Sub e e
+  left : ∀ {a b} → Sub e a → Sub e (a · b)
+  right : ∀ {a b} → Sub e b → Sub e (a · b)
+
+-- t mentions the fresh variable.
+data Holes : Term → Set where
+  hole : Holes □
+  in-left : ∀ {a b} → Holes a → Holes (a · b)
+  in-right : ∀ {a b} → Holes b → Holes (a · b)
+
+data Never : Set where
+
+==-refl : ∀ n → (n == n) ≡ true
+==-refl zero = refl
+==-refl (suc n) = ==-refl n
+
+≟-refl : ∀ t → (t ≟ t) ≡ true
+≟-refl (var n) = ==-refl n
+≟-refl □ = refl
+≟-refl (a · b) rewrite ≟-refl a = ≟-refl b
+
+closed-no-holes : ∀ {t} → Closed t → Holes t → Never
+closed-no-holes (var′ n) ()
+closed-no-holes (ca ·′ cb) (in-left h) = closed-no-holes ca h
+closed-no-holes (ca ·′ cb) (in-right h) = closed-no-holes cb h
+
+chain : ∀ {x y z : Bool} → x ≡ y → x ≡ z → y ≡ z
+chain refl q = q
+
+-- An occurrence of e becomes the fresh variable …
+occurs-retyped : ∀ e t → Closed t → Sub e t → Holes (generalize e t)
+occurs-retyped e (var n) (var′ .n) here rewrite ==-refl n = hole
+occurs-retyped e (a · b) (ca ·′ cb) inside with (a · b) ≟ e in same
+... | true = hole
+occurs-retyped e (a · b) (ca ·′ cb) here | false with chain (≟-refl (a · b)) same
+... | ()
+occurs-retyped e (a · b) (ca ·′ cb) (left inside) | false = in-left (occurs-retyped e a ca inside)
+occurs-retyped e (a · b) (ca ·′ cb) (right inside) | false = in-right (occurs-retyped e b cb inside)
+
+-- … and the fresh variable appears only where e occurred.
+retyped-occurs : ∀ e t → Closed t → Holes (generalize e t) → Sub e t
+retyped-occurs e (var n) (var′ .n) holes with var n ≟ e in same
+retyped-occurs e (var n) (var′ .n) holes | true rewrite ≟-sound (var n) e same = here
+retyped-occurs e (var n) (var′ .n) () | false
+retyped-occurs e (a · b) (ca ·′ cb) holes with (a · b) ≟ e in same
+retyped-occurs e (a · b) (ca ·′ cb) holes | true rewrite ≟-sound (a · b) e same = here
+retyped-occurs e (a · b) (ca ·′ cb) (in-left h) | false = left (retyped-occurs e a ca h)
+retyped-occurs e (a · b) (ca ·′ cb) (in-right h) | false = right (retyped-occurs e b cb h)
+
+record _⇔_ (A B : Set) : Set where
+  constructor equivalent
+  field
+    to : A → B
+    from : B → A
+
+-- So exactly the variables whose types contain e must be bound again.
+retyped-iff : ∀ e t → Closed t → Sub e t ⇔ Holes (generalize e t)
+retyped-iff e t c = equivalent (occurs-retyped e t c) (retyped-occurs e t c)
+
+-- Keeping such a variable's old type is not the abstraction.
+stale-differs : ∀ e t → Closed t → Sub e t → generalize e t ≡ t → Never
+stale-differs e t c inside same = closed-no-holes c (transport same (occurs-retyped e t c inside))
+  where
+  transport : ∀ {u v} → u ≡ v → Holes u → Holes v
+  transport refl h = h
+
+-- A context of variable types, each closed.
+data AllClosed : List Term → Set where
+  [] : AllClosed []
+  _∷_ : ∀ {t ts} → Closed t → AllClosed ts → AllClosed (t ∷ ts)
+
+map : (Term → Term) → List Term → List Term
+map f [] = []
+map f (t ∷ ts) = f t ∷ map f ts
+
+-- Instantiating the helper's fresh variable with e restores the context.
+plug-context : ∀ e ts → AllClosed ts → map (plug e) (map (generalize e) ts) ≡ ts
+plug-context e [] [] = refl
+plug-context e (t ∷ ts) (c ∷ cs) rewrite plug-generalize e t c | plug-context e ts cs = refl
