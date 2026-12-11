@@ -641,4 +641,23 @@ g = f ℕ
 |}
       in
       accepts erased;
-      rejects (erased ^ "h : ℕ\nh = f Bool\n") "no instance found for D Bool")
+      rejects (erased ^ "h : ℕ\nh = f Bool\n") "no instance found for D Bool");
+  it "should register postulated instances with their pragmas" (fun () ->
+      let postulated pragma =
+        classes ^ {|
+postulate
+  C : Bool → Set
+  instance Ct : C true
+|}
+        ^ pragma
+        ^ {|
+  use : ∀ x → ⦃ _ : C x ⦄ → Set
+
+_ : ⦃ local : ∀ {x} → C x ⦄ → Set
+_ = use true
+|}
+      in
+      (* A global candidate can overlap a local one, as in Agda's
+         OverlapLocal1. *)
+      accepts (postulated "  {-# OVERLAPPING Ct #-}\n");
+      rejects (postulated "") "ambiguous instances")

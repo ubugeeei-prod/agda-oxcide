@@ -47,8 +47,10 @@ resolution" section and of `Agda/TypeChecking/InstanceArguments.hs`:
   a sort, is not registered. Agda only warns (`InstanceWithExplicitArg`,
   `WrongInstanceDeclaration`) and never uses it.
 - Postulates may be instances (`postulate instance` and `instance` inside a
-  postulate block), and a top-level instance signature may be defined after
-  its block.
+  postulate block), named or anonymous, and are registered as they are
+  declared. A pragma may stand in a postulate block, as Agda's
+  `OverlapLocal1` and `OverlapDupe` place overlap pragmas there. A
+  top-level instance signature may be defined after its block.
 - An instance argument still waiting when a signature with generalizable
   variables is generalized is refused as unsupported. Agda would generalize
   it as an instance argument; agx must not make it an ordinary hidden one.

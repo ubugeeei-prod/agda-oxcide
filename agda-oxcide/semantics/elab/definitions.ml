@@ -440,8 +440,8 @@ let rec define_clauses e ctx clauses (on_anonymous @ local) =
 
 (* A dotted signature declares an irrelevant definition: its clauses are
    checked as irrelevant, and it can only be used in irrelevant positions. *)
-let declare_signature ?(irrelevant = false) e ctx ~postulate name
-    (type_ : Parse.expr) =
+let declare_signature ?(irrelevant = false) ?(declared = ignore) e ctx
+    ~postulate name (type_ : Parse.expr) =
   let mark = Core.meta_count e.core in
   (* Like upstream, what a type signature declares, such as a
      pattern-matching lambda, does not belong to an opaque block. *)
@@ -472,7 +472,8 @@ let declare_signature ?(irrelevant = false) e ctx ~postulate name
     e.pending <- (id, name) :: e.pending;
     if limit > mark then e.deferred <- (id, mark, limit) :: e.deferred);
   (* [_ : T] followed by [_ = e] checks a term without naming it. *)
-  if not anonymous then declare e spelling (global_entity id ctx.level 0)
+  if not anonymous then declare e spelling (global_entity id ctx.level 0);
+  declared id
 
 let declare_variable e (ctx : ctx) name (type_ : Parse.expr) =
   let session = e.session in

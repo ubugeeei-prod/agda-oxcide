@@ -108,32 +108,8 @@ and declare_one e ctx (declaration : Parse.declaration) =
   | Parse.Block (kind, inner) -> (
       match kind with
       | Parse.Postulate ->
-          (* An embedded builtin module postulates what its BUILTIN
-             pragmas then define, as Agda.Builtin.Coinduction does. *)
-          if
-            Options.safe e.options
-            && not (String.starts_with ~prefix:"<builtin>/" e.path)
-          then fail e token "postulates are not allowed with --safe";
-          List.iter
-            (fun (inner : Parse.declaration) ->
-              match inner.decl with
-              | Parse.Signature { names; type_; irrelevant; _ } ->
-                  List.iter
-                    (fun name ->
-                      declare_signature ~irrelevant e ctx ~postulate:true name
-                        type_)
-                    names
-              | Parse.Block (Parse.Instance_block, children) ->
-                  (* [postulate instance]: postulated candidates. *)
-                  instances e ctx inner.token
-                    [
-                      {
-                        inner with
-                        decl = Parse.Block (Parse.Postulate, children);
-                      };
-                    ]
-              | _ -> fail e inner.token "only type signatures can be postulated")
-            inner
+          forbid_postulates e token;
+          postulates e ctx ~instance:false inner
       | Parse.Primitive ->
           if ctx.level <> 0 then
             unsupported e token
@@ -454,6 +430,38 @@ and declarations_in_block e ctx inner =
   e.defined <- hidden @ defined;
   ctx
 
+(* An embedded builtin module postulates what its BUILTIN pragmas then
+   define, as Agda.Builtin.Coinduction does. *)
+and forbid_postulates e token =
+  if
+    Options.safe e.options
+    && not (String.starts_with ~prefix:"<builtin>/" e.path)
+  then fail e token "postulates are not allowed with --safe"
+
+(* The signatures of a postulate block. Postulated instances, named or not,
+   are registered as they are declared; a pragma may follow them. *)
+and postulates e ctx ~instance (inner : Parse.declaration list) =
+  List.iter
+    (fun (inner : Parse.declaration) ->
+      match inner.decl with
+      | Parse.Signature { names; type_; irrelevant; _ } ->
+          if instance && (ctx.level <> 0 || e.nesting <> 0) then
+            unsupported e inner.token
+              "postulated instances in a parameterized or local context";
+          let declared =
+            if instance then Instances.register e inner.token else ignore
+          in
+          List.iter
+            (fun name ->
+              declare_signature ~irrelevant ~declared e ctx ~postulate:true name
+                type_)
+            names
+      | Parse.Block (Parse.Instance_block, children) ->
+          postulates e ctx ~instance:true children
+      | Parse.Pragma -> pragma e inner.token
+      | _ -> fail e inner.token "only type signatures can be postulated")
+    inner
+
 and instances e ctx token (inner : Parse.declaration list) =
   let local = e.nesting <> 0 && e.private_ in
   if (not local) && (ctx.level <> 0 || e.nesting <> 0) then
@@ -491,16 +499,27 @@ and instances e ctx token (inner : Parse.declaration list) =
               then unsupported e name "an anonymous instance declaration")
             names
       | Parse.Clause _ -> ()
-      | Parse.Block (Parse.Postulate, children)
-        when List.for_all
-               (fun (child : Parse.declaration) ->
-                 match child.decl with Parse.Signature _ -> true | _ -> false)
-               children ->
-          ()
+      | Parse.Block (Parse.Postulate, _) -> ()
       | _ ->
           unsupported e declaration.token
             "this declaration in an instance block")
     inner;
+  let postulated, inner =
+    List.partition
+      (fun (declaration : Parse.declaration) ->
+        match declaration.decl with
+        | Parse.Block (Parse.Postulate, _) -> true
+        | _ -> false)
+      inner
+  in
+  List.iter
+    (fun (declaration : Parse.declaration) ->
+      match declaration.decl with
+      | Parse.Block (Parse.Postulate, children) ->
+          forbid_postulates e declaration.token;
+          postulates e ctx ~instance:true children
+      | _ -> ())
+    postulated;
   let pending = e.pending and defined = e.defined in
   e.defined <- [];
   let _, names =
