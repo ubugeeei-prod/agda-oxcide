@@ -448,7 +448,7 @@ decode-injective accepted accepted′ equal =
 -- tests: `scalar < 0x80` is d₃ = d₂ = 0 and d₁ < 2, `scalar < 0x800` is
 -- d₃ = d₂ = 0 and d₁ < 32, and `scalar < 0x10000` is d₃ = 0 and d₂ < 16.
 -- The model below takes the digits as input and makes these digit tests;
--- it does not derive them from the scalar's comparisons. It proves that
+-- the last section derives them from the scalar's comparisons. It proves that
 -- every Unicode scalar (at most U+10FFFF and not a surrogate) encodes to a
 -- sequence the decoder accepts, that decoding gives back its digits, and
 -- with `canonical` that this is the only accepted sequence with those
@@ -516,3 +516,129 @@ encode-unique : ∀ {d s} → Scalar d → Accepted s → scalar-digits s ≡ d 
 encode-unique valid accepted decoded =
   canonical accepted (encode-accepted valid)
     (trans decoded (sym (encode-digits valid)))
+
+------------------------------------------------------------------------
+-- The width comparisons are the digit tests
+
+-- `encode_into` chooses its width by comparing the scalar with 0x80, 0x800,
+-- and 0x10000. The section above takes the digit tests that those
+-- comparisons amount to as given. Here they are derived: with the three
+-- low digits below 64, comparing `value` with each bound is the digit test
+-- (`below-0x80`, `below-0x800`, `below-0x10000`). So the width chosen by
+-- comparisons on the scalar is the width of the sequence `encoded` gives
+-- (`comparison-width`). The comparisons are Agda's builtin `<`, which
+-- agrees with OCaml's `<` on these non-negative values; the proofs reason
+-- about it symbolically, without evaluating numbers up to 0x10000.
+
+open import Agda.Builtin.Nat using (_==_)
+
+infixr 6 _and_
+
+_and_ : Bool → Bool → Bool
+true and b = b
+false and _ = false
+
+-- Adding the same amount on both sides keeps a comparison.
+peel-< : ∀ n a b → ((n + a) <ᵇ (n + b)) ≡ (a <ᵇ b)
+peel-< zero a b = refl
+peel-< (suc n) a b = peel-< n a b
+
+-- Raising the bound keeps a comparison that holds.
+<ᵇ-grow : ∀ a b m → (a <ᵇ b) ≡ true → (a <ᵇ (b + m)) ≡ true
+<ᵇ-grow zero (suc b) m _ = refl
+<ᵇ-grow (suc a) (suc b) m p = <ᵇ-grow a b m p
+<ᵇ-grow _ zero _ ()
+
+-- A number at least n is not below a bound of at most n.
+above-< : ∀ n m k → (k <ᵇ suc n) ≡ true → ((n + m) <ᵇ k) ≡ false
+above-< zero m zero _ = refl
+above-< zero m (suc k) ()
+above-< (suc n) m zero _ = refl
+above-< (suc n) m (suc k) p = above-< n m k p
+
+-- d + x · 64 < k · 64 is x < k when d is a digit.
+shift-< : ∀ d x k → (d <ᵇ 64) ≡ true → ((d + x * 64) <ᵇ (k * 64)) ≡ (x <ᵇ k)
+shift-< d x zero _ = refl
+shift-< d zero (suc k) p = trans (cong (λ n → n <ᵇ (64 + k * 64)) (+-zero d)) (<ᵇ-grow d 64 (k * 64) p)
+shift-< d (suc x) (suc k) p =
+  trans (cong (λ n → n <ᵇ (64 + k * 64)) (interchange d 64 (x * 64)))
+    (trans (peel-< 64 (d + x * 64) (k * 64)) (shift-< d x k p))
+
+-- d + w · 64 < k, for a bound k of at most 64, is w = 0 and d < k.
+low-< : ∀ d w k → (k <ᵇ 65) ≡ true → ((d + w * 64) <ᵇ k) ≡ ((w == 0) and (d <ᵇ k))
+low-< d zero k _ = cong (λ n → n <ᵇ k) (+-zero d)
+low-< d (suc w) k p =
+  trans (cong (λ n → n <ᵇ k) (interchange d 64 (w * 64))) (above-< 64 (d + w * 64) k p)
+
+-- The two high digits are zero exactly when d₂ + d₃ · 64 is.
+high-zero : ∀ d₂ d₃ → ((d₂ + d₃ * 64) == 0) ≡ ((d₃ == 0) and (d₂ == 0))
+high-zero d₂ zero = cong (λ n → n == 0) (+-zero d₂)
+high-zero d₂ (suc d₃) = cong (λ n → n == 0) (interchange d₂ 64 (d₃ * 64))
+
+below-0x80 : ∀ d₃ d₂ d₁ d₀ → (d₁ <ᵇ 64) ≡ true → (d₀ <ᵇ 64) ≡ true →
+  (value (digits d₃ d₂ d₁ d₀) <ᵇ 128) ≡ (((d₃ == 0) and (d₂ == 0)) and (d₁ <ᵇ 2))
+below-0x80 d₃ d₂ d₁ d₀ p₁ p₀ =
+  trans (shift-< d₀ (d₁ + (d₂ + d₃ * 64) * 64) 2 p₀)
+    (trans (low-< d₁ (d₂ + d₃ * 64) 2 refl)
+      (cong (λ b → b and (d₁ <ᵇ 2)) (high-zero d₂ d₃)))
+
+below-0x800 : ∀ d₃ d₂ d₁ d₀ → (d₁ <ᵇ 64) ≡ true → (d₀ <ᵇ 64) ≡ true →
+  (value (digits d₃ d₂ d₁ d₀) <ᵇ 2048) ≡ (((d₃ == 0) and (d₂ == 0)) and (d₁ <ᵇ 32))
+below-0x800 d₃ d₂ d₁ d₀ p₁ p₀ =
+  trans (shift-< d₀ (d₁ + (d₂ + d₃ * 64) * 64) 32 p₀)
+    (trans (low-< d₁ (d₂ + d₃ * 64) 32 refl)
+      (cong (λ b → b and (d₁ <ᵇ 32)) (high-zero d₂ d₃)))
+
+below-0x10000 : ∀ d₃ d₂ d₁ d₀ → (d₁ <ᵇ 64) ≡ true → (d₀ <ᵇ 64) ≡ true →
+  (value (digits d₃ d₂ d₁ d₀) <ᵇ 65536) ≡ ((d₃ == 0) and (d₂ <ᵇ 16))
+below-0x10000 d₃ d₂ d₁ d₀ p₁ p₀ =
+  trans (shift-< d₀ (d₁ + (d₂ + d₃ * 64) * 64) (16 * 64) p₀)
+    (trans (shift-< d₁ (d₂ + d₃ * 64) 16 p₁) (low-< d₂ d₃ 16 refl))
+
+-- The width `encode_into` computes from the scalar …
+choose-width : Bool → Bool → Bool → ℕ
+choose-width true _ _ = 1
+choose-width false true _ = 2
+choose-width false false true = 3
+choose-width false false false = 4
+
+comparisons : ℕ → ℕ
+comparisons s = choose-width (s <ᵇ 128) (s <ᵇ 2048) (s <ᵇ 65536)
+
+-- … and the width of the sequence `encoded` gives.
+sequence-width : Sequence → ℕ
+sequence-width (one _ _) = 1
+sequence-width (two _ _) = 2
+sequence-width (three _ _ _) = 3
+sequence-width (four _ _ _ _) = 4
+
+choose-cong : ∀ {a a′ b b′ c c′} → a ≡ a′ → b ≡ b′ → c ≡ c′ →
+  choose-width a b c ≡ choose-width a′ b′ c′
+choose-cong refl refl refl = refl
+
+digit-width : ∀ d₃ d₂ d₁ d₀ →
+  choose-width (((d₃ == 0) and (d₂ == 0)) and (d₁ <ᵇ 2))
+    (((d₃ == 0) and (d₂ == 0)) and (d₁ <ᵇ 32)) ((d₃ == 0) and (d₂ <ᵇ 16))
+    ≡ sequence-width (encoded (digits d₃ d₂ d₁ d₀))
+digit-width zero zero d₁ d₀ with d₁ <ᵇ 2 | d₁ <ᵇ 32
+... | true | _ = refl
+... | false | true = refl
+... | false | false = refl
+digit-width zero (suc d₂) d₁ d₀ with suc d₂ <ᵇ 16
+... | true = refl
+... | false = refl
+digit-width (suc d₃) d₂ d₁ d₀ = refl
+
+<ᵇ-of : ∀ {m n} → m < n → (m <ᵇ n) ≡ true
+<ᵇ-of {zero} (s≤s _) = refl
+<ᵇ-of {suc m} (s≤s below) = <ᵇ-of below
+
+-- The width chosen by comparing the scalar is the width of its encoding.
+comparison-width : ∀ {d} → Scalar d → comparisons (value d) ≡ sequence-width (encoded d)
+comparison-width {digits d₃ d₂ d₁ d₀} (scalar _ b₁ b₀ _ _ _) =
+  trans
+    (choose-cong
+      (below-0x80 d₃ d₂ d₁ d₀ (<ᵇ-of b₁) (<ᵇ-of b₀))
+      (below-0x800 d₃ d₂ d₁ d₀ (<ᵇ-of b₁) (<ᵇ-of b₀))
+      (below-0x10000 d₃ d₂ d₁ d₀ (<ᵇ-of b₁) (<ᵇ-of b₀)))
+    (digit-width d₃ d₂ d₁ d₀)
