@@ -108,14 +108,14 @@ let generic text =
    backslash. *)
 let paths text =
   let buffer = Buffer.create 16 in
-  let flush acc =
+  let finish_path acc =
     let path = Buffer.contents buffer in
     Buffer.clear buffer;
     if path = "" then acc else path :: acc
   in
   let length = String.length text in
   let rec go index acc =
-    if index = length then List.rev (flush acc)
+    if index = length then List.rev (finish_path acc)
     else
       match text.[index] with
       | '\\'
@@ -123,7 +123,7 @@ let paths text =
              && (text.[index + 1] = ' ' || text.[index + 1] = '\\') ->
           Buffer.add_char buffer text.[index + 1];
           go (index + 2) acc
-      | ' ' -> go (index + 1) (flush acc)
+      | ' ' -> go (index + 1) (finish_path acc)
       | char ->
           Buffer.add_char buffer char;
           go (index + 1) acc
