@@ -1020,7 +1020,7 @@ type 'a upstream_case = {
   flags : string option;
 }
 
-type agda_rejection = { unlocated : string list; located : string }
+type agda_rejection = { unlocated : string list; located : string option }
 type upstream_rejection = { agda : agda_rejection; agx_reason : string }
 
 let upstream_test_directory = "git/agda/test"
@@ -1145,10 +1145,18 @@ let agda_rejection codes =
            | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '.' -> true | _ -> false)
          code
   in
-  match List.rev (String.split_on_char ',' codes) with
-  | located :: earlier
-    when valid_code located && List.for_all valid_code earlier ->
-      Some { located; unlocated = List.rev earlier }
+  let marker = "@unlocated" in
+  let only_unlocated = String.ends_with ~suffix:marker codes in
+  let codes =
+    if only_unlocated then
+      String.sub codes 0 (String.length codes - String.length marker)
+    else codes
+  in
+  match String.split_on_char ',' codes |> List.rev with
+  | last :: earlier when valid_code last && List.for_all valid_code earlier ->
+      if only_unlocated then
+        Some { located = None; unlocated = List.rev (last :: earlier) }
+      else Some { located = Some last; unlocated = List.rev earlier }
   | _ -> None
 
 let upstream_rejections () =
@@ -1289,11 +1297,15 @@ let matches_agda_rejection ~source expected output =
     | code :: rest, line :: headers ->
         String.equal (String.trim line) (agda_error code)
         && matches rest headers
-    | [], line :: _ ->
-        String.starts_with ~prefix:(source ^ ":") line
-        && String.ends_with
-             ~suffix:(": " ^ agda_error expected.located)
-             (String.trim line)
+    | [], remaining -> (
+        match (expected.located, remaining) with
+        | None, [] -> true
+        | Some code, line :: _ ->
+            String.starts_with ~prefix:(source ^ ":") line
+            && String.ends_with
+                 ~suffix:(": " ^ agda_error code)
+                 (String.trim line)
+        | _ -> false)
     | _, [] -> false
   in
   matches expected.unlocated headers
@@ -1310,10 +1322,15 @@ let check_upstream_rejections agda ~version =
         || not (matches_agda_rejection ~source expected output)
       then
         let headers = List.map agda_error expected.unlocated in
-        let located = agda_error expected.located ^ " in the selected source" in
+        let headers =
+          match expected.located with
+          | Some code ->
+              headers @ [ agda_error code ^ " in the selected source" ]
+          | None -> headers
+        in
         fail
           (Printf.sprintf "%s: expected Agda exit 42 with %s\n%s" path
-             (String.concat " followed by " (headers @ [ located ]))
+             (String.concat " followed by " headers)
              output))
     cases;
   Printf.printf

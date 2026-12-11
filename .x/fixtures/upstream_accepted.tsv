@@ -56,6 +56,48 @@ PiInSet.agda
 UniversePolymorphism.agda	Common/Level.agda
 WithoutKRestrictiveNoUniPoly.agda
 
+# Sized types
+Conat-Sized.agda
+Issue1038.agda	Common/Size.agda
+Issue1136.agda	Common/Size.agda
+Issue1209-3.agda	Common/Coinduction.agda,Common/Size.agda
+Issue1209-5.agda
+Issue1209-6.agda
+Issue1292b.agda
+Issue1409.agda	Common/Size.agda
+Issue1523b.agda	Common/Size.agda
+Issue1523d.agda	Common/Size.agda
+Issue1899-coind.agda
+Issue2046.agda
+Issue2329.agda
+Issue2354.agda
+Issue2477.agda
+Issue2484-1.agda
+Issue2484-2.agda
+Issue2484-3.agda
+Issue2484-4.agda
+Issue2484-5.agda
+Issue2484-6.agda
+Issue2484-7.agda
+Issue2484-8.agda
+Issue2484-9.agda
+Issue2484-10.agda
+Issue2484-11.agda
+Issue2554-size-plus2.agda
+Issue2558.agda	Common/Size.agda
+Issue2639.agda	Succeed/Issue2639/DR.agda
+Issue2824SizeU.agda
+Issue298.agda	Common/Size.agda
+Issue3248.agda
+Issue3640.agda
+Issue3694.agda
+Issue4049.agda
+Issue700.agda	Common/Level.agda,Common/Size.agda
+Issue701-c.agda	Common/Size.agda
+Rose.agda	Common/Size.agda
+SizedTypesExtendedLambda.agda	Common/Maybe.agda,Common/Size.agda
+SizedTypesLeqInfty.agda	Common/Size.agda
+
 # Instances and relevance
 DependentIrrelevance.agda	Common/Irrelevance.agda,Common/Level.agda
 ForcingRelevance.agda

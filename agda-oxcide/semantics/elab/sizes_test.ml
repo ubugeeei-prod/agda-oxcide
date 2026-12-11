@@ -48,6 +48,28 @@ data Conat (i : Size) : Set where
       rejects ~options:sized
         "open import Agda.Builtin.Size\ndata D : SizeUniv where\n"
         "does not admit data");
+  it "should reject postulated sizes in a context with module parameters"
+    (fun () ->
+      let preamble =
+        "open import Agda.Builtin.Size\nS : SizeUniv\nS = Size\n"
+      in
+      List.iter
+        (fun type_ ->
+          rejects ~options:sized
+            (preamble ^ "module M (A : Set) where\n  postulate i : " ^ type_
+           ^ "\n")
+            "cannot postulate a size in a parameterized module")
+        [ "Size"; "Size< ∞"; "A → Size"; "S" ];
+      accepts ~options:sized
+        (preamble
+       ^ {|module Closed where
+  postulate i : Size
+module M (A : Set) where
+  postulate F : Size → Set
+  i : Size
+  i = ∞
+|}
+        ));
   it "should ensure that size subtyping only goes up" (fun () ->
       accepts ~options:sized
         (naturals

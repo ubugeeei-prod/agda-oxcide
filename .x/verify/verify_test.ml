@@ -304,6 +304,17 @@ let () =
                         [UnsolvedMetaVariables] in the selected source")
                     result.stderr)
                 [ "wrong_summary"; "wrong_subject"; "missing_subject" ]));
+      it "should match a rejection consisting only of unlocated errors"
+        (fun () ->
+          with_upstream_oracle ~suite:"Fail" ~inventory:"rejected"
+            "Subject.agda\tUnsolvedConstraints@unlocated\ttyping: Cannot solve \
+             size constraints\n" (fun verify ->
+              ignore (verify "missing_subject" 0);
+              let result = verify "grouped" 1 in
+              require
+                (contains result.stderr
+                   "expected Agda exit 42 with error: [UnsolvedConstraints]")
+                result.stderr));
       it "should require each selected warning in the accepted source"
         (fun () ->
           with_upstream_oracle ~suite:"Succeed" ~inventory:"accepted"

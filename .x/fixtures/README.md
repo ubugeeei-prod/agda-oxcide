@@ -40,7 +40,9 @@ declared supporting files. The include roots are Agda's `test/Fail` and
 `test/` directories. Run just this suite with
 `dune build @.x/fixtures/upstream_rejected/runtest`. `./x oracle` also checks
 each selected case with pinned Agda, in a private copy of its declared files,
-requiring exit 42 and the recorded initial sequence of errors. Run
+requiring exit 42 and the recorded initial sequence of errors. Append
+`@unlocated` to the last code when the listed errors have no source
+position and make up the entire diagnostic sequence. Run
 only this part of the oracle with
 `./x oracle --upstream-rejected`.
 

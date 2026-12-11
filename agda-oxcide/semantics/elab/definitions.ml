@@ -515,13 +515,16 @@ let declare_signature ?(irrelevant = false) ?(erased = false)
      pattern-matching lambda, does not belong to an opaque block. *)
   let sealing = e.sealing in
   (match sealing with Sealing_opaque _ -> e.sealing <- Transparent | _ -> ());
-  let term, _, _ =
+  let check_size_postulate = postulate && ctx.level > 0 && Sizes.active e in
+  let term, sort, _ =
     Fun.protect
       ~finally:(fun () -> e.sealing <- sealing)
-      (fun () -> signature e ctx type_)
+      (fun () -> signature ~sorts:check_size_postulate e ctx type_)
   in
   (* The clauses of a function may still determine parts of its signature. *)
   finish_declaration ~defer:(not postulate) e mark;
+  if check_size_postulate && sort = VSize_universe then
+    fail e name "cannot postulate a size in a parameterized module";
   let limit = Core.meta_count e.core in
   let anonymous = (Lex.token e.tokens name).#kind = Lex.Underscore in
   let spelling = if anonymous then "_" else text e name in

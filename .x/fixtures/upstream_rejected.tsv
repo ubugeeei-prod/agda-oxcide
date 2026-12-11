@@ -1,6 +1,7 @@
 # File in Agda's test/Fail directory, upstream error code, agx diagnostic fragment.
 # Optional fourth column: comma-separated supporting files relative to Agda's test directory.
 # Comma-separated error codes give unlocated errors followed by the located error.
+# Append @unlocated to the last code for a rejection with no located errors.
 # Prefix an agx fragment with @line:column: to require a particular source position.
 
 # Coverage and indexed splitting
@@ -66,6 +67,23 @@ NeedOptionUniversePolymorphism.agda	NeedOptionUniversePolymorphism	typing: Unive
 OpaqueSibling.agda	UnequalTerms	typing: suc (suc (suc h)) ≡ suc (suc (suc h)) !=< suc (suc (suc h)) ≡ 6
 UnequalTerms.agda	UnequalTerms	typing: One !=< Zero
 UnsolvedMetas.agda	UnsolvedMetaVariables	typing: unsolved goal
+
+# Sized types
+BoundedSizeNoMatch.agda	TerminationIssue	@9:1: typing: termination checking failed for T: a recursive call does not decrease any argument	Common/Equality.agda,Common/Level.agda,Common/Size.agda
+Issue1015OnlyRecord.agda	ComatchingDisabledForRecord	@14:8: typing: Copattern matching is disabled for record R	Common/Size.agda
+Issue1015a.agda	ComatchingDisabledForRecord	@35:5: typing: Copattern matching is disabled for record R	Common/Size.agda
+Issue1209-3.agda	SafeFlagPragma	@3:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragma --sized-types
+Issue1209-4.agda	CoInfectiveImport	@3:1: typing: [CoInfectiveImport] Importing module Agda.Builtin.Size not using the --safe flag
+Issue1946-5.agda	UnequalSorts	@16:16: typing: SizeUniv !=< Set
+Issue2522.agda	UnequalTerms	@17:44: typing: D A ∞ !=< D (λ x₁ → A ∞) ∞
+Issue2774.agda	UnsolvedConstraints@unlocated	@11:34: typing: Cannot solve size constraints: ∞ =< i ⊔ˢ j
+Issue2927.agda	UnsolvedMetaVariables	@9:49: typing: unsolved metavariable: this implicit argument cannot be inferred
+Issue2985.agda	TerminationIssue	@23:1: typing: termination checking failed for u: a recursive call does not decrease any argument
+Issue3451-2.agda	InfectiveImport	@5:1: typing: [InfectiveImport] Importing module Common.Size using the --sized-types flag	Common/Size.agda
+NoSizedTypes.agda	InfectiveImport	@3:1: typing: [InfectiveImport] Importing module Common.Size using the --sized-types flag	Common/Size.agda
+PostulatedSizeInModule.agda	PostulatedSizeInModule	@7:11: typing: cannot postulate a size in a parameterized module	Common/Size.agda
+WrongSizeAssignment.agda	TerminationIssue	@18:1: typing: termination checking failed for f: a recursive call does not decrease any argument	Common/Size.agda
+WrongSizeAssignment2.agda	TerminationIssue	@18:1: typing: termination checking failed for f: a recursive call does not decrease any argument	Common/Size.agda
 
 # The dedicated level universe
 Issue5810.agda	InvalidTypeSort	typing: funSort Set LevelUniv is not a valid sort
