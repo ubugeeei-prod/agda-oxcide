@@ -1,23 +1,12 @@
 let describe, assert_eq, equal_string = Test.(describe, assert_eq, equal_string)
 let require, raises, invalid_argument = Test.(require, raises, invalid_argument)
 
+(* Snap refuses symbolic links in a snapshot path, so resolve the temporary
+   root before handing it to a case. *)
 let within_directory run =
-  let parent = Unix.realpath (Filename.get_temp_dir_name ()) in
-  let root = Filename.temp_file ~temp_dir:parent "agx-snap-test-" "" in
-  Unix.unlink root;
-  Unix.mkdir root 0o700;
-  let rec remove path =
-    match (Unix.lstat path).st_kind with
-    | Unix.S_DIR ->
-        Array.iter
-          (fun name -> remove (Filename.concat path name))
-          (Sys.readdir path);
-        Unix.rmdir path
-    | _ -> Unix.unlink path
-  in
-  Fun.protect
-    ~finally:(fun () -> remove root)
-    (fun () -> run root (Filename.concat root "pending"))
+  Exec.with_directory (fun directory ->
+      let root = Unix.realpath directory in
+      run root (Filename.concat root "pending"))
 
 let with_store directory run =
   let previous = Sys.getenv_opt "AGX_SNAP_DIR" |> Option.value ~default:"" in

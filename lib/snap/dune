@@ -7,7 +7,7 @@
 (test
  (name snap_test)
  (modules snap_test)
- (libraries agx-snap agx-test unix))
+ (libraries agx-snap agx-exec agx-test unix))
 
 (install
  (section lib)
