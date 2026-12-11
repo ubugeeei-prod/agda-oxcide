@@ -1,4 +1,5 @@
-open Test
+let describe, assert_eq, equal_string = Test.(describe, assert_eq, equal_string)
+let require, raises, invalid_argument = Test.(require, raises, invalid_argument)
 
 let within_directory run =
   let parent = Unix.realpath (Filename.get_temp_dir_name ()) in
