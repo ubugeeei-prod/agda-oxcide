@@ -926,6 +926,36 @@ unfolded = refl
       rejects ~options:guarded
         (musical ^ "id : Coℕ → Coℕ\nid n = n\nf : Coℕ\nf = s (♯ id f)\n")
         "termination checking failed for f");
+  it "should check corecursion as the productivity model" (fun () ->
+      (* [Productivity] in termination.agda (decision 0494). Pinned Agda
+         2.8.0 gives the same four answers. *)
+      let stream =
+        "open import Agda.Builtin.Coinduction\n\
+         data Stream : Set where\n\
+        \  cons : ℕ → ∞ Stream → Stream\n\
+         tail : Stream → Stream\n\
+         tail (cons _ xs) = ♭ xs\n\
+         map : (ℕ → ℕ) → Stream → Stream\n\
+         map f (cons x xs) = cons (f x) (♯ map f (♭ xs))\n"
+      in
+      (* A call under a constructor is guarded. *)
+      accepts ~options:guarded
+        (stream ^ "from : ℕ → Stream\nfrom n = cons n (♯ from (suc n))\n");
+      (* Under a destructor the equation has many solutions in the model. *)
+      rejects ~options:guarded
+        (stream ^ "bad : Stream\nbad = cons 0 (♯ tail bad)\n")
+        "termination checking failed for bad";
+      (* Guarded in the model, but the call is an argument of map, which the
+         syntactic check does not look through. *)
+      rejects ~options:guarded
+        (stream ^ "nats : Stream\nnats = cons 0 (♯ map suc nats)\n")
+        "termination checking failed for nats";
+      (* ♯ (♭ t) is a fresh suspension, not t. *)
+      rejects ~options:guarded
+        (stream
+       ^ "back : (t : ∞ Stream) → _≡_ {A = ∞ Stream} (♯ (♭ t)) t\n\
+          back t = refl\n")
+        "!=");
   it "should refuse each pragma that --safe forbids with Agda's error"
     (fun () ->
       List.iter
