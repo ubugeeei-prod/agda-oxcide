@@ -273,6 +273,8 @@ The [curried application comparison](history/2026_12_11_curried_application/READ
 measures applying nested lambdas without building their intermediate closures.
 The [shared term node comparison](history/2026_12_11_shared_term_nodes/README.md)
 measures reusing small variables and solution binders in retained terms.
+The [release-profile comparison](history/2026_12_11_checker_lane_release/README.md)
+measures those checker changes together with cross-module inlining.
 
 ## Continuous collection
 
