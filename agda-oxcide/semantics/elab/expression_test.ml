@@ -579,6 +579,22 @@ e = pair {_} 1 2
         \        f n = m\n\
         \          where m = n\n\
         \    in f 3\n"
+        "not a valid let binding";
+      (* Its patterns are binders: only record constructors can match. *)
+      let boxed declaration =
+        declaration
+        ^ "unbox : Box → ℕ\n\
+           unbox b = let f : Box → ℕ\n\
+          \              f (box n) = n\n\
+          \          in f b\n"
+      in
+      rejects
+        (boxed "data Box : Set where\n  box : ℕ → Box\n")
+        "match only on a record constructor";
+      accepts
+        (boxed "record Box : Set where\n  constructor box\n  field unbox : ℕ\n");
+      rejects
+        "a : ℕ → ℕ\na m = let f : ℕ → ℕ\n          f .m = m\n      in f m\n"
         "not a valid let binding");
   it "should check explicit instance arguments" (fun () ->
       accepts

@@ -339,14 +339,41 @@ let after_let_group e ctx before =
     shadows [] e.defined
 
 (* As in Agda's [LetDef], a function bound by a let has one clause, without
-   [with], [rewrite], or [where], and with a right-hand side. *)
-let let_function e head (clauses : (int * Parse.clause * _) list) =
+   [with], [rewrite], or [where], and with a right-hand side. Its patterns
+   become lambda binders: absurd, dot, and literal patterns are not valid
+   let bindings, and a constructor pattern must be a record pattern
+   (ShouldBeRecordPattern). *)
+let let_function e ctx head (clauses : (int * Parse.clause * lhs) list) =
+  let record_constructor id =
+    match (Core.global e.core id).definition with
+    | Constructor { datatype; _ } -> (
+        match datatype_of e datatype with
+        | Some info -> info.record
+        | None -> false)
+    | _ -> false
+  in
+  let rec binder = function
+    | P_var _ | P_wild -> ()
+    | P_as (_, _, inner) -> binder inner
+    | P_con (ids, arguments, token) ->
+        if not (List.for_all record_constructor ids) then
+          fail e token
+            "a let-bound function can match only on a record constructor";
+        List.iter
+          (fun (argument : arg_pattern) -> binder argument.pattern)
+          arguments
+    | P_literal (_, token) | P_absurd token ->
+        fail e token "not a valid let binding"
+    | P_dot (expr : Parse.expr) -> fail e expr.first "not a valid let binding"
+  in
   match clauses with
-  | [ (_, clause, _) ]
+  | [ (_, clause, Lhs_name (_, _, arguments)) ]
     when clause.withs = [] && clause.rewrites = [] && clause.using_ = []
          && clause.with_patterns = [] && clause.where_ = None
          && clause.rhs <> None ->
-      ()
+      List.iter
+        (fun tree -> binder (argument_pattern e ctx tree).pattern)
+        arguments
   | _ -> fail e head "not a valid let binding"
 
 let rec define_clauses e ctx clauses (on_anonymous @ local) =
@@ -381,7 +408,7 @@ let rec define_clauses e ctx clauses (on_anonymous @ local) =
           let mine, rest = own [] clauses in
           (match function_of e name with
           | Some id ->
-              if e.shadowing then let_function e head mine;
+              if e.shadowing then let_function e ctx head mine;
               (* Like upstream, the clauses of an irrelevant definition
                  can use irrelevant definitions; irrelevant variables stay
                  unusable without --irrelevant-projections. *)
