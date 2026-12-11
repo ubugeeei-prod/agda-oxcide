@@ -11,12 +11,14 @@ and adds a randomized differential test of the native path.
 ## What is proved
 
 [`sync.agda`](../../agda-oxcide/lsp/sync.agda) derives both views from one
-list of scalars: a line feed, a scalar below U+10000 (one UTF-16 unit and
-an abstract UTF-8 spelling), or one above it (a surrogate pair). `units` is
-the client's UTF-16 text and `encode` the server's bytes. `upos` resolves a
-position as a client does, clamping a column past the line's end; `spos`
-resolves it over scalars as the server does and refuses a column between
-the two units of a pair.
+list of scalars: a line feed, a carriage return, a scalar below U+10000
+(one UTF-16 unit and an abstract UTF-8 spelling), or one above it (a
+surrogate pair). `units` is the client's UTF-16 text and `encode` the
+server's bytes. A line ends at LF, at a lone CR, or at CRLF, which ends one
+line: after a CR, `ucr` and `scr` start the next line past a following LF.
+`upos` resolves a position as a client does, clamping a column past the
+line's end to just before its CR or LF; `spos` resolves it over scalars as
+the server does and refuses a column between the two units of a pair.
 
 - `position-agrees`: when the server finds scalar boundary `k`, the client's
   offset is `width k`, the UTF-16 length of the first `k` scalars, while the
@@ -57,10 +59,14 @@ divergence was found.
 
 ## Scope
 
-The proof is a specification proof about a model. It has only LF line
-endings; CR and CRLF splitting is proved separately in `index.agda`, and
-the test covers it with the native code. It assumes the server's decoding
-of `encode cs` gives `cs`, and omits malformed bytes, reversed ranges,
+The proof is a specification proof about a model. It covers LF, CR, and
+CRLF line endings, split as the LSP specification and `index.agda` split
+them; examples in `sync.agda` fix that CRLF ends one line, that a lone CR
+ends a line, and that a column past a CRLF line's end stops before the CR.
+A position between the CR and LF of a pair cannot be named, so no edit
+splits one; an edit can still join a CR and an LF into a CRLF, and both
+sides then re-split the spliced scalars. It assumes the server's decoding
+of `encode cs` gives `cs`, and omits malformed bytes (the index counts each as one unit), reversed ranges,
 budgets, versions, and the prefix scan. The test is executable conformance
 evidence for `Sync.did_change`, `Index`, and `Source.replace` on generated
 inputs; neither is a refinement proof.
