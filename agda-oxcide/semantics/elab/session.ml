@@ -539,10 +539,19 @@ type generalization = {
    still had open metavariables. As upstream's postponed [CheckFunDef], it
    is checked again once a later declaration solves some of them, and at
    the end of its block at the latest. [open_before] counts the open
-   metavariables of its signature. *)
-type postponed_definition = {
+   metavariables of its signature. As upstream's closure of the postponed
+   check, [written_in] keeps the scope where its clauses are written, so
+   that names declared or opened later in the block stay out of them. *)
+type written_scope = {
+  scope_names : entity Scope.t;
+  scope_fixities : Mixfix.fixity Names.t;
+  scope_instances : scoped_instance list;
+}
+
+and postponed_definition = {
   definition : int;
   definition_ctx : ctx;
+  written_in : written_scope;
   definition_token : int;
   clauses : node list;
   trailing : trailing_arguments;

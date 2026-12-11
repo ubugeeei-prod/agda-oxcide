@@ -45,8 +45,18 @@ separate declaration is rejected.
   function of the block waits for its clauses, as when upstream's mutual
   block ends, or when the declaration block ends, it is checked a final
   time. A split that is still stuck is reported then.
-- A retried definition is checked in the scope of the retry, not of its
-  first attempt.
+- A retried definition is checked in the scope where its clauses are
+  written, as upstream's postponed check keeps the scope in its closure.
+  `postponed_definition.written_in` keeps the names, fixities, and
+  instances in scope at the first attempt, and `Definitions.in_scope`
+  restores them while the clauses are compiled again. Modules defined
+  by the clauses' where blocks are still added to the current scope.
+
+  The first version checked a retry in the scope of the retry. agx then
+  accepted a stuck definition whose body used a name declared, or
+  opened by `open M`, later in the block; pinned Agda 2.8.0 rejects both
+  with `NotInScope`. A first attempt that stops at a stuck split never
+  reaches the body's names, so nothing reported them.
 
 ## Evidence
 
@@ -55,6 +65,11 @@ separate declaration is rejected.
   when a separate later function uses it. Pinned Agda 2.8.0 accepts the
   first and reports `UnsolvedConstraints` for the other two.
 - `Reflection.AST.Term` checks (228 definitions).
+- The same `metas` test rejects the forward-declared program when the
+  body uses `later`, declared after `lit-injective` or opened from a
+  module after it, with `not in scope: later`. Pinned Agda 2.8.0 reports
+  `NotInScope` for both. Checked by hand, both agx and Agda accept the
+  use in an explicit `mutual` block, which scopes its names together.
 
 ## Corpus
 

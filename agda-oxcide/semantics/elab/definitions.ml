@@ -195,7 +195,31 @@ let signature_open_count e id =
 let mutual_block_open e waiting =
   List.exists (fun (other, _) -> not (List.mem other waiting)) e.pending
 
-let rec define_function ?(trailing = As_written) e ctx id token nodes =
+(* The scope that the clauses of a definition are checked in. *)
+let current_scope e =
+  {
+    scope_names = e.scope;
+    scope_fixities = e.fixities;
+    scope_instances = e.scoped_instances;
+  }
+
+(* Run [run] in the scope [written], where the clauses of a postponed
+   definition were written, and return to the current scope afterwards. *)
+let in_scope e (written : written_scope) run =
+  let current = current_scope e in
+  e.scope <- written.scope_names;
+  e.fixities <- written.scope_fixities;
+  e.scoped_instances <- written.scope_instances;
+  Fun.protect run ~finally:(fun () ->
+      e.scope <- current.scope_names;
+      e.fixities <- current.scope_fixities;
+      e.scoped_instances <- current.scope_instances)
+
+(* [written_in]: a postponed definition is checked again in the scope its
+   clauses are written in. *)
+let rec define_function ?(trailing = As_written) ?written_in e ctx id token
+    nodes =
+  let written = Option.value written_in ~default:(current_scope e) in
   let postpone =
     e.nesting = 0
     && signature_open_count e id > 0
@@ -242,12 +266,17 @@ let rec define_function ?(trailing = As_written) e ctx id token nodes =
       boundaries = [];
     }
   in
-  let compile () =
+  let compile_here () =
     Clauses.check_absurd_clauses e p;
     match clause_helpers e p global with
     | [] -> Clauses.compile ~postpone e p
     | helpers ->
         compile_with_mode ~postpone e (Uses_clause_functions (id, helpers)) p
+  in
+  let compile () =
+    match written_in with
+    | None -> compile_here ()
+    | Some written -> in_scope e written compile_here
   in
   if not postpone then
     finish_function e ctx id token nodes mark outer_modules (compile ())
@@ -270,6 +299,7 @@ let rec define_function ?(trailing = As_written) e ctx id token nodes =
             ({
                definition = id;
                definition_ctx = ctx;
+               written_in = written;
                definition_token = token;
                clauses = nodes;
                trailing;
@@ -336,9 +366,9 @@ let retry_postponed_definitions ~final e =
           List.iter
             (fun waiting ->
               let check () =
-                define_function ~trailing:waiting.trailing e
-                  waiting.definition_ctx waiting.definition
-                  waiting.definition_token waiting.clauses
+                define_function ~trailing:waiting.trailing
+                  ~written_in:waiting.written_in e waiting.definition_ctx
+                  waiting.definition waiting.definition_token waiting.clauses
               in
               if final then (
                 let outer = e.postponed_definitions in

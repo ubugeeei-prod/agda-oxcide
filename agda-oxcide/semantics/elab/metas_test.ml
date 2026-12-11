@@ -1425,6 +1425,25 @@ _ ≟ _ = no (λ _ → 0)
           ^ "\n\
              use : (l l′ : Lit) → lit l ≡ lit l′ → l ≡ l′\n\
              use l l′ p = lit-injective p\n";
+        ];
+      (* The clauses are checked again in the scope they are written in:
+         a name that is declared, or opened, later in the block stays out
+         of them, as upstream rejects both with NotInScope. *)
+      let stuck =
+        {|
+lit-injective : ∀ {x y} → lit x ≡ lit y → x ≡ y
+lit-injective refl = later
+|}
+      and later = "later : {A : Set} {x : A} → x ≡ x\nlater = refl\n" in
+      List.iter
+        (fun source -> rejects source "not in scope: later")
+        [
+          prefix ^ declaration ^ stuck ^ later ^ decide;
+          prefix
+          ^ "\n\
+             module M where\n\
+            \  later : {A : Set} {x : A} → x ≡ x\n\
+            \  later = refl\n" ^ declaration ^ stuck ^ "\nopen M\n" ^ decide;
         ]);
   it "should expand a projected record metavariable" (fun () ->
       (* After [Product 1], the last clause sees [n] as a successor, so
