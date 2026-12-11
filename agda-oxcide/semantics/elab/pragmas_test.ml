@@ -624,6 +624,24 @@ bad m (s n) = bad m n + n
 |}
         )
         "does not satisfy the defining equations");
+  it "should reject subtraction that misses a defining equation" (fun () ->
+      (* Agda reports [1 != 0] for both. *)
+      rejects ~bare:true
+        (nat
+       ^ "_-_ : N → N → N\n\
+          z - m = s z\n\
+          s n - z = s n\n\
+          s n - s m = n - m\n\
+          {-# BUILTIN NATMINUS _-_ #-}\n")
+        "does not satisfy the defining equations";
+      rejects ~bare:true
+        (nat
+       ^ "_-_ : N → N → N\n\
+          n - z = n\n\
+          z - s m = s z\n\
+          s n - s m = n - m\n\
+          {-# BUILTIN NATMINUS _-_ #-}\n")
+        "does not satisfy the defining equations");
   it "should accept subtraction that matches the first argument first"
     (fun () ->
       accepts ~bare:true
@@ -691,6 +709,23 @@ bad (s m) (s n) = bad m n
       rejects ~bare:true
         (nat ^ bool ^ equal ^ "{-# BUILTIN NATLESS _==_ #-}\n")
         "does not satisfy the defining equations";
+      (* Each defining equation is checked, as Agda also rejects these. *)
+      let comparison name clauses =
+        rejects ~bare:true
+          (nat ^ bool ^ "f : N → N → B\n" ^ clauses ^ "{-# BUILTIN " ^ name
+         ^ " f #-}\n")
+          "does not satisfy the defining equations"
+      in
+      comparison "NATEQUALS"
+        "f z z = ff\nf z (s n) = ff\nf (s m) z = ff\nf (s m) (s n) = f m n\n";
+      comparison "NATEQUALS"
+        "f z z = tt\nf z (s n) = tt\nf (s m) z = ff\nf (s m) (s n) = f m n\n";
+      comparison "NATEQUALS"
+        "f z z = tt\nf z (s n) = ff\nf (s m) z = tt\nf (s m) (s n) = f m n\n";
+      comparison "NATLESS"
+        "f z z = ff\nf z (s n) = tt\nf (s m) z = tt\nf (s m) (s n) = f m n\n";
+      comparison "NATLESS"
+        "f z z = ff\nf z (s n) = ff\nf (s m) z = ff\nf (s m) (s n) = f m n\n";
       rejects ~bare:true
         "data B : Set where\n  a b c : B\n{-# BUILTIN BOOL B #-}\n"
         "BOOL needs exactly two constructors";
