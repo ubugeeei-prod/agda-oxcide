@@ -204,6 +204,9 @@ let cases =
     ( ".x/fixtures/git/standard_library/src/Data/Vec/Relation/Binary/Equality/Cast.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 17) );
+    ( ".x/fixtures/git/standard_library/src/Data/Word64/Base.agda",
+      [ ".x/fixtures/git/standard_library/src" ],
+      Check (Ok 4) );
     ( ".x/fixtures/git/standard_library/src/Function/HalfAdjointEquivalence.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 28) );
