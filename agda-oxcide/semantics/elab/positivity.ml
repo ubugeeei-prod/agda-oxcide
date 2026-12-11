@@ -211,6 +211,12 @@ let analysable_function e id =
 
 let analysable e id = Option.is_some (analysable_function e id)
 
+(* The type of constructor [ordinal] to read occurrences from: the type as
+   written when the member keeps it, else the stored one. *)
+let constructor_type e written ordinal constructor =
+  if ordinal < Array.length written then written.(ordinal)
+  else (Core.global e.core constructor).type_
+
 (* The definitions [term] mentions. *)
 let rec iter_defs (on_def : int -> unit) term =
   match term with
@@ -383,8 +389,8 @@ and definition e g owner ctx size at id arguments =
    domains in order, and its target, in normal form: upstream normalises
    the constructor telescope before it computes occurrences, so a field
    [Sel true D] is [D], and solved metavariables are replaced by their
-   solutions. *)
-and telescope e constructor =
+   solutions. [type_] is the closed type to read, as [written] gives it. *)
+and telescope e constructor type_ =
   let info = constructor_of e constructor in
   let rec skip count term =
     if count = 0 then term
@@ -401,13 +407,11 @@ and telescope e constructor =
       | _ -> raise (Internal "constructor field telescope")
   in
   each info.fields
-    (skip info.parameters
-       (let type_ = (Core.global e.core constructor).type_ in
-        Core.quote e.core 0 (Core.eval e.core [] type_)))
+    (skip info.parameters (Core.quote e.core 0 (Core.eval e.core [] type_)))
     []
 
 (* The edges from the definition of datatype or record [id]. *)
-and scan_datatype e g id (info : datatype) =
+and scan_datatype e g id (info : datatype) written =
   let at =
     {
       target = node g (id, -1);
@@ -423,13 +427,15 @@ and scan_datatype e g id (info : datatype) =
     emit e g (node g (id, i)) (mixed at Is_index)
   done;
   let initial = List.init parameters (fun k -> Argument (parameters - 1 - k)) in
-  Array.iter
-    (fun constructor ->
+  Array.iteri
+    (fun ordinal constructor ->
       let at = { at with site = constructor } in
       let fields_at =
         if info.record then at else keep at (Con_arg_type constructor)
       in
-      let domains, target = telescope e constructor in
+      let domains, target =
+        telescope e constructor (constructor_type e written ordinal constructor)
+      in
       let ctx, size =
         List.fold_left
           (fun (ctx, size) domain ->
@@ -795,16 +801,56 @@ let reason g goal =
 (* Record the completed datatype [id] in the open mutual group. [token]
    locates its definition and [origins] the type of each constructor for
    diagnostics. A record declared without [inductive] must not be
-   recursive. *)
-let complete ?(inductive = true) e token origins id =
-  e.positivity_group <- (id, token, origins, inductive) :: e.positivity_group
+   recursive. [written] holds each constructor's closed type as elaboration
+   produced it, before evaluation unfolded the functions in it, and the
+   first global its elaboration created. Upstream keeps that type and
+   normalises its fields without unfolding the functions of the block. A
+   field that is a [Pi] only after unfolding, and the target, are read
+   from the stored type, as upstream's [telView] reduces to expose them. So
+   is a field that mentions a definition created for it, such as a [let]
+   binding, which upstream substitutes. *)
+let complete ?(inductive = true) ?(written = [||]) e token origins id =
+  let info = Option.get (datatype_of e id) in
+  let combine ordinal (written, locals) =
+    let constructor = info.constructors.(ordinal) in
+    let local = ref false in
+    let mentions_local term =
+      local := false;
+      iter_defs (fun other -> if other >= locals then local := true) term;
+      !local
+    in
+    let rec go remaining written stored =
+      if remaining = 0 then stored
+      else
+        match (written, stored) with
+        | Pi (binder, domain, written), Pi (_, stored_domain, stored) ->
+            let domain =
+              if mentions_local domain then stored_domain else domain
+            in
+            Pi (binder, domain, go (remaining - 1) written stored)
+        | _ -> stored
+    in
+    go
+      (info.parameters + (constructor_of e constructor).fields)
+      written (Core.global e.core constructor).type_
+  in
+  e.positivity_group <-
+    {
+      member = id;
+      member_token = token;
+      origins;
+      inductive;
+      written = Array.mapi combine written;
+    }
+    :: e.positivity_group
 
 let check_group e start group =
   let core = e.core in
   let limit = Core.global_count core in
   let datatypes =
-    List.sort compare (List.map (fun (id, _, _, _) -> id) group)
+    List.sort compare (List.map (fun member -> member.member) group)
   in
+  let entry id = List.find (fun member -> member.member = id) group in
   (* The functions of the group that can lie on a walk through one of its
      datatypes: those linked to a datatype by mentions in either direction.
      A function created before the group's first datatype belongs to the
@@ -847,9 +893,11 @@ let check_group e start group =
     mentioned;
   List.iter
     (fun id ->
-      Array.iter
-        (fun constructor ->
-          iter_defs (mention id) (Core.global core constructor).type_)
+      let { written; _ } = entry id in
+      Array.iteri
+        (fun ordinal constructor ->
+          iter_defs (mention id)
+            (constructor_type e written ordinal constructor))
         (Option.get (datatype_of e id)).constructors)
     datatypes;
   let reached = Hashtbl.create 16 in
@@ -886,7 +934,10 @@ let check_group e start group =
         functions)
     (fun () ->
       List.iter
-        (fun id -> scan_datatype e g id (Option.get (datatype_of e id)))
+        (fun id ->
+          scan_datatype e g id
+            (Option.get (datatype_of e id))
+            (entry id).written)
         datatypes);
   List.iter (fun (id, _, tree) -> scan_function e g id tree) functions;
   let results =
@@ -925,15 +976,11 @@ let check_group e start group =
       in
       (* Point at the constructor type with the occurrence that is not
          strictly positive, or else at the reported definition. *)
-      let entry id = List.find (fun (other, _, _, _) -> other = id) group in
       let location =
-        if wrong.site < 0 then
-          let _, token, _, _ = entry id in
-          token
+        if wrong.site < 0 then (entry id).member_token
         else
           let constructor = constructor_of e wrong.site in
-          let _, _, origins, _ = entry constructor.datatype in
-          origins.(constructor.ordinal)
+          (entry constructor.datatype).origins.(constructor.ordinal)
       in
       fail e location
         (name e id ^ " is not strictly positive, because it occurs " ^ text)
@@ -941,12 +988,12 @@ let check_group e start group =
       (* A record that reaches itself must declare its inductivity, as
          Agda requires. *)
       List.iter
-        (fun (id, token, _, inductive) ->
+        (fun { member = id; member_token; inductive; _ } ->
           if (not inductive) && loop id <> Unused then
-            fail e token
+            fail e member_token
               ("Recursive record " ^ name e id
              ^ " needs to be declared as either inductive or coinductive"))
-        (List.sort compare group)
+        (List.sort (fun a b -> compare a.member b.member) group)
 
 (* Check the open group when none of its declarations is open any more, or
    unconditionally with [force] at the end of a file. *)

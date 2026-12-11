@@ -673,7 +673,68 @@ H true = ℕ
 H false = ℕ → ⊥
 data D : Set where
   c : H false → D
-|});
+|};
+      (* The clauses of [H] are complete before the constructors are
+         checked, so elaboration unfolds [H true] in the type it stores.
+         The occurrences are read from the type as written. Pinned Agda
+         2.8.0 rejects each of these. *)
+      let message =
+        "D is not strictly positive, because it occurs to the left of an arrow \
+         in the definition of H, which occurs in the type of the constructor c \
+         in the definition of D"
+      in
+      rejects
+        "data D : Set\n\
+         H : Bool → Set\n\
+         H true = D\n\
+         H false = D → ⊥\n\
+         data D where\n\
+        \  c : H true → D\n"
+        message;
+      rejects
+        "mutual\n\
+        \  H : Bool → Set\n\
+        \  H true = D\n\
+        \  H false = D → ⊥\n\
+        \  data D : Set where\n\
+        \    c : H true → D\n"
+        message;
+      (* A function of the block that mentions none of its types joins it
+         through the constructor type that applies it. *)
+      rejects
+        "data D : Set\n\
+         F : Set → Set\n\
+         F X = X → ⊥\n\
+         data D where\n\
+        \  c : F D → D\n"
+        "D is not strictly positive, because it occurs in the first argument \
+         of F (in the type of the constructor c in the definition of D), which \
+         occurs to the left of an arrow in the definition of F, which occurs \
+         in the type of the constructor c in the definition of D";
+      (* A field that is a function type only after unfolding, and the
+         target, are read from the stored type, as upstream's [telView]
+         exposes them. *)
+      accepts
+        "data D : Set\n\
+         H : Bool → Set\n\
+         H true = D → D\n\
+         H false = D → ⊥\n\
+         data D where\n\
+        \  c : H true\n";
+      accepts
+        "data D : Set\n\
+         H : Bool → Set\n\
+         H true = D\n\
+         H false = ℕ\n\
+         data D where\n\
+        \  c : H false → D\n";
+      (* A [let] in a constructor type is substituted, as upstream does, so
+         the definition elaboration made for it is read as unfolded. *)
+      rejects
+        "data Bad : Set where\n\
+        \  bad : (let F = λ (A : Set) → A → ⊥ in F Bad) → Bad\n"
+        "Bad is not strictly positive, because it occurs to the left of an \
+         arrow in the type of the constructor bad in the definition of Bad");
   it "should name each position as upstream does" (fun () ->
       (* Each message is pinned Agda 2.8.0's, without the final period. *)
       let guarded = "{-# OPTIONS --guardedness #-}\n" in
@@ -1008,8 +1069,11 @@ Sel false X = X → ℕ
   (* A mutual block of one to three types D0…, each a data type or an
      inductive record, some with a parameter A, possibly with a type G0 and
      a type family H0 : Bool → Set defined in the block, and possibly a data
-     type E after the block that uses the group. *)
-  let generate state =
+     type E after the block that uses the group. With [early], the block
+     may define G0 and H0 before the types, so their clauses are complete
+     when the constructor types are checked. *)
+  let generate ~early state =
+    let early = early && pick state 2 = 0 in
     let types = 1 + pick state 3 in
     let parameter = Array.init types (fun _ -> pick state 3 = 0) in
     let record = Array.init types (fun _ -> pick state 5 = 0) in
@@ -1093,30 +1157,38 @@ Sel false X = X → ℕ
     let add = Buffer.add_string buffer in
     if pick state 2 = 0 then (
       add "mutual\n";
+      let functions () =
+        if synonym then add ("  G0 : Set\n  G0 = " ^ closed () ^ "\n");
+        if family then
+          add
+            ("  H0 : Bool → Set\n  H0 true = " ^ closed () ^ "\n  H0 false = "
+           ^ closed () ^ "\n")
+      in
+      if early then functions ();
       for i = 0 to types - 1 do
         add ("  " ^ header i ^ " where\n");
         add (body i "    ")
       done;
-      if synonym then add ("  G0 : Set\n  G0 = " ^ closed () ^ "\n");
-      if family then
-        add
-          ("  H0 : Bool → Set\n  H0 true = " ^ closed () ^ "\n  H0 false = "
-         ^ closed () ^ "\n"))
+      if not early then functions ())
     else (
       for i = 0 to types - 1 do
         add (header i ^ "\n")
       done;
       if synonym then add "G0 : Set\n";
       if family then add "H0 : Bool → Set\n";
+      let functions () =
+        if synonym then add ("G0 = " ^ closed () ^ "\n");
+        if family then
+          add ("H0 true = " ^ closed () ^ "\nH0 false = " ^ closed () ^ "\n")
+      in
+      if early then functions ();
       for i = 0 to types - 1 do
         add
           (Printf.sprintf "%s D%d%s where\n" (keyword i) i
              (if parameter.(i) then " A" else ""));
         add (body i "  ")
       done;
-      if synonym then add ("G0 = " ^ closed () ^ "\n");
-      if family then
-        add ("H0 true = " ^ closed () ^ "\nH0 false = " ^ closed () ^ "\n"));
+      if not early then functions ());
     if outer then (
       add "data E : Set where\n";
       for k = 0 to pick state 2 do
@@ -1141,11 +1213,11 @@ Sel false X = X → ℕ
         if Test.contains diagnostic.message "not strictly positive" then 'P'
         else 'O'
   in
-  let cases seed count =
+  let cases ?(early = false) seed count =
     let state = ref seed in
     List.init count (fun i ->
         let name = Printf.sprintf "P%d" i in
-        (name, generate state))
+        (name, generate ~early state))
   in
   (* Pinned Agda 2.8.0's verdicts on the 1,500 cases from seed 2, in order:
      [A]ccepted or rejected for [P]ositivity. No case is rejected for another
@@ -1153,29 +1225,40 @@ Sel false X = X → ℕ
   let agda =
     "PAPPPAPAPPAAAPAPAPPPPAPPAAPAAPPAPAPPPPAAAPPPPPPAAAAAPPPPAPPPPAPPPPPPPPPPPAAPAPPPAPPPAAPAPPPPPAPPPAPAAAAAPPAAPPPPPPPPPPAAAAPAPAAAPPPAAAAAAPAAAAPPPAAAAAPPAAPPPPAPAPAPPPPPPPAAAPAPPPPPAPPPAPPAPPPAPPPPAAPAPPAPPPPAPAPPPPPAPPPAPPPPAPPAAAAAAPPPPPAAPPPAAAAPPAPAPPAPAAPAAPAAAPPPPAAPPPPPAAPPPPAPPPPPAAPAAPAPPPPPPPPPPAPAAPPAPPAAPAPAPPPPPPPPPPAAAPPAPPAAAAPAAPPAAAPPAPPPPAPAPPAPAPAAPAAPAAPPPAAAAPPAAAAPPAPPAAPPPPAPAAAPPPPPAAAPAPAPAPPPAAAAPPPPPAPPPPPPAPPPPPAPPAPPPPAPAPPPPAPPPPAPPAAAPPAPAPPAPAPPAPPAAAAPPPPAAPAPPPPPAPPAPPPAPPPAPPPPPAPAPPPPAAPPAPPPPPPPPAAAAPAAAPPAPPAPPPPPPAAPAAAPAAAAPPPPPAPPAPPAPPAAPAAPAPAPAAAAPPPPAPAPPPPPAPPPAPAPPAPAPPAPPPPPAPAAPPAAAAPAAPPPPPPAPPPAPPAPPAPPAPAAPPPPPPAPPAPPAAPPPAPAAPPPPPPPAPAPAPPAAPPAPPAPPPPAPAPPPPAPPAAPAPPPPPAAAPAPPAAAPPAPPPAPAPPAPAPAPPPAAPAAAPPAPAPPAAPAPPPAAPAPPAAPAAPPAAPPPPAAPPPPPAPAAAPPPPPAPAPAAPAPPPAPAAPPAPPPPPPAPPAPAPPPAPPAPPAAAAPAPPPAPPPPPPPPAPAAPPAAPPAPAAPPPAAPAPAAPAPAAAPPPPPPAAPPAPPAAAAPPPPPPPPPPPPPAPPAAAAAPPPPPAPAPPPPPAPPAPPPPPPPAAPPPAAPPPPPPAAPPPPAPPAPPAPAPPPPPAAAPPPAPPAPPPAPPPPPPPPAPPPPAPPPAPAAPAAPAPAPPAAAAPAPAPPAPPAPPPAPPPPPPAPAPPAPPPAPAAAAAAPPAPPPAAPPAPPPPPPAPAPAPPPAPPAAAPAAAPPAAAPAPAAPPAPPPPPAPPPAPPPPAPAAPAAAAAPPAAAPAPAPAPPPPAAPPAAPAAAPAPPPPAPPPAPPPPAPPPPPAPAAPPAAPAPPPPPPAAPAAAPAPPPPPPPPAPAPPAPPPAAPPAPPPPPAPPPPPPAPPAPPPPAAPPAAAPPAPAPAAAPPPAPPPPAAPPPAPPPPPPAPAPPPPPPPPPPAAPPPPAPAAAPAPPAAPPAAAPPPPPPAPAPAPPPPPAPAAPPPPPPPAPAPAPPAAPAPPPPAAPAAAPAAPPAAAAPPPPPPAPAAPPAPPPPPPPPAPPPAAAAAPAAPPAAPAPAPAAAAAAAPPAAPAPAPAPPPPPAPAPPPPAAAAAAPPAAPAAPPAPAPAAPPPAAAAAPPPPPA"
   in
+  let differential ?early seed digest agda =
+    let cases = cases ?early seed (String.length agda) in
+    Test.equal_string ~expected:digest
+      (Digest.to_hex
+         (Digest.string (String.concat "\000" (List.map snd cases))));
+    let disagree = ref [] in
+    List.iteri
+      (fun i (name, body) ->
+        let actual = verdict name body in
+        if actual <> agda.[i] then
+          disagree :=
+            Printf.sprintf "P%d: agx %c, Agda %c\n%s" i actual agda.[i] body
+            :: !disagree)
+      cases;
+    match List.rev !disagree with
+    | [] -> ()
+    | first :: _ as all ->
+        Test.failf "%d cases disagree; the first:\n%s" (List.length all) first
+  in
   it "should decide generated mutual blocks as pinned Agda does" (fun () ->
-      let cases = cases 2 1500 in
-      Test.equal_string ~expected:"8642e220b849d62eb495b1dff3acea6d"
-        (Digest.to_hex
-           (Digest.string (String.concat "\000" (List.map snd cases))));
-      let disagree = ref [] in
-      List.iteri
-        (fun i (name, body) ->
-          let actual = verdict name body in
-          if actual <> agda.[i] then
-            disagree :=
-              Printf.sprintf "P%d: agx %c, Agda %c\n%s" i actual agda.[i] body
-              :: !disagree)
-        cases;
-      match List.rev !disagree with
-      | [] -> ()
-      | first :: _ as all ->
-          Test.failf "%d cases disagree; the first:\n%s" (List.length all) first);
+      differential 2 "8642e220b849d62eb495b1dff3acea6d" agda);
+  it "should decide blocks that define their functions first as Agda does"
+    (fun () ->
+      (* Pinned Agda 2.8.0's verdicts on the first 1,000 cases from seed 6
+         with [early]. Before agx read constructor types as written, it
+         accepted five of them that Agda rejects. *)
+      differential ~early:true 6 "d840bb8ac0cdd99423bf6aaa46e381d2"
+        "PPAPAPAAPPPPAAPPPPAPPPPPPPAAAAAPAPPAPPPAAPAPPPAAPPAPAPAPAPPAAPPPPPPPAPPPPAAPPPPAPPAPAAPPPAPPAPAAPPAAPAPAPPPPPPAAPAPPPAPPPPAAAAAPPPAAPPPPPPPPAPPAPAPAPPAPPPPAPPAAAPPPPPAAPPAAAPAAPPAAAPPPAAAAPPPAAPAAPPAPPPPPAPPPAPPPPPPAPAPPAPAAPAAPPPAPPPAPPPAPPAPAAPAAPPPPAPPPPAPAPPPAPAPAPAPPAPAAPPAAPPPPPAAAAPPPPAPPAPPPPAPAPAPAPPPPPAAPPPPPPPPAAPAPPAAPAPPAPAAPPPAAPPAPPPPAPPAPAAAPPPPPAAPPAAPAPPAPAAPPPPAAAPPPPAPAAAAAAPPPPPPPPAPAPAPPAAAAPAAPPAAPPPPPAAPPPPPAPPPPPPPPAPAPPAPAAPPAAPPPPAAPAAPPPAPAAAAPPPPAPAAAPPPAPPAAPPAAPPAAPPPAAAAAPAAPPAAAPPPPPPAPPAAAPAAAAPPAPAPAPAPPAPAPAAAAAPPPPPPAAAAPPAAPAPPPAAAAPPAAPPAAAAPPPAPAPPAAPPPAPAPPAAPPAPAAPAAPPAAPPAAAPAPPPPAPAPPPAPPPPPAPAPPAPPAPPAPAPPAPAAAAPAAPPPPAPPPPPAAPAAPAPAPPAPPPPPAAAPPPAPPAPAAPPPAPPAAPAPAPPPPAAPAAAPAAPAAPPAPAPPAPPPAAAPAAAPAPPAAPAAAAPPPPPAPPPAAPAPAPPPPAAAAPAPPAPAAAPAPAPAPAPAAAAPAPPAAPAPAAPAAPPPPPPPPPAAPPAPAPPAAAPPAPPAAAPAPPPPAPPPAPAAPPAAAPAPAPPPPPPPPPPPPPPAAPPAPAPPAAPPAPPAAPAPPPPPPPAPAPPAPPPPAPPPPAAPAPPPPPPPAPPPPAPAPPPPAAPPAPPPAPPPPAPPPAAPAAAPAAPPAPAPPAAPAAPPPAPPPA");
   match Sys.getenv_opt "AGX_POSITIVITY_DUMP" with
   | Some directory ->
       it "should dump the generated cases" (fun () ->
           let seed = int_of_string (Sys.getenv "AGX_POSITIVITY_SEED") in
           let count = int_of_string (Sys.getenv "AGX_POSITIVITY_COUNT") in
+          let early = Sys.getenv_opt "AGX_POSITIVITY_EARLY" = Some "1" in
           List.iter
             (fun (name, body) ->
               let text = source name body in
@@ -1185,5 +1268,5 @@ Sel false X = X → ℕ
               output_string channel text;
               close_out channel;
               Printf.printf "%s %c\n" name (verdict name body))
-            (cases seed count))
+            (cases ~early seed count))
   | None -> ()

@@ -338,6 +338,7 @@ let data e ctx token name params signature constructors =
       let names = ref [] in
       let spellings = ref (Spellings.of_list []) in
       let origins = ref [] in
+      let written = ref [] in
       let instance_names = instance_constructors constructors in
       let instances = ref [] in
       List.iter
@@ -349,6 +350,7 @@ let data e ctx token name params signature constructors =
               List.iter
                 (fun constructor_name ->
                   let mark = Core.meta_count e.core in
+                  let locals = Core.global_count e.core in
                   (* A higher inductive type: a constructor whose type
                      names an earlier constructor, or builds a path. *)
                   let higher_inductive () =
@@ -438,6 +440,7 @@ let data e ctx token name params signature constructors =
                   let type_ = quote e inner value in
                   let index_fields = linear_index_fields e info fields type_ in
                   let closed = close_hidden inner type_ in
+                  written := (close_hidden inner term, locals) :: !written;
                   let constructor =
                     Core.add_global e.core ~name:(qualified e spelling)
                       ~type_:closed
@@ -469,7 +472,11 @@ let data e ctx token name params signature constructors =
       let ids = List.rev !ids in
       let names = List.rev !names in
       info.constructors <- Array.of_list ids;
-      Positivity.complete e token (Array.of_list (List.rev !origins)) id;
+      Positivity.complete
+        ~written:(Array.of_list (List.rev !written))
+        e token
+        (Array.of_list (List.rev !origins))
+        id;
       info.defined <- true;
       (let own, others =
          List.partition (fun (other, _, _) -> other = id) e.deferred

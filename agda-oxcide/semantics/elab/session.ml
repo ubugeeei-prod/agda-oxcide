@@ -419,6 +419,20 @@ type clause_mode =
   | Absurd_rest of int
   | Uses_clause_functions of int * (int * int) list
 
+(* A datatype or record completed in the open positivity group: the token
+   of its definition, the type token of each constructor for diagnostics,
+   whether a record declared its inductivity, and each constructor's type as
+   written, before elaboration unfolded the functions in it. Upstream reads
+   the written type, so a function of the group stays opaque there. A
+   record keeps no such array: it stores its field types as written. *)
+type positivity_member = {
+  member : int;
+  member_token : int;
+  origins : int array;
+  inductive : bool;
+  written : term array;
+}
+
 type obligation_mode = Compile_time | Run_time | Run_time_with_erasure
 
 type obligation = {
@@ -660,7 +674,7 @@ type state = {
      declared its inductivity, and how many enclosing blocks set open
      declarations aside. *)
   mutable positivity_start : int;
-  mutable positivity_group : (int * int * int array * bool) list;
+  mutable positivity_group : positivity_member list;
   mutable positivity_hold : int;
   (* Inside let, a definition may reuse the name of a variable in scope. *)
   mutable shadowing : bool;
