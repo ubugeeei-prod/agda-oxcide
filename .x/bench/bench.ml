@@ -19,7 +19,11 @@ let dashboard verification compatibility serial output =
     | Some (Json.String hashes) when hashes <> "" -> hashes
     | _ -> failwith "dashboard: missing verified source hashes; run ./x check"
   in
-  let checked = Exec.run ~input:hashes [ "sha256sum"; "--check"; "--status" ] in
+  (* BSD sha256sum, the one macOS ships, reads a check list from standard
+     input only when it is named as "-"; GNU accepts that too. *)
+  let checked =
+    Exec.run ~input:hashes [ "sha256sum"; "--check"; "--status"; "-" ]
+  in
   if checked.status <> Exec.Exited 0 then
     failwith "dashboard: source snapshot changed; run ./x check again";
   let svg =
