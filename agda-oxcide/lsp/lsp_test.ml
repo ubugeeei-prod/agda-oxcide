@@ -100,13 +100,10 @@ let () =
       assert_eq
         ~expected:(Some (Json.bool true))
         (Json.member capabilities "documentRangeFormattingProvider");
-      require
-        (Json.member capabilities "hoverProvider" = None)
-        "advertised unimplemented hover";
+      assert_eq ~expected:None (Json.member capabilities "hoverProvider");
       equal_int ~expected:(-32600) (error_code (initialize session));
-      require
-        (result (call session "shutdown" (object_ [])) = Json.null)
-        "shutdown was not acknowledged";
+      assert_eq ~show:Json.render ~expected:Json.null
+        (result (call session "shutdown" (object_ [])));
       let exit = notify session "exit" (object_ []) in
       assert_eq ~expected:(Some 0) exit.exit_code;
       let premature = notify (Lsp.create ()) "exit" (object_ []) in
@@ -275,9 +272,7 @@ let () =
         (Result.is_error (Workspace.check document))
         "returned stale semantic success";
       let ignored = only (replace session 1 valid) in
-      require
-        (Json.member ignored "id" = None)
-        "notification received an RPC reply";
+      assert_eq ~expected:None (Json.member ignored "id");
       equal_int ~expected:2 (Workspace.version document);
       equal_string ~expected:goal (Source.bytes (Workspace.source document)));
   it "should remove documents whose changes were rejected" (fun () ->
@@ -297,9 +292,8 @@ let () =
       let close =
         only (notify session "textDocument/didClose" document_params)
       in
-      require
-        (field (field close "params") "diagnostics" = Json.array [])
-        "close retained diagnostics";
+      assert_eq ~show:Json.render ~expected:(Json.array [])
+        (field (field close "params") "diagnostics");
       let bounded = Workspace.create ~max_source_bytes:4 () in
       let session = Lsp.create ~workspace:bounded () in
       ignore (initialize session);
@@ -336,9 +330,8 @@ let () =
       equal_int ~expected:(-32700) (error_code bad);
       (match bad.messages with
       | [ message ] ->
-          require
-            (Json.parse (Lsp.encode message) = message)
-            "encoded error response changed"
+          assert_eq ~show:Json.render ~expected:message
+            (Json.parse (Lsp.encode message))
       | _ -> Test.fail "expected one error response");
       ignore (initialize session);
       let closed = call session "shutdown" (object_ []) in
@@ -488,9 +481,8 @@ let () =
       let capabilities =
         field (result (initialize_proofs session)) "capabilities"
       in
-      require
-        (field capabilities "codeActionProvider" = Json.bool true)
-        "proof actions were not negotiated";
+      assert_eq ~show:Json.render ~expected:(Json.bool true)
+        (field capabilities "codeActionProvider");
       ignore (open_document session goal);
       let action =
         result (call session "textDocument/codeAction" (action_params 9 9))
@@ -548,10 +540,8 @@ let () =
       ignore (open_document session goal);
       List.iter
         (fun parameters ->
-          require
-            (result (call session "textDocument/codeAction" parameters)
-            = Json.array [])
-            "offered a proof outside the requested range or kind")
+          assert_eq ~show:Json.render ~expected:(Json.array [])
+            (result (call session "textDocument/codeAction" parameters)))
         [
           action_params 0 8;
           action_params 0 9;
@@ -561,10 +551,8 @@ let () =
         (error_code
            (call session "textDocument/codeAction" (action_params 10 9)));
       ignore (replace session 2 "bad : (A : Set) → A\nbad = ?\n");
-      require
-        (result (call session "textDocument/codeAction" (action_params 6 7))
-        = Json.array [])
-        "invented an inhabitant for an arbitrary type");
+      assert_eq ~show:Json.render ~expected:(Json.array [])
+        (result (call session "textDocument/codeAction" (action_params 6 7))));
   it "should publish only the last valid snapshot of a full-text batch"
     (fun () ->
       let workspace = Workspace.create () in
@@ -665,9 +653,8 @@ let () =
           in
           equal_int ~expected:(-32600) (error_code step))
         [ Json.bool true; Json.parse "1.5"; Json.parse "2147483648" ];
-      require
-        (result (call session "shutdown" (object_ [])) = Json.null)
-        "malformed requests changed the session state");
+      assert_eq ~show:Json.render ~expected:Json.null
+        (result (call session "shutdown" (object_ []))));
   it "should reject closed documents and silence lifecycle notifications"
     (fun () ->
       let session = Lsp.create () in
