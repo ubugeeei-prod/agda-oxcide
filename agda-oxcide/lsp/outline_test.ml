@@ -116,4 +116,33 @@ let () =
       raises ~expected:"a resource error"
         ~matches:(function
           | Wire.Request_error (-32001, _) -> true | _ -> false)
-        (fun () -> ignore (outline (many 1025))))
+        (fun () -> ignore (outline (many 1025))));
+  it "should ensure that forward declarations and anonymous modules are visited"
+    (fun () ->
+      equal
+        [ ("D", 10); ("R", 10); ("D", 10); ("c", 9); ("R", 10); ("v", 12) ]
+        (outline
+           "data D : Set\n\
+            record R : Set\n\
+            data D where\n\
+           \  c : D\n\
+            record R where\n\
+           \  eta-equality\n\
+            module _ (A : Set) where\n\
+           \  v : Set₁\n\
+           \  v = Set\n"));
+  it "should ensure that postulates and mutual blocks are functions" (fun () ->
+      equal
+        [ ("A", 12); ("B", 12); ("f", 12) ]
+        (outline "postulate\n  A B : Set\nmutual\n  f : Set₁\n  f = Set\n"));
+  it "should ensure that name bytes are bounded" (fun () ->
+      let name index = Printf.sprintf "%s%d" (String.make 1100 'x') index in
+      let source count =
+        String.concat ""
+          (List.init count (fun index -> name index ^ " : Set₁\n"))
+      in
+      equal_int ~expected:940 (List.length (outline (source 940)));
+      raises ~expected:"a resource error"
+        ~matches:(function
+          | Wire.Request_error (-32001, _) -> true | _ -> false)
+        (fun () -> ignore (outline (source 1000))))
