@@ -28,11 +28,13 @@
             src = pkgs.lib.fileset.toSource {
               root = ./.;
               fileset = pkgs.lib.fileset.unions [
-                ./dune-project ./dune-workspace ./dune ./LICENSE ./x
+                ./dune-project ./dune-workspace ./LICENSE ./x
                 ./.x/dune-project ./.x/dune ./.x/x.ml ./.x/x_test.ml
                 ./.x/entry_test.ml
               ];
             };
+            # The bootstrap source contains the launcher and its tests.
+            postPatch = "printf '%s\\n' '(dirs :standard .x)' > dune";
           };
       });
       apps = forSystems (system: {

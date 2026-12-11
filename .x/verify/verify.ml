@@ -297,13 +297,16 @@ let check_fixtures () =
     fixtures;
   List.length fixtures
 
-let proof_targets () =
+let implementations () =
   let implementations =
     List.concat_map files implementation_roots
     |> List.filter (fun path ->
            suffix ".ml" path && not (suffix "_test.ml" path))
   in
   if implementations = [] then fail "no implementations discovered";
+  implementations
+
+let proof_targets () =
   List.map
     (fun implementation ->
       let specification = with_extension ".agda" implementation in
@@ -322,7 +325,7 @@ let proof_targets () =
       if not (contains (read_file specification) "--safe") then
         fail ("specification does not declare --safe: " ^ specification);
       specification)
-    implementations
+    (implementations ())
 
 (* A proof result is reused only when every input its invocation can read is
    unchanged: the resolved checker, the argument vector, and each Agda source
@@ -619,7 +622,7 @@ let native_build ~mode ~format =
   in
   [ "dune"; "build"; "--no-buffer" ]
   @ flags @ [ "@all"; "@runtest" ]
-  @ if format then [ "@fmt" ] else []
+  @ if format then [ "@fmt"; "@@self" ] else []
 
 (* Replay what the concurrent build has written so far, then follow it until
    it exits. The phase reports the build's own elapsed time. *)
@@ -688,32 +691,16 @@ let check_native progress ~mode ~format =
   in
   native_cases := count_cases output
 
-(* Phase 2: agx checks the same specifications that upstream Agda checks. Both
-   results are required; neither replaces the other. *)
-let check_self ~build =
-  let agx = "_build/default/agda-oxcide/bin/agx.exe" in
-  if build then ignore (run [ "dune"; "build"; "agda-oxcide/bin/agx.exe" ]);
-  let specifications =
-    List.concat_map files implementation_roots
-    |> List.filter (fun path ->
-           suffix ".ml" path && not (suffix "_test.ml" path))
-    |> List.map (with_extension ".agda")
-  in
-  if specifications = [] then fail "no specifications discovered";
-  (* One request: agx checks the files on every available domain and stops
-     at the first that fails. *)
-  ignore (run (agx :: "check" :: specifications));
-  let owned = ".x/fixtures/owned" in
+let self_rules () =
+  print_endline "(rule (alias self)";
+  print_endline " (deps (sandbox always) (:specs";
   List.iter
-    (fun name -> ignore (run [ agx; "check"; Filename.concat owned name ]))
-    [ "identity.agda"; "nat.agda"; "recursive_nat.agda"; "sort_shadow.agda" ];
-  let rejected =
-    run ~expected:1 [ agx; "check"; Filename.concat owned "wrong_type.agda" ]
-  in
-  if not (contains rejected "Bool !=< Nat") then
-    fail "agx rejected the negative fixture for an unexpected reason";
-  Printf.sprintf "%d specifications · expected rejection verified"
-    (List.length specifications)
+    (fun path -> Printf.printf "  %S\n" ("../" ^ with_extension ".agda" path))
+    (implementations ());
+  print_endline " ))";
+  print_endline
+    " (action (ignore-stdout (chdir %{workspace_root}\n\
+    \  (run %{exe:../agda-oxcide/bin/agx.exe} check %{specs})))))"
 
 let check_oracle agda =
   let version = String.trim (run [ agda; "--numeric-version" ]) in
@@ -1390,8 +1377,6 @@ let main () =
       0
   | "all" ->
       check_all ~mode progress agda;
-      phase progress "Check specifications with agx" (fun () ->
-          check_self ~build:false);
       if mode <> Incremental then record_verification ();
       print_logs ();
       0
@@ -1405,8 +1390,12 @@ let main () =
       0
   | "self" ->
       phase ~announce:true progress "Check specifications with agx" (fun () ->
-          check_self ~build:true);
+          ignore (run [ "dune"; "build"; "@@self" ]);
+          "");
       print_logs ();
+      0
+  | "self-rules" ->
+      self_rules ();
       0
   | "fixtures" ->
       phase progress "Check fixture revisions and notices" (fun () ->

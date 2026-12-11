@@ -1,1 +1,13 @@
 (dirs :standard .x)
+
+; The generator scans .x, so load its output outside that tree.
+
+(subdir
+ verify_specs
+ (dynamic_include ../.x/verify/generate/self.inc))
+
+(alias
+ (name self)
+ (deps
+  (alias verify_specs/self)
+  (alias .x/verify/self)))

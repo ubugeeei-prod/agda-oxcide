@@ -73,6 +73,9 @@ See `/Users/nishimura/.codex/RTK.md` for the local shell convention.
   Let Dune rerun test actions when their declared inputs change. Declare
   fixture inputs and transitive imports as dependencies so the sandbox and
   incremental build use the same inputs.
+- Use Dune rules and aliases for file-driven checks. Generate rules from the
+  workspace inventory with `dynamic_include` when adding an input should add
+  its check automatically.
 - Use `./x check --full` to rerun all native tests and upstream Agda proofs
   and write a full verification report. Use `./x check --full --no-cache`
   to reproduce the CI verification mode, which bypasses Agda proof stamps

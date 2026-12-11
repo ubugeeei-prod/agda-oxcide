@@ -1,3 +1,7 @@
+(dirs :standard .snap)
+
+(data_only_dirs .snap)
+
 (executable
  (name verify)
  (modules verify)
@@ -38,3 +42,52 @@
  (libraries agx-exec agx-test unix)
  (action
   (run %{test} %{exe:verify.exe})))
+
+(subdir
+ generate
+ (rule
+  (deps
+   (glob_files_rec ../../../lib/*.ml)
+   (glob_files_rec ../../../agda-oxcide/*.ml)
+   (glob_files_rec ../../*.ml)
+   (sandbox always))
+  (action
+   (with-stdout-to
+    self.inc
+    (chdir
+     %{workspace_root}
+     (run %{exe:../verify.exe} self-rules))))))
+
+(rule
+ (alias self)
+ (deps
+  (:examples
+   ../fixtures/owned/identity.agda
+   ../fixtures/owned/nat.agda
+   ../fixtures/owned/recursive_nat.agda
+   ../fixtures/owned/sort_shadow.agda)
+  (sandbox always))
+ (action
+  (ignore-stdout
+   (chdir
+    %{workspace_root}
+    (run %{exe:../../agda-oxcide/bin/agx.exe} check %{examples})))))
+
+(rule
+ (alias self)
+ (deps
+  (:agx ../../agda-oxcide/bin/agx.exe)
+  (:fixture ../fixtures/owned/wrong_type.agda)
+  .snap/wrong_type.snap
+  (sandbox always))
+ (action
+  (no-infer
+   (progn
+    (with-stderr-to
+     wrong_type.actual
+     (with-accepted-exit-codes
+      1
+      (chdir
+       %{workspace_root}
+       (run %{agx} check --diagnostics compact --color never %{fixture}))))
+    (diff .snap/wrong_type.snap wrong_type.actual)))))

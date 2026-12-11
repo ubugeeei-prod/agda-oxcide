@@ -1,0 +1,1 @@
+.x/fixtures/owned/wrong_type.agda:9:7: typing: Bool !=< Nat

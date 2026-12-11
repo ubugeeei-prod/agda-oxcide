@@ -16,5 +16,7 @@ environment. See the [development setup](README.md#development) and
 Full verification uses Dune's `--force` for test actions and reuses unchanged
 compilation artifacts in the local build directory. When adding a test that
 reads files, declare its inputs in Dune, including files reached through fixture
-imports. See the [incremental verification decision](.x/decisions/0343_run_development_checks_incrementally.md)
+imports. In the pinned development environment, `dune build @@self` runs the
+agx checks of colocated Agda specifications and their smoke fixtures.
+See the [incremental verification decision](.x/decisions/0343_run_development_checks_incrementally.md)
 for the implementation and measurements.
