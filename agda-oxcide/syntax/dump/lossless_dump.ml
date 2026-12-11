@@ -351,6 +351,19 @@ and declaration output depth (value : Parse.declaration) =
     row output next role;
     List.iter (declaration output (next + 1)) declarations
   in
+  (* A data or record type: its name, parameters, and optional signature and
+     members. *)
+  let type_declaration kind index params signature role body =
+    node kind;
+    name "name" index;
+    bindings params;
+    Option.iter (expr "type") signature;
+    Option.iter (members role) body
+  in
+  let applied_module module_ arguments =
+    expr "module" module_;
+    List.iter (expr "argument") arguments
+  in
   match value.decl with
   | Signature
       { names; type_; irrelevant; visibility = kind; erasure = quantity } ->
@@ -394,17 +407,9 @@ and declaration output depth (value : Parse.declaration) =
               List.iter (declaration output (next + 1)) entry.body)
         clause.where_
   | Data { name = index; params; signature; constructors } ->
-      node "data";
-      name "name" index;
-      bindings params;
-      Option.iter (expr "type") signature;
-      Option.iter (members "constructors") constructors
+      type_declaration "data" index params signature "constructors" constructors
   | Record { name = index; params; signature; body } ->
-      node "record";
-      name "name" index;
-      bindings params;
-      Option.iter (expr "type") signature;
-      Option.iter (members "record_body") body
+      type_declaration "record" index params signature "record_body" body
   | Record_constructor index ->
       node "record_constructor";
       name "name" index
@@ -422,14 +427,12 @@ and declaration output depth (value : Parse.declaration) =
       List.iter (name "name") names
   | Import { opened; name = module_; arguments; alias; directive = options } ->
       node (if opened then "open_import" else "import");
-      expr "module" module_;
-      List.iter (expr "argument") arguments;
+      applied_module module_ arguments;
       Option.iter (name "alias") alias;
       directive output next options
   | Open { name = module_; arguments; directive = options } ->
       node "open";
-      expr "module" module_;
-      List.iter (expr "argument") arguments;
+      applied_module module_ arguments;
       directive output next options
   | Module { name = module_; params; body } ->
       node "module";
