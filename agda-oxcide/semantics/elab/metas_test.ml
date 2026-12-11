@@ -198,6 +198,45 @@ checked = pass
       rejects
         (declarations ^ "as-code two = nat\n" ^ use)
         "unsolved metavariable");
+  it "should infer the suffix of a blocked recursive witness by cancellation"
+    (fun () ->
+      let witness append_cases =
+        {|
+open import Agda.Builtin.Sigma using (Σ; _,_)
+
+append : List Bool → List Bool → List Bool
+|}
+        ^ append_cases
+        ^ {|
+data Pointwise : List Bool → List Bool → Set where
+  empty : Pointwise [] []
+  step : ∀ {x y xs ys} → x ≡ y → Pointwise xs ys → Pointwise (x ∷ xs) (y ∷ ys)
+
+data Inside : List Bool → Set where
+  here : Inside (true ∷ [])
+  there : ∀ {x xs} → Inside xs → Inside (x ∷ xs)
+
+Witness : List Bool → Set
+Witness source = Σ (List Bool) λ before → Σ (List Bool) λ after →
+                 Σ Bool λ selected → Pointwise source (append before (selected ∷ after))
+
+find : ∀ {xs} → Inside xs → Witness xs
+find here = [] , [] , true , step refl empty
+find (there {x} inside) =
+  let before , _ , _ , proof = find inside
+  in x ∷ before , _ , _ , step refl proof
+|}
+      in
+      let options = "{-# OPTIONS --safe --without-K #-}\n" in
+      accepts ~options
+        (witness "append [] ys = ys\nappend (x ∷ xs) ys = x ∷ append xs ys\n");
+      rejects ~options
+        (witness
+           "append [] ys = true ∷ []\nappend (x ∷ xs) ys = x ∷ append xs ys\n")
+        "unsolved metavariable";
+      rejects ~options
+        (witness "append [] ys = ys\nappend (x ∷ xs) ys = x ∷ append ys xs\n")
+        "unsolved metavariable");
   it "should infer parameter scope through nested datatypes" (fun () ->
       accepts
         {|
