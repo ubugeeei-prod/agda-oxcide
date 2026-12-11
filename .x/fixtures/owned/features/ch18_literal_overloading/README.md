@@ -7,7 +7,7 @@ the outcome snapshot `.x/fixtures/.snap/feature_ch18_literal_overloading.snap`, 
 wrong acceptances. Do not edit it by hand.
 
 1. [`ex01_fromnat_function`](ex01_fromnat_function.agda) — *natural_numbers*. Binding `FROMNAT` makes each natural literal `n` mean `fromNat n`. The simplest binding is a plain function out of `Nat`. Agda accepts; agx accepts.
-2. [`ex02_number_class`](ex02_number_class.agda) — *natural_numbers*. Desugaring happens before implicit and instance arguments are inserted, so `fromNat` can be the projection of a type class. Agda accepts; **agx wrongly rejects**: `34:3: typing: termination checking failed for NumberBin: a recursive call does not decrease any argument`.
+2. [`ex02_number_class`](ex02_number_class.agda) — *natural_numbers*. Desugaring happens before implicit and instance arguments are inserted, so `fromNat` can be the projection of a type class. Agda accepts; agx accepts.
 3. [`ex03_constrained_literals`](ex03_constrained_literals.agda) — *natural_numbers*. `Agda.Builtin.FromNat` adds a per-literal `Constraint`, so `Fin (suc n)` accepts only literals up to `n`. For a literal the constraint reduces to `⊤`, solved by unification. Agda accepts; agx accepts.
 4. [`ex04_reject_unsatisfied_constraint`](ex04_reject_unsatisfied_constraint.agda) — *natural_numbers*. For a literal that is out of range, the constraint reduces to the empty type, and no instance argument can be found. Agda rejects with `No instance of type NumFin .Number.Constraint 3 was found in scope.`; agx rejects: `39:12: typing: no instance found for ⊥`.
 5. [`ex05_renamed_fromnat`](ex05_renamed_fromnat.agda) — *natural_numbers*. Literals are desugared whenever the bound `fromNat` is in scope unqualified, even under another name. Agda accepts; agx accepts.

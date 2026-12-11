@@ -666,6 +666,45 @@ and attempt e ~final obligation =
     false)
   else attempt_now e ~final obligation
 
+(* [term] over the variables a metavariable made in [ctx] is applied to,
+   the bound slots, with how many there are. A defined slot stands for its
+   value, which mentions only earlier slots. *)
+and over_bound e ctx term =
+  let bound = Array.of_list (List.rev ctx.bound) in
+  let position = Array.make (ctx.level + 1) 0 in
+  Array.iteri
+    (fun level b ->
+      position.(level + 1) <- (position.(level) + if b then 1 else 0))
+    bound;
+  let count = position.(ctx.level) in
+  (* [outer] binders stand between the place of [term] and the context. *)
+  let rec go outer depth term =
+    Core.tick e.core;
+    match term with
+    | Var index when index < depth -> term
+    | Var index ->
+        let level = ctx.level - 1 - (index - depth) in
+        if bound.(level) then Var (outer + depth + count - 1 - position.(level))
+        else
+          go (outer + depth) 0
+            (Core.quote e.core ctx.level (List.nth ctx.env (index - depth)))
+    | Def _ | Con _ | Meta _ | Lit _
+    | Sort
+        ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+        | Level_universe | Size_universe ) ->
+        term
+    | Lam (binder, body) -> Lam (binder, go outer (depth + 1) body)
+    | Pi (binder, domain, body) ->
+        Pi (binder, go outer depth domain, go outer (depth + 1) body)
+    | App (fn, argument) -> App (go outer depth fn, go outer depth argument)
+    | Proj (record, field, projection) ->
+        Proj (go outer depth record, field, projection)
+    | Sort (Universe level) -> Sort (Universe (go outer depth level))
+    | Sort (Proposition level) -> Sort (Proposition (go outer depth level))
+    | Sort (Strict level) -> Sort (Strict (go outer depth level))
+  in
+  (count, go 0 0 term)
+
 and attempt_now e ~final obligation =
   let ctx = obligation.instance_ctx in
   (* A metavariable that unification has solved is still searched for, and
@@ -688,7 +727,8 @@ and attempt_now e ~final obligation =
   | exception Depth_exhausted message ->
       fail e obligation.instance_token message
   | Found term ->
-      if unsolved () || not (proposition e ctx obligation.instance_goal) then (
+      let assigned = unsolved () in
+      if assigned || not (proposition e ctx obligation.instance_goal) then (
         Core.set_origin e.core obligation.instance_token;
         let found = eval e ctx term in
         match Core.equate e.core ctx.level obligation.instance_meta found with
@@ -699,6 +739,12 @@ and attempt_now e ~final obligation =
                  (show e ctx found)
                  (show e ctx obligation.instance_meta)
                  (show e ctx obligation.instance_goal)));
+      (* Keep the term for the termination checker, unless a trial may still
+         undo the assignment. *)
+      (match obligation.instance_meta with
+      | VFlex (meta, _) when assigned && Option.is_none e.core.solution_trail ->
+          Ids.replace e.session.instance_terms meta (over_bound e ctx term)
+      | _ -> ());
       true
   | Waiting reason ->
       if final then

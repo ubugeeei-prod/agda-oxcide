@@ -889,7 +889,68 @@ f : ℕ → ℕ
 f zero = zero
 f (suc n) = app (λ m → f (suc m)) n
 |}
-        "termination checking failed for f")
+        "termination checking failed for f");
+  it "should follow a recursive call through a found instance's field"
+    (fun () ->
+      let class_ definitions =
+        {|
+record Eq (A : Set) : Set where
+  field _==_ : A → A → Bool
+open Eq {{...}}
+
+_&&_ : Bool → Bool → Bool
+false && _ = false
+true && y = y
+|}
+        ^ definitions
+      in
+      let by_copatterns recursive =
+        class_
+          ({|
+instance
+  eqList : {A : Set} → {{Eq A}} → Eq (List A)
+  _==_ {{eqList}} [] [] = true
+  _==_ {{eqList}} (x ∷ xs) (y ∷ ys) = (x == y) && |}
+         ^ recursive ^ "\n  _==_ {{eqList}} _ _ = false\n")
+      in
+      (* Agda reads [xs == ys] as [eqList .== xs ys], a call of the
+         field's clauses on smaller lists. *)
+      accepts (by_copatterns "(xs == ys)");
+      accepts (by_copatterns "(_==_ {{eqList}} xs ys)");
+      accepts (by_copatterns "((y ∷ ys) == xs)");
+      accepts (by_copatterns "((x ∷ xs) == ys)");
+      rejects (by_copatterns "((x ∷ xs) == (y ∷ ys))") "failed for eqList:";
+      (* A record expression is no clause of the field: the call goes to
+         [eqList], which does not decrease. *)
+      rejects
+        (class_
+           {|
+mutual
+  instance
+    eqList : {A : Set} → {{Eq A}} → Eq (List A)
+    eqList = record { _==_ = go }
+
+  go : {A : Set} → {{Eq A}} → List A → List A → Bool
+  go (x ∷ xs) (y ∷ ys) = (x == y) && (xs == ys)
+  go _ _ = false
+|})
+        "failed for go:";
+      (* The clauses of two fields call each other on a smaller list. *)
+      accepts
+        {|
+record Two (A : Set) : Set where
+  field
+    one : A → Bool
+    two : A → Bool
+open Two {{...}}
+
+instance
+  twoList : {A : Set} → {{Two A}} → Two (List A)
+  one {{twoList}} [] = true
+  one {{twoList}} (x ∷ xs) = two xs
+  two {{twoList}} [] = false
+  two {{twoList}} (x ∷ xs) = one (x ∷ xs)
+|})
 
 (* Generated call graphs compared with pinned Agda 2.8.0. *)
 let () =

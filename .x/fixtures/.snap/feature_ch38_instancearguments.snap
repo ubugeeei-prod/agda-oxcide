@@ -3,7 +3,7 @@ ex02_it	accept	accepted
 ex03_no_candidates	reject	rejected	ch38_instancearguments/ex03_no_candidates.agda:16:9: typing: no instance found for Default Nat
 ex04_class_as_tuple_type	accept	accepted
 ex05_local_candidate	accept	accepted
-ex06_recursive_instances	accept	rejected	ch38_instancearguments/ex06_recursive_instances.agda:24:3: typing: termination checking failed for eqList-_==_: a recursive call does not decrease any argument
+ex06_recursive_instances	accept	accepted
 ex07_search_depth	reject	rejected	ch38_instancearguments/ex07_search_depth.agda:22:10: typing: instance search depth exhausted (limit 500) for Eq X
 ex08_hidden_candidate	accept	accepted
 ex09_ctor_candidate	accept	accepted

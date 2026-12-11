@@ -208,9 +208,39 @@ whose proofs Agda compares as equal (`compareIrrelevant` on a `Prop`
 sort). The fixture `rejected/instances/irrelevant_solved_goal.agda`
 records the rejection.
 
-## Open questions
+## Termination through found instances
 
-- Termination through an instance found by search, as in
-  `xs == ys` inside `_==_ {{eqList}}`.
+`_==_ {{eqList}} (x ∷ xs) (y ∷ ys) = (x == y) && (xs == ys)` failed
+termination checking. Agda's clause body holds the instance the search
+found, `eqList {A} {{eqA}}`, and `xs == ys` is `eqList .== xs ys`; the
+clauses of a definition by copatterns are clauses of that definition, so
+the call compares `.== xs ys` with `.== (x ∷ xs) (y ∷ ys)` and decreases.
+agx lost each step:
+
+- The instance metavariable's solution is a value, in which `eqList` was
+  already unfolded to the record constructor. Search now keeps the term it
+  found for a metavariable it assigned outside any trial
+  (`instance_terms`, over the metavariable's bound slots), and the
+  termination checker reads that term in place of the metavariable.
+- What `open Eq {{...}}` made of a field was an ordinary function to the
+  checker. A definition with a projection site now eliminates its record
+  argument by that field, as the projection does.
+- A definition by copatterns of an eta record is the constructor applied
+  to the functions of its fields. These are now recorded
+  (`copattern_fields`), and a projection of a call to the definition is a
+  call to the field's function with the arguments before and after the
+  projection, as for a lazy record's copattern tree. A failure is reported
+  for the definition, as Agda names it.
+
+A record expression is not a definition by copatterns: with
+`eqList = record { _==_ = go }`, `xs == ys` in `go` calls `eqList`, which
+does not decrease, and pinned Agda and agx both reject it. Pinned Agda
+agrees with agx on eleven probes, among them `ys == xs` and
+`(x ∷ xs) == (y ∷ ys)` (rejected), `(y ∷ ys) == xs` and an explicit
+`_==_ {{eqList}} xs ys` (accepted), and two fields whose clauses call each
+other. The feature cases `ch38/ex06_recursive_instances` and
+`ch18/ex02_number_class` are now accepted, as Agda accepts them.
+
+## Open questions
 
 - Generalization over waiting instance arguments.

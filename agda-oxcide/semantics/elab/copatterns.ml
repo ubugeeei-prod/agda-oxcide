@@ -259,7 +259,13 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
                 if irrelevant_field info index then Core.erased
                 else auxiliaries.(index));
         }
-    else
+    else (
+      Ids.replace e.session.copattern_fields id
+        ( data,
+          Array.mapi
+            (fun index auxiliary ->
+              if irrelevant_field info index then Core.erased else auxiliary)
+            auxiliaries );
       let body = ref (Con info.constructors.(0)) in
       Array.iteri
         (fun index auxiliary ->
@@ -269,7 +275,7 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
                 if irrelevant_field info index then Def Core.erased
                 else over (Def auxiliary) ))
         auxiliaries;
-      Body !body
+      Body !body)
   in
   let rec bound count tree =
     if count = 0 then tree else bound (count - 1) (Bind tree)

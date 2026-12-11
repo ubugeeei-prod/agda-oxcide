@@ -292,6 +292,15 @@ type session = {
      those that its parent unfolds, and those that its unfolding clauses
      name, transitively. *)
   unfoldings : int list Ids.t;
+  (* For an instance metavariable that search solved, over how many
+     variables it was made and the term the search found. Its solution is a
+     value, in which the instance is already unfolded; the termination
+     checker reads the term, as Agda's clause holds it. *)
+  instance_terms : (int * term) Ids.t;
+  (* For a definition by copatterns of an eta record, the record and the
+     functions that define its fields, as the copattern tree of a lazy
+     record holds them. *)
+  copattern_fields : (int * int array) Ids.t;
   (* The sealed definitions that the current check sees through. *)
   mutable shown : int list;
 }

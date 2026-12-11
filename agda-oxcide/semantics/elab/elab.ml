@@ -117,6 +117,8 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     unmatchable = Ids.create 8;
     seals = Ids.create 16;
     unfoldings = Ids.create 8;
+    instance_terms = Ids.create 16;
+    copattern_fields = Ids.create 8;
     shown = [];
     coinductive = Ids.create 8;
     eta_refused = Ids.create 8;
@@ -232,6 +234,8 @@ end = struct
       generalized = Ids.copy state.generalized;
       seals = Ids.copy state.seals;
       unfoldings = Ids.copy state.unfoldings;
+      instance_terms = Ids.copy state.instance_terms;
+      copattern_fields = Ids.copy state.copattern_fields;
       shown = state.shown;
     }
 

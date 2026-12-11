@@ -514,6 +514,10 @@ let coinductive_projection e record field =
    record. *)
 type elimination = Apply of term | Project of int * int
 
+(* How a call that projects is compared: through the function of a field,
+   or as any other term. *)
+type field_call = Field of int * term list * elimination list | Ordinary
+
 let rec copattern_of = function
   | Bind rest -> copattern_of rest
   | Copattern { record; fields } -> Some (record, fields)
@@ -588,7 +592,14 @@ let check e group =
     (fun (id, _, _, tree) ->
       match copattern_of tree with
       | Some found -> Hashtbl.replace copatterns id found
-      | None -> ())
+      | None -> (
+          (* An eta record's fields are defined by the same functions,
+             though the definition is the constructor applied to them. *)
+          match Ids.find_opt e.session.copattern_fields id with
+          | Some (record, fields) ->
+              Hashtbl.replace copatterns id
+                (record, Iarray.init (Array.length fields) (Array.get fields))
+          | None -> ()))
     functions;
   let parents = Hashtbl.create 4 in
   Hashtbl.iter
@@ -943,26 +954,138 @@ let check e group =
         let head, eliminations = view record in
         (head, eliminations @ (Project (owner, field) :: applied))
     | Def projection -> (
-        match Ids.find_opt e.session.fields projection with
-        | Some (owner, field) -> (
-            match datatype_of e owner with
-            | Some info when List.length arguments > info.parameters ->
-                let receiver = List.nth arguments info.parameters in
-                let rest =
-                  List.filteri (fun i _ -> i > info.parameters) arguments
-                in
+        (* What opening a record module makes of a field projects too, as
+           [_==_ {{r}}] after [open Eq {{...}}] is Agda's [r .==]. A copy
+           given a variable for the value no longer takes it. *)
+        let site =
+          if Ids.mem e.session.bound_copies projection then None
+          else projection_site e projection
+        in
+        match site with
+        | Some (origin, position) when List.length arguments > position -> (
+            match Ids.find_opt e.session.fields origin with
+            | Some (owner, field) ->
+                let receiver = List.nth arguments position in
+                let rest = List.filteri (fun i _ -> i > position) arguments in
                 let head, eliminations = view receiver in
                 ( head,
                   eliminations
                   @ Project (owner, field)
                     :: List.map (fun argument -> Apply argument) rest )
-            | _ -> (head, applied))
-        | None -> (head, applied))
+            | None -> (head, applied))
+        | _ -> (head, applied))
     | _ -> (head, applied)
+  in
+  (* An instance that search found stands in the clause as the term the
+     search found, as in Agda's clause: the solution's value has already
+     unfolded it, which would hide the call to the instance and its fields. *)
+  let rec has_found = function
+    | Meta meta -> Ids.mem e.session.instance_terms meta
+    | App (fn, argument) -> has_found fn || has_found argument
+    | Lam (_, body) | Proj (body, _, _) -> has_found body
+    | Pi (_, domain, body) -> has_found domain || has_found body
+    | Sort (Universe level | Proposition level | Strict level) ->
+        has_found level
+    | Var _ | Def _ | Con _ | Lit _
+    | Sort
+        ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+        | Level_universe | Size_universe ) ->
+        false
+  in
+  let rec found_instances fuel term =
+    match term with
+    | Meta _ | App _ -> (
+        let head, arguments = Core.spine_view [] term in
+        let arguments = List.map (found_instances fuel) arguments in
+        let apply head =
+          List.fold_left (fun fn argument -> App (fn, argument)) head
+        in
+        match head with
+        | Meta meta when fuel > 0 -> (
+            match Ids.find_opt e.session.instance_terms meta with
+            | Some (count, found) when List.length arguments >= count ->
+                Core.tick core;
+                let given = Array.of_list (Context.take count arguments) in
+                apply
+                  (found_instances (fuel - 1) (substitute count given found))
+                  (Context.drop count arguments)
+            | _ -> apply head arguments)
+        | head -> apply (found_instances fuel head) arguments)
+    | Lam (binder, body) -> Lam (binder, found_instances fuel body)
+    | Pi (binder, domain, body) ->
+        Pi (binder, found_instances fuel domain, found_instances fuel body)
+    | Proj (record, field, projection) ->
+        Proj (found_instances fuel record, field, projection)
+    | Sort (Universe level) -> Sort (Universe (found_instances fuel level))
+    | Sort (Proposition level) ->
+        Sort (Proposition (found_instances fuel level))
+    | Sort (Strict level) -> Sort (Strict (found_instances fuel level))
+    | Var _ | Def _ | Con _ | Lit _
+    | Sort
+        ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+        | Level_universe | Size_universe ) ->
+        term
+  in
+  let found_instances term =
+    if Ids.length e.session.instance_terms = 0 || not (has_found term) then term
+    else found_instances 64 term
+  in
+  (* A projection of a call to a definition by copatterns is a call to the
+     function of that field, given the arguments before and after the
+     projection, as Agda's clauses for the field eliminate both: the
+     recursive [xs == ys] in [_==_ {{eqList}} (x ∷ xs) (y ∷ ys)] calls the
+     field's function with [xs] and [ys]. Guarded groups keep counting the
+     projections that guard a call. *)
+  let rec through_fields callee arguments = function
+    | Apply argument :: rest ->
+        through_fields callee (argument :: arguments) rest
+    | Project (_, field) :: rest as eliminations -> (
+        match Hashtbl.find_opt copatterns callee with
+        | Some (_, fields)
+          when field < Iarray.length fields
+               && Iarray.get fields field <> Core.erased ->
+            through_fields (Iarray.get fields field) arguments rest
+        | _ -> (callee, List.rev arguments, eliminations))
+    | [] -> (callee, List.rev arguments, [])
+  in
+  let projected eliminations =
+    List.exists (function Project _ -> true | Apply _ -> false) eliminations
+  in
+  let field_call term =
+    match term with
+    | (App _ | Proj _) when (not guarded_group) && Hashtbl.length copatterns > 0
+      -> (
+        match view term with
+        | Def callee, eliminations
+          when projected eliminations && Hashtbl.mem copatterns callee ->
+            let target, arguments, rest =
+              through_fields callee [] eliminations
+            in
+            if target <> callee && group_member target functions then
+              Field (target, arguments, rest)
+            else Ordinary
+        | _ -> Ordinary)
+    | _ -> Ordinary
   in
   (* [parameters] are the caller's parameter patterns as values. [guarded]
      is false in an argument of a function or a variable. *)
   let rec calls ~guarded caller parameters env size term =
+    match field_call term with
+    | Field (callee, arguments, rest) ->
+        List.iter
+          (fun leaf ->
+            record ~corner:None caller (Lazy.force parameters) size leaf
+              (List.map (shape env) arguments))
+          (leaves callee);
+        List.iter (calls ~guarded caller parameters env size) arguments;
+        List.iter
+          (function
+            | Apply argument ->
+                calls ~guarded caller parameters env size argument
+            | Project _ -> ())
+          rest
+    | Ordinary -> ordinary_calls ~guarded caller parameters env size term
+  and ordinary_calls ~guarded caller parameters env size term =
     match term with
     | (App _ | Def _ | Meta _) when inlined env size term != term ->
         calls ~guarded caller parameters env size (inlined env size term)
@@ -1288,9 +1411,10 @@ let check e group =
                      in an argument, so its calls are not taken as guarded. *)
                   calls ~guarded:false caller parameters
                     (Context.drop (size - level) env)
-                    size bound)
+                    size (found_instances bound))
               used;
-            calls ~guarded:true caller parameters env size term)
+            calls ~guarded:true caller parameters env size
+              (found_instances term))
     | Split_literal { cases; fallback; _ } ->
         (* Strings and characters have no constructor fields to descend into. *)
         Iarray.iter
@@ -1420,6 +1544,17 @@ let check e group =
   match closed with
   | None -> ()
   | Some caller ->
+      (* Agda names the definition whose copatterns define the field. agx
+         names it when the field belongs to an eta record. *)
+      let rec named caller =
+        match Hashtbl.find_opt parents caller with
+        | Some (parent, _, _)
+          when group_member parent functions
+               && Ids.mem e.session.copattern_fields parent ->
+            named parent
+        | _ -> caller
+      in
+      let caller = named caller in
       let token =
         match List.find_opt (fun (id, _, _, _) -> id = caller) functions with
         | Some (_, token, _, _) -> token
