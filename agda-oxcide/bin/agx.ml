@@ -233,7 +233,8 @@ let console : Cli_io.console =
   }
 
 (* One-shot checks run with more major-heap headroom than long-lived
-   sessions. A space overhead the user gives the runtime takes precedence. *)
+   sessions, and with less once the major heap is large. A space overhead the
+   user gives the runtime takes precedence. *)
 let () =
   let runtime_parameters =
     match Sys.getenv_opt "OCAMLRUNPARAM" with
@@ -241,7 +242,22 @@ let () =
     | None -> Sys.getenv_opt "CAMLRUNPARAM"
   in
   match Agx_cli.Cli.batch_space_overhead Sys.argv ~runtime_parameters with
-  | Some space_overhead -> Gc.set { (Gc.get ()) with space_overhead }
+  | Some space_overhead ->
+      Gc.set { (Gc.get ()) with space_overhead };
+      (* At the end of each major cycle, until the heap is large. *)
+      let lowered = Atomic.make false in
+      ignore
+        (Gc.create_alarm (fun () ->
+             if not (Atomic.get lowered) then
+               match
+                 Agx_cli.Cli.batch_space_overhead_at
+                   ~heap_words:(Gc.quick_stat ()).heap_words
+               with
+               | Some space_overhead ->
+                   Atomic.set lowered true;
+                   Gc.set { (Gc.get ()) with space_overhead }
+               | None -> ())
+          : Gc.alarm)
   | None -> ()
 
 let () = exit (Agx_cli.Cli.run ~reader:{ read } ~console Sys.argv)

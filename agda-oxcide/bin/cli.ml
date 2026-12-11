@@ -857,6 +857,16 @@ let batch_space_overhead arguments ~runtime_parameters =
   | Some parameters when chooses_space_overhead parameters -> None
   | _ -> if checks then Some checking_space_overhead else None
 
+(* A long batch keeps checked imports and grows the live heap module by
+   module. Once the major heap passes 8 Mi words (64 MiB), the margin above
+   the live heap that 320 allows costs more memory than its time saves:
+   decision 0506. *)
+let large_heap_words = 8 * 1024 * 1024
+let large_heap_space_overhead = 160
+
+let batch_space_overhead_at ~heap_words =
+  if heap_words > large_heap_words then Some large_heap_space_overhead else None
+
 let run ~reader ~console arguments =
   Cli_io.handle ~reader ~console (fun () ->
       let result =

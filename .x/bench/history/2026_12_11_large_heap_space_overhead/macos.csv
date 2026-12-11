@@ -1,0 +1,10 @@
+# macOS 26.4.1, Apple M5 Pro, release build of the change; o=320 set explicitly reproduces the fixed setting
+workload,setting,user_s,max_rss_bytes,instructions
+twelve,o=320,4.86,316882944,31824749349
+twelve,adaptive,5.03,174325760,33416770212
+twelve,o=320,4.88,315539456,31762349871
+twelve,adaptive,5.22,179601408,33461921537
+nat,o=320,,89473024,2704807744
+nat,adaptive,,89636864,2702465468
+three,o=320,,107315200,3651919551
+three,adaptive,,107249664,3677622569

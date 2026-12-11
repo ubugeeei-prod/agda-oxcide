@@ -42,3 +42,6 @@ Every setting produced the same stdout, diagnostics, and exit status as the
 default on every workload.
 
 [Measurements](../bench/history/2026_12_11_batch_space_overhead/README.md)
+
+[Decision 0506](0506_large_heap_space_overhead.md) lowers the setting to 160
+once the major heap of a one-shot check exceeds 8 Mi words.

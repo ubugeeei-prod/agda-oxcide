@@ -11,3 +11,9 @@ val batch_space_overhead :
     collection work. The language server, the other commands, and a process
     whose [runtime_parameters] (the [OCAMLRUNPARAM] or [CAMLRUNPARAM] setting
     the runtime reads) already choose [o] get [None]. *)
+
+val batch_space_overhead_at : heap_words:int -> int option
+(** The [space_overhead] that a one-shot check given [batch_space_overhead]
+    switches to, once, when its major heap holds [heap_words] words: a smaller
+    value above 8 Mi words (64 MiB), and [None] below. Without the switch, a
+    long serial batch keeps about four times its live data. *)
