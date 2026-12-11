@@ -1,7 +1,3 @@
-type proposal = { before : string option; after : string }
-(** The baseline at comparison time and the proposed bytes. [None] represents a
-    missing baseline. *)
-
 val check : file:string -> path:string -> string -> unit
 (** Compare the bytes with the expected file, including its final newline.
     [file] is the readable test dependency. [path] is the canonical
@@ -12,6 +8,12 @@ val check : file:string -> path:string -> string -> unit
     nonempty value, a mismatch first stages a proposal in that directory. Each
     snapshot is limited to 1 MiB. Invalid logical paths raise
     [Invalid_argument]. *)
+
+(** {1 Staged proposals} *)
+
+type proposal = { before : string option; after : string }
+(** The baseline at comparison time and the proposed bytes. [None] represents a
+    missing baseline. *)
 
 val pending : directory:string -> string list
 (** List staged snapshot paths in lexicographic order. A missing store is empty.
