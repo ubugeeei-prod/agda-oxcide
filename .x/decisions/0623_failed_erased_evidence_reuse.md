@@ -42,3 +42,10 @@ two applications unequal.
   in the module that failed spuriously. The two other failures in candidate
   trials compare `∣ i ∣` of a variable with `suc _`. Upstream rejects those
   too.
+
+## Corpus
+
+On the testbox, against base `4565142d`, which lacks the narrowed wake,
+this change and 0622 add `Data.Rational.Unnormalised`, its `Properties`
+and `Solver`, and `Data.Integer.DivMod` to the accepted standard library
+modules. No module of the five fixtures was lost.

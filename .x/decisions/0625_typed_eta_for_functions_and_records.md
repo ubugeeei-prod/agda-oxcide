@@ -93,3 +93,13 @@ fails.
   nested under a constructor or a binder, is still compared without its
   type. That needs the context types and the equation's type stored where
   the unifier postpones.
+
+## Corpus
+
+On the testbox, against base `682c21af`, 0622 through this change take the
+standard library from 988 to 995 accepted modules. The typed comparison
+adds `Data.Refinement`, its `Properties`, and
+`Data.Refinement.Relation.Unary.All` (`v ≡ v !=< v ≡ (v .value , …)`
+before). No module of the five fixtures was lost. agda-categories moved
+from 436 to 438, with modules near the time limit changing in both
+directions.

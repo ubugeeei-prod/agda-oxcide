@@ -48,3 +48,10 @@ metavariable application there.
   as a module telescope, and rejects `∀[ P ]` for `P : A → N` with `!=<`,
   as pinned Agda 2.8.0 rejects it with `UnequalTerms`.
 - `Data.List.Fresh` checks.
+
+## Corpus
+
+On the testbox, against base `4565142d` with 0623, the standard library goes
+from 979 to 986 accepted modules: `Data.List.Fresh`, its `NonEmpty` and
+`Properties`, and the modules of 0623. No module of the five fixtures was
+lost.

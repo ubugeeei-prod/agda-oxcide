@@ -55,3 +55,13 @@ separate declaration is rejected.
   when a separate later function uses it. Pinned Agda 2.8.0 accepts the
   first and reports `UnsolvedConstraints` for the other two.
 - `Reflection.AST.Term` checks (228 definitions).
+
+## Corpus
+
+On the testbox, this change and 0626 take the standard library from 995
+to 1021 accepted modules: `Reflection.AST.Term` and 22 modules that import
+it, such as `Reflection`, `Reflection.TCM`, `Tactic.Cong`, and
+`Data.Nat.Reflection`, and `Data.List.Fresh.Relation.Unary.Any` with the
+two `Membership` modules (0626). agda-categories adds
+`Categories.Tactic.Category`. No module was lost. The ring solvers now
+stop at `Tactic.RingSolver.Core.Polynomial.Homomorphism.Addition` 37:3.
