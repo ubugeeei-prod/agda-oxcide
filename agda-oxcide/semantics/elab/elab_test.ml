@@ -770,6 +770,19 @@ let () =
       rejects "data T : Set where\n  t : T\n  u : t → T\n" "not in scope: t";
       rejects ~options:cubical "open import Agda.Builtin.Cubical.Glue\n"
         "unsupported: the builtin module Agda.Builtin.Cubical.Glue");
+  it "should compare a system on either side of a constant partial element"
+    (fun () ->
+      (* Pinned Agda 2.8.0 accepts [back] and rejects it when the system
+         is false on the face [i = i1]. *)
+      let back value =
+        interval
+        ^ "open import Agda.Builtin.Cubical.Sub\n\
+           back : (i : I) →\n\
+          \  Sub Bool (i ∨ ~ i) (λ { (i = i0) → true ; (i = i1) → " ^ value
+        ^ " }) →\n  Sub Bool (i ∨ ~ i) (λ _ → true)\nback i x = x\n"
+      in
+      accepts ~options:cubical (back "true");
+      rejects ~options:cubical (back "false") "!=<");
   it "should declare the Kan operations but refuse them at use" (fun () ->
       rejects ~options:cubical
         (interval
