@@ -334,44 +334,47 @@ let write_results directory report =
       output_string channel (Json.render report ^ "\n"));
   Unix.rename temporary (Filename.concat directory "results.json")
 
-let run ~jobs ~fixture ~output executable =
-  if jobs < 1 || jobs > 32 then raise (Arg.Bad "--jobs must be in 1–32");
-  let text = Manifest.read () in
-  let fixtures =
-    match Manifest.parse text with
-    | Ok fixtures -> fixtures
-    | Error message -> failwith message
+(* What a snapshot depends on besides the fixture checkouts. They are observed
+   before the checks and must be unchanged after them. *)
+type inputs = {
+  manifest : string;
+  compiler_revision : string;
+  working_tree : bool;
+  executable_sha256 : string;
+  manifest_sha256 : string;
+}
+
+let compiler_revision () = String.trim (git [ "rev-parse"; "HEAD" ])
+
+let observe_inputs ~manifest executable =
+  let compiler_revision = compiler_revision () in
+  let working_tree =
+    git [ "status"; "--porcelain=v1"; "-z"; "--untracked-files=all" ] <> ""
   in
-  let selected = select fixtures fixture in
-  let checkouts, plans = prepare fixtures selected in
-  let revision () = String.trim (git [ "rev-parse"; "HEAD" ]) in
-  let source_status () =
-    git [ "status"; "--porcelain=v1"; "-z"; "--untracked-files=all" ]
-  in
-  let compiler_revision = revision () in
-  let working_tree = source_status () <> "" in
   let executable_sha256 = digest executable in
-  let manifest_sha256 = digest Manifest.path in
-  let date = date () in
-  let host = String.trim (command [ "uname"; "-smr" ]) in
-  let directory =
-    match output with Some path -> path | None -> default_output ()
-  in
-  Unix.mkdir directory 0o755;
-  let results = List.map (collect_fixture ~jobs executable directory) plans in
-  List.iter checkout checkouts;
-  if
-    revision () <> compiler_revision
-    || Manifest.read () <> text
-    || digest Manifest.path <> manifest_sha256
-    || digest executable <> executable_sha256
-  then failwith "snapshot inputs changed while checking";
-  let total, accepted, incomplete =
-    List.fold_left
-      (fun (t, a, i) (_, total, accepted, incomplete) ->
-        (t + total, a + accepted, i + incomplete))
-      (0, 0, 0) results
-  in
+  {
+    manifest;
+    compiler_revision;
+    working_tree;
+    executable_sha256;
+    manifest_sha256 = digest Manifest.path;
+  }
+
+let inputs_unchanged inputs executable =
+  compiler_revision () = inputs.compiler_revision
+  && Manifest.read () = inputs.manifest
+  && digest Manifest.path = inputs.manifest_sha256
+  && digest executable = inputs.executable_sha256
+
+(* The files checked, accepted, and left incomplete across fixtures. *)
+let totals results =
+  List.fold_left
+    (fun (t, a, i) (_, total, accepted, incomplete) ->
+      (t + total, a + accepted, i + incomplete))
+    (0, 0, 0) results
+
+let report ~jobs ~date ~host inputs (total, accepted, incomplete) results
+    (checkouts : Manifest.fixture list) =
   let summary =
     Json.object_
       [
@@ -381,34 +384,54 @@ let run ~jobs ~fixture ~output executable =
         ("incomplete", Json.int incomplete);
       ]
   in
-  let report =
+  let checkout (fixture : Manifest.fixture) =
     Json.object_
       [
-        ("schema", Json.int 1);
-        ("summary", summary);
-        ("compiler_revision", Json.string compiler_revision);
-        ("working_tree", Json.bool working_tree);
-        ("executable_sha256", Json.string executable_sha256);
-        ("manifest_sha256", Json.string manifest_sha256);
-        ("profile", Json.string "dev");
-        ("host", Json.string host);
-        ("jobs", Json.int jobs);
-        ("timeout_ms", Json.int (int_of_float (timeout *. 1000.)));
-        ("max_output_bytes_per_stream", Json.int max_output);
-        ("fixtures", Json.array (List.map (fun (json, _, _, _) -> json) results));
-        ( "input_checkouts",
-          Json.array
-            (List.map
-               (fun (fixture : Manifest.fixture) ->
-                 Json.object_
-                   [
-                     ("name", Json.string fixture.name);
-                     ("revision", Json.string fixture.revision);
-                   ])
-               checkouts) );
+        ("name", Json.string fixture.name);
+        ("revision", Json.string fixture.revision);
       ]
   in
-  write_results directory report;
+  Json.object_
+    [
+      ("schema", Json.int 1);
+      ("summary", summary);
+      ("compiler_revision", Json.string inputs.compiler_revision);
+      ("working_tree", Json.bool inputs.working_tree);
+      ("executable_sha256", Json.string inputs.executable_sha256);
+      ("manifest_sha256", Json.string inputs.manifest_sha256);
+      ("profile", Json.string "dev");
+      ("host", Json.string host);
+      ("jobs", Json.int jobs);
+      ("timeout_ms", Json.int (int_of_float (timeout *. 1000.)));
+      ("max_output_bytes_per_stream", Json.int max_output);
+      ("fixtures", Json.array (List.map (fun (json, _, _, _) -> json) results));
+      ("input_checkouts", Json.array (List.map checkout checkouts));
+    ]
+
+let run ~jobs ~fixture ~output executable =
+  if jobs < 1 || jobs > 32 then raise (Arg.Bad "--jobs must be in 1–32");
+  let manifest = Manifest.read () in
+  let fixtures =
+    match Manifest.parse manifest with
+    | Ok fixtures -> fixtures
+    | Error message -> failwith message
+  in
+  let selected = select fixtures fixture in
+  let checkouts, plans = prepare fixtures selected in
+  let inputs = observe_inputs ~manifest executable in
+  let date = date () in
+  let host = String.trim (command [ "uname"; "-smr" ]) in
+  let directory =
+    match output with Some path -> path | None -> default_output ()
+  in
+  Unix.mkdir directory 0o755;
+  let results = List.map (collect_fixture ~jobs executable directory) plans in
+  List.iter checkout checkouts;
+  if not (inputs_unchanged inputs executable) then
+    failwith "snapshot inputs changed while checking";
+  let ((total, accepted, incomplete) as totals) = totals results in
+  write_results directory
+    (report ~jobs ~date ~host inputs totals results checkouts);
   Printf.printf "corpus: %s (%d/%d accepted)\n%!" directory accepted total;
   if incomplete > 0 then
     failwith (Printf.sprintf "%d incomplete checks" incomplete)
