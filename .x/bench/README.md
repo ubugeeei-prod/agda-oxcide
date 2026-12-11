@@ -554,3 +554,11 @@ Both development builds check 2,099 definitions in the pinned
 median retired instructions were 2,943.1 million before and 2,944.7 million
 after. Median peak RSS was 86.3 MiB in both builds.
 [Decision and corpus comparison](../decisions/0511_universe_monomorphism.md)
+
+## Resolving builtin sorts through the module scope
+
+Both development builds check 2,099 definitions in the pinned
+`Data/Nat/Properties.agda`. Over eleven alternating pairs on Darwin arm64,
+median retired instructions were 2,951.5 million before and 2,957.0 million
+after. Median peak RSS was 86.4 MiB before and 86.7 MiB after.
+[Decision and corpus comparison](../decisions/0512_primitive_sort_scope.md)
