@@ -173,6 +173,8 @@ module Query = struct
 
   let both left right view = left view && right view
 
+  (* Visit views in source order, parents first, until [consume] returns
+     false. The stack holds each open parent and its next child index. *)
   let walk consume initial =
     let current = ref (Some initial) in
     let stack = ref [] in
