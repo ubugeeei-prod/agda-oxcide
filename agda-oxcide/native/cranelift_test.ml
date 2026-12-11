@@ -22,14 +22,13 @@ let () =
       ~matches:(function Cranelift.Error _ -> true | _ -> false)
       action
   in
-  it "should ensure that constants execute as native code" (fun () ->
+  it "should execute constants as native code" (fun () ->
       List.iter
         (fun number ->
           let module_, entry = constant number in
           equal_word ~expected:number (Cranelift.run module_ ~entry))
         [ 0; 42; -1; min_int; max_int ]);
-  it "should ensure that declared functions receive runtime arguments"
-    (fun () ->
+  it "should pass runtime arguments to declared functions" (fun () ->
       let module_ = Cranelift.create () in
       let add = Cranelift.declare module_ ~parameters:2 in
       let entry = Cranelift.declare module_ ~parameters:0 in
@@ -41,8 +40,7 @@ let () =
       let right = Cranelift.iconst body 23 in
       Cranelift.return body (Cranelift.call body add [| left; right |]);
       equal_word ~expected:42 (Cranelift.run module_ ~entry));
-  it "should ensure that branches pass values through block parameters"
-    (fun () ->
+  it "should pass branch values through block parameters" (fun () ->
       List.iter
         (fun condition ->
           let module_ = Cranelift.create () in
@@ -59,8 +57,7 @@ let () =
             ~expected:(if condition = 0 then 17 else 42)
             (Cranelift.run module_ ~entry))
         [ 0; 1; -1 ]);
-  it "should ensure that comparisons retain signed and unsigned order"
-    (fun () ->
+  it "should keep signed and unsigned order in comparisons" (fun () ->
       List.iter
         (fun (condition, expected) ->
           let module_ = Cranelift.create () in
@@ -76,8 +73,7 @@ let () =
           (Cranelift.Signed_less, 1);
           (Cranelift.Unsigned_less, 0);
         ]);
-  it "should ensure that integer operations use machine-word semantics"
-    (fun () ->
+  it "should give integer operations machine-word semantics" (fun () ->
       List.iter
         (fun (operation, expected) ->
           let module_ = Cranelift.create () in
@@ -105,7 +101,7 @@ let () =
       require
         (Cranelift.run module_ ~entry = Int64.min_int)
         "I64 overflow lost wraparound");
-  it "should ensure that object output is a host object" (fun () ->
+  it "should emit a host object file" (fun () ->
       let module_, entry = constant 42 in
       let bytes = Cranelift.object_code module_ ~entry in
       require (String.length bytes > 64) "object output is empty";
@@ -114,8 +110,7 @@ let () =
         (magic = "\127ELF" || magic = "\207\250\237\254")
         "output is neither ELF64 nor Mach-O64";
       equal_word ~expected:42 (Cranelift.run module_ ~entry));
-  it "should ensure that emitted objects link and execute without the adapter"
-    (fun () ->
+  it "should link and run emitted objects without the adapter" (fun () ->
       Exec.with_directory (fun directory ->
           let object_path = Filename.concat directory "module.o" in
           let source_path = Filename.concat directory "main.c" in
@@ -206,7 +201,8 @@ let () =
           | Cranelift.Error "Cranelift dump exceeds the byte limit" -> true
           | _ -> false)
         (fun () -> ignore (Cranelift.dump module_ ~entry)));
-  it "should ensure that owners, arity, and termination are checked" (fun () ->
+  it "should reject foreign owners, wrong arity, and unterminated blocks"
+    (fun () ->
       let module_, entry = constant 42 in
       let foreign, other = constant 17 in
       errors (fun () -> ignore (Cranelift.run foreign ~entry));
@@ -218,14 +214,14 @@ let () =
           ignore (Cranelift.call body entry [| Cranelift.iconst body 0 |]));
       Cranelift.return body (Cranelift.iconst body 0);
       errors (fun () -> ignore (Cranelift.iconst body 1)));
-  it "should ensure that resource limits precede buffer growth" (fun () ->
+  it "should enforce word limits before growing buffers" (fun () ->
       invalid_argument (fun () -> ignore (Cranelift.create ~max_words:3 ()));
       let module_ = Cranelift.create ~max_words:10 () in
       let entry = Cranelift.declare module_ ~parameters:0 in
       let body, _ = Cranelift.block entry ~parameters:0 in
       errors (fun () -> ignore (Cranelift.iconst body 42));
       errors (fun () -> ignore (Cranelift.run module_ ~entry)));
-  it "should ensure that the verifier rejects non-dominating values" (fun () ->
+  it "should reject values that do not dominate their uses" (fun () ->
       let module_, entry = constant 42 in
       let invalid = Cranelift.declare module_ ~parameters:0 in
       let first, _ = Cranelift.block invalid ~parameters:0 in
@@ -237,7 +233,7 @@ let () =
       Cranelift.return no only_yes;
       errors (fun () -> ignore (Cranelift.run module_ ~entry));
       errors (fun () -> ignore (Cranelift.dump module_ ~entry)));
-  it "should ensure that independent domains own their JIT memory" (fun () ->
+  it "should give each domain its own JIT memory" (fun () ->
       let jobs =
         Parallel.map ~max_workers:4
           (fun offset ->

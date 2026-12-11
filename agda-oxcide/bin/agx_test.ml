@@ -584,7 +584,7 @@ int main(void) { return agx_entry() == 42 ? 0 : 1; }
       in
       equal_string ~expected:"" result.stdout;
       snapshot "lint" result.stderr);
-  it "should ensure that rendered proofs check again" (fun () ->
+  it "should render proofs that check again" (fun () ->
       Exec.with_directory (fun directory ->
           let source = Filename.concat directory "proof.agda" in
           let signature = "id : (A : Set) → A → A\nid = " in
@@ -924,9 +924,8 @@ int main(void) { return agx_entry() == 42 ? 0 : 1; }
           ] ->
               containing (Json.render error) "Bool !=< Nat"
           | _ -> fail (Json.render (Json.array root_messages))));
-  it
-    "should ensure that rich, compact, and JSON diagnostics share source \
-     ownership" (fun () ->
+  it "should render rich, compact, and JSON diagnostics from the owning source"
+    (fun () ->
       Exec.with_directory (fun directory ->
           let broken = Filename.concat directory "Broken.agda" in
           let root = Filename.concat directory "Root.agda" in
