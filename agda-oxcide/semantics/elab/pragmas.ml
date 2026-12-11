@@ -1116,6 +1116,7 @@ let reflection_operations =
     "AGDATCMGETINSTANCES";
     "AGDATCMSOLVEINSTANCES";
     "AGDATCMCHECKFROMSTRING";
+    "AGDATCMEXEC";
   ]
 
 (* Sized types. The size builtins have no definition: the pragma declares

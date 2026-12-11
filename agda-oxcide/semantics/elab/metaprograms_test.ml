@@ -698,4 +698,25 @@ applied = refl
           z : ℕ\n\
           z = unquote λ h → bindTC (extendContext \"z\" a (returnTC tt)) λ _ → \
           unify h (lit (nat 1))\n")
-        "non-canonical argument")
+        "non-canonical argument");
+  it "should refuse to run external commands" (fun () ->
+      let exec =
+        "open import Agda.Builtin.Reflection.External\n\
+         x : ℕ\n\
+         x = unquote λ h → bindTC (execTC \"echo\" [] \"\") λ _ → unify h (lit \
+         (nat 1))\n"
+      in
+      (* Agda 2.8.0 rejects the first and accepts the second, whose handler
+         catches the error. *)
+      rejects (header ^ exec)
+        "Option --allow-exec needed to call external commands from macros";
+      accepts
+        (header
+       ^ "open import Agda.Builtin.Reflection.External\n\
+          x : ℕ\n\
+          x = unquote λ h → catchTC (bindTC (execTC \"echo\" [] \"\") λ _ → \
+          unify h (lit (nat 1))) (unify h (lit (nat 2)))\n");
+      rejects ~options:"{-# OPTIONS --allow-exec #-}\n" (header ^ exec)
+        "unsupported: option --allow-exec";
+      rejects ~options:"{-# OPTIONS --safe --allow-exec #-}\n" (header ^ exec)
+        "--allow-exec")

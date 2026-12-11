@@ -1026,6 +1026,24 @@ primitive
   primQNameToWord64sInjective : ∀ a b → primQNameToWord64s a ≡ primQNameToWord64s b → a ≡ b
 |}
 
+let reflection_external =
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
+
+module Agda.Builtin.Reflection.External where
+
+open import Agda.Builtin.List
+open import Agda.Builtin.Nat
+open import Agda.Builtin.Sigma
+open import Agda.Builtin.String
+open import Agda.Builtin.Reflection
+
+postulate
+  execTC : String → List String → String
+         → TC (Σ Nat (λ _ → Σ String (λ _ → String)))
+
+{-# BUILTIN AGDATCMEXEC execTC #-}
+|}
+
 let size =
   {|{-# OPTIONS --cubical-compatible --no-universe-polymorphism --sized-types
             --no-guardedness --level-universe #-}
@@ -1088,6 +1106,7 @@ let modules =
     ("Agda.Builtin.Float.Properties", float_properties);
     ("Agda.Builtin.Reflection", reflection);
     ("Agda.Builtin.Reflection.Properties", reflection_properties);
+    ("Agda.Builtin.Reflection.External", reflection_external);
     ("Agda.Builtin.Size", size);
     ( "Agda.Builtin.FromNat",
       literal_converter ~module_:"FromNat" ~class_:"Number" ~input_module:"Nat"

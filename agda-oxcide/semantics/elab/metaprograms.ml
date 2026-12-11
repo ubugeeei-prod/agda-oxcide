@@ -476,6 +476,14 @@ let rec run r ctx computation continuations =
           proceed r ctx
             (bool_value r (Ids.mem e.session.macros (name r name_value)))
             continuations
+      (* Agda's [NeedOptionAllowExec], which [catchTC] catches. agx refuses
+         the option itself: the checker would run a program while it checks,
+         and agx keeps process I/O out of it. *)
+      | Some "AGDATCMEXEC", [ _; _; _ ] ->
+          raise
+            (Failed
+               "Option --allow-exec needed to call external commands from \
+                macros")
       | Some "AGDATCMDEBUGPRINT", [ _; _; _ ] ->
           proceed r ctx (VCon (r.unit, [])) continuations
       | Some _, _ ->

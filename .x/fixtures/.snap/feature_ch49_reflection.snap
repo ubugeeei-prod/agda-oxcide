@@ -15,7 +15,7 @@ ex14_define_undeclared	reject	unsupported	ch49_reflection/ex11_define_declared.a
 ex15_inspect_definitions	accept	unsupported	ch49_reflection/ex15_inspect_definitions.agda:34:12: typing: unsupported: quoteTC of a value that holds a withheld term
 ex16_catch_failures	accept	accepted
 ex17_recursive_metaprogram	reject	unsupported	ch49_reflection/ex17_recursive_metaprogram.agda:15:42: typing: unsupported: quoteTerm of a variable that a pattern defines
-ex18_exec_needs_flag	reject	rejected	ch49_reflection/ex18_exec_needs_flag.agda:11:1: typing: module not found: Agda.Builtin.Reflection.External
+ex18_exec_needs_flag	reject	rejected	ch49_reflection/ex18_exec_needs_flag.agda:23:12: typing: Option --allow-exec needed to call external commands from macros
 ex19_axiom_under_safe	reject	unsupported	ch49_reflection/ex19_axiom_under_safe.agda:16:1: typing: unsupported: reflection
 ex20_value_term_roundtrip	accept	accepted
 ex21_round_trip_keeps_constructors	accept	accepted
