@@ -151,6 +151,40 @@ let () =
         (Option.get (read ~max_bytes:0 "Content-Length: 0\r\n\r\n"));
       negative "Json_rpc.read_length: negative limit" (fun () ->
           ignore (read ~max_bytes:(-1) "")));
+  it "should admit exactly the lengths within every small budget" (fun () ->
+      (* Conformance with `read-sound` and `read-complete` in json_rpc.agda:
+         the digit guard accepts a value, with or without leading zeros, iff
+         it is at most the budget. The last case reaches max_int. *)
+      let length ~max_bytes digits =
+        let text = "Content-Length: " ^ digits ^ "\r\n\r\n" in
+        let position = ref 0 in
+        let next_byte () =
+          let byte = text.[!position] in
+          incr position;
+          byte
+        in
+        match Json_rpc.read_length ~max_bytes next_byte with
+        | Some length -> `Length length
+        | None -> `End
+        | exception Json_rpc.Framing_error message -> `Error message
+      in
+      let exhausted = `Error "message body byte budget exhausted" in
+      let check ~max_bytes value digits =
+        let expected =
+          if value <= max_bytes then `Length value else exhausted
+        in
+        require (length ~max_bytes digits = expected) digits
+      in
+      for max_bytes = 0 to 120 do
+        for value = 0 to 130 do
+          check ~max_bytes value (string_of_int value);
+          check ~max_bytes value ("00" ^ string_of_int value)
+        done
+      done;
+      check ~max_bytes:max_int max_int (string_of_int max_int);
+      require
+        (length ~max_bytes:max_int (string_of_int max_int ^ "0") = exhausted)
+        "a digit past max_int");
   (* A frame may carry 32 header fields and no more. *)
   it "should accept at most 32 header fields per frame" (fun () ->
       let fields count = List.init count (fun _ -> "X: y\r\n") in
