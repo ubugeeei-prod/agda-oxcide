@@ -227,6 +227,17 @@ module Query = struct
     done;
     !result
 
+  (* The index of the last child starting at or before [relative]. Taking the
+     upper bound skips zero-width recovery nodes at the same offset. *)
+  let holding_child starts relative =
+    let low = ref 0 in
+    let high = ref (Array.length starts) in
+    while !low < !high do
+      let middle = !low + ((!high - !low) / 2) in
+      if starts.(middle) <= relative then low := middle + 1 else high := middle
+    done;
+    !low - 1
+
   let at_byte position view =
     if position < view.offset || position >= end_offset view then None
     else
@@ -236,16 +247,10 @@ module Query = struct
         match !current.green.shape with
         | Token _ -> searching := false
         | Children children -> (
-            let relative = position - !current.offset in
-            (* Upper bound handles zero-width recovery nodes at the same offset. *)
-            let low = ref 0 in
-            let high = ref (Array.length children.nodes) in
-            while !low < !high do
-              let middle = !low + ((!high - !low) / 2) in
-              if children.starts.(middle) <= relative then low := middle + 1
-              else high := middle
-            done;
-            match child !current (!low - 1) with
+            let index =
+              holding_child children.starts (position - !current.offset)
+            in
+            match child !current index with
             | Some next -> current := next
             | None -> assert false)
       done;
