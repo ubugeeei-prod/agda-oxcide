@@ -45,6 +45,11 @@ module Half = M ℕ
 half : ∀ n → Half.it n ≡ n
 half n = refl
 
+module Inferred {x} = M ℕ x
+
+inferred-argument : Inferred.it {x = 4} ≡ 4
+inferred-argument = refl
+
 -- A record's module takes a value of the record: opening it for a value
 -- names that value's fields.
 record Pair (A B : Set) : Set where

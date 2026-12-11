@@ -49,7 +49,7 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-11 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library. Of those, 612 check.
+1,187 modules under `src` of the pinned standard library. Of those, 613 check.
 Each failure is recorded at its first diagnostic, including those that come
 from imports. These are the largest groups by diagnostic location.
 
@@ -57,7 +57,7 @@ from imports. These are the largest groups by diagnostic location.
 | ---: | --- | --- |
 | 53 | an index remains unresolved in `lookup⁻` at line 256 | `Data.List.Relation.Binary.Pointwise` |
 | 46 | `Agda.Builtin.Size` | `Size` |
-| 43 | the list monad alias has an unresolved implicit parameter at line 124 | `Data.List.Effectful` |
+| 43 | the type of the local list of functions remains open at line 242 | `Data.List.Effectful` |
 | 40 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 | 36 | termination checking fails for `<₋-accessible[_]` at line 88 | `Relation.Binary.Construct.Add.Infimum.Strict` |
 | 25 | an implicit argument remains unsolved at line 107 | `Data.Vec.N-ary` |

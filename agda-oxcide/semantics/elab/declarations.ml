@@ -200,10 +200,12 @@ and declare_one e ctx (declaration : Parse.declaration) =
                 let inner =
                   bind_parameters ~generalize:true ~patterns:true e ctx params
                 in
-                finish_declaration e mark;
                 let applied =
                   apply_module e inner token contents selected arguments
                 in
+                (* An argument to the target can determine the type of one
+                   of the alias's own parameters. *)
+                finish_declaration e mark;
                 e.scope <- scope;
                 e.exports <- exports;
                 e.declared <- declared;

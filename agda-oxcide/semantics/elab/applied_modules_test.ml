@@ -28,6 +28,12 @@ module M (A : Set) (x : A) where
     twice = id it
 |}
   in
+  it
+    "should require the application to determine an unannotated alias parameter"
+    (fun () ->
+      rejects
+        (parameterized ^ "module Unused {x} = M ℕ zero\n")
+        "unsolved metavariable");
   it "should ensure that a record is opened for one value" (fun () ->
       accepts
         (pair
