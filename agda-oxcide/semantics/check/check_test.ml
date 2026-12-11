@@ -343,6 +343,123 @@ w = primWord64FromNat 4611686018427387904
       | Error diagnostic ->
           equal_string ~expected:"module not found: Local" diagnostic.message
       | Ok _ -> fail "a module resolved without a loader");
+  it "should report the imported module's warning at each direct import"
+    (fun () ->
+      let leaf =
+        {|{-# OPTIONS -WnoUserWarning #-}
+module Leaf where
+{-# WARNING_ON_IMPORT "old warning" #-}
+{-# WARNING_ON_IMPORT "Use \"fresh\" instead.\nSee the guide." #-}
+|}
+      in
+      let load = function
+        | "Leaf" -> Check.Loaded ("Leaf.agda", Source.of_string leaf)
+        | "Applied" ->
+            Check.Loaded
+              ( "Applied.agda",
+                Source.of_string
+                  "module Applied (A : Set) where\n\
+                   postulate value : A\n\
+                   {-# WARNING_ON_IMPORT \"Use another module\" #-}\n" )
+        | _ -> Check.Missing
+      in
+      let message = "[UserWarning] Use \"fresh\" instead.\nSee the guide." in
+      let warnings ~path text =
+        Check.run ~path ~load (Source.of_string text)
+        |> Result.map (fun result ->
+               List.map
+                 (fun (warning : Check.diagnostic) ->
+                   (warning.line, warning.column, warning.message))
+                 (Check.warnings result))
+      in
+      Test.assert_eq ~expected:(Ok []) (warnings ~path:"Leaf.agda" leaf);
+      Test.assert_eq
+        ~expected:(Ok [ (2, 1, message); (3, 8, message) ])
+        (warnings ~path:"Root.agda"
+           "module Root where\nopen import Leaf\nimport Leaf as Old\n");
+      Test.assert_eq ~expected:(Ok [])
+        (warnings ~path:"Root.agda"
+           "{-# OPTIONS -WnoUserWarning #-}\nmodule Root where\nimport Leaf\n");
+      Test.assert_eq
+        ~expected:(Ok [ (3, 19, "[UserWarning] Use another module") ])
+        (warnings ~path:"Root.agda"
+           "module Root where\n\
+            postulate A : Set\n\
+            open {- remark -} import Applied A\n"));
+  it "should obey the importing module's user-warning error mode" (fun () ->
+      let load = function
+        | "Leaf" ->
+            Check.Loaded
+              ( "Leaf.agda",
+                Source.of_string
+                  "module Leaf where\n{-# WARNING_ON_IMPORT \"Use Fresh\" #-}\n"
+              )
+        | "Fresh" ->
+            Check.Loaded ("Fresh.agda", Source.of_string "module Fresh where\n")
+        | "WithUsageWarning" ->
+            Check.Loaded
+              ( "WithUsageWarning.agda",
+                Source.of_string
+                  "module WithUsageWarning where\n\
+                   postulate T : Set\n\
+                   {-# WARNING_ON_USAGE T \"Use another type\" #-}\n" )
+        | "Relay" ->
+            Check.Loaded
+              ( "Relay.agda",
+                Source.of_string
+                  "module Relay where\nopen import WithUsageWarning public\n" )
+        | _ -> Check.Missing
+      in
+      let check name =
+        Check.run ~path:"Root.agda" ~load
+          (Source.of_string
+             ("{-# OPTIONS -W ignore -WUserWarning -Werror #-}\n\
+               module Root where\n\
+               open import " ^ name ^ "\n"))
+      in
+      require (Result.is_ok (check "Fresh")) "an ordinary import warned";
+      (match check "Leaf" with
+      | Error diagnostic ->
+          equal_string ~expected:"[UserWarning] Use Fresh" diagnostic.message;
+          equal_int ~expected:3 diagnostic.line;
+          equal_int ~expected:1 diagnostic.column
+      | Ok _ -> fail "the import warning was accepted in error mode");
+      match check "Relay" with
+      | Error diagnostic ->
+          equal_string
+            ~expected:
+              "unsupported: --warning=error, as agx does not decide the \
+               warning UserWarning here"
+            diagnostic.message
+      | Ok _ -> fail "the import brought a usage warning that agx cannot decide");
+  it "should reject a malformed warning-on-import pragma" (fun () ->
+      match check "{-# WARNING_ON_IMPORT Deprecated #-}\n" with
+      | Error diagnostic ->
+          equal_string ~expected:"WARNING_ON_IMPORT expects one string literal"
+            diagnostic.message
+      | Ok _ -> fail "an unquoted warning message was accepted");
+  it "should charge for repeated import warning text" (fun () ->
+      let leaf =
+        Source.of_string
+          ("module Leaf where\n{-# WARNING_ON_IMPORT \"" ^ String.make 512 'x'
+         ^ "\" #-}\n")
+      in
+      let load = function
+        | "Leaf" -> Check.Loaded ("Leaf.agda", leaf)
+        | _ -> Check.Missing
+      in
+      let check options =
+        Check.run ~max_steps:800 ~path:"Root.agda" ~load
+          (Source.of_string
+             (options ^ "module Root where\nimport Leaf\nimport Leaf\n"))
+      in
+      (match check "" with
+      | Error { kind = Check.Resource; _ } -> ()
+      | Error diagnostic -> fail diagnostic.message
+      | Ok _ -> fail "repeated warning messages exceeded the checking budget");
+      require
+        (Result.is_ok (check "{-# OPTIONS -WnoUserWarning #-}\n"))
+        "a suppressed warning spent its reporting budget");
   it "should reuse a leading import only while its dependency bytes match"
     (fun () ->
       let exercise from_cache =
@@ -354,7 +471,9 @@ w = primWord64FromNat 4611686018427387904
                 Printf.sprintf "f%d : (A : Set) → A → A\nf%d A x = x\n" i i)
           in
           Source.of_string
-            ("module Common where\nopen import Bridge public\n"
+            ("module Common where\n\
+              open import Bridge public\n\
+              {-# WARNING_ON_IMPORT \"Use a newer module\" #-}\n"
             ^ String.concat "" identities)
         in
         let load = function
@@ -386,7 +505,11 @@ w = primWord64FromNat 4611686018427387904
           let path = name ^ ".agda" in
           let summarize =
             Result.map (fun result ->
-                (Check.declarations result, Check.remaining_steps result))
+                ( Check.declarations result,
+                  Check.remaining_steps result,
+                  List.map
+                    (fun (warning : Check.diagnostic) -> warning.message)
+                    (Check.warnings result) ))
           in
           let fresh =
             Check.from_syntax ~max_steps ~path ~load syntax |> summarize
@@ -398,7 +521,12 @@ w = primWord64FromNat 4611686018427387904
           cached
         in
         let accept name =
-          ignore (Result.get_ok (compare ~max_steps:100_000 name))
+          let _, _, warnings =
+            Result.get_ok (compare ~max_steps:100_000 name)
+          in
+          Test.assert_eq
+            ~expected:[ "[UserWarning] Use a newer module" ]
+            warnings
         in
         accept "First";
         accept "Second";

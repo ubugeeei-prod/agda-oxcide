@@ -496,11 +496,12 @@ and declaration cursor =
   result
 
 and import cursor first ~opened =
-  ignore (take cursor);
+  let import_keyword = take cursor in
   let name = module_name cursor in
   let arguments = module_arguments cursor in
+  let has_as = word cursor "as" in
   let alias =
-    if word cursor "as" then (
+    if has_as then (
       ignore (take cursor);
       match kind cursor with
       | Lex.Name -> Some (take cursor)
@@ -511,7 +512,17 @@ and import cursor first ~opened =
     else None
   in
   let directive = directive cursor in
-  { token = first; decl = Import { opened; name; arguments; alias; directive } }
+  (* Agda desugars application to an import starting at [import]. The
+     range of an unapplied import with [as] starts at the module name. *)
+  let import_start =
+    if arguments <> [] then import_keyword
+    else if has_as then name.first
+    else first
+  in
+  {
+    token = first;
+    decl = Import { import_start; opened; name; arguments; alias; directive };
+  }
 
 (* Whether the top-level module header starts here: [module] followed by
    [where] outside any brackets, before an [=] or the end of input. *)

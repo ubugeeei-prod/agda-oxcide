@@ -293,16 +293,6 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
   | Some token ->
       raise (source_error path tokens token "unsupported: erasure checking")
   | None -> ());
-  let load = load_module ~load ~solve in
-  let load =
-    match observe with
-    | None -> load
-    | Some observe ->
-        fun e token name ->
-          let scope = load e token name in
-          observe name e.session;
-          scope
-  in
   let hooks =
     {
       local_block_term =
@@ -315,7 +305,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       extended_lambda = Declarations.extended_lambda;
       with_abstraction = Auxiliary.with_;
       rewriting = Auxiliary.rewrite;
-      load;
+      load = load_module ~load ~solve ~observe;
       solve;
       generalize = Generalization.instance;
       resolve_constructor = Expression.resolve_constructor;
@@ -486,7 +476,7 @@ and check_module session ~load ~solve ~observe ~root ~path ~name tokens file =
   Interface.finish ~loaded:session.loaded view ~id ~path
     ~source:(Lex.source tokens) ~scope ~options ~warnings ~steps
 
-and load_module ~load ~solve e token name =
+and load_module ~load ~solve ~observe e token ~warning_token name =
   let session = e.session in
   let import (interface : entity Scope.t Interface.t) =
     (* Upstream skips this check for its always-available primitive
@@ -502,13 +492,27 @@ and load_module ~load ~solve e token name =
          ^ " through the import of " ^ name)
     | None -> ());
     happened e (Interface.Imported (name, interface));
+    (* Cache the imported check before charging for this source occurrence. *)
+    Option.iter (fun observe -> observe name session) observe;
+    Option.iter
+      (fun message ->
+        if Warnings.enabled (Options.warning_mode e.options) UserWarning then (
+          (* A shared message can be emitted by every written import. Charge
+             for the bytes the checker will format, even on a cache hit. *)
+          Core.charge e.core (String.length message + 1);
+          warn e warning_token UserWarning message))
+      interface.import_warning;
+    if interface.undecided_usage_warning then
+      undecided e warning_token UserWarning;
     interface.scope
   in
   match Hashtbl.find_opt session.modules name with
   | Some (Checked interface) -> import interface
   | Some Checking -> fail e token ("cyclic module dependency through " ^ name)
   | None -> (
-      if String.equal name "Agda.Primitive" then session.primitives
+      if String.equal name "Agda.Primitive" then (
+        Option.iter (fun observe -> observe name session) observe;
+        session.primitives)
       else
         match load name with
         | Missing -> fail e token ("module not found: " ^ name)

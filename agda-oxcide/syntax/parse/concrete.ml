@@ -105,6 +105,7 @@ and decl =
   | Record_directive of int
   | Fixity of { associativity : associativity; level : float; names : int list }
   | Import of {
+      import_start : int;
       opened : bool;
       name : expr;
       arguments : expr list;

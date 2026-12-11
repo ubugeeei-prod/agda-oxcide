@@ -425,7 +425,8 @@ and declaration output depth (value : Parse.declaration) =
       in
       node (Printf.sprintf "fixity %s %.17g" association level);
       List.iter (name "name") names
-  | Import { opened; name = module_; arguments; alias; directive = options } ->
+  | Import { opened; name = module_; arguments; alias; directive = options; _ }
+    ->
       node (if opened then "open_import" else "import");
       applied_module module_ arguments;
       Option.iter (name "alias") alias;

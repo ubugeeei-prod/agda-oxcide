@@ -16,6 +16,8 @@ type 'scope t = {
   events : 'scope event list;
   options : Options.t;
   warnings : Warnings.report list;
+  import_warning : string option;
+  undecided_usage_warning : bool;
   cost : int;
   reusable : bool;
 }
@@ -43,6 +45,8 @@ type 'scope view = {
   (* The module's own events, newest first. *)
   mutable log : 'scope event list;
   mutable reusable : bool;
+  mutable import_warning : string option;
+  mutable undecided_usage_warning : bool;
   mutable nested : int;
 }
 
@@ -60,6 +64,8 @@ let view () =
     from_string = -1;
     log = [];
     reusable = true;
+    import_warning = None;
+    undecided_usage_warning = false;
     nested = 0;
   }
 
@@ -77,6 +83,8 @@ let fork view =
     from_string = view.from_string;
     log = view.log;
     reusable = view.reusable;
+    import_warning = view.import_warning;
+    undecided_usage_warning = view.undecided_usage_warning;
     nested = view.nested;
   }
 
@@ -86,6 +94,8 @@ let rec apply : type scope. scope view -> scope event -> unit =
       if not (Ids.mem view.brought interface.id) then (
         Ids.replace view.brought interface.id ();
         if not interface.reusable then view.reusable <- false;
+        if interface.undecided_usage_warning then
+          view.undecided_usage_warning <- true;
         List.iter (apply view) interface.events)
   | Bound (name, id) -> Hashtbl.replace view.builtins name id
   | Literal_converter (From_nat, id) -> view.from_nat <- id
@@ -170,6 +180,8 @@ let candidates view head =
   Option.value (Ids.find_opt view.instances head) ~default:[]
 
 let spend view steps = view.nested <- view.nested + steps
+let warn_on_import view message = view.import_warning <- Some message
+let note_usage_warning view = view.undecided_usage_warning <- true
 
 let finish ~loaded view ~id ~path ~source ~scope ~options ~warnings ~steps =
   Ids.replace loaded.brought id ();
@@ -181,6 +193,8 @@ let finish ~loaded view ~id ~path ~source ~scope ~options ~warnings ~steps =
     events = List.rev view.log;
     options;
     warnings;
+    import_warning = view.import_warning;
+    undecided_usage_warning = view.undecided_usage_warning;
     cost = steps - view.nested;
     reusable = view.reusable;
   }

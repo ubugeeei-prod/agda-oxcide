@@ -149,8 +149,7 @@ let trigger options (warning : Warnings.name) =
   (* agx reaches a clause by other splits than Agda only around literal and
      dot patterns. *)
   | UnreachableClauses -> Around [ dot; literal ]
-  | UserWarning ->
-      Around ("import" :: pragmas [ "WARNING_ON_USAGE"; "WARNING_ON_IMPORT" ])
+  | UserWarning -> Around (pragmas [ "WARNING_ON_USAGE" ])
   | InvalidDisplayForm | UnusedVariablesInDisplayForm ->
       Around (pragmas [ "DISPLAY" ])
   | RewritesNothing -> Around [ "rewrite" ]

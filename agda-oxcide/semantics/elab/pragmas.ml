@@ -1,11 +1,14 @@
 open Core
 open Session
 
-let pragma_words e token =
+let pragma_body e token =
   let text = text e token in
   if String.length text < 6 || not (String.ends_with ~suffix:"#-}" text) then
     fail e token "malformed pragma";
   String.sub text 3 (String.length text - 6)
+
+let pragma_words body =
+  body
   |> String.map (function '\n' | '\r' | '\t' -> ' ' | c -> c)
   |> String.split_on_char ' '
   |> List.filter (fun word -> word <> "")
@@ -1169,7 +1172,7 @@ let bind_builtin e token builtin name =
 let file_options e (leading : Parse.declaration list) =
   let rec apply last = function
     | { Parse.decl = Parse.Pragma; token } :: rest -> (
-        match pragma_words e token with
+        match pragma_words (pragma_body e token) with
         | "OPTIONS" :: words ->
             (match Options.apply e.options words with
             | Ok (options, warnings) ->
@@ -1219,8 +1222,25 @@ let unsafe_pragma = function
       Some ("[" ^ warning ^ "] Cannot use " ^ word ^ " pragma with safe flag.")
   | _ -> None
 
+let import_warning e token body =
+  let tokens = Lex.scan (Source.of_string body) in
+  let rec next index =
+    if Lex.is_trivia (Lex.kind tokens index) then next (index + 1) else index
+  in
+  let message = next (next 0 + 1) in
+  if
+    Lex.has_errors tokens
+    || Lex.kind tokens message <> Lex.String
+    || Lex.kind tokens (next (message + 1)) <> Lex.End
+  then fail e token "WARNING_ON_IMPORT expects one string literal";
+  match Lex.literal tokens message with
+  | Ok (Lex.Text message) -> Interface.warn_on_import e.session.view message
+  | Ok (Lex.Scalar _) -> fail e token "WARNING_ON_IMPORT expects a string"
+  | Error message -> fail e token ("WARNING_ON_IMPORT: " ^ message)
+
 let pragma e token =
-  let words = pragma_words e token in
+  let body = pragma_body e token in
+  let words = pragma_words body in
   (match words with
   | word :: _ when Options.safe e.options && not (builtin_module e) ->
       Option.iter (fail e token) (unsafe_pragma word)
@@ -1264,9 +1284,10 @@ let pragma e token =
                 "ETA pragma is only applicable to coinductive records")
       | _ -> fail e token "ETA pragma is only applicable to coinductive records"
       )
-  | ( "INLINE" | "NOINLINE" | "COMPILE" | "FOREIGN" | "DISPLAY" | "STATIC"
-    | "WARNING_ON_USAGE" | "WARNING_ON_IMPORT" )
-    :: _ ->
+  | "WARNING_ON_IMPORT" :: _ -> import_warning e token body
+  | "WARNING_ON_USAGE" :: _ -> Interface.note_usage_warning e.session.view
+  | ("INLINE" | "NOINLINE" | "COMPILE" | "FOREIGN" | "DISPLAY" | "STATIC") :: _
+    ->
       ()
   | (("OVERLAPPABLE" | "OVERLAPPING" | "OVERLAPS" | "INCOHERENT") as word)
     :: names ->

@@ -310,10 +310,13 @@ and declare_one e ctx (declaration : Parse.declaration) =
       Synonyms.validate e token synonym;
       declare e spelling (Synonym [ synonym ])
   | Parse.Syntax _ -> syntax e declaration
-  | Parse.Import { opened; name; arguments; alias; directive } -> (
+  | Parse.Import { import_start; opened; name; arguments; alias; directive }
+    -> (
       let public = Option.is_some directive.public_keyword in
       let module_name = Parse.name_text e.tokens name in
-      let loaded = e.hooks.load e token module_name in
+      let loaded =
+        e.hooks.load e token ~warning_token:import_start module_name
+      in
       let bind (path : string list) contents =
         match path with
         | [ name ] -> bind_module e ~public:false name contents

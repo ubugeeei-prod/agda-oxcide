@@ -27,6 +27,9 @@ type 'scope t = private {
           compatible with. *)
   warnings : Warnings.report list;
       (** The warnings its check reported, in order, with positions in [source]. *)
+  import_warning : string option;  (** Message the importer must report. *)
+  undecided_usage_warning : bool;
+      (** This module or one of its imports declares a usage warning. *)
   cost : int;  (** Steps of its own check, without those of its imports. *)
   reusable : bool;
       (** It saw nothing that its imports did not bring, and so did they. *)
@@ -85,6 +88,12 @@ val boolean : 'scope view -> bool -> int option
 
 val spend : 'scope view -> int -> unit
 (** Steps that the check of an import took, which are not the module's own. *)
+
+val warn_on_import : 'scope view -> string -> unit
+(** Set the module's warning on import, replacing any earlier message. *)
+
+val note_usage_warning : 'scope view -> unit
+(** A usage-warning pragma means the interface may cause an undecided warning. *)
 
 val finish :
   loaded:'scope view ->

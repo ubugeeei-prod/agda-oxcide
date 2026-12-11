@@ -461,7 +461,7 @@ and hooks = {
   extended_lambda : state -> ctx -> Parse.expr -> value -> term;
   with_abstraction : state -> problem -> ctx -> rhs -> tree;
   rewriting : state -> problem -> ctx -> Parse.expr -> rhs -> tree;
-  load : state -> int -> string -> entity Scope.t;
+  load : state -> int -> warning_token:int -> string -> entity Scope.t;
   solve : (goal -> Parse.expr -> term option) option;
   (* The metavariable for a generalizable variable, and its type. *)
   generalize : state -> int -> value * value;
