@@ -401,3 +401,134 @@ let () =
         (import [] [ "--cubical-compatible --with-K" ]);
       assert_eq ~expected:None
         (import [ "--erasure" ] [ "--cubical-compatible --with-K" ]))
+
+(* Generated option pragmas across chains of imports, compared with pinned
+   Agda 2.8.0. *)
+let () =
+  describe "option import differential" @@ fun it ->
+  let next state =
+    state := ((!state * 1103515245) + 12345) land 0x7fffffff;
+    !state lsr 8
+  in
+  let pick state n = next state mod n in
+  let flags =
+    [
+      "--safe";
+      "--without-K";
+      "--with-K";
+      "--cubical-compatible";
+      "--sized-types";
+      "--no-sized-types";
+      "--guardedness";
+      "--no-guardedness";
+      "--prop";
+      "--rewriting";
+      "--cubical";
+      "--erased-cubical";
+      "--erasure";
+      "--erased-matches";
+      "--level-universe";
+      "--no-universe-polymorphism";
+      "--exact-split";
+    ]
+  in
+  let flag state = List.nth flags (pick state (List.length flags)) in
+  (* A chain of two or three modules, each importing the one before. A
+     module takes up to two flags, or one time in two the flags of the
+     module it imports with one flag added or removed. One time in eight
+     each, it matches on reflexivity of an equation of a variable with itself, which
+     needs K, or postulates a type, which --safe refuses. *)
+  let generate state name =
+    let count = 2 + pick state 2 in
+    let previous = ref [] in
+    List.init count (fun k ->
+        let options =
+          if k > 0 && pick state 2 = 0 then
+            match (pick state 2, !previous) with
+            | 0, _ :: rest -> rest
+            | _ -> !previous @ [ flag state ]
+          else List.init (pick state 3) (fun _ -> flag state)
+        in
+        previous := options;
+        let module_name = Printf.sprintf "%s%c" name (Char.chr (65 + k)) in
+        let buffer = Buffer.create 256 in
+        let add = Buffer.add_string buffer in
+        if options <> [] then
+          add ("{-# OPTIONS " ^ String.concat " " options ^ " #-}\n");
+        add ("module " ^ module_name ^ " where\n");
+        add "open import Agda.Builtin.Nat\nopen import Agda.Builtin.Equality\n";
+        if k > 0 then
+          add (Printf.sprintf "open import %s%c\n" name (Char.chr (64 + k)));
+        add
+          (Printf.sprintf "v%d : Nat\nv%d = %s\n" k k
+             (if k > 0 then Printf.sprintf "suc v%d" (k - 1) else "0"));
+        (match pick state 8 with
+        | 0 ->
+            add
+              (Printf.sprintf
+                 "k%d : {A : Set} {x : A} (p : x ≡ x) → p ≡ refl\n\
+                  k%d refl = refl\n"
+                 k k)
+        | 1 -> add (Printf.sprintf "postulate P%d : Set\n" k)
+        | _ -> ());
+        (module_name, Buffer.contents buffer))
+  in
+  let verdict modules =
+    match List.rev modules with
+    | (_, main) :: imported -> (
+        match Source_cases.check ~bare:true ~modules:imported main with
+        | Ok _ -> 'A'
+        | Error _ -> 'R')
+    | [] -> assert false
+  in
+  let cases seed count =
+    let state = ref seed in
+    List.init count (fun i -> generate state (Printf.sprintf "I%d" i))
+  in
+  match Sys.getenv_opt "AGX_OPTIONS_DUMP" with
+  | Some directory ->
+      it "should dump the generated cases" (fun () ->
+          let seed = int_of_string (Sys.getenv "AGX_OPTIONS_SEED") in
+          let count = int_of_string (Sys.getenv "AGX_OPTIONS_COUNT") in
+          List.iter
+            (fun modules ->
+              List.iter
+                (fun (name, text) ->
+                  let channel =
+                    open_out_bin (Filename.concat directory (name ^ ".agda"))
+                  in
+                  output_string channel text;
+                  close_out channel)
+                modules;
+              Printf.printf "%s %c\n"
+                (fst (List.nth modules (List.length modules - 1)))
+                (verdict modules))
+            (cases seed count))
+  | None ->
+      (* Pinned Agda 2.8.0's verdicts on the last module of each of the 3,000
+         cases from seed 1, in order: [A]ccepted or [R]ejected. agx agrees
+         on every case. *)
+      let agda =
+        "RARRARRARAAAARARRARAARAARRAAAAARRRRAARRAARRRARRRARARARARRRARAARARARARAARRARRRRRRARRRRRARARRAAARRRRRAAARRRRRRRRRAARRARRRRRRRRRRRRRRRARRRRRRRRARRRAARAARRRRRRRAARRRARRRARRARRRARAARARRRRRAAARRRRARRAARARRARARARRARARRRRARRARAARARRAARRRRRARARRRRARRRARARRRRRRRRRRARAAARAAAAARRARRRRARARARRRARARRARRRARARRRRRRARRARRRRRRARRARRARRAAARAARRARRRARRAAARRRARRARRRRAARRRRRRAARRRARRRRAARARAARAAARRRARARRARARRRRRAARARRARRRRAARRRRRRRARRRRRRRAARARRRRRRRAARRRRRRRRRRRRRAARAARRRRARARRARRRRRRRRRRRARRAAARRARRRRARRRRRRARRRARAARARAARARRRRRAARARRARRAARRAARRAAARRRARRRRRRAARRAAAAARRARARRARRRAARRRAARRARRRRRRRRRAAARRARARARAARRRRRRRAARARRRARARRAARAAARRAAAARRARRARRAAARARARAAARARRARRRARRRARRRAAARRRRRAARRRRRRRRAAARRARRRARRRARARARRRAARRRARRARRRRRRRRRRRRRRARRRRRRRARRARRRRAARRARRRRRARRRRARRRARRRRRRRRRRRAAARRARRRAARRRRARARRRRRRRRRARARRRARRRRRRRRRARARRRARRAAARRRRRRRRARAARRARRRRAARARARRARARRRAAARAARARRRRARRRARRRRRRRARRRRRRRRARRRRRRRRRRARAARARRRRAAARAAARRRRRRRRARARRRARRRAARRRARARRRAAAARARRRRRARRRRRARRRAAARARRRRRRRRRAAARRARAARAARRRARAARRARRARRRRRAARRRRRRRRRARRRRRRRARRRAARRRAARAARARRRRARRRRARAARARARRARRRRRRARRAARARRRRRRRRRRARARRRRARARRARRRARRRAAAARRAARAARRRRRRRAARARRRRRRRRARAARRRRRRRRRRRRAARRRARARARARARRARRAARRRRRRARARRRRRARRAARRRARRRRRRAARRRRRARRRRRRARAAARRAARRARRRARRAARAARARRARRRRRARRRRRRRARRRARARRARAARARARRRRARRRAARRRARARRRRARRARRARARAARRRRRRRRAAARAARRRARRRRRRRRRARRRRRRRARRRRRRRRAARRRRRAAARARRARRAARRRARRARRRRARARRAARRRRRRRRARRRRARRRRARRRAARRRRAARARRRAARRAARARAARRRRRRRRRARRRRRRRARRARRRRRRRRRARRRAARARRRRARRRRARRRARRRRARRRRARARARRARRRAARRRRARRRRRRRRRRAAARARRRARRARARRRARARRRARRRRARRRRRAAARRAARARRRRARRARRRAARARRRRRRRRRRRARARRARRRRRRRRRRRAARRARRARRRARARRAARRRRRRARRRARARRRRARRRARRRARARARRRRAARRRARRRRARRRRRAARRRRRRRRRRRRRRRRRRRRRARRRRRRRRRRARAARRRRRRRRRARRRARRAARRRARARARRRRAARRRRRRRRRRRRRAAARRRRARAARRRARRARRARRRARRRRRRRRARRRRRARRARRRRRRARRARRRARRRRARAAARAARRRARRARRARARRRRRARAARRRRARRRRAARRRRRRRRRRARRAARARRRRRAARARRAAARRRRRRARRAARRRRRARRRRRRRRARARARRARRRRRRAARARRAARARRARRARRRRARARRAARARARARARRARARRRRARRRRRRRRRARRARARARAARRRARRRRRARRRRARRAARRRARRRRAAARARARARRARRARARARRARRRRARARRRRRRRRAAAARRARARRRARRAARARRRRARARARARRAARRRARRRRRRRRRRARRARRRRARRRARRARRRRAARRARRAARRRRAARARRRARARRARRRRRRRRRARRRRAARRARRRRRRRRRAARARRRRARRAAAAARRRARARAARRRRRAARRRARRRRRRRRRRAAARRRARRARRRRAAAARRRARRRRAAARRRRARRRRRRRRRAARAARRAARRRRRRRRAAAAARARAARRARARRRRARRAARRRRRRRAARRARAARARRRRRRAAARARRARRRRRRARARARRRRRRRRRRRRRRAARARRRRRRARARRRRARRRARRRARRRARRRRRRRRRRRRRRARAARRARRRARRAARARRARRRRRRARRARRARARARRRARAARRRRRRARRARRRRARRRRARRRRRAAARRARRRRAARRARRARARARARRAARARRARRARARRRRRRRAAARRRRRAARARRARRAARRRRRARRRRRRAARRRRRAARRARRAAAARRRRRRRRRRAARRAARRRAARARRARRRRRRARARRAARRAARRRRAARRRARRRRRRRARRAAARARARRRARARARAARARRARRRRRRARRRRARRRARRRRRRRRRARARRRRRRRRRARRRRARARRRAARRARRRRRRARARRRARRRRAARRRAARRRARRRRARRARRRRRARRRAAAARRRARARRARRRRRRRRRRRRARRRRRARARRRRRARARRRRRRRARAARRRAARAARRAARAARARRRRARRRRRRARARARRRRRARRRRRARRRAARRRRRRRRRRARARARRARRRRRRRRRRRRRRRRRRRRARRRARRRRAARARARRRRRRRARRRARAAARRRRRARARRRRRAAARRRRAARRARRRARARAARAARRRARRRARAAARRRARARARRRRARRRR"
+      in
+      it "should check generated option imports as pinned Agda does" (fun () ->
+          let cases = cases 1 3000 in
+          Test.equal_string ~expected:"2228a03b7578daced5dafeb88d08fe4c"
+            (Digest.to_hex
+               (Digest.string
+                  (String.concat "\000" (List.concat_map (List.map snd) cases))));
+          let disagree = ref [] in
+          List.iteri
+            (fun i modules ->
+              let actual = verdict modules in
+              if actual <> agda.[i] then
+                disagree :=
+                  Printf.sprintf "I%d: agx %c, Agda %c\n%s" i actual agda.[i]
+                    (String.concat "\n" (List.map snd modules))
+                  :: !disagree)
+            cases;
+          match List.rev !disagree with
+          | [] -> ()
+          | first :: _ as all ->
+              Test.failf "%d cases disagree; the first:\n%s" (List.length all)
+                first)

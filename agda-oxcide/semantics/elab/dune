@@ -755,7 +755,11 @@
 (test
  (name options_test)
  (modules options_test)
- (libraries agx-semantics.options agx-test))
+ (libraries
+  agx-semantics.options
+  agx-source-cases
+  agx-semantics.check
+  agx-test))
 
 (test
  (name interface_test)
