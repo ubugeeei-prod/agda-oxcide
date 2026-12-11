@@ -487,3 +487,10 @@ explicit absurd clauses had median elapsed times of 31.82 ms before and
 version that lets the new checker infer coverage had medians of 30.53 ms
 and 16.80 MiB. Elapsed sample ranges overlap.
 [Raw samples](history/2026_12_10_dependent_coverage/samples.json)
+
+## Scoping metavariables under unnamed arrows
+
+Both CLI binaries check 2,099 definitions in the pinned
+`Data/Nat/Properties.agda`, with median elapsed times of 203.8 ms each
+over 21 alternating pairs on Darwin arm64.
+[Decision and corpus comparison](../decisions/0439_unnamed_arrow_scopes.md)
