@@ -1,4 +1,4 @@
-ex01_display_form	accept	rejected	ch41_pragmas/ex01_display_form.agda:12:12: typing: unexpected hidden argument
+ex01_display_form	accept	accepted
 ex02_display_unknown_name	reject	unsupported	ch41_pragmas/ex02_display_unknown_name.agda:1:1: typing: unsupported: --warning=error, as agx does not decide the warning PatternShadowsConstructor
 ex03_injective	accept	unsupported	ch41_pragmas/ex03_injective.agda:15:1: typing: unsupported: pragma INJECTIVE
 ex04_injective_missing	reject	rejected	ch41_pragmas/ex04_injective_missing.agda:15:15: typing: cannot decide whether the constructor refl applies: Fin n ≟ Fin m

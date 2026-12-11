@@ -42,7 +42,9 @@ data Answer : Set where
       definitions "scoped_helpers.agda" 13;
       definitions "solvable_metas.agda" 19;
       definitions "positivity_accepted.agda" 32;
-      definitions "inductivity_declared.agda" 15);
+      definitions "inductivity_declared.agda" 15;
+      definitions "candidate_constructors.agda" 7;
+      definitions "opened_fields.agda" 12);
   it "should let a module see the builtins of the modules checked before it"
     (fun () ->
       (* As in pinned Agda, the session binds NATURAL once, and a later

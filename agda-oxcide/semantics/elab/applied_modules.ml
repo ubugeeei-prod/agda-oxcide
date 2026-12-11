@@ -44,12 +44,97 @@ let parameters (contents : entity Scope.t) =
   in
   search contents None
 
+(* [R {{...}}], as upstream's [RecordModuleInstance]: each definition of
+   [R] is copied with the last of the module's parameters, the record value
+   for a record module, taken as an instance argument. The other parameters
+   keep their binders. *)
+let instance_application e (ctx : ctx) token (contents : entity Scope.t)
+    (filtered : entity Scope.t) =
+  match parameters contents with
+  | None ->
+      unsupported e token
+        "applying a module that has no definition taking its parameters"
+  | Some (_, prefix, count) ->
+      let rec entity name = function
+        | Global { id = member; prefix = member_prefix; parameters = wanted; _ }
+          when wanted > 0 ->
+            if member_prefix <> prefix || wanted <> count then
+              unsupported e token
+                "applying a module whose definitions take different parameters";
+            let term, type_ = global_reference e ctx member member_prefix in
+            let rec instance level index type_ =
+              match Core.force e.core type_ with
+              | VPi (binder, domain, closure) ->
+                  let binder =
+                    if index = count - 1 then
+                      { binder with visibility = Instance }
+                    else binder
+                  in
+                  let rest =
+                    if index = count - 1 then
+                      Core.quote e.core (level + 1)
+                        (Core.instantiate e.core closure (VRigid (level, [])))
+                    else
+                      instance (level + 1) (index + 1)
+                        (Core.instantiate e.core closure (VRigid (level, [])))
+                  in
+                  Pi (binder, Core.quote e.core level domain, rest)
+              | _ -> raise (Internal "module parameter telescope")
+            in
+            let copy = add_function e ctx name (instance ctx.level 0 type_) in
+            let rec bound count tree =
+              if count = 0 then tree else bound (count - 1) (Bind tree)
+            in
+            install e copy (bound ctx.level (Body term));
+            Ids.replace e.session.applied_copies copy member;
+            (match record_origin e member with
+            | Some record -> Ids.replace e.session.applied_records copy record
+            | None -> ());
+            (match e.generalizing with
+            | Some generalizing -> capture_reference generalizing copy
+            | None -> ());
+            if Ids.mem e.session.irrelevant member then
+              Ids.replace e.session.irrelevant copy ();
+            if Ids.mem e.session.field_names member then
+              Ids.replace e.session.field_names copy ();
+            (* The record value is an instance argument: the copy projects. *)
+            (match projection_origin e member with
+            | Some origin -> Ids.replace e.session.field_origins copy origin
+            | None -> ());
+            Global
+              {
+                id = copy;
+                prefix = ctx.level;
+                parameters = 0;
+                reexported = false;
+              }
+        | Notation notation ->
+            Notation
+              {
+                notation with
+                target = entity notation.target_name notation.target;
+              }
+        | other -> other
+      in
+      let rec scope (contents : entity Scope.t) =
+        Scope.rebind contents
+          ~names:(fun name (entry : entity Scope.entry) ->
+            { entry with entity = entity name entry.entity })
+          ~modules:(fun _ inner -> scope inner)
+      in
+      scope filtered
+
 (* [filtered] is what of [contents] the application is to give names to; the
    arguments are read against all of [contents]. *)
 let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
     (contents : entity Scope.t) (filtered : entity Scope.t)
     (arguments : Parse.expr list) =
   if arguments = [] then filtered
+  else if
+    match arguments with
+    | [ { form = Parse.Double_braces { form = Parse.Ellipsis; _ }; _ } ] -> true
+    | _ -> false
+  then instance_application e ctx token contents filtered
   else
     match parameters contents with
     | None ->

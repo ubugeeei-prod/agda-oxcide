@@ -44,6 +44,21 @@ let index_sorts e inner (signature : Parse.expr) type_ sort =
   in
   check inner type_
 
+(* The constructors declared in [instance] blocks, by their name tokens. *)
+let instance_constructors (declarations : Parse.declaration list) =
+  List.concat_map
+    (fun (declaration : Parse.declaration) ->
+      match declaration.decl with
+      | Parse.Block (Parse.Instance_block, inner) ->
+          List.concat_map
+            (fun (declaration : Parse.declaration) ->
+              match declaration.decl with
+              | Parse.Signature { names; _ } -> names
+              | _ -> [])
+            (flatten_instances inner)
+      | _ -> [])
+    declarations
+
 let data_header ?(is_record = false) e ctx token name params
     (signature : Parse.expr) =
   let mark = Core.meta_count e.core in
@@ -272,6 +287,8 @@ let data e ctx token name params signature constructors =
       let names = ref [] in
       let spellings = ref (Spellings.of_list []) in
       let origins = ref [] in
+      let instance_names = instance_constructors constructors in
+      let instances = ref [] in
       List.iter
         (fun (declaration : Parse.declaration) ->
           match declaration.decl with
@@ -357,6 +374,8 @@ let data e ctx token name params signature constructors =
                   if e.root then
                     e.session.definitions <- e.session.definitions + 1;
                   ids := constructor :: !ids;
+                  if List.mem constructor_name instance_names then
+                    instances := (constructor_name, constructor) :: !instances;
                   incr count;
                   names := spelling :: !names;
                   spellings := Spellings.add spelling !spellings)
@@ -370,6 +389,9 @@ let data e ctx token name params signature constructors =
       info.constructors <- Array.of_list ids;
       Positivity.complete e token (Array.of_list (List.rev !origins)) id;
       info.defined <- true;
+      List.iter
+        (fun (token, constructor) -> Instances.register e token constructor)
+        (List.rev !instances);
       let space =
         List.fold_left2
           (fun space name constructor ->

@@ -53,6 +53,7 @@ let visible e id =
         _;
       } ->
         found = id
+    | { Scope.entity = Constructors ids; _ } -> List.mem id ids
     | _ -> false
   in
   match Scope.find e.scope name with
@@ -630,13 +631,20 @@ let collect e ctx ~relevant head =
                   (Core.short_name (Core.global e.core id).name)
               with
               | Some { entity = Global { id = found; _ }; _ } -> found = id
+              | Some { entity = Constructors ids; _ } -> List.mem id ids
               | _ -> false
           then
+            (* A constructor's term omits its datatype's parameters. *)
+            let term, parameters =
+              match (Core.global e.core id).definition with
+              | Constructor { parameters; _ } -> (Con id, parameters)
+              | _ -> (Def id, 0)
+            in
             add
               {
-                candidate_term = Def id;
+                candidate_term = term;
                 candidate_type = (Core.global e.core id).type_value;
-                candidate_parameters = 0;
+                candidate_parameters = parameters;
                 candidate_global = Some id;
                 candidate_overlap = Ids.find_opt e.session.overlap id;
               })

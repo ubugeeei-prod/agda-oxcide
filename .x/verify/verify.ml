@@ -966,6 +966,8 @@ let check_owned_oracle agda ~version =
       "solvable_metas";
       "positivity_accepted";
       "inductivity_declared";
+      "candidate_constructors";
+      "opened_fields";
     ];
   let rejected = check_owned ~expected:42 "wrong_type" in
   if not (contains rejected "Bool !=< Nat") then

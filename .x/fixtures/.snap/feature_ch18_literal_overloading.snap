@@ -1,5 +1,5 @@
 ex01_fromnat_function	accept	accepted
-ex02_number_class	accept	rejected	ch18_literal_overloading/ex02_number_class.agda:15:15: typing: unexpected hidden argument
+ex02_number_class	accept	rejected	ch18_literal_overloading/ex02_number_class.agda:34:3: typing: termination checking failed for NumberBin: a recursive call does not decrease any argument
 ex03_constrained_literals	accept	rejected	ch18_literal_overloading/ex03_constrained_literals.agda:39:12: typing: no instance found for ⊤
 ex04_reject_unsatisfied_constraint	reject	rejected	ch18_literal_overloading/ex04_reject_unsatisfied_constraint.agda:38:16: typing: no instance found for ⊤
 ex05_renamed_fromnat	accept	accepted

@@ -6,7 +6,7 @@ ex05_eta_equality	accept	accepted
 ex06_alpha_equivalence	accept	accepted
 ex07_reject_different_bodies	reject	rejected	ch04_lambda_abstraction/ex07_reject_different_bodies.agda:13:13: typing: (λ x → x + 1) ≡ (λ x → x + 1) !=< (λ x → x + 1) ≡ (λ y → y + 2)
 ex08_implicit_lambda	accept	accepted
-ex09_instanceargument_lambda	accept	rejected	ch04_lambda_abstraction/ex09_instanceargument_lambda.agda:10:16: typing: unexpected hidden argument
+ex09_instanceargument_lambda	accept	accepted
 ex10_irrelevant_binder	accept	accepted
 ex11_reject_irrelevant_binder_used	reject	rejected	ch04_lambda_abstraction/ex11_reject_irrelevant_binder_used.agda:11:23: typing: n is irrelevant, so it cannot be used in a relevant position
 ex12_erased_binder	accept	unsupported	ch04_lambda_abstraction/ex12_erased_binder.agda:8:13: typing: unsupported: erasure checking

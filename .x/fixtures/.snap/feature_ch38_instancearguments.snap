@@ -1,20 +1,20 @@
-ex01_double_braces	accept	rejected	ch38_instancearguments/ex01_double_braces.agda:13:11: typing: unexpected hidden argument
+ex01_double_braces	accept	accepted
 ex02_it	accept	accepted
 ex03_no_candidates	reject	rejected	ch38_instancearguments/ex03_no_candidates.agda:16:9: typing: no instance found for Default Nat
-ex04_class_as_tuple_type	accept	rejected	ch38_instancearguments/ex04_class_as_tuple_type.agda:15:15: typing: unexpected hidden argument
-ex05_local_candidate	accept	rejected	ch38_instancearguments/ex05_local_candidate.agda:16:15: typing: unexpected hidden argument
-ex06_recursive_instances	accept	rejected	ch38_instancearguments/ex06_recursive_instances.agda:16:11: typing: unexpected hidden argument
+ex04_class_as_tuple_type	accept	rejected	ch38_instancearguments/ex04_class_as_tuple_type.agda:23:3: typing: missing type signature for mempty
+ex05_local_candidate	accept	accepted
+ex06_recursive_instances	accept	rejected	ch38_instancearguments/ex06_recursive_instances.agda:24:3: typing: missing type signature for _==_
 ex07_search_depth	reject	rejected	ch38_instancearguments/ex07_search_depth.agda:22:10: typing: instance search depth exhausted (limit 500) for Eq X
-ex08_hidden_candidate	accept	rejected	ch38_instancearguments/ex08_hidden_candidate.agda:14:16: typing: unexpected hidden argument
-ex09_ctor_candidate	accept	rejected	ch38_instancearguments/ex09_ctor_candidate.agda:25:14: typing: no instance found for 0 ≡ 0
+ex08_hidden_candidate	accept	rejected	ch38_instancearguments/ex08_hidden_candidate.agda:20:18: typing: too many arguments: the remaining type is Default Nat
+ex09_ctor_candidate	accept	accepted
 ex10_ctor_candidate_fails	reject	rejected	ch38_instancearguments/ex10_ctor_candidate_fails.agda:25:17: typing: no instance found for 1 ≡ 0
-ex11_qualified_instances	accept	rejected	ch38_instancearguments/ex11_qualified_instances.agda:13:16: typing: unexpected hidden argument
-ex12_no_qualified_instances	reject	rejected	ch38_instancearguments/ex12_no_qualified_instances.agda:13:16: typing: unexpected hidden argument
-ex13_dependent_instances	accept	rejected	ch38_instancearguments/ex13_dependent_instances.agda:18:11: typing: unexpected hidden argument
-ex14_overlapping_rejected	reject	rejected	ch38_instancearguments/ex14_overlapping_rejected.agda:15:13: typing: unexpected hidden argument
-ex15_overlappable	accept	rejected	ch38_instancearguments/ex15_overlappable.agda:14:13: typing: unexpected hidden argument
+ex11_qualified_instances	accept	rejected	ch38_instancearguments/ex11_qualified_instances.agda:17:3: typing: missing type signature for myFun
+ex12_no_qualified_instances	reject	rejected	ch38_instancearguments/ex12_no_qualified_instances.agda:17:3: typing: missing type signature for myFun
+ex13_dependent_instances	accept	rejected	ch38_instancearguments/ex13_dependent_instances.agda:26:3: typing: missing type signature for _==_
+ex14_overlapping_rejected	reject	rejected	ch38_instancearguments/ex14_overlapping_rejected.agda:30:12: typing: unsolved instance constraint: ambiguous instances (2 candidates) for Pretty (List lzero Nat)
+ex15_overlappable	accept	accepted
 ex16_same_specificity	reject	rejected	ch38_instancearguments/ex16_same_specificity.agda:23:8: typing: unsolved instance constraint: ambiguous instances (2 candidates) for C Int Int
 ex17_incoherent	accept	accepted
-ex18_no_backtracking	reject	rejected	ch38_instancearguments/ex18_no_backtracking.agda:22:7: typing: no instance found for 3 ∈ (1 ∷ (2 ∷ (3 ∷ (4 ∷ []))))
-ex19_backtracking	accept	rejected	ch38_instancearguments/ex19_backtracking.agda:22:7: typing: no instance found for 3 ∈ (1 ∷ (2 ∷ (3 ∷ (4 ∷ []))))
+ex18_no_backtracking	reject	rejected	ch38_instancearguments/ex18_no_backtracking.agda:22:7: typing: unsolved instance constraint: ambiguous instances (2 candidates) for 3 ∈ (3 ∷ (4 ∷ []))
+ex19_backtracking	accept	accepted
 ex20_explicit_argument_candidate	reject	unsupported	ch38_instancearguments/ex20_explicit_argument_candidate.agda:1:1: typing: unsupported: --warning=error, as agx does not decide the warning PatternShadowsConstructor

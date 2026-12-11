@@ -149,10 +149,7 @@ let cases =
       Check (Ok 45) );
     ( ".x/fixtures/git/standard_library/src/Data/List/Instances.agda",
       [ ".x/fixtures/git/standard_library/src" ],
-      Check
-        (Error
-           ".x/fixtures/git/standard_library/src/Relation/Binary/TypeClasses.agda:13:25: \
-            typing: unexpected hidden argument\n") );
+      Check (Ok 14) );
     ( ".x/fixtures/git/standard_library/src/Data/List/Membership/Propositional/Properties.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 147) );

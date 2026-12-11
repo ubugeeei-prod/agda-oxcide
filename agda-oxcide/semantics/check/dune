@@ -37,7 +37,9 @@
   ../../../.x/fixtures/owned/irrelevant_definitions.agda
   ../../../.x/fixtures/owned/wrong_type.agda
   ../../../.x/fixtures/owned/positivity_accepted.agda
-  ../../../.x/fixtures/owned/inductivity_declared.agda))
+  ../../../.x/fixtures/owned/inductivity_declared.agda
+  ../../../.x/fixtures/owned/candidate_constructors.agda
+  ../../../.x/fixtures/owned/opened_fields.agda))
 
 (install
  (section lib)

@@ -1,0 +1,3 @@
+owned/rejected/instances/missing_candidate.agda:20:21: typing: no instance found for IsTrue false
+owned/rejected/instances/missing_opened_value.agda:23:12: typing: no instance found for Eq Nat
+owned/rejected/instances/plain_candidate.agda:18:19: typing: no instance found for IsTrue true
