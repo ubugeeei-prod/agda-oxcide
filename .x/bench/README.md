@@ -291,6 +291,8 @@ The [variable operand comparison](history/2026_12_11_variable_operands/README.md
 measures reading variable arguments without a call to the evaluator.
 The [structural parameter comparison](history/2026_12_11_lazy_structural_parameters/README.md)
 measures reading the structural parameters of a caller only once it records a call.
+The [name order comparison](history/2026_12_11_name_order/README.md)
+measures ordering scope names without a call into the runtime.
 
 ## Continuous collection
 

@@ -34,6 +34,23 @@ let () =
         ()
     | _ -> fail "fixities from the scope did not decide the grouping"
   in
+  it "should order names as String.compare does" (fun () ->
+      let names =
+        [ ""; "a"; "a\000"; "ab"; "abc"; "b"; "_+_"; "\255"; "x\255"; "xy" ]
+      in
+      let sign order = Int.compare order 0 in
+      List.iter
+        (fun left ->
+          List.iter
+            (fun right ->
+              equal_int
+                ~expected:(sign (String.compare left right))
+                (sign (Scope.compare_names left right)))
+            names;
+          (* A copy is a different block with the same bytes. *)
+          let copy = Bytes.to_string (Bytes.of_string left) in
+          equal_int ~expected:0 (Scope.compare_names left copy))
+        names);
   it "should ensure that shared names merge their fixities" (fun () ->
       let fixity associativity level = { Mixfix.associativity; level } in
       let left5 = fixity Mixfix.Left 5.0 and right5 = fixity Mixfix.Right 5.0 in

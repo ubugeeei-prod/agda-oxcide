@@ -1,4 +1,27 @@
-module Names = Map.MakePortable (String)
+(* The order of [String.compare] on bytes, without calling into the runtime:
+   names are short and usually differ early, so the call and the length reads
+   around [memcmp] cost more than the comparison. Only the sign is meaningful. *)
+let[@zero_alloc] rec first_difference (left : string) right length index =
+  if index = length then String.length left - String.length right
+  else
+    let left_byte = String.unsafe_get left index
+    and right_byte = String.unsafe_get right index in
+    if Char.equal left_byte right_byte then
+      first_difference left right length (index + 1)
+    else Char.code left_byte - Char.code right_byte
+
+let[@zero_alloc] compare_names (left : string) right =
+  if left == right then 0
+  else
+    first_difference left right
+      (Int.min (String.length left) (String.length right))
+      0
+
+module Names = Map.MakePortable (struct
+  type t = string
+
+  let compare = compare_names
+end)
 
 type 'a entry = { entity : 'a; fixity : Mixfix.fixity }
 
