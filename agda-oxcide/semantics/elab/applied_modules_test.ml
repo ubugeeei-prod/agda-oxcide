@@ -4,6 +4,57 @@ open Source_cases
 
 let () =
   describe "applied_modules" @@ fun it ->
+  it "should preserve erasure when applying a parameterized module" (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      let declarations =
+        {|module M (b : Bool) where
+  @0 hidden : Bool
+  hidden = b
+  visible : Bool
+  visible = b
+module Applied = M true
+|}
+      in
+      accepts ~options
+        (declarations
+       ^ {|@0 useHidden : Bool
+useHidden = Applied.hidden
+useVisible : Bool
+useVisible = Applied.visible
+|}
+        );
+      rejects ~options
+        (declarations ^ "bad : Bool\nbad = Applied.hidden\n")
+        "[DefinitionIsErased] Identifier Applied.hidden");
+  it "should erase module members copied inside an erased definition" (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      let declarations =
+        {|module M (b : Bool) where
+  module Inner where
+    visible : Bool
+    visible = b
+@0 T : @0 Bool → Set
+T b = Bool
+  module T where
+    module N = M b
+|}
+      in
+      accepts ~options
+        (declarations ^ "@0 good : @0 Bool → Bool\ngood = T.N.Inner.visible\n");
+      rejects ~options
+        (declarations ^ "bad : @0 Bool → Bool\nbad = T.N.Inner.visible\n")
+        "[DefinitionIsErased] Identifier T.N.Inner.visible");
+  it "should preserve erasure when copying record fields as instance arguments"
+    (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      rejects ~options
+        {|record R : Set where
+  field @0 hidden : Bool
+module Applied = R {{...}}
+bad : {{r : R}} → Bool
+bad = Applied.hidden
+|}
+        "[DefinitionIsErased] Identifier Applied.hidden");
   it "should infer local module arguments from their use" (fun () ->
       let declarations =
         {|

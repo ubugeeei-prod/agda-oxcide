@@ -44,13 +44,19 @@ let relevant_use e ctx token index =
 
 (* Agda's [DefinitionIsErased]: an erased definition, constructor, or
    projection is usable only in compile-time mode. *)
-let erased_use e token id =
+let erased_use ?last e token id =
   if e.compile_time = 0 && Ids.mem e.session.erased id then
+    let name =
+      match last with
+      | Some last ->
+          Parse.name_text e.tokens { first = token; last; form = Parse.Ident }
+      | None -> text e token
+    in
     fail e token
       (Printf.sprintf
          "[DefinitionIsErased] Identifier %s is declared erased, so it cannot \
           be used here"
-         (text e token))
+         name)
 
 (* The global that [quote name] denotes, as Agda's [quote] resolves it: a
    defined name or an unambiguous constructor, never a bound variable. *)
@@ -90,9 +96,9 @@ let irrelevant_projection e token =
     "the projection of an irrelevant field cannot be used: match on the \
      record's constructor instead"
 
-let head_of_entity e ctx token = function
+let head_of_entity ?last e ctx token = function
   | Global { id; prefix; _ } ->
-      erased_use e token id;
+      erased_use ?last e token id;
       if Ids.mem e.session.irrelevant id then
         if Ids.mem e.session.field_names id then irrelevant_projection e token
         else if e.erasing = 0 && not e.irrelevant_body then
@@ -109,7 +115,7 @@ let head_of_entity e ctx token = function
         (Core.global e.core (constructor_of e id).datatype).sealed
       in
       let visible = List.filter (fun id -> not (hidden id)) ids in
-      List.iter (erased_use e token) visible;
+      List.iter (erased_use ?last e token) visible;
       match visible with
       | [] ->
           fail e token
@@ -135,9 +141,9 @@ let head_of_entity e ctx token = function
       | Some candidates -> Head_projections candidates
       | None -> ambiguous e token candidates)
 
-let head_of_use e ctx token entity =
+let head_of_use ?last e ctx token entity =
   warn_entity_use e token entity;
-  head_of_entity e ctx token entity
+  head_of_entity ?last e ctx token entity
 
 let strict_universe e token =
   if not (Options.two_level e.options) then
@@ -166,12 +172,12 @@ let fixed_sort e token universe level =
   | Level_universe_name | Interval_universe_name ->
       raise (Internal "suffix on a special sort")
 
-let scoped_head e ctx scope token name =
+let scoped_head ?last e ctx scope token name =
   let exact = Scope.find scope name in
   match suffixed_sort scope name with
   | None -> (
       match exact with
-      | Some entry -> Some (head_of_use e ctx token entry.entity)
+      | Some entry -> Some (head_of_use ?last e ctx token entry.entity)
       | None -> None)
   | Some (Suffixed_sort (universe, level)) when Option.is_none exact ->
       Some (fixed_sort e token universe level)
@@ -192,7 +198,9 @@ let head_of_atom e ctx (atom : Parse.expr) =
   | Parse.Ident -> (
       let head =
         match qualifier e atom with
-        | Some scope -> scoped_head e ctx scope atom.first (text e atom.last)
+        | Some scope ->
+            scoped_head ~last:atom.last e ctx scope atom.first
+              (text e atom.last)
         | None -> None
       in
       match head with

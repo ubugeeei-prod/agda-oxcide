@@ -103,6 +103,23 @@ let check_copy e token copied =
            name)
   | None -> ()
 
+let register_copy e ~member ~copy =
+  record_copy e.session copy member;
+  (match record_origin e member with
+  | Some record -> Ids.replace e.session.applied_records copy record
+  | None -> ());
+  Option.iter
+    (fun generalizing -> capture_reference generalizing copy)
+    e.generalizing;
+  if Ids.mem e.session.irrelevant member then
+    Ids.replace e.session.irrelevant copy ();
+  if e.compile_time > 0 || Ids.mem e.session.erased member then
+    Ids.replace e.session.erased copy ();
+  if Ids.mem e.session.field_names member then
+    Ids.replace e.session.field_names copy ();
+  if not (Options.projection_like e.options) then
+    Ids.replace e.session.not_projection_like copy ()
+
 (* [R {{...}}], as upstream's [RecordModuleInstance]: each definition of
    [R] is copied with the last of the module's parameters, the record value
    for a record module, taken as an instance argument. The other parameters
@@ -145,19 +162,7 @@ let instance_application e (ctx : ctx) token (contents : entity Scope.t)
               if count = 0 then tree else bound (count - 1) (Bind tree)
             in
             install e copy (bound ctx.level (Body term));
-            record_copy e.session copy member;
-            (match record_origin e member with
-            | Some record -> Ids.replace e.session.applied_records copy record
-            | None -> ());
-            (match e.generalizing with
-            | Some generalizing -> capture_reference generalizing copy
-            | None -> ());
-            if Ids.mem e.session.irrelevant member then
-              Ids.replace e.session.irrelevant copy ();
-            if Ids.mem e.session.field_names member then
-              Ids.replace e.session.field_names copy ();
-            if not (Options.projection_like e.options) then
-              Ids.replace e.session.not_projection_like copy ();
+            register_copy e ~member ~copy;
             (* The record value is an instance argument: the copy projects. *)
             (match projection_site e member with
             | Some (origin, position) ->
@@ -270,19 +275,7 @@ let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
               in
               let copy = add_function e ctx name (quote e ctx type_) in
               install e copy (bound ctx.level (Body term));
-              record_copy e.session copy member;
-              (match record_origin e member with
-              | Some record -> Ids.replace e.session.applied_records copy record
-              | None -> ());
-              (match e.generalizing with
-              | Some generalizing -> capture_reference generalizing copy
-              | None -> ());
-              if Ids.mem e.session.irrelevant member then
-                Ids.replace e.session.irrelevant copy ();
-              if Ids.mem e.session.field_names member then
-                Ids.replace e.session.field_names copy ();
-              if not (Options.projection_like e.options) then
-                Ids.replace e.session.not_projection_like copy ();
+              register_copy e ~member ~copy;
               (* Without its record value the copy still projects. Its own
                  arguments come first, then those the member still takes.
                  A copy of a projection given a variable for the value stays

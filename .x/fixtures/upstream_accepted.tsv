@@ -109,6 +109,24 @@ InstanceGuessesMeta2.agda	Common/Level.agda
 UnifyWithIrrelevantArgument.agda
 localInstances.agda	Common/Bool.agda,Common/Char.agda,Common/Integer.agda,Common/List.agda,Common/Nat.agda,Common/String.agda
 
+# Erasure
+BadForcedIrrelevance.agda
+ErasedMatchesImpliesErasure.agda
+Erasure-subtyping.agda
+Issue2128.agda
+Issue3853.agda
+Issue5007.agda
+Issue5563.agda
+Issue6298-b.agda
+Issue6298-c.agda
+Issue6298.agda
+Issue6349.agda
+Issue6744.agda
+Issue6867.agda
+Issue6999.agda
+Issue7442-M.agda
+Issue7442.agda	Succeed/Issue7442-M.agda
+
 # Prop and proof irrelevance
 BuiltinEqualityInProp.agda
 Issue3324.agda
