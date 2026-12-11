@@ -4,6 +4,31 @@ open Source_cases
 
 let () =
   describe "definitions" @@ fun it ->
+  it "should infer a let pattern's parameters from its use" (fun () ->
+      let declarations =
+        {|
+open import Agda.Builtin.Sigma
+
+select : ∀ {A : Set} → Σ (A → A) (λ _ → ℕ)
+select = (λ x → x) , 0
+|}
+      in
+      accepts
+        (declarations
+       ^ {|
+run : ℕ → ℕ
+run n = let f , _ = select in f n
+
+checked : run 42 ≡ 42
+checked = refl
+|}
+        );
+      rejects
+        (declarations ^ {|
+unused : ℕ
+unused = let f , _ = select in 0
+|})
+        "unsolved metavariable");
   let where_blocks_see_the_clause's_variables () =
     accepts
       {|

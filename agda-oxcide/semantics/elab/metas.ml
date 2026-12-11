@@ -435,9 +435,24 @@ let enum_input e level id spine blocker result =
         | [] -> None
         | EApp (VFlex (meta, _) as unknown) :: _ when meta = blocker ->
             Some unknown
-        | _ :: rest -> find rest
+        | EApp (VBlocked (_, operands, found)) :: rest when found = blocker -> (
+            Core.tick core;
+            let depth = Core.depth core in
+            Core.enter core;
+            let found = find operands in
+            Core.restore_depth core depth;
+            match found with Some _ as found -> found | None -> find rest)
+        | _ :: rest ->
+            Core.tick core;
+            find rest
       in
-      match find spine with
+      let depth = Core.depth core in
+      let input =
+        Fun.protect
+          (fun () -> find spine)
+          ~finally:(fun () -> Core.restore_depth core depth)
+      in
+      match input with
       | None -> false
       | Some unknown -> (
           match obligation_for e level blocker unknown with
@@ -459,27 +474,42 @@ let enum_input e level id spine blocker result =
                               (fun id -> (constructor_of e id).fields = 0)
                               constructors -> (
                       let exception Ambiguous in
-                      let apply candidate =
-                        List.fold_right
-                          (fun operand fn ->
-                            Core.tick core;
-                            match operand with
-                            | EApp (VFlex (meta, _) as found)
-                              when meta = blocker
-                                   && Core.convertible core level found unknown
-                              ->
-                                Core.apply core fn candidate
-                            | EApp argument -> Core.apply core fn argument
-                            | EProj (field, projection) ->
-                                Core.project core fn field projection)
-                          spine
-                          (VDef (id, []))
+                      let rec apply id operands candidate =
+                        let depth = Core.depth core in
+                        Core.enter core;
+                        let value =
+                          List.fold_left
+                            (fun fn operand ->
+                              Core.tick core;
+                              match operand with
+                              | EApp (VFlex (meta, _) as found)
+                                when meta = blocker
+                                     && Core.convertible core level found
+                                          unknown ->
+                                  Core.apply core fn candidate
+                              | EApp (VBlocked (nested, operands, found))
+                                when found = blocker ->
+                                  Core.apply core fn
+                                    (apply nested operands candidate)
+                              | EApp argument -> Core.apply core fn argument
+                              | EProj (field, projection) ->
+                                  Core.project core fn field projection)
+                            (VDef (id, []))
+                            (List.rev operands)
+                        in
+                        Core.restore_depth core depth;
+                        value
                       in
                       let select found constructor =
                         Core.tick core;
                         let candidate = Core.eval core [] (Con constructor) in
+                        let application =
+                          Fun.protect
+                            (fun () -> apply id spine candidate)
+                            ~finally:(fun () -> Core.restore_depth core depth)
+                        in
                         match
-                          Core.probe_equate core level (apply candidate) result
+                          Core.probe_equate core level application result
                         with
                         | Core.Different -> found
                         | Core.Fits when found = None -> Some candidate

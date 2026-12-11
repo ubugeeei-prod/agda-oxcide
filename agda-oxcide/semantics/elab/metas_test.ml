@@ -67,6 +67,50 @@ checked = pass
       rejects
         (declarations ^ "Result _ third _ = ℕ\n" ^ definition)
         "unsolved metavariable");
+  it "should infer an enum input through a checked map" (fun () ->
+      let declarations =
+        {|
+data Code : Set where nat flag : Code
+data Choice : Set where one two : Choice
+
+Result : Code → Set
+Result nat = ℕ
+Result flag = Bool
+
+as-code : Choice → Code
+as-code one = nat
+|}
+      in
+      let use =
+        {|
+pass : ∀ {c} → Result (as-code c) → Result (as-code c)
+pass x = x
+
+checked : ℕ → ℕ
+checked = pass
+|}
+      in
+      accepts (declarations ^ "as-code two = flag\n" ^ use);
+      rejects
+        (declarations ^ "as-code two = nat\n" ^ use)
+        "unsolved metavariable");
+  it "should infer parameter scope through nested datatypes" (fun () ->
+      accepts
+        {|
+data Box (A : Set) : Set where box : A → Box A
+
+wrap : ∀ {A : Set} → Box (Box A) → Box (Box A)
+wrap v = v
+
+read : Box (Box ℕ) → ℕ
+read x = value x refl
+  where
+  value : ∀ v → wrap v ≡ v → ℕ
+  value (box (box n)) proof = n
+
+checked : read (box (box 7)) ≡ 7
+checked = refl
+|});
 
   let a_signature's_level_may_depend_on_a_level_it_binds () =
     accepts

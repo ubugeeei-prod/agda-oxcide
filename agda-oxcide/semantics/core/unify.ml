@@ -572,10 +572,10 @@ and assign_level_over_constructor st level meta spine value =
         false)
   | _ -> false
 
-(* If [?T Γ = D (?A Γ x)] with rigid datatype [D], [?T] cannot depend on
-   [x]. The argument of [D] must also be independent of [x]. Prune only
-   direct metavariable arguments with plain variable spines; a function
-   stuck on its arguments can lose them through reduction instead. *)
+(* A type [D (E (?A Γ x))] with rigid datatypes [D] and [E] cannot agree
+   with [?T Γ] until its flexible argument no longer needs [x]. Follow
+   rigid datatypes and open lambdas inside their arguments. A stuck
+   function can lose its arguments through reduction, so stop there. *)
 and restrict_datatype_arguments st level meta spine value =
   match value with
   | VDef (id, arguments)
@@ -590,23 +590,35 @@ and restrict_datatype_arguments st level meta spine value =
       match argument_heads st [] 0 true spine with
       | Variables (_, allowed, true) ->
           let solved = st.solved in
-          let rec restrict = function
+          let rec restrict scope (allowed @ local) argument =
+            tick st;
+            enter st;
+            (match force st argument with
+            | VFlex (other, spine)
+              when other <> meta && not st.metas.(other).frozen -> (
+                match argument_heads st [] 0 true spine with
+                | Variables (arity, heads, true) ->
+                    narrow st other arity heads (stack_ fun head ->
+                        contains st head allowed)
+                | _ -> ())
+            | VDef (id, arguments) -> (
+                match (global st id).definition with
+                | Datatype _ -> restrict_arguments scope allowed arguments
+                | _ -> ())
+            | VLam (_, body) ->
+                restrict (scope + 1)
+                  (stack_ (scope :: allowed))
+                  (instantiate st body (VRigid (scope, [])))
+            | _ -> ());
+            st.depth <- st.depth - 1
+          and restrict_arguments scope (allowed @ local) = function
             | [] -> ()
             | EApp argument :: rest ->
-                tick st;
-                (match force st argument with
-                | VFlex (other, spine)
-                  when other <> meta && not st.metas.(other).frozen -> (
-                    match argument_heads st [] 0 true spine with
-                    | Variables (arity, heads, true) ->
-                        narrow st other arity heads (stack_ fun head ->
-                            contains st head allowed)
-                    | _ -> ())
-                | _ -> ());
-                restrict rest
-            | EProj _ :: _ -> raise (Internal "projection of a datatype type")
+                restrict scope allowed argument;
+                restrict_arguments scope allowed rest
+            | EProj _ :: _ -> ()
           in
-          restrict arguments;
+          restrict_arguments level allowed arguments;
           st.solved <> solved
       | _ -> false)
   | _ -> false

@@ -226,7 +226,8 @@ let pattern_binding e (ctx : ctx) token (clause : Parse.clause) =
   let mark = Core.meta_count e.core in
   let term, type_ = Expression.infer e ctx (Option.get clause.rhs) in
   let term, type_ = Heads.insert_implicit e ctx term type_ in
-  finish_declaration e mark;
+  (* The body can determine arguments of a record used in a local pattern. *)
+  finish_declaration ?defer:(where_deferral e) e mark;
   e.auxiliaries <- e.auxiliaries + 1;
   let value =
     add_function e ctx
