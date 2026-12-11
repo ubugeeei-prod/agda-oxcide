@@ -485,7 +485,14 @@ let check_prop_transport e (p : problem) (row : row) variable data cases =
          ^ show e ctx (VSort sort))
     | _ -> ()
 
-exception Unproved_branch
+(* Whether [slot] is [variable] or an alias that a decomposed constructor
+   introduced for it. *)
+let aliases (p : problem) variable slot =
+  slot = variable
+  ||
+  match slot_value p.ctx slot with
+  | VRigid (other, []) -> other = variable
+  | _ -> false
 
 let matches_argument visibility name (argument : arg_pattern) =
   visibility = argument.visibility
@@ -528,207 +535,6 @@ let empty_argument e (p : problem) =
     else find (slot + 1)
   in
   find p.flexible
-
-(* How many further splits the proof of an empty case may nest below its
-   first split. Each level tries every candidate variable, so the work is
-   bounded by the candidates to this power. *)
-let empty_proof_depth = 2
-
-(* A source pattern may constrain an argument even when that clause was
-   discarded in the current branch. Keep those positions as candidates for
-   a refinement of the types of the remaining arguments.
-
-   Upstream's [cover] tries the next blocking variable when a split leaves
-   a case uncovered, so it may split a variable that a later column of the
-   clauses constrains before an earlier one. agx checks the right-hand
-   sides while it builds the tree, so it does not undo a split. It proves
-   the uncovered case empty instead, by splitting the variables that the
-   clauses constrain below the case. When a split leaves a constructor
-   whose case is not empty yet, the fields that the clauses constrain
-   through that constructor become candidates too, up to
-   [empty_proof_depth] further splits. Any choice of split variable keeps
-   coverage sound (decision 0467). *)
-let prove_empty_branch e (p : problem) frontier discarded =
-  let exception Covered_branch of tree in
-  let origin = p.ctx.level in
-  let following =
-    List.rev (List.filter (fun slot -> slot.exposed_slot >= frontier) p.exposed)
-  in
-  let rec written exposed (patterns : arg_pattern list) =
-    match (exposed, patterns) with
-    | argument :: exposed, pattern :: rest
-      when matches_argument argument.exposed_visibility argument.exposed_name
-             pattern ->
-        (pattern.pattern, argument.exposed_slot) :: written exposed rest
-    | argument :: exposed, _ when argument.exposed_visibility <> Explicit ->
-        Core.tick e.core;
-        written exposed patterns
-    | _ -> []
-  in
-  let constraints =
-    List.concat_map
-      (fun row ->
-        Core.tick e.core;
-        row.active @ written following row.rest)
-      discarded
-  in
-  (* Decomposing a known constructor introduces aliases for its fields.
-     A coverage split must use the original bound field. *)
-  let source (p : problem) slot =
-    match slot_value p.ctx slot with VRigid (source, []) -> source | _ -> slot
-  in
-  let rec stripped = function
-    | P_as (_, _, inner) -> stripped inner
-    | other -> other
-  in
-  (* The constraints on the fields of [constructor] when it is the value of
-     [slot], which the clauses' patterns at [slot] give. *)
-  let descend (p : problem) slot constructor fields constraints =
-    let binders = lazy (field_binders e constructor) in
-    List.fold_left
-      (fun found (pattern, at) ->
-        Core.tick e.core;
-        match stripped pattern with
-        | P_con (ids, arguments, token)
-          when source p at = slot && List.exists (Int.equal constructor) ids
-          -> (
-            match align e token (Lazy.force binders) arguments with
-            | patterns ->
-                List.concat
-                  (List.mapi
-                     (fun index pattern ->
-                       match stripped pattern with
-                       | P_con _ when index < fields ->
-                           [ (pattern, p.ctx.level + index) ]
-                       | _ -> [])
-                     patterns)
-                @ found
-            | exception Error _ -> found)
-        | _ -> found)
-      constraints constraints
-  in
-  let rec search depth (p : problem) constraints =
-    let conditioned = Bitset.create ~capacity:(p.ctx.level - p.flexible) in
-    List.iter
-      (fun (pattern, slot) ->
-        Core.tick e.core;
-        match stripped pattern with
-        | P_con _ ->
-            let source = source p slot in
-            if source >= p.flexible && source < p.ctx.level then
-              Bitset.insert conditioned (source - p.flexible)
-        | _ -> ())
-      constraints;
-    let split ~indexed slot =
-      if (not (slot_bound p.ctx slot)) || (slot_binder p.ctx slot).irrelevant
-      then None
-      else
-        match Core.force e.core (slot_type p.ctx slot) with
-        | VDef (data, _) -> (
-            match datatype_of e data with
-            | Some { record = false; defined = true; indices; _ }
-              when (not indexed) || indices > 0 -> (
-                match constructor_cases e p slot with
-                | Some (data, cases) -> (
-                    (* As for a written split, a proof decides a value in Set
-                       only when no constructor is left. *)
-                    let restricted =
-                      proposition_datatype e data
-                      && not (proposition e p.ctx p.target)
-                    in
-                    let branch index =
-                      let constructor, fields, outcome = cases.(index) in
-                      Core.tick e.core;
-                      match outcome with
-                      | Excluded -> None
-                      | Undecided _ -> raise Unproved_branch
-                      | Refined _ when restricted -> raise Unproved_branch
-                      | Refined (ctx, value) -> (
-                          let ctx =
-                            refine e ctx ~flexible:p.flexible slot value
-                          in
-                          let refined = { p with ctx } in
-                          match empty_argument e refined with
-                          | Some tree -> Some (fields, tree)
-                          | None when depth > 0 -> (
-                              match
-                                search (depth - 1) refined
-                                  (descend p slot constructor fields constraints)
-                              with
-                              | Some tree -> Some (fields, tree)
-                              | None -> raise Unproved_branch)
-                          | None -> raise Unproved_branch)
-                    in
-                    match Iarray.init (Array.length cases) branch with
-                    | branches ->
-                        Some
-                          (Split
-                             { slot; data; branches; index_refinements = None })
-                    | exception Unproved_branch -> None)
-                | None -> None)
-            | _ -> None)
-        | _ -> None
-    in
-    let try_dependency owner slot =
-      Core.tick e.core;
-      if
-        slot >= p.flexible && slot < owner
-        && Bitset.remove conditioned (slot - p.flexible)
-      then
-        match split ~indexed:false slot with
-        | Some tree -> raise (Covered_branch tree)
-        | None -> ()
-    in
-    let rec later_argument slot types bound =
-      if slot > p.flexible then
-        match (types, bound) with
-        | type_ :: types, bound :: tail ->
-            Core.tick e.core;
-            if bound then
-              iter_free_levels p.ctx.level (try_dependency slot)
-                (quote e p.ctx type_);
-            later_argument (slot - 1) types tail
-        | _ -> raise (Internal "coverage context has inconsistent slots")
-    in
-    (* Splitting an indexed argument can also determine earlier variables
-       used by a later argument, even when its value is never mentioned. *)
-    let rec by_index slot =
-      if slot >= p.ctx.level then None
-      else if Bitset.contains conditioned (slot - p.flexible) then (
-        Core.tick e.core;
-        match split ~indexed:true slot with
-        | Some _ as proof -> proof
-        | None -> by_index (slot + 1))
-      else by_index (slot + 1)
-    in
-    (* A field that an earlier step of this proof introduced follows the
-       arguments whose types mention it. *)
-    let rec introduced slot =
-      if slot >= p.ctx.level then None
-      else if slot >= origin && Bitset.contains conditioned (slot - p.flexible)
-      then (
-        Core.tick e.core;
-        match split ~indexed:false slot with
-        | Some _ as proof -> proof
-        | None -> introduced (slot + 1))
-      else introduced (slot + 1)
-    in
-    if not (Bitset.is_empty conditioned) then
-      match later_argument (p.ctx.level - 1) p.ctx.types p.ctx.bound with
-      | () -> (
-          (* Only the first split may refine an indexed argument. Agda
-             2.8.0 rejects a missing case whose emptiness needs a split of
-             an indexed proof after splits of the variables in its indices
-             (decision 0566). *)
-          match
-            if depth = empty_proof_depth then by_index p.flexible else None
-          with
-          | Some _ as proof -> proof
-          | None -> introduced origin)
-      | exception Covered_branch tree -> Some tree
-    else None
-  in
-  search empty_proof_depth p constraints
 
 (* Keep data shapes and variables determined by index equations on variables
    that were already in scope. Newly introduced fields have their own branch
@@ -786,12 +592,14 @@ let rec compile e (p : problem) =
         match e.clause_mode with
         | (Partial owner | Absurd_rest owner) when owner = normalized.owner ->
             Unreachable
-        | _ -> cover_missing e normalized normalized.ctx.level p.rows)
+        | _ -> cover_missing e normalized)
     | row :: _ -> compile_normal e normalized row
   in
   List.fold_right (fun term tree -> Bound (term, tree)) bounds tree
 
-and cover_missing e p frontier discarded =
+(* Upstream reports a missing case unless a type in its telescope, the
+   trailing arguments included, has no constructor (decision 0615). *)
+and cover_missing e p =
   match empty_argument e p with
   | Some tree -> tree
   | None -> (
@@ -809,27 +617,18 @@ and cover_missing e p frontier discarded =
           in
           Bind
             (cover_missing e
-               { p with ctx; target; exposed = exposed :: p.exposed }
-               frontier discarded)
-      | _ -> (
-          let proof =
-            match discarded with
-            | [] -> None
-            | _ -> prove_empty_branch e p frontier discarded
+               { p with ctx; target; exposed = exposed :: p.exposed })
+      | _ ->
+          let arguments =
+            List.rev_map
+              (fun exposed ->
+                show e p.ctx (slot_value p.ctx exposed.exposed_slot))
+              p.exposed
           in
-          match proof with
-          | Some tree -> tree
-          | None ->
-              let arguments =
-                List.rev_map
-                  (fun exposed ->
-                    show e p.ctx (slot_value p.ctx exposed.exposed_slot))
-                  p.exposed
-              in
-              fail e p.owner_token
-                ("incomplete pattern matching: no clause covers "
-                ^ String.concat " "
-                    (List.map (fun text -> "(" ^ text ^ ")") arguments))))
+          fail e p.owner_token
+            ("incomplete pattern matching: no clause covers "
+            ^ String.concat " "
+                (List.map (fun text -> "(" ^ text ^ ")") arguments)))
 
 and compile_normal e p row =
   match row.active with
@@ -851,18 +650,29 @@ and compile_normal e p row =
       (* Try another split when its refinements can settle an earlier
          one. A later constructor pattern can supply a constraint even
          when its argument has yet to be introduced. *)
-      let rec attempt first = function
+      let pending () =
+        row.rest <> []
+        && match Core.force e.core p.target with VPi _ -> true | _ -> false
+      in
+      let rec attempt ~checked ~skipped first = function
+        | [] when skipped ->
+            (* Upstream tries the variables of the arguments that have yet
+               to be introduced, then every variable again with partial
+               covering allowed. *)
+            if
+              pending ()
+              && List.exists
+                   (fun (argument : arg_pattern) ->
+                     match argument.pattern with
+                     | P_con _ | P_literal _ | P_as _ -> true
+                     | _ -> false)
+                   row.rest
+            then introduce e p row
+            else attempt ~checked:false ~skipped:false None active
         | [] -> (
             match first with
             | Some (token, message) ->
-                if
-                  row.rest <> []
-                  &&
-                  match Core.force e.core p.target with
-                  | VPi _ -> true
-                  | _ -> false
-                then introduce e p row
-                else fail e token message
+                if pending () then introduce e p row else fail e token message
             | None -> raise (Internal "no split to attempt"))
         | (pattern, slot) :: rest -> (
             let token, absurd =
@@ -874,6 +684,14 @@ and compile_normal e p row =
             in
             if absurd then absurd_shadowing e p.ctx row token;
             match Core.force e.core (slot_value p.ctx slot) with
+            | VRigid (variable, [])
+              when checked
+                   && (match pattern with P_con _ -> true | _ -> false)
+                   && blocks_later e row rest
+                   && not (precomputed_cover e p variable) ->
+                (* As upstream's [split'] without partial covering, leave
+                   this variable for a later one. *)
+                attempt ~checked ~skipped:true first rest
             | VRigid (variable, []) -> (
                 match
                   match pattern with
@@ -882,7 +700,7 @@ and compile_normal e p row =
                 with
                 | tree -> tree
                 | exception Undecided_split (token, message) ->
-                    attempt
+                    attempt ~checked ~skipped
                       (if first = None then Some (token, message) else first)
                       rest)
             | VLit literal
@@ -895,7 +713,7 @@ and compile_normal e p row =
                 match absurd_field e p row slot token with
                 | tree -> tree
                 | exception Undecided_split (token, message) ->
-                    attempt
+                    attempt ~checked ~skipped
                       (if first = None then Some (token, message) else first)
                       rest)
             | other ->
@@ -903,7 +721,87 @@ and compile_normal e p row =
                   ("cannot match on " ^ show e p.ctx other
                  ^ ": it is not a variable or a constructor"))
       in
-      attempt None active
+      attempt ~checked:true ~skipped:false None active
+
+(* Whether the first clause has another blocking position after these
+   patterns: a constructor or literal pattern on a variable, or one in an
+   argument that has yet to be introduced. Upstream never skips its last
+   blocking variable. *)
+and blocks_later e (row : row) rest =
+  let rec constrains = function
+    | P_con _ | P_literal _ -> true
+    | P_as (_, _, pattern) -> constrains pattern
+    | P_var _ | P_wild | P_dot _ | P_absurd _ -> false
+  in
+  (* A pattern at a position that is no longer a variable counts as well:
+     when it is the only one left, every pattern is tried again. *)
+  List.exists
+    (fun (pattern, _) ->
+      Core.tick e.core;
+      constrains pattern)
+    rest
+  || List.exists
+       (fun (argument : arg_pattern) -> constrains argument.pattern)
+       row.rest
+
+(* Upstream's [cover] tries the blocking variables of the first clause in
+   order. Unless partial covering is allowed, [split'] refuses a variable
+   when every remaining clause has a constructor pattern there and the
+   split would add a case for another constructor whose telescope has no
+   empty type. Its missing cases are reported rather than shown empty by
+   deeper splits, so the choice of variable decides coverage. *)
+and precomputed_cover e p variable =
+  let owns = aliases p variable in
+  let rec constructors = function
+    | P_con (ids, _, _) -> Some ids
+    | P_as (_, _, pattern) -> constructors pattern
+    | P_var _ | P_wild | P_dot _ | P_absurd _ | P_literal _ -> None
+  in
+  let rec gather used = function
+    | [] -> Some used
+    | (row : row) :: rows -> (
+        match
+          List.find_map
+            (fun (pattern, slot) ->
+              Core.tick e.core;
+              if owns slot then constructors pattern else None)
+            row.active
+        with
+        | Some ids -> gather (ids @ used) rows
+        | None -> None)
+  in
+  match gather [] p.rows with
+  | None -> true
+  | Some used -> (
+      match constructor_cases e p variable with
+      | None -> true
+      | Some (_, cases) ->
+          Array.for_all
+            (fun (constructor, _, outcome) ->
+              Core.tick e.core;
+              List.mem constructor used
+              ||
+              match outcome with
+              | Excluded | Undecided _ -> true
+              | Refined (ctx, value) ->
+                  let ctx = refine e ctx ~flexible:p.flexible variable value in
+                  empty_telescope e
+                    { p with ctx; target = refresh e ctx p.target })
+            cases)
+
+(* Whether an argument of the case has an empty type, including the
+   arguments that the clauses have yet to introduce, as upstream inserts
+   the trailing arguments before it checks the telescope. *)
+and empty_telescope e (p : problem) =
+  Option.is_some (empty_argument e p)
+  ||
+  match Core.force e.core p.target with
+  | VPi (binder, domain, closure) ->
+      let slot = p.ctx.level in
+      let ctx = bind e p.ctx "" binder domain in
+      let target = Core.instantiate e.core closure (VRigid (slot, [])) in
+      empty_telescope e { p with ctx; target }
+  | _ -> false
 
 and split_literal e p variable token =
   (* Agda does not track the literals that a dot pattern excludes, so its
@@ -918,13 +816,7 @@ and split_literal e p variable token =
     fail e token "cannot match on an irrelevant argument";
   if (slot_binder p.ctx variable).erased && e.compile_time = 0 then
     unsupported e token "a match on an erased argument";
-  let owns slot =
-    slot = variable
-    ||
-    match slot_value p.ctx slot with
-    | VRigid (other, []) -> other = variable
-    | _ -> false
-  in
+  let owns = aliases p variable in
   let rec key = function
     | [] -> None
     | (P_literal (literal, token), slot) :: rest ->
@@ -1140,12 +1032,12 @@ and absurd_field e p (row : row) slot token =
   other_absurd_patterns e p row token;
   Unreachable
 
-(* Agda checks every pattern of an absurd clause: each absurd pattern needs
-   an empty type and each constructor pattern a possible case. The case tree
-   closes the clause at its first absurd pattern, so continue the clause
-   alone past that pattern, with its missing cases unreachable. Only a
-   continuation that reaches the end marks the clause used, so a clause
-   whose constructor patterns no case allows stays unreachable. *)
+(* Agda checks every pattern of an absurd clause on its own: each absurd
+   pattern needs an empty type and each constructor pattern a possible case.
+   In the case tree an absurd pattern only closes the clause.
+   [check_absurd_clauses] continues each absurd clause alone from the root
+   in [Absurd_rest] mode, where a missing case is unreachable and this
+   function continues the clause past each absurd pattern. *)
 and other_absurd_patterns e p (row : row) token =
   let rec constrains = function
     | P_absurd absurd -> absurd <> token
@@ -1154,10 +1046,11 @@ and other_absurd_patterns e p (row : row) token =
     | P_var _ | P_wild | P_dot _ -> false
   in
   if
-    List.exists (fun (pattern, _) -> constrains pattern) row.active
-    || List.exists
-         (fun (argument : arg_pattern) -> constrains argument.pattern)
-         row.rest
+    (match e.clause_mode with Absurd_rest _ -> true | _ -> false)
+    && (List.exists (fun (pattern, _) -> constrains pattern) row.active
+       || List.exists
+            (fun (argument : arg_pattern) -> constrains argument.pattern)
+            row.rest)
   then (
     let active =
       List.filter
@@ -1489,3 +1382,39 @@ and finish_body e p ctx (rhs : rhs) =
             in
             e.hooks.named_where e ~public ~defer_export:true ~outer:p.flexible
               ctx module_ leaf))
+
+(* Check each absurd clause alone from the root of the definition, as
+   upstream checks a clause's left-hand side before its coverage (decision
+   0599). The clause must reach its end along some case, and the flags
+   that mark clauses used by the case tree are kept. *)
+let check_absurd_clauses e (p : problem) =
+  let rec absurd = function
+    | P_absurd _ -> true
+    | P_con (_, arguments, _) ->
+        List.exists
+          (fun (argument : arg_pattern) -> absurd argument.pattern)
+          arguments
+    | P_as (_, _, pattern) -> absurd pattern
+    | P_var _ | P_wild | P_literal _ | P_dot _ -> false
+  in
+  List.iter
+    (fun (row : row) ->
+      let node = row.rhs.node in
+      if
+        node.body = None && node.children = []
+        && List.exists
+             (fun (argument : arg_pattern) -> absurd argument.pattern)
+             row.rest
+      then (
+        let used = node.used and outer = e.clause_mode in
+        node.used <- false;
+        e.clause_mode <- Absurd_rest p.owner;
+        Fun.protect
+          ~finally:(fun () -> e.clause_mode <- outer)
+          (fun () -> ignore (compile e { p with rows = [ row ] }));
+        if not node.used then
+          fail e node.token
+            "this absurd clause has no case: one of its constructor patterns \
+             is impossible";
+        node.used <- used))
+    p.rows

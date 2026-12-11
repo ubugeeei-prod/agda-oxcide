@@ -218,6 +218,7 @@ let define_function ?(trailing = As_written) e ctx id token nodes =
     | [] -> Clauses.compile e p
     | helpers -> compile_with_mode e (Uses_clause_functions (id, helpers)) p
   in
+  Clauses.check_absurd_clauses e p;
   let clause_modules = List.rev e.clause_modules in
   e.clause_modules <- outer_modules;
   e.nesting <- e.nesting - 1;

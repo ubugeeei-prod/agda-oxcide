@@ -1,5 +1,9 @@
 # Prove a missing case empty by splitting what the clauses split
 
+Superseded by [0615](0615_choose_coverage_splits_as_upstream.md): upstream
+does not backtrack over missing cases, and the search below them accepted
+a definition that Agda 2.8.0 rejects.
+
 `Data.Integer.Properties` defines
 
 ```agda

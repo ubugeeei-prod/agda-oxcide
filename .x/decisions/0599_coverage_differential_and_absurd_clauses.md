@@ -84,7 +84,10 @@ used only when some continuation reaches its end. A clause whose
 constructor patterns no case allows therefore stays unused, and agx
 reports it as unreachable. The continuation runs in the context of the
 branch, which can be more specific than the clause's own. A clause that is
-possible in some other branch is marked used there.
+possible in some other branch is marked used there. Decision
+[0615](0615_choose_coverage_splits_as_upstream.md) moves this check to the
+root of the definition, because a branch can make a type empty that is
+inhabited in the clause's own context.
 
 ## Open: order-dependent coverage
 

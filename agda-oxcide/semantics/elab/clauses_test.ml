@@ -264,12 +264,12 @@ bad {.(suc q * m)} {m} (multiple (suc q) refl) = q
             "wide : (%s : Bool) → (n : ℕ) → (i : Fin (suc n)) → Fin (rank i) → ℕ\n\
              wide %s (suc n) (fsuc i) j = 1\n"
             earlier earlier));
-  it "should prove a missing case empty by splitting what the clauses split"
+  it "should leave a blocking variable whose split adds a case no clause uses"
     (fun () ->
-      (* As [Data.Integer.Properties.*-cancelʳ-≤-pos]: at [pos zero] and
-         [neg _] no clause applies. Splitting [k], which every clause
-         matches, and then its field, leaves [Positive k] or the proof
-         empty. Agda 2.8.0 reaches this by splitting [k] before [j]. *)
+      (* As [Data.Integer.Properties.*-cancelʳ-≤-pos]: at [i = pos zero]
+         every clause has [pos] at [j], and [neg _] is not empty, so Agda
+         2.8.0 splits [k] before [j]. Below [k], [Positive k] or the proof
+         is empty (decision 0615). *)
       let source ~proof clauses =
         {|
 record ⊤ : Set where
@@ -317,12 +317,64 @@ f (pos (suc m)) (pos (suc n)) (pos (suc o)) _ = 0
            "f (pos (suc _)) (pos zero) (pos (suc o)) (pp ())\n");
       (* The case [pos (suc _)], [pos zero] has a value. *)
       rejects (source ~proof:"" "")
-        "no clause covers (pos (suc n)) (pos 0) (k) (_) (_)";
+        "no clause covers (pos (suc n)) (pos 0) (pos (suc n)) (_) (_)";
       (* It is empty here, but only through a split of the indexed proof
          after the splits of [k] and its field. Agda 2.8.0 rejects it. *)
       rejects
         (source ~proof:"m ≤′ n → " "")
-        "no clause covers (pos (suc n)) (pos 0) (k) (_) (_)");
+        "no clause covers (pos (suc n)) (pos 0) (pos (suc n)) (_) (_)");
+  it "should report a missing case unless its telescope has an empty type"
+    (fun () ->
+      (* The case [false], [true] has an empty proof only once the
+         trailing argument is introduced. *)
+      accepts
+        {|
+_∨_ : Bool → Bool → Bool
+true ∨ _ = true
+false ∨ b = b
+
+f : ∀ x y → x ∨ y ≡ false → x ≡ false
+f false false _ = refl
+
+g : ∀ x y → x ∨ y ≡ false → x ≡ false
+g x@false y@false _ = refl
+
+data E : Bool → Set where
+  e : E true
+
+h : (b : Bool) → E b → Bool → Bool
+h b@true e c@true = b
+h b@true e c@false = c
+|};
+      (* [x] is left for the proof, whose argument is introduced later, and
+         the case [p2] has no clause. *)
+      rejects
+        {|
+data P : Bool → Bool → Set where
+  p1 : P true true
+  p2 : P false true
+
+f : (x y : Bool) → P x y → ℕ
+f true _ p1 = 0
+|}
+        "no clause covers (false) (true) (p2)";
+      (* [2 ≤ 1] is empty only through a second split, so Agda 2.8.0
+         reports the case missing. *)
+      rejects
+        {|
+data _≤_ : ℕ → ℕ → Set where
+  z≤n : ∀ {n} → zero ≤ n
+  s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+data Vec (A : Set) : ℕ → Set where
+  []  : Vec A zero
+  _∷_ : ∀ {n} → A → Vec A n → Vec A (suc n)
+
+f : (x0 x1 x2 : ℕ) → x0 ≡ suc x2 → suc x0 ≤ x0 → Vec Bool x0 → ℕ
+f (suc zero) zero _ refl (s≤s a12) (a8 ∷ a7) = zero
+f (suc (suc _)) zero _ refl (s≤s _) (a8 ∷ a7) = zero
+f .(suc (suc a17)) (suc a13) (suc a17) refl (s≤s (s≤s a18)) (_ ∷ a7) = zero
+|}
+        "no clause covers (1) (suc n) (0) (refl) (_) (_)");
   it "should ensure that a no-eta record needs the pattern directive" (fun () ->
       rejects
         "record R : Set where\n\
@@ -495,6 +547,8 @@ f : ℕ → Fin zero → suc zero ≤ zero → ℕ
 f _ () ()
 g : ℕ → Fin zero → suc (suc zero) ≤ suc zero → ℕ
 g _ () (s≤s ())
+h : ℕ → Fin zero → ℕ
+h n x@()
 |}
         );
       rejects
@@ -507,7 +561,20 @@ g _ () (s≤s ())
       (* [z≤n] is impossible at [suc zero ≤ _] whatever the clause. *)
       rejects
         (families ^ "f : Fin zero → suc zero ≤ zero → ℕ\nf () z≤n\n")
-        "unreachable";
+        "is impossible";
+      (* The case tree reaches the second clause only at [suc zero], but
+         the clause alone allows [Pos (suc (suc _))]. *)
+      rejects
+        {|
+data Pos : ℕ → Set where
+  p : ∀ {n} → Pos (suc (suc n))
+
+f : (x : ℕ) → Pos x → ℕ
+f (suc (suc n)) p = 0
+f (suc _) ()
+f zero ()
+|}
+        "this pattern is not absurd";
       (* The case tree reaches the second clause under [x = zero], where
          [fzero] is impossible, and under [x = suc _], where it is not. *)
       accepts
