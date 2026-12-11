@@ -257,7 +257,10 @@ and declare_one e ctx (declaration : Parse.declaration) =
           in
           (* An alias copies its target as an application does, even with
              no arguments. *)
-          if arguments = [] then Applied_modules.check_copy e token selected;
+          let selected =
+            if arguments = [] then Applied_modules.alias e token selected
+            else selected
+          in
           let applied =
             match params with
             | [] -> apply_module e ctx token contents selected arguments
@@ -819,6 +822,7 @@ let export_clause_module e ~outer original token contents =
             }
       | Notation notation ->
           Notation { notation with target = entity notation.target }
+      | Erased_alias target -> erase_alias (entity target)
       | other -> other
     in
     retag outer (Scope.map contents entity)

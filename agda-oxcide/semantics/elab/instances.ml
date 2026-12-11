@@ -49,18 +49,15 @@ exception Visible
    case is a direct binding, and qualified traversal is charged to the budget. *)
 let visible e id =
   let name = Core.short_name (Core.global e.core id).name in
-  let matches = function
-    | {
-        Scope.entity =
-          Global { id = found; prefix = 0; parameters = 0; reexported = false };
-        _;
-      } ->
+  let rec matches = function
+    | Global { id = found; prefix = 0; parameters = 0; reexported = false } ->
         found = id
-    | { Scope.entity = Constructors ids; _ } -> List.mem id ids
+    | Constructors ids -> List.mem id ids
+    | Erased_alias target when e.compile_time > 0 -> matches target
     | _ -> false
   in
   match Scope.find e.scope name with
-  | Some entry when matches entry -> true
+  | Some entry when matches entry.entity -> true
   | _ -> (
       let rec visit scope =
         let depth = Core.depth e.core in
@@ -68,7 +65,7 @@ let visible e id =
         Core.enter e.core;
         Scope.fold_names scope () (fun _ entry () ->
             Core.tick e.core;
-            if matches entry then raise Visible);
+            if matches entry.entity then raise Visible);
         Scope.fold_modules scope () (fun _ inner () -> visit inner);
         Core.restore_depth e.core depth
       in

@@ -21,7 +21,7 @@ let parameters (contents : entity Scope.t) =
     let found =
       Scope.fold_names contents found
         (fun _ (entry : entity Scope.entry) found ->
-          match (entry.entity, found) with
+          match (alias_target entry.entity, found) with
           | Global { id; prefix; parameters = count; reexported = false }, None
             when count > 0 ->
               Some (id, prefix, count)
@@ -75,7 +75,7 @@ let hidden_record_constructor e (copied : entity Scope.t) =
           match found with
           | Some _ -> found
           | None -> (
-              match entry.entity with
+              match alias_target entry.entity with
               | Global { id; _ } -> hidden id
               | Constructors ids ->
                   List.find_map
@@ -102,6 +102,21 @@ let check_copy e token copied =
             this module application copies"
            name)
   | None -> ()
+
+let alias e token contents =
+  check_copy e token contents;
+  if e.compile_time = 0 then contents
+  else
+    let rec erase member =
+      Core.tick e.core;
+      match member with
+      | (Global _ | Constructors _) as entry -> erase_alias entry
+      | Ambiguous entries -> Ambiguous (List.map erase entries)
+      | Notation notation ->
+          Notation { notation with target = erase notation.target }
+      | entry -> entry
+    in
+    Scope.map contents erase
 
 let register_copy e ~member ~copy =
   record_copy e.session copy member;
@@ -176,6 +191,7 @@ let instance_application e (ctx : ctx) token (contents : entity Scope.t)
                 parameters = 0;
                 reexported = false;
               }
+        | Erased_alias member -> erase_alias (entity name member)
         | Notation notation ->
             Notation
               {
@@ -320,6 +336,7 @@ let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
                   parameters = wanted - count;
                   reexported;
                 }
+          | Erased_alias member -> erase_alias (entity name member)
           | Notation notation ->
               Notation
                 {

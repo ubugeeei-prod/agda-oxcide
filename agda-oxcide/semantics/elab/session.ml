@@ -48,6 +48,9 @@ type entity =
   | Notation of notation
   | Synonym of synonym list
   | Ambiguous of entity list
+  | Erased_alias of entity
+      (** A copied name available in compile-time positions. The target retains
+          its identity when inspecting types and patterns. *)
 
 (* A notation from a [syntax] declaration. It is in scope under an operator
    name made of its parts, and stands for [target] applied to arguments taken
@@ -72,6 +75,12 @@ and synonym = {
 
 let global_entity id prefix parameters =
   Global { id; prefix; parameters; reexported = false }
+
+let alias_target = function Erased_alias entity -> entity | entity -> entity
+
+let erase_alias = function
+  | Erased_alias _ as entity -> entity
+  | entity -> Erased_alias entity
 
 type diagnostic = {
   path : string;
@@ -653,7 +662,8 @@ let warn_named_use e token id =
   | None -> ()
   | Some message -> warn_user e token message
 
-let warn_entity_use e token = function
+let warn_entity_use e token entity =
+  match alias_target entity with
   | Global { id; _ } -> warn_named_use e token id
   | Synonym [ synonym ] -> warn_named_use e token synonym.synonym_warning_id
   | _ -> ()
@@ -895,7 +905,8 @@ let suffixed_sort scope name =
 let ambiguous e token candidates =
   let names =
     List.filter_map
-      (function
+      (fun entity ->
+        match alias_target entity with
         | Global { id; _ } | Constructors (id :: _) ->
             Some (Core.global e.core id).name
         | _ -> None)
@@ -914,13 +925,17 @@ let ambiguous e token candidates =
 let pattern_entity e token = function
   | Some (Ambiguous candidates) -> (
       match
-        List.filter
-          (function Constructors _ | Synonym _ -> true | _ -> false)
+        List.filter_map
+          (fun entity ->
+            match alias_target entity with
+            | (Constructors _ | Synonym _) as target -> Some target
+            | _ -> None)
           candidates
       with
       | [] -> None
       | [ found ] -> Some found
       | _ -> ambiguous e token candidates)
+  | Some (Erased_alias entity) -> Some entity
   | found -> found
 
 (* Whether a declared signature still waits for its definition. *)
@@ -1053,8 +1068,10 @@ let projection_origin e id = Option.map fst (projection_site e id)
 let field_candidates e = function
   | Ambiguous candidates
     when List.for_all
-           (function
-             | Global { id; _ } -> Ids.mem e.session.field_names id | _ -> false)
+           (fun entity ->
+             match alias_target entity with
+             | Global { id; _ } -> Ids.mem e.session.field_names id
+             | _ -> false)
            candidates ->
       Some candidates
   | _ -> None
@@ -1102,7 +1119,7 @@ let named_entity e ctx (atom : Parse.expr) =
    a field. An overloaded projection gives each projection it can stand
    for; the record type it projects from chooses among them. *)
 let fields_of e ctx (atom : Parse.expr) =
-  match named_entity e ctx atom with
+  match Option.map alias_target (named_entity e ctx atom) with
   | Some (Global { id; _ }) when Ids.mem e.session.fields id -> [ id ]
   (* A copy that still projects, as [Initial.⊥] after [open Init (Sets o)],
      is its original projection. *)
@@ -1112,7 +1129,8 @@ let fields_of e ctx (atom : Parse.expr) =
       match field_candidates e entity with
       | Some candidates ->
           List.fold_left
-            (fun found -> function
+            (fun found entity ->
+              match alias_target entity with
               | Global { id; _ } -> (
                   match projection_origin e id with
                   | Some origin when not (List.mem origin found) ->
@@ -1126,8 +1144,11 @@ let fields_of e ctx (atom : Parse.expr) =
 
 let field_of e ctx (atom : Parse.expr) =
   match named_entity e ctx atom with
-  | Some (Global { id; _ }) when Ids.mem e.session.fields id -> Some id
-  | _ -> None
+  | Some entity -> (
+      match alias_target entity with
+      | Global { id; _ } when Ids.mem e.session.fields id -> Some (id, entity)
+      | _ -> None)
+  | None -> None
 
 (* The candidates of an overloaded projection written after a dot. *)
 let overloaded_field e ctx (atom : Parse.expr) =
@@ -1139,7 +1160,7 @@ let copied_field e ctx (atom : Parse.expr) =
   match atom.form with
   | Parse.Ident
     when atom.first <> atom.last || lookup ctx (text e atom.first) < 0 -> (
-      match find_entity e atom with
+      match Option.map alias_target (find_entity e atom) with
       | Some (Global { id; _ }) ->
           Ids.mem e.session.field_names id && not (Ids.mem e.session.fields id)
       | _ -> false)

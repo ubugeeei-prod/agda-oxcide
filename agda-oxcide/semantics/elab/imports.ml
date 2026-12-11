@@ -14,6 +14,7 @@ let retag level scope =
           }
     | Notation notation ->
         Notation { notation with target = entity notation.target }
+    | Erased_alias target -> erase_alias (entity target)
     | other -> other
   in
   Scope.map scope entity
@@ -21,7 +22,8 @@ let retag level scope =
 (* Different fields of one name overload it, as Agda's scope checker keeps
    every field a name can stand for. Copies of one projection stay distinct
    here too; where the name is used, they count as one candidate. *)
-let field_id e = function
+let field_id e entity =
+  match alias_target entity with
   | Global { id; _ } when Ids.mem e.session.field_names id -> Some id
   | _ -> None
 
@@ -125,6 +127,7 @@ let foreign scope =
         Global { entry with parameters = 0; reexported = true }
     | Notation notation ->
         Notation { notation with target = entity notation.target }
+    | Erased_alias target -> erase_alias (entity target)
     | other -> other
   in
   Scope.map scope entity

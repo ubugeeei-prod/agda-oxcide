@@ -202,7 +202,10 @@ let constructor_notations e scope =
   List.filter (fun (notation : Mixfix.notation) ->
       Core.tick e.core;
       match Scope.find scope notation.name with
-      | Some { entity = Constructors _ | Synonym _; _ } -> true
+      | Some entry -> (
+          match alias_target entry.entity with
+          | Constructors _ | Synonym _ -> true
+          | _ -> false)
       | _ -> false)
 
 let scoped_notations ~constructors e ctx part =
@@ -419,7 +422,8 @@ let (resolve_pattern_arguments @ portable) e ctx (atoms : Parse.expr list) =
         let atoms = head :: atoms in
         let tails = qualified_tails ~constructors:true e atoms in
         let constructor_like atom =
-          let constructor = function
+          let constructor entity =
+            match alias_target entity with
             | Constructors _ | Synonym _ -> true
             | _ -> false
           in

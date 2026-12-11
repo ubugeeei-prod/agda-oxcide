@@ -44,19 +44,26 @@ let relevant_use e ctx token index =
 
 (* Agda's [DefinitionIsErased]: an erased definition, constructor, or
    projection is usable only in compile-time mode. *)
+let fail_erased_use ?last e token =
+  let name =
+    match last with
+    | Some last ->
+        Parse.name_text e.tokens { first = token; last; form = Parse.Ident }
+    | None -> text e token
+  in
+  fail e token
+    (Printf.sprintf
+       "[DefinitionIsErased] Identifier %s is declared erased, so it cannot be \
+        used here"
+       name)
+
 let erased_use ?last e token id =
   if e.compile_time = 0 && Ids.mem e.session.erased id then
-    let name =
-      match last with
-      | Some last ->
-          Parse.name_text e.tokens { first = token; last; form = Parse.Ident }
-      | None -> text e token
-    in
-    fail e token
-      (Printf.sprintf
-         "[DefinitionIsErased] Identifier %s is declared erased, so it cannot \
-          be used here"
-         name)
+    fail_erased_use ?last e token
+
+let check_alias_use ?last e token = function
+  | Erased_alias _ when e.compile_time = 0 -> fail_erased_use ?last e token
+  | _ -> ()
 
 (* The global that [quote name] denotes, as Agda's [quote] resolves it: a
    defined name or an unambiguous constructor, never a bound variable. *)
@@ -67,7 +74,7 @@ let rec quoted_name e ctx (name : Parse.expr) =
       if name.first = name.last && lookup ctx (text e name.first) >= 0 then
         fail e name.first
           ("quote: " ^ text e name.first ^ " is a variable, not a defined name");
-      match find_entity e name with
+      match Option.map alias_target (find_entity e name) with
       | Some (Global { id; _ }) | Some (Constructors [ id ]) ->
           warn_named_use e name.first id;
           id
@@ -96,7 +103,10 @@ let irrelevant_projection e token =
     "the projection of an irrelevant field cannot be used: match on the \
      record's constructor instead"
 
-let head_of_entity ?last e ctx token = function
+let rec head_of_entity ?last e ctx token = function
+  | Erased_alias original as alias ->
+      check_alias_use ?last e token alias;
+      head_of_entity ?last e ctx token original
   | Global { id; prefix; _ } ->
       erased_use ?last e token id;
       if Ids.mem e.session.irrelevant id then
@@ -392,7 +402,8 @@ let projection_for_record e token candidates record =
         | _ -> false)
     | _ -> false
   in
-  let matches = function
+  let matches candidate =
+    match alias_target candidate with
     | Global { id; _ } -> (
         match projection_origin e id with
         | Some origin -> (
@@ -410,7 +421,8 @@ let projection_for_record e token candidates record =
   (* Within its module, a copy given a variable for the record value takes
      that variable already, so a group stands for another of its copies
      where there is one. *)
-  let bound = function
+  let bound candidate =
+    match alias_target candidate with
     | Global { id; _ } -> Ids.mem e.session.bound_copies id
     | _ -> false
   in
@@ -986,7 +998,7 @@ let constructor_from_arguments e ctx ids (arguments : argument list) =
     in
     if index >= 0 then operand_head ctx.level (List.nth ctx.types index)
     else
-      match find_entity e expr with
+      match Option.map alias_target (find_entity e expr) with
       | Some (Global { id; prefix; _ }) ->
           let _, type_ = global_reference e ctx id prefix in
           operand_head ctx.level type_

@@ -1050,7 +1050,7 @@ and apply_with_instances e ctx token pending term type_ arguments =
         | Global { id; _ } when Ids.mem e.session.fields id ->
             postfix_projection e ctx field.first term type_ id
         | chosen -> (
-            match head_of_entity e ctx field.first chosen with
+            match head_of_entity ~last:field.last e ctx field.first chosen with
             | Head_term (projection, projection_type) ->
                 let record =
                   {
@@ -1080,7 +1080,8 @@ and apply_with_instances e ctx token pending term type_ arguments =
     when field_of e ctx field <> None ->
       (* [r .π] is the field [π] of [r]. *)
       let term, type_ = insert_implicit e ctx term type_ in
-      let projection = Option.get (field_of e ctx field) in
+      let projection, entity = Option.get (field_of e ctx field) in
+      check_alias_use ~last:field.last e field.first entity;
       warn_named_use e field.first projection;
       let term, type_ =
         postfix_projection e ctx field.first term type_ projection

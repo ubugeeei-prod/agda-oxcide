@@ -1,3 +1,4 @@
+owned/rejected/scope/erased_alias.agda:17:7: typing: [DefinitionIsErased] Identifier Erased.Alias.value is declared erased, so it cannot be used here
 owned/rejected/scope/hidden_token.agda:11:5: typing: only constructor signatures can appear in a datatype
 owned/rejected/scope/member_before_type.agda:11:9: typing: not in scope: A
 owned/rejected/scope/nested_scope.agda:18:9: typing: not in scope: hidden

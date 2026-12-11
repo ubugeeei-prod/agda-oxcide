@@ -4,6 +4,54 @@ open Source_cases
 
 let () =
   describe "applied_modules" @@ fun it ->
+  it "should check erasure through argumentless module aliases" (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      let declarations =
+        {|module Original where
+  value : ℕ
+  value = 7
+  data D : Set where
+    c : D
+  record R : Set where
+    field result : ℕ
+  pattern patternZero = zero
+@0 T : Set
+T = ℕ
+  module T where
+    module Alias = Original
+|}
+      in
+      accepts ~options
+        (declarations
+       ^ {|ordinary : ℕ
+ordinary = Original.value
+ordinaryConstructor : Original.D
+ordinaryConstructor = Original.c
+@0 erased : ℕ
+erased = T.Alias.value
+@0 erasedConstructor : Original.D
+erasedConstructor = T.Alias.c
+fromPattern : Original.D → ℕ
+fromPattern T.Alias.c = 0
+fromSynonym : ℕ
+fromSynonym = T.Alias.patternZero
+|}
+        );
+      List.iter
+        (fun (source, name) ->
+          rejects ~options (declarations ^ source)
+            ("[DefinitionIsErased] Identifier " ^ name))
+        [
+          ("bad : ℕ\nbad = T.Alias.value\n", "T.Alias.value");
+          ("bad : Original.D\nbad = T.Alias.c\n", "T.Alias.c");
+          ( "bad : Original.R → ℕ\nbad r = r .T.Alias.R.result\n",
+            "T.Alias.R.result" );
+          ("open T.Alias using (value)\nbad : ℕ\nbad = value\n", "value");
+          ( "module Again = T.Alias renaming (value to code)\n\
+             bad : ℕ\n\
+             bad = Again.code\n",
+            "Again.code" );
+        ]);
   it "should preserve erasure when applying a parameterized module" (fun () ->
       let options = "{-# OPTIONS --erasure #-}\n" in
       let declarations =
