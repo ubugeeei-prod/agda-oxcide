@@ -54,7 +54,8 @@ jobs:
         run: nix run .#x -- setup
       - name: Install Wasm_of_ocaml and build agx
         run: |
-          nix develop -c nix shell "$BINARYEN" -c opam install --switch=. --yes 'wasm_of_ocaml-compiler.6.4.1+ox'
+          nix develop -c nix shell "$BINARYEN" -c wasm-opt --version
+          nix develop -c nix shell "$BINARYEN" -c opam install --switch=. --yes --assume-depexts 'wasm_of_ocaml-compiler.6.4.1+ox'
           nix develop -c nix shell "$BINARYEN" -c opam exec --switch=. -- dune build --profile wasm apps/wasm_editor/agx_worker.bc.wasm.js
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
