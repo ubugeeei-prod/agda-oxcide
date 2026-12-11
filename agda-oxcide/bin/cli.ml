@@ -626,14 +626,31 @@ let parse_request mode arguments =
     color = settings.color;
   }
 
+let styled = function
+  | Auto -> Cli_io.stderr_is_terminal ()
+  | Always -> true
+  | Never -> false
+
+(* Formatting and linting need only lexically valid tokens. *)
+let scan_lexically ~max_bytes ~display source =
+  let tokens = Lex.scan ~max_bytes source in
+  match Check.lexical_diagnostic tokens with
+  | None -> Ok tokens
+  | Some diagnostic -> Error (diagnostic_failure display diagnostic)
+
+(* Write the formatted source, or with [check] only report whether it
+   differs. *)
+let format_source ~max_bytes ~check ~display source =
+  let* tokens = scan_lexically ~max_bytes ~display source in
+  if check then
+    if Fmt.plan tokens = [] then Ok () else Error (Needs_formatting display)
+  else (
+    Cli_io.write Cli_io.Stdout (Fmt.render tokens);
+    Ok ())
+
 let execute ~reader
     { command; max_bytes; max_steps; includes; diagnostic_mode; color } =
-  let color =
-    match color with
-    | Auto -> Cli_io.stderr_is_terminal ()
-    | Always -> true
-    | Never -> false
-  in
+  let color = styled color in
   let budget = { steps = max_steps; bytes = byte_budget } in
   let read_import path ~limit = Cli_io.read (Cli_io.Import path) ~limit in
   let check ~path ~display =
@@ -651,19 +668,8 @@ let execute ~reader
     let* () = process first in
     process_files process rest
   in
-  let scan ~display source =
-    let tokens = Lex.scan ~max_bytes source in
-    match Check.lexical_diagnostic tokens with
-    | None -> Ok tokens
-    | Some diagnostic -> Error (diagnostic_failure display diagnostic)
-  in
   let format ~check ~path:_ ~display source =
-    let* tokens = scan ~display source in
-    if check then
-      if Fmt.plan tokens = [] then Ok () else Error (Needs_formatting display)
-    else (
-      Cli_io.write Cli_io.Stdout (Fmt.render tokens);
-      Ok ())
+    format_source ~max_bytes ~check ~display source
   in
   let finish result =
     match result with
@@ -714,7 +720,7 @@ let execute ~reader
   | Lint files ->
       process_inputs
         (fun ~path:_ ~display source ->
-          let* tokens = scan ~display source in
+          let* tokens = scan_lexically ~max_bytes ~display source in
           lint_source ~mode:diagnostic_mode ~color ~display ~source tokens)
         files
       |> finish
