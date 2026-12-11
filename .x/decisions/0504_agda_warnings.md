@@ -46,7 +46,19 @@ agx reports these warnings where Agda does:
   it a signature. In an `opaque` block outside where blocks, a datatype,
   record, module, or primitive is `NotAffectedByOpaque`, and a block without
   a definition by clauses is `UselessOpaque`.
-- `UselessPragma` for an `OPTIONS` pragma after the start of the file.
+- `UselessPragma` for an `OPTIONS` pragma after the start of the file, and
+  for an `INLINE` or `NOINLINE` pragma whose name is not a function.
+  `NotInScope` for an `INLINE` or `NOINLINE` pragma whose name is not in
+  scope, and for an unknown head of a `DISPLAY` form. Agda checks nothing
+  more of such a form. Where agx does not resolve a pragma as Agda does (a
+  display form with a known head, `STATIC`, `COMPILE`, a qualified `INLINE`
+  name, `ETA`, and an overlap pragma that it ignores), `--warning=error`
+  is refused at the pragma.
+- `InstanceArgWithExplicitArg` and `InstanceNoOutputTypeName` for a typed
+  instance binder in a function type whose type does not end, under hidden
+  and instance binders, in a name or a variable. An unnamed instance
+  argument is a function type that Agda does not check. Typed instance
+  binders elsewhere refuse `--warning=error`.
 - `InstanceWithExplicitArg` and `WrongInstanceDeclaration` when an instance
   declaration is registered.
 - `PatternShadowsConstructor` when a clause's variables are named, at its
@@ -170,9 +182,9 @@ conformance test on five modules, not a refinement proof.
 
 ## Open questions
 
-- Decide `UselessPragma` and `NotInScope` at `DISPLAY`,
-  `NOT_PROJECTION_LIKE`, and the other scoped pragmas, and
-  `WARNING_ON_USAGE`, which ch41 ex02, ex11, and ex16 need.
+- ch41 ex11 and ex16 stay refused: agx refuses `NOT_PROJECTION_LIKE`, and
+  usage warnings of the module's own `WARNING_ON_USAGE` pragma are not
+  decided here. ch27 ex29 needs `POLARITY`, which agx refuses.
 - agx rejects some modules that Agda accepts with a warning, such as an
   absurd clause with a right-hand side or a record expression with an unknown
   field. Under `--warning=error` both reject; without it agx is stricter.

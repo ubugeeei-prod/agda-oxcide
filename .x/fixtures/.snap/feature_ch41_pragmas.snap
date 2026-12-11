@@ -1,5 +1,5 @@
 ex01_display_form	accept	accepted
-ex02_display_unknown_name	reject	unsupported	ch41_pragmas/ex02_display_unknown_name.agda:11:1: typing: unsupported: --warning=error, as agx does not decide the warning UselessPragma
+ex02_display_unknown_name	reject	rejected	ch41_pragmas/ex02_display_unknown_name.agda:11:1: typing: [NotInScope] Not in scope: plus
 ex03_injective	accept	unsupported	ch41_pragmas/ex03_injective.agda:15:1: typing: unsupported: pragma INJECTIVE
 ex04_injective_missing	reject	rejected	ch41_pragmas/ex04_injective_missing.agda:15:15: typing: cannot decide whether the constructor refl applies: Fin n ≟ Fin m
 ex05_injective_for_inference	accept	unsupported	ch41_pragmas/ex05_injective_for_inference.agda:1:1: typing: unsupported: option --no-require-unique-meta-solutions
@@ -8,12 +8,12 @@ ex07_inline_ctor	accept	unsupported	ch41_pragmas/ex07_inline_ctor.agda:18:1: typ
 ex08_ctor_not_inlined	reject	rejected	ch41_pragmas/ex08_ctor_not_inlined.agda:16:1: typing: termination checking failed for nats: a recursive call does not decrease any argument
 ex09_non_covering_block	accept	unsupported	ch41_pragmas/ex09_non_covering_block.agda:9:1: typing: unsupported: pragma NON_COVERING
 ex10_not_projection_like	accept	unsupported	ch41_pragmas/ex10_not_projection_like.agda:19:1: typing: unsupported: pragma NOT_PROJECTION_LIKE
-ex11_not_projection_like_early	reject	unsupported	ch41_pragmas/ex11_not_projection_like_early.agda:17:1: typing: unsupported: --warning=error, as agx does not decide the warning UselessPragma
+ex11_not_projection_like_early	reject	unsupported	ch41_pragmas/ex11_not_projection_like_early.agda:20:29: typing: unsupported: --warning=error, as agx does not decide the warning WithClauseProjectionFixityMismatch
 ex12_options_pragma	accept	accepted
 ex13_options_unknown	reject	rejected	ch41_pragmas/ex13_options_unknown.agda:1:1: typing: [OptionError] Unrecognized option: --no-such-option
 ex14_options_misplaced	reject	rejected	ch41_pragmas/ex14_options_misplaced.agda:9:1: typing: [UselessPragma] OPTIONS pragma only allowed at beginning of file, before top module declaration
 ex15_warning_on_usage	accept	accepted
-ex16_usage_warning_fatal	reject	unsupported	ch41_pragmas/ex16_usage_warning_fatal.agda:14:1: typing: unsupported: --warning=error, as agx does not decide the warning UselessPragma
+ex16_usage_warning_fatal	reject	unsupported	ch41_pragmas/ex16_usage_warning_fatal.agda:14:1: typing: unsupported: --warning=error, as agx does not decide the warning UserWarning
 ex17_imported_warning_fatal	reject	rejected	ch41_pragmas/ex17_imported_warning_fatal.agda:8:1: typing: [UserWarning] DEPRECATED: Use another module
 ex18_unknown_pragma	reject	unsupported	ch41_pragmas/ex18_unknown_pragma.agda:7:1: typing: unsupported: pragma NOT_A_PRAGMA
 ex19_static_eta	accept	accepted

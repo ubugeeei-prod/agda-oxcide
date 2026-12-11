@@ -388,6 +388,32 @@ and check_type e ctx (expr : Parse.expr) =
           (term, sort)
       | other -> fail e expr.first (show e ctx other ^ " is not a sort"))
 
+(* Agda's check of an instance binder's type ([getOutputTypeName]): under its
+   hidden and instance binders it must end in a name or a variable, else
+   instance search never uses it. *)
+and instance_domain e ctx (annotation : Parse.expr) domain =
+  let rec output level type_ =
+    match Core.force e.core type_ with
+    | VPi ({ visibility = Implicit | Instance; _ }, _, closure) ->
+        output (level + 1)
+          (Core.instantiate e.core closure (VRigid (level, [])))
+    | VPi _ -> Some Warnings.InstanceArgWithExplicitArg
+    | VSort _ -> Some Warnings.InstanceNoOutputTypeName
+    | _ -> None
+  in
+  match output ctx.level domain with
+  | Some Warnings.InstanceArgWithExplicitArg ->
+      warn e annotation.first InstanceArgWithExplicitArg
+        "Instance arguments with explicit arguments are never considered by \
+         instance search, so having this instance argument has no effect."
+  | Some warning ->
+      warn e annotation.first warning
+        "Instance arguments whose type is not {Γ} → C, where C evaluates to a \
+         postulated type, a parameter type or the name of a data or record \
+         type, are never considered by instance search, so having this \
+         instance argument has no effect."
+  | None -> ()
+
 and pi_type ?(shared = None) e ctx names body =
   match names with
   | [] -> check_type e ctx body
@@ -407,6 +433,8 @@ and pi_type ?(shared = None) e ctx names body =
                   let term, sort = check_type e ctx annotation in
                   (term, sort, eval e ctx term)
             in
+            if visibility = Instance then
+              instance_domain e ctx annotation domain;
             ( term,
               Some sort,
               domain,

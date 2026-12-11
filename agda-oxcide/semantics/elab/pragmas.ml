@@ -1370,14 +1370,21 @@ let pragma e ctx token =
           "OPTIONS pragma only allowed at beginning of file, before top module \
            declaration"
   | [ "BUILTIN"; builtin; name ] -> bind_builtin e token builtin name
-  | [ "INLINE"; name ] -> (
+  | [ (("INLINE" | "NOINLINE") as word); name ]
+    when not (String.contains name '.') -> (
       (* Inlining changes no reduction, only what the termination checker
          sees of a call. *)
       match Scope.find e.scope name with
+      | None -> warn e token NotInScope ("Not in scope: " ^ name)
       | Some { entity = Global { id; _ }; _ } -> (
           match (Core.global e.core id).definition with
-          | Function _ -> Ids.replace e.session.inline id ()
-          | _ -> ())
+          | Function _ ->
+              if word = "INLINE" then Ids.replace e.session.inline id ()
+          | _ ->
+              warn e token UselessPragma
+                (word
+               ^ " directive only works on functions or constructors of \
+                  records that allow copattern matching"))
       | Some { entity = Constructors [ id ]; _ }
         when match (Core.global e.core id).definition with
              | Constructor { datatype; _ } ->
@@ -1386,8 +1393,11 @@ let pragma e ctx token =
           (* Agda turns a clause that returns such a constructor into
              copattern clauses, which can make a call guarded. *)
           unsupported e token "INLINE on a coinductive constructor"
-      | _ -> ())
+      (* Agda decides by the kind of constructor or name. *)
+      | Some _ -> undecided e token UselessPragma)
   | [ "ETA"; name ] -> (
+      (* Agda finds the pragma useless on a record declared without eta. *)
+      undecided e token UselessPragma;
       (* Eta for a coinductive record is unsafe: expanding a value of it
          need not stop. Matching on the record stays forbidden. *)
       match Scope.find e.scope name with
@@ -1402,9 +1412,29 @@ let pragma e ctx token =
       )
   | "WARNING_ON_IMPORT" :: _ -> import_warning e token body
   | "WARNING_ON_USAGE" :: _ -> usage_warning e ctx token body
-  | ("INLINE" | "NOINLINE" | "COMPILE" | "FOREIGN" | "DISPLAY" | "STATIC") :: _
-    ->
-      ()
+  | "DISPLAY" :: head :: _ ->
+      (* Agda scope checks the head of a display form's left-hand side; the
+         rest of the form, which agx ignores, can raise other warnings. *)
+      if
+        head.[0] <> '('
+        && (not (String.contains head '.'))
+        && Scope.find e.scope head = None
+      then warn e token NotInScope ("Not in scope: " ^ head)
+      else (
+        undecided e token UselessPragma;
+        undecided e token InvalidDisplayForm;
+        undecided e token UnusedVariablesInDisplayForm)
+  | ("INLINE" | "NOINLINE" | "STATIC" | "COMPILE") :: _ ->
+      (* Agda resolves the name, which may not be in scope or not name a
+         definition of the right kind. *)
+      List.iter (undecided e token)
+        [
+          NotInScope;
+          UselessPragma;
+          PragmaExpectsUnambiguousProjectionOrFunction;
+          PragmaCompileWrongName;
+        ]
+  | ("FOREIGN" | "DISPLAY") :: _ -> ()
   | (("OVERLAPPABLE" | "OVERLAPPING" | "OVERLAPS" | "INCOHERENT") as word)
     :: names ->
       let mode : overlap =
@@ -1429,6 +1459,7 @@ let pragma e ctx token =
                 if Ids.mem e.session.overlap id then
                   fail e token ("duplicate overlap pragma for " ^ name)
                 else Ids.replace e.session.overlap id mode
+              else undecided e token UselessPragma
           | _ -> fail e token ("not in scope: " ^ name))
         names
   | word :: _ -> unsupported e token ("pragma " ^ word)

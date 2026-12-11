@@ -1198,3 +1198,115 @@ let () =
         (check "r : R → R\nr x = record x { a = z ; a = z }\n");
       Test.assert_eq ~expected:None
         (check "r : R\nr = record { a = z ; b = z }\n"))
+
+let () =
+  describe "check pragma warnings" @@ fun it ->
+  let check ?(options = "") body =
+    match
+      Check.run ~path:"M.agda"
+        (Source.of_string (options ^ "module M where\n" ^ body))
+    with
+    | Ok checked ->
+        Ok
+          (List.map
+             (fun (diagnostic : Check.diagnostic) ->
+               List.hd (String.split_on_char ' ' diagnostic.message))
+             (Check.warnings checked))
+    | Error diagnostic -> Error diagnostic.message
+  in
+  let fatal flag = "{-# OPTIONS -W ignore -W" ^ flag ^ " -Werror #-}\n" in
+  let defined = "postulate A : Set\nf : Set₁\nf = Set\n" in
+  it "should report INLINE pragmas for unknown names and non-functions"
+    (fun () ->
+      Test.assert_eq ~expected:(Ok [ "[NotInScope]" ])
+        (check "{-# INLINE g #-}\n");
+      Test.assert_eq ~expected:(Ok [ "[UselessPragma]" ])
+        (check (defined ^ "{-# NOINLINE A #-}\n"));
+      Test.assert_eq ~expected:(Ok []) (check (defined ^ "{-# INLINE f #-}\n")));
+  it "should report an unknown head of a display form" (fun () ->
+      Test.assert_eq ~expected:(Ok [ "[NotInScope]" ])
+        (check "{-# DISPLAY plus a b = a #-}\n");
+      Test.assert_eq ~expected:(Ok [])
+        (check (defined ^ "{-# DISPLAY f = f #-}\n"));
+      (* The rest of a display form is not checked. *)
+      match
+        check
+          ~options:(fatal "InvalidDisplayForm")
+          (defined ^ "{-# DISPLAY f = f #-}\n")
+      with
+      | Error message ->
+          require
+            (String.starts_with ~prefix:"unsupported: --warning=error" message)
+            message
+      | Ok _ -> fail "accepted an unchecked display form");
+  it "should refuse pragmas whose names agx does not resolve as Agda" (fun () ->
+      List.iter
+        (fun pragma ->
+          match check ~options:(fatal "UselessPragma") (defined ^ pragma) with
+          | Error message ->
+              require
+                (String.starts_with ~prefix:"unsupported: --warning=error"
+                   message)
+                message
+          | Ok _ -> fail ("accepted " ^ pragma))
+        [
+          "{-# STATIC f #-}\n";
+          "{-# INLINE M.f #-}\n";
+          "data D : Set where\n  c : D\n{-# INLINE c #-}\n";
+          "{-# DISPLAY (f) = f #-}\n";
+          "{-# OVERLAPPABLE f #-}\n";
+          "record S : Set where\n  coinductive\n  field s : S\n{-# ETA S #-}\n";
+        ];
+      Test.assert_eq ~expected:(Ok []) (check (defined ^ "{-# STATIC f #-}\n")))
+
+let () =
+  describe "check instance binder warnings" @@ fun it ->
+  let check ?(options = "") body =
+    match
+      Check.run ~path:"M.agda"
+        (Source.of_string (options ^ "module M where\n" ^ body))
+    with
+    | Ok checked ->
+        Ok
+          (List.map
+             (fun (diagnostic : Check.diagnostic) ->
+               List.hd (String.split_on_char ' ' diagnostic.message))
+             (Check.warnings checked))
+    | Error diagnostic -> Error diagnostic.message
+  in
+  let postulates = "postulate\n  A : Set\n  B : Set\n" in
+  it "should report instance binders that instance search never uses" (fun () ->
+      Test.assert_eq ~expected:(Ok [ "[InstanceArgWithExplicitArg]" ])
+        (check (postulates ^ "postulate f : ⦃ x : A → B ⦄ → A\n"));
+      Test.assert_eq ~expected:(Ok [ "[InstanceNoOutputTypeName]" ])
+        (check (postulates ^ "postulate g : ⦃ x : Set ⦄ → A\n"));
+      (* An unnamed instance argument is a function type that Agda does not
+         check. *)
+      Test.assert_eq ~expected:(Ok [])
+        (check (postulates ^ "postulate g : ⦃ Set ⦄ → A\n"));
+      Test.assert_eq ~expected:(Ok [])
+        (check
+           (postulates ^ "postulate h : ⦃ x : A ⦄ {{ y : {z : A} → B }} → A\n")));
+  it "should refuse typed instance binders outside function types" (fun () ->
+      (match
+         check
+           ~options:
+             "{-# OPTIONS -W ignore -WInstanceArgWithExplicitArg -Werror #-}\n"
+           (postulates ^ "data D ⦃ x : A ⦄ : Set where\n")
+       with
+      | Error message ->
+          require
+            (String.starts_with ~prefix:"unsupported: --warning=error" message)
+            message
+      | Ok _ -> fail "accepted an unchecked instance parameter");
+      match
+        check
+          ~options:
+            "{-# OPTIONS -W ignore -WInstanceArgWithExplicitArg -Werror #-}\n"
+          (postulates ^ "k : A → A\nk = λ {{x : A}} → x\n")
+      with
+      | Error message ->
+          require
+            (String.starts_with ~prefix:"unsupported: --warning=error" message)
+            message
+      | Ok _ -> fail "accepted an unchecked instance binder")

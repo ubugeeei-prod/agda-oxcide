@@ -56,7 +56,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch38_instancearguments`](ch38_instancearguments/README.md) — Instance Arguments | 20 | 12 | 8 | 11 | 8 |  |  |  | 1 |  |
 | [`ch39_lossy_unification`](ch39_lossy_unification/README.md) — Lossy Unification | 8 | 5 | 3 | 1 | 2 | 5 |  |  |  |  |
 | [`ch40_rewriting`](ch40_rewriting/README.md) — Rewriting | 16 | 9 | 7 |  | 1 | 15 |  |  |  |  |
-| [`ch41_pragmas`](ch41_pragmas/README.md) — Pragmas | 19 | 10 | 9 | 5 | 5 | 9 |  |  |  |  |
+| [`ch41_pragmas`](ch41_pragmas/README.md) — Pragmas | 19 | 10 | 9 | 5 | 6 | 8 |  |  |  |  |
 | [`ch42_coinduction`](ch42_coinduction/README.md) — Coinduction | 20 | 12 | 8 | 12 | 8 |  |  |  |  |  |
 | [`ch43_sized_types`](ch43_sized_types/README.md) — Sized Types | 16 | 9 | 7 | 9 | 7 |  |  |  |  |  |
 | [`ch44_guarded`](ch44_guarded/README.md) — Guarded Type Theory | 10 | 5 | 5 |  |  | 10 |  |  |  |  |
@@ -66,7 +66,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 20 | 13 | 7 | 2 | 2 | 16 |  |  |  |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 11 | 2 |  |  |  | 3 |  |
-| **Total** | 980 | 566 | 414 | 407 | 337 | 195 | 1 |  | 40 |  |
+| **Total** | 980 | 566 | 414 | 407 | 338 | 194 | 1 |  | 40 |  |
 
 ## Wrongly accepted (known)
 

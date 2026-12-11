@@ -307,8 +307,9 @@ and nested e ~where (declaration : Parse.declaration) =
       declarations
   in
   match declaration.decl with
-  | Data { constructors = Some constructors; _ } ->
+  | Data { constructors = Some constructors; params; _ } ->
       not_affected e where declaration.token;
+      List.iter (binding e ~where) params;
       instances constructors;
       (* Agda makes an irrelevant constructor relevant with a warning. *)
       List.iter
@@ -346,7 +347,14 @@ and nested e ~where (declaration : Parse.declaration) =
   | Signature { type_; _ } -> expression e ~where type_
   | _ -> ()
 
-and binding e ~where (binding : Parse.binding) =
+(* Agda checks the type of every typed instance binder. agx checks it in a
+   function type and refuses --warning=error at the other binders. *)
+and binding ?(checked = false) e ~where (binding : Parse.binding) =
+  (match (binding.visibility, binding.type_) with
+  | Instance, Some type_ when not checked ->
+      undecided e type_.first InstanceArgWithExplicitArg;
+      undecided e type_.first InstanceNoOutputTypeName
+  | _ -> ());
   Option.iter (expression e ~where) binding.type_
 
 (* Let blocks in expressions are blocks of their own. *)
@@ -365,8 +373,11 @@ and expression e ~where (expr : Parse.expr) =
   | As (_, inner)
   | Idiom inner ->
       expression inner
-  | Lambda (bindings, body) | Pi (bindings, body) ->
+  | Lambda (bindings, body) ->
       List.iter (binding e ~where) bindings;
+      expression body
+  | Pi (bindings, body) ->
+      List.iter (binding ~checked:true e ~where) bindings;
       expression body
   | Arrow (domain, codomain)
   | Erased_arrow (_, domain, codomain)

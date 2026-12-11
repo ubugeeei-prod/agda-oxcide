@@ -25,9 +25,9 @@ let () =
         (refusal "-W ignore -Werror -WRewritesNothing"
            "module M where\nf : Set\nf rewrite p = Set\n");
       assert_eq
-        ~expected:(Some ("NotInScope", "{-# DISPLAY f x = x #-}"))
-        (refusal "-W ignore -WNotInScope -Werror"
-           "module M where\n{-# DISPLAY f x = x #-}");
+        ~expected:(Some ("PragmaCompileErased", "{-# COMPILE f x = x #-}"))
+        (refusal "-W ignore -WPragmaCompileErased -Werror"
+           "module M where\n{-# COMPILE f x = x #-}");
       (* A warning that could arise anywhere is named at the first token. *)
       assert_eq
         ~expected:(Some ("UnsupportedIndexedMatch", "module"))
@@ -45,19 +45,11 @@ let () =
       named "MisplacedAttributes" "module M where\nx : @0 Set\n" "@";
       named "WithClauseProjectionFixityMismatch"
         "module M where\nf : .Set → Set\n" ".";
-      named "InstanceArgWithExplicitArg" "module M where\nf : ⦃ Set ⦄ → Set\n"
-        "⦃";
-      named "InstanceArgWithExplicitArg" "module M where\nf : {{Set}} → Set\n"
-        "{";
       (* Trivia between the parentheses still makes an absurd pattern. *)
       named "AbsurdPatternRequiresAbsentRHS" "module M where\nf ( ) = x\n" "(";
       named "InlineNoExactSplit" "module M where\n{-# INLINE f #-}\n"
         "{-# INLINE f #-}";
-      (* A single brace or parenthesis is no mark. *)
-      assert_eq ~expected:None
-        (refusal
-           (only "InstanceArgWithExplicitArg")
-           "module M where\nf : {A : Set} → Set\n");
+      (* A single parenthesis is no mark. *)
       assert_eq ~expected:None
         (refusal (only "AbsurdPatternRequiresAbsentRHS") "module M where\n(");
       (* A pragma without words names nothing. *)
@@ -142,12 +134,6 @@ let () =
       (* A dot inside a qualified name is not a mark. *)
       assert_eq ~expected:None
         (refusal "WithClauseProjectionFixityMismatch" "module M.N where\n");
-      assert_eq
-        ~expected:(Some ("InstanceArgWithExplicitArg", "⦃"))
-        (refusal "InstanceArgWithExplicitArg" "module M where\nf : ⦃ A ⦄ → A\n");
-      assert_eq
-        ~expected:(Some ("InstanceNoOutputTypeName", "{"))
-        (refusal "InstanceNoOutputTypeName" "module M where\nf : {{ A }} → A\n");
       assert_eq
         ~expected:(Some ("AbsurdPatternRequiresAbsentRHS", "("))
         (refusal "AbsurdPatternRequiresAbsentRHS" "module M where\nf ( ) = x\n");

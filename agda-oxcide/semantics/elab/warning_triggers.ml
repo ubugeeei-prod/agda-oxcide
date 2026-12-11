@@ -10,30 +10,9 @@ type trigger =
 
 let attribute = "@"
 let dot = "."
-let instance_braces = "{{"
 let absurd = "()"
 let lone_constructors = "data _"
 let pragmas names = List.map (fun name -> "{-# " ^ name) names
-
-let scoped_pragmas =
-  pragmas
-    [
-      "DISPLAY";
-      "INLINE";
-      "NOINLINE";
-      "STATIC";
-      "INJECTIVE";
-      "INJECTIVE_FOR_INFERENCE";
-      "NOT_PROJECTION_LIKE";
-      "OVERLAPPABLE";
-      "OVERLAPPING";
-      "OVERLAPS";
-      "INCOHERENT";
-      "ETA";
-      "COMPILE";
-      "REWRITE";
-      "WARNING_ON_USAGE";
-    ]
 
 let trigger options (warning : Warnings.name) =
   match warning with
@@ -60,6 +39,11 @@ let trigger options (warning : Warnings.name) =
   (* Reported when an instance is registered, and refused for instance
      constructors and fields. *)
   | InstanceWithExplicitArg | WrongInstanceDeclaration -> Decided
+  (* Reported for instance binders in function types, and refused for the
+     other typed instance binders. *)
+  | InstanceArgWithExplicitArg | InstanceNoOutputTypeName -> Decided
+  (* A display form whose head is in scope is refused where agx reads it. *)
+  | InvalidDisplayForm | UnusedVariablesInDisplayForm -> Decided
   (* Reported when a clause's variables are named, at its leaf or absurd
      split. *)
   | PatternShadowsConstructor -> Decided
@@ -69,6 +53,14 @@ let trigger options (warning : Warnings.name) =
      clauses than Agda's only when a literal split meets a dot pattern,
      which is refused there. *)
   | UnreachableClauses -> Decided
+  (* [Pragmas] reports a misplaced OPTIONS pragma, an unknown display form
+     head, and an INLINE pragma for an unknown name or one that is no
+     function. It refuses the other pragmas that Agda resolves, where agx
+     does not decide the outcome; it refuses or rejects the rest. *)
+  | NotInScope | UselessPragma | PragmaExpectsDefinedSymbol
+  | PragmaExpectsUnambiguousConstructorOrFunction
+  | PragmaExpectsUnambiguousProjectionOrFunction | PragmaCompileWrongName ->
+      Decided
   (* [Declaration_warnings] reports opaque blocks without effect and what
      they do not affect; an unfolding clause reports a transparent name.
      agx rejects a wrong name in an unfolding clause and an opaque or
@@ -152,60 +144,13 @@ let trigger options (warning : Warnings.name) =
   | UselessPublic -> Around [ "public" ]
   | IllformedAsClause -> Around [ "as" ]
   | InlineNoExactSplit -> Around (pragmas [ "INLINE" ])
-  | InstanceArgWithExplicitArg | InstanceNoOutputTypeName ->
-      Around [ instance_braces ]
-  | NotInScope -> Around scoped_pragmas
   | UnsupportedIndexedMatch ->
       if Options.cubical_compatible options then Anywhere else Decided
   | OldBuiltin | BuiltinDeclaresIdentifier -> Around (pragmas [ "BUILTIN" ])
   | PragmaCompileErased | PragmaCompileList | PragmaCompileMaybe
-  | PragmaCompileUnparsable | PragmaCompileWrong | PragmaCompileWrongName ->
+  | PragmaCompileUnparsable | PragmaCompileWrong ->
       Around (pragmas [ "COMPILE" ])
-  | PragmaExpectsDefinedSymbol ->
-      Around (pragmas [ "INJECTIVE_FOR_INFERENCE"; "ETA" ])
-  | PragmaExpectsUnambiguousConstructorOrFunction ->
-      Around
-        (pragmas
-           [
-             "OVERLAPPABLE";
-             "OVERLAPPING";
-             "OVERLAPS";
-             "INCOHERENT";
-             "COMPILE";
-             "REWRITE";
-           ])
-  | PragmaExpectsUnambiguousProjectionOrFunction ->
-      Around (pragmas [ "STATIC"; "INJECTIVE"; "NOT_PROJECTION_LIKE" ])
-  (* A misplaced OPTIONS pragma is reported; Agda finds other pragmas useless
-     where they are scope checked or checked. *)
-  | UselessPragma ->
-      Around
-        (pragmas
-           [
-             "CATCHALL";
-             "COMPILE";
-             "STATIC";
-             "INJECTIVE_FOR_INFERENCE";
-             "NOT_PROJECTION_LIKE";
-             "INLINE";
-             "NOINLINE";
-             "OVERLAPPABLE";
-             "OVERLAPPING";
-             "OVERLAPS";
-             "INCOHERENT";
-             "ETA";
-             "DISPLAY";
-             "WARNING_ON_USAGE";
-             "BUILTIN";
-             "TERMINATING";
-             "NON_TERMINATING";
-             "MEASURE";
-             "NO_TERMINATION_CHECK";
-             "NO_POSITIVITY_CHECK";
-           ])
   | UserWarning -> Around (pragmas [ "WARNING_ON_USAGE" ])
-  | InvalidDisplayForm | UnusedVariablesInDisplayForm ->
-      Around (pragmas [ "DISPLAY" ])
   | RewritesNothing -> Around [ "rewrite" ]
   | WithClauseProjectionFixityMismatch -> Around [ dot ]
 
@@ -247,9 +192,6 @@ let marks tokens =
     | At -> add attribute index
     (* A dot inside a qualified name follows a name directly. *)
     | Dot when index = 0 || Lex.kind tokens (index - 1) <> Name -> add dot index
-    | Left_instance -> add instance_braces index
-    | Left_brace when Lex.kind tokens (index + 1) = Left_brace ->
-        add instance_braces index
     | Left_paren when Lex.kind tokens (next (index + 1)) = Right_paren ->
         add absurd index
     | _ -> ()
