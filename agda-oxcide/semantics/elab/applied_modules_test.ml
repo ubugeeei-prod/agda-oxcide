@@ -410,6 +410,31 @@ module Then = Applied.Container 5
 same-foreign : Then.from-original 6 ≡ 10
 same-foreign = refl
 |});
+  it "should leave an import out of the module whose name it starts with"
+    (fun () ->
+      (* Agda keeps imported paths apart from modules: applying the record
+         module [Ns] copies nothing of [Ns.Inner]. Pinned Agda 2.8.0 checks
+         this. *)
+      let modules =
+        [
+          ( "Ns.Inner",
+            "module Ns.Inner (X : Set) where\npostulate thing : X → X\n" );
+        ]
+      in
+      accepts ~modules
+        {|
+record Ns (A : Set) : Set where
+  field n : A
+
+import Ns.Inner
+
+get : Ns ℕ → ℕ
+get r = n
+  where open Ns r
+
+used : (X : Set) → X → X
+used = Ns.Inner.thing
+|});
   it "should ensure that a file is applied where it is imported" (fun () ->
       let file =
         ( "Param",

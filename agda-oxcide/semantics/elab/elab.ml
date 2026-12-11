@@ -416,6 +416,7 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       deferred_usages = [];
       qualifier = name;
       sections = [];
+      import_paths = [];
       nesting = 0;
       auxiliaries = 0;
       obligations = [];

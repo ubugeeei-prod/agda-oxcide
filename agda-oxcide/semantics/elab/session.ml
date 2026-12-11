@@ -510,6 +510,9 @@ type state = {
   (* The modules open here, innermost first: each module's number and the
      context level its parameters end at. *)
   mutable sections : (int * int) list;
+  (* The qualified paths files were imported under, as Agda's
+     [scopeImports] keeps them apart from the modules in scope. *)
+  mutable import_paths : string list list;
   mutable nesting : int;
   mutable auxiliaries : int;
   mutable obligations : obligation list;
@@ -851,14 +854,37 @@ let qualifier e (expr : Parse.expr) =
 (* The module a name stands for where it is opened or applied. Where several
    modules go by the name, it stands for none of them: Agda's
    AmbiguousModule. *)
+(* The submodules of the module at [path] that only stand for the first
+   step of an import path below it, as [Binary] of a record module
+   [Relation] beside an import of [Relation.Binary]. Agda resolves imports
+   apart from modules, so they are no part of the module. *)
+let import_steps e path =
+  let rec below path import =
+    match (path, import) with
+    | [], step :: _ -> Some step
+    | name :: path, step :: import when String.equal name step ->
+        below path import
+    | _ -> None
+  in
+  List.filter_map (below path) e.import_paths
+
 let opened_module e (name : Parse.expr) =
-  match Scope.find_module e.scope (components e name) with
+  let path = components e name in
+  match Scope.find_module e.scope path with
   | Some contents when contents.Scope.ambiguous ->
       fail e name.first
         ("ambiguous module name "
         ^ Parse.name_text e.tokens name
         ^ ": several modules go by this name")
-  | found -> found
+  | Some contents as found -> (
+      match import_steps e path with
+      | [] -> found
+      | steps ->
+          Some
+            (Scope.filter contents
+               ~names:(fun _ _ -> true)
+               ~modules:(fun step _ -> not (List.mem step steps))))
+  | None -> None
 
 let find_entity e (expr : Parse.expr) =
   if expr.first = expr.last then
