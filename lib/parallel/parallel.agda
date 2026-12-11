@@ -254,3 +254,176 @@ run-++ : ∀ {S A B : Set} (f : S → A → Step S B) (g : A → B) →
 run-++ f g oblivious s t [] ys = run-map f g oblivious t ys
 run-++ f g oblivious s t (x ∷ xs) ys =
   cong₂ _∷_ (oblivious s x) (run-++ f g oblivious (after (f s x)) t xs ys)
+
+------------------------------------------------------------------------
+-- The batches cover every slot exactly once
+
+-- With more than one worker, `map_with` takes
+-- `batches = ((count - 1) / batch) + 1` and batch number `block` writes
+-- the slots from `block * batch` below `min count (block * batch + batch)`.
+-- For `batch = suc b` and `count = suc c`, every index below `count` lies in
+-- exactly one claimed batch, the one numbered `index / batch`. So when every
+-- claim completes, every slot is written once, and the final
+-- `Null -> failwith "Parallel.map: missing result"` branch is unreachable.
+-- `/` is Agda's builtin `div-helper`, which equals OCaml's `/` on these
+-- non-negative operands; `batch ≥ 1` holds because the code takes
+-- `max 1 …`. The atomic counter and the domains are not modelled.
+
+open import Agda.Builtin.Nat using (_*_; div-helper; mod-helper)
+
+infix 4 _≤_
+data _≤_ : ℕ → ℕ → Set where
+  z≤n : ∀ {n} → zero ≤ n
+  s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+
+infix 4 _<ₙ_
+_<ₙ_ : ℕ → ℕ → Set
+m <ₙ n = suc m ≤ n
+
+cong₁ : ∀ {A B : Set} (f : A → B) {x y} → x ≡ y → f x ≡ f y
+cong₁ f refl = refl
+
+sym₁ : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
+sym₁ refl = refl
+
+trans₁ : ∀ {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+trans₁ refl q = q
+
+≤-refl : ∀ n → n ≤ n
+≤-refl zero = z≤n
+≤-refl (suc n) = s≤s (≤-refl n)
+
+≤-trans : ∀ {l m n} → l ≤ m → m ≤ n → l ≤ n
+≤-trans z≤n q = z≤n
+≤-trans (s≤s p) (s≤s q) = s≤s (≤-trans p q)
+
+≤-step : ∀ {m n} → m ≤ n → m ≤ suc n
+≤-step z≤n = z≤n
+≤-step (s≤s p) = s≤s (≤-step p)
+
+≡-≤ : ∀ {m n} → m ≡ n → m ≤ n
+≡-≤ {m} refl = ≤-refl m
+
+≤-irrefl : ∀ {n} → suc n ≤ n → ⊥
+≤-irrefl (s≤s p) = ≤-irrefl p
+
++-zero : ∀ m → m + zero ≡ m
++-zero zero = refl
++-zero (suc m) = cong₁ suc (+-zero m)
+
++-suc : ∀ m n → m + suc n ≡ suc (m + n)
++-suc zero n = refl
++-suc (suc m) n = cong₁ suc (+-suc m n)
+
++-comm : ∀ m n → m + n ≡ n + m
++-comm zero n = sym₁ (+-zero n)
++-comm (suc m) n = trans₁ (cong₁ suc (+-comm m n)) (sym₁ (+-suc n m))
+
+≤-+ : ∀ m n → m ≤ m + n
+≤-+ zero n = z≤n
+≤-+ (suc m) n = s≤s (≤-+ m n)
+
++-monoʳ : ∀ k {m n} → m ≤ n → k + m ≤ k + n
++-monoʳ zero p = p
++-monoʳ (suc k) p = s≤s (+-monoʳ k p)
+
+*-monoˡ : ∀ k {m n} → m ≤ n → m * k ≤ n * k
+*-monoˡ k z≤n = z≤n
+*-monoˡ k (s≤s p) = +-monoʳ k (*-monoˡ k p)
+
+-- Agda's division: the standard library's `div-mod-lemma` and the bound
+-- on the remainder.
+div-mod : ∀ r q d n →
+  r + q * suc (r + n) + d ≡
+  mod-helper r (r + n) d n + div-helper q (r + n) d n * suc (r + n)
+div-mod r q zero n = +-zero (r + q * suc (r + n))
+div-mod r q (suc d) zero rewrite +-zero r =
+  trans₁ (+-suc (r + q * suc r) d) (div-mod zero (suc q) d r)
+div-mod r q (suc d) (suc n) rewrite +-suc r n =
+  trans₁ (+-suc (r + q * suc (suc (r + n))) d) (div-mod (suc r) q d n)
+
+mod-below : ∀ r d n → mod-helper r (r + n) d n ≤ r + n
+mod-below r zero n = ≤-+ r n
+mod-below r (suc d) zero rewrite +-zero r = mod-below zero d r
+mod-below r (suc d) (suc n) rewrite +-suc r n = mod-below (suc r) d n
+
+-- Division by `suc b`.
+quotient remainder : ℕ → ℕ → ℕ
+quotient b index = div-helper 0 b index b
+remainder b index = mod-helper 0 b index b
+
+split : ∀ b index → remainder b index + quotient b index * suc b ≡ index
+split b index = sym₁ (div-mod 0 0 index b)
+
+-- The window of a batch: from its first slot below one full batch more.
+data Window (b block index : ℕ) : Set where
+  window : block * suc b ≤ index → index <ₙ block * suc b + suc b →
+    Window b block index
+
+in-window : ∀ b index → Window b (quotient b index) index
+in-window b index =
+  window
+    (≤-trans (≤-+′ (remainder b index) (quotient b index * suc b))
+      (≡-≤ (split b index)))
+    (≤-trans (s≤s (≡-≤ (sym₁ (split b index))))
+      (≤-trans (s≤s (+-monoˡ′ (mod-below 0 index b)))
+        (≡-≤ (+-comm (suc b) (quotient b index * suc b)))))
+  where
+  ≤-+′ : ∀ m n → n ≤ m + n
+  ≤-+′ zero n = ≤-refl n
+  ≤-+′ (suc m) n = ≤-step (≤-+′ m n)
+  +-monoˡ′ : ∀ {m n k} → m ≤ n → m + k ≤ n + k
+  +-monoˡ′ {m} {n} {k} p =
+    ≤-trans (≡-≤ (+-comm m k)) (≤-trans (+-monoʳ k p) (≡-≤ (+-comm k n)))
+
+-- Two windows that hold the same index are the same batch.
+data Order (m n : ℕ) : Set where
+  less : m <ₙ n → Order m n
+  same : m ≡ n → Order m n
+  more : n <ₙ m → Order m n
+
+compare : ∀ m n → Order m n
+compare zero zero = same refl
+compare zero (suc n) = less (s≤s z≤n)
+compare (suc m) zero = more (s≤s z≤n)
+compare (suc m) (suc n) with compare m n
+... | less p = less (s≤s p)
+... | same p = same (cong₁ suc p)
+... | more p = more (s≤s p)
+
+-- An earlier batch ends where a later one may start.
+before : ∀ b {p q index} → p <ₙ q → Window b p index → Window b q index → ⊥
+before b {p} {q} ordered (window _ below) (window from _) =
+  ≤-irrefl (≤-trans below
+    (≤-trans (≡-≤ (+-comm (p * suc b) (suc b)))
+      (≤-trans (*-monoˡ (suc b) ordered) from)))
+
+unique : ∀ b {p q index} → Window b p index → Window b q index → p ≡ q
+unique b {p} {q} first-window second-window with compare p q
+... | less below = ⊥-elim (before b below first-window second-window)
+... | same equal = equal
+... | more above = ⊥-elim (before b above second-window first-window)
+
+-- Every index below `count = suc c` lies in a claimed batch, below
+-- `batches = c / batch + 1`, and in no other batch.
+claimed : ∀ b c index → index ≤ c → quotient b index <ₙ suc (quotient b c)
+claimed b c index within with compare (quotient b index) (quotient b c)
+... | less p = s≤s (≤-step′ p)
+  where
+  ≤-step′ : ∀ {m n} → suc m ≤ n → m ≤ n
+  ≤-step′ p = ≤-trans (≤-step (≤-refl _)) p
+... | same p = s≤s (≡-≤ p)
+... | more p with in-window b index | in-window b c
+...   | window from _ | window _ below =
+  ⊥-elim (≤-irrefl (≤-trans below
+    (≤-trans (≡-≤ (+-comm (quotient b c * suc b) (suc b)))
+      (≤-trans (*-monoˡ (suc b) p) (≤-trans from within)))))
+
+data Covered (b c index : ℕ) : Set where
+  covered : (block : ℕ) → block <ₙ suc (quotient b c) → Window b block index →
+    (∀ other → Window b other index → other ≡ block) → Covered b c index
+
+covers : ∀ b c index → index ≤ c → Covered b c index
+covers b c index within =
+  covered (quotient b index) (claimed b c index within) (in-window b index)
+    (λ other held → unique b held (in-window b index))

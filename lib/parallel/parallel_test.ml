@@ -40,6 +40,30 @@ let () =
       require
         (Parallel.map ~max_workers:2 square items = List.map square items)
         "the final partial batch changed the ordered output");
+  it "should fill every slot at each batch size boundary" (fun () ->
+      (* Conformance with `covers` in parallel.agda: the batches below
+         (count - 1) / batch + 1 hold every index exactly once, so no slot is
+         left empty and none is written twice. *)
+      let counts =
+        List.init 39 (fun index -> index + 2)
+        @ [ 63; 64; 65; 95; 96; 97; 511; 512; 513; 527; 528; 529 ]
+      in
+      List.iter
+        (fun count ->
+          let calls = Atomic.make 0 in
+          let items = List.init count Fun.id in
+          let mapped =
+            Parallel.map ~max_workers:2
+              (fun n ->
+                Atomic.incr calls;
+                n + 1)
+              items
+          in
+          require
+            (mapped = List.map (fun n -> n + 1) items)
+            "a slot was missing or out of order";
+          equal_int ~expected:count (Atomic.get calls))
+        counts);
   it "should ensure that several domains share the work" (fun () ->
       let items = List.init 200 Fun.id in
       let domains =
