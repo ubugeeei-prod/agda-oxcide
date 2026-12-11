@@ -461,7 +461,26 @@ d = Inner.favourite
       accepts ~modules
         "open import Lib using (Colour) renaming (red to green)\n\
          c : Colour\n\
-         c = green\n");
+         c = green\n";
+      (* A module renamed onto a kept one stands beside it: its qualified
+         names are found in both, and opening the name is ambiguous. *)
+      let clash =
+        ( "Clash",
+          "module Clash where\n\
+           module N where\n\
+          \  x : Set₁\n\
+          \  x = Set\n\
+           module K where\n\
+          \  y : Set₁\n\
+          \  y = Set\n" )
+      in
+      let opened = "open import Clash renaming (module K to N)\n" in
+      accepts ~modules:[ clash ]
+        (opened ^ "z : Set₁\nz = N.y\nw : Set₁\nw = N.x\n");
+      rejects ~modules:[ clash ] (opened ^ "open N\n") "ambiguous module name N";
+      rejects ~modules:[ clash ]
+        (opened ^ "module M = N\n")
+        "ambiguous module name N");
   it "should ensure that public openings are exported again" (fun () ->
       let reexport =
         ( "Again",

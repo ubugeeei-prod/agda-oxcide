@@ -1468,7 +1468,7 @@ and construct_record e ctx expr fields modules type_ =
 and record_module e ctx (entry : Parse.module_assignment) =
   let name = entry.module_name in
   let token = name.first in
-  match Scope.find_module e.scope (components e name) with
+  match opened_module e name with
   | Some contents ->
       let filtered = Imports.apply_directive e token contents entry.directive in
       let fields =

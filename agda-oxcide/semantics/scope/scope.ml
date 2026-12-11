@@ -29,6 +29,10 @@ type 'a t = {
   names : 'a entry Names.t;
   modules : 'a t Names.t;
   parts : string list Names.t;
+  ambiguous : bool;
+      (** Several modules go by this module's name, as when a renaming clashes
+          with a kept module. A qualified name is looked up in all of them, but
+          the module cannot be opened or applied. *)
 }
 
 (* A map with no bindings, made here: the library's own empty map is one
@@ -37,7 +41,12 @@ let no_names () = Names.of_list []
 
 (* A function, so that no scope value is shared between domains. *)
 let empty () =
-  { names = no_names (); modules = no_names (); parts = no_names () }
+  {
+    names = no_names ();
+    modules = no_names ();
+    parts = no_names ();
+    ambiguous = false;
+  }
 
 (* Index the name parts of an operator. *)
 let index_parts parts name entry =
@@ -73,6 +82,7 @@ let filter scope ~names:keep_name ~modules:keep_module =
     names;
     modules = Names.filter keep_module scope.modules;
     parts = index names;
+    ambiguous = scope.ambiguous;
   }
 
 (* Replace every binding: names in increasing order, then modules. [entry]
@@ -80,7 +90,7 @@ let filter scope ~names:keep_name ~modules:keep_module =
 let rebind scope ~names:entry ~modules:contents =
   let names = Names.mapi entry scope.names in
   let modules = Names.mapi contents scope.modules in
-  { names; modules; parts = index names }
+  { names; modules; parts = index names; ambiguous = scope.ambiguous }
 
 let find scope name = Names.find_opt name scope.names
 let remove scope name = { scope with names = Names.remove name scope.names }
@@ -192,3 +202,18 @@ let notations scope part =
           | Some entry -> Mixfix.notation name entry.fixity
           | None -> None)
         names
+
+(* Bind a module beside a different one of the same name, as an import
+   directive does when a renaming clashes with a kept module: qualified
+   names are looked up in both, and the name stands for no single module. *)
+let clash_module ~merge scope name contents =
+  match Names.find_opt name scope.modules with
+  | Some existing when existing != contents ->
+      {
+        scope with
+        modules =
+          Names.add name
+            { (union ~merge existing contents) with ambiguous = true }
+            scope.modules;
+      }
+  | _ -> { scope with modules = Names.add name contents scope.modules }

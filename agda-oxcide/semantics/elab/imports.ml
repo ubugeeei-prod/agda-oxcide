@@ -379,7 +379,9 @@ let select e (contents : entity Scope.t) (directive : Parse.directive) =
   let add result (item : Parse.item) target fixity =
     let name = find item in
     if item.module_ then
-      Scope.add_module result [ target ]
+      (* A module renamed onto a kept one stands beside it, as Agda's
+         ClashesViaRenaming leaves both: [open] of the name is ambiguous. *)
+      Scope.clash_module ~merge:(same_binding e) result target
         (Option.get (Scope.find_module contents [ name ]))
     else
       let entry = Option.get (Scope.find contents name) in
@@ -407,7 +409,7 @@ let select e (contents : entity Scope.t) (directive : Parse.directive) =
       in
       match Scope.find_module contents [ name ] with
       | Some inner when not (List.mem name hidden_modules) ->
-          Scope.add_module result [ target ] inner
+          Scope.clash_module ~merge:(same_binding e) result target inner
       | _ -> result
   in
   let renamed =

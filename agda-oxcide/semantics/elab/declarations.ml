@@ -249,7 +249,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
             (head, arguments)
         | _ -> fail e target.first "expected a module and its arguments"
       in
-      match Scope.find_module e.scope (components e target) with
+      match opened_module e target with
       | Some contents ->
           let selected =
             if opened then contents
@@ -367,7 +367,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
                  (apply_directive e token loaded directive)
                  arguments))
   | Parse.Open { name; arguments; directive } -> (
-      match Scope.find_module e.scope (components e name) with
+      match opened_module e name with
       | Some contents ->
           let public = Option.is_some directive.public_keyword in
           let opened =

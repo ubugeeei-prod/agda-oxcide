@@ -792,6 +792,18 @@ let qualifier e (expr : Parse.expr) =
   in
   follow e.scope expr.first
 
+(* The module a name stands for where it is opened or applied. Where several
+   modules go by the name, it stands for none of them: Agda's
+   AmbiguousModule. *)
+let opened_module e (name : Parse.expr) =
+  match Scope.find_module e.scope (components e name) with
+  | Some contents when contents.Scope.ambiguous ->
+      fail e name.first
+        ("ambiguous module name "
+        ^ Parse.name_text e.tokens name
+        ^ ": several modules go by this name")
+  | found -> found
+
 let find_entity e (expr : Parse.expr) =
   if expr.first = expr.last then
     Option.map

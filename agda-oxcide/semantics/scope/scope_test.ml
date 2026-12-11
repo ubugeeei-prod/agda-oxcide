@@ -207,6 +207,36 @@ let () =
       require
         (Scope.find_module scope [ "M" ] <> None)
         "the module was not bound");
+  it "should ensure that clashing modules are joined and ambiguous" (fun () ->
+      let merge (left : int Scope.entry) (right : int Scope.entry) =
+        if left.entity = right.entity then Some left else None
+      in
+      let one name value = Scope.add (Scope.empty ()) name (entry value) in
+      let first = one "a" 1 in
+      let scope = Scope.clash_module ~merge (Scope.empty ()) "N" first in
+      let alone = Option.get (Scope.find_module scope [ "N" ]) in
+      require (not alone.ambiguous) "a single module is ambiguous";
+      (* The same module again is no clash. *)
+      let again = Scope.clash_module ~merge scope "N" first in
+      require
+        (not (Option.get (Scope.find_module again [ "N" ])).ambiguous)
+        "a module clashed with itself";
+      let scope = Scope.clash_module ~merge scope "N" (one "b" 2) in
+      let joined = Option.get (Scope.find_module scope [ "N" ]) in
+      require joined.ambiguous "clashing modules are not ambiguous";
+      require
+        (Scope.find joined "a" <> None && Scope.find joined "b" <> None)
+        "a qualified name of either module is missing";
+      (* Filtering and rebinding keep the mark. *)
+      let kept =
+        Scope.filter joined ~names:(fun _ _ -> true) ~modules:(fun _ _ -> true)
+      in
+      let rebound =
+        Scope.rebind joined
+          ~names:(fun _ entry -> entry)
+          ~modules:(fun _ inner -> inner)
+      in
+      require (kept.ambiguous && rebound.ambiguous) "the mark was lost");
   it "should ensure that modules nest without replacing siblings" (fun () ->
       let inner = Scope.add (Scope.empty ()) "y" (entry 3) in
       let scope = Scope.add_module (Scope.empty ()) [ "A"; "B" ] inner in

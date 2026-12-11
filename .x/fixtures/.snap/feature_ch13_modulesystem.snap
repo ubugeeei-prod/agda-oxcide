@@ -41,3 +41,5 @@ ex40_reject_missing_source_file	reject	rejected	ch13_modulesystem/ex40_reject_mi
 ex41_datatype_modules	accept	accepted
 ex42_recordmodules	accept	accepted
 ex43_directive_names_missing_export	accept	accepted
+ex44_reject_ambiguous_renamed_target	reject	rejected	ch13_modulesystem/ex44_reject_ambiguous_renamed_target.agda:17:6: typing: ambiguous module name N: several modules go by this name
+ex45_qualified_names_through_clash	accept	accepted
