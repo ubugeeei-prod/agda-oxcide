@@ -91,7 +91,9 @@
 (test
  (name sync_test)
  (modules sync_test)
+ (deps .snap/imports.snap)
  (libraries
+  agx-snap
   agx-lsp.sync
   agx-lsp.wire
   agx-json

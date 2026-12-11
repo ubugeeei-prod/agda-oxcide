@@ -1,0 +1,15 @@
+> open Base
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///p/Base.agda","diagnostics":[],"version":1}}
+> open Main
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///p/Main.agda","diagnostics":[],"version":1}}
+> break Base
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///p/Base.agda","diagnostics":[{"range":{"start":{"line":2,"character":4},"end":{"line":2,"character":8}},"severity":1,"source":"agx","message":"Set₂ !=< Set₁"}],"version":2}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///p/Main.agda","diagnostics":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},"severity":1,"source":"agx","message":"/p/Base.agda:3:5: Set₂ !=< Set₁"}],"version":1}}
+> unchanged Base
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///p/Base.agda","diagnostics":[{"range":{"start":{"line":2,"character":4},"end":{"line":2,"character":8}},"severity":1,"source":"agx","message":"Set₂ !=< Set₁"}],"version":3}}
+> rename in Base
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///p/Base.agda","diagnostics":[],"version":4}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///p/Main.agda","diagnostics":[{"range":{"start":{"line":3,"character":4},"end":{"line":3,"character":5}},"severity":1,"source":"agx","message":"not in scope: U"}],"version":1}}
+> close Base
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///p/Base.agda","diagnostics":[]}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///p/Main.agda","diagnostics":[{"range":{"start":{"line":1,"character":0},"end":{"line":1,"character":4}},"severity":1,"source":"agx","message":"module not found: Base"}],"version":1}}
