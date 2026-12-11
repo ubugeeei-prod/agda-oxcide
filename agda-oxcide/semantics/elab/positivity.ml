@@ -86,7 +86,10 @@ let rec parameter_positive e ~self variable depth term =
       | _ -> not (occurs depth term))
 
 (* The fields of a constructor, after its datatype parameters, as de Bruijn
-   domains in order. *)
+   domains in order. Like upstream, which instantiates a definition fully
+   before computing its occurrences, solved metavariables are replaced by
+   their solutions: an implicit level argument elaborated inside a record
+   field is a solved metavariable applied to the context. *)
 let fields e constructor =
   let info = constructor_of e constructor in
   let rec skip count term =
@@ -105,15 +108,13 @@ let fields e constructor =
       | _ -> raise (Internal "constructor field telescope")
   in
   each 0 info.fields
-    (skip info.parameters (Core.global e.core constructor).type_)
+    (skip info.parameters
+       (Core.instantiate_solved e.core 0 (Core.global e.core constructor).type_))
     []
 
-(* Record which parameters of a completed datatype occur strictly
-   positively, and enter it in the open mutual group. [token] locates its
-   definition and [origins] the type of each constructor for diagnostics.
-   A record declared without [inductive] must not be recursive. *)
-let complete ?(inductive = true) e token origins id =
-  let info = Option.get (datatype_of e id) in
+(* Which parameters of datatype [id] occur strictly positively in its
+   constructor fields, given what [info.positive] of each datatype says. *)
+let parameters e id (info : datatype) =
   let positive = Array.make info.parameters true in
   Array.iter
     (fun constructor ->
@@ -130,8 +131,49 @@ let complete ?(inductive = true) e token origins id =
           done)
         (fields e constructor))
     info.constructors;
-  info.positive <- positive;
+  positive
+
+(* Record which parameters of a completed datatype occur strictly
+   positively, and enter it in the open mutual group. [token] locates its
+   definition and [origins] the type of each constructor for diagnostics.
+   A record declared without [inductive] must not be recursive. The
+   parameters are settled again with the whole group by [close]. *)
+let complete ?(inductive = true) e token origins id =
+  let info = Option.get (datatype_of e id) in
+  info.positive <- parameters e id info;
   e.positivity_group <- (id, token, origins, inductive) :: e.positivity_group
+
+(* Upstream computes the occurrences of the parameters of a mutual block
+   from the occurrence graph of the whole block, so a parameter can pass
+   through a datatype of the block that is defined later, as [A] passes
+   through [A *] in [record _+ A] of [Data.List.Kleene.Base]. Start from
+   every parameter of the group strictly positive and drop each one with
+   an occurrence that is not, until nothing changes. This is the greatest
+   fixed point; a cycle through strictly positive positions only keeps its
+   parameters. Each round drops at least one parameter, so the rounds are
+   bounded by the parameters of the group. *)
+let settle e group =
+  let infos =
+    List.map (fun (id, _, _, _) -> (id, Option.get (datatype_of e id))) group
+  in
+  List.iter
+    (fun (_, (info : datatype)) ->
+      info.positive <- Array.make info.parameters true)
+    infos;
+  let rec round () =
+    let changed =
+      List.fold_left
+        (fun changed (id, (info : datatype)) ->
+          let positive = parameters e id info in
+          if positive = info.positive then changed
+          else (
+            info.positive <- positive;
+            true))
+        false infos
+    in
+    if changed then round ()
+  in
+  round ()
 
 (* The occurrence graph. Nodes are dense indices of globals of the group;
    [where] is the constructor whose field holds the occurrence, or -1 for a
@@ -460,4 +502,6 @@ let close ?(force = false) e =
     let group = e.positivity_group and start = e.positivity_start in
     e.positivity_group <- [];
     e.positivity_start <- Core.global_count e.core;
-    if group <> [] then check_group e start group)
+    if group <> [] then (
+      settle e group;
+      check_group e start group))

@@ -89,6 +89,61 @@ data B where
   b : A → B
 |}
         "is not strictly positive");
+  it "should settle the parameters of a mutual group together" (fun () ->
+      (* As in [Data.List.Kleene.Base], [A] of [_+] passes through [A *],
+         which is defined later in the group. The implicit level argument
+         of [A *] in the record field is a solved metavariable. *)
+      accepts
+        {|
+open import Agda.Primitive
+record _+ {a} (A : Set a) : Set a
+data _* {a} (A : Set a) : Set a
+record _+ A where
+  inductive
+  constructor _&_
+  field
+    head : A
+    tail : A *
+data _* A where
+  [] : A *
+  ∹_ : A + → A *
+data T : Set where
+  node : T + → T
+|};
+      (* A parameter may move to another position of a recursive
+         occurrence. Agda 2.8.0 accepts this. *)
+      accepts
+        {|
+data D (A B : Set) : Set where
+  stop : D A B
+  c : A → D B A → D A B
+data T : Set where
+  t : D T ℕ → T
+|};
+      (* A negative occurrence anywhere in the group makes the parameter
+         negative for every datatype that passes it on. *)
+      rejects
+        {|
+data S (A : Set) : Set
+data P (A : Set) : Set
+data P A where
+  c : S A → P A
+data S A where
+  d : (A → ⊥) → S A
+  e : P A → S A
+data T : Set where
+  node : P T → T
+|}
+        "T is not strictly positive, because it occurs in an argument of P";
+      rejects
+        {|
+data D (A B : Set) : Set where
+  stop : D A B
+  c : (B → ⊥) → D B A → D A B
+data T : Set where
+  t : D T T → T
+|}
+        "T is not strictly positive, because it occurs in an argument of D");
   it "should reject a negative occurrence through a datatype defined earlier"
     (fun () ->
       rejects
