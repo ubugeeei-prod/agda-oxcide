@@ -90,7 +90,7 @@ module Hir = struct
 
   let definition result id =
     let entry = Core.global (core result) id in
-    (entry.type_, entry.definition)
+    (entry.type_, Elab.withheld_definition result.session id)
 
   let meta result id =
     let core = core result in

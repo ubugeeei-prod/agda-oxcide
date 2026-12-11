@@ -84,6 +84,25 @@ type generalizable = {
   variable_type : Parse.expr;
 }
 
+(* Who can see through an abstract or opaque definition. *)
+type seal_owner =
+  (* Abstract in this module: visible to the abstract definitions of the
+     module and of its submodules. *)
+  | Abstract_in of string
+  (* Opaque in this block: visible to the blocks that unfold it. *)
+  | Opaque_in of int
+
+(* A sealed definition, and what it withholds while it is sealed: the case
+   tree of a function, or the eta-equality of a record. *)
+type seal = { owner : seal_owner; withheld : tree option; eta : bool }
+
+(* What the definitions declared here are sealed as. *)
+type sealing = Transparent | Sealing_abstract | Sealing_opaque of int
+
+(* Which sealed definitions the current check may unfold: the abstract ones
+   of this module and its parents, those of the blocks that an opaque block
+   unfolds ([-1] for none), or, for termination checking, every one. *)
+type unfolding = { abstract : bool; block : int; everything : bool }
 type module_state = Checking | Checked of entity Scope.t Interface.t
 type goal = { goal_core : Core.t; goal_ctx : ctx; goal_type : value }
 type import_error = Import_limit of string | Import_read of string
@@ -128,6 +147,14 @@ type session = {
   (* For a datatype, how many of its first parameters were not written but
      come from generalizable variables in the types of those that were. *)
   generalized : int Ids.t;
+  (* Abstract and opaque definitions. *)
+  seals : seal Ids.t;
+  (* For each opaque block, the blocks whose definitions it unfolds: itself,
+     those that its parent unfolds, and those that its unfolding clauses
+     name, transitively. *)
+  unfoldings : int list Ids.t;
+  (* The sealed definitions that the current check sees through. *)
+  mutable shown : int list;
 }
 
 type node = {
@@ -336,6 +363,8 @@ type state = {
   (* The first token of operator trees, by the token of their first part.
      Checking an operator chain asks for it at every level. *)
   mutable first_tokens : (Parse.expr Mixfix.tree * int) option array;
+  mutable sealing : sealing;
+  mutable unfolding : unfolding;
   root : bool;
 }
 
@@ -794,9 +823,127 @@ let unify e ctx token inferred expected =
     fail e token
       (Printf.sprintf "%s !=< %s" (show e ctx inferred) (show e ctx expected))
 
+(* Abstract and opaque definitions. Outside the scope that may unfold it, a
+   sealed function withholds its case tree and a sealed record its
+   eta-equality. Switching scopes discloses and withholds them, so evaluation
+   and conversion need not ask. *)
+
+let concrete = { abstract = false; block = -1; everything = false }
+
+let within ~module_ qualifier =
+  let length = String.length module_ in
+  String.equal qualifier module_
+  || String.length qualifier > length
+     && String.starts_with ~prefix:module_ qualifier
+     && qualifier.[length] = '.'
+
+let shows e (seal : seal) =
+  let unfolding = e.unfolding in
+  unfolding.everything
+  ||
+  match seal.owner with
+  | Abstract_in module_ -> unfolding.abstract && within ~module_ e.qualifier
+  | Opaque_in block -> (
+      unfolding.block >= 0
+      &&
+      match Ids.find_opt e.session.unfoldings unfolding.block with
+      | Some blocks -> List.mem block blocks
+      | None -> false)
+
+let withhold e id (seal : seal) =
+  let global = Core.global e.core id in
+  if not global.sealed then (
+    (match global.definition with
+    | Function fn ->
+        Ids.replace e.session.seals id { seal with withheld = fn.tree };
+        fn.tree <- None
+    | Datatype info ->
+        Ids.replace e.session.seals id { seal with eta = info.eta };
+        info.eta <- false
+    | _ -> ());
+    global.sealed <- true)
+
+let disclose e id (seal : seal) =
+  let global = Core.global e.core id in
+  if global.sealed then (
+    (match global.definition with
+    | Function fn -> fn.tree <- seal.withheld
+    | Datatype info -> info.eta <- seal.eta
+    | _ -> ());
+    Ids.replace e.session.seals id { seal with withheld = None };
+    global.sealed <- false)
+
+(* Withhold what the current scope may not see. *)
+let conceal e =
+  let session = e.session in
+  if session.shown <> [] then
+    session.shown <-
+      List.filter
+        (fun id ->
+          match Ids.find_opt session.seals id with
+          | None -> false
+          | Some seal ->
+              shows e seal
+              ||
+              (withhold e id seal;
+               false))
+        session.shown
+
+(* Make the sealed definitions agree with the current scope. *)
+let reveal e =
+  conceal e;
+  let unfolding = e.unfolding in
+  if unfolding.abstract || unfolding.block >= 0 || unfolding.everything then
+    let session = e.session in
+    let found =
+      Ids.fold
+        (fun id seal found ->
+          if (Core.global e.core id).sealed && shows e seal then
+            (id, seal) :: found
+          else found)
+        session.seals []
+    in
+    List.iter
+      (fun (id, seal) ->
+        disclose e id seal;
+        session.shown <- id :: session.shown)
+      found
+
+let with_unfolding e unfolding f =
+  let outer = e.unfolding in
+  if outer = unfolding then f ()
+  else (
+    e.unfolding <- unfolding;
+    reveal e;
+    Fun.protect
+      ~finally:(fun () ->
+        e.unfolding <- outer;
+        reveal e)
+      f)
+
+(* A new definition is sealed as its block says. It starts out visible, and
+   the next change of scope withholds it where it is not. *)
+let seal e id =
+  let owner =
+    match e.sealing with
+    | Transparent -> None
+    | Sealing_abstract -> Some (Abstract_in e.qualifier)
+    | Sealing_opaque block -> Some (Opaque_in block)
+  in
+  match owner with
+  | None -> ()
+  | Some owner ->
+      Ids.replace e.session.seals id { owner; withheld = None; eta = false };
+      e.session.shown <- id :: e.session.shown
+
 let install e id tree =
-  match (Core.global e.core id).definition with
-  | Function fn -> fn.tree <- Some tree
+  let global = Core.global e.core id in
+  match global.definition with
+  | Function fn ->
+      if global.sealed then
+        let seal = Ids.find e.session.seals id in
+        Ids.replace e.session.seals id { seal with withheld = Some tree }
+      else fn.tree <- Some tree
   | _ -> raise (Internal "installing a tree on a non-function")
 
 let add_function e ctx name type_ =
@@ -807,4 +954,5 @@ let add_function e ctx name type_ =
       (Function { tree = None; constant = None; builtin = None })
   in
   if e.root then e.session.definitions <- e.session.definitions + 1;
+  seal e id;
   id

@@ -1,17 +1,17 @@
-ex01_reduces_inside_block	accept	unsupported	ch20_abstractdefinitions/ex01_reduces_inside_block.agda:11:1: typing: unsupported: abstract and opaque blocks
-ex02_reject_reduction_outside	reject	unsupported	ch20_abstractdefinitions/ex02_reject_reduction_outside.agda:12:1: typing: unsupported: abstract and opaque blocks
-ex03_reject_hidden_datatype_constructors	reject	unsupported	ch20_abstractdefinitions/ex03_reject_hidden_datatype_constructors.agda:9:1: typing: unsupported: abstract and opaque blocks
-ex04_reject_hidden_recordtype_constructors	reject	unsupported	ch20_abstractdefinitions/ex04_reject_hidden_recordtype_constructors.agda:11:1: typing: unsupported: abstract and opaque blocks
-ex05_reject_hidden_recordtype_fields	reject	unsupported	ch20_abstractdefinitions/ex05_reject_hidden_recordtype_fields.agda:12:1: typing: unsupported: abstract and opaque blocks
+ex01_reduces_inside_block	accept	accepted
+ex02_reject_reduction_outside	reject	rejected	ch20_abstractdefinitions/ex02_reject_reduction_outside.agda:17:9: typing: secret ≡ secret !=< secret ≡ 0
+ex03_reject_hidden_datatype_constructors	reject	rejected	ch20_abstractdefinitions/ex03_reject_hidden_datatype_constructors.agda:14:9: typing: Constructor c is abstract, thus, not in scope here
+ex04_reject_hidden_recordtype_constructors	reject	rejected	ch20_abstractdefinitions/ex04_reject_hidden_recordtype_constructors.agda:17:9: typing: Constructor mk is abstract, thus, not in scope here
+ex05_reject_hidden_recordtype_fields	reject	rejected	ch20_abstractdefinitions/ex05_reject_hidden_recordtype_fields.agda:21:10: typing: boxed .content ≡ boxed .content !=< boxed .content ≡ 3
 ex06_reject_useless_block	reject	unsupported	ch20_abstractdefinitions/ex06_reject_useless_block.agda:1:1: typing: unsupported: option --warning=error
-ex07_reject_missing_signature	reject	unsupported	ch20_abstractdefinitions/ex07_reject_missing_signature.agda:11:1: typing: unsupported: abstract and opaque blocks
-ex08_integer_representation	accept	unsupported	ch20_abstractdefinitions/ex08_integer_representation.agda:19:3: typing: unsupported: abstract and opaque blocks
-ex09_reject_representation_inside_signature	reject	unsupported	ch20_abstractdefinitions/ex09_reject_representation_inside_signature.agda:21:1: typing: unsupported: abstract and opaque blocks
-ex10_hidden_projection_aliases	accept	unsupported	ch20_abstractdefinitions/ex10_hidden_projection_aliases.agda:20:1: typing: unsupported: abstract and opaque blocks
-ex11_child_sees_parent	accept	unsupported	ch20_abstractdefinitions/ex11_child_sees_parent.agda:13:3: typing: unsupported: abstract and opaque blocks
-ex12_reject_parent_sees_child	reject	unsupported	ch20_abstractdefinitions/ex12_reject_parent_sees_child.agda:13:5: typing: unsupported: abstract and opaque blocks
-ex13_reject_sibling_modules	reject	unsupported	ch20_abstractdefinitions/ex13_reject_sibling_modules.agda:12:3: typing: unsupported: abstract and opaque blocks
-ex14_anonymous_modules_share_scope	accept	unsupported	ch20_abstractdefinitions/ex14_anonymous_modules_share_scope.agda:12:3: typing: unsupported: abstract and opaque blocks
-ex15_block_stops_at_modules	accept	unsupported	ch20_abstractdefinitions/ex15_block_stops_at_modules.agda:13:3: typing: unsupported: abstract and opaque blocks
-ex16_whereblocks_sealed	accept	unsupported	ch20_abstractdefinitions/ex16_whereblocks_sealed.agda:13:3: typing: unsupported: abstract and opaque blocks
-ex17_reject_whereblock_helper_outside	reject	unsupported	ch20_abstractdefinitions/ex17_reject_whereblock_helper_outside.agda:12:1: typing: unsupported: abstract and opaque blocks
+ex07_reject_missing_signature	reject	rejected	ch20_abstractdefinitions/ex07_reject_missing_signature.agda:12:3: typing: Missing type signature for abstract definition x.
+ex08_integer_representation	accept	accepted
+ex09_reject_representation_inside_signature	reject	rejected	ch20_abstractdefinitions/ex09_reject_representation_inside_signature.agda:25:27: typing: ℤ !=< _ x × _ x
+ex10_hidden_projection_aliases	accept	accepted
+ex11_child_sees_parent	accept	accepted
+ex12_reject_parent_sees_child	reject	rejected	ch20_abstractdefinitions/ex12_reject_parent_sees_child.agda:19:14: typing: y ≡ y !=< y ≡ 0
+ex13_reject_sibling_modules	reject	rejected	ch20_abstractdefinitions/ex13_reject_sibling_modules.agda:19:14: typing: y ≡ y !=< y ≡ 0
+ex14_anonymous_modules_share_scope	accept	accepted
+ex15_block_stops_at_modules	accept	accepted
+ex16_whereblocks_sealed	accept	accepted
+ex17_reject_whereblock_helper_outside	reject	rejected	ch20_abstractdefinitions/ex17_reject_whereblock_helper_outside.agda:22:15: typing: helper ≡ helper !=< helper ≡ 1

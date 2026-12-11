@@ -16,11 +16,56 @@ let function_of e name =
     | Some { entity = Global { id; _ }; _ } when is_pending e id -> Some id
     | _ -> None
 
+(* Termination is checked through the clauses of every function of the
+   group, including those sealed in the current scope. *)
 let end_group e =
   if e.pending = [] && e.nesting = 0 && e.group <> [] then (
     let group = e.group in
     e.group <- [];
-    Termination.check e group)
+    let disclosed =
+      List.filter_map
+        (fun (id, _) ->
+          match Ids.find_opt e.session.seals id with
+          | Some seal when (Core.global e.core id).sealed ->
+              disclose e id seal;
+              Some id
+          | _ -> None)
+        group
+    in
+    e.session.shown <- disclosed @ e.session.shown;
+    Fun.protect
+      ~finally:(fun () -> conceal e)
+      (fun () -> Termination.check e group))
+
+(* The clauses of a sealed definition are checked where its own kind of
+   sealed definitions unfold, and what they declare is sealed alike. *)
+let checking_body e id check =
+  (* A definition in a sealed block is sealed even when its signature is
+     declared outside the block. *)
+  if e.sealing <> Transparent && not (Ids.mem e.session.seals id) then seal e id;
+  match Ids.find_opt e.session.seals id with
+  | None -> check ()
+  | Some seal ->
+      let unfolding, sealing =
+        match seal.owner with
+        | Abstract_in _ -> ({ concrete with abstract = true }, Sealing_abstract)
+        | Opaque_in block -> ({ concrete with block }, Sealing_opaque block)
+      in
+      let outer = e.sealing in
+      e.sealing <- sealing;
+      Fun.protect
+        ~finally:(fun () -> e.sealing <- outer)
+        (fun () -> with_unfolding e unfolding check)
+
+(* Abstract and opaque definitions never learn their types from their
+   clauses. *)
+let missing_sealed_signature e token name =
+  fail e token
+    (Printf.sprintf "Missing type signature for %s definition %s."
+       (match e.sealing with
+       | Sealing_opaque _ -> "opaque"
+       | Transparent | Sealing_abstract -> "abstract")
+       name)
 
 let[@zero_alloc strict] where_deferral e =
   if e.defer_local_types then Some true else None
@@ -343,7 +388,9 @@ let rec define_clauses e ctx clauses (on_anonymous @ local) =
               if Ids.mem e.session.irrelevant id then e.irrelevant_body <- true;
               Fun.protect
                 ~finally:(fun () -> e.irrelevant_body <- outer)
-                (fun () -> define_group e ctx id name head mine);
+                (fun () ->
+                  checking_body e id (fun () ->
+                      define_group e ctx id name head mine));
               if name = "_" then on_anonymous head id
           | None ->
               if Spellings.mem name e.declared then
@@ -354,6 +401,8 @@ let rec define_clauses e ctx clauses (on_anonymous @ local) =
                 && clause.withs = [] && clause.rewrites = []
                 && clause.using_ = [] && clause.with_patterns = []
               then (
+                if e.sealing <> Transparent && not e.shadowing then
+                  missing_sealed_signature e head name;
                 if name <> "_" then fresh e head name Definition;
                 let id = infer_definition e ctx name head clause in
                 if name = "_" then on_anonymous head id)
@@ -366,16 +415,31 @@ let rec define_clauses e ctx clauses (on_anonymous @ local) =
 let declare_signature ?(irrelevant = false) e ctx ~postulate name
     (type_ : Parse.expr) =
   let mark = Core.meta_count e.core in
-  let term, _, _ = signature e ctx type_ in
+  (* Like upstream, what a type signature declares, such as a
+     pattern-matching lambda, does not belong to an opaque block. *)
+  let sealing = e.sealing in
+  (match sealing with Sealing_opaque _ -> e.sealing <- Transparent | _ -> ());
+  let term, _, _ =
+    Fun.protect
+      ~finally:(fun () -> e.sealing <- sealing)
+      (fun () -> signature e ctx type_)
+  in
   (* The clauses of a function may still determine parts of its signature. *)
   finish_declaration ~defer:(not postulate) e mark;
   let limit = Core.meta_count e.core in
   let anonymous = (Lex.token e.tokens name).#kind = Lex.Underscore in
   let spelling = if anonymous then "_" else text e name in
   if not anonymous then fresh e name spelling Definition;
+  if e.sealing <> Transparent && (not postulate) && limit > mark then
+    for meta = mark to limit - 1 do
+      if not (Core.meta_solved e.core meta || Core.meta_frozen e.core meta) then
+        missing_sealed_signature e name spelling
+    done;
   let id = add_function e ctx spelling term in
   if irrelevant then Ids.replace e.session.irrelevant id ();
-  if postulate then (Core.global e.core id).definition <- Axiom
+  if postulate then (
+    Ids.remove e.session.seals id;
+    (Core.global e.core id).definition <- Axiom)
   else (
     e.pending <- (id, name) :: e.pending;
     if limit > mark then e.deferred <- (id, mark, limit) :: e.deferred);

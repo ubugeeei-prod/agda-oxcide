@@ -104,6 +104,9 @@ let data_header ?(is_record = false) e ctx token name params
          })
   in
   if e.root then e.session.definitions <- e.session.definitions + 1;
+  (* An abstract datatype hides its constructors; an opaque block leaves it
+     transparent. *)
+  if e.sealing = Sealing_abstract then seal e id;
   Ids.replace e.session.generalized id (inner.level - ctx.level - written);
   declare e spelling (global_entity id ctx.level 0);
   ignore token;

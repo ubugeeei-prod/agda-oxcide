@@ -43,6 +43,13 @@ let rec argument_heads st (heads @ local) arity pattern spine @ local =
 (* One binder for every lambda of a solution: solutions are retained. *)
 let solution_binder = explicit "x"
 
+(* A sealed function waits for clauses it is not shown here, which no
+   equation can supply: its applications are stuck for good. *)
+let[@inline] settled st blocker =
+  if is_undefined blocker && (global st (undefined_function blocker)).sealed
+  then rigid
+  else blocker
+
 let rec same st level left right =
   let depth = st.depth in
   try
@@ -147,6 +154,8 @@ and unify st solving level left right =
     | ( VBlocked (left_id, left_spine, left_blocker),
         VBlocked (right_id, right_spine, right_blocker) )
       when left_id = right_id ->
+        let left_blocker = settled st left_blocker
+        and right_blocker = settled st right_blocker in
         if left_blocker = rigid && right_blocker = rigid then
           unify_spine st solving level left_spine right_spine
         else if
@@ -168,10 +177,10 @@ and unify st solving level left right =
         then unify_spine st solving level left_spine right_spine
         else if not (same_spine st level left_spine right_spine) then
           postpone st solving level left right
-    | VBlocked (id, spine, blocker), other when blocker <> rigid ->
+    | VBlocked (id, spine, blocker), other when settled st blocker <> rigid ->
         if not (solving && invert_successor_sum st level id spine other) then
           postpone st solving level left right
-    | other, VBlocked (id, spine, blocker) when blocker <> rigid ->
+    | other, VBlocked (id, spine, blocker) when settled st blocker <> rigid ->
         if not (solving && invert_successor_sum st level id spine other) then
           postpone st solving level left right
     | VDef (left, left_spine), VDef (right, right_spine) ->

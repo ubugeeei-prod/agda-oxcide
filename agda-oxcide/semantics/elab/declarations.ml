@@ -51,7 +51,8 @@ let rec declarations_hiding ?(keyword = false) e ctx
         e.defined;
     ctx := hide e.defined !ctx;
     hidden := e.defined @ !hidden;
-    e.defined <- []
+    e.defined <- [];
+    conceal e
   in
   let rec loop (list : Parse.declaration list) (on_anonymous @ local) =
     match list with
@@ -93,7 +94,10 @@ and declare_one e ctx (declaration : Parse.declaration) =
   | Parse.Fixity _ -> ()
   | Parse.Pragma -> pragma e token
   | Parse.Unquote _ -> unsupported e token "reflection"
-  | Parse.Unfolding _ -> unsupported e token "abstract and opaque blocks"
+  | Parse.Unfolding _ ->
+      fail e token
+        "Unfolding declarations can only appear as the first declaration \
+         immediately after `opaque`."
   | Parse.Signature { names; type_; irrelevant; visibility; _ } ->
       if visibility <> Parse.Explicit then
         fail e token "only record fields can be declared hidden";
@@ -193,8 +197,20 @@ and declare_one e ctx (declaration : Parse.declaration) =
       | Parse.Mutual -> mutual e ctx inner
       | Parse.Macro -> unsupported e token "macros"
       | Parse.Overlap -> unsupported e token "overlapping instance fields"
-      | Parse.Abstract | Parse.Opaque ->
-          unsupported e token "abstract and opaque blocks"
+      | Parse.Abstract ->
+          sealed_block e Sealing_abstract (fun () ->
+              ignore (declarations_in_block e ctx inner))
+      | Parse.Opaque ->
+          let rec clauses names (inner : Parse.declaration list) =
+            match inner with
+            | { decl = Parse.Unfolding more; _ } :: rest ->
+                clauses (names @ more) rest
+            | rest -> (names, rest)
+          in
+          let names, inner = clauses [] inner in
+          let block = opaque_block e names in
+          sealed_block e (Sealing_opaque block) (fun () ->
+              ignore (declarations_in_block e ctx inner))
       | Parse.Instance_block -> instances e ctx token inner
       | Parse.Field ->
           fail e token "a field block belongs in a record declaration")
@@ -357,6 +373,62 @@ and declare_one e ctx (declaration : Parse.declaration) =
       | None ->
           fail e name.first
             ("no module " ^ Parse.name_text e.tokens name ^ " in scope"))
+
+(* The definitions of an [abstract] or [opaque] block are sealed. *)
+and sealed_block e sealing check =
+  let outer = e.sealing in
+  e.sealing <- sealing;
+  Fun.protect
+    ~finally:(fun () ->
+      e.sealing <- outer;
+      conceal e)
+    check
+
+(* A new opaque block unfolds itself, what its parent unfolds, and what the
+   blocks of the names in its unfolding clauses unfold. A name that is not
+   opaque unfolds nothing. *)
+and opaque_block e (names : Parse.expr list) =
+  let session = e.session in
+  let block = Ids.length session.unfoldings in
+  let inherited =
+    match e.sealing with
+    | Sealing_opaque parent -> Ids.find session.unfoldings parent
+    | Transparent | Sealing_abstract -> []
+  in
+  let unfold blocks (name : Parse.expr) =
+    match find_entity e name with
+    | Some (Global { id; _ }) -> (
+        match Ids.find_opt session.seals (opaque_original e id) with
+        | Some { owner = Opaque_in other; _ } ->
+            List.rev_append (Ids.find session.unfoldings other) blocks
+        | _ -> blocks)
+    | Some _ -> fail e name.first "only opaque definitions can be unfolded"
+    | None ->
+        fail e name.first ("not in scope: " ^ Parse.name_text e.tokens name)
+  in
+  let blocks = List.fold_left unfold (block :: inherited) names in
+  Ids.replace session.unfoldings block (List.sort_uniq Int.compare blocks);
+  block
+
+(* What applying a module made of an opaque definition unfolds as the
+   original does. *)
+and opaque_original e id =
+  if Ids.mem e.session.seals id then id
+  else
+    let rec head = function
+      | App (fn, _) -> head fn
+      | Def other -> Some other
+      | _ -> None
+    in
+    let rec body = function
+      | Bind rest -> body rest
+      | Body term -> head term
+      | _ -> None
+    in
+    match (Core.global e.core id).definition with
+    | Function { tree = Some tree; _ } -> (
+        match body tree with Some other -> other | None -> id)
+    | _ -> id
 
 and declarations_in_block e ctx inner =
   (* Keyword blocks share the surrounding scope and pending signatures. The
@@ -525,7 +597,10 @@ and enclosed :
   e.declared <- Spellings.of_list [];
   e.private_ <- false;
   (match qualifier with
-  | Some name -> e.qualifier <- qualified e name
+  | Some name ->
+      e.qualifier <- qualified e name;
+      (* Abstract definitions are visible from submodules. *)
+      if e.unfolding.abstract then reveal e
   | None -> ());
   prepare ();
   let inner = declarations e inner body in
@@ -537,7 +612,9 @@ and enclosed :
   e.scope <- scope;
   e.exports <- exports;
   e.pending <- pending;
-  e.qualifier <- outer_qualifier;
+  if not (String.equal e.qualifier outer_qualifier) then (
+    e.qualifier <- outer_qualifier;
+    if e.unfolding.abstract then reveal e);
   e.defined <- defined;
   e.declared <- declared;
   e.private_ <- private_;
@@ -563,6 +640,9 @@ and module_ e ctx token name params body =
   let limit = Core.meta_count e.core in
   let key = -(mark + 2) in
   if limit > mark then e.deferred <- (key, mark, limit) :: e.deferred;
+  (* An abstract block does not reach into a module; an opaque one does. *)
+  let sealing = e.sealing in
+  if sealing = Sealing_abstract then e.sealing <- Transparent;
   let contents =
     enclosed e ~outer:ctx.level
       ?qualifier:
@@ -572,6 +652,7 @@ and module_ e ctx token name params body =
       inner body
       (fun _ contents -> contents)
   in
+  e.sealing <- sealing;
   (let own, others =
      List.partition (fun (other, _, _) -> other = key) e.deferred
    in

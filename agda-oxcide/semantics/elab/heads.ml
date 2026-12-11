@@ -43,7 +43,19 @@ let head_of_entity e ctx token = function
                (text e token));
       let term, type_ = global_reference e ctx id prefix in
       Head_term (term, type_)
-  | Constructors ids -> Head_constructors ids
+  | Constructors ids -> (
+      (* The constructors of an abstract datatype are not in scope outside
+         the abstract definitions that see it. *)
+      let hidden id =
+        (Core.global e.core (constructor_of e id).datatype).sealed
+      in
+      match List.filter (fun id -> not (hidden id)) ids with
+      | [] ->
+          fail e token
+            (Printf.sprintf
+               "Constructor %s is abstract, thus, not in scope here"
+               (text e token))
+      | visible -> Head_constructors visible)
   | Sort_name universe -> Head_sort universe
   | Generalizable index -> (
       match e.generalizing with
@@ -1112,6 +1124,11 @@ let check_record ?inherit_field ~check ~check_member e ctx (expr : Parse.expr)
   match Core.force e.core expected with
   | VDef (data, spine) -> (
       match datatype_of e data with
+      | Some { record = true; _ } when (Core.global e.core data).sealed ->
+          fail e expr.first
+            (Printf.sprintf
+               "Constructor of %s is abstract, thus, not in scope here"
+               (Core.short_name (Core.global e.core data).name))
       | Some ({ record = true; _ } as info) ->
           let constructor = info.constructors.(0) in
           let parameters = take info.parameters (arguments_of_spine spine) in

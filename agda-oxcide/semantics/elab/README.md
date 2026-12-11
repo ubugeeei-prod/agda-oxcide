@@ -166,10 +166,22 @@ before it is bound. Rewriting and `with … in` additionally need the
 `EQUALITY` are refused there as unsupported.
 [Builtin bindings](../../../.x/decisions/0457_builtin_bindings.md)
 
+## Abstract and opaque definitions
+
+An `abstract` definition unfolds only in the clauses of abstract definitions
+of its module and of its submodules. An `opaque` definition unfolds only in
+the clauses of the opaque blocks that unfold its block, directly, through a
+parent block, or through an `unfolding` clause. Type signatures unfold
+neither. Outside its scope, a sealed function withholds its case tree, so its
+applications are stuck for good, and a sealed datatype hides its
+constructors and its eta-equality. Switching scope discloses and withholds
+the definitions; evaluation does not ask.
+[Abstract and opaque definitions](../../../.x/decisions/0486_abstract_and_opaque_definitions.md)
+
 ## Not implemented
 
 General instance search with overlapping or recursive candidates, erasure
-quantities, `abstract` and `opaque`, coinduction, definitions by projection
+quantities, coinduction, definitions by projection
 for records without eta-equality or mixed with ordinary clauses, sized types,
 declarations between record fields, natural literal patterns above 256,
 floating-point literals, overlapping instance fields, reflection, rewriting

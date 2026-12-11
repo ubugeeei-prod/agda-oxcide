@@ -668,9 +668,154 @@ b = refl
         "only type signatures can declare generalizable variables";
       rejects "field\n  x : ℕ\n" "a field block belongs in a record declaration";
       rejects "{x} : ℕ\n" "only record fields can be declared hidden");
+  it "should unfold abstract definitions only in abstract definitions"
+    (fun () ->
+      let block = "abstract\n  secret : ℕ\n  secret = 2\n" in
+      accepts
+        (block
+       ^ "  known : secret ≡ 2\n\
+         \  known = refl\n\
+          used : secret ≡ 2\n\
+          used = known\n");
+      rejects
+        (block ^ "leaks : secret ≡ 2\nleaks = refl\n")
+        "secret ≡ secret !=< secret ≡ 2";
+      (* The block of the definition seals it, wherever its signature is. *)
+      rejects "private\n  q : ℕ\nabstract\n  q = 0\nt : q ≡ 0\nt = refl\n"
+        "q ≡ q !=< q ≡ 0";
+      (* A type signature does not unfold them, even in the block. *)
+      rejects
+        "abstract\n\
+        \  Num : Set\n\
+        \  Num = ℕ\n\
+        \  same : (n : Num) → n + 0 ≡ n\n\
+        \  same n = refl\n"
+        "Num !=< Nat";
+      (* Nor does a sibling module, or a parent through its child. *)
+      rejects
+        "module A where\n\
+        \  abstract\n\
+        \    one : ℕ\n\
+        \    one = 1\n\
+         module B where\n\
+        \  abstract\n\
+        \    seen : A.one ≡ 1\n\
+        \    seen = refl\n"
+        "!=<";
+      accepts
+        "abstract\n\
+        \  one : ℕ\n\
+        \  one = 1\n\
+         module Child where\n\
+        \  abstract\n\
+        \    seen : one ≡ 1\n\
+        \    seen = refl\n");
+  it "should compare sealed applications only by their arguments" (fun () ->
+      let block = "abstract\n  same : ℕ → ℕ\n  same n = n\n" in
+      accepts (block ^ "equal : same 1 ≡ same 1\nequal = refl\n");
+      rejects (block ^ "apart : same 1 ≡ same 2\napart = refl\n") "!=<";
+      rejects (block ^ "value : same 1 ≡ 1\nvalue = refl\n") "!=<";
+      (* A metavariable equal to a sealed application does not unfold it. *)
+      rejects
+        (block
+       ^ "first : {n : ℕ} → n ≡ 1 → ℕ\n\
+          first _ = 0\n\
+          use : ℕ\n\
+          use = first {same 1} refl\n")
+        "!=<");
+  it "should hide the constructors and eta-equality of abstract types"
+    (fun () ->
+      let block =
+        "abstract\n  data D : Set where\n    c : D\n  record U : Set where\n"
+      in
+      rejects (block ^ "d : D\nd = c\n")
+        "Constructor c is abstract, thus, not in scope here";
+      rejects
+        (block ^ "f : D → ℕ\nf c = 0\n")
+        "cannot split on abstract data type D";
+      rejects
+        (block ^ "f : D → ℕ\nf ()\n")
+        "cannot split on abstract data type D";
+      rejects (block ^ "u : (a b : U) → a ≡ b\nu a b = refl\n") "!=<";
+      accepts
+        (block ^ "  d : D\n  d = c\n  u : (a b : U) → a ≡ b\n  u a b = refl\n"));
+  it "should seal where helpers and check termination through seals" (fun () ->
+      rejects
+        "abstract\n\
+        \  value : ℕ\n\
+        \  value = helper\n\
+        \    module Helpers where\n\
+        \    helper : ℕ\n\
+        \    helper = 1\n\
+         open Helpers using (helper)\n\
+         one : helper ≡ 1\n\
+         one = refl\n"
+        "!=<";
+      rejects "abstract\n  loop : ℕ → ℕ\n  loop n = loop n\n"
+        "termination checking failed for loop";
+      rejects "abstract\n  x : _\n  x = 0\n"
+        "Missing type signature for abstract definition x.";
+      rejects "opaque\n  x = 0\n"
+        "Missing type signature for opaque definition x.");
+  it "should unfold opaque definitions in the blocks that unfold them"
+    (fun () ->
+      let block = "opaque\n  x : ℕ\n  x = 3\n  y : ℕ\n  y = 4\n" in
+      accepts (block ^ "  known : x ≡ 3\n  known = refl\n");
+      rejects (block ^ "leaks : x ≡ 3\nleaks = refl\n") "!=<";
+      rejects (block ^ "opaque\n  other : x ≡ 3\n  other = refl\n") "!=<";
+      (* Unfolding one name of a block unfolds the whole block, and a block
+         that unfolds it, transitively. *)
+      accepts
+        (block
+       ^ "opaque\n\
+         \  unfolding x\n\
+         \  z : ℕ\n\
+         \  z = y\n\
+          opaque\n\
+         \  unfolding z\n\
+         \  seen : z ≡ 4\n\
+         \  seen = refl\n");
+      rejects
+        (block
+       ^ "opaque\n\
+         \  unfolding x\n\
+         \  sum : ℕ\n\
+         \  sum = x\n\
+         \  late : sum ≡ 3\n\
+         \  late = refl\n\
+          unseen : sum ≡ 3\n\
+          unseen = refl\n")
+        "!=<";
+      rejects
+        (block ^ "opaque\n  z : ℕ\n  z = 0\n  unfolding x\n")
+        "Unfolding declarations can only appear as the first declaration");
+  it "should keep imported sealed definitions sealed" (fun () ->
+      let lib =
+        ( "Sealed",
+          "module Sealed where\n\
+           open import Agda.Builtin.Nat\n\
+           abstract\n\
+          \  hidden : Nat\n\
+          \  hidden = 1\n\
+           opaque\n\
+          \  closed : Nat\n\
+          \  closed = 2\n" )
+      in
+      rejects ~modules:[ lib ]
+        "open import Sealed\nleaks : hidden ≡ 1\nleaks = refl\n" "!=<";
+      rejects ~modules:[ lib ]
+        "open import Sealed\nabstract\n  leaks : hidden ≡ 1\n  leaks = refl\n"
+        "!=<";
+      rejects ~modules:[ lib ]
+        "open import Sealed\nleaks : closed ≡ 2\nleaks = refl\n" "!=<";
+      accepts ~modules:[ lib ]
+        "open import Sealed\n\
+         opaque\n\
+        \  unfolding closed\n\
+        \  seen : closed ≡ 2\n\
+        \  seen = refl\n");
   it "should ensure that unsupported declarations are named" (fun () ->
-      rejects "abstract\n  x : ℕ\n  x = 0\n"
-        "unsupported: abstract and opaque blocks";
+      rejects "macro\n  m : ℕ\n  m = 0\n" "unsupported: macros";
       rejects "module M (n : ℕ) where\n  instance\n    x : ℕ\n    x = n\n"
         "unsupported: instance declarations in a parameterized or local context";
       rejects "variable\n  .x : ℕ\n" "unsupported: irrelevant generalizable")

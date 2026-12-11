@@ -20,8 +20,7 @@ Compatibility with real Agda packages comes first. Optimization is measured.
 - positivity, coverage, and termination checking
 
 Unsupported features are refused, never accepted. They include cubical,
-reflection, sized types, coinduction, `Prop`, rewriting, `abstract`/`opaque`,
-and erasure. Some soundness gaps, where agx accepts modules that Agda rejects,
+reflection, sized types, coinduction, `Prop`, rewriting, and erasure. Some soundness gaps, where agx accepts modules that Agda rejects,
 are still open. The [roadmap](agda-oxcide/roadmap.md) lists both.
 
 The [native adapter](agda-oxcide/native/README.md) lowers a Boolean and

@@ -132,12 +132,12 @@ values = refl
       rejects "unquoteDecl f = m\n" "unsupported: reflection";
       rejects "macro\n  m : ℕ\n  m = 0\n" "unsupported: macros";
       rejects "x : ℕ\nx = 0.5\n" "unsupported: floating-point literals");
-  it "should refuse overlapping fields and unfolding until they are checked"
+  it "should refuse overlapping fields and unfolding outside opaque blocks"
     (fun () ->
       rejects "record R : Set₁ where\n  field\n    overlap ⦃ x ⦄ : Set\n"
         "unsupported: overlapping instance fields";
-      rejects "x : ℕ\nx = 0\nopaque\n  unfolding x\n"
-        "unsupported: abstract and opaque blocks");
+      rejects "x : ℕ\nx = 0\nunfolding x\n"
+        "Unfolding declarations can only appear as the first declaration");
   it "should refuse face constraints in patterns and expressions" (fun () ->
       rejects "f : ℕ → ℕ\nf (n = 0) = 0\n"
         "unsupported: cubical face constraints";

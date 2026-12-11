@@ -80,6 +80,9 @@ let session ?max_steps ?max_depth () =
     inline = Ids.create 16;
     overlap = Ids.create 8;
     unmatchable = Ids.create 8;
+    seals = Ids.create 16;
+    unfoldings = Ids.create 8;
+    shown = [];
   }
 
 (* Definitions of the checked file itself, without its imports. *)
@@ -114,6 +117,16 @@ let goal_enter goal name =
   | _ -> invalid_arg "Elab.goal_enter: the goal is not a function type"
 
 let core (session : session) = session.core
+
+(* A definition with what it withholds outside its scope. *)
+let withheld_definition (session : session) id =
+  let global = Core.global session.core id in
+  match (global.definition, Ids.find_opt session.seals id) with
+  | Function fn, Some seal when global.sealed ->
+      Function { fn with tree = seal.withheld }
+  | Datatype info, Some seal when global.sealed ->
+      Datatype { info with eta = seal.eta }
+  | definition, _ -> definition
 
 module Import_snapshot : sig @@ portable
   type t : immutable_data
@@ -156,6 +169,9 @@ end = struct
       unmatchable = Ids.copy state.unmatchable;
       kept_types = Ids.copy state.kept_types;
       generalized = Ids.copy state.generalized;
+      seals = Ids.copy state.seals;
+      unfoldings = Ids.copy state.unfoldings;
+      shown = state.shown;
     }
 
   let capture_with (session : session) ~max_steps capture =
@@ -336,6 +352,8 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       sorts_unused = false;
       generalizing = None;
       first_tokens = [||];
+      sealing = Transparent;
+      unfolding = concrete;
       root;
     }
   in

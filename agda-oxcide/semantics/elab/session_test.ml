@@ -108,7 +108,7 @@ x = y
       require (found.kind = Check.Typing) "the wrong category";
       require (found.file = None) "a failure in the checked source named a file");
   it "should ensure that unsupported constructs are named" (fun () ->
-      rejects "abstract\n  x : ℕ\n  x = 0\n" "unsupported");
+      rejects "macro\n  m : ℕ\n  m = 0\n" "unsupported");
   it "should require the builtin type of a text literal" (fun () ->
       rejects "x : ℕ\nx = \"text\"\n" "needs the STRING builtin");
   it "should ensure that builtins are bound by the modules that declare them"

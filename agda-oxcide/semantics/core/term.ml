@@ -215,6 +215,11 @@ type global = {
   mutable type_ : term;
   mutable type_value : value;
   mutable definition : definition;
+  (* An abstract or opaque definition outside the scope that may unfold it.
+     Its clauses are withheld, so its applications wait for them as for an
+     undefined function, and conversion treats them as stuck for good. A
+     sealed datatype keeps its constructors but has no eta-equality. *)
+  mutable sealed : bool;
 }
 
 (* A frozen metavariable stands for something that is settled otherwise and
@@ -279,7 +284,13 @@ let unknown_level = 1 lsl 40
    a record with mutable fields shared by every state would be shared by every
    domain that checks. *)
 let dummy_global () =
-  { name = ""; type_ = Var 0; type_value = VLit (Nat 0); definition = Axiom }
+  {
+    name = "";
+    type_ = Var 0;
+    type_value = VLit (Nat 0);
+    definition = Axiom;
+    sealed = false;
+  }
 
 let dummy_meta () =
   {
@@ -309,7 +320,7 @@ let add_global st ~name ~type_ ~type_value definition =
     Array.blit st.globals 0 globals 0 st.global_count;
     st.globals <- globals);
   let id = st.global_count in
-  st.globals.(id) <- { name; type_; type_value; definition };
+  st.globals.(id) <- { name; type_; type_value; definition; sealed = false };
   st.global_count <- id + 1;
   id
 
@@ -395,9 +406,15 @@ let fork st ~fuel =
   in
   let globals = Array.copy st.globals in
   for id = 0 to st.global_count - 1 do
-    let { name; type_; type_value; definition } = globals.(id) in
+    let { name; type_; type_value; definition; sealed } = globals.(id) in
     globals.(id) <-
-      { name; type_; type_value; definition = copy_definition definition }
+      {
+        name;
+        type_;
+        type_value;
+        definition = copy_definition definition;
+        sealed;
+      }
   done;
   let metas = Array.copy st.metas in
   for id = 0 to st.meta_count - 1 do

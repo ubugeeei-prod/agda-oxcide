@@ -8,7 +8,7 @@ ex07_reject_typed_parameters_definition	reject	rejected	ch11_mutualrecursion/ex0
 ex08_definition_hidden_parameters	accept	rejected	ch11_mutualrecursion/ex08_definition_hidden_parameters.agda:13:16: syntax: expected a binder name
 ex09_universe_forward_declaration	accept	accepted
 ex10_reject_second_constructors_block	reject	rejected	ch11_mutualrecursion/ex10_reject_second_constructors_block.agda:14:6: typing: the datatype Colour has no signature
-ex11_privatedeclaration_abstractdefinition	accept	unsupported	ch11_mutualrecursion/ex11_privatedeclaration_abstractdefinition.agda:13:1: typing: unsupported: abstract and opaque blocks
+ex11_privatedeclaration_abstractdefinition	accept	accepted
 ex12_oldstyle_mutualblock	accept	accepted
 ex13_oldstyle_mutualblock_universe	accept	accepted
 ex14_reject_submodule_inside_mutualblock	reject	rejected	ch11_mutualrecursion/ex14_reject_submodule_inside_mutualblock.agda:15:3: typing: module definitions in mutual blocks are not supported

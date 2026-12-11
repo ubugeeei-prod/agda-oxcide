@@ -26,7 +26,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch08_datatypes`](ch08_datatypes/README.md) — Data Types | 18 | 11 | 7 | 10 | 7 | 1 |  |  |  |  |
 | [`ch09_recordtypes`](ch09_recordtypes/README.md) — Record Types | 40 | 28 | 12 | 18 | 9 | 4 |  | 1 | 8 |  |
 | [`ch10_letandwhere`](ch10_letandwhere/README.md) — Local Definitions: let and where | 23 | 17 | 6 | 14 | 4 | 4 |  |  | 1 |  |
-| [`ch11_mutualrecursion`](ch11_mutualrecursion/README.md) — Mutual Recursion | 16 | 10 | 6 | 6 | 5 | 4 |  |  | 1 |  |
+| [`ch11_mutualrecursion`](ch11_mutualrecursion/README.md) — Mutual Recursion | 16 | 10 | 6 | 7 | 5 | 3 |  |  | 1 |  |
 | [`ch12_postulates`](ch12_postulates/README.md) — Postulates | 10 | 7 | 3 | 4 | 3 | 1 |  |  | 2 |  |
 | [`ch13_modulesystem`](ch13_modulesystem/README.md) — Module System | 42 | 26 | 16 | 26 | 15 | 1 |  |  |  |  |
 | [`ch14_mixfix_operators`](ch14_mixfix_operators/README.md) — Mixfix Operators | 20 | 14 | 6 | 12 | 6 |  |  |  | 2 |  |
@@ -35,8 +35,8 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch17_patternsynonyms`](ch17_patternsynonyms/README.md) — Pattern Synonyms | 12 | 5 | 7 | 5 | 7 |  |  |  |  |  |
 | [`ch18_literal_overloading`](ch18_literal_overloading/README.md) — Literal Overloading | 12 | 6 | 6 | 2 | 6 |  |  |  | 4 |  |
 | [`ch19_built_ins`](ch19_built_ins/README.md) — Built-ins | 42 | 27 | 15 | 11 | 11 | 14 | 1 |  | 5 |  |
-| [`ch20_abstractdefinitions`](ch20_abstractdefinitions/README.md) — Abstract definitions | 17 | 7 | 10 |  |  | 17 |  |  |  |  |
-| [`ch21_opaquedefinitions`](ch21_opaquedefinitions/README.md) — Opaque definitions | 16 | 8 | 8 |  |  | 16 |  |  |  |  |
+| [`ch20_abstractdefinitions`](ch20_abstractdefinitions/README.md) — Abstract definitions | 17 | 7 | 10 | 7 | 9 | 1 |  |  |  |  |
+| [`ch21_opaquedefinitions`](ch21_opaquedefinitions/README.md) — Opaque definitions | 16 | 8 | 8 | 8 | 6 | 2 |  |  |  |  |
 | [`ch22_generalization_of_declared_variables`](ch22_generalization_of_declared_variables/README.md) — Generalization of Declared Variables | 22 | 17 | 5 | 13 | 4 | 2 |  |  | 3 |  |
 | [`ch23_withabstraction`](ch23_withabstraction/README.md) — With-Abstraction | 29 | 19 | 10 | 15 | 10 | 2 |  |  | 2 |  |
 | [`ch24_copatterns`](ch24_copatterns/README.md) — Copatterns | 15 | 10 | 5 | 8 | 3 | 2 |  | 1 | 1 |  |
@@ -66,7 +66,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 20 | 13 | 7 |  | 7 | 2 |  |  | 11 |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 11 | 2 |  |  |  | 3 |  |
-| **Total** | 973 | 561 | 412 | 303 | 280 | 294 | 1 | 3 | 92 |  |
+| **Total** | 973 | 561 | 412 | 319 | 295 | 263 | 1 | 3 | 92 |  |
 
 ## Wrongly accepted (known)
 

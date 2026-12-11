@@ -150,8 +150,8 @@ meaning.
 - Reflection: `quote`, `quoteTerm`, `unquote`, `unquoteDecl`, `unquoteDef`,
   and `macro` blocks. See decision 0420.
 - Cubical face constraints such as `(i = i0)`. See decision 0389.
-- Overlapping instance fields, `opaque` blocks, and `unfolding`. See
-  decision 0422.
+- Overlapping instance fields. See decision 0422. `abstract` and `opaque`
+  blocks are checked; see decision 0486.
 - Floating-point literals, until a `FLOAT` builtin exists. See decision
   0424 (`float_literals`).
 
