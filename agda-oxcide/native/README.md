@@ -45,6 +45,15 @@ truncates at zero. The native result uses the zero-argument I64 ABI, with
 the exact result and bounds every accepted intermediate. Native tests execute
 Cranelift arithmetic and link the emitted objects independently.
 
+`lower.agda` models the emitted code as SSA values over a wrapping machine
+word, with each Boolean split a branch to two blocks that jump to a join
+parameter. It proves that the code `Lower_nat` emits returns the
+evaluator's value whenever every emitted sum and product fits a bound below
+the word size, and that the code `Lower_bool` emits returns the evaluator's
+value for inlined selectors. `lower_test.ml` lowers and runs every
+enumerated small Bool and Nat program, each checked against the evaluator
+by `refl`.
+
 `Lower_entry` holds the steps both lowerings share. It reads earlier checked
 definitions, raises their refusals, reserves the zero-argument entry, and
 reports Cranelift failures from execution, object emission, and dumps.
