@@ -272,3 +272,235 @@ module RecordChoice where
   distinct : ∀ chosen next → (chosen == next) ≡ false →
     add (one chosen) next ≡ several
   distinct chosen next different rewrite different = refl
+
+------------------------------------------------------------------------
+-- Erased fields, erased definitions, and erased binders at runtime
+
+-- `Context.Quantities` proves noninterference for erased variables of
+-- natural-number type. Programs also hide data in an erased field of a
+-- constructor or record, behind an erased definition, or behind a
+-- function's erased parameter, and `heads.ml` reports a runtime use of any
+-- of them as VariableIsErased or DefinitionIsErased. This model adds those
+-- forms. A value is a number or a pair whose first field is erased, as in
+--
+--   data W : Set where w : @0 ℕ → ℕ → W
+--   record R : Set where field @0 hidden : ℕ; shown : ℕ
+--
+-- The check lets runtime code read only the second field, bind the first
+-- only as an erased variable, call an erased definition only in an erased
+-- position, and pass anything to an erased parameter. The result:
+-- replacing every erased part by a dummy leaves a program whose value is
+-- the source program's value up to the contents of erased fields, so
+-- changing erased variables, erased fields, or erased definitions never
+-- changes a runtime number.
+module ErasedFields where
+  data Quantity : Set where
+    erased runtime : Quantity
+
+  data Mode : Set where
+    compile-time run-time : Mode
+
+  under : Mode → Quantity → Mode
+  under run-time runtime = run-time
+  under _ _ = compile-time
+
+  data Expr : Set where
+    var : ℕ → Expr
+    lit : ℕ → Expr
+    succ : Expr → Expr
+    -- w e₀ e₁: the first field is erased
+    pair : Expr → Expr → Expr
+    -- the fields of a pair, as projections
+    hidden shown : Expr → Expr
+    -- g (w a b) = body: a is bound erased, b at runtime (index 0)
+    open-pair : Expr → Expr → Expr
+    -- a global definition, erased or not
+    def : ℕ → Expr
+    -- (λ (@q x) → body) argument
+    apply : Quantity → Expr → Expr → Expr
+
+  Context : Set
+  Context = List Quantity
+
+  -- The quantity of each global definition.
+  Globals : Set
+  Globals = ℕ → Quantity
+
+  data Uses (G : Globals) : Mode → Context → Expr → Set where
+    here-runtime : ∀ {m Γ} → Uses G m (runtime ∷ Γ) (var zero)
+    here-erased : ∀ {q Γ} → Uses G compile-time (q ∷ Γ) (var zero)
+    there : ∀ {m q Γ i} → Uses G m Γ (var i) → Uses G m (q ∷ Γ) (var (suc i))
+    lit : ∀ {m Γ n} → Uses G m Γ (lit n)
+    succ : ∀ {m Γ e} → Uses G m Γ e → Uses G m Γ (succ e)
+    pair : ∀ {m Γ e₀ e₁} → Uses G compile-time Γ e₀ → Uses G m Γ e₁ →
+      Uses G m Γ (pair e₀ e₁)
+    hidden : ∀ {Γ e} → Uses G compile-time Γ e → Uses G compile-time Γ (hidden e)
+    shown : ∀ {m Γ e} → Uses G m Γ e → Uses G m Γ (shown e)
+    open-pair : ∀ {m Γ e b} → Uses G m Γ e → Uses G m (runtime ∷ erased ∷ Γ) b →
+      Uses G m Γ (open-pair e b)
+    def-runtime : ∀ {m Γ i} → G i ≡ runtime → Uses G m Γ (def i)
+    def-erased : ∀ {Γ i} → Uses G compile-time Γ (def i)
+    apply : ∀ {m Γ q b a} → Uses G m (q ∷ Γ) b → Uses G (under m q) Γ a →
+      Uses G m Γ (apply q b a)
+
+  data Value : Set where
+    num : ℕ → Value
+    two : Value → Value → Value
+
+  Env : Set
+  Env = List Value
+
+  value-of : Env → ℕ → Value
+  value-of [] _ = num zero
+  value-of (v ∷ _) zero = v
+  value-of (_ ∷ ρ) (suc i) = value-of ρ i
+
+  bump : Value → Value
+  bump (num n) = num (suc n)
+  bump (two _ _) = num zero
+
+  field₀ field₁ : Value → Value
+  field₀ (two v _) = v
+  field₀ (num _) = num zero
+  field₁ (two _ v) = v
+  field₁ (num _) = num zero
+
+  -- The values of global definitions.
+  Table : Set
+  Table = ℕ → Value
+
+  mutual
+    eval : Table → Env → Expr → Value
+    eval δ ρ (var i) = value-of ρ i
+    eval δ ρ (lit n) = num n
+    eval δ ρ (succ e) = bump (eval δ ρ e)
+    eval δ ρ (pair e₀ e₁) = two (eval δ ρ e₀) (eval δ ρ e₁)
+    eval δ ρ (hidden e) = field₀ (eval δ ρ e)
+    eval δ ρ (shown e) = field₁ (eval δ ρ e)
+    eval δ ρ (open-pair e b) = opened δ ρ (eval δ ρ e) b
+    eval δ ρ (def i) = δ i
+    eval δ ρ (apply _ b a) = eval δ (eval δ ρ a ∷ ρ) b
+
+    opened : Table → Env → Value → Expr → Value
+    opened δ ρ (two v w) b = eval δ (w ∷ v ∷ ρ) b
+    opened δ ρ (num _) b = num zero
+
+  -- Remove erased parts: erased fields and arguments become 0, and so does
+  -- a projection of an erased field, which only erased code contains.
+  erase : Expr → Expr
+  erase (var i) = var i
+  erase (lit n) = lit n
+  erase (succ e) = succ (erase e)
+  erase (pair _ e₁) = pair (lit zero) (erase e₁)
+  erase (hidden _) = lit zero
+  erase (shown e) = shown (erase e)
+  erase (open-pair e b) = open-pair (erase e) (erase b)
+  erase (def i) = def i
+  erase (apply erased b _) = apply erased (erase b) (lit zero)
+  erase (apply runtime b a) = apply runtime (erase b) (erase a)
+
+  -- Two values agree except inside erased fields.
+  data Same : Value → Value → Set where
+    num : ∀ n → Same (num n) (num n)
+    two : ∀ {v v′ w w′} → Same w w′ → Same (two v w) (two v′ w′)
+
+  -- Environments agree on runtime variables, up to erased fields.
+  data Agree : Context → Env → Env → Set where
+    [] : Agree [] [] []
+    runtime : ∀ {Γ ρ σ v w} → Same v w → Agree Γ ρ σ →
+      Agree (runtime ∷ Γ) (v ∷ ρ) (w ∷ σ)
+    erased : ∀ {Γ ρ σ v w} → Agree Γ ρ σ → Agree (erased ∷ Γ) (v ∷ ρ) (w ∷ σ)
+
+  -- Tables agree on runtime definitions.
+  Tables : Globals → Table → Table → Set
+  Tables G δ ε = ∀ i → G i ≡ runtime → Same (δ i) (ε i)
+
+  value-of-agrees : ∀ {G Γ ρ σ i} → Agree Γ ρ σ → Uses G run-time Γ (var i) →
+    Same (value-of ρ i) (value-of σ i)
+  value-of-agrees (runtime s _) here-runtime = s
+  value-of-agrees (runtime _ a) (there u) = value-of-agrees a u
+  value-of-agrees (erased a) (there u) = value-of-agrees a u
+
+  bump-same : ∀ {v w} → Same v w → Same (bump v) (bump w)
+  bump-same (num n) = num (suc n)
+  bump-same (two _) = num zero
+
+  field₁-same : ∀ {v w} → Same v w → Same (field₁ v) (field₁ w)
+  field₁-same (num n) = num zero
+  field₁-same (two s) = s
+
+  -- The erased program, on one environment and table, computes what the
+  -- source computes on any that agree on runtime parts.
+  mutual
+    sound : ∀ {G Γ δ ε ρ σ e} → Uses G run-time Γ e → Tables G δ ε →
+      Agree Γ ρ σ → Same (eval δ ρ (erase e)) (eval ε σ e)
+    sound u@here-runtime t a = value-of-agrees a u
+    sound u@(there _) t a = value-of-agrees a u
+    sound lit t a = num _
+    sound (succ u) t a = bump-same (sound u t a)
+    sound (pair _ u) t a = two (sound u t a)
+    sound (shown u) t a = field₁-same (sound u t a)
+    sound (open-pair ue ub) t a = opened-sound ub t a (sound ue t a)
+    sound (def-runtime {i = i} r) t a = t i r
+    sound (apply {q = erased} ub _) t a = sound ub t (erased a)
+    sound (apply {q = runtime} ub ua) t a = sound ub t (runtime (sound ua t a) a)
+
+    opened-sound : ∀ {G Γ δ ε ρ σ b v w} →
+      Uses G run-time (runtime ∷ erased ∷ Γ) b → Tables G δ ε → Agree Γ ρ σ →
+      Same v w → Same (opened δ ρ v (erase b)) (opened ε σ w b)
+    opened-sound ub t a (num n) = num zero
+    opened-sound ub t a (two s) = sound ub t (runtime s (erased a))
+
+  -- Runtime numbers do not depend on erased variables, erased fields, or
+  -- erased definitions.
+  data Fits : Context → Env → Set where
+    [] : Fits [] []
+    _∷_ : ∀ {q Γ ρ} v → Fits Γ ρ → Fits (q ∷ Γ) (v ∷ ρ)
+
+  same-refl : ∀ v → Same v v
+  same-refl (num n) = num n
+  same-refl (two v w) = two (same-refl w)
+
+  reflexive : ∀ {Γ ρ} → Fits Γ ρ → Agree Γ ρ ρ
+  reflexive [] = []
+  reflexive {runtime ∷ _} (v ∷ f) = runtime (same-refl v) (reflexive f)
+  reflexive {erased ∷ _} (_ ∷ f) = erased (reflexive f)
+
+  same-num : ∀ {n w} → Same (num n) w → w ≡ num n
+  same-num (num n) = refl
+
+  chain : ∀ {u v w} → Same u v → Same u w → Same v w
+  chain (num n) (num .n) = num n
+  chain (two s) (two s′) = two (chain s s′)
+
+  noninterference : ∀ {G Γ δ ε ρ σ e n} → Uses G run-time Γ e → Fits Γ ρ →
+    Tables G δ ε → Agree Γ ρ σ → eval δ ρ e ≡ num n → eval ε σ e ≡ num n
+  noninterference {δ = δ} u f t a result =
+    same-num (at result
+      (chain (sound u (λ i _ → same-refl (δ i)) (reflexive f)) (sound u t a)))
+    where
+      at : ∀ {n v w} → v ≡ num n → Same v w → Same (num n) w
+      at refl s = s
+
+  data Empty : Set where
+
+  -- g (w a b) = a reads the erased field at runtime and is refused.
+  read-erased : Uses (λ _ → runtime) run-time [] (open-pair (pair (lit 1) (lit 2)) (var 1)) →
+    Empty
+  read-erased (open-pair _ (there ()))
+
+  -- So is hidden (r 1 2) and a call of an erased definition.
+  project-erased : Uses (λ _ → runtime) run-time [] (hidden (pair (lit 1) (lit 2))) → Empty
+  project-erased ()
+
+  call-erased : Uses (λ _ → erased) run-time [] (def 0) → Empty
+  call-erased (def-runtime ())
+
+  -- Reading the kept field, and passing the erased one to an erased
+  -- parameter, are accepted.
+  read-kept : Uses (λ _ → runtime) run-time [] (open-pair (pair (lit 1) (lit 2)) (var 0))
+  read-kept = open-pair (pair lit lit) here-runtime
+
+  pass-erased : Uses (λ _ → erased) run-time []
+    (open-pair (pair (def 0) (lit 2)) (apply erased (var 1) (var 1)))
+  pass-erased = open-pair (pair def-erased lit) (apply (there here-runtime) (there here-erased))
