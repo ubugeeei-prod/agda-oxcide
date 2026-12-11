@@ -2,7 +2,7 @@ let describe, equal_string, require = Test.(describe, equal_string, require)
 let failf = Test.failf
 
 type expectation =
-  | Check of int * string * string
+  | Check of (int, string) result
   | Hir of string list
   | Lossless of string
 
@@ -14,271 +14,204 @@ let cases =
         ".x/fixtures/git/agda2hs/lib/containers/agda";
       ],
       Check
-        ( 1,
-          "",
-          ".x/fixtures/git/agda2hs/lib/base/Haskell/Prelude.agda:98:17: \
-           typing: expected an expression\n" ) );
+        (Error
+           ".x/fixtures/git/agda2hs/lib/base/Haskell/Prelude.agda:98:17: \
+            typing: expected an expression\n") );
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Law/Applicative.agda",
       [
         ".x/fixtures/git/agda2hs/lib/base";
         ".x/fixtures/git/agda2hs/lib/containers/agda";
       ],
       Check
-        ( 1,
-          "",
-          ".x/fixtures/git/agda2hs/lib/base/Haskell/Law/Applicative/Def.agda:14:5: \
-           typing: unsupported syntax: declaration overlap\n" ) );
+        (Error
+           ".x/fixtures/git/agda2hs/lib/base/Haskell/Law/Applicative/Def.agda:14:5: \
+            typing: unsupported syntax: declaration overlap\n") );
     ( ".x/fixtures/git/agda_categories/src/Categories/2-Category.agda",
       [
         ".x/fixtures/git/agda_categories/src";
         ".x/fixtures/git/standard_library/src";
       ],
       Check
-        ( 1,
-          "",
-          ".x/fixtures/git/agda_categories/src/Categories/Morphism/IsoEquiv.agda:72:21: \
-           typing: too many arguments: the remaining type is y ≃ x\n" ) );
+        (Error
+           ".x/fixtures/git/agda_categories/src/Categories/Functor/Properties.agda:30:71: \
+            typing: Category C.o C.ℓ C.e is not a function type, but it is \
+            applied\n") );
     ( ".x/fixtures/git/agda_categories/src/Categories/Bicategory/Construction/Spans.agda",
       [
         ".x/fixtures/git/agda_categories/src";
         ".x/fixtures/git/standard_library/src";
       ],
       Check
-        ( 1,
-          "",
-          ".x/fixtures/git/agda_categories/src/Categories/Bicategory/Construction/Spans.agda:349:23: \
-           syntax: expected a binder name\n" ) );
+        (Error
+           ".x/fixtures/git/agda_categories/src/Categories/Bicategory/Construction/Spans.agda:349:23: \
+            syntax: expected a binder name\n") );
     ( ".x/fixtures/git/agda_categories/src/Categories/Category/CMonoidEnriched.agda",
       [
         ".x/fixtures/git/agda_categories/src";
         ".x/fixtures/git/standard_library/src";
       ],
       Check
-        ( 1,
-          "",
-          ".x/fixtures/git/agda_categories/src/Categories/Category/CMonoidEnriched.agda:30:3: \
-           typing: this declaration cannot stand before the last field of a \
-           record\n" ) );
+        (Error
+           ".x/fixtures/git/agda_categories/src/Categories/Category/CMonoidEnriched.agda:30:3: \
+            typing: this declaration cannot stand before the last field of a \
+            record\n") );
     ( ".x/fixtures/git/agda_categories/src/Categories/Category/Construction/Path.agda",
       [
         ".x/fixtures/git/agda_categories/src";
         ".x/fixtures/git/standard_library/src";
       ],
       Check
-        ( 1,
-          "",
-          ".x/fixtures/git/standard_library/src/Relation/Binary/Construct/Closure/Transitive.agda:99:8: \
-           typing: not in scope: Plus\n" ) );
+        (Error
+           ".x/fixtures/git/standard_library/src/Relation/Binary/Construct/Closure/Transitive.agda:99:8: \
+            typing: not in scope: Plus\n") );
     ( ".x/fixtures/git/agda_categories/src/Categories/Category/Instance/FinCatShapes.agda",
       [
         ".x/fixtures/git/agda_categories/src";
         ".x/fixtures/git/standard_library/src";
       ],
       Check
-        ( 1,
-          "",
-          ".x/fixtures/git/agda_categories/src/Categories/Utils/EqReasoning.agda:39:22: \
-           typing: cannot match on a value of type _45953 ℓa ℓb ℓr ℓs A B R S \
-           a b c d x y z w f g eq₁ eq₂ eq₃ eq₄: it is not a defined datatype\n"
-        ) );
+        (Error
+           ".x/fixtures/git/agda_categories/src/Categories/Utils/EqReasoning.agda:39:22: \
+            typing: cannot match on a value of type _45953 ℓa ℓb ℓr ℓs A B R S \
+            a b c d x y z w f g eq₁ eq₂ eq₃ eq₄: it is not a defined datatype\n")
+    );
     ( ".x/fixtures/git/agda_categories/src/Categories/Category/Instance/Simplex.agda",
       [
         ".x/fixtures/git/agda_categories/src";
         ".x/fixtures/git/standard_library/src";
       ],
-      Check
-        ( 0,
-          "checked \
-           .x/fixtures/git/agda_categories/src/Categories/Category/Instance/Simplex.agda \
-           (80 definitions)\n",
-          "" ) );
+      Check (Ok 80) );
     ( ".x/fixtures/git/agda_categories/src/Categories/Multi/Category/Indexed.agda",
       [
         ".x/fixtures/git/agda_categories/src";
         ".x/fixtures/git/standard_library/src";
       ],
       Check
-        ( 1,
-          "",
-          ".x/fixtures/git/agda_categories/src/Categories/Multi/Category/Indexed.agda:30:54: \
-           typing: x0 .fst , x0 .fst !=< x0\n" ) );
+        (Error
+           ".x/fixtures/git/agda_categories/src/Categories/Multi/Category/Indexed.agda:30:54: \
+            typing: x0 .fst , x0 .fst !=< x0\n") );
+    ( ".x/fixtures/git/agda_categories/src/Categories/Morphism/IsoEquiv.agda",
+      [
+        ".x/fixtures/git/agda_categories/src";
+        ".x/fixtures/git/standard_library/src";
+      ],
+      Check (Ok 113) );
+    ( ".x/fixtures/git/agda_categories/src/Categories/Object/Initial.agda",
+      [
+        ".x/fixtures/git/agda_categories/src";
+        ".x/fixtures/git/standard_library/src";
+      ],
+      Check (Ok 202) );
     ( ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda",
       [ ".x/fixtures/git/cubical" ],
       Check
-        ( 1,
-          "",
-          ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda:353:27: \
-           syntax: unsupported syntax: record update expression\n" ) );
+        (Error
+           ".x/fixtures/git/cubical/Cubical/Data/Int/Divisibility.agda:353:27: \
+            syntax: unsupported syntax: record update expression\n") );
     ( ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda",
       [ ".x/fixtures/git/cubical" ],
       Check
-        ( 1,
-          "",
-          ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda:203:31: syntax: \
-           expected an expression\n" ) );
+        (Error
+           ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda:203:31: \
+            syntax: expected an expression\n") );
     ( ".x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Composition.agda",
       [ ".x/fixtures/git/standard_library/src" ],
-      Check
-        ( 0,
-          "checked \
-           .x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Composition.agda \
-           (2401 definitions)\n",
-          "" ) );
+      Check (Ok 2401) );
     ( ".x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Terminal.agda",
       [ ".x/fixtures/git/standard_library/src" ],
-      Check
-        ( 0,
-          "checked \
-           .x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Terminal.agda \
-           (28 definitions)\n",
-          "" ) );
+      Check (Ok 28) );
     ( ".x/fixtures/git/standard_library/src/Algebra/Properties/CommutativeMonoid/Sum.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check
-        ( 1,
-          "",
-          ".x/fixtures/git/standard_library/src/Data/Vec/Functional/Relation/Binary/Pointwise/Properties.agda:127:3: \
-           typing: the type of the generated with-function is not well-formed: \
-           an unsolved metavariable\n" ) );
+        (Error
+           ".x/fixtures/git/standard_library/src/Data/Vec/Functional/Relation/Binary/Pointwise/Properties.agda:127:3: \
+            typing: the type of the generated with-function is not \
+            well-formed: an unsolved metavariable\n") );
     ( ".x/fixtures/git/standard_library/src/Algebra/Properties/CommutativeSemiring/Binomial.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check
-        ( 1,
-          "",
-          ".x/fixtures/git/standard_library/src/Data/Nat/Combinatorics/Specification.agda:69:10: \
-           typing: this is not a pattern\n" ) );
+        (Error
+           ".x/fixtures/git/standard_library/src/Data/Nat/Combinatorics/Specification.agda:69:10: \
+            typing: this is not a pattern\n") );
     ( ".x/fixtures/git/standard_library/src/Data/Container/Any.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check
-        ( 1,
-          "",
-          ".x/fixtures/git/standard_library/src/Data/Container/Combinator/Properties.agda:44:62: \
-           typing: x0 .fst , (< (λ x → x0 .snd x .fst) , curry x6 x5 x2 (x4 \
-           .Position (x0 .fst)) (λ x → x3 .Position (x0 .snd x .fst)) (λ x → \
-           x1) (λ x → x0 .snd (x .fst) .snd (x .snd)) >) !=< x0\n" ) );
+        (Error
+           ".x/fixtures/git/standard_library/src/Data/Container/Combinator/Properties.agda:44:62: \
+            typing: x0 .fst , (< (λ x → x0 .snd x .fst) , curry x6 x5 x2 (x4 \
+            .Position (x0 .fst)) (λ x → x3 .Position (x0 .snd x .fst)) (λ x → \
+            x1) (λ x → x0 .snd (x .fst) .snd (x .snd)) >) !=< x0\n") );
     ( ".x/fixtures/git/standard_library/src/Data/Container/Indexed/Relation/Binary/Equality/Setoid.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check
-        ( 1,
-          "",
-          ".x/fixtures/git/standard_library/src/Data/Container/Indexed/Relation/Binary/Pointwise.agda:43:7: \
-           typing: cannot decide whether the constructor refl applies: _ .fst \
-           ≟ _ .fst\n" ) );
+        (Error
+           ".x/fixtures/git/standard_library/src/Data/Container/Indexed/Relation/Binary/Pointwise.agda:43:7: \
+            typing: cannot decide whether the constructor refl applies: _ .fst \
+            ≟ _ .fst\n") );
     ( ".x/fixtures/git/standard_library/src/Data/Fin/Show.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check
-        ( 1,
-          "",
-          ".x/fixtures/git/standard_library/src/Data/Nat/Show.agda:29:1: \
-           typing: the clauses of one function need the same number of \
-           arguments\n" ) );
+        (Error
+           ".x/fixtures/git/standard_library/src/Data/Nat/Show.agda:29:1: \
+            typing: the clauses of one function need the same number of \
+            arguments\n") );
     ( ".x/fixtures/git/standard_library/src/Data/Graph/Acyclic.agda",
       [ ".x/fixtures/git/standard_library/src" ],
-      Check
-        ( 0,
-          "checked \
-           .x/fixtures/git/standard_library/src/Data/Graph/Acyclic.agda (45 \
-           definitions)\n",
-          "" ) );
+      Check (Ok 45) );
     ( ".x/fixtures/git/standard_library/src/Data/List/Instances.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check
-        ( 1,
-          "",
-          ".x/fixtures/git/standard_library/src/Relation/Binary/TypeClasses.agda:13:25: \
-           typing: unexpected hidden argument\n" ) );
+        (Error
+           ".x/fixtures/git/standard_library/src/Relation/Binary/TypeClasses.agda:13:25: \
+            typing: unexpected hidden argument\n") );
     ( ".x/fixtures/git/standard_library/src/Data/List/Relation/Binary/Sublist/DecPropositional.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check
-        ( 1,
-          "",
-          ".x/fixtures/git/standard_library/src/Data/List/Relation/Binary/Sublist/Heterogeneous/Properties.agda:610:23: \
-           typing: this is not a pattern\n" ) );
+        (Error
+           ".x/fixtures/git/standard_library/src/Data/List/Relation/Binary/Sublist/Heterogeneous/Properties.agda:610:23: \
+            typing: this is not a pattern\n") );
     ( ".x/fixtures/git/standard_library/src/Data/List/Relation/Ternary/Interleaving/Propositional.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check
-        ( 1,
-          "",
-          ".x/fixtures/git/standard_library/src/Data/List/Relation/Binary/Permutation/Propositional/Properties.agda:100:5: \
-           typing: unexpected token after a declaration\n" ) );
+        (Error
+           ".x/fixtures/git/standard_library/src/Data/List/Relation/Binary/Permutation/Propositional/Properties.agda:100:5: \
+            typing: unexpected token after a declaration\n") );
     ( ".x/fixtures/git/standard_library/src/Data/Product/Effectful/Right.agda",
       [ ".x/fixtures/git/standard_library/src" ],
-      Check
-        ( 0,
-          "checked \
-           .x/fixtures/git/standard_library/src/Data/Product/Effectful/Right.agda \
-           (83 definitions)\n",
-          "" ) );
+      Check (Ok 83) );
     ( ".x/fixtures/git/standard_library/src/Data/Product/Relation/Binary/Pointwise/Dependent/WithK.agda",
       [ ".x/fixtures/git/standard_library/src" ],
-      Check
-        ( 0,
-          "checked \
-           .x/fixtures/git/standard_library/src/Data/Product/Relation/Binary/Pointwise/Dependent/WithK.agda \
-           (5 definitions)\n",
-          "" ) );
+      Check (Ok 5) );
     ( ".x/fixtures/git/standard_library/src/Data/Rational/Unnormalised.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check
-        ( 1,
-          "",
-          ".x/fixtures/git/standard_library/src/Data/Rational/Unnormalised/Base.agda:42:20: \
-           typing: unsupported: record directive pattern\n" ) );
+        (Error
+           ".x/fixtures/git/standard_library/src/Data/Rational/Unnormalised/Base.agda:42:20: \
+            typing: unsupported: record directive pattern\n") );
     ( ".x/fixtures/git/standard_library/src/Data/Record.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check
-        ( 1,
-          "",
-          ".x/fixtures/git/standard_library/src/Data/Record.agda:52:13: \
-           typing: Signature is not strictly positive: it occurs to the left \
-           of an arrow or under an unknown operator in the constructor _,_∶_\n"
-        ) );
+        (Error
+           ".x/fixtures/git/standard_library/src/Data/Record.agda:52:13: \
+            typing: Signature is not strictly positive: it occurs to the left \
+            of an arrow or under an unknown operator in the constructor _,_∶_\n")
+    );
     ( ".x/fixtures/git/standard_library/src/Data/Vec/Effectful/Foldable.agda",
       [ ".x/fixtures/git/standard_library/src" ],
-      Check
-        ( 0,
-          "checked \
-           .x/fixtures/git/standard_library/src/Data/Vec/Effectful/Foldable.agda \
-           (9 definitions)\n",
-          "" ) );
+      Check (Ok 9) );
     ( ".x/fixtures/git/standard_library/src/Data/Vec/Relation/Binary/Equality/Cast.agda",
       [ ".x/fixtures/git/standard_library/src" ],
-      Check
-        ( 0,
-          "checked \
-           .x/fixtures/git/standard_library/src/Data/Vec/Relation/Binary/Equality/Cast.agda \
-           (17 definitions)\n",
-          "" ) );
+      Check (Ok 17) );
     ( ".x/fixtures/git/standard_library/src/Function/HalfAdjointEquivalence.agda",
       [ ".x/fixtures/git/standard_library/src" ],
-      Check
-        ( 0,
-          "checked \
-           .x/fixtures/git/standard_library/src/Function/HalfAdjointEquivalence.agda \
-           (28 definitions)\n",
-          "" ) );
+      Check (Ok 28) );
     ( ".x/fixtures/git/standard_library/src/Relation/Binary/HeterogeneousEquality/Quotients.agda",
       [ ".x/fixtures/git/standard_library/src" ],
-      Check
-        ( 0,
-          "checked \
-           .x/fixtures/git/standard_library/src/Relation/Binary/HeterogeneousEquality/Quotients.agda \
-           (149 definitions)\n",
-          "" ) );
+      Check (Ok 149) );
     ( ".x/fixtures/git/standard_library/src/Relation/Binary/Properties/StrictTotalOrder.agda",
       [ ".x/fixtures/git/standard_library/src" ],
-      Check
-        ( 0,
-          "checked \
-           .x/fixtures/git/standard_library/src/Relation/Binary/Properties/StrictTotalOrder.agda \
-           (111 definitions)\n",
-          "" ) );
-    ( "agda-oxcide/semantics/elab/binders.agda",
-      [],
-      Check
-        ( 0,
-          "checked agda-oxcide/semantics/elab/binders.agda (25 definitions)\n",
-          "" ) );
+      Check (Ok 111) );
+    ("agda-oxcide/semantics/elab/binders.agda", [], Check (Ok 25));
     ( ".x/fixtures/git/standard_library/src/Data/List/Kleene/AsList.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Hir
@@ -476,7 +409,8 @@ let () =
     (fun (file, includes, expectation) ->
       let action, arguments, status =
         match expectation with
-        | Check (status, _, _) -> ("check", [ "check" ], status)
+        | Check (Ok _) -> ("check", [ "check" ], 0)
+        | Check (Error _) -> ("check", [ "check" ], 1)
         | Hir _ -> ("dump HIR", [ "dump"; "hir" ], 0)
         | Lossless error ->
             ("dump syntax", [ "dump"; "lossless" ], if error = "" then 0 else 1)
@@ -501,9 +435,15 @@ let () =
             (Printf.sprintf "expected exit %d, got diagnostics %S" status
                result.stderr);
           match expectation with
-          | Check (_, output, error) ->
-              equal_string ~expected:error result.stderr;
-              equal_string ~expected:output result.stdout
+          | Check (Ok count) ->
+              let expected =
+                Printf.sprintf "checked %s (%d definitions)\n" file count
+              in
+              equal_string ~expected result.stdout;
+              equal_string ~expected:"" result.stderr
+          | Check (Error message) ->
+              equal_string ~expected:message result.stderr;
+              equal_string ~expected:"" result.stdout
           | Hir fragments ->
               equal_string ~expected:"" result.stderr;
               require
