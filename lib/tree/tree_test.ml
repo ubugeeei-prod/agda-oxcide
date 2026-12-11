@@ -170,7 +170,22 @@ let () =
       let root = Tree.root (example ()).tree in
       List.iter
         (fun index -> assert_eq ~expected:None (Tree.child root index))
-        [ -1; 4; max_int ]);
+        [ -1; 4; max_int ];
+      (* A token has no children, and a node has no text of its own. *)
+      let name = Tree.child root 0 |> unwrap in
+      equal_int ~expected:0 (Tree.child_count name);
+      assert_eq ~expected:None (Tree.child name 0);
+      assert_eq ~expected:None (Tree.token_text root));
+  it "should lead a child view back to its parent and green node" (fun () ->
+      let { tree; children; _ } = example () in
+      let root = Tree.root tree in
+      assert_eq ~expected:None (Option.map Tree.offset (Tree.parent root));
+      Array.iteri
+        (fun index green ->
+          let view = Tree.child root index |> unwrap in
+          same green (Tree.green view);
+          same tree (Tree.green (Tree.parent view |> unwrap)))
+        children);
   it "should find the token holding each byte past zero-width children"
     (fun () ->
       (* Conformance with `at-byte` in tree.agda: the upper-bound search

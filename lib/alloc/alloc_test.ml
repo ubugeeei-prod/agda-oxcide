@@ -63,6 +63,7 @@ let () =
       let _ = Alloc.alloc arena ~size:8 ~alignment:1 in
       Alloc.reset arena;
       equal_int ~expected:0 (Alloc.used arena);
+      equal_int ~expected:8 (Alloc.capacity arena);
       let again = Alloc.alloc arena ~size:8 ~alignment:1 in
       equal_int ~expected:0 again.#offset;
       equal_int ~expected:8 (Alloc.used arena));

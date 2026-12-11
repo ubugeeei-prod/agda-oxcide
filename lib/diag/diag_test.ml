@@ -43,6 +43,22 @@ let () =
         (not (String.contains report '\027'))
         "plain rendering emitted ANSI";
       Snap.check ~file:".snap/rich.snap" ~path:"lib/diag/.snap/rich.snap" report);
+  it "should show each related label with its location and excerpt" (fun () ->
+      let diagnosis = example () in
+      let primary = diagnosis.primary in
+      let related =
+        {
+          Diag.span =
+            Diag.span
+              ~source:(Source.of_string "-- λ\nvalue = Set\n")
+              ~path:"other.agda" ~start:6 ~length:5 ~line:2 ~column:1 ();
+          message = "declared here";
+        }
+      in
+      let report = Diag.render Rich { diagnosis with related = [ related ] } in
+      assert_contains report "  ├─ related: other.agda:2:1";
+      assert_contains report "⟦value⟧ = Set";
+      assert_contains report primary.message);
   it "should distinguish an empty replacement from a space" (fun () ->
       let diagnosis = example () in
       let fix = List.hd diagnosis.fixes in

@@ -99,6 +99,27 @@ let () =
           if outside then assert_eq ~expected:Unknown (get known row column)
         done
       done);
+  it "should reject rows whose columns repeat, go back, or leave the matrix"
+    (fun () ->
+      List.iter
+        (fun columns ->
+          (* A narrow matrix stores dense rows, a wide one sparse rows. *)
+          List.iter
+            (fun cells ->
+              invalid_argument (fun () ->
+                  ignore
+                    (matrix_rows ~rows:1 ~columns (fun _ emit ->
+                         let rec each = function
+                           | [] -> ()
+                           | column :: rest ->
+                               emit column Lt;
+                               each rest
+                         in
+                         each cells [@nontail]))))
+            [ [ 1; 1 ]; [ 2; 0 ]; [ columns ]; [ -1 ] ])
+        [ 3; 20_000 ];
+      invalid_argument (fun () ->
+          ignore (matrix_rows ~rows:(-1) ~columns:2 (fun _ _ -> ()))));
   it "should compose sparse rows with dense and sparse rows" (fun () ->
       let wide = 144 in
       let first =
