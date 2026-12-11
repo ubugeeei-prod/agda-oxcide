@@ -162,6 +162,21 @@ let () =
       match (expression "λ ()").form with
       | Concrete.Absurd_lambda Concrete.Explicit -> ()
       | _ -> fail "an absurd lambda");
+  it "should name a lambda argument that a pattern takes apart" (fun () ->
+      match (expression "λ p@(a , b) q → p").form with
+      | Concrete.Lambda
+          ( [
+              {
+                names = [ _ ];
+                pattern = Some { form = Concrete.Paren _; _ };
+                visibility = Explicit;
+                _;
+              };
+              { names = [ _ ]; pattern = None; _ };
+            ],
+            _ ) ->
+          ()
+      | _ -> fail "an as-pattern lambda binder");
   it "should take hidden lambda arguments apart by patterns" (fun () ->
       (match (expression "λ {(a , b) c} d → a").form with
       | Concrete.Lambda

@@ -385,6 +385,15 @@ and binders ?(lambda_patterns = false) ?(stop_at_let = false) cursor =
       bindings := typed_bindings cursor !bindings
     else
       match kind cursor with
+      | Lex.Name
+        when lambda_patterns
+             && raw_kind cursor (cursor.position + 1) = Lex.At
+             && raw_kind cursor (cursor.position + 2) = Lex.Left_paren ->
+          (* [λ p@(a , b) → …] names the argument and takes it apart. *)
+          let name = take cursor in
+          ignore (take cursor);
+          let binding = pattern_binding cursor Explicit in
+          bindings := { binding with names = [ name ] } :: !bindings
       | Lex.Name | Lex.Underscore ->
           bindings :=
             free_binding cursor Explicit ~irrelevant:false None :: !bindings

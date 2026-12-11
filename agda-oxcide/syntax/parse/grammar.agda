@@ -170,3 +170,10 @@ let-do n = do
 
 let-do-β : let-do 1 ≡ 3
 let-do-β = refl
+
+-- λ p@(a , b) names the pair and its parts.
+swap-named : Σ ℕ (λ _ → ℕ) → Σ (Σ ℕ (λ _ → ℕ)) (λ _ → ℕ)
+swap-named = λ p@(a , b) → p , b
+
+swap-named-β : swap-named (1 , 2) ≡ ((1 , 2) , 2)
+swap-named-β = refl
