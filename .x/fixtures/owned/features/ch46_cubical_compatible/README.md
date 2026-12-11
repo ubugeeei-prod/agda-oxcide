@@ -18,10 +18,10 @@ option. ex01, ex03, and ex05 are libraries that later cases import.
 
 ## agx status
 
-Checked at the commit that added this chapter. agx accepts all 5 libraries
-and importers that Agda accepts, except ex02, which stops at "unsupported:
+Checked at the commit that added this chapter. Of the 5 accept cases,
+agx accepts ex01, ex03, ex05, and ex08. ex02 stops at "unsupported:
 option --cubical". Of the 4 reject cases, agx rejects ex07 for the
-expected reason, refuses ex04 and ex06 as unsupported `--cubical`, and
-accepts ex09.
+expected reason. It refuses ex04 and ex06 as unsupported `--cubical`, and
+it accepts ex09.
 
 Parity bug: agx accepts ex09, which ignores the coinfective import check.
