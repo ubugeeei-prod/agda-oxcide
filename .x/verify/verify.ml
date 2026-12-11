@@ -622,7 +622,7 @@ let native_build ~mode ~format =
   in
   [ "dune"; "build"; "--no-buffer" ]
   @ flags @ [ "@all"; "@runtest" ]
-  @ if format then [ "@fmt"; "@@self" ] else []
+  @ if format then [ "@fmt"; "@lint"; "@@self" ] else []
 
 (* Replay what the concurrent build has written so far, then follow it until
    it exits. The phase reports the build's own elapsed time. *)
@@ -691,16 +691,18 @@ let check_native progress ~mode ~format =
   in
   native_cases := count_cases output
 
-let self_rules () =
-  print_endline "(rule (alias self)";
-  print_endline " (deps (sandbox always) (:specs";
-  List.iter
-    (fun path -> Printf.printf "  %S\n" ("../" ^ with_extension ".agda" path))
-    (implementations ());
+let emit_check_rule ~alias ~action sources =
+  Printf.printf "(rule (alias %s)\n" alias;
+  print_endline " (deps (sandbox always) (:sources";
+  List.iter (fun path -> Printf.printf "  %S\n" ("../" ^ path)) sources;
   print_endline " ))";
-  print_endline
-    " (action (ignore-stdout (chdir %{workspace_root}\n\
-    \  (run %{exe:../agda-oxcide/bin/agx.exe} check %{specs})))))"
+  Printf.printf " (action (chdir %%{workspace_root}\n  %s)))\n" action
+
+let self_rule () =
+  emit_check_rule ~alias:"self"
+    ~action:
+      "(ignore-stdout (run %{exe:../agda-oxcide/bin/agx.exe} check %{sources}))"
+    (List.map (with_extension ".agda") (implementations ()))
 
 let check_oracle agda =
   let version = String.trim (run [ agda; "--numeric-version" ]) in
@@ -799,8 +801,15 @@ let development_path path =
          "lib/snap";
        ]
 
-let check_io_boundaries () =
-  let root = "agda-oxcide/bin/agx.ml" in
+let io_sources () =
+  List.concat_map files [ "agda-oxcide"; "lib" ]
+  |> List.filter (fun path ->
+         path <> "agda-oxcide/bin/agx.ml"
+         && (not (development_path path))
+         && (suffix ".ml" path || suffix ".mli" path)
+         && not (suffix "_test.ml" path || suffix "_test.mli" path))
+
+let check_io_boundaries paths =
   let handler = "agda-oxcide/bin/cli_io.ml" in
   let host_modules =
     [
@@ -1133,14 +1142,23 @@ let check_io_boundaries () =
       visitor.structure visitor structure;
       check_retained_state structure
   in
-  List.concat_map files [ "agda-oxcide"; "lib" ]
-  |> List.iter (fun path ->
-         if
-           path <> root
-           && (not (development_path path))
-           && (suffix ".ml" path || suffix ".mli" path)
-           && not (suffix "_test.ml" path || suffix "_test.mli" path)
-         then check path)
+  List.iter check paths
+
+let io_rules () =
+  let module Directories = Map.Make (String) in
+  let groups =
+    List.fold_right
+      (fun path groups ->
+        Directories.update (Filename.dirname path)
+          (fun group -> Some (path :: Option.value ~default:[] group))
+          groups)
+      (io_sources ()) Directories.empty
+  in
+  Directories.iter
+    (fun _ paths ->
+      emit_check_rule ~alias:"lint"
+        ~action:"(run %{exe:../.x/verify/verify.exe} io-audit %{sources})" paths)
+    groups
 
 let library_direction ~from ~dependency =
   let development = development_path from in
@@ -1282,7 +1300,6 @@ let check_all ~mode progress agda =
           native :=
             Some (start_background ~mode (native_build ~mode ~format:true));
           check_naming ();
-          check_io_boundaries ();
           Printf.sprintf "%d pinned fixtures" (check_fixtures ()));
       let background = Option.get !native in
       check_toolchain progress;
@@ -1366,7 +1383,7 @@ let parse_invocation () =
       options "agda" Incremental arguments
   | _ -> None
 
-let main () =
+let verification () =
   let action, agda, mode =
     Option.value ~default:("invalid", "agda", Incremental) (parse_invocation ())
   in
@@ -1394,8 +1411,9 @@ let main () =
           "");
       print_logs ();
       0
-  | "self-rules" ->
-      self_rules ();
+  | "check-rules" ->
+      self_rule ();
+      io_rules ();
       0
   | "fixtures" ->
       phase progress "Check fixture revisions and notices" (fun () ->
@@ -1416,7 +1434,7 @@ let main () =
       0
   | "io-boundaries" ->
       phase progress "Check production I/O boundaries" (fun () ->
-          check_io_boundaries ();
+          check_io_boundaries (io_sources ());
           "");
       0
   | "licenses" ->
@@ -1426,6 +1444,13 @@ let main () =
   | _ ->
       prerr_endline usage;
       2
+
+let main () =
+  match Array.to_list Sys.argv with
+  | _ :: "io-audit" :: (_ :: _ as paths) ->
+      check_io_boundaries paths;
+      0
+  | _ -> verification ()
 
 let () =
   let code =

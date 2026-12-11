@@ -3,11 +3,11 @@
 ; The generator scans .x, so load its output outside that tree.
 
 (subdir
- verify_specs
- (dynamic_include ../.x/verify/generate/self.inc))
+ verify_rules
+ (dynamic_include ../.x/verify/generate/checks.inc))
 
 (alias
  (name self)
  (deps
-  (alias verify_specs/self)
+  (alias verify_rules/self)
   (alias .x/verify/self)))

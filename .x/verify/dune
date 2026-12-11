@@ -48,15 +48,17 @@
  (rule
   (deps
    (glob_files_rec ../../../lib/*.ml)
+   (glob_files_rec ../../../lib/*.mli)
    (glob_files_rec ../../../agda-oxcide/*.ml)
+   (glob_files_rec ../../../agda-oxcide/*.mli)
    (glob_files_rec ../../*.ml)
    (sandbox always))
   (action
    (with-stdout-to
-    self.inc
+    checks.inc
     (chdir
      %{workspace_root}
-     (run %{exe:../verify.exe} self-rules))))))
+     (run %{exe:../verify.exe} check-rules))))))
 
 (rule
  (alias self)

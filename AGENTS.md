@@ -101,10 +101,10 @@ See `/Users/nishimura/.codex/RTK.md` for the local shell convention.
 - Use `Result` for expected boundary failures. Only a missing optional input
   continues a search. Keep resource exhaustion, protocol failures, I/O
   failures, and semantic diagnostics distinct through reporting.
-- Run `./x check` to enforce the production source boundary with the OxCaml
-  AST audit. Developer tools and test fixtures can own their own process
-  resources. Runtime synchronization and owned memory mutation remain
-  available within libraries.
+- Run `dune build @lint` for the production I/O boundary audit. `./x check`
+  includes the same incremental OxCaml AST checks. Developer tools and test
+  fixtures can own their own process resources. Runtime synchronization and
+  owned memory mutation remain available within libraries.
 
 ## Parse input into domain values
 
