@@ -24,4 +24,7 @@ strict one-sided solution, reject a successor cycle, and roll back a trial
 that uses the opposite bound. Agda 2.8.0 also rejects a one-sided source
 whose implicit level remains ambiguous.
 
+The [compatibility replay and performance samples](../bench/history/2026_12_11_reciprocal_universe_bounds/README.md)
+record the affected roots, first diagnostics, and costs on accepted controls.
+
 [Agda 2.8.0 level equality and bound simplification](https://github.com/agda/agda/blob/v2.8.0/src/full/Agda/TypeChecking/Conversion.hs#L1549-L1574)
