@@ -3,6 +3,7 @@
 module document_imports where
 
 open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.Bool using (Bool; true; false)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Nat using (Nat)
@@ -36,3 +37,18 @@ only-missing-continues rest = refl
 
 refusal-stops : ∀ rest → resolve (refused ∷ rest) ≡ refused
 refusal-stops rest = refl
+
+-- The disk event is relevant only to a recorded dependency with no overlay.
+refresh : Maybe Nat → Bool → Bool
+refresh (just _) _ = false
+refresh nothing affected = affected
+
+open-file-ignores-disk-event : ∀ snapshot affected →
+  refresh (just snapshot) affected ≡ false
+open-file-ignores-disk-event snapshot affected = refl
+
+closed-dependency-refreshes : refresh nothing true ≡ true
+closed-dependency-refreshes = refl
+
+unrelated-file-ignored : refresh nothing false ≡ false
+unrelated-file-ignored = refl

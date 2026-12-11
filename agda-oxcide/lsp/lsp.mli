@@ -1,5 +1,5 @@
 type t
-(** A serial LSP session over the shared workspace. Full-text synchronization,
+(** A serial LSP session over the shared workspace. Incremental synchronization,
     versioned diagnostics, formatting edits, flat document symbols, and checked
     proof actions use the same cached syntax. Proof actions require negotiated
     support for code-action literals and versioned document edits. *)
@@ -34,12 +34,14 @@ type step = { messages : Json.t list; exit_code : int option }
 (** The messages to send, in order, and the exit status once the session has
     exited. *)
 
-val receive : t -> string -> step
+val receive : ?files:files @ local -> t -> string -> step
 (** Handle one JSON body. Malformed or oversized JSON is answered with a
     protocol error. *)
 
-val handle : t -> Json.t -> step
-(** An exited session ignores input and returns its recorded status. *)
+val handle : ?files:files @ local -> t -> Json.t -> step
+(** Handle one message with the host's file reader scoped to this call. Supply
+    the same file view on initialization and subsequent calls to enable watched
+    imports. An exited session returns its recorded status. *)
 
 val encode : Json.t -> string
 (** Encode one outgoing message, substituting a protocol error when the original

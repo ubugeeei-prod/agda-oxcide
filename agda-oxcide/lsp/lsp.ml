@@ -1,12 +1,14 @@
 open Wire
 
 type phase = Created | Running | Shutdown | Exited of int
+type watch_registration = Inactive | On_initialized | Awaiting_response
 
 type t = {
   workspace : Workspace.t;
   sync : Sync.t;
   mutable phase : phase;
   mutable proof_actions : bool;
+  mutable watch_registration : watch_registration;
 }
 
 type files = Sync.files = {
@@ -26,6 +28,7 @@ let create ?workspace () =
     sync = Sync.create workspace;
     phase = Created;
     proof_actions = false;
+    watch_registration = Inactive;
   }
 
 let supports_proof_actions capabilities =
@@ -46,10 +49,18 @@ let supports_proof_actions capabilities =
   in
   versioned && literals
 
-let initialize session request =
+let initialize session ~watch_files request =
   let value = params request in
   let capabilities = require_object (required value "capabilities") in
   session.proof_actions <- supports_proof_actions capabilities;
+  let watched_files =
+    object_path capabilities [ "workspace"; "didChangeWatchedFiles" ]
+  in
+  if
+    watch_files
+    && Json.object_member watched_files "dynamicRegistration"
+       = Some (Json.bool true)
+  then session.watch_registration <- On_initialized;
   session.phase <- Running;
   object_
     [
@@ -74,15 +85,59 @@ let initialize session request =
           ] );
     ]
 
+let watch_method = "workspace/didChangeWatchedFiles"
+let watch_id = Json.string "agx-watch-imports"
+
+let register_watcher session =
+  match session.watch_registration with
+  | Inactive | Awaiting_response -> []
+  | On_initialized ->
+      session.watch_registration <- Awaiting_response;
+      let watcher = object_ [ ("globPattern", Json.string "**/*.agda") ] in
+      let registration =
+        object_
+          [
+            ("id", watch_id);
+            ("method", Json.string watch_method);
+            ("registerOptions", object_ [ ("watchers", Json.array [ watcher ]) ]);
+          ]
+      in
+      [
+        object_
+          [
+            ("jsonrpc", Json.string "2.0");
+            ("id", watch_id);
+            ("method", Json.string "client/registerCapability");
+            ( "params",
+              object_ [ ("registrations", Json.array [ registration ]) ] );
+          ];
+      ]
+
+let watch_response session value =
+  if
+    session.watch_registration = Awaiting_response
+    && Json.member value "jsonrpc" = Some (Json.string "2.0")
+    && Json.member value "method" = None
+    && Json.member value "id" = Some watch_id
+  then
+    match (Json.member value "result", Json.member value "error") with
+    | Some Json.Null, None | None, Some (Json.Object _) ->
+        session.watch_registration <- Inactive;
+        true
+    | _ -> false
+  else false
+
 let open_document session value = snd (document session.workspace value)
 
 type method_kind =
   | Initialize
+  | Initialized
   | Exit
   | Ignore
   | Open
   | Change
   | Close
+  | Watched_files
   | Shutdown_request
   | Format
   | Symbols
@@ -92,10 +147,12 @@ type method_kind =
 let method_kind = function
   | "initialize" -> Initialize
   | "exit" -> Exit
-  | "initialized" | "$/cancelRequest" | "$/setTrace" -> Ignore
+  | "initialized" -> Initialized
+  | "$/cancelRequest" | "$/setTrace" -> Ignore
   | "textDocument/didOpen" -> Open
   | "textDocument/didChange" -> Change
   | "textDocument/didClose" -> Close
+  | "workspace/didChangeWatchedFiles" -> Watched_files
   | "shutdown" -> Shutdown_request
   | "textDocument/formatting" -> Format
   | "textDocument/documentSymbol" -> Symbols
@@ -103,7 +160,7 @@ let method_kind = function
   | _ -> Unknown
 
 let is_notification = function
-  | Exit | Ignore | Open | Change | Close -> true
+  | Initialized | Exit | Ignore | Open | Change | Close | Watched_files -> true
   | Initialize | Shutdown_request | Format | Symbols | Actions | Unknown ->
       false
 
@@ -139,11 +196,14 @@ let serve session (files @ local) (request : Json_rpc.request) method_ ~reply
   if is_notification method_ && not notification then
     raise (Request_error (-32600, "method requires a notification"));
   match method_ with
+  | Initialized -> register_watcher session
   | Ignore -> []
   | Open -> Sync.did_open session.sync files (Sync.parse_open (params request))
   | Change -> Sync.did_change session.sync files (params request)
   | Close ->
       Sync.did_close session.sync files (open_document session (params request))
+  | Watched_files ->
+      Sync.did_change_watched_files session.sync files (params request)
   | Shutdown_request when not notification ->
       session.phase <- Shutdown;
       reply Json.null
@@ -192,7 +252,10 @@ let dispatch session (files @ local) (request : Json_rpc.request) =
       | Exited _ -> []
       | Created ->
           if method_ = Initialize && not notification then
-            reply (initialize session request)
+            let watch_files =
+              match files with Some _ -> true | None -> false
+            in
+            reply (initialize session ~watch_files request)
           else if notification then []
           else reject (-32002) "server is not initialized"
       | Shutdown ->
@@ -207,24 +270,24 @@ let step session messages =
       (match session.phase with Exited code -> Some code | _ -> None);
   }
 
-let handle_with_files session (files @ local) value =
+let handle ?(files @ local) session value =
   match session.phase with
   | Exited _ -> step session []
   | Created | Running | Shutdown ->
       let messages =
-        try dispatch session files (Json_rpc.request value)
-        with Json_rpc.Invalid_request ->
+        try
+          if watch_response session value then []
+          else dispatch session files (Json_rpc.request value)
+        with Json_rpc.Invalid_request | Json.Duplicate_member _ ->
           [ Json_rpc.error ~id:Json.null ~code:(-32600) "invalid request" ]
       in
       step session messages
 
-let handle session value = handle_with_files session None value
-
-let receive_with_files session (files @ local) body =
+let receive ?(files @ local) session body =
   match session.phase with
   | Exited _ -> step session []
   | Created | Running | Shutdown -> (
-      try handle_with_files session files (Json.parse body) with
+      try handle ?files session (Json.parse body) with
       | Json.Error _ ->
           step session
             [ Json_rpc.error ~id:Json.null ~code:(-32700) "invalid JSON" ]
@@ -234,8 +297,6 @@ let receive_with_files session (files @ local) body =
               Json_rpc.error ~id:Json.null ~code:(-32001)
                 "message resource budget exhausted";
             ])
-
-let receive session body = receive_with_files session None body
 
 let encode message =
   try Json.render message
@@ -260,7 +321,7 @@ let run ?(files @ local) session ~(next @ local) ~(send @ local) =
     match next () with
     | None -> 1
     | Some body -> (
-        let result = receive_with_files session files body in
+        let result = receive ?files session body in
         send_messages result.messages;
         match result.exit_code with Some code -> code | None -> loop ())
   in

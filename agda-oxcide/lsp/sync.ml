@@ -3,6 +3,7 @@
 
 open Wire
 module Files = Map.Make (String)
+module Paths = Document_imports.Paths
 
 type files = Document_imports.files = {
   includes : string list @@ global;
@@ -137,7 +138,7 @@ let refresh_dependents sync (files @ local) changed =
         let messages =
           match entry.checked with
           | Some checked
-            when path <> changed
+            when (not (Paths.mem path changed))
                  && Document_imports.affected checked.dependencies changed ->
               let error = check_file sync files path entry in
               diagnostics entry.document error :: messages
@@ -146,6 +147,40 @@ let refresh_dependents sync (files @ local) changed =
         collect messages rest
   in
   collect [] (Files.to_seq sync.open_files) [@nontail]
+
+let did_change_watched_files sync (files @ local) value =
+  match files with
+  | None -> []
+  | Some files ->
+      let events =
+        match required value "changes" with
+        | Json.Array events -> events
+        | _ -> invalid "expected watched file changes array"
+      in
+      let rec collect paths remaining bytes = function
+        | [] -> paths
+        | event :: rest ->
+            if remaining = 0 then resource ();
+            let event = require_object event in
+            let kind = integer (required event "type") in
+            if kind < 1 || kind > 3 then
+              invalid "invalid watched file change type";
+            let uri = text (required event "uri") in
+            let bytes = bytes - String.length uri in
+            if bytes < 0 then resource ();
+            let paths =
+              match Document_imports.file_path uri with
+              | Some path
+                when Filename.check_suffix path ".agda"
+                     && not (Files.mem path sync.open_files) ->
+                  Paths.add path paths
+              | _ -> paths
+            in
+            collect paths (remaining - 1) bytes rest
+      in
+      let changed = collect Paths.empty 4096 (128 * 1024) events in
+      if Paths.is_empty changed then []
+      else refresh_dependents sync files changed [@nontail]
 
 let did_open sync (files @ local) { uri; version; source } =
   match (files, Document_imports.file_path uri) with
@@ -157,7 +192,8 @@ let did_open sync (files @ local) { uri; version; source } =
       let entry = { document; checked = None } in
       sync.open_files <- Files.add path entry sync.open_files;
       let error = check_file sync files path entry in
-      diagnostics document error :: refresh_dependents sync files path
+      diagnostics document error
+      :: refresh_dependents sync files (Paths.singleton path)
   | _ ->
       let document =
         Workspace.open_document sync.workspace ~uri ~version source
@@ -282,7 +318,7 @@ let close_file sync (files @ local) uri =
   match (files, Document_imports.file_path uri) with
   | Some files, Some path when Files.mem path sync.open_files ->
       sync.open_files <- Files.remove path sync.open_files;
-      refresh_dependents sync files path
+      refresh_dependents sync files (Paths.singleton path) [@nontail]
   | _ -> []
 
 let did_change sync (files @ local) value =
@@ -300,7 +336,8 @@ let did_change sync (files @ local) value =
                 | _ -> check_file sync files path entry
               in
               let current = diagnostics document error in
-              if changed then current :: refresh_dependents sync files path
+              if changed then
+                current :: refresh_dependents sync files (Paths.singleton path)
               else [ current ]
           | None -> [ standalone_diagnostics document ])
       | _ -> [ standalone_diagnostics document ])

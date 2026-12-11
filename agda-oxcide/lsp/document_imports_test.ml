@@ -75,4 +75,147 @@ let () =
           "untitled:Main.agda";
           "file:///project%00/Main.agda";
           "file://remote/project/Main.agda";
-        ])
+        ]);
+  it "should refresh only dependent documents when a closed import changes"
+    (fun () ->
+      let root = "file:///project/Main.agda" in
+      let other = "file:///project/Other.agda" in
+      let base = "file:///project/Base.agda" in
+      let good =
+        "module Base where\nopen import Agda.Builtin.Nat\nx : Nat\nx = 0\n"
+      in
+      let bad =
+        "module Base where\nopen import Agda.Builtin.Bool\nx : Bool\nx = true\n"
+      in
+      let disk = ref (Some good) in
+      let read path ~limit:_ =
+        let source =
+          match path with
+          | "/project/Base.agda" -> !disk
+          | "/project/Middle.agda" ->
+              Some "module Middle where\nopen import Base public\n"
+          | _ -> None
+        in
+        Ok (Option.map Source.of_string source)
+      in
+      let open_ uri text =
+        Json_rpc.notification ~method_:"textDocument/didOpen"
+          (Json.object_
+             [
+               ( "textDocument",
+                 Json.object_
+                   [
+                     ("uri", Json.string uri);
+                     ("languageId", Json.string "agda");
+                     ("version", Json.int 1);
+                     ("text", Json.string text);
+                   ] );
+             ])
+        |> Json.render
+      in
+      let watch events =
+        Json_rpc.notification ~method_:"workspace/didChangeWatchedFiles"
+          (Json.object_
+             [
+               ( "changes",
+                 Json.array
+                   (List.map
+                      (fun (uri, kind) ->
+                        Json.object_
+                          [ ("uri", Json.string uri); ("type", Json.int kind) ])
+                      events) );
+             ])
+        |> Json.render
+      in
+      let close =
+        Json_rpc.notification ~method_:"textDocument/didClose"
+          (Json.object_
+             [ ("textDocument", Json.object_ [ ("uri", Json.string base) ]) ])
+        |> Json.render
+      in
+      let initialized =
+        {|{"jsonrpc":"2.0","method":"initialized","params":{}}|}
+      in
+      let inputs =
+        [
+          ( Some good,
+            {|{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{"workspace":{"didChangeWatchedFiles":{"dynamicRegistration":true}}}}}|}
+          );
+          (Some good, initialized);
+          ( Some good,
+            {|{"jsonrpc":"2.0","id":"agx-watch-imports","result":null}|} );
+          (Some good, initialized);
+          ( Some good,
+            open_ root
+              "module Main where\n\
+               open import Agda.Builtin.Nat\n\
+               open import Middle\n\
+               n : Nat\n\
+               n = x\n" );
+          (Some good, open_ other "module Other where\nU : Set₁\nU = Set\n");
+          ( Some bad,
+            watch
+              [ (base, 2); (base, 2); ("file:///project/Unrelated.agda", 1) ] );
+          (Some good, watch [ (base, 2) ]);
+          (None, watch [ (base, 3) ]);
+          (Some good, watch [ (base, 1) ]);
+          (Some good, open_ base good);
+          (Some bad, watch [ (base, 2) ]);
+          (Some bad, close);
+          (Some bad, {|{"jsonrpc":"2.0","id":2,"method":"shutdown"}|});
+          (Some bad, {|{"jsonrpc":"2.0","method":"exit"}|});
+        ]
+      in
+      let files = { Lsp.includes = []; read } in
+      let session = Lsp.create () in
+      let steps =
+        List.map
+          (fun (source, body) ->
+            disk := source;
+            Lsp.receive ~files session body)
+          inputs
+      in
+      let last = List.hd (List.rev steps) in
+      assert_eq ~expected:(Some 0) last.exit_code;
+      let output =
+        List.concat_map (fun (step : Lsp.step) -> step.messages) steps
+      in
+      let method_ name value =
+        Json.member value "method" = Some (Json.string name)
+      in
+      let registration =
+        List.filter (method_ "client/registerCapability") output
+      in
+      Test.equal_int ~expected:1 (List.length registration);
+      let register = List.hd registration in
+      assert_eq
+        ~expected:
+          (Json.parse
+             {|{"jsonrpc":"2.0","id":"agx-watch-imports","method":"client/registerCapability","params":{"registrations":[{"id":"agx-watch-imports","method":"workspace/didChangeWatchedFiles","registerOptions":{"watchers":[{"globPattern":"**/*.agda"}]}}]}}|})
+        register;
+      assert_eq ~expected:[]
+        (List.filter (fun value -> Json.member value "error" <> None) output);
+      let diagnostics uri =
+        List.filter_map
+          (fun value ->
+            if method_ "textDocument/publishDiagnostics" value then
+              let params = Option.get (Json.member value "params") in
+              if Json.member params "uri" = Some (Json.string uri) then
+                Some params
+              else None
+            else None)
+          output
+      in
+      let counts =
+        List.map
+          (fun params ->
+            assert_eq
+              ~expected:(Some (Json.int 1))
+              (Json.member params "version");
+            match Json.member params "diagnostics" with
+            | Some (Json.Array diagnostics) -> List.length diagnostics
+            | _ -> Test.fail "expected diagnostics")
+          (diagnostics root)
+      in
+      assert_eq ~expected:[ 0; 1; 0; 1; 0; 0; 1 ] counts;
+      Test.equal_int ~expected:1 (List.length (diagnostics other)))

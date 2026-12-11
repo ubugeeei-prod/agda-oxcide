@@ -11,7 +11,7 @@ owned text index. Protocol output contains framed JSON only.
 | Module | Responsibility |
 | --- | --- |
 | `wire` | Request fields, protocol values, bounded message text |
-| `sync` | Open, full-text change, close, and published diagnostics |
+| `sync` | Document updates, watched file batches, and published diagnostics |
 | `document_imports` | Local file URI decoding, import lookup, and bounded dependency tracking |
 | `outline` | Flat document symbols in source order |
 | `edits` | Formatting edits and checked proof actions |
@@ -34,7 +34,19 @@ during a check, including missing candidates and transitive imports. Opening
 or closing a matching document, or changing its contents, refreshes affected
 diagnostics for their existing document versions. Byte-identical changes reuse
 the previous check. Clients must open an import to synchronize unsaved edits.
-Disk changes become visible on a subsequent check that reads the file.
+
+When the client supports dynamic registration, the server requests a
+`**/*.agda` watcher after initialization. The host sends
+`workspace/didChangeWatchedFiles` for creates, changes, and deletes.
+The server deduplicates local paths and republishes affected open documents
+once per batch at their existing versions. It ignores disk notifications for
+open overlays and can retry imports that were previously missing. Hosts can
+also forward notifications for include directories they watch.
+
+`Lsp.handle` and `Lsp.receive` take one protocol message with a scoped file
+reader. The native CLI starts the stdio loop through its typed `Serve_lsp`
+effect and provides the filesystem reader and framing at the executable
+boundary. A message-driven host can supply another reader and transport.
 
 Frames, JSON, document storage, semantic work, result count, diagnostic text,
 and response output have explicit limits. Invalid JSON can recover at the next
@@ -47,7 +59,7 @@ literals and versioned `documentChanges`; otherwise this capability is omitted.
 Search and output limits apply even when no candidate is found.
 
 Only implemented capabilities are advertised. This is an initial server for the
-documented dependent-function subset. Hover, completion, disk watching,
+documented dependent-function subset. Hover, completion,
 asynchronous scheduling, and preemptive cancellation
 are not implemented. The serial loop completes one bounded request before the
 next; it does not advertise or claim asynchronous cancellation.

@@ -14,10 +14,10 @@ let is_empty = function
   | Paths paths -> Paths.is_empty paths
   | Exhausted -> false
 
-let affected dependencies path =
+let affected dependencies changed =
   match dependencies with
-  | Paths paths -> Paths.mem path paths
-  | Exhausted -> true
+  | Paths paths -> not (Paths.disjoint changed paths)
+  | Exhausted -> not (Paths.is_empty changed)
 
 let normalize path =
   let rec components reversed = function
