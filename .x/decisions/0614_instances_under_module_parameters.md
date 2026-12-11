@@ -140,6 +140,9 @@ now names `eqList`.
 An overlap pragma inside an instance block, after the instance it marks,
 was refused; it is now taken as one after the block, which brings
 `Overlap1` and `Issue7250`.
+An anonymous instance with a signature, `_ : D Bool` and `_ = mkD true`
+in an instance block, was refused; it is now registered by its signature
+and never put in scope, so several can share a block, as in `Issue2498`.
 
 ## Evidence
 

@@ -717,13 +717,7 @@ and instances e ctx token (inner : Parse.declaration list) =
   List.iter
     (fun (declaration : Parse.declaration) ->
       match declaration.decl with
-      | Parse.Signature { names; _ } ->
-          List.iter
-            (fun name ->
-              if (not local) && (Lex.token e.tokens name).#kind = Lex.Underscore
-              then unsupported e name "an anonymous instance declaration")
-            names
-      | Parse.Clause _ -> ()
+      | Parse.Signature _ | Parse.Clause _ -> ()
       | Parse.Block (Parse.Postulate, _) -> ()
       (* An overlap pragma may follow the instance it marks, as in Agda's
          Overlap1. *)
@@ -759,10 +753,10 @@ and instances e ctx token (inner : Parse.declaration list) =
         declarations_hiding e ctx inner (fun token id ->
             if local then
               Instances.register_scoped e ctx token None id ctx.level
-            else (
-              fresh e token "_" Definition;
-              declare e "_" (global_entity id ctx.level 0);
-              Instances.register ~prefix:ctx.level e token id)))
+            else if not (List.mem id e.instance_declared) then
+              (* An anonymous instance is no name in scope, and its
+                 signature, if any, has already registered it. *)
+              Instances.register ~prefix:ctx.level e token id))
   in
   (* A mutual block declares the signatures of its instance blocks first. *)
   if
