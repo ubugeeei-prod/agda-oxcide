@@ -722,44 +722,42 @@ and partial_element st id spine =
 (* Upstream compares partial elements only where their formula holds
    ([compareTermOnFace]). The formula of [primPOr i j u v] is [i ∨ j]. For
    every assignment of endpoints to variables that makes a conjunction of
-   [i] true, the other side must equal [u] there, and likewise for [j] and
-   [v]. Each side is applied to the canonical proof, which an irrelevant
-   argument cannot inspect. Without a decomposition into variables, the
-   two sides are compared as written. *)
+   [i] or of [j] true, both sides must agree there. The system reduces to
+   [u] or [v] when the assignment makes its face [i1]; a face that keeps an
+   atom which is no variable leaves it stuck. Each side is applied to the
+   canonical proof, which an irrelevant argument cannot inspect. A face that
+   waits for a metavariable is compared once it is solved. *)
 and unify_on_faces st solving level id spine other =
   let names =
     match (global st id).definition with
     | Primitive (Partial_union names) -> names
     | _ -> raise (Internal "partial element")
   in
+  let system = VDef (id, spine) in
   match arguments_of spine with
-  | [ _; left_face; right_face; _; left; right ] -> (
+  | [ _; left_face; right_face; _; _; _ ] -> (
       match (face_maps st left_face, face_maps st right_face) with
       | Some left_maps, Some right_maps ->
           let proof = VDef (erased, []) in
-          let compare element maps =
-            List.iter
-              (fun map ->
-                let at value =
-                  apply st (substitute_faces st names level map value) proof
-                in
-                unify st solving level (at other) (at element))
-              maps
-          in
-          compare left left_maps;
-          compare right right_maps
-      | _ ->
-          let system = VDef (id, spine) in
-          if not (same st level system other) then
-            postpone st solving level system other)
+          List.iter
+            (fun map ->
+              let at value =
+                apply st (substitute_faces st names level map value) proof
+              in
+              unify st solving level (at other) (at system))
+            (left_maps @ right_maps)
+      | _ -> postpone st solving level system other)
   | _ -> raise (Internal "partial element")
 
 (* The assignments of endpoints to variables that make an interval value
-   [i1]: one for each consistent conjunction of its normal form. [None]
-   when an atom is not a variable. *)
+   [i1]: one for each conjunction of its normal form whose variables are
+   consistent. As in upstream's [forallFaceMaps], an atom that is no
+   variable stays an assumption of its conjunction and assigns nothing.
+   [None] when an atom waits for a metavariable. *)
 and face_maps st value =
   let form = interval_form st value in
-  if not (interval_canonical form) then None
+  if List.exists (List.exists (fun (atom, _) -> interval_blocked st atom)) form
+  then None
   else
     Some
       (List.filter_map
@@ -772,7 +770,7 @@ and face_maps st value =
                    | Some other when other <> positive -> None
                    | Some _ -> Some map
                    | None -> Some ((variable, positive) :: map))
-               | _ -> None)
+               | map, _ -> map)
              (Some []) clause)
          form)
 

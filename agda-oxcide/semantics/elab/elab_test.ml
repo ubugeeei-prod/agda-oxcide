@@ -803,6 +803,69 @@ let () =
          \  Sub Bool (i ∨ (i ∧ j))\n\
          \    (λ { (i = i1) → true ; (i = i1) (j = i1) → true })\n\
           two i j x = x\n"));
+  (* Pinned Agda 2.8.0 gives each verdict below. *)
+  it "should compare a partial element on its faces against a variable"
+    (fun () ->
+      let sub = interval ^ "open import Agda.Builtin.Cubical.Sub\n" in
+      let ends left right =
+        "(λ { (i = i0) → " ^ left ^ " ; (i = i1) → " ^ right ^ " })"
+      in
+      let into system =
+        "f : (i : I) (u : Partial (i ∨ ~ i) Bool) → Sub Bool (i ∨ ~ i) u →\n\
+        \  Sub Bool (i ∨ ~ i) " ^ system ^ "\nf i u x = x\n"
+      and from system =
+        "g : (i : I) (u : Partial (i ∨ ~ i) Bool) →\n  Sub Bool (i ∨ ~ i) "
+        ^ system ^ " → Sub Bool (i ∨ ~ i) u\ng i u x = x\n"
+      in
+      accepts ~options:cubical
+        (sub ^ into (ends "u 1=1" "u 1=1") ^ from (ends "u 1=1" "u 1=1"));
+      rejects ~options:cubical (sub ^ into (ends "u 1=1" "true")) "!=<";
+      rejects ~options:cubical (sub ^ from (ends "true" "u 1=1")) "!=<");
+  (* As upstream's [forallFaceMaps], a face atom that is no variable assigns
+     nothing, so the system stays stuck there and equals only itself. A
+     contradictory conjunction has no face to compare on. *)
+  it "should compare a system on a face that is no variable" (fun () ->
+      let sub =
+        interval ^ "open import Agda.Builtin.Cubical.Sub\npostulate h : I → I\n"
+      in
+      let system face left right =
+        "(primPOr " ^ face ^ " (λ _ → " ^ left ^ ") (λ _ → " ^ right ^ "))"
+      in
+      let cast formula from into =
+        sub ^ "f : (i j : I) → Sub Bool (" ^ formula ^ ") " ^ from
+        ^ " →\n  Sub Bool (" ^ formula ^ ") " ^ into ^ "\nf i j x = x\n"
+      in
+      let stuck = system "(h i) (~ h i)" "true" "true" in
+      accepts ~options:cubical (cast "h i ∨ ~ h i" stuck stuck);
+      rejects ~options:cubical (cast "h i ∨ ~ h i" "(λ _ → true)" stuck) "!=<";
+      rejects ~options:cubical
+        (cast "h i ∨ i"
+           (system "(h i) i" "true" "true")
+           (system "(h i) i" "false" "true"))
+        "!=<";
+      accepts ~options:cubical
+        (cast "(i ∧ i) ∨ j" "(λ _ → true)" (system "(i ∧ i) j" "true" "true"));
+      rejects ~options:cubical
+        (cast "(i ∧ i) ∨ j" "(λ _ → true)" (system "(i ∧ i) j" "false" "true"))
+        "!=<";
+      accepts ~options:cubical
+        (cast "(i ∧ ~ i) ∨ j" "(λ _ → true)"
+           (system "(i ∧ ~ i) j" "false" "true")));
+  it "should keep a neutral path application apart from another head" (fun () ->
+      let path =
+        interval
+        ^ "open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)\n\
+           postulate\n\
+          \  A : Set\n\
+          \  a : A\n\
+          \  q : I → A\n"
+      in
+      rejects ~options:cubical
+        (path ^ "bad : (p : a ≡p a) (i : I) → p i ≡ q i\nbad p i = refl\n")
+        "p i ≡ p i !=< p i ≡ q i";
+      rejects ~options:cubical
+        (path ^ "bad : (p : a ≡p a) (i : I) → q i ≡ p i\nbad p i = refl\n")
+        "q i ≡ q i !=< q i ≡ p i");
   it "should declare the Kan operations but refuse them at use" (fun () ->
       rejects ~options:cubical
         (interval
