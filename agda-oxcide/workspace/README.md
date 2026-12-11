@@ -1,8 +1,8 @@
 # Document workspace
 
 Keep a bounded collection of versioned source documents with typed dependency
-queries for scanning, parsing, checking, proving, formatting, linting,
-and UTF-16 positions. Equal source text reuses published objects; edits invalidate
+queries for scanning, parsing, checking, proving, formatting, linting, and
+UTF-16 positions. Equal source text reuses published objects; edits invalidate
 the stages that read that document. All workflows retain the same token owner.
 
 Versions increase strictly while a document is open. Rejected changes preserve
