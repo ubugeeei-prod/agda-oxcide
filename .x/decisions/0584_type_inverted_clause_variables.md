@@ -65,11 +65,11 @@ Pinned Agda 2.8.0 and agx agree on the `metas` test:
 - accepted: the same inside `module _ {a} {B : Set a} (S : B → B → Set)`;
 - rejected: `∃⟨ P ⟩` for `P : A → A`, with `A → A !=< A → Arrows …`.
 
-`compat_a4/p/N5.agda` now checks. `∀[ R ⇒ R ]` and `∀[ R ⇒ (S on f) ]`
-check with module parameters, and with `R` and `S` generalized as in
-`Data.List.Fresh` (`compat_a5/p/FR13.agda`). `Data.List.Fresh` gets
-past line 81. It now stops at 217:26, where `cons _ (fromList rs) …`
-leaves the head open while `fromList` is still being defined.
+`compat_a4/p/N5.agda` now checks, and `∀[ R ⇒ (S on f) ]` checks under
+module parameters. These are the changes that landed in `6b240e4b`.
 
-The stdlib sweep stays at 966 modules accepted, with no regressions. The
-modules that import `Data.List.Fresh` now stop at its line 217.
+Correction: an earlier version of this record said that `FR13.agda`
+checks with `R` and `S` generalized and that `Data.List.Fresh` gets as
+far as line 217. Both claims were measured with a stray binary and do not
+hold on main. `Data.List.Fresh` still stops at 81:29. The stdlib count
+reported with them was unverified as well.
