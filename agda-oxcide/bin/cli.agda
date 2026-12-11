@@ -33,3 +33,38 @@ hit-stops source rest = refl
 
 -- The model takes the candidate results as input. The executable tests
 -- exercise path resolution, read limits, and status and output ordering.
+
+-- A CLIF response reaches stdout only after a successful complete check and
+-- a successful native dump of the local entry.
+data Check : Set where
+  rejected checked : Check
+
+data Entry : Set where
+  missing local : Entry
+
+data Native : Set where
+  refused limited failed : Native
+  rendered : Nat → Native
+
+data Publication : Set where
+  withheld : Publication
+  written : Nat → Publication
+
+publish-clif : Check → Entry → Native → Publication
+publish-clif checked local (rendered bytes) = written bytes
+publish-clif _ _ _ = withheld
+
+reject-withholds : (entry : Entry) (result : Native) →
+  publish-clif rejected entry result ≡ withheld
+reject-withholds entry result = refl
+
+missing-withholds : (result : Native) →
+  publish-clif checked missing result ≡ withheld
+missing-withholds result = refl
+
+limit-withholds : publish-clif checked local limited ≡ withheld
+limit-withholds = refl
+
+complete-publishes : (bytes : Nat) →
+  publish-clif checked local (rendered bytes) ≡ written bytes
+complete-publishes bytes = refl

@@ -54,11 +54,19 @@ It shares cached analysis across diagnostics, formatting, and document symbols.
 See [the LSP implementation](../lsp/README.md) for capabilities and bounds.
 
 `agx dump lossless FILE` writes the token tree and concrete syntax.
-`agx dump hir FILE` writes the checked semantic environment. Both accept one
-file or `-` and write a versioned UTF-8 document to stdout. A rejected lossless
+`agx dump hir FILE` writes the checked semantic environment. Both write a
+versioned UTF-8 document to stdout. A rejected lossless
 parse still exposes its tokens on stdout and reports the diagnostic on stderr
-with exit status 1. HIR requires a successful check. Resource exhaustion
-returns status 3 with empty stdout. `--max-dump-bytes N` lowers the 1 MiB cap.
+with exit status 1. HIR requires a successful check.
+
+`agx dump clif FILE` checks the entire source and lowers its top-level `main`.
+It handles the closed Boolean and bounded Nat subsets described in the
+[native backend](../native/README.md). Unsupported entry points produce a
+native diagnostic and status 1. The command writes official CLIF for the host
+calling convention after Cranelift verifies the lowered function.
+
+All dump commands accept one file or `-`. Resource exhaustion returns status
+3 with empty stdout. `--max-dump-bytes N` lowers the 1 MiB output cap.
 
 **Human-readable dumps are for inspection and snapshot review.** The text can
 evolve with the renderer. Tool integrations use the typed, in-memory APIs.
@@ -67,10 +75,7 @@ The HIR listing puts types on declaration heads and case trees in braced
 bodies. `@name`, `#name`, `%0`, and `?0` identify definitions,
 constructors, local variables, and metavariables. [HIR dump syntax](../semantics/dump/README.md)
 
-The native backend exposes `Cranelift.dump` for programs built through its
-in-memory API. It emits CLIF using Cranelift's official writer. A
-source-to-Cranelift CLI requires checked Agda lowering. The review workflow
-covers all three representations. [Native backend](../native/README.md) ·
+The review workflow covers all three representations.
 [Snapshot review](../../lib/snap/README.md)
 
 The CLI composes reusable workflow libraries in this package. Checking,

@@ -5,14 +5,15 @@ let ( let+ ) result f = Result.map f result
 
 let usage =
   "Usage: agx <check|fmt|lint|prove> [OPTIONS] FILE...\n\
-  \       agx dump <lossless|hir> [OPTIONS] FILE\n\
+  \       agx dump <lossless|hir|clif> [OPTIONS] FILE\n\
   \       agx lsp"
 
 let dump_usage =
-  "Usage: agx dump <lossless|hir> [OPTIONS] FILE\n\n\
-   Print a human-readable dump for inspection and snapshot review."
+  "Usage: agx dump <lossless|hir|clif> [OPTIONS] FILE\n\n\
+   Print a human-readable dump for inspection and snapshot review.\n\
+   CLIF lowers the checked module's top-level main."
 
-type dump = Lossless | Hir
+type dump = Lossless | Hir | Clif
 type dump_request = { stage : dump; max_dump_bytes : int }
 
 type command_kind =
@@ -66,6 +67,7 @@ type failure =
       recovered_output : string;
     }
   | Tooling_limit of string
+  | Native_rejection of string * string
   | Needs_formatting of string
   | Lint_findings
   | Usage of string
@@ -78,6 +80,18 @@ let read_failure display = function
 
 let diagnostic_failure ?(recovered_output = "") display diagnostic =
   Diagnostic { display; diagnostic; recovered_output }
+
+let diagnostic_without_span kind message : Check.diagnostic =
+  {
+    kind;
+    source = None;
+    file = None;
+    start = 0;
+    length = 0;
+    line = 1;
+    column = 1;
+    message;
+  }
 
 let with_source ~read_source ~max_bytes budget path use =
   let display = if path = "-" then "<stdin>" else one_line path in
@@ -265,6 +279,12 @@ let format_failure ~mode ~color failure =
   | Tooling_limit display ->
       report 3
         (Printf.sprintf "%s: resource: tooling budget exhausted\n" display)
+  | Native_rejection (display, message) ->
+      let _, err =
+        render_source_diagnostic ~mode ~color ~kind:"native" ~status:1 display
+          (diagnostic_without_span Check.Typing message)
+      in
+      report 1 err
   | Needs_formatting display ->
       report 1 (Printf.sprintf "%s: needs formatting\n" display)
   | Lint_findings -> report 1 ""
@@ -302,20 +322,26 @@ let rec process_files process = function
 
 let dump_byte_limit = 1024 * 1024
 
-let dump_ir ~display ~max_bytes ~check { stage; max_dump_bytes } source =
+let native_entry checked path =
+  let syntax = Check.syntax checked in
+  let module_name =
+    match Parse.header syntax with
+    | Some (name, _) -> Parse.name_text (Parse.tokens syntax) name
+    | None -> Filename.remove_extension (Filename.basename path)
+  in
+  let name = module_name ^ ".main" in
+  let rec find id =
+    if id < Check.Hir.first_definition then None
+    else if String.equal (Check.Hir.global_name checked id) name then Some id
+    else find (id - 1)
+  in
+  find (Check.Hir.global_count checked - 1)
+
+let dump_ir ~path ~display ~max_bytes ~check { stage; max_dump_bytes } source =
   let dump_resource message =
     Error
       (diagnostic_failure display
-         {
-           Check.kind = Resource;
-           source = None;
-           file = None;
-           start = 0;
-           length = 0;
-           line = 1;
-           column = 1;
-           message;
-         })
+         (diagnostic_without_span Check.Resource message))
   in
   match stage with
   | Lossless -> (
@@ -337,6 +363,20 @@ let dump_ir ~display ~max_bytes ~check { stage; max_dump_bytes } source =
       match Hir_dump.render ~max_bytes:max_dump_bytes checked with
       | Ok text -> Ok text
       | Error error -> dump_resource (Hir_dump.error_message error))
+  | Clif -> (
+      let* checked = check source in
+      let* entry =
+        match native_entry checked path with
+        | Some entry -> Ok entry
+        | None ->
+            Error (Native_rejection (display, "expected a top-level main"))
+      in
+      match Clif_dump.render ~max_bytes:max_dump_bytes checked ~entry with
+      | Ok text -> Ok text
+      | Error (Clif_dump.Limit reason) -> dump_resource reason
+      | Error (Clif_dump.Unsupported reason) ->
+          Error (Native_rejection (display, "cannot lower main: " ^ reason))
+      | Error (Clif_dump.Backend_error reason) -> Error (Internal reason))
 
 let lint_source ~mode ~color ~display ~source tokens =
   let result = Lint.inspect tokens in
@@ -621,7 +661,7 @@ let execute ~reader
           let check =
             check_source ~read_import ~max_bytes ~includes budget ~path ~display
           in
-          let+ text = dump_ir ~display ~max_bytes ~check request source in
+          let+ text = dump_ir ~path ~display ~max_bytes ~check request source in
           write_stdout text)
         file
       |> finish
@@ -635,9 +675,11 @@ let main ~reader arguments =
   | [ _; "--help" ] | [ _; "-h" ] -> print_line usage
   | [ _; "--version" ] -> print_line "agx (development)"
   | [ _; "dump"; ("--help" | "-h") ] -> print_line dump_usage
-  | _ :: "dump" :: (("lossless" | "hir") as stage) :: _ ->
+  | _ :: "dump" :: (("lossless" | "hir" | "clif") as stage) :: _ ->
       use_binary_streams ();
-      let stage = if stage = "lossless" then Lossless else Hir in
+      let stage =
+        match stage with "lossless" -> Lossless | "hir" -> Hir | _ -> Clif
+      in
       parse_request (Dumping stage)
         (Array.sub arguments 2 (Array.length arguments - 2))
       |> execute ~reader

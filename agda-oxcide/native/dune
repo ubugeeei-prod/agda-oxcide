@@ -96,9 +96,22 @@
   agx-test)
  (deps lower_nat.agda))
 
+(library
+ (name clif_dump)
+ (public_name agx-native.clif_dump)
+ (modules clif_dump)
+ (modes native)
+ (libraries
+  agx-native.lower_bool
+  agx-native.lower_nat
+  agx-semantics.check
+  agx-semantics.core)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
 (install
  (section lib)
- (files cranelift.agda lower_bool.agda lower_nat.agda))
+ (files clif_dump.agda cranelift.agda lower_bool.agda lower_nat.agda))
 
 (install
  (section share)

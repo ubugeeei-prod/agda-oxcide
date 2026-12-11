@@ -153,7 +153,11 @@ bad p = value p
       List.iter
         (fun arguments ->
           containing (run_with_exit 0 arguments).stdout "human-readable dump")
-        [ [ "dump"; "--help" ]; [ "dump"; "hir"; "--help" ] ]);
+        [
+          [ "dump"; "--help" ];
+          [ "dump"; "hir"; "--help" ];
+          [ "dump"; "clif"; "--help" ];
+        ]);
   it "should dump the same IR from a file and from standard input" (fun () ->
       let identity = List.hd fixtures in
       let input = In_channel.with_open_bin identity In_channel.input_all in
@@ -174,6 +178,124 @@ bad p = value p
             "agx-ir hir v2\n",
             [ "\nfn @identity.identity :"; " → "; "return %0" ] );
         ]);
+  it "should dump checked Boolean and natural main definitions as official CLIF"
+    (fun () ->
+      let boolean =
+        Exec.with_directory (fun directory ->
+            let path = Filename.concat directory "Program.agda" in
+            write path
+              {|module Program where
+open import Agda.Builtin.Bool
+
+flip : Bool → Bool
+flip false = true
+flip true = false
+
+main : Bool
+main = flip false
+|};
+            run_with_exit ~environment:without_path 0 [ "dump"; "clif"; path ])
+      in
+      let natural =
+        run_with_exit ~environment:without_path
+          ~input:
+            {|open import Agda.Builtin.Nat
+
+main : Nat
+main = (8 + 9) * 3 - 9
+|}
+          0 [ "dump"; "clif"; "-" ]
+      in
+      equal_string ~expected:"" boolean.stderr;
+      equal_string ~expected:"" natural.stderr;
+      containing boolean.stdout "brif";
+      containing natural.stdout "imul";
+      let host = Exec.run [ "uname"; "-sm" ] in
+      require (host.status = Exec.Exited 0) host.stderr;
+      let name =
+        match String.trim host.stdout with
+        | "Darwin arm64" | "Darwin aarch64" -> "clif_apple_aarch64"
+        | "Darwin x86_64" | "Linux x86_64" | "Linux aarch64" | "Linux arm64" ->
+            "clif_system_v"
+        | host -> fail ("unsupported CLIF snapshot host " ^ host)
+      in
+      snapshot name
+        ("Boolean\n" ^ boolean.stdout ^ "\nNatural\n" ^ natural.stdout));
+  it "should select only the checked source module's top-level main" (fun () ->
+      Exec.with_directory (fun directory ->
+          let imported = Filename.concat directory "Support.agda" in
+          let root = Filename.concat directory "Root.agda" in
+          write imported
+            "module Support where\n\
+             open import Agda.Builtin.Nat\n\
+             main : Nat\n\
+             main = 42\n";
+          write root "module Root where\nopen import Support\n";
+          let missing =
+            run_with_exit 1 [ "dump"; "clif"; "--diagnostics"; "compact"; root ]
+          in
+          equal_string ~expected:"" missing.stdout;
+          containing missing.stderr "native: expected a top-level main";
+          write root
+            {|module Root where
+open import Agda.Builtin.Nat
+
+module Hidden where
+  main : Nat
+  main = 99
+
+main : Nat
+main = 7
+|};
+          let local = run_with_exit 0 [ "dump"; "clif"; root ] in
+          containing local.stdout "iconst.i64 7"));
+  it "should withhold CLIF for unchecked source and unsupported entries"
+    (fun () ->
+      let run source =
+        let result =
+          run_with_exit ~input:source 1
+            [ "dump"; "clif"; "--diagnostics"; "compact"; "-" ]
+        in
+        equal_string ~expected:"" result.stdout;
+        result.stderr
+      in
+      let base = "open import Agda.Builtin.Nat\nmain : Nat\nmain = 42\n" in
+      containing (run (base ^ "bad : Nat\nbad = ?\n")) "unsolved goal";
+      containing
+        (run "open import Agda.Builtin.Nat\npostulate main : Nat\n")
+        "native: cannot lower main";
+      containing (run "main : Set₁\nmain = Set\n") "native: cannot lower main";
+      let overflow =
+        Printf.sprintf
+          "open import Agda.Builtin.Nat\nmain : Nat\nmain = %d + 1\n" max_int
+      in
+      containing (run overflow)
+        "natural intermediate exceeds the native representation");
+  it "should publish CLIF only within the exact output and lowering limits"
+    (fun () ->
+      let input = "open import Agda.Builtin.Nat\nmain : Nat\nmain = 42\n" in
+      let complete = (run_with_exit ~input 0 [ "dump"; "clif"; "-" ]).stdout in
+      let bound bytes =
+        [ "dump"; "clif"; "--max-dump-bytes"; string_of_int bytes; "-" ]
+      in
+      let bytes = String.length complete in
+      let exact = run_with_exit ~input 0 (bound bytes) in
+      equal_string ~expected:complete exact.stdout;
+      let over = run_with_exit ~input 3 (bound (bytes - 1)) in
+      equal_string ~expected:"" over.stdout;
+      containing over.stderr "CLIF dump byte budget exhausted";
+      let source = Buffer.create 8_192 in
+      Buffer.add_string source
+        "open import Agda.Builtin.Nat\na0 : Nat\na0 = 0\n";
+      for index = 1 to 256 do
+        Printf.bprintf source "a%d : Nat\na%d = a%d\n" index index (index - 1)
+      done;
+      Buffer.add_string source "main : Nat\nmain = a256\n";
+      let limited =
+        run_with_exit ~input:(Buffer.contents source) 3 [ "dump"; "clif"; "-" ]
+      in
+      equal_string ~expected:"" limited.stdout;
+      containing limited.stderr "native lowering visit budget exhausted");
   it "should show recoverable syntax and withhold rejected checked HIR"
     (fun () ->
       let malformed =

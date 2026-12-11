@@ -16,6 +16,7 @@
   agx-syntax.parse
   agx-semantics.check
   agx-semantics.dump
+  agx-native.clif_dump
   agx-fmt
   agx-lint
   agx-prove)
@@ -56,6 +57,8 @@
  (libraries agx-exec agx-snap agx-test unix)
  (deps
   .snap/check_diagnostics.snap
+  .snap/clif_apple_aarch64.snap
+  .snap/clif_system_v.snap
   .snap/format.snap
   .snap/lint.snap
   .snap/projection_diagnostics.snap
@@ -76,4 +79,4 @@
 
 (install
  (section share)
- (files ../../LICENSE))
+ (files ../../LICENSE ../native/cranelift/notices.md))
