@@ -10,6 +10,20 @@ let constructor_kind = 9
 let type_kind = 10
 let function_kind = 12
 
+(* One protocol symbol for a declared name, located at its token. *)
+let symbol document ~name ~kind ~start ~length =
+  object_
+    [
+      ("name", Json.string name);
+      ("kind", Json.int kind);
+      ( "location",
+        object_
+          [
+            ("uri", Json.string (Workspace.uri document));
+            ("range", range document start length);
+          ] );
+    ]
+
 let symbols document =
   match Workspace.syntax document with
   | Error error when error.kind = Check.Resource -> resource ()
@@ -31,20 +45,9 @@ let symbols document =
           Option.get
             (Source.slice source ~start:token.#start ~length:token.#length)
         in
-        let symbol =
-          object_
-            [
-              ("name", Json.string name);
-              ("kind", Json.int kind);
-              ( "location",
-                object_
-                  [
-                    ("uri", Json.string (Workspace.uri document));
-                    ("range", range document token.#start token.#length);
-                  ] );
-            ]
-        in
-        pending := symbol :: !pending
+        pending :=
+          symbol document ~name ~kind ~start:token.#start ~length:token.#length
+          :: !pending
       in
       let signatures kind (declaration : Parse.declaration) =
         match declaration.decl with
