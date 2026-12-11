@@ -54,6 +54,10 @@ let eta_head term =
    Placeholders are negative indices and are never shifted. *)
 let rec same_shifted depth inner term needle =
   match (term, needle) with
+  (* Irrelevant arguments agree whatever their evidence, as in conversion. *)
+  | (Def left | App (Def left, _)), (Def right | App (Def right, _))
+    when left = Core.erased && right = Core.erased ->
+      true
   | Var left, Var right ->
       if right < 0 || right < inner then left = right else left = right + depth
   | Def left, Def right | Con left, Con right | Meta left, Meta right ->

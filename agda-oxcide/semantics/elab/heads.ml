@@ -301,7 +301,9 @@ let insert_instance e ctx token term (binder : binder) domain closure =
   let evidence =
     Instances.resolve e ctx token ~irrelevant:binder.irrelevant domain
   in
-  let argument = if binder.irrelevant then Def Core.erased else evidence in
+  let argument =
+    if binder.irrelevant then App (Def Core.erased, evidence) else evidence
+  in
   let value = eval e ctx argument in
   (App (term, argument), Core.instantiate e.core closure value)
 
@@ -326,10 +328,13 @@ let rec insert_hidden ~delay_erased e ctx pending term type_ =
         (Core.instantiate e.core closure (eval e ctx meta))
   | VPi (binder, domain, closure)
     when delay_erased && binder.visibility = Instance && binder.irrelevant ->
-      let request = (Core.origin e.core, domain) in
-      insert_hidden ~delay_erased e ctx (request :: pending)
-        (App (term, Def Core.erased))
-        (Core.instantiate e.core closure (VDef (Core.erased, [])))
+      let token = Core.origin e.core in
+      let evidence = Instances.irrelevant_evidence e ctx token in
+      let argument = App (Def Core.erased, evidence) in
+      insert_hidden ~delay_erased e ctx
+        ((token, domain, evidence) :: pending)
+        (App (term, argument))
+        (Core.instantiate e.core closure (eval e ctx argument))
   | VPi (binder, domain, closure) when binder.visibility = Instance ->
       let term, type_ =
         insert_instance e ctx (Core.origin e.core) term binder domain closure
@@ -352,8 +357,8 @@ let check_implicit e ctx token term type_ expected =
   | [] -> ()
   | requests ->
       List.iter
-        (fun (token, domain) ->
-          ignore (Instances.resolve e ctx token ~irrelevant:true domain))
+        (fun (token, domain, meta) ->
+          ignore (Instances.resolve ~meta e ctx token ~irrelevant:true domain))
         (List.rev requests));
   term
 
@@ -524,7 +529,8 @@ type operand =
   | Waiting of argument * value * bool * bool
       (** the domain, irrelevance, and erasure *)
   | Constrained of argument * value * value  (** the domain and placeholder *)
-  | Erased_instance of int * value  (** the call site and instance domain *)
+  | Erased_instance of int * value * term
+      (** the call site, instance domain, and evidence metavariable *)
 
 type prepared_operands =
   | End
@@ -662,9 +668,9 @@ let check_application ~check ~apply e ctx token term type_
   let checked operand =
     match operand with
     | Ready argument -> argument
-    | Erased_instance (token, domain) ->
-        ignore (Instances.resolve e ctx token ~irrelevant:true domain);
-        Def Core.erased
+    | Erased_instance (token, domain, meta) ->
+        ignore (Instances.resolve ~meta e ctx token ~irrelevant:true domain);
+        App (Def Core.erased, meta)
     | Waiting (argument, domain, true, erased) ->
         e.erasing <- e.erasing + 1;
         let proof =
@@ -962,10 +968,12 @@ let check_application ~check ~apply e ctx token term type_
       when binder.visibility = Instance
            && binder.irrelevant
            && match arguments with [] -> true | _ -> absurd_later arguments ->
+        let evidence = Instances.irrelevant_evidence e ctx token in
         plan term applied_family defer_functions
-          (Core.instantiate e.core closure (VDef (Core.erased, [])))
+          (Core.instantiate e.core closure
+             (eval e ctx (App (Def Core.erased, evidence))))
           arguments
-          (Erased_instance (token, domain) :: operands)
+          (Erased_instance (token, domain, evidence) :: operands)
     | ((VPi _ | VFlex _) as result), [] ->
         (* A metavariable can become a function with hidden arguments when
            its inputs are checked, as with [proj₁ p] for a pair of

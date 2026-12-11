@@ -670,7 +670,9 @@ and attempt_now e ~final obligation =
   let ctx = obligation.instance_ctx in
   (* A metavariable that unification has solved is still searched for, and
      the solution must be what the search finds, as Agda's [findInstance]
-     compares them. Irrelevant evidence is never compared. *)
+     compares them. That holds for an irrelevant goal too, whose solution
+     conversion may have taken from a checked witness; only proofs of a
+     proposition are equal regardless. *)
   let unsolved () =
     match
       (Core.force e.core obligation.instance_meta, obligation.instance_meta)
@@ -686,7 +688,7 @@ and attempt_now e ~final obligation =
   | exception Depth_exhausted message ->
       fail e obligation.instance_token message
   | Found term ->
-      if obligation.instance_relevant || unsolved () then (
+      if unsolved () || not (proposition e ctx obligation.instance_goal) then (
         Core.set_origin e.core obligation.instance_token;
         let found = eval e ctx term in
         match Core.equate e.core ctx.level obligation.instance_meta found with
@@ -724,14 +726,33 @@ let resolve_obligation e ~final obligation =
   e.instance_obligations <- origin.instance_obligations;
   solved
 
+(* The metavariable of an irrelevant instance argument, which stands under
+   [Core.erased] in the application. Conversion can solve it from a checked
+   witness, as Agda's [compareIrrelevant] assigns an irrelevant
+   metavariable, and the search then compares what it finds with that
+   solution. *)
+let irrelevant_evidence e ctx token =
+  Core.set_origin e.core token;
+  let id = Core.meta_count e.core in
+  let meta = Context.fresh_meta e.core ctx in
+  Core.mark_irrelevant_goal e.core id;
+  meta
+
 (* Inside a signature that is being generalized, an irrelevant goal waits
    until the generalizable variables are bound, as Agda's
    [computeGeneralization] runs under [postponeInstanceConstraints]: until
    then a candidate for [NonZero m] would fit [NonZero ?n] by unifying the
    two variables. *)
-let resolve e ctx token ~irrelevant domain =
+let resolve ?meta e ctx token ~irrelevant domain =
+  let meta =
+    match meta with
+    | Some meta -> meta
+    | None when irrelevant -> irrelevant_evidence e ctx token
+    | None ->
+        Core.set_origin e.core token;
+        Context.fresh_meta e.core ctx
+  in
   Core.set_origin e.core token;
-  let meta = Context.fresh_meta e.core ctx in
   require e ctx token ~depth:0 ~relevant:(not irrelevant)
     ~deferred:(irrelevant && e.generalizing <> None)
     (eval e ctx meta) domain;

@@ -187,6 +187,27 @@ field, so an instance can define it by a copattern, as agda2hs's
 feature cases accept 3 more, and the agda2hs conformance case moves on to
 a natural literal beyond the supported range.
 
+## Irrelevant goals that conversion solved
+
+An irrelevant instance argument was applied as a bare `Core.erased`, and
+its search ran on a metavariable that nothing else mentioned, so the
+search result was never compared with anything. Pinned Agda creates the
+metavariable in the application, lets `compareIrrelevant` assign it from
+a checked witness, and `findInstance` then compares the solution with the
+found instance at the goal's type. It rejects `bar b = foo b` for
+`foo : .{{c : C 0}} → Box (C 0) c → Nat` and `b : Box (C 0) c1` with
+`c1 != i of type C 0`, and with two instances `i1 i2` and
+`b : Box (C 0) i2` with `i2 != i1`: the first candidate serves an
+irrelevant goal and is compared afterwards. agx accepted both.
+
+The irrelevant argument is now `Core.erased` applied to its metavariable,
+marked as an irrelevant goal, as an irrelevant implicit argument already
+was; conversion can assign it through `reuse_erased_evidence`. The search
+compares its result with any solution unless the goal is a proposition,
+whose proofs Agda compares as equal (`compareIrrelevant` on a `Prop`
+sort). The fixture `rejected/instances/irrelevant_solved_goal.agda`
+records the rejection.
+
 ## Open questions
 
 - Termination through an instance found by search, as in

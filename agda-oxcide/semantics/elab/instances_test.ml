@@ -838,6 +838,56 @@ postulate
       rejects (solved "") "no instance found for C 0";
       accepts (solved "instance\n  i0 : C 0\n  i0 = c0\n");
       rejects (solved "instance\n  i1 : C 0\n  i1 = c1\n") "c1 !=< c0");
+  it "should compare an irrelevant instance with the witness that solved it"
+    (fun () ->
+      let irrelevant ?(sort = "Set") instances use =
+        Printf.sprintf
+          {|
+record Box (A : %s) .(x : A) : Set where
+  constructor box
+
+postulate
+  C : ℕ → %s
+  c1 : C 0
+%s
+foo : .{{c : C 0}} → Box (C 0) c → ℕ
+foo _ = 0
+
+pure : .{{c : C 0}} → Box (C 0) c
+pure = box
+%s|}
+          sort sort instances use
+      in
+      let one = "  instance i : C 0\n" in
+      rejects
+        (irrelevant one "bar : Box (C 0) c1 → ℕ\nbar b = foo b\n")
+        "i !=< c1";
+      accepts (irrelevant one "bar : Box (C 0) i → ℕ\nbar b = foo b\n");
+      rejects
+        (irrelevant "  instance i1 i2 : C 0\n"
+           "bar : Box (C 0) i2 → ℕ\nbar b = foo b\n")
+        "i1 !=< i2";
+      rejects (irrelevant one "bar : Box (C 0) c1\nbar = pure\n") "i !=< c1";
+      (* A rewrite still finds an expression whose irrelevant instance has
+         other evidence, as conversion ignores it. *)
+      accepts
+        {|
+record NonZero (n : ℕ) : Set where
+
+instance
+  nz : {n : ℕ} → NonZero (suc n)
+  nz = record {}
+
+postulate
+  _/_ : (m n : ℕ) .{{_ : NonZero n}} → ℕ
+  lemma : ∀ m n .{{_ : NonZero n}} → (m * n) / n ≡ m
+
+f : ∀ {m n} .{{x : NonZero n}} → (P : ℕ → Set) → P ((m * n) / n) → P m
+f {m} {n} {{x}} P p rewrite lemma m n {{x}} = p
+|};
+      (* Proofs of a proposition are equal, whichever solved the goal. *)
+      accepts ~options:"{-# OPTIONS --prop #-}\n"
+        (irrelevant ~sort:"Prop" one "bar : Box (C 0) c1 → ℕ\nbar b = foo b\n"));
   let ready =
     {|
 record Ready (n : ℕ) : Set where

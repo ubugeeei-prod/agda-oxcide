@@ -1324,8 +1324,8 @@ and apply_with_instances e ctx token pending term type_ arguments =
   match arguments with
   | [] ->
       List.iter
-        (fun (token, domain) ->
-          ignore (Instances.resolve e ctx token ~irrelevant:true domain))
+        (fun (token, domain, meta) ->
+          ignore (Instances.resolve ~meta e ctx token ~irrelevant:true domain))
         (List.rev pending);
       (term, type_)
   | {
@@ -1475,10 +1475,12 @@ and apply_with_instances e ctx token pending term type_ arguments =
           else if binder.visibility = Instance && binder.irrelevant then
             (* The value is erased, but its type can depend on operands that
                come later. Require evidence after checking those operands. *)
+            let evidence = Instances.irrelevant_evidence e ctx argument_token in
+            let argument = App (Def Core.erased, evidence) in
             apply_with_instances e ctx token
-              ((argument_token, domain) :: pending)
-              (App (term, Def Core.erased))
-              (Core.instantiate e.core closure (VDef (Core.erased, [])))
+              ((argument_token, domain, evidence) :: pending)
+              (App (term, argument))
+              (Core.instantiate e.core closure (eval e ctx argument))
               arguments
           else if binder.visibility = Instance then
             let term, type_ =
