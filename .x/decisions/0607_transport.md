@@ -98,8 +98,11 @@ These differences never equate more terms than upstream does.
   metavariable, and the side condition with `φ = i1` and `φ = i`. Probes of
   the same programs matched Agda 2.8.0. A `metaprograms_test` case covers
   the refusal of reflected Kan operations.
-- The proof lane has been asked for specification proofs of these equations
-  over a model. Those would not be a refinement of the OCaml.
+- Record [0590](0590_transport_rules_model.md) (`TransportSide` and
+  `TransportFunction` in `core/eval.agda`) proves in a model that the
+  per-conjunction check makes the line constant wherever `φ` holds, and
+  that the function rule agrees with the identity on that face. These are
+  specification proofs about a model, not refinement of the OCaml.
 
 ## Next
 

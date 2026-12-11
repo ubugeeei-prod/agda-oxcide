@@ -1,7 +1,7 @@
 # Transport rules in a model
 
 The cubical lane reduces `transp A φ a` in `eval.ml`'s `transport` (its
-own record is "transport", 0588 when it lands). This record proves its side
+own record is [0607](0607_transport.md)). This record proves its side
 condition and its function rule in a model, before the code is on `main`.
 It also pins pinned Agda 2.8.0's verdicts on the constant-line rule. The
 equations come from the cubical lane's description of its implementation:
