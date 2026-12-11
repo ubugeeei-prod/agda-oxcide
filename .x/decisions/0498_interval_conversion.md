@@ -56,3 +56,13 @@ expressions. It checks `unify.ml` against the semantics that
 `convertible-sound` and `convertible-complete` characterize, but it is not a
 refinement proof. Interval programs cannot be checked end to end yet,
 because agx refuses `--cubical` at this commit.
+
+Pinned Agda 2.8.0 was run on the same expressions, through
+`Agda.Primitive.Cubical` under `--cubical`, with a postulated
+`P : I → Set`. One module with 3,280 definitions
+`(i j : I) → P e → P r` by `x ↦ x`, one for each expression e and the
+representative r of its class, is accepted. Each of the 650 modules that
+convert between the representatives of two different classes is rejected
+with `UnequalTerms`. So pinned Agda decides these 3,930 interval equations
+as the four-element model does. agx cannot check these modules end to end
+yet, because `Agda.Primitive.Cubical` stops at `BUILTIN ISONE`.
