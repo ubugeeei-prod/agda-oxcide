@@ -32,6 +32,32 @@ let () =
       require
         (not (Inline.equal (Inline.of_string "a") (Inline.of_string "a\000")))
         "zero padding changed identity");
+  it "should compare packed words exactly when the bytes are equal" (fun () ->
+      (* Conformance with `word-injective` in inline.agda: inline words over
+         boundary bytes, including zero padding, agree with String.equal. *)
+      let rec strings length =
+        if length = 0 then [ "" ]
+        else
+          List.concat_map
+            (fun tail ->
+              List.map (fun byte -> byte ^ tail) [ "\000"; "\001"; "\255" ])
+            (strings (length - 1))
+      in
+      let inputs =
+        List.concat_map strings (List.init 5 Fun.id)
+        @ [
+            String.make Inline.max_inline_bytes '\000';
+            String.make Inline.max_inline_bytes '\255';
+          ]
+      in
+      List.iter
+        (fun left ->
+          List.iter
+            (fun right ->
+              assert_eq ~expected:(String.equal left right)
+                (Inline.equal (Inline.of_string left) (Inline.of_string right)))
+            inputs)
+        inputs);
   it "should share immutable spilled strings on construction and conversion"
     (fun () ->
       let source =
