@@ -124,11 +124,11 @@ let rec bind_generalized e ctx bound index =
    parameters before all of them, as they would become hidden arguments of a
    signature. A name that an earlier parameter binds is that parameter. *)
 let bind_parameters ?(generalize = false) ?(infer_generalized = false)
-    ?(patterns = false) ?local e ctx (params : Parse.binding list) =
+    ?(patterns = false) ?local ?signature e ctx (params : Parse.binding list) =
   let found =
     if not generalize then []
     else
-      let _, found =
+      let bound, found =
         List.fold_left
           (fun (bound, found) (binding : Parse.binding) ->
             let found =
@@ -138,6 +138,12 @@ let bind_parameters ?(generalize = false) ?(infer_generalized = false)
             in
             (List.map (text e) binding.names @ bound, found))
           ([], []) params
+      in
+      (* A record has no indices: what its sort mentions is a parameter too. *)
+      let found =
+        match signature with
+        | Some type_ -> generalized e ctx bound type_ found
+        | None -> found
       in
       List.rev found
   in
@@ -228,7 +234,7 @@ let bind_parameters ?(generalize = false) ?(infer_generalized = false)
             | Some _, [] -> bind_group ctx None rest))
   in
   match (found, params) with
-  | [], _ | _, [] -> bind_group ctx None params
+  | [], _ -> bind_group ctx None params
   | _, { names = token :: _; _ } :: _
     when infer_generalized
          && List.for_all

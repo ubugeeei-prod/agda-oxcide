@@ -502,6 +502,34 @@ record S : Set where
 |});
   it "should ensure that a field's type is generalized like a signature"
     a_field's_type_is_generalized_like_a_signature;
+  it "should ensure that a variable of the record's sort is a parameter"
+    (fun () ->
+      (* A record has no indices, so a generalizable variable that only its
+         sort mentions becomes a hidden parameter, with or without others. *)
+      accepts
+        {|
+open import Agda.Primitive using (Level; lzero; lsuc; _⊔_)
+variable
+  ℓ ℓ′ : Level
+
+record Box : Set (lsuc ℓ) where
+  field
+    A : Set ℓ
+
+b : Box {lzero}
+b = record { A = ℕ }
+
+record Tagged (A : Set ℓ) : Set (ℓ ⊔ lsuc ℓ′) where
+  field
+    Tag : Set ℓ′
+    value : A
+
+t : Tagged {ℓ′ = lzero} ℕ
+t = record { Tag = ℕ ; value = 0 }
+
+e : Box.A b ≡ ℕ
+e = refl
+|});
   it "should ensure that the constructor is not in scope inside its record"
     (fun () ->
       rejects

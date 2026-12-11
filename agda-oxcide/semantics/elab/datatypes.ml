@@ -47,7 +47,10 @@ let index_sorts e inner (signature : Parse.expr) type_ sort =
 let data_header ?(is_record = false) e ctx token name params
     (signature : Parse.expr) =
   let mark = Core.meta_count e.core in
-  let inner = bind_parameters ~generalize:true e ctx params in
+  let inner =
+    if is_record then bind_parameters ~generalize:true ~signature e ctx params
+    else bind_parameters ~generalize:true e ctx params
+  in
   let written =
     List.fold_left
       (fun count (binding : Parse.binding) -> count + List.length binding.names)
