@@ -49,6 +49,22 @@ let () =
           ("nested-false", false);
           ("nested-true", true);
         ]);
+  it "should preserve both parameter slots across a binary Boolean case tree"
+    (fun () ->
+      let checked = Lazy.force model in
+      List.iter
+        (fun (name, expected) ->
+          let native = lower checked ("lower_bool." ^ name) in
+          assert_eq ~expected:(Ok expected) (Lower_bool.run native))
+        [
+          ("first-operand", true);
+          ("second-operand", false);
+          ("case-false-false", true);
+          ("case-false-true", true);
+          ("case-true-false", false);
+          ("case-true-true", true);
+          ("composed-binary", true);
+        ]);
   it "should link host objects for both checked Boolean outcomes" (fun () ->
       let checked = Lazy.force model in
       List.iter
@@ -80,7 +96,12 @@ let () =
               require
                 (ran.status = Exec.Exited 0)
                 ("linked object disagrees with Agda witness for " ^ name)))
-        [ ("nested-false", 0); ("nested-true", 1) ]);
+        [
+          ("nested-false", 0);
+          ("nested-true", 1);
+          ("case-true-false", 0);
+          ("composed-binary", 1);
+        ]);
   it "should expose the verified branch and merge in the official CLIF dump"
     (fun () ->
       let native = lower (Lazy.force model) "lower_bool.flip-true" in
@@ -145,6 +166,24 @@ hidden {b} = b
 implicit-call : Bool
 implicit-call = hidden {true}
 
+implicit-second : Bool → {b : Bool} → Bool
+implicit-second a {b} = a
+
+implicit-binary : Bool
+implicit-binary = implicit-second true {false}
+
+mixed : Bool → Nat → Bool
+mixed b n = b
+
+mixed-call : Bool
+mixed-call = mixed true 0
+
+immediate-lambda : Bool → Bool → Bool
+immediate-lambda a = λ b → a
+
+call-lambda : Bool
+call-lambda = immediate-lambda true false
+
 early-selector : Bool → Bool
 late-selector : Bool → Bool
 early-selector false = true
@@ -186,6 +225,9 @@ module Shadow where
           "first";
           "hidden";
           "implicit-call";
+          "implicit-binary";
+          "mixed-call";
+          "call-lambda";
           "forward-leaf";
           "captured";
           "Shadow.value";
@@ -265,4 +307,35 @@ over = past false
         Lower_bool.lower checked ~entry:(entry checked "branch_limit.over")
       with
       | Error Lower_bool.Resource_limit -> ()
-      | _ -> fail "expected the unselected branch to spend the visit budget")
+      | _ -> fail "expected the unselected branch to spend the visit budget");
+  it "should charge the second application and each nested case split"
+    (fun () ->
+      let text = Buffer.create 8_192 in
+      Buffer.add_string text
+        "module tree_limit where\nopen import Agda.Builtin.Bool\n";
+      Buffer.add_string text "g0 : Bool → Bool\ng0 b = b\n";
+      for index = 1 to 123 do
+        Printf.bprintf text "g%d : Bool → Bool\ng%d b = g%d b\n" index index
+          (index - 1)
+      done;
+      Buffer.add_string text
+        {|
+route : Bool → Bool → Bool
+route false false = false
+route false true = true
+route true b = g123 true
+
+exact : Bool
+exact = route false false
+
+over : Bool
+over = exact
+|};
+      let checked = checked ~path:"tree_limit.agda" (Buffer.contents text) in
+      assert_eq ~expected:(Ok false)
+        (Lower_bool.run (lower checked "tree_limit.exact"));
+      match
+        Lower_bool.lower checked ~entry:(entry checked "tree_limit.over")
+      with
+      | Error Lower_bool.Resource_limit -> ()
+      | _ -> fail "expected the nested tree to spend the visit budget")
