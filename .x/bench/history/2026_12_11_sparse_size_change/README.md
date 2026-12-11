@@ -23,6 +23,25 @@ from 14.95 to 15.22 MiB while the median check gets faster.
 
 [Scaling samples](scaling_samples.csv)
 
+## Fresh checks with Agda 2.8.0
+
+Both checkers accept the 128-parameter recursive workload. The agx lane
+uses the release build of `0611da1`. Agda 2.8.0 checks from source with
+`--no-libraries --safe --ignore-interfaces` and includes the directory
+containing the generated file. Each order records three fresh processes
+per checker after one warmup.
+
+| Order | agx wall | Agda wall | agx CPU | Agda CPU | agx peak RSS | Agda peak RSS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| agx first | 9.93 ms | 10.986 s | 8.97 ms | 10.976 s | 15.22 MiB | 1,317.34 MiB |
+| Agda first | 9.81 ms | 10.947 s | 8.88 ms | 10.946 s | 15.22 MiB | 1,317.33 MiB |
+
+On this generated workload, agx checks the file about 1,100× faster in
+both orders. Median retired instructions are about 89 million for agx
+and 124 billion for Agda.
+
+[Source-check samples](agda_samples.csv)
+
 ## Standard-library controls
 
 All 2,919 outcomes match the baseline. The 769 accepted modules still
