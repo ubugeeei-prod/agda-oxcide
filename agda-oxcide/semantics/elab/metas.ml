@@ -368,31 +368,82 @@ let recursive_input e obligation id outer recursive result =
       | _ -> None)
   | _ -> None
 
+(* Every viable input constructor must either produce a positive natural
+   or be the uniquely determined input that produces zero. A stuck result
+   does not exclude the constructor. *)
+let recover_zero_input e (obligation : obligation) id outer =
+  let core = e.core and ctx = obligation.obligation_ctx in
+  let exception Ambiguous in
+  match (Core.global core id).definition with
+  | Function { tree = Some _; builtin = None; _ }
+    when List.for_all (function EApp _ -> true | EProj _ -> false) outer -> (
+      match
+        Indices.cases_of_type e ctx ~flexible:ctx.level
+          obligation.obligation_type
+      with
+      | Some (data, cases) -> (
+          match datatype_of e data with
+          | Some { record = false; _ } -> (
+              let fn =
+                List.fold_left (Core.apply core)
+                  (VDef (id, []))
+                  (arguments_of_spine outer)
+              in
+              let add_candidate found (_, fields, outcome) =
+                Core.tick core;
+                match outcome with
+                | Indices.Excluded -> found
+                | Indices.Undecided _ -> raise Ambiguous
+                | Indices.Refined (inner, input) -> (
+                    match Core.force core (Core.apply core fn input) with
+                    | VLit (Nat 0) ->
+                        if
+                          found = None
+                          && List.for_all not (take fields inner.bound)
+                        then Some input
+                        else raise Ambiguous
+                    | VLit (Nat n) when n > 0 -> found
+                    | VCon (head, [ _ ]) when head = core.nat_suc -> found
+                    | _ -> raise Ambiguous)
+              in
+              try Array.fold_left add_candidate None cases
+              with Ambiguous -> None)
+          | _ -> None)
+      | None -> None)
+  | _ -> None
+
 let recover_constructor e level blocked result =
   let core = e.core in
-  match (blocked, result) with
-  | ( VBlocked (id, EApp (VFlex (meta, _) as unknown) :: outer, blocker),
-      VCon (_, [ previous ]) )
+  match blocked with
+  | VBlocked (id, EApp (VFlex (meta, _) as unknown) :: outer, blocker)
     when blocker = meta -> (
-      match Core.force core previous with
-      | VBlocked (other, recursive, blocker)
-        when other = id && blocker = Core.rigid -> (
-          let typed obligation =
-            obligation.obligation_ctx.level = level
-            &&
-            match obligation.obligation_meta with
-            | VFlex (other, _) ->
-                other = meta
-                && Core.convertible core level obligation.obligation_meta
-                     unknown
-            | _ -> false
-          in
-          match List.find_opt typed e.obligations with
-          | Some obligation -> (
-              match recursive_input e obligation id outer recursive result with
-              | Some candidate -> Core.try_equate core level unknown candidate
-              | None -> false)
-          | None -> false)
+      let typed obligation =
+        obligation.obligation_ctx.level = level
+        &&
+        match obligation.obligation_meta with
+        | VFlex (other, _) ->
+            other = meta
+            && Core.convertible core level obligation.obligation_meta unknown
+        | _ -> false
+      in
+      let recover f =
+        match List.find_opt typed e.obligations with
+        | Some obligation -> (
+            match f obligation with
+            | Some candidate -> Core.try_equate core level unknown candidate
+            | None -> false)
+        | None -> false
+      in
+      match result with
+      | VLit (Nat 0) ->
+          recover (fun obligation -> recover_zero_input e obligation id outer)
+      | VCon (_, [ previous ]) -> (
+          match Core.force core previous with
+          | VBlocked (other, recursive, blocker)
+            when other = id && blocker = Core.rigid ->
+              recover (fun obligation ->
+                  recursive_input e obligation id outer recursive result)
+          | _ -> false)
       | _ -> false)
   | _ -> false
 

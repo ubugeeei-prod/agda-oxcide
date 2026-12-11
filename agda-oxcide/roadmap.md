@@ -49,13 +49,13 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-11 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library. Of those, 622 check.
+1,187 modules under `src` of the pinned standard library. Of those, 630 check.
 Each failure is recorded at its first diagnostic, including those that come
 from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 85 | an index remains unresolved in `lookup⁻` at line 256 | `Data.List.Relation.Binary.Pointwise` |
+| 72 | a public module import rejects its hidden relation argument at line 21 | `Data.List.Relation.Unary.Unique.Setoid` |
 | 46 | `Agda.Builtin.Size` | `Size` |
 | 40 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 | 36 | termination checking fails for `<₋-accessible[_]` at line 88 | `Relation.Binary.Construct.Add.Infimum.Strict` |

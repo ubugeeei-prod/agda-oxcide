@@ -59,7 +59,8 @@
   agx-semantics.scope
   agx-semantics.context
   agx-semantics.session
-  agx-semantics.operators)
+  agx-semantics.operators
+  agx-semantics.indices)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
@@ -216,8 +217,7 @@
   agx-semantics.scope
   agx-semantics.context
   agx-semantics.session
-  agx-semantics.operators
-  agx-semantics.metas)
+  agx-semantics.operators)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

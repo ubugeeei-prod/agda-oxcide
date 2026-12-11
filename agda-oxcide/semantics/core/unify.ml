@@ -1009,8 +1009,8 @@ let retry st =
   done;
   !failed
 
-(* Once the ordinary equations have settled, check two ways a result family
-   can use fewer dependencies than its arguments suggest. *)
+(* Once the ordinary equations have settled, try remaining family equations
+   and constructor refinements that need the typed elaboration context. *)
 let try_stuck_family st ~(recover @ local) =
   let candidate level meta spine value =
     if st.metas.(meta).kept || st.metas.(meta).frozen then false
@@ -1067,6 +1067,8 @@ let try_stuck_family st ~(recover @ local) =
             match (force st equation.left, force st equation.right) with
             | VFlex (meta, spine), value | value, VFlex (meta, spine) ->
                 candidate equation.level meta spine value
+            | (VBlocked _ as blocked), (VLit (Nat 0) as result)
+            | (VLit (Nat 0) as result), (VBlocked _ as blocked)
             | (VBlocked _ as blocked), (VCon (_, [ _ ]) as result)
             | (VCon (_, [ _ ]) as result), (VBlocked _ as blocked) ->
                 recover equation.level blocked result

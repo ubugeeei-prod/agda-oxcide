@@ -4,6 +4,22 @@ open Source_cases
 
 let () =
   describe "metas" @@ fun it ->
+  it "should leave an input unresolved when two constructors can return zero"
+    (fun () ->
+      rejects
+        {|
+data Fin : ℕ → Set where
+  fzero : ∀ {n} → Fin (suc n)
+  fsuc : ∀ {n} → Fin n → Fin (suc n)
+
+rank : ∀ {n} → Fin n → ℕ
+rank fzero = zero
+rank (fsuc _) = zero
+
+bad : ∀ n → (∀ {i j : Fin (suc n)} → rank i ≡ rank j → ℕ) → ℕ
+bad n prove = prove {fzero} refl
+|}
+        "unsolved metavariable");
   let polymorphism = "open import Agda.Primitive using (Level; _⊔_)\n" in
 
   let a_signature's_level_may_depend_on_a_level_it_binds () =

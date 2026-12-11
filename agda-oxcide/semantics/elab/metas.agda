@@ -6,6 +6,21 @@ open import Agda.Builtin.Nat using (zero; suc; _+_) renaming (Nat to ℕ)
 open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.Sigma using (Σ; _,_)
 
+module ZeroIndex where
+  data Fin : ℕ → Set where
+    fzero : ∀ {n} → Fin (suc n)
+    fsuc : ∀ {n} → Fin n → Fin (suc n)
+
+  rank : ∀ {n} → Fin n → ℕ
+  rank fzero = zero
+  rank (fsuc i) = suc (rank i)
+
+  infer-index : ∀ n → (∀ {i j : Fin (suc n)} → rank i ≡ rank j → ℕ) → ℕ
+  infer-index n prove = prove {fzero} refl
+
+  inferred-zero : infer-index 4 (λ {i} {j} _ → rank j) ≡ 0
+  inferred-zero = refl
+
 module ConstantFamily where
   Pair : Set
   Pair = Σ ℕ (λ _ → ℕ)

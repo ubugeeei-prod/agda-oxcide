@@ -181,8 +181,8 @@ type outcome =
 (* What a split of [variable] would give for each constructor of its
    datatype: [None] when its type is not a defined datatype. This only
    unifies indices; it has no effect on the state. *)
-let constructor_cases e (p : problem) variable =
-  match Core.force e.core (slot_type p.ctx variable) with
+let cases_of_type e (outer : ctx) ~flexible type_ =
+  match Core.force e.core type_ with
   | VDef (data, spine) -> (
       match datatype_of e data with
       | Some info when info.defined ->
@@ -196,7 +196,7 @@ let constructor_cases e (p : problem) variable =
                 (List.fold_left (instantiate_pi e)
                    (Core.global e.core constructor).type_value parameters)
             in
-            let ctx = ref p.ctx in
+            let ctx = ref outer in
             let values = ref [] in
             for _ = 1 to fields do
               match Core.force e.core !type_ with
@@ -224,7 +224,7 @@ let constructor_cases e (p : problem) variable =
                     (* Any variable in scope may be determined by the
                        indices, also one bound around this definition: the
                        definition is a function of those as well. *)
-                    unify_indices e !ctx ~flexible:0
+                    unify_indices e !ctx ~flexible
                       (List.combine indices targets)
                   with
                   | Impossible -> Excluded
@@ -243,6 +243,9 @@ let constructor_cases e (p : problem) variable =
           Some (data, Array.map case info.constructors)
       | _ -> None)
   | _ -> None
+
+let constructor_cases e (p : problem) variable =
+  cases_of_type e p.ctx ~flexible:0 (slot_type p.ctx variable)
 
 (* Whether a constructor gives no value of the type it is tried for. Either
    its indices cannot be those of the type, or it is the constructor of a
