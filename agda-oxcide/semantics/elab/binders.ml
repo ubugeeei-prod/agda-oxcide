@@ -83,7 +83,7 @@ let rec visit_pattern ~irrelevant_error e ctx (tree : Parse.expr Mixfix.tree)
   match tree with
   | Mixfix.Leaf { form = Parse.Paren inner; _ } ->
       visit_pattern ~irrelevant_error e ctx
-        (tree_of ~sections:false e ctx inner)
+        (tree_of ~sections:false ~constructors:true e ctx inner)
         term type_ variable
   | Mixfix.Leaf { form = Parse.Underscore; _ } -> ()
   | Mixfix.Leaf ({ form = Parse.Ident; _ } as atom) when atom.first = atom.last
@@ -140,7 +140,7 @@ let scoped_pattern ?(lambda = false) e ctx pattern domain continue =
   e.defined <- [];
   if lambda then e.declared <- Spellings.of_list [];
   bind_pattern ~lambda e ctx
-    (tree_of ~sections:false e ctx pattern)
+    (tree_of ~sections:false ~constructors:true e ctx pattern)
     (Var 0) domain;
   let result = continue (hide e.defined ctx) in
   e.scope <- scope;

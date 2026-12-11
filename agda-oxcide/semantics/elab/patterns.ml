@@ -20,7 +20,10 @@ let rec pattern_of e ctx (expr : Parse.expr) =
               "a qualified name in a pattern must be a constructor"
           else P_var (text e expr.first, expr.first))
   | Parse.Raw_app atoms ->
-      pattern_of_tree e ctx (resolve_operators ~sections:false e ctx atoms)
+      (* Only constructors and pattern synonyms are operators in a pattern:
+         a part of any other operator is a variable here. *)
+      pattern_of_tree e ctx
+        (resolve_operators ~sections:false ~constructors:true e ctx atoms)
   | Parse.Literal -> (
       match (Lex.token e.tokens expr.first).#kind with
       | Lex.Decimal | Lex.Natural | Lex.Negative -> (
@@ -260,7 +263,24 @@ let awaited e name =
    in it is also a part of an operator, the reading that does so is the one
    meant: with a constructor [+] in scope, [a + b = …] still defines [_+_]. *)
 let lhs e ctx (clause : Parse.clause) =
-  let tree = tree_of ~sections:false e ctx clause.lhs in
+  let tree =
+    (* A clause head can name the function it defines by an operator. When
+       no reading succeeds, a let can still bind a constructor pattern, where
+       a part of another operator such as [_↭_] is a variable:
+       [let ps , ↭ = …]. *)
+    try tree_of ~sections:false e ctx clause.lhs
+    with Error _ as error -> (
+      let constructor name =
+        match Scope.find e.scope name with
+        | Some { entity = Constructors _ | Synonym _; _ } -> true
+        | _ -> false
+      in
+      match tree_of ~sections:false ~constructors:true e ctx clause.lhs with
+      | Mixfix.Operator (name, origin, _) as tree
+        when (not (qualified_operator origin)) && constructor name ->
+          tree
+      | _ | (exception Error _) -> raise error)
+  in
   let tree =
     match (defined e tree, clause.lhs.form) with
     | Some name, Parse.Raw_app atoms when not (awaited e name) -> (

@@ -789,7 +789,9 @@ and body e p ctx (rhs : rhs) =
         let term, type_ = Expression.infer e ctx expression in
         let term, type_ = Heads.insert_implicit e ctx term type_ in
         Metas.settle e;
-        let tree = Operators.tree_of ~sections:false e ctx pattern in
+        let tree =
+          Operators.tree_of ~sections:false ~constructors:true e ctx pattern
+        in
         let value = eval e ctx term in
         let base = define e ctx "" (Core.explicit "") type_ value in
         let current = ref base in

@@ -167,3 +167,28 @@ module RecordPatterns where
 
   _ : nested (pair 5 0) (pair 0 6) ≡ 10
   _ = refl
+
+-- Only constructors and pattern synonyms are operators in a pattern. A part
+-- of any other operator in scope, such as [↭] of the type former [_↭_],
+-- names a variable there, in a with binding and in a let binding alike.
+module OperatorPartVariables where
+  open import Agda.Builtin.Nat using (_+_)
+  open import Agda.Builtin.Sigma using (Σ)
+
+  data _↭_ : ℕ → ℕ → Set where
+    same : ∀ {n} → n ↭ n
+
+  pair : ℕ → Σ ℕ (λ _ → ℕ)
+  pair n = n , suc n
+
+  with-bound : ℕ → ℕ
+  with-bound n with a , ↭ ← pair n = a + ↭
+
+  let-bound : ℕ → ℕ
+  let-bound n = let a , ↭ = pair n in a + ↭
+
+  _ : with-bound 2 ≡ 5
+  _ = refl
+
+  _ : let-bound 2 ≡ 5
+  _ = refl

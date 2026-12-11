@@ -347,11 +347,12 @@ let (readings @ portable) ?(tails = Spellings.of_list [])
             | Error _ -> None)
         (subsets duals)
 
-let (resolve_operators @ portable) ?(sections = true) e ctx
-    (atoms : Parse.expr list) =
-  let tails = qualified_tails e atoms in
+let (resolve_operators @ portable) ?(sections = true) ?(constructors = false) e
+    ctx (atoms : Parse.expr list) =
+  let tails = qualified_tails ~constructors e atoms in
   let tokens =
-    Array.of_list (List.map (classify ~tails ~sections e ctx) atoms)
+    Array.of_list
+      (List.map (classify ~constructors ~tails ~sections e ctx) atoms)
   in
   let ambiguous () =
     fail e (List.hd atoms).first
@@ -363,13 +364,13 @@ let (resolve_operators @ portable) ?(sections = true) e ctx
       (* In an expression a second reading makes the sequence ambiguous.
          Patterns are read with names as names; a clause head looks at the
          other readings itself. *)
-      if sections && readings ~tails ~sections e ctx atoms <> [] then
-        ambiguous ();
+      if sections && readings ~tails ~constructors ~sections e ctx atoms <> []
+      then ambiguous ();
       tree
   | Error position -> (
       match
         if Spellings.is_empty tails then []
-        else readings ~tails ~sections e ctx atoms
+        else readings ~tails ~constructors ~sections e ctx atoms
       with
       | [ tree ] -> tree
       | [] ->
@@ -385,9 +386,9 @@ let (resolve_operators @ portable) ?(sections = true) e ctx
           fail e atom.first "could not parse this operator application"
       | _ -> ambiguous ())
 
-let tree_of ?sections e ctx (expr : Parse.expr) =
+let tree_of ?sections ?constructors e ctx (expr : Parse.expr) =
   match expr.form with
-  | Parse.Raw_app atoms -> resolve_operators ?sections e ctx atoms
+  | Parse.Raw_app atoms -> resolve_operators ?sections ?constructors e ctx atoms
   | _ -> Mixfix.Leaf expr
 
 (* An extended lambda defines a fresh function. Its left-hand side must

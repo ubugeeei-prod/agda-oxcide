@@ -167,7 +167,9 @@ e = refl
         "y is neither a constructor nor a parameter of the pattern synonym oops";
       rejects "pattern oops x = zero\n"
         "the parameter x of the pattern synonym oops is not used";
-      rejects "pattern twice x = x + x\n" "is not a constructor in this pattern";
+      (* [_+_] is no constructor, so [+] is not an operator part here. *)
+      rejects "pattern twice x = x + x\n"
+        "only a constructor can be applied to arguments in a pattern";
       accepts
         "pattern both x = suc x\n\
          pattern both x = suc x\n\

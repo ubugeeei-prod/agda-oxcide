@@ -241,7 +241,7 @@ let pattern_binding e (ctx : ctx) token (clause : Parse.clause) =
   install e value (bound ctx.level (Body term));
   capture_let_value e value;
   Binders.bind_pattern e ctx
-    (Operators.tree_of ~sections:false e ctx clause.lhs)
+    (Operators.tree_of ~sections:false ~constructors:true e ctx clause.lhs)
     (fst (Heads.global_reference e ctx value ctx.level))
     type_;
   ignore token

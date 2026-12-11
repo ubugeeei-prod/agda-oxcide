@@ -180,8 +180,9 @@ let cases =
       [ ".x/fixtures/git/standard_library/src" ],
       Check
         (Error
-           ".x/fixtures/git/standard_library/src/Data/List/Relation/Binary/Permutation/Setoid/Properties.agda:152:25: \
-            typing: could not parse this operator application\n") );
+           ".x/fixtures/git/standard_library/src/Data/List/Relation/Binary/Permutation/Propositional/Properties.agda:393:25: \
+            typing: unsolved metavariable: this implicit argument cannot be \
+            inferred\n") );
     ( ".x/fixtures/git/standard_library/src/Data/Nat/Show.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 16) );
