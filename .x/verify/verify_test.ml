@@ -418,6 +418,34 @@ let () =
                   ignore (run_with_exit 0 [ "naming" ]);
                   write "lib/Cargo.toml";
                   ignore (run_with_exit 1 [ "naming" ]))));
+      it "should require snapshot baselines directly inside .snap" (fun () ->
+          Exec.with_directory (fun directory ->
+              in_directory directory (fun () ->
+                  List.iter
+                    (fun path -> Unix.mkdir path 0o700)
+                    [
+                      "lib";
+                      "lib/.snap";
+                      "lib/.snap/nested";
+                      ".x";
+                      ".x/fixtures";
+                      ".x/fixtures/owned";
+                    ];
+                  let write path =
+                    Out_channel.with_open_bin path (fun _ -> ())
+                  in
+                  write "lib/.snap/output.snap";
+                  ignore (run_with_exit 0 [ "naming" ]);
+                  List.iter
+                    (fun path ->
+                      write path;
+                      let result = run_with_exit 1 [ "naming" ] in
+                      require
+                        (Exec.contains result.stderr
+                           ("snapshot must be in .snap/: " ^ path))
+                        result.stderr;
+                      Sys.remove path)
+                    [ "lib/output.snap"; "lib/.snap/nested/output.snap" ])));
       it
         "should ensure that Cargo JSON excludes progress and preserves failures"
         (fun () ->

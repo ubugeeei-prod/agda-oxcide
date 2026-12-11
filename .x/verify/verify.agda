@@ -189,6 +189,17 @@ errors-separate : ∀ {A : Set} (output left right : List A) →
   machine (captured output left) ≡ machine (captured output right)
 errors-separate output left right = refl
 
+-- Snapshot paths are classified by their immediate parent directory.
+data BaselineParent : Set where
+  hidden-snap other-parent : BaselineParent
+
+baseline-location : BaselineParent → Bool
+baseline-location hidden-snap = true
+baseline-location other-parent = false
+
+baseline-parent : ∀ parent → baseline-location parent ≡ true → parent ≡ hidden-snap
+baseline-parent hidden-snap proof = refl
+
 -- Running processes, traversing the file system, hashing, and that the
 -- native checker computes these rules are trusted, and covered by the
 -- executable cases.

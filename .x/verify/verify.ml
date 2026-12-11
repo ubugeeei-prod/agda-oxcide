@@ -506,16 +506,19 @@ let check_naming () =
   in
   List.concat_map files (implementation_roots @ [ ".x/fixtures/owned" ])
   |> List.iter (fun path ->
-         if not (String.starts_with ~prefix:".x/fixtures/git/" path) then
+         if not (String.starts_with ~prefix:".x/fixtures/git/" path) then (
            let name = Filename.basename path in
+           let directory = Filename.dirname path in
+           if suffix ".snap" name && Filename.basename directory <> ".snap" then
+             fail ("snapshot must be in .snap/: " ^ path);
            if
              (not (List.mem name [ "README.md"; "dune"; "dune-project" ]))
              && (not (suffix ".agdai" name))
              && (not
-                   (Filename.dirname path = "agda-oxcide/native/cranelift"
+                   (directory = "agda-oxcide/native/cranelift"
                    && List.mem name [ "Cargo.toml"; "Cargo.lock" ]))
              && not (valid name)
-           then fail ("unaligned filename: " ^ path))
+           then fail ("unaligned filename: " ^ path)))
 
 (* Dune files and dependency reports are read with the owned reader. A
    report that cannot be read fails the check: it is never treated as empty. *)
@@ -1049,7 +1052,7 @@ let record_verification () =
       (fun path ->
         List.exists
           (fun ext -> suffix ext path)
-          [ ".ml"; ".mli"; ".agda"; ".rs"; ".c" ])
+          [ ".ml"; ".mli"; ".agda"; ".rs"; ".c"; ".snap" ])
       sources
   in
   let source_hashes = run ("sha256sum" :: hashed) in
