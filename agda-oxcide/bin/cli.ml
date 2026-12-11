@@ -357,23 +357,26 @@ let native_value_text = function
   | Lower.Bool false -> "false\n"
   | Lower.Nat value -> string_of_int value ^ "\n"
 
+(* A rejected parse still dumps its tokens, unless parsing ran out of
+   resources. *)
+let dump_lossless ~display ~max_bytes ~max_dump_bytes source =
+  let tokens = Lex.scan ~max_bytes source in
+  try
+    match Check.parse tokens with
+    | Ok parsed -> Ok (Lossless_dump.render ~max_bytes:max_dump_bytes parsed)
+    | Error failure ->
+        let recovered_output =
+          if failure.kind = Check.Resource then ""
+          else Lossless_dump.render_tokens ~max_bytes:max_dump_bytes tokens
+        in
+        Error (diagnostic_failure ~recovered_output display failure)
+  with Lossless_dump.Resource_exhausted _ ->
+    Error (resource_failure display "lossless dump budget exhausted")
+
 let dump_ir ~path ~display ~max_bytes ~check { stage; max_dump_bytes } source =
   let dump_resource message = Error (resource_failure display message) in
   match stage with
-  | Lossless -> (
-      let tokens = Lex.scan ~max_bytes source in
-      try
-        match Check.parse tokens with
-        | Ok parsed ->
-            Ok (Lossless_dump.render ~max_bytes:max_dump_bytes parsed)
-        | Error failure ->
-            let recovered_output =
-              if failure.kind = Check.Resource then ""
-              else Lossless_dump.render_tokens ~max_bytes:max_dump_bytes tokens
-            in
-            Error (diagnostic_failure ~recovered_output display failure)
-      with Lossless_dump.Resource_exhausted _ ->
-        dump_resource "lossless dump budget exhausted")
+  | Lossless -> dump_lossless ~display ~max_bytes ~max_dump_bytes source
   | Hir -> (
       let* checked = check source in
       match Hir_dump.render ~max_bytes:max_dump_bytes checked with
