@@ -60,11 +60,7 @@ let () =
   in
   let with_fixture sources action =
     Exec.with_directory (fun directory ->
-        let previous = Sys.getcwd () in
-        Unix.chdir directory;
-        Fun.protect
-          ~finally:(fun () -> Unix.chdir previous)
-          (fun () ->
+        Exec.in_directory directory (fun () ->
             let git args =
               command ("git" :: "-c" :: "core.hooksPath=/dev/null" :: args)
             in

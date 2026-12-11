@@ -5,10 +5,8 @@ let contains = Test.contains
 
 let repository action =
   Exec.with_directory (fun root ->
-      let cwd = Sys.getcwd () in
       let root = Unix.realpath root in
-      Unix.chdir root;
-      Fun.protect ~finally:(fun () -> Unix.chdir cwd) (fun () -> action root))
+      Exec.in_directory root (fun () -> action root))
 
 let stage root path bytes =
   let key = "AGX_SNAP_DIR" in

@@ -120,4 +120,14 @@ let () =
         ~expected:("PATH=/replaced" :: inherited)
         (Array.to_list
            (Exec.environment_with
-              [ ("PATH", Some "/replaced"); ("HOME", None) ])))
+              [ ("PATH", Some "/replaced"); ("HOME", None) ])));
+  it "should restore the working directory after an action raises" (fun () ->
+      let previous = Sys.getcwd () in
+      Exec.with_directory (fun directory ->
+          let inside =
+            Exec.in_directory directory (fun () -> Unix.realpath ".")
+          in
+          assert_eq ~show:Fun.id ~expected:(Unix.realpath directory) inside;
+          raises ~expected:"Exit" ~matches:(( = ) Exit) (fun () ->
+              Exec.in_directory directory (fun () -> raise Exit));
+          assert_eq ~show:Fun.id ~expected:previous (Sys.getcwd ())))

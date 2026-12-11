@@ -123,6 +123,11 @@ let environment_with replacements =
         (fun entry -> not (replaced entry))
         (Array.to_list (Unix.environment ())))
 
+let in_directory directory action =
+  let previous = Sys.getcwd () in
+  Unix.chdir directory;
+  Fun.protect ~finally:(fun () -> Unix.chdir previous) action
+
 let run ?(environment = Unix.environment ()) ?(input = "") ?(timeout = 30.)
     ?(max_output = 16 * 1024 * 1024) ?on_output arguments =
   if timeout <= 0. || (not (Float.is_finite timeout)) || max_output < 0 then

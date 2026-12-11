@@ -12,6 +12,9 @@ is reaped on completion, timeout, capture failure, and callback failure.
 `Exec.environment_with` derives a child's environment from the current one,
 setting or removing named variables.
 
+`Exec.in_directory` runs a callback in another working directory and restores
+the previous one afterwards.
+
 `Exec.with_directory` owns a private scratch directory for the duration of
 a callback. Cleanup also runs when the callback raises and removes symbolic
 links without following their targets.

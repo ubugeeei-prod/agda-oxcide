@@ -51,11 +51,8 @@ let mock_tool directory name =
   Unix.symlink self (Filename.concat directory name)
 
 let invoke ?environment arguments =
-  let previous = Sys.getcwd () in
-  Unix.chdir "..";
-  Fun.protect
-    ~finally:(fun () -> Unix.chdir previous)
-    (fun () -> Exec.run ?environment (executable :: arguments))
+  Exec.in_directory ".." (fun () ->
+      Exec.run ?environment (executable :: arguments))
 
 let () =
   mock_child ();
@@ -206,11 +203,7 @@ let () =
           let environment =
             [| "PATH=" ^ tools; "AGX_X_MOCK=1"; "TMPDIR=/outer" |]
           in
-          let previous = Sys.getcwd () in
-          Unix.chdir root;
-          Fun.protect
-            ~finally:(fun () -> Unix.chdir previous)
-            (fun () ->
+          Exec.in_directory root (fun () ->
               List.iter
                 (fun _ ->
                   let result =

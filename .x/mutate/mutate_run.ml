@@ -48,11 +48,8 @@ type outcome = Killed | Timed_out | Survived
 
 (* Tests read their fixtures relative to their own directory. *)
 let run_test ~environment ~timeout test =
-  let previous = Sys.getcwd () in
-  Sys.chdir (Filename.dirname test);
-  Fun.protect
-    ~finally:(fun () -> Sys.chdir previous)
-    (fun () -> Exec.run ~environment ~timeout [ test ])
+  Exec.in_directory (Filename.dirname test) (fun () ->
+      Exec.run ~environment ~timeout [ test ])
 
 let run_tests ~environment ~timeout tests =
   let rec go = function

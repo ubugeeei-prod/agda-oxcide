@@ -9,11 +9,7 @@ let () =
   in
   let with_repository files action =
     Exec.with_directory (fun root ->
-        let cwd = Sys.getcwd () in
-        Unix.chdir root;
-        Fun.protect
-          ~finally:(fun () -> Unix.chdir cwd)
-          (fun () ->
+        Exec.in_directory root (fun () ->
             let git = Exec.run [ "git"; "init"; "--quiet" ] in
             require (git.status = Exec.Exited 0) git.stderr;
             List.iter

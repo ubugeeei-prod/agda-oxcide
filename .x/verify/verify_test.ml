@@ -93,15 +93,10 @@ let environment directory mode =
       ("AGX_PROOF_JOBS", Some "2");
     ]
 
-let in_directory directory action =
-  let previous = Sys.getcwd () in
-  Unix.chdir directory;
-  Fun.protect ~finally:(fun () -> Unix.chdir previous) action
-
 let with_dependency_reports action =
   Exec.with_directory (fun directory ->
       Unix.symlink self (Filename.concat directory "dune");
-      in_directory directory (fun () ->
+      Exec.in_directory directory (fun () ->
           Unix.mkdir "lib" 0o700;
           Unix.mkdir "agda-oxcide" 0o700;
           action (fun mode code ->
@@ -121,7 +116,7 @@ let library ?dependency path name =
 
 let with_specifications action =
   Exec.with_directory (fun directory ->
-      in_directory directory (fun () ->
+      Exec.in_directory directory (fun () ->
           List.iter
             (fun path -> Unix.mkdir path 0o700)
             [
@@ -415,12 +410,8 @@ let () =
               write "agda-oxcide/dune"
                 "(library (name specific) (public_name agx-specific))";
               Unix.symlink self (Filename.concat directory "dune");
-              let previous = Sys.getcwd () in
-              Unix.chdir directory;
               let result =
-                Fun.protect
-                  ~finally:(fun () -> Unix.chdir previous)
-                  (fun () ->
+                Exec.in_directory directory (fun () ->
                     run_with_exit
                       ~environment:(environment directory "layer")
                       1 [ "dependencies" ])
@@ -431,11 +422,7 @@ let () =
       it "should ensure that Cargo filenames are scoped to the backend boundary"
         (fun () ->
           Exec.with_directory (fun directory ->
-              let previous = Sys.getcwd () in
-              Unix.chdir directory;
-              Fun.protect
-                ~finally:(fun () -> Unix.chdir previous)
-                (fun () ->
+              Exec.in_directory directory (fun () ->
                   List.iter
                     (fun path -> Unix.mkdir path 0o700)
                     [
@@ -457,7 +444,7 @@ let () =
                   ignore (run_with_exit 1 [ "naming" ]))));
       it "should require snapshot baselines directly inside .snap" (fun () ->
           Exec.with_directory (fun directory ->
-              in_directory directory (fun () ->
+              Exec.in_directory directory (fun () ->
                   List.iter
                     (fun path -> Unix.mkdir path 0o700)
                     [
@@ -488,11 +475,7 @@ let () =
         (fun () ->
           Exec.with_directory (fun directory ->
               Unix.symlink self (Filename.concat directory "cargo");
-              let previous = Sys.getcwd () in
-              Unix.chdir directory;
-              Fun.protect
-                ~finally:(fun () -> Unix.chdir previous)
-                (fun () ->
+              Exec.in_directory directory (fun () ->
                   List.iter
                     (fun path -> Unix.mkdir path 0o700)
                     [
