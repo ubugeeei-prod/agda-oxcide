@@ -53,26 +53,25 @@ let safe text =
     (fun byte -> if Char.code byte < 32 || byte = '\127' then ' ' else byte)
     text
 
+(* At most [limit] bytes of [text], never ending inside a UTF-8 sequence. *)
+let utf8_prefix text limit =
+  let rec boundary index =
+    if
+      index > 0
+      && index < String.length text
+      && Char.code text.[index] land 0xc0 = 0x80
+    then boundary (index - 1)
+    else index
+  in
+  String.sub text 0 (boundary (min limit (String.length text)))
+
 let activity progress prefix name =
   if progress.mode = Rich then
     let now = progress.clock () in
     let interval = if progress.interactive then 0.1 else 1. in
     if now -. progress.refreshed >= interval then (
-      let label = safe name in
-      let rec boundary index =
-        if
-          index > 0
-          && index < String.length label
-          && Char.code label.[index] land 0xc0 = 0x80
-        then boundary (index - 1)
-        else index
-      in
       let label =
-        String.sub label 0
-          (boundary
-             (min
-                (max 0 (min 28 (72 - String.length prefix)))
-                (String.length label)))
+        utf8_prefix (safe name) (max 0 (min 28 (72 - String.length prefix)))
       in
       let status = prefix ^ label in
       if progress.interactive then (
