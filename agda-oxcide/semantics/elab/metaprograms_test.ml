@@ -1119,6 +1119,24 @@ applied = refl
             "this literal pattern" );
           ("unquoteDecl data D = returnTC tt\n", "unquoteDecl data");
         ]);
+  (* A clause's variables come first, then the module parameters, and a
+     let-bound name is no variable. Pinned Agda 2.8.0 gives every verdict. *)
+  it "should number the module parameters after a clause's variables" (fun () ->
+      let clause ?(rhs = "") index result =
+        header
+        ^ "open import Agda.Builtin.Equality\n\
+           module M (n : ℕ) (k : ℕ) where\n\
+          \  f : ℕ → ℕ\n\
+          \  f m = " ^ rhs ^ "unquote (λ h → unify h (var "
+        ^ string_of_int index ^ " []))\nok : M.f 5 7 2 ≡ " ^ result
+        ^ "\nok = refl\n"
+      in
+      List.iter
+        (fun (index, result) ->
+          accepts (clause index result);
+          accepts (clause ~rhs:"let q = 9 in " index result))
+        [ (0, "2"); (1, "7"); (2, "5") ];
+      rejects (clause 3 "0") "a reflected variable is out of scope");
   it "should read a withheld term by de Bruijn index where it is unquoted"
     (fun () ->
       let quoted =
