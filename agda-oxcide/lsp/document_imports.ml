@@ -73,32 +73,39 @@ let with_loader ~(files @ local) ~overlay ~path ~source_bytes syntax check =
   let exhausted = ref false in
   let roots = Check.import_roots ~path ~includes:files.includes syntax in
   let read = files.read in
+  (* Charge one lookup, and the spelling of a path not seen before. *)
+  let admit path =
+    let new_path = not (Paths.mem path !paths) in
+    let bytes = String.length path in
+    if !attempts = 0 || (new_path && bytes > !path_bytes) then false
+    else (
+      decr attempts;
+      if new_path then (
+        path_bytes := !path_bytes - bytes;
+        paths := Paths.add path !paths);
+      true)
+  in
+  (* An open editor snapshot takes precedence over the file on disk. *)
+  let source path =
+    let limit = min (16 * 1024 * 1024) !remaining in
+    match overlay path with
+    | Some source when Source.length source <= limit -> Ok (Some source)
+    | Some _ -> Error (Check.Import_limit path)
+    | None -> read path ~limit
+  in
   let load =
     Check.resolve_import ~roots ~read:(fun candidate ->
         let path = normalize candidate in
-        let new_path = not (Paths.mem path !paths) in
-        let bytes = String.length path in
-        if !attempts = 0 || (new_path && bytes > !path_bytes) then (
+        if not (admit path) then (
           exhausted := true;
           Check.Refused (Import_limit path))
-        else (
-          decr attempts;
-          if new_path then (
-            path_bytes := !path_bytes - bytes;
-            paths := Paths.add path !paths);
-          let limit = min (16 * 1024 * 1024) !remaining in
-          let loaded =
-            match overlay path with
-            | Some source when Source.length source <= limit -> Ok (Some source)
-            | Some _ -> Error (Check.Import_limit path)
-            | None -> read path ~limit
-          in
-          match loaded with
+        else
+          match source path with
           | Ok None -> Check.Missing
           | Ok (Some source) ->
               remaining := !remaining - Source.length source;
               Check.Loaded (path, source)
-          | Error error -> Check.Refused error))
+          | Error error -> Check.Refused error)
   in
   let result = check ~load syntax in
   (result, if !exhausted then Exhausted else Paths !paths)
