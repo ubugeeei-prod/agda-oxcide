@@ -220,6 +220,8 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       tokens;
       scope = primitive_names ();
       exports = Scope.empty ();
+      file_scope = true;
+      file_aliases = Scope.no_names ();
       fixities = Scope.no_names ();
       field_notations = [];
       pending = [];

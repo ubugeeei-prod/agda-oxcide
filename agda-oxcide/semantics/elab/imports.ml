@@ -51,6 +51,35 @@ let bind_module e ~public name contents =
   if public then
     e.exports <- Scope.join_module ~merge:same_binding e.exports name contents
 
+(* A qualified path can also contain a local module or another file.
+   Replace it only while it points to this import's selected view. *)
+let points_to e path view =
+  List.iter (fun _ -> Core.tick e.core) path;
+  match Scope.find_module e.scope path with
+  | Some bound -> bound == view
+  | None -> false
+
+let remember_file_alias e file path view =
+  if e.file_scope && e.nesting = 0 && points_to e path view then
+    let earlier =
+      Option.value (Names.find_opt file e.file_aliases) ~default:[]
+    in
+    e.file_aliases <- Names.add file ((path, view) :: earlier) e.file_aliases
+
+(* Opening a file reinstalls its exported scope at earlier aliases. The
+   directive on the opening controls only which names become unqualified. *)
+let reopen_file_aliases e file exported =
+  if e.file_scope && e.nesting = 0 then
+    match Names.find_opt file e.file_aliases with
+    | None -> ()
+    | Some earlier ->
+        List.iter
+          (fun (path, view) ->
+            if points_to e path view then
+              e.scope <- Scope.add_module e.scope path exported)
+          earlier;
+        e.file_aliases <- Names.remove file e.file_aliases
+
 (* Names re-exported from a module that was opened without its parameters
    keep those parameters, which are not parameters of the module that
    re-exports them. *)
@@ -130,8 +159,7 @@ let merge_scope e token ~public (contents : entity Scope.t) =
   Scope.fold_modules contents () (fun name inner () ->
       bind_module e ~public name inner)
 
-let apply_directive e token (contents : entity Scope.t)
-    (directive : Parse.directive) =
+let select e (contents : entity Scope.t) (directive : Parse.directive) =
   let find (item : Parse.item) =
     let name = text e item.name in
     if item.module_ then (
@@ -178,7 +206,6 @@ let apply_directive e token (contents : entity Scope.t)
   List.iter
     (fun (item : Parse.item) -> if item.module_ then ignore (find item))
     directive.hiding;
-  ignore token;
   (* A notation comes and goes with the name it was declared for. *)
   let notations_of keep result =
     Scope.fold_names contents result (fun name entry result ->
@@ -222,3 +249,8 @@ let apply_directive e token (contents : entity Scope.t)
     (fun result (_, (rename : Parse.rename)) ->
       add result rename.from (text e rename.to_))
     base renamed
+
+let apply_directive e _token contents (directive : Parse.directive) =
+  match (directive.using, directive.hiding, directive.renaming) with
+  | None, [], [] -> contents
+  | _ -> select e contents directive

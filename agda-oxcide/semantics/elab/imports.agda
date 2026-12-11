@@ -211,3 +211,23 @@ exported-left = refl
 
 exported-right : read-right (ConstructorExports.pack true) ≡ true
 exported-right = refl
+
+-- The qualified view changes only for the same file and the still-bound path.
+-- Booleans stand for the file-key and physical-view comparisons. The opening
+-- directive is represented independently by 'only' above.
+reopen : Bool → Bool → List ℕ → List ℕ → List ℕ
+reopen true true selected exported = exported
+reopen true false selected exported = selected
+reopen false _ selected exported = selected
+
+reopen-exported : ∀ selected exported →
+  reopen true true selected exported ≡ exported
+reopen-exported selected exported = refl
+
+reopen-other-file : ∀ own selected exported →
+  reopen false own selected exported ≡ selected
+reopen-other-file own selected exported = refl
+
+reopen-rebound : ∀ selected exported →
+  reopen true false selected exported ≡ selected
+reopen-rebound selected exported = refl

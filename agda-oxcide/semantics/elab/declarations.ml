@@ -255,16 +255,23 @@ and declare_one e ctx (declaration : Parse.declaration) =
         | _ -> e.scope <- Scope.add_module e.scope path contents
       in
       if arguments = [] then (
-        bind
-          (match alias with
+        let path =
+          match alias with
           | Some alias -> [ text e alias ]
-          | None -> components e name)
-          (if opened then loaded else apply_directive e token loaded directive);
-        if opened then
+          | None -> components e name
+        in
+        if opened then (
+          reopen_file_aliases e module_name loaded;
+          bind path loaded;
           let opened = apply_directive e token loaded directive in
           merge_scope e token ~public:directive.public
             (if directive.public && ctx.level > 0 then foreign opened
              else opened))
+        else
+          let selected = apply_directive e token loaded directive in
+          bind path selected;
+          if selected != loaded then
+            remember_file_alias e module_name path selected)
       else
         (* A file with parameters, given them where it is imported. What is
            opened, and what [as] names, is the file applied to the
@@ -441,6 +448,8 @@ and enclosed :
   let defined = e.defined in
   let declared = e.declared in
   let private_ = e.private_ in
+  let file_scope = e.file_scope in
+  e.file_scope <- false;
   e.exports <- Scope.empty ();
   e.pending <- [];
   e.defined <- [];
@@ -463,6 +472,7 @@ and enclosed :
   e.defined <- defined;
   e.declared <- declared;
   e.private_ <- private_;
+  e.file_scope <- file_scope;
   result
 
 and module_ e ctx token name params body =

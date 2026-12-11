@@ -247,6 +247,9 @@ type state = {
   tokens : Lex.t;
   mutable scope : entity Scope.t;
   mutable exports : entity Scope.t;
+  (* Filtered file imports may be refreshed in the source scope. *)
+  mutable file_scope : bool;
+  mutable file_aliases : (string list * entity Scope.t) list Names.t;
   mutable fixities : Mixfix.fixity Names.t;
   (* During a record telescope, a field's notation belongs to its slot. *)
   mutable field_notations : (term Lazy.t list * Mixfix.notation) list;

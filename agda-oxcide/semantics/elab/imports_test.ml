@@ -1,6 +1,5 @@
 let describe = Test.describe
-
-open Source_cases
+let accepts, rejects = Source_cases.(accepts, rejects)
 
 let () =
   describe "imports" @@ fun it ->
@@ -220,6 +219,76 @@ right = C.All.pack 3
       accepts ~modules "import Lib as L\nc : L.Colour\nc = L.Inner.favourite\n";
       rejects ~modules "import Lib as L\nc : Lib.Colour\nc = Lib.red\n"
         "not in scope");
+
+  it "should refresh earlier qualified aliases from the same opened file"
+    (fun () ->
+      accepts ~modules
+        {|
+import Lib as L using (red)
+import Lib as Other hiding (blue)
+open import Lib using (red) renaming (Colour to C)
+
+pattern next = L.blue
+
+choose : C → C
+choose next = Other.blue
+choose c = c
+
+computes : choose L.blue ≡ L.blue
+computes = refl
+|});
+  it "should keep the opening filter for unqualified names" (fun () ->
+      rejects ~modules "import Lib as L using (red)\nc : L.Colour\nc = L.blue\n"
+        "not in scope";
+      rejects ~modules
+        {|
+import Lib as L using (red)
+open import Lib using ()
+c : L.Colour
+c = blue
+|}
+        "not in scope: blue");
+  it "should replace old qualified renamings with the exported spelling"
+    (fun () ->
+      let imports =
+        "import Lib as L renaming (blue to azure)\nopen import Lib using ()\n"
+      in
+      accepts ~modules (imports ^ "c : L.Colour\nc = L.blue\n");
+      rejects ~modules (imports ^ "c : L.Colour\nc = L.azure\n") "not in scope");
+  it "should keep private names out of refreshed qualified aliases" (fun () ->
+      rejects ~modules
+        {|
+import Lib as L using (red)
+open import Lib using ()
+c : L.Colour
+c = L.secret
+|}
+        "not in scope");
+  it "should keep a different file's alias filtered" (fun () ->
+      let other =
+        ("Other", "module Other where\nvalue : Set₁\nvalue = Set\n")
+      in
+      rejects ~modules:(other :: modules)
+        {|
+import Other as O using ()
+open import Lib using ()
+c : Set₁
+c = O.value
+|}
+        "not in scope");
+  it "should keep a module-local alias in its lexical scope" (fun () ->
+      let inside =
+        {|
+module Inner where
+  import Lib as L using (Colour; red)
+  c : L.Colour
+  c = L.red
+open import Lib using ()
+|}
+      in
+      accepts ~modules (inside ^ "c : Lib.Colour\nc = Inner.c\n");
+      rejects ~modules (inside ^ "c : Lib.Colour\nc = L.red\n") "not in scope");
+
   it "should ensure that opening brings names and fixities into scope"
     (fun () ->
       accepts ~modules
