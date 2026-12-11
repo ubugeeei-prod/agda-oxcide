@@ -218,6 +218,8 @@ measures repeated imports, larger standard-library roots, and the memory cost
 of restoring a large checked image.
 The [shared import state comparison](history/2026_12_11_shared_import_state/README.md)
 measures the effect of keeping checked terms in memory across serial roots.
+The [shorter clause replay](history/2026_12_11_omitted_clause_arguments/README.md)
+checks the affected standard-library roots and compares accepted controls.
 
 ## Continuous collection
 

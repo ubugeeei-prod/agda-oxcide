@@ -1,0 +1,119 @@
+[
+  {
+    "file": ".x/fixtures/git/standard_library/src/Data/Fin/Show.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Nat/Show.agda:29:1: typing: the clauses of one function need the same number of arguments\n"
+    },
+    "after": {
+      "status": 0,
+      "stdout": "checked .x/fixtures/git/standard_library/src/Data/Fin/Show.agda (3 definitions)\n",
+      "stderr": ""
+    }
+  },
+  {
+    "file": ".x/fixtures/git/standard_library/src/Data/Integer/Show.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Nat/Show.agda:29:1: typing: the clauses of one function need the same number of arguments\n"
+    },
+    "after": {
+      "status": 0,
+      "stdout": "checked .x/fixtures/git/standard_library/src/Data/Integer/Show.agda (1 definitions)\n",
+      "stderr": ""
+    }
+  },
+  {
+    "file": ".x/fixtures/git/standard_library/src/Data/Nat/Show.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Nat/Show.agda:29:1: typing: the clauses of one function need the same number of arguments\n"
+    },
+    "after": {
+      "status": 0,
+      "stdout": "checked .x/fixtures/git/standard_library/src/Data/Nat/Show.agda (16 definitions)\n",
+      "stderr": ""
+    }
+  },
+  {
+    "file": ".x/fixtures/git/standard_library/src/Data/Rational/Show.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Nat/Show.agda:29:1: typing: the clauses of one function need the same number of arguments\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Membership/Setoid/Properties.agda:333:31: typing: Any (c₁ ⊔ c₂) (_92878 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy ⊔ _92882 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (Σ c₁ c₂ (S₁ .Carrier) (λ x → S₂ .Carrier)) (_92879 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy ⟨×⟩ _92883 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (cartesianProductWith c₁ (S₁ .Carrier) c₂ (S₂ .Carrier) (c₁ ⊔ c₂) (Σ c₁ c₂ (S₁ .Carrier) (λ x → S₂ .Carrier)) _,_ xs ys) → Σ (c₁ ⊔ _92878 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (c₂ ⊔ _92882 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (Any c₁ (_92878 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (S₁ .Carrier) (_92879 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) xs) (λ x → Any c₂ (_92882 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (S₂ .Carrier) (_92883 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) ys) !=< Any (c₁ ⊔ c₂) (ℓ₁ ⊔ ℓ₂) (Σ c₁ c₂ (S₁ .Carrier) (λ x → S₂ .Carrier)) (Pointwise c₁ (S₁ .Carrier) c₁ (S₁ .Carrier) ℓ₁ c₂ (S₂ .Carrier) c₂ (S₂ .Carrier) ℓ₂ (_≈_ S₁) (_≈_ S₂) xy) (cartesianProductWith c₁ (S₁ .Carrier) c₂ (S₂ .Carrier) (c₁ ⊔ c₂) (Σ c₁ c₂ (S₁ .Carrier) (λ x → S₂ .Carrier)) _,_ xs ys) → Σ (c₁ ⊔ ℓ₁) (c₂ ⊔ ℓ₂) (Any c₁ ℓ₁ (S₁ .Carrier) (_≈_ S₁ (xy .fst)) xs) (λ x → Any c₂ ℓ₂ (S₂ .Carrier) (_≈_ S₂ (xy .snd)) ys)\n"
+    }
+  },
+  {
+    "file": ".x/fixtures/git/standard_library/src/Data/Rational/Unnormalised/Show.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Nat/Show.agda:29:1: typing: the clauses of one function need the same number of arguments\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Membership/Setoid/Properties.agda:333:31: typing: Any (c₁ ⊔ c₂) (_92878 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy ⊔ _92882 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (Σ c₁ c₂ (S₁ .Carrier) (λ x → S₂ .Carrier)) (_92879 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy ⟨×⟩ _92883 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (cartesianProductWith c₁ (S₁ .Carrier) c₂ (S₂ .Carrier) (c₁ ⊔ c₂) (Σ c₁ c₂ (S₁ .Carrier) (λ x → S₂ .Carrier)) _,_ xs ys) → Σ (c₁ ⊔ _92878 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (c₂ ⊔ _92882 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (Any c₁ (_92878 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (S₁ .Carrier) (_92879 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) xs) (λ x → Any c₂ (_92882 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (S₂ .Carrier) (_92883 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) ys) !=< Any (c₁ ⊔ c₂) (ℓ₁ ⊔ ℓ₂) (Σ c₁ c₂ (S₁ .Carrier) (λ x → S₂ .Carrier)) (Pointwise c₁ (S₁ .Carrier) c₁ (S₁ .Carrier) ℓ₁ c₂ (S₂ .Carrier) c₂ (S₂ .Carrier) ℓ₂ (_≈_ S₁) (_≈_ S₂) xy) (cartesianProductWith c₁ (S₁ .Carrier) c₂ (S₂ .Carrier) (c₁ ⊔ c₂) (Σ c₁ c₂ (S₁ .Carrier) (λ x → S₂ .Carrier)) _,_ xs ys) → Σ (c₁ ⊔ ℓ₁) (c₂ ⊔ ℓ₂) (Any c₁ ℓ₁ (S₁ .Carrier) (_≈_ S₁ (xy .fst)) xs) (λ x → Any c₂ ℓ₂ (S₂ .Carrier) (_≈_ S₂ (xy .snd)) ys)\n"
+    }
+  },
+  {
+    "file": ".x/fixtures/git/standard_library/src/Data/Word64/Show.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Nat/Show.agda:29:1: typing: the clauses of one function need the same number of arguments\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Membership/Setoid/Properties.agda:333:31: typing: Any (c₁ ⊔ c₂) (_88374 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy ⊔ _88378 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (Σ c₁ c₂ (S₁ .Carrier) (λ x → S₂ .Carrier)) (_88375 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy ⟨×⟩ _88379 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (cartesianProductWith c₁ (S₁ .Carrier) c₂ (S₂ .Carrier) (c₁ ⊔ c₂) (Σ c₁ c₂ (S₁ .Carrier) (λ x → S₂ .Carrier)) _,_ xs ys) → Σ (c₁ ⊔ _88374 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (c₂ ⊔ _88378 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (Any c₁ (_88374 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (S₁ .Carrier) (_88375 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) xs) (λ x → Any c₂ (_88378 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (S₂ .Carrier) (_88379 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) ys) !=< Any (c₁ ⊔ c₂) (ℓ₁ ⊔ ℓ₂) (Σ c₁ c₂ (S₁ .Carrier) (λ x → S₂ .Carrier)) (Pointwise c₁ (S₁ .Carrier) c₁ (S₁ .Carrier) ℓ₁ c₂ (S₂ .Carrier) c₂ (S₂ .Carrier) ℓ₂ (_≈_ S₁) (_≈_ S₂) xy) (cartesianProductWith c₁ (S₁ .Carrier) c₂ (S₂ .Carrier) (c₁ ⊔ c₂) (Σ c₁ c₂ (S₁ .Carrier) (λ x → S₂ .Carrier)) _,_ xs ys) → Σ (c₁ ⊔ ℓ₁) (c₂ ⊔ ℓ₂) (Any c₁ ℓ₁ (S₁ .Carrier) (_≈_ S₁ (xy .fst)) xs) (λ x → Any c₂ ℓ₂ (S₂ .Carrier) (_≈_ S₂ (xy .snd)) ys)\n"
+    }
+  },
+  {
+    "file": ".x/fixtures/git/standard_library/src/Data/Word8/Show.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Nat/Show.agda:29:1: typing: the clauses of one function need the same number of arguments\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Membership/Setoid/Properties.agda:333:31: typing: Any (c₁ ⊔ c₂) (_88374 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy ⊔ _88378 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (Σ c₁ c₂ (S₁ .Carrier) (λ x → S₂ .Carrier)) (_88375 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy ⟨×⟩ _88379 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (cartesianProductWith c₁ (S₁ .Carrier) c₂ (S₂ .Carrier) (c₁ ⊔ c₂) (Σ c₁ c₂ (S₁ .Carrier) (λ x → S₂ .Carrier)) _,_ xs ys) → Σ (c₁ ⊔ _88374 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (c₂ ⊔ _88378 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (Any c₁ (_88374 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (S₁ .Carrier) (_88375 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) xs) (λ x → Any c₂ (_88378 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) (S₂ .Carrier) (_88379 c₁ ℓ₁ c₂ ℓ₂ S₁ S₂ xs ys xy) ys) !=< Any (c₁ ⊔ c₂) (ℓ₁ ⊔ ℓ₂) (Σ c₁ c₂ (S₁ .Carrier) (λ x → S₂ .Carrier)) (Pointwise c₁ (S₁ .Carrier) c₁ (S₁ .Carrier) ℓ₁ c₂ (S₂ .Carrier) c₂ (S₂ .Carrier) ℓ₂ (_≈_ S₁) (_≈_ S₂) xy) (cartesianProductWith c₁ (S₁ .Carrier) c₂ (S₂ .Carrier) (c₁ ⊔ c₂) (Σ c₁ c₂ (S₁ .Carrier) (λ x → S₂ .Carrier)) _,_ xs ys) → Σ (c₁ ⊔ ℓ₁) (c₂ ⊔ ℓ₂) (Any c₁ ℓ₁ (S₁ .Carrier) (_≈_ S₁ (xy .fst)) xs) (λ x → Any c₂ ℓ₂ (S₂ .Carrier) (_≈_ S₂ (xy .snd)) ys)\n"
+    }
+  },
+  {
+    "file": ".x/fixtures/git/standard_library/src/System/Console/ANSI.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Nat/Show.agda:29:1: typing: the clauses of one function need the same number of arguments\n"
+    },
+    "after": {
+      "status": 0,
+      "stdout": "checked .x/fixtures/git/standard_library/src/System/Console/ANSI.agda (48 definitions)\n",
+      "stderr": ""
+    }
+  },
+  {
+    "file": ".x/fixtures/git/standard_library/src/Text/Printf.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Nat/Show.agda:29:1: typing: the clauses of one function need the same number of arguments\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/Float/Base.agda:25:35: typing: unsupported syntax: fixity in a renaming directive\n"
+    }
+  }
+]
