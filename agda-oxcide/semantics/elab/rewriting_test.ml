@@ -144,10 +144,58 @@ let () =
       in
       accepts ~options:rewriting
         (relation ^ rules "f-0 f-1" ^ "one : f zero ≡ 1\none = refl\n");
-      (* The older rule already rewrites the newer one's left-hand side. *)
-      fatal_rejects (rules "f-1 f-0")
+      (* Agda checks every rule of a pragma before adding any, so f-1 does
+         not rewrite the left-hand side of f-0, which is tried first. *)
+      accepts ~options:rewriting
+        (relation ^ rules "f-1 f-0" ^ "zero' : f zero ≡ 0\nzero' = refl\n");
+      rejects ~options:rewriting
+        (relation ^ rules "f-1 f-0" ^ "one : f zero ≡ 1\none = refl\n")
+        "!=<";
+      (* A rule of an earlier pragma does rewrite it. *)
+      fatal_rejects
+        (rules "f-1 #-}\n{-# REWRITE f-0")
         "[RewriteLHSReduces] f-0 is not a legal rewrite rule, since the \
          left-hand side f zero reduces to 1");
+  it "should leave out a rule whose head returns other arguments" (fun () ->
+      let rules =
+        "g : ℕ → ℕ → ℕ\n\
+         g zero y = y\n\
+         g (suc x) y = suc (g x y)\n\
+         postulate r : (x : ℕ) → g zero (g x zero) ≡ x\n\
+         {-# REWRITE r #-}\n"
+      in
+      (* The clause [g zero y = y] turns the left-hand side into [g x zero],
+         an application of the same head to other arguments. *)
+      fatal_rejects rules
+        "[RewriteLHSReduces] r is not a legal rewrite rule, since the \
+         left-hand side g zero (g x zero) reduces to g x 0";
+      rejects ~options:rewriting
+        (relation ^ rules ^ "t : (a : ℕ) → g a zero ≡ a\nt a = refl\n")
+        "!=<";
+      (* Arguments that only compute are convertible with the written
+         ones, so the rule matches their values. *)
+      accepts ~options:rewriting
+        (relation
+       ^ "postulate\n\
+         \  f : ℕ → ℕ → ℕ\n\
+         \  r : (x : ℕ) → f (0 + 0) x ≡ x\n\
+          {-# REWRITE r #-}\n\
+          t : (a : ℕ) → f zero a ≡ a\n\
+          t a = refl\n"));
+  it "should stop a rule that applies its own head as a resource error"
+    (fun () ->
+      (* Agda accepts this module, since nothing forces [h zero]; agx
+         evaluates the argument of [suc] and runs out of depth instead of
+         stack. *)
+      rejects ~options:rewriting
+        (relation
+       ^ "postulate\n\
+         \  h : ℕ → ℕ\n\
+         \  c : ℕ\n\
+         \  r : (p : ℕ) → h p ≡ h (h zero)\n\
+          {-# REWRITE r #-}\n\
+          postulate s : c ≡ suc (h zero)\n")
+        "budget exhausted");
   it "should fire a rule once a metavariable it waits for is solved" (fun () ->
       accepts ~options:rewriting
         (relation

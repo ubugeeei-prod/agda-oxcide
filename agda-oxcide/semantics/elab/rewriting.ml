@@ -327,19 +327,34 @@ let check_rule e token written id =
   then
     illegal DuplicateRewriteRule
       ("Rewrite rule " ^ written ^ " has already been added");
-  (* Agda's [checkNoLhsReduction]: the left-hand side must be stuck. *)
+  (* Agda's [checkNoLhsReduction]: the left-hand side must be stuck, with
+     arguments convertible with those written. A clause can return another
+     application of the head, as [g zero (g x zero)] reduces to [g x zero]. *)
   let value = Core.force core (eval e ctx lhs) in
+  let reduces reduct =
+    illegal RewriteLHSReduces
+      (not_legal
+         ("the left-hand side " ^ show_term e ctx lhs ^ " reduces to "
+        ^ show e ctx reduct))
+  in
   let arguments =
     match value with
     | (VDef (other, spine) | VBlocked (other, spine, _)) when other = head ->
         if List.exists (function EProj _ -> true | EApp _ -> false) spine then
           unsupported e token "a rewrite rule that matches a projection";
-        Core.arguments_of spine
-    | reduct ->
-        illegal RewriteLHSReduces
-          (not_legal
-             ("the left-hand side " ^ show_term e ctx lhs ^ " reduces to "
-            ^ show e ctx reduct))
+        let arguments = Core.arguments_of spine in
+        let written = List.map (eval e ctx) (snd (spine_view [] lhs)) in
+        if
+          List.compare_lengths written arguments <> 0
+          || not
+               (List.for_all2
+                  (fun written argument ->
+                    written == argument
+                    || Core.convertible core ctx.level written argument)
+                  written arguments)
+        then reduces value;
+        written
+    | reduct -> reduces reduct
   in
   let bound = ref [] in
   let patterns =
@@ -369,43 +384,47 @@ let check_rule e token written id =
           unsupported e token
             "a rewrite rule from a function with unused arguments"
       | _ -> report indices));
-  let rule =
-    {
-      proof = id;
-      head;
-      uninvertible =
-        String.starts_with ~prefix:(e.qualifier ^ ".")
-          (Core.global core head).name;
-      patterns;
-      arity = List.length patterns;
-      variables = size;
-      rhs;
-    }
-  in
-  happened e (Interface.Rewrite_rule (Core.add_rewrite_rule core rule))
+  {
+    proof = id;
+    head;
+    uninvertible =
+      String.starts_with ~prefix:(e.qualifier ^ ".")
+        (Core.global core head).name;
+    patterns;
+    arity = List.length patterns;
+    variables = size;
+    rhs;
+  }
 
-(* A [REWRITE] pragma: Agda resolves its names when it checks scope and
-   adds the rules in order. *)
+(* A [REWRITE] pragma: Agda resolves its names when it checks scope, and
+   [addRewriteRules] checks every rule before adding any of them, so no rule
+   of the pragma rewrites another's left-hand side. *)
 let add_rules e ctx token names =
   if names = [] then warn e token EmptyRewritePragma "Empty REWRITE pragma"
   else
-    List.iter
+    List.filter_map
       (fun name ->
         let not_a_rule () =
           warn e token NotARewriteRule
             (name
            ^ " is not a legal rewrite rule, since the left-hand side is \
-              neither a defined symbol nor a constructor")
+              neither a defined symbol nor a constructor");
+          None
         in
         if (not (String.contains name '.')) && Context.lookup ctx name >= 0 then
           not_a_rule ()
         else
           match resolve e name with
-          | None -> warn e token NotInScope ("Not in scope: " ^ name)
+          | None ->
+              warn e token NotInScope ("Not in scope: " ^ name);
+              None
           | Some { entity = Global { id; _ }; _ }
           | Some { entity = Constructors [ { constructor = id; _ } ]; _ } -> (
               need_option e token;
-              try check_rule e token name id with Ignored -> ())
+              try Some (check_rule e token name id) with Ignored -> None)
           | Some { entity = Synonym _; _ } -> not_a_rule ()
           | Some _ -> unsupported e token ("a rewrite rule named " ^ name))
       names
+    |> List.iter (fun rule ->
+           happened e
+             (Interface.Rewrite_rule (Core.add_rewrite_rule e.core rule)))

@@ -398,10 +398,16 @@ and try_rewrite st arguments count stuck blocker = function
         match consume rule.patterns arguments with
         | Matched, remaining ->
             tick st;
+            (* Arguments are evaluated eagerly, so a rule whose right-hand
+               side applies its own head can recurse without bound where
+               Agda's lazy reduction stops; the depth bound catches it. *)
+            enter st;
             let env =
               Array.fold_left (fun env value -> value :: env) [] bound
             in
-            apply_all st (eval st env rule.rhs) remaining
+            let value = apply_all st (eval st env rule.rhs) remaining in
+            st.depth <- st.depth - 1;
+            value
         | Unmatched, _ -> try_rewrite st arguments count stuck blocker rest
         | Waiting waiting, _ ->
             try_rewrite st arguments count stuck
