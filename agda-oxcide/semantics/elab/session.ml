@@ -18,6 +18,7 @@ type universe =
   (* [SSet] and [SSetω], which agx refuses. *)
   | Strict_name
   | Strict_omega_name
+  | Prop_omega_name
 
 type pattern =
   | P_var of string * int
@@ -188,6 +189,9 @@ type session = {
      unless an ETA pragma asks, no clause matches on them, and their
      recursive projections guard corecursive calls. *)
   coinductive : unit Ids.t;
+  (* Records declared [inductive], or recursive. One in Prop is split only
+     into Prop, as a datatype is: recursion on it would decide proofs. *)
+  inductive_records : unit Ids.t;
   (* For a metavariable that stands for a generalizable variable: over how
      many variables it was made, and its type. Such a metavariable is never
      solved once it has become an argument, so its type cannot be read off
@@ -733,8 +737,8 @@ let suffixed_sort scope name =
       | Some (base, level) -> (
           let sort = function
             | Sort_name
-                (( Set_name | Prop_name | Omega_name | Strict_name
-                 | Strict_omega_name ) as universe) ->
+                (( Set_name | Prop_name | Omega_name | Prop_omega_name
+                 | Strict_name | Strict_omega_name ) as universe) ->
                 Some universe
             | _ -> None
           in
@@ -1228,3 +1232,143 @@ let add_function e ctx name type_ =
   if e.root then e.session.definitions <- e.session.definitions + 1;
   seal e id;
   id
+
+(* Whether a term has a metavariable that is still to be solved. One that
+   stands for a generalizable variable is not: it is what it will stay. *)
+let rec term_has_meta e = function
+  | Meta meta -> not (Ids.mem e.session.kept_types meta)
+  | Var _ | Def _ | Con _ | Lit _
+  | Sort
+      ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+      | Level_universe ) ->
+      false
+  | Lam (_, body) -> term_has_meta e body
+  | Pi (_, domain, body) -> term_has_meta e domain || term_has_meta e body
+  | App (fn, argument) -> term_has_meta e fn || term_has_meta e argument
+  | Proj (record, _, _) -> term_has_meta e record
+  | Sort (Universe level | Proposition level | Strict level) ->
+      term_has_meta e level
+
+let sort_has_meta e level = function
+  | VUniverse value | VProposition value | VStrict value ->
+      term_has_meta e (Core.quote e.core level value)
+  | VOmega _ | VStrict_omega _ | VProposition_omega _ | VInterval_universe
+  | VLevel_universe ->
+      false
+
+(* The type of a neutral value, read from its head and eliminations. Lambdas
+   and constructors have no inferable type here. *)
+let rec type_of e ctx value =
+  match Core.force e.core value with
+  | VRigid (variable, spine) ->
+      if variable >= ctx.level then None
+      else
+        spine_type e (slot_type ctx variable)
+          (VRigid (variable, []))
+          (List.rev spine)
+  | VDef (id, _) when id = Core.erased -> None
+  | VDef (id, spine) | VBlocked (id, spine, _) ->
+      spine_type e (Core.global e.core id).type_value
+        (Core.eval e.core [] (Def id))
+        (List.rev spine)
+  | VSort sort -> Some (VSort (Core.successor_sort e.core sort))
+  | VLevel _ -> Some (VDef (Core.level_type, []))
+  | VLit (Nat _) -> Option.map (fun nat -> VDef (nat, [])) (builtin e "NATURAL")
+  | VLit (Text _) -> Option.map (fun id -> VDef (id, [])) (builtin e "STRING")
+  | VLit (Character _) ->
+      Option.map (fun id -> VDef (id, [])) (builtin e "CHAR")
+  | VLit (Word _) -> Option.map (fun id -> VDef (id, [])) (builtin e "WORD64")
+  | VLit (Name _) -> Option.map (fun id -> VDef (id, [])) (builtin e "QNAME")
+  | VPi (binder, domain, closure) -> (
+      match Option.map (Core.force e.core) (type_of e ctx domain) with
+      | Some (VSort domain_sort) -> (
+          let inner = bind e ctx "" binder domain in
+          let codomain =
+            Core.instantiate e.core closure (VRigid (ctx.level, []))
+          in
+          match Option.map (Core.force e.core) (type_of e inner codomain) with
+          | Some (VSort codomain_sort)
+            when sort_has_meta e (ctx.level + 1) codomain_sort ->
+              None
+          | Some (VSort codomain_sort) -> (
+              try
+                Some
+                  (VSort
+                     (Core.pi_sort e.core ctx.level domain_sort codomain_sort))
+              with Invalid_function_sort -> None)
+          | _ -> None)
+      | _ -> None)
+  | VFlex (meta, spine) -> (
+      match Ids.find_opt e.session.kept_types meta with
+      | Some (arity, type_) when List.length spine >= arity ->
+          (* The metavariable over the variables it was made over, then
+             whatever it is applied to beyond those. *)
+          let own = List.rev spine in
+          spine_type e type_
+            (VFlex (meta, List.rev (take arity own)))
+            (drop arity own)
+      | _ -> None)
+  | VLam _ | VCon _ -> None
+
+and spine_type e type_ head = function
+  | [] -> Some type_
+  | EApp argument :: rest -> (
+      match Core.force e.core type_ with
+      | VPi (_, _, closure) ->
+          spine_type e
+            (Core.instantiate e.core closure argument)
+            (Core.apply e.core head argument)
+            rest
+      | _ -> None)
+  | EProj (field, projection) :: rest -> (
+      match Core.force e.core type_ with
+      | VDef (data, spine) -> (
+          match datatype_of e data with
+          | Some ({ record = true; _ } as info) -> (
+              let parameters =
+                take info.parameters (arguments_of_spine spine)
+              in
+              let constructor =
+                ref
+                  (List.fold_left (instantiate_pi e)
+                     (Core.global e.core info.constructors.(0)).type_value
+                     parameters)
+              in
+              for index = 0 to field - 1 do
+                constructor :=
+                  instantiate_pi e !constructor
+                    (Core.project e.core head index info.projections.(index))
+              done;
+              match Core.force e.core !constructor with
+              | VPi (_, domain, _) ->
+                  spine_type e domain
+                    (Core.project e.core head field projection)
+                    rest
+              | _ -> None)
+          | _ -> None)
+      | _ -> None)
+
+(* Whether a type lives in [Prop ℓ] or [Propω]. A function type has the
+   kind of its codomain's sort, and the sort of any other type is read from
+   the type of its head. An unknown sort is not Prop. *)
+let rec proposition e ctx type_ =
+  match Core.force e.core type_ with
+  | VPi (binder, domain, closure) ->
+      proposition e
+        (bind e ctx "" binder domain)
+        (Core.instantiate e.core closure (VRigid (ctx.level, [])))
+  | value -> (
+      match Option.map (Core.force e.core) (type_of e ctx value) with
+      | Some (VSort (VProposition _ | VProposition_omega _)) -> true
+      | _ -> false)
+
+(* Whether a domain of the sort [sort] is in Prop, so its argument is
+   irrelevant. While a signature is formed the sort of a function type is
+   not computed, so that of a function domain is read from the type. *)
+let proposition_domain e ctx sort domain =
+  match sort with
+  | VProposition _ | VProposition_omega _ -> true
+  | VUniverse _ | VStrict _ | VStrict_omega _ | VInterval_universe
+  | VLevel_universe ->
+      false
+  | VOmega _ -> e.sorts_unused && proposition e ctx domain

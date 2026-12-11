@@ -86,13 +86,15 @@ type term =
 
 (* [Strict] and [Strict_omega] are the strict universes [SSet ℓ] and
    [SSetω], and [Interval_universe] is [IUniv], the sort of the cubical
-   interval. Decision 0496 records their rules. *)
+   interval. Decision 0496 records their rules. [Proposition_omega n] is
+   [Propω n]. *)
 and sort =
   | Universe of term
   | Proposition of term
   | Omega of int
   | Strict of term
   | Strict_omega of int
+  | Proposition_omega of int
   | Interval_universe
   | Level_universe
 
@@ -114,6 +116,7 @@ and vsort =
   | VOmega of int
   | VStrict of value
   | VStrict_omega of int
+  | VProposition_omega of int
   | VInterval_universe
   | VLevel_universe
 
@@ -641,7 +644,9 @@ let rec free_in index = function
   | Proj (record, _, _) -> free_in index record
   | Sort (Universe level | Proposition level | Strict level) ->
       free_in index level
-  | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
+  | Sort
+      ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+      | Level_universe ) ->
       false
 
 (* Under a binder, the same interval starts one index later. *)
@@ -649,7 +654,9 @@ let[@zero_alloc strict] rec free_in_range bound count (term @ local) =
   match term with
   | Var index -> index >= bound && index - bound < count
   | Def _ | Con _ | Meta _ | Lit _
-  | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
+  | Sort
+      ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+      | Level_universe ) ->
       false
   | Lam (_, body) -> free_in_range (bound + 1) count body
   | Pi (_, domain, body) ->
@@ -678,7 +685,9 @@ let rec free_rigidly index = function
   | Proj (record, _, _) -> free_rigidly index record
   | Sort (Universe level | Proposition level | Strict level) ->
       free_rigidly index level
-  | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
+  | Sort
+      ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+      | Level_universe ) ->
       false
 
 and applies_metavariable = function
@@ -712,7 +721,8 @@ let rec equal_terms left right =
   | Sort (Strict left), Sort (Strict right) ->
       equal_terms left right
   | Sort (Omega left), Sort (Omega right)
-  | Sort (Strict_omega left), Sort (Strict_omega right) ->
+  | Sort (Strict_omega left), Sort (Strict_omega right)
+  | Sort (Proposition_omega left), Sort (Proposition_omega right) ->
       left = right
   | Sort Interval_universe, Sort Interval_universe
   | Sort Level_universe, Sort Level_universe ->

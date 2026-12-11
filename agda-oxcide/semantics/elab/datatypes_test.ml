@@ -253,4 +253,73 @@ data D A B where
 data Empty : Set where
 absurd : {A : Set} → Empty → A
 absurd ()
-|})
+|});
+  it "should fit Prop constructors as Set and Prop fields as Prop" (fun () ->
+      let prop = "{-# OPTIONS --prop #-}\n" in
+      accepts ~options:prop
+        {|
+data Squash {ℓ} (A : Set ℓ) : Prop ℓ where
+  squash : A → Squash A
+
+record Fin (n : ℕ) : Set where
+  constructor fin
+  field
+    value : ℕ
+    bound : Squash (value ≡ value)
+
+fins-equal : (p q : Squash (0 ≡ 0)) → fin {1} 0 p ≡ fin 0 q
+fins-equal p q = refl
+|};
+      rejects ~options:prop "data Big : Prop where\n  big : Set → Big\n"
+        "this constructor does not fit in the universe of its datatype";
+      rejects ~options:prop "record R : Prop where\n  field n : ℕ\n"
+        "a field does not fit in the universe of its record";
+      rejects ~options:prop "P : Set\nP = Prop\n" "Set₁ !=< Set";
+      rejects "data D : Agda.Primitive.Prop where\n" "Prop is disabled");
+  it "should name every Prop sort and place it in the hierarchy" (fun () ->
+      let prop = "{-# OPTIONS --prop #-}\n" in
+      accepts ~options:prop
+        {|
+open import Agda.Primitive
+
+p0 : Set₁
+p0 = Prop
+
+p1 : Set₂
+p1 = Prop₁
+
+pω : Setω₁
+pω = Propω
+
+pω₁ : Setω₂
+pω₁ = Propω₁
+
+sω₁ : Setω₂
+sω₁ = Setω₁
+
+proofs : Propω
+proofs = ∀ {ℓ} → (P : Prop ℓ) → P → P
+
+data Empty : Prop where
+
+apply : (ℕ → Empty) → ℕ → Empty
+apply f n = f n
+
+record Wrap : Set where
+  constructor wrap
+  field
+    value : ℕ
+    proof : value ≡ value → Empty
+
+unwrap : (w : Wrap) → Wrap.value w ≡ Wrap.value w → Empty
+unwrap w = Wrap.proof w
+|};
+      rejects ~options:prop
+        "open import Agda.Primitive\nP : Propω\nP = ∀ {ℓ} → Prop (lsuc ℓ)\n"
+        "Setω !=< Propω";
+      rejects "open import Agda.Primitive\nX : Setω₁\nX = Propω\n"
+        "Prop is disabled";
+      rejects "open import Agda.Primitive\nX : Set₂\nX = Prop₁\n"
+        "Prop is disabled";
+      rejects "open import Agda.Primitive\nX : Set₁\nX = Prop\n"
+        "Prop is disabled")

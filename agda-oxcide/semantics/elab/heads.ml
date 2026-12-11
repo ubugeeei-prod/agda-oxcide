@@ -13,8 +13,19 @@ type head =
 
 let global_reference = Session.global_reference
 
+(* Upstream refuses to form a sort in Prop without the option, even when
+   Agda.Primitive brings the name into scope. *)
+let require_prop e token =
+  if not (Options.prop e.options) then
+    fail e token "Prop is disabled: it needs the --prop option"
+
+(* A variable whose type is in Prop is irrelevant, but every position that
+   accepts it is in Prop too: whatever is built from it is a proof. *)
 let relevant_use e ctx token index =
-  if e.erasing = 0 && (List.nth ctx.binders index).irrelevant then
+  if
+    e.erasing = 0 && (List.nth ctx.binders index).irrelevant
+    && not (proposition e ctx (List.nth ctx.types index))
+  then
     let name = List.nth ctx.names index in
     fail e token
       (Printf.sprintf
@@ -119,10 +130,14 @@ let fixed_sort e token universe level =
         ( Sort (Universe (closed_level_term level)),
           VSort (VUniverse (closed_level (level + 1))) )
   | Prop_name ->
+      require_prop e token;
       Head_term
         ( Sort (Proposition (closed_level_term level)),
           VSort (VUniverse (closed_level (level + 1))) )
   | Omega_name -> Head_term (Sort (Omega level), VSort (VOmega (level + 1)))
+  | Prop_omega_name ->
+      require_prop e token;
+      Head_term (Sort (Proposition_omega level), VSort (VOmega (level + 1)))
   | Strict_name | Strict_omega_name -> strict_universe e token
   | Level_universe_name | Interval_universe_name ->
       raise (Internal "suffix on a special sort")
@@ -482,7 +497,9 @@ let check_application ~check ~apply e ctx token term type_
   let rec has_meta = function
     | Meta _ -> true
     | Var _ | Def _ | Con _ | Lit _
-    | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
+    | Sort
+        ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+        | Level_universe ) ->
         false
     | Lam (_, body) | Proj (body, _, _) -> has_meta body
     | Pi (_, domain, body) | App (domain, body) ->
@@ -1364,6 +1381,7 @@ let sort_application ~check e ctx token universe arguments =
   | Set_name, [] ->
       (Sort (Universe (Def Core.level_zero)), VSort (VUniverse (closed_level 1)))
   | Prop_name, [] ->
+      require_prop e token;
       ( Sort (Proposition (Def Core.level_zero)),
         VSort (VUniverse (closed_level 1)) )
   | Omega_name, [] -> (Sort (Omega 0), VSort (VOmega 1))
@@ -1373,7 +1391,11 @@ let sort_application ~check e ctx token universe arguments =
   | Interval_universe_name, [] ->
       (Sort Interval_universe, VSort (VStrict (closed_level 1)))
   | (Strict_name | Strict_omega_name), _ -> strict_universe e token
+  | Prop_omega_name, [] ->
+      require_prop e token;
+      (Sort (Proposition_omega 0), VSort (VOmega 1))
   | (Set_name | Prop_name), [ { arg_visibility = Explicit; arg_tree; _ } ] ->
+      if universe = Prop_name then require_prop e token;
       if not (Options.universe_polymorphism e.options) then
         fail e token
           "Universe polymorphism is disabled (use option \

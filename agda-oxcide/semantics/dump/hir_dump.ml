@@ -236,6 +236,8 @@ let rec term out depth outer (node : Core.term) =
       enclosed out "SSet[" "]" (fun () -> term out child Arrow level)
   | Sort (Strict_omega level) ->
       enclosed out "SSetω[" "]" (fun () -> int out level)
+  | Sort (Proposition_omega level) ->
+      enclosed out "Propω[" "]" (fun () -> int out level)
   | Sort Interval_universe -> add out "IUniv"
   | Sort Level_universe -> add out "LevelUniv"
   | Lit atom -> literal out atom
@@ -293,6 +295,8 @@ let rec value out depth (node : Core.value) =
       enclosed out "SSet[" "]" (fun () -> value out child level)
   | VSort (VStrict_omega level) ->
       enclosed out "SSetω[" "]" (fun () -> int out level)
+  | VSort (VProposition_omega level) ->
+      enclosed out "Propω[" "]" (fun () -> int out level)
   | VSort VInterval_universe -> add out "IUniv"
   | VSort VLevel_universe -> add out "LevelUniv"
   | VLit atom -> literal out atom

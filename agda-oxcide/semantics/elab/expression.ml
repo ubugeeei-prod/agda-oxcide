@@ -324,12 +324,16 @@ and check_type e ctx (expr : Parse.expr) =
         | _ -> (domain, Explicit)
       in
       let domain_term, domain_sort = check_type e ctx domain in
+      let domain_value = eval e ctx domain_term in
+      let irrelevant =
+        irrelevant || proposition_domain e ctx domain_sort domain_value
+      in
       let binder = { name = "_"; visibility; irrelevant } in
       (* An unnamed explicit argument cannot be used in the codomain.
          An unnamed instance may still be used by instance search. *)
       let inner =
         Context.bind ~accessible:(visibility = Instance) e.core ctx "" binder
-          (eval e ctx domain_term)
+          domain_value
       in
       let codomain_term, codomain_sort = check_type e inner codomain in
       ( Pi (binder, domain_term, codomain_term),
@@ -388,6 +392,13 @@ and pi_type ?(shared = None) e ctx names body =
             let sort = VUniverse (fresh_universe_level e ctx) in
             let term = typed_meta e ctx name (VSort sort) in
             (term, Some sort, eval e ctx term, None)
+      in
+      let irrelevant =
+        irrelevant
+        ||
+        match domain_sort with
+        | Some sort -> proposition_domain e ctx sort domain
+        | None -> false
       in
       let binder = { name = spelling; visibility; irrelevant } in
       let inner =

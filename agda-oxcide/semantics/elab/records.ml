@@ -14,7 +14,9 @@ let rec mentions_global id = function
   | Proj (record, _, _) -> mentions_global id record
   | Sort (Universe level | Proposition level | Strict level) ->
       mentions_global id level
-  | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
+  | Sort
+      ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+      | Level_universe ) ->
       false
 
 (* Before its last field a record may only open a module, name one, and give
@@ -220,6 +222,15 @@ let record ~body:elaborate ~between e ctx token name params signature body =
                           in
                           finish_declaration e mark;
                           let spelling = text e field_name in
+                          (* A field in Prop is irrelevant: all its values are
+                             equal, so its projection is the erased value. *)
+                          let irrelevant =
+                            irrelevant
+                            ||
+                            match field_sort with
+                            | VProposition _ | VProposition_omega _ -> true
+                            | _ -> false
+                          in
                           let binder =
                             {
                               name = spelling;
@@ -261,8 +272,8 @@ let record ~body:elaborate ~between e ctx token name params signature body =
             match field_sort with
             | VUniverse (VLevel (_, []))
             | VProposition (VLevel (_, []))
-            | VOmega _ | VStrict_omega _ | VInterval_universe | VLevel_universe
-              ->
+            | VOmega _ | VStrict_omega _ | VProposition_omega _
+            | VInterval_universe | VLevel_universe ->
                 field_sort
             | _ -> (
                 let term = Core.quote e.core level (VSort field_sort) in
@@ -347,8 +358,10 @@ let record ~body:elaborate ~between e ctx token name params signature body =
             Ids.replace e.session.overlap projection Field_overlap;
           Ids.replace e.session.fields projection (id, index);
           Ids.replace e.session.field_names projection ();
-          if binder.irrelevant then
-            Ids.replace e.session.irrelevant projection ();
+          (* The projection of a field in Prop is a proof, so it can be used
+             wherever its type can. *)
+          if binder.irrelevant && not (proposition e with_record field_type)
+          then Ids.replace e.session.irrelevant projection ();
           let rec wrap count tree =
             if count = 0 then tree else wrap (count - 1) (Bind tree)
           in
@@ -389,6 +402,8 @@ let record ~body:elaborate ~between e ctx token name params signature body =
          or a recursive one whose eta was not turned off explicitly. *)
       if !coinductive || (!eta = Some false && not !pattern) then
         Ids.replace e.session.unmatchable id ();
+      if !inductive || recursive then
+        Ids.replace e.session.inductive_records id ();
       info.defined <- true;
       (let own, others =
          List.partition (fun (other, _, _) -> other = id) e.deferred

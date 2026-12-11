@@ -214,6 +214,7 @@ and eval_sort st env = function
   | Omega level -> VOmega level
   | Strict level -> VStrict (eval st env level)
   | Strict_omega level -> VStrict_omega level
+  | Proposition_omega level -> VProposition_omega level
   | Interval_universe -> VInterval_universe
   | Level_universe ->
       if st.level_universe then VLevel_universe else VUniverse zero_level
@@ -950,6 +951,7 @@ and quote st level value =
     | VSort (VOmega sort) -> Sort (Omega sort)
     | VSort (VStrict sort) -> Sort (Strict (quote st level sort))
     | VSort (VStrict_omega sort) -> Sort (Strict_omega sort)
+    | VSort (VProposition_omega sort) -> Sort (Proposition_omega sort)
     | VSort VInterval_universe -> Sort Interval_universe
     | VSort VLevel_universe -> Sort Level_universe
     | VLit literal -> Lit literal
@@ -1061,6 +1063,7 @@ let rec quote_shared st quotation level value =
   | VDef (id, []) -> Def id
   | VSort (VOmega sort) -> Sort (Omega sort)
   | VSort (VStrict_omega sort) -> Sort (Strict_omega sort)
+  | VSort (VProposition_omega sort) -> Sort (Proposition_omega sort)
   | VSort VInterval_universe -> Sort Interval_universe
   | VSort VLevel_universe -> Sort Level_universe
   | VLit literal -> Lit literal
@@ -1120,6 +1123,7 @@ and read_back st quotation level value =
     | VSort (VStrict sort) ->
         Sort (Strict (quote_shared st quotation level sort))
     | VSort (VStrict_omega sort) -> Sort (Strict_omega sort)
+    | VSort (VProposition_omega sort) -> Sort (Proposition_omega sort)
     | VSort VInterval_universe -> Sort Interval_universe
     | VSort VLevel_universe -> Sort Level_universe
     | VLit literal -> Lit literal

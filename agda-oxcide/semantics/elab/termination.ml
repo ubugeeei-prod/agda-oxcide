@@ -85,8 +85,9 @@ let rec compare_size core size argument pattern =
 let rec shift cutoff amount = function
   | Var index when index >= cutoff -> Var (index + amount)
   | ( Var _ | Def _ | Con _ | Meta _ | Lit _
-    | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ) as
-    term ->
+    | Sort
+        ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+        | Level_universe ) ) as term ->
       term
   | Lam (binder, body) -> Lam (binder, shift (cutoff + 1) amount body)
   | Pi (binder, domain, body) ->
@@ -107,8 +108,9 @@ let substitute count (arguments : term array) body =
     | Var index when index >= depth ->
         shift 0 depth arguments.(count - 1 - (index - depth))
     | ( Var _ | Def _ | Con _ | Meta _ | Lit _
-      | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) )
-      as term ->
+      | Sort
+          ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+          | Level_universe ) ) as term ->
         term
     | Lam (binder, body) -> Lam (binder, go (depth + 1) body)
     | Pi (binder, domain, body) ->
@@ -127,7 +129,9 @@ let occurs count index body =
   let rec go depth = function
     | Var found -> found = depth + count - 1 - index
     | Def _ | Con _ | Meta _ | Lit _
-    | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
+    | Sort
+        ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+        | Level_universe ) ->
         false
     | Lam (_, body) -> go (depth + 1) body
     | Pi (_, domain, body) -> go depth domain || go (depth + 1) body
@@ -245,7 +249,9 @@ let[@zero_alloc strict] rec may_call (functions @ local) (term @ local) =
   | Sort (Universe body | Proposition body | Strict body) ->
       may_call functions body
   | Var _ | Con _ | Lit _
-  | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
+  | Sort
+      ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+      | Level_universe ) ->
       false
 
 external make_slots : int -> value -> value array @ local @@ portable
@@ -316,7 +322,9 @@ let structural_parameters e type_ =
 let rec mentioned found = function
   | Def id -> id :: found
   | Var _ | Con _ | Meta _ | Lit _
-  | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
+  | Sort
+      ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+      | Level_universe ) ->
       found
   | Lam (_, body)
   | Proj (body, _, _)
@@ -607,7 +615,9 @@ let check e group =
     | Sort (Universe level | Proposition level | Strict level) ->
         meta_free level
     | Var _ | Def _ | Con _ | Lit _
-    | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
+    | Sort
+        ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+        | Level_universe ) ->
         true
   in
   (* Keep variables, constructors, solved metas, and canonical projections.
@@ -689,7 +699,9 @@ let check e group =
   let rec solved level env term =
     match term with
     | Var _ | Def _ | Con _ | Lit _
-    | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
+    | Sort
+        ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+        | Level_universe ) ->
         term
     | Meta _ | App _ -> (
         match (fst (Core.spine_view [] term), term) with
@@ -846,7 +858,9 @@ let check e group =
     | Sort (Universe level | Proposition level | Strict level) ->
         calls ~guarded:false caller parameters env size level
     | Var _ | Con _ | Lit _
-    | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
+    | Sort
+        ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+        | Level_universe ) ->
         ()
   in
   (* Compare the original branch's parameters when a recursive call is found.

@@ -219,7 +219,7 @@ let data_sort e (inner : ctx) id =
         if count = 0 then env else dummies (count - 1) (Core.zero_level :: env)
       in
       VProposition (Core.eval e.core (dummies info.indices inner.env) term)
-  | VSort (VOmega omega) -> VOmega omega
+  | VSort ((VOmega _ | VProposition_omega _) as sort) -> sort
   | _ -> raise (Internal "datatype sort")
 
 let existing_datatype e name =

@@ -2239,6 +2239,33 @@ let () =
       assert_eq ~expected:higher (Unify.pi_sort st 0 omega higher);
       assert_eq ~expected:higher (Unify.pi_sort st 0 higher omega);
       assert_eq ~expected:higher (Unify.successor_sort st omega));
+  it "should order Propω below Setω and keep the codomain's kind" (fun () ->
+      let st = create () in
+      let prop = VProposition zero_level and set = VUniverse zero_level in
+      let prop_omega = VProposition_omega 0 and omega = VOmega 0 in
+      List.iter
+        (fun (left, right, expected) ->
+          assert_eq ~expected (Unify.sort_leq st 0 left right))
+        [
+          (prop, prop_omega, true);
+          (set, prop_omega, false);
+          (prop_omega, omega, true);
+          (omega, prop_omega, false);
+          (prop_omega, VProposition_omega 1, true);
+          (VProposition_omega 1, omega, false);
+          (prop_omega, prop, false);
+        ];
+      assert_eq ~expected:false
+        (Unify.convertible st 0 (VSort prop_omega) (VSort omega));
+      assert_eq ~expected:prop_omega (Unify.pi_sort st 0 omega prop);
+      assert_eq ~expected:omega (Unify.pi_sort st 0 prop_omega set);
+      assert_eq ~expected:(VProposition_omega 1)
+        (Unify.pi_sort st 0 (VOmega 1) prop_omega);
+      assert_eq ~expected:(VOmega 1) (Unify.successor_sort st prop_omega);
+      match Unify.pi_sort st 0 set prop with
+      | VProposition level ->
+          require (Unify.convertible st 0 level zero_level) "Set → Prop"
+      | _ -> fail "a function into Prop left Prop");
   it "should ensure that sorts of function types follow their levels" (fun () ->
       let st = create () in
       let one = Eval.level_successor st zero_level in
@@ -2284,7 +2311,7 @@ let () =
       let inner = VRigid (0, [ EApp (variable 2) ]) in
       assert_eq ~expected:(VUniverse outer)
         (Unify.pi_sort st 2 domain (VUniverse outer));
-      assert_eq ~expected:(VOmega 0)
+      assert_eq ~expected:(VProposition_omega 0)
         (Unify.pi_sort st 2 domain (VProposition inner)));
   it "should preserve a positive floor in a level equation against zero"
     (fun () ->

@@ -126,6 +126,8 @@ let () =
       equal_string ~expected:"Prop" (show (Sort (Proposition (Def level_zero))));
       equal_string ~expected:"Setω" (show (Sort (Omega 0)));
       equal_string ~expected:"Setω₁" (show (Sort (Omega 1)));
+      equal_string ~expected:"Propω" (show (Sort (Proposition_omega 0)));
+      equal_string ~expected:"Propω₂" (show (Sort (Proposition_omega 2)));
       equal_string ~expected:"42" (show (Lit (Nat 42)));
       equal_string ~expected:"_5" (show (Meta 5));
       require

@@ -565,4 +565,105 @@ Levels (suc n) = Σ ℕ (λ _ → Levels n)
 first : ∀ {n} → Levels n → ℕ
 first (l , _) = l
 |}
-        "it is not a defined datatype")
+        "it is not a defined datatype");
+  it "should split a proof only for a proof, unless no case is left" (fun () ->
+      let prop = "{-# OPTIONS --prop #-}\n" in
+      let two = "data Two : Prop where\n  one two : Two\n" in
+      let rule =
+        "cannot split on a datatype in Prop unless the target is in Prop"
+      in
+      rejects ~options:prop
+        (two ^ "which : Two → Bool\nwhich one = true\nwhich two = false\n")
+        rule;
+      rejects ~options:prop
+        (two
+       ^ "which : Two → Bool\n\
+          which t with t\n\
+          ... | one = true\n\
+          ... | two = false\n")
+        rule;
+      rejects ~options:prop
+        (two ^ "which : Two → Bool\nwhich = λ { one → true ; two → false }\n")
+        rule;
+      rejects ~options:prop
+        (two
+       ^ "record Box : Set where\n\
+         \  constructor box\n\
+         \  field unbox : Two\n\
+          which : Box → Bool\n\
+          which (box one) = true\n\
+          which (box two) = false\n")
+        rule;
+      rejects ~options:prop
+        {|
+record Acc : Prop where
+  inductive
+  constructor acc
+  field next : ℕ → Acc
+
+depth : Acc → ℕ
+depth (acc next) = 0
+|}
+        rule;
+      accepts ~options:prop
+        {|
+data Either (P Q : Prop) : Prop where
+  left  : P → Either P Q
+  right : Q → Either P Q
+
+swap : {P Q : Prop} → Either (Either P Q) Q → Either Q P
+swap (left (left p))  = right p
+swap (left (right q)) = left q
+swap (right q)        = left q
+
+data Empty : Prop where
+
+data _≐_ (x : ℕ) : ℕ → Prop where
+  same : x ≐ x
+
+absurd : 0 ≐ 1 → ℕ
+absurd ()
+
+record ⊤ : Prop where
+  constructor tt
+
+unit : ⊤ → ℕ
+unit tt = 0
+|});
+  it "should require evidence for a hidden proof" (fun () ->
+      let prop = "{-# OPTIONS --prop #-}\n" in
+      let empty = "data Empty : Prop where\n" in
+      rejects ~options:prop
+        (empty ^ "f : {p : Empty} → ℕ\nf = 0\n\ng : ℕ\ng = f\n")
+        "unsolved metavariable";
+      rejects ~options:prop
+        (empty
+       ^ "record R : Set where\n\
+         \  field\n\
+         \    n : ℕ\n\
+         \    p : Empty\n\
+          r : R\n\
+          r = record { n = 0 }\n")
+        "unsolved metavariable";
+      accepts ~options:prop
+        "record ⊤ : Prop where\n\
+        \  constructor tt\n\
+         f : {p : ⊤} → ℕ\n\
+         f = 0\n\n\
+         g : ℕ\n\
+         g = f\n");
+  it "should prove a missing case empty only without a proof to decide"
+    (fun () ->
+      let prop = "{-# OPTIONS --prop #-}\n" in
+      accepts ~options:prop
+        "data Zero : ℕ → Prop where\n\
+        \  zero! : Zero 0\n\
+         f : (n : ℕ) → Zero n → ℕ\n\
+         f zero _ = 0\n";
+      rejects ~options:prop
+        "data Small : ℕ → Prop where\n\
+        \  zero! : Small 0\n\
+        \  one! : Small 1\n\
+         f : (n : ℕ) → Small n → ℕ\n\
+         f zero _ = 0\n"
+        "incomplete pattern matching")

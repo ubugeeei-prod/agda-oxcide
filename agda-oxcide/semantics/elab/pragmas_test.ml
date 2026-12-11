@@ -43,6 +43,11 @@ data _≡_ {A : Set} (x : A) : A → Set where
       let uip = "uip : (x : ℕ) (p : x ≡ x) → p ≡ refl\nuip x refl = refl\n" in
       rejects ~options:"{-# OPTIONS --with-K --without-K #-}\n" uip "without K";
       accepts ~options:"{-# OPTIONS --with-K #-}\n" uip;
+      (* Prop is named only with --prop, and a later --no-prop hides it. *)
+      accepts ~options:"{-# OPTIONS --prop #-}\n" "data E : Prop where\n";
+      rejects "data E : Prop where\n" "not in scope: Prop";
+      rejects ~options:"{-# OPTIONS --prop --no-prop #-}\n"
+        "open import Agda.Primitive\ndata E : Prop where\n" "Prop is disabled";
       (* In Agda, --with-K after --without-K turns erased matches back on,
          which enables erasure. *)
       rejects ~options:"{-# OPTIONS --without-K --with-K #-}\n" ""
@@ -171,7 +176,6 @@ open Pack
       rejects ~options:"{-# OPTIONS --type-in-type #-}\n" ""
         "unsupported: option";
       rejects ~options:"{-# OPTIONS --two-level #-}\n" "" "unsupported: option";
-      rejects ~options:"{-# OPTIONS --prop #-}\n" "" "unsupported: option";
       rejects ~options:"{-# OPTIONS --rewriting #-}\n" "" "unsupported: option";
       rejects ~options:"{-# OPTIONS --no-load-primitives #-}\n" ""
         "unsupported: option --no-load-primitives";

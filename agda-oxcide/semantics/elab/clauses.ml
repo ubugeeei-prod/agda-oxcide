@@ -12,7 +12,7 @@ end)
 
 let require_literal_type e ctx slot literal token =
   let domain = slot_type ctx slot in
-  match Metas.type_of e ctx (VLit literal) with
+  match type_of e ctx (VLit literal) with
   | Some actual when Core.convertible e.core ctx.level domain actual -> ()
   | _ -> fail e token ("a literal pattern cannot match " ^ show e ctx domain)
 
@@ -319,6 +319,19 @@ let inexact_clause e (p : problem) (row : row) =
   then warn e token CoverageNoExactSplit message
 
 exception Undecided_split of int * string
+
+(* Whether a datatype lives in Prop. The kind of its sort does not depend on
+   its parameters or indices, only the level can. *)
+let proposition_datatype e data =
+  let rec sort level type_ =
+    match Core.force e.core type_ with
+    | VPi (_, _, closure) ->
+        sort (level + 1) (Core.instantiate e.core closure (VRigid (level, [])))
+    | VSort (VProposition _ | VProposition_omega _) -> true
+    | _ -> false
+  in
+  sort 0 (Core.global e.core data).type_value
+
 exception Unproved_branch
 
 let matches_argument visibility name (argument : arg_pattern) =
@@ -417,12 +430,19 @@ let prove_empty_branch e (p : problem) frontier discarded =
             when (not indexed) || indices > 0 -> (
               match constructor_cases e p slot with
               | Some (data, cases) -> (
+                  (* As for a written split, a proof decides a value in Set
+                     only when no constructor is left. *)
+                  let restricted =
+                    proposition_datatype e data
+                    && not (proposition e p.ctx p.target)
+                  in
                   let branch index =
                     let _, fields, outcome = cases.(index) in
                     Core.tick e.core;
                     match outcome with
                     | Excluded -> None
                     | Undecided _ -> raise Unproved_branch
+                    | Refined _ when restricted -> raise Unproved_branch
                     | Refined (ctx, value) -> (
                         let ctx =
                           refine e ctx ~flexible:p.flexible slot value
@@ -780,8 +800,11 @@ and split e p (row : row) variable absurd token =
     fail e token
       "cannot match on a variable that is bound outside this definition";
   (* Under an irrelevant field nothing is used relevantly, so an irrelevant
-     argument may be matched there as any other. *)
-  if (slot_binder p.ctx variable).irrelevant && (not absurd) && e.erasing = 0
+     argument may be matched there as any other. A proof follows the rule
+     for Prop below instead. *)
+  if
+    (slot_binder p.ctx variable).irrelevant && (not absurd) && e.erasing = 0
+    && not (proposition e p.ctx (slot_type p.ctx variable))
   then fail e token "cannot match on an irrelevant argument";
   match constructor_cases e p variable with
   | None -> (
@@ -801,6 +824,21 @@ and split e p (row : row) variable absurd token =
         ^ Core.short_name (Core.global e.core data).name)
   | Some (data, _) when Ids.mem e.session.coinductive data ->
       fail e token "pattern matching on coinductive types is not allowed"
+  | Some (data, _)
+    when (not absurd)
+         && (match datatype_of e data with
+            | Some { record = true; _ } ->
+                Ids.mem e.session.inductive_records data
+            | _ -> true)
+         && proposition_datatype e data
+         && not (proposition e p.ctx p.target) ->
+      (* As upstream: a proof can only decide another proof. Matching on
+         its constructors for a value in Set would tell apart proofs that
+         are all equal. An absurd pattern leaves no case to tell apart,
+         and a record in Prop has only proofs to give, unless it is
+         inductive. *)
+      fail e token
+        "cannot split on a datatype in Prop unless the target is in Prop"
   | Some (data, _) when (not absurd) && Ids.mem e.session.unmatchable data ->
       fail e token
         ("cannot match on the record "

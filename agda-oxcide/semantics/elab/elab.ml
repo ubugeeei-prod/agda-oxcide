@@ -52,6 +52,9 @@ let primitive_module () =
     |> add_sort "SSetω" Strict_omega_name
   in
   let scope =
+    scope |> add_sort "Prop" Prop_name |> add_sort "Propω" Prop_omega_name
+  in
+  let scope =
     add scope "Level" (global_entity Core.level_type 0 0) Mixfix.default_fixity
   in
   let scope =
@@ -95,6 +98,7 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     unfoldings = Ids.create 8;
     shown = [];
     coinductive = Ids.create 8;
+    inductive_records = Ids.create 8;
   }
 
 (* Definitions of the checked file itself, without its imports. *)
@@ -184,6 +188,7 @@ end = struct
       overlap = Ids.copy state.overlap;
       unmatchable = Ids.copy state.unmatchable;
       coinductive = Ids.copy state.coinductive;
+      inductive_records = Ids.copy state.inductive_records;
       kept_types = Ids.copy state.kept_types;
       generalized = Ids.copy state.generalized;
       seals = Ids.copy state.seals;
@@ -382,8 +387,11 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
   e.core.level_universe <- Options.level_universe e.options;
   (if Options.import_sorts e.options then
      (* The implicit open gives access to the full qualified module and only
-       opens [Set] and, under --two-level, [SSet]. *)
+       opens [Set], under --prop [Prop], and under --two-level [SSet]. *)
      let scope = add_sort "Set" Set_name e.scope in
+     let scope =
+       if Options.prop e.options then add_sort "Prop" Prop_name scope else scope
+     in
      let scope =
        if Options.two_level e.options then add_sort "SSet" Strict_name scope
        else scope

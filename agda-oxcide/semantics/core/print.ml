@@ -55,6 +55,9 @@ let print ?(projections = Prefix) st names term =
       | Sort (Strict_omega level) ->
           add "SSetω";
           if level > 0 then add (subscript level)
+      | Sort (Proposition_omega level) ->
+          add "Propω";
+          if level > 0 then add (subscript level)
       | Sort Interval_universe -> add "IUniv"
       | Sort Level_universe -> add "LevelUniv"
       | Lam (binder, body) ->

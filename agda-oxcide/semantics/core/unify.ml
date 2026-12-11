@@ -64,8 +64,9 @@ let nonvariant_arguments st id =
         | Var index ->
             if index >= depth then mask lor slot slots (index - depth) else mask
         | Def _ | Con _ | Meta _ | Lit _
-        | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe)
-          ->
+        | Sort
+            ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+            | Level_universe ) ->
             mask
         | Lam (_, body) -> mentions slots (depth + 1) mask body
         | Pi (_, domain, body) ->
@@ -771,7 +772,9 @@ and unify_sort st solving level left right =
   match (left, right) with
   | VUniverse left, VUniverse right | VProposition left, VProposition right ->
       unify st solving level left right
-  | VOmega left, VOmega right | VStrict_omega left, VStrict_omega right ->
+  | VOmega left, VOmega right
+  | VStrict_omega left, VStrict_omega right
+  | VProposition_omega left, VProposition_omega right ->
       if left <> right then raise Mismatch
   | VStrict left, VStrict right -> unify st solving level left right
   | VInterval_universe, VInterval_universe | VLevel_universe, VLevel_universe ->
@@ -797,7 +800,9 @@ and unify_level st solving level left right =
     let rec has_meta = function
       | Meta _ -> true
       | Var _ | Def _ | Con _ | Lit _
-      | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe) ->
+      | Sort
+          ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+          | Level_universe ) ->
           false
       | Lam (_, body) | Proj (body, _, _) -> has_meta body
       | Pi (_, left, right) | App (left, right) ->
@@ -1037,7 +1042,9 @@ and prune_neutral_arguments st level meta spine value =
           forbidden scope sort_level
       | VLevel (_, atoms) ->
           List.exists (fun (atom, _) -> forbidden scope atom) atoms
-      | VSort (VOmega _ | VStrict_omega _ | VInterval_universe | VLevel_universe)
+      | VSort
+          ( VOmega _ | VStrict_omega _ | VProposition_omega _
+          | VInterval_universe | VLevel_universe )
       | VLit _ | VFlex _ ->
           false
     in
@@ -1677,7 +1684,8 @@ let level_leq st level left right =
   convertible st level (level_maximum st left right) right
 
 (* Upstream's [leqSort]. The strict universes are above the fibrant ones
-   at the same level, and [IUniv] is below the strict universes only. *)
+   at the same level, and [IUniv] is below the strict universes only.
+   [Prop ℓ ≤ Set ℓ] and [Propω ≤ Setω], but no Set is below [Propω]. *)
 let sort_leq st level left right =
   match (left, right) with
   | (VUniverse left | VProposition left), VUniverse right ->
@@ -1685,9 +1693,15 @@ let sort_leq st level left right =
   | VProposition left, VProposition right -> level_leq st level left right
   | (VUniverse left | VProposition left | VStrict left), VStrict right ->
       level_leq st level left right
-  | VOmega left, VOmega right -> left <= right
-  | (VOmega left | VStrict_omega left), VStrict_omega right -> left <= right
-  | (VUniverse _ | VProposition _), VOmega _ -> true
+  | (VOmega left | VProposition_omega left), VOmega right
+  | VProposition_omega left, VProposition_omega right ->
+      left <= right
+  | ( (VOmega left | VStrict_omega left | VProposition_omega left),
+      VStrict_omega right ) ->
+      left <= right
+  | (VUniverse _ | VProposition _), VOmega _
+  | VProposition _, VProposition_omega _ ->
+      true
   | (VUniverse _ | VProposition _ | VStrict _), VStrict_omega _ -> true
   | VInterval_universe, (VInterval_universe | VStrict _ | VStrict_omega _) ->
       true
@@ -1731,13 +1745,22 @@ let strengthen_codomain_level st level value =
 
 (* The sort of a function type whose codomain sort lives under the bound
    variable. A codomain level that depends on that variable has no finite
-   level, so the function type lives in Setω. *)
+   level, so the function type lives in Setω, or Propω for a family of
+   propositions. As upstream's [funUniv], the kind is the codomain's. *)
 let pi_sort st level domain codomain =
   let strict = function VStrict _ | VStrict_omega _ -> true | _ -> false in
-  let omega = function VOmega index | VStrict_omega index -> index | _ -> 0 in
+  let omega = function
+    | VOmega index | VStrict_omega index | VProposition_omega index -> index
+    | _ -> 0
+  in
+  (* As [funUniv], a function type has the kind of its codomain's sort
+     unless either side is strict. *)
   let omega_sort index =
     if strict domain || strict codomain then VStrict_omega index
-    else VOmega index
+    else
+      match codomain with
+      | VProposition _ | VProposition_omega _ -> VProposition_omega index
+      | _ -> VOmega index
   in
   match (domain, codomain) with
   (* Upstream's [funSort]: [IUniv] behaves like [SSet], except that
@@ -1752,12 +1775,15 @@ let pi_sort st level domain codomain =
           | VProposition _ -> VProposition right
           | _ -> VStrict right)
       | None -> VStrict_omega 0)
-  | VInterval_universe, (VOmega index | VStrict_omega index)
-  | (VOmega index | VStrict_omega index), VInterval_universe ->
+  | ( VInterval_universe,
+      (VOmega index | VStrict_omega index | VProposition_omega index) )
+  | ( (VOmega index | VStrict_omega index | VProposition_omega index),
+      VInterval_universe ) ->
       VStrict_omega index
   | (VUniverse left | VProposition left | VStrict left), VInterval_universe ->
       VStrict left
-  | (VOmega _ | VStrict_omega _), _ | _, (VOmega _ | VStrict_omega _) ->
+  | (VOmega _ | VStrict_omega _ | VProposition_omega _), _
+  | _, (VOmega _ | VStrict_omega _ | VProposition_omega _) ->
       omega_sort (max (omega domain) (omega codomain))
   (* Among small sorts, only LevelUniv can quantify into LevelUniv.
      Quantifying over LevelUniv into an ordinary universe yields an omega. *)
@@ -1779,7 +1805,7 @@ let pi_sort st level domain codomain =
 
 let successor_sort st = function
   | VUniverse level | VProposition level -> VUniverse (level_successor st level)
-  | VOmega level -> VOmega (level + 1)
+  | VOmega level | VProposition_omega level -> VOmega (level + 1)
   | VStrict level -> VStrict (level_successor st level)
   | VStrict_omega level -> VStrict_omega (level + 1)
   | VInterval_universe -> VStrict (VLevel (1, []))

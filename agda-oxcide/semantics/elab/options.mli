@@ -60,6 +60,9 @@ val import_sorts : t -> bool
 val cubical_compatible : t -> bool
 val postfix_projections : t -> bool
 
+val prop : t -> bool
+(** Whether [Prop ℓ] and [Propω] can be formed, [--prop]. *)
+
 val qualified_instances : t -> bool
 (** Whether instances in scope only under a qualified name are candidates. *)
 

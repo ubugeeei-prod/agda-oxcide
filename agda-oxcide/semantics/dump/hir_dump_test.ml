@@ -464,6 +464,19 @@ big = Setω
           "fn @Shapes.big : Setω[1] {";
           "  return Setω[0]";
         ]);
+  it "should print the proposition omega universe of a checked axiom" (fun () ->
+      let text =
+        checked
+          "{-# OPTIONS --prop #-}\n\
+           module Demo where\n\
+           open import Agda.Primitive\n\
+           postulate Proofs : Propω\n"
+        |> rendered
+      in
+      require
+        (List.mem "axiom @Demo.Proofs : Propω[0]"
+           (String.split_on_char '\n' text))
+        "the proposition omega universe was omitted from the axiom type");
   it "should reject invalid budget overrides" (fun () ->
       let result = checked "module Demo where\n" in
       invalid_argument (fun () ->

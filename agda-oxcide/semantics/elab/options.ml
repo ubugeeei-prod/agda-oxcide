@@ -232,6 +232,7 @@ let cubical options =
   | Some Erased -> `Erased
 
 let without_k options = value options Without_k
+let prop options = value options Prop
 let guardedness options = value options Guardedness
 let level_universe options = value options Level_universe
 let universe_polymorphism options = value options Universe_polymorphism
@@ -513,7 +514,7 @@ let honoured = function
   | Postfix_projections | Show_implicit | Show_irrelevant
   | Show_identity_substitutions | Keep_pattern_variables
   | Print_pattern_synonyms | Caching | Main | Qualified_instances
-  | Backtracking_instance_search ->
+  | Backtracking_instance_search | Prop ->
       true
   | _ -> false
 

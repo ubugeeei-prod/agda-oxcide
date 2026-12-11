@@ -44,9 +44,9 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch26_termination_checking`](ch26_termination_checking/README.md) — Termination Checking | 24 | 11 | 13 | 6 | 12 | 6 |  |  |  |  |
 | [`ch27_positivity_checking`](ch27_positivity_checking/README.md) — Positivity Checking | 29 | 12 | 17 | 4 | 14 | 11 |  |  |  |  |
 | [`ch28_universe_levels`](ch28_universe_levels/README.md) — Universe Levels | 23 | 11 | 12 | 8 | 10 | 5 |  |  |  |  |
-| [`ch29_sort_system`](ch29_sort_system/README.md) — Sort System | 15 | 9 | 6 | 6 | 5 | 3 |  |  | 1 |  |
+| [`ch29_sort_system`](ch29_sort_system/README.md) — Sort System | 15 | 9 | 6 | 8 | 6 |  |  |  | 1 |  |
 | [`ch30_cumulativity`](ch30_cumulativity/README.md) — Cumulativity | 9 | 5 | 4 | 1 | 2 | 6 |  |  |  |  |
-| [`ch31_prop`](ch31_prop/README.md) — Prop | 18 | 10 | 8 |  | 1 | 17 |  |  |  |  |
+| [`ch31_prop`](ch31_prop/README.md) — Prop | 18 | 10 | 8 | 10 | 8 |  |  |  |  |  |
 | [`ch32_without_k`](ch32_without_k/README.md) — Without K | 18 | 11 | 7 | 10 | 7 | 1 |  |  |  |  |
 | [`ch33_safe_agda`](ch33_safe_agda/README.md) — Safe Agda | 29 | 4 | 25 | 4 | 25 |  |  |  |  |  |
 | [`ch34_irrelevance`](ch34_irrelevance/README.md) — Irrelevance | 19 | 8 | 11 | 7 | 10 | 2 |  |  |  |  |
@@ -66,7 +66,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 20 | 13 | 7 | 1 | 2 | 17 |  |  |  |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 11 | 2 |  |  |  | 3 |  |
-| **Total** | 980 | 566 | 414 | 372 | 311 | 246 | 1 |  | 50 |  |
+| **Total** | 980 | 566 | 414 | 384 | 319 | 226 | 1 |  | 50 |  |
 
 ## Wrongly accepted (known)
 

@@ -233,7 +233,9 @@ let open_constructor e (outer : ctx) constructor parameters =
       match Core.force e.core type_ with
       | VPi (binder, domain, closure) ->
           let ctx, field =
-            if binder.irrelevant then
+            (* A proof is bound like any field, so a clause into Prop can
+               match on it in turn. Its uses are checked as proofs. *)
+            if binder.irrelevant && not (proposition e ctx domain) then
               (* An irrelevant field has a single erased value. *)
               let field = VDef (Core.erased, []) in
               (define e ctx "" binder domain field, field)
