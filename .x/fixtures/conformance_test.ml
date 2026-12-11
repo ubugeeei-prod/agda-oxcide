@@ -43,8 +43,9 @@ let cases =
       ],
       Check
         (Error
-           ".x/fixtures/git/agda_categories/src/Categories/Bicategory/Construction/Spans.agda:349:23: \
-            syntax: expected a binder name\n") );
+           ".x/fixtures/git/agda_categories/src/Categories/Functor/Construction/Constant.agda:33:12: \
+            typing: unsolved metavariable: this implicit argument cannot be \
+            inferred\n") );
     ( ".x/fixtures/git/agda_categories/src/Categories/Category/CMonoidEnriched.agda",
       [
         ".x/fixtures/git/agda_categories/src";
@@ -182,8 +183,8 @@ let cases =
       [ ".x/fixtures/git/standard_library/src" ],
       Check
         (Error
-           ".x/fixtures/git/standard_library/src/Data/List/Relation/Binary/Permutation/Propositional/Properties.agda:100:5: \
-            typing: unexpected token after a declaration\n") );
+           ".x/fixtures/git/standard_library/src/Data/List/Relation/Binary/Permutation/Setoid/Properties.agda:152:25: \
+            typing: could not parse this operator application\n") );
     ( ".x/fixtures/git/standard_library/src/Data/Nat/Show.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 16) );
@@ -308,9 +309,7 @@ let cases =
          syntax: unsupported syntax: declaration interleaved\n" );
     ( ".x/fixtures/git/standard_library/src/Algebra/Construct/Initial.agda",
       [],
-      Lossless
-        ".x/fixtures/git/standard_library/src/Algebra/Construct/Initial.agda:84:75: \
-         syntax: expected a lambda clause arrow\n" );
+      Lossless "" );
     ( ".x/fixtures/git/standard_library/src/Data/List/Fresh.agda",
       [],
       Lossless "" );
@@ -367,7 +366,7 @@ let syntax_sources =
     ("open _", "<stdin>:1:6: syntax: expected a module name\n");
     ("module _ where\nA : Set", "");
     ( "postulate F : (A : Set) → Set\nf = λ { (",
-      "<stdin>:2:9: syntax: expected a binder name\n" );
+      "<stdin>:2:10: syntax: expected an expression\n" );
     ( "open import Agda.Builtin.Nat using (zero; suc; _+_; _-_; _*_; _=",
       "<stdin>:1:63: lexical: invalid Agda name\n" );
     ("module", "<stdin>:1:7: syntax: expected a module name\n");
