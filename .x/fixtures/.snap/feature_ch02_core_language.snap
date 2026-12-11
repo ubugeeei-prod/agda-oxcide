@@ -1,0 +1,24 @@
+ex01_declaration_kinds	accept	accepted
+ex02_modules_and_postulates	accept	accepted
+ex03_local_definitions	accept	accepted
+ex04_variables_and_synonyms	accept	accepted
+ex05_fixity_and_pragmas	accept	accepted
+ex06_program_options	accept	accepted
+ex07_signature_apart_from_definition	accept	accepted
+ex08_forward_declarations	accept	accepted
+ex09_reject_use_before_declaration	reject	rejected	ch02_core_language/ex09_reject_use_before_declaration.agda:12:9: typing: not in scope: late
+ex10_reject_missing_definition	reject	rejected	ch02_core_language/ex10_reject_missing_definition.agda:10:1: typing: missing definition of orphan
+ex11_grammar_terms	accept	accepted
+ex12_sort_hierarchy	accept	accepted
+ex13_reject_set_inside_set	reject	rejected	ch02_core_language/ex13_reject_set_inside_set.agda:9:11: typing: Set₁ !=< Set
+ex14_reject_lexer_error	reject	rejected	ch02_core_language/ex14_reject_lexer_error.agda:8:1: lexical: unterminated block comment
+ex15_reject_parse_error	reject	rejected	ch02_core_language/ex15_reject_parse_error.agda:9:1: syntax: expected an expression
+ex16_reject_duplicate_definition	reject	rejected	ch02_core_language/ex16_reject_duplicate_definition.agda:14:1: typing: duplicate definition of twice
+ex17_empty_instances_warning	accept	accepted
+ex18_reject_type_mismatch	reject	rejected	ch02_core_language/ex18_reject_type_mismatch.agda:12:9: typing: Bool !=< Nat
+ex19_reject_non_terminating	reject	rejected	ch02_core_language/ex19_reject_non_terminating.agda:12:1: typing: termination checking failed for loop: a recursive call does not decrease any argument
+ex20_reject_incomplete_match	reject	rejected	ch02_core_language/ex20_reject_incomplete_match.agda:11:1: typing: incomplete pattern matching: no clause covers (0)
+ex21_reject_not_strictly_positive	reject	rejected	ch02_core_language/ex21_reject_not_strictly_positive.agda:9:10: typing: Loop is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor loop
+ex22_overloaded_constructors	accept	accepted
+ex23_reject_ambiguous_overload	reject	rejected	ch02_core_language/ex23_reject_ambiguous_overload.agda:14:11: typing: ambiguous constructor: its datatype cannot be inferred here
+ex24_type_directed_instances	accept	accepted

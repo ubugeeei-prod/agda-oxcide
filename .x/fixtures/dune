@@ -1,4 +1,4 @@
-(dirs owned git .snap)
+(dirs owned git .snap features)
 
 (data_only_dirs git .snap)
 
@@ -35,3 +35,21 @@
   (glob_files .snap/rejected_*.snap))
  (action
   (run %{test} %{exe:../../agda-oxcide/bin/agx.exe})))
+
+(executable
+ (name feature_test)
+ (modules feature_test)
+ (libraries agx-dev.feature_case agx-exec agx-snap agx-test))
+
+(rule
+ (targets feature_rules.inc)
+ (deps
+  (source_tree owned/features)
+  feature_known_wrong_acceptances.txt
+  (sandbox always))
+ (action
+  (with-stdout-to
+   %{targets}
+   (chdir
+    %{workspace_root}
+    (run %{exe:../verify/verify.exe} feature-rules)))))

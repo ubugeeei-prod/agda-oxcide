@@ -1002,6 +1002,87 @@ let check_owned_oracle agda ~version =
   Printf.printf "oracle: %d owned modules rejected with the expected errors\n"
     !count
 
+let known_wrong_acceptances = ".x/fixtures/feature_known_wrong_acceptances.txt"
+
+let known_wrong cases =
+  let known =
+    match Feature_case.parse_known (read_file known_wrong_acceptances) with
+    | Ok known -> known
+    | Error message -> fail (known_wrong_acceptances ^ ": " ^ message)
+  in
+  (match Feature_case.check_known known cases with
+  | Ok () -> ()
+  | Error message -> fail (known_wrong_acceptances ^ ": " ^ message));
+  known
+
+(* Rules for .x/fixtures/features: one agx run per case, depending on the case
+   and the siblings it imports, and one parity and snapshot check per chapter. *)
+let feature_rules () =
+  let cases = feature_cases () in
+  ignore (known_wrong cases);
+  let root = "../owned/features" in
+  let outcome (case : Feature_case.case) =
+    Filename.remove_extension
+      (String.map (function '/' -> '.' | c -> c) case.path)
+    ^ ".outcome"
+  in
+  List.iter
+    (fun (case : Feature_case.case) ->
+      let paths =
+        match Feature_case.dependencies cases case with
+        | Ok paths -> paths
+        | Error message -> fail message
+      in
+      Printf.printf "(rule\n (targets %s)\n (deps\n  (sandbox always)"
+        (outcome case);
+      List.iter (fun path -> Printf.printf "\n  %s/%s" root path) paths;
+      Printf.printf
+        ")\n\
+        \ (action\n\
+        \  (run\n\
+        \   %%{exe:../feature_test.exe}\n\
+        \   case\n\
+        \   %%{dep:../../../agda-oxcide/bin/agx.exe}\n\
+        \   %s\n\
+        \   %s\n\
+        \   %%{targets})))\n\n"
+        root case.path)
+    cases;
+  List.iter
+    (fun chapter ->
+      match
+        List.filter
+          (fun (case : Feature_case.case) -> case.chapter == chapter)
+          cases
+      with
+      | [] -> ()
+      | chapter_cases ->
+          let directory = Feature_case.directory chapter in
+          Printf.printf
+            "(rule\n\
+            \ (alias %s)\n\
+            \ (deps\n\
+            \  (sandbox always)\n\
+            \  (glob_files ../.snap/feature_%s.snap))\n\
+            \ (action\n\
+            \  (run\n\
+            \   %%{exe:../feature_test.exe}\n\
+            \   chapter\n\
+            \   %s\n\
+            \   %%{dep:../feature_known_wrong_acceptances.txt}"
+            directory directory directory;
+          List.iter
+            (fun case -> Printf.printf "\n   %%{dep:%s}" (outcome case))
+            chapter_cases;
+          Printf.printf
+            ")))\n\n\
+             (rule\n\
+            \ (alias runtest)\n\
+            \ (deps (alias %s))\n\
+            \ (action (progn)))\n\n"
+            directory)
+    Feature_case.chapters
+
 let check_oracle scope agda =
   let version = pinned_agda agda in
   if not scope.only_features then check_owned_oracle agda ~version;
@@ -1715,6 +1796,9 @@ let verification () =
   | "check-rules" ->
       self_rule ();
       io_rules ();
+      0
+  | "feature-rules" ->
+      feature_rules ();
       0
   | "fixtures" ->
       phase progress "Check fixture revisions and notices" (fun () ->

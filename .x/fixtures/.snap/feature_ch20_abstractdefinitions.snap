@@ -1,0 +1,17 @@
+ex01_reduces_inside_block	accept	unsupported	ch20_abstractdefinitions/ex01_reduces_inside_block.agda:11:1: typing: unsupported: abstract and opaque blocks
+ex02_reject_reduction_outside	reject	unsupported	ch20_abstractdefinitions/ex02_reject_reduction_outside.agda:12:1: typing: unsupported: abstract and opaque blocks
+ex03_reject_hidden_datatype_constructors	reject	unsupported	ch20_abstractdefinitions/ex03_reject_hidden_datatype_constructors.agda:9:1: typing: unsupported: abstract and opaque blocks
+ex04_reject_hidden_recordtype_constructors	reject	unsupported	ch20_abstractdefinitions/ex04_reject_hidden_recordtype_constructors.agda:11:1: typing: unsupported: abstract and opaque blocks
+ex05_reject_hidden_recordtype_fields	reject	unsupported	ch20_abstractdefinitions/ex05_reject_hidden_recordtype_fields.agda:12:1: typing: unsupported: abstract and opaque blocks
+ex06_reject_useless_block	reject	unsupported	ch20_abstractdefinitions/ex06_reject_useless_block.agda:1:1: typing: unsupported: option -Werror
+ex07_reject_missing_signature	reject	unsupported	ch20_abstractdefinitions/ex07_reject_missing_signature.agda:11:1: typing: unsupported: abstract and opaque blocks
+ex08_integer_representation	accept	unsupported	ch20_abstractdefinitions/ex08_integer_representation.agda:19:3: typing: unsupported: abstract and opaque blocks
+ex09_reject_representation_inside_signature	reject	unsupported	ch20_abstractdefinitions/ex09_reject_representation_inside_signature.agda:21:1: typing: unsupported: abstract and opaque blocks
+ex10_hidden_projection_aliases	accept	unsupported	ch20_abstractdefinitions/ex10_hidden_projection_aliases.agda:20:1: typing: unsupported: abstract and opaque blocks
+ex11_child_sees_parent	accept	unsupported	ch20_abstractdefinitions/ex11_child_sees_parent.agda:13:3: typing: unsupported: abstract and opaque blocks
+ex12_reject_parent_sees_child	reject	unsupported	ch20_abstractdefinitions/ex12_reject_parent_sees_child.agda:13:5: typing: unsupported: abstract and opaque blocks
+ex13_reject_sibling_modules	reject	unsupported	ch20_abstractdefinitions/ex13_reject_sibling_modules.agda:12:3: typing: unsupported: abstract and opaque blocks
+ex14_anonymous_modules_share_scope	accept	unsupported	ch20_abstractdefinitions/ex14_anonymous_modules_share_scope.agda:12:3: typing: unsupported: abstract and opaque blocks
+ex15_block_stops_at_modules	accept	unsupported	ch20_abstractdefinitions/ex15_block_stops_at_modules.agda:13:3: typing: unsupported: abstract and opaque blocks
+ex16_whereblocks_sealed	accept	unsupported	ch20_abstractdefinitions/ex16_whereblocks_sealed.agda:13:3: typing: unsupported: abstract and opaque blocks
+ex17_reject_whereblock_helper_outside	reject	unsupported	ch20_abstractdefinitions/ex17_reject_whereblock_helper_outside.agda:12:1: typing: unsupported: abstract and opaque blocks

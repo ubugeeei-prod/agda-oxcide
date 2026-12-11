@@ -1,0 +1,25 @@
+ex01_lambda_expression	accept	rejected	ch04_lambda_abstraction/ex01_lambda_expression.agda:12:10: typing: not in scope: \x
+ex02_typed_and_untyped_binders	accept	accepted
+ex03_reject_uninferable_binder	reject	rejected	ch04_lambda_abstraction/ex03_reject_uninferable_binder.agda:9:13: typing: unsolved metavariable: this implicit argument cannot be inferred
+ex04_currying	accept	accepted
+ex05_eta_equality	accept	accepted
+ex06_alpha_equivalence	accept	accepted
+ex07_reject_different_bodies	reject	rejected	ch04_lambda_abstraction/ex07_reject_different_bodies.agda:13:13: typing: (λ x → x + 1) ≡ (λ x → x + 1) !=< (λ x → x + 1) ≡ (λ y → y + 2)
+ex08_implicit_lambda	accept	accepted
+ex09_instanceargument_lambda	accept	rejected	ch04_lambda_abstraction/ex09_instanceargument_lambda.agda:10:16: typing: unexpected hidden argument
+ex10_irrelevant_binder	accept	accepted
+ex11_reject_irrelevant_binder_used	reject	rejected	ch04_lambda_abstraction/ex11_reject_irrelevant_binder_used.agda:11:23: typing: n is irrelevant, so it cannot be used in a relevant position
+ex12_erased_binder	accept	unsupported	ch04_lambda_abstraction/ex12_erased_binder.agda:8:13: typing: unsupported: erasure checking
+ex13_matching_lambda_braces	accept	accepted
+ex14_matching_lambda_block	accept	accepted
+ex15_matching_lambda_records	accept	accepted
+ex16_matching_lambda_copatterns	accept	rejected	ch04_lambda_abstraction/ex16_matching_lambda_copatterns.agda:14:11: typing: too many arguments: the remaining type is Σ lzero lzero B (λ _ → A)
+ex17_reject_incomplete_matching_lambda	reject	rejected	ch04_lambda_abstraction/ex17_reject_incomplete_matching_lambda.agda:12:13: typing: incomplete pattern matching: no clause covers (false)
+ex18_reject_matching_lambda_local_block	reject	rejected	ch04_lambda_abstraction/ex18_reject_matching_lambda_local_block.agda:11:24: syntax: expected right_brace
+ex19_reject_matching_lambda_withabstraction	reject	rejected	ch04_lambda_abstraction/ex19_reject_matching_lambda_withabstraction.agda:11:14: syntax: expected a lambda clause arrow
+ex20_erased_matching_lambda	accept	rejected	ch04_lambda_abstraction/ex20_erased_matching_lambda.agda:12:7: syntax: a lambda needs a binder
+ex21_reject_matching_lambdas_generative	reject	rejected	ch04_lambda_abstraction/ex21_reject_matching_lambdas_generative.agda:17:13: typing: λ-1 ≡ λ-1 !=< λ-1 ≡ λ-2
+ex22_absurd_lambda	accept	accepted
+ex23_absurd_lambda_braces_and_block	accept	accepted
+ex24_absurd_lambda_extra_arguments	accept	accepted
+ex25_reject_absurd_lambda_inhabited	reject	rejected	ch04_lambda_abstraction/ex25_reject_absurd_lambda_inhabited.agda:13:14: typing: this pattern is not absurd: the constructor false applies

@@ -59,6 +59,21 @@ checks only the feature cases, and `./x oracle --features ch08` (or
 `ch08_datatypes`, `datatypes`, `data_types`) checks one chapter; `--jobs N`
 bounds the concurrent Agda processes (default 4).
 
+`feature_test.ml` runs `agx check` on every case through Dune rules that
+`verify feature-rules` generates from the inventory into `features/`. Each
+case is one rule whose inputs are the case and the siblings it imports, so a
+change reruns only the affected cases. A run is bounded to 60 s; a timeout,
+signal, usage error, or I/O failure fails the rule and is never recorded. Per
+chapter, the outcomes (accepted, rejected, unsupported, or exhausted, with
+the first diagnostic line, normalized) are compared with
+`.snap/feature_<chapter>.snap`. agx accepting a case that Agda rejects fails
+the gate unless `feature_known_wrong_acceptances.txt` lists it as
+`<path>: <owner>: <rule>`; a listed case that agx stops accepting fails too,
+until the fixing commit removes its entry. Check one chapter with
+`dune build @.x/fixtures/features/ch08_datatypes`, and stage and review its
+snapshot with `./x snap test @.x/fixtures/features/ch08_datatypes`,
+`./x snap review`, and `./x snap accept PATH`.
+
 The corpus includes the Agda standard library, Cubical, agda-categories,
 agda2hs's Agda libraries, and Agda's primitive modules. The manifest records
 the exact revisions, upstream Agda 2.8.0 smoke entrypoints, and native

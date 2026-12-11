@@ -1,0 +1,19 @@
+ex01_hidden_argument_puns	accept	unsupported	ch16_syntactic_sugar/ex01_hidden_argument_puns.agda:1:1: typing: unsupported: option --hidden-argument-puns
+ex02_parenthesised_hidden_is_positional	accept	unsupported	ch16_syntactic_sugar/ex02_parenthesised_hidden_is_positional.agda:1:1: typing: unsupported: option --hidden-argument-puns
+ex03_reject_pun_on_constructorname	reject	unsupported	ch16_syntactic_sugar/ex03_reject_pun_on_constructorname.agda:1:1: typing: unsupported: option --hidden-argument-puns
+ex04_doblock	accept	accepted
+ex05_ascii_arrows_and_then	accept	accepted
+ex06_doblock_without_binds	accept	rejected	ch16_syntactic_sugar/ex06_doblock_without_binds.agda:14:7: typing: missing type signature for p2
+ex07_patternbind_alternatives	accept	accepted
+ex08_reject_partial_patternbind	reject	unsupported	ch16_syntactic_sugar/ex08_reject_partial_patternbind.agda:18:3: typing: unsupported: constructor or pattern synonym in a do bind
+ex09_absurd_bind	accept	rejected	ch16_syntactic_sugar/ex09_absurd_bind.agda:20:6: syntax: a do block must end with an expression
+ex10_reject_missing_bind_operator	reject	rejected	ch16_syntactic_sugar/ex10_reject_missing_bind_operator.agda:12:11: typing: not in scope for do notation: _>>=_
+ex11_reject_trailing_bind	reject	rejected	ch16_syntactic_sugar/ex11_reject_trailing_bind.agda:16:5: syntax: a do block must end with an expression
+ex12_idiom_brackets	accept	accepted
+ex13_unicode_idiom_brackets	accept	accepted
+ex14_idiom_alternatives	accept	rejected	ch16_syntactic_sugar/ex14_idiom_alternatives.agda:32:27: syntax: expected |) to close the idiom bracket
+ex15_empty_idiom	accept	rejected	ch16_syntactic_sugar/ex15_empty_idiom.agda:18:11: syntax: expected an expression
+ex16_reject_empty_idiom_without_empty	reject	rejected	ch16_syntactic_sugar/ex16_reject_empty_idiom_without_empty.agda:13:10: syntax: expected an expression
+ex17_reject_idiom_implicit_application	reject	rejected	ch16_syntactic_sugar/ex17_reject_idiom_implicit_application.agda:26:16: typing: a hidden argument is not expected here
+ex18_idiom_parenthesised_implicit	accept	accepted
+ex19_reject_idiom_section	reject	rejected	ch16_syntactic_sugar/ex19_reject_idiom_section.agda:22:13: typing: Maybe Nat !=< Nat

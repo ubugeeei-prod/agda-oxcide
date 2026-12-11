@@ -1,0 +1,29 @@
+ex01_checked_features_only	accept	accepted
+ex02_axioms	reject	rejected	ch33_safe_agda/ex02_axioms.agda:11:1: typing: postulates are not allowed with --safe
+ex03_unsolved_metas	reject	unsupported	ch33_safe_agda/ex03_unsolved_metas.agda:1:1: typing: unsupported: option --allow-unsolved-metas
+ex04_incomplete_matches	reject	unsupported	ch33_safe_agda/ex04_incomplete_matches.agda:1:1: typing: unsupported: option --allow-incomplete-matches
+ex05_no_positivity_flag	reject	unsupported	ch33_safe_agda/ex05_no_positivity_flag.agda:1:1: typing: unsupported: option --no-positivity-check
+ex06_no_termination_flag	reject	unsupported	ch33_safe_agda/ex06_no_termination_flag.agda:1:1: typing: unsupported: option --no-termination-check
+ex07_typeintype	reject	unsupported	ch33_safe_agda/ex07_typeintype.agda:1:1: typing: unsupported: option --type-in-type
+ex08_omegainomega	reject	unsupported	ch33_safe_agda/ex08_omegainomega.agda:1:1: typing: unsupported: option --omega-in-omega
+ex09_no_universe_check	reject	unsupported	ch33_safe_agda/ex09_no_universe_check.agda:8:1: typing: unsupported: pragma NO_UNIVERSE_CHECK
+ex10_injective_pragma	reject	unsupported	ch33_safe_agda/ex10_injective_pragma.agda:14:1: typing: unsupported: pragma INJECTIVE
+ex11_eta_pragma	reject	unsupported	ch33_safe_agda/ex11_eta_pragma.agda:14:1: typing: unsupported: pragma ETA
+ex12_injective_type_ctors	reject	unsupported	ch33_safe_agda/ex12_injective_type_ctors.agda:1:1: typing: unsupported: option --injective-type-constructors
+ex13_sized_types	reject	accepted
+ex14_experimental_irrelevance	reject	unsupported	ch33_safe_agda/ex14_experimental_irrelevance.agda:1:1: typing: unsupported: option --experimental-irrelevance
+ex15_irrelevant_projections	reject	unsupported	ch33_safe_agda/ex15_irrelevant_projections.agda:1:1: typing: unsupported: option --irrelevant-projections
+ex16_rewriting	reject	unsupported	ch33_safe_agda/ex16_rewriting.agda:1:1: typing: unsupported: option --rewriting
+ex17_cubical_compatible_k	reject	accepted
+ex18_without_k_flat_split	reject	unsupported	ch33_safe_agda/ex18_without_k_flat_split.agda:1:1: typing: unsupported: option --flat-split
+ex19_erase_equality	reject	rejected	ch33_safe_agda/ex19_erase_equality.agda:10:1: typing: module not found: Agda.Builtin.Equality.Erase
+ex20_allow_exec	reject	unsupported	ch33_safe_agda/ex20_allow_exec.agda:1:1: typing: unsupported: option --allow-exec
+ex21_no_load_primitives	reject	unsupported	ch33_safe_agda/ex21_no_load_primitives.agda:1:1: typing: unsupported: option --no-load-primitives
+ex22_cumulativity	reject	unsupported	ch33_safe_agda/ex22_cumulativity.agda:1:1: typing: unsupported: option --cumulativity
+ex23_large_indices_without_k	reject	unsupported	ch33_safe_agda/ex23_large_indices_without_k.agda:1:1: typing: unsupported: option --large-indices
+ex24_large_indices_forced	reject	unsupported	ch33_safe_agda/ex24_large_indices_forced.agda:1:1: typing: unsupported: option --large-indices
+ex25_compile_pragma	reject	accepted
+ex26_unsafe_helper	accept	accepted
+ex27_safe_imports_unsafe	reject	accepted
+ex28_safe_imports_safe	accept	accepted
+ex29_unsafe_imports_unsafe	accept	accepted

@@ -1,0 +1,18 @@
+ex01_natural_numbers	accept	accepted
+ex02_booleans_and_unit	accept	accepted
+ex03_empty_type	accept	accepted
+ex04_binary_trees	accept	accepted
+ex05_brouwer_ordinals	accept	accepted
+ex06_reject_foreign_target_type	reject	rejected	ch08_datatypes/ex06_reject_foreign_target_type.agda:11:11: typing: a constructor must build Wrong, not Nat
+ex07_reject_duplicate_constructors	reject	rejected	ch08_datatypes/ex07_reject_duplicate_constructors.agda:10:3: typing: duplicate constructor same
+ex08_parameterised_list	accept	accepted
+ex09_reject_parameter_varies	reject	rejected	ch08_datatypes/ex09_reject_parameter_varies.agda:13:13: typing: a constructor must target its datatype applied to the declared parameters
+ex10_indexed_vector	accept	accepted
+ex11_indexed_predicate	accept	accepted
+ex12_general_form_universe_level	accept	accepted
+ex13_reject_argument_too_large	reject	rejected	ch08_datatypes/ex13_reject_argument_too_large.agda:10:9: typing: this constructor does not fit in the universe of its datatype
+ex14_reject_index_as_parameter	reject	rejected	ch08_datatypes/ex14_reject_index_as_parameter.agda:12:9: typing: a constructor must target its datatype applied to the declared parameters
+ex15_strictly_positive_nesting	accept	accepted
+ex16_reject_negative_occurrence	reject	rejected	ch08_datatypes/ex16_reject_negative_occurrence.agda:12:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
+ex17_reject_positive_but_not_strict	reject	rejected	ch08_datatypes/ex17_reject_positive_but_not_strict.agda:12:11: typing: Twice is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor twice
+ex18_no_positivity_check_paradox	accept	unsupported	ch08_datatypes/ex18_no_positivity_check_paradox.agda:1:1: typing: unsupported: option --no-positivity-check

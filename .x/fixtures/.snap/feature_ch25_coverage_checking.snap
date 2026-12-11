@@ -1,0 +1,25 @@
+ex01_every_case_covered	accept	accepted
+ex02_missing_case	reject	rejected	ch25_coverage_checking/ex02_missing_case.agda:13:1: typing: incomplete pattern matching: no clause covers (amber)
+ex03_missing_case_false_proof	reject	rejected	ch25_coverage_checking/ex03_missing_case_false_proof.agda:13:1: typing: incomplete pattern matching: no clause covers (0)
+ex04_catchall_last	accept	accepted
+ex05_non_covering_pragma	accept	unsupported	ch25_coverage_checking/ex05_non_covering_pragma.agda:13:1: typing: unsupported: pragma NON_COVERING
+ex06_non_covering_under_safe	reject	unsupported	ch25_coverage_checking/ex06_non_covering_under_safe.agda:13:1: typing: unsupported: pragma NON_COVERING
+ex07_absurd_clause	accept	accepted
+ex08_absurd_on_inhabited	reject	rejected	ch25_coverage_checking/ex08_absurd_on_inhabited.agda:14:5: typing: this pattern is not absurd: the constructor unit applies
+ex09_all_combinations	accept	accepted
+ex10_missing_combination	reject	rejected	ch25_coverage_checking/ex10_missing_combination.agda:11:1: typing: incomplete pattern matching: no clause covers (true) (false)
+ex11_combination_catchall	accept	accepted
+ex12_copattern_each_projection	accept	accepted
+ex13_copattern_missing	reject	rejected	ch25_coverage_checking/ex13_copattern_missing.agda:18:6: typing: incomplete pattern matching: no clause defines the field age of bob
+ex14_indexed_head	accept	accepted
+ex15_indexed_head_any_length	reject	rejected	ch25_coverage_checking/ex15_indexed_head_any_length.agda:14:1: typing: incomplete pattern matching: no clause covers (A) (0) ([])
+ex16_indexed_zip	accept	accepted
+ex17_indexed_absurd	accept	accepted
+ex18_omitted_absurd	accept	accepted
+ex19_absurd_inferred	accept	accepted
+ex20_cyclic_index	accept	accepted
+ex21_occurs_under_function	reject	rejected	ch25_coverage_checking/ex21_occurs_under_function.agda:19:12: typing: cannot decide whether the constructor refl applies: n occurs in suc (pred n)
+ex22_stuck_index	reject	rejected	ch25_coverage_checking/ex22_stuck_index.agda:12:15: typing: cannot decide whether the constructor refl applies: 0 ≟ n + m
+ex23_exact_split_catchall	accept	rejected	ch25_coverage_checking/ex23_exact_split_catchall.agda:11:1: typing: incomplete pattern matching: no clause covers (false) (true)
+ex24_exact_split_unmarked	reject	unsupported	ch25_coverage_checking/ex24_exact_split_unmarked.agda:1:1: typing: unsupported: option --warning=error
+ex25_literal_patterns	reject	rejected	ch25_coverage_checking/ex25_literal_patterns.agda:11:1: typing: incomplete pattern matching: no clause covers (suc (suc (suc n)))

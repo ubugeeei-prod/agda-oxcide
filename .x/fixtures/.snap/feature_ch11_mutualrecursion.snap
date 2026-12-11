@@ -1,0 +1,16 @@
+ex01_interleavedmutual_functions	accept	unsupported	ch11_mutualrecursion/ex01_interleavedmutual_functions.agda:13:1: syntax: unsupported syntax: declaration interleaved
+ex02_interleavedmutual_datatypes	accept	unsupported	ch11_mutualrecursion/ex02_interleavedmutual_datatypes.agda:13:1: syntax: unsupported syntax: declaration interleaved
+ex03_reject_interleavedmutual_clause_first	reject	unsupported	ch11_mutualrecursion/ex03_reject_interleavedmutual_clause_first.agda:12:1: syntax: unsupported syntax: declaration interleaved
+ex04_forward_declared_functions	accept	accepted
+ex05_forward_declared_datatype	accept	accepted
+ex06_forward_declared_recordtype	accept	accepted
+ex07_reject_typed_parameters_definition	reject	accepted
+ex08_definition_hidden_parameters	accept	rejected	ch11_mutualrecursion/ex08_definition_hidden_parameters.agda:13:16: syntax: expected a binder name
+ex09_universe_forward_declaration	accept	accepted
+ex10_reject_second_constructors_block	reject	rejected	ch11_mutualrecursion/ex10_reject_second_constructors_block.agda:14:6: typing: the datatype Colour has no signature
+ex11_privatedeclaration_abstractdefinition	accept	unsupported	ch11_mutualrecursion/ex11_privatedeclaration_abstractdefinition.agda:13:1: typing: unsupported: abstract and opaque blocks
+ex12_oldstyle_mutualblock	accept	accepted
+ex13_oldstyle_mutualblock_universe	accept	accepted
+ex14_reject_submodule_inside_mutualblock	reject	accepted
+ex15_reject_mutually_non_terminating	reject	rejected	ch11_mutualrecursion/ex15_reject_mutually_non_terminating.agda:14:1: typing: termination checking failed for ping: a recursive call does not decrease any argument
+ex16_reject_mutually_negative_occurrence	reject	rejected	ch11_mutualrecursion/ex16_reject_mutually_negative_occurrence.agda:13:12: typing: Even is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor even

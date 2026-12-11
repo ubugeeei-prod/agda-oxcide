@@ -1,0 +1,23 @@
+ex01_defining_clauses	accept	accepted
+ex02_recursive_definition	accept	accepted
+ex03_top_to_bottom_matching	accept	accepted
+ex04_reject_defined_function_match	reject	rejected	ch07_function_definitions/ex04_reject_defined_function_match.agda:12:7: typing: only a constructor can be applied to arguments in a pattern
+ex05_forced_repeated_binder	accept	accepted
+ex06_reject_repeated_binder	reject	rejected	ch07_function_definitions/ex06_reject_repeated_binder.agda:13:8: typing: repeated pattern variable: n
+ex07_reject_missing_clause	reject	rejected	ch07_function_definitions/ex07_reject_missing_clause.agda:12:1: typing: incomplete pattern matching: no clause covers ([])
+ex08_reject_non_terminating	reject	rejected	ch07_function_definitions/ex08_reject_non_terminating.agda:12:1: typing: termination checking failed for spin: a recursive call does not decrease any argument
+ex09_dotpattern	accept	accepted
+ex10_dotpattern_alternatives	accept	accepted
+ex11_reject_wrong_dotpattern	reject	rejected	ch07_function_definitions/ex11_reject_wrong_dotpattern.agda:15:7: typing: this dot pattern is m + m, but the position is forced to be m * m
+ex12_dotpatterns_shape_case_tree	accept	accepted
+ex13_absurdpattern	accept	accepted
+ex14_absurdpattern_right_hand_side_warning	accept	rejected	ch07_function_definitions/ex14_absurdpattern_right_hand_side_warning.agda:16:14: typing: an absurd clause cannot have a right-hand side
+ex15_reject_absurdpattern_possible	reject	rejected	ch07_function_definitions/ex15_reject_absurdpattern_possible.agda:18:14: typing: this pattern is not absurd: the constructor even-plus2 applies
+ex16_aspattern	accept	accepted
+ex17_aspattern_reduces	accept	accepted
+ex18_case_tree_definitional_clauses	accept	accepted
+ex19_reject_non_definitional_clause	reject	rejected	ch07_function_definitions/ex19_reject_non_definitional_clause.agda:18:12: typing: max m 0 ≡ max m 0 !=< max m 0 ≡ m
+ex20_exact_split_catchall	accept	rejected	ch07_function_definitions/ex20_exact_split_catchall.agda:13:1: typing: incomplete pattern matching: no clause covers (0) (suc n)
+ex21_reject_exact_split_violation	reject	unsupported	ch07_function_definitions/ex21_reject_exact_split_violation.agda:1:1: typing: unsupported: option -Werror
+ex22_no_exact_split_override	accept	unsupported	ch07_function_definitions/ex22_no_exact_split_override.agda:1:1: typing: unsupported: option --no-exact-split
+ex23_useless_catchall_warning	accept	rejected	ch07_function_definitions/ex23_useless_catchall_warning.agda:12:1: typing: incomplete pattern matching: no clause covers (false)

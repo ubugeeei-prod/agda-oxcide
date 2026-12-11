@@ -1,0 +1,42 @@
+ex01_unit_binding	accept	accepted
+ex02_reject_unit_datatype	reject	rejected	ch19_built_ins/ex02_reject_unit_datatype.agda:11:1: typing: UNIT needs a record type in Set with no fields
+ex03_sigma_binding	accept	accepted
+ex04_reject_sigma_nondependent	reject	rejected	ch19_built_ins/ex04_reject_sigma_nondependent.agda:14:1: typing: SIGMA needs a record type with two fields of type {a b : Level} (A : Set a) → (A → Set b) → Set (a ⊔ b)
+ex05_list_binding	accept	unsupported	ch19_built_ins/ex05_list_binding.agda:18:1: typing: unsupported: CHAR bound to a postulate instead of its primitive type
+ex06_maybe_binding	accept	unsupported	ch19_built_ins/ex06_maybe_binding.agda:25:1: typing: unsupported: CHAR bound to a postulate instead of its primitive type
+ex07_bool_binding	accept	accepted
+ex08_reject_true_bound_to_definition	reject	rejected	ch19_built_ins/ex08_reject_true_bound_to_definition.agda:16:1: typing: expected a constructor: yes
+ex09_natural_binding	accept	accepted
+ex10_reject_natural_wrong_shape	reject	rejected	ch19_built_ins/ex10_reject_natural_wrong_shape.agda:14:1: typing: NATURAL needs exactly two constructors
+ex11_reject_natural_rebinding	reject	rejected	ch19_built_ins/ex11_reject_natural_rebinding.agda:15:1: typing: duplicate binding for builtin NATURAL
+ex12_nat_functions	accept	rejected	ch19_built_ins/ex12_nat_functions.agda:24:1: typing: this function does not satisfy the defining equations of the builtin
+ex13_reject_wrong_natplus	reject	rejected	ch19_built_ins/ex13_reject_wrong_natplus.agda:17:1: typing: this function does not satisfy the defining equations of the builtin
+ex14_word64	accept	exhausted	ch19_built_ins/ex14_word64.agda:1:1: resource: literal is outside the supported range
+ex15_integer_binding	accept	unsupported	ch19_built_ins/ex15_integer_binding.agda:19:1: typing: unsupported: STRING bound to a postulate instead of its primitive type
+ex16_reject_integer_nullary_pos	reject	rejected	ch19_built_ins/ex16_reject_integer_nullary_pos.agda:15:1: typing: INTEGER needs two constructors from NATURAL
+ex17_float_primitives	accept	rejected	ch19_built_ins/ex17_float_primitives.agda:13:1: typing: module not found: Agda.Builtin.Float
+ex18_float_binding	accept	unsupported	ch19_built_ins/ex18_float_binding.agda:9:1: typing: unsupported: builtin FLOAT
+ex19_char_primitives	accept	accepted
+ex20_reject_char_datatype	reject	rejected	ch19_built_ins/ex20_reject_char_datatype.agda:11:1: typing: CHAR needs its primitive type
+ex21_string_primitives	accept	accepted
+ex22_reject_surrogate_char_literal	reject	rejected	ch19_built_ins/ex22_reject_surrogate_char_literal.agda:12:17: typing: a character literal cannot be a surrogate
+ex23_equality_binding	accept	accepted
+ex24_equality_variant	accept	accepted
+ex25_reject_equality_two_constructors	reject	rejected	ch19_built_ins/ex25_reject_equality_two_constructors.agda:12:1: typing: EQUALITY needs a datatype with exactly one constructor
+ex26_erase_equality	accept	rejected	ch19_built_ins/ex26_erase_equality.agda:10:1: typing: module not found: Agda.Builtin.Equality.Erase
+ex27_trust_me	accept	rejected	ch19_built_ins/ex27_trust_me.agda:13:1: typing: module not found: Agda.Builtin.TrustMe
+ex28_reject_trust_me_safe	reject	rejected	ch19_built_ins/ex28_reject_trust_me_safe.agda:10:1: typing: module not found: Agda.Builtin.TrustMe
+ex29_renamed_sorts	accept	unsupported	ch19_built_ins/ex29_renamed_sorts.agda:1:1: typing: unsupported: option --prop
+ex30_reject_sort_rebinding	reject	unsupported	ch19_built_ins/ex30_reject_sort_rebinding.agda:11:1: typing: unsupported: builtin TYPE
+ex31_unimported_sorts	accept	unsupported	ch19_built_ins/ex31_unimported_sorts.agda:1:1: typing: unsupported: option --no-import-sorts
+ex32_reject_unimported_set	reject	unsupported	ch19_built_ins/ex32_reject_unimported_set.agda:1:1: typing: unsupported: option --no-import-sorts
+ex33_universe_levels	accept	rejected	ch19_built_ins/ex33_universe_levels.agda:23:13: typing: not in scope: LevelUniv
+ex34_reject_level_rebinding	reject	unsupported	ch19_built_ins/ex34_reject_level_rebinding.agda:11:1: typing: unsupported: builtin LEVEL
+ex35_sized_type_builtins	accept	unsupported	ch19_built_ins/ex35_sized_type_builtins.agda:10:1: typing: unsupported: builtin SIZEUNIV
+ex36_coinduction_builtins	accept	unsupported	ch19_built_ins/ex36_coinduction_builtins.agda:15:1: typing: unsupported: builtin INFINITY
+ex37_io_builtin	accept	unsupported	ch19_built_ins/ex37_io_builtin.agda:9:1: typing: unsupported: builtin IO
+ex38_reject_io_wrong_kind	reject	unsupported	ch19_built_ins/ex38_reject_io_wrong_kind.agda:9:1: typing: unsupported: builtin IO
+ex39_fromstring_binding	accept	accepted
+ex40_rewriting_relation	accept	unsupported	ch19_built_ins/ex40_rewriting_relation.agda:1:1: typing: unsupported: option --rewriting
+ex41_static_pragma	accept	accepted
+ex42_strictness	accept	accepted

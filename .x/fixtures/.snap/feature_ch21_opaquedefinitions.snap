@@ -1,0 +1,16 @@
+ex01_reduces_inside_block	accept	unsupported	ch21_opaquedefinitions/ex01_reduces_inside_block.agda:10:1: typing: unsupported: abstract and opaque blocks
+ex02_reject_reduction_outside	reject	unsupported	ch21_opaquedefinitions/ex02_reject_reduction_outside.agda:11:1: typing: unsupported: abstract and opaque blocks
+ex03_reject_block_without_clause	reject	unsupported	ch21_opaquedefinitions/ex03_reject_block_without_clause.agda:13:1: typing: unsupported: abstract and opaque blocks
+ex04_clause_elsewhere	accept	unsupported	ch21_opaquedefinitions/ex04_clause_elsewhere.agda:19:3: typing: unsupported: abstract and opaque blocks
+ex05_block_names_unfold_together	accept	unsupported	ch21_opaquedefinitions/ex05_block_names_unfold_together.agda:12:1: typing: unsupported: abstract and opaque blocks
+ex06_transitive_clauses	accept	unsupported	ch21_opaquedefinitions/ex06_transitive_clauses.agda:12:1: typing: unsupported: abstract and opaque blocks
+ex07_nested_blocks	accept	unsupported	ch21_opaquedefinitions/ex07_nested_blocks.agda:12:1: typing: unsupported: abstract and opaque blocks
+ex08_multiple_clauses	accept	unsupported	ch21_opaquedefinitions/ex08_multiple_clauses.agda:12:1: typing: unsupported: abstract and opaque blocks
+ex09_clause_without_layout	accept	unsupported	ch21_opaquedefinitions/ex09_clause_without_layout.agda:12:1: typing: unsupported: abstract and opaque blocks
+ex10_reject_late_clause	reject	unsupported	ch21_opaquedefinitions/ex10_reject_late_clause.agda:11:1: typing: unsupported: abstract and opaque blocks
+ex11_reject_clause_outside_block	reject	unsupported	ch21_opaquedefinitions/ex11_reject_clause_outside_block.agda:10:1: typing: unsupported: abstract and opaque blocks
+ex12_reject_transparent_name	reject	unsupported	ch21_opaquedefinitions/ex12_reject_transparent_name.agda:1:1: typing: unsupported: option -Werror
+ex13_reject_sealed_datatype	reject	unsupported	ch21_opaquedefinitions/ex13_reject_sealed_datatype.agda:1:1: typing: unsupported: option -Werror
+ex14_reject_missing_signature	reject	unsupported	ch21_opaquedefinitions/ex14_reject_missing_signature.agda:11:1: typing: unsupported: abstract and opaque blocks
+ex15_reject_unfold_inside_signature	reject	unsupported	ch21_opaquedefinitions/ex15_reject_unfold_inside_signature.agda:12:1: typing: unsupported: abstract and opaque blocks
+ex16_lifted_type_alias	accept	unsupported	ch21_opaquedefinitions/ex16_lifted_type_alias.agda:11:1: typing: unsupported: abstract and opaque blocks

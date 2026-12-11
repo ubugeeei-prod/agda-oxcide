@@ -1,0 +1,12 @@
+ex01_synonyms_on_both_sides	accept	accepted
+ex02_unused_synonym_unchecked	accept	accepted
+ex03_reject_ill_typed_expansion	reject	rejected	ch17_patternsynonyms/ex03_reject_ill_typed_expansion.agda:14:4: typing: too many arguments in a constructor pattern
+ex04_reject_unbound_name	reject	rejected	ch17_patternsynonyms/ex04_reject_unbound_name.agda:11:17: typing: x is neither a constructor nor a parameter of the pattern synonym p
+ex05_reject_repeated_binder	reject	rejected	ch17_patternsynonyms/ex05_reject_repeated_binder.agda:13:24: typing: the parameter x is used twice
+ex06_reject_lambda_body	reject	rejected	ch17_patternsynonyms/ex06_reject_lambda_body.agda:8:13: typing: this is not a pattern
+ex07_wildcard_synonym	accept	accepted
+ex08_reject_wildcard_synonym_expression	reject	rejected	ch17_patternsynonyms/ex08_reject_wildcard_synonym_expression.agda:14:8: typing: unsolved metavariable: this implicit argument cannot be inferred
+ex09_universe_codes	accept	accepted
+ex10_overloaded_synonyms	accept	accepted
+ex11_reject_different_shapes	reject	rejected	ch17_patternsynonyms/ex11_reject_different_shapes.agda:25:12: typing: overloaded pattern synonym _∷_ has candidates with different shapes
+ex12_reject_refolded_display	reject	rejected	ch17_patternsynonyms/ex12_reject_refolded_display.agda:18:9: typing: s (s n) ≡ s (s n) !=< s (s n) ≡ n

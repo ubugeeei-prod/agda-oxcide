@@ -1,0 +1,15 @@
+ex01_set_hierarchy	accept	rejected	ch29_sort_system/ex01_set_hierarchy.agda:16:8: typing: not in scope: Set2
+ex02_large_list	accept	accepted
+ex03_small_list_of_sets	reject	rejected	ch29_sort_system/ex03_small_list_of_sets.agda:12:8: typing: Set !=< Set₁
+ex04_setomega_sorts	accept	rejected	ch29_sort_system/ex04_setomega_sorts.agda:9:6: typing: not in scope: Setω1
+ex05_setomega_not_polymorphic	reject	rejected	ch29_sort_system/ex05_setomega_not_polymorphic.agda:10:18: typing: a sort takes at most one explicit level argument
+ex06_large_proposition	accept	unsupported	ch29_sort_system/ex06_large_proposition.agda:1:1: typing: unsupported: option --prop
+ex07_renamed_sort	accept	rejected	ch29_sort_system/ex07_renamed_sort.agda:12:8: typing: not in scope: Type₁
+ex08_function_sorts	accept	unsupported	ch29_sort_system/ex08_function_sorts.agda:1:1: typing: unsupported: option --prop
+ex09_function_into_set_not_prop	reject	unsupported	ch29_sort_system/ex09_function_into_set_not_prop.agda:1:1: typing: unsupported: option --prop
+ex10_dependent_sorts	accept	accepted
+ex11_dependent_sort_too_small	reject	rejected	ch29_sort_system/ex11_dependent_sort_too_small.agda:10:13: typing: Setω !=< Set₁
+ex12_level_universe_sort	accept	unsupported	ch29_sort_system/ex12_level_universe_sort.agda:1:1: typing: unsupported: option --level-universe
+ex13_level_universe_not_small	reject	unsupported	ch29_sort_system/ex13_level_universe_not_small.agda:1:1: typing: unsupported: option --level-universe
+ex14_size_universe	accept	rejected	ch29_sort_system/ex14_size_universe.agda:7:1: typing: module not found: Agda.Builtin.Size
+ex15_unknown_sort	reject	rejected	ch29_sort_system/ex15_unknown_sort.agda:8:9: typing: unsolved metavariable: this implicit argument cannot be inferred

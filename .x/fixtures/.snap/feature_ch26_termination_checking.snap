@@ -1,0 +1,24 @@
+ex01_one_step_smaller	accept	accepted
+ex02_self_call_false_proof	reject	rejected	ch26_termination_checking/ex02_self_call_false_proof.agda:11:1: typing: termination checking failed for loop: a recursive call does not decrease any argument
+ex03_growing_argument	reject	rejected	ch26_termination_checking/ex03_growing_argument.agda:12:1: typing: termination checking failed for up: a recursive call does not decrease any argument
+ex04_structural_subterm	accept	accepted
+ex05_lexicographic	accept	accepted
+ex06_swapped_arguments	reject	rejected	ch26_termination_checking/ex06_swapped_arguments.agda:13:1: typing: termination checking failed for swap: a recursive call does not decrease any argument
+ex07_non_structural_argument	reject	rejected	ch26_termination_checking/ex07_non_structural_argument.agda:15:1: typing: termination checking failed for count: a recursive call does not decrease any argument
+ex08_cycle_decreases	accept	accepted
+ex09_cycle_loops	reject	rejected	ch26_termination_checking/ex09_cycle_loops.agda:14:1: typing: termination checking failed for ping: a recursive call does not decrease any argument
+ex10_higher_order_argument	accept	accepted
+ex11_terminating_pragma	accept	unsupported	ch26_termination_checking/ex11_terminating_pragma.agda:10:1: typing: unsupported: pragma TERMINATING
+ex12_terminating_blocks	accept	unsupported	ch26_termination_checking/ex12_terminating_blocks.agda:10:1: typing: unsupported: pragma TERMINATING
+ex13_terminating_under_safe	reject	unsupported	ch26_termination_checking/ex13_terminating_under_safe.agda:10:1: typing: unsupported: pragma TERMINATING
+ex14_non_terminating_pragma	accept	unsupported	ch26_termination_checking/ex14_non_terminating_pragma.agda:9:1: typing: unsupported: pragma NON_TERMINATING
+ex15_non_terminating_no_unfold	reject	unsupported	ch26_termination_checking/ex15_non_terminating_no_unfold.agda:11:1: typing: unsupported: pragma NON_TERMINATING
+ex16_terminating_unfolds	accept	unsupported	ch26_termination_checking/ex16_terminating_unfolds.agda:9:1: typing: unsupported: pragma TERMINATING
+ex17_non_terminating_under_safe	reject	unsupported	ch26_termination_checking/ex17_non_terminating_under_safe.agda:10:1: typing: unsupported: pragma NON_TERMINATING
+ex18_depth_two	accept	unsupported	ch26_termination_checking/ex18_depth_two.agda:1:1: typing: unsupported: option --termination-depth=2
+ex19_depth_default	reject	rejected	ch26_termination_checking/ex19_depth_default.agda:13:1: typing: termination checking failed for f: a recursive call does not decrease any argument
+ex20_local_helper_loop	reject	rejected	ch26_termination_checking/ex20_local_helper_loop.agda:12:1: typing: termination checking failed for outer: a recursive call does not decrease any argument
+ex21_lambda_loop	reject	rejected	ch26_termination_checking/ex21_lambda_loop.agda:15:1: typing: termination checking failed for run: a recursive call does not decrease any argument
+ex22_type_level_loop	reject	rejected	ch26_termination_checking/ex22_type_level_loop.agda:11:1: typing: termination checking failed for Tower: a recursive call does not decrease any argument
+ex23_recursion_under_withclause	accept	accepted
+ex24_withclause_loop	reject	rejected	ch26_termination_checking/ex24_withclause_loop.agda:13:1: typing: termination checking failed for spin: a recursive call does not decrease any argument

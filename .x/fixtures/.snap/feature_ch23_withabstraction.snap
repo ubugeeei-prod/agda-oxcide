@@ -1,0 +1,29 @@
+ex01_filter_full_lhs	accept	accepted
+ex02_filter_ellipsis	accept	accepted
+ex03_goal_generalised	accept	accepted
+ex04_argument_generalised	accept	accepted
+ex05_stale_argument_type	reject	rejected	ch23_withabstraction/ex05_stale_argument_type.agda:19:17: typing: w ≡ 0 !=< f n ≡ 0
+ex06_nested_explicit_lhs	accept	accepted
+ex07_nested_ellipsis_inner	reject	rejected	ch23_withabstraction/ex07_nested_ellipsis_inner.agda:16:1: typing: incomplete pattern matching: no clause covers (x) (y) (true)
+ex08_simultaneous	accept	accepted
+ex09_simultaneous_order	accept	accepted
+ex10_simultaneous_wrong_order	reject	rejected	ch23_withabstraction/ex10_simultaneous_wrong_order.agda:17:7: typing: cannot decide whether the constructor refl applies: b + a ≟ a + b
+ex11_lemma_abstracted	accept	rejected	ch23_withabstraction/ex11_lemma_abstracted.agda:24:9: typing: cannot match on a value of type Q w: it is not a defined datatype
+ex12_lemma_not_abstracted	reject	rejected	ch23_withabstraction/ex12_lemma_not_abstracted.agda:24:9: typing: cannot match on a value of type Q w: it is not a defined datatype
+ex13_hidden_irrelevant	accept	unsupported	ch23_withabstraction/ex13_hidden_irrelevant.agda:1:1: typing: unsupported: option --irrelevant-projections
+ex14_underscore_repetition	accept	unsupported	ch23_withabstraction/ex14_underscore_repetition.agda:13:3: typing: unsupported: coinductive records
+ex15_name_repetition	accept	accepted
+ex16_irrefutable	accept	accepted
+ex17_irrefutable_refutable	reject	rejected	ch23_withabstraction/ex17_irrefutable_refutable.agda:16:1: typing: incomplete pattern matching: no clause covers (n)
+ex18_irrefutable_deep	accept	accepted
+ex19_lhs_binding	accept	accepted
+ex20_rewriting	accept	accepted
+ex21_rewriting_needs_equation	reject	rejected	ch23_withabstraction/ex21_rewriting_needs_equation.agda:14:19: typing: rewrite needs a proof of an equation, but this has type Nat
+ex22_rewriting_wrong_direction	reject	rejected	ch23_withabstraction/ex22_rewriting_wrong_direction.agda:16:17: typing: cannot decide whether the constructor refl applies: w occurs in w + 0
+ex23_abstraction_equality	accept	rejected	ch23_withabstraction/ex23_abstraction_equality.agda:26:23: typing: unsolved metavariable: this implicit argument cannot be inferred
+ex24_case_alternative	accept	accepted
+ex25_termination_under_abstraction	reject	rejected	ch23_withabstraction/ex25_termination_under_abstraction.agda:18:1: typing: termination checking failed for fails: a recursive call does not decrease any argument
+ex26_termination_call_abstracted	accept	accepted
+ex27_helper_translation	accept	accepted
+ex28_ill_typed_pair	reject	rejected	ch23_withabstraction/ex28_ill_typed_pair.agda:17:1: typing: the type of the generated with-function is not well-formed: B (p .fst) !=< B w
+ex29_ill_typed_index	reject	rejected	ch23_withabstraction/ex29_ill_typed_index.agda:16:11: typing: x ≡ x !=< x ≡ t m

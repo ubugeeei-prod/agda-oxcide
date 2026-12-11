@@ -1,0 +1,20 @@
+ex01_binary_operators	accept	accepted
+ex02_mixfix_application	accept	accepted
+ex03_operator_sections	accept	rejected	ch14_mixfix_operators/ex03_operator_sections.agda:26:14: typing: not in scope: then_else_
+ex04_operator_constructors	accept	accepted
+ex05_prefix_postfix_closed	accept	accepted
+ex06_reject_incomplete_mixfix	reject	rejected	ch14_mixfix_operators/ex06_reject_incomplete_mixfix.agda:17:28: typing: could not parse this operator application
+ex07_higher_precedence	accept	accepted
+ex08_lower_precedence	accept	accepted
+ex09_fractional_negative_levels	accept	accepted
+ex10_arrow_below_all_levels	accept	accepted
+ex11_fixity_on_rename	accept	accepted
+ex12_right_associative	accept	accepted
+ex13_left_associative	accept	accepted
+ex14_reject_default_fixity_chain	reject	rejected	ch14_mixfix_operators/ex14_reject_default_fixity_chain.agda:17:27: typing: could not parse this operator application
+ex15_reject_nonassociative_chain	reject	rejected	ch14_mixfix_operators/ex15_reject_nonassociative_chain.agda:15:21: typing: could not parse this operator application
+ex16_reject_mixed_associativity	reject	rejected	ch14_mixfix_operators/ex16_reject_mixed_associativity.agda:17:21: typing: could not parse this operator application
+ex17_reject_conflicting_fixities	reject	accepted
+ex18_fixity_scope	accept	accepted
+ex19_reject_telescope_operator_chain	reject	rejected	ch14_mixfix_operators/ex19_reject_telescope_operator_chain.agda:11:22: typing: could not parse this operator application
+ex20_telescope_fixity_workaround	accept	rejected	ch14_mixfix_operators/ex20_telescope_fixity_workaround.agda:11:46: syntax: expected a module opening in the telescope

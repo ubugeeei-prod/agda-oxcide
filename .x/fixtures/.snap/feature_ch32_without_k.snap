@@ -1,0 +1,17 @@
+ex01_axiom_j	accept	accepted
+ex02_based_j	accept	accepted
+ex03_axiom_k	reject	rejected	ch32_without_k/ex03_axiom_k.agda:14:7: typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation x = x without K
+ex04_axiom_k_default	accept	accepted
+ex05_uip	reject	rejected	ch32_without_k/ex05_uip.agda:12:10: typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation x = x without K
+ex06_closed_equation_refl	accept	accepted
+ex07_injectivity	accept	accepted
+ex08_k_flag_overrides	accept	accepted
+ex09_cubical_compatible	reject	rejected	ch32_without_k/ex09_cubical_compatible.agda:12:7: typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation x = x without K
+ex10_k_helper	accept	accepted
+ex11_k_helper_imported	reject	accepted
+ex12_k_user_imports_j	accept	accepted
+ex13_structural_descent	reject	accepted
+ex14_guardedness	reject	rejected	ch32_without_k/ex14_guardedness.agda:11:1: typing: module not found: Agda.Builtin.Coinduction
+ex15_small_equality	accept	accepted
+ex16_small_equality_rejected	reject	accepted
+ex17_large_equality	accept	accepted

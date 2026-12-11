@@ -1,0 +1,10 @@
+ex01_postulated_names	accept	accepted
+ex02_postulated_assumptions_stuck	accept	accepted
+ex03_reject_postulated_function_computing	reject	rejected	ch12_postulates/ex03_reject_postulated_function_computing.agda:16:12: typing: mystery 0 ≡ mystery 0 !=< mystery 0 ≡ 0
+ex04_reject_definition_inside_block	reject	rejected	ch12_postulates/ex04_reject_definition_inside_block.agda:12:3: typing: only type signatures can be postulated
+ex05_hidden_and_instances_inside_block	accept	rejected	ch12_postulates/ex05_hidden_and_instances_inside_block.agda:9:16: typing: unexpected hidden argument
+ex06_inconsistent_assumption	accept	accepted
+ex07_reject_assumption_under_safe	reject	rejected	ch12_postulates/ex07_reject_assumption_under_safe.agda:11:1: typing: postulates are not allowed with --safe
+ex08_parameterised_assumptions	accept	accepted
+ex09_postulated_builtin	accept	unsupported	ch12_postulates/ex09_postulated_builtin.agda:9:1: typing: unsupported: CHAR bound to a postulate instead of its primitive type
+ex10_local_assumption	accept	rejected	ch12_postulates/ex10_local_assumption.agda:13:36: typing: unsolved metavariable: this implicit argument cannot be inferred

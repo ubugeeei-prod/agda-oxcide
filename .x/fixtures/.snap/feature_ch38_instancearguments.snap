@@ -1,0 +1,20 @@
+ex01_double_braces	accept	rejected	ch38_instancearguments/ex01_double_braces.agda:13:11: typing: unexpected hidden argument
+ex02_it	accept	unsupported	ch38_instancearguments/ex02_it.agda:20:9: typing: unsupported: an instance goal without a datatype or record head
+ex03_no_candidates	reject	unsupported	ch38_instancearguments/ex03_no_candidates.agda:16:9: typing: unsupported: an instance goal without a datatype or record head
+ex04_class_as_tuple_type	accept	rejected	ch38_instancearguments/ex04_class_as_tuple_type.agda:15:15: typing: unexpected hidden argument
+ex05_local_candidate	accept	rejected	ch38_instancearguments/ex05_local_candidate.agda:16:15: typing: unexpected hidden argument
+ex06_recursive_instances	accept	rejected	ch38_instancearguments/ex06_recursive_instances.agda:16:11: typing: unexpected hidden argument
+ex07_search_depth	reject	unsupported	ch38_instancearguments/ex07_search_depth.agda:14:1: typing: unsupported: instance candidates with explicit, irrelevant, or instance parameters
+ex08_hidden_candidate	accept	rejected	ch38_instancearguments/ex08_hidden_candidate.agda:14:16: typing: unexpected hidden argument
+ex09_ctor_candidate	accept	unsupported	ch38_instancearguments/ex09_ctor_candidate.agda:22:36: typing: unsupported: instance search with unresolved local indices
+ex10_ctor_candidate_fails	reject	unsupported	ch38_instancearguments/ex10_ctor_candidate_fails.agda:22:36: typing: unsupported: instance search with unresolved local indices
+ex11_qualified_instances	accept	rejected	ch38_instancearguments/ex11_qualified_instances.agda:13:16: typing: unexpected hidden argument
+ex12_no_qualified_instances	reject	unsupported	ch38_instancearguments/ex12_no_qualified_instances.agda:1:1: typing: unsupported: option --no-qualified-instances
+ex13_dependent_instances	accept	rejected	ch38_instancearguments/ex13_dependent_instances.agda:18:11: typing: unexpected hidden argument
+ex14_overlapping_rejected	reject	rejected	ch38_instancearguments/ex14_overlapping_rejected.agda:15:13: typing: unexpected hidden argument
+ex15_overlappable	accept	rejected	ch38_instancearguments/ex15_overlappable.agda:14:13: typing: unexpected hidden argument
+ex16_same_specificity	reject	rejected	ch38_instancearguments/ex16_same_specificity.agda:16:3: typing: only type signatures can be postulated
+ex17_incoherent	accept	rejected	ch38_instancearguments/ex17_incoherent.agda:14:3: typing: only type signatures can be postulated
+ex18_no_backtracking	reject	unsupported	ch38_instancearguments/ex18_no_backtracking.agda:22:7: typing: unsupported: an instance goal without a datatype or record head
+ex19_backtracking	accept	unsupported	ch38_instancearguments/ex19_backtracking.agda:1:1: typing: unsupported: option --backtracking-instance-search
+ex20_explicit_argument_candidate	reject	unsupported	ch38_instancearguments/ex20_explicit_argument_candidate.agda:1:1: typing: unsupported: option --warning=error

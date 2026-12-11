@@ -1,0 +1,20 @@
+ex01_copattern_stream	accept	unsupported	ch42_coinduction/ex01_copattern_stream.agda:10:3: typing: unsupported: coinductive records
+ex02_stream_without_guardedness	reject	unsupported	ch42_coinduction/ex02_stream_without_guardedness.agda:10:3: typing: unsupported: coinductive records
+ex03_split_and_merge	accept	unsupported	ch42_coinduction/ex01_copattern_stream.agda:10:3: typing: unsupported: coinductive records
+ex04_bisimulation	accept	unsupported	ch42_coinduction/ex01_copattern_stream.agda:10:3: typing: unsupported: coinductive records
+ex05_unproductive_copattern	reject	unsupported	ch42_coinduction/ex01_copattern_stream.agda:10:3: typing: unsupported: coinductive records
+ex06_negative_occurrence	reject	unsupported	ch42_coinduction/ex06_negative_occurrence.agda:11:3: typing: unsupported: coinductive records
+ex07_named_cons_on_rhs	accept	unsupported	ch42_coinduction/ex07_named_cons_on_rhs.agda:13:3: typing: unsupported: coinductive records
+ex08_match_on_cons	reject	unsupported	ch42_coinduction/ex07_named_cons_on_rhs.agda:13:3: typing: unsupported: coinductive records
+ex09_cons_not_guarding	reject	unsupported	ch42_coinduction/ex07_named_cons_on_rhs.agda:13:3: typing: unsupported: coinductive records
+ex10_copattern_cycle	accept	unsupported	ch42_coinduction/ex07_named_cons_on_rhs.agda:13:3: typing: unsupported: coinductive records
+ex11_copattern_lambda	accept	unsupported	ch42_coinduction/ex07_named_cons_on_rhs.agda:13:3: typing: unsupported: coinductive records
+ex12_eta_directive_ignored	accept	unsupported	ch42_coinduction/ex12_eta_directive_ignored.agda:11:3: typing: unsupported: coinductive records
+ex13_no_eta_without_pragma	reject	unsupported	ch42_coinduction/ex13_no_eta_without_pragma.agda:18:5: typing: unsupported: coinductive records
+ex14_eta_pragma_colist	accept	unsupported	ch42_coinduction/ex14_eta_pragma_colist.agda:18:5: typing: unsupported: coinductive records
+ex15_eta_pragma_safe	reject	unsupported	ch42_coinduction/ex15_eta_pragma_safe.agda:10:3: typing: unsupported: coinductive records
+ex16_musical_conat	accept	rejected	ch42_coinduction/ex16_musical_conat.agda:9:1: typing: module not found: Agda.Builtin.Coinduction
+ex17_musical_unguarded	reject	rejected	ch42_coinduction/ex17_musical_unguarded.agda:10:1: typing: module not found: Agda.Builtin.Coinduction
+ex18_stream_processors	accept	rejected	ch42_coinduction/ex18_stream_processors.agda:10:1: typing: module not found: Agda.Builtin.Coinduction
+ex19_bisimilar_conats	accept	rejected	ch42_coinduction/ex19_bisimilar_conats.agda:10:1: typing: module not found: Agda.Builtin.Coinduction
+ex20_delay_inside_index	accept	rejected	ch42_coinduction/ex20_delay_inside_index.agda:10:1: typing: module not found: Agda.Builtin.Coinduction

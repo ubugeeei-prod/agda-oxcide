@@ -1,0 +1,19 @@
+ex01_dependent_bindings	accept	accepted
+ex02_shared_annotation	accept	accepted
+ex03_reject_binding_out_of_order	reject	rejected	ch06_telescopes/ex03_reject_binding_out_of_order.agda:12:21: typing: not in scope: A
+ex04_declaration_telescopes	accept	accepted
+ex05_untyped_parameters	accept	accepted
+ex06_untyped_quantifier_bindings	accept	accepted
+ex07_reject_untyped_function_bindings	reject	rejected	ch06_telescopes/ex07_reject_untyped_function_bindings.agda:13:14: syntax: expected right_paren
+ex08_destructuring_parameter	accept	accepted
+ex09_reject_destructuring_datatype	reject	rejected	ch06_telescopes/ex09_reject_destructuring_datatype.agda:15:14: typing: a pattern binder needs the constructor of a record with eta
+ex10_hidden_and_instanceargument_bindings	accept	accepted
+ex11_irrelevant_binding	accept	accepted
+ex12_irrefutable_binding_type	accept	accepted
+ex13_irrefutable_binding_lambda	accept	accepted
+ex14_named_irrefutable_binding	accept	accepted
+ex15_letbinding_function_telescope	accept	accepted
+ex16_letbinding_scope_over_body	accept	rejected	ch06_telescopes/ex16_letbinding_scope_over_body.agda:13:25: syntax: expected a module opening in the telescope
+ex17_reject_letbinding_datatype_telescope	reject	rejected	ch06_telescopes/ex17_reject_letbinding_datatype_telescope.agda:11:21: syntax: expected a datatype signature or definition
+ex18_letbinding_destructuring	accept	accepted
+ex19_opening_inside_telescope	accept	accepted

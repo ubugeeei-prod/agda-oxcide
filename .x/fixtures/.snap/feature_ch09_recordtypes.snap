@@ -1,0 +1,40 @@
+ex01_pair_projections	accept	accepted
+ex02_opened_projections	accept	accepted
+ex03_recordexpression	accept	accepted
+ex04_prefix_copatterns	accept	accepted
+ex05_postfix_copatterns	accept	accepted
+ex06_copattern_lambda	accept	rejected	ch09_recordtypes/ex06_copattern_lambda.agda:16:3: typing: too many arguments: the remaining type is Pair Nat Nat
+ex07_constructordirective	accept	accepted
+ex08_anonymous_constructorname	accept	rejected	ch09_recordtypes/ex08_anonymous_constructorname.agda:19:12: syntax: expected a dotted term
+ex09_reject_abstractrecord_constructorname	reject	rejected	ch09_recordtypes/ex09_reject_abstractrecord_constructorname.agda:13:7: syntax: expected a dotted term
+ex10_reject_privaterecord_constructorname	reject	rejected	ch09_recordtypes/ex10_reject_privaterecord_constructorname.agda:12:14: syntax: expected a dotted term
+ex11_fields_between_declarations	accept	accepted
+ex12_reject_missing_fieldvalue	reject	rejected	ch09_recordtypes/ex12_reject_missing_fieldvalue.agda:17:11: typing: unsolved metavariable: this implicit argument cannot be inferred
+ex13_unknown_fieldname_warning	accept	rejected	ch09_recordtypes/ex13_unknown_fieldname_warning.agda:17:38: typing: not a field of this record: third
+ex14_building_from_modules	accept	accepted
+ex15_building_from_applied_modules	accept	accepted
+ex16_reject_fieldvalue_from_two_modules	reject	rejected	ch09_recordtypes/ex16_reject_fieldvalue_from_two_modules.agda:21:18: typing: ambiguous record field from modules: x
+ex17_prefix_and_postfix_projections	accept	accepted
+ex18_matching_on_records	accept	accepted
+ex19_recordupdate	accept	accepted
+ex20_update_skips_implicit_fields	accept	accepted
+ex21_reject_update_changing_type	reject	rejected	ch09_recordtypes/ex21_reject_update_changing_type.agda:21:16: typing: Pair Nat Nat !=< Pair Bool Nat
+ex22_recordmodule_opened_on_value	accept	accepted
+ex23_recordmodule_definitions	accept	accepted
+ex24_reject_matching_definition_between_fields	reject	rejected	ch09_recordtypes/ex24_reject_matching_definition_between_fields.agda:14:3: typing: this declaration cannot stand before the last field of a record
+ex25_eta_equality	accept	accepted
+ex26_reject_no_eta_equality	reject	rejected	ch09_recordtypes/ex26_reject_no_eta_equality.agda:21:11: typing: x ≡ x !=< x ≡ constructor (x .a) (x .b)
+ex27_finite_depth_tree	accept	rejected	ch09_recordtypes/ex27_finite_depth_tree.agda:22:14: typing: t ≡ t !=< t ≡ tree (t .elem) (t .subtrees)
+ex28_reject_recursive_without_directive	reject	accepted
+ex29_patterndirective_matching	accept	accepted
+ex30_reject_matching_without_patterndirective	reject	rejected	ch09_recordtypes/ex30_reject_matching_without_patterndirective.agda:17:6: typing: cannot match on the record HereditaryList: it has no eta-equality and no pattern directive
+ex31_redundant_patterndirective_warning	accept	accepted
+ex32_reject_copatterns_on_matchable	reject	unsupported	ch09_recordtypes/ex32_reject_copatterns_on_matchable.agda:21:3: typing: unsupported: a definition by projections of a record without eta-equality
+ex33_infinite_stream	accept	unsupported	ch09_recordtypes/ex33_infinite_stream.agda:14:3: typing: unsupported: coinductive records
+ex34_reject_matching_stream	reject	unsupported	ch09_recordtypes/ex34_reject_matching_stream.agda:10:3: typing: unsupported: coinductive records
+ex35_stream_eta_warning	accept	unsupported	ch09_recordtypes/ex35_stream_eta_warning.agda:11:3: typing: unsupported: coinductive records
+ex36_superclass_instancefield	accept	rejected	ch09_recordtypes/ex36_superclass_instancefield.agda:19:11: typing: unexpected hidden argument
+ex37_reject_conflicting_instancefields	reject	rejected	ch09_recordtypes/ex37_reject_conflicting_instancefields.agda:21:11: typing: unexpected hidden argument
+ex38_overlappable_instancefields	accept	rejected	ch09_recordtypes/ex38_overlappable_instancefields.agda:20:11: typing: unexpected hidden argument
+ex39_omitted_instancefield_clauses	accept	rejected	ch09_recordtypes/ex39_omitted_instancefield_clauses.agda:17:11: typing: unexpected hidden argument
+ex40_instancefield_keyword	accept	rejected	ch09_recordtypes/ex40_instancefield_keyword.agda:14:9: typing: expected a field signature

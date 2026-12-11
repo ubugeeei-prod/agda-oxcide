@@ -1,0 +1,18 @@
+ex01_prop_types	accept	unsupported	ch31_prop/ex01_prop_types.agda:1:1: typing: unsupported: option --prop
+ex02_absurd_into_set	accept	unsupported	ch31_prop/ex02_absurd_into_set.agda:1:1: typing: unsupported: option --prop
+ex03_match_into_set	reject	unsupported	ch31_prop/ex03_match_into_set.agda:1:1: typing: unsupported: option --prop
+ex04_all_proofs_equal	accept	unsupported	ch31_prop/ex04_all_proofs_equal.agda:1:1: typing: unsupported: option --prop
+ex05_recursive_relation	accept	unsupported	ch31_prop/ex05_recursive_relation.agda:1:1: typing: unsupported: option --prop
+ex06_prop_fields	accept	unsupported	ch31_prop/ex06_prop_fields.agda:1:1: typing: unsupported: option --prop
+ex07_match_into_prop	accept	unsupported	ch31_prop/ex07_match_into_prop.agda:1:1: typing: unsupported: option --prop
+ex08_hierarchy	accept	unsupported	ch31_prop/ex08_hierarchy.agda:1:1: typing: unsupported: option --prop
+ex09_prop_not_small	reject	unsupported	ch31_prop/ex09_prop_not_small.agda:1:1: typing: unsupported: option --prop
+ex10_prop_not_self_typed	reject	unsupported	ch31_prop/ex10_prop_not_self_typed.agda:1:1: typing: unsupported: option --prop
+ex11_polymorphic_prop	accept	unsupported	ch31_prop/ex11_polymorphic_prop.agda:1:1: typing: unsupported: option --prop
+ex12_polymorphic_not_propomega	reject	unsupported	ch31_prop/ex12_polymorphic_not_propomega.agda:1:1: typing: unsupported: option --prop
+ex13_squash	accept	unsupported	ch31_prop/ex13_squash.agda:1:1: typing: unsupported: option --prop
+ex14_unsquash	reject	unsupported	ch31_prop/ex14_unsquash.agda:1:1: typing: unsupported: option --prop
+ex15_squash_too_large	reject	unsupported	ch31_prop/ex15_squash_too_large.agda:1:1: typing: unsupported: option --prop
+ex16_prop_equality	accept	unsupported	ch31_prop/ex16_prop_equality.agda:1:1: typing: unsupported: option --prop
+ex17_prop_equality_transport	reject	unsupported	ch31_prop/ex17_prop_equality_transport.agda:1:1: typing: unsupported: option --prop
+ex18_needs_flag	reject	rejected	ch31_prop/ex18_needs_flag.agda:8:10: typing: not in scope: Prop

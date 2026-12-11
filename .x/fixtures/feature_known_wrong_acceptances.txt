@@ -1,0 +1,28 @@
+# Owned feature cases that agx wrongly accepts while their fixes are in
+# progress. Each line is <path below .x/fixtures/owned/features>: <owner>:
+# <rule>, where the owner is the lane that tracks the fix. The parity gate
+# in feature_test.ml fails on any other wrong acceptance, and on a listed case
+# that agx no longer accepts: remove its entry with the fix.
+
+ch09_recordtypes/ex28_reject_recursive_without_directive.agda: positivity lane: a recursive record must be declared inductive or coinductive (RecursiveRecordNeedsInductivity)
+ch10_letandwhere/ex03_reject_letbinding_datatype_match.agda: parity-gap lane: a let binding cannot match on a datatype constructor
+ch11_mutualrecursion/ex07_reject_typed_parameters_definition.agda: parity-gap lane: a definition in a mutual block cannot repeat typed parameters
+ch11_mutualrecursion/ex14_reject_submodule_inside_mutualblock.agda: parity-gap lane: module definitions are not allowed in mutual blocks
+ch13_modulesystem/ex14_reject_hide_and_select.agda: parity-gap lane: an import directive cannot both hide and select a name
+ch13_modulesystem/ex15_reject_hide_and_rename.agda: parity-gap lane: an import directive cannot both hide and rename a name
+ch13_modulesystem/ex16_reject_overlapping_targets.agda: parity-gap lane: renamings that import one name twice are ambiguous
+ch14_mixfix_operators/ex17_reject_conflicting_fixities.agda: parity-gap lane: a name has at most one fixity declaration
+ch15_syntaxdeclarations/ex05_reject_operator_notation.agda: parity-gap lane: syntax declarations are only for simple names
+ch15_syntaxdeclarations/ex09_reject_notation_section.agda: parity-gap lane: a section of a syntax notation does not parse
+ch24_copatterns/ex15_ambiguous_projection.agda: parity-gap lane: an overloaded projection must be disambiguated (AmbiguousOverloadedProjection)
+ch27_positivity_checking/ex12_cycle_two_types.agda: positivity lane: positivity is checked across the types of a mutual block
+ch32_without_k/ex11_k_helper_imported.agda: options lane: a --without-K module cannot import one without it (CoInfectiveImport)
+ch32_without_k/ex13_structural_descent.agda: data-sort lane: without K, the termination order does not descend through equality proofs
+ch32_without_k/ex16_small_equality_rejected.agda: data-sort lane: without K, an index sort must fit the datatype's sort (NotLeqSort)
+ch33_safe_agda/ex13_sized_types.agda: options lane: --safe forbids --sized-types
+ch33_safe_agda/ex17_cubical_compatible_k.agda: options lane: --cubical-compatible and --with-K are inconsistent
+ch33_safe_agda/ex25_compile_pragma.agda: options lane: --safe forbids COMPILE pragmas
+ch33_safe_agda/ex27_safe_imports_unsafe.agda: options lane: a --safe module cannot import an unsafe one
+ch43_sized_types/ex16_sized_types_unsafe.agda: options lane: --safe forbids --sized-types in an OPTIONS pragma
+ch46_cubical_compatible/ex09_compatible_imports_without_k.agda: options lane: a --cubical-compatible module cannot import a --without-K one (CoInfectiveImport)
+ch50_foreign_function_interface/ex16_compile_under_safe.agda: options lane: --safe forbids COMPILE pragmas

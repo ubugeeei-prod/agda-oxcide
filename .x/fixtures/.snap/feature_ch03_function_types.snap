@@ -1,0 +1,14 @@
+ex01_non_dependent_arrow	accept	accepted
+ex02_dependent_arrow	accept	accepted
+ex03_application_substitutes	accept	accepted
+ex04_reject_substituted_index_mismatch	reject	rejected	ch03_function_types/ex04_reject_substituted_index_mismatch.agda:20:15: typing: Vec 2 !=< Vec 3
+ex05_reject_argument_type_mismatch	reject	rejected	ch03_function_types/ex05_reject_argument_type_mismatch.agda:12:13: typing: Bool !=< Nat
+ex06_reject_applying_non_function	reject	rejected	ch03_function_types/ex06_reject_applying_non_function.agda:11:14: typing: Nat is not a function type, but it is applied
+ex07_omitted_arrows_and_shared_types	accept	accepted
+ex08_binder_notation	accept	accepted
+ex09_universal_quantifier_notation	accept	accepted
+ex10_reject_unsolved_binder_type	reject	rejected	ch03_function_types/ex10_reject_unsolved_binder_type.agda:10:14: typing: unsolved metavariable: this implicit argument cannot be inferred
+ex11_curried_lambda_notation	accept	accepted
+ex12_application_left_associative	accept	accepted
+ex13_function_type_sort	accept	accepted
+ex14_reject_function_type_too_large	reject	rejected	ch03_function_types/ex14_reject_function_type_too_large.agda:9:18: typing: Set₁ !=< Set

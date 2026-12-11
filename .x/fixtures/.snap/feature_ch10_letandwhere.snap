@@ -1,0 +1,23 @@
+ex01_letbound_function	accept	accepted
+ex02_reject_recursive_letbinding	reject	rejected	ch10_letandwhere/ex02_reject_recursive_letbinding.agda:13:9: typing: termination checking failed for loop: a recursive call does not decrease any argument
+ex03_reject_letbinding_datatype_match	reject	accepted
+ex04_letbound_recordtype_match	accept	accepted
+ex05_sequential_letbindings	accept	accepted
+ex06_letbindings_substituted	accept	accepted
+ex07_letbinding_recordpattern	accept	accepted
+ex08_reject_letbinding_infinite_recordtype	reject	unsupported	ch10_letandwhere/ex08_reject_letbinding_infinite_recordtype.agda:12:3: typing: unsupported: coinductive records
+ex09_letbinding_opens_namespace	accept	accepted
+ex10_whereblock_definitions	accept	accepted
+ex11_reject_signature_binder_whereblock	reject	rejected	ch10_letandwhere/ex11_reject_signature_binder_whereblock.agda:14:21: typing: not in scope: A
+ex12_reject_whereblock_outside_parent	reject	rejected	ch10_letandwhere/ex12_reject_whereblock_outside_parent.agda:18:8: typing: not in scope: twice
+ex13_named_whereblock	accept	accepted
+ex14_anonymous_namespace_whereblock	accept	unsupported	ch10_letandwhere/ex14_anonymous_namespace_whereblock.agda:13:3: typing: unsupported: an anonymous where module
+ex15_hidden_parent_named_whereblock	accept	accepted
+ex16_hidden_parent_anonymous_whereblock	accept	unsupported	ch10_letandwhere/ex16_hidden_parent_anonymous_whereblock.agda:13:7: typing: unsupported: an anonymous where module
+ex17_reject_explicitly_hidden_local	reject	unsupported	ch10_letandwhere/ex17_reject_explicitly_hidden_local.agda:13:5: typing: unsupported: an anonymous where module
+ex18_proving_about_local_functions	accept	accepted
+ex19_hidden_helper_for_proofs	accept	accepted
+ex20_letexpression_versus_whereblock	accept	rejected	ch10_letandwhere/ex20_letexpression_versus_whereblock.agda:30:28: typing: too many arguments: the remaining type is _ A xs
+ex21_unsigned_local_definitions	accept	accepted
+ex22_several_local_definitions	accept	accepted
+ex23_combining_letexpression_whereblock	accept	accepted

@@ -1,0 +1,29 @@
+ex01_strictly_positive	accept	accepted
+ex02_negative_false_proof	reject	rejected	ch27_positivity_checking/ex02_negative_false_proof.agda:11:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
+ex03_positive_not_strict	reject	rejected	ch27_positivity_checking/ex03_positive_not_strict.agda:11:10: typing: Cont is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor cont
+ex04_hidden_negative	reject	rejected	ch27_positivity_checking/ex04_hidden_negative.agda:10:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
+ex05_through_definition	reject	rejected	ch27_positivity_checking/ex05_through_definition.agda:14:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
+ex06_through_parameter_positive	accept	accepted
+ex07_through_parameter_negative	reject	rejected	ch27_positivity_checking/ex07_through_parameter_negative.agda:14:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
+ex08_through_own_projection	reject	rejected	ch27_positivity_checking/ex08_through_own_projection.agda:10:1: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
+ex09_through_wrapper	reject	rejected	ch27_positivity_checking/ex09_through_wrapper.agda:15:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
+ex10_under_list_negative	reject	rejected	ch27_positivity_checking/ex10_under_list_negative.agda:13:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
+ex11_postulated_former	reject	rejected	ch27_positivity_checking/ex11_postulated_former.agda:12:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
+ex12_cycle_two_types	reject	accepted
+ex13_cycle_through_fields	reject	rejected	ch27_positivity_checking/ex13_cycle_through_fields.agda:13:1: typing: Neg is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor neg
+ex14_cycle_through_function	reject	rejected	ch27_positivity_checking/ex14_cycle_through_function.agda:16:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
+ex15_induction_recursion	accept	accepted
+ex16_index_occurrence	accept	accepted
+ex17_skip_single_type	accept	unsupported	ch27_positivity_checking/ex17_skip_single_type.agda:1:1: typing: unsupported: option --no-termination-check
+ex18_skip_single_rec	accept	unsupported	ch27_positivity_checking/ex18_skip_single_rec.agda:7:1: typing: unsupported: pragma NO_POSITIVITY_CHECK
+ex19_skip_inside_block	accept	rejected	ch27_positivity_checking/ex19_skip_inside_block.agda:10:11: typing: D is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor lam
+ex20_skip_before_block	accept	unsupported	ch27_positivity_checking/ex20_skip_before_block.agda:7:1: typing: unsupported: pragma NO_POSITIVITY_CHECK
+ex21_skip_forward_declared	accept	rejected	ch27_positivity_checking/ex21_skip_forward_declared.agda:11:1: typing: U is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor constructor
+ex22_skip_only_marked	reject	unsupported	ch27_positivity_checking/ex22_skip_only_marked.agda:8:1: typing: unsupported: pragma NO_POSITIVITY_CHECK
+ex23_skip_under_safe	reject	unsupported	ch27_positivity_checking/ex23_skip_under_safe.agda:10:1: typing: unsupported: pragma NO_POSITIVITY_CHECK
+ex24_polarity_pragma	accept	unsupported	ch27_positivity_checking/ex24_polarity_pragma.agda:11:1: typing: unsupported: pragma POLARITY
+ex25_polarity_kinds	accept	unsupported	ch27_positivity_checking/ex25_polarity_kinds.agda:13:1: typing: unsupported: pragma POLARITY
+ex26_polarity_negative	reject	unsupported	ch27_positivity_checking/ex26_polarity_negative.agda:10:1: typing: unsupported: pragma POLARITY
+ex27_polarity_false_proof	accept	unsupported	ch27_positivity_checking/ex27_polarity_false_proof.agda:14:1: typing: unsupported: pragma POLARITY
+ex28_polarity_under_safe	reject	rejected	ch27_positivity_checking/ex28_polarity_under_safe.agda:8:1: typing: postulates are not allowed with --safe
+ex29_polarity_too_many	reject	unsupported	ch27_positivity_checking/ex29_polarity_too_many.agda:1:1: typing: unsupported: option --warning=error

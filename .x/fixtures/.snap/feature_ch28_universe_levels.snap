@@ -1,0 +1,23 @@
+ex01_polymorphic_list	accept	accepted
+ex02_set_not_small	reject	rejected	ch28_universe_levels/ex02_set_not_small.agda:9:5: typing: Set₁ !=< Set
+ex03_russell_universe	reject	rejected	ch28_universe_levels/ex03_russell_universe.agda:9:9: typing: this constructor does not fit in the universe of its datatype
+ex04_impredicative_bottom	reject	rejected	ch28_universe_levels/ex04_impredicative_bottom.agda:9:6: typing: Set₁ !=< Set
+ex05_level_join	accept	accepted
+ex06_level_join_too_small	reject	rejected	ch28_universe_levels/ex06_level_join_too_small.agda:11:9: typing: this constructor does not fit in the universe of its datatype
+ex07_level_laws	accept	accepted
+ex08_level_not_equal	reject	rejected	ch28_universe_levels/ex08_level_not_equal.agda:10:10: typing: F (a ⊔ b) !=< F a
+ex09_level_successor_distinct	reject	rejected	ch28_universe_levels/ex09_level_successor_distinct.agda:10:11: typing: F (lsuc a) !=< F a
+ex10_quantifier_notation	accept	accepted
+ex11_setomega	accept	rejected	ch28_universe_levels/ex11_setomega.agda:19:5: typing: not in scope: Setω₁
+ex12_setomega_not_small	reject	rejected	ch28_universe_levels/ex12_setomega_not_small.agda:10:12: typing: Setω !=< Set₁
+ex13_setomega_not_self_typed	reject	rejected	ch28_universe_levels/ex13_setomega_not_self_typed.agda:11:5: typing: Setω₁ !=< Setω
+ex14_level_name_is_bound	accept	accepted
+ex15_member_level_too_big	reject	rejected	ch28_universe_levels/ex15_member_level_too_big.agda:9:1: typing: a field does not fit in the universe of its record
+ex16_member_level_fixed	accept	accepted
+ex17_typeintype	accept	unsupported	ch28_universe_levels/ex17_typeintype.agda:1:1: typing: unsupported: option --type-in-type
+ex18_omegainomega	accept	unsupported	ch28_universe_levels/ex18_omegainomega.agda:1:1: typing: unsupported: option --omega-in-omega
+ex19_omegainomega_keeps_checks	reject	unsupported	ch28_universe_levels/ex19_omegainomega_keeps_checks.agda:1:1: typing: unsupported: option --omega-in-omega
+ex20_level_universe	accept	unsupported	ch28_universe_levels/ex20_level_universe.agda:1:1: typing: unsupported: option --level-universe
+ex21_level_universe_from_nat	reject	unsupported	ch28_universe_levels/ex21_level_universe_from_nat.agda:1:1: typing: unsupported: option --level-universe
+ex22_no_universe_check	accept	unsupported	ch28_universe_levels/ex22_no_universe_check.agda:8:1: typing: unsupported: pragma NO_UNIVERSE_CHECK
+ex23_no_universe_check_other_checks	reject	unsupported	ch28_universe_levels/ex23_no_universe_check_other_checks.agda:7:1: typing: unsupported: pragma NO_UNIVERSE_CHECK

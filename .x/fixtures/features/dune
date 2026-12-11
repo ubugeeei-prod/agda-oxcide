@@ -1,0 +1,4 @@
+; One agx run per owned feature case and one parity and snapshot check per
+; chapter, generated from the inventory of ../owned/features.
+
+(dynamic_include ../feature_rules.inc)

@@ -1,0 +1,42 @@
+ex01_nested_modules	accept	accepted
+ex02_qualified_access	accept	accepted
+ex03_reject_unqualified_outside	reject	rejected	ch13_modulesystem/ex03_reject_unqualified_outside.agda:15:8: typing: not in scope: f
+ex04_opening_submodule	accept	accepted
+ex05_local_opening_clause	accept	accepted
+ex06_ambiguous_names_unused	accept	accepted
+ex07_reject_ambiguous_name_use	reject	rejected	ch13_modulesystem/ex07_reject_ambiguous_name_use.agda:22:9: typing: ambiguous name: it could be ch13_modulesystem.ex07_reject_ambiguous_name_use.Left.x or ch13_modulesystem.ex07_reject_ambiguous_name_
+ex08_privatedefinitions	accept	accepted
+ex09_reject_privatename_outside	reject	rejected	ch13_modulesystem/ex09_reject_privatename_outside.agda:16:8: typing: not in scope: A.helper
+ex10_selected_names	accept	accepted
+ex11_reject_unselected_name	reject	rejected	ch13_modulesystem/ex11_reject_unselected_name.agda:18:11: typing: not in scope: ys
+ex12_hidden_names	accept	accepted
+ex13_reject_hidden_name_use	reject	rejected	ch13_modulesystem/ex13_reject_hidden_name_use.agda:18:5: typing: not in scope: x
+ex14_reject_hide_and_select	reject	accepted
+ex15_reject_hide_and_rename	reject	accepted
+ex16_reject_overlapping_targets	reject	accepted
+ex17_submodule_directives	accept	accepted
+ex18_reject_bare_submodule_name	reject	unsupported	ch13_modulesystem/ex18_reject_bare_submodule_name.agda:1:1: typing: unsupported: option -Werror
+ex19_datatype_object_or_submodule	accept	accepted
+ex20_reject_hidden_datatype_submodule	reject	rejected	ch13_modulesystem/ex20_reject_hidden_datatype_submodule.agda:16:9: typing: not in scope: D.c
+ex21_fixity_change_on_rename	accept	accepted
+ex22_reexported_names	accept	accepted
+ex23_reject_unexported_opening	reject	rejected	ch13_modulesystem/ex23_reject_unexported_opening.agda:17:7: typing: not in scope: Prelude.true
+ex24_parameterised_modules	accept	accepted
+ex25_constructors_take_implicit_parameters	accept	accepted
+ex26_implicit_parameters	accept	accepted
+ex27_moduleapplication	accept	accepted
+ex28_parameterised_application	accept	accepted
+ex29_opening_application_shorthand	accept	accepted
+ex30_reject_application_arity	reject	rejected	ch13_modulesystem/ex30_reject_application_arity.agda:14:16: typing: N is not a function type, but it is applied
+ex31_anonymous_modules	accept	accepted
+ex32_reject_applying_anonymous_modules	reject	rejected	ch13_modulesystem/ex32_reject_applying_anonymous_modules.agda:13:12: typing: expected a module and its arguments
+ex33_exported_definitions	accept	accepted
+ex34_plain_imports	accept	accepted
+ex35_reject_imported_unqualified	reject	rejected	ch13_modulesystem/ex35_reject_imported_unqualified.agda:13:8: typing: not in scope: answer
+ex36_opening_imports	accept	accepted
+ex37_imported_alias	accept	accepted
+ex38_directives_on_opening_imports	accept	accepted
+ex39_reject_imported_secret	reject	rejected	ch13_modulesystem/ex39_reject_imported_secret.agda:13:10: typing: not in scope: secret
+ex40_reject_missing_source_file	reject	rejected	ch13_modulesystem/ex40_reject_missing_source_file.agda:9:1: typing: module not found: ch13_modulesystem.ex00_absent
+ex41_datatype_modules	accept	accepted
+ex42_recordmodules	accept	accepted
