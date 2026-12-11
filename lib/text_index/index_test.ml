@@ -175,6 +175,29 @@ let () =
         [ (-1, 1); (1, -1) ];
       rejected "Index.byte_offset: invalid position" (fun () ->
           ignore (Index.byte_offset (create "a\nb") ~line:2 ~character:0)));
+  it "should agree with indexed offsets for a completed prefix scan" (fun () ->
+      let text = "a😀\r\nβz\n" in
+      let source = Source.of_string text in
+      let index = create text in
+      List.iter
+        (fun (line, character) ->
+          let expected = Index.byte_offset_clamped index ~line ~character in
+          require
+            (Index.byte_offset_prefix source ~max_bytes:11 ~line ~character
+            = Some expected)
+            "the prefix and indexed offsets differ")
+        [ (0, 1); (0, 3); (0, 99); (1, 1); (1, 99); (2, 0); (2, 1) ];
+      require
+        (Index.byte_offset_prefix source ~max_bytes:3 ~line:0 ~character:3
+        = None)
+        "the prefix split a UTF-8 scalar";
+      require
+        (Index.byte_offset_prefix source ~max_bytes:6 ~line:1 ~character:0
+        = None)
+        "the prefix split a CRLF";
+      rejected "Index.byte_offset_prefix: split UTF-16 scalar" (fun () ->
+          ignore
+            (Index.byte_offset_prefix source ~max_bytes:11 ~line:0 ~character:2)));
   (* The defaults admit 16 MiB and one million lines, and nothing more. *)
   it "should handle the default limits" (fun () ->
       let size = 16 * 1024 * 1024 in

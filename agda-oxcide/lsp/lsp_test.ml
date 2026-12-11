@@ -61,6 +61,21 @@ let () =
   let replace session version text =
     change session version [ object_ [ ("text", Json.string text) ] ]
   in
+  let edit (first_line, first_column) (last_line, last_column) text =
+    let position line character =
+      object_ [ ("line", Json.int line); ("character", Json.int character) ]
+    in
+    object_
+      [
+        ( "range",
+          object_
+            [
+              ("start", position first_line first_column);
+              ("end", position last_line last_column);
+            ] );
+        ("text", Json.string text);
+      ]
+  in
   let document_params = object_ [ ("textDocument", identifier) ] in
   let format_params =
     object_
@@ -83,7 +98,7 @@ let () =
       let capabilities = field (result (initialize session)) "capabilities" in
       equal_string ~expected:"\"utf-16\""
         (Json.render (field capabilities "positionEncoding"));
-      equal_int ~expected:1
+      equal_int ~expected:2
         (int_field (field capabilities "textDocumentSync") "change");
       require
         (Json.member capabilities "hoverProvider" = None)
@@ -135,6 +150,51 @@ let () =
       equal_int ~expected:1 (int_field first "line");
       equal_int ~expected:5 (int_field first "character");
       equal_int ~expected:1 (int_field diagnostic "severity"));
+  it "should apply UTF-16 changes in order and publish only the final version"
+    (fun () ->
+      let workspace = Workspace.create () in
+      let session = Lsp.create ~workspace () in
+      ignore (initialize session);
+      ignore
+        (open_document session "-- 😀abc\r\nvalue : Set₁\r\nvalue = Set\r\n");
+      let published =
+        only
+          (change session 2
+             [ edit (0, 5) (0, 5) "\r\n-- "; edit (2, 11) (2, 99) "" ])
+      in
+      let parameters = field published "params" in
+      equal_int ~expected:2 (int_field parameters "version");
+      let document = Option.get (Workspace.find workspace ~uri) in
+      equal_string ~expected:"-- 😀\r\n-- abc\r\nvalue : Set\r\nvalue = Set\r\n"
+        (Source.bytes (Workspace.source document));
+      equal_int ~expected:2 (Workspace.statistics document).checks;
+      (match field parameters "diagnostics" with
+      | Json.Array [ diagnostic ] ->
+          equal_int ~expected:1 (int_field diagnostic "severity")
+      | _ -> fail "expected a diagnostic for the final type");
+      let replacement = object_ [ ("text", Json.string valid) ] in
+      let published =
+        only (change session 3 [ replacement; edit (1, 9) (1, 10) "?" ])
+      in
+      equal_int ~expected:3 (int_field (field published "params") "version");
+      equal_string ~expected:goal (Source.bytes (Workspace.source document)));
+  it "should reject an entire batch if a range splits a UTF-16 scalar"
+    (fun () ->
+      let workspace = Workspace.create () in
+      let session = Lsp.create ~workspace () in
+      ignore (initialize session);
+      ignore (open_document session ("-- 😀\n" ^ valid));
+      let message =
+        only
+          (change session 2 [ edit (0, 5) (0, 5) "x"; edit (0, 4) (0, 5) "" ])
+      in
+      equal_string ~expected:"window/logMessage"
+        (match field message "method" with
+        | Json.String name -> name
+        | _ -> fail "expected a notification");
+      require
+        (Workspace.find workspace ~uri = None)
+        "a partial batch remained visible");
   it "should ensure that fmt, symbols, and check share one graph" (fun () ->
       let workspace = Workspace.create () in
       let session = Lsp.create ~workspace () in
@@ -204,7 +264,12 @@ let () =
       ignore (replace session 2 valid);
       require
         (Workspace.find bounded ~uri = None)
-        "oversized change retained old analysis");
+        "oversized change retained old analysis";
+      ignore (open_document session "-- x");
+      ignore (change session 2 [ edit (0, 4) (0, 4) "x" ]);
+      require
+        (Workspace.find bounded ~uri = None)
+        "oversized range edit retained old analysis");
   it "should ensure that protocol errors recover without notification replies"
     (fun () ->
       let session = Lsp.create () in

@@ -5,7 +5,7 @@
   "result": {
     "capabilities": {
       "positionEncoding": "utf-16",
-      "textDocumentSync": {"openClose":true,"change":1},
+      "textDocumentSync": {"openClose":true,"change":2},
       "documentFormattingProvider": true,
       "documentSymbolProvider": true,
       "codeActionProvider": true

@@ -58,7 +58,7 @@ let initialize session request =
           ([
              ("positionEncoding", Json.string "utf-16");
              ( "textDocumentSync",
-               object_ [ ("openClose", Json.bool true); ("change", Json.int 1) ]
+               object_ [ ("openClose", Json.bool true); ("change", Json.int 2) ]
              );
              ("documentFormattingProvider", Json.bool true);
              ("documentSymbolProvider", Json.bool true);

@@ -6,6 +6,7 @@ open import Agda.Builtin.Nat using (zero; suc) renaming (Nat to ℕ)
 open import Agda.Builtin.Bool using (Bool; true; false)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 
 -- A snapshot is a text at a version. A change message carries a version and
 -- any number of full texts; only the last text counts, and a message whose
@@ -117,3 +118,32 @@ replay (t at v) (change v′ ts) with v <ᵇ v′ in newer
 -- That an unusable change closes the document, and that diagnostics are
 -- published for the version they were computed from, are covered by the
 -- executable cases.
+
+-- An edit consumes the source produced by the previous event. Range
+-- resolution is abstract here and can fail before the batch is committed.
+data Edit : Set where
+  whole : List ℕ → Edit
+  range : (List ℕ → Maybe (List ℕ)) → Edit
+
+edit : Edit → List ℕ → Maybe (List ℕ)
+edit (whole text) _ = just text
+edit (range resolve) text = resolve text
+
+batch : List ℕ → List Edit → Maybe (List ℕ)
+batch text [] = just text
+batch text (event ∷ rest) with edit event text
+... | just next = batch next rest
+... | nothing = nothing
+
+whole-resets : ∀ before replacement rest →
+  batch before (whole replacement ∷ rest) ≡ batch replacement rest
+whole-resets before replacement rest = refl
+
+range-reads-current : ∀ before next resolve rest →
+  resolve before ≡ just next →
+  batch before (range resolve ∷ rest) ≡ batch next rest
+range-reads-current before next resolve rest ok rewrite ok = refl
+
+failed-range-withholds-batch : ∀ text resolve rest →
+  resolve text ≡ nothing → batch text (range resolve ∷ rest) ≡ nothing
+failed-range-withholds-batch text resolve rest bad rewrite bad = refl

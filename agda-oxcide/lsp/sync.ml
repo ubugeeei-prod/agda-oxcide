@@ -169,24 +169,98 @@ let did_open sync (files @ local) { uri; version; source } =
       in
       [ standalone_diagnostics document ]
 
-let latest_source value =
+type position = { line : int; character : int }
+
+type change =
+  | Whole of Source.t
+  | Range of { first : position; last : position; inserted : string }
+
+let parse_position value =
+  let fields = require_object value in
+  let line = integer (required fields "line") in
+  let character = integer (required fields "character") in
+  if line < 0 || character < 0 then invalid "negative edit position";
+  { line; character }
+
+let parse_change value =
+  let fields = require_object value in
+  let inserted = text (required fields "text") in
+  match Json.object_member fields "range" with
+  | None ->
+      if Json.object_member fields "rangeLength" <> None then
+        invalid "rangeLength requires an edit range";
+      Whole (Source.of_string inserted)
+  | Some value ->
+      let fields = require_object value in
+      let first = parse_position (required fields "start") in
+      let last = parse_position (required fields "end") in
+      if
+        first.line > last.line
+        || (first.line = last.line && first.character > last.character)
+      then invalid "reversed edit range";
+      Range { first; last; inserted }
+
+let range_offsets document initial source index first last =
+  let indexed index =
+    let offset position =
+      Index.byte_offset_clamped index ~line:position.line
+        ~character:position.character
+    in
+    (offset first, offset last, Some index)
+  in
+  let prefix position =
+    Index.byte_offset_prefix source ~max_bytes:4096 ~line:position.line
+      ~character:position.character
+  in
+  try
+    match index with
+    | Some index -> indexed index
+    | None -> (
+        match (prefix first, prefix last) with
+        | Some start, Some stop -> (start, stop, None)
+        | _ ->
+            let index =
+              if source == initial then Workspace.positions document
+              else Index.create source
+            in
+            indexed index)
+  with Invalid_argument _ -> invalid "invalid UTF-16 edit position"
+
+let latest_source workspace document initial value =
   let changes =
     match required value "contentChanges" with
     | Json.Array changes -> changes
     | _ -> invalid "expected contentChanges array"
   in
-  let rec latest remaining last = function
-    | [] -> Option.map Source.of_string last
-    | change :: rest ->
+  let rec latest remaining work source index = function
+    | [] -> source
+    | value :: rest -> (
         if remaining = 0 then resource ();
-        let change = require_object change in
-        if
-          Json.object_member change "range" <> None
-          || Json.object_member change "rangeLength" <> None
-        then invalid "only full-text synchronization is supported";
-        latest (remaining - 1) (Some (text (required change "text"))) rest
+        match parse_change value with
+        | Whole next -> latest (remaining - 1) work next None rest
+        | Range { first; last; inserted } ->
+            let work = work - Source.length source in
+            if work < 0 then resource ();
+            let start, stop, index =
+              range_offsets document initial source index first last
+            in
+            let removed = stop - start in
+            let retained = Source.length source - removed in
+            let added = String.length inserted in
+            let limit =
+              min work (Workspace.source_byte_limit workspace document)
+            in
+            if added > limit - retained then resource ();
+            let next =
+              match Source.replace source ~start ~removed ~inserted with
+              | Ok next -> next
+              | Error Invalid_range -> invalid "invalid byte range for edit"
+              | Error Too_large -> resource ()
+            in
+            let index = if source == next then index else None in
+            latest (remaining - 1) (work - retained - added) next index rest)
   in
-  latest 4096 None changes
+  latest 4096 (64 * 1024 * 1024) initial None changes
 
 let change_snapshot workspace identifier document value =
   (* A rejected new snapshot cannot leave the old one available as if it were
@@ -194,12 +268,8 @@ let change_snapshot workspace identifier document value =
   try
     let version = integer (required identifier "version") in
     if version <= Workspace.version document then raise Workspace.Stale_version;
-    let source =
-      match latest_source value with
-      | None -> Workspace.source document
-      | Some source -> source
-    in
     let before = Workspace.source document in
+    let source = latest_source workspace document before value in
     Workspace.change workspace document ~version source;
     before != Workspace.source document
   with

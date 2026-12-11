@@ -109,7 +109,7 @@ let[@zero_alloc] position index ~offset =
   done;
   #{ line; character = !character }
 
-let[@zero_alloc] byte_offset index ~line ~character =
+let[@inline always] resolve_offset index ~clamp ~line ~character =
   if line < 0 || line >= Array.length index.starts || character < 0 then
     invalid_arg "Index.byte_offset: invalid position";
   let start = index.starts.(line) in
@@ -135,6 +135,43 @@ let[@zero_alloc] byte_offset index ~line ~character =
     units := !units + width;
     cursor := !cursor + decoded.#width
   done;
-  if !units <> character then
+  if (not clamp) && !units <> character then
     invalid_arg "Index.byte_offset: column outside line";
   !cursor
+
+let[@zero_alloc] byte_offset index ~line ~character =
+  resolve_offset index ~clamp:false ~line ~character
+
+let[@zero_alloc] byte_offset_clamped index ~line ~character =
+  resolve_offset index ~clamp:true ~line ~character
+
+let byte_offset_prefix source ~max_bytes ~line ~character =
+  if max_bytes < 0 || line < 0 || character < 0 then
+    invalid_arg "Index.byte_offset_prefix: invalid position or budget";
+  let bytes = Source.bytes source in
+  let length = String.length bytes in
+  let limit = min length max_bytes in
+  let rec find_column offset remaining =
+    if remaining = 0 || offset = length then Some offset
+    else if offset = limit then None
+    else if line_ending bytes offset then Some offset
+    else
+      let decoded = Utf8.decode bytes ~offset in
+      let next = offset + decoded.#width in
+      let units = if decoded.#scalar > 0xffff then 2 else 1 in
+      if next > limit then None
+      else if units > remaining then
+        invalid_arg "Index.byte_offset_prefix: split UTF-16 scalar"
+      else find_column next (remaining - units)
+  in
+  let rec find_line offset remaining =
+    if remaining = 0 then find_column offset character
+    else if offset = length then
+      invalid_arg "Index.byte_offset_prefix: line outside source"
+    else if offset = limit then None
+    else if line_ending bytes offset then
+      let next = offset + ending_width bytes offset in
+      if next > limit then None else find_line next (remaining - 1)
+    else find_line (offset + 1) remaining
+  in
+  find_line 0 line

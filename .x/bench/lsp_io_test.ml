@@ -34,7 +34,7 @@ let () =
             ~expected:
               "workload,sample,wall_ns,request_bytes,response_bytes,expected_disk_imports,expected_disk_bytes"
             (String.concat "," (Array.to_list header));
-          equal_int ~expected:10 (List.length samples);
+          equal_int ~expected:14 (List.length samples);
           List.iter
             (fun row ->
               require (number row 2 > 0.) "missing exchange timing";
@@ -50,6 +50,13 @@ let () =
           require
             (integer (first "stdio_256k") 3 > 64 * 1024)
             "large input did not cross a regular pipe buffer";
+          require
+            (integer (first "edit_range_256k") 3
+            < integer (first "edit_full_256k") 3)
+            "the range exchange sent the full snapshot";
+          equal_int
+            ~expected:(integer (first "edit_full_256k") 4)
+            (integer (first "edit_range_256k") 4);
           require
             (integer (first "outline_512") 4 > 64 * 1024)
             "large output did not cross a regular pipe buffer";

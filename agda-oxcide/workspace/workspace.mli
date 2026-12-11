@@ -28,6 +28,10 @@ val create :
 
 val open_document : t -> uri:string -> version:int -> Source.t -> document
 val find : t -> uri:string -> document option
+
+val source_byte_limit : t -> document -> int
+(** Maximum bytes for a replacement while the other documents stay open. *)
+
 val change : t -> document -> version:int -> Source.t -> unit
 
 val close : t -> document -> unit

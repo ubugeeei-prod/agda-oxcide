@@ -216,20 +216,30 @@ let open_document channel uri source =
   in
   diagnostics uri 1 (fst (exchange channel frame))
 
-let change uri version source =
+let change uri version fields =
   notify "textDocument/didChange"
     [
       document uri [ ("version", int version) ];
-      ("contentChanges", Json.array [ object_ [ ("text", str source) ] ]);
+      ("contentChanges", Json.array [ object_ fields ]);
     ]
 
+let replace uri version source = change uri version [ ("text", str source) ]
+
 type backing = Disk | Overlay
-type workload = Stdio of int | Outline | Imports of backing
+type edit_mode = Whole | Range
+
+type workload =
+  | Stdio of int
+  | Edit of edit_mode
+  | Outline
+  | Imports of backing
 
 let workloads =
   [
     ("stdio_4k", Stdio 4096);
     ("stdio_256k", Stdio (256 * 1024));
+    ("edit_full_256k", Edit Whole);
+    ("edit_range_256k", Edit Range);
     ("outline_512", Outline);
     ("imports_disk", Imports Disk);
     ("imports_overlay", Imports Overlay);
@@ -243,11 +253,33 @@ let import_bytes = 8192
 
 let prepare channel path workload =
   let root = uri (path "Main.agda") in
+  let main = "module Main where\nU : Set₁\nU = Set\n" in
   match workload with
   | Stdio bytes ->
-      let source = pad "module Main where\nU : Set₁\nU = Set\n" bytes in
+      let source = pad main bytes in
       open_document channel root source;
-      (0, fun version -> (change root version source, diagnostics root version))
+      (0, fun version -> (replace root version source, diagnostics root version))
+  | Edit mode ->
+      let prefix = main ^ "-- " in
+      let tail =
+        String.make ((256 * 1024) - String.length prefix - 2) 'x' ^ "\n"
+      in
+      let source marker = prefix ^ marker ^ tail in
+      open_document channel root (source "x");
+      let position column =
+        object_ [ ("line", int 3); ("character", int column) ]
+      in
+      let range = object_ [ ("start", position 3); ("end", position 4) ] in
+      let fields marker =
+        match mode with
+        | Whole -> [ ("text", str (source marker)) ]
+        | Range -> [ ("text", str marker); ("range", range) ]
+      in
+      let first = fields "a" and second = fields "b" in
+      ( 0,
+        fun version ->
+          let fields = if version mod 2 = 0 then first else second in
+          (change root version fields, diagnostics root version) )
   | Outline ->
       let source = Buffer.create 16384 in
       Buffer.add_string source "module Main where\n";
@@ -299,7 +331,7 @@ let prepare channel path workload =
           let edit =
             source ^ if version mod 2 = 0 then "-- a\n" else "-- b\n"
           in
-          (change root version edit, diagnostics root version) )
+          (replace root version edit, diagnostics root version) )
 
 let sample executable ~runs ~warmup (name, workload) =
   Exec.with_directory (fun directory ->

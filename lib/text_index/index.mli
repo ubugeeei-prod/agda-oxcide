@@ -17,3 +17,13 @@ val position : t -> offset:int -> position
 val byte_offset : t -> line:int -> character:int -> int
 [@@zero_alloc]
 (** Reject out-of-range positions and positions splitting a surrogate pair. *)
+
+val byte_offset_clamped : t -> line:int -> character:int -> int
+[@@zero_alloc]
+(** Clamp a column past the end of a line. Reject invalid lines, negative
+    columns, and positions splitting a surrogate pair. *)
+
+val byte_offset_prefix :
+  Source.t -> max_bytes:int -> line:int -> character:int -> int option
+(** Resolve with the same rules as [byte_offset_clamped]. Return [None] when the
+    position requires scanning past the given byte budget. *)

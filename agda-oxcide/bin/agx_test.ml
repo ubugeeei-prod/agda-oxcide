@@ -792,7 +792,7 @@ int main(void) { return agx_entry() == 42 ? 0 : 1; }
       equal_string ~expected:"agx: protocol: truncated message body\n"
         incomplete.stderr;
       ignore (run_with_exit ~input:"" 1 [ "lsp" ]));
-  it "should republish diagnostics when an open transitive import changes"
+  it "should republish diagnostics when a range edits an open transitive import"
     (fun () ->
       Exec.with_directory (fun directory ->
           let includes = Filename.concat directory "include files" in
@@ -800,12 +800,10 @@ int main(void) { return agx_entry() == 42 ? 0 : 1; }
           let good =
             "module Base where\nopen import Agda.Builtin.Nat\nx : Nat\nx = 1\n"
           in
-          let bad =
-            "module Base where\n\
-             open import Agda.Builtin.Bool\n\
-             x : Bool\n\
-             x = true\n"
+          let bad_body =
+            "open import Agda.Builtin.Bool\nx : Bool\nx = true\n"
           in
+          let bad = "module Base where\n" ^ bad_body in
           write (Filename.concat includes "Base.agda") good;
           write
             (Filename.concat includes "Middle.agda")
@@ -839,12 +837,15 @@ int main(void) { return agx_entry() == 42 ? 0 : 1; }
                   [ ("languageId", str "agda"); ("text", str source) ];
               ]
           in
-          let change version source =
+          let change version fields =
             notify "textDocument/didChange"
               [
                 document ~version base [];
-                ("contentChanges", Json.array [ json [ ("text", str source) ] ]);
+                ("contentChanges", Json.array [ json fields ]);
               ]
+          in
+          let point line =
+            json [ ("line", integer line); ("character", integer 0) ]
           in
           let raw body = Json_rpc.frame_header (String.length body) ^ body in
           let input =
@@ -860,9 +861,13 @@ int main(void) { return agx_entry() == 42 ? 0 : 1; }
                    n = x\n";
                 open_ other "module Other where\nU : Set₁\nU = Set\n";
                 open_ base good;
-                change 2 bad;
-                change 1 good;
-                change 3 bad;
+                change 2
+                  [
+                    ("range", json [ ("start", point 1); ("end", point 4) ]);
+                    ("text", str bad_body);
+                  ];
+                change 1 [ ("text", str good) ];
+                change 3 [ ("text", str bad) ];
                 notify "textDocument/didClose" [ document base [] ];
                 raw {|{"jsonrpc":"2.0","id":2,"method":"shutdown"}|};
                 raw {|{"jsonrpc":"2.0","method":"exit"}|};

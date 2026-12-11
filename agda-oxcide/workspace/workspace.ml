@@ -191,6 +191,11 @@ let ensure_owner workspace (document : document) =
     invalid_arg "Workspace: foreign document";
   ensure_open document
 
+let source_byte_limit workspace document =
+  ensure_owner workspace document;
+  min workspace.max_source_bytes
+    (workspace.max_total_bytes - (workspace.bytes - document.bytes))
+
 let change workspace document ~version source =
   ensure_owner workspace document;
   if version <= document.version then raise Stale_version;

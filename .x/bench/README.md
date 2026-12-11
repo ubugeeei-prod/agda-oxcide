@@ -57,6 +57,8 @@ warmup exchanges and 50 measured exchanges per workload.
 | --- | --- |
 | `stdio_4k` | Send a byte-identical 4 KiB full-text update and receive versioned diagnostics |
 | `stdio_256k` | Send the same kind of update with 256 KiB of source |
+| `edit_full_256k` | Replace the full 256 KiB snapshot to toggle one character in a comment |
+| `edit_range_256k` | Toggle the same character with a UTF-16 range update |
 | `outline_512` | Send a document-symbol request and receive 512 validated symbols |
 | `imports_disk` | Edit a document that resolves a chain of eight 8 KiB imports on disk |
 | `imports_overlay` | Make the same edit with the same import bytes supplied by open documents |
