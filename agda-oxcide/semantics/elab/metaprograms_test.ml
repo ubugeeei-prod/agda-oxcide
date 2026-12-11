@@ -773,6 +773,22 @@ applied = refl
         "unsupported: option --allow-exec";
       rejects ~options:"{-# OPTIONS --safe --allow-exec #-}\n" (header ^ exec)
         "--allow-exec");
+  it "should not number the hidden lambdas that unquoting inserts" (fun () ->
+      let unquoted body =
+        header
+        ^ "f : Set → {B : Set} → B → Set\n\
+           f = unquote (λ h → unify h (lam visible (abs \"S\" (lam visible \
+           (abs \"b\" (var 1 []))))))\n\
+           g : Set → {B : Set} → B → B\n\
+           g = unquote (λ h → unify h (lam visible (abs \"S\" (lam visible \
+           (abs \"b\" (var 0 []))))))\n\
+           ok : g ℕ {Bool} true ≡ true\n\
+           ok = refl\n" ^ body
+      in
+      (* Agda 2.8.0 accepts the first and rejects the second with
+         [Nat != Bool]. *)
+      accepts (unquoted "s : f ℕ {Bool} true ≡ ℕ\ns = refl\n");
+      rejects (unquoted "b : f ℕ {Bool} true ≡ Bool\nb = refl\n") "!=<");
   it "should read a withheld term by de Bruijn index where it is unquoted"
     (fun () ->
       let quoted =

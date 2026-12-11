@@ -35,6 +35,10 @@ type run = {
   mutable normalising : bool;
   (* The context the computation started in: [inContext] extends it. *)
   origin : ctx;
+  (* The slots of the hidden lambdas that unquoting a lambda inserted.
+     Agda resolves a reflected variable before it inserts them, so they
+     have no number. *)
+  inserted : int list;
 }
 
 (* A withheld term: the reflection of [value], of type [type_], which Agda
@@ -143,6 +147,23 @@ let argument_info r value =
       | _ -> non_canonical r "modality")
   | _ -> non_canonical r "argument information"
 
+(* The index in [ctx] of the variable that Agda numbers [index]. Agda
+   numbers the variables of the context only, and not the hidden lambdas
+   that unquoting a lambda inserted. *)
+let numbered r (ctx : ctx) index =
+  let rec find remaining position = function
+    | [] -> None
+    | value :: rest -> (
+        match value with
+        | VRigid (slot, [])
+          when slot = ctx.level - 1 - position && not (List.mem slot r.inserted)
+          ->
+            if remaining = 0 then Some position
+            else find (remaining - 1) (position + 1) rest
+        | _ -> find remaining (position + 1) rest)
+  in
+  find index 0 ctx.env
+
 let short_name name =
   List.nth
     (String.split_on_char '.' name)
@@ -184,7 +205,7 @@ let rec unreflect r ctx value expected =
       | value -> non_canonical r ~value "term")
   | VCon (id, [ index; spine ]) when id = kit.var -> (
       (* Agda numbers the variables of the context only. *)
-      match Quotation.agx_index ctx.level ctx.env (natural r index) with
+      match numbered r ctx (natural r index) with
       | Some index ->
           apply r ctx (var index) (List.nth ctx.types index) spine expected
       | None -> raise (Failed "a reflected variable is out of scope"))
@@ -217,7 +238,9 @@ let rec unreflect r ctx value expected =
           let inner = bind e ctx "" binder domain in
           Lam
             ( binder,
-              unreflect r inner value
+              unreflect
+                { r with inserted = ctx.level :: r.inserted }
+                inner value
                 (Core.instantiate e.core closure (VRigid (ctx.level, []))) )
       | VPi (binder, domain, closure), VCon (_, [ text; body ])
         when binder.visibility = visibility ->
@@ -791,6 +814,7 @@ let start e ctx token =
     stand_ins = Hashtbl.create 4;
     normalising = false;
     origin = ctx;
+    inserted = [];
   }
 
 (* Agda's [unquoteTactic]: run [tactic] on [hole], a new metavariable of

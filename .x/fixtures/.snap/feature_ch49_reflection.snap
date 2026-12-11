@@ -27,3 +27,4 @@ ex26_reject_ambiguous_alias_constructors	reject	rejected	ch49_reflection/ex26_re
 ex27_normalised_tc_terms	accept	accepted
 ex28_reject_word64_tc_shape	reject	unsupported	ch49_reflection/ex28_reject_word64_tc_shape.agda:20:8: typing: unsupported: a metaprogram that inspects a withheld reflection
 ex29_extra_arguments_meet_the_type	reject	rejected	ch49_reflection/ex29_extra_arguments_meet_the_type.agda:25:9: typing: primStringType !=< Nat
+ex30_inserted_lambdas_have_no_index	reject	rejected	ch49_reflection/ex30_inserted_lambdas_have_no_index.agda:25:11: typing: Nat ≡ Nat !=< Nat ≡ Bool
