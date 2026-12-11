@@ -371,7 +371,10 @@ and binders ?(lambda_patterns = false) ?(stop_at_let = false) cursor =
   let bindings = ref [] in
   let running = ref true in
   while !running do
-    if at_typed_binding cursor then bindings := typed_bindings cursor !bindings
+    if lambda_patterns && absurd_lambda_visibility cursor <> None then
+      running := false
+    else if at_typed_binding cursor then
+      bindings := typed_bindings cursor !bindings
     else
       match kind cursor with
       | Lex.Name | Lex.Underscore ->
@@ -379,7 +382,9 @@ and binders ?(lambda_patterns = false) ?(stop_at_let = false) cursor =
             free_binding cursor Explicit ~irrelevant:false None :: !bindings
       | Lex.Left_brace | Lex.Left_instance ->
           let visibility = hidden_open cursor in
-          bindings := free_group cursor visibility ~irrelevant:false !bindings
+          bindings :=
+            free_group ~lambda_patterns cursor visibility ~irrelevant:false
+              !bindings
       | Lex.Dot -> (
           ignore (take cursor);
           match kind cursor with
@@ -404,18 +409,7 @@ and binders ?(lambda_patterns = false) ?(stop_at_let = false) cursor =
       | Lex.Left_paren when stop_at_let && starts_parenthesized cursor "let" ->
           running := false
       | Lex.Left_paren when lambda_patterns ->
-          let pattern = atom cursor in
-          bindings :=
-            {
-              visibility = Explicit;
-              names = [];
-              type_ = None;
-              irrelevant = false;
-              erasure = None;
-              pattern = Some pattern;
-              local = None;
-            }
-            :: !bindings
+          bindings := pattern_binding cursor Explicit :: !bindings
       | Lex.Left_paren -> unsupported cursor "pattern-matching binder"
       | _ -> running := false
   done;
@@ -432,10 +426,28 @@ and free_binding cursor visibility ~irrelevant erasure =
     local = None;
   }
 
-and free_group cursor visibility ~irrelevant bindings =
+(* A lambda binder that takes its argument apart: [λ (a , b) → …]. *)
+and pattern_binding cursor visibility =
+  let pattern = atom cursor in
+  {
+    visibility;
+    names = [];
+    type_ = None;
+    irrelevant = false;
+    erasure = None;
+    pattern = Some pattern;
+    local = None;
+  }
+
+and free_group ?(lambda_patterns = false) cursor visibility ~irrelevant bindings
+    =
   let erasure = optional_erasure cursor in
   let rec read bindings =
     if closes_group cursor visibility then bindings
+    else if
+      lambda_patterns && (not irrelevant) && erasure = None
+      && kind cursor = Lex.Left_paren
+    then read (pattern_binding cursor visibility :: bindings)
     else read (free_binding cursor visibility ~irrelevant erasure :: bindings)
   in
   let group = read bindings in
@@ -480,13 +492,18 @@ and lambda_clause cursor ~closing =
     patterns := atom cursor :: !patterns
   done;
   if !patterns = [] then fail cursor "expected a lambda clause pattern";
+  (* An absurd clause has no arrow. In a [λ where] block it also ends where
+     an enclosing delimiter closes the layout, as in [(λ where ())]. *)
+  let ends_clause () =
+    match kind cursor with
+    | Lex.Semicolon | Lex.End -> true
+    | Lex.Right_paren | Lex.Right_brace | Lex.Right_instance ->
+        closing = Lex.End || kind cursor = closing
+    | other -> other = closing
+  in
   let body =
     if accept cursor Lex.Arrow then Some (expression cursor)
-    else if
-      kind cursor = closing
-      || kind cursor = Lex.Semicolon
-      || kind cursor = Lex.End
-    then None
+    else if ends_clause () then None
     else fail cursor "expected a lambda clause arrow"
   in
   { patterns = List.rev !patterns; body }
@@ -523,9 +540,25 @@ and lambda cursor =
   else
     let bindings = binders ~lambda_patterns:true cursor in
     if bindings = [] then fail cursor "a lambda needs a binder";
-    expect cursor Lex.Arrow;
-    let body = expression cursor in
+    (* [λ x ()] binds [x] and is then absurd in its next argument. *)
+    let body =
+      match absurd_lambda_visibility cursor with
+      | Some visibility ->
+          let absurd = take cursor in
+          ignore (take cursor);
+          node cursor absurd (Absurd_lambda visibility)
+      | None ->
+          expect cursor Lex.Arrow;
+          expression cursor
+    in
     node cursor first (Lambda (bindings, body))
+
+and absurd_lambda_visibility cursor =
+  let closes delimiter = raw_kind cursor (cursor.position + 1) = delimiter in
+  match kind cursor with
+  | Lex.Left_paren when closes Lex.Right_paren -> Some Explicit
+  | Lex.Left_brace when closes Lex.Right_brace -> Some Implicit
+  | _ -> None
 
 and let_in cursor =
   let first = take cursor in

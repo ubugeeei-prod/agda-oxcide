@@ -101,3 +101,20 @@ unicode-instance = refl
 
 mixed-instance : read-instance {{ 7 ⦄ ≡ read-instance ⦃ 7 }}
 mixed-instance = refl
+
+data Empty : Set where
+
+-- A lambda may bind arguments before an absurd one: λ _ () is λ _ → λ ().
+skip-to-absurd : ℕ → Empty → ℕ
+skip-to-absurd = λ _ ()
+
+-- An absurd clause of a where lambda ends at the delimiter around it.
+absurd-where : Empty → ℕ
+absurd-where = (λ where ())
+
+-- A hidden lambda binder may take its argument apart as well.
+second-hidden : ({p : Σ ℕ (λ _ → ℕ)} → ℕ) → ℕ
+second-hidden k = k {1 , 2}
+
+second-hidden-β : second-hidden (λ {(a , b)} → b) ≡ 2
+second-hidden-β = refl

@@ -150,6 +150,59 @@ let () =
       match (expression "λ ()").form with
       | Concrete.Absurd_lambda Concrete.Explicit -> ()
       | _ -> fail "an absurd lambda");
+  it "should take hidden lambda arguments apart by patterns" (fun () ->
+      (match (expression "λ {(a , b) c} d → a").form with
+      | Concrete.Lambda
+          ( [
+              {
+                visibility = Implicit;
+                names = [];
+                pattern = Some { form = Concrete.Paren _; _ };
+                _;
+              };
+              { visibility = Implicit; names = [ _ ]; pattern = None; _ };
+              { visibility = Explicit; names = [ _ ]; _ };
+            ],
+            _ ) ->
+          ()
+      | _ -> fail "a hidden pattern binder");
+      (* A quantifier binds names only. *)
+      rejects "∀ {(a , b)} → A" "expected a binder name");
+  it "should end an absurd lambda after its binders" (fun () ->
+      (match (expression "λ _ {y} ()").form with
+      | Concrete.Lambda
+          ( [ { visibility = Explicit; _ }; { visibility = Implicit; _ } ],
+            { form = Concrete.Absurd_lambda Concrete.Explicit; first; last } )
+        ->
+          equal_int ~expected:(last - 1) first
+      | _ -> fail "binders before an explicit absurd pattern");
+      (match (expression "λ x {}").form with
+      | Concrete.Lambda
+          ([ _ ], { form = Concrete.Absurd_lambda Concrete.Implicit; _ }) ->
+          ()
+      | _ -> fail "a binder before a hidden absurd pattern");
+      rejects "λ x {y" "expected a binder name");
+  it "should end absurd where clauses at an enclosing delimiter" (fun () ->
+      (match (expression "f (λ where (c ())) x").form with
+      | Concrete.Raw_app
+          [
+            _;
+            {
+              form =
+                Concrete.Paren
+                  { form = Concrete.Ext_lambda [ { body = None; _ } ]; _ };
+              _;
+            };
+            _;
+          ] ->
+          ()
+      | _ -> fail "a parenthesized absurd where clause");
+      (match (expression "record { f = λ where {i = ()} }").form with
+      | Concrete.Record_expr
+          [ (_, { form = Concrete.Ext_lambda [ { body = None; _ } ]; _ }) ] ->
+          ()
+      | _ -> fail "a braced absurd where clause");
+      rejects "λ { () ) }" "expected a lambda clause arrow");
   it "should ensure that atoms keep their pattern forms" (fun () ->
       let atom text = (Grammar.atom (cursor text)).form in
       (match atom ".x" with Concrete.Dot _ -> () | _ -> fail "dot");
