@@ -8,4 +8,4 @@ ex07_reject_unused_hole	reject	rejected	ch15_syntaxdeclarations/ex07_reject_unus
 ex08_implicit_hole	accept	rejected	ch15_syntaxdeclarations/ex08_implicit_hole.agda:15:11: syntax: expected an argument of the syntax declaration
 ex09_reject_notation_section	reject	rejected	ch15_syntaxdeclarations/ex09_reject_notation_section.agda:16:11: typing: not in scope: _⊕
 ex10_reject_partial_notation	reject	unsupported	ch15_syntaxdeclarations/ex10_reject_partial_notation.agda:14:34: typing: unsupported: two name parts in a row in a notation
-ex11_reject_unknown_notation_name	reject	unsupported	ch15_syntaxdeclarations/ex11_reject_unknown_notation_name.agda:1:1: typing: unsupported: option --warning=error
+ex11_reject_unknown_notation_name	reject	unsupported	ch15_syntaxdeclarations/ex11_reject_unknown_notation_name.agda:1:1: typing: unsupported: --warning=error, as agx does not decide the warning PatternShadowsConstructor

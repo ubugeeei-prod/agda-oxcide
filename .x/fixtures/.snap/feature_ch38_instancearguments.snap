@@ -17,4 +17,4 @@ ex16_same_specificity	reject	rejected	ch38_instancearguments/ex16_same_specifici
 ex17_incoherent	accept	accepted
 ex18_no_backtracking	reject	rejected	ch38_instancearguments/ex18_no_backtracking.agda:22:7: typing: no instance found for 3 ∈ (1 ∷ (2 ∷ (3 ∷ (4 ∷ []))))
 ex19_backtracking	accept	rejected	ch38_instancearguments/ex19_backtracking.agda:22:7: typing: no instance found for 3 ∈ (1 ∷ (2 ∷ (3 ∷ (4 ∷ []))))
-ex20_explicit_argument_candidate	reject	unsupported	ch38_instancearguments/ex20_explicit_argument_candidate.agda:1:1: typing: unsupported: option --warning=error
+ex20_explicit_argument_candidate	reject	unsupported	ch38_instancearguments/ex20_explicit_argument_candidate.agda:1:1: typing: unsupported: --warning=error, as agx does not decide the warning PatternShadowsConstructor

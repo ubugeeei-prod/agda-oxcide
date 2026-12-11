@@ -26,4 +26,4 @@ ex25_polarity_kinds	accept	unsupported	ch27_positivity_checking/ex25_polarity_ki
 ex26_polarity_negative	reject	unsupported	ch27_positivity_checking/ex26_polarity_negative.agda:10:1: typing: unsupported: pragma POLARITY
 ex27_polarity_false_proof	accept	unsupported	ch27_positivity_checking/ex27_polarity_false_proof.agda:14:1: typing: unsupported: pragma POLARITY
 ex28_polarity_under_safe	reject	rejected	ch27_positivity_checking/ex28_polarity_under_safe.agda:8:1: typing: postulates are not allowed with --safe
-ex29_polarity_too_many	reject	unsupported	ch27_positivity_checking/ex29_polarity_too_many.agda:1:1: typing: unsupported: option --warning=error
+ex29_polarity_too_many	reject	unsupported	ch27_positivity_checking/ex29_polarity_too_many.agda:12:1: typing: unsupported: --warning=error, as agx does not decide the warning EmptyPolarityPragma

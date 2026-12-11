@@ -15,7 +15,7 @@ ex14_reject_hide_and_select	reject	rejected	ch13_modulesystem/ex14_reject_hide_a
 ex15_reject_hide_and_rename	reject	rejected	ch13_modulesystem/ex15_reject_hide_and_rename.agda:11:29: typing: repeated name in import directive: x
 ex16_reject_overlapping_targets	reject	rejected	ch13_modulesystem/ex16_reject_overlapping_targets.agda:12:35: typing: ambiguous imports from the directive for xs
 ex17_submodule_directives	accept	accepted
-ex18_reject_bare_submodule_name	reject	unsupported	ch13_modulesystem/ex18_reject_bare_submodule_name.agda:1:1: typing: unsupported: option --warning=error
+ex18_reject_bare_submodule_name	reject	unsupported	ch13_modulesystem/ex18_reject_bare_submodule_name.agda:1:1: typing: unsupported: --warning=error, as agx does not decide the warning PatternShadowsConstructor
 ex19_datatype_object_or_submodule	accept	accepted
 ex20_reject_hidden_datatype_submodule	reject	rejected	ch13_modulesystem/ex20_reject_hidden_datatype_submodule.agda:16:9: typing: not in scope: D.c
 ex21_fixity_change_on_rename	accept	accepted
