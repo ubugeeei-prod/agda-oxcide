@@ -74,6 +74,19 @@ data _≤_ : ℕ → ℕ → Set where
 evidence-injectivity : ∀ {m n} {p q : m ≤ n} → s≤s p ≡ s≤s q → p ≡ q
 evidence-injectivity refl = refl
 
+-- A constructor can carry the path that determines an earlier index.
+-- The occurrence of refl in the nested witness determines y by path induction.
+module DependentWitness where
+  data At {A : Set} (x : A) : A → Set where
+    at : ∀ {y} → x ≡ y → At x y
+
+  data Mark {A : Set} {x : A} : (y : A) → At x y → A → Set where
+    marked : Mark x (at refl) x
+
+  unique : ∀ {A : Set} {x y u v : A} {witness : At x y} →
+           Mark y witness u → Mark y witness v → u ≡ v
+  unique marked marked = refl
+
 -- Deletion: a reflexive equation x = x carries no information, but removing
 -- it by matching is uniqueness of identity proofs. With --without-K the
 -- unifier refuses; the statement below is exactly what it would assume.

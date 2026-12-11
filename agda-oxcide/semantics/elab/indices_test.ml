@@ -46,6 +46,35 @@ bad : {n : ℕ} (P : diag n ≡ diag n → Set) →
 bad P base refl = base
 |}
         "cannot eliminate the reflexive equation n = n without K");
+  it "should use the path in a nested index to determine an earlier index"
+    (fun () ->
+      let options = "{-# OPTIONS --safe --without-K #-}\n" in
+      accepts ~options
+        {|
+data At {A : Set} (x : A) : A → Set where
+  at : ∀ {y} → x ≡ y → At x y
+
+data Mark {A : Set} {x : A} : (y : A) → At x y → A → Set where
+  marked : Mark x (at refl) x
+
+unique : ∀ {A : Set} {x y u v : A} {witness : At x y} →
+         Mark y witness u → Mark y witness v → u ≡ v
+unique marked marked = refl
+|});
+  it "should refuse a reflexive path hidden in a nested index" (fun () ->
+      rejects ~options:"{-# OPTIONS --safe --without-K #-}\n"
+        {|
+data At {A : Set} (x : A) : A → Set where
+  at : ∀ {y} → y ≡ y → At x y
+
+data Mark {A : Set} {x : A} : (y : A) → At x y → Set where
+  marked : Mark x (at refl)
+
+stuck : ∀ {A : Set} {x : A} (P : Mark x (at refl) → Set) →
+        P marked → (p : Mark x (at refl)) → P p
+stuck P base marked = base
+|}
+        "cannot eliminate the reflexive equation x = x without K");
   it "should ensure that conflict and cycle rule a case out" (fun () ->
       accepts
         {|

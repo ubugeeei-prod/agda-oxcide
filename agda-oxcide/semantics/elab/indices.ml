@@ -124,7 +124,7 @@ let rec unify_indices e ctx ~flexible equations =
       in
       let reflexive () =
         if e.without_k then
-          Stuck
+          Reflexive
             (Printf.sprintf
                "cannot eliminate the reflexive equation %s = %s without K"
                (show e ctx left) (show e ctx right))
@@ -171,6 +171,215 @@ let rec unify_indices e ctx ~flexible equations =
           if Core.convertible e.core ctx.level left right then reflexive ()
           else undecided ())
 
+let open_constructor e (outer : ctx) constructor parameters =
+  let fields = (constructor_of e constructor).fields in
+  let rec open_fields ctx values type_ remaining =
+    if remaining = 0 then (ctx, values, type_)
+    else
+      match Core.force e.core type_ with
+      | VPi (binder, domain, closure) ->
+          let ctx, field =
+            if binder.irrelevant then
+              (* An irrelevant field has a single erased value. *)
+              let field = VDef (Core.erased, []) in
+              (define e ctx "" binder domain field, field)
+            else (bind e ctx "" binder domain, VRigid (ctx.level, []))
+          in
+          let type_ = Core.instantiate e.core closure field in
+          open_fields ctx (field :: values) type_ (remaining - 1)
+      | _ -> raise (Internal "constructor field telescope")
+  in
+  let type_ =
+    List.fold_left (instantiate_pi e)
+      (Core.global e.core constructor).type_value parameters
+  in
+  open_fields outer [] type_ fields
+
+(* Conversion here is a check on the proposed substitution. It cannot
+   solve any metavariables in the declaration being split. *)
+let rec checks_symbolic e (ctx : ctx) value expected =
+  match (value, Core.force e.core expected) with
+  | VRigid (slot, []), expected ->
+      Core.convertible e.core ctx.level (slot_type ctx slot) expected
+  | VCon (constructor, fields), (VDef (data, spine) as expected) ->
+      let info = constructor_of e constructor in
+      if info.datatype <> data || List.length fields <> info.fields then false
+      else
+        let parameters = take info.parameters (arguments_of_spine spine) in
+        let type_ =
+          List.fold_left (instantiate_pi e)
+            (Core.global e.core constructor).type_value parameters
+        in
+        let rec check_fields type_ = function
+          | [] -> Core.convertible e.core ctx.level type_ expected
+          | field :: rest -> (
+              match Core.force e.core type_ with
+              | VPi (binder, domain, closure) when not binder.irrelevant ->
+                  checks_symbolic e ctx field domain
+                  && check_fields (Core.instantiate e.core closure field) rest
+              | _ -> false)
+        in
+        check_fields type_ (List.rev fields)
+  | _ -> false
+
+(* A symbolic index can be solved by substituting another index or by
+   inverting an ordinary constructor, as in first-order unification.
+   Same-index equations remain stuck. *)
+let rec solve_symbolic e (ctx : ctx) base = function
+  | [] -> Some ctx
+  | (left, right) :: rest -> (
+      Core.tick e.core;
+      let read value = Core.force e.core (refresh e ctx value) in
+      let solve slot value =
+        if
+          mentions e ctx slot value
+          || not (checks_symbolic e ctx value (slot_type ctx slot))
+        then None
+        else solve_symbolic e (refine e ctx ~flexible:base slot value) base rest
+      in
+      match (read left, read right) with
+      | VRigid (x, []), VRigid (y, []) when x = y -> None
+      | VRigid (x, []), VRigid (y, []) when x >= base && y >= base ->
+          if x > y then solve x (VRigid (y, [])) else solve y (VRigid (x, []))
+      | VRigid (slot, []), value when slot >= base -> solve slot value
+      | value, VRigid (slot, []) when slot >= base -> solve slot value
+      | VCon (left, lhs), VCon (right, rhs) when left = right -> (
+          let info = constructor_of e left in
+          match datatype_of e info.datatype with
+          | Some { indices = 0; record = false; _ }
+            when List.length lhs = info.fields && List.length rhs = info.fields
+            ->
+              solve_symbolic e ctx base
+                (List.rev_append (List.combine lhs rhs) rest)
+          | _ -> None)
+      | _ -> None)
+
+type indexed_equation = { slot : int; left : value; right : value }
+
+(* Match shared constructor shapes over a fresh dependent equation telescope.
+   For example, equality of two [top refl] indices relates the symbolic list
+   head to the symbolic element via [refl]. Substitution records this relation
+   before the actual endpoints make it look like a reflexive equation. *)
+let dependent_equations e (original : ctx) data parameters equations =
+  let base = original.level in
+  let limit = base + 64 in
+  let data_type =
+    List.fold_left (instantiate_pi e) (Core.global e.core data).type_value
+      parameters
+  in
+  let rec open_indices ctx type_ indexed = function
+    | [] -> Some (ctx, indexed)
+    | (left, right) :: rest when ctx.level < limit -> (
+        match Core.force e.core type_ with
+        | VPi (binder, domain, closure) when not binder.irrelevant ->
+            let slot = ctx.level in
+            let ctx = bind e ctx "" binder domain in
+            let type_ = Core.instantiate e.core closure (VRigid (slot, [])) in
+            open_indices ctx type_ ({ slot; left; right } :: indexed) rest
+        | _ -> None)
+    | _ -> None
+  in
+  let expand ctx { slot; left; right } =
+    let ( let* ) = Option.bind in
+    let read value = Core.force e.core (refresh e original value) in
+    match (slot_value ctx slot, read left, read right) with
+    | VRigid (same, []), VCon (id, lhs), VCon (other, rhs)
+      when same = slot && id = other ->
+        let info = constructor_of e id in
+        if
+          info.fields > limit - ctx.level
+          || List.length lhs <> info.fields
+          || List.length rhs <> info.fields
+        then None
+        else
+          let* data, arguments =
+            match Core.force e.core (slot_type ctx slot) with
+            | VDef (data, spine) when data = info.datatype ->
+                Some (data, arguments_of_spine spine)
+            | _ -> None
+          in
+          let* parameters, indices =
+            match datatype_of e data with
+            | Some { record = false; parameters; indices; _ } ->
+                Some (parameters, indices)
+            | _ -> None
+          in
+          let ctx, field_values, target =
+            open_constructor e ctx id (take parameters arguments)
+          in
+          let left = drop parameters arguments in
+          let* right =
+            match Core.force e.core target with
+            | VDef (result, spine) when result = data ->
+                Some (drop parameters (arguments_of_spine spine))
+            | _ -> None
+          in
+          if List.length left <> indices || List.length right <> indices then
+            None
+          else
+            let* ctx = solve_symbolic e ctx base (List.combine left right) in
+            let value = VCon (id, List.map (refresh e ctx) field_values) in
+            if
+              mentions e ctx slot value
+              || not (checks_symbolic e ctx value (slot_type ctx slot))
+            then None
+            else
+              let fields =
+                List.mapi
+                  (fun i (left, right) ->
+                    { slot = ctx.level - 1 - i; left; right })
+                  (List.combine lhs rhs)
+              in
+              Some (refine e ctx ~flexible:base slot value, fields)
+    | _ -> Some (ctx, [])
+  in
+  let rec walk ctx all = function
+    | [] -> Some (ctx, all)
+    | equation :: rest -> (
+        Core.tick e.core;
+        match expand ctx equation with
+        | None -> None
+        | Some (ctx, fields) -> walk ctx (fields @ all) (fields @ rest))
+  in
+  match open_indices original data_type [] equations with
+  | None -> None
+  | Some (opened, initial) -> (
+      match walk opened initial initial with
+      | Some (ctx, all) when ctx != opened ->
+          let residual = Array.make (ctx.level - base) None in
+          List.iter
+            (fun ({ slot; _ } as equation) ->
+              if slot_bound ctx slot then
+                residual.(slot - base) <- Some equation)
+            all;
+          let mapped right =
+            Array.fold_left
+              (fun env -> function
+                | Some equation ->
+                    (if right then equation.right else equation.left) :: env
+                | None -> VDef (Core.erased, []) :: env)
+              original.env residual
+          in
+          let lhs = mapped false and rhs = mapped true in
+          let reconstructs { slot; left; right } =
+            Core.tick e.core;
+            let term = quote e ctx (slot_value ctx slot) in
+            Core.convertible e.core original.level
+              (Core.eval e.core lhs term)
+              left
+            && Core.convertible e.core original.level
+                 (Core.eval e.core rhs term)
+                 right
+          in
+          if List.for_all reconstructs all then
+            Some
+              (Array.to_list residual
+              |> List.filter_map
+                   (Option.map (fun equation -> (equation.left, equation.right)))
+              )
+          else None
+      | _ -> None)
+
 type outcome =
   | Excluded
   | Undecided of string
@@ -191,49 +400,43 @@ let cases_of_type e (outer : ctx) ~flexible type_ =
           let indices = drop info.parameters arguments in
           let case constructor =
             let fields = (constructor_of e constructor).fields in
-            let type_ =
-              ref
-                (List.fold_left (instantiate_pi e)
-                   (Core.global e.core constructor).type_value parameters)
+            let ctx, values, type_ =
+              open_constructor e outer constructor parameters
             in
-            let ctx = ref outer in
-            let values = ref [] in
-            for _ = 1 to fields do
-              match Core.force e.core !type_ with
-              | VPi (binder, domain, closure) when binder.irrelevant ->
-                  (* An irrelevant field holds the one erased value: the
-                     pattern names it, but it is no unknown. *)
-                  let field = VDef (Core.erased, []) in
-                  ctx := define e !ctx "" binder domain field;
-                  values := field :: !values;
-                  type_ := Core.instantiate e.core closure field
-              | VPi (binder, domain, closure) ->
-                  let field = VRigid (!ctx.level, []) in
-                  ctx := bind e !ctx "" binder domain;
-                  values := field :: !values;
-                  type_ := Core.instantiate e.core closure field
-              | _ -> raise (Internal "constructor field telescope")
-            done;
             let outcome =
-              match Core.force e.core !type_ with
+              match Core.force e.core type_ with
               | VDef (_, spine) -> (
                   let targets =
                     drop info.parameters (arguments_of_spine spine)
+                  in
+                  let equations = List.combine indices targets in
+                  let outcome = unify_indices e ctx ~flexible equations in
+                  let outcome =
+                    match outcome with
+                    | Reflexive _ -> (
+                        match
+                          dependent_equations e ctx data parameters equations
+                        with
+                        | Some remaining -> (
+                            match unify_indices e ctx ~flexible remaining with
+                            | Unified _ as solved -> solved
+                            | _ -> outcome)
+                        | None -> outcome)
+                    | _ -> outcome
                   in
                   match
                     (* Any variable in scope may be determined by the
                        indices, also one bound around this definition: the
                        definition is a function of those as well. *)
-                    unify_indices e !ctx ~flexible
-                      (List.combine indices targets)
+                    outcome
                   with
                   | Impossible -> Excluded
-                  | Stuck reason -> Undecided reason
+                  | Stuck reason | Reflexive reason -> Undecided reason
                   | Unified ctx ->
                       let value =
                         List.fold_left (Core.apply e.core)
                           (Core.eval e.core [] (Con constructor))
-                          (List.rev !values)
+                          (List.rev values)
                       in
                       Refined (ctx, refresh e ctx value))
               | _ -> raise (Internal "constructor target")

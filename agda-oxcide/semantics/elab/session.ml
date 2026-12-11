@@ -329,7 +329,11 @@ and hooks = {
   verify_erased_instance : state -> erased_instance -> unit;
 }
 
-type unification = Unified of ctx | Impossible | Stuck of string
+type unification =
+  | Unified of ctx
+  | Impossible
+  | Stuck of string
+  | Reflexive of string
 
 let fail e token message =
   let position = Lex.token e.tokens token in
