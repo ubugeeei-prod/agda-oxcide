@@ -506,38 +506,37 @@ and import cursor first ~opened =
   let directive = directive cursor in
   { token = first; decl = Import { opened; name; arguments; alias; directive } }
 
-let parse ?max_depth ?max_nodes tokens =
-  if Lex.has_errors tokens then
-    raise (Error { token = 0; message = "source contains lexical errors" });
-  let cursor = cursor_of ?max_depth ?max_nodes tokens in
-  cursor.declaration <- declaration;
+(* Whether the top-level module header starts here: [module] followed by
+   [where] outside any brackets, before an [=] or the end of input. *)
+let header_follows cursor =
+  raw_kind cursor cursor.position = Lex.Keyword
+  && matches cursor cursor.position "module"
+  &&
+  let position = ref (cursor.position + 1) in
+  let depth = ref 0 in
+  let result = ref None in
+  while !result = None do
+    (match raw_kind cursor !position with
+    | Lex.End -> result := Some false
+    | Lex.Equals when !depth = 0 -> result := Some false
+    | Lex.Left_paren | Lex.Left_brace -> incr depth
+    | Lex.Right_paren | Lex.Right_brace -> decr depth
+    | Lex.Left_instance -> depth := !depth + 2
+    | Lex.Right_instance -> depth := !depth - 2
+    | Lex.Keyword when !depth = 0 && matches cursor !position "where" ->
+        result := Some true
+    | _ -> ());
+    incr position
+  done;
+  !result = Some true
+
+(* The option pragmas and imports that may precede the top-level module
+   header, in source order. Each is read at its own column. *)
+let leading_declarations cursor =
   let leading = ref [] in
-  (* Option pragmas and imports may precede the top-level module header. *)
-  let header_follows () =
-    raw_kind cursor cursor.position = Lex.Keyword
-    && matches cursor cursor.position "module"
-    &&
-    let position = ref (cursor.position + 1) in
-    let depth = ref 0 in
-    let result = ref None in
-    while !result = None do
-      (match raw_kind cursor !position with
-      | Lex.End -> result := Some false
-      | Lex.Equals when !depth = 0 -> result := Some false
-      | Lex.Left_paren | Lex.Left_brace -> incr depth
-      | Lex.Right_paren | Lex.Right_brace -> decr depth
-      | Lex.Left_instance -> depth := !depth + 2
-      | Lex.Right_instance -> depth := !depth - 2
-      | Lex.Keyword when !depth = 0 && matches cursor !position "where" ->
-          result := Some true
-      | _ -> ());
-      incr position
-    done;
-    !result = Some true
-  in
   let running = ref true in
   while !running do
-    if cursor.position >= cursor.count || header_follows () then
+    if cursor.position >= cursor.count || header_follows cursor then
       running := false
     else
       let leads =
@@ -556,8 +555,16 @@ let parse ?max_depth ?max_nodes tokens =
         cursor.item <- -1)
       else running := false
   done;
+  List.rev !leading
+
+let parse ?max_depth ?max_nodes tokens =
+  if Lex.has_errors tokens then
+    raise (Error { token = 0; message = "source contains lexical errors" });
+  let cursor = cursor_of ?max_depth ?max_nodes tokens in
+  cursor.declaration <- declaration;
+  let leading = leading_declarations cursor in
   let file =
-    if cursor.position < cursor.count && header_follows () then (
+    if cursor.position < cursor.count && header_follows cursor then (
       cursor.item <- cursor.position;
       ignore (take cursor);
       let name =
@@ -575,7 +582,7 @@ let parse ?max_depth ?max_nodes tokens =
       let body = block cursor declaration in
       {
         tokens;
-        preamble = List.rev !leading;
+        preamble = leading;
         header = Some (name, params);
         declarations = body;
         first_erasure = cursor.first_erasure;
@@ -588,7 +595,7 @@ let parse ?max_depth ?max_nodes tokens =
         tokens;
         preamble = [];
         header = None;
-        declarations = List.rev_append !leading body;
+        declarations = leading @ body;
         first_erasure = cursor.first_erasure;
       }
   in
