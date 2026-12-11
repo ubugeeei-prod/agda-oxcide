@@ -193,6 +193,22 @@ let json reports ~skipped =
                reports) );
       ])
 
+let without_trailing_slash directory =
+  if String.ends_with ~suffix:"/" directory && String.length directory > 1 then
+    String.sub directory 0 (String.length directory - 1)
+  else directory
+
+(* The Dune aliases that run the tests below each directory, or every test. *)
+let test_aliases tests =
+  match List.map without_trailing_slash tests with
+  | [] -> [ "@runtest" ]
+  | tests ->
+      List.map
+        (fun directory ->
+          if String.equal directory "." then "@runtest"
+          else "@" ^ directory ^ "/runtest")
+        tests
+
 let main () =
   let rec options listed tests directories = function
     | ("--help" | "-help" | "help") :: _ ->
@@ -219,22 +235,8 @@ let main () =
         prerr_endline ("cover: not a directory: " ^ directory);
         exit 2))
     (directories @ tests);
-  let normal directory =
-    if String.ends_with ~suffix:"/" directory && String.length directory > 1
-    then String.sub directory 0 (String.length directory - 1)
-    else directory
-  in
-  let directories = List.map normal directories in
-  let aliases =
-    match List.map normal tests with
-    | [] -> [ "@runtest" ]
-    | tests ->
-        List.map
-          (fun directory ->
-            if String.equal directory "." then "@runtest"
-            else "@" ^ directory ^ "/runtest")
-          tests
-  in
+  let directories = List.map without_trailing_slash directories in
+  let aliases = test_aliases tests in
   Mirror.synchronize ~root:mirror;
   let targets = targets directories in
   if targets = [] then
