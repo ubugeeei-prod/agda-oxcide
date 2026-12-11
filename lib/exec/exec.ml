@@ -75,6 +75,45 @@ let check_capture_size path ~max_output name =
   if (Unix.stat (path name)).Unix.st_size > max_output then
     capture_limit_exceeded ()
 
+let captures = [ (Stdout, "output"); (Stderr, "error") ]
+
+(* Open a reader for each capture file. [readers] receives each descriptor as
+   soon as it is open, so the caller closes it even if a later open fails. *)
+let open_readers path readers =
+  List.iter
+    (fun (stream, name) ->
+      let descriptor = Unix.openfile (path name) [ Unix.O_RDONLY ] 0 in
+      readers := { stream; descriptor; received = 0 } :: !readers)
+    captures
+
+(* The direct child, killed and reaped at most once. *)
+type child = { pid : int; mutable reaped : bool }
+
+let stop child =
+  if not child.reaped then (
+    (try Unix.kill child.pid Sys.sigkill
+     with Unix.Unix_error (Unix.ESRCH, _, _) -> ());
+    ignore (Unix.waitpid [] child.pid);
+    child.reaped <- true)
+
+(* Call [poll] and check whether the child has exited, until it exits or
+   [deadline] passes. *)
+let rec wait child ~deadline ~poll =
+  poll ();
+  match Unix.waitpid [ Unix.WNOHANG ] child.pid with
+  | 0, _ ->
+      if Unix.gettimeofday () >= deadline then (
+        stop child;
+        Timed_out)
+      else (
+        ignore (Unix.select [] [] [] 0.01);
+        wait child ~deadline ~poll)
+  | _, status -> (
+      child.reaped <- true;
+      match status with
+      | Unix.WEXITED code -> Exited code
+      | Unix.WSIGNALED signal | Unix.WSTOPPED signal -> Signaled signal)
+
 let run ?(environment = Unix.environment ()) ?(input = "") ?(timeout = 30.)
     ?(max_output = 16 * 1024 * 1024) ?on_output arguments =
   if timeout <= 0. || (not (Float.is_finite timeout)) || max_output < 0 then
@@ -86,60 +125,31 @@ let run ?(environment = Unix.environment ()) ?(input = "") ?(timeout = 30.)
           let path name = Filename.concat directory name in
           Out_channel.with_open_bin (path "input") (fun channel ->
               output_string channel input);
-          let child = spawn path environment program arguments in
-          let reaped = ref false in
-          let stop () =
-            if not !reaped then (
-              (try Unix.kill child Sys.sigkill
-               with Unix.Unix_error (Unix.ESRCH, _, _) -> ());
-              ignore (Unix.waitpid [] child);
-              reaped := true)
+          let child =
+            { pid = spawn path environment program arguments; reaped = false }
           in
           let readers = ref [] in
           let close () =
-            stop ();
+            stop child;
             List.iter (fun reader -> Unix.close reader.descriptor) !readers
           in
           Fun.protect ~finally:close (fun () ->
-              (match on_output with
-              | None -> ()
-              | Some _ ->
-                  List.iter
-                    (fun (stream, name) ->
-                      let descriptor =
-                        Unix.openfile (path name) [ Unix.O_RDONLY ] 0
-                      in
-                      readers :=
-                        { stream; descriptor; received = 0 } :: !readers)
-                    [ (Stdout, "output"); (Stderr, "error") ]);
-              let buffer = Bytes.create 8192 in
-              let drain () =
+              let drain =
                 match on_output with
-                | None -> ()
-                | Some emit -> drain ~max_output buffer emit !readers
+                | None -> ignore
+                | Some emit ->
+                    open_readers path readers;
+                    let buffer = Bytes.create 8192 in
+                    fun () -> drain ~max_output buffer emit !readers
               in
-              let deadline = Unix.gettimeofday () +. timeout in
-              let rec wait () =
+              let poll () =
                 drain ();
                 List.iter
-                  (check_capture_size path ~max_output)
-                  [ "output"; "error" ];
-                match Unix.waitpid [ Unix.WNOHANG ] child with
-                | 0, _ ->
-                    if Unix.gettimeofday () >= deadline then (
-                      stop ();
-                      Timed_out)
-                    else (
-                      ignore (Unix.select [] [] [] 0.01);
-                      wait ())
-                | _, status -> (
-                    reaped := true;
-                    match status with
-                    | Unix.WEXITED code -> Exited code
-                    | Unix.WSIGNALED signal | Unix.WSTOPPED signal ->
-                        Signaled signal)
+                  (fun (_, name) -> check_capture_size path ~max_output name)
+                  captures
               in
-              let status = wait () in
+              let deadline = Unix.gettimeofday () +. timeout in
+              let status = wait child ~deadline ~poll in
               drain ();
               let read name =
                 check_capture_size path ~max_output name;
