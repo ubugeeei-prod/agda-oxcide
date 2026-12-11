@@ -154,6 +154,63 @@ let () =
       add graph ~caller:0 ~callee:1 first;
       add graph ~caller:0 ~callee:1 first;
       equal_int ~expected:1 (edges graph));
+  it "should compare matrices by their dimensions and cells" (fun () ->
+      let square = of_rows [ [ Lt; Le ]; [ Unknown; Le ] ] in
+      require (equal square (of_rows [ [ Lt; Le ]; [ Unknown; Le ] ])) "same";
+      require (not (equal square (of_rows [ [ Lt; Le ] ]))) "fewer rows";
+      require
+        (not (equal square (of_rows [ [ Lt ]; [ Unknown ] ])))
+        "fewer columns";
+      require
+        (not (equal square (of_rows [ [ Le; Le ]; [ Unknown; Le ] ])))
+        "another cell";
+      (* Wide matrices keep their known cells sparsely. *)
+      let wide cell =
+        matrix_rows ~rows:200 ~columns:200 (fun row emit -> emit row cell)
+      in
+      require (equal (wide Lt) (wide Lt)) "same sparse cells";
+      require (not (equal (wide Lt) (wide Le))) "other sparse cells";
+      (* A graph records a call again when its matrix differs only in
+         dimensions. *)
+      let graph = create () in
+      add graph ~caller:0 ~callee:1 (of_rows [ [ Lt ] ]);
+      add graph ~caller:0 ~callee:1 (of_rows [ [ Lt; Unknown ] ]);
+      add graph ~caller:0 ~callee:1 (of_rows [ [ Lt ]; [ Unknown ] ]);
+      equal_int ~expected:3 (edges graph));
+  it "should choose dense rows for small, empty, or short matrices" (fun () ->
+      require (uses_dense_rows ~rows:128 ~columns:128) "small";
+      require (uses_dense_rows ~rows:100_000 ~columns:0) "no columns";
+      require (uses_dense_rows ~rows:81 ~columns:200) "within the cell budget";
+      require (not (uses_dense_rows ~rows:82 ~columns:200)) "over the budget";
+      (* Sparse rows refuse a row count that no array can index. *)
+      raises ~expected:"Size_change.Resource_exhausted"
+        ~matches:(function Resource_exhausted -> true | _ -> false)
+        (fun () ->
+          ignore
+            (matrix_rows ~rows:Sys.max_array_length ~columns:200 (fun _ _ -> ()))));
+  it "should compose sparse matrices whose middle dimensions differ" (fun () ->
+      (* [second] names middle arguments that [first] does not have; those
+         relate nothing. *)
+      let first =
+        matrix_rows ~rows:150 ~columns:150 (fun row emit -> emit row Lt)
+      in
+      let second =
+        matrix_rows ~rows:150 ~columns:200 (fun row emit ->
+            emit row Le;
+            emit (row + 50) Lt)
+      in
+      let composed = compose ~first ~second in
+      for row = 0 to 149 do
+        for column = 0 to 149 do
+          let expected = ref Unknown in
+          for middle = 0 to 149 do
+            expected :=
+              best !expected
+                (compose_order (get second row middle) (get first middle column))
+          done;
+          assert_eq ~expected:!expected (get composed row column)
+        done
+      done);
   it "should check agrees with the closure by its definition" (fun () ->
       let order_of_code = function 0 -> Unknown | 1 -> Le | _ -> Lt in
       let call_generator =
