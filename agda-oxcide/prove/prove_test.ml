@@ -109,8 +109,10 @@ let () =
       | Error diagnostic -> assert_eq ~expected:Check.Resource diagnostic.kind
       | Ok _ -> fail "a search past its goal budget succeeded");
   it "should render implicit binders and avoid taken generated names" (fun () ->
-      equal_string ~expected:"λ {x1} → x1"
-        (solution "f : (A : Set) → {x : A} → A\nf A = ?");
+      (* The clause binds a trailing hidden argument itself, so a goal of
+         hidden function type sits in an argument here. *)
+      equal_string ~expected:"λ {x2} → x2"
+        (solution "f : (A : Set) → (({x : A} → A) → A) → A\nf A k = k ?");
       equal_string ~expected:"λ x1' → x1'"
         (solution "g : (x1 : Set) → x1 → x1\ng x1 = ?"));
   it "should never publish an assumption hidden by a shadowing binder"
@@ -119,6 +121,13 @@ let () =
       | Error diagnostic ->
           equal_string ~expected:"unsolved goal" diagnostic.message
       | Ok _ -> fail "a shadowed variable was published as a solution");
+  it "should skip a hidden argument that the clause binds without a name"
+    (fun () ->
+      (* As upstream, [f A] binds [{x}], but the body cannot name it. *)
+      match prove "f : (A : Set) → {x : A} → A\nf A = ?" with
+      | Error diagnostic ->
+          equal_string ~expected:"unsolved goal" diagnostic.message
+      | Ok _ -> fail "an unnamed hidden argument was published");
   it "should skip inaccessible assumptions" (fun () ->
       match prove "f : (A : Set) → A → A\nf A _ = ?" with
       | Error diagnostic ->
