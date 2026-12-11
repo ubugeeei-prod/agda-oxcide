@@ -23,6 +23,33 @@ let validate_content_type value =
       | _ -> ())
     (match parts with [] -> [] | _ :: parameters -> parameters)
 
+(* The body length a Content-Length value advertises, within [max_bytes]. *)
+let content_length ~max_bytes text =
+  let text = String.trim text in
+  if text = "" then fail "empty Content-Length";
+  let length = ref 0 in
+  String.iter
+    (fun byte ->
+      if byte < '0' || byte > '9' then fail "invalid Content-Length";
+      let digit = Char.code byte - 48 in
+      if
+        !length > max_bytes / 10
+        || (!length = max_bytes / 10 && digit > max_bytes mod 10)
+      then fail "message body byte budget exhausted";
+      length := (!length * 10) + digit)
+    text;
+  !length
+
+(* A header line split at its first colon: the lowercase name and the value. *)
+let header_field text =
+  let colon =
+    match String.index_opt text ':' with
+    | Some offset when offset > 0 -> offset
+    | _ -> fail "invalid message header field"
+  in
+  ( String.lowercase_ascii (String.sub text 0 colon),
+    String.sub text (colon + 1) (String.length text - colon - 1) )
+
 let read_length ?(max_bytes = 16 * 1024 * 1024) next_byte =
   if max_bytes < 0 then invalid_arg "Json_rpc.read_length: negative limit";
   let header = Bytes.create 8192 in
@@ -56,40 +83,16 @@ let read_length ?(max_bytes = 16 * 1024 * 1024) next_byte =
     done;
     Bytes.sub_string header 0 !length
   in
-  let length_value text =
-    let text = String.trim text in
-    if text = "" then fail "empty Content-Length";
-    let length = ref 0 in
-    String.iter
-      (fun byte ->
-        if byte < '0' || byte > '9' then fail "invalid Content-Length";
-        let digit = Char.code byte - 48 in
-        if
-          !length > max_bytes / 10
-          || (!length = max_bytes / 10 && digit > max_bytes mod 10)
-        then fail "message body byte budget exhausted";
-        length := (!length * 10) + digit)
-      text;
-    !length
-  in
   let rec headers count length content_type text =
     if text = "" then length
     else (
       if count = 32 then fail "message header field budget exhausted";
-      let colon =
-        match String.index_opt text ':' with
-        | Some offset when offset > 0 -> offset
-        | _ -> fail "invalid message header field"
-      in
-      let name = String.lowercase_ascii (String.sub text 0 colon) in
-      let value =
-        String.sub text (colon + 1) (String.length text - colon - 1)
-      in
+      let name, value = header_field text in
       let length, content_type =
         match name with
         | "content-length" ->
             if Option.is_some length then fail "duplicate Content-Length";
-            (Some (length_value value), content_type)
+            (Some (content_length ~max_bytes value), content_type)
         | "content-type" ->
             if content_type then fail "duplicate Content-Type";
             validate_content_type value;
