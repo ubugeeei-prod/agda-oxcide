@@ -120,7 +120,7 @@ let with_loader ~(files @ local) ~overlay ~path ~source_bytes syntax check =
           | Ok None -> Check.Missing
           | Ok (Some source) ->
               remaining := !remaining - Source.length source;
-              Check.Loaded (path, source)
+              Check.Loaded (path, source, Check.No_library)
           | Error error -> Check.Refused error)
   in
   let result = check ~load syntax in

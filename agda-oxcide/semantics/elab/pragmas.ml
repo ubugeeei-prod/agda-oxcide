@@ -1166,10 +1166,32 @@ let bind_builtin e token builtin name =
       | _ -> fail e token (builtin ^ " needs a postulate"))
   | _ -> unsupported e token ("builtin " ^ builtin)
 
-(* The options of a module come from the OPTIONS pragmas that begin its file,
-   applied in order. Agda refuses an unsafe setting under --safe after each
-   pragma, so a later pragma cannot take it back. *)
-let file_options e (leading : Parse.declaration list) =
+let refuse_unsupported e token =
+  Option.iter
+    (fun option -> unsupported e token ("option " ^ option))
+    (Options.unsupported e.options)
+
+(* The options of a module come from the flags of the library file that owns
+   it and then from the OPTIONS pragmas that begin its file, applied in order.
+   Agda refuses an unsafe setting under --safe after each of them, so a later
+   pragma cannot take it back. Problems with the library file are reported at
+   the start of the module. *)
+let file_options e ~library (leading : Parse.declaration list) =
+  let library_flags =
+    match (library : Session.library) with
+    | No_library -> false
+    | Library_error message -> fail e 0 message
+    | Library { file; flags } ->
+        (match Options.apply e.options flags with
+        | Ok (options, warnings) ->
+            List.iter
+              (fun (warning, message) -> warn e 0 warning message)
+              warnings;
+            e.options <- options
+        | Error message -> fail e 0 ("[OptionError] " ^ file ^ ": " ^ message));
+        Option.iter (fail e 0) (Options.unsafe e.options);
+        flags <> []
+  in
   let rec apply last = function
     | { Parse.decl = Parse.Pragma; token } :: rest -> (
         match pragma_words (pragma_body e token) with
@@ -1188,11 +1210,8 @@ let file_options e (leading : Parse.declaration list) =
     | _ -> last
   in
   (match apply None leading with
-  | Some token ->
-      Option.iter
-        (fun option -> unsupported e token ("option " ^ option))
-        (Options.unsupported e.options)
-  | None -> ());
+  | Some token -> refuse_unsupported e token
+  | None -> if library_flags then refuse_unsupported e 0);
   Option.iter
     (fun (warning, token) ->
       unsupported e token

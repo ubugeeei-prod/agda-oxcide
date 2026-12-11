@@ -1,0 +1,15 @@
+(library
+ (name agda_lib)
+ (public_name agx-syntax.agda_lib)
+ (modules agda_lib)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name agda_lib_test)
+ (modules agda_lib_test)
+ (libraries agx-syntax.agda_lib agx-test))
+
+(install
+ (section lib)
+ (files agda_lib.agda))

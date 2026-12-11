@@ -15,8 +15,8 @@ let cases =
       ],
       Check
         (Error
-           ".x/fixtures/git/agda2hs/lib/base/Haskell/Prelude.agda:98:17: \
-            typing: expected an expression\n") );
+           ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda:1:1: \
+            typing: unsupported: option --no-projection-like\n") );
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Law/Applicative.agda",
       [
         ".x/fixtures/git/agda2hs/lib/base";
@@ -24,8 +24,8 @@ let cases =
       ],
       Check
         (Error
-           ".x/fixtures/git/agda2hs/lib/base/Haskell/Prim.agda:26:3: typing: \
-            unsupported: erasure checking\n") );
+           ".x/fixtures/git/agda2hs/lib/base/Haskell/Law/Applicative.agda:1:1: \
+            typing: unsupported: option --no-projection-like\n") );
     ( ".x/fixtures/git/agda_categories/src/Categories/2-Category.agda",
       [
         ".x/fixtures/git/agda_categories/src";

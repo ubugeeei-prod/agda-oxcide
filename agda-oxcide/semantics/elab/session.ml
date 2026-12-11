@@ -130,7 +130,20 @@ type overlap =
   | Incoherent
   | Field_overlap
 
-type import = Missing | Loaded of string * Source.t | Refused of import_error
+(* The library file that owns a module, as the caller found it. Its [flags]
+   apply before the module's own pragmas. A library file that could not be
+   read or parsed, or that may not own the module, is an error with Agda's
+   message, reported where the module is checked. *)
+type library =
+  | No_library
+  | Library of { file : string; flags : string list }
+  | Library_error of string
+
+type import =
+  | Missing
+  | Loaded of string * Source.t * library
+  | Refused of import_error
+
 type loader = string -> import
 
 type session = {

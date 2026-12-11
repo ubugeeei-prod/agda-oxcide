@@ -188,7 +188,10 @@ data Nat : Set where
 {-# BUILTIN NATURAL Nat #-}
 |}
             in
-            Check.Loaded ("Agda/Builtin/Nat.agda", Source.of_string source)
+            Check.Loaded
+              ( "Agda/Builtin/Nat.agda",
+                Source.of_string source,
+                Check.No_library )
         | _ -> Check.Missing
       in
       let checked =

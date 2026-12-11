@@ -241,7 +241,10 @@ module Shadow where
                data Bool : Set where\n\
               \  true false : Bool\n"
             in
-            Check.Loaded ("Agda/Builtin/Bool.agda", Source.of_string source)
+            Check.Loaded
+              ( "Agda/Builtin/Bool.agda",
+                Source.of_string source,
+                Check.No_library )
         | _ -> Check.Missing
       in
       let source =

@@ -18,9 +18,14 @@ type import_error = Session.import_error =
   | Import_limit of string
   | Import_read of string
 
+type library = Session.library =
+  | No_library
+  | Library of { file : string; flags : string list }
+  | Library_error of string
+
 type import = Session.import =
   | Missing
-  | Loaded of string * Source.t
+  | Loaded of string * Source.t * library
   | Refused of import_error
 
 type loader = Session.loader
@@ -287,8 +292,8 @@ let source_error path tokens token message =
 (* Check one module in a fresh state. The state carries the stages that
    earlier stages reach indirectly: local blocks, pattern-matching lambdas,
    with and rewrite, and loading of imported modules. *)
-let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
-    (file : Parse.t) =
+let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
+    tokens (file : Parse.t) =
   (match Parse.first_erasure file with
   | Some token ->
       raise (source_error path tokens token "unsupported: erasure checking")
@@ -369,7 +374,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       root;
     }
   in
-  Pragmas.file_options e
+  Pragmas.file_options e ~library
     (match Parse.header file with
     | Some _ -> Parse.preamble file
     | None -> Parse.declarations file);
@@ -437,7 +442,8 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
 
 (* A module is checked with a view of its own, which starts with nothing and
    receives what its imports bring. *)
-and check_module session ~load ~solve ~observe ~root ~path ~name tokens file =
+and check_module session ~load ~solve ~observe ~root ~library ~path ~name tokens
+    file =
   let outer = session.view in
   let view = Interface.view () in
   let core = session.core in
@@ -453,8 +459,8 @@ and check_module session ~load ~solve ~observe ~root ~path ~name tokens file =
     Fun.protect
       (fun () ->
         let checked =
-          check_source session ~load ~solve ~observe ~root ~path ~name tokens
-            file
+          check_source session ~load ~solve ~observe ~root ~library ~path ~name
+            tokens file
         in
         (match Core.postponed core with
         | [] -> ()
@@ -517,7 +523,7 @@ and load_module ~load ~solve ~observe e token ~warning_token name =
         match load name with
         | Missing -> fail e token ("module not found: " ^ name)
         | Refused error -> raise (Import_failed error)
-        | Loaded (path, source) ->
+        | Loaded (path, source, library) ->
             Hashtbl.replace session.modules name Checking;
             let tokens = Lex.scan source in
             if Lex.has_errors tokens then
@@ -539,7 +545,7 @@ and load_module ~load ~solve ~observe e token ~warning_token name =
             let interface =
               try
                 check_module session ~load ~solve ~observe:None ~root:false
-                  ~path ~name tokens file
+                  ~library ~path ~name tokens file
               with
               | Duplicate_builtin builtin
               when e.root || not (library_module e)
@@ -580,7 +586,8 @@ let matches_file_name ~path name =
        (Filename.chop_suffix path ".agda")
        (List.rev (String.split_on_char '.' name))
 
-let check session ~load ?solve ?observe ~path (file : Parse.t) =
+let check session ~load ?solve ?observe ?(library = No_library) ~path
+    (file : Parse.t) =
   let tokens = Parse.tokens file in
   let name = root_name ~path file in
   (match Parse.header file with
@@ -592,8 +599,8 @@ let check session ~load ?solve ?observe ~path (file : Parse.t) =
   | Some _ | None -> ());
   Hashtbl.replace session.modules name Checking;
   let interface =
-    check_module session ~load ~solve ~observe ~root:true ~path ~name tokens
-      file
+    check_module session ~load ~solve ~observe ~root:true ~library ~path ~name
+      tokens file
   in
   Hashtbl.replace session.modules name (Checked interface);
   session.core.level_universe <- Options.level_universe interface.options;

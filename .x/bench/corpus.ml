@@ -105,7 +105,9 @@ let checkout (fixture : Manifest.fixture) =
     <> ""
   then failwith ("fixture has ignored Agda sources: " ^ fixture.name)
 
-let prepare (fixtures : Manifest.fixture list)
+(* Each file is checked with the options of the library file that owns it, as
+   Agda checks it, unless [libraries] is off. *)
+let prepare ?(libraries = true) (fixtures : Manifest.fixture list)
     (selected : Manifest.fixture list) =
   let dependencies =
     List.concat_map
@@ -149,6 +151,7 @@ let prepare (fixtures : Manifest.fixture list)
         if files = [] then failwith ("no tracked Agda files: " ^ fixture.name);
         let arguments =
           [ "check"; "--diagnostics"; "compact" ]
+          @ (if libraries then [] else [ "--no-libraries" ])
           @ List.concat_map
               (fun path -> [ "--include"; path ])
               fixture.coverage_includes
@@ -422,7 +425,7 @@ let report ~jobs ~date ~host inputs (total, accepted, incomplete) results
       ("input_checkouts", Json.array (List.map checkout checkouts));
     ]
 
-let run ~jobs ~fixture ~output executable =
+let run ?libraries ~jobs ~fixture ~output executable =
   if jobs < 1 || jobs > 32 then raise (Arg.Bad "--jobs must be in 1–32");
   let manifest = Manifest.read () in
   let fixtures =
@@ -431,7 +434,7 @@ let run ~jobs ~fixture ~output executable =
     | Error message -> failwith message
   in
   let selected = select fixtures fixture in
-  let checkouts, plans = prepare fixtures selected in
+  let checkouts, plans = prepare ?libraries fixtures selected in
   let inputs = observe_inputs ~manifest executable in
   let date = date () in
   let host = String.trim (command [ "uname"; "-smr" ]) in
@@ -452,6 +455,7 @@ let run ~jobs ~fixture ~output executable =
 
 let main executable arguments =
   let jobs = ref 8 and fixture = ref None and output = ref None in
+  let libraries = ref true in
   let options =
     [
       ( "--fixture",
@@ -463,10 +467,15 @@ let main executable arguments =
       ( "--output",
         Arg.String (fun path -> output := Some path),
         "DIR New directory for results" );
+      ( "--no-libraries",
+        Arg.Clear libraries,
+        " Check without the options of the files' .agda-lib libraries" );
     ]
   in
   let argv = Array.of_list ("corpus" :: arguments) in
   Arg.parse_argv ~current:(ref 0) argv options
     (fun unknown -> raise (Arg.Bad ("unexpected argument: " ^ unknown)))
-    "Usage: x corpus [--fixture NAME] [--jobs N] [--output DIR]";
-  run ~jobs:!jobs ~fixture:!fixture ~output:!output executable
+    "Usage: x corpus [--fixture NAME] [--jobs N] [--output DIR] \
+     [--no-libraries]";
+  run ~libraries:!libraries ~jobs:!jobs ~fixture:!fixture ~output:!output
+    executable

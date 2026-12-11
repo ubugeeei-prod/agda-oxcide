@@ -52,7 +52,7 @@ data Answer : Set where
       let load name =
         let path = String.map (function '.' -> '/' | c -> c) name ^ ".agda" in
         match fixture path with
-        | text -> Check.Loaded (path, Source.of_string text)
+        | text -> Check.Loaded (path, Source.of_string text, Check.No_library)
         | exception Sys_error _ -> Check.Missing
       in
       let siblings imports =
@@ -311,11 +311,13 @@ w = primWord64FromNat 4611686018427387904
         | "Local" ->
             Check.Loaded
               ( "Local.agda",
-                Source.of_string "module Local where\nU : Set₁\nU = Set\n" )
+                Source.of_string "module Local where\nU : Set₁\nU = Set\n",
+                Check.No_library )
         | "Broken" ->
             Check.Loaded
               ( "Broken.agda",
-                Source.of_string "module Broken where\nb : Set\nb = Set\n" )
+                Source.of_string "module Broken where\nb : Set\nb = Set\n",
+                Check.No_library )
         | _ -> Check.Missing
       in
       let run text = Check.run ~load (Source.of_string text) in
@@ -353,14 +355,16 @@ module Leaf where
 |}
       in
       let load = function
-        | "Leaf" -> Check.Loaded ("Leaf.agda", Source.of_string leaf)
+        | "Leaf" ->
+            Check.Loaded ("Leaf.agda", Source.of_string leaf, Check.No_library)
         | "Applied" ->
             Check.Loaded
               ( "Applied.agda",
                 Source.of_string
                   "module Applied (A : Set) where\n\
                    postulate value : A\n\
-                   {-# WARNING_ON_IMPORT \"Use another module\" #-}\n" )
+                   {-# WARNING_ON_IMPORT \"Use another module\" #-}\n",
+                Check.No_library )
         | _ -> Check.Missing
       in
       let message = "[UserWarning] Use \"fresh\" instead.\nSee the guide." in
@@ -392,22 +396,27 @@ module Leaf where
             Check.Loaded
               ( "Leaf.agda",
                 Source.of_string
-                  "module Leaf where\n{-# WARNING_ON_IMPORT \"Use Fresh\" #-}\n"
-              )
+                  "module Leaf where\n{-# WARNING_ON_IMPORT \"Use Fresh\" #-}\n",
+                Check.No_library )
         | "Fresh" ->
-            Check.Loaded ("Fresh.agda", Source.of_string "module Fresh where\n")
+            Check.Loaded
+              ( "Fresh.agda",
+                Source.of_string "module Fresh where\n",
+                Check.No_library )
         | "WithUsageWarning" ->
             Check.Loaded
               ( "WithUsageWarning.agda",
                 Source.of_string
                   "module WithUsageWarning where\n\
                    postulate T : Set\n\
-                   {-# WARNING_ON_USAGE T \"Use another type\" #-}\n" )
+                   {-# WARNING_ON_USAGE T \"Use another type\" #-}\n",
+                Check.No_library )
         | "Relay" ->
             Check.Loaded
               ( "Relay.agda",
                 Source.of_string
-                  "module Relay where\nopen import WithUsageWarning public\n" )
+                  "module Relay where\nopen import WithUsageWarning public\n",
+                Check.No_library )
         | _ -> Check.Missing
       in
       let check name =
@@ -445,7 +454,7 @@ module Leaf where
          ^ "\" #-}\n")
       in
       let load = function
-        | "Leaf" -> Check.Loaded ("Leaf.agda", leaf)
+        | "Leaf" -> Check.Loaded ("Leaf.agda", leaf, Check.No_library)
         | _ -> Check.Missing
       in
       let check options =
@@ -477,10 +486,12 @@ module Leaf where
             ^ String.concat "" identities)
         in
         let load = function
-          | "Common" -> Check.Loaded ("Common.agda", common)
+          | "Common" -> Check.Loaded ("Common.agda", common, Check.No_library)
           | "Bridge" -> (
               match !dependency_path with
-              | Some path -> Check.Loaded (path, Source.of_string !dependency)
+              | Some path ->
+                  Check.Loaded
+                    (path, Source.of_string !dependency, Check.No_library)
               | None -> Check.Missing)
           | _ -> Check.Missing
         in
@@ -576,7 +587,7 @@ module Leaf where
       in
       let load name =
         let source = Printf.sprintf "module %s where\n%s" name definitions in
-        Check.Loaded (name ^ ".agda", Source.of_string source)
+        Check.Loaded (name ^ ".agda", Source.of_string source, Check.No_library)
       in
       let validated = ref [] in
       let speculate () =
@@ -634,7 +645,7 @@ same = refl
           ^ String.concat "" declarations)
       in
       let load = function
-        | "Common" -> Check.Loaded ("Common.agda", common)
+        | "Common" -> Check.Loaded ("Common.agda", common, Check.No_library)
         | _ -> Check.Missing
       in
       let exercise from_cache =
@@ -683,7 +694,7 @@ use = same
           else if String.starts_with ~prefix:"Support" name then header
           else header ^ definition
         in
-        Check.Loaded (name ^ ".agda", Source.of_string text)
+        Check.Loaded (name ^ ".agda", Source.of_string text, Check.No_library)
       in
       let speculate () = fail "a refused cache entry was restored" in
       let check from_cache name root =
@@ -733,8 +744,8 @@ use = same
         if name = "Erased" then
           Check.Loaded
             ( "Erased.agda",
-              Source.of_string "module Erased where\n  f : (@0 A : Set) → A\n"
-            )
+              Source.of_string "module Erased where\n  f : (@0 A : Set) → A\n",
+              Check.No_library )
         else Check.Missing
       in
       let imported =
@@ -843,12 +854,14 @@ proof f g = refl
       let read path =
         reads := path :: !reads;
         if path = Filename.concat "second" ("A" ^ Filename.dir_sep ^ "B.agda")
-        then Check.Loaded (path, Source.of_string "module A.B where\n")
+        then
+          Check.Loaded
+            (path, Source.of_string "module A.B where\n", Check.No_library)
         else Check.Missing
       in
       let load = Check.resolve_import ~roots:[ "first"; "second" ] ~read in
       (match load "A.B" with
-      | Check.Loaded (path, _) ->
+      | Check.Loaded (path, _, _) ->
           equal_string
             ~expected:
               (Filename.concat "second" ("A" ^ Filename.dir_sep ^ "B.agda"))

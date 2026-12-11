@@ -2,6 +2,7 @@ type _ input =
   | Stdin : Source.t input
   | File : string -> Source.t input
   | Import : string -> Source.t option input
+  | Directory : string -> Agda_lib.directory option input
 
 type read_error = Input_limit | Io_error of string
 

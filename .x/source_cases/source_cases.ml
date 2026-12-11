@@ -13,7 +13,8 @@ let prelude =
 let check ?(options = "") ?(modules = []) ?(bare = false) body =
   let load name =
     match List.assoc_opt name modules with
-    | Some text -> Check.Loaded (name ^ ".agda", Source.of_string text)
+    | Some text ->
+        Check.Loaded (name ^ ".agda", Source.of_string text, Check.No_library)
     | None -> Check.Missing
   in
   let text =

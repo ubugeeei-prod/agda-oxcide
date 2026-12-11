@@ -6,14 +6,27 @@ type import_error = Elab.import_error =
   | Import_limit of string
   | Import_read of string
 
+type library = Elab.library =
+  | No_library
+  | Library of { file : string; flags : string list }
+      (** The flags of the library file that owns the module, which apply before
+          its own [OPTIONS] pragmas. *)
+  | Library_error of string
+      (** Agda's error for a library file that could not be read or parsed, or
+          that may not own the module. *)
+
 type import = Elab.import =
   | Missing
-  | Loaded of string * Source.t
+  | Loaded of string * Source.t * library
   | Refused of import_error
 
 type loader = string -> import
 (** Resolve a module to an owned source snapshot. Only [Missing] falls back to
     the embedded library. *)
+
+val module_name : path:string -> Parse.t -> string
+(** The name of the checked module: the name in its header, or the file name
+    without its extension for a file without a header. *)
 
 val import_roots : path:string -> includes:string list -> Parse.t -> string list
 (** Search the checked module's root before the explicit include directories. *)
@@ -44,6 +57,7 @@ type diagnostic = {
 }
 
 val run :
+  ?library:library ->
   ?max_bytes:int ->
   ?max_steps:int ->
   ?solve:(Elab.goal -> Parse.expr -> Core.term option) ->
@@ -51,12 +65,14 @@ val run :
   ?load:loader ->
   Source.t ->
   (t, diagnostic) result
-(** Scan, parse, and check one source. Imports resolve through [load] first and
-    then through the embedded builtin library; without a loader no file is read.
-    Budgets default to 16 MiB of source and 100M kernel steps. Checker
-    exhaustion produces [Resource]; refused import reads produce [Import_error]. *)
+(** Scan, parse, and check one source, owned by [library] (none by default).
+    Imports resolve through [load] first and then through the embedded builtin
+    library; without a loader no file is read. Budgets default to 16 MiB of
+    source and 100M kernel steps. Checker exhaustion produces [Resource];
+    refused import reads produce [Import_error]. *)
 
 val from_syntax :
+  ?library:library ->
   ?max_steps:int ->
   ?safe:bool ->
   ?solve:(Elab.goal -> Parse.expr -> Core.term option) ->
@@ -72,6 +88,7 @@ val import_cache : ?safe:bool -> unit -> import_cache
 (** A bounded registry for one batch of source checks. *)
 
 val from_syntax_cached :
+  ?library:library ->
   import_cache ->
   max_steps:int ->
   path:string ->
@@ -92,6 +109,7 @@ val serial_import_cache : ?safe:bool -> unit -> serial_import_cache
     once. *)
 
 val from_syntax_serial :
+  ?library:library ->
   serial_import_cache ->
   max_steps:int ->
   path:string ->

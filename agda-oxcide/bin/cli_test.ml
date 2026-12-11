@@ -49,6 +49,7 @@ let () =
             match List.assoc_opt path files with
             | Some text -> Result.map Option.some (source text)
             | None -> Ok None)
+        | Directory _ -> Ok None
       in
       let run jobs limit =
         let out = Buffer.create 128 and err = Buffer.create 128 in
@@ -147,6 +148,7 @@ let () =
             | None -> Error (Io_error "missing in-memory file"))
         | Import path ->
             Ok (Option.map Source.of_string (List.assoc_opt path files))
+        | Directory _ -> Ok None
       in
       List.iter
         (fun jobs ->
@@ -174,6 +176,104 @@ let () =
                     roots))
             (Buffer.contents out))
         [ "1"; "4" ]);
+  it "should apply the library file that owns each module" (fun () ->
+      let files =
+        [
+          ("/p/p.agda-lib", "name: p\ninclude: src other\nflags: --safe\n");
+          ("/p/src/Root.agda", "module Root where\nopen import Dep\n");
+          ("/p/other/Dep.agda", "module Dep where\npostulate x : Set\n");
+          ("/q/A/q.agda-lib", "name: q\n");
+          ("/q/A/B.agda", "module A.B where\n");
+          ("/r/a.agda-lib", "name: a\n");
+          ("/r/b.agda-lib", "name: b\n");
+          ("/r/R.agda", "module R where\n");
+          ("/s/s.agda-lib", "  x\n");
+          ("/s/S.agda", "module S where\n");
+          ("/t/T.agda", "module T where\n");
+          ("/u/u.agda-lib", "flags: --no-such-option\n");
+          ("/u/U.agda", "module U where\n");
+          ("/v/v.agda-lib", "flags: --rewriting\n");
+          ("/v/V.agda", "module V where\n");
+          ("/w/w.agda-lib", "flags: --without-K --overlapping-instances\n");
+          ("/w/W.agda", "module W where\n");
+        ]
+      in
+      let directories =
+        [
+          ("/p", (None, [ "p.agda-lib" ]));
+          ("/p/src", (Some "/p", []));
+          ("/p/other", (Some "/p", []));
+          ("/q/A", (Some "/q", [ "q.agda-lib" ]));
+          ("/r", (None, [ "a.agda-lib"; "b.agda-lib" ]));
+          ("/s", (None, [ "s.agda-lib" ]));
+          ("/t", (None, [ "t.agda-lib" ]));
+          ("/u", (None, [ "u.agda-lib" ]));
+          ("/v", (None, [ "v.agda-lib" ]));
+          ("/w", (Some "/", [ "w.agda-lib" ]));
+        ]
+      in
+      let read : type a. a input -> limit:int -> (a, read_error) result =
+       fun input ~limit:_ ->
+        match input with
+        | Stdin -> Error (Io_error "unexpected standard input")
+        | File path -> (
+            match List.assoc_opt path files with
+            | Some text -> Ok (Source.of_string text)
+            | None -> Error (Io_error "missing in-memory file"))
+        | Import path ->
+            Ok (Option.map Source.of_string (List.assoc_opt path files))
+        | Directory path ->
+            Ok
+              (Option.map
+                 (fun (parent, library_files) ->
+                   { Agda_lib.path; parent; library_files })
+                 (List.assoc_opt path directories))
+      in
+      let check arguments =
+        let out = Buffer.create 128 and err = Buffer.create 128 in
+        let console =
+          console (fun stream text ->
+              Buffer.add_string
+                (match stream with Stdout -> out | Stderr -> err)
+                text)
+        in
+        let status =
+          Cli.run ~reader:{ read } ~console
+            (Array.of_list
+               ([
+                  "agx"; "check"; "--diagnostics"; "compact"; "--color"; "never";
+                ]
+               @ arguments))
+        in
+        (status, Buffer.contents out ^ Buffer.contents err)
+      in
+      let rejects arguments fragment =
+        let status, output = check arguments in
+        equal_int ~expected:1 status;
+        require (Test.contains output fragment) output
+      in
+      (* The import is found through the library's include directory and is
+         checked with the library's --safe. *)
+      rejects [ "/p/src/Root.agda" ] "postulates are not allowed with --safe";
+      let status, output =
+        check [ "--no-libraries"; "--include"; "/p/other"; "/p/src/Root.agda" ]
+      in
+      equal_int ~expected:0 status;
+      equal_string ~expected:"checked /p/src/Root.agda (0 definitions)\n" output;
+      rejects [ "/q/A/B.agda" ] "[LibTooFarDown] An .agda-lib file for A.B";
+      rejects [ "/r/R.agda" ] "may contain only one .agda-lib file";
+      rejects [ "/s/S.agda" ] "[LibraryError] /s/s.agda-lib:1: Missing field";
+      rejects [ "/t/T.agda" ] "Failed to read library file /t/t.agda-lib.";
+      rejects [ "/u/U.agda" ] "[OptionError] /u/u.agda-lib: ";
+      rejects [ "/v/V.agda" ] "unsupported: option --rewriting";
+      let status, output = check [ "/w/W.agda" ] in
+      equal_int ~expected:0 status;
+      require
+        (Test.contains output "Option --overlapping-instances is deprecated")
+        output;
+      (* The same library file is read once for several modules. *)
+      let status, _ = check [ "--jobs"; "1"; "/w/W.agda"; "/w/W.agda" ] in
+      equal_int ~expected:0 status);
   it "should report an output failure as an I/O error" (fun () ->
       let reader = { read = (fun _ ~limit:_ -> failwith "unexpected read") } in
       let err = Buffer.create 32 in

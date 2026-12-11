@@ -10,6 +10,7 @@ data structures under `lib/`; do not depend on a native backend.
 | [`lex`](lex/README.md) | Lossless tokens, source positions, lexical diagnostics | `agx-syntax.lex` |
 | [`parse`](parse/README.md) | Layout-aware concrete Agda syntax over token intervals | `agx-syntax.parse` |
 | [`dump`](dump/README.md) | The human-readable lossless token and concrete-syntax dump | `agx-syntax.dump` |
+| [`agda_lib`](agda_lib/README.md) | `.agda-lib` files and the library that owns a module | `agx-syntax.agda_lib` |
 
 Semantic infrastructure belongs in the adjacent `semantics/`; tooling libraries
 consume both layers. The executable lives in the adjacent `bin/`; development

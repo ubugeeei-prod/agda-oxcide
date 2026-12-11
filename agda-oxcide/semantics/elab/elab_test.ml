@@ -68,10 +68,14 @@ let () =
   let check ?(options = "") ?(modules = []) body =
     let load name =
       match Library.find name with
-      | Some text -> Elab.Loaded ("<builtin>/" ^ name, Source.of_string text)
+      | Some text ->
+          Elab.Loaded
+            ("<builtin>/" ^ name, Source.of_string text, Elab.No_library)
       | None -> (
           match List.assoc_opt name modules with
-          | Some text -> Elab.Loaded (name ^ ".agda", Source.of_string text)
+          | Some text ->
+              Elab.Loaded
+                (name ^ ".agda", Source.of_string text, Elab.No_library)
           | None -> Elab.Missing)
     in
     let session = Elab.session () in

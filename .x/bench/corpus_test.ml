@@ -6,6 +6,9 @@ let mock_checker () =
   if Filename.basename Sys.argv.(0) = "checker" then
     let file = Sys.argv.(Array.length Sys.argv - 1) in
     match Filename.basename file with
+    | "A.agda" when Array.mem "--no-libraries" Sys.argv ->
+        Printf.eprintf "%s:1:1: typing: needs its library\n" file;
+        exit 1
     | "A.agda" ->
         Printf.printf "checked %s (1 definitions)\n" file;
         exit 0
@@ -140,6 +143,12 @@ let () =
             (fun () ->
               Corpus.run ~jobs:2 ~fixture:None ~output:(Some "dirty") executable);
           require (not (Sys.file_exists "dirty")) "dirty inputs left a snapshot"));
+  it "should check without libraries only when asked" (fun () ->
+      with_fixture [ "src/A.agda" ] (fun executable _ _ ->
+          Corpus.run ~libraries:false ~jobs:1 ~fixture:None
+            ~output:(Some "results") executable;
+          let summary = read "results/results.json" |> field "summary" in
+          equal_int ~expected:0 (integer "accepted" summary)));
   it "should retain every row when a check is incomplete" (fun () ->
       with_fixture [ "src/A.agda"; "src/Crash.agda" ] (fun executable _ _ ->
           raises ~expected:"incomplete run"

@@ -12,6 +12,7 @@
   agx-diag
   agx-json-rpc
   agx-parallel
+  agx-syntax.agda_lib
   agx-syntax.dump
   agx-syntax.lex
   agx-syntax.parse
@@ -33,6 +34,7 @@
  (libraries
   agx_cli
   agx-text-build
+  agx-syntax.agda_lib
   agx-text-source
   unix
   agx-lsp
@@ -47,7 +49,7 @@
  (name cli_test)
  (modules cli_test)
  (modes native)
- (libraries agx_cli agx-test agx-text-source))
+ (libraries agx_cli agx-test agx-text-source agx-syntax.agda_lib))
 
 (test
  (name cli_io_test)

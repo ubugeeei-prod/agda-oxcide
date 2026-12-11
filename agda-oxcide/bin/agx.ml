@@ -95,6 +95,50 @@ let read_import path ~limit =
             Error (Cli_io.Io_error (path ^ ": expected a regular import file"))
           else Result.map Option.some (read_opened channel stat ~limit))
 
+(* A directory's library files, for finding the library that owns a module.
+   As in Agda, a directory that cannot be listed for lack of permission ends
+   the search. At most a few names are kept: two already make the directory
+   ambiguous. *)
+let list_directory path =
+  match Unix.realpath path with
+  | exception
+      Unix.Unix_error
+        ((Unix.ENOENT | Unix.ENOTDIR | Unix.EACCES | Unix.EPERM), _, _) ->
+      Ok None
+  | path -> (
+      match Unix.opendir path with
+      | exception Unix.Unix_error ((Unix.EACCES | Unix.EPERM), _, _) -> Ok None
+      | handle ->
+          let is_library name =
+            Filename.check_suffix name ".agda-lib"
+            &&
+            match Unix.stat (Filename.concat path name) with
+            | stat -> stat.st_kind = Unix.S_REG
+            | exception Unix.Unix_error _ -> false
+          in
+          let rec entries found =
+            match Unix.readdir handle with
+            | exception End_of_file -> found
+            | name ->
+                if List.length found < 8 && is_library name then
+                  entries (name :: found)
+                else entries found
+          in
+          let library_files =
+            Fun.protect
+              ~finally:(fun () -> Unix.closedir handle)
+              (fun () -> entries [])
+          in
+          let parent = Filename.dirname path in
+          Ok
+            (Some
+               {
+                 Agda_lib.path;
+                 parent =
+                   (if String.equal parent path then None else Some parent);
+                 library_files = List.sort String.compare library_files;
+               }))
+
 let read : type a. a Cli_io.input -> limit:int -> (a, Cli_io.read_error) result
     =
  fun input ~limit ->
@@ -103,6 +147,7 @@ let read : type a. a Cli_io.input -> limit:int -> (a, Cli_io.read_error) result
     | Cli_io.Stdin -> read_channel stdin limit
     | Cli_io.File path -> read_file path limit
     | Cli_io.Import path -> read_import path ~limit
+    | Cli_io.Directory path -> list_directory path
   with
   | Sys_error message -> Error (Cli_io.Io_error message)
   | Unix.Unix_error (error, _, path) ->

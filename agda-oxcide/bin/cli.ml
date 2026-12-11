@@ -61,6 +61,7 @@ type request = {
   max_bytes : int;
   max_steps : int;
   includes : string list;
+  use_libraries : bool;
   diagnostic_mode : Diag.mode;
   color : color;
 }
@@ -110,18 +111,121 @@ let with_source ~read_source ~max_bytes budget path use =
   budget.bytes <- budget.bytes - Source.length source;
   use ~display source
 
-(* Imported modules are files below the checked file's module root or an
-   include directory. Their bytes count against the same input budget. *)
-let loader ~read_import ~max_bytes ~includes budget path syntax =
+(* The reads that checking a source performs: imported modules, and the
+   directories and library files that decide which library owns a module. *)
+type files = {
+  read_import :
+    string -> limit:int -> (Source.t option, Cli_io.read_error) result;
+  list_directory :
+    string -> (Agda_lib.directory option, Cli_io.read_error) result;
+  read_library : string -> limit:int -> (Source.t, Cli_io.read_error) result;
+  use_libraries : bool;
+}
+
+let files_of_reader ~use_libraries (reader : Cli_io.reader) =
+  {
+    read_import = (fun path ~limit -> reader.read (Cli_io.Import path) ~limit);
+    list_directory = (fun path -> reader.read (Cli_io.Directory path) ~limit:0);
+    read_library = (fun path ~limit -> reader.read (Cli_io.File path) ~limit);
+    use_libraries;
+  }
+
+let read_error_text = function
+  | Cli_io.Input_limit -> "the file is larger than 1 MiB"
+  | Cli_io.Io_error message -> message
+
+let library_byte_limit = 1024 * 1024
+
+(* The library files met while checking one source, by starting directory and
+   by file. As in Agda, the library file that owns a module gives it its
+   flags, and the one that owns the checked file also gives the include
+   directories. *)
+type libraries = {
+  files : files;
+  mutable owners : (string * (Agda_lib.owner option, string) result) list;
+  mutable parsed : (string * (Agda_lib.t, string) result) list;
+}
+
+let libraries files = { files; owners = []; parsed = [] }
+
+(* A check meets few directories and library files, so the memo is a list. *)
+let memo entries key compute =
+  match List.assoc_opt key entries with
+  | Some value -> (value, entries)
+  | None ->
+      let value = compute () in
+      (value, (key, value) :: entries)
+
+let library_owner libraries directory =
+  let owner, owners =
+    memo libraries.owners directory (fun () ->
+        let list path =
+          libraries.files.list_directory path
+          |> Result.map_error read_error_text
+        in
+        Agda_lib.locate ~list directory
+        |> Result.map_error Agda_lib.locate_error_message)
+  in
+  libraries.owners <- owners;
+  owner
+
+let library_file libraries file =
+  let parsed, files =
+    memo libraries.parsed file (fun () ->
+        match libraries.files.read_library file ~limit:library_byte_limit with
+        | Error error ->
+            Error
+              (Printf.sprintf "Failed to read library file %s.\nReason: %s" file
+                 (read_error_text error))
+        | Ok text ->
+            Agda_lib.parse (Source.bytes text)
+            |> Result.map_error (Agda_lib.error_message ~file))
+  in
+  libraries.parsed <- files;
+  parsed
+
+(* The library that owns the module [module_name] in the file [path], and the
+   include directories it names. *)
+let library libraries ~module_name path : Check.library * string list =
+  if (not libraries.files.use_libraries) || path = "-" then (No_library, [])
+  else
+    match library_owner libraries (Filename.dirname path) with
+    | Error message -> (Library_error ("[LibraryError] " ^ message), [])
+    | Ok None -> (No_library, [])
+    | Ok (Some owner) -> (
+        match Agda_lib.too_far_down owner ~module_name with
+        | Some message -> (Library_error message, [])
+        | None -> (
+            match library_file libraries owner.file with
+            | Error message -> (Library_error ("[LibraryError] " ^ message), [])
+            | Ok parsed ->
+                let directory = Filename.dirname owner.file in
+                ( Library { file = owner.file; flags = parsed.flags },
+                  List.map (Filename.concat directory) parsed.includes )))
+
+(* Imported modules are files below the checked file's module root, an include
+   directory of its library, or an explicit include directory. Their bytes
+   count against the same input budget. *)
+let loader ~libraries ~max_bytes ~includes budget path syntax =
   let roots = Check.import_roots ~path ~includes syntax in
-  Check.resolve_import ~roots ~read:(fun candidate ->
-      match read_import candidate ~limit:(min max_bytes budget.bytes) with
-      | Ok None -> Check.Missing
-      | Ok (Some text) ->
-          budget.bytes <- budget.bytes - Source.length text;
-          Check.Loaded (candidate, text)
-      | Error Cli_io.Input_limit -> Check.Refused (Import_limit candidate)
-      | Error (Cli_io.Io_error message) -> Check.Refused (Import_read message))
+  let resolve =
+    Check.resolve_import ~roots ~read:(fun candidate ->
+        match
+          libraries.files.read_import candidate
+            ~limit:(min max_bytes budget.bytes)
+        with
+        | Ok None -> Check.Missing
+        | Ok (Some text) ->
+            budget.bytes <- budget.bytes - Source.length text;
+            Check.Loaded (candidate, text, No_library)
+        | Error Cli_io.Input_limit -> Check.Refused (Import_limit candidate)
+        | Error (Cli_io.Io_error message) -> Check.Refused (Import_read message))
+  in
+  fun name ->
+    match resolve name with
+    | Check.Loaded (path, text, _) ->
+        Check.Loaded (path, text, fst (library libraries ~module_name:name path))
+    | (Check.Missing | Check.Refused _) as reply -> reply
 
 let render_source_diagnostic ?(severity = Diag.Error) ~mode ~color ~kind display
     (diagnostic : Check.diagnostic) =
@@ -169,14 +273,22 @@ let render_diagnostic ~mode ~color display (diagnostic : Check.diagnostic) =
   | Check.Import_error (Import_read message) ->
       (4, "agx: io: " ^ one_line message ^ "\n")
 
-let with_parsed_source ~read_import ~max_bytes ~includes budget ~path ~display
-    source run =
+let with_parsed_source ~files ~max_bytes ~includes budget ~path ~display source
+    run =
   let* syntax =
     Result.bind (Check.scan ~max_bytes source) Check.parse
     |> Result.map_error (diagnostic_failure display)
   in
-  let load = loader ~read_import ~max_bytes ~includes budget path syntax in
-  Result.map_error (diagnostic_failure display) (run ~load syntax)
+  let libraries = libraries files in
+  let library, library_includes =
+    library libraries ~module_name:(Check.module_name ~path syntax) path
+  in
+  let load =
+    loader ~libraries ~max_bytes
+      ~includes:(library_includes @ includes)
+      budget path syntax
+  in
+  Result.map_error (diagnostic_failure display) (run ~library ~load syntax)
 
 (* Speculative validation uses the real loader and allowance. A fresh retry
    replays the prefix of requests it has in common with validation. *)
@@ -210,19 +322,22 @@ type import_cache =
   | Concurrent of Check.import_cache
   | Sequential of Check.serial_import_cache
 
-let check_source ?cache ?(safe = false) ~read_import ~max_bytes ~includes budget
-    ~path ~display source =
-  with_parsed_source ~read_import ~max_bytes ~includes budget ~path ~display
-    source (fun ~load syntax ->
+let check_source ?cache ?(safe = false) ~files ~max_bytes ~includes budget ~path
+    ~display source =
+  with_parsed_source ~files ~max_bytes ~includes budget ~path ~display source
+    (fun ~library ~load syntax ->
       match cache with
       | None ->
-          Check.from_syntax ~max_steps:budget.steps ~safe ~path ~load syntax
+          Check.from_syntax ~library ~max_steps:budget.steps ~safe ~path ~load
+            syntax
       | Some (Concurrent cache) ->
-          Check.from_syntax_cached cache ~max_steps:budget.steps ~path ~load
+          Check.from_syntax_cached ~library cache ~max_steps:budget.steps ~path
+            ~load
             ~speculate:(speculate_imports budget load)
             syntax
       | Some (Sequential cache) ->
-          Check.from_syntax_serial cache ~max_steps:budget.steps ~path ~load
+          Check.from_syntax_serial ~library cache ~max_steps:budget.steps ~path
+            ~load
             ~speculate:(speculate_imports budget load)
             syntax)
 
@@ -237,12 +352,13 @@ let check_summary ~mode ~color budget display result =
     Printf.sprintf "checked %s (%d definitions)\n" display
       (Check.declarations result) )
 
-let check_file ~mode ~color ~cache ~reader ~max_bytes ~includes budget path =
+let check_file ~mode ~color ~cache ~reader ~use_libraries ~max_bytes ~includes
+    budget path =
   with_source ~read_source:reader.Cli_io.read ~max_bytes budget path
     (fun ~display source ->
-      let read_import path ~limit = reader.read (Cli_io.Import path) ~limit in
+      let files = files_of_reader ~use_libraries reader in
       let+ result =
-        check_source ~cache:(Concurrent cache) ~read_import ~max_bytes ~includes
+        check_source ~cache:(Concurrent cache) ~files ~max_bytes ~includes
           budget ~path ~display source
       in
       check_summary ~mode ~color budget display result)
@@ -302,12 +418,12 @@ let write_failure { status; out; err } =
 
 (* Keep source and budget ownership on each worker. Return bounded diagnostic
    text and publish the results in input order on the calling domain. *)
-let check_files ~reader ~mode ~color ~jobs ~max_bytes ~max_steps ~includes ~safe
-    files =
+let check_files ~reader ~use_libraries ~mode ~color ~jobs ~max_bytes ~max_steps
+    ~includes ~safe files =
   let cache = Check.import_cache ~safe () in
   Parallel.map ~max_workers:jobs
     (fun path ->
-      check_file ~mode ~color ~cache ~reader ~max_bytes ~includes
+      check_file ~mode ~color ~cache ~reader ~use_libraries ~max_bytes ~includes
         { steps = max_steps; bytes = byte_budget }
         path
       |> Result.map_error (format_failure ~mode ~color))
@@ -403,12 +519,12 @@ let dump_ir ~path ~display ~max_bytes ~check { stage; max_dump_bytes } source =
    request. *)
 type search_budget = { mutable search : int; mutable goals : int }
 
-let prove_source ~read_import ~max_bytes ~includes budget search ~path ~display
-    source =
+let prove_source ~files ~max_bytes ~includes budget search ~path ~display source
+    =
   let+ result =
-    with_parsed_source ~read_import ~max_bytes ~includes budget ~path ~display
-      source (fun ~load syntax ->
-        Prove.from_syntax ~max_steps:budget.steps ~path ~load
+    with_parsed_source ~files ~max_bytes ~includes budget ~path ~display source
+      (fun ~library ~load syntax ->
+        Prove.from_syntax ~library ~max_steps:budget.steps ~path ~load
           ~max_search:search.search ~max_goals:search.goals syntax)
   in
   budget.steps <- Check.remaining_steps result.checked;
@@ -474,6 +590,7 @@ type settings = {
   mutable max_bytes : int;
   mutable max_steps : int;
   mutable includes : string list;
+  mutable use_libraries : bool;
   mutable files : string list;
   mutable check_format : bool;
   mutable max_search : int;
@@ -490,6 +607,7 @@ let default_settings () =
     max_bytes = 16 * 1024 * 1024;
     max_steps = step_budget;
     includes = [];
+    use_libraries = true;
     files = [];
     check_format = false;
     max_search = 4096;
@@ -579,6 +697,9 @@ let common_options settings =
       Arg.String
         (fun directory -> settings.includes <- directory :: settings.includes),
       "DIR Also resolve imported modules under DIR" );
+    ( "--no-libraries",
+      Arg.Unit (fun () -> settings.use_libraries <- false),
+      " Do not apply the .agda-lib file that owns each module" );
     ( "--max-steps",
       Arg.Int
         (nonnegative "max-steps" (fun value -> settings.max_steps <- value)),
@@ -643,6 +764,7 @@ let parse_request mode arguments =
     max_bytes = settings.max_bytes;
     max_steps = settings.max_steps;
     includes = List.rev settings.includes;
+    use_libraries = settings.use_libraries;
     diagnostic_mode = settings.diagnostic_mode;
     color = settings.color;
   }
@@ -670,12 +792,28 @@ let format_source ~max_bytes ~check ~display source =
     Ok ())
 
 let execute ~reader
-    { command; max_bytes; max_steps; includes; diagnostic_mode; color } =
+    {
+      command;
+      max_bytes;
+      max_steps;
+      includes;
+      use_libraries;
+      diagnostic_mode;
+      color;
+    } =
   let color = styled color in
   let budget = { steps = max_steps; bytes = byte_budget } in
-  let read_import path ~limit = Cli_io.read (Cli_io.Import path) ~limit in
+  let reads =
+    {
+      read_import = (fun path ~limit -> Cli_io.read (Cli_io.Import path) ~limit);
+      list_directory =
+        (fun path -> Cli_io.read (Cli_io.Directory path) ~limit:0);
+      read_library = (fun path ~limit -> Cli_io.read (Cli_io.File path) ~limit);
+      use_libraries;
+    }
+  in
   let check ~path ~display =
-    check_source ~read_import ~max_bytes ~includes budget ~path ~display
+    check_source ~files:reads ~max_bytes ~includes budget ~path ~display
   in
   let process run path =
     with_source ~read_source:Cli_io.read ~max_bytes budget path
@@ -719,8 +857,8 @@ let execute ~reader
       match parallel_files ~jobs files with
       | Some paths -> (
           let results =
-            check_files ~reader ~mode:diagnostic_mode ~color ~jobs ~max_bytes
-              ~max_steps ~includes ~safe paths
+            check_files ~reader ~use_libraries ~mode:diagnostic_mode ~color
+              ~jobs ~max_bytes ~max_steps ~includes ~safe paths
           in
           match process_files (Result.map write_checked) results with
           | Ok () -> 0
@@ -730,7 +868,7 @@ let execute ~reader
           process_inputs
             (fun ~path ~display source ->
               let+ checked =
-                check_source ?cache ~safe ~read_import ~max_bytes ~includes
+                check_source ?cache ~safe ~files:reads ~max_bytes ~includes
                   budget ~path ~display source
               in
               write_checked
@@ -750,7 +888,7 @@ let execute ~reader
   | Prove { files; max_search } ->
       let search = { search = max_search; goals = 64 } in
       process_inputs
-        (prove_source ~read_import ~max_bytes ~includes budget search)
+        (prove_source ~files:reads ~max_bytes ~includes budget search)
         files
       |> finish
   | Run file ->

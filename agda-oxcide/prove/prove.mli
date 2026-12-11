@@ -26,6 +26,7 @@ val run :
     [Invalid_argument]. *)
 
 val from_syntax :
+  ?library:Check.library ->
   ?max_steps:int ->
   ?max_search:int ->
   ?max_goals:int ->

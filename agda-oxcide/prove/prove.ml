@@ -108,6 +108,6 @@ let run ?max_bytes ?max_steps ?max_search ?max_goals ?path ?load source =
   search ?max_search ?max_goals (fun solve ->
       Check.run ?max_bytes ?max_steps ~solve ?path ?load source)
 
-let from_syntax ?max_steps ?max_search ?max_goals ?path ?load syntax =
+let from_syntax ?library ?max_steps ?max_search ?max_goals ?path ?load syntax =
   search ?max_search ?max_goals (fun solve ->
-      Check.from_syntax ?max_steps ~solve ?path ?load syntax)
+      Check.from_syntax ?library ?max_steps ~solve ?path ?load syntax)

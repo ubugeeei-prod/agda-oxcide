@@ -8,12 +8,19 @@ type import_error = Elab.import_error =
   | Import_limit of string
   | Import_read of string
 
+type library = Elab.library =
+  | No_library
+  | Library of { file : string; flags : string list }
+  | Library_error of string
+
 type import = Elab.import =
   | Missing
-  | Loaded of string * Source.t
+  | Loaded of string * Source.t * library
   | Refused of import_error
 
 type loader = Elab.loader
+
+let module_name = Elab.root_name
 
 let import_roots ~path ~includes syntax =
   let depth =
@@ -234,7 +241,7 @@ let parse tokens =
    them. No file is read unless the caller supplies a loader that does. *)
 let embedded name =
   match Library.find name with
-  | Some text -> Loaded ("<builtin>/" ^ name, Source.of_string text)
+  | Some text -> Loaded ("<builtin>/" ^ name, Source.of_string text, No_library)
   | None -> Missing
 
 let with_embedded load name =
@@ -242,7 +249,7 @@ let with_embedded load name =
   | Missing -> embedded name
   | (Loaded _ | Refused _) as reply -> reply
 
-let check_syntax ~session ~load ?solve ?observe ~path syntax =
+let check_syntax ?library ~session ~load ?solve ?observe ~path syntax =
   let tokens = Parse.tokens syntax in
   guard (fun () ->
       match lexical_diagnostic tokens with
@@ -251,7 +258,7 @@ let check_syntax ~session ~load ?solve ?observe ~path syntax =
           let session = session () in
           try
             let warnings =
-              Elab.check session ~load ?solve ?observe ~path syntax
+              Elab.check session ~load ?solve ?observe ?library ~path syntax
             in
             Ok { syntax; session; warnings }
           with
@@ -300,13 +307,18 @@ let check_syntax ~session ~load ?solve ?observe ~path syntax =
                   message = "internal error: " ^ message;
                 }))
 
-let from_syntax ?(max_steps = 100_000_000) ?(safe = false) ?solve
+let from_syntax ?library ?(max_steps = 100_000_000) ?(safe = false) ?solve
     ?(path = "<source>") ?(load = fun _ -> Missing) syntax =
-  check_syntax
+  check_syntax ?library
     ~session:(fun () -> Elab.session ~max_steps ~safe ())
     ~load:(with_embedded load) ?solve ~path syntax
 
-type import_input = { name : string; path : string; source : Source.t }
+type import_input = {
+  name : string;
+  path : string;
+  source : Source.t;
+  library : library;
+}
 
 type 'snapshot import_prefix = {
   inputs : import_input list;
@@ -375,51 +387,56 @@ let await flight =
       Atomic.get flight.publication
   | result -> result
 
-let reuse_import ~session ~max_steps ~path ~load ~speculate ~fits ~restore
-    syntax { inputs; snapshot } =
+let reuse_import ?library ~session ~max_steps ~path ~load ~speculate ~fits
+    ~restore syntax { inputs; snapshot } =
   let root = Elab.root_name ~path syntax in
   if
     (not (fits snapshot ~max_steps))
     || List.exists (fun (input : import_input) -> input.name = root) inputs
-  then check_syntax ~session ~load ~path syntax
+  then check_syntax ?library ~session ~load ~path syntax
   else
     let probe, rewind = speculate () in
     let load = with_embedded probe in
     let matches (input : import_input) =
       match load input.name with
-      | Loaded (path, source) ->
+      | Loaded (path, source, library) ->
           String.equal path input.path
           && String.equal (Source.bytes source) (Source.bytes input.source)
+          && library = input.library
       | Missing | Refused _ -> false
     in
     let retry () =
-      check_syntax ~session ~load:(with_embedded (rewind ())) ~path syntax
+      check_syntax ?library ~session
+        ~load:(with_embedded (rewind ()))
+        ~path syntax
     in
     let restored =
       if List.for_all matches inputs then restore snapshot ~max_steps else None
     in
     match restored with
     | Some session -> (
-        match check_syntax ~session:(fun () -> session) ~load ~path syntax with
+        match
+          check_syntax ?library ~session:(fun () -> session) ~load ~path syntax
+        with
         | Ok _ as result -> result
         | Error _ -> retry ())
     | None -> retry ()
 
-let record_import ~session ~max_steps ~path ~load ~name ~demand ~capture
-    ~publish syntax =
+let record_import ?library ~session ~max_steps ~path ~load ~name ~demand
+    ~capture ~publish syntax =
   let inputs = ref [] and count = ref 0 and bytes = ref 0 in
   let recording = ref true in
   let load name =
     let reply = load name in
     (match reply with
-    | Loaded (path, source) when !recording ->
+    | Loaded (path, source, library) when !recording ->
         incr count;
         bytes := !bytes + Source.length source;
         if !count > 256 || !bytes > 1024 * 1024 then (
           recording := false;
           inputs := [];
           publish (Finished None))
-        else inputs := { name; path; source } :: !inputs
+        else inputs := { name; path; source; library } :: !inputs
     | Loaded _ | Missing | Refused _ -> ());
     reply
   in
@@ -438,12 +455,12 @@ let record_import ~session ~max_steps ~path ~load ~name ~demand ~capture
       (* Save the completed import before checking any declarations in its root. *)
       publish result)
   in
-  check_syntax ~session ~load ~observe ~path syntax
+  check_syntax ?library ~session ~load ~observe ~path syntax
 
-let check_cached cache ~max_steps ~path ~load ~speculate syntax =
+let check_cached ?library cache ~max_steps ~path ~load ~speculate syntax =
   let load = with_embedded load in
   let session () = Elab.session ~max_steps ~safe:cache.safe () in
-  let fresh () = check_syntax ~session ~load ~path syntax in
+  let fresh () = check_syntax ?library ~session ~load ~path syntax in
   match Elab.leading_import syntax with
   | None -> fresh ()
   | Some name ->
@@ -454,7 +471,7 @@ let check_cached cache ~max_steps ~path ~load ~speculate syntax =
             Fun.protect
               ~finally:(fun () -> abandon flight)
               (fun () ->
-                record_import ~session ~max_steps ~path ~load ~name
+                record_import ?library ~session ~max_steps ~path ~load ~name
                   ~demand:(fun () -> Atomic.get flight.demand)
                   ~capture:Elab.Import_snapshot.capture
                   ~publish:(publish flight) syntax)
@@ -462,15 +479,16 @@ let check_cached cache ~max_steps ~path ~load ~speculate syntax =
             match await flight with
             | Unrequested -> run ()
             | Finished (Some prefix) ->
-                reuse_import ~session ~max_steps ~path ~load ~speculate
+                reuse_import ?library ~session ~max_steps ~path ~load ~speculate
                   ~fits:Elab.Import_snapshot.fits
                   ~restore:Elab.Import_snapshot.restore syntax prefix
             | Finished None | Pending -> fresh ())
       in
       run ()
 
-let from_syntax_cached cache ~max_steps ~path ~load ~speculate syntax =
-  guard (fun () -> check_cached cache ~max_steps ~path ~load ~speculate syntax)
+let from_syntax_cached ?library cache ~max_steps ~path ~load ~speculate syntax =
+  guard (fun () ->
+      check_cached ?library cache ~max_steps ~path ~load ~speculate syntax)
 
 type serial_entry =
   | Seen
@@ -495,17 +513,17 @@ let rec retire_oldest_seen = function
       | Null, Seen -> This rest
       | Null, Saved _ -> Null)
 
-let from_syntax_serial cache ~max_steps ~path ~load ~speculate syntax =
+let from_syntax_serial ?library cache ~max_steps ~path ~load ~speculate syntax =
   guard (fun () ->
       let load = with_embedded load in
       let session () = Elab.session ~max_steps ~safe:cache.safe () in
-      let fresh () = check_syntax ~session ~load ~path syntax in
+      let fresh () = check_syntax ?library ~session ~load ~path syntax in
       match Elab.leading_import syntax with
       | None -> fresh ()
       | Some name -> (
           match List.assoc_opt name cache.entries with
           | Some (Saved (Some prefix)) ->
-              reuse_import ~session ~max_steps ~path ~load ~speculate
+              reuse_import ?library ~session ~max_steps ~path ~load ~speculate
                 ~fits:Elab.Import_snapshot.serial_fits
                 ~restore:Elab.Import_snapshot.restore_serial syntax prefix
           | Some Seen ->
@@ -521,7 +539,7 @@ let from_syntax_serial cache ~max_steps ~path ~load ~speculate syntax =
                       :: List.remove_assoc name cache.entries
                 | Pending | Unrequested -> ()
               in
-              record_import ~session ~max_steps ~path ~load ~name
+              record_import ?library ~session ~max_steps ~path ~load ~name
                 ~demand:(fun () -> true)
                 ~capture:
                   (Elab.Import_snapshot.capture_serial
@@ -538,6 +556,7 @@ let from_syntax_serial cache ~max_steps ~path ~load ~speculate syntax =
               fresh ()
           | Some (Saved None) -> fresh ()))
 
-let run ?max_bytes ?max_steps ?solve ?path ?load source =
+let run ?library ?max_bytes ?max_steps ?solve ?path ?load source =
   Result.bind (scan ?max_bytes source) (fun tokens ->
-      Result.bind (parse tokens) (from_syntax ?max_steps ?solve ?path ?load))
+      Result.bind (parse tokens)
+        (from_syntax ?library ?max_steps ?solve ?path ?load))

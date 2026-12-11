@@ -11,6 +11,7 @@
   (source_tree owned)
   (glob_files_rec ../../agda-oxcide/*.agda)
   (glob_files_rec git/*.agda)
+  (glob_files_rec git/*.agda-lib)
   (sandbox always))
  (action
   (setenv
