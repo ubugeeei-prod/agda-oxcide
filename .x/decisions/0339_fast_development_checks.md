@@ -49,3 +49,25 @@ source changes.
 
 The remaining warm time is the forced native build. One test,
 `.x/fixtures/conformance_test.exe`, ran for 8.4 s of its 9.7 s.
+
+## Enter the development shell from a captured environment
+
+`./x` and `nix run .#x` entered `nix develop` for every task. With
+uncommitted changes, Nix cannot use its evaluation cache, so each entry
+cost 1.6–4.9 s before the task started. The task runner now runs
+`nix develop --profile .tools/nix/develop --command env -0` once for each
+content of `flake.nix` and `flake.lock`. It records the variables the shell
+adds or changes in `.tools/nix/develop_<digest>.env`. A variable that the
+shell only prepended to, such as `PATH`, is stored as that prefix and
+applied to the caller's current value. Session variables such as `TMPDIR`,
+`PWD`, `SHELL`, and `TERM` are not recorded, because the shell's temporary
+directory is removed when it exits. The profile is a garbage-collection
+root for the captured store paths; without it the shell is captured again.
+
+The runner then executes itself with the original argument vector. Before
+this change, the shell re-entry dropped global options such as
+`--output compact`.
+
+With a dirty worktree, `./x toolchain` took 2.8–4.9 s through `nix develop`
+and 0.45–0.53 s from the captured environment. Remove `.tools/nix/` to
+capture the shell again.

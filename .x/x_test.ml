@@ -14,7 +14,30 @@ let mock_child () =
         (Option.value ~default:"missing" (Sys.getenv_opt "AGX_DEV_COLOR"));
       Printf.printf "snapshot=%s\n"
         (Option.value ~default:"missing" (Sys.getenv_opt "AGX_SNAP_DIR"));
+      Printf.printf "shell=%s\n"
+        (Option.value ~default:"missing" (Sys.getenv_opt "AGX_X_SHELL"));
       exit 0
+  | Some "1", "nix" -> (
+      (* A development shell that counts its entries and prepends to PATH. *)
+      match Array.to_list Sys.argv with
+      | [ _; "develop"; "--profile"; profile; "--command"; "env"; "-0" ] ->
+          Out_channel.with_open_bin profile ignore;
+          Out_channel.with_open_gen [ Open_append; Open_creat; Open_binary ]
+            0o600 "nix_entries.log" (fun channel ->
+              output_string channel "develop\n");
+          List.iter
+            (fun entry -> print_string (entry ^ "\000"))
+            [
+              "AGX_DEV_SHELL=1";
+              "AGX_X_SHELL=entered";
+              "TMPDIR=/removed/with/the/shell";
+              "PATH=/nix/store/missing/bin:"
+              ^ Option.value ~default:"" (Sys.getenv_opt "PATH");
+            ];
+          exit 0
+      | _ ->
+          prerr_endline "unexpected nix invocation";
+          exit 97)
   | _ -> ()
 
 let invoke ?environment arguments =
@@ -157,6 +180,52 @@ let () =
           [ "--color"; "rainbow"; "test" ];
           [ "--output"; "verbose"; "test" ];
         ]);
+  it "should enter the development shell once and keep global options"
+    (fun () ->
+      Exec.with_directory (fun root ->
+          let tools = Filename.concat root "path" in
+          Unix.mkdir tools 0o700;
+          List.iter
+            (fun name ->
+              Unix.symlink
+                (if Filename.is_relative Sys.executable_name then
+                   Filename.concat (Sys.getcwd ()) Sys.executable_name
+                 else Sys.executable_name)
+                (Filename.concat tools name))
+            [ "nix"; "opam"; "agda" ];
+          List.iter
+            (fun name ->
+              Out_channel.with_open_bin (Filename.concat root name) (fun _ ->
+                  ()))
+            [ "dune-workspace"; "flake.nix"; "flake.lock" ];
+          let environment =
+            [| "PATH=" ^ tools; "AGX_X_MOCK=1"; "TMPDIR=/outer" |]
+          in
+          let previous = Sys.getcwd () in
+          Unix.chdir root;
+          Fun.protect
+            ~finally:(fun () -> Unix.chdir previous)
+            (fun () ->
+              List.iter
+                (fun _ ->
+                  let result =
+                    Exec.run ~environment
+                      [ executable; "--output"; "compact"; "toolchain" ]
+                  in
+                  require
+                    (result.status = Exec.Exited 0)
+                    (result.stdout ^ result.stderr);
+                  require
+                    (Exec.contains result.stdout "shell=entered")
+                    "the task did not run in the development shell";
+                  require
+                    (Exec.contains result.stdout "output=compact")
+                    "entering the shell dropped a global option")
+                [ (); () ];
+              require
+                (In_channel.with_open_bin "nix_entries.log" In_channel.input_all
+                = "develop\n")
+                "the development shell was evaluated again")));
   it "should ensure that system mode runs without Nix" (fun () ->
       Exec.with_directory (fun directory ->
           let self =

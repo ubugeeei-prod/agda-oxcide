@@ -186,20 +186,152 @@ let on_path program =
       with Unix.Unix_error _ | Sys_error _ -> false)
     directories
 
-let enter_environment arguments =
+(* Entering the development shell evaluates the flake and runs its setup hooks
+   for every task. That costs seconds in a worktree with uncommitted changes,
+   where Nix cannot use its evaluation cache. Capture the shell's environment
+   once for the current flake.nix and flake.lock, keep its store paths alive
+   through a profile, and re-enter by executing this program with it. *)
+let shell_directory = ".tools/nix"
+let shell_profile = Filename.concat shell_directory "develop"
+
+let shell_cache () =
+  let digest path = Digest.to_hex (Digest.file path) in
+  Filename.concat shell_directory
+    (Printf.sprintf "develop_%s.env"
+       (Digest.to_hex
+          (Digest.string
+             (String.concat "\000"
+                [ "agx-develop-v1"; digest "flake.nix"; digest "flake.lock" ]))))
+
+(* These describe one shell session or terminal rather than the toolchain.
+   In particular, the shell's temporary directory is removed when it exits. *)
+let session_variable name =
+  List.mem name
+    [
+      "_";
+      "OLDPWD";
+      "PWD";
+      "SHLVL";
+      "SHELL";
+      "TERM";
+      "TMPDIR";
+      "TMP";
+      "TEMP";
+      "TEMPDIR";
+      "NIX_BUILD_TOP";
+      "NIX_LOG_FD";
+      "out";
+    ]
+
+let split_assignment entry =
+  match String.index_opt entry '=' with
+  | Some index ->
+      Some
+        ( String.sub entry 0 index,
+          String.sub entry (index + 1) (String.length entry - index - 1) )
+  | None -> None
+
+(* Record each toolchain variable as a value to set, or as a prefix to the
+   caller's value when the shell only prepended entries, as it does for PATH. *)
+let capture_shell cache =
+  let rec directory path =
+    if path <> "." && not (Sys.file_exists path) then (
+      directory (Filename.dirname path);
+      Unix.mkdir path 0o755)
+  in
+  directory shell_directory;
+  let channel =
+    Unix.open_process_args_in "nix"
+      [|
+        "nix"; "develop"; "--profile"; shell_profile; "--command"; "env"; "-0";
+      |]
+  in
+  let output = In_channel.input_all channel in
+  (match Unix.close_process_in channel with
+  | Unix.WEXITED 0 -> ()
+  | Unix.WEXITED code -> raise (Child_failed code)
+  | Unix.WSIGNALED _ | Unix.WSTOPPED _ -> raise (Child_failed 1));
+  let records =
+    String.split_on_char '\000' output
+    |> List.filter_map split_assignment
+    |> List.filter_map (fun (name, value) ->
+           if session_variable name then None
+           else
+             match Sys.getenv_opt name with
+             | Some outer when outer = value -> None
+             | Some outer
+               when outer <> "" && String.ends_with ~suffix:(":" ^ outer) value
+               ->
+                 Some
+                   ( "prefix",
+                     name,
+                     String.sub value 0
+                       (String.length value - String.length outer) )
+             | _ -> Some ("set", name, value))
+  in
+  if not (List.exists (fun (_, name, _) -> name = "AGX_DEV_SHELL") records) then
+    failwith "nix develop did not provide the development shell";
+  let temporary = cache ^ ".tmp" in
+  Out_channel.with_open_bin temporary (fun channel ->
+      List.iter
+        (fun (mode, name, value) ->
+          List.iter
+            (fun field ->
+              output_string channel field;
+              output_char channel '\000')
+            [ mode; name; value ])
+        records);
+  Sys.rename temporary cache
+
+let shell_environment cache =
+  let rec records = function
+    | mode :: name :: value :: rest -> (mode, name, value) :: records rest
+    | [ "" ] | [] -> []
+    | _ -> failwith ("malformed development environment: " ^ cache)
+  in
+  let updates =
+    In_channel.with_open_bin cache In_channel.input_all
+    |> String.split_on_char '\000'
+    |> records
+    |> List.map (fun (mode, name, value) ->
+           match (mode, Sys.getenv_opt name) with
+           | "set", _ -> (name, value)
+           | "prefix", Some outer when outer <> "" -> (name, value ^ outer)
+           | "prefix", _ ->
+               let length = String.length value in
+               ( name,
+                 if length > 0 && value.[length - 1] = ':' then
+                   String.sub value 0 (length - 1)
+                 else value )
+           | _ -> failwith ("malformed development environment: " ^ cache))
+  in
+  let retained =
+    Unix.environment () |> Array.to_list
+    |> List.filter (fun entry ->
+           match split_assignment entry with
+           | Some (name, _) -> not (List.mem_assoc name updates)
+           | None -> true)
+  in
+  Array.of_list
+    (List.map (fun (name, value) -> name ^ "=" ^ value) updates @ retained)
+
+let enter_environment () =
   if
     (not !dry_run) && (not !system_environment)
     && Sys.getenv_opt "AGX_DEV_SHELL" <> Some "1"
     && on_path "nix"
-  then
+  then (
     let executable =
       if Filename.is_relative Sys.executable_name then
         Filename.concat (Sys.getcwd ()) Sys.executable_name
       else Sys.executable_name
     in
-    Unix.execvp "nix"
-      (Array.of_list
-         ([ "nix"; "develop"; "--command"; executable ] @ arguments))
+    let cache = shell_cache () in
+    (* The profile is a garbage-collection root for the captured store paths;
+       without it, capture the shell again. *)
+    if not (Sys.file_exists cache && Sys.file_exists shell_profile) then
+      capture_shell cache;
+    Unix.execve executable Sys.argv (shell_environment cache))
 
 let dispatch = function
   | [ "setup" ] -> setup ()
@@ -294,7 +426,7 @@ let main () =
   | arguments when valid arguments ->
       if not (Sys.file_exists "dune-workspace") then
         failwith "run x from the repository root";
-      enter_environment arguments;
+      enter_environment ();
       dispatch arguments;
       0
   | _ ->
