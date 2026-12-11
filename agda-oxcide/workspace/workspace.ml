@@ -105,19 +105,9 @@ let with_tokens tokens action =
           try Ok (action tokens)
           with Fmt.Resource_exhausted -> tooling_limit ()))
 
-let open_document workspace ~uri ~version source =
-  let spelling = uri_source uri in
-  if Option.is_some (find workspace ~uri) then raise Already_open;
-  if workspace.open_count = workspace.max_documents then
-    raise (Resource_exhausted Documents);
-  check_size workspace ~replacing:0 source;
-  let symbol =
-    try
-      Intern.intern workspace.uris spelling ~start:0 ~length:(String.length uri)
-    with
-    | Intern.Capacity_exhausted -> raise (Resource_exhausted Uri_identities)
-    | Intern.Resource_exhausted _ -> raise (Resource_exhausted Uri_bytes)
-  in
+(* A fresh query graph over one document's source: tokens, syntax, checking,
+   formatting, linting, proof search, and positions. *)
+let create_document workspace symbol ~version source =
   let engine = workspace.engine in
   let max_bytes = workspace.max_source_bytes in
   let max_steps = workspace.max_steps in
@@ -160,25 +150,38 @@ let open_document workspace ~uri ~version source =
         Index.create ~max_bytes
           (Incremental.read reader (Incremental.source input)))
   in
-  let document =
-    {
-      owner = workspace.owner;
-      engine;
-      uri = Intern.spelling workspace.uris symbol;
-      identity = Intern.index workspace.uris symbol;
-      version;
-      open_ = true;
-      bytes = Source.length source;
-      input;
-      tokens;
-      syntax;
-      checked;
-      formatted;
-      linted;
-      proved;
-      positions;
-    }
+  {
+    owner = workspace.owner;
+    engine;
+    uri = Intern.spelling workspace.uris symbol;
+    identity = Intern.index workspace.uris symbol;
+    version;
+    open_ = true;
+    bytes = Source.length source;
+    input;
+    tokens;
+    syntax;
+    checked;
+    formatted;
+    linted;
+    proved;
+    positions;
+  }
+
+let open_document workspace ~uri ~version source =
+  let spelling = uri_source uri in
+  if Option.is_some (find workspace ~uri) then raise Already_open;
+  if workspace.open_count = workspace.max_documents then
+    raise (Resource_exhausted Documents);
+  check_size workspace ~replacing:0 source;
+  let symbol =
+    try
+      Intern.intern workspace.uris spelling ~start:0 ~length:(String.length uri)
+    with
+    | Intern.Capacity_exhausted -> raise (Resource_exhausted Uri_identities)
+    | Intern.Resource_exhausted _ -> raise (Resource_exhausted Uri_bytes)
   in
+  let document = create_document workspace symbol ~version source in
   workspace.documents.(document.identity) <- Some document;
   workspace.open_count <- workspace.open_count + 1;
   workspace.bytes <- workspace.bytes + document.bytes;
