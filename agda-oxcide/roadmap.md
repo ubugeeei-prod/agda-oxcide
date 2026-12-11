@@ -169,13 +169,15 @@ lands, a module that relies on the missing check can pass `agx check`.
   `n = suc (pred n)` is refuted although n = 1 solves it. Decision 0442
   states the strongly rigid rule.
 - [ ] Variable types after `with` abstraction. A variable whose type
-  mentions the abstracted scrutinee must not keep the old type.
+  mentions the abstracted scrutinee must not keep the old type. Decision 0454
+  states which variables must be retyped.
 - [ ] Metavariable solutions outside the pattern fragment. Decision 0446
   proves why a spine of distinct variables is the boundary.
 - [ ] Validation of `BUILTIN` bindings against the types Agda expects.
 
-Decisions 0442, 0444, and 0446 are specification proofs about models. They
-are not proofs about the OxCaml implementation and do not close these items.
+Decisions 0442, 0444, 0446, and 0454 are specification proofs about models.
+They are not proofs about the OxCaml implementation and do not close these
+items.
 
 ### Performance TODOs
 
