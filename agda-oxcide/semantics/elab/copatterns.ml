@@ -179,9 +179,24 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
                 (token, clause, rebuild (auxiliary_name index))
                 :: groups.(index)))
     clauses;
+  (* Agda lets a definition by copatterns omit the clauses of an instance
+     field; instance search supplies the field. *)
+  let instance_fields = Array.make count false in
+  (let rec fields index type_ =
+     match Core.force e.core type_ with
+     | VPi (binder, _, closure) when index < count ->
+         instance_fields.(index) <- binder.visibility = Instance;
+         fields (index + 1)
+           (Core.instantiate e.core closure (VRigid (index, [])))
+     | _ -> ()
+   in
+   fields 0
+     (List.fold_left (instantiate_pi e)
+        (Core.global e.core info.constructors.(0)).type_value
+        (take info.parameters (arguments_of_spine spine))));
   Array.iteri
     (fun index group ->
-      if group = [] then
+      if group = [] && not instance_fields.(index) then
         fail e head
           (Printf.sprintf
              "incomplete pattern matching: no clause defines the field %s of %s"
@@ -210,6 +225,16 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
         in
         if Ids.mem e.session.irrelevant projection then
           Ids.replace e.session.irrelevant auxiliary ();
+        (if groups.(index) = [] then
+           let evidence =
+             Instances.resolve e inner head
+               ~irrelevant:(irrelevant_field info index)
+               type_
+           in
+           let rec bound count tree =
+             if count = 0 then tree else bound (count - 1) (Bind tree)
+           in
+           install e auxiliary (bound inner.level (Body evidence)));
         auxiliary)
       info.projections
   in
@@ -248,18 +273,19 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
     if count = 0 then tree else bound (count - 1) (Bind tree)
   in
   install e id (bound inner.level leaf);
-  List.sort
-    (fun left right -> Int.compare left.first right.first)
-    (List.init count (fun index ->
-         {
-           auxiliary = auxiliaries.(index);
-           name = auxiliary_name index;
-           token = tokens.(index);
-           irrelevant = Ids.mem e.session.irrelevant auxiliaries.(index);
-           first = first.(index);
-           last = last.(index);
-           clauses = List.rev groups.(index);
-         }))
+  List.filter (fun part -> part.clauses <> [])
+  @@ List.sort
+       (fun left right -> Int.compare left.first right.first)
+       (List.init count (fun index ->
+            {
+              auxiliary = auxiliaries.(index);
+              name = auxiliary_name index;
+              token = tokens.(index);
+              irrelevant = Ids.mem e.session.irrelevant auxiliaries.(index);
+              first = first.(index);
+              last = last.(index);
+              clauses = List.rev groups.(index);
+            }))
 
 (* Hide the fields whose clauses are not all given before [part] begins, run
    [check], and show them again. Upstream checks clause by clause, so a clause

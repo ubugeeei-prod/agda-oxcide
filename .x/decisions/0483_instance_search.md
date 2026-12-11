@@ -125,6 +125,16 @@ fields take part as ordinary candidates. Only instance fields can be marked.
 Pinned Agda accepts `x == fromNat 3` with `Ord` and `Num` both carrying an
 `overlap {{eqA}} : Eq A` and rejects it without `overlap`.
 
+## Omitted instance fields and early registration
+
+A record expression and a definition by copatterns may leave out an
+instance field; instance search supplies it, as the record-types chapter
+of the manual describes for `EqNat`, `OrdNat`, and `NumNat`. A copattern
+definition installs the found term as the field's function. A signature in
+a top-level instance block registers its instance when it is declared, as
+Agda's does, so a later definition of the same block can use it; anonymous
+global instances are registered as well.
+
 ## Open questions
 
 - Generalization over waiting instance arguments.

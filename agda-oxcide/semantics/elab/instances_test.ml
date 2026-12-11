@@ -707,4 +707,32 @@ test {{o}} {{n}} x = (x == Num.fromNat n 3) && Ord.lt o x (Num.fromNat n 3)
       rejects (fields "") "ambiguous instances";
       rejects
         (classes ^ "record R : Set where\n  field\n    overlap x : ℕ\n")
-        "only instance fields can overlap")
+        "only instance fields can overlap");
+  it "should fill omitted instance fields by search" (fun () ->
+      let ord =
+        classes
+        ^ {|
+record Ord (A : Set) : Set where
+  field
+    lt : A → A → Bool
+    {{eqA}} : Eq A
+|}
+      in
+      (* An instance of the block serves the definitions after it. *)
+      accepts
+        (ord
+       ^ {|
+instance
+  OrdNat : Ord ℕ
+  Ord.lt OrdNat = Agda.Builtin.Nat._<_
+
+  OrdNat′ : Ord ℕ
+  OrdNat′ = record { lt = Agda.Builtin.Nat._<_ }
+|}
+        );
+      rejects
+        (ord ^ "bad : Ord Bool\nbad = record { lt = λ _ _ → true }\n")
+        "no instance found for Eq Bool";
+      rejects
+        (ord ^ "bad : Ord Bool\nOrd.lt bad = λ _ _ → true\n")
+        "no instance found for Eq Bool")

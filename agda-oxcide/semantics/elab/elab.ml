@@ -348,6 +348,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       erased_instances = [];
       instance_obligations = [];
       instance_postponing = 0;
+      instance_block = None;
       erasing = 0;
       irrelevant_body = false;
       deferred = [];

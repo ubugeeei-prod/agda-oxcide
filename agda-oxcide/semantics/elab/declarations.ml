@@ -101,9 +101,15 @@ and declare_one e ctx (declaration : Parse.declaration) =
   | Parse.Signature { names; type_; irrelevant; visibility; _ } ->
       if visibility <> Parse.Explicit then
         fail e token "only record fields can be declared hidden";
+      let declared id =
+        match e.instance_block with
+        | Some nesting when nesting = e.nesting -> Instances.register e token id
+        | _ -> ()
+      in
       List.iter
         (fun name ->
-          declare_signature ~irrelevant e ctx ~postulate:false name type_)
+          declare_signature ~irrelevant ~declared e ctx ~postulate:false name
+            type_)
         names
   | Parse.Block (kind, inner) -> (
       match kind with
@@ -522,12 +528,19 @@ and instances e ctx token (inner : Parse.declaration list) =
     postulated;
   let pending = e.pending and defined = e.defined in
   e.defined <- [];
+  let block = e.instance_block in
+  if not local then e.instance_block <- Some e.nesting;
   let _, names =
-    declarations_hiding e ctx inner (fun token id ->
-        if local then Instances.register_scoped e ctx token None id ctx.level
-        else (
-          fresh e token "_" Definition;
-          declare e "_" (global_entity id 0 0)))
+    Fun.protect
+      ~finally:(fun () -> e.instance_block <- block)
+      (fun () ->
+        declarations_hiding e ctx inner (fun token id ->
+            if local then
+              Instances.register_scoped e ctx token None id ctx.level
+            else (
+              fresh e token "_" Definition;
+              declare e "_" (global_entity id 0 0);
+              Instances.register e token id)))
   in
   if List.exists (fun (id, _) -> not (is_pending e id)) pending then
     unsupported e token "an instance with a signature outside its block";
@@ -551,7 +564,7 @@ and instances e ctx token (inner : Parse.declaration list) =
               Global { id; prefix = 0; parameters = 0; reexported = false };
             _;
           } ->
-          Instances.register e token id
+          if not (Instances.is_instance e id) then Instances.register e token id
       | _ -> unsupported e token "this name in an instance block")
     names;
   e.defined <- names @ defined

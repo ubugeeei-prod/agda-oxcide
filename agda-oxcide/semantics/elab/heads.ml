@@ -1230,7 +1230,7 @@ let check_record ?inherit_field ~check ~check_member e ctx (expr : Parse.expr)
   let missing_field (binder : binder) projection domain =
     match (inherit_field, binder.visibility) with
     | Some inherited, Explicit -> inherited projection domain
-    | Some _, Instance ->
+    | _, Instance ->
         Instances.resolve e ctx expr.first ~irrelevant:binder.irrelevant domain
     | _ ->
         Core.set_origin e.core expr.first;

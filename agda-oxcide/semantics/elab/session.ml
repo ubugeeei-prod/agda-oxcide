@@ -367,6 +367,10 @@ type state = {
   (* Within an application, as in Agda, instance search waits until the
      whole application has been checked against its type. *)
   mutable instance_postponing : int;
+  (* While the declarations of a top-level instance block are checked: its
+     nesting. A signature there registers its instance at once, as Agda's
+     does, so that later definitions of the block can use it. *)
+  mutable instance_block : int option;
   mutable erasing : int;
   (* Within the clauses of an irrelevant definition, which can use other
      irrelevant definitions but not irrelevant variables. *)
