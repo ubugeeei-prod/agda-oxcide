@@ -123,6 +123,10 @@ let environment_with replacements =
         (fun entry -> not (replaced entry))
         (Array.to_list (Unix.environment ())))
 
+let absolute path =
+  if Filename.is_relative path then Filename.concat (Sys.getcwd ()) path
+  else path
+
 let in_directory directory action =
   let previous = Sys.getcwd () in
   Unix.chdir directory;

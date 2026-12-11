@@ -12,7 +12,8 @@ is reaped on completion, timeout, capture failure, and callback failure.
 `Exec.environment_with` derives a child's environment from the current one,
 setting or removing named variables.
 
-`Exec.in_directory` runs a callback in another working directory and restores
+`Exec.absolute` fixes a relative path, such as an executable to run from
+another directory. `Exec.in_directory` runs a callback in another working directory and restores
 the previous one afterwards.
 
 `Exec.with_directory` owns a private scratch directory for the duration of

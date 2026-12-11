@@ -7,14 +7,10 @@ let () =
     |> List.iter (fun argument -> Printf.printf "%S\n" argument);
     exit 23);
   describe "entry" @@ fun it ->
-  let absolute path =
-    if Filename.is_relative path then Filename.concat (Sys.getcwd ()) path
-    else path
-  in
-  let self = absolute Sys.executable_name in
+  let self = Exec.absolute Sys.executable_name in
   let launcher =
     match Array.to_list Sys.argv with
-    | [ _; source ] -> absolute source
+    | [ _; source ] -> Exec.absolute source
     | _ -> fail "entry_test expects the POSIX launcher source"
   in
   let rec directory path =

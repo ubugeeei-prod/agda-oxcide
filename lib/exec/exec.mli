@@ -22,6 +22,10 @@ val environment_with : (string * string option) list -> string array
     replaced: [Some value] sets it and [None] removes it. Replacements come
     first, in the given order, followed by the other inherited entries. *)
 
+val absolute : string -> string
+(** A path that still names the same file after a change of working directory: a
+    relative path is joined to the current directory. *)
+
 val in_directory : string -> (unit -> 'a) -> 'a
 (** Run an action with [directory] as the working directory, then restore the
     previous one, also when the action raises. *)

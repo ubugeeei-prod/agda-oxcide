@@ -6,9 +6,7 @@ let () =
   describe "bench" @@ fun it ->
   let executable =
     match Array.to_list Sys.argv with
-    | [ _; path ] ->
-        if Filename.is_relative path then Filename.concat (Sys.getcwd ()) path
-        else path
+    | [ _; path ] -> Exec.absolute path
     | _ -> fail "bench_test expects the benchmark executable"
   in
   let invoke arguments =

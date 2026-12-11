@@ -30,11 +30,7 @@ let write path bytes =
 let read path = In_channel.with_open_bin path In_channel.input_all
 
 let () =
-  let executable =
-    if Filename.is_relative Sys.argv.(1) then
-      Filename.concat (Sys.getcwd ()) Sys.argv.(1)
-    else Sys.argv.(1)
-  in
+  let executable = Exec.absolute Sys.argv.(1) in
   let run ?(status = 0) arguments =
     let result = Exec.run (executable :: arguments) in
     assert_eq ~expected:(Exec.Exited status) result.status;

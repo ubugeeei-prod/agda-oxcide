@@ -1,11 +1,6 @@
 let describe, require, equal_string = Test.(describe, require, equal_string)
 let fail, contains = Test.(fail, contains)
-
-let absolute path =
-  if Filename.is_relative path then Filename.concat (Sys.getcwd ()) path
-  else path
-
-let self = absolute Sys.executable_name
+let self = Exec.absolute Sys.executable_name
 
 let meet_other_proof trace =
   let name = Filename.basename Sys.argv.(Array.length Sys.argv - 1) in
@@ -141,7 +136,7 @@ let () =
   mock_child ();
   match Array.to_list Sys.argv with
   | [ _; executable ] ->
-      checker := absolute executable;
+      checker := Exec.absolute executable;
       describe "verify" @@ fun it ->
       it "should ensure that CLI failures remain distinct" (fun () ->
           ignore (run_with_exit 0 [ "--help" ]);

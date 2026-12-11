@@ -38,10 +38,7 @@ let subject =
      let checked a b = a && b\n" )
 
 let () =
-  cover :=
-    if Filename.is_relative Sys.argv.(1) then
-      Filename.concat (Sys.getcwd ()) Sys.argv.(1)
-    else Sys.argv.(1);
+  cover := Exec.absolute Sys.argv.(1);
   describe "cover command" @@ fun it ->
   it "should print help" (fun () ->
       let result = run_with_exit 0 [ "--help" ] in

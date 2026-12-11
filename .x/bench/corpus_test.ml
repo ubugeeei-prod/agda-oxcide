@@ -1,10 +1,6 @@
 let describe, require, equal_int = Test.(describe, require, equal_int)
 let equal_string, raises, fail = Test.(equal_string, raises, fail)
-
-let self =
-  if Filename.is_relative Sys.executable_name then
-    Filename.concat (Sys.getcwd ()) Sys.executable_name
-  else Sys.executable_name
+let self = Exec.absolute Sys.executable_name
 
 let mock_checker () =
   if Filename.basename Sys.argv.(0) = "checker" then

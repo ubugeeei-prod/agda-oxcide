@@ -43,11 +43,7 @@ let mock_child () =
 
 (* This test executable, which stands in for the tools that x runs. *)
 let mock_tool directory name =
-  let self =
-    if Filename.is_relative Sys.executable_name then
-      Filename.concat (Sys.getcwd ()) Sys.executable_name
-    else Sys.executable_name
-  in
+  let self = Exec.absolute Sys.executable_name in
   Unix.symlink self (Filename.concat directory name)
 
 let invoke ?environment arguments =

@@ -1,11 +1,7 @@
 let describe, assert_eq = Test.(describe, assert_eq)
 let require, equal_int, equal_string = Test.(require, equal_int, equal_string)
 let raises = Test.raises
-
-let self =
-  if Filename.is_relative Sys.executable_name then
-    Filename.concat (Sys.getcwd ()) Sys.executable_name
-  else Sys.executable_name
+let self = Exec.absolute Sys.executable_name
 
 let child () =
   match Array.to_list Sys.argv with
@@ -130,4 +126,9 @@ let () =
           assert_eq ~show:Fun.id ~expected:(Unix.realpath directory) inside;
           raises ~expected:"Exit" ~matches:(( = ) Exit) (fun () ->
               Exec.in_directory directory (fun () -> raise Exit));
-          assert_eq ~show:Fun.id ~expected:previous (Sys.getcwd ())))
+          assert_eq ~show:Fun.id ~expected:previous (Sys.getcwd ())));
+  it "should join only relative paths to the working directory" (fun () ->
+      assert_eq ~show:Fun.id ~expected:"/bin/sh" (Exec.absolute "/bin/sh");
+      assert_eq ~show:Fun.id
+        ~expected:(Filename.concat (Sys.getcwd ()) "tool")
+        (Exec.absolute "tool"))

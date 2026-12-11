@@ -27,10 +27,7 @@ let with_project files action =
           action ()))
 
 let () =
-  mutate :=
-    if Filename.is_relative Sys.argv.(1) then
-      Filename.concat (Sys.getcwd ()) Sys.argv.(1)
-    else Sys.argv.(1);
+  mutate := Exec.absolute Sys.argv.(1);
   describe "mutate command" @@ fun it ->
   it "should ensure that help is printed" (fun () ->
       let result = run_with_exit 0 [ "--help" ] in
