@@ -455,6 +455,12 @@ let instance e index =
           g.instances <- Option.value g.telescope_levels ~default:[];
           g.owner <- name;
           let mark = Core.meta_count e.core in
+          (* Settle only what the variable's type leaves. An implicit
+             argument made earlier in the signature may be solved by this
+             variable; expanding it first would solve the variable to a
+             record of unrelated field metavariables. *)
+          let outer_obligations = e.obligations in
+          e.obligations <- [];
           let term =
             in_source e variable (fun origin ->
                 let captured = captured_context origin variable g.outer in
@@ -480,6 +486,7 @@ let instance e index =
                   g.created <- (meta, name ^ ".ℓ", type_) :: g.created
               | _ -> ())
             (List.rev e.obligations);
+          e.obligations <- e.obligations @ outer_obligations;
           let type_ = eval e g.outer term in
           Core.set_origin e.core g.token;
           let meta = eval e g.outer (typed_meta e g.outer g.token type_) in

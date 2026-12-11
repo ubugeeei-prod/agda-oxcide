@@ -242,4 +242,22 @@ low = record { value = 2 }
 
 preserves-value : High.value (convert low) ≡ 2
 preserves-value = refl
+|});
+  it "should let a variable solve an earlier implicit argument" (fun () ->
+      (* [Any X] makes the implicit [V] of [Any] before the variable [X]. The
+         record [Value] has eta, but [V] must become [X]'s own record
+         variable rather than a record of unrelated field metavariables. *)
+      accepts
+        {|
+open import Agda.Primitive
+record Value v : Set (lsuc v) where
+  field family : Set v
+postulate K : ∀ {v} → Value v → Set v
+variable
+  v : Level
+  V : Value v
+  X : K V
+postulate Any : ∀ {v} {V : Value v} → K V → Set
+f : Any X → Set₁
+f x = Set
 |})
