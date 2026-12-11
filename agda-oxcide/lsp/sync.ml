@@ -313,26 +313,29 @@ let close_file sync (files @ local) uri =
       refresh_dependents sync files (Paths.singleton path) [@nontail]
   | _ -> []
 
+(* Recheck a file only when its source changed, and then its dependents. *)
+let changed_diagnostics sync (files @ local) document ~changed =
+  match (files, Document_imports.file_path (Workspace.uri document)) with
+  | Some files, Some path -> (
+      match Files.find_opt path sync.open_files with
+      | Some entry ->
+          let error =
+            match entry.checked with
+            | Some checked when not changed -> checked.error
+            | _ -> check_file sync files path entry
+          in
+          let current = diagnostics document error in
+          if changed then
+            current :: refresh_dependents sync files (Paths.singleton path)
+          else [ current ]
+      | None -> [ standalone_diagnostics document ])
+  | _ -> [ standalone_diagnostics document ]
+
 let did_change sync (files @ local) value =
   let identifier, document = document sync.workspace value in
   let uri = Workspace.uri document in
   match change_snapshot sync.workspace identifier document value with
-  | changed -> (
-      match (files, Document_imports.file_path uri) with
-      | Some files, Some path -> (
-          match Files.find_opt path sync.open_files with
-          | Some entry ->
-              let error =
-                match entry.checked with
-                | Some checked when not changed -> checked.error
-                | _ -> check_file sync files path entry
-              in
-              let current = diagnostics document error in
-              if changed then
-                current :: refresh_dependents sync files (Paths.singleton path)
-              else [ current ]
-          | None -> [ standalone_diagnostics document ])
-      | _ -> [ standalone_diagnostics document ])
+  | changed -> changed_diagnostics sync files document ~changed [@nontail]
   | exception error ->
       if Option.is_some (Workspace.find sync.workspace ~uri) then raise error;
       let messages = close_file sync files uri in
