@@ -4,6 +4,33 @@ open Session
 open Patterns
 open Indices
 
+module Literal_cases = Map.MakePortable (struct
+  type t = literal
+
+  let compare = Core.compare_literals
+end)
+
+let require_literal_type e ctx slot literal token =
+  let domain = slot_type ctx slot in
+  match Metas.type_of e ctx (VLit literal) with
+  | Some actual when Core.convertible e.core ctx.level domain actual -> ()
+  | _ -> fail e token ("a literal pattern cannot match " ^ show e ctx domain)
+
+let select_literal e (p : problem) slot literal =
+  List.filter_map
+    (fun row ->
+      let rec retain remaining = function
+        | [] -> Some { row with active = List.rev remaining }
+        | (P_literal (expected, token), other) :: rest when slot = other ->
+            require_literal_type e p.ctx slot expected token;
+            if Core.equal_literals literal expected then retain remaining rest
+            else None
+        | pattern :: rest -> retain (pattern :: remaining) rest
+      in
+      Core.tick e.core;
+      retain [] row.active)
+    p.rows
+
 (* Decompose constructor patterns against slots whose value is already a
    constructor: bind each field to a defined slot and drop rows that name
    another constructor. Returns the terms of the new slots in creation order. *)
@@ -71,6 +98,9 @@ let rec normalize e (p : problem) bounds =
                               slots))
                     else None
                 | Some _, P_absurd _ -> None
+                | Some _, P_literal (literal, token) ->
+                    require_literal_type e p.ctx slot literal token;
+                    None
                 | Some row, _ -> Some row)
               (Some { row with active = others })
               here)
@@ -444,23 +474,86 @@ and compile_normal e p row =
             let token, absurd =
               match pattern with
               | P_con (_, _, token) -> (token, false)
+              | P_literal (_, token) -> (token, false)
               | P_absurd token -> (token, true)
               | _ -> (row.rhs.node.token, false)
             in
             match Core.force e.core (slot_value p.ctx slot) with
             | VRigid (variable, []) -> (
-                match split e p row variable absurd token with
+                match
+                  match pattern with
+                  | P_literal _ -> split_literal e p variable token
+                  | _ -> split e p row variable absurd token
+                with
                 | tree -> tree
                 | exception Undecided_split (token, message) ->
                     attempt
                       (if first = None then Some (token, message) else first)
                       (absurd_waiting || absurd) rest)
+            | VLit literal
+              when match pattern with P_literal _ -> true | _ -> false ->
+                compile e { p with rows = select_literal e p slot literal }
             | other ->
                 fail e token
                   ("cannot match on " ^ show e p.ctx other
                  ^ ": it is not a variable or a constructor"))
       in
       attempt None false active
+
+and split_literal e p variable token =
+  if variable < p.flexible then
+    fail e token
+      "cannot match on a variable that is bound outside this definition";
+  if (slot_binder p.ctx variable).irrelevant && e.erasing = 0 then
+    fail e token "cannot match on an irrelevant argument";
+  let owns slot =
+    slot = variable
+    ||
+    match slot_value p.ctx slot with
+    | VRigid (other, []) -> other = variable
+    | _ -> false
+  in
+  let rec key = function
+    | [] -> None
+    | (P_literal (literal, token), slot) :: rest ->
+        Core.tick e.core;
+        if owns slot then (
+          require_literal_type e p.ctx slot literal token;
+          Some literal)
+        else key rest
+    | _ :: rest ->
+        Core.tick e.core;
+        key rest
+  in
+  let cases = ref (Literal_cases.of_list []) and fallback = ref [] in
+  List.iteri
+    (fun index row ->
+      Core.tick e.core;
+      let entry = (index, row) in
+      match key row.active with
+      | None -> fallback := entry :: !fallback
+      | Some literal ->
+          cases :=
+            Literal_cases.update literal
+              (function
+                | None -> Some [ entry ] | Some rows -> Some (entry :: rows))
+              !cases)
+    p.rows;
+  let fallback = List.rev !fallback in
+  let order (left, _) (right, _) =
+    Core.tick e.core;
+    Int.compare left right
+  in
+  let branch (literal, rows) =
+    Core.tick e.core;
+    let rows = List.map snd (List.merge order (List.rev rows) fallback) in
+    let ctx = refine e p.ctx ~flexible:p.flexible variable (VLit literal) in
+    let target = refresh e ctx p.target in
+    (literal, compile e { p with ctx; rows; target })
+  in
+  let cases = Array.of_list (List.map branch (Literal_cases.bindings !cases)) in
+  let fallback = compile e { p with rows = List.map snd fallback } in
+  Split_literal { slot = variable; cases; fallback }
 
 and introduce e p (first : row) =
   match Core.force e.core p.target with

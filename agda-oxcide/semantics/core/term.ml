@@ -27,6 +27,27 @@ let equal_literals left right =
       equal_text left left_start right right_start
   | _ -> false
 
+let[@zero_alloc strict] (compare_literals @ portable) left right =
+  match (left, right) with
+  | Nat left, Nat right | Character left, Character right -> left - right
+  | Text (left, left_start), Text (right, right_start) ->
+      let length = String.length left - left_start in
+      let order = length - (String.length right - right_start) in
+      if order <> 0 then order
+      else if left == right && left_start = right_start then 0
+      else
+        let common =
+          Source.common_prefix (Source.of_string left) ~start:left_start
+            (Source.of_string right) ~other_start:right_start ~length
+        in
+        if common = length then 0
+        else if common < 0 then left_start - right_start
+        else
+          Char.code (String.unsafe_get left (left_start + common))
+          - Char.code (String.unsafe_get right (right_start + common))
+  | Nat _, _ | Text _, Character _ -> -1
+  | _, Nat _ | Character _, Text _ -> 1
+
 type term =
   | Var of int
   | Def of int
@@ -69,6 +90,11 @@ type tree =
       (* Forced shapes of existing slots, by branch and de Bruijn index.
          Only termination checking reads these. *)
       index_refinements : (int * term) list array option;
+    }
+  | Split_literal of {
+      slot : int;
+      cases : (literal * tree) array;
+      fallback : tree;
     }
   | Unreachable
 

@@ -4,6 +4,25 @@ open Source_cases
 
 let () =
   describe "patterns" @@ fun it ->
+  it "should check types, coverage, and recursive calls in literal splits"
+    (fun () ->
+      let prefix = "open import Agda.Builtin.String using (String)\n" in
+      rejects
+        (prefix ^ "f : String → ℕ\nf \"\" = 0\n")
+        "incomplete pattern matching";
+      rejects
+        (prefix ^ "f : ℕ → ℕ\nf \"\" = 0\nf _ = 1\n")
+        "a literal pattern cannot match";
+      rejects
+        (prefix
+       ^ "data Choice : Set where a b : Choice\n\
+          f : Choice → ℕ\n\
+          f a = 0\n\
+          f \"\" = 1\n")
+        "a literal pattern cannot match";
+      rejects
+        (prefix ^ "f : String → ℕ\nf \"\" = 0\nf s = f s\n")
+        "termination checking failed");
   let vec =
     {|
 data Vec (A : Set) : ℕ → Set where

@@ -18,6 +18,12 @@ val equal_slice :
 [@@zero_alloc strict]
 (** Compare borrowed byte ranges without copying or heap allocation. *)
 
+val common_prefix :
+  t @ local -> start:int -> t @ local -> other_start:int -> length:int -> int
+[@@zero_alloc strict]
+(** Count the leading bytes shared by two borrowed ranges, or return [-1] when
+    either range is invalid. *)
+
 val replace :
   t -> start:int -> removed:int -> inserted:string -> (t, error) result
 (** Replace a byte range. Old snapshots remain valid. A no-op reuses its input.

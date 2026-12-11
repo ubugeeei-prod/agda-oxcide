@@ -6,6 +6,42 @@ open import Agda.Builtin.Nat using (zero; suc) renaming (Nat to ℕ)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.Char using (Char)
+open import Agda.Builtin.String using (String; primStringUncons)
+open import Agda.Builtin.Sigma using (_,_)
+
+module LiteralPatterns where
+  classify : String → ℕ
+  classify "" = 1
+  classify "猫" = 2
+  classify "犬" = 3
+  classify "pine" = 4
+  classify _ = 0
+
+  character : Char → ℕ
+  character 'a' = 1
+  character '😀' = 2
+  character _ = 0
+
+  suffix : String → ℕ
+  suffix input with primStringUncons input
+  ... | nothing = 0
+  ... | just (_ , rest) = classify rest
+
+  empty : classify "" ≡ 1
+  empty = refl
+
+  different : classify "pine" ≡ 4
+  different = refl
+
+  fallback : classify "bird" ≡ 0
+  fallback = refl
+
+  scalar : character '😀' ≡ 2
+  scalar = refl
+
+  slice : suffix "😀犬" ≡ 3
+  slice = refl
 
 module Qualified where
   data Triple : Set where

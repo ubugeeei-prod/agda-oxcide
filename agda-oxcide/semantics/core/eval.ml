@@ -161,6 +161,23 @@ let level_term constant atoms =
         first rest
   | [] -> Def level_zero
 
+let rec literal_branch st cases fallback literal lower upper =
+  if lower >= upper then fallback
+  else (
+    tick st;
+    let middle = lower + ((upper - lower) / 2) in
+    let key, branch = Array.unsafe_get cases middle in
+    (match (literal, key) with
+    | Text (left, start), Text (right, other_start) ->
+        let length = String.length left - start in
+        if length >= 64 && length = String.length right - other_start then
+          charge st (length lsr 6)
+    | _ -> ());
+    let order = compare_literals literal key in
+    if order = 0 then branch
+    else if order < 0 then literal_branch st cases fallback literal lower middle
+    else literal_branch st cases fallback literal (middle + 1) upper)
+
 let rec eval st env term =
   match term with
   | Var index -> lookup env index
@@ -439,6 +456,8 @@ and run st id tree env size arguments all =
   | Bound (term, rest) ->
       run st id rest (eval st env term :: env) (size + 1) arguments all
   | Unreachable -> VBlocked (id, spine_of all, rigid)
+  | Split_literal { slot; cases; fallback } ->
+      run_literal st id slot cases fallback env size arguments all
   | Split { slot; data; branches; _ } -> (
       let scrutinee = force st (lookup env (size - 1 - slot)) in
       let branch ordinal fields =
@@ -470,6 +489,19 @@ and run st id tree env size arguments all =
       | VBlocked (_, _, blocker) -> VBlocked (id, spine_of all, blocker)
       | VRigid _ | VDef _ -> VBlocked (id, spine_of all, rigid)
       | _ -> raise (Internal "split on a non-data value"))
+
+and[@inline never] run_literal st id slot cases fallback env size arguments all
+    =
+  match force st (lookup env (size - 1 - slot)) with
+  | VLit literal ->
+      let branch =
+        literal_branch st cases fallback literal 0 (Array.length cases)
+      in
+      run st id branch env size arguments all
+  | VFlex (meta, _) -> VBlocked (id, spine_of all, meta)
+  | VBlocked (_, _, blocker) -> VBlocked (id, spine_of all, blocker)
+  | VRigid _ | VDef _ -> VBlocked (id, spine_of all, rigid)
+  | _ -> raise (Internal "split on a non-literal value")
 
 and instantiate st closure argument =
   enter st;

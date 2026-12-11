@@ -22,6 +22,12 @@ let rec synonym_term ~apply ~check e ctx (place : Parse.expr Mixfix.tree) given
       | Some (Some (argument : argument)) -> check e ctx argument expected
       | Some None | None -> typed_meta e ctx token expected)
   | P_wild -> typed_meta e ctx token expected
+  | P_literal (literal, _) -> (
+      match type_of e ctx (VLit literal) with
+      | Some actual ->
+          unify e ctx token actual expected;
+          Lit literal
+      | None -> fail e token "the literal type is unavailable")
   | P_absurd _ | P_dot _ | P_as _ ->
       fail e token "this pattern synonym cannot be used in an expression"
 
@@ -110,6 +116,10 @@ let infer_synonym ~apply ~check e ctx place (synonym : synonym) arguments =
       let operands = synonym_operands ~apply ~check e place given operands in
       let type_, operands = constructor_fields ~check e ctx id [] operands in
       apply e ctx token (Con id) type_ operands
+  | (_, []), P_literal (literal, _) -> (
+      match type_of e ctx (VLit literal) with
+      | Some type_ -> (Lit literal, type_)
+      | None -> fail e token "the literal type is unavailable")
   | (_, []), _ ->
       fail e token
         (Printf.sprintf

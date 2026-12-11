@@ -348,6 +348,28 @@ let rec tree out depth indent (node @ shared) =
       add out "bind = ";
       term out (depth + 1) Arrow bound;
       tree out (depth + 1) indent rest
+  | Split_literal { slot; cases; fallback } ->
+      add out "split_literal ";
+      numbered out "$" slot;
+      add out " {";
+      for index = 0 to shared_length cases - 1 do
+        visit out (depth + 1);
+        let key, branch = shared_get cases index in
+        line out (indent + 1);
+        add out "| ";
+        literal out key;
+        add out " → {";
+        tree out (depth + 2) (indent + 2) branch;
+        line out (indent + 1);
+        add out "}"
+      done;
+      line out (indent + 1);
+      add out "| _ → {";
+      tree out (depth + 2) (indent + 2) fallback;
+      line out (indent + 1);
+      add out "}";
+      line out indent;
+      add out "}"
   | Split { slot; data; branches; _ } ->
       add out "split ";
       numbered out "$" slot;

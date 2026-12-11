@@ -91,7 +91,7 @@ let rec inline_names e names pattern =
       List.fold_left
         (fun names argument -> inline_names e names argument.pattern)
         names arguments
-  | P_wild | P_dot _ | P_absurd _ -> names
+  | P_wild | P_literal _ | P_dot _ | P_absurd _ -> names
 
 let with_ e p ctx (rhs : rhs) =
   let node = rhs.node in

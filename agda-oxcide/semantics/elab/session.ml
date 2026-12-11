@@ -12,6 +12,7 @@ type pattern =
   | P_var of string * int
   | P_wild
   | P_con of int list * arg_pattern list * int
+  | P_literal of literal * int
   | P_dot of Parse.expr
   | P_absurd of int
   | P_as of string * int * pattern

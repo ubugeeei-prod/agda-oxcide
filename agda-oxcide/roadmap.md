@@ -49,22 +49,22 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-11 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library. Of those, 606 check.
+1,187 modules under `src` of the pinned standard library. Of those, 612 check.
 Each failure is recorded at its first diagnostic, including those that come
 from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 52 | the reflexivity parameter requires a homogeneous relation at line 167 | `Data.List.Relation.Binary.Pointwise` |
-| 45 | `Agda.Builtin.Size` | `Size` |
-| 39 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
-| 37 | elaboration stops at the list monad alias at line 124 | `Data.List.Effectful` |
+| 53 | the reflexivity parameter requires a homogeneous relation at line 167 | `Data.List.Relation.Binary.Pointwise` |
+| 46 | `Agda.Builtin.Size` | `Size` |
+| 43 | the list monad alias has an unresolved implicit parameter at line 124 | `Data.List.Effectful` |
+| 40 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 | 36 | termination checking fails for `<₋-accessible[_]` at line 88 | `Relation.Binary.Construct.Add.Infimum.Strict` |
-| 24 | string literal patterns are unsupported at line 117 | `Data.String.Base` |
-| 23 | an implicit argument remains unsolved at line 107 | `Data.Vec.N-ary` |
+| 25 | an implicit argument remains unsolved at line 107 | `Data.Vec.N-ary` |
 | 21 | a dependent pair type fails conversion at line 47 | `Data.Product.Nary.NonDependent` |
 | 17 | elaboration stops in the cast equality proof at line 75 | `Data.Vec.Relation.Binary.Equality.Cast` |
 | 13 | `Agda.Builtin.Word` | `Data.Word64.Base` |
+| 13 | a nested operator section fails to resolve at line 152 | `Data.Nat.GCD.Lemmas` |
 | 13 | termination checking fails for `map+` at line 130 | `Data.List.Kleene.Base` |
 
 Behind these are instance search, module application, `do` notation, record

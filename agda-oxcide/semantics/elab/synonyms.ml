@@ -35,6 +35,9 @@ let resolve e token = function
             when List.assoc_opt other renames = Some name ->
               left
           | P_wild, P_wild | P_absurd _, P_absurd _ -> left
+          | P_literal (left_atom, _), P_literal (right_atom, _)
+            when Core.equal_literals left_atom right_atom ->
+              left
           | P_con (ids, arguments, origin), P_con (others, rest, _)
             when List.length arguments = List.length rest ->
               let depth = Core.depth e.core in
@@ -104,6 +107,7 @@ let rec instantiate token given = function
       | Some None | None -> P_wild)
   | P_wild -> P_wild
   | P_absurd _ -> P_absurd token
+  | P_literal (literal, _) -> P_literal (literal, token)
   | P_con (ids, arguments, _) ->
       P_con
         ( ids,
@@ -152,7 +156,7 @@ let validate e token (synonym : synonym) =
         if List.mem name !seen then
           fail e origin (Printf.sprintf "the parameter %s is used twice" name);
         seen := name :: !seen
-    | P_wild | P_absurd _ -> ()
+    | P_wild | P_literal _ | P_absurd _ -> ()
     | P_con (_, arguments, _) ->
         List.iter
           (fun (argument : arg_pattern) -> walk argument.pattern)

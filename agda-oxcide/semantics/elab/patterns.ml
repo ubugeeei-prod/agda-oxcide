@@ -46,7 +46,15 @@ let rec pattern_of e ctx (expr : Parse.expr) =
               in
               build number
           | _ -> unsupported e expr.first "this literal pattern")
-      | _ -> unsupported e expr.first "string and character literal patterns")
+      | Lex.String | Lex.Character -> (
+          match Lex.literal e.tokens expr.first with
+          | Error message -> fail e expr.first message
+          | Ok (Lex.Text bytes) -> P_literal (Core.text bytes, expr.first)
+          | Ok (Lex.Scalar scalar) ->
+              if scalar >= 0xd800 && scalar <= 0xdfff then
+                fail e expr.first "a character literal cannot be a surrogate";
+              P_literal (Character scalar, expr.first))
+      | _ -> raise (Internal "unrecognized literal pattern"))
   | _ -> fail e expr.first "this is not a pattern"
 
 and pattern_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
@@ -349,7 +357,7 @@ let absorb row (pattern, slot) =
     | P_dot expr -> { row with dots = (expr, slot) :: row.dots }
     | P_as (name, token, inner) ->
         go { row with bindings = { name; slot; token } :: row.bindings } inner
-    | (P_con _ | P_absurd _) as pattern ->
+    | (P_con _ | P_literal _ | P_absurd _) as pattern ->
         { row with active = row.active @ [ (pattern, slot) ] }
   in
   go row pattern

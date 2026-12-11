@@ -35,7 +35,9 @@ let rec compare_patterns core earlier later =
       if List.exists (fun id -> List.mem id right) left then
         compare_arguments core left_fields right_fields
       else Disjoint
-  | P_con _, (P_var _ | P_wild | P_dot _) -> Specialized
+  | P_literal (left, _), P_literal (right, _) ->
+      if Core.equal_literals left right then More_patterns else Disjoint
+  | (P_con _ | P_literal _), (P_var _ | P_wild | P_dot _) -> Specialized
   | P_absurd _, _ | _, P_absurd _ -> Disjoint
   | _ -> More_patterns
 

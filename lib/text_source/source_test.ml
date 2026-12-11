@@ -1,5 +1,5 @@
 let describe, require, equal_string = Test.(describe, require, equal_string)
-let same, fail, failf = Test.(same, fail, failf)
+let same, fail, failf, assert_eq = Test.(same, fail, failf, assert_eq)
 
 let () =
   describe "source" @@ fun it ->
@@ -130,9 +130,14 @@ let () =
               Source.equal_slice left ~start (Source.of_string other)
                 ~other_start ~length
             in
+            let prefix other =
+              Source.common_prefix left ~start (Source.of_string other)
+                ~other_start ~length
+            in
             require
               (matches (Bytes.to_string right))
               "equal unaligned ranges differ";
+            assert_eq ~expected:length (prefix (Bytes.to_string right));
             for index = 0 to length - 1 do
               let at = other_start + index in
               let original = Bytes.get right at in
@@ -140,6 +145,7 @@ let () =
               require
                 (not (matches (Bytes.to_string right)))
                 "a differing byte did not change equality";
+              assert_eq ~expected:index (prefix (Bytes.to_string right));
               Bytes.set right at original
             done
           done
@@ -154,6 +160,9 @@ let () =
                (Source.equal_slice snapshot ~start snapshot ~other_start:0
                   ~length:removed))
             "an overflowing comparison range was accepted";
+          assert_eq ~expected:(-1)
+            (Source.common_prefix snapshot ~start snapshot ~other_start:0
+               ~length:removed);
           match Source.replace snapshot ~start ~removed ~inserted:"" with
           | Error Source.Invalid_range -> ()
           | _ ->

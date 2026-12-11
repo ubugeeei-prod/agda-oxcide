@@ -47,6 +47,30 @@ let[@zero_alloc strict] equal_slice (source @ local) ~start (other @ local)
       done;
       offset = length)
 
+let[@zero_alloc strict] common_prefix (source @ local) ~start (other @ local)
+    ~other_start ~length =
+  if
+    (not (contains source ~start ~length))
+    || not (contains other ~start:other_start ~length)
+  then -1
+  else
+    let mutable offset = 0 in
+    let last_word = length - 8 in
+    while
+      offset <= last_word
+      && load64 source (start + offset) = load64 other (other_start + offset)
+    do
+      offset <- offset + 8
+    done;
+    while
+      offset < length
+      && String.unsafe_get source (start + offset)
+         = String.unsafe_get other (other_start + offset)
+    do
+      offset <- offset + 1
+    done;
+    offset
+
 let replace source ~start ~removed ~inserted =
   if not (contains source ~start ~length:removed) then Error Invalid_range
   else

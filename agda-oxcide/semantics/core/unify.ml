@@ -307,6 +307,13 @@ and constructor_headed st id =
     | Bind rest -> leaves rest (VRigid (size, []) :: env) (size + 1)
     | Bound (term, rest) -> leaves rest (eval st env term :: env) (size + 1)
     | Unreachable -> true
+    | Split_literal { cases; fallback; _ } ->
+        leaves fallback env size
+        && Array.for_all
+             (fun (_, subtree) ->
+               tick st;
+               leaves subtree env size)
+             cases
     | Split { branches; _ } ->
         Array.for_all
           (function
@@ -391,6 +398,11 @@ and returns_distinct_head st id spine =
     | Bind rest, EApp argument :: arguments ->
         leaves (Some argument :: env) arguments rest
     | Bound (_, rest), _ -> leaves (None :: env) arguments rest
+    | Split_literal { cases; fallback; _ }, _ ->
+        leaves env arguments fallback
+        && Array.for_all
+             (fun (_, subtree) -> leaves env arguments subtree)
+             cases
     | Split { branches; _ }, _ ->
         Array.for_all
           (function

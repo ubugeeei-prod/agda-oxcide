@@ -63,6 +63,10 @@ let rec compare_size core size argument pattern =
 let rec tree_arity = function
   | Bind rest -> 1 + tree_arity rest
   | Bound (_, rest) -> tree_arity rest
+  | Split_literal { cases; fallback; _ } ->
+      Array.fold_left
+        (fun arity (_, subtree) -> max arity (tree_arity subtree))
+        (tree_arity fallback) cases
   | Split { branches; _ } ->
       Array.fold_left
         (fun arity branch ->
@@ -188,6 +192,14 @@ let check e group =
         walk caller rest (shape env term :: env) (size + 1) parameters
     | Unreachable -> ()
     | Body term -> calls caller (patterns env size parameters) env size term
+    | Split_literal { cases; fallback; _ } ->
+        (* Strings and characters have no constructor fields to descend into. *)
+        Array.iter
+          (fun (_, subtree) ->
+            Core.tick core;
+            walk caller subtree env size parameters)
+          cases;
+        walk caller fallback env size parameters
     | Split { slot; data; branches; index_refinements } ->
         let info = Option.get (datatype_of e data) in
         let descend ordinal subtree ~refresh env size =
