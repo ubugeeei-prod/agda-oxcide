@@ -69,6 +69,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm check
+          pnpm unit
           pnpm build
           pnpm exec playwright install --with-deps chromium
           pnpm test
