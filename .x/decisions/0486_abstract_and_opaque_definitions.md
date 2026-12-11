@@ -33,8 +33,11 @@ The clauses of a sealed definition are checked in its own scope: the
 abstract scope of the current module, or the unfolding set of its block.
 Type signatures are checked in the scope around them, which is concrete at
 the top level. So signatures never unfold a sealed name, even inside the
-block (`ch20/ex09`, `ch21/ex15`). Termination checking discloses the
-functions of the group it checks.
+block (`ch20/ex09`, `ch21/ex15`). An abstract data or record declaration
+is checked whole in the abstract scope, its signature included, as
+upstream's `inConcreteOrAbstractMode` does. A datatype in an opaque block
+stays transparent and is checked in the scope around it. Termination
+checking discloses the functions of the group it checks.
 
 ## Representation: withhold, do not ask
 

@@ -214,6 +214,12 @@ and declare_one e ctx (declaration : Parse.declaration) =
       | Parse.Instance_block -> instances e ctx token inner
       | Parse.Field ->
           fail e token "a field block belongs in a record declaration")
+  | (Parse.Data _ | Parse.Record _)
+    when e.sealing = Sealing_abstract && not e.unfolding.abstract ->
+      (* Like upstream, an abstract datatype is checked where abstract
+         definitions unfold, its signature included. *)
+      with_unfolding e { concrete with abstract = true } (fun () ->
+          declare_one e ctx declaration)
   | Parse.Data { name; params; signature; constructors } ->
       data e ctx token name params signature constructors
   | Parse.Record { name; params; signature; body } ->

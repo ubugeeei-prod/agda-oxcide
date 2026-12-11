@@ -739,7 +739,21 @@ b = refl
         "cannot split on abstract data type D";
       rejects (block ^ "u : (a b : U) → a ≡ b\nu a b = refl\n") "!=<";
       accepts
-        (block ^ "  d : D\n  d = c\n  u : (a b : U) → a ≡ b\n  u a b = refl\n"));
+        (block ^ "  d : D\n  d = c\n  u : (a b : U) → a ≡ b\n  u a b = refl\n");
+      (* An abstract datatype is checked where abstract definitions unfold,
+         a transparent one is not. *)
+      let alias = "abstract\n  T : Set₁\n  T = Set\n  N : Set\n  N = ℕ\n" in
+      accepts
+        (alias
+       ^ "  data E : T where\n\
+         \    e : (n : N) → n ≡ 0 → E\n\
+         \  record S : Set where\n\
+         \    field\n\
+         \      n : N\n\
+         \      zero-n : n ≡ 0\n");
+      rejects
+        (alias ^ "data E : Set where\n  e : (n : N) → n ≡ 0 → E\n")
+        "Nat !=< N");
   it "should seal where helpers and check termination through seals" (fun () ->
       rejects
         "abstract\n\
