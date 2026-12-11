@@ -119,6 +119,26 @@ data Bad : Set where
            "T Bad");
       accepts
         (nested "data T (A : Set) : Set where\n  t : List A → T A" "T Bad");
+      (* An occurrence anywhere in an argument of a negative parameter
+         counts, also in a codomain, an application, or a lambda. *)
+      let families =
+        negative
+        ^ "data Neg′ (F : ℕ → Set) : Set where\n\
+          \  neg : (F 0 → ℕ) → Neg′ F\n\
+           data Pos′ (F : ℕ → Set) : Set where\n\
+          \  pos : F 0 → Pos′ F\n"
+      in
+      let field argument =
+        nested
+          (families ^ "data T (A : Set) : Set where\n  t : " ^ argument
+         ^ " → T A")
+          "T Bad"
+      in
+      List.iter
+        (fun argument ->
+          rejects (field argument) "Bad is not strictly positive")
+        [ "Neg (ℕ → A)"; "Neg (List A)"; "Neg′ (λ n → A)" ];
+      accepts (field "Pos′ (λ n → A)");
       (* A recursive occurrence in its own position, but at another type. *)
       rejects
         (nested
