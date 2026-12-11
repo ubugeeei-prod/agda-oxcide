@@ -692,6 +692,22 @@ applied = refl
           y : ℕ → ℕ\n\
           y = m\n")
         "!=<";
+      (* A macro applied to more arguments than it takes is checked against
+         the type before its tactic runs. Agda 2.8.0 rejects the first with
+         [String != Nat] and accepts the second. *)
+      let identity =
+        "macro\n\
+        \  idm : Term → TC ⊤\n\
+        \  idm h = unify h (lam visible (abs \"x\" (var 0 [])))\n"
+      in
+      rejects (operations ^ identity ^ "y : ℕ\ny = idm \"s\"\n") "!=< Nat";
+      accepts
+        (operations ^ identity
+       ^ "open import Agda.Builtin.Equality\n\
+          y : ℕ\n\
+          y = idm 3\n\
+          ok : y ≡ 3\n\
+          ok = refl\n");
       rejects
         (operations
        ^ "isDef : Term → ℕ\n\

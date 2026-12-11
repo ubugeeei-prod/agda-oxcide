@@ -25,8 +25,12 @@ agx follows Agda 2.8.0's `checkMacroType` and the macro case of
   as Agda's `unEl t == tTerm` is.
 - Checked against a type and with no arguments left, the hole has that
   type. Otherwise the hole's type is a new metavariable and the remaining
-  arguments are applied to it. A hidden function type is met by inserting
-  a hidden lambda first, as for any other expression.
+  arguments are applied to it. That application is checked against the
+  type before the tactic runs, as Agda checks `unquote v a b` against it.
+  agx first left it unchecked, and accepted `x : Nat; x = id "s"` for the
+  identity macro `id`, which Agda rejects with `String != Nat`
+  (`ch49/ex29_extra_arguments_meet_the_type`). A hidden function type is
+  met by inserting a hidden lambda first, as for any other expression.
 - A recursive call in a macro's own clauses runs the macro before it has
   clauses. The computation is stuck, which Agda reports as a non-canonical
   computation. agx gives the same error.

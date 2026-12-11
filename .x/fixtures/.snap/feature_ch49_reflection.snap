@@ -26,3 +26,4 @@ ex25_reject_erased_alias_use	reject	rejected	ch49_reflection/ex25_reject_erased_
 ex26_reject_ambiguous_alias_constructors	reject	rejected	ch49_reflection/ex26_reject_ambiguous_alias_constructors.agda:18:7: typing: ambiguous constructor
 ex27_normalised_tc_terms	accept	accepted
 ex28_reject_word64_tc_shape	reject	unsupported	ch49_reflection/ex28_reject_word64_tc_shape.agda:20:8: typing: unsupported: a metaprogram that inspects a withheld reflection
+ex29_extra_arguments_meet_the_type	reject	rejected	ch49_reflection/ex29_extra_arguments_meet_the_type.agda:25:9: typing: primStringType !=< Nat

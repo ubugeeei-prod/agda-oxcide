@@ -941,5 +941,8 @@ let macro e ctx (atom : Parse.expr) trees expected =
       let applied, type_ =
         Expression.apply_arguments e ctx token hole hole_type rest
       in
+      (* As Agda checks the application against the type, before the
+         tactic runs. *)
+      Option.iter (Session.unify e ctx token type_) expected;
       run_on_hole r ctx (eval e ctx tactic) hole hole_type;
       (applied, type_, [])
