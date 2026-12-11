@@ -205,6 +205,8 @@ The [OxCaml article experiments](history/2026_12_11_oxcaml_article_checks/README
 compare span representations, borrowed source ranges, and scan inputs.
 The [upstream standard library comparison](history/2026_12_11_stdlib_upstream/README.md)
 measures the same accepted roots from source and with existing upstream interfaces.
+The [application allocation comparison](history/2026_12_11_application_allocations/README.md)
+measures temporary evaluator allocation and its effect on standard-library checks.
 
 ## Continuous collection
 

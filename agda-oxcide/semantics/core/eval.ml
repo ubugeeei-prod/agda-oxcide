@@ -191,7 +191,7 @@ let rec eval st env term =
   | Pi (binder, domain, body) -> VPi (binder, eval st env domain, { env; body })
   | App (fn, argument) -> (
       match fn with
-      | App _ | Def _ -> eval_application st env fn [ eval st env argument ]
+      | App _ | Def _ -> eval_application st env fn (eval st env argument) []
       | _ -> apply st (eval st env fn) (eval st env argument))
   | Proj (record, field, projection) ->
       project st (eval st env record) field projection
@@ -203,12 +203,23 @@ and eval_sort st env = function
   | Proposition level -> VProposition (eval st env level)
   | Omega level -> VOmega level
 
-and eval_application st env head arguments =
+(* Hold the first argument separately. Neutral globals can build their
+   retained spine directly, without boxing that argument in a temporary list. *)
+and eval_application st env head first rest =
   match head with
   | App (fn, argument) ->
-      eval_application st env fn (eval st env argument :: arguments)
-  | Def id -> apply_global st id arguments
-  | _ -> List.fold_left (apply st) (eval st env head) arguments
+      eval_application st env fn (eval st env argument) (first :: rest)
+  | Def id -> (
+      match st.globals.(id).definition with
+      | Axiom | Datatype _ ->
+          let spine =
+            List.fold_left
+              (fun spine value -> EApp value :: spine)
+              [ EApp first ] rest
+          in
+          VDef (id, spine)
+      | definition -> apply_definition st id definition (first :: rest))
+  | _ -> List.fold_left (apply st) (apply st (eval st env head) first) rest
 
 and global_value st id =
   match st.globals.(id).definition with
@@ -218,7 +229,10 @@ and global_value st id =
   | _ -> VDef (id, [])
 
 and apply_global st id arguments =
-  match st.globals.(id).definition with
+  apply_definition st id st.globals.(id).definition arguments
+
+and apply_definition st id definition arguments =
+  match definition with
   | Function fn -> (
       match fn.tree with
       | None -> VBlocked (id, spine_of arguments, undefined id)
@@ -226,11 +240,11 @@ and apply_global st id arguments =
           let fast =
             match fn.builtin with
             | Some builtin -> builtin_nat st builtin arguments
-            | None -> None
+            | None -> Null
           in
           match fast with
-          | Some value -> value
-          | None ->
+          | This value -> value
+          | Null ->
               enter st;
               let value = run st id tree [] 0 arguments arguments in
               st.depth <- st.depth - 1;
@@ -409,8 +423,8 @@ and string_from_list st { nil; cons } value =
 
 and builtin_nat st builtin arguments =
   let boolean value =
-    if st.bool_true < 0 || st.bool_false < 0 then None
-    else Some (VCon ((if value then st.bool_true else st.bool_false), []))
+    if st.bool_true < 0 || st.bool_false < 0 then Null
+    else This (VCon ((if value then st.bool_true else st.bool_false), []))
   in
   match (builtin, arguments) with
   | (Nat_plus | Nat_minus | Nat_times | Nat_equal | Nat_less), [ left; right ]
@@ -418,29 +432,29 @@ and builtin_nat st builtin arguments =
       match (force st left, force st right) with
       | VLit (Nat left), VLit (Nat right) -> (
           match builtin with
-          | Nat_plus -> Some (VLit (Nat (checked_add left right)))
-          | Nat_minus -> Some (VLit (Nat (max 0 (left - right))))
-          | Nat_times -> Some (VLit (Nat (checked_mul left right)))
+          | Nat_plus -> This (VLit (Nat (checked_add left right)))
+          | Nat_minus -> This (VLit (Nat (max 0 (left - right))))
+          | Nat_times -> This (VLit (Nat (checked_mul left right)))
           | Nat_equal -> boolean (left = right)
           | Nat_less -> boolean (left < right)
-          | Nat_div_helper | Nat_mod_helper -> None)
-      | _ -> None)
+          | Nat_div_helper | Nat_mod_helper -> Null)
+      | _ -> Null)
   | (Nat_div_helper | Nat_mod_helper), [ k; m; n; j ] -> (
       match (force st k, force st m, force st n, force st j) with
       | VLit (Nat k), VLit (Nat m), VLit (Nat n), VLit (Nat j) ->
           let divisor = checked_add m 1 in
           if builtin = Nat_div_helper then
             if n > j then
-              Some
+              This
                 (VLit
                    (Nat
                       (checked_add k
                          (checked_add (n - j - 1) divisor / divisor))))
-            else Some (VLit (Nat k))
-          else if n > j then Some (VLit (Nat ((n - j - 1) mod divisor)))
-          else Some (VLit (Nat (checked_add k n)))
-      | _ -> None)
-  | _ -> None
+            else This (VLit (Nat k))
+          else if n > j then This (VLit (Nat ((n - j - 1) mod divisor)))
+          else This (VLit (Nat (checked_add k n)))
+      | _ -> Null)
+  | _ -> Null
 
 and run st id tree env size arguments all =
   match tree with

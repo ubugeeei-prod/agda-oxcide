@@ -121,6 +121,15 @@ let () =
       require
         (normal st (App (App (constant, set), Def level_type)) = set)
         "the wrong variable was returned");
+  it "should quote neutral applications in their original argument order"
+    (fun () ->
+      let st = create () in
+      let binder = explicit "_" in
+      let head =
+        add st "opaque" (Pi (binder, set, Pi (binder, set, set))) Axiom
+      in
+      let term = App (App (Def head, Lit (Nat 17)), Lit (Nat 25)) in
+      assert_eq ~expected:term (normal st term));
   it "should ensure that case trees dispatch on constructors" (fun () ->
       let st = create () in
       let _, zero, suc, plus = naturals st in
