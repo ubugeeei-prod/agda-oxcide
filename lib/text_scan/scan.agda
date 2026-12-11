@@ -131,9 +131,114 @@ always n block = true
 always-sound : Sound always
 always-sound n block ()
 
--- That the zero-lane mask of the word search is a sound test for machine
--- integers is not proved here; the executable cases compare it with the
--- scalar search over every byte value, lane, and range.
+------------------------------------------------------------------------
+-- The zero-lane word test
+
+-- `contains_byte` computes d = word lxor repeated, then
+-- (d - 0x0101…01) land (lnot d) land 0x8080…80 and reports a candidate when
+-- the result is nonzero. The model reads a word as its byte lanes from the
+-- least significant one. The lane difference δ stands for `lxor` and needs
+-- only δ n n ≡ 0. The subtraction of one from every lane is modelled with
+-- the borrow passed from lane to lane, and a lane is marked when the high
+-- bit of its subtraction result and of lnot d are both set.
+--
+-- Not proved here: that 64-bit two's-complement subtraction equals the
+-- lane-wise subtraction with borrows below, that `land 0x80` reads the
+-- high bit of each lane, and that `lxor` satisfies δ n n ≡ 0. The executable
+-- cases compare the word search with the scalar search over every byte
+-- value, lane, and range.
+
+open import Agda.Builtin.Nat using () renaming (_<_ to _<ᵇ_)
+
+-- Subtract one plus the incoming borrow from every lane below 256.
+subtract : Bool → List ℕ → List ℕ
+subtract borrow [] = []
+subtract false (zero ∷ lanes) = 255 ∷ subtract true lanes
+subtract false (suc lane ∷ lanes) = lane ∷ subtract false lanes
+subtract true (zero ∷ lanes) = 254 ∷ subtract true lanes
+subtract true (suc zero ∷ lanes) = 255 ∷ subtract true lanes
+subtract true (suc (suc lane) ∷ lanes) = lane ∷ subtract false lanes
+
+_∧_ : Bool → Bool → Bool
+true ∧ right = right
+false ∧ right = false
+
+_∨_ : Bool → Bool → Bool
+true ∨ right = true
+false ∨ right = right
+
+-- The high bit of the subtracted lane and of the complemented difference.
+markers : List ℕ → List ℕ → List Bool
+markers (low ∷ lows) (difference ∷ differences) =
+  ((127 <ᵇ low) ∧ (difference <ᵇ 128)) ∷ markers lows differences
+markers lows differences = []
+
+any : List Bool → Bool
+any [] = false
+any (marker ∷ rest) = marker ∨ any rest
+
+map : (ℕ → ℕ) → List ℕ → List ℕ
+map f [] = []
+map f (b ∷ bs) = f b ∷ map f bs
+
+word-test : (ℕ → ℕ → ℕ) → ℕ → List ℕ → Bool
+word-test δ n block = any (markers (subtract false lanes) lanes)
+  where
+  lanes = map (δ n) block
+
+∨-right : ∀ left {right} → right ≡ true → (left ∨ right) ≡ true
+∨-right true equal = refl
+∨-right false equal = equal
+
+-- No borrow reaches the lowest zero lane, so its marker is set.
+zero-lane-marked : ∀ lanes → (0 ∈ᵇ lanes) ≡ true →
+  any (markers (subtract false lanes) lanes) ≡ true
+zero-lane-marked (zero ∷ lanes) found = refl
+zero-lane-marked (suc lane ∷ lanes) found =
+  ∨-right _ (zero-lane-marked lanes found)
+
+==-sound : ∀ m n → (m == n) ≡ true → m ≡ n
+==-sound zero zero equal = refl
+==-sound (suc m) (suc n) equal with ==-sound m n equal
+... | refl = refl
+
+-- A lane equal to the needle has a zero difference.
+needle-zero-lane : ∀ (δ : ℕ → ℕ → ℕ) → (∀ n → δ n n ≡ 0) → ∀ n block →
+  (n ∈ᵇ block) ≡ true → (0 ∈ᵇ map (δ n) block) ≡ true
+needle-zero-lane δ self n (b ∷ block) found with b == n in same
+... | true rewrite ==-sound b n same | self n = refl
+... | false with δ n b == 0
+...   | true = refl
+...   | false = needle-zero-lane δ self n block found
+
+data ⊥ : Set where
+
+true≢false : true ≡ false → ⊥
+true≢false ()
+
+sym : ∀ {x y : Bool} → x ≡ y → y ≡ x
+sym refl = refl
+
+trans : ∀ {x y z : Bool} → x ≡ y → y ≡ z → x ≡ z
+trans refl equal = equal
+
+-- The word test is a sound block test for every lane difference that
+-- vanishes on equal bytes.
+word-test-sound : ∀ (δ : ℕ → ℕ → ℕ) → (∀ n → δ n n ≡ 0) → Sound (word-test δ)
+word-test-sound δ self n block cleared with n ∈ᵇ block in found
+... | false = refl
+... | true with () ← true≢false (trans
+  (sym (zero-lane-marked (map (δ n) block)
+    (needle-zero-lane δ self n block found))) cleared)
+
+-- So the word search returns the scalar result for any cut into blocks.
+word-find : ∀ (δ : ℕ → ℕ → ℕ) → (∀ n → δ n n ≡ 0) → ∀ n blocks tail →
+  blockwise (word-test δ) n blocks tail ≡ find n (concat blocks ++ tail)
+word-find δ self = blockwise-find (word-test δ) (word-test-sound δ self)
+
+-- A one lane above a zero lane is a false candidate: the borrow marks it.
+_ : markers (subtract false (0 ∷ 1 ∷ [])) (0 ∷ 1 ∷ []) ≡ true ∷ true ∷ []
+_ = refl
 
 -- A printable run is a prefix whose bytes all pass the ASCII and delimiter
 -- predicate. Use the same model for any choice of delimiters.

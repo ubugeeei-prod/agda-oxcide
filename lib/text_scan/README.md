@@ -12,8 +12,12 @@ first occurrence is reported exactly. It then proves that skipping whole blocks
 cleared by any test that has no false negatives returns what the scalar search
 returns, for every way of cutting the text into blocks. That is the argument
 for seven lanes in a word and would be the same for sixteen in a vector
-register. That the zero-lane mask is such a test for machine integers is not
-yet proved. Exhaustive target-byte/lane/range
+register. For the zero-lane mask it models each word as byte lanes with a
+borrow passed between lanes and proves that the lowest lane equal to the
+needle is always marked, so the mask has no false negatives
+(`word-test-sound`, `word-find`). That 64-bit subtraction, `lnot`, and the
+high-bit mask act lane by lane as modelled is not proved. Exhaustive
+target-byte/lane/range
 tests and randomized differential cases compare the SWAR implementation to the
 scalar implementation, including high bytes and NUL.
 
