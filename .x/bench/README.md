@@ -613,3 +613,20 @@ warnings. The baseline is `885219c6`. Measurements use alternating fresh
 
 [Samples](history/2026_12_12_constructor_usage.csv) ·
 [Decision](../decisions/0529_constructor_and_synonym_warnings.md)
+
+## Checking Prop arguments of cubical indexed clauses
+
+The fixture enables `--cubical --prop`, declares a datatype `At : S → Set`
+with a single constructor `here : At s`, and defines 4,096 functions
+`f : (x : S) → At x → S → S` with `f .s here y = y`. Both release
+binaries report the same 4,102 definitions and no warnings. The baseline
+is `6876ea15`. Measurements use fresh alternating `agx check` processes
+on Apple M5, Darwin arm64, and OxCaml 5.4.0+ox.
+
+| Comparison | Pairs | Baseline median | Changed median | Median peak RSS |
+| --- | ---: | ---: | ---: | --- |
+| Examine the index before the suffix | 15 | 27.14 ms | 28.64 ms | 30.69 → 30.80 MiB |
+| Inspect the index only for a Prop domain | 15 | 29.41 ms | 29.41 ms | 30.70 → 30.91 MiB |
+
+[Samples](history/2026_12_12_prop_transport.csv) ·
+[Decision](../decisions/0532_prop_upstream_cases.md)
