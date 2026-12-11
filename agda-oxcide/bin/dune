@@ -16,6 +16,7 @@
   agx-syntax.parse
   agx-semantics.check
   agx-semantics.dump
+  agx-native.lower
   agx-native.clif_dump
   agx-fmt
   agx-lint

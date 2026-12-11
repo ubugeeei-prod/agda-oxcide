@@ -49,6 +49,12 @@ checks with those candidates installed. It never modifies the input. Search and
 goal budgets are shared across files; `--max-search` controls search work. This
 is not yet general application, equality, or metavariable proof search.
 
+`agx run FILE` checks one file or `-` and executes the top-level `main` in
+the [supported Bool and Nat subset](../native/README.md). It prints `true`,
+`false`, or a decimal natural followed by a newline. Every successful value
+returns status 0. The command uses the same checked entry and lowering as
+`agx dump clif`, with the usual source and typing budgets.
+
 `agx lsp` serves the initial language server over framed standard input/output.
 It shares cached analysis across diagnostics, formatting, and document symbols.
 See [the LSP implementation](../lsp/README.md) for capabilities and bounds.

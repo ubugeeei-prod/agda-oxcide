@@ -1,6 +1,9 @@
 @@ portable
 
-type error = Unsupported of string | Limit of string | Backend_error of string
+type error = Lower.error =
+  | Unsupported of string
+  | Limit of string
+  | Backend_error of string
 
 val render : max_bytes:int -> Check.t -> entry:int -> (string, error) result
 (** Lower one checked Bool or Nat entry and return a complete human-readable

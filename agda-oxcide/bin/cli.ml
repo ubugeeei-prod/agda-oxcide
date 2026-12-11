@@ -5,6 +5,7 @@ let ( let+ ) result f = Result.map f result
 
 let usage =
   "Usage: agx <check|fmt|lint|prove> [OPTIONS] FILE...\n\
+  \       agx run [OPTIONS] FILE\n\
   \       agx dump <lossless|hir|clif> [OPTIONS] FILE\n\
   \       agx lsp"
 
@@ -12,6 +13,11 @@ let dump_usage =
   "Usage: agx dump <lossless|hir|clif> [OPTIONS] FILE\n\n\
    Print a human-readable dump for inspection and snapshot review.\n\
    CLIF lowers the checked module's top-level main."
+
+let run_usage =
+  "Usage: agx run [OPTIONS] FILE\n\n\
+   Execute the checked module's top-level Bool or Nat main and print its \
+   result."
 
 type dump = Lossless | Hir | Clif
 type dump_request = { stage : dump; max_dump_bytes : int }
@@ -21,6 +27,7 @@ type command_kind =
   | Formatting
   | Linting
   | Proving
+  | Running
   | Dumping of dump
 
 type input_files = { first : string; rest : string list }
@@ -31,6 +38,7 @@ type command =
   | Check_format of input_files
   | Lint of input_files
   | Prove of { files : input_files; max_search : int }
+  | Run of string
   | Dump of dump_request * string
 
 type color = Auto | Always | Never
@@ -92,6 +100,9 @@ let diagnostic_without_span kind message : Check.diagnostic =
     column = 1;
     message;
   }
+
+let resource_failure display message =
+  diagnostic_failure display (diagnostic_without_span Check.Resource message)
 
 let with_source ~read_source ~max_bytes budget path use =
   let display = if path = "-" then "<stdin>" else one_line path in
@@ -337,12 +348,22 @@ let native_entry checked path =
   in
   find (Check.Hir.global_count checked - 1)
 
-let dump_ir ~path ~display ~max_bytes ~check { stage; max_dump_bytes } source =
-  let dump_resource message =
-    Error
-      (diagnostic_failure display
-         (diagnostic_without_span Check.Resource message))
+let with_native_entry ~path ~display ~check source use =
+  let* checked = check source in
+  let* entry =
+    match native_entry checked path with
+    | Some entry -> Ok entry
+    | None -> Error (Native_rejection (display, "expected a top-level main"))
   in
+  use checked ~entry
+  |> Result.map_error (function
+       | Lower.Limit reason -> resource_failure display reason
+       | Lower.Unsupported reason ->
+           Native_rejection (display, "cannot lower main: " ^ reason)
+       | Lower.Backend_error reason -> Internal reason)
+
+let dump_ir ~path ~display ~max_bytes ~check { stage; max_dump_bytes } source =
+  let dump_resource message = Error (resource_failure display message) in
   match stage with
   | Lossless -> (
       let tokens = Lex.scan ~max_bytes source in
@@ -363,20 +384,9 @@ let dump_ir ~path ~display ~max_bytes ~check { stage; max_dump_bytes } source =
       match Hir_dump.render ~max_bytes:max_dump_bytes checked with
       | Ok text -> Ok text
       | Error error -> dump_resource (Hir_dump.error_message error))
-  | Clif -> (
-      let* checked = check source in
-      let* entry =
-        match native_entry checked path with
-        | Some entry -> Ok entry
-        | None ->
-            Error (Native_rejection (display, "expected a top-level main"))
-      in
-      match Clif_dump.render ~max_bytes:max_dump_bytes checked ~entry with
-      | Ok text -> Ok text
-      | Error (Clif_dump.Limit reason) -> dump_resource reason
-      | Error (Clif_dump.Unsupported reason) ->
-          Error (Native_rejection (display, "cannot lower main: " ^ reason))
-      | Error (Clif_dump.Backend_error reason) -> Error (Internal reason))
+  | Clif ->
+      with_native_entry ~path ~display ~check source
+        (Clif_dump.render ~max_bytes:max_dump_bytes)
 
 let lint_source ~mode ~color ~display ~source tokens =
   let result = Lint.inspect tokens in
@@ -474,7 +484,7 @@ let parse_request mode arguments =
                   max_dump_bytes := value),
               "N Maximum dump bytes (up to 1 MiB)" );
           ]
-      | Checking | Formatting | Linting | Proving -> [])
+      | Checking | Formatting | Linting | Proving | Running -> [])
     @ [
         ( "--diagnostics",
           Arg.Symbol
@@ -508,7 +518,10 @@ let parse_request mode arguments =
   in
   Arg.parse_argv ~current:(ref 0) arguments options
     (fun file -> files := file :: !files)
-    (match mode with Dumping _ -> dump_usage | _ -> usage);
+    (match mode with
+    | Dumping _ -> dump_usage
+    | Running -> run_usage
+    | _ -> usage);
   let files =
     match List.rev !files with
     | [] -> raise (Arg.Bad "expected at least one file")
@@ -529,6 +542,7 @@ let parse_request mode arguments =
              "fmt writes one file to stdout; use --check for multiple files")
     | Linting -> Lint files
     | Proving -> Prove { files; max_search = !max_search }
+    | Running -> Run (single_file "run expects exactly one file")
     | Dumping stage ->
         Dump
           ( { stage; max_dump_bytes = !max_dump_bytes },
@@ -555,6 +569,9 @@ let execute ~reader
   in
   let budget = { steps = max_steps; bytes = byte_budget } in
   let read_import path ~limit = read (Import path) ~limit in
+  let check ~path ~display =
+    check_source ~read_import ~max_bytes ~includes budget ~path ~display
+  in
   let process run path =
     with_source ~read_source:read ~max_bytes budget path (fun ~display source ->
         try run ~path ~display source
@@ -655,13 +672,28 @@ let execute ~reader
             write_stdout (Printf.sprintf "no goals %s\n" display))
         files
       |> finish
+  | Run file ->
+      process
+        (fun ~path ~display source ->
+          let+ value =
+            with_native_entry ~path ~display ~check:(check ~path ~display)
+              source (fun checked ~entry ->
+                Result.bind (Lower.lower checked ~entry) Lower.run)
+          in
+          write_stdout
+            (match value with
+            | Lower.Bool true -> "true\n"
+            | Lower.Bool false -> "false\n"
+            | Lower.Nat value -> string_of_int value ^ "\n"))
+        file
+      |> finish
   | Dump (request, file) ->
       process
         (fun ~path ~display source ->
-          let check =
-            check_source ~read_import ~max_bytes ~includes budget ~path ~display
+          let+ text =
+            dump_ir ~path ~display ~max_bytes ~check:(check ~path ~display)
+              request source
           in
-          let+ text = dump_ir ~path ~display ~max_bytes ~check request source in
           write_stdout text)
         file
       |> finish
@@ -674,6 +706,10 @@ let main ~reader arguments =
   match Array.to_list arguments with
   | [ _; "--help" ] | [ _; "-h" ] -> print_line usage
   | [ _; "--version" ] -> print_line "agx (development)"
+  | _ :: "run" :: _ ->
+      use_binary_streams ();
+      parse_request Running (Array.sub arguments 1 (Array.length arguments - 1))
+      |> execute ~reader
   | [ _; "dump"; ("--help" | "-h") ] -> print_line dump_usage
   | _ :: "dump" :: (("lossless" | "hir" | "clif") as stage) :: _ ->
       use_binary_streams ();

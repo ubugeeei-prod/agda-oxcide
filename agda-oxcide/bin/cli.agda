@@ -2,6 +2,7 @@
 
 module cli where
 
+open import Agda.Builtin.Bool using (Bool; false; true)
 open import Agda.Builtin.Nat using (Nat)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Equality using (_≡_; refl)
@@ -34,8 +35,8 @@ hit-stops source rest = refl
 -- The model takes the candidate results as input. The executable tests
 -- exercise path resolution, read limits, and status and output ordering.
 
--- A CLIF response reaches stdout only after a successful complete check and
--- a successful native dump of the local entry.
+-- A native response reaches stdout only after the complete source checks and
+-- the selected operation succeeds on the local entry.
 data Check : Set where
   rejected checked : Check
 
@@ -50,21 +51,44 @@ data Publication : Set where
   withheld : Publication
   written : Nat → Publication
 
-publish-clif : Check → Entry → Native → Publication
-publish-clif checked local (rendered bytes) = written bytes
-publish-clif _ _ _ = withheld
+publish-native : Check → Entry → Native → Publication
+publish-native checked local (rendered bytes) = written bytes
+publish-native _ _ _ = withheld
 
 reject-withholds : (entry : Entry) (result : Native) →
-  publish-clif rejected entry result ≡ withheld
+  publish-native rejected entry result ≡ withheld
 reject-withholds entry result = refl
 
 missing-withholds : (result : Native) →
-  publish-clif checked missing result ≡ withheld
+  publish-native checked missing result ≡ withheld
 missing-withholds result = refl
 
-limit-withholds : publish-clif checked local limited ≡ withheld
+limit-withholds : publish-native checked local limited ≡ withheld
 limit-withholds = refl
 
 complete-publishes : (bytes : Nat) →
-  publish-clif checked local (rendered bytes) ≡ written bytes
+  publish-native checked local (rendered bytes) ≡ written bytes
 complete-publishes bytes = refl
+
+data Value : Set where
+  boolean : Bool → Value
+  natural : Nat → Value
+
+data Execution : Set where
+  unsupported exhausted broken : Execution
+  complete : Value → Execution
+
+status : Execution → Nat
+status unsupported = 1
+status exhausted = 3
+status broken = 70
+status (complete value) = 0
+
+false-succeeds : status (complete (boolean false)) ≡ 0
+false-succeeds = refl
+
+true-succeeds : status (complete (boolean true)) ≡ 0
+true-succeeds = refl
+
+natural-succeeds : (n : Nat) → status (complete (natural n)) ≡ 0
+natural-succeeds n = refl

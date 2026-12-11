@@ -4,8 +4,11 @@
 one module, either to executable JIT memory or a host object exporting
 `agx_entry`. Both routes use the same builder and always run the Cranelift
 verifier. The initial API exposes I64 constants, arithmetic, comparisons,
-direct calls, block parameters, and branches. `agx dump clif FILE` uses this
-builder to inspect the checked Boolean or natural computation named `main`.
+direct calls, block parameters, and branches. `agx run FILE` and
+`agx dump clif FILE` share the checked `main` selection and `Lower` admission.
+Run verifies and executes the bounded function, then releases its machine code.
+The dump verifies the same lowered computation and writes official CLIF for
+inspection.
 
 `Lower_bool` lowers closed, zero-argument computations from checked HIR into
 one native function. It encodes the checked builtin Boolean constructors as

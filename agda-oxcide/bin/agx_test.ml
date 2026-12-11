@@ -231,11 +231,14 @@ main = (8 + 9) * 3 - 9
              main : Nat\n\
              main = 42\n";
           write root "module Root where\nopen import Support\n";
-          let missing =
-            run_with_exit 1 [ "dump"; "clif"; "--diagnostics"; "compact"; root ]
-          in
-          equal_string ~expected:"" missing.stdout;
-          containing missing.stderr "native: expected a top-level main";
+          List.iter
+            (fun command ->
+              let missing =
+                run_with_exit 1 (command @ [ "--diagnostics"; "compact"; root ])
+              in
+              equal_string ~expected:"" missing.stdout;
+              containing missing.stderr "native: expected a top-level main")
+            [ [ "dump"; "clif" ]; [ "run" ] ];
           write root
             {|module Root where
 open import Agda.Builtin.Nat
@@ -248,29 +251,85 @@ main : Nat
 main = 7
 |};
           let local = run_with_exit 0 [ "dump"; "clif"; root ] in
-          containing local.stdout "iconst.i64 7"));
-  it "should withhold CLIF for unchecked source and unsupported entries"
+          containing local.stdout "iconst.i64 7";
+          equal_string ~expected:"7\n" (run_with_exit 0 [ "run"; root ]).stdout));
+  it
+    "should withhold native output for unchecked source and unsupported entries"
     (fun () ->
-      let run source =
+      let reject command source =
         let result =
           run_with_exit ~input:source 1
-            [ "dump"; "clif"; "--diagnostics"; "compact"; "-" ]
+            (command @ [ "--diagnostics"; "compact"; "-" ])
         in
         equal_string ~expected:"" result.stdout;
         result.stderr
       in
+      let reject_both source message =
+        let dump = reject [ "dump"; "clif" ] source in
+        let run = reject [ "run" ] source in
+        containing dump message;
+        equal_string ~expected:dump run
+      in
       let base = "open import Agda.Builtin.Nat\nmain : Nat\nmain = 42\n" in
-      containing (run (base ^ "bad : Nat\nbad = ?\n")) "unsolved goal";
-      containing
-        (run "open import Agda.Builtin.Nat\npostulate main : Nat\n")
+      reject_both (base ^ "bad : Nat\nbad = ?\n") "unsolved goal";
+      reject_both "open import Agda.Builtin.Nat\npostulate main : Nat\n"
         "native: cannot lower main";
-      containing (run "main : Set₁\nmain = Set\n") "native: cannot lower main";
+      reject_both "main : Set₁\nmain = Set\n" "native: cannot lower main";
+      reject_both
+        {|open import Agda.Builtin.Nat
+
+copy : Nat → Nat
+copy zero = zero
+copy (suc n) = suc (copy n)
+
+main : Nat
+main = copy 3
+|}
+        "native: cannot lower main";
       let overflow =
         Printf.sprintf
           "open import Agda.Builtin.Nat\nmain : Nat\nmain = %d + 1\n" max_int
       in
-      containing (run overflow)
+      reject_both overflow
         "natural intermediate exceeds the native representation");
+  it
+    "should print checked Boolean and natural run results with successful \
+     status" (fun () ->
+      let run source expected =
+        let result =
+          run_with_exit ~environment:without_path ~input:source 0 [ "run"; "-" ]
+        in
+        equal_string ~expected result.stdout;
+        equal_string ~expected:"" result.stderr
+      in
+      let boolean = "open import Agda.Builtin.Bool\nmain : Bool\nmain = " in
+      run (boolean ^ "true\n") "true\n";
+      run (boolean ^ "false\n") "false\n";
+      let natural = "open import Agda.Builtin.Nat\nmain : Nat\nmain = " in
+      run (natural ^ "4 - 9\n") "0\n";
+      run (natural ^ "(8 + 9) * 3 - 9\n") "42\n";
+      run (natural ^ string_of_int max_int ^ "\n") (string_of_int max_int ^ "\n");
+      containing (run_with_exit 0 [ "run"; "--help" ]).stdout "Usage: agx run");
+  it "should enforce run input counts and source and typing budgets" (fun () ->
+      let input = "open import Agda.Builtin.Nat\nmain : Nat\nmain = 42\n" in
+      let bytes = String.length input in
+      let bound limit = [ "run"; "--max-bytes"; string_of_int limit; "-" ] in
+      equal_string ~expected:"42\n"
+        (run_with_exit ~input 0 (bound bytes)).stdout;
+      let over = run_with_exit ~input 3 (bound (bytes - 1)) in
+      equal_string ~expected:"" over.stdout;
+      containing over.stderr "source byte budget exhausted";
+      let exhausted =
+        run_with_exit ~input 3 [ "run"; "--max-steps"; "0"; "-" ]
+      in
+      equal_string ~expected:"" exhausted.stdout;
+      containing exhausted.stderr "resource";
+      ignore (run_with_exit 2 [ "run" ]);
+      ignore (run_with_exit 2 [ "run"; "-"; "-" ]);
+      Exec.with_directory (fun directory ->
+          ignore
+            (run_with_exit 4
+               [ "run"; Filename.concat directory "missing.agda" ])));
   it "should publish CLIF only within the exact output and lowering limits"
     (fun () ->
       let input = "open import Agda.Builtin.Nat\nmain : Nat\nmain = 42\n" in
@@ -287,15 +346,22 @@ main = 7
       let source = Buffer.create 8_192 in
       Buffer.add_string source
         "open import Agda.Builtin.Nat\na0 : Nat\na0 = 0\n";
-      for index = 1 to 256 do
+      for index = 1 to 255 do
         Printf.bprintf source "a%d : Nat\na%d = a%d\n" index index (index - 1)
       done;
-      Buffer.add_string source "main : Nat\nmain = a256\n";
-      let limited =
-        run_with_exit ~input:(Buffer.contents source) 3 [ "dump"; "clif"; "-" ]
+      let input index =
+        Buffer.contents source ^ Printf.sprintf "main : Nat\nmain = a%d\n" index
       in
-      equal_string ~expected:"" limited.stdout;
-      containing limited.stderr "native lowering visit budget exhausted");
+      let exact = run_with_exit ~input:(input 254) 0 [ "run"; "-" ] in
+      equal_string ~expected:"0\n" exact.stdout;
+      List.iter
+        (fun command ->
+          let limited =
+            run_with_exit ~input:(input 255) 3 (command @ [ "-" ])
+          in
+          equal_string ~expected:"" limited.stdout;
+          containing limited.stderr "native lowering visit budget exhausted")
+        [ [ "dump"; "clif" ]; [ "run" ] ]);
   it "should show recoverable syntax and withhold rejected checked HIR"
     (fun () ->
       let malformed =
