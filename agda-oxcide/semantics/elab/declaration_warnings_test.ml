@@ -176,6 +176,59 @@ let () =
             module O (C : let infix 3 q\n\
            \                  z = Set₁ in z) = N C\n"));
 
+  it "should read the let blocks inside each kind of expression" (fun () ->
+      (* Pinned Agda 2.8.0 reports the unknown fixity in each module. *)
+      let nat = "open import Agda.Builtin.Nat renaming (Nat to ℕ)\n" in
+      let block = "let infix 3 q; z = ℕ in z" in
+      List.iter
+        (fun body ->
+          assert_eq ~expected:(Ok [ "[UnknownNamesInFixityDecl]" ])
+            (warnings (nat ^ body)))
+        [
+          "x : Set\nx = " ^ block ^ "\n";
+          "f : (" ^ block ^ ") → ℕ\nf n = n\n";
+          "f : ℕ → ℕ\nf = λ (x : " ^ block ^ ") → x\n";
+          "f : ℕ → ℕ\nf n with (let infix 3 q; z = n in z)\n... | k = k\n";
+          "module N (A : " ^ block ^ ") where\n";
+          "record R (A : " ^ block ^ ") : Set where\n";
+          "record R : Set where\n\
+          \  field a : ℕ\n\
+           f : R → R\n\
+           f r = record (let infix 3 q; z = r in z) { a = 1 }\n";
+        ]);
+
+  it "should know which declarations a private block makes private" (fun () ->
+      (* As pinned Agda 2.8.0 decides. *)
+      assert_eq ~expected:(Ok []) (warnings "private\n  module N where\n");
+      assert_eq ~expected:(Ok []) (warnings "private\n  data D : Set where\n");
+      assert_eq ~expected:(Ok [ "[UselessPrivate]" ])
+        (warnings "data D : Set\nprivate\n  data D where\n");
+      assert_eq
+        ~expected:(Ok [ "[EmptyPostulate]"; "[UselessPrivate]" ])
+        (warnings "private\n  postulate\n");
+      assert_eq ~expected:(Ok [ "[UselessAbstract]" ])
+        (warnings "abstract\n  abstract\n    data D : Set where\n");
+      (* agx does not check instance constructors and fields as Agda does
+         when it registers them, so under -Werror it refuses them. *)
+      let undecided =
+        Error
+          "unsupported: --warning=error, as agx does not decide the warning \
+           InstanceWithExplicitArg here"
+      in
+      assert_eq ~expected:undecided
+        (warnings
+           ~options:
+             "{-# OPTIONS -W ignore -WInstanceWithExplicitArg -Werror #-}\n"
+           "data D : Set where\n  instance c : D\n");
+      assert_eq ~expected:undecided
+        (warnings
+           ~options:
+             "{-# OPTIONS -W ignore -WInstanceWithExplicitArg -Werror #-}\n"
+           "record R : Set where\n  instance constructor mk\n");
+      (* A record's instance constructor is a directive, not a declaration. *)
+      assert_eq ~expected:(Ok [])
+        (warnings "record R : Set where\n  instance constructor mk\n"));
+
   it "should report hidden generalizable variables" (fun () ->
       assert_eq ~expected:(Ok [ "[HiddenGeneralize]" ])
         (warnings "variable\n  {A} : Set\n"));
