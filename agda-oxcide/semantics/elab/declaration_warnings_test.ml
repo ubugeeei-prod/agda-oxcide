@@ -40,7 +40,11 @@ let () =
       assert_eq ~expected:(Ok [ "[UselessPrivate]" ])
         (warnings "private\n  private\n    x = Set\n");
       assert_eq ~expected:(Ok [ "[UselessPrivate]" ])
-        (warnings "x : Set₁\nx = y\n  where\n  private\n    y = Set\n"));
+        (warnings "x : Set₁\nx = y\n  where\n  private\n    y = Set\n");
+      (* Pinned Agda gives no warning for a definition without a signature
+         in an instance block. *)
+      assert_eq ~expected:(Ok [])
+        (warnings "record C : Set where\npostulate c : C\ninstance\n  x = c\n"));
 
   it "should report fixities for names that the block does not declare"
     (fun () ->

@@ -52,12 +52,13 @@ let rec abstracts ~already (declarations : Parse.declaration list) =
     declarations
 
 (* Agda's [mkInstance] changes something: a type signature or postulate that
-   is not an instance yet. *)
+   is not an instance yet, or a definition without a signature, which
+   introduces its name as the standard library's [instance x = e] does. *)
 let rec instantiates ~already (declarations : Parse.declaration list) =
   List.exists
     (fun (declaration : Parse.declaration) ->
       match declaration.decl with
-      | Signature _ | Unquote _ -> not already
+      | Signature _ | Clause _ | Unquote _ -> not already
       | Block (Instance_block, inner) -> instantiates ~already:true inner
       | Block ((Postulate | Mutual | Abstract | Private | Opaque), inner) ->
           instantiates ~already inner
