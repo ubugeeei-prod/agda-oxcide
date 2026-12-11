@@ -39,3 +39,42 @@ In a separate byte-budget check, four roots of 16,770,335 bytes each
 lead with a 7,864-byte shared import. Both binaries emit the same three
 successful results and refuse the fourth import with exit status 3.
 [Paired samples](base_samples.csv) · [Byte-budget replay](byte_parity.json)
+
+## Larger sources
+
+Six alternating pairs also checked the following inputs. Two warmup pairs
+preceded each workload. Every invocation returned the same output and exit
+status as its control. The 46 roots use the ordering from the
+[standard library batch](../2026_12_11_parallel_stdlib_roots/roots.txt).
+
+| Workload | Jobs | Wall ms, before / with reuse | Instructions M, before / with reuse | RSS MiB, before / with reuse |
+| --- | ---: | ---: | ---: | ---: |
+| 32 roots importing `Data.Nat.Properties` | 1 | 17,727 / 18,352 | 124,678 / 124,794 | 135.1 / 152.3 |
+| 46 pinned roots | 1 | 6,836 / 6,489 | 46,359 / 46,365 | 124.6 / 127.3 |
+| 46 pinned roots | 8 | 2,350 / 1,528 | 81,705 / 64,343 | 677.3 / 686.2 |
+| `Data.Nat.Properties` alone | 1 | 394 / 372 | 3,965 / 3,964 | 93.8 / 93.7 |
+
+Parallel and single-root checks execute outside the changed branch. Their
+differences show the variation between invocations of those paths. The
+32-root `Data.Nat.Properties` workload exceeds the checked-image limit,
+so it cannot reuse the captured imports at the production setting.
+A separate instrumented run measured a 13,358,725-byte image for that
+import. [Larger workloads](large_samples.csv)
+
+## Capacity probe
+
+At `145d02d`, compare the production binary with an instrumented build
+that uses a 16 MiB encoding buffer. Check the first eight roots from the
+`Data.Nat.Properties` workload with one job. One warmup pair precedes six
+alternating measured pairs. The probe reports the encoded size and the
+427,844 kernel steps for its shared import. Stdout and exit status match.
+
+| Median | Production | 16 MiB probe |
+| --- | ---: | ---: |
+| Wall time | 5,425 ms | 2,561 ms |
+| Retired instructions | 31,778 million | 14,374 million |
+| Peak RSS | 150.8 MiB | 474.7 MiB |
+
+The production image limit is 2 MiB. The larger probe establishes the
+throughput available from reusing this import and the memory cost of
+restoring its current representation. [Capacity samples](capacity_probe.csv)

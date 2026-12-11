@@ -213,6 +213,9 @@ The [level quotation comparison](history/2026_12_11_level_quotation/README.md)
 measures maximum construction and checks the release CLI on three standard-library modules.
 The [native GC tuning comparison](history/2026_12_11_native_gc_tuning/README.md)
 measures closure instantiation and opt-in GC settings for serial and parallel checks.
+The [serial import comparison](history/2026_12_11_serial_checked_imports/README.md)
+measures repeated imports, larger standard-library roots, and the memory cost
+of restoring a large checked image.
 
 ## Continuous collection
 
