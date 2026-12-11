@@ -4,6 +4,33 @@ open Source_cases
 
 let () =
   describe "binders" @@ fun it ->
+  it "should infer the types of untyped irrelevant binders" (fun () ->
+      let declarations = {|
+At : .(n : ℕ) → Set
+At n = ℕ
+|} in
+      accepts
+        (declarations
+       ^ {|
+forget : ∀ .{n} → .(p : At n) → ℕ
+forget {n} p = 3
+
+checked : forget {0} 2 ≡ 3
+checked = refl
+
+both : ∀ .(m n) .{{k}} → .(p : At m) .(q : At n) .(r : At k) → ℕ
+both m n {{k}} p q r = 7
+
+constant : .(n : ℕ) → ℕ
+constant = λ .n → 7
+|}
+        );
+      rejects
+        (declarations ^ {|
+leak : ∀ .{n} → .(p : At n) → ℕ
+leak {n} p = n
+|})
+        "n is irrelevant");
   let sigma = "open import Agda.Builtin.Sigma using (Σ; _,_; fst; snd)\n" in
   it "should ensure that a binder may take a record apart" (fun () ->
       (* The names of the pattern stand for the projections in the rest of the

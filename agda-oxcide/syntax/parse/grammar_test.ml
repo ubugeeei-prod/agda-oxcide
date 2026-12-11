@@ -1,5 +1,6 @@
 let describe, require, equal_int = Test.(describe, require, equal_int)
 let equal_string, same, fail, failf = Test.(equal_string, same, fail, failf)
+let assert_eq = Test.assert_eq
 
 let () =
   describe "grammar" @@ fun it ->
@@ -61,6 +62,49 @@ let () =
             "plain";
           require (typed.type_ <> None) "typed"
       | _ -> fail "the quantifier was not parsed");
+  it "should preserve relevance in untyped binders" (fun () ->
+      let show modes =
+        List.map
+          (fun (visibility, irrelevant, type_) ->
+            let visibility =
+              match visibility with
+              | Concrete.Explicit -> "explicit"
+              | Concrete.Implicit -> "implicit"
+              | Concrete.Instance -> "instance"
+            in
+            Printf.sprintf "%s %b %b" visibility irrelevant (type_ = None))
+          modes
+        |> String.concat ", "
+      in
+      let modes bindings =
+        List.map
+          (fun (binder : Concrete.binding) ->
+            (binder.visibility, binder.irrelevant, binder.type_))
+          bindings
+      in
+      (match (expression "∀ .x .(y z) .{n} .{{i}} .⦃ j ⦄ → T").form with
+      | Concrete.Pi (bindings, _) ->
+          assert_eq ~show
+            ~expected:
+              [
+                (Concrete.Explicit, true, None);
+                (Concrete.Explicit, true, None);
+                (Concrete.Explicit, true, None);
+                (Concrete.Implicit, true, None);
+                (Concrete.Instance, true, None);
+                (Concrete.Instance, true, None);
+              ]
+            (modes bindings)
+      | _ -> fail "the quantifier was not parsed");
+      match (expression "λ .{x} .y → z").form with
+      | Concrete.Lambda (bindings, _) ->
+          assert_eq ~show
+            ~expected:
+              [
+                (Concrete.Implicit, true, None); (Concrete.Explicit, true, None);
+              ]
+            (modes bindings)
+      | _ -> fail "the lambda was not parsed");
   it "should ensure that a binder may be a pattern, with or without a name"
     (fun () ->
       (match (expression "((a , b) : A) → B").form with

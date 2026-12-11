@@ -376,22 +376,27 @@ and binders ?(lambda_patterns = false) ?(stop_at_let = false) cursor =
       match kind cursor with
       | Lex.Name | Lex.Underscore ->
           bindings :=
-            {
-              visibility = Explicit;
-              names = [ take cursor ];
-              type_ = None;
-              irrelevant = false;
-              erasure = None;
-              pattern = None;
-              local = None;
-            }
-            :: !bindings
+            free_binding cursor Explicit ~irrelevant:false None :: !bindings
       | Lex.Left_brace | Lex.Left_instance ->
           let visibility = hidden_open cursor in
-          bindings := free_group cursor visibility !bindings
+          bindings := free_group cursor visibility ~irrelevant:false !bindings
+      | Lex.Dot -> (
+          ignore (take cursor);
+          match kind cursor with
+          | Lex.Name | Lex.Underscore ->
+              bindings :=
+                free_binding cursor Explicit ~irrelevant:true None :: !bindings
+          | Lex.Left_paren ->
+              ignore (take cursor);
+              bindings := free_group cursor Explicit ~irrelevant:true !bindings
+          | Lex.Left_brace | Lex.Left_instance ->
+              let visibility = hidden_open cursor in
+              bindings :=
+                free_group cursor visibility ~irrelevant:true !bindings
+          | _ -> fail cursor "expected an irrelevant binder")
       | Lex.Left_paren when raw_kind cursor (cursor.position + 1) = Lex.At ->
           ignore (take cursor);
-          bindings := free_group cursor Explicit !bindings
+          bindings := free_group cursor Explicit ~irrelevant:false !bindings
       | Lex.Left_paren when matches cursor (cursor.position + 1) "open" ->
           (* [(open M e)]: left to the module header, which knows
              declarations. *)
@@ -416,23 +421,22 @@ and binders ?(lambda_patterns = false) ?(stop_at_let = false) cursor =
   done;
   List.rev !bindings
 
-and free_group cursor visibility bindings =
+and free_binding cursor visibility ~irrelevant erasure =
+  {
+    visibility;
+    names = [ binder_name cursor ];
+    type_ = None;
+    irrelevant;
+    erasure;
+    pattern = None;
+    local = None;
+  }
+
+and free_group cursor visibility ~irrelevant bindings =
   let erasure = optional_erasure cursor in
   let rec read bindings =
     if closes_group cursor visibility then bindings
-    else
-      let name = binder_name cursor in
-      read
-        ({
-           visibility;
-           names = [ name ];
-           type_ = None;
-           irrelevant = false;
-           erasure;
-           pattern = None;
-           local = None;
-         }
-        :: bindings)
+    else read (free_binding cursor visibility ~irrelevant erasure :: bindings)
   in
   let group = read bindings in
   close_group cursor visibility;
