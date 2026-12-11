@@ -1,5 +1,6 @@
 let describe, equal_int = Test.(describe, equal_int)
 let equal_string, same, raises, fail = Test.(equal_string, same, raises, fail)
+let assert_eq, invalid_argument = Test.(assert_eq, invalid_argument)
 
 let () =
   describe "fmt" @@ fun it ->
@@ -46,4 +47,19 @@ let () =
         (fun () -> ignore (Fmt.plan ~max_edits:0 (scan "x ")));
       raises ~expected:"invalid source"
         ~matches:(function Fmt.Invalid_source -> true | _ -> false)
-        (fun () -> ignore (fmt "\xff")))
+        (fun () -> ignore (fmt "\xff")));
+  it "should reject a negative edit limit" (fun () ->
+      invalid_argument (fun () -> ignore (Fmt.plan ~max_edits:(-1) (scan "x"))));
+  it "should plan one edit per blank run at the exact edit limit" (fun () ->
+      let tokens = scan "x \t\n \t\ny " in
+      let edits = Fmt.plan ~max_edits:4 tokens in
+      raises ~expected:"edit budget exhaustion"
+        ~matches:(function Fmt.Resource_exhausted -> true | _ -> false)
+        (fun () -> ignore (Fmt.plan ~max_edits:3 tokens));
+      assert_eq
+        ~expected:
+          [ (1, 1, 2, ""); (3, 4, 2, ""); (6, 8, 1, ""); (7, 9, 0, "\n") ]
+        (List.map
+           (fun (edit : Fmt.edit) ->
+             (edit.token, edit.start, edit.removed, edit.inserted))
+           edits))
