@@ -32,6 +32,117 @@ let split_inversion cursor written ~missing =
   | _ when arrow written -> fail_at written.first missing
   | _ -> (written, None)
 
+(* [x y : A], [.x : A], [{x} : A], and [{{x}} : A]: the names a signature
+   declares. A dotted name declares an irrelevant field or definition. Braces
+   declare hidden and instance fields. *)
+let signature cursor first lhs ~erasure =
+  let irrelevant = ref false in
+  let visibility = ref Explicit in
+  let rec declared (atom : expr) =
+    match atom.form with
+    | Ident when atom.first = atom.last -> [ atom.first ]
+    | Underscore -> [ atom.first ]
+    | Dot ({ form = Ident | Braces _ | Double_braces _; _ } as inner) ->
+        irrelevant := true;
+        declared inner
+    | Braces inner ->
+        visibility := Implicit;
+        all_declared inner
+    | Double_braces inner ->
+        visibility := Instance;
+        all_declared inner
+    | _ -> fail_at atom.first "expected a declared name"
+  and all_declared (expr : expr) =
+    match expr.form with
+    | Raw_app atoms -> List.concat_map declared atoms
+    | _ -> declared expr
+  in
+  let names = all_declared lhs in
+  let type_ = expression cursor in
+  {
+    token = first;
+    decl =
+      Signature
+        {
+          names;
+          type_;
+          irrelevant = !irrelevant;
+          visibility = !visibility;
+          erasure;
+        };
+  }
+
+(* [rewrite p | q] and [rewrite p rewrite q] rewrite with [p], then with [q]. *)
+let rewrites cursor =
+  let rewrites = ref [] in
+  while accept_keyword cursor "rewrite" do
+    rewrites := expression cursor :: !rewrites;
+    while accept cursor Lex.Bar do
+      rewrites := expression cursor :: !rewrites
+    done
+  done;
+  List.rev !rewrites
+
+(* [using p ← e | q ← f]: patterns matched against values before the
+   right-hand side. *)
+let using_bindings cursor =
+  let using_ = ref [] in
+  let using_binding () =
+    let written = expression cursor in
+    let value, pattern =
+      split_inversion cursor written
+        ~missing:"a using binding needs a pattern and an expression"
+    in
+    match pattern with
+    | Some (pattern, _) -> using_ := (pattern, value) :: !using_
+    | None -> fail_at written.first "a using binding needs a left arrow"
+  in
+  while accept_keyword cursor "using" do
+    using_binding ();
+    while accept cursor Lex.Bar do
+      using_binding ()
+    done
+  done;
+  List.rev !using_
+
+(* [with e | p ← f in eq] groups. Inline items, written with an inversion
+   pattern, come before ordinary ones and may end with [rewrite]. Each further
+   [with] after only inline items enters one more nesting level; the caller
+   restores the depth after the clause. *)
+let withs cursor =
+  let withs = ref [] in
+  let ordinary = ref false in
+  while keyword cursor "with" do
+    if !withs <> [] && not !ordinary then enter cursor;
+    ignore (take cursor);
+    let with_expression ~starts_group =
+      let written = expression cursor in
+      let expression, inversion =
+        split_inversion cursor written
+          ~missing:"an inline with needs a pattern and an expression"
+      in
+      let binder =
+        if accept_keyword cursor "in" then Some (name cursor) else None
+      in
+      (match inversion with
+      | Some (_, arrow) when !ordinary ->
+          fail_at arrow "an inline with item cannot follow an ordinary one"
+      | None -> ordinary := true
+      | Some _ -> ());
+      { expression; binder; inversion; starts_group; rewrites_after = [] }
+    in
+    withs := with_expression ~starts_group:(!withs <> []) :: !withs;
+    while accept cursor Lex.Bar do
+      withs := with_expression ~starts_group:false :: !withs
+    done;
+    if (not !ordinary) && keyword cursor "rewrite" then
+      match !withs with
+      | final :: preceding ->
+          withs := { final with rewrites_after = rewrites cursor } :: preceding
+      | [] -> fail cursor "expected an inline with item before rewrite"
+  done;
+  List.rev !withs
+
 (* The telescope of a module: parameters, and between them [(open M e)] or
    [(let open M e)], which opens a module for the parameters after it and
    for the body. *)
@@ -163,163 +274,64 @@ and fixity cursor first associativity =
 
 and clause_or_signature ?(erasure = None) cursor first =
   let lhs = application cursor in
-  if kind cursor = Lex.Colon then (
-    ignore (take cursor);
-    (* A dotted name declares an irrelevant field or definition. *)
-    let irrelevant = ref false in
-    let visibility = ref Explicit in
-    let rec declared (atom : expr) =
-      match atom.form with
-      | Ident when atom.first = atom.last -> [ atom.first ]
-      | Underscore -> [ atom.first ]
-      | Dot ({ form = Ident | Braces _ | Double_braces _; _ } as inner) ->
-          irrelevant := true;
-          declared inner
-      (* [{x y} : A] and [{{x}} : A] declare hidden and instance fields. *)
-      | Braces inner ->
-          visibility := Implicit;
-          hidden inner
-      | Double_braces inner ->
-          visibility := Instance;
-          hidden inner
-      | _ -> fail_at atom.first "expected a declared name"
-    and hidden (inner : expr) =
-      match inner.form with
-      | Raw_app atoms -> List.concat_map declared atoms
-      | _ -> declared inner
-    in
-    let names =
-      match lhs.form with
-      | Raw_app atoms -> List.concat_map declared atoms
-      | _ -> declared lhs
-    in
-    let type_ = expression cursor in
-    {
-      token = first;
-      decl =
-        Signature
-          {
-            names;
-            type_;
-            irrelevant = !irrelevant;
-            visibility = !visibility;
-            erasure;
-          };
-    })
+  if accept cursor Lex.Colon then signature cursor first lhs ~erasure
   else (
     Option.iter
       (fun annotation ->
         fail_at annotation.at "unsupported syntax: erasure on a clause")
       erasure;
-    let with_patterns = ref [] in
-    while accept cursor Lex.Bar do
-      with_patterns := application cursor :: !with_patterns
-    done;
-    (* [rewrite p | q] and [rewrite p rewrite q] rewrite with [p], then
-       with [q]. *)
-    let rewrite_items () =
-      let rewrites = ref [] in
-      while accept_keyword cursor "rewrite" do
-        rewrites := expression cursor :: !rewrites;
-        while accept cursor Lex.Bar do
-          rewrites := expression cursor :: !rewrites
-        done
-      done;
-      List.rev !rewrites
+    clause cursor first lhs)
+
+and clause cursor first lhs =
+  let with_patterns = ref [] in
+  while accept cursor Lex.Bar do
+    with_patterns := application cursor :: !with_patterns
+  done;
+  let rewrites = rewrites cursor in
+  let using_ = using_bindings cursor in
+  let depth = cursor.depth in
+  let withs = withs cursor in
+  let rhs =
+    if accept cursor Lex.Equals then Some (expression cursor) else None
+  in
+  let where_ = where_block cursor in
+  cursor.depth <- depth;
+  {
+    token = first;
+    decl =
+      Clause
+        {
+          lhs;
+          with_patterns = List.rev !with_patterns;
+          rewrites;
+          using_;
+          withs;
+          rhs;
+          where_;
+        };
+  }
+
+and where_block cursor =
+  if accept_keyword cursor "where" then
+    let declarations =
+      if keyword cursor "instance" && not (begins_line cursor cursor.position)
+      then
+        (* The instance declarations establish the layout after an inline
+           keyword, which can be farther right than its contents. *)
+        [ declaration cursor ]
+      else block cursor declaration
     in
-    let rewrites = rewrite_items () in
-    let using_ = ref [] in
-    let using_binding () =
-      let written = expression cursor in
-      let value, pattern =
-        split_inversion cursor written
-          ~missing:"a using binding needs a pattern and an expression"
-      in
-      match pattern with
-      | Some (pattern, _) -> using_ := (pattern, value) :: !using_
-      | None -> fail_at written.first "a using binding needs a left arrow"
+    Some (Local_where declarations)
+  else if keyword cursor "module" then (
+    let module_token = take cursor in
+    let module_name =
+      if accept cursor Lex.Underscore then None else Some (name cursor)
     in
-    while accept_keyword cursor "using" do
-      using_binding ();
-      while accept cursor Lex.Bar do
-        using_binding ()
-      done
-    done;
-    let withs = ref [] in
-    let ordinary = ref false in
-    let depth = cursor.depth in
-    while keyword cursor "with" do
-      if !withs <> [] && not !ordinary then enter cursor;
-      ignore (take cursor);
-      let with_expression ~starts_group =
-        let written = expression cursor in
-        let expression, inversion =
-          split_inversion cursor written
-            ~missing:"an inline with needs a pattern and an expression"
-        in
-        let binder =
-          if accept_keyword cursor "in" then Some (name cursor) else None
-        in
-        (match inversion with
-        | Some (_, arrow) when !ordinary ->
-            fail_at arrow "an inline with item cannot follow an ordinary one"
-        | None -> ordinary := true
-        | Some _ -> ());
-        { expression; binder; inversion; starts_group; rewrites_after = [] }
-      in
-      withs := with_expression ~starts_group:(!withs <> []) :: !withs;
-      while accept cursor Lex.Bar do
-        withs := with_expression ~starts_group:false :: !withs
-      done;
-      if (not !ordinary) && keyword cursor "rewrite" then
-        match !withs with
-        | final :: preceding ->
-            withs :=
-              { final with rewrites_after = rewrite_items () } :: preceding
-        | [] -> fail cursor "expected an inline with item before rewrite"
-    done;
-    let rhs =
-      if accept cursor Lex.Equals then Some (expression cursor) else None
-    in
-    let where_ =
-      if accept_keyword cursor "where" then
-        let declarations =
-          if
-            keyword cursor "instance"
-            && not (begins_line cursor cursor.position)
-          then
-            (* The instance declarations establish the layout after an inline
-               keyword, which can be farther right than its contents. *)
-            [ declaration cursor ]
-          else block cursor declaration
-        in
-        Some (Local_where declarations)
-      else if keyword cursor "module" then (
-        let module_token = take cursor in
-        let module_name =
-          if accept cursor Lex.Underscore then None else Some (name cursor)
-        in
-        if not (accept_keyword cursor "where") then
-          fail cursor "expected module where";
-        let body = block cursor declaration in
-        Some (Named_where { module_name; module_token; body }))
-      else None
-    in
-    cursor.depth <- depth;
-    {
-      token = first;
-      decl =
-        Clause
-          {
-            lhs;
-            with_patterns = List.rev !with_patterns;
-            rewrites;
-            using_ = List.rev !using_;
-            withs = List.rev !withs;
-            rhs;
-            where_;
-          };
-    })
+    if not (accept_keyword cursor "where") then
+      fail cursor "expected module where";
+    let body = block cursor declaration in
+    Some (Named_where { module_name; module_token; body }))
+  else None
 
 and declaration cursor =
   enter cursor;
