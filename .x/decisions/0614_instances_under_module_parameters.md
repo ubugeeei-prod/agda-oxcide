@@ -29,7 +29,11 @@ from applying a two-parameter module to one argument, is not registered,
 and no warning is reported for it. Two applications of the same module
 give two candidates and the goal is ambiguous, as in pinned Agda.
 
-Instance declarations in a `where` module of a clause stay unsupported.
+A named `where` module of a clause is a module parameterized by the
+clause's variables, so its instances are registered the same way. Its
+entries are in scope only within the clause, and so are its instances:
+pinned Agda reports `InstanceNoCandidate` for a use after the clause. An
+anonymous instance there stays unsupported.
 
 ## Awake equations
 

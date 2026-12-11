@@ -1347,18 +1347,29 @@ x = refl
          open M 5\n\
          open C {{...}}\n\
          x : c ≡ 5\n\
-         x = refl\n";
-      rejects
-        "f : ℕ → ℕ\n\
-         f n = n\n\
-        \  module W where\n\
-        \    instance\n\
-        \      x : ℕ\n\
-        \      x = n\n"
-        "instance declarations in a local context";
-      rejects
-        "f : ℕ → ℕ\nf n = n\n  module W where\n    postulate instance x : ℕ\n"
-        "postulated instances in a local context");
+         x = refl\n");
+  it "should use the instances of a named where module within its clause"
+    (fun () ->
+      let where_ =
+        class_
+        ^ "f : ℕ → ℕ\n\
+           f n = c\n\
+          \  module W where\n\
+          \    instance\n\
+          \      x : C ℕ\n\
+          \      x = record { c = n }\n\
+           g : f 4 ≡ 4\n\
+           g = refl\n"
+      in
+      accepts where_;
+      (* Outside its clause the module is not in scope, nor its instance. *)
+      rejects (where_ ^ "h : ℕ\nh = c\n") "No instance of type C Nat";
+      accepts
+        (class_
+       ^ "f : ℕ → ℕ\n\
+          f n = c\n\
+         \  module W where\n\
+         \    postulate instance x : C ℕ\n"));
   it "should not search the domain of a non-dependent instance arrow" (fun () ->
       let class_ =
         "postulate\n  C : Set → Set\n  m : {A : Set} {{_ : C A}} → A → Set\n"

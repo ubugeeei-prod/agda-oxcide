@@ -646,8 +646,6 @@ and postulates e ctx ~instance (inner : Parse.declaration list) =
       match inner.decl with
       | Parse.Signature { names; type_; irrelevant; erasure; tactic; _ } ->
           refuse_tactic e tactic;
-          if instance && e.nesting <> 0 then
-            unsupported e inner.token "postulated instances in a local context";
           let declared =
             if instance then Instances.register ~prefix:ctx.level e inner.token
             else ignore
@@ -670,8 +668,6 @@ and postulates e ctx ~instance (inner : Parse.declaration list) =
 
 and instances e ctx token (inner : Parse.declaration list) =
   let local = e.nesting <> 0 && e.private_ in
-  if (not local) && e.nesting <> 0 then
-    unsupported e token "instance declarations in a local context";
   let nested (declaration : Parse.declaration) =
     match declaration.decl with
     | Parse.Block (Parse.Instance_block, _) -> true
