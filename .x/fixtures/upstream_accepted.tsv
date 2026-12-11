@@ -1,0 +1,64 @@
+# File in Agda's test/Succeed directory.
+# Optional second column: comma-separated supporting files relative to Agda's test directory.
+
+# Arithmetic and literals
+Div.agda
+Div2.agda
+IntegerLiteral.agda
+NatEquals.agda	Common/Level.agda
+Parity.agda
+UnifyLiteral.agda
+
+# Imports, scopes, and names
+ByeByeSet.agda
+ImportAnonymousModule.agda	Succeed/Issue953.agda
+Issue3579.agda
+NoQualifiedInstances-Import.agda	Succeed/NoQualifiedInstances/Import/A.agda
+OpenModule.agda	Succeed/Nat.agda
+OpenPublicTermination.agda
+OverloadedConInParamModule.agda
+RecordFromModule.agda
+RenameSetToMixfix.agda
+TopLevelImport.agda	Succeed/Nat.agda
+WarningOnImport.agda	Succeed/WarningOnImport/Impo.agda
+WarningOnUsage2.agda	Succeed/WarningOnUsage.agda
+
+# Universes and conversion
+CompareLevel.agda	Common/Level.agda
+ComputedLevels.agda	Common/Level.agda
+LevelUnification.agda	Common/Level.agda
+LevelUnivAsSet.agda	Common/Equality.agda,Common/Level.agda
+LevelUnivFunSorts.agda	Common/Level.agda
+PiInSet.agda
+UniversePolymorphism.agda	Common/Level.agda
+WithoutKRestrictiveNoUniPoly.agda
+
+# Instances and relevance
+DependentIrrelevance.agda	Common/Irrelevance.agda,Common/Level.agda
+ForcingRelevance.agda
+InstanceArgumentsBraces.agda
+InstanceArgumentsDontDiscardCandidateUponUnsolvedConstraints.agda
+InstanceArgumentsHidden.agda
+InstanceArgumentsSections.agda
+InstanceGuessesMeta2.agda	Common/Level.agda
+UnifyWithIrrelevantArgument.agda
+localInstances.agda	Common/Bool.agda,Common/Char.agda,Common/Integer.agda,Common/List.agda,Common/Nat.agda,Common/String.agda
+
+# Patterns, rewriting, and inference
+MagicWith.agda
+PostponedUnification.agda
+ProjectingRecordMeta.agda
+RewriteAfterWithStripping.agda
+RewriteAndWhere.agda	Common/Equality.agda,Common/Level.agda
+SplitOnDotPattern.agda
+UsingEq.agda
+WithInWhere.agda
+
+# Coinduction, copatterns, and termination
+AbstractCoinduction.agda
+CopatternsAndDotPatterns.agda	Common/Level.agda,Common/Product.agda
+DotPatternTerminationCubical.agda
+InductiveAndCoinductiveConstructors.agda	Common/Coinduction.agda
+ProjectionsPreserveGuardednessTrivialExample.agda	Common/Coinduction.agda,Common/Level.agda,Common/Product.agda
+StreamProcEat.agda	Common/Coinduction.agda
+TerminationSubExpression.agda

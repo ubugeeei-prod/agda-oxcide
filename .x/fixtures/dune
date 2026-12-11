@@ -1,4 +1,4 @@
-(dirs owned git .snap features upstream_rejected)
+(dirs owned git .snap features upstream_accepted upstream_rejected)
 
 (data_only_dirs git .snap)
 
@@ -27,14 +27,26 @@
     (run %{test} ./%{exe:../../agda-oxcide/bin/agx.exe} 8 8)))))
 
 (test
- (name rejected_test)
- (modules rejected_test)
+ (name check_outcome_test)
+ (modules check_outcome_test)
  (libraries agx-exec agx-snap agx-test)
  (deps
   (glob_files_rec owned/rejected/*.agda)
   (glob_files .snap/rejected_*.snap))
  (action
   (run %{test} %{exe:../../agda-oxcide/bin/agx.exe})))
+
+(rule
+ (targets upstream_accepted_rules.inc)
+ (deps
+  upstream_accepted.tsv
+  (sandbox always))
+ (action
+  (with-stdout-to
+   %{targets}
+   (chdir
+    %{workspace_root}
+    (run %{exe:../verify/verify.exe} upstream-accepted-rules)))))
 
 (rule
  (targets upstream_rejected_rules.inc)

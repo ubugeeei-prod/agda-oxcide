@@ -4,13 +4,14 @@ let describe, equal_string, require = Test.(describe, equal_string, require)
    rejects; [./x oracle] confirms the upstream error named in each header.
    agx must reject every module too, and its compact diagnostics are
    snapshotted per category. *)
+let check ~includes executable path =
+  Exec.run ~timeout:60. ~max_output:1_048_576
+    ([ executable; "check"; "--diagnostics"; "compact"; "--color"; "never" ]
+    @ List.concat_map (fun directory -> [ "--include"; directory ]) includes
+    @ [ path ])
+
 let reject ?(includes = []) executable path =
-  let result =
-    Exec.run ~timeout:60. ~max_output:1_048_576
-      ([ executable; "check"; "--diagnostics"; "compact"; "--color"; "never" ]
-      @ List.concat_map (fun directory -> [ "--include"; directory ]) includes
-      @ [ path ])
-  in
+  let result = check ~includes executable path in
   require
     (result.status = Exec.Exited 1)
     (Printf.sprintf "%s was not rejected:\n%s%s" path result.stdout
@@ -41,13 +42,29 @@ let owned executable =
             (String.concat "" diagnostics)))
     (sorted root)
 
-let upstream executable root path expected =
+let upstream_includes root path = [ Filename.dirname path; root ]
+
+let upstream_accept executable root path =
+  describe "accepted upstream fixtures" @@ fun it ->
+  it
+    ("should accept " ^ Filename.basename path)
+    (fun () ->
+      let result =
+        check ~includes:(upstream_includes root path) executable path
+      in
+      require
+        (result.status = Exec.Exited 0
+        && String.starts_with ~prefix:("checked " ^ path ^ " (") result.stdout)
+        (Printf.sprintf "%s: expected acceptance, got\n%s%s" path result.stdout
+           result.stderr))
+
+let upstream_reject executable root path expected =
   describe "rejected upstream fixtures" @@ fun it ->
   it
     ("should reject " ^ Filename.basename path ^ " for its expected reason")
     (fun () ->
       let diagnostic =
-        reject ~includes:[ Filename.concat root "Fail"; root ] executable path
+        reject ~includes:(upstream_includes root path) executable path
       in
       let first_line =
         match String.index_opt diagnostic '\n' with
@@ -63,6 +80,8 @@ let upstream executable root path expected =
 let () =
   match Sys.argv with
   | [| _; executable |] -> owned (Exec.absolute executable)
+  | [| _; executable; root; path |] ->
+      upstream_accept (Exec.absolute executable) root path
   | [| _; executable; root; path; expected |] ->
-      upstream (Exec.absolute executable) root path expected
+      upstream_reject (Exec.absolute executable) root path expected
   | _ -> Test.fail "expected the checker executable and optional upstream case"

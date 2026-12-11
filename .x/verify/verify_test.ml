@@ -145,7 +145,7 @@ let () =
               ignore
                 (run_with_exit 1
                    [ "proofs"; "--agda"; "/nonexistent/agx_test_agda" ])));
-      it "should declare each upstream rejection dependency as a Dune input"
+      it "should declare each upstream case dependency as a Dune input"
         (fun () ->
           Exec.with_directory (fun directory ->
               Exec.in_directory directory (fun () ->
@@ -168,6 +168,19 @@ let () =
                        "(deps (sandbox always) \
                         ../git/agda/test/Common/Base.agda \
                         ../git/agda/test/Fail/Imports/Helper.agda)")
+                    result.stdout;
+                  Out_channel.with_open_bin ".x/fixtures/upstream_accepted.tsv"
+                    (fun channel ->
+                      output_string channel
+                        "Subject.agda\tCommon/Base.agda,Succeed/Helper.agda\n");
+                  let result = run_with_exit 0 [ "upstream-accepted-rules" ] in
+                  require
+                    (contains result.stdout
+                       "(deps (sandbox always) \
+                        ../git/agda/test/Common/Base.agda \
+                        ../git/agda/test/Succeed/Helper.agda)"
+                    && contains result.stdout
+                         "%{dep:../git/agda/test/Succeed/Subject.agda}")
                     result.stdout;
                   List.iter
                     (fun (dependencies, expected) ->

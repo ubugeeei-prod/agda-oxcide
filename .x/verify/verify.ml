@@ -742,6 +742,7 @@ let rec remove_tree path =
 type oracle_selection =
   | All_cases
   | Features of string option
+  | Upstream_accepted
   | Upstream_rejected
 
 type oracle_scope = { selection : oracle_selection; jobs : int }
@@ -1012,17 +1013,18 @@ let check_owned_oracle agda ~version =
   Printf.printf "oracle: %d owned modules rejected with the expected errors\n"
     !count
 
-type upstream_rejection = {
+type 'a upstream_case = {
   file : string;
-  agda_error : string;
-  agx_reason : string;
+  expected : 'a;
   dependencies : string list;
 }
 
-let upstream_test_directory = "git/agda/test"
-let upstream_rejected_manifest = ".x/fixtures/upstream_rejected.tsv"
+type upstream_rejection = { agda_error : string; agx_reason : string }
 
-let upstream_rejections () =
+let upstream_test_directory = "git/agda/test"
+
+let upstream_cases ~directory ~inventory expectation =
+  let inventory = Filename.concat ".x/fixtures" inventory in
   let valid_component component =
     component <> "" && component <> "." && component <> ".."
     && String.for_all
@@ -1037,21 +1039,25 @@ let upstream_rejections () =
   in
   let seen = Hashtbl.create 32 in
   let cases =
-    String.split_on_char '\n' (read_file upstream_rejected_manifest)
+    String.split_on_char '\n' (read_file inventory)
     |> List.mapi (fun index line ->
            let invalid message =
-             fail
-               (Printf.sprintf "%s:%d: %s" upstream_rejected_manifest
-                  (index + 1) message)
+             fail (Printf.sprintf "%s:%d: %s" inventory (index + 1) message)
            in
            if String.trim line = "" || String.starts_with ~prefix:"#" line then
              None
            else
              match String.split_on_char '\t' line with
-             | file :: agda_error :: agx_reason :: rest
-               when valid_component file && suffix ".agda" file
-                    && String.trim agda_error <> ""
-                    && String.trim agx_reason <> "" ->
+             | file :: fields when valid_component file && suffix ".agda" file
+               ->
+                 let expected, rest =
+                   match expectation fields with
+                   | Some fields -> fields
+                   | None ->
+                       invalid
+                         "expected an Agda error code and an agx diagnostic \
+                          fragment"
+                 in
                  let dependencies =
                    match rest with
                    | [] -> []
@@ -1062,24 +1068,32 @@ let upstream_rejections () =
                    invalid
                      "expected relative Agda paths in the dependency column";
                  if
-                   List.mem ("Fail/" ^ file) dependencies
+                   List.mem (directory ^ "/" ^ file) dependencies
                    || List.length dependencies
                       <> List.length
                            (List.sort_uniq String.compare dependencies)
                  then invalid "duplicate source or dependency";
                  if Hashtbl.mem seen file then invalid ("duplicate case " ^ file);
                  Hashtbl.add seen file ();
-                 Some { file; agda_error; agx_reason; dependencies }
-             | _ ->
-                 invalid
-                   "expected an upstream filename, an Agda error code, an agx \
-                    diagnostic fragment and optional dependencies")
+                 Some { file; expected; dependencies }
+             | _ -> invalid "expected an upstream Agda filename")
     |> List.filter_map Fun.id
   in
-  if cases = [] then fail (upstream_rejected_manifest ^ " has no cases");
+  if cases = [] then fail (inventory ^ " has no cases");
   cases
 
-let upstream_rejected_rules () =
+let upstream_acceptances () =
+  upstream_cases ~directory:"Succeed" ~inventory:"upstream_accepted.tsv"
+    (fun dependencies -> Some ((), dependencies))
+
+let upstream_rejections () =
+  upstream_cases ~directory:"Fail" ~inventory:"upstream_rejected.tsv" (function
+    | agda_error :: agx_reason :: dependencies
+      when String.trim agda_error <> "" && String.trim agx_reason <> "" ->
+        Some ({ agda_error; agx_reason }, dependencies)
+    | _ -> None)
+
+let upstream_rules ~directory ~arguments cases =
   List.iter
     (fun case ->
       let dependencies =
@@ -1093,61 +1107,77 @@ let upstream_rejected_rules () =
         \ (alias runtest)\n\
         \ (deps (sandbox always) %s)\n\
         \ (action\n\
-        \  (run %%{exe:../rejected_test.exe} \
+        \  (run %%{exe:../check_outcome_test.exe} \
          %%{exe:../../../agda-oxcide/bin/agx.exe}\n\
         \   ../%s\n\
-        \   %%{dep:../%s/Fail/%s}\n\
-        \   %S)))\n\n"
-        dependencies upstream_test_directory upstream_test_directory case.file
-        case.agx_reason)
-    (upstream_rejections ())
+        \   %%{dep:../%s/%s/%s}%s)))\n\n"
+        dependencies upstream_test_directory upstream_test_directory directory
+        case.file (arguments case.expected))
+    cases
+
+let run_upstream agda ~directory case =
+  let root = Filename.concat ".x/fixtures" upstream_test_directory in
+  let path = directory ^ "/" ^ case.file in
+  let original = Filename.concat root path in
+  Exec.with_directory (fun scratch ->
+      let copy path =
+        let destination = Filename.concat scratch path in
+        make_directory (Filename.dirname destination);
+        Out_channel.with_open_bin destination (fun channel ->
+            output_string channel (read_file (Filename.concat root path)))
+      in
+      List.iter copy (path :: case.dependencies);
+      let source = Unix.realpath (Filename.concat scratch path) in
+      let result =
+        Exec.run ~timeout:60. ~max_output:1_048_576
+          [
+            agda;
+            "--no-libraries";
+            "-i";
+            Filename.concat scratch directory;
+            "-i";
+            scratch;
+            source;
+          ]
+      in
+      (original, source, result))
+
+let check_upstream_acceptances agda ~version =
+  let cases = upstream_acceptances () in
+  List.iter
+    (fun case ->
+      let path, _, result = run_upstream agda ~directory:"Succeed" case in
+      if result.status <> Exec.Exited 0 then
+        fail
+          (Printf.sprintf "%s: expected Agda acceptance\n%s%s" path
+             result.stdout result.stderr))
+    cases;
+  Printf.printf "oracle: %d upstream modules accepted by Agda %s\n%!"
+    (List.length cases) version
 
 let check_upstream_rejections agda ~version =
   let cases = upstream_rejections () in
-  let root = Filename.concat ".x/fixtures" upstream_test_directory in
   List.iter
     (fun case ->
-      Exec.with_directory (fun directory ->
-          let copy path =
-            let destination = Filename.concat directory path in
-            make_directory (Filename.dirname destination);
-            Out_channel.with_open_bin destination (fun channel ->
-                output_string channel (read_file (Filename.concat root path)))
-          in
-          let path = "Fail/" ^ case.file in
-          List.iter copy (path :: case.dependencies);
-          let source = Unix.realpath (Filename.concat directory path) in
-          let result =
-            Exec.run ~timeout:60. ~max_output:1_048_576
-              [
-                agda;
-                "--no-libraries";
-                "-i";
-                Filename.concat directory "Fail";
-                "-i";
-                directory;
-                source;
-              ]
-          in
-          let output = result.stdout ^ result.stderr in
-          let expected = "error: [" ^ case.agda_error ^ "]" in
-          let first_error =
-            List.find_opt
-              (fun line -> contains line "error: [")
-              (String.split_on_char '\n' output)
-          in
-          let matches =
-            match first_error with
-            | Some line ->
-                String.starts_with ~prefix:(source ^ ":") line
-                && contains line expected
-            | None -> false
-          in
-          if result.status <> Exec.Exited 42 || not matches then
-            fail
-              (Printf.sprintf "%s: expected Agda exit 42 with %s\n%s"
-                 (Filename.concat root path)
-                 expected output)))
+      let path, source, result = run_upstream agda ~directory:"Fail" case in
+      let output = result.stdout ^ result.stderr in
+      let expected = "error: [" ^ case.expected.agda_error ^ "]" in
+      let first_error =
+        List.find_opt
+          (fun line -> contains line "error: [")
+          (String.split_on_char '\n' output)
+      in
+      let matches =
+        match first_error with
+        | Some line ->
+            String.starts_with ~prefix:(source ^ ":") line
+            && contains line expected
+        | None -> false
+      in
+      if result.status <> Exec.Exited 42 || not matches then
+        fail
+          (Printf.sprintf "%s: expected Agda exit 42 with %s\n%s" path expected
+             output))
     cases;
   Printf.printf
     "oracle: %d upstream modules rejected with the expected errors by Agda %s\n\
@@ -1307,9 +1337,11 @@ let check_oracle scope agda =
   match scope.selection with
   | All_cases ->
       check_owned_oracle agda ~version;
+      check_upstream_acceptances agda ~version;
       check_upstream_rejections agda ~version;
       check_features agda ~version ~jobs:scope.jobs ~filter:None
   | Features filter -> check_features agda ~version ~jobs:scope.jobs ~filter
+  | Upstream_accepted -> check_upstream_acceptances agda ~version
   | Upstream_rejected -> check_upstream_rejections agda ~version
 
 let check_naming () =
@@ -1912,8 +1944,8 @@ let usage =
    oracle also accepts [--features [FILTER]] [--jobs N]: check only the owned\n\
    feature cases, optionally of one chapter (ch08, ch08_data_types, or\n\
    data_types), with at most N concurrent Agda processes (default 4).\n\
-   oracle --upstream-rejected checks only the selected upstream rejection \
-   cases."
+   oracle --upstream-accepted and oracle --upstream-rejected select one \
+   upstream suite."
 
 let record_verification () =
   let sources = List.concat_map files implementation_roots in
@@ -1980,6 +2012,8 @@ let parse_invocation () =
               rest
         | "--features" :: rest when oracle ->
             options agda mode { scope with selection = Features None } rest
+        | "--upstream-accepted" :: rest when oracle ->
+            options agda mode { scope with selection = Upstream_accepted } rest
         | "--upstream-rejected" :: rest when oracle ->
             options agda mode { scope with selection = Upstream_rejected } rest
         | "--jobs" :: jobs :: rest when oracle -> (
@@ -2028,8 +2062,15 @@ let verification () =
   | "feature-rules" ->
       feature_rules ();
       0
+  | "upstream-accepted-rules" ->
+      upstream_rules ~directory:"Succeed"
+        ~arguments:(fun () -> "")
+        (upstream_acceptances ());
+      0
   | "upstream-rejected-rules" ->
-      upstream_rejected_rules ();
+      upstream_rules ~directory:"Fail"
+        ~arguments:(fun case -> Printf.sprintf "\n   %S" case.agx_reason)
+        (upstream_rejections ());
       0
   | "feature-matrix" ->
       feature_matrix ();
