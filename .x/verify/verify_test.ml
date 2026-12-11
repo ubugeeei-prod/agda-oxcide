@@ -173,6 +173,17 @@ let () =
                     (fun channel ->
                       output_string channel
                         "Subject.agda\tCommon/Base.agda,Succeed/Helper.agda\n");
+                  List.iter
+                    (fun path -> Unix.mkdir (".x/fixtures/" ^ path) 0o700)
+                    [
+                      "git";
+                      "git/agda";
+                      "git/agda/test";
+                      "git/agda/test/Succeed";
+                    ];
+                  Out_channel.with_open_bin
+                    ".x/fixtures/git/agda/test/Succeed/Subject.flags"
+                    (fun channel -> output_string channel "--safe\n");
                   let result = run_with_exit 0 [ "upstream-accepted-rules" ] in
                   require
                     (contains result.stdout
@@ -180,7 +191,9 @@ let () =
                         ../git/agda/test/Common/Base.agda \
                         ../git/agda/test/Succeed/Helper.agda)"
                     && contains result.stdout
-                         "%{dep:../git/agda/test/Succeed/Subject.agda}")
+                         "%{dep:../git/agda/test/Succeed/Subject.agda}"
+                    && contains result.stdout
+                         "%{dep:../git/agda/test/Succeed/Subject.flags}")
                     result.stdout;
                   List.iter
                     (fun (dependencies, expected) ->

@@ -72,3 +72,13 @@ Issue4267a.agda	NoKnownRecordWithSuchFields	typing: no record in scope has the w
 Issue464.agda	NotStrictlyPositive	typing: U is not strictly positive, because it occurs in an argument of ⟦_⟧ not known to be strictly positive	Common/Level.agda
 Issue555c.agda	ConstructorDoesNotFitInData	typing: a field does not fit in the universe of its record	Common/Level.agda
 Issue738.agda	SplitError.UnificationStuck	typing: cannot decide whether the constructor mkb applies: λ x → a ≟ λ x → b	Common/Equality.agda,Common/Level.agda
+
+# Cases with command-line flags
+Issue1614a.agda	SafeFlagNoPositivityCheck	typing: [SafeFlagNoPositivityCheck] Cannot use NO_POSITIVITY_CHECK pragma with safe flag.
+Issue2993.agda	UnsolvedInteractionMetas	typing: unsolved goal
+Issue485.agda	UnequalSorts	typing: Set₁ !=< Set
+Issue586a.agda	SafeFlagNonTerminating	typing: [SafeFlagNonTerminating] Cannot use NON_TERMINATING pragma with safe flag.
+Issue586b.agda	SafeFlagTerminating	typing: [SafeFlagTerminating] Cannot use TERMINATING pragma with safe flag.
+RewritingNotSafe.agda	SafeFlagPragma	typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragma --rewriting	Common/List.agda,Common/Nat.agda
+SafeFlagNoTermination.agda	SafeFlagPragma	typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragma --no-termination-check
+SafeFlagPragmas.agda	SafeFlagPragma	typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragmas --allow-unsolved-metas

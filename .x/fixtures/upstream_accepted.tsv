@@ -62,3 +62,8 @@ InductiveAndCoinductiveConstructors.agda	Common/Coinduction.agda
 ProjectionsPreserveGuardednessTrivialExample.agda	Common/Coinduction.agda,Common/Level.agda,Common/Product.agda
 StreamProcEat.agda	Common/Coinduction.agda
 TerminationSubExpression.agda
+
+# Cases with command-line flags
+Issue4907.agda
+Issue586.agda
+SafeFlagSafePragmas.agda

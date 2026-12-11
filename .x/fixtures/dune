@@ -29,7 +29,7 @@
 (test
  (name check_outcome_test)
  (modules check_outcome_test)
- (libraries agx-exec agx-snap agx-test)
+ (libraries agx-dev.upstream_flags agx-exec agx-snap agx-test)
  (deps
   (glob_files_rec owned/rejected/*.agda)
   (glob_files .snap/rejected_*.snap))
@@ -40,6 +40,7 @@
  (targets upstream_accepted_rules.inc)
  (deps
   upstream_accepted.tsv
+  (glob_files git/agda/test/Succeed/*.flags)
   (sandbox always))
  (action
   (with-stdout-to
@@ -52,6 +53,7 @@
  (targets upstream_rejected_rules.inc)
  (deps
   upstream_rejected.tsv
+  (glob_files git/agda/test/Fail/*.flags)
   (sandbox always))
  (action
   (with-stdout-to

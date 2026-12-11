@@ -1017,11 +1017,13 @@ type 'a upstream_case = {
   file : string;
   expected : 'a;
   dependencies : string list;
+  flags : string option;
 }
 
 type upstream_rejection = { agda_error : string; agx_reason : string }
 
 let upstream_test_directory = "git/agda/test"
+let upstream_test_root = Filename.concat ".x/fixtures" upstream_test_directory
 
 let upstream_cases ~directory ~inventory expectation =
   let inventory = Filename.concat ".x/fixtures" inventory in
@@ -1075,7 +1077,17 @@ let upstream_cases ~directory ~inventory expectation =
                  then invalid "duplicate source or dependency";
                  if Hashtbl.mem seen file then invalid ("duplicate case " ^ file);
                  Hashtbl.add seen file ();
-                 Some { file; expected; dependencies }
+                 let flag_file =
+                   directory ^ "/" ^ Filename.remove_extension file ^ ".flags"
+                 in
+                 let flags =
+                   if
+                     Sys.file_exists
+                       (Filename.concat upstream_test_root flag_file)
+                   then Some flag_file
+                   else None
+                 in
+                 Some { file; expected; dependencies; flags }
              | _ -> invalid "expected an upstream Agda filename")
     |> List.filter_map Fun.id
   in
@@ -1102,6 +1114,12 @@ let upstream_rules ~directory ~arguments cases =
           case.dependencies
         |> String.concat " "
       in
+      let flags =
+        match case.flags with
+        | None -> "-"
+        | Some path ->
+            Printf.sprintf "%%{dep:../%s/%s}" upstream_test_directory path
+      in
       Printf.printf
         "(rule\n\
         \ (alias runtest)\n\
@@ -1110,35 +1128,45 @@ let upstream_rules ~directory ~arguments cases =
         \  (run %%{exe:../check_outcome_test.exe} \
          %%{exe:../../../agda-oxcide/bin/agx.exe}\n\
         \   ../%s\n\
-        \   %%{dep:../%s/%s/%s}%s)))\n\n"
+        \   %%{dep:../%s/%s/%s}\n\
+        \   %s%s)))\n\n"
         dependencies upstream_test_directory upstream_test_directory directory
-        case.file (arguments case.expected))
+        case.file flags (arguments case.expected))
     cases
 
 let run_upstream agda ~directory case =
-  let root = Filename.concat ".x/fixtures" upstream_test_directory in
   let path = directory ^ "/" ^ case.file in
-  let original = Filename.concat root path in
+  let original = Filename.concat upstream_test_root path in
+  let flags =
+    match case.flags with
+    | None -> Upstream_flags.default
+    | Some path -> (
+        match Upstream_flags.read (Filename.concat upstream_test_root path) with
+        | Ok flags -> flags
+        | Error message -> fail message)
+  in
   Exec.with_directory (fun scratch ->
       let copy path =
         let destination = Filename.concat scratch path in
         make_directory (Filename.dirname destination);
         Out_channel.with_open_bin destination (fun channel ->
-            output_string channel (read_file (Filename.concat root path)))
+            output_string channel
+              (read_file (Filename.concat upstream_test_root path)))
       in
       List.iter copy (path :: case.dependencies);
       let source = Unix.realpath (Filename.concat scratch path) in
       let result =
         Exec.run ~timeout:60. ~max_output:1_048_576
-          [
-            agda;
-            "--no-libraries";
-            "-i";
-            Filename.concat scratch directory;
-            "-i";
-            scratch;
-            source;
-          ]
+          ([
+             agda;
+             "--no-libraries";
+             "-i";
+             Filename.concat scratch directory;
+             "-i";
+             scratch;
+             source;
+           ]
+          @ Upstream_flags.agda flags)
       in
       (original, source, result))
 

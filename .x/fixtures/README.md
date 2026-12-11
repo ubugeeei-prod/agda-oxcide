@@ -26,9 +26,8 @@ agx compact diagnostic fragment including the diagnostic stage. An optional
 fourth column lists supporting source paths relative to Agda's `test/`
 directory, separated by commas. Include direct and transitive imports that
 are outside the builtin library, for example
-`Common/Equality.agda,Common/Level.agda`. Select cases whose options are
-already in the source. Check that both diagnostics report the same rule
-before adding a row.
+`Common/Equality.agda,Common/Level.agda`. Check that both diagnostics report
+the same rule before adding a row.
 
 `./x check` runs one sandboxed agx test per row. The test requires exit 1 and
 the expected first diagnostic in that file. Dune tracks each case and its
@@ -49,6 +48,14 @@ Warnings are allowed. Run the suite with
 `dune build @.x/fixtures/upstream_accepted/runtest`. `./x oracle` also checks
 the selected modules with pinned Agda using private copies of the declared
 inputs. Select only that suite with `./x oracle --upstream-accepted`.
+
+Both suites read an adjacent upstream `.flags` file when it exists. The
+supported options are `--safe`, `--double-check`, and `--no-double-check`.
+`--safe` is passed to both checkers, including when they check imports. Agda
+runs with `--double-check` by default, as in its upstream test driver. The
+`--no-double-check` override disables that extra Agda pass. agx uses its
+single normal type-checking pass. Dune tracks each case's flag file as an
+input, and an unsupported flag fails the selected case.
 
 `owned/features/` transcribes every feature of the Agda user manual's
 language reference as owned cases, one directory per manual page in reading
