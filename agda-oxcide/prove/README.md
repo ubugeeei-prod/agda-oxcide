@@ -11,7 +11,6 @@ rendered identity as source in tests. Search, goal count, type-checking work, de
 rendered output are bounded. No candidate found is not a proof of uninhabitedness.
 
 Goals at function bodies, lambda chains, and checked constructor clauses are
-guided. General
-application search, metas, rewriting, equality reasoning, interactive goal state,
-and the rest of Agda remain unfinished. The safe candidate model does not refine
+guided. General application search, metas, rewriting, equality reasoning,
+interactive goal state, and the rest of Agda remain unfinished. The safe candidate model does not refine
 the search, renderer, or executable type checker.

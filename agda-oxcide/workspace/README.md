@@ -13,8 +13,9 @@ does not allocate an identity for an unknown document.
 Limits cover open documents, lifetime URI identities, URI bytes, current source
 bytes, query visits, and semantic work. Cache overhead is additional to the
 source-byte quota. Queries are sequential and invalidation is at document/stage
-granularity. Imports, declaration-level reuse, parallel scheduling, and a range
-edit buffer are not implemented yet.
+granularity. Document queries check without imports; the language server
+resolves imports and applies ranged edits before it replaces a snapshot.
+Declaration-level reuse and parallel scheduling are not implemented yet.
 
 The safe model proves that a stale or equal version leaves a snapshot
 untouched, that versions never go back over any sequence of changes, that
