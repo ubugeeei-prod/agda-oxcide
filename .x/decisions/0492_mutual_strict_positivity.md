@@ -114,3 +114,25 @@ rejections; their snapshot changes only in wording.
 `.x/fixtures/owned/rejected/inductivity/` are rejected with
 RecursiveRecordNeedsInductivity by the oracle and by agx, and
 `.x/fixtures/owned/inductivity_declared.agda` is accepted by both.
+
+## Corpus regression
+
+Both fixes were run over the standard library and agda-categories with
+`./x corpus --fixture <name> --jobs 16` on a Linux testbox. The working tree
+held the two fix commits, since landed as `7419ee6b` and `94d53dad`, on top
+of `562bce87`. Every check completed. The standard library accepted 792 of
+1,187 modules and agda-categories 152 of 502. Against the
+[b9fc2ca snapshot](../bench/history/2026_12_11_fixture_compatibility_b9fc2ca/README.md),
+which accepted 721 and 117, no module that was accepted there is rejected
+now. The added acceptances come from other commits on `main` since then.
+
+No module is newly rejected for positivity or for a recursive record without
+a directive. Four standard library modules still stop at
+`Data/W/Indexed.agda:23:11`, where `W` occurs in an argument of the function
+`Subtrees`. agx rejected them before this change too. Agda accepts them
+because it computes the polarity of each argument of a function, which agx
+does not model (see Remaining differences). `Data.Record` was rejected
+because `Signature` was "not strictly positive". The occurrence of `Record`
+to the left of an arrow in `Signature` lies on no cycle, so it now passes
+positivity, as it does in Agda, and stops at an unsolved metavariable on
+line 164. The pinned conformance expectation is updated to that diagnostic.
