@@ -72,6 +72,7 @@ The disk workload reads files created at setup and uses the normal OS page
 cache. The editor workload supplies those modules through open notifications.
 The expected disk import counts and source bytes in the CSV describe the fixture
 for each edit. System call counts and physical reads require a system profiler.
+[Initial release baseline](history/2026_12_11_lsp_io/README.md)
 
 ## Compatibility collection
 
