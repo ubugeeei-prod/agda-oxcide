@@ -7,7 +7,7 @@ ex06_deep_nesting	accept	accepted
 ex07_solved_nested_level	accept	accepted
 ex08_independent_levels	accept	accepted
 ex09_unified_context_metas	accept	accepted
-ex10_partially_solved_meta	accept	rejected	ch22_generalization_of_declared_variables/ex10_partially_solved_meta.agda:29:9: typing: unsolved metavariable: this implicit argument cannot be inferred
+ex10_partially_solved_meta	accept	accepted
 ex11_underscore_level	accept	accepted
 ex12_unnamed_meta_names	accept	rejected	ch22_generalization_of_declared_variables/ex12_unnamed_meta_names.agda:23:9: typing: unsolved metavariable: this implicit argument cannot be inferred
 ex13_reject_hierarchical_named_argument	reject	rejected	ch22_generalization_of_declared_variables/ex13_reject_hierarchical_named_argument.agda:20:17: syntax: expected a named argument

@@ -295,6 +295,8 @@ type constructor_obligation = {
 type generalization = {
   outer : ctx;
   token : int;
+  (* The first metavariable made for the signature. *)
+  mark : int;
   (* The variables the signature, or the type now being elaborated, names. *)
   mutable instances : (int * value * value) list;
   (* A module can reuse a level that an earlier written parameter mentions. *)

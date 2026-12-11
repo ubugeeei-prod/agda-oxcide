@@ -260,4 +260,34 @@ variable
 postulate Any : ∀ {v} {V : Value v} → K V → Set
 f : Any X → Set₁
 f x = Set
+|});
+  it "should generalize what a solved variable leaves open" (fun () ->
+      (* [V] becomes [ℕ × V′] for the implicit [V′] of [Any], and [V′] is
+         generalized with it. *)
+      accepts
+        {|
+open import Agda.Primitive
+open import Agda.Builtin.Sigma
+_×_ : ∀ {a b} → Set a → Set b → Set (a ⊔ b)
+A × B = Σ A (λ _ → B)
+Pred : ∀ {a} → Set a → (ℓ : Level) → Set (a ⊔ lsuc ℓ)
+Pred A ℓ = A → Set ℓ
+_⊆_ : ∀ {a ℓ₁ ℓ₂} {A : Set a} → Pred A ℓ₁ → Pred A ℓ₂ → Set (a ⊔ ℓ₁ ⊔ ℓ₂)
+P ⊆ Q = ∀ {x} → P x → Q x
+data Any {v p} {V : Set v} (P : Pred (ℕ × V) p) : Pred V (v ⊔ p) where
+  here : ∀ {x} → P (0 , x) → Any P x
+variable
+  v p q : Level
+  V : Set v
+  P : Pred V p
+  Q : Pred V q
+map : P ⊆ Q → Any P ⊆ Any Q
+map f (here px) = here (f px)
+lift : (ℕ × ℕ → Set) → ℕ → Set
+lift R = Any R
+flip : ∀ {n} → lift (λ x → snd x ≡ 1) n → lift (λ x → 1 ≡ snd x) n
+flip = map λ e → sym e
+  where
+  sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
+  sym refl = refl
 |})

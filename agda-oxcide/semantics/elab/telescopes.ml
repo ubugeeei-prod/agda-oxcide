@@ -238,9 +238,9 @@ let bind_parameters ?(generalize = false) ?(infer_generalized = false)
               params ->
       (* A parameter such as [Reflexive R] can equate the types of the
          arguments of [R] before they become module parameters. *)
-      let scope = Generalization.new_scope ~share_levels:true ctx token in
-      let previous = e.generalizing in
       let mark = Core.meta_count e.core in
+      let scope = Generalization.new_scope ~share_levels:true ~mark ctx token in
+      let previous = e.generalizing in
       e.generalizing <- Some scope;
       let inner = bind_group ctx None params in
       finish_declaration ~defer:true e mark;

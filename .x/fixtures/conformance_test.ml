@@ -175,11 +175,7 @@ let cases =
       Check (Ok 60) );
     ( ".x/fixtures/git/standard_library/src/Data/List/Relation/Ternary/Interleaving/Propositional.agda",
       [ ".x/fixtures/git/standard_library/src" ],
-      Check
-        (Error
-           ".x/fixtures/git/standard_library/src/Data/List/Relation/Binary/Permutation/Propositional/Properties.agda:393:25: \
-            typing: unsolved metavariable: this implicit argument cannot be \
-            inferred\n") );
+      Check (Ok 2) );
     ( ".x/fixtures/git/standard_library/src/Data/Nat/Show.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 16) );

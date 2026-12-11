@@ -400,10 +400,92 @@ let order_variables e ctx variables =
           incoming;
         List.rev !ordered
 
+(* The unsolved metavariables of [term], each once, in order. *)
+let open_metas e term =
+  let rec go found term =
+    match term with
+    | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> found
+    | Meta meta ->
+        if Core.meta_solved e.core meta || List.mem meta found then found
+        else meta :: found
+    | App (left, right) | Pi (_, left, right) -> go (go found left) right
+    | Lam (_, body) | Proj (body, _, _) | Sort (Universe body | Proposition body)
+      ->
+        go found body
+  in
+  List.rev (go [] term)
+
+(* A variable solved to a term with open metavariables passes them on, as
+   in Agda: in [Any P ⊆ Any Q] with [Q : Pred V q], [V] becomes [Key × V′]
+   for the implicit [V′] of [Any], which is generalized as well. Only a
+   metavariable made for this signature over its context alone and of a
+   known type is taken, with the metavariables its type leaves open. *)
+let inherit_open_metas e (ctx : ctx) (g : generalization) =
+  let applied meta =
+    List.fold_left
+      (fun fn slot -> App (fn, Var (ctx.level - 1 - slot)))
+      (Meta meta)
+      (List.init ctx.level Fun.id)
+  in
+  let known meta =
+    List.exists (fun (other, _, _) -> Int.equal other meta) g.created
+  in
+  (* A metavariable made under binders of the signature is pruned to one
+     over the context when a variable is solved; its type then must not
+     mention those binders either. *)
+  let rec mentions_inner inner depth = function
+    | Var index -> index >= depth && index - depth < inner
+    | Def _ | Con _ | Lit _ | Meta _ | Sort (Omega _) -> false
+    | App (left, right) ->
+        mentions_inner inner depth left || mentions_inner inner depth right
+    | Pi (_, domain, body) ->
+        mentions_inner inner depth domain
+        || mentions_inner inner (depth + 1) body
+    | Lam (_, body) -> mentions_inner inner (depth + 1) body
+    | Proj (body, _, _) | Sort (Universe body | Proposition body) ->
+        mentions_inner inner depth body
+  in
+  let type_of meta =
+    List.find_map
+      (fun obligation ->
+        let level = obligation.obligation_ctx.level in
+        match Core.force e.core obligation.obligation_meta with
+        | VFlex (found, spine)
+          when Int.equal found meta && level >= ctx.level
+               && List.length spine = ctx.level
+               && not
+                    (mentions_inner (level - ctx.level) 0
+                       (Core.quote e.core level obligation.obligation_type)) ->
+            Some obligation.obligation_type
+        | _ -> None)
+      e.obligations
+  in
+  (* Agda names the [k]th of them after the variable: [xs.n.1]. *)
+  let rec take parent count = function
+    | [] -> ()
+    | meta :: rest when meta < g.mark || known meta -> take parent count rest
+    | meta :: rest -> (
+        match type_of meta with
+        | None -> take parent count rest
+        | Some type_ ->
+            let name = parent ^ "." ^ string_of_int (count + 1) in
+            Core.keep_meta e.core meta;
+            Ids.replace e.session.kept_types meta (ctx.level, type_);
+            g.created <- (meta, name, type_) :: g.created;
+            take name 0 (open_metas e (quote e ctx type_));
+            take parent (count + 1) rest)
+  in
+  List.iter
+    (fun (meta, name, _) ->
+      if Core.meta_solved e.core meta then
+        take name 0 (open_metas e (zonk e ctx (applied meta))))
+    (List.rev g.created)
+
 (* Make hidden arguments of the metavariables for generalizable variables
    that the signature left unsolved, in the order they were made: a variable
    after the variables its type mentions. *)
 let generalize e (ctx : ctx) (g : generalization) term =
+  inherit_open_metas e ctx g;
   let variables =
     List.filter
       (fun (meta, _, _) -> not (Core.meta_solved e.core meta))
@@ -508,10 +590,11 @@ let instance e index =
           | _ -> ());
           (meta, type_))
 
-let new_scope ?(share_levels = false) outer token =
+let new_scope ?(share_levels = false) ~mark outer token =
   {
     outer;
     token;
+    mark;
     instances = [];
     telescope_levels = (if share_levels then Some [] else None);
     created = [];
@@ -524,7 +607,7 @@ let new_scope ?(share_levels = false) outer token =
    it is elaborated; those that are left become hidden arguments. *)
 let signature ?(sorts = false) e (ctx : ctx) (type_ : Parse.expr) =
   let enclosing = e.generalizing in
-  let g = new_scope ctx type_.first in
+  let g = new_scope ~mark:(Core.meta_count e.core) ctx type_.first in
   e.generalizing <- Some g;
   (* [sorts]: the sort of the type is wanted, as for a record's field. *)
   let unused = e.sorts_unused in
