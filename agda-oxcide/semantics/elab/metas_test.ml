@@ -363,6 +363,40 @@ f = g _
           g (suc n) = k n\n\n\
           x : g _ ≡ a\n\
           x = refl\n"));
+  it "should fix a constructor's index argument when it inverts a clause"
+    (fun () ->
+      (* Upstream's clause has a dot pattern for [n] in [suc {n} zero], so
+         inverting [g] through its second clause leaves nothing unknown.
+         Pinned Agda 2.8.0 accepts. *)
+      let fin =
+        {|
+data Fin : ℕ → Set where
+  fzero : {n : ℕ} → Fin (suc n)
+  fsuc  : {n : ℕ} → Fin n → Fin (suc n)
+
+data Two : Set where
+  a b : Two
+
+g : Fin 2 → Two
+g fzero = a
+g (fsuc fzero) = b
+|}
+      in
+      accepts (fin ^ "x : g _ ≡ b\nx = refl\n");
+      accepts (fin ^ "y : g _ ≡ a\ny = refl\n");
+      (* A field that the type leaves open stays unknown. *)
+      rejects
+        (fin
+       ^ {|
+h : ℕ → Fin 2 → Two
+h zero _ = a
+h (suc n) _ = b
+
+z : h _ fzero ≡ b
+z = refl
+|}
+        )
+        "unsolved metavariable");
   it "should rule out an instance that makes a postponed equation fail"
     (fun () ->
       (* [_%_] reduces to [mod-helper], so [?m % ?o = o % (p * m)] waits.

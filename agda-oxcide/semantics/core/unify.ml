@@ -1125,6 +1125,51 @@ and invert_clause st level id spine blocker arguments clause other =
     | Dot _ when dots -> unify st true level argument (build context pattern)
     | Any _ | Constructor _ | Literal _ | Dot _ -> ()
   in
+  (* Upstream compares the arguments with the patterns at the function's
+     type. A constructor's implicit field that its datatype's indices fix,
+     as [n] in [suc {n} zero : Fin 2], is a dot pattern there; here it is
+     solved by comparing the constructor's type with the argument's. *)
+  let rec along position type_ check = function
+    | [] -> type_
+    | argument :: rest -> (
+        match force st type_ with
+        | VPi (_, domain, closure) ->
+            check position argument domain;
+            along (position + 1) (instantiate st closure argument) check rest
+        | _ -> type_)
+  in
+  let rec typed_constructor _ value type_ =
+    match (force st value, force st type_) with
+    | VCon (constructor, fields), (VDef (data, spine) as expected)
+      when (constructor_info st constructor).datatype = data -> (
+        let rec take count = function
+          | EApp argument :: rest when count > 0 ->
+              argument :: take (count - 1) rest
+          | _ -> []
+        in
+        let parameters =
+          take (datatype_info st data).parameters (List.rev spine)
+        in
+        let applied =
+          along 0 (global st constructor).type_value
+            (fun _ _ _ -> ())
+            parameters
+        in
+        let result = along 0 applied typed_constructor (List.rev fields) in
+        let depth = st.depth in
+        try unify st true level result expected
+        with Mismatch -> st.depth <- depth)
+    | _ -> ()
+  in
+  let typed_constructors () =
+    ignore
+      (along 0 (global st id).type_value
+         (fun position argument domain ->
+           match List.nth_opt clause.patterns position with
+           | Some (Constructor _) -> typed_constructor position argument domain
+           | _ -> ())
+         arguments)
+  in
   let outer = st.solution_trail in
   let count = st.meta_count and solved = st.solved in
   let postponed = st.postponed and depth = st.depth and origin = st.origin in
@@ -1153,6 +1198,7 @@ and invert_clause st level id spine blocker arguments clause other =
        parts of the arguments. *)
     List.iteri (compare ~dots:false) clause.patterns;
     List.iteri (compare ~dots:true) clause.patterns;
+    typed_constructors ();
     force st (VBlocked (id, spine, blocker))
   with
   | VBlocked (again, _, _) when again = id ->
