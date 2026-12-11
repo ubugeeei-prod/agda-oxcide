@@ -330,6 +330,9 @@ The [rejected quotation hash trial](history/2026_12_12_quotation_hash_prefix/REA
 records why a shorter hash of quoted values was not merged.
 The [rewriting guard comparison](history/2026_12_12_rewriting_guard/README.md)
 measures the cost of rewrite rules when a module declares none.
+The [session comparison to `a73dd23`](history/2026_12_12_session_performance_a73dd23/README.md)
+measures release builds at `4cb7856` and after the fifth round on single-file,
+batch, and parallel checks.
 
 ## Continuous collection
 
