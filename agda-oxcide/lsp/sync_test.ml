@@ -123,6 +123,49 @@ let () =
         (fun () -> ignore (did_change workspace (change 2 [ ranged ])));
       (* The client and the server no longer agree on the text. *)
       require (Workspace.find workspace ~uri = None) "the document stayed open");
+  it "should bound the changes and edit work of one message" (fun () ->
+      (* Conformance with `replay-count`, `range-charge`, and `within-budget`
+         in sync.agda: one message replays at most 4096 changes, and each
+         ranged edit is charged the bytes it reads and writes out of 64 MiB.
+         After a 1 MiB whole text, the k-th one-byte insertion costs
+         2 MiB + 2k + 1 bytes, so 31 insertions fit and 32 do not. *)
+      let exhausted run =
+        raises ~expected:"a resource error"
+          ~matches:(function
+            | Wire.Request_error (-32001, _) -> true | _ -> false)
+          (fun () -> ignore (run ()))
+      in
+      let accepted changes =
+        let workspace = Workspace.create () in
+        ignore (did_open workspace (item 1 valid));
+        equal_int ~expected:2
+          (int_field
+             (published (did_change workspace (change 2 changes)))
+             "version")
+      in
+      let refused changes =
+        let workspace = Workspace.create () in
+        ignore (did_open workspace (item 1 valid));
+        exhausted (fun () -> did_change workspace (change 2 changes))
+      in
+      accepted (List.init 4096 (fun _ -> full valid));
+      refused (List.init 4097 (fun _ -> full valid));
+      let base =
+        valid ^ String.make ((1024 * 1024) - String.length valid) '\n'
+      in
+      let origin =
+        object_ [ ("line", Json.int 0); ("character", Json.int 0) ]
+      in
+      let insert =
+        object_
+          [
+            ("range", object_ [ ("start", origin); ("end", origin) ]);
+            ("text", Json.string "\n");
+          ]
+      in
+      let insertions count = full base :: List.init count (fun _ -> insert) in
+      accepted (insertions 31);
+      refused (insertions 32));
   it "should clear the diagnostics on close" (fun () ->
       let workspace = Workspace.create () in
       ignore (did_open workspace (item 1 broken));
