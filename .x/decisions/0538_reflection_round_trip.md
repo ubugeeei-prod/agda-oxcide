@@ -60,15 +60,15 @@ Agda 2.8.0 accepts the same module. The unquoted-definition termination
 case this record asked for is "should check termination through the terms
 that tactics build".
 
-Two divergences remain:
+One divergence remains:
 
-- agx unquotes the reflected constructors `con (quote zero) []` and
-  `con (quote suc) […]` as Nat literals, so `quoteTerm (unquote (give
-  (quoteTerm (suc (suc zero)))))` is `lit (nat 2)` in agx but the
-  constructor form in Agda. agx therefore accepts `… ≡ lit (nat 2)` by
-  `refl`, which Agda rejects: a wrong acceptance, reported to the main
-  lane. The model assumes unquote is the embedding, which this breaks.
 - agx refuses to unquote a `lam` whose function type is not yet known,
   which Agda accepts. This is a refusal, not a wrong verdict.
+
+agx used to unquote the reflected constructors `con (quote zero) []` and
+`con (quote suc) […]` as Nat literals, which made it accept `quoteTerm
+(unquote (give (quoteTerm (suc (suc zero))))) ≡ lit (nat 2)`, which Agda
+rejects. [`0567_quote_what_unquote_built`](0567_quote_what_unquote_built.md)
+fixes that.
 
 `unquoteDecl` has not landed yet.

@@ -151,6 +151,17 @@ let agx_index level env index =
   in
   find index 0 env
 
+let rec mentions_number = function
+  | Lit (Nat _) -> true
+  | Var _ | Def _ | Con _ | Meta _ | Lit _ -> false
+  | Lam (_, body) -> mentions_number body
+  | Pi (_, domain, body) | App (domain, body) ->
+      mentions_number domain || mentions_number body
+  | Proj (record, _, _) -> mentions_number record
+  | Sort (Universe level | Proposition level | Strict level) ->
+      mentions_number level
+  | Sort _ -> false
+
 let rec instantiate e token level env term =
   tick e.core;
   let head, arguments = Core.spine_view [] term in
@@ -160,12 +171,26 @@ let rec instantiate e token level env term =
          [n@zero]; agx has only its value, in which [zero] is the literal
          [0]. *)
       unsupported e token "quoteTerm of a variable that a pattern defines"
-  | Meta _ -> (
+  | Meta meta -> (
       let value = Core.force e.core (Core.eval e.core env term) in
-      match value with
-      | VFlex _ ->
+      match (value, List.assoc_opt meta e.unquoted) with
+      | VFlex _, _ ->
           unsupported e token "quoteTerm of a term with unsolved metavariables"
-      | value -> instantiate e token level env (Core.quote e.core level value))
+      | value, Some (hole, solution, size)
+        when size = level && equal_terms hole term
+             && Core.convertible e.core level value
+                  (Core.eval e.core env solution) ->
+          (* The term that unquote gave the hole, as Agda solves it. *)
+          instantiate e token level env solution
+      | value, _ ->
+          let solution = Core.quote e.core level value in
+          (* agx's value of [suc zero] is the literal [1]: the form of a
+             number cannot be read back. *)
+          if mentions_number solution then
+            unsupported e token
+              "quoteTerm of a solved metavariable whose solution holds a \
+               natural number";
+          instantiate e token level env solution)
   | _ when arguments <> [] ->
       List.fold_left
         (fun head argument ->

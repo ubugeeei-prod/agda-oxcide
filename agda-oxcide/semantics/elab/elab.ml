@@ -410,6 +410,7 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       instance_postponing = 0;
       instance_block = None;
       instance_declared = [];
+      unquoted = [];
       erasing = 0;
       compile_time = 0;
       irrelevant_body = false;

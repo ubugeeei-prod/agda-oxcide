@@ -20,7 +20,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch02_core_language`](ch02_core_language/README.md) — Core language | 24 | 13 | 11 | 13 | 11 |  |  |  |  |  |
 | [`ch03_function_types`](ch03_function_types/README.md) — Function Types | 14 | 9 | 5 | 9 | 5 |  |  |  |  |  |
 | [`ch04_lambda_abstraction`](ch04_lambda_abstraction/README.md) — Lambda Abstraction | 26 | 18 | 8 | 16 | 8 |  |  |  | 2 |  |
-| [`ch05_implicit_arguments`](ch05_implicit_arguments/README.md) — Implicit Arguments | 20 | 13 | 7 | 9 | 6 | 3 |  |  | 2 |  |
+| [`ch05_implicit_arguments`](ch05_implicit_arguments/README.md) — Implicit Arguments | 20 | 13 | 7 | 11 | 7 | 1 |  |  | 1 |  |
 | [`ch06_telescopes`](ch06_telescopes/README.md) — Telescopes | 19 | 15 | 4 | 14 | 4 |  |  |  | 1 |  |
 | [`ch07_function_definitions`](ch07_function_definitions/README.md) — Function Definitions | 23 | 15 | 8 | 12 | 8 |  |  |  | 3 |  |
 | [`ch08_datatypes`](ch08_datatypes/README.md) — Data Types | 18 | 11 | 7 | 10 | 7 | 1 |  |  |  |  |
@@ -64,9 +64,9 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch46_cubical_compatible`](ch46_cubical_compatible/README.md) — Cubical compatible | 9 | 5 | 4 | 4 | 4 | 1 |  |  |  |  |
 | [`ch47_two_level`](ch47_two_level/README.md) — Two-Level Type Theory | 14 | 8 | 6 |  | 1 | 13 |  |  |  |  |
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
-| [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 20 | 13 | 7 | 4 | 3 | 13 |  |  |  |  |
+| [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 22 | 14 | 8 | 5 | 4 | 13 |  |  |  |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 14 | 2 |  |  |  |  |  |
-| **Total** | 996 | 575 | 421 | 437 | 354 | 172 | 1 |  | 32 |  |
+| **Total** | 998 | 576 | 422 | 440 | 356 | 170 | 1 |  | 31 |  |
 
 ## Wrongly accepted (known)
 

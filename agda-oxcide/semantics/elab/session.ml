@@ -514,6 +514,11 @@ type state = {
   mutable instance_block : int option;
   (* The instances registered that way, so that none is registered twice. *)
   mutable instance_declared : int list;
+  (* The terms that unquote put in its holes, by metavariable: the hole, the
+     term, and the size of its context. The core keeps a solution as a
+     value, which has lost the term's form, such as [suc zero] for the
+     literal [1]; quoteTerm reads the term. *)
+  mutable unquoted : (int * (term * term * int)) list;
   mutable erasing : int;
   (* Above zero in compile-time mode, where erased variables and definitions
      can be used: in types, erased arguments, and erased definitions. *)

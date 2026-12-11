@@ -18,3 +18,5 @@ ex17_recursive_metaprogram	reject	unsupported	ch49_reflection/ex17_recursive_met
 ex18_exec_needs_flag	reject	rejected	ch49_reflection/ex18_exec_needs_flag.agda:11:1: typing: module not found: Agda.Builtin.Reflection.External
 ex19_axiom_under_safe	reject	unsupported	ch49_reflection/ex19_axiom_under_safe.agda:16:1: typing: unsupported: reflection
 ex20_value_term_roundtrip	accept	unsupported	ch49_reflection/ex20_value_term_roundtrip.agda:20:7: typing: unsupported: the TC operation quoteTC
+ex21_round_trip_keeps_constructors	accept	accepted
+ex22_constructors_are_not_literals	reject	rejected	ch49_reflection/ex22_constructors_are_not_literals.agda:18:8: typing: con quote suc (arg (arg-info visible (modality relevant quantity-ω)) (con quote suc (arg (arg-info visible (modality relevant qua

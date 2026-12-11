@@ -181,6 +181,44 @@ r8 = refl
      g n@zero = quoteTerm n\n\
      g n@(suc m) = quoteTerm m\n"
     "unsupported: quoteTerm of a variable that a pattern defines";
+  it "should quote what unquote builds in the form it was written" (fun () ->
+      (* Agda 2.8.0 accepts the first file and rejects the second: unquote
+         builds [suc (suc zero)] from constructors, not the literal. *)
+      let header =
+        "open import Agda.Builtin.Reflection\n\
+         open import Agda.Builtin.Unit\n\
+         give : Term → Term → TC ⊤\n\
+         give t hole = unify hole t\n\
+         take : Term → Term → TC ⊤\n\
+         take t hole = unify t hole\n"
+      in
+      accepts
+        (header
+       ^ "two : Term\n\
+          two = quoteTerm (suc (suc zero))\n\
+          a : quoteTerm (unquote (give two)) ≡ two\n\
+          a = refl\n\
+          b : quoteTerm (unquote (take two)) ≡ two\n\
+          b = refl\n\
+          c : quoteTerm (unquote (λ h → catchTC (bindTC (unify h two) λ _ → \
+          typeError []) (unify h (lit (nat 2))))) ≡ lit (nat 2)\n\
+          c = refl\n");
+      rejects
+        (header
+       ^ "back : quoteTerm (unquote (give (quoteTerm (suc (suc zero))))) ≡ lit \
+          (nat 2)\n\
+          back = refl\n")
+        "!=<";
+      (* Agda 2.8.0 reflects the hidden argument as [suc zero], which the
+         value [1] that agx solved it with cannot tell. *)
+      rejects
+        (header
+       ^ "idN : {n : ℕ} → n ≡ n → ℕ\n\
+          idN _ = 0\n\
+          t : Term\n\
+          t = quoteTerm (idN (refl {x = suc zero}))\n")
+        "unsupported: quoteTerm of a solved metavariable whose solution holds \
+         a natural number");
   it "should refuse what it cannot reflect" (fun () ->
       let reflection = "open import Agda.Builtin.Reflection\n" in
       rejects

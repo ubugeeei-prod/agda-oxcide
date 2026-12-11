@@ -413,11 +413,25 @@ and unify r ctx left right =
   let type_ = eval e ctx (fresh_meta e ctx) in
   let left = unreflect r ctx left type_ in
   let right = unreflect r ctx right type_ in
-  try Core.equate e.core ctx.level (eval e ctx left) (eval e ctx right)
-  with Mismatch ->
-    raise
-      (Failed
-         (show e ctx (eval e ctx left) ^ " != " ^ show e ctx (eval e ctx right)))
+  (try Core.equate e.core ctx.level (eval e ctx left) (eval e ctx right)
+   with Mismatch ->
+     raise
+       (Failed
+          (show e ctx (eval e ctx left) ^ " != " ^ show e ctx (eval e ctx right))));
+  remember r ctx left right;
+  remember r ctx right left
+
+(* Keep the term that [unify] gave a hole, for [quoteTerm]. *)
+and remember r ctx hole term =
+  match Core.spine_view [] hole with
+  | Meta meta, _ -> (
+      match Hashtbl.find_opt r.holes meta with
+      | Some (written, _, _) when written == hole ->
+          r.e.unquoted <-
+            (meta, (hole, term, ctx.level))
+            :: List.remove_assoc meta r.e.unquoted
+      | _ -> ())
+  | _ -> ()
 
 (* Check what the computation left that can be checked now: the types of
    the solutions it found and the lambdas whose domains they settled. Agda
@@ -449,11 +463,13 @@ and catch r ctx first handler =
   let e = r.e in
   let result = ref None in
   let obligations = e.obligations
+  and unquoted = e.unquoted
   and constructor_obligations = e.constructor_obligations
   and instance_obligations = e.instance_obligations
   and warnings = e.warnings in
   let restore () =
     e.obligations <- obligations;
+    e.unquoted <- unquoted;
     e.constructor_obligations <- constructor_obligations;
     e.instance_obligations <- instance_obligations;
     e.warnings <- warnings
