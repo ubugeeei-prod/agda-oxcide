@@ -73,16 +73,17 @@ let extent (expression : expression) =
       else location)
     expression.pexp_loc expression.pexp_attributes
 
-let plan source =
+let parse source =
   let lexbuf = Lexing.from_string source in
-  let structure =
-    try Parse.implementation lexbuf
-    with error ->
-      raise
-        (Syntax_error
-           (Printf.sprintf "line %d: %s" lexbuf.lex_curr_p.pos_lnum
-              (Printexc.to_string error)))
-  in
+  try Parse.implementation lexbuf
+  with error ->
+    raise
+      (Syntax_error
+         (Printf.sprintf "line %d: %s" lexbuf.lex_curr_p.pos_lnum
+            (Printexc.to_string error)))
+
+let plan source =
+  let structure = parse source in
   let points = ref [] and count = ref 0 and owner = ref None in
   let lines = Hashtbl.create 64 in
   (* Desugared syntax is marked as ghost but still has the bytes it was
