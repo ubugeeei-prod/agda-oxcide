@@ -269,6 +269,10 @@ let write_stdout text =
   write Stdout text;
   Cli_io.flush Stdout
 
+let publish_stdout text =
+  write_stdout text;
+  Ok ()
+
 type report = { status : int; out : string; err : string }
 
 let format_failure ~mode ~color failure =
@@ -357,6 +361,11 @@ let with_native_entry ~path ~display ~check source use =
        | Lower.Unsupported reason ->
            Native_rejection (display, "cannot lower main: " ^ reason)
        | Lower.Backend_error reason -> Internal reason)
+
+let native_value_text = function
+  | Lower.Bool true -> "true\n"
+  | Lower.Bool false -> "false\n"
+  | Lower.Nat value -> string_of_int value ^ "\n"
 
 let dump_ir ~path ~display ~max_bytes ~check { stage; max_dump_bytes } source =
   let dump_resource message = Error (resource_failure display message) in
@@ -621,6 +630,19 @@ let execute ~reader
     | Error failure ->
         write_failure (format_failure ~mode:diagnostic_mode ~color failure)
   in
+  let process_native ~produce ~publish file =
+    process
+      (fun ~path ~display source ->
+        let* output =
+          with_native_entry ~path ~display ~check:(check ~path ~display) source
+            (fun checked ~entry ->
+              let* program = Lower.lower checked ~entry in
+              produce program)
+        in
+        publish output)
+      file
+    |> finish
+  in
   match command with
   | Check { files; jobs } ->
       let jobs =
@@ -691,48 +713,21 @@ let execute ~reader
         files
       |> finish
   | Run file ->
-      process
-        (fun ~path ~display source ->
-          let+ value =
-            with_native_entry ~path ~display ~check:(check ~path ~display)
-              source (fun checked ~entry ->
-                Result.bind (Lower.lower checked ~entry) Lower.run)
-          in
-          write_stdout
-            (match value with
-            | Lower.Bool true -> "true\n"
-            | Lower.Bool false -> "false\n"
-            | Lower.Nat value -> string_of_int value ^ "\n"))
+      process_native ~produce:Lower.run
+        ~publish:(fun value -> publish_stdout (native_value_text value))
         file
-      |> finish
   | Build_object file ->
-      process
-        (fun ~path ~display source ->
-          let+ bytes =
-            with_native_entry ~path ~display ~check:(check ~path ~display)
-              source (fun checked ~entry ->
-                Result.bind
-                  (Lower.lower checked ~entry)
-                  (Lower.object_code ~max_bytes:object_byte_limit))
-          in
-          write_stdout bytes)
-        file
-      |> finish
+      process_native
+        ~produce:(Lower.object_code ~max_bytes:object_byte_limit)
+        ~publish:publish_stdout file
   | Build { file; output } ->
-      process
-        (fun ~path ~display source ->
-          let* object_file =
-            with_native_entry ~path ~display ~check:(check ~path ~display)
-              source (fun checked ~entry ->
-                Result.bind
-                  (Lower.lower checked ~entry)
-                  (Lower.object_file ~max_bytes:object_byte_limit))
-          in
+      process_native
+        ~produce:(Lower.object_file ~max_bytes:object_byte_limit)
+        ~publish:(fun object_file ->
           link ~output object_file
           |> Result.map_error (fun message ->
                  Io_failure (one_line output, message)))
         file
-      |> finish
   | Dump (request, file) ->
       process
         (fun ~path ~display source ->
