@@ -412,4 +412,15 @@ let () =
       equal_string ~expected:(long ^ valid) source;
       rejected (fun () ->
           did_change workspace
-            (change 4 [ full (long ^ "-- 😀\n"); ranged (1, 4) (1, 4) "x" ])))
+            (change 4 [ full (long ^ "-- 😀\n"); ranged (1, 4) (1, 4) "x" ])));
+  it "should publish a lexical error of a file-backed document" (fun () ->
+      let sync = Sync.create (Workspace.create ()) in
+      match open_file sync disk base "module Base where\nx = \"open\n" with
+      | [ message ] -> (
+          equal_int ~expected:1 (count message);
+          match field (published message) "diagnostics" with
+          | Json.Array [ diagnostic ] ->
+              equal_int ~expected:1
+                (int_field (field (field diagnostic "range") "start") "line")
+          | _ -> fail "expected one diagnostic")
+      | _ -> fail "expected one publication")
