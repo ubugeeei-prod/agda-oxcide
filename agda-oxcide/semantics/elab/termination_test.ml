@@ -181,6 +181,52 @@ f (suc n) =
          down : ℕ → ℕ\n\
          down zero = zero\n\
          down (suc n) = compose suc down n\n");
+  it "should keep the subterms that shifting and substitution leave unchanged"
+    (fun () ->
+      let open Core in
+      let x = explicit "x" in
+      let closed =
+        [
+          Def 7;
+          Lam (x, App (Var 0, Def 7));
+          Pi (x, Def 7, Var 0);
+          Proj (Def 7, 0, 9);
+          Sort (Universe (Def 7));
+          Sort (Proposition (Def 7));
+          Sort (Strict (Def 7));
+          Sort Level_universe;
+        ]
+      in
+      List.iter
+        (fun term ->
+          Test.require
+            (Termination.shift 0 2 term == term)
+            "shifting a closed term copied it";
+          Test.require
+            (Termination.substitute 1 [| Def 3 |] term == term)
+            "substituting into a closed term copied it")
+        closed;
+      let open_ = Var 0 in
+      List.iter
+        (fun (term, shifted, substituted) ->
+          Test.assert_eq ~expected:shifted (Termination.shift 0 2 term);
+          Test.assert_eq ~expected:substituted
+            (Termination.substitute 1 [| Def 3 |] term))
+        [
+          (Lam (x, Var 1), Lam (x, Var 3), Lam (x, Def 3));
+          (Pi (x, open_, Var 0), Pi (x, Var 2, Var 0), Pi (x, Def 3, Var 0));
+          (Pi (x, Def 7, Var 1), Pi (x, Def 7, Var 3), Pi (x, Def 7, Def 3));
+          (App (Def 7, open_), App (Def 7, Var 2), App (Def 7, Def 3));
+          (App (open_, Def 7), App (Var 2, Def 7), App (Def 3, Def 7));
+          (Proj (open_, 0, 9), Proj (Var 2, 0, 9), Proj (Def 3, 0, 9));
+          ( Sort (Universe open_),
+            Sort (Universe (Var 2)),
+            Sort (Universe (Def 3)) );
+          ( Sort (Proposition open_),
+            Sort (Proposition (Var 2)),
+            Sort (Proposition (Def 3)) );
+          (Sort (Strict open_), Sort (Strict (Var 2)), Sort (Strict (Def 3)));
+        ]);
   it "should substitute inlined arguments without capture or escape" (fun () ->
       (* Conformance with `substitute-weakened` and `substitute-scoped` in
          termination.agda, on terms with every binder shape. *)

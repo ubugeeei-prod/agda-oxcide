@@ -166,48 +166,81 @@ and structural ~sizes core size argument pattern =
    enough arguments, by its body with the arguments substituted. Head
    redexes that this exposes are reduced the same way. Nothing else is
    unfolded, so no call disappears by computation. *)
-let rec shift cutoff amount = function
+let rec shift_from cutoff amount term =
+  match term with
   | Var index when index >= cutoff -> Var (index + amount)
-  | ( Var _ | Def _ | Con _ | Meta _ | Lit _
-    | Sort
-        ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-        | Level_universe | Size_universe ) ) as term ->
+  | Var _ | Def _ | Con _ | Meta _ | Lit _
+  | Sort
+      ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+      | Level_universe | Size_universe ) ->
       term
-  | Lam (binder, body) -> Lam (binder, shift (cutoff + 1) amount body)
+  | Lam (binder, body) ->
+      let body' = shift_from (cutoff + 1) amount body in
+      if body' == body then term else Lam (binder, body')
   | Pi (binder, domain, body) ->
-      Pi
-        ( map_tactic (shift cutoff amount) binder,
-          shift cutoff amount domain,
-          shift (cutoff + 1) amount body )
+      let binder' = map_tactic (shift_from cutoff amount) binder
+      and domain' = shift_from cutoff amount domain
+      and body' = shift_from (cutoff + 1) amount body in
+      if binder' == binder && domain' == domain && body' == body then term
+      else Pi (binder', domain', body')
   | App (fn, argument) ->
-      App (shift cutoff amount fn, shift cutoff amount argument)
+      let fn' = shift_from cutoff amount fn
+      and argument' = shift_from cutoff amount argument in
+      if fn' == fn && argument' == argument then term else App (fn', argument')
   | Proj (record, field, projection) ->
-      Proj (shift cutoff amount record, field, projection)
-  | Sort (Universe level) -> Sort (Universe (shift cutoff amount level))
-  | Sort (Proposition level) -> Sort (Proposition (shift cutoff amount level))
-  | Sort (Strict level) -> Sort (Strict (shift cutoff amount level))
+      let record' = shift_from cutoff amount record in
+      if record' == record then term else Proj (record', field, projection)
+  | Sort (Universe level) ->
+      let level' = shift_from cutoff amount level in
+      if level' == level then term else Sort (Universe level')
+  | Sort (Proposition level) ->
+      let level' = shift_from cutoff amount level in
+      if level' == level then term else Sort (Proposition level')
+  | Sort (Strict level) ->
+      let level' = shift_from cutoff amount level in
+      if level' == level then term else Sort (Strict level')
+
+(* Terms are immutable, so a subterm without a variable to shift is kept. *)
+let shift cutoff amount term =
+  if amount = 0 then term else shift_from cutoff amount term
 
 (* Replace the [count] outermost variables of [body], where [arguments.(i)]
    stands for variable [count - 1 - i]. *)
 let substitute count (arguments : term array) body =
-  let rec go depth = function
+  let rec go depth term =
+    match term with
     | Var index when index >= depth + count -> Var (index - count)
     | Var index when index >= depth ->
         shift 0 depth arguments.(count - 1 - (index - depth))
-    | ( Var _ | Def _ | Con _ | Meta _ | Lit _
-      | Sort
-          ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-          | Level_universe | Size_universe ) ) as term ->
+    | Var _ | Def _ | Con _ | Meta _ | Lit _
+    | Sort
+        ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+        | Level_universe | Size_universe ) ->
         term
-    | Lam (binder, body) -> Lam (binder, go (depth + 1) body)
+    | Lam (binder, body) ->
+        let body' = go (depth + 1) body in
+        if body' == body then term else Lam (binder, body')
     | Pi (binder, domain, body) ->
-        Pi (map_tactic (go depth) binder, go depth domain, go (depth + 1) body)
-    | App (fn, argument) -> App (go depth fn, go depth argument)
+        let binder' = map_tactic (go depth) binder
+        and domain' = go depth domain
+        and body' = go (depth + 1) body in
+        if binder' == binder && domain' == domain && body' == body then term
+        else Pi (binder', domain', body')
+    | App (fn, argument) ->
+        let fn' = go depth fn and argument' = go depth argument in
+        if fn' == fn && argument' == argument then term else App (fn', argument')
     | Proj (record, field, projection) ->
-        Proj (go depth record, field, projection)
-    | Sort (Universe level) -> Sort (Universe (go depth level))
-    | Sort (Proposition level) -> Sort (Proposition (go depth level))
-    | Sort (Strict level) -> Sort (Strict (go depth level))
+        let record' = go depth record in
+        if record' == record then term else Proj (record', field, projection)
+    | Sort (Universe level) ->
+        let level' = go depth level in
+        if level' == level then term else Sort (Universe level')
+    | Sort (Proposition level) ->
+        let level' = go depth level in
+        if level' == level then term else Sort (Proposition level')
+    | Sort (Strict level) ->
+        let level' = go depth level in
+        if level' == level then term else Sort (Strict level')
   in
   go 0 body
 
