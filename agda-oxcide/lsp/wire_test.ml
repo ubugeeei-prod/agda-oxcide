@@ -111,7 +111,6 @@ let () =
       in
       let identifier, found = Wire.document workspace params in
       require (found == opened) "another document was found";
-      require
-        (Wire.required identifier "uri" = Json.string uri)
-        "the identifier";
+      assert_eq ~show:Json.render ~expected:(Json.string uri)
+        (Wire.required identifier "uri");
       rejected (-32602) (fun () -> Wire.document workspace []))

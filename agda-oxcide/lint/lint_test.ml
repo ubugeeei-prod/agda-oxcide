@@ -11,18 +11,14 @@ let () =
       equal_int ~expected:3 report.total;
       match report.diagnostics with
       | [ trailing; goal; newline ] ->
-          require
-            (trailing.code = Lint.Trailing_whitespace)
-            "trailing space diagnostic changed";
+          assert_eq ~expected:Lint.Trailing_whitespace trailing.code;
           equal_int ~expected:2 trailing.column;
           require (Option.is_some trailing.fix) "fmt fix missing";
           require
             (goal.code = Lint.Visible_goal && goal.fix = None)
             "goal became an automatic proof";
           equal_int ~expected:2 goal.line;
-          require
-            (newline.code = Lint.Missing_final_newline)
-            "EOF diagnostic changed"
+          assert_eq ~expected:Lint.Missing_final_newline newline.code
       | _ -> fail "expected ordered trailing, goal, and newline diagnostics");
   it "should never report dirty input as clean after truncation" (fun () ->
       let report = inspect ~max_diagnostics:0 "x " in

@@ -156,9 +156,8 @@ let () =
                 (int_field (field change "textDocument") "version");
               match field change "edits" with
               | Json.Array [ edit ] ->
-                  require
-                    (field edit "newText" = Json.string "x")
-                    "the solution"
+                  assert_eq ~show:Json.render ~expected:(Json.string "x")
+                    (field edit "newText")
               | _ -> fail "expected one edit")
           | _ -> fail "expected one document change")
       | _ -> fail "expected one action");
@@ -225,9 +224,8 @@ let () =
           Edits.proof_actions
             ~prove:(fun _ -> failing Check.Resource)
             document selection);
-      require
-        (Edits.proof_actions document Edits.Skip = Json.array [])
-        "a skipped request offered an action");
+      assert_eq ~show:Json.render ~expected:(Json.array [])
+        (Edits.proof_actions document Edits.Skip));
   it "should snapshot a quick fix that fills every solved goal" (fun () ->
       let document =
         open_
