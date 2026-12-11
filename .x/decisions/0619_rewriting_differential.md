@@ -128,6 +128,23 @@ the first refusal in 911 cubical modules.
   clauses as rules nor meta-based unification of patterns. A partial check
   would accept non-confluent rules that Agda rejects.
 
+## Cost without rules
+
+The new code runs only when a rule exists. Cachegrind instruction counts of
+release builds on a 32-vCPU Blacksmith testbox, two runs each with
+identical output and no `--rewriting` in use, compare `4565142d` with
+these changes:
+
+| Workload | Before | After |
+| --- | ---: | ---: |
+| `Data/Nat/Properties` | 2,605,690,516 | 2,605,710,583 (+0.0008%) |
+| `Data/Nat/Properties`, `Function/Bundles`, `Algebra/Bundles` | 3,623,057,942 | 3,623,079,241 (+0.0006%) |
+
+The corpus pair on the same base keeps every outcome of the standard
+library, cubical, agda2hs, and Agda's primitives. Three categories modules
+timed out under the 30-way load in the new run; alone, each gives the same
+outcome in the same time with both builds.
+
 ## Scope
 
 This is executable conformance evidence on generated first-order rules over
