@@ -148,6 +148,11 @@ let () =
       (Def id)
       [ Def level_zero; Def level_zero; set; set; input; continuation ]
   in
+  let exhausts_steps action =
+    raises ~expected:"step budget"
+      ~matches:(function Resource_exhausted Steps -> true | _ -> false)
+      action
+  in
   it "should ensure that redexes reduce and normal forms are stable" (fun () ->
       let st = create () in
       let identity = Lam (explicit "x", Var 0) in
@@ -234,9 +239,38 @@ let () =
       require
         (Eval.quote st 0 waiting = Con zero)
         "the definition was not picked up");
-  (* A defined function whose match waits for an undefined one. Forcing it must
-   not run the match again while nothing has changed: doing so returns the
-   same stuck value, and repeating that never ends. *)
+  it "should charge for resuming both forms of blocked evaluation" (fun () ->
+      let resume_definition steps =
+        let st = create ~max_steps:steps () in
+        let later = add st "later" set (function_ ()) in
+        let waiting = Eval.eval st [] (Def later) in
+        install st later (Body set);
+        Eval.force st waiting
+      in
+      let resume_match steps =
+        let st = create ~max_steps:steps () in
+        let nat, _, _, _ = naturals st in
+        let match_ =
+          add st "match" (Pi (explicit "n", Def nat, Def nat)) (function_ ())
+        in
+        install st match_
+          (Bind
+             (Split_literal
+                {
+                  slot = 0;
+                  cases = [| (Nat 0, Body (Lit (Nat 1))) |];
+                  fallback = Body (Lit (Nat 2));
+                }));
+        let input = fresh_meta st in
+        let waiting = Eval.eval st [] (App (Def match_, Meta input)) in
+        st.metas.(input).solution <- Some (VLit (Nat 0));
+        Eval.force st waiting
+      in
+      exhausts_steps (fun () -> ignore (resume_definition 1));
+      exhausts_steps (fun () -> ignore (resume_match 2));
+      assert_eq ~expected:(VSort (VUniverse zero_level)) (resume_definition 2);
+      assert_eq ~expected:(VLit (Nat 1)) (resume_match 3));
+  (* Repeating a match before its blocker is resolved returns the same value. *)
   it "should ensure that a match waits for the function it is stuck on"
     (fun () ->
       let st = create ~max_steps:1000 () in
@@ -527,6 +561,22 @@ let () =
         ~no:[ 0x2f; 0x3a; 0x40; 0x47; 0x60; 0x67; 0x661 ];
       check Ascii "primIsAscii" ~yes:[ 0x7f ] ~no:[ 0x80 ];
       check Latin1 "primIsLatin1" ~yes:[ 0xff ] ~no:[ 0x100 ]);
+  it "should count strict evaluation against the depth budget" (fun () ->
+      let run max_depth =
+        let st = create ~max_depth () in
+        let nat, zero, _, _ = naturals st in
+        let lemma =
+          add st "primForceLemma" set (Primitive (Strict (Force_lemma zero)))
+        in
+        Eval.eval st []
+          (strict_call lemma (Con zero) (Lam (explicit "n", Def nat)))
+      in
+      raises ~expected:"depth budget"
+        ~matches:(function Resource_exhausted Depth -> true | _ -> false)
+        (fun () -> ignore (run 0));
+      match run 1 with
+      | VCon (_, []) -> ()
+      | _ -> fail "the strict lemma did not run within its depth budget");
   it "should wrap natural character codes and replace surrogates" (fun () ->
       let st = create () in
       let char = text_primitive st "primNatToChar" Nat_to_char in
@@ -638,6 +688,78 @@ let () =
         (call equal (Text (bytes, 1)) (Text (bytes, 1)));
       assert_eq ~expected:(Con false_)
         (call equal (Text (bytes, 0)) (Text (bytes, 1))));
+  it "should charge append for copied bytes and equality for inspected bytes"
+    (fun () ->
+      let call ~steps operation left right =
+        let st = create ~max_steps:steps () in
+        let _, true_, false_ = booleans st in
+        bind_boolean st ~value:true true_;
+        bind_boolean st ~value:false false_;
+        let primitive = text_primitive st "string operation" operation in
+        (true_, normal st (App (App (primitive, Lit left), Lit right)))
+      in
+      let append ~steps left right =
+        snd (call ~steps String_append left right)
+      in
+      let cat = text "猫" and tail = Text ("xc", 1) in
+      assert_eq ~expected:(Lit (text "c猫")) (append ~steps:5 tail cat);
+      assert_eq ~expected:(Lit (text "猫c")) (append ~steps:5 cat tail);
+      exhausts_steps (fun () -> ignore (append ~steps:4 tail cat));
+      assert_eq ~expected:(Lit tail) (append ~steps:1 (text "") tail);
+      assert_eq ~expected:(Lit tail) (append ~steps:1 tail (text ""));
+      let same_suffix = Text ("x猫", 1) in
+      let true_, actual = call ~steps:1 String_equal same_suffix same_suffix in
+      assert_eq ~expected:(Con true_) actual;
+      let separate = Text ("yz猫", 2) in
+      let true_, actual = call ~steps:4 String_equal same_suffix separate in
+      assert_eq ~expected:(Con true_) actual;
+      exhausts_steps (fun () ->
+          ignore (call ~steps:3 String_equal same_suffix separate)));
+  it "should show positive and negative integers at the machine limit"
+    (fun () ->
+      let st = create () in
+      let nat, _, _, _ = naturals st in
+      let int = add st "Int" set (datatype ()) in
+      let constructor name ordinal =
+        add st name
+          (Pi (explicit "n", Def nat, Def int))
+          (Constructor
+             {
+               datatype = int;
+               ordinal;
+               parameters = 0;
+               fields = 1;
+               index_fields = [||];
+             })
+      in
+      let positive = constructor "pos" 0
+      and negative = constructor "negsuc" 1 in
+      complete st int [| positive; negative |] [||];
+      let show =
+        text_primitive st "primShowInteger" (Show_int { positive; negative })
+      in
+      let call constructor magnitude =
+        App (show, App (Con constructor, magnitude))
+      in
+      List.iter
+        (fun (constructor, magnitude, expected) ->
+          assert_eq
+            ~expected:(Lit (text expected))
+            (normal st (call constructor (Lit (Nat magnitude)))))
+        [
+          (positive, 0, "0");
+          (positive, max_int, string_of_int max_int);
+          (negative, 0, "-1");
+          (negative, 2, "-3");
+          (negative, max_int, string_of_int min_int);
+        ];
+      let meta = fresh_meta st in
+      let awaiting = Eval.eval st [] (call negative (Meta meta)) in
+      (match awaiting with
+      | VBlocked (_, _, blocker) -> equal_int ~expected:meta blocker
+      | _ -> fail "the integer did not wait for its magnitude");
+      st.metas.(meta).solution <- Some (VLit (Nat 3));
+      assert_eq ~expected:(VLit (text "-4")) (Eval.force st awaiting));
   it "should dispatch text literal cases by their visible length and bytes"
     (fun () ->
       let st = create () in
@@ -733,15 +855,30 @@ let () =
       st.metas.(tail).solution <- Some (VCon (nil, []));
       assert_eq ~expected:(VLit (text "😀")) (Eval.force st blocked));
   it "should charge for constructing the character list" (fun () ->
-      let st = create ~max_steps:17 () in
-      let nil = add st "nil" set Axiom and cons = add st "cons" set Axiom in
-      let to_list =
-        add st "primStringToList" set
-          (Primitive (Text_operation (String_to_list { nil; cons })))
+      let run steps =
+        let st = create ~max_steps:steps () in
+        let nil = add st "nil" set Axiom and cons = add st "cons" set Axiom in
+        let to_list =
+          text_primitive st "primStringToList" (String_to_list { nil; cons })
+        in
+        let expected = App (App (Con cons, Lit (Character 0x41)), Con nil) in
+        assert_eq ~expected (normal st (App (to_list, Lit (text "A"))))
       in
-      raises ~expected:"step budget"
-        ~matches:(function Resource_exhausted Steps -> true | _ -> false)
-        (fun () -> ignore (Eval.eval st [] (App (Def to_list, Lit (text "A"))))));
+      exhausts_steps (fun () -> run 17);
+      run 18);
+  it "should charge for decoding a list into a string" (fun () ->
+      let run steps =
+        let st = create ~max_steps:steps () in
+        let nil = add st "nil" set Axiom and cons = add st "cons" set Axiom in
+        let from_list =
+          text_primitive st "primStringFromList"
+            (String_from_list { nil; cons })
+        in
+        let input = App (App (Con cons, Lit (Character 0x1f600)), Con nil) in
+        normal st (App (from_list, input))
+      in
+      exhausts_steps (fun () -> ignore (run 6));
+      assert_eq ~expected:(Lit (text "😀")) (run 7));
   it "should share string tails until half the backing bytes are consumed"
     (fun () ->
       let st = create () in
@@ -766,7 +903,8 @@ let () =
           equal_int ~expected:1 start
       | _ -> fail "expected a string literal");
       let short = next (next tail) in
-      assert_eq ~expected:(VLit (text "cdef")) short);
+      assert_eq ~expected:(VLit (text "cdef")) short;
+      assert_eq ~expected:(VLit (text "b")) (next (VLit (text "ab"))));
   it "should ensure that evaluation is bounded" (fun () ->
       let st = create ~max_steps:3 () in
       let _, zero, suc, plus = naturals st in

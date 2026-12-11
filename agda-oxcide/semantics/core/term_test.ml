@@ -143,6 +143,44 @@ let () =
       assert (free_in_prefix 1 term = false);
       assert (free_in_prefix 2 term = true);
       assert (free_in_range 2 1 term = true));
+  it "should admit zero work and the last available step" (fun () ->
+      let st =
+        create ~max_globals:5 ~max_metas:0 ~max_steps:0 ~max_depth:0 ()
+      in
+      equal_int ~expected:5 (global_count st);
+      equal_int ~expected:0 (meta_count st);
+      equal_int ~expected:0 (depth st);
+      charge st 0;
+      equal_int ~expected:0 (remaining_steps st);
+      raises ~expected:"metavariable limit"
+        ~matches:(function Resource_exhausted Metas -> true | _ -> false)
+        (fun () -> ignore (fresh_meta st));
+      let st = create ~max_steps:3 () in
+      charge st 3;
+      equal_int ~expected:0 (remaining_steps st));
+  it "should exhaust the remaining fuel when a charge exceeds it" (fun () ->
+      let st = create ~max_steps:2 () in
+      let exhausted f =
+        raises ~expected:"step budget"
+          ~matches:(function Resource_exhausted Steps -> true | _ -> false)
+          f
+      in
+      exhausted (fun () -> charge st 3);
+      equal_int ~expected:0 (remaining_steps st);
+      exhausted (fun () -> tick st));
+  it "should accept the largest representable natural and reject overflow"
+    (fun () ->
+      equal_int ~expected:max_int (checked_add (max_int - 1) 1);
+      equal_int ~expected:max_int (checked_add 0 max_int);
+      equal_int ~expected:max_int (checked_mul 1 max_int);
+      equal_int ~expected:(max_int - 1) (checked_mul 2 (max_int / 2));
+      let overflow f =
+        raises ~expected:"literal overflow"
+          ~matches:(function Resource_exhausted Literal -> true | _ -> false)
+          (fun () -> ignore (f ()))
+      in
+      overflow (fun () -> checked_add max_int 1);
+      overflow (fun () -> checked_mul 2 ((max_int / 2) + 1)));
   it "should find free variables in ranges across each binder and term form"
     (fun () ->
       let x = explicit "x" in
