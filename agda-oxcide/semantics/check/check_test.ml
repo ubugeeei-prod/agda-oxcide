@@ -448,6 +448,16 @@ module Leaf where
           equal_string ~expected:"WARNING_ON_IMPORT expects one string literal"
             diagnostic.message
       | Ok _ -> fail "an unquoted warning message was accepted");
+  it "should reject a warning message with a bad escape" (fun () ->
+      (* Agda 2.8.0: "Lexical error in string or character literal: bad
+         escape code". *)
+      match
+        check "f : Set₁\nf = Set\n{-# WARNING_ON_USAGE f \"bad \\q\" #-}\n"
+      with
+      | Error diagnostic ->
+          equal_string ~expected:"WARNING_ON_USAGE: unrecognized escape"
+            diagnostic.message
+      | Ok _ -> fail "a malformed warning message was accepted");
   it "should charge for repeated import warning text" (fun () ->
       let leaf =
         Source.of_string

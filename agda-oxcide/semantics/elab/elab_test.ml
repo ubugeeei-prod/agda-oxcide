@@ -563,6 +563,12 @@ let () =
         (interval
        ^ "bad : (i : I) → ℕ → Bool\nbad i = λ where (i = i1) → true\n")
         "a system needs a partial element type";
+      (* An irrelevant domain is not IsOne either; Agda 2.8.0 reports that
+         splitting on partial elements needs the type Partial. *)
+      rejects ~options:cubical
+        (interval
+       ^ "bad : (i : I) → .ℕ → Bool\nbad i = λ where (i = i1) → true\n")
+        "a system needs a partial element type";
       rejects ~options:cubical
         (interval
        ^ "bad : (i : I) → Partial i Bool\nbad i = λ where (x = i1) → true\n")
