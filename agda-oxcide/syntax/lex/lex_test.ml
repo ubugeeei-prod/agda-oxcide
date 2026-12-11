@@ -50,8 +50,7 @@ let () =
     equal_int ~expected:(String.length prefix) last.#start;
     (last.#line, last.#column)
   in
-  it "should ensure that arbitrary bytes partition and reconstruct exactly"
-    (fun () ->
+  it "should partition and reconstruct arbitrary bytes exactly" (fun () ->
       for byte = 0 to 255 do
         preserves_every_byte (String.make 1 (Char.chr byte))
       done;
@@ -61,8 +60,7 @@ let () =
           (String.init (Random.State.int random 128) (fun _ ->
                Char.chr (Random.State.int random 256)))
       done);
-  it "should ensure that names are maximal and keywords require boundaries"
-    (fun () ->
+  it "should read maximal names and keywords only at boundaries" (fun () ->
       let tokens =
         scan
           "module M where\n\
@@ -139,8 +137,7 @@ let () =
       token 8 "x⦄" Lex.Name;
       equal_int ~expected:3 (Lex.token tokens 0).#length;
       equal_int ~expected:5 (Lex.column tokens 4));
-  it "should ensure that names and spaces mix ASCII with longer scalars"
-    (fun () ->
+  it "should mix ASCII and longer scalars in names and spaces" (fun () ->
       let tokens = scan "aλb  \t\xc2\xa0 ∀x'" in
       assert_eq
         ~expected:
@@ -157,8 +154,7 @@ let () =
       equal_int ~expected:3 (Lex.count broken);
       assert_eq ~expected:Lex.Invalid (Lex.token broken 1).#kind;
       require (Lex.has_errors broken) "the error state");
-  it "should ensure that comments, pragmas, and holes retain distinct roles"
-    (fun () ->
+  it "should keep comments, pragmas, and holes in distinct roles" (fun () ->
       let text =
         "{-# OPTIONS --safe #-}\n{- a {- b -} c -} x -- λ\n{! f {!x!} !}"
       in
@@ -168,14 +164,13 @@ let () =
         ~expected:[ "{-# OPTIONS --safe #-}"; "x"; "{! f {!x!} !}" ]
         (significant tokens);
       preserves_every_byte text);
-  it "should ensure that quoted text does not start comments" (fun () ->
+  it "should not start comments inside quoted text" (fun () ->
       let tokens = scan "\"{- not a comment -} \\\"\" '\\n' 'λ'" in
       require (not (Lex.has_errors tokens)) "escaped quote did not close";
       assert_eq
         ~expected:[ "\"{- not a comment -} \\\"\""; "'\\n'"; "'λ'" ]
         (significant tokens));
-  it
-    "should ensure that two dashes begin a comment only at the start of a token"
+  it "should begin a comment with two dashes only at the start of a token"
     (fun () ->
       (* Whatever follows them, as upstream reads it: [-->] and [--x] are
             comments, and [x--y] is one name. *)
@@ -185,8 +180,7 @@ let () =
       assert_eq ~expected:[ "x--y"; "z" ] (significant (scan "x--y z"));
       assert_eq ~expected:[ "x--"; "z" ] (significant (scan "x-- z"));
       assert_eq ~expected:[ "a"; "b" ] (significant (scan "a {--} b")));
-  it "should ensure that positions handle BOM, CRLF, tabs, and Unicode"
-    (fun () ->
+  it "should place positions after a BOM, CRLF, tabs, and Unicode" (fun () ->
       let tokens = scan "\xef\xbb\xbfλ\r\n\tx\n" in
       let x = Lex.token tokens 4 in
       equal_string ~expected:"x" (Lex.text tokens 4);
@@ -196,8 +190,7 @@ let () =
       equal_int ~expected:3 eof.#line;
       equal_int ~expected:1 eof.#column;
       equal_int ~expected:0 eof.#length);
-  it
-    "should ensure that positions after comments count scalars, tabs, and lines"
+  it "should count scalars, tabs, and lines in positions after comments"
     (fun () ->
       assert_eq ~expected:(1, 10) (after "{- abc -}");
       (* A scalar of several bytes is one column. *)
@@ -242,7 +235,7 @@ let () =
         let bad = scan ("{-" ^ before ^ "\xff" ^ tail ^ "x") in
         require (Lex.has_errors bad) "malformed UTF-8 in a comment was skipped"
       done);
-  it "should ensure that malformed input is retained and diagnosed" (fun () ->
+  it "should retain and diagnose malformed input" (fun () ->
       List.iter
         (fun text ->
           let tokens = scan text in
@@ -263,7 +256,7 @@ let () =
       require (Lex.has_errors tokens) "a zero diagnostic budget hid failure";
       equal_int ~expected:0 (List.length (Lex.diagnostics tokens));
       equal_int ~expected:2 (Lex.omitted_diagnostics tokens));
-  it "should ensure that resource limits fail distinctly" (fun () ->
+  it "should report each exhausted resource distinctly" (fun () ->
       let exhausted expected exercise =
         raises ~expected:"lex resource exhaustion"
           ~matches:(function
@@ -310,7 +303,7 @@ let () =
       equal_int ~expected:1 (Lex.count tokens);
       if allocated > 512. then
         failf "a one-byte source allocated %.0f bytes" allocated);
-  it "should ensure that long runs do not allocate per byte" (fun () ->
+  it "should not allocate per byte in long runs" (fun () ->
       List.iter
         (fun bytes ->
           let source = Source.of_string bytes in
@@ -322,7 +315,7 @@ let () =
           if allocated > 4096. then
             failf "one long token allocated %.0f bytes" allocated)
         [ String.make (1024 * 1024) 'x'; String.make (1024 * 1024) '_' ]);
-  it "should ensure that token storage keeps every token as it grows" (fun () ->
+  it "should keep every token as storage grows" (fun () ->
       (* Far more tokens than the first block holds, of varying kinds and widths. *)
       let count = 5000 in
       let text =

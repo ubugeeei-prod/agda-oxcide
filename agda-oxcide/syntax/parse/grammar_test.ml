@@ -15,7 +15,7 @@ let () =
           && String.sub message 0 (String.length fragment) = fragment)
           (Printf.sprintf "expected %S, got %S" fragment message)
   in
-  it "should ensure that applications stay raw" (fun () ->
+  it "should keep applications raw" (fun () ->
       (match (expression "f x + g y").form with
       | Concrete.Raw_app atoms -> equal_int ~expected:5 (List.length atoms)
       | _ -> fail "an application was resolved by the grammar");
@@ -30,19 +30,19 @@ let () =
           ] ->
           ()
       | _ -> fail "a trailing lambda did not extend to the end");
-  it "should ensure that arrows associate to the right" (fun () ->
+  it "should associate arrows to the right" (fun () ->
       match (expression "A → B → C").form with
       | Concrete.Arrow
           (_, { form = Concrete.Arrow (_, { form = Concrete.Ident; _ }); _ }) ->
           ()
       | _ -> fail "A → B → C is not A → (B → C)");
-  it "should ensure that a parenthesized arrow is one domain" (fun () ->
+  it "should read a parenthesized arrow as one domain" (fun () ->
       match (expression "(A → B) → C").form with
       | Concrete.Arrow
           ({ form = Concrete.Paren { form = Concrete.Arrow _; _ }; _ }, _) ->
           ()
       | _ -> fail "the parenthesized domain was flattened");
-  it "should ensure that telescopes bind before their codomain" (fun () ->
+  it "should bind telescopes before their codomain" (fun () ->
       match (expression "(x y : A) {z : B} .(w : C) → D").form with
       | Concrete.Pi ([ first; second; third ], _) ->
           equal_int ~expected:2 (List.length first.names);
@@ -63,7 +63,7 @@ let () =
             _ ) ->
           ()
       | _ -> fail "the parenthesized names were not binders");
-  it "should ensure that quantifiers allow untyped binders" (fun () ->
+  it "should allow untyped binders in quantifiers" (fun () ->
       match (expression "∀ {n} m (k : A) → B").form with
       | Concrete.Pi ([ hidden; plain; typed ], _) ->
           require
@@ -117,8 +117,7 @@ let () =
               ]
             (modes bindings)
       | _ -> fail "the lambda was not parsed");
-  it "should ensure that a binder may be a pattern, with or without a name"
-    (fun () ->
+  it "should read a binder as a pattern, with or without a name" (fun () ->
       (match (expression "((a , b) : A) → B").form with
       | Concrete.Pi ([ { names = []; pattern = Some _; _ } ], _) -> ()
       | _ -> fail "a pattern in place of the names");
@@ -134,8 +133,7 @@ let () =
       match (expression "f p@(a , b)").form with
       | Concrete.Raw_app [ _; { form = Concrete.As _; _ } ] -> ()
       | _ -> fail "an as-pattern among arguments");
-  it "should ensure that lambdas distinguish binders, clauses, and absurdity"
-    (fun () ->
+  it "should distinguish lambda binders, clauses, and absurdity" (fun () ->
       (match (expression "λ {x} y → x").form with
       | Concrete.Lambda ([ hidden; plain ], _) ->
           assert_eq ~expected:Concrete.Implicit hidden.visibility;
@@ -300,7 +298,7 @@ let () =
           ()
       | _ -> fail "a braced absurd where clause");
       rejects "λ { () ) }" "expected a lambda clause arrow");
-  it "should ensure that atoms keep their pattern forms" (fun () ->
+  it "should keep the pattern forms of atoms" (fun () ->
       let atom text = (Grammar.atom (cursor text)).form in
       (match atom ".x" with Concrete.Dot _ -> () | _ -> fail "dot");
       (match atom "()" with Concrete.Absurd -> () | _ -> fail "absurd");
@@ -379,7 +377,7 @@ let () =
             _ ) ->
           same both other
       | _ -> fail "erased domain-free binders were lost or reclassified");
-  it "should ensure that idiom brackets stand alone" (fun () ->
+  it "should read idiom brackets standing alone" (fun () ->
       let atom text = (Grammar.atom (cursor text)).form in
       (match atom "⦇ f a b ⦈" with
       | Concrete.Idiom { form = Concrete.Raw_app [ _; _; _ ]; _ } -> ()
@@ -504,7 +502,7 @@ let () =
           ] ->
           ()
       | _ -> fail "the reflection keywords were not atoms");
-  it "should ensure that malformed expressions are errors" (fun () ->
+  it "should reject malformed expressions" (fun () ->
       rejects "" "expected an expression";
       rejects "(x" "expected right_paren";
       rejects "λ → x" "a lambda needs a binder";

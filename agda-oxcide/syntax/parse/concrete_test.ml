@@ -4,7 +4,7 @@ let equal_string, fail, assert_eq = Test.(equal_string, fail, assert_eq)
 let () =
   describe "concrete" @@ fun it ->
   let parse text = Parse.parse (Lex.scan (Source.of_string text)) in
-  it "should ensure that headers split the preamble from the body" (fun () ->
+  it "should split the preamble from the body at the header" (fun () ->
       let file =
         parse
           "{-# OPTIONS --safe #-}\n\
@@ -23,7 +23,7 @@ let () =
       let plain = parse "y : X\n" in
       assert_eq ~expected:None (Concrete.header plain);
       assert_eq ~expected:[] (Concrete.preamble plain));
-  it "should ensure that child intervals lie inside their parent" (fun () ->
+  it "should keep child intervals inside their parent" (fun () ->
       let rec intervals (expr : Concrete.expr) =
         require (expr.first <= expr.last) "a node ends before it starts";
         let inside (child : Concrete.expr) =
@@ -75,7 +75,7 @@ let () =
           "f : R (record (make x) { a = y z })";
           "f : {@0 A : Set} → @erased {{ A }} → A";
         ]);
-  it "should ensure that declarations point at their first token" (fun () ->
+  it "should point declarations at their first token" (fun () ->
       let file = parse "a : A\n\ndata D : Set where\n  c : D\n" in
       let tokens = Concrete.tokens file in
       List.iter2
@@ -83,7 +83,7 @@ let () =
           equal_string ~expected:spelling (Lex.text tokens declaration.token))
         (Concrete.declarations file)
         [ "a"; "data" ]);
-  it "should ensure that spellings are copied exactly" (fun () ->
+  it "should copy spellings exactly" (fun () ->
       let file = parse "open import Data.Nat.Base as ℕ\nx : ℕ.ℕ\n" in
       let tokens = Concrete.tokens file in
       match Concrete.declarations file with

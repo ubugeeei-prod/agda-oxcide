@@ -37,7 +37,7 @@ let () =
         ->
           equal_int ~expected:1 (List.length (Parse.declarations file))
       | _ -> fail "a mixed instance delimiter changed the module header");
-  it "should ensure that layout separates siblings and continuations" (fun () ->
+  it "should separate siblings and continuations by layout" (fun () ->
       equal_int ~expected:2 (List.length (declarations "f : Set₁\nf = Set\n"));
       equal_int ~expected:2
         (List.length (declarations "f :\n  Set₁\nf =\n    Set\n"));
@@ -74,8 +74,7 @@ two = Set
       ] ->
           equal_int ~expected:2 (List.length body)
       | _ -> fail "the private module closed before its body");
-  it "should ensure that a top-level header owns unindented declarations"
-    (fun () ->
+  it "should give a top-level header its unindented declarations" (fun () ->
       let file =
         parse "{-# OPTIONS --safe #-}\nmodule A.B where\nx : Set₁\nx = Set\n"
       in
@@ -86,7 +85,7 @@ two = Set
       | _ -> fail "missing module header");
       equal_int ~expected:1 (List.length (Parse.preamble file));
       equal_int ~expected:2 (List.length (Parse.declarations file)));
-  it "should ensure that empty blocks close before the next sibling" (fun () ->
+  it "should close empty blocks before the next sibling" (fun () ->
       match declarations "data Empty : Set where\nx : Set₁\nx = Set\n" with
       | [ { decl = Parse.Data { constructors = Some []; _ }; _ }; _; _ ] -> ()
       | _ -> fail "an empty constructor block consumed its sibling");
@@ -102,7 +101,7 @@ two = Set
           | Parse.Signature _, Parse.Signature _ -> ()
           | _ -> fail "expected two primitive signatures")
       | _ -> fail "the primitive block did not end before its sibling");
-  it "should ensure that operators stay raw until names resolve" (fun () ->
+  it "should keep operators raw until names resolve" (fun () ->
       match declarations "(x ∷ xs) ++ ys = x ∷ (xs ++ ys)\n" with
       | [ declaration ] -> (
           let clause = clause declaration in
@@ -112,8 +111,7 @@ two = Set
               ()
           | _ -> fail "operator application was not kept raw")
       | _ -> fail "expected one clause");
-  it "should ensure that with, rewrite, and where attach to their clause"
-    (fun () ->
+  it "should attach with, rewrite, and where to their clause" (fun () ->
       match
         declarations
           "f x with g x in eq | h x\n\
@@ -409,8 +407,7 @@ two = Set
               equal_string ~expected:"Help" (Lex.text (Parse.tokens file) name)
           | _ -> fail "expected a named where module with one statement")
       | _ -> fail "expected two clauses");
-  it "should ensure that telescopes and quantifiers keep their binders"
-    (fun () ->
+  it "should keep the binders of telescopes and quantifiers" (fun () ->
       match declarations "f : {A : Set} (x y : A) → ∀ {n} m → A\n" with
       | [
        {
@@ -536,7 +533,7 @@ two = Set
       ] ->
           ()
       | _ -> fail "the nested lets did not form an arrow domain");
-  it "should ensure that patterns keep dots, absurdity, and aliases" (fun () ->
+  it "should keep dots, absurdity, and aliases in patterns" (fun () ->
       match declarations "f .x () whole@(c y) {z} {w = v} = whole\n" with
       | [ declaration ] -> (
           match (clause declaration).lhs.form with
@@ -552,7 +549,7 @@ two = Set
               ()
           | _ -> fail "pattern forms were not preserved")
       | _ -> fail "expected one clause");
-  it "should ensure that imports keep their directives" (fun () ->
+  it "should keep the directives of imports" (fun () ->
       match
         declarations
           "open import A.B using (x; module M) hiding (y) renaming (z to w) \
@@ -569,7 +566,7 @@ two = Set
           equal_int ~expected:1 (List.length directive.renaming);
           require directive.public "public was dropped"
       | _ -> fail "import directives were not parsed");
-  it "should ensure that records and fixities parse" (fun () ->
+  it "should parse records and fixities" (fun () ->
       match
         declarations
           "infixr 5 _∷_ _++_\n\
@@ -592,7 +589,7 @@ two = Set
           | Some { form = Parse.Record_expr [ _; _ ]; _ } -> ()
           | _ -> fail "record expression was not parsed")
       | _ -> fail "records or fixities were not parsed");
-  it "should ensure that lambdas distinguish binders from clauses" (fun () ->
+  it "should distinguish lambda binders from clauses" (fun () ->
       match
         declarations "f = λ {x} y → x\ng = λ { (c x) → x ; d → e }\nh = λ ()\n"
       with
@@ -607,7 +604,7 @@ two = Set
           | Some { form = Parse.Absurd_lambda Parse.Explicit; _ } -> ()
           | _ -> fail "absurd lambda was not parsed")
       | _ -> fail "expected three clauses");
-  it "should ensure that a module telescope may open a module" (fun () ->
+  it "should open a module inside a module telescope" (fun () ->
       match
         declarations
           "module T where\n\
@@ -668,7 +665,7 @@ two = Set
         "expected a module opening in the telescope";
       rejects "module T where\nmodule M (let) where\n"
         "expected a module opening");
-  it "should ensure that pattern synonyms keep their parameters" (fun () ->
+  it "should keep the parameters of pattern synonyms" (fun () ->
       (match declarations "pattern yes a = true because ofʸ a" with
       | [
        {
@@ -704,8 +701,7 @@ two = Set
       | _ -> fail "a synonym without parameters");
       rejects "pattern p {x = y" "expected";
       rejects "pattern p {} = q" "expected the name of a parameter");
-  it "should ensure that syntax declarations keep arguments and notation apart"
-    (fun () ->
+  it "should keep syntax arguments apart from the notation" (fun () ->
       (match declarations "syntax Σ-syntax A (λ x → B) = Σ[ x ∈ A ] B" with
       | [ { decl = Parse.Syntax { arguments; notation; _ }; _ } ] ->
           (match arguments with
@@ -726,8 +722,7 @@ two = Set
       rejects "syntax f (λ x → (b)) = x b" "expected the name of a hole";
       rejects "syntax f x =" "expected a notation";
       rejects "syntax f 1 = x" "expected an argument of the syntax declaration");
-  it "should ensure that unsupported and malformed syntax is an error"
-    (fun () ->
+  it "should reject unsupported and malformed syntax" (fun () ->
       rejects "x = do { y }" "unsupported syntax: explicit braces in a do block";
       rejects "x = (y" "expected right_paren";
       rejects "x : Set y : Set" "unexpected token";
@@ -749,7 +744,7 @@ two = Set
           require (Lex.matches tokens last "y") "the block lost its result";
           equal_int ~expected:last result.first
       | _ -> fail "a single expression should form the result of the do block");
-  it "should ensure that nesting and node limits are resources" (fun () ->
+  it "should report nesting and node limits as resources" (fun () ->
       let deep = String.make 64 '(' ^ "x" ^ String.make 64 ')' in
       raises ~expected:"Parse.Resource_exhausted"
         ~matches:(function Parse.Resource_exhausted -> true | _ -> false)
@@ -759,7 +754,7 @@ two = Set
         (fun () -> ignore (Parse.parse ~max_nodes:2 (scan "x = a b c d")));
       invalid_argument (fun () ->
           ignore (Parse.parse ~max_depth:(-1) (scan ""))));
-  it "should ensure that owned fixtures parse" (fun () ->
+  it "should parse the owned fixtures" (fun () ->
       List.iter
         (fun name ->
           let text =
