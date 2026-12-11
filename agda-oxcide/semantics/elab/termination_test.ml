@@ -104,6 +104,42 @@ length (_ ∷ xs) = suc (length xs)
                 "a substituted term escapes its scope")
           terms
       done);
+  it "should keep exactly the arguments that occurs reports" (fun () ->
+      (* Conformance with `substitute-keeps` and `substitute-ignores` in
+         termination.agda: each argument is a distinct marker, so it is in
+         the result exactly when `occurs` holds for its index. *)
+      let open Core in
+      let x = explicit "x" in
+      let terms =
+        [
+          Var 0;
+          Var 2;
+          Lam (x, App (Var 1, Var 3));
+          Pi (x, Var 0, Lam (x, App (Var 2, Var 0)));
+          App (Proj (Var 1, 0, 9), Sort (Universe (Var 2)));
+        ]
+      in
+      let rec mentions marker = function
+        | Def id -> id = marker
+        | Var _ | Con _ | Meta _ | Lit _ | Sort (Omega _) -> false
+        | Lam (_, body) -> mentions marker body
+        | Pi (_, domain, body) -> mentions marker domain || mentions marker body
+        | App (fn, argument) -> mentions marker fn || mentions marker argument
+        | Proj (record, _, _) -> mentions marker record
+        | Sort (Universe level | Proposition level) -> mentions marker level
+      in
+      for count = 1 to 3 do
+        let arguments = Array.init count (fun index -> Def (100 + index)) in
+        List.iter
+          (fun term ->
+            let result = Termination.substitute count arguments term in
+            for index = 0 to count - 1 do
+              Test.assert_eq
+                ~expected:(Termination.occurs count index term)
+                (mentions (100 + index) result)
+            done)
+          terms
+      done);
   it "should preserve descent with a wide enclosing telescope" (fun () ->
       let parameters = List.init 144 (Printf.sprintf "n%d") in
       let source call =

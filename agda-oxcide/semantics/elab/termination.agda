@@ -418,3 +418,190 @@ module InlineSubstitution where
   substitute-scoped : ∀ count arg n body → (∀ k → suc k ≤ count → Scoped n (arg k)) →
     Scoped (count + n) body → Scoped n (substitute count arg body)
   substitute-scoped count arg n body args scoped = go-scoped count arg n 0 body args scoped
+
+  ----------------------------------------------------------------------
+  -- `occurs` decides whether an argument survives substitution
+
+  -- `unfold_inline` refuses to substitute when an argument holding a call
+  -- would be dropped, judged by `occurs count index body`, which looks for
+  -- the variable `depth + count - 1 - index`. For `index < count` this is
+  -- exactly the variable whose slot is `index`: if `occurs` is false, the
+  -- result does not depend on that argument; if it is true, the result
+  -- contains the argument, shifted under the binders above it. So an
+  -- inlined argument either stays visible or was refused.
+
+  open import Agda.Builtin.Nat using (_==_)
+
+  _∨_ : Bool → Bool → Bool
+  true ∨ b = true
+  false ∨ b = b
+
+  occurs : (count index depth : ℕ) → Term → Bool
+  occurs count index depth (var found) = found == ((depth + count) - 1) - index
+  occurs count index depth atom = false
+  occurs count index depth (lam b) = occurs count index (suc depth) b
+  occurs count index depth (pi d b) = occurs count index depth d ∨ occurs count index (suc depth) b
+  occurs count index depth (app f x) = occurs count index depth f ∨ occurs count index depth x
+  occurs count index depth (un t) = occurs count index depth t
+
+  ==-refl : ∀ n → (n == n) ≡ true
+  ==-refl zero = refl
+  ==-refl (suc n) = ==-refl n
+
+  ==-sound : ∀ m n → (m == n) ≡ true → m ≡ n
+  ==-sound zero zero p = refl
+  ==-sound (suc m) (suc n) p = cong suc (==-sound m n p)
+
+  ∸-+ : ∀ d c k → k ≤ c → (d + c) - k ≡ d + (c - k)
+  ∸-+ d c zero p = refl
+  ∸-+ d (suc c) (suc k) (s≤s p) = trans (cong (_- suc k) (+-suc d c)) (∸-+ d c k p)
+
+  ∸-∸ : ∀ c k → k ≤ c → c - (c - k) ≡ k
+  ∸-∸ c zero p = n∸n c
+    where
+    n∸n : ∀ n → n - n ≡ 0
+    n∸n zero = refl
+    n∸n (suc n) = n∸n n
+  ∸-∸ (suc c) (suc k) (s≤s p) = trans (∸-suc c (c - k) (∸-≤ c k)) (cong suc (∸-∸ c k p))
+    where
+    ∸-suc : ∀ n m → m ≤ n → suc n - m ≡ suc (n - m)
+    ∸-suc n zero q = refl
+    ∸-suc (suc n) (suc m) (s≤s q) = ∸-suc n m q
+
+  data Σ′ (A B C : Set) : Set where
+    triple : A → B → C → Σ′ A B C
+
+  data Either (A B : Set) : Set where
+    left : A → Either A B
+    right : B → Either A B
+
+  -- The variable `occurs` looks for, when `index < count`.
+  found : (count index depth : ℕ) → ℕ
+  found count index depth = ((depth + count) - 1) - index
+
+  found-at : ∀ c index depth → index ≤ c → found (suc c) index depth ≡ depth + (c - index)
+  found-at c index depth p =
+    trans (cong (λ x → (x - 1) - index) (+-suc depth c)) (∸-+ depth c index p)
+
+  -- The found variable reads the argument at `index` …
+  found-slot : ∀ c index depth → index ≤ c →
+    Σ′ (depth ≤ found (suc c) index depth)
+      (suc (found (suc c) index depth) ≤ depth + suc c)
+      (slot (suc c) depth (found (suc c) index depth) ≡ index)
+  found-slot c index depth p rewrite found-at c index depth p =
+    triple (≤-plus depth (c - index))
+      (subst (suc (depth + (c - index)) ≤_) (sym (+-suc depth c))
+        (s≤s (plus-≤ depth (∸-≤ c index))))
+      (trans (cong (c -_) (+∸ˡ depth (c - index))) (∸-∸ c index p))
+
+  -- … and it is the only variable in range that does.
+  slot-found : ∀ c index depth i → depth ≤ i → suc i ≤ depth + suc c →
+    slot (suc c) depth i ≡ index → i ≡ found (suc c) index depth
+  slot-found c index depth i low high read with difference low
+  ... | by j refl rewrite +∸ˡ depth j =
+    trans (cong (depth +_) (trans (sym (∸-∸ c j j≤c)) (cong (c -_) read)))
+      (sym (found-at c index depth (subst (_≤ c) read (∸-≤ c j))))
+    where
+    unsuc : ∀ {a b} → suc a ≤ suc b → a ≤ b
+    unsuc (s≤s q) = q
+    j≤c : j ≤ c
+    j≤c = plus-≤⁻ depth (unsuc (subst (suc (depth + j) ≤_) (+-suc depth c) high))
+
+  ∨-left : ∀ a b → (a ∨ b) ≡ false → a ≡ false
+  ∨-left false b p = refl
+
+  ∨-right : ∀ a b → (a ∨ b) ≡ false → b ≡ false
+  ∨-right false b p = p
+
+  data ⊥ : Set where
+
+  true≢false : true ≡ false → ⊥
+  true≢false ()
+
+  -- If `occurs` is false, the argument at `index` is never read.
+  go-ignores : ∀ c arg arg′ index depth t → index ≤ c →
+    occurs (suc c) index depth t ≡ false →
+    (∀ k → (k == index) ≡ false → arg k ≡ arg′ k) →
+    go (suc c) arg depth t ≡ go (suc c) arg′ depth t
+  go-ignores c arg arg′ index depth (var i) p absent agree
+    with i <ᵇ (depth + suc c) in inner
+  ... | false = refl
+  ... | true with i <ᵇ depth in bound
+  ...   | true = refl
+  ...   | false with slot (suc c) depth i == index in read
+  ...     | false = cong (shift 0 depth) (agree _ read)
+  ...     | true
+    with true≢false (trans (sym (trans (cong (i ==_)
+           (sym (slot-found c index depth i (<ᵇ-false i depth bound)
+             (<ᵇ-true i (depth + suc c) inner) (==-sound _ index read))))
+           (==-refl i))) absent)
+  ...       | ()
+  go-ignores c arg arg′ index depth atom p absent agree = refl
+  go-ignores c arg arg′ index depth (lam b) p absent agree =
+    cong lam (go-ignores c arg arg′ index (suc depth) b p absent agree)
+  go-ignores c arg arg′ index depth (pi d b) p absent agree =
+    cong₂ pi (go-ignores c arg arg′ index depth d p (∨-left _ _ absent) agree)
+      (go-ignores c arg arg′ index (suc depth) b p (∨-right _ _ absent) agree)
+  go-ignores c arg arg′ index depth (app f x) p absent agree =
+    cong₂ app (go-ignores c arg arg′ index depth f p (∨-left _ _ absent) agree)
+      (go-ignores c arg arg′ index depth x p (∨-right _ _ absent) agree)
+  go-ignores c arg arg′ index depth (un t) p absent agree =
+    cong un (go-ignores c arg arg′ index depth t p absent agree)
+
+  -- A subterm relation, to say where an argument ends up.
+  data _⊑_ (u : Term) : Term → Set where
+    here : u ⊑ u
+    in-lam : ∀ {b} → u ⊑ b → u ⊑ lam b
+    in-domain : ∀ {d b} → u ⊑ d → u ⊑ pi d b
+    in-codomain : ∀ {d b} → u ⊑ b → u ⊑ pi d b
+    in-function : ∀ {f x} → u ⊑ f → u ⊑ app f x
+    in-argument : ∀ {f x} → u ⊑ x → u ⊑ app f x
+    in-child : ∀ {t} → u ⊑ t → u ⊑ un t
+
+  open import Agda.Builtin.Sigma using (Σ; _,_)
+
+  ∨-true : ∀ a b → (a ∨ b) ≡ true → Either (a ≡ true) (b ≡ true)
+  ∨-true true b p = left refl
+  ∨-true false b p = right p
+
+  -- If `occurs` is true, the result contains the argument at `index`,
+  -- shifted under the binders above the place it was substituted.
+  go-keeps : ∀ c arg index depth t → index ≤ c →
+    occurs (suc c) index depth t ≡ true →
+    Σ ℕ (λ e → shift 0 e (arg index) ⊑ go (suc c) arg depth t)
+  go-keeps c arg index depth (var i) p present
+    with ==-sound i (found (suc c) index depth) present
+  ... | refl with found-slot c index depth p
+  ...   | triple low high read
+    rewrite <-<ᵇ (found (suc c) index depth) (depth + suc c) high
+          | ≥-<ᵇ (found (suc c) index depth) depth low | read = depth , here
+  go-keeps c arg index depth atom p ()
+  go-keeps c arg index depth (lam b) p present with go-keeps c arg index (suc depth) b p present
+  ... | e , inside = e , in-lam inside
+  go-keeps c arg index depth (pi d b) p present with ∨-true _ _ present
+  ... | left now with go-keeps c arg index depth d p now
+  ...   | e , inside = e , in-domain inside
+  go-keeps c arg index depth (pi d b) p present | right later
+    with go-keeps c arg index (suc depth) b p later
+  ... | e , inside = e , in-codomain inside
+  go-keeps c arg index depth (app f x) p present with ∨-true _ _ present
+  ... | left now with go-keeps c arg index depth f p now
+  ...   | e , inside = e , in-function inside
+  go-keeps c arg index depth (app f x) p present | right later
+    with go-keeps c arg index depth x p later
+  ... | e , inside = e , in-argument inside
+  go-keeps c arg index depth (un t) p present with go-keeps c arg index depth t p present
+  ... | e , inside = e , in-child inside
+
+  -- At the top: an argument `occurs` rejects does not matter, and one it
+  -- accepts appears in the inlined term.
+  substitute-ignores : ∀ c arg arg′ index body → index ≤ c →
+    occurs (suc c) index 0 body ≡ false →
+    (∀ k → (k == index) ≡ false → arg k ≡ arg′ k) →
+    substitute (suc c) arg body ≡ substitute (suc c) arg′ body
+  substitute-ignores c arg arg′ index body = go-ignores c arg arg′ index 0 body
+
+  substitute-keeps : ∀ c arg index body → index ≤ c →
+    occurs (suc c) index 0 body ≡ true →
+    Σ ℕ (λ e → shift 0 e (arg index) ⊑ substitute (suc c) arg body)
+  substitute-keeps c arg index body = go-keeps c arg index 0 body

@@ -35,3 +35,21 @@ The executable conformance test "should substitute inlined arguments
 without capture or escape" calls `Termination.shift` and
 `Termination.substitute` on terms with every binder shape for up to
 three arguments. It checks both properties.
+
+## `occurs` decides whether an argument survives
+
+`unfold_inline` refuses to substitute when an argument that holds a call
+would be dropped, and `occurs count index body` makes that judgment. The
+same module models `occurs` and proves, for `index < count`:
+
+- `substitute-ignores`: if `occurs` is false, the result is the same
+  whatever the argument at `index` is.
+- `substitute-keeps`: if `occurs` is true, the result contains the
+  argument at `index`, shifted by the binders above the place where it
+  was substituted.
+
+So an INLINE look-through can only remove a call that `kept` does not
+mark. The executable conformance test "should keep exactly the
+arguments that occurs reports" substitutes a distinct marker for each
+argument and checks that each marker appears in the native result
+exactly when `Termination.occurs` holds.
