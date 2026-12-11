@@ -80,54 +80,54 @@ let location buffer span =
   clipped buffer span.path;
   Build.append buffer (Printf.sprintf ":%d:%d" span.line span.column)
 
+let line_break byte = byte = '\n' || byte = '\r'
+let continuation byte = Char.code byte land 0xc0 = 0x80
+
+(* The byte range of an anchor's line shown in an excerpt: at most 192 bytes
+   before the anchor and 384 from it, cut at line breaks and never inside a
+   UTF-8 sequence. *)
+let excerpt_bounds bytes anchor =
+  let first = ref anchor in
+  while !first > max 0 (anchor - 192) && not (line_break bytes.[!first - 1]) do
+    decr first
+  done;
+  while !first < anchor && continuation bytes.[!first] do
+    incr first
+  done;
+  let last = ref anchor in
+  while
+    !last < min (String.length bytes) (anchor + 384)
+    && not (line_break bytes.[!last])
+  do
+    incr last
+  done;
+  while
+    !last > anchor && !last < String.length bytes && continuation bytes.[!last]
+  do
+    decr last
+  done;
+  (!first, !last)
+
 let excerpt buffer ~color (label : label) =
   match label.span.source with
   | None -> ()
   | Some source ->
       let bytes = Source.bytes source in
       let anchor = label.span.start in
-      let first = ref anchor in
-      while
-        !first > max 0 (anchor - 192)
-        && bytes.[!first - 1] <> '\n'
-        && bytes.[!first - 1] <> '\r'
-      do
-        decr first
-      done;
-      while !first < anchor && Char.code bytes.[!first] land 0xc0 = 0x80 do
-        incr first
-      done;
-      let last = ref anchor in
-      while
-        !last < min (String.length bytes) (anchor + 384)
-        && bytes.[!last] <> '\n'
-        && bytes.[!last] <> '\r'
-      do
-        incr last
-      done;
-      while
-        !last > anchor
-        && !last < String.length bytes
-        && Char.code bytes.[!last] land 0xc0 = 0x80
-      do
-        decr last
-      done;
-      let marked = min !last (anchor + label.span.length) in
+      let first, last = excerpt_bounds bytes anchor in
+      let marked = min last (anchor + label.span.length) in
       Build.append buffer (Printf.sprintf "  %d │ " label.span.line);
-      if !first > 0 && bytes.[!first - 1] <> '\n' && bytes.[!first - 1] <> '\r'
-      then Build.append buffer "…";
-      append_safe buffer bytes ~start:!first ~length:(anchor - !first);
+      if first > 0 && not (line_break bytes.[first - 1]) then
+        Build.append buffer "…";
+      append_safe buffer bytes ~start:first ~length:(anchor - first);
       Build.append buffer (if color then "\027[1;4;31m" else "⟦");
       if marked = anchor then Build.append buffer "∅"
       else append_safe buffer bytes ~start:anchor ~length:(marked - anchor);
       Build.append buffer (if color then "\027[0m" else "⟧");
-      append_safe buffer bytes ~start:marked ~length:(!last - marked);
-      if
-        !last < String.length bytes
-        && bytes.[!last] <> '\n'
-        && bytes.[!last] <> '\r'
-      then Build.append buffer "…";
-      if anchor + label.span.length > !last then
+      append_safe buffer bytes ~start:marked ~length:(last - marked);
+      if last < String.length bytes && not (line_break bytes.[last]) then
+        Build.append buffer "…";
+      if anchor + label.span.length > last then
         Build.append buffer " (span continues)";
       Build.append buffer "\n";
       if label.message <> "" then (
