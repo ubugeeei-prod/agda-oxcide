@@ -213,3 +213,25 @@ first (a , _) _ = a
 -- The second operand determines which result datatype suc builds in the first.
 late-successor : first (suc , true) (raise-index {n = 1}) start ≡ raise-index start
 late-successor = refl
+
+-- The input to the choice contains only visible records with the
+-- requested fields. Multiple paths to a single identity leave it unique.
+module RecordChoice where
+  data Selection : Set where
+    absent : Selection
+    one : ℕ → Selection
+    several : Selection
+
+  add : Selection → ℕ → Selection
+  add absent next = one next
+  add several next = several
+  add (one chosen) next with chosen == next
+  ... | true = one chosen
+  ... | false = several
+
+  repeated : ∀ id → add (one id) id ≡ one id
+  repeated id rewrite ==-refl id = refl
+
+  distinct : ∀ chosen next → (chosen == next) ≡ false →
+    add (one chosen) next ≡ several
+  distinct chosen next different rewrite different = refl

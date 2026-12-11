@@ -75,6 +75,7 @@ let session ?max_steps ?max_depth () =
     kept_types = Hashtbl.create 16;
     literal_names = Hashtbl.create 4;
     fields = Hashtbl.create 64;
+    applied_records = Hashtbl.create 8;
     field_names = Hashtbl.create 64;
   }
 

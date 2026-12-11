@@ -1,6 +1,5 @@
 let describe = Test.describe
-
-open Source_cases
+let accepts, rejects = Source_cases.(accepts, rejects)
 
 let () =
   describe "expression" @@ fun it ->
@@ -702,4 +701,92 @@ b = refl
         (r ^ "x : R\nx = record { n = 1 ; b = true ; c = 0 }\n")
         "not a field";
       rejects (r ^ "x : R\nx = record { n = true ; b = true }\n") "!=<";
-      rejects "x : ℕ\nx = record { n = 1 }\n" "is not a record type")
+      rejects "x : ℕ\nx = record { n = 1 }\n" "is not a record type");
+
+  it "should infer a qualified record and check its dependent fields" (fun () ->
+      accepts
+        {|
+module Qualified where
+  record Result (A : Set) : Set where
+    field
+      item : A
+      proof : item ≡ item
+module Alias = Qualified
+
+outside : Qualified.Result ℕ
+outside = nested
+  where nested = record { item = 3 ; proof = refl }
+
+computed : Alias.Result.item outside ≡ 3
+computed = refl
+|});
+  it "should infer a record against an unknown argument type" (fun () ->
+      accepts
+        {|
+record Item : Set where
+  field value : ℕ
+
+ignore : {A : Set} → A → ℕ
+ignore _ = 3
+
+computed : ignore (record { value = 4 }) ≡ 3
+computed = refl
+|});
+  it "should keep the parameters captured by a record's enclosing module"
+    (fun () ->
+      accepts
+        {|
+module M (A : Set) (a : A) where
+  record R : Set where
+    field value : A
+  chosen : R
+  chosen = nested
+    where nested = record { value = a }
+  computes : R.value chosen ≡ a
+  computes = refl
+|});
+  it "should reject an unresolved choice between qualified record types"
+    (fun () ->
+      rejects
+        {|
+module First where
+  record R : Set where
+    field item : ℕ
+module Second where
+  record R : Set where
+    field item : ℕ
+
+bad = record { item = 3 }
+|}
+        "ambiguous record expression");
+  it "should require a visible record type and still check assignments"
+    (fun () ->
+      let record = {|
+record Item : Set where
+  field item : ℕ
+|} in
+      let library =
+        ( "Library",
+          "module Library where\n\
+           open import Agda.Builtin.Nat renaming (Nat to ℕ)\n" ^ record )
+      in
+      rejects ~modules:[ library ]
+        "import Library using ()\nbad = record { item = 3 }\n"
+        "no record in scope has the written fields";
+      rejects
+        (record ^ "bad = record { absent = 3 }\n")
+        "no record in scope has the written fields";
+      rejects (record ^ "bad = record { item = true }\n") "!=<";
+      rejects
+        (record ^ "bad = record { item = 1 ; item = 2 }\n")
+        "duplicate record field");
+  it "should reject synthesis through an unsupplied instance parameter"
+    (fun () ->
+      rejects
+        {|
+record Item {{index : ℕ}} : Set where
+  field proof : index ≡ zero
+
+bad = record { proof = refl }
+|}
+        "inferring an instance or irrelevant record parameter")

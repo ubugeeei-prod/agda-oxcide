@@ -105,12 +105,9 @@ let rec check e ctx (expr : Parse.expr) expected =
               if e.erasing <> 0 then Core.mark_irrelevant_goal e.core meta;
               term
           | Parse.Record_expr fields ->
-              check_record ~check ~check_member:check_record_member e ctx expr
-                fields [] expected
+              record_expression e ctx expr fields [] expected
           | Parse.Record_from_modules (fields, modules) ->
-              let modules = List.map (record_module e ctx) modules in
-              check_record ~check ~check_member:check_record_member e ctx expr
-                fields modules expected
+              record_expression e ctx expr fields modules expected
           | Parse.Ident | Parse.Raw_app _ ->
               check_tree e ctx (tree_of e ctx expr) expected
           | _ ->
@@ -329,8 +326,9 @@ and infer e ctx (expr : Parse.expr) =
   | Parse.Question -> fail e expr.first "unsolved goal"
   | Parse.Absurd_lambda _ | Parse.Ext_lambda _ ->
       fail e expr.first "a pattern-matching lambda needs an expected type"
-  | Parse.Record_expr _ | Parse.Record_from_modules _ ->
-      fail e expr.first "a record expression needs an expected record type"
+  | Parse.Record_expr fields -> infer_record_expression e ctx expr fields []
+  | Parse.Record_from_modules (fields, modules) ->
+      infer_record_expression e ctx expr fields modules
   | Parse.Braces _ | Parse.Double_braces _ | Parse.Named _ ->
       fail e expr.first "a hidden argument is not expected here"
   | Parse.Dot _ | Parse.As _ | Parse.Absurd | Parse.Ellipsis ->
@@ -833,6 +831,23 @@ and check_application_head e ctx tree token head arguments expected =
   | Head_synonym synonym ->
       check_synonym ~apply:apply_arguments ~check:check_argument e ctx tree
         synonym arguments expected
+
+and record_expression e ctx (expr : Parse.expr) fields modules expected =
+  match expected with
+  | VFlex _ ->
+      let term, inferred = infer_record_expression e ctx expr fields modules in
+      unify e ctx expr.first inferred expected;
+      term
+  | _ -> construct_record e ctx expr fields modules expected
+
+and infer_record_expression e ctx (expr : Parse.expr) fields modules =
+  let type_ = infer_record_type e ctx expr.first fields in
+  (construct_record e ctx expr fields modules type_, type_)
+
+and construct_record e ctx expr fields modules type_ =
+  let modules = List.map (record_module e ctx) modules in
+  check_record ~check ~check_member:check_record_member e ctx expr fields
+    modules type_
 
 and record_module e ctx (entry : Parse.module_assignment) =
   let name = entry.module_name in

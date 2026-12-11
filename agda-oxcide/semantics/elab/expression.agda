@@ -8,6 +8,20 @@ open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.Sigma using (Σ; _,_; fst; snd)
 
+module InferredRecord where
+  module Qualified where
+    record Witness (A : Set) : Set where
+      field
+        element : A
+        equality : element ≡ element
+
+  example : Qualified.Witness ℕ
+  example = witness
+    where witness = record { element = 3 ; equality = refl }
+
+  computes : Qualified.Witness.element example ≡ 3
+  computes = refl
+
 module InferredLocal where
   id : {A : Set} → A → A
   id x = x

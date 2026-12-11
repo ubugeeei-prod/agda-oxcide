@@ -104,6 +104,8 @@ type session = {
   irrelevant : (int, unit) Hashtbl.t;
   (* For the projection of a record field, the record and the field's index. *)
   fields : (int, int * int) Hashtbl.t;
+  (* Type names made by applying a module, and the record each applies. *)
+  applied_records : (int, int) Hashtbl.t;
   (* The definitions that name a field: a projection, or what applying a
      module made of one. Such names may be shared. *)
   field_names : (int, unit) Hashtbl.t;
@@ -413,6 +415,12 @@ let global_reference e ctx id prefix =
 let datatype_of e id =
   match (Core.global e.core id).definition with
   | Datatype info -> Some info
+  | _ -> None
+
+let record_origin e id =
+  match (Core.global e.core id).definition with
+  | Datatype { record = true; defined = true; _ } -> Some id
+  | Function _ -> Hashtbl.find_opt e.session.applied_records id
   | _ -> None
 
 let constructor_of e id =

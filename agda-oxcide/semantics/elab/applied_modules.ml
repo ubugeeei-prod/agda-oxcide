@@ -102,6 +102,10 @@ let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
               in
               let copy = add_function e ctx name (quote e ctx type_) in
               install e copy (bound ctx.level (Body term));
+              (match record_origin e member with
+              | Some record ->
+                  Hashtbl.replace e.session.applied_records copy record
+              | None -> ());
               (match e.generalizing with
               | Some generalizing -> capture_reference generalizing copy
               | None -> ());

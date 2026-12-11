@@ -239,6 +239,26 @@ d = refl
       rejects ~modules "import Param ℕ 3\n"
         "an import with arguments needs open, or as and a name";
       rejects ~modules "open import Param ℕ true\n" "Bool !=< Nat");
+  it "should infer a record from an applied import" (fun () ->
+      let library =
+        ( "Library",
+          {|
+module Library (A : Set) where
+record Item : Set where
+  field item : A
+|}
+        )
+      in
+      accepts ~modules:[ library ]
+        {|
+open import Library ℕ
+outside : Item
+outside = nested
+  where nested = record { item = 3 }
+
+computed : Item.item outside ≡ 3
+computed = refl
+|});
   it "should ensure that an applied module opened in a record belongs to it"
     (fun () ->
       (* [open M A get public] inside a record: what it brings takes a value of

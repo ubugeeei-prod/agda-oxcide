@@ -821,6 +821,82 @@ let check_constructor ~apply ~check e ctx token ids arguments expected =
 
 type record_value = Written_field of Parse.expr | Module_field of int * entity
 
+(* A record can be selected by its written field names when its type is
+   missing. Search the current lexical scope, including qualified names.
+   The same binding can be reached by several paths. *)
+let infer_record_type e ctx token fields =
+  let matches projections =
+    let rec find token index =
+      index < Array.length projections
+      &&
+      (Core.tick e.core;
+       let projection = Core.global e.core projections.(index) in
+       Lex.matches e.tokens token (Core.short_name projection.name)
+       || find token (index + 1))
+    in
+    List.for_all (fun (field, _) -> find field 0) fields
+  in
+  let matching id =
+    match record_origin e id with
+    | None -> false
+    | Some record -> (
+        match datatype_of e record with
+        | Some info -> matches info.projections
+        | None -> raise (Internal "record origin"))
+  in
+  let candidate = ref None in
+  let rec consider = function
+    | Global { id; prefix; _ } -> (
+        match !candidate with
+        | Some (chosen, captured) when chosen = id ->
+            if prefix > captured then candidate := Some (id, prefix)
+        | None when matching id -> candidate := Some (id, prefix)
+        | Some _ when matching id ->
+            fail e token
+              "ambiguous record expression: the fields match multiple records"
+        | _ -> ())
+    | Ambiguous entities ->
+        List.iter
+          (fun entity ->
+            Core.tick e.core;
+            consider entity)
+          entities
+    | _ -> ()
+  in
+  let rec search = function
+    | [] -> ()
+    | scope :: rest ->
+        Scope.fold_names scope () (fun _ entry () ->
+            Core.tick e.core;
+            consider entry.Scope.entity);
+        let rest =
+          Scope.fold_modules scope rest (fun _ child pending ->
+              Core.tick e.core;
+              child :: pending)
+        in
+        search rest
+  in
+  search [ e.scope ];
+  match !candidate with
+  | None -> fail e token "no record in scope has the written fields"
+  | Some (id, prefix) ->
+      let head, type_ = global_reference e ctx id prefix in
+      let rec parameters value type_ =
+        match Core.force e.core type_ with
+        | VPi (binder, domain, closure)
+          when (not binder.irrelevant) && binder.visibility <> Instance ->
+            let argument = eval e ctx (typed_meta e ctx token domain) in
+            parameters
+              (Core.apply e.core value argument)
+              (Core.instantiate e.core closure argument)
+        | VPi _ ->
+            unsupported e token
+              "inferring an instance or irrelevant record parameter"
+        | VSort _ -> value
+        | _ -> raise (Internal "record type parameter telescope")
+      in
+      parameters (eval e ctx head) type_
+
 type indexed_record_field = {
   name_token : int;
   value : Parse.expr;
