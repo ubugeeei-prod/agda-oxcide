@@ -104,6 +104,35 @@ rank fzero = 0
 rank (fsuc i) = suc (rank i)
 |}
   in
+  it "should split a later argument that determines an earlier index" (fun () ->
+      let source =
+        fin
+        ^ {|
+shape : ℕ → ℕ
+shape zero = 0
+shape (suc n) = 1
+
+data Tagged : ℕ → Set where
+  empty : Tagged 0
+  tag : ℕ → Tagged 1
+
+read : ∀ {n} → Tagged (shape n) → Fin n → ℕ
+read (tag payload) fzero = payload
+|}
+      in
+      accepts
+        (source
+       ^ {|
+read (tag payload) (fsuc i) = suc payload
+
+first : read {n = 1} (tag 7) fzero ≡ 7
+first = refl
+
+next : read {n = 2} (tag 7) (fsuc fzero) ≡ 8
+next = refl
+|}
+        );
+      rejects source "incomplete pattern matching");
   it
     "should refine coverage using a constructor pattern from a discarded clause"
     (fun () ->

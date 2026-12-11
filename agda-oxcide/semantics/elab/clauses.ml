@@ -499,14 +499,14 @@ and compile_normal e p row =
         if needs_hidden then introduce e p row else finish e p row
   | active ->
       (* Try another split when its refinements can settle an earlier
-         one. An absurd pattern can also need a constraint from an
-         argument that has yet to be introduced. *)
-      let rec attempt first absurd_waiting = function
+         one. A later constructor pattern can supply a constraint even
+         when its argument has yet to be introduced. *)
+      let rec attempt first = function
         | [] -> (
             match first with
             | Some (token, message) ->
                 if
-                  absurd_waiting && row.rest <> []
+                  row.rest <> []
                   &&
                   match Core.force e.core p.target with
                   | VPi _ -> true
@@ -533,7 +533,7 @@ and compile_normal e p row =
                 | exception Undecided_split (token, message) ->
                     attempt
                       (if first = None then Some (token, message) else first)
-                      (absurd_waiting || absurd) rest)
+                      rest)
             | VLit literal
               when match pattern with P_literal _ -> true | _ -> false ->
                 compile e { p with rows = select_literal e p slot literal }
@@ -546,13 +546,13 @@ and compile_normal e p row =
                 | exception Undecided_split (token, message) ->
                     attempt
                       (if first = None then Some (token, message) else first)
-                      true rest)
+                      rest)
             | other ->
                 fail e token
                   ("cannot match on " ^ show e p.ctx other
                  ^ ": it is not a variable or a constructor"))
       in
-      attempt None false active
+      attempt None active
 
 and split_literal e p variable token =
   if variable < p.flexible then
