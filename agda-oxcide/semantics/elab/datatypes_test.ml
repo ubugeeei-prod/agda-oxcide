@@ -55,6 +55,15 @@ module _ {A : Set} (equal : A → A → Set) where
   recover : {x y : A} {r : Related x y} → IsEquality r → equal x y
   recover (exact evidence) = evidence
 |});
+  it "should type an untyped parameter from the constructors" (fun () ->
+      (* As [i] in [Codata.Sized.Conat.Bisimilarity._⊢_≈_]. *)
+      let positive = "data P : ℕ → Set where\n  p : P zero\n" in
+      accepts (positive ^ "data D i : Set where\n  c : P i → D i\n");
+      accepts
+        (positive
+       ^ "data D i : ℕ → Set where\n  c : D i zero\n  d : P i → D i 1\n");
+      accepts (positive ^ "data D i : Set\ndata D i where\n  c : P i → D i\n");
+      rejects "data D i : Set where\n  c : D i\n" "unsolved metavariable");
   it "should take a constructor's module parameters from the context" (fun () ->
       (* Agda's getDefFreeVars: where the module that declared the datatype
          is open, its parameters are applied already, so written hidden

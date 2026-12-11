@@ -109,10 +109,17 @@ let data_header ?(is_record = false) e ctx token name params
       fail e signature.first
         "the sort of a datatype cannot depend on its indices"
   done;
-  (* A record parameter written without a type, as [W] in
-     [record PullbackObj W], gets its type from the fields: what the header
-     leaves open is due once they are checked. *)
-  finish_declaration ~defer:is_record e mark;
+  (* A parameter written without a type, as [W] in [record PullbackObj W]
+     or [i] in [data _⊢_≈_ i], gets its type from the fields or the
+     constructors: what the header leaves open is due once they are
+     checked. *)
+  let defer =
+    is_record
+    || List.exists
+         (fun (binding : Parse.binding) -> Option.is_none binding.type_)
+         params
+  in
+  finish_declaration ~defer e mark;
   let limit = Core.meta_count e.core in
   if Options.without_k e.options then
     index_sorts e inner signature (eval e inner term) sort;
@@ -137,8 +144,7 @@ let data_header ?(is_record = false) e ctx token name params
   in
   if e.root then e.session.definitions <- e.session.definitions + 1;
   Ids.replace e.session.datatype_sections id e.sections;
-  if is_record && limit > mark then
-    e.deferred <- (id, mark, limit) :: e.deferred;
+  if defer && limit > mark then e.deferred <- (id, mark, limit) :: e.deferred;
   (* An abstract datatype hides its constructors; an opaque block leaves it
      transparent. *)
   if e.sealing = Sealing_abstract then seal e id;
@@ -447,6 +453,13 @@ let data e ctx token name params signature constructors =
       info.constructors <- Array.of_list ids;
       Positivity.complete e token (Array.of_list (List.rev !origins)) id;
       info.defined <- true;
+      (let own, others =
+         List.partition (fun (other, _, _) -> other = id) e.deferred
+       in
+       e.deferred <- others;
+       if own <> [] then
+         finish_declaration e (Core.meta_count e.core)
+           ~also:(List.map (fun (_, first, last) -> (first, last)) own));
       List.iter
         (fun (token, constructor) -> Instances.register e token constructor)
         (List.rev !instances);
