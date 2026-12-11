@@ -379,4 +379,54 @@ data Vec (A : Set) : ℕ → Set where
 count : ∀ {A} {n} → Vec A n → ℕ
 count [] = 0
 count (x ∷ᵛ xs) = suc (count xs)
-|})
+|});
+  it "should compare a local definition's calls where it is used" (fun () ->
+      let tree =
+        {|
+data _∼_⊔_ : ℕ → ℕ → ℕ → Set where
+  ∼+ : ∀ {n} → n ∼ suc n ⊔ suc n
+  ∼0 : ∀ {n} → n ∼ n ⊔ n
+  ∼- : ∀ {n} → suc n ∼ n ⊔ suc n
+data Tree : ℕ → Set where
+  leaf : Tree 0
+  node : ∀ {l r h} → Tree l → Tree r → l ∼ r ⊔ h → Tree (suc h)
+|}
+      in
+      (* Matching [bal] in the with-function shows that [h] decreases at
+         the uses of [p]. *)
+      accepts
+        (tree
+       ^ {|
+g : ∀ {h} → Tree (suc h) → ℕ
+g (node leaf _ _) = 0
+g (node t@(node _ _ _) _ bal) using p ← g t with bal
+... | ∼+ = p
+... | ∼0 = p
+... | ∼- = p
+|}
+        );
+      (* Without that match the with-function knows nothing about [h]. *)
+      rejects
+        (tree
+       ^ {|
+g : ∀ {h} → Tree (suc h) → ℕ
+g (node leaf _ _) = 0
+g (node t@(node _ _ _) _ bal) using p ← g t with bal
+... | _ = p
+|}
+        )
+        "termination checking failed for g";
+      (* A definition reached through another is used as well. *)
+      rejects
+        {|
+data T : Set where
+  leaf : T
+  node : T → T → T
+g : T → ℕ
+g leaf = 0
+g (node l@(node _ _) r) with l
+... | leaf = 0
+... | node _ _ using m ← g l = m
+g (node leaf r) = 1
+|}
+        "termination checking failed for g")

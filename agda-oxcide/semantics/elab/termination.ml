@@ -571,15 +571,19 @@ let check e group =
            in
            collect slots [] parameters [@nontail])
   in
-  let rec walk caller tree env size parameters =
+  (* A local definition, such as [using p ← e], stands for its value where
+     it is used, as Agda substitutes it. Its calls are compared at each
+     leaf below it that uses it, whose patterns later splits may have
+     refined: matching a balance proof can show that an index decreases. *)
+  let rec walk caller tree env size parameters lets =
     match tree with
     | Bind rest ->
         walk caller rest
           (VRigid (size, []) :: env)
-          (size + 1) (size :: parameters)
+          (size + 1) (size :: parameters) lets
     | Bound (term, rest) ->
-        calls caller (patterns env size parameters) env size term;
         walk caller rest (shape env term :: env) (size + 1) parameters
+          ((term, size) :: lets)
     | Unreachable -> ()
     | Body term -> (
         match inlined env size term with
@@ -587,16 +591,40 @@ let check e group =
             (* A lambda at the start of the body is one more parameter. *)
             walk caller (Body body)
               (VRigid (size, []) :: env)
-              (size + 1) (size :: parameters)
-        | term -> calls caller (patterns env size parameters) env size term)
+              (size + 1) (size :: parameters) lets
+        | term ->
+            let parameters = patterns env size parameters in
+            (* The newest definitions come first, so a definition used by
+               another is reached after it. *)
+            let used =
+              List.fold_left
+                (fun used (bound, level) ->
+                  if
+                    Core.free_in (size - 1 - level) term
+                    || List.exists
+                         (fun (other, at) ->
+                           Core.free_in (at - 1 - level) other)
+                         used
+                  then (bound, level) :: used
+                  else used)
+                [] lets
+            in
+            List.iter
+              (fun (bound, level) ->
+                if may_call functions bound then
+                  calls caller parameters
+                    (Context.drop (size - level) env)
+                    size bound)
+              used;
+            calls caller parameters env size term)
     | Split_literal { cases; fallback; _ } ->
         (* Strings and characters have no constructor fields to descend into. *)
         Iarray.iter
           (fun (_, subtree) ->
             Core.tick core;
-            walk caller subtree env size parameters)
+            walk caller subtree env size parameters lets)
           cases;
-        walk caller fallback env size parameters
+        walk caller fallback env size parameters lets
     | Split { slot; data; branches; index_refinements } ->
         let info = Option.get (datatype_of e data) in
         let descend ordinal subtree ~refresh env size =
@@ -621,7 +649,7 @@ let check e group =
               refresh_environment core size env
             else env
           in
-          walk caller subtree env size parameters
+          walk caller subtree env size parameters lets
         in
         Iarray.iteri
           (fun ordinal branch ->
@@ -678,7 +706,7 @@ let check e group =
   in
   (try
      List.iter
-       (fun (id, _, _, tree) -> if has_calls tree then walk id tree [] 0 [])
+       (fun (id, _, _, tree) -> if has_calls tree then walk id tree [] 0 [] [])
        functions
    with error ->
      restore ();

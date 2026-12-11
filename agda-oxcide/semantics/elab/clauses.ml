@@ -392,8 +392,9 @@ let prove_empty_branch e (p : problem) frontier discarded =
     | exception Covered_branch tree -> Some tree
   else None
 
-(* Keep data shapes determined by index equations on variables that were
-   already in scope. Newly introduced fields have their own branch slots. *)
+(* Keep data shapes and variables determined by index equations on variables
+   that were already in scope. Newly introduced fields have their own branch
+   slots. *)
 let index_refinements e (before : ctx) split (after : ctx) =
   let fields = after.level - before.level in
   let rec structural value =
@@ -419,6 +420,8 @@ let index_refinements e (before : ctx) split (after : ctx) =
             match Core.force e.core value with
             | (VLit (Nat _) | VCon _) as shape when structural shape ->
                 (index, quote e after shape) :: found
+            (* An index equation can also identify two variables. *)
+            | VRigid (_, []) as alias -> (index, quote e after alias) :: found
             | _ -> found
           else found
         in
