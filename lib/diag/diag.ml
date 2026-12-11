@@ -237,10 +237,13 @@ let render ?(color = false) ?(max_bytes = 65536) mode diagnosis =
             (fun (fix : fix) ->
               Build.append buffer "  ╰─ help: ";
               clipped buffer fix.message;
-              Build.append buffer "\n     replace ";
+              let removes = String.length fix.replacement = 0 in
+              Build.append buffer
+                (if removes then "\n     remove " else "\n     replace ");
               location buffer fix.span;
-              Build.append buffer " with ";
-              clipped buffer fix.replacement;
+              if not removes then (
+                Build.append buffer " with ";
+                clipped buffer fix.replacement);
               Build.append buffer "\n")
             diagnosis.fixes
       | Json -> assert false);

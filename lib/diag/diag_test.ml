@@ -46,6 +46,19 @@ let () =
         (not (String.contains report '\027'))
         "plain rendering emitted ANSI";
       Snap.check ~file:".snap/rich.snap" ~path:"lib/diag/.snap/rich.snap" report);
+  it "should distinguish an empty replacement from a space" (fun () ->
+      let diagnosis = example () in
+      let fix = List.hd diagnosis.fixes in
+      let diagnosis =
+        { diagnosis with fixes = [ { fix with replacement = "" } ] }
+      in
+      contains (Diag.render Rich diagnosis) "     remove sample.agda:2:9\n";
+      let diagnosis =
+        { diagnosis with fixes = [ { fix with replacement = " " } ] }
+      in
+      contains
+        (Diag.render Rich diagnosis)
+        "     replace sample.agda:2:9 with  \n");
   it "should ensure that compact reports have one line" (fun () ->
       equal_string ~expected:"sample.agda:2:9: typing: Set₁ !=< Set\n"
         (Diag.render Compact (example ())));
