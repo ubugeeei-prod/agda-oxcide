@@ -38,21 +38,38 @@ let rec compare_size core size argument pattern =
     in
     match pattern with
     | VCon (constructor, fields) -> (
-        if
-          List.exists
-            (fun field -> compare_size core size argument field <> Unknown)
-            fields
-        then Lt
-        else
-          match argument with
-          | VCon (other, others)
-            when other = constructor && List.length others = List.length fields
-            ->
-              let orders = List.map2 (compare_size core size) others fields in
-              if List.mem Unknown orders then Unknown
-              else if List.mem Lt orders then Lt
-              else Le
-          | _ -> applied ())
+        let rec contained = function
+          | [] -> Unknown
+          | field :: rest -> (
+              match compare_size core size argument field with
+              | Unknown -> contained rest
+              | Lt -> Lt
+              | Le ->
+                  let datatype =
+                    (Core.constructor_info core constructor).datatype
+                  in
+                  if not (Core.eta_record core datatype) then Lt
+                  else if
+                    List.exists
+                      (fun field -> compare_size core size argument field = Lt)
+                      rest
+                  then Lt
+                  else Le)
+        in
+        (* Eta can introduce a record constructor around any neutral receiver.
+           Dropping that wrapper preserves only the descent of the field. *)
+        match contained fields with
+        | (Lt | Le) as order -> order
+        | Unknown -> (
+            match argument with
+            | VCon (other, others)
+              when other = constructor
+                   && List.length others = List.length fields ->
+                let orders = List.map2 (compare_size core size) others fields in
+                if List.mem Unknown orders then Unknown
+                else if List.mem Lt orders then Lt
+                else Le
+            | _ -> applied ()))
     | VLit (Nat number) -> (
         (* The proper subterms of a compact numeral are its predecessors. *)
         match argument with
@@ -231,11 +248,40 @@ let check e group =
     | Sort (Universe level | Proposition level) -> meta_free level
     | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> true
   in
-  (* The shape of a call argument: variables and constructors are kept,
-         solved metavariables are looked through, and everything else is
-         opaque. A call argument is never reduced, so [f (pred (suc n))] does
-         not count as a call on [n]. *)
+  (* Keep variables, constructors, solved metas, and canonical projections.
+     The opaque fallback prevents an ordinary function call such as
+     [pred (suc n)] from contributing evidence about [n]. *)
   let opaque = Core.eval core [] (Def Core.erased) in
+  let canonical_projection id =
+    match Hashtbl.find_opt e.session.fields id with
+    | Some (record, field) -> (
+        match datatype_of e record with
+        | Some
+            {
+              record = true;
+              defined = true;
+              parameters;
+              projections;
+              irrelevant;
+              _;
+            }
+          when field >= 0
+               && field < Array.length projections
+               && field < Array.length irrelevant
+               && projections.(field) = id
+               && not irrelevant.(field) ->
+            Some (parameters, field)
+        | _ -> None)
+    | None -> None
+  in
+  let rec receiver parameters arguments =
+    match (parameters, arguments) with
+    | 0, [ record ] -> Some record
+    | parameters, _ :: rest when parameters > 0 ->
+        Core.tick core;
+        receiver (parameters - 1) rest
+    | _ -> None
+  in
   let rec shape env term =
     match term with
     | Var index -> List.nth env index
@@ -248,12 +294,30 @@ let check e group =
               (fun fn argument -> Core.apply core fn (shape env argument))
               (shape env head) arguments
         | Meta _ -> Core.eval core env term
+        | Def id -> (
+            match canonical_projection id with
+            | Some (parameters, field) -> (
+                match receiver parameters arguments with
+                | Some record -> projected env record field id ~canonical:true
+                | None -> opaque)
+            | None -> opaque)
         | _ -> opaque)
-    | Proj (record, field, projection) -> (
-        match Core.force core (shape env record) with
-        | VCon _ as value -> Core.project core value field projection
-        | _ -> opaque)
+    | Proj (record, field, projection) ->
+        projected env record field projection ~canonical:false
     | Def _ | Lam _ | Pi _ | Sort _ -> opaque
+  and projected env record field projection ~canonical =
+    match Core.force core (shape env record) with
+    | VCon _ as value -> Core.project core value field projection
+    | VRigid (_, []) as value
+      when canonical
+           ||
+           match canonical_projection projection with
+           | Some (_, index) -> index = field
+           | None -> false ->
+        (* Retain the elimination, so a projection is at most its receiver
+           in a call matrix and cannot refine the receiver's slot as an alias. *)
+        Core.project core value field projection
+    | _ -> opaque
   in
   (* [parameters] are the caller's parameter patterns as values. *)
   let rec calls caller parameters env size term =

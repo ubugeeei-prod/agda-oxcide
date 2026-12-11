@@ -100,6 +100,85 @@ ping n = pong n
 pong n = ping n
 |}
         "termination checking failed");
+  it "should combine a record projection with descent through a datatype"
+    (fun () ->
+      accepts
+        {|
+record More : Set
+data Many : Set
+
+record More where
+  inductive
+  constructor more
+  field
+    first : ℕ
+    rest : Many
+
+data Many where
+  done : Many
+  next : More → Many
+open More
+
+module _ (f : ℕ → ℕ) where
+  map-more : More → More
+  map-many : Many → Many
+
+  first (map-more xs) = f (first xs)
+  rest (map-more xs) = map-many (rest xs)
+
+  map-many done = done
+  map-many (next xs) = next (map-more xs)
+
+example : first (map-more suc (more zero done)) ≡ suc zero
+example = refl
+
+count-more : More → ℕ
+count-many : Many → ℕ
+count-more xs = suc (count-many (xs .rest))
+count-many done = zero
+count-many (next xs) = count-more xs
+
+two : count-many (next (more zero (next (more zero done)))) ≡ 2
+two = refl
+|});
+  it "should reject a cycle that projects and rebuilds the same record"
+    (fun () ->
+      rejects
+        {|
+record Box : Set where
+  constructor box
+  field get : ℕ
+open Box
+
+from-box : Box → ℕ
+from-nat : ℕ → ℕ
+from-box x = from-nat (get x)
+from-nat n = from-box (box n)
+|}
+        "termination checking failed");
+  it "should require strict descent beyond eta-record wrappers" (fun () ->
+      rejects
+        {|
+record WrapA : Set
+record WrapB : Set
+
+record WrapA where
+  inductive
+  constructor into-a
+  field get-b : WrapB
+
+record WrapB where
+  inductive
+  constructor into-b
+  field get-a : WrapA
+open WrapB
+
+count-a : WrapA → ℕ
+count-b : WrapB → ℕ
+count-a (into-a value) = count-b value
+count-b value = count-a (get-a value)
+|}
+        "termination checking failed");
   it
     "should ensure that recursion under a with or a local definition is tracked"
     (fun () ->

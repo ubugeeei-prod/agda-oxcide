@@ -84,3 +84,30 @@ module LiteralIndex where
 
   descends : value 1_000_000_000 high ≡ 0
   descends = refl
+
+module ProjectionDescent where
+  record More : Set
+  data Many : Set
+
+  record More where
+    inductive
+    constructor more
+    field
+      first : ℕ
+      rest : Many
+
+  data Many where
+    done : Many
+    next : More → Many
+  open More
+
+  -- Taking the record field preserves size. The next pattern supplies the
+  -- strict edge of the mutual recursion.
+  count-more : More → ℕ
+  count-many : Many → ℕ
+  count-more xs = suc (count-many (xs .rest))
+  count-many done = zero
+  count-many (next xs) = count-more xs
+
+  two : count-many (next (more zero (next (more zero done)))) ≡ 2
+  two = refl
