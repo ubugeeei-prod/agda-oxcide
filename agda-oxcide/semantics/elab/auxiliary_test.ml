@@ -85,6 +85,26 @@ bad n with captured ← n
 ... | m = m
 |}
         "an inline with does not take separate clauses");
+  it "should read an ellipsis after an absurd inline with as its sibling"
+    (fun () ->
+      accepts
+        {|
+pick : (n : ℕ) → (ℕ → ⊥) → Bool → ℕ
+pick n no b with b
+... | true with () ← no n
+... | false = 2
+
+picked : (no : ℕ → ⊥) → pick 0 no false ≡ 2
+picked no = refl
+|};
+      rejects
+        {|
+pick : (n : ℕ) → (ℕ → ⊥) → Bool → ℕ
+pick n no b with b
+... | true with () ← no n
+... | false | x = 2
+|}
+        "this with-clause has more patterns than its parent");
   it "should scope completed inline groups over following with expressions"
     (fun () ->
       accepts

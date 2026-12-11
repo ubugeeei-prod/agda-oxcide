@@ -332,8 +332,10 @@ let rec build_nodes ~allow_named e ctx name
           0 clause.withs
       in
       if ordinary = 0 then (
-        (match (clause.withs, clause.rhs, rest) with
-        | _ :: _, None, (_, _, Lhs_ellipsis) :: _ ->
+        (* Under a with parent, a following ellipsis clause is a sibling:
+           [... | p with () ← e] has no body and no clauses of its own. *)
+        (match (clause.withs, clause.rhs, rest, parent) with
+        | _ :: _, None, (_, _, Lhs_ellipsis) :: _, None ->
             fail e token "an inline with does not take separate clauses"
         | _ -> ());
         node :: build_nodes ~allow_named e ctx name rest parent)
