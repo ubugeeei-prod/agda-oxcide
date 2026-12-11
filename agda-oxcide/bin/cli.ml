@@ -822,6 +822,27 @@ let main ~reader arguments =
       parse_request mode (after 1) |> execute ~reader
   | _ -> raise (Arg.Bad usage)
 
+(* The knee of the measured curve: decision 0455. *)
+let checking_space_overhead = 320
+
+(* The runtime reads each comma-separated item by its first letter. *)
+let chooses_space_overhead parameters =
+  List.exists
+    (fun item -> String.starts_with ~prefix:"o" item)
+    (String.split_on_char ',' parameters)
+
+let batch_space_overhead arguments ~runtime_parameters =
+  let checks =
+    match Array.to_list arguments with
+    | _ :: ("check" | "prove" | "run" | "build") :: _
+    | _ :: "dump" :: ("hir" | "clif") :: _ ->
+        true
+    | _ -> false
+  in
+  match runtime_parameters with
+  | Some parameters when chooses_space_overhead parameters -> None
+  | _ -> if checks then Some checking_space_overhead else None
+
 let run ~reader ~console arguments =
   Cli_io.handle ~reader ~console (fun () ->
       let result =

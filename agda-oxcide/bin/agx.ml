@@ -232,4 +232,16 @@ let console : Cli_io.console =
     link;
   }
 
+(* One-shot checks run with more major-heap headroom than long-lived
+   sessions. A space overhead the user gives the runtime takes precedence. *)
+let () =
+  let runtime_parameters =
+    match Sys.getenv_opt "OCAMLRUNPARAM" with
+    | Some _ as parameters -> parameters
+    | None -> Sys.getenv_opt "CAMLRUNPARAM"
+  in
+  match Agx_cli.Cli.batch_space_overhead Sys.argv ~runtime_parameters with
+  | Some space_overhead -> Gc.set { (Gc.get ()) with space_overhead }
+  | None -> ()
+
 let () = exit (Agx_cli.Cli.run ~reader:{ read } ~console Sys.argv)

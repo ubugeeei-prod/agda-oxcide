@@ -14,6 +14,8 @@ cases exercise identity, capture of an outer variable, and the quotation
 depth limit.
 
 For batch checks, document `OCAMLRUNPARAM=o=320` as a per-process setting.
+[Decision 0455](0455_batch_space_overhead.md) supersedes this part: one-shot
+checking commands now set that value themselves.
 With the closure change, it measured 234.24 ms for the serial three-root
 run and 162.49 ms for the parallel run. Parallel peak RSS was 117.46 MiB
 with the setting and 110.30 MiB with the default. Keep the runtime

@@ -276,6 +276,8 @@ The [shared term node comparison](history/2026_12_11_shared_term_nodes/README.md
 measures reusing small variables and solution binders in retained terms.
 The [release-profile comparison](history/2026_12_11_checker_lane_release/README.md)
 measures those checker changes together with cross-module inlining.
+The [space overhead curve](history/2026_12_11_batch_space_overhead/README.md)
+chooses the major-heap setting that one-shot checks apply at startup.
 
 ## Continuous collection
 

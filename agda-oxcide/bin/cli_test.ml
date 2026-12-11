@@ -2,7 +2,7 @@ open Agx_cli
 open Cli_io
 
 let describe, equal_int, equal_string = Test.(describe, equal_int, equal_string)
-let fail = Test.fail
+let fail, require, assert_eq = Test.(fail, require, assert_eq)
 
 let () =
   describe "CLI I/O" @@ fun it ->
@@ -121,4 +121,41 @@ let () =
       equal_int ~expected:4 status;
       equal_string
         ~expected:("bad.agda: io: read??" ^ String.make 4089 'x' ^ "\n")
-        (Buffer.contents err))
+        (Buffer.contents err));
+  it "should widen the major heap only for one-shot checks without an override"
+    (fun () ->
+      let overhead ?runtime_parameters words =
+        Cli.batch_space_overhead
+          (Array.of_list ("agx" :: words))
+          ~runtime_parameters
+      in
+      let widened = overhead [ "check"; "A.agda" ] in
+      require (Option.is_some widened) "check kept the runtime default";
+      List.iter
+        (fun words ->
+          assert_eq ~expected:widened (overhead words);
+          assert_eq ~expected:widened
+            (overhead ~runtime_parameters:"v=0x2000,s=256k" words))
+        [
+          [ "prove"; "A.agda" ];
+          [ "run"; "A.agda" ];
+          [ "build"; "-o"; "a"; "A.agda" ];
+          [ "build"; "object"; "A.agda" ];
+          [ "dump"; "hir"; "A.agda" ];
+          [ "dump"; "clif"; "A.agda" ];
+        ];
+      List.iter
+        (fun words -> assert_eq ~expected:None (overhead words))
+        [
+          [ "lsp" ];
+          [ "fmt"; "A.agda" ];
+          [ "lint"; "A.agda" ];
+          [ "dump"; "lossless"; "A.agda" ];
+          [ "--version" ];
+          [];
+        ];
+      List.iter
+        (fun runtime_parameters ->
+          assert_eq ~expected:None
+            (overhead ~runtime_parameters [ "check"; "A.agda" ]))
+        [ "o=80"; "s=256k,o=320"; "v=0x2000,o=90,b" ])

@@ -47,6 +47,22 @@ let () =
               .stdout
             (Printf.sprintf "(%d definitions)" declarations))
         fixtures [ 2; 6; 10 ]);
+  it "should widen the major heap for a check unless the runtime chooses it"
+    (fun () ->
+      (* This runtime reports each change of GC parameters under 0x2000. *)
+      let runtime parameters =
+        Exec.environment_with
+          [ ("OCAMLRUNPARAM", Some parameters); ("CAMLRUNPARAM", None) ]
+      in
+      let identity = List.hd fixtures in
+      let checked parameters =
+        (run_with_exit ~environment:(runtime parameters) 0 [ "check"; identity ])
+          .stderr
+      in
+      containing (checked "v=0x2000") "New space overhead: 320%";
+      require
+        (not (Test.contains (checked "v=0x2000,o=90") "New space overhead"))
+        "an explicit space overhead was replaced");
   it "should report diagnostics and input limits through exit statuses"
     (fun () ->
       Exec.with_directory (fun directory ->
