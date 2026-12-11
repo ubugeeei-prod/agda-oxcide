@@ -67,6 +67,13 @@ let rec invert_spine st spine = exclave_
                  && (not (mapped variable map))
                  && not (mapped (projected_key variable field) map) ->
               Some (domain + 1, (projected_key variable field, domain) :: map)
+          | VDef (head, _) when head = erased ->
+              (* An irrelevant argument cannot be matched on and any value
+                 can stand for it, so it is not inverted: the solution
+                 ignores it. Upstream also keeps an irrelevant variable for
+                 irrelevant uses in the solution; agx does not, so such a
+                 solution escapes the scope and stays unsolved. *)
+              Some (domain + 1, map)
           | _ -> None))
   | EProj _ :: _ -> None
 

@@ -472,6 +472,29 @@ module StuckArguments where
   pair-sum : (x y : ℕ) → uncurry _+_ (x , y) ≡ x + y
   pair-sum x y = refl
 
+-- An irrelevant argument can be replaced by any value of its type. Its
+-- variables are never definitely rigid, so (.x/fixtures/owned/rejected/
+-- metas/irrelevant_rigid_argument.agda) cannot prune P x for an
+-- irrelevant P, while a relevant Q x is pruned below. Inversion ignores
+-- an irrelevant argument of the unknown, whatever term it is.
+module IrrelevantArguments where
+  data Q (n : ℕ) : Set where
+
+  apply : {F : Set → Set} {X : Set} → F X → ℕ
+  apply _ = zero
+
+  relevant-argument : (x : ℕ) → ℕ → ℕ
+  relevant-argument x n = apply {X = Q x} n
+
+  apply-irrelevant : {F : .(n : ℕ) → Set} {x : ℕ} → F x → ℕ
+  apply-irrelevant _ = zero
+
+  irrelevant-variable : (x : ℕ) → Q x → ℕ
+  irrelevant-variable x q = apply-irrelevant {x = x} q
+
+  irrelevant-term : (y : ℕ) → Q y → ℕ
+  irrelevant-term y q = apply-irrelevant {x = suc y} q
+
 -- An eta record result can agree with a stuck call at every field without
 -- the scrutinees agreeing. A constructor return leaves this possibility open.
 record ErasedResult : Set where

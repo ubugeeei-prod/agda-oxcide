@@ -79,3 +79,25 @@ cong f refl = refl
 
 constant : (x y r : Nat) → value (select x y) ≡ value (select y x) → r ≡ r
 constant x y r e = cong _ e
+
+-- The argument of Q is relevant, so x occurs in Q x definitely rigidly and
+-- the argument is pruned along with x and n. Compare
+-- rejected/metas/irrelevant_rigid_argument.agda.
+data Q (n : Nat) : Set where
+
+apply : {F : Set → Set} {X : Set} → F X → Nat
+apply _ = zero
+
+relevant-argument : (x : Nat) → Nat → Nat
+relevant-argument x n = apply {X = Q x} n
+
+-- An irrelevant argument of an unknown is not inverted: the solution
+-- ignores it, whether it is a variable given elsewhere or another term.
+apply-irrelevant : {F : .(n : Nat) → Set} {x : Nat} → F x → Nat
+apply-irrelevant _ = zero
+
+irrelevant-variable : (x : Nat) → Q x → Nat
+irrelevant-variable x q = apply-irrelevant {x = x} q
+
+irrelevant-term : (y : Nat) → Q y → Nat
+irrelevant-term y q = apply-irrelevant {x = suc y} q

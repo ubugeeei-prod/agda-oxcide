@@ -865,7 +865,9 @@ and prune_neutral_arguments st level meta spine value =
   (* Whether a variable outside the result occurs definitely rigidly.
      Bound variables of lambdas and function types never count. Arguments
      of a call blocked on a metavariable or on missing clauses may still
-     disappear. Upstream calls this [rigidVarsNotContainedIn]. *)
+     disappear. An irrelevant argument is equal to every other value of
+     its type, so its variables are not definitely rigid either. Upstream
+     calls this [rigidVarsNotContainedIn]. *)
   let rec forbidden scope value =
     tick st;
     enter st;
@@ -874,6 +876,7 @@ and prune_neutral_arguments st level meta spine value =
       | VRigid (head, spine) ->
           (head < level && not (contains st head mentioned))
           || forbidden_spine scope spine
+      | VDef (head, _) when head = erased -> false
       | VDef (_, spine) -> forbidden_spine scope spine
       | VBlocked (_, spine, blocker) ->
           blocker = rigid && forbidden_spine scope spine

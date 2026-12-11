@@ -1337,6 +1337,41 @@ let () =
       check (select (variable 0) inner);
       check inner;
       assert_eq ~expected:[] (postponed st));
+  it "should not count the variables of an irrelevant argument as rigid"
+    (fun () ->
+      (* As upstream [AnyRigid (Arg a)]: [x₁] occurs only as evidence of an
+         irrelevant argument, which any value may replace. Agda 2.8.0
+         leaves [?m (P x₁) x₀ = x₀] unsolved for [P : .Nat → Set]. *)
+      let st = create () in
+      let pair = datatype_family st in
+      let erase value = VDef (erased, [ EApp value ]) in
+      let inner =
+        VDef (pair, [ EApp (erase (variable 1)); EApp (erase (variable 1)) ])
+      in
+      let meta = fresh_meta st in
+      let left = VFlex (meta, [ EApp inner; EApp (variable 0) ]) in
+      Unify.equate st 2 left (variable 0);
+      assert_eq ~expected:None (Unify.retry st);
+      assert_eq ~expected:false (meta_solved st meta);
+      equal_int ~expected:1 (List.length (postponed st)));
+  it "should ignore an irrelevant argument when inverting a spine" (fun () ->
+      (* Upstream [inverseSubst'] drops an irrelevant argument that is not a
+         variable: [?F x₀ (erased (f x₁)) = x₀] is solved by [λ x _ → x].
+         A variable bound only irrelevantly is not available to the
+         solution. *)
+      let erase value = VDef (erased, [ EApp value ]) in
+      let check argument result ~expected =
+        let st = create () in
+        let meta = fresh_meta st in
+        let left = VFlex (meta, [ EApp (variable 0); EApp argument ]) in
+        Unify.equate st 2 left result;
+        assert_eq ~expected (meta_solved st meta)
+      in
+      check
+        (erase (VRigid (1, [ EApp (variable 0) ])))
+        (variable 0) ~expected:true;
+      check (VDef (erased, [])) (variable 0) ~expected:true;
+      check (erase (variable 1)) (variable 1) ~expected:false);
   it "should keep a stuck primitive argument because it can be matched"
     (fun () ->
       (* Upstream binds the natural number builtins as primitives. Agda
