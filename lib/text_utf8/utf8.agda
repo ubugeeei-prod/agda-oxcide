@@ -223,6 +223,7 @@ _ = refl
 -- rejection of overlong encodings, surrogates, and values above U+10FFFF,
 -- `encode_into`, and `is_space` are covered by the executable tests, which
 -- compare every scalar and seeded byte sequences with the standard library.
+-- The last two sections model the payloads of decoding and encoding.
 
 ------------------------------------------------------------------------
 -- Accepted sequences are canonical
@@ -436,3 +437,82 @@ decode-injective : ∀ {s t} → Accepted s → Accepted t →
 decode-injective accepted accepted′ equal =
   canonical accepted accepted′
     (value-injective (accepted-low accepted) (accepted-low accepted′) equal)
+
+------------------------------------------------------------------------
+-- Encoding produces the one accepted sequence
+
+-- `encode_into` picks a width from the scalar and writes the payloads
+-- `scalar lsr 6`, `lsr 12`, or `lsr 18` into the lead byte and each lower
+-- base-64 digit into a continuation byte. On the scalar's base-64 digits
+-- d₃ d₂ d₁ d₀ those payloads are digits, and the width tests are digit
+-- tests: `scalar < 0x80` is d₃ = d₂ = 0 and d₁ < 2, `scalar < 0x800` is
+-- d₃ = d₂ = 0 and d₁ < 32, and `scalar < 0x10000` is d₃ = 0 and d₂ < 16.
+-- The model below takes the digits as input and makes these digit tests;
+-- it does not derive them from the scalar's comparisons. It proves that
+-- every Unicode scalar (at most U+10FFFF and not a surrogate) encodes to a
+-- sequence the decoder accepts, that decoding gives back its digits, and
+-- with `canonical` that this is the only accepted sequence with those
+-- digits. Byte values, `lor` as the addition of a class base, and the
+-- output range checks are not modelled; the conformance test compares
+-- `encode_into` with the standard encoder on every scalar.
+
+open import Agda.Builtin.Nat renaming (_<_ to _<ᵇ_) using ()
+
+-- The digits of a Unicode scalar.
+data Scalar : Digits → Set where
+  scalar : ∀ {d₃ d₂ d₁ d₀} → d₂ < 64 → d₁ < 64 → d₀ < 64 →
+    d₃ < 5 → (d₃ ≡ 4 → d₂ < 16) → (d₃ ≡ 0 → d₂ ≡ 13 → d₁ < 32) →
+    Scalar (digits d₃ d₂ d₁ d₀)
+
+encoded : Digits → Sequence
+encoded (digits zero zero d₁ d₀) with d₁ <ᵇ 2 | d₁ <ᵇ 32
+... | true | _ = one d₁ d₀
+... | false | true = two d₁ d₀
+... | false | false = three zero d₁ d₀
+encoded (digits zero (suc d₂) d₁ d₀) with suc d₂ <ᵇ 16
+... | true = three (suc d₂) d₁ d₀
+... | false = four zero (suc d₂) d₁ d₀
+encoded (digits (suc d₃) d₂ d₁ d₀) = four (suc d₃) d₂ d₁ d₀
+
+<ᵇ-true : ∀ m n → (m <ᵇ n) ≡ true → m < n
+<ᵇ-true zero (suc n) yes = s≤s z≤n
+<ᵇ-true (suc m) (suc n) yes = s≤s (<ᵇ-true m n yes)
+
+<ᵇ-false : ∀ m n → (m <ᵇ n) ≡ false → n ≤ m
+<ᵇ-false m zero no = z≤n
+<ᵇ-false (suc m) (suc n) no = s≤s (<ᵇ-false m n no)
+
+zero-suc : ∀ {n} → zero ≡ suc n → ⊥
+zero-suc ()
+
+-- Every scalar encodes to an accepted sequence …
+encode-accepted : ∀ {d} → Scalar d → Accepted (encoded d)
+encode-accepted {digits zero zero d₁ d₀} (scalar _ b c _ _ _)
+  with d₁ <ᵇ 2 in small | d₁ <ᵇ 32 in medium
+... | true | _ = one (<ᵇ-true d₁ 2 small) c
+... | false | true = two (<ᵇ-false d₁ 2 small) (<ᵇ-true d₁ 32 medium) c
+... | false | false =
+  three (s≤s z≤n) b c (λ _ → <ᵇ-false d₁ 32 medium) (λ ())
+encode-accepted {digits zero (suc d₂) d₁ d₀} (scalar a b c _ _ ns)
+  with suc d₂ <ᵇ 16 in small
+... | true = three (<ᵇ-true (suc d₂) 16 small) b c (λ ()) (ns refl)
+... | false = four (s≤s z≤n) a b c (λ _ → <ᵇ-false (suc d₂) 16 small) (λ ())
+encode-accepted {digits (suc d₃) d₂ d₁ d₀} (scalar a b c top four-limit _) =
+  four top a b c (λ ()) four-limit
+
+-- … whose decoded digits are the scalar's …
+encode-digits : ∀ {d} → Scalar d → scalar-digits (encoded d) ≡ d
+encode-digits {digits zero zero d₁ d₀} _ with d₁ <ᵇ 2 | d₁ <ᵇ 32
+... | true | _ = refl
+... | false | true = refl
+... | false | false = refl
+encode-digits {digits zero (suc d₂) d₁ d₀} _ with suc d₂ <ᵇ 16
+... | true = refl
+... | false = refl
+encode-digits {digits (suc d₃) d₂ d₁ d₀} _ = refl
+
+-- … and no other accepted sequence decodes to them.
+encode-unique : ∀ {d s} → Scalar d → Accepted s → scalar-digits s ≡ d → s ≡ encoded d
+encode-unique valid accepted decoded =
+  canonical accepted (encode-accepted valid)
+    (trans decoded (sym (encode-digits valid)))
