@@ -33,9 +33,9 @@ let cases =
       ],
       Check
         (Error
-           ".x/fixtures/git/agda_categories/src/Categories/Morphism/Isomorphism.agda:207:17: \
-            typing: ambiguous record expression: the fields match multiple \
-            records\n") );
+           ".x/fixtures/git/agda_categories/src/Categories/Category/Monoidal/Utilities.agda:61:31: \
+            typing: unsolved metavariable: this implicit argument cannot be \
+            inferred\n") );
     ( ".x/fixtures/git/agda_categories/src/Categories/Bicategory/Construction/Spans.agda",
       [
         ".x/fixtures/git/agda_categories/src";
@@ -43,9 +43,9 @@ let cases =
       ],
       Check
         (Error
-           ".x/fixtures/git/agda_categories/src/Categories/Morphism/Isomorphism.agda:207:17: \
-            typing: ambiguous record expression: the fields match multiple \
-            records\n") );
+           ".x/fixtures/git/agda_categories/src/Categories/Category/Monoidal/Utilities.agda:61:31: \
+            typing: unsolved metavariable: this implicit argument cannot be \
+            inferred\n") );
     ( ".x/fixtures/git/agda_categories/src/Categories/Category/CMonoidEnriched.agda",
       [
         ".x/fixtures/git/agda_categories/src";

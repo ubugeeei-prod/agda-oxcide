@@ -1258,33 +1258,26 @@ let records_with_fields e fields =
   search [ e.scope ];
   List.rev !candidates
 
-let record_with_fields e token fields =
-  match records_with_fields e fields with
-  | [] -> fail e token "no record in scope has the written fields"
-  | [ found ] -> found
-  | _ :: _ :: _ ->
-      fail e token
-        "ambiguous record expression: the fields match multiple records"
-
-let infer_record_type e ctx token fields =
-  match record_with_fields e token fields with
-  | id, prefix ->
-      let head, type_ = global_reference e ctx id prefix in
-      let rec parameters value type_ =
-        match Core.force e.core type_ with
-        | VPi (binder, domain, closure)
-          when (not binder.irrelevant) && binder.visibility <> Instance ->
-            let argument = eval e ctx (typed_meta e ctx token domain) in
-            parameters
-              (Core.apply e.core value argument)
-              (Core.instantiate e.core closure argument)
-        | VPi _ ->
-            unsupported e token
-              "inferring an instance or irrelevant record parameter"
-        | VSort _ -> value
-        | _ -> raise (Internal "record type parameter telescope")
-      in
-      parameters (eval e ctx head) type_
+(* The type of a record expression whose fields select the record [id]: the
+   record applied to metavariables for the parameters it does not take from
+   the context. *)
+let infer_record_type e ctx token (id, prefix) =
+  let head, type_ = global_reference e ctx id prefix in
+  let rec parameters value type_ =
+    match Core.force e.core type_ with
+    | VPi (binder, domain, closure)
+      when (not binder.irrelevant) && binder.visibility <> Instance ->
+        let argument = eval e ctx (typed_meta e ctx token domain) in
+        parameters
+          (Core.apply e.core value argument)
+          (Core.instantiate e.core closure argument)
+    | VPi _ ->
+        unsupported e token
+          "inferring an instance or irrelevant record parameter"
+    | VSort _ -> value
+    | _ -> raise (Internal "record type parameter telescope")
+  in
+  parameters (eval e ctx head) type_
 
 type indexed_record_field = {
   name_token : int;

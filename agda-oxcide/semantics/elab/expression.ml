@@ -1323,15 +1323,53 @@ and check_application_head e ctx tree token head arguments expected =
 
 and record_expression e ctx (expr : Parse.expr) fields modules expected =
   match expected with
-  | VFlex _ ->
-      let term, inferred = infer_record_expression e ctx expr fields modules in
-      Sizes.subtype e ctx expr.first inferred expected;
-      term
+  | VFlex _ -> (
+      match records_with_fields e fields with
+      | _ :: _ :: _ -> postpone_record e ctx expr expected
+      | candidates ->
+          let inferred = record_candidate e ctx expr candidates in
+          let term = construct_record e ctx expr fields modules inferred in
+          Sizes.subtype e ctx expr.first inferred expected;
+          term)
   | _ -> construct_record e ctx expr fields modules expected
 
 and infer_record_expression e ctx (expr : Parse.expr) fields modules =
-  let type_ = infer_record_type e ctx expr.first fields in
-  (construct_record e ctx expr fields modules type_, type_)
+  match records_with_fields e fields with
+  | _ :: _ :: _ ->
+      let type_ = eval e ctx (fresh_meta e ctx) in
+      (postpone_record e ctx expr type_, type_)
+  | candidates ->
+      let type_ = record_candidate e ctx expr candidates in
+      (construct_record e ctx expr fields modules type_, type_)
+
+and record_candidate e ctx (expr : Parse.expr) = function
+  | [ found ] -> infer_record_type e ctx expr.first found
+  | _ -> fail e expr.first "no record in scope has the written fields"
+
+and postpone_record e ctx (expr : Parse.expr) expected =
+  Core.set_origin e.core expr.first;
+  let constructor_meta = Core.meta_count e.core in
+  let term = typed_meta e ctx expr.first expected in
+  e.constructor_obligations <-
+    {
+      constructor_ctx = ctx;
+      constructor_meta;
+      constructor_placeholder = eval e ctx term;
+      constructor_type = expected;
+      constructor_token = expr.first;
+      constructor_candidates = [];
+      constructor_operands =
+        Postponed_record
+          {
+            record = expr;
+            record_scope = e.scope;
+            record_fixities = e.fixities;
+            record_notations = e.field_notations;
+            record_erasing = e.erasing;
+          };
+    }
+    :: e.constructor_obligations;
+  term
 
 and check_record_update e ctx (expr : Parse.expr) original fields expected =
   match expected with
@@ -1483,8 +1521,47 @@ let rec resolve_lambda ~force e obligation =
 and resolve_constructor e obligation =
   match obligation.constructor_operands with
   | Postponed_lambda _ -> resolve_lambda ~force:false e obligation
+  | Postponed_record record -> resolve_record e obligation record
   | Bare_constructor _ | Written_constructor _ ->
       resolve_written_constructor e obligation
+
+(* Check a postponed record expression once its type is a record. *)
+and resolve_record e obligation
+    ({ record; record_scope; record_fixities; record_notations; record_erasing } :
+      postponed_record) =
+  let ctx = obligation.constructor_ctx in
+  match Core.force e.core obligation.constructor_type with
+  | VFlex _ | VBlocked _ -> false
+  | expected -> (
+      let fields, modules =
+        match record.form with
+        | Parse.Record_expr fields -> (fields, [])
+        | Parse.Record_from_modules (fields, modules) -> (fields, modules)
+        | _ -> raise (Internal "postponed record")
+      in
+      let scope, fixities, notations, erasing =
+        (e.scope, e.fixities, e.field_notations, e.erasing)
+      in
+      e.scope <- record_scope;
+      e.fixities <- record_fixities;
+      e.field_notations <- record_notations;
+      e.erasing <- record_erasing;
+      let term =
+        Fun.protect
+          ~finally:(fun () ->
+            e.scope <- scope;
+            e.fixities <- fixities;
+            e.field_notations <- notations;
+            e.erasing <- erasing)
+          (fun () -> construct_record e ctx record fields modules expected)
+      in
+      Core.set_origin e.core obligation.constructor_token;
+      match
+        Core.equate e.core ctx.level obligation.constructor_placeholder
+          (eval e ctx term)
+      with
+      | () -> true
+      | exception Mismatch -> raise (Internal "postponed record"))
 
 and resolve_written_constructor e obligation =
   let ctx = obligation.constructor_ctx in
@@ -1499,7 +1576,8 @@ and resolve_written_constructor e obligation =
       in
       let term =
         match obligation.constructor_operands with
-        | Postponed_lambda _ -> raise (Internal "postponed lambda")
+        | Postponed_lambda _ | Postponed_record _ ->
+            raise (Internal "postponed lambda or record")
         | Bare_constructor use -> check use []
         | Written_constructor
             {

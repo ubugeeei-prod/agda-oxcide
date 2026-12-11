@@ -378,6 +378,17 @@ type constructor_operands =
       lambda_erasing : int;
       lambda_compile_time : int;
     }
+  (* A record expression whose written fields match several records waits
+     for its type, as Agda's [guessRecordType] postpones it. *)
+  | Postponed_record of postponed_record
+
+and postponed_record = {
+  record : Parse.expr;
+  record_scope : entity Scope.t;
+  record_fixities : Mixfix.fixity Names.t;
+  record_notations : (term Lazy.t list * Mixfix.notation) list;
+  record_erasing : int;
+}
 
 and constructor_use = Written_use of int | Synonym_use of int
 

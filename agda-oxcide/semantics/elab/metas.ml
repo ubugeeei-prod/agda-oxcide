@@ -367,6 +367,9 @@ let ambiguous_constructor e obligation =
       e.constructor_obligations <-
         List.filter (fun other -> other != obligation) e.constructor_obligations;
       e.hooks.force_lambda e obligation
+  | Postponed_record _ ->
+      fail e obligation.constructor_token
+        "ambiguous record expression: the fields match multiple records"
   | Bare_constructor _ | Written_constructor _ ->
       fail e obligation.constructor_token
         "ambiguous constructor: the expected type is not yet known"
@@ -724,7 +727,8 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
             &&
             match obligation.constructor_operands with
             | Postponed_lambda _ -> true
-            | Bare_constructor _ | Written_constructor _ -> false)
+            | Postponed_record _ | Bare_constructor _ | Written_constructor _ ->
+                false)
           (List.rev e.constructor_obligations)
       with
       | Some obligation ->

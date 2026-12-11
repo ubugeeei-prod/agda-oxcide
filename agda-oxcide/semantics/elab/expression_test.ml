@@ -1111,6 +1111,61 @@ module Second where
 bad = record { item = 3 }
 |}
         "ambiguous record expression");
+  it "should wait for the type of a record expression its fields leave open"
+    (fun () ->
+      let records =
+        {|
+module First where
+  record R : Set where
+    field item extra : ℕ
+module Second where
+  record R : Set where
+    field item : ℕ
+open First
+open Second
+
+use : First.R → ℕ
+use r = First.R.item r + First.R.extra r
+pick : {A : Set} → A → A → A
+pick x _ = x
+postulate other : First.R
+|}
+      in
+      accepts
+        (records
+       ^ {|
+total : ℕ
+total = use helper + use (pick (record { item = 5 ; extra = 6 }) other)
+  where
+    module M where
+      extra = 2
+    helper = record { item = 1 ; M }
+
+proof : total ≡ 14
+proof = refl
+|}
+        );
+      rejects
+        (records ^ "bad : ℕ\nbad = pick (record { item = 1 }) 2\n")
+        "is not a record type";
+      rejects
+        (records
+       ^ {|
+ignore : {A : Set} → A → ℕ
+ignore _ = 0
+bad = ignore (record { item = 1 })
+|}
+        )
+        "ambiguous record expression";
+      rejects
+        (records
+       ^ {|
+same : {A : Set} (x y : A) → x ≡ y → ℕ
+same _ _ _ = 0
+bad = same (record { item = 1 ; extra = 1 }) other refl
+|}
+        )
+        "!=<");
   it "should require a visible record type and still check assignments"
     (fun () ->
       let record = {|
