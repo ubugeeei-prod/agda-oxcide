@@ -45,10 +45,7 @@ let () =
         Prove.run ~max_search:0
           (Source.of_string "id : (A : Set) → A → A\nid = ?")
       with
-      | Error diagnostic ->
-          require
-            (diagnostic.kind = Check.Resource)
-            "search exhaustion became a type error"
+      | Error diagnostic -> assert_eq ~expected:Check.Resource diagnostic.kind
       | Ok _ -> fail "exhausted proof search succeeded");
   it "should reuse cached syntax for proof search" (fun () ->
       let tokens =
