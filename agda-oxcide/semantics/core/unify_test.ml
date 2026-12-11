@@ -1066,7 +1066,7 @@ let () =
             (Function
                { tree = Some (Bind body); constant = None; builtin = None })
         in
-        Unify.constructor_headed st id
+        Unify.constructor_headed st id ~blocked:[]
       in
       assert_eq ~expected:true (classify "opaque" set (Body (Def opaque)));
       assert_eq ~expected:true (classify "datatype" set (Body (Def nat)));
@@ -1082,6 +1082,80 @@ let () =
           }
       in
       assert_eq ~expected:true (classify "unreachable" set impossible));
+  it "should take an argument head from the blocked call's argument" (fun () ->
+      let st = create ~max_steps:4096 () in
+      let select, chosen = selection st and other, _ = selection st in
+      let pair_constructor, _, _ = pair st ~irrelevant:false in
+      let choice = variable 0 in
+      let headed ?(spine = Fun.id) call =
+        match call with
+        | VBlocked (id, arguments, _) ->
+            Unify.constructor_headed st id ~blocked:(spine arguments)
+        | _ -> failwith "expected a stuck call"
+      in
+      let with_argument argument = headed (select choice argument) in
+      assert_eq ~expected:true (with_argument set_value);
+      assert_eq ~expected:true (with_argument (variable 1));
+      assert_eq ~expected:true (with_argument (VDef (level_type, [])));
+      assert_eq ~expected:true (with_argument (other choice set_value));
+      assert_eq ~expected:true (with_argument chosen);
+      (* A record with eta is compared by its projections. *)
+      assert_eq ~expected:false
+        (with_argument (VCon (pair_constructor, [ set_value; set_value ])));
+      (* The same function could reduce to the other side. *)
+      assert_eq ~expected:false (with_argument (select choice set_value));
+      assert_eq ~expected:false (with_argument (VDef (erased, [])));
+      (match select choice set_value with
+      | VBlocked (id, _, _) ->
+          assert_eq ~expected:false (with_argument (VDef (id, [])))
+      | _ -> failwith "expected a stuck call");
+      let meta = VFlex (fresh_meta st, []) in
+      assert_eq ~expected:false (with_argument meta);
+      assert_eq ~expected:false (with_argument (other meta set_value));
+      assert_eq ~expected:false (with_argument (VLit (Nat 1)));
+      (* A missing or projected argument has no head. *)
+      assert_eq ~expected:false
+        (headed ~spine:(fun _ -> [ EApp choice ]) (select choice set_value));
+      assert_eq ~expected:false
+        (headed
+           ~spine:(fun arguments -> EProj (0, 0) :: List.tl arguments)
+           (select choice set_value));
+      let nat, _, _ = naturals st in
+      let returning body =
+        literal_cases st nat [: (Nat 0, body) :] (Body (Lit (Nat 9)))
+      in
+      assert_eq ~expected:true
+        (headed ((returning (Body (Var 0))) choice set_value));
+      (* The matched argument is a literal pattern, not a variable. *)
+      assert_eq ~expected:false
+        (headed ((returning (Body (Var 1))) choice set_value));
+      let field =
+        let type_ = Pi (explicit "n", Def nat, Def nat) in
+        add_global st ~name:"predecessor" ~type_ ~type_value:(eval st [] type_)
+          (Function
+             {
+               tree =
+                 Some
+                   (Bind
+                      (Bound
+                         ( Lit (Nat 0),
+                           Split
+                             {
+                               slot = 0;
+                               data = nat;
+                               branches =
+                                 [:
+                                   Some (0, Body (Var 0)); Some (1, Body (Var 0));
+                                 :];
+                               index_refinements = None;
+                             } )));
+               constant = None;
+               builtin = None;
+             })
+      in
+      (* A constructor field or a defined slot is not an argument. *)
+      assert_eq ~expected:false
+        (Unify.constructor_headed st field ~blocked:[ EApp choice ]));
   it "should require saturated constructor evidence to compare blocked heads"
     (fun () ->
       let st = create ~max_steps:2048 () in

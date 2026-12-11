@@ -287,6 +287,8 @@ and unify st solving level left right =
           solving
           && (left_blocker = rigid || right_blocker = rigid)
           && (constructor_headed st left_id
+                ~blocked:
+                  (if left_blocker = rigid then right_spine else left_spine)
              ||
              if left_blocker = rigid then
                returns_distinct_head st level left_id ~blocked:right_spine
@@ -452,14 +454,41 @@ and invert_successor_sum st level id spine result =
   | _ -> false
 
 (* Whether every clause of a function gives a value whose head is known: a
-   constructor, a datatype, a postulate, a function type, a sort, or a
-   literal. Such a function never reduces to a stuck term. *)
-and constructor_headed st id =
-  let rec leaves tree env size =
+   constructor, a datatype, a postulate, a function type, a sort, a
+   literal, or an argument bound by a variable pattern. Upstream inverts such
+   a function. An argument head stands for the head of the blocked call's
+   argument at that position, which must be stuck for good and must not be
+   another call of the same function: such a call could reduce to the other
+   side. Two clauses may share a head. *)
+and constructor_headed st id ~blocked =
+  let arguments = Array.of_list (List.rev blocked) in
+  let known_argument position =
+    position < Array.length arguments
+    &&
+    match arguments.(position) with
+    | EProj _ -> false
+    | EApp argument -> (
+        match force st argument with
+        | VCon (constructor, _) ->
+            (* Upstream compares a record with eta by its projections, and
+               a projected call is over-applied, so it never inverts. *)
+            not (eta_record st (constructor_info st constructor).datatype)
+        | VPi _ | VSort _ | VRigid _ -> true
+        | VDef (head, _) -> head <> id && head <> erased
+        | VBlocked (head, _, blocker) ->
+            head <> id && settled st blocker = rigid
+        | _ -> false)
+  in
+  (* [positions] maps the levels bound by [Bind] to argument positions. *)
+  let rec leaves tree env size positions count =
     match tree with
     | Body body -> (
         match force st (eval st env body) with
         | VCon _ | VLit _ | VPi _ | VSort _ -> true
+        | VRigid (variable, []) -> (
+            match List.assoc_opt variable positions with
+            | Some position -> known_argument position
+            | None -> false)
         | VDef (head, _) -> (
             head <> erased
             &&
@@ -467,31 +496,40 @@ and constructor_headed st id =
             | Datatype _ | Axiom -> true
             | _ -> false)
         | _ -> false)
-    | Bind rest -> leaves rest (VRigid (size, []) :: env) (size + 1)
-    | Bound (term, rest) -> leaves rest (eval st env term :: env) (size + 1)
+    | Bind rest ->
+        leaves rest
+          (VRigid (size, []) :: env)
+          (size + 1)
+          ((size, count) :: positions)
+          (count + 1)
+    | Bound (term, rest) ->
+        leaves rest (eval st env term :: env) (size + 1) positions count
     | Unreachable -> true
     | Copattern _ -> false
-    | Split_literal { cases; fallback; _ } ->
-        leaves fallback env size
+    | Split_literal { slot; cases; fallback; _ } ->
+        let positions = List.remove_assoc slot positions in
+        leaves fallback env size positions count
         && Iarray.for_all
              (fun (_, subtree) ->
                tick st;
-               leaves subtree env size)
+               leaves subtree env size positions count)
              cases
-    | Split { branches; _ } ->
+    | Split { slot; branches; _ } ->
+        let positions = List.remove_assoc slot positions in
         Iarray.for_all
           (function
             | None -> true
-            | Some (count, subtree) ->
-                let fields =
-                  List.init count (fun index ->
-                      VRigid (size + count - 1 - index, []))
+            | Some (fields, subtree) ->
+                let env =
+                  List.init fields (fun index ->
+                      VRigid (size + fields - 1 - index, []))
+                  @ env
                 in
-                leaves subtree (fields @ env) (size + count))
+                leaves subtree env (size + fields) positions count)
           branches
   in
   match (global st id).definition with
-  | Function { tree = Some tree; builtin = None; _ } -> leaves tree [] 0
+  | Function { tree = Some tree; builtin = None; _ } -> leaves tree [] 0 [] 0
   | _ -> false
 
 (* Each reachable result must have a different head. In particular, a

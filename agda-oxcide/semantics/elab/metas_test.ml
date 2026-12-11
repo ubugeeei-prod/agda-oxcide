@@ -66,6 +66,49 @@ Named false ℓ = Set ℓ
         )
         "unsolved metavariable");
 
+  it "should compare a stuck call with one blocked on a metavariable" (fun () ->
+      (* Every clause of [F] returns a known head or a bare pattern
+         variable, so Agda 2.8.0 inverts it and compares the arguments. *)
+      let family body =
+        {|
+F : ℕ → Set₁ → Set₁
+F zero b = b
+F (suc n) b = |} ^ body
+        ^ {|
+
+postulate g : ∀ n → F n Set → Set
+
+h : ∀ {n} → F n Set → Set
+h = g _
+|}
+      in
+      accepts (family "ℕ → F n b");
+      (* A clause that returns another stuck call hides its head. *)
+      rejects (family "F n b") "unsolved metavariable";
+      (* The argument a clause returns must have a head of its own that is
+         not the same function: [select c r] could reduce to either side. *)
+      let selection argument other =
+        {|
+data Choice : Set where chosen : Choice
+
+select : Choice → Set → Set
+select chosen r = r
+
+postulate
+  c : Choice
+  r : Set
+  g : (h : Choice) → select h |}
+        ^ argument ^ {| → Set
+
+f : |} ^ other ^ {| → Set
+f = g _
+|}
+      in
+      accepts (selection "r" "select c r");
+      rejects
+        (selection "(select c r)" "select c (select c r)")
+        "unsolved metavariable");
+
   it "should infer the unique enum argument from a blocked type" (fun () ->
       let declarations =
         {|
