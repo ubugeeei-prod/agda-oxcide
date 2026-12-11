@@ -260,16 +260,15 @@ let check_application ~check ~apply e ctx token term type_
      nothing to check its body against: [λ v → v refl] cannot tell whether
      [v] takes a hidden argument first. The other arguments may settle
      that, so such a function waits for them. *)
-  let rec unknown_domain (inner : ctx) type_ =
+  let rec unknown_domain level type_ =
     match Core.force e.core type_ with
     | VFlex _ -> true
     | VPi (binder, domain, closure) ->
         if binder.visibility = Explicit then
           match Core.force e.core domain with VFlex _ -> true | _ -> false
         else
-          unknown_domain
-            (bind e inner "" binder domain)
-            (Core.instantiate e.core closure (VRigid (inner.level, [])))
+          unknown_domain (level + 1)
+            (Core.instantiate e.core closure (VRigid (level, [])))
     | _ -> false
   in
   let rec written_function (expr : Parse.expr) =
@@ -286,15 +285,13 @@ let check_application ~check ~apply e ctx token term type_
     | Parse.Paren inner -> clauses inner
     | _ -> false
   in
-  let rec unknown_result (inner : ctx) type_ =
+  let rec unknown_result ~through_explicit level type_ =
     match Core.force e.core type_ with
     | VFlex _ -> true
-    | VPi (binder, domain, closure) -> (
-        let result =
-          Core.instantiate e.core closure (VRigid (inner.level, []))
-        in
-        if binder.visibility <> Explicit then
-          unknown_result (bind e inner "" binder domain) result
+    | VPi (binder, _, closure) -> (
+        let result = Core.instantiate e.core closure (VRigid (level, [])) in
+        if through_explicit || binder.visibility <> Explicit then
+          unknown_result ~through_explicit (level + 1) result
         else match Core.force e.core result with VFlex _ -> true | _ -> false)
     | _ -> false
   in
@@ -302,11 +299,12 @@ let check_application ~check ~apply e ctx token term type_
     | Constrained _ | Erased_instance _ -> true
     | Waiting ({ arg_tree = Mixfix.Leaf atom; arg_checker = None; _ }, domain, _)
       ->
-        (written_function atom && unknown_domain ctx domain)
+        (written_function atom && unknown_domain ctx.level domain)
         || clauses atom
-           && (unknown_domain ctx domain || unknown_result ctx domain)
+           && (unknown_domain ctx.level domain
+              || unknown_result ~through_explicit:false ctx.level domain)
     | Waiting ({ arg_binders = _ :: _; arg_checker = Some _; _ }, domain, _) ->
-        unknown_domain ctx domain
+        unknown_domain ctx.level domain
     | _ -> false
   in
   let checked operand =
@@ -450,6 +448,11 @@ let check_application ~check ~apply e ctx token term type_
         type_directed_operand (tree_of e ctx inner)
     | _ -> false
   in
+  let has_lambda argument =
+    match argument.arg_tree with
+    | Mixfix.Leaf atom -> written_function atom || clauses atom
+    | _ -> false
+  in
   let rec plan defer_functions type_ (arguments : argument list) operands =
     match (Core.force e.core type_, arguments) with
     | VPi (binder, domain, closure), argument :: rest
@@ -474,20 +477,25 @@ let check_application ~check ~apply e ctx token term type_
          } as argument)
         :: rest )
       when binder.visibility = Explicit
-           && (not binder.irrelevant) && unknown_result ctx domain ->
+           && (not binder.irrelevant)
+           && (unknown_result ~through_explicit:false ctx.level domain
+              || List.exists has_lambda rest
+                 && unknown_result ~through_explicit:true ctx.level domain) ->
         let overloaded = overloaded ~bare:(rest = []) arg_tree in
         let defer_functions =
           defer_functions
           || (not overloaded)
              && (type_directed_operand arg_tree
                 || List.exists
-                     (fun argument -> type_directed_operand argument.arg_tree)
+                     (fun argument ->
+                       has_lambda argument
+                       || type_directed_operand argument.arg_tree)
                      rest)
         in
         if overloaded || defer_functions then (
-          (* An inverse built from pattern lambdas or sections can need its
-             result type to fix the argument types. Keep their places in
-             the proof operands' types with checked placeholders. *)
+          (* A function such as [zip _,_ (λ f g p → …)] can need its result
+             family before checking the lambda. Keep the earlier operands in
+             the dependent types with checked placeholders. *)
           let origin = tree_token e arg_tree in
           Core.set_origin e.core origin;
           let placeholder = eval e ctx (typed_meta e ctx origin domain) in

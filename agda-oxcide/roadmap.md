@@ -49,13 +49,13 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-11 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library. Of those, 653 check.
+1,187 modules under `src` of the pinned standard library. Of those, 656 check.
 Each failure is recorded at its first diagnostic, including those that come
 from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 63 | a lambda has an unsolved expected family at line 77 | `Data.Product.Function.NonDependent.Setoid` |
+| 66 | a universe level in the signature is unsolved at line 60 | `Function.Related.Propositional` |
 | 46 | `Agda.Builtin.Size` | `Size` |
 | 40 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 | 36 | termination checking fails for `<₋-accessible[_]` at line 88 | `Relation.Binary.Construct.Add.Infimum.Strict` |

@@ -171,6 +171,32 @@ constant = refl
 function : first (suc , true) raise one ≡ raise one
 function = refl
 |});
+  it "should use the result family to type a later lambda" (fun () ->
+      accepts
+        {|
+open import Agda.Builtin.Sigma
+
+infixr 4 _×_
+_×_ : Set → Set → Set
+A × B = Σ A (λ _ → B)
+
+zip : ∀ {C : Set} {P Q : ℕ → Set} {R : C → Set} →
+      (combine : ℕ → ℕ → C) →
+      (∀ {x y} → P x → Q y → R (combine x y)) →
+      Σ ℕ P → Σ ℕ Q → Σ C R
+zip combine proof (a , p) (b , q) = combine a b , proof p q
+
+witness : ∀ n → Σ ℕ (λ k → ∀ m → k ≡ m → k ≡ m)
+witness n = n , λ m eq → eq
+
+proof : Σ (ℕ × ℕ) (λ p → ∀ q →
+          (fst p ≡ fst q → fst p ≡ fst q) ×
+          (snd p ≡ snd q → snd p ≡ snd q))
+proof = zip _,_ (λ fp fq q → fp (fst q) , fq (snd q)) (witness 2) (witness 3)
+
+first-coordinate : fst (fst proof) ≡ 2
+first-coordinate = refl
+|});
   it "should reject a deferred constructor that conflicts with a solved value"
     (fun () ->
       rejects
