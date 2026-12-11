@@ -44,9 +44,9 @@ imports, generalizable variables, and positivity, coverage, and termination
 checking. Every Agda specification colocated in this repository is checked by
 agx itself as part of `./x check`, alongside upstream Agda.
 The native adapter constructs Cranelift IR in memory and supports verified
-JIT execution and host object output. It lowers a bounded subset of checked
-Boolean computations. General lowering and the `agx build` and `agx run`
-workflows remain open. [Native adapter](agda-oxcide/native/README.md)
+JIT execution and host object output. It lowers bounded Boolean computations
+and closed natural-number arithmetic. General lowering and the `agx build`
+and `agx run` workflows remain open. [Native adapter](agda-oxcide/native/README.md)
 Instance search resolves checked candidates in scope. Coinduction, reflection,
 and cubical features remain open. [Roadmap](agda-oxcide/roadmap.md)
 
@@ -62,6 +62,10 @@ and cubical features remain open. [Roadmap](agda-oxcide/roadmap.md)
 
 The table records direct `agx check` results at `8ef6d7b` against the pinned
 revisions on 2026-12-11. [Compatibility run](.x/bench/history/2026_12_11_fixture_compatibility/README.md)
+
+For 32 modules importing `Data.Nat.Properties`, sharing checked import state
+reduced median serial check time from 14.18 s to 1.59 s. Peak memory measured
+155.2 MiB before and 155.7 MiB after. [Paired samples](.x/bench/history/2026_12_11_shared_import_state/README.md)
 
 For a generated signature with 512 independently generalized types,
 the median fresh check took 59 ms with agx and 8.67–8.78 s with Agda 2.8.0
