@@ -1,12 +1,11 @@
 let describe, require, raises = Test.(describe, require, raises)
 let equal_string, invalid_argument = Test.(equal_string, invalid_argument)
+let assert_eq = Test.assert_eq
 
 let () =
   describe "cranelift" @@ fun it ->
   let equal_word ~expected actual =
-    require
-      (actual = Int64.of_int expected)
-      (Printf.sprintf "expected %d, got %Ld" expected actual)
+    assert_eq ~show:Int64.to_string ~expected:(Int64.of_int expected) actual
   in
 
   let constant number =
@@ -98,9 +97,8 @@ let () =
       let doubled = Cranelift.binary body Cranelift.Add max max in
       let two = Cranelift.iconst body 2 in
       Cranelift.return body (Cranelift.binary body Cranelift.Add doubled two);
-      require
-        (Cranelift.run module_ ~entry = Int64.min_int)
-        "I64 overflow lost wraparound");
+      assert_eq ~show:Int64.to_string ~expected:Int64.min_int
+        (Cranelift.run module_ ~entry));
   it "should emit a host object file" (fun () ->
       let module_, entry = constant 42 in
       let bytes = Cranelift.object_code module_ ~entry in
