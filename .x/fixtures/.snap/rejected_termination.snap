@@ -14,10 +14,13 @@ owned/rejected/termination/literal_loop.agda:12:1: typing: termination checking 
 owned/rejected/termination/local_loop.agda:11:1: typing: termination checking failed for f: a recursive call does not decrease any argument
 owned/rejected/termination/local_swap_loop.agda:12:1: typing: termination checking failed for f: a recursive call does not decrease any argument
 owned/rejected/termination/loop.agda:8:1: typing: termination checking failed for loop: a recursive call does not decrease any argument
+owned/rejected/termination/nested_call_loop.agda:9:1: typing: termination checking failed for ack: a recursive call does not decrease any argument
 owned/rejected/termination/ping_pong.agda:8:1: typing: termination checking failed for bounce: a recursive call does not decrease any argument
 owned/rejected/termination/plus_one_loop.agda:12:1: typing: termination checking failed for f: a recursive call does not decrease any argument
 owned/rejected/termination/refl_loop.agda:11:1: typing: termination checking failed for f: a recursive call does not decrease any argument
+owned/rejected/termination/rising_first_argument.agda:9:1: typing: termination checking failed for ack: a recursive call does not decrease any argument
 owned/rejected/termination/rising_pair.agda:10:1: typing: termination checking failed for down: a recursive call does not decrease any argument
+owned/rejected/termination/rose_map.agda:20:1: typing: termination checking failed for size: a recursive call does not decrease any argument
 owned/rejected/termination/step_up_down.agda:12:1: typing: termination checking failed for f: a recursive call does not decrease any argument
 owned/rejected/termination/swap_loop.agda:8:1: typing: termination checking failed for swap: a recursive call does not decrease any argument
 owned/rejected/termination/type_loop.agda:11:1: typing: termination checking failed for F: a recursive call does not decrease any argument
