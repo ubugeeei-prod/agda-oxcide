@@ -645,10 +645,21 @@ and unify_level st solving level left right =
   let left_view = level_view st left in
   let right_view = level_view st right in
   if not (level_equal st level left_view right_view) then
+    let rec has_meta = function
+      | Meta _ -> true
+      | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> false
+      | Lam (_, body) | Proj (body, _, _) -> has_meta body
+      | Pi (_, left, right) | App (left, right) ->
+          has_meta left || has_meta right
+      | Sort (Universe body | Proposition body) -> has_meta body
+    in
+    (* A call stuck on a variable can still change once a metavariable among
+       its arguments is solved, so the equation waits for that. *)
     let flexible (atom, _) =
       match force st atom with
       | VFlex _ -> true
-      | VBlocked (_, _, blocker) -> blocker <> rigid
+      | VBlocked (_, _, blocker) when blocker <> rigid -> true
+      | VBlocked _ as stuck -> has_meta (quote st level stuck)
       | _ -> false
     in
     let has_flexible (_, atoms) = List.exists flexible atoms in

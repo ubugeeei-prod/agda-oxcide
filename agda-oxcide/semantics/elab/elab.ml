@@ -313,6 +313,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       resolve_constructor = Expression.resolve_constructor;
       verify_erased_instance = Instances.verify_erased_instance;
       resolve_instance = Instances.resolve_obligation;
+      expand_projected = Metas.expand_projected;
       syntax = Declarations.syntax;
     }
   in

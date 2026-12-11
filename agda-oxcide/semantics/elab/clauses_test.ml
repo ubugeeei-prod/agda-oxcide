@@ -535,4 +535,34 @@ g n with n + 0
 
 t : g 3 ≡ 2
 t = refl
-|})
+|});
+  it "should split another argument before a type that is still computed"
+    (fun () ->
+      (* [Levels n] is a pair only once the [Fin n] split makes [n] a
+         successor. *)
+      accepts
+        {|
+open import Agda.Builtin.Sigma
+open import Agda.Builtin.Unit
+data Fin : ℕ → Set where
+  zero : ∀ {n} → Fin (suc n)
+  suc : ∀ {n} → Fin n → Fin (suc n)
+Levels : ℕ → Set
+Levels zero = ⊤
+Levels (suc n) = Σ ℕ (λ _ → Levels n)
+pick : ∀ {n} → Levels n → Fin n → ℕ
+pick (l , _) zero = l
+pick (_ , ls) (suc k) = pick ls k
+check : pick {2} (1 , 2 , tt) (suc zero) ≡ 2
+check = refl
+|};
+      rejects
+        {|
+open import Agda.Builtin.Sigma
+Levels : ℕ → Set
+Levels zero = ℕ
+Levels (suc n) = Σ ℕ (λ _ → Levels n)
+first : ∀ {n} → Levels n → ℕ
+first (l , _) = l
+|}
+        "it is not a defined datatype")

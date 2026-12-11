@@ -690,11 +690,17 @@ and split e p (row : row) variable absurd token =
   if (slot_binder p.ctx variable).irrelevant && (not absurd) && e.erasing = 0
   then fail e token "cannot match on an irrelevant argument";
   match constructor_cases e p variable with
-  | None ->
-      fail e token
-        ("cannot match on a value of type "
+  | None -> (
+      let message =
+        "cannot match on a value of type "
         ^ show e p.ctx (slot_type p.ctx variable)
-        ^ ": it is not a defined datatype")
+        ^ ": it is not a defined datatype"
+      in
+      (* A type that a stuck call computes, such as [Levels n], may become
+         a datatype once another split refines [n]. *)
+      match Core.force e.core (slot_type p.ctx variable) with
+      | VBlocked _ | VFlex _ -> raise (Undecided_split (token, message))
+      | _ -> fail e token message)
   | Some (data, _) when (Core.global e.core data).sealed ->
       fail e token
         ("cannot split on abstract data type "

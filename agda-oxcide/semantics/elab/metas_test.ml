@@ -636,4 +636,35 @@ bad n = probe n _
       accepts (pick "(x : ℕ)" "ℕ → ℕ → ℕ" "F x x ≡ zero");
       rejects (pick "(x : ℕ)" "ℕ → ℕ" "F (suc x) ≡ x") "unsolved";
       rejects (pick2 "(x y : ℕ)" "ℕ → ℕ" "F x ≡ y") "unsolved";
-      rejects (pick "(x : ℕ)" "ℕ → ℕ → ℕ" "F x x ≡ x") "unsolved")
+      rejects (pick "(x : ℕ)" "ℕ → ℕ → ℕ" "F x x ≡ x") "unsolved");
+  it "should expand a projected record metavariable" (fun () ->
+      (* After [Product 1], the last clause sees [n] as a successor, so
+         [Sets n _ls] unfolds to the projections [_ls .fst] and
+         [_ls .snd]. Comparing them expands [_ls] into a pair, and the
+         level [⨆ n (_ls .snd)] waits until the pair is solved. *)
+      accepts
+        ({|
+open import Agda.Primitive
+open import Agda.Builtin.Sigma
+open import Agda.Builtin.Unit renaming (⊤ to ⊤₀)
+record ⊤ {ℓ} : Set ℓ where
+  constructor tt
+_×_ : ∀ {a b} → Set a → Set b → Set (a ⊔ b)
+A × B = Σ A (λ _ → B)
+Levels : ℕ → Set
+Levels zero = ⊤₀
+Levels (suc n) = Level × Levels n
+⨆ : ∀ n → Levels n → Level
+⨆ zero _ = lzero
+⨆ (suc n) (l , ls) = l ⊔ ⨆ n ls
+Sets : ∀ n (ls : Levels n) → Set (lsuc (⨆ n ls))
+Sets zero _ = ⊤
+Sets (suc n) (l , ls) = Set l × Sets n ls
+|}
+       ^ {|
+Product : ∀ n {ls} → Sets n ls → Set (⨆ n ls)
+Product 0 _ = ⊤
+Product 1 (a , _) = a
+Product (suc n) (a , as) = a × Product n as
+|}
+        ))

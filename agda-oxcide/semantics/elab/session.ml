@@ -423,6 +423,9 @@ and hooks = {
   verify_erased_instance : state -> erased_instance -> unit;
   (* Search again for a postponed instance: [true] once it is solved. *)
   resolve_instance : state -> final:bool -> instance_obligation -> bool;
+  (* Expand the record metavariables that two types project: [true] when
+     one was expanded. *)
+  expand_projected : state -> ctx -> value -> value -> bool;
   (* Put a [syntax] declaration in scope once its target is. *)
   syntax : state -> Parse.declaration -> unit;
 }
@@ -889,12 +892,21 @@ let happened e event =
   Interface.happened ~loaded:e.session.loaded e.session.view event
 
 (* Checked equality with an Agda-style mismatch report. *)
+(* A metavariable of a record type with eta is a tuple of its fields. Agda
+   compares a projection of it by expanding it, so a comparison that fails
+   on one is tried again once it is expanded. *)
 let unify e ctx token inferred expected =
   Core.set_origin e.core token;
-  try Core.equate_types e.core ctx.level inferred expected
-  with Mismatch ->
+  let mismatch () =
     fail e token
       (Printf.sprintf "%s !=< %s" (show e ctx inferred) (show e ctx expected))
+  in
+  try Core.equate_types e.core ctx.level inferred expected
+  with Mismatch -> (
+    if not (e.hooks.expand_projected e ctx inferred expected) then mismatch ()
+    else
+      try Core.equate_types e.core ctx.level inferred expected
+      with Mismatch -> mismatch ())
 
 (* Abstract and opaque definitions. Outside the scope that may unfold it, a
    sealed function withholds its case tree and a sealed record its

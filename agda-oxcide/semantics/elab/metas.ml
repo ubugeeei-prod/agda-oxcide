@@ -229,6 +229,44 @@ let settle e =
     progress := Core.solved_count e.core <> solved && e.obligations <> []
   done
 
+(* Expand the unsolved metavariables of a record type with eta that
+   [left] or [right] projects, as Agda does when it compares a projection
+   of one: [_ls .fst] against [ls .snd .fst] solves the field once [_ls] is
+   a pair. [true] when one was expanded. *)
+let expand_projected e ctx left right =
+  let projected = ref [] in
+  let rec visit = function
+    | Proj (record, _, _) ->
+        (match fst (Core.spine_view [] record) with
+        | Meta meta when not (List.mem meta !projected) ->
+            projected := meta :: !projected
+        | _ -> ());
+        visit record
+    | App (fn, argument) | Pi (_, fn, argument) ->
+        visit fn;
+        visit argument
+    | Lam (_, body) | Sort (Universe body | Proposition body) -> visit body
+    | Var _ | Def _ | Con _ | Lit _ | Meta _ | Sort (Omega _) -> ()
+  in
+  visit (Core.quote e.core ctx.level left);
+  visit (Core.quote e.core ctx.level right);
+  match !projected with
+  | [] -> false
+  | metas ->
+      let solved = Core.solved_count e.core in
+      List.iter
+        (fun obligation ->
+          match
+            ( Core.force e.core obligation.obligation_meta,
+              obligation.obligation_meta )
+          with
+          | VFlex (found, _), VFlex (original, _)
+            when Int.equal found original && List.mem found metas ->
+              expand_eta e found obligation
+          | _ -> ())
+        e.obligations;
+      Core.solved_count e.core <> solved
+
 (* The sort of a function type. A codomain level that still has a
    metavariable is first given the chance to be known: a binder written
    without a type has usually been determined by the codomain already, and
