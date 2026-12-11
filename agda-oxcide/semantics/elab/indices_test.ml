@@ -271,4 +271,37 @@ module _ {p@(x , u) q@(y , v) : Σ ℕ (λ _ → ℕ)} where
 f : (g : ℕ → ℕ) (m n : ℕ) → g m ≡ g n → ℕ
 f g m n refl = 0
 |}
-        "cannot decide whether the constructor refl applies")
+        "cannot decide whether the constructor refl applies");
+  it "should decide literal indices against literals and constructors"
+    (fun () ->
+      accepts
+        {|
+open import Agda.Builtin.String
+
+two-zero : 2 ≡ zero → ⊥
+two-zero ()
+
+zero-suc : ∀ {n} → 0 ≡ suc n → ⊥
+zero-suc ()
+
+two-three : 2 ≡ 3 → ⊥
+two-three ()
+
+peel : ∀ {n} → 3 ≡ suc n → n ≡ 2
+peel refl = refl
+
+zero-zero : 0 ≡ zero → ℕ
+zero-zero refl = 0
+
+same : 2 ≡ 2 → ℕ
+same refl = 0
+
+strings : "a" ≡ "b" → ⊥
+strings ()
+|});
+  it "should leave an occurrence under a stuck function undecided" (fun () ->
+      rejects {|
+grow : (n : ℕ) → n ≡ n + 1 → ⊥
+grow n ()
+|}
+        "n occurs in n + 1")
