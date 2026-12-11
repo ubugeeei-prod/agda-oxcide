@@ -435,153 +435,177 @@ let lint_source ~mode ~color ~display ~source tokens =
     Cli_io.flush Cli_io.Stderr);
   if Lint.clean result then Ok () else Error Lint_findings
 
-let parse_request mode arguments =
-  let max_bytes = ref (16 * 1024 * 1024) in
-  let remaining_steps = ref step_budget in
-  let includes = ref [] in
-  let files = ref [] in
-  let check_format = ref false in
-  let max_search = ref 4096 in
-  let jobs = ref None in
-  let max_dump_bytes = ref dump_byte_limit in
-  let output = ref None in
-  let diagnostic_mode = ref Diag.Rich in
-  let color = ref Auto in
-  let nonnegative name target value =
-    if value < 0 then raise (Arg.Bad (name ^ " must be nonnegative"));
-    target := value
-  in
-  let options =
-    (if mode = Proving then
-       [
-         ( "--max-search",
-           Arg.Int (nonnegative "max-search" max_search),
-           " Shared proof search budget" );
-       ]
-     else [])
-    @ (if mode = Checking then
-         [
-           ( "--jobs",
-             Arg.Int
-               (fun value ->
-                 if value <= 0 then raise (Arg.Bad "jobs must be positive");
-                 jobs := Some value),
-             "N Check files on up to N domains (default: all available)" );
-         ]
-       else [])
-    @ (if mode = Formatting then
-         [
-           ( "--check",
-             Arg.Set check_format,
-             " Check formatting without writing output" );
-         ]
-       else [])
-    @ (if mode = Building then
-         [
-           ( "-o",
-             Arg.String (fun path -> output := Some path),
-             "PATH New executable" );
-         ]
-       else [])
-    @ (match mode with
-      | Dumping _ ->
-          [
-            ( "--max-dump-bytes",
-              Arg.Int
-                (fun value ->
-                  if value < 1 || value > dump_byte_limit then
-                    raise
-                      (Arg.Bad "--max-dump-bytes must be between 1 and 1048576");
-                  max_dump_bytes := value),
-              "N Maximum dump bytes (up to 1 MiB)" );
-          ]
-      | Checking | Formatting | Linting | Proving | Running | Building_object
-      | Building ->
-          [])
-    @ [
-        ( "--diagnostics",
-          Arg.Symbol
-            ( [ "rich"; "compact"; "json" ],
-              function
-              | "rich" -> diagnostic_mode := Rich
-              | "compact" -> diagnostic_mode := Compact
-              | _ -> diagnostic_mode := Json ),
-          "MODE Diagnostic presentation: rich, compact, or json" );
-        ( "--color",
-          Arg.Symbol
-            ( [ "auto"; "always"; "never" ],
-              function
-              | "always" -> color := Always
-              | "never" -> color := Never
-              | _ -> color := Auto ),
-          "MODE ANSI styling for rich diagnostics" );
-        ( "-",
-          Arg.Unit (fun () -> files := "-" :: !files),
-          " Read standard input" );
-        ( "--max-bytes",
-          Arg.Int (nonnegative "max-bytes" max_bytes),
-          " Maximum source bytes per file" );
-        ( "--include",
-          Arg.String (fun directory -> includes := directory :: !includes),
-          "DIR Also resolve imported modules under DIR" );
-        ( "--max-steps",
-          Arg.Int (nonnegative "max-steps" remaining_steps),
-          " Shared typing work budget" );
+(* Option values collected while [Arg] scans one command line. *)
+type settings = {
+  mutable max_bytes : int;
+  mutable max_steps : int;
+  mutable includes : string list;
+  mutable files : string list;
+  mutable check_format : bool;
+  mutable max_search : int;
+  mutable jobs : int option;
+  mutable max_dump_bytes : int;
+  mutable output : string option;
+  mutable diagnostic_mode : Diag.mode;
+  mutable color : color;
+}
+
+let default_settings () =
+  {
+    max_bytes = 16 * 1024 * 1024;
+    max_steps = step_budget;
+    includes = [];
+    files = [];
+    check_format = false;
+    max_search = 4096;
+    jobs = None;
+    max_dump_bytes = dump_byte_limit;
+    output = None;
+    diagnostic_mode = Diag.Rich;
+    color = Auto;
+  }
+
+let nonnegative name set value =
+  if value < 0 then raise (Arg.Bad (name ^ " must be nonnegative"));
+  set value
+
+let mode_options settings = function
+  | Proving ->
+      [
+        ( "--max-search",
+          Arg.Int
+            (nonnegative "max-search" (fun value ->
+                 settings.max_search <- value)),
+          " Shared proof search budget" );
       ]
-  in
-  Arg.parse_argv ~current:(ref 0) arguments options
-    (fun file -> files := file :: !files)
-    (match mode with
-    | Dumping _ -> dump_usage
-    | Running -> run_usage
-    | Building_object -> object_usage
-    | Building -> build_usage
-    | _ -> usage);
-  let files =
-    match List.rev !files with
-    | [] -> raise (Arg.Bad "expected at least one file")
-    | first :: rest -> { first; rest }
-  in
+  | Checking ->
+      [
+        ( "--jobs",
+          Arg.Int
+            (fun value ->
+              if value <= 0 then raise (Arg.Bad "jobs must be positive");
+              settings.jobs <- Some value),
+          "N Check files on up to N domains (default: all available)" );
+      ]
+  | Formatting ->
+      [
+        ( "--check",
+          Arg.Unit (fun () -> settings.check_format <- true),
+          " Check formatting without writing output" );
+      ]
+  | Building ->
+      [
+        ( "-o",
+          Arg.String (fun path -> settings.output <- Some path),
+          "PATH New executable" );
+      ]
+  | Dumping _ ->
+      [
+        ( "--max-dump-bytes",
+          Arg.Int
+            (fun value ->
+              if value < 1 || value > dump_byte_limit then
+                raise (Arg.Bad "--max-dump-bytes must be between 1 and 1048576");
+              settings.max_dump_bytes <- value),
+          "N Maximum dump bytes (up to 1 MiB)" );
+      ]
+  | Linting | Running | Building_object -> []
+
+let common_options settings =
+  [
+    ( "--diagnostics",
+      Arg.Symbol
+        ( [ "rich"; "compact"; "json" ],
+          function
+          | "rich" -> settings.diagnostic_mode <- Rich
+          | "compact" -> settings.diagnostic_mode <- Compact
+          | _ -> settings.diagnostic_mode <- Json ),
+      "MODE Diagnostic presentation: rich, compact, or json" );
+    ( "--color",
+      Arg.Symbol
+        ( [ "auto"; "always"; "never" ],
+          function
+          | "always" -> settings.color <- Always
+          | "never" -> settings.color <- Never
+          | _ -> settings.color <- Auto ),
+      "MODE ANSI styling for rich diagnostics" );
+    ( "-",
+      Arg.Unit (fun () -> settings.files <- "-" :: settings.files),
+      " Read standard input" );
+    ( "--max-bytes",
+      Arg.Int
+        (nonnegative "max-bytes" (fun value -> settings.max_bytes <- value)),
+      " Maximum source bytes per file" );
+    ( "--include",
+      Arg.String
+        (fun directory -> settings.includes <- directory :: settings.includes),
+      "DIR Also resolve imported modules under DIR" );
+    ( "--max-steps",
+      Arg.Int
+        (nonnegative "max-steps" (fun value -> settings.max_steps <- value)),
+      " Shared typing work budget" );
+  ]
+
+let mode_usage = function
+  | Dumping _ -> dump_usage
+  | Running -> run_usage
+  | Building_object -> object_usage
+  | Building -> build_usage
+  | Checking | Formatting | Linting | Proving -> usage
+
+let input_files settings =
+  match List.rev settings.files with
+  | [] -> raise (Arg.Bad "expected at least one file")
+  | first :: rest -> { first; rest }
+
+let mode_command mode settings files =
   let single_file message =
     match files.rest with
     | [] -> files.first
     | _ :: _ -> raise (Arg.Bad message)
   in
-  let command =
-    match mode with
-    | Checking -> Check { files; jobs = !jobs }
-    | Formatting when !check_format -> Check_format files
-    | Formatting ->
-        Format
-          (single_file
-             "fmt writes one file to stdout; use --check for multiple files")
-    | Linting -> Lint files
-    | Proving -> Prove { files; max_search = !max_search }
-    | Running -> Run (single_file "run expects exactly one file")
-    | Building_object ->
-        Build_object (single_file "build object expects exactly one file")
-    | Building ->
-        let file = single_file "build expects exactly one file" in
-        let output =
-          match !output with
-          | Some path when path <> "" && path <> "-" -> path
-          | _ -> raise (Arg.Bad "build requires -o OUTPUT")
-        in
-        Build { file; output }
-    | Dumping stage ->
-        Dump
-          ( { stage; max_dump_bytes = !max_dump_bytes },
-            single_file "dump expects exactly one file" )
-  in
+  match mode with
+  | Checking -> Check { files; jobs = settings.jobs }
+  | Formatting when settings.check_format -> Check_format files
+  | Formatting ->
+      Format
+        (single_file
+           "fmt writes one file to stdout; use --check for multiple files")
+  | Linting -> Lint files
+  | Proving -> Prove { files; max_search = settings.max_search }
+  | Running -> Run (single_file "run expects exactly one file")
+  | Building_object ->
+      Build_object (single_file "build object expects exactly one file")
+  | Building ->
+      let file = single_file "build expects exactly one file" in
+      let output =
+        match settings.output with
+        | Some path when path <> "" && path <> "-" -> path
+        | _ -> raise (Arg.Bad "build requires -o OUTPUT")
+      in
+      Build { file; output }
+  | Dumping stage ->
+      Dump
+        ( { stage; max_dump_bytes = settings.max_dump_bytes },
+          single_file "dump expects exactly one file" )
+
+let parse_request mode arguments =
+  let settings = default_settings () in
+  Arg.parse_argv ~current:(ref 0) arguments
+    (mode_options settings mode @ common_options settings)
+    (fun file -> settings.files <- file :: settings.files)
+    (mode_usage mode);
+  let files = input_files settings in
+  let command = mode_command mode settings files in
   if List.length files.rest >= 1024 then
     raise (Arg.Bad "at most 1024 files per request");
   {
     command;
-    max_bytes = !max_bytes;
-    max_steps = !remaining_steps;
-    includes = List.rev !includes;
-    diagnostic_mode = !diagnostic_mode;
-    color = !color;
+    max_bytes = settings.max_bytes;
+    max_steps = settings.max_steps;
+    includes = List.rev settings.includes;
+    diagnostic_mode = settings.diagnostic_mode;
+    color = settings.color;
   }
 
 let execute ~reader
