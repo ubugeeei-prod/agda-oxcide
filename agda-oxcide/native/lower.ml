@@ -4,16 +4,19 @@ type result_kind = Bool_result | Nat_result
 type object_file = { bytes : string; result_kind : result_kind }
 type error = Unsupported of string | Limit of string | Backend_error of string
 
+(* Both lowerings report an exhausted visit budget alike. *)
+let visit_limit = Limit "native lowering visit budget exhausted"
+
 let bool_error = function
   | Lower_bool.Unsupported reason -> Unsupported reason
-  | Lower_bool.Resource_limit -> Limit "native lowering visit budget exhausted"
+  | Lower_bool.Resource_limit -> visit_limit
   | Lower_bool.Backend_error message -> Backend_error message
 
 let nat_error = function
   | Lower_nat.Unsupported reason -> Unsupported reason
   | Lower_nat.Out_of_range ->
       Unsupported "natural intermediate exceeds the native representation"
-  | Lower_nat.Resource_limit -> Limit "native lowering visit budget exhausted"
+  | Lower_nat.Resource_limit -> visit_limit
   | Lower_nat.Backend_error message -> Backend_error message
 
 let lower checked ~entry =
