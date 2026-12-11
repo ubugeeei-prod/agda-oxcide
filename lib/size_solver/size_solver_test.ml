@@ -183,4 +183,108 @@ let () =
         ];
       (* A flexible variable below ∞ strictly must be finite, which leaves
          it unsolved. *)
-      assert_eq ~expected:(Ok []) (solve ~hypotheses:[] [ lt x Infinity ]))
+      assert_eq ~expected:(Ok []) (solve ~hypotheses:[] [ lt x Infinity ]));
+  let x = Flex (1, 0) and y = Flex (2, 0) in
+  it "should read a strict bound as the non-strict bound below it" (fun () ->
+      (* X < 3 gives X ≤ 2. *)
+      assert_eq
+        ~expected:(Ok [ (1, Const 2) ])
+        (solve ~hypotheses:[] [ lt x (Const 3) ]);
+      (* X < i needs a size below i. *)
+      require
+        (Result.is_error (solve ~hypotheses:[] [ lt x i ]))
+        "X < i without a size below i";
+      assert_eq
+        ~expected:(Ok [ (1, j) ])
+        (solve ~hypotheses:[ lt j i ] [ lt x i ]);
+      (* i < 3 holds only under a hypothesis that bounds i. *)
+      require
+        (Result.is_error (solve ~hypotheses:[] [ lt i (Const 3) ]))
+        "i < 3 without a hypothesis";
+      assert_eq ~expected:(Ok [])
+        (solve ~hypotheses:[ le i (Const 2) ] [ lt i (Const 3) ]));
+  it "should derive a strict constraint from a non-strict hypothesis" (fun () ->
+      (* j ≤ i ⊢ j < i + 1. *)
+      assert_eq ~expected:(Ok [])
+        (solve ~hypotheses:[ le j i ] [ lt j (Rigid (0, 1)) ]);
+      require
+        (Result.is_error (solve ~hypotheses:[ le j i ] [ lt j i ]))
+        "j ≤ i does not give j < i");
+  it "should keep the stronger of two hypotheses between the same sizes"
+    (fun () ->
+      (* j < i and j ≤ i: j < i survives, so ↑ X ≤ i still gives j. *)
+      assert_eq
+        ~expected:(Ok [ (1, j) ])
+        (solve ~hypotheses:[ lt j i; le j i ] [ le (Flex (1, 1)) i ]));
+  it "should reject a solution that relates rigids the hypotheses do not"
+    (fun () ->
+      (* i ≤ X ≤ j forces i ≤ j. *)
+      require
+        (Result.is_error (solve ~hypotheses:[] [ le i x; le x j ]))
+        "i ≤ X ≤ j without i ≤ j";
+      assert_eq
+        ~expected:(Ok [ (1, i) ])
+        (solve ~hypotheses:[ le i j ] [ le i x; le x j ]));
+  it "should bound a variable below by zero through another variable" (fun () ->
+      (* 2 ≤ Y ≤ X + 3 leaves only X ≥ 0. *)
+      assert_eq
+        ~expected:(Ok [ (1, Const 0); (2, Const 2) ])
+        (Result.map (List.sort compare)
+           (solve ~hypotheses:[] [ le (Const 2) y; le y (Flex (1, 3)) ]));
+      (* 2 ≤ Y < X + 4 likewise. *)
+      assert_eq
+        ~expected:(Ok [ (1, Const 0); (2, Const 2) ])
+        (Result.map (List.sort compare)
+           (solve ~hypotheses:[] [ le (Const 2) y; lt y (Flex (1, 4)) ])));
+  let h = Rigid (3, 0) in
+  it "should find a least upper bound through zero and through constants"
+    (fun () ->
+      (* j ≤ 0 ⊢ 1 ≤ X, j ≤ X gives 1. *)
+      assert_eq
+        ~expected:(Ok [ (1, Const 1) ])
+        (solve ~hypotheses:[ le j (Const 0) ] [ le (Const 1) x; le j x ]);
+      (* j, k ≤ 0: their bound is 0, and with i it is i. *)
+      assert_eq
+        ~expected:(Ok [ (1, i) ])
+        (solve
+           ~hypotheses:[ le j (Const 0); le k (Const 0) ]
+           [ le i x; le j x; le k x ]);
+      (* j, k ≤ 1: their bound is 1, and with i it is i + 1. *)
+      assert_eq
+        ~expected:(Ok [ (1, Rigid (0, 1)) ])
+        (solve
+           ~hypotheses:[ le j (Const 1); le k (Const 1) ]
+           [ le i x; le j x; le k x ]);
+      (* j, k ≤ 0 and 2 ≤ X: the bound is 2. *)
+      assert_eq
+        ~expected:(Ok [ (1, Const 2) ])
+        (solve
+           ~hypotheses:[ le j (Const 0); le k (Const 0) ]
+           [ le j x; le k x; le (Const 2) x ]));
+  it "should pick the least of several common upper bounds" (fun () ->
+      (* j, k < i < h: i is below h, so i is the least. *)
+      assert_eq
+        ~expected:(Ok [ (1, i) ])
+        (solve ~hypotheses:[ lt j i; lt k i; lt i h ] [ le j x; le k x ]));
+  it "should pick the greatest of several common lower bounds" (fun () ->
+      (* h < j, j ≤ i and j ≤ k: j is above h, so j is the greatest. *)
+      assert_eq
+        ~expected:(Ok [ (1, j) ])
+        (solve ~hypotheses:[ le j i; le j k; lt h j ] [ le x i; le x k ]));
+  it "should stop at the first pair of lower bounds without a bound" (fun () ->
+      require
+        (Result.is_error (solve ~hypotheses:[] [ le i x; le j x; le k x ]))
+        "i, j and k have no least upper bound");
+  it "should combine a computed bound with a bound on the same size" (fun () ->
+      (* j, k ≤ i: their least upper bound i meets the lower bound i. *)
+      assert_eq
+        ~expected:(Ok [ (1, i) ])
+        (solve ~hypotheses:[ le j i; le k i ] [ le k x; le j x; le i x ]);
+      (* i ≤ j, k: their greatest lower bound i meets the upper bound i. *)
+      assert_eq
+        ~expected:(Ok [ (1, i) ])
+        (solve ~hypotheses:[ le i j; le i k ] [ le x i; le x j; le x k ]));
+  it "should keep an unsolved variable while solving another" (fun () ->
+      assert_eq
+        ~expected:(Ok [ (1, i) ])
+        (solve ~hypotheses:[] [ lt y Infinity; le i x ]))
