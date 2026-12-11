@@ -293,6 +293,14 @@ let dummy_meta () =
 let zero_level = VLevel (0, [])
 let explicit name = { name; visibility = Explicit; irrelevant = false }
 
+(* Small de Bruijn indices are shared: quotation and metavariable terms build
+   them constantly, and terms are immutable. *)
+let shared_variables = Iarray.init 64 (fun index -> Var index)
+
+let var index =
+  if index >= 0 && index < 64 then Iarray.get shared_variables index
+  else Var index
+
 let add_global st ~name ~type_ ~type_value definition =
   if st.global_count = st.max_globals then raise (Resource_exhausted Globals);
   if st.global_count = Array.length st.globals then (

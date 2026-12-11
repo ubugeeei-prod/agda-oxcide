@@ -747,7 +747,7 @@ and quote st level value =
   let term =
     match force st value with
     | VRigid (variable, spine) ->
-        quote_spine st level (Var (level - variable - 1)) spine
+        quote_spine st level (var (level - variable - 1)) spine
     | VFlex (meta, spine) -> quote_spine st level (Meta meta) spine
     | VDef (id, spine) | VBlocked (id, spine, _) ->
         quote_spine st level (Def id) spine

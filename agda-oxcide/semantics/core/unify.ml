@@ -40,6 +40,9 @@ let rec argument_heads st (heads @ local) arity pattern spine @ local =
       | _ -> Unsupported_argument)
   | EProj _ :: _ -> Unsupported_argument
 
+(* One binder for every lambda of a solution: solutions are retained. *)
+let solution_binder = explicit "x"
+
 let rec same st level left right =
   let depth = st.depth in
   try
@@ -808,7 +811,7 @@ and project_kept_argument st meta spine = function
 
 and install st meta domain body =
   let rec wrap count term =
-    if count = 0 then term else wrap (count - 1) (Lam (explicit "x", term))
+    if count = 0 then term else wrap (count - 1) (Lam (solution_binder, term))
   in
   set_solution st meta (eval st [] (wrap domain body));
   true

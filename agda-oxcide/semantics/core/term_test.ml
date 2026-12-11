@@ -169,6 +169,14 @@ let () =
       assert (free_in_prefix 1 term = false);
       assert (free_in_prefix 2 term = true);
       assert (free_in_range 2 1 term = true));
+  it "should share small variables and build the rest" (fun () ->
+      List.iter
+        (fun index ->
+          assert_eq ~expected:(Var index) (var index);
+          require
+            (var index == var index = (index >= 0 && index < 64))
+            "sharing changed at the wrong index")
+        [ -1; 0; 1; 63; 64; 65 ]);
   it "should find every environment slot and refuse the rest" (fun () ->
       for length = 0 to 13 do
         let env = List.init length (fun slot -> VLit (Nat slot)) in

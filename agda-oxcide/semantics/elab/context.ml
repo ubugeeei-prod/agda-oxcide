@@ -101,7 +101,7 @@ let meta_term ctx id =
     | [] -> Meta id
     | bound :: rest ->
         let fn = go (index + 1) rest in
-        if bound then App (fn, Var index) else fn
+        if bound then App (fn, Core.var index) else fn
   in
   go 0 ctx.bound
 
