@@ -586,6 +586,35 @@ let () =
       require
         (not (meta_solved st meta))
         "a metavariable was restricted for nothing");
+  it "should postpone narrowing until a written operand can use its scope"
+    (fun () ->
+      let st = create () in
+      let meta = fresh_meta st in
+      let f = variable 0 and x = variable 1 in
+      let fn = VFlex (meta, [ EApp x; EApp f ]) in
+      let application = Eval.apply st fn (VRigid (0, [ EApp x ])) in
+      preserve_meta_scope st meta (fun () ->
+          Unify.equate st 2 application x;
+          assert_eq ~expected:false (meta_solved st meta);
+          let checked = eval st [ x; f ] (Lam (explicit "u", Var 1)) in
+          Unify.equate st 2 fn checked;
+          assert_eq ~expected:true (meta_solved st meta);
+          assert_eq ~expected:None (Unify.retry st));
+      assert_eq ~expected:[] (postponed st));
+  it "should release a preserved scope when checking raises" (fun () ->
+      let st = create () in
+      let meta = fresh_meta st in
+      let f = variable 0 and x = variable 1 in
+      let application =
+        VFlex (meta, [ EApp (VRigid (0, [ EApp x ])); EApp x; EApp f ])
+      in
+      mismatch (fun () ->
+          preserve_meta_scope st meta (fun () ->
+              Unify.equate st 2 application x;
+              raise Mismatch));
+      assert_eq ~expected:false (meta_solved st meta);
+      assert_eq ~expected:None (Unify.retry st);
+      assert_eq ~expected:true (meta_solved st meta));
   it "should prune beside a rigid application and solve the remaining equations"
     (fun () ->
       let st = create () in

@@ -158,6 +158,7 @@ end = struct
       session.core.depth <> 0
       || session.core.postponed <> []
       || Option.is_some session.core.solution_trail
+      || session.core.preserved_meta_scopes <> []
       || session.definitions <> 0 || steps < 1_024
     then None
     else

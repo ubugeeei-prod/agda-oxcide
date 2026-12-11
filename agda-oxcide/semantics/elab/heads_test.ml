@@ -101,6 +101,33 @@ invalid equality = congruence (true ∙_) equality
 |}
         )
         "Bool !=< Nat");
+  it "should keep a partial congruence section in scope until it is checked"
+    (fun () ->
+      let congruence =
+        {|
+cong : {A B : Set} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+cong f refl = refl
+|}
+      in
+      accepts
+        (congruence
+       ^ {|
+prepend : (f g : ℕ → ℕ) (x : ℕ) (ys : List ℕ) →
+  f x ≡ g x → (f x ∷ ys) ≡ (g x ∷ ys)
+prepend f g x ys = cong (_∷ _)
+
+computed : prepend suc suc 1 (3 ∷ []) refl ≡ refl
+computed = refl
+|}
+        );
+      rejects
+        (congruence
+       ^ {|
+prepend : (ys : List ℕ) → 1 ≡ 2 → (1 ∷ ys) ≡ (2 ∷ ys)
+prepend ys = cong (_∷ _)
+|}
+        )
+        "unsolved metavariable");
   it "should infer an overload from typed names in visible arguments" (fun () ->
       accepts
         {|

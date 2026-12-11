@@ -749,7 +749,7 @@ and narrow :
     | [] -> false
     | argument :: rest -> (not (keep argument)) || drops rest
   in
-  if drops arguments then (
+  if (not (contains st meta st.preserved_meta_scopes)) && drops arguments then (
     let origin = st.origin in
     st.origin <- st.metas.(meta).origin;
     let restricted = fresh_meta st in

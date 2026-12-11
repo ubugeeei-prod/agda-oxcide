@@ -208,6 +208,15 @@ number-section equality = congruence (3 ∙_) equality
 number-section-β : number-section {4} refl ≡ refl
 number-section-β = refl
 
+-- Both result endpoints determine the same tail in the checked section.
+prepend : (f g : ℕ → ℕ) (x : ℕ) (ys : List ℕ) →
+  f x ≡ g x → (f x ∷ ys) ≡ (g x ∷ ys)
+prepend f g x ys = congruence (_∷ _)
+
+prepend-check : ∀ f g x ys (eq : f x ≡ g x) →
+  prepend f g x ys eq ≡ congruence (λ n → n ∷ ys) eq
+prepend-check f g x ys eq = refl
+
 -- With ℕ for A, this family has different results at 0 and 1.
 Dependent : ℕ → Set
 Dependent zero = ℕ

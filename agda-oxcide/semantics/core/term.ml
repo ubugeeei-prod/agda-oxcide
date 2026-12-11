@@ -248,6 +248,7 @@ type t = {
   mutable postponed : postponed list;
   mutable solved : int;
   mutable solution_trail : (int * value option) list option;
+  mutable preserved_meta_scopes : int list;
   mutable fuel : int;
   mutable depth : int;
   max_depth : int;
@@ -319,6 +320,7 @@ let create ?(max_steps = 100_000_000) ?(max_depth = 20_000)
       postponed = [];
       solved = 0;
       solution_trail = None;
+      preserved_meta_scopes = [];
       fuel = max_steps;
       depth = 0;
       max_depth;
@@ -404,6 +406,7 @@ let fork st ~fuel =
     postponed = st.postponed;
     solved = st.solved;
     solution_trail = st.solution_trail;
+    preserved_meta_scopes = st.preserved_meta_scopes;
     fuel;
     depth = st.depth;
     max_depth = st.max_depth;
@@ -474,6 +477,18 @@ let set_origin st origin = st.origin <- origin
 let origin st = st.origin
 let postponed st = st.postponed
 let solved_count st = st.solved
+
+(* Keep a placeholder in the scope where its written term will be checked. *)
+let preserve_meta_scope st id (check @ local) =
+  let scopes = st.preserved_meta_scopes in
+  st.preserved_meta_scopes <- id :: scopes;
+  match check () with
+  | result ->
+      st.preserved_meta_scopes <- scopes;
+      result
+  | exception error ->
+      st.preserved_meta_scopes <- scopes;
+      raise error
 
 let rec lookup env index =
   match env with

@@ -477,15 +477,15 @@ let check_application ~check ~apply e ctx token term type_
             is_overloaded (find_entity e atom)
         | _ -> false)
   in
-  let rec type_directed_operand = function
-    | Mixfix.Section _ | Mixfix.Section_ends _ -> true
+  let rec operand_kind = function
+    | Mixfix.Section _ | Mixfix.Section_ends _ -> `Section
     | Mixfix.Leaf { Parse.form = Parse.Ext_lambda _ | Parse.Absurd_lambda _; _ }
       ->
-        true
+        `Clauses
     | Mixfix.Leaf { Parse.form = Parse.Paren inner; _ } ->
         Core.tick e.core;
-        type_directed_operand (tree_of e ctx inner)
-    | _ -> false
+        operand_kind (tree_of e ctx inner)
+    | _ -> `Other
   in
   let has_lambda argument =
     match argument.arg_tree with
@@ -570,14 +570,15 @@ let check_application ~check ~apply e ctx token term type_
               || List.exists has_lambda rest
                  && unknown_result ~through_explicit:true ctx.level domain) ->
         let overloaded = overloaded ~bare:(rest = []) arg_tree in
+        let kind = operand_kind arg_tree in
         let defer_functions =
           defer_functions
           || (not overloaded)
-             && (type_directed_operand arg_tree
+             && (kind <> `Other
                 || List.exists
                      (fun argument ->
                        has_lambda argument
-                       || type_directed_operand argument.arg_tree)
+                       || operand_kind argument.arg_tree <> `Other)
                      rest)
         in
         if overloaded || defer_functions then (
@@ -586,11 +587,19 @@ let check_application ~check ~apply e ctx token term type_
              the dependent types with checked placeholders. *)
           let origin = tree_token e arg_tree in
           Core.set_origin e.core origin;
+          let meta = Core.meta_count e.core in
           let placeholder = eval e ctx (typed_meta e ctx origin domain) in
-          plan term applied_family defer_functions
-            (Core.instantiate e.core closure placeholder)
-            rest
-            (Constrained (argument, domain, placeholder) :: operands))
+          let result = Core.instantiate e.core closure placeholder in
+          let operands =
+            Constrained (argument, domain, placeholder) :: operands
+          in
+          match kind with
+          | `Section ->
+              Core.preserve_meta_scope e.core meta (stack_ fun () ->
+                  plan term applied_family defer_functions result rest operands)
+              [@nontail]
+          | `Clauses | `Other ->
+              plan term applied_family defer_functions result rest operands)
         else in_order term operands type_ arguments
     | VPi (binder, _, closure), ([] | { arg_visibility = Explicit; _ } :: _)
       when binder.visibility = Implicit && binder.irrelevant ->
