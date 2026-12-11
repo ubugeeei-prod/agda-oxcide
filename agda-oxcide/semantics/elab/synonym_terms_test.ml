@@ -61,4 +61,37 @@ a = refl
       rejects (decisions ^ "bad : Dec ℕ\nbad = yes true\n") "Bool !=< Nat";
       rejects
         (decisions ^ "bad : Dec ℕ\nbad = yes 1 2\n")
-        "the pattern synonym yes is given too many arguments")
+        "the pattern synonym yes is given too many arguments");
+  it "should ensure that literal synonyms are checked and inferred" (fun () ->
+      accepts
+        {|
+pattern three = 3
+t : ℕ
+t = three
+u = three
+v : u ≡ 3
+v = refl
+|};
+      rejects "pattern three = 3\nt : Bool\nt = three\n" "Nat !=< Bool";
+      rejects ~bare:true "module test where\npattern c = 'a'\nx = c\n"
+        "the literal type is unavailable";
+      rejects ~bare:true
+        "module test where\n\
+         data T : Set where\n\
+        \  t : T\n\
+         pattern c = 'a'\n\
+         x : T\n\
+         x = c\n"
+        "the literal type is unavailable");
+  it "should ensure that only constructor and literal synonyms are inferred"
+    (fun () ->
+      rejects "pattern w = _\nx = w\n"
+        "the type of the pattern synonym w cannot be inferred here";
+      rejects "pattern i a = a\nx = i 1\n"
+        "the type of the pattern synonym i cannot be inferred here");
+  it "should count every missing argument against a non-function type"
+    (fun () ->
+      rejects
+        (decisions
+       ^ "pattern both a b = b because ofʸ a\nbad : Dec ℕ\nbad = both\n")
+        "the pattern synonym both needs 2 more arguments to have the type")
