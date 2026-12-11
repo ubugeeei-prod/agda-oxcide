@@ -180,7 +180,183 @@ _ : seek 3 (malformed ∷ supplementary ∷ malformed ∷ []) ≡ just 5
 _ = refl
 
 -- This is a model of one line as a list of items. It does not prove that the
--- OxCaml index refines it: the line table and its binary search, CR, LF, and
--- CRLF endings, the choice and spacing of checkpoints, the binary search over
--- checkpoint columns, resource limits, and machine integers are covered by
--- the executable tests at every byte alignment.
+-- OxCaml index refines it: the line table and its binary search, the choice
+-- and spacing of checkpoints, the binary search over checkpoint columns,
+-- resource limits, and machine integers are covered by the executable tests
+-- at every byte alignment. The line endings are modeled below.
+
+------------------------------------------------------------------------
+-- Line table
+
+-- `create` reads the source as LF, CR, and other bytes. A CR followed by LF
+-- is one ending. It first counts the lines to size `starts` and `ends`, then
+-- fills them in a second walk. The model splits a source into a nonempty
+-- list of lines, each with the ending that closed it; only the last line has
+-- no ending.
+
+data Symbol : Set where
+  lf cr other : Symbol
+
+data Ending : Set where
+  none line-feed carriage crlf : Ending
+
+record Line : Set where
+  constructor line
+  field
+    body : List Symbol
+    ending : Ending
+
+open Line
+
+data Lines : Set where
+  last : List Symbol → Lines
+  _⨾_ : Line → Lines → Lines
+
+infixr 5 _⨾_
+
+-- Add a byte to the first line.
+extend : Symbol → Lines → Lines
+extend symbol (last body) = last (symbol ∷ body)
+extend symbol (line body ending ⨾ rest) = line (symbol ∷ body) ending ⨾ rest
+
+-- Close an empty first line with an ending.
+close : Ending → Lines → Lines
+close ending rest = line [] ending ⨾ rest
+
+split : List Symbol → Lines
+split [] = last []
+split (other ∷ rest) = extend other (split rest)
+split (lf ∷ rest) = close line-feed (split rest)
+split (cr ∷ lf ∷ rest) = close crlf (split rest)
+split (cr ∷ []) = close carriage (split [])
+split (cr ∷ other ∷ rest) = close carriage (split (other ∷ rest))
+split (cr ∷ cr ∷ rest) = close carriage (split (cr ∷ rest))
+
+-- The counting walk: one more line for each ending, CRLF counted once.
+count : List Symbol → ℕ
+count [] = 1
+count (other ∷ rest) = count rest
+count (lf ∷ rest) = suc (count rest)
+count (cr ∷ lf ∷ rest) = suc (count rest)
+count (cr ∷ []) = suc (count [])
+count (cr ∷ other ∷ rest) = suc (count (other ∷ rest))
+count (cr ∷ cr ∷ rest) = suc (count (cr ∷ rest))
+
+size : Lines → ℕ
+size (last body) = 1
+size (first ⨾ rest) = suc (size rest)
+
+size-extend : ∀ symbol table → size (extend symbol table) ≡ size table
+size-extend symbol (last body) = refl
+size-extend symbol (line body ending ⨾ rest) = refl
+
+cong : ∀ {A B : Set} (f : A → B) {x y} → x ≡ y → f x ≡ f y
+cong f refl = refl
+
+trans : ∀ {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+trans refl equality = equality
+
+-- The second walk fills exactly as many lines as the first walk counted, so
+-- every write to `starts` and `ends` stays inside the arrays.
+split-count : ∀ source → size (split source) ≡ count source
+split-count [] = refl
+split-count (other ∷ rest) =
+  trans (size-extend other (split rest)) (split-count rest)
+split-count (lf ∷ rest) = cong suc (split-count rest)
+split-count (cr ∷ lf ∷ rest) = cong suc (split-count rest)
+split-count (cr ∷ []) = refl
+split-count (cr ∷ other ∷ rest) = cong suc (split-count (other ∷ rest))
+split-count (cr ∷ cr ∷ rest) = cong suc (split-count (cr ∷ rest))
+
+-- Writing the lines back with their endings gives the source.
+append : List Symbol → List Symbol → List Symbol
+append [] right = right
+append (head ∷ left) right = head ∷ append left right
+
+spell : Ending → List Symbol
+spell none = []
+spell line-feed = lf ∷ []
+spell carriage = cr ∷ []
+spell crlf = cr ∷ lf ∷ []
+
+join : Lines → List Symbol
+join (last body) = body
+join (line body ending ⨾ rest) = append body (append (spell ending) (join rest))
+
+join-extend : ∀ symbol table → join (extend symbol table) ≡ symbol ∷ join table
+join-extend symbol (last body) = refl
+join-extend symbol (line body ending ⨾ rest) = refl
+
+split-lossless : ∀ source → join (split source) ≡ source
+split-lossless [] = refl
+split-lossless (other ∷ rest) =
+  trans (join-extend other (split rest)) (cong (other ∷_) (split-lossless rest))
+split-lossless (lf ∷ rest) = cong (lf ∷_) (split-lossless rest)
+split-lossless (cr ∷ lf ∷ rest) =
+  cong (λ tail → cr ∷ lf ∷ tail) (split-lossless rest)
+split-lossless (cr ∷ []) = refl
+split-lossless (cr ∷ other ∷ rest) =
+  cong (cr ∷_) (split-lossless (other ∷ rest))
+split-lossless (cr ∷ cr ∷ rest) = cong (cr ∷_) (split-lossless (cr ∷ rest))
+
+-- No line body contains an ending byte, so `position` never reports a
+-- column that spans two lines.
+data Plain : List Symbol → Set where
+  [] : Plain []
+  other∷_ : ∀ {rest} → Plain rest → Plain (other ∷ rest)
+
+data Bodies : Lines → Set where
+  last : ∀ {body} → Plain body → Bodies (last body)
+  _⨾_ : ∀ {body ending rest} →
+    Plain body → Bodies rest → Bodies (line body ending ⨾ rest)
+
+bodies-extend : ∀ {table} → Bodies table → Bodies (extend other table)
+bodies-extend (last plain) = last (other∷ plain)
+bodies-extend (plain ⨾ rest) = (other∷ plain) ⨾ rest
+
+split-plain : ∀ source → Bodies (split source)
+split-plain [] = last []
+split-plain (other ∷ rest) = bodies-extend (split-plain rest)
+split-plain (lf ∷ rest) = [] ⨾ split-plain rest
+split-plain (cr ∷ lf ∷ rest) = [] ⨾ split-plain rest
+split-plain (cr ∷ []) = [] ⨾ last []
+split-plain (cr ∷ other ∷ rest) = [] ⨾ split-plain (other ∷ rest)
+split-plain (cr ∷ cr ∷ rest) = [] ⨾ split-plain (cr ∷ rest)
+
+-- Every line except the last is closed by a real ending.
+data Real : Ending → Set where
+  line-feed : Real line-feed
+  carriage : Real carriage
+  crlf : Real crlf
+
+data Closed : Lines → Set where
+  last : ∀ {body} → Closed (last body)
+  _⨾_ : ∀ {body ending rest} → Real ending → Closed rest →
+    Closed (line body ending ⨾ rest)
+
+closed-extend : ∀ {table} → Closed table → Closed (extend other table)
+closed-extend last = last
+closed-extend (real ⨾ rest) = real ⨾ rest
+
+split-closed : ∀ source → Closed (split source)
+split-closed [] = last
+split-closed (other ∷ rest) = closed-extend (split-closed rest)
+split-closed (lf ∷ rest) = line-feed ⨾ split-closed rest
+split-closed (cr ∷ lf ∷ rest) = crlf ⨾ split-closed rest
+split-closed (cr ∷ []) = carriage ⨾ last
+split-closed (cr ∷ other ∷ rest) = carriage ⨾ split-closed (other ∷ rest)
+split-closed (cr ∷ cr ∷ rest) = carriage ⨾ split-closed (cr ∷ rest)
+
+-- The examples fix the CRLF choice. The model does not prove that `split` is
+-- the only decomposition into plain bodies and real endings; it is not,
+-- since CR then an empty LF-closed line also spells CRLF. The conformance
+-- test in index_test.ml compares the native line starts with this split
+-- for every source of up to six LF, CR, and other bytes.
+_ : split (cr ∷ lf ∷ []) ≡ (line [] crlf ⨾ last [])
+_ = refl
+
+_ : split (lf ∷ cr ∷ []) ≡ (line [] line-feed ⨾ line [] carriage ⨾ last [])
+_ = refl
+
+_ : count (cr ∷ cr ∷ lf ∷ other ∷ []) ≡ 3
+_ = refl

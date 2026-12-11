@@ -133,6 +133,35 @@ let () =
       let crlf = create "a\r\n" in
       equal_int ~expected:2 (Index.lines crlf);
       require (at crlf 3 = (1, 0)) "CRLF is one line ending");
+  it "should split every short LF, CR, and other source like the model"
+    (fun () ->
+      (* Conformance with `split` and `count` in index.agda: the line starts
+         the model assigns are the starts the index reports. *)
+      let rec starts offset = function
+        | [] -> []
+        | '\r' :: '\n' :: rest -> (offset + 2) :: starts (offset + 2) rest
+        | ('\r' | '\n') :: rest -> (offset + 1) :: starts (offset + 1) rest
+        | _ :: rest -> starts (offset + 1) rest
+      in
+      let rec sources length =
+        if length = 0 then [ "" ]
+        else
+          List.concat_map
+            (fun tail -> List.map (fun head -> head ^ tail) [ "\n"; "\r"; "a" ])
+            (sources (length - 1))
+      in
+      List.iter
+        (fun source ->
+          let index = create source in
+          let expected = 0 :: starts 0 (List.of_seq (String.to_seq source)) in
+          equal_int ~expected:(List.length expected) (Index.lines index);
+          List.iteri
+            (fun line start ->
+              equal_int ~expected:start
+                (Index.byte_offset index ~line ~character:0);
+              require (at index start = (line, 0)) "line start position")
+            expected)
+        (List.concat_map sources (List.init 7 Fun.id)));
   (* U+FFFF is one UTF-16 unit; U+10000 is the first that takes two. *)
   it "should ensure that the surrogate boundary is U+10000" (fun () ->
       List.iter
