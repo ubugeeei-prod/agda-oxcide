@@ -821,6 +821,29 @@ let () =
         (sub ^ into (ends "u 1=1" "u 1=1") ^ from (ends "u 1=1" "u 1=1"));
       rejects ~options:cubical (sub ^ into (ends "u 1=1" "true")) "!=<";
       rejects ~options:cubical (sub ^ from (ends "true" "u 1=1")) "!=<");
+  (* Pinned Agda 2.8.0 gives each verdict below: upstream compares the
+     partial element of [Sub] only where its face holds. *)
+  it "should compare the partial element of Sub only on its face" (fun () ->
+      let sub =
+        interval
+        ^ "open import Agda.Builtin.Cubical.Sub\n\
+           open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)\n"
+      in
+      accepts ~options:cubical
+        (sub
+       ^ "total : (u : Partial i1 Bool) → Sub Bool i1 u\n\
+          total u = inS (u 1=1)\n\
+          off : (p : false ≡p true) (i : I) →\n\
+         \  Sub Bool i (λ { (i = i1) → true })\n\
+          off p i = inS (p i)\n\
+          none : (u : Partial i0 Bool) → Sub Bool i0 u\n\
+          none u = inS true\n");
+      rejects ~options:cubical
+        (sub
+       ^ "off : (p : false ≡p true) (i : I) →\n\
+         \  Sub Bool (~ i) (λ { (i = i0) → true })\n\
+          off p i = inS (p i)\n")
+        "!=<");
   (* As upstream's [forallFaceMaps], a face atom that is no variable assigns
      nothing, so the system stays stuck there and equals only itself. A
      contradictory conjunction has no face to compare on. *)

@@ -3285,6 +3285,87 @@ let () =
       let i = variable 0 and j = variable 1 in
       assert_eq ~expected:Unify.Waits
         (Unify.probe_equate st 2 (meet hole i) (meet i j)));
+  it "should compare partial elements only where their face holds" (fun () ->
+      let st = create () in
+      let zero, one, _, join, negate = interval st in
+      let axiom name type_ =
+        add_global st ~name ~type_ ~type_value:(eval st [] type_) Axiom
+      in
+      let interval_type = axiom "I" set in
+      let is_one = axiom "IsOne" (Pi (explicit "_", Def interval_type, set)) in
+      let carrier = axiom "A" set in
+      let proof = { (explicit "o") with irrelevant = true } in
+      (* [Partial φ A] and [Sub : (φ : I) → Partial φ A → Set]. *)
+      let partial face =
+        VPi
+          (proof, VDef (is_one, [ EApp face ]), { env = []; body = Def carrier })
+      in
+      let sub =
+        axiom "Sub"
+          (Pi
+             ( explicit "φ",
+               Def interval_type,
+               Pi
+                 ( explicit "u",
+                   Pi (proof, App (Def is_one, Var 0), Def carrier),
+                   set ) ))
+      in
+      (* [λ _ → f r] in a context [i, f]. *)
+      let i = variable 0 and f = variable 1 in
+      let constant point =
+        VLam (proof, { env = [ point; f ]; body = App (Var 2, Var 1) })
+      in
+      let at_i = constant i and at_one = constant one in
+      let at_zero = constant zero in
+      (* [i : I], [f : I → A], and the variables of function eta in [A]. *)
+      let variable_type = function
+        | 0 -> VDef (interval_type, [])
+        | 1 ->
+            VPi
+              ( explicit "_",
+                VDef (interval_type, []),
+                { env = []; body = Def carrier } )
+        | _ -> VDef (carrier, [])
+      in
+      let equal face left right =
+        Unify.equate_argument st ~variable_type 2 (partial face) left right
+      in
+      let sub_of face element = VDef (sub, [ EApp element; EApp face ]) in
+      (* Before [IsOne] is bound, partial elements are ordinary functions. *)
+      mismatch (fun () -> equal i at_i at_one);
+      mismatch (fun () ->
+          Unify.equate_types st ~variable_type 2 (sub_of i at_i)
+            (sub_of i at_one));
+      st.faces <-
+        {
+          is_one;
+          endpoints =
+            {
+              zero = (match zero with VDef (id, _) -> id | _ -> -1);
+              one = (match one with VDef (id, _) -> id | _ -> -1);
+              min = -1;
+              max = -1;
+            };
+        };
+      (* [f i] and [f i1] agree where [i = i1], and [f i0] does not. *)
+      equal i at_i at_one;
+      mismatch (fun () -> equal i at_i at_zero);
+      equal (negate i) at_i at_zero;
+      mismatch (fun () -> equal (join i (negate i)) at_i at_one);
+      (* Nothing is compared on the empty face. *)
+      equal zero at_one at_zero;
+      Unify.equate_types st ~variable_type 2 (sub_of i at_i) (sub_of i at_one);
+      mismatch (fun () ->
+          Unify.equate_types st ~variable_type 2 (sub_of i at_i)
+            (sub_of i at_zero));
+      (* A face that waits for a metavariable compares nothing yet. *)
+      let hole = VFlex (fresh_meta st, []) in
+      mismatch (fun () -> equal hole at_i at_one);
+      (* An irrelevant domain other than [IsOne φ] is an ordinary function. *)
+      mismatch (fun () ->
+          Unify.equate_argument st ~variable_type 2
+            (VPi (proof, VDef (carrier, []), { env = []; body = Def carrier }))
+            at_i at_one));
   it "should place the interval universe below the strict universes only"
     (fun () ->
       let st = create () in

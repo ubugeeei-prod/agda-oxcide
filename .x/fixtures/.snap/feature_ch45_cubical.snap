@@ -44,3 +44,10 @@ ex43_untyped_interval_binder	accept	accepted
 ex44_untyped_interval_binder_sort	reject	rejected	ch45_cubical/ex44_untyped_interval_binder_sort.agda:15:9: typing: SSet !=< Set
 ex45_partial_union_proofs	accept	accepted
 ex46_partial_union_sides	reject	rejected	ch45_cubical/ex46_partial_union_sides.agda:16:24: typing: PathP lzero (λ i₁ → Nat) (primPOr lzero i (primINeg i) (λ x → Nat) u v _) (primPOr lzero i (primINeg i) (λ x → Nat) u v _) !=< Path
+ex47_sub_on_faces	accept	accepted
+ex48_sub_differs_on_face	reject	rejected	ch45_cubical/ex48_sub_differs_on_face.agda:14:9: typing: Sub lzero Nat i (λ _ → 1) !=< Sub lzero Nat i (λ o → 0)
+ex49_sub_differs_on_negated_face	reject	rejected	ch45_cubical/ex49_sub_differs_on_negated_face.agda:15:11: typing: Sub lzero Nat (primINeg i) (λ _ → p i) !=< Sub lzero Nat (primINeg i) (λ o → 0)
+ex50_sub_differs_on_total_face	reject	rejected	ch45_cubical/ex50_sub_differs_on_total_face.agda:15:9: typing: Sub lzero Nat i1 (λ _ → 0) !=< Sub lzero Nat i1 u
+ex51_sub_differs_on_one_side	reject	rejected	ch45_cubical/ex51_sub_differs_on_one_side.agda:14:9: typing: Sub lzero Nat (primIMax i (primINeg i)) (λ _ → 0) !=< Sub lzero Nat (primIMax i (primINeg i)) (primPOr _ (primINeg i) i _ (λ o → 0) (
+ex52_sub_different_partial_elements	reject	rejected	ch45_cubical/ex52_sub_different_partial_elements.agda:14:15: typing: Sub lzero Nat φ u !=< Sub lzero Nat φ v
+ex53_hcomp_sides_differ_on_face	reject	rejected	ch45_cubical/ex53_hcomp_sides_differ_on_face.agda:15:19: typing: PathP lzero (λ i₁ → A) (primHComp lzero A i (λ j → λ o → a) a) (primHComp lzero A i (λ j → λ o → a) a) !=< PathP lzero

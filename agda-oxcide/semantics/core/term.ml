@@ -437,6 +437,14 @@ type operand_capture = {
   mutable next_operand : int;
 }
 
+(* The cubical builtins by which conversion compares partial elements only
+   where their face holds: [IsOne] and the interval's endpoints. Each is [-1]
+   until it is bound; only the endpoints of [endpoints] are used. *)
+type faces = { is_one : int; endpoints : interval_names }
+
+let no_faces =
+  { is_one = -1; endpoints = { zero = -1; one = -1; min = -1; max = -1 } }
+
 type t = {
   mutable globals : global array;
   mutable global_count : int;
@@ -458,6 +466,7 @@ type t = {
   mutable bool_true : int;
   mutable bool_false : int;
   mutable level_universe : bool;
+  mutable faces : faces;
   (* Every rewrite rule checked in this state, by number, and the rules of
      the modules that the module being checked sees. *)
   mutable rewrite_rules : rewrite_rule array;
@@ -574,6 +583,7 @@ let create ?(max_steps = 100_000_000) ?(max_depth = 20_000)
       bool_true = -1;
       bool_false = -1;
       level_universe = false;
+      faces = no_faces;
       rewrite_rules = [||];
       rewrite_rule_count = 0;
       rewriting = no_rewriting;
@@ -675,6 +685,7 @@ let fork st ~fuel =
     bool_true = st.bool_true;
     bool_false = st.bool_false;
     level_universe = st.level_universe;
+    faces = st.faces;
     rewrite_rules = Array.copy st.rewrite_rules;
     rewrite_rule_count = st.rewrite_rule_count;
     rewriting = st.rewriting;

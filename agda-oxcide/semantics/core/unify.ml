@@ -2121,6 +2121,12 @@ let rec equate_argument st ~(variable_type @ local) level type_ left right =
     enter st;
     let left_value = force st left and right_value = force st right in
     (match (force st type_, left_value, right_value) with
+    | VPi (binder, domain, codomain), _, _
+      when binder.irrelevant && st.faces.is_one >= 0
+           && is_one_type st domain <> None ->
+        equate_on_faces st ~variable_type level
+          (Option.get (is_one_type st domain))
+          codomain left_value right_value
     | VPi (_, domain, codomain), _, _ ->
         (* As upstream's [compareTerm] at a function type, compare the two
            applied to a fresh variable at the codomain. *)
@@ -2154,6 +2160,35 @@ let rec equate_argument st ~(variable_type @ local) level type_ left right =
         fields 0 (record_fields st info.constructors.(0) spine)
     | _ -> equate_neutral st ~variable_type level type_ left_value right_value);
     st.depth <- st.depth - 1)
+
+(* [Some φ] when [type_] is [IsOne φ], the domain of [Partial φ A]. *)
+and is_one_type st type_ =
+  match force st type_ with
+  | VDef (id, [ EApp face ]) when id = st.faces.is_one -> Some face
+  | _ -> None
+
+(* Upstream's [compareTermOnFace]: two elements of [Partial φ A] are equal
+   when they agree wherever [φ] holds. For each assignment of endpoints to
+   variables that makes a conjunction of [φ] true, both sides are applied to
+   the canonical proof there and compared at the codomain. A face that waits
+   for a metavariable is not compared here, so the comparison fails. *)
+and equate_on_faces st ~(variable_type @ local) level face codomain left right =
+  match face_maps st face with
+  | None -> raise Mismatch
+  | Some maps ->
+      let proof = VDef (erased, []) in
+      let names = st.faces.endpoints in
+      let rec each = function
+        | [] -> ()
+        | map :: rest ->
+            let at value = substitute_faces st names level map value in
+            equate_argument st ~variable_type level
+              (at (instantiate st codomain proof))
+              (apply st (at left) proof)
+              (apply st (at right) proof);
+            each rest
+      in
+      each maps [@nontail]
 
 (* [equate_argument] where neither function nor record eta applies. *)
 and equate_neutral st ~(variable_type @ local) level type_ left_value
@@ -2254,8 +2289,8 @@ and equate_spine st ~(variable_type @ local) level type_ left right =
 
 (* The caller has checked that both values are types. Start with ordinary
    conversion, including solving the constructor's inferred parameters.
-   A failed comparison can use the datatype's telescope to give its
-   arguments a common type. *)
+   A failed comparison can use the telescope of a datatype, or under Cubical
+   Agda of a postulate, to give its arguments a common type. *)
 let equate_types st ~(variable_type @ local) level left right =
   match equate st level left right with
   | () -> ()
@@ -2265,15 +2300,21 @@ let equate_types st ~(variable_type @ local) level left right =
         match (force st left, force st right) with
         | VDef (id, left), VDef (other, right) when id = other -> (
             let entry = global st id in
+            let at_telescope () =
+              match
+                force st
+                  (equate_spine st ~variable_type level entry.type_value left
+                     right)
+              with
+              | VSort _ -> ()
+              | _ -> raise Mismatch
+            in
             match entry.definition with
-            | Datatype _ -> (
-                match
-                  force st
-                    (equate_spine st ~variable_type level entry.type_value left
-                       right)
-                with
-                | VSort _ -> ()
-                | _ -> raise Mismatch)
+            | Datatype _ -> at_telescope ()
+            (* Under Cubical Agda, a postulated type former such as [Sub]
+               or [PathP] can take partial elements, which only the types
+               compare where their faces hold. *)
+            | Axiom when st.faces.is_one >= 0 -> at_telescope ()
             | _ -> raise Mismatch)
         | _ -> raise Mismatch
       with Mismatch ->

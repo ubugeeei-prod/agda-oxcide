@@ -851,6 +851,18 @@ let cubical_known e token kind name =
   | Some id -> id
   | None -> fail e token (kind ^ " needs the " ^ name ^ " builtin")
 
+(* Conversion compares partial elements by these builtins. *)
+let bind_faces (core : Core.t) kind id =
+  let faces = core.faces in
+  match kind with
+  | "IZERO" ->
+      core.faces <-
+        { faces with endpoints = { faces.endpoints with zero = id } }
+  | "IONE" ->
+      core.faces <- { faces with endpoints = { faces.endpoints with one = id } }
+  | "ISONE" -> core.faces <- { faces with is_one = id }
+  | _ -> ()
+
 (* The builtins that introduce their names: the sort [IUniv], the interval
    [I], its endpoints, [IsOne], and the partial element types. *)
 let interval_builtin e token kind name =
@@ -863,6 +875,7 @@ let interval_builtin e token kind name =
         definition
     in
     declare e name (global_entity id 0 0);
+    bind_faces e.core kind id;
     happened e (Interface.Bound (kind, id))
   in
   let known name = Def (cubical_known e token kind name) in
