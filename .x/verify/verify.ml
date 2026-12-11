@@ -677,37 +677,35 @@ let self_rule () =
       "(ignore-stdout (run %{exe:../agda-oxcide/bin/agx.exe} check %{sources}))"
     (List.map (with_extension ".agda") (implementations ()))
 
+(* Upstream Agda accepts each entrypoint of a fixture. *)
+let check_oracle_fixture agda ~version fixture =
+  if version <> fixture.oracle then
+    fail ("oracle version mismatch for " ^ fixture.name);
+  let includes =
+    List.concat_map (fun path -> [ "-i"; path ]) fixture.includes
+  in
+  List.iter
+    (fun entrypoint ->
+      let target = Filename.concat fixture.path entrypoint in
+      ignore
+        (run
+           ([ agda; "--no-libraries" ] @ fixture.flags @ includes @ [ target ]));
+      Printf.printf "oracle: %s accepted (not an agx compatibility result)\n%!"
+        target)
+    fixture.entrypoints
+
 let check_oracle agda =
   let version = String.trim (run [ agda; "--numeric-version" ]) in
-  List.iter
-    (fun fixture ->
-      if version <> fixture.oracle then
-        fail ("oracle version mismatch for " ^ fixture.name);
-      let includes =
-        List.concat_map (fun path -> [ "-i"; path ]) fixture.includes
-      in
-      List.iter
-        (fun entrypoint ->
-          let target = Filename.concat fixture.path entrypoint in
-          ignore
-            (run
-               ([ agda; "--no-libraries" ] @ fixture.flags @ includes
-              @ [ target ]));
-          Printf.printf
-            "oracle: %s accepted (not an agx compatibility result)\n%!" target)
-        fixture.entrypoints)
-    (fixtures_from_manifest ());
+  List.iter (check_oracle_fixture agda ~version) (fixtures_from_manifest ());
   let owned = ".x/fixtures/owned" in
-  ignore (run [ agda; "--no-libraries"; "-i"; owned; owned ^ "/identity.agda" ]);
-  ignore (run [ agda; "--no-libraries"; "-i"; owned; owned ^ "/nat.agda" ]);
-  ignore
-    (run [ agda; "--no-libraries"; "-i"; owned; owned ^ "/recursive_nat.agda" ]);
-  ignore
-    (run [ agda; "--no-libraries"; "-i"; owned; owned ^ "/sort_shadow.agda" ]);
-  let rejected =
-    run ~expected:42
-      [ agda; "--no-libraries"; "-i"; owned; owned ^ "/wrong_type.agda" ]
+  let check_owned ?expected name =
+    run ?expected
+      [ agda; "--no-libraries"; "-i"; owned; owned ^ "/" ^ name ^ ".agda" ]
   in
+  List.iter
+    (fun name -> ignore (check_owned name))
+    [ "identity"; "nat"; "recursive_nat"; "sort_shadow" ];
+  let rejected = check_owned ~expected:42 "wrong_type" in
   if not (contains rejected "Bool !=< Nat") then
     fail "unexpected negative fixture failure";
   print_endline
