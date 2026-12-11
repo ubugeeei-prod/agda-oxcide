@@ -5,7 +5,10 @@ Status: adopted by a maintainer without a pull request; the owner may revisit it
 ## Decision
 
 `./x mutate DIRECTORY [TEST_DIRECTORY...]` runs mutation testing on the
-implementations in a directory. The command driver lives in `.x/mutate/`
+implementations in a directory. `./x mutate FILE.ml [TEST...]` mutates one
+implementation and runs each named test directory or `_test.ml` file, by
+default the tests beside it, so one module of a large directory can be
+measured against its own tests. The command driver lives in `.x/mutate/`
 and the source transformation library lives in `lib/mutate/`.
 Record 0107 found that `mutaml` builds against OxCaml
 only after patches to it and to `ppx_deriving_yojson`. Those patches would

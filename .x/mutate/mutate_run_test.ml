@@ -39,7 +39,42 @@ let () =
       ignore (run_with_exit 2 [ "--timeout"; "0"; "." ]);
       ignore (run_with_exit 2 [ "--timeout"; "soon"; "." ]);
       ignore (run_with_exit 2 [ "/nonexistent/agx_mutate_target" ]);
-      ignore (run_with_exit 2 [ "."; "/nonexistent/agx_mutate_tests" ]));
+      ignore (run_with_exit 2 [ "."; "/nonexistent/agx_mutate_tests" ]);
+      with_project
+        [ ("subject.ml", "let x = 1\n"); ("other.ml", "let y = 2\n") ]
+        (fun () ->
+          (* A test argument of a file target must be a test file. *)
+          ignore (run_with_exit 2 [ "subject.ml"; "other.ml" ]);
+          ignore (run_with_exit 2 [ "subject.ml"; "missing_test.ml" ])));
+  it "should mutate one implementation file against the tests it names"
+    (fun () ->
+      with_project
+        [
+          ( "dune",
+            "(library (name subject) (modules subject other))\n\
+             (test (name subject_test) (modules subject_test)\n\
+             (libraries subject))\n\
+             (test (name other_test) (modules other_test)\n\
+             (libraries subject))\n" );
+          ("subject.ml", "let output = string_of_bool true\n");
+          ("other.ml", "let output = string_of_bool false\n");
+          ( "subject_test.ml",
+            {|let () = if Subject.output <> "true" then failwith "changed"
+|} );
+          ("other_test.ml", "let () = ()\n");
+        ]
+        (fun () ->
+          (* Only [subject.ml] is mutated; [other_test] would not notice. *)
+          let result = run_with_exit 0 [ "subject.ml"; "other_test.ml" ] in
+          require
+            (contains result.stdout
+               "1 mutants: 0 killed, 0 timed out, 1 survived")
+            result.stdout;
+          let result = run_with_exit 0 [ "subject.ml" ] in
+          require
+            (contains result.stdout
+               "1 mutants: 1 killed, 0 timed out, 0 survived")
+            result.stdout));
   it "should compare mutants against a snapshot in .snap on a clean build"
     (fun () ->
       with_project

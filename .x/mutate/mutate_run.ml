@@ -5,8 +5,11 @@
 
 let usage =
   "Usage: mutate [--timeout SECONDS] DIRECTORY [TEST_DIRECTORY...]\n\
+  \       mutate [--timeout SECONDS] FILE.ml [TEST...]\n\
    Mutates the implementations in DIRECTORY and runs the tests in DIRECTORY\n\
-   and in each TEST_DIRECTORY. Mutants that no test notices are listed."
+   and in each TEST_DIRECTORY. Mutants that no test notices are listed.\n\
+   Given one implementation FILE.ml, mutates only that file and runs each\n\
+   TEST, a directory or a FILE_test.ml, by default the tests beside FILE.ml."
 
 let mirror = "_build_mut/src"
 let fail message = raise (Mirror.Failed message)
@@ -65,9 +68,26 @@ let run_tests ~environment ~timeout tests =
 let environment mutant =
   Exec.environment_with [ ("AGX_MUTANT", Option.map string_of_int mutant) ]
 
-(* The implementations of a directory, their sites numbered across all of
+let is_directory path = Sys.file_exists path && Sys.is_directory path
+
+let is_module ~test path =
+  Sys.file_exists path
+  && (not (Sys.is_directory path))
+  && Filename.check_suffix path ".ml"
+  && Bool.equal (Filename.check_suffix path "_test.ml") test
+
+(* The implementations below a target, which is a directory or one
+   implementation file. *)
+let implementations target =
+  if is_directory target then modules false target else [ target ]
+
+(* The tests a test argument names: those of a directory, or one test file. *)
+let test_modules argument =
+  if is_directory argument then modules true argument else [ argument ]
+
+(* The implementations of a target, their sites numbered across all of
    them. *)
-let targets directory =
+let targets target =
   List.fold_left
     (fun (first, targets) path ->
       let source = read_file path in
@@ -78,7 +98,7 @@ let targets directory =
       ( first + List.length sites,
         { path; source; sites; instrumented = { text = source; regions = [] } }
         :: targets ))
-    (0, []) (modules false directory)
+    (0, []) (implementations target)
   |> snd |> List.rev
 
 let build targets files =
@@ -140,22 +160,33 @@ let parse_arguments arguments =
         | _ -> usage_error ())
     | rest -> (None, rest)
   in
+  let refuse message =
+    prerr_endline ("mutate: " ^ message);
+    exit 2
+  in
   match directories with
   | [] -> usage_error ()
+  | target :: others when is_module ~test:false target ->
+      List.iter
+        (fun test ->
+          if not (is_directory test || is_module ~test:true test) then
+            refuse ("not a directory or a test file: " ^ test))
+        others;
+      let tests = if others = [] then [ Filename.dirname target ] else others in
+      (timeout, target, tests)
   | directory :: others ->
       let test_directories = directory :: others in
       List.iter
         (fun directory ->
-          if not (Sys.file_exists directory && Sys.is_directory directory) then (
-            prerr_endline ("mutate: not a directory: " ^ directory);
-            exit 2))
+          if not (is_directory directory) then
+            refuse ("not a directory: " ^ directory))
         test_directories;
       (timeout, directory, test_directories)
 
 (* Each test's executable, by its path in the working tree and by where it is
    built in the mirror. *)
 let tests test_directories =
-  List.concat_map (modules true) test_directories
+  List.concat_map test_modules test_directories
   |> List.map (fun source ->
          let path = Filename.remove_extension source ^ ".exe" in
          ( path,
@@ -213,7 +244,15 @@ let main () =
   if tests = [] then fail ("no tests in " ^ String.concat " " test_directories);
   (* The executables run directly in Dune's build tree. Building an
      executable alone does not materialize the test's source snapshots. *)
-  let files = List.map fst tests @ List.concat_map snapshots test_directories in
+  let snapshot_directories =
+    List.sort_uniq String.compare
+      (List.map
+         (fun test -> if is_directory test then test else Filename.dirname test)
+         test_directories)
+  in
+  let files =
+    List.map fst tests @ List.concat_map snapshots snapshot_directories
+  in
   let not_compiled = build targets files in
   let executables = List.map snd tests in
   let baseline = check_baseline executables in
