@@ -19,7 +19,7 @@ ex18_irrefutable_deep	accept	accepted
 ex19_lhs_binding	accept	accepted
 ex20_rewriting	accept	accepted
 ex21_rewriting_needs_equation	reject	rejected	ch23_withabstraction/ex21_rewriting_needs_equation.agda:14:19: typing: rewrite needs a proof of an equation, but this has type Nat
-ex22_rewriting_wrong_direction	reject	rejected	ch23_withabstraction/ex22_rewriting_wrong_direction.agda:16:17: typing: cannot decide whether the constructor refl applies: w occurs in w + 0
+ex22_rewriting_wrong_direction	reject	rejected	ch23_withabstraction/ex22_rewriting_wrong_direction.agda:16:32: typing: P ((a + 0) + 0) !=< P (a + 0)
 ex23_abstraction_equality	accept	rejected	ch23_withabstraction/ex23_abstraction_equality.agda:26:23: typing: unsolved metavariable: this implicit argument cannot be inferred
 ex24_case_alternative	accept	accepted
 ex25_termination_under_abstraction	reject	rejected	ch23_withabstraction/ex25_termination_under_abstraction.agda:18:1: typing: termination checking failed for fails: a recursive call does not decrease any argument

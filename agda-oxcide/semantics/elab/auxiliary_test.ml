@@ -43,6 +43,32 @@ a = refl
 +-zero (suc n) = refl
 |}
         "!=<");
+  it "should rewrite when the right side uses the original left side" (fun () ->
+      accepts ~options:"{-# OPTIONS --without-K #-}\n"
+        {|
+pred : ℕ → ℕ
+pred zero = zero
+pred (suc n) = n
+
+data Seen : ℕ → Set where
+  seen : (n : ℕ) → Seen (pred n)
+
+fixed : (n : ℕ) → n ≡ pred n → Seen n
+fixed n eq rewrite eq = seen n
+
+fixed-zero : fixed zero refl ≡ seen zero
+fixed-zero = refl
+|});
+  it "should check reflexive rewrites using the original equality" (fun () ->
+      let source =
+        {|
+collapse : {A : Set} (x : A) (p : x ≡ x) → p ≡ refl
+collapse x p rewrite p = refl
+|}
+      in
+      accepts ~options:"{-# OPTIONS --with-K #-}\n" source;
+      rejects ~options:"{-# OPTIONS --without-K #-}\n" source
+        "cannot eliminate the reflexive equation");
   it "should check simultaneous inline with patterns for coverage" (fun () ->
       accepts
         {|

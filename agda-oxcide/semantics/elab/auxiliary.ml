@@ -16,23 +16,39 @@ let rewrite e p ctx (equation : Parse.expr) rhs =
       match arguments_of_spine spine with
       | [ level; carrier; left; right ] ->
           let size = ctx.level in
+          let reflexive = Core.convertible e.core size left right in
           let item =
-            {
-              item_term = Core.quote e.core size left;
-              item_value = left;
-              item_type = carrier;
-              item_equation =
-                Rewrite_equation
-                  ( term,
-                    Core.quote e.core size level,
-                    Core.quote e.core size right );
-            }
+            if reflexive then
+              (* A reflexive rewrite matches the proof directly, so it still
+                 requires K if the equality cannot be eliminated without it. *)
+              {
+                item_term = term;
+                item_value = eval e ctx term;
+                item_type = type_;
+                item_equation = Plain;
+              }
+            else
+              {
+                item_term = Core.quote e.core size left;
+                item_value = left;
+                item_type = carrier;
+                item_equation =
+                  Rewrite_equation
+                    ( term,
+                      Core.quote e.core size level,
+                      Core.quote e.core size right );
+              }
           in
-          abstract e p ctx token [ item ] (fun of_parent _ equation_slots _ _ ->
+          let inline_count = if reflexive then 1 else 0 in
+          abstract ~inline_count e p ctx token [ item ]
+            (fun of_parent _ equation_slots value_slots _ ->
               let refl =
                 match builtin e "REFL" with
                 | Some refl -> refl
                 | None -> raise (Internal "REFL builtin")
+              in
+              let proof_slot =
+                if reflexive then value_slots.(0) else equation_slots.(0)
               in
               let bindings = ref [] in
               List.iteri
@@ -45,7 +61,7 @@ let rewrite e p ctx (equation : Parse.expr) rhs =
               [
                 {
                   rhs;
-                  active = [ (P_con ([ refl ], [], token), equation_slots.(0)) ];
+                  active = [ (P_con ([ refl ], [], token), proof_slot) ];
                   bindings = !bindings;
                   dots = [];
                   rest = [];

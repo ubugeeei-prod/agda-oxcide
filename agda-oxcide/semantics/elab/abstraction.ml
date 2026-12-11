@@ -231,7 +231,9 @@ let abstract ?(inline_count = 0) ?(captures = []) e (p : problem) ctx token
     | Plain -> ()
     | Bound_equation _ -> record_equation index ~left:needle ~right:placeholder
     | Rewrite_equation _ ->
-        let right = substitute equation_terms.(index).(1) in
+        (* The right endpoint keeps its original dependencies. A rewrite by
+           [x ≡ f x] matches [w ≡ f x] and transports the goal to [f x]. *)
+        let right = equation_terms.(index).(1) in
         record_equation index ~left:placeholder ~right);
     for later = index + 1 to count - 1 do
       needles.(later) <- substitute needles.(later);
