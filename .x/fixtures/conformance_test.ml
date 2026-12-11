@@ -116,8 +116,8 @@ let cases =
       [ ".x/fixtures/git/cubical" ],
       Check
         (Error
-           ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda:203:31: \
-            syntax: expected an expression\n") );
+           ".x/fixtures/git/cubical/Cubical/Displayed/Auto.agda:6:1: typing: \
+            unsupported: option --no-exact-split\n") );
     ( ".x/fixtures/git/standard_library/src/Algebra/Morphism/Construct/Composition.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 2401) );
@@ -135,8 +135,10 @@ let cases =
       [ ".x/fixtures/git/standard_library/src" ],
       Check
         (Error
-           ".x/fixtures/git/standard_library/src/Data/Nat/Combinatorics/Specification.agda:69:10: \
-            typing: this is not a pattern\n") );
+           ".x/fixtures/git/standard_library/src/Data/Nat/Combinatorics/Specification.agda:121:30: \
+            typing: div-helper 0 (_50088 n k k≤n) (n P′ k) (_50088 n k k≤n) ≡ \
+            div-helper 0 (_50088 n k k≤n) (((n - k) !) / _) (_50088 n k k≤n) \
+            !=< ((k !) / _) ≡ ((k !) / _)\n") );
     ( ".x/fixtures/git/standard_library/src/Data/Char/Properties.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 47) );
@@ -297,9 +299,7 @@ let cases =
       Lossless "" );
     ( ".x/fixtures/git/agda_categories/src/Categories/Diagram/End/Properties.agda",
       [],
-      Lossless
-        ".x/fixtures/git/agda_categories/src/Categories/Diagram/End/Properties.agda:130:5: \
-         syntax: unsupported syntax: declaration unfolding\n" );
+      Lossless "" );
     ( ".x/fixtures/git/cubical/Cubical/Foundations/Cubes/Base.agda",
       [],
       Lossless
