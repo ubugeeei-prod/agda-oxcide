@@ -12,12 +12,18 @@ let fresh_universe_level e ctx =
    the type of its solution must agree with that type; this is what determines
    universe levels such as the [a] in [{A : Set a}]. *)
 let expect_meta_type e ctx token meta type_ =
+  let mode =
+    if e.compile_time > 0 then Compile_time
+    else if Options.erasure e.options then Run_time_with_erasure
+    else Run_time
+  in
   e.obligations <-
     {
       obligation_ctx = ctx;
       obligation_meta = meta;
       obligation_type = type_;
       obligation_token = token;
+      obligation_mode = mode;
     }
     :: e.obligations;
   Sizes.bounded_meta e ctx token meta type_
@@ -27,14 +33,132 @@ let typed_meta e ctx token type_ =
   expect_meta_type e ctx token (eval e ctx term) type_;
   term
 
+let needs_erasure_check obligation =
+  obligation.obligation_mode = Run_time_with_erasure
+
+(* Check the quantity of heads in an inferred solution. Explicit arguments
+   are checked during elaboration, but inferred arguments can come from
+   unification with a type, where erased names can appear freely. *)
+let check_solution_erasure e obligation solution =
+  let core = e.core in
+  let waiting = ref false in
+  let depth = Core.depth core in
+  let exception Erased_head in
+  let name ~known id =
+    if Ids.mem e.session.erased id then
+      if known then raise Erased_head else waiting := true
+  in
+  let rec check ctx ~known expected value =
+    Core.tick core;
+    Core.enter core;
+    (match Core.force core value with
+    | VDef (id, _) when id = Core.erased -> ()
+    | VDef (id, spine) ->
+        name ~known id;
+        check_spine ctx ~known
+          (VDef (id, []))
+          (Some (Core.global core id).type_value) (List.rev spine)
+    | VBlocked (id, spine, blocker) ->
+        let known = known && blocker = Core.rigid in
+        name ~known id;
+        check_spine ctx ~known
+          (VBlocked (id, [], blocker))
+          (Some (Core.global core id).type_value) (List.rev spine)
+    | VCon (id, fields) ->
+        name ~known id;
+        let info = constructor_of e id in
+        let signature = (Core.global core id).type_value in
+        let type_ =
+          if info.parameters = 0 then Some signature
+          else
+            match Option.map (Core.force core) expected with
+            | Some (VDef (data, spine)) when data = info.datatype ->
+                Some
+                  (List.fold_left (instantiate_pi e) signature
+                     (take info.parameters (arguments_of_spine spine)))
+            | _ -> None
+        in
+        check_spine ctx ~known
+          (VCon (id, []))
+          type_
+          (List.rev_map (fun field -> EApp field) fields)
+    | VRigid (level, spine) ->
+        let type_ =
+          if level >= 0 && level < ctx.level then Some (slot_type ctx level)
+          else None
+        in
+        check_spine ctx ~known (VRigid (level, [])) type_ (List.rev spine)
+    | VLam (binder, closure) ->
+        let domain, body_type =
+          match Option.map (Core.force core) expected with
+          | Some (VPi (_, domain, body)) ->
+              ( domain,
+                Some (Core.instantiate core body (VRigid (ctx.level, []))) )
+          | _ -> (VDef (Core.erased, []), None)
+        in
+        let body = Core.instantiate core closure (VRigid (ctx.level, [])) in
+        check (bind e ctx binder.name binder domain) ~known body_type body
+    | VPi (binder, domain, closure) ->
+        if not binder.erased then check ctx ~known None domain;
+        let body = Core.instantiate core closure (VRigid (ctx.level, [])) in
+        check (bind e ctx binder.name binder domain) ~known None body
+    | VFlex (meta, _) ->
+        if not (Core.meta_frozen core meta) then waiting := true
+    | VSort (VUniverse level | VProposition level | VStrict level) ->
+        check ctx ~known None level
+    | VLevel (_, atoms) ->
+        List.iter (fun (atom, _) -> check ctx ~known None atom) atoms
+    | VSort _ | VLit _ -> ());
+    Core.restore_depth core (Core.depth core - 1)
+  and check_spine ctx ~known head type_ = function
+    | [] -> ()
+    | EApp argument :: rest -> (
+        Core.tick core;
+        match Option.map (Core.force core) type_ with
+        | Some (VPi (binder, domain, codomain)) ->
+            if not binder.erased then check ctx ~known (Some domain) argument;
+            if rest <> [] then
+              check_spine ctx ~known
+                (Core.apply core head argument)
+                (Some (Core.instantiate core codomain argument))
+                rest
+        | _ ->
+            check ctx ~known:false None argument;
+            check_spine ctx ~known head None rest)
+    | (EProj (_, projection) as field) :: rest ->
+        Core.tick core;
+        name ~known projection;
+        if rest <> [] then
+          let type_ =
+            Option.bind type_ (fun type_ -> spine_type e type_ head [ field ])
+          in
+          check_spine ctx ~known (Core.apply_elim core head field) type_ rest
+  in
+  let ctx = obligation.obligation_ctx in
+  match
+    Fun.protect
+      ~finally:(fun () -> Core.restore_depth core depth)
+      (fun () ->
+        check ctx ~known:true (Some obligation.obligation_type) solution)
+  with
+  | () -> !waiting
+  | exception Erased_head ->
+      fail e obligation.obligation_token
+        (Printf.sprintf
+           "[MetaErasedSolution] Cannot instantiate a run-time metavariable to \
+            %s because the solution uses an erased definition"
+           (show e ctx solution))
+
 (* An omitted hidden irrelevant argument, or an omitted irrelevant field: as
    upstream, a metavariable that must be solved, so evidence is required
    even though its value is erased. Conversion can solve it from erased
    evidence that it meets. *)
-let irrelevant_meta e ctx token type_ =
+let irrelevant_meta e ctx token ~erased type_ =
   let id = Core.meta_count e.core in
   e.erasing <- e.erasing + 1;
-  let meta = typed_meta e ctx token type_ in
+  let meta =
+    erased_position e erased (fun () -> typed_meta e ctx token type_)
+  in
   e.erasing <- e.erasing - 1;
   Core.mark_irrelevant_goal e.core id;
   App (Def Core.erased, meta)
@@ -100,8 +224,14 @@ let expand_eta e meta obligation =
       match Core.force e.core !type_ with
       | VPi (binder, domain, closure) ->
           let field =
-            if binder.irrelevant then irrelevant_meta e inner token domain
-            else typed_meta e inner token domain
+            let erased =
+              binder.erased || obligation.obligation_mode = Compile_time
+            in
+            if binder.irrelevant then
+              irrelevant_meta e inner token ~erased domain
+            else
+              erased_position e erased (fun () ->
+                  typed_meta e inner token domain)
           in
           term := App (!term, field);
           type_ := Core.instantiate e.core closure (eval e inner field)
@@ -188,6 +318,10 @@ let settle e =
         | solution, _ ->
             (* Solved, if only to another metavariable: one that stands for
                a generalizable variable has a type to compare with. *)
+            let waiting_for_erasure =
+              needs_erasure_check obligation
+              && check_solution_erasure e obligation solution
+            in
             if
               (not
                  (conform e obligation.obligation_ctx
@@ -197,6 +331,7 @@ let settle e =
                  parts; try again after more is known. *)
               && term_has_meta e
                    (Core.quote e.core obligation.obligation_ctx.level solution)
+              || waiting_for_erasure
             then e.obligations <- obligation :: e.obligations)
       pending;
     progress := Core.solved_count e.core <> solved && e.obligations <> []
@@ -693,7 +828,19 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
     unsolved e mark (Core.meta_count e.core);
     Sizes.retry_domain_checks e ~complete:(complete && e.pending = []);
     if e.nesting = 0 && e.deferred = [] then (
-      e.obligations <- [];
+      (* A solution awaiting its quantity check may have a blocked head
+         whose clauses are still to come. Keep such checks until the group
+         can no longer learn anything from a following declaration. *)
+      e.obligations <- List.filter needs_erasure_check e.obligations;
+      if e.pending = [] then (
+        List.iter
+          (fun obligation ->
+            if check_solution_erasure e obligation obligation.obligation_meta
+            then
+              fail e obligation.obligation_token
+                "cannot determine the erasure of this metavariable solution")
+          (List.rev e.obligations);
+        e.obligations <- []);
       (match !(e.size_constraints) with
       | c :: _ -> Sizes.cannot_solve e c "unsolved"
       | [] -> ());

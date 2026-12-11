@@ -23,7 +23,8 @@ copying an ordinary definition at run time leaves it usable there.
 
 [Decision 0556](0556_erasure_of_argumentless_aliases.md) covers uses
 of names from a bare module alias made inside an erased definition.
-The remaining differences include a metavariable solved with an erased
-global (`Issue3855OccursErasedDefinition.agda` and `Issue4727.agda`).
+[Decision 0561](0561_erasure_in_inferred_solutions.md) covers
+metavariables solved with erased globals
+(`Issue3855OccursErasedDefinition.agda` and `Issue4727.agda`).
 The baseline also rejects the recursion through an erased wrapper in
 `Issue4172-K.agda` and `Issue4172-without-K.agda`. Agda accepts both.

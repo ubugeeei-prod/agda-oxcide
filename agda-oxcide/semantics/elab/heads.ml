@@ -276,12 +276,17 @@ let rec insert_hidden ~delay_erased e ctx pending term type_ =
   match Core.force e.core type_ with
   | VPi (binder, domain, closure)
     when binder.visibility = Implicit && binder.irrelevant ->
-      let evidence = irrelevant_meta e ctx (Core.origin e.core) domain in
+      let evidence =
+        irrelevant_meta e ctx (Core.origin e.core) ~erased:binder.erased domain
+      in
       insert_hidden ~delay_erased e ctx pending
         (App (term, evidence))
         (Core.instantiate e.core closure (eval e ctx evidence))
   | VPi (binder, domain, closure) when binder.visibility = Implicit ->
-      let meta = typed_meta e ctx (Core.origin e.core) domain in
+      let meta =
+        erased_position e binder.erased (fun () ->
+            typed_meta e ctx (Core.origin e.core) domain)
+      in
       insert_hidden ~delay_erased e ctx pending
         (App (term, meta))
         (Core.instantiate e.core closure (eval e ctx meta))
@@ -905,7 +910,9 @@ let check_application ~check ~apply e ctx token term type_
     | VPi (binder, domain, closure), ([] | { arg_visibility = Explicit; _ } :: _)
       when binder.visibility = Implicit && binder.irrelevant ->
         Core.set_origin e.core token;
-        let evidence = irrelevant_meta e ctx token domain in
+        let evidence =
+          irrelevant_meta e ctx token ~erased:binder.erased domain
+        in
         plan term applied_family defer_functions
           (Core.instantiate e.core closure (eval e ctx evidence))
           arguments
@@ -1443,7 +1450,9 @@ let check_record ?inherit_field ~check ~check_member e ctx (expr : Parse.expr)
                       ignore (missing_field binder projection domain)
                   | None ->
                       (* An omitted irrelevant field still needs evidence. *)
-                      ignore (irrelevant_meta e ctx expr.first domain));
+                      ignore
+                        (irrelevant_meta e ctx expr.first ~erased:binder.erased
+                           domain));
                   term := App (!term, Def Core.erased);
                   type_ :=
                     Core.instantiate e.core closure (VDef (Core.erased, []))

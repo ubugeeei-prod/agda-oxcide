@@ -4,6 +4,73 @@ open Source_cases
 
 let () =
   describe "metas" @@ fun it ->
+  it "should check erasure in inferred metavariable solutions" (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      let declarations =
+        {|postulate
+  @0 A : Set
+  @0 n : ℕ
+  P : Set → Set
+  p : (X : Set) → P X
+  q : (@0 X : Set) → P X
+  h : {X : Set} → P X
+  i : {@0 X : Set} → P X
+  Irrelevant : .Set → Set
+  erasedIrrelevant : .{@0 X : Set} → Irrelevant X
+  forget : @0 Set → Set
+  Fn : (ℕ → ℕ) → Set
+  getFn : (f : ℕ → ℕ) → Fn f
+
+data Box (B : Set) : Set where
+  node : @0 B → Box B
+
+postulate
+  Shape : Box ℕ → Set
+  shape : (box : Box ℕ) → Shape box
+|}
+      in
+      List.iter
+        (fun source ->
+          rejects ~options (declarations ^ source) "[MetaErasedSolution]")
+        [
+          "bad : P A\nbad = p _\n";
+          "bad : P A\nbad = h\n";
+          "bad : P (A → ℕ)\nbad = p _\n";
+          "bad : Fn (λ _ → n)\nbad = getFn _\n";
+        ];
+      accepts ~options
+        (declarations
+       ^ {|explicit : P A
+explicit = q _
+implicit : P A
+implicit = i
+both : Irrelevant A
+both = erasedIrrelevant
+@0 metaAtCompileTime : P A
+metaAtCompileTime = p _
+erasedArgument : P (forget A)
+erasedArgument = p _
+erasedDomain : P (@0 A → ℕ)
+erasedDomain = p _
+erasedField : Shape (node n)
+erasedField = shape _
+|}
+        ));
+  it "should recheck erasure after a blocked solution reduces" (fun () ->
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      let declarations =
+        {|postulate
+  @0 A : Set
+  P : Set → Set
+  p : (X : Set) → P X
+
+F : Set → Set
+test : P (F A)
+test = p _
+|}
+      in
+      accepts ~options (declarations ^ "F X = ℕ\n");
+      rejects ~options (declarations ^ "F X = X\n") "[MetaErasedSolution]");
   it "should type a header parameter from the module body" (fun () ->
       (* [{ℓ}] has no type; its use as a level in the body gives it one. *)
       accepts ~bare:true

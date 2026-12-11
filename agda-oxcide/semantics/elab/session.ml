@@ -345,11 +345,14 @@ type clause_mode =
   | Partial of int
   | Uses_clause_functions of int * (int * int) list
 
+type obligation_mode = Compile_time | Run_time | Run_time_with_erasure
+
 type obligation = {
   obligation_ctx : ctx;
   obligation_meta : value;
   obligation_type : value;
   obligation_token : int;
+  obligation_mode : obligation_mode;
 }
 
 type scoped_instance = {

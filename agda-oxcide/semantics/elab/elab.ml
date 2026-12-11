@@ -494,7 +494,11 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       fail e missing ("missing definition of " ^ text e missing)
   | [] -> ());
   Positivity.close ~force:true e;
-  if e.instance_obligations <> [] || !(e.size_domain_checks) <> [] then (
+  if
+    e.instance_obligations <> []
+    || !(e.size_domain_checks) <> []
+    || List.exists Metas.needs_erasure_check e.obligations
+  then (
     Metas.finish_declaration e (Core.meta_count e.core);
     match e.instance_obligations with
     | [] -> ()

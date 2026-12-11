@@ -1162,7 +1162,9 @@ and apply_with_instances e ctx token pending term type_ arguments =
               rest
           else if binder.visibility = Implicit && binder.irrelevant then (
             Core.set_origin e.core token;
-            let evidence = irrelevant_meta e ctx token domain in
+            let evidence =
+              irrelevant_meta e ctx token ~erased:binder.erased domain
+            in
             apply_with_instances e ctx token pending
               (App (term, evidence))
               (Core.instantiate e.core closure (eval e ctx evidence))
