@@ -116,7 +116,7 @@ interpret command text through a shell. Child failures stop the task and retain
 their exit status. The native integration harness captures stdout and stderr
 separately, bounds captured bytes and elapsed time, and reaps timed-out children.
 
-[Decisions](decisions/) record rationale; implementation documentation stays
+[Decisions](decisions/README.md) record rationale; implementation documentation stays
 beside the corresponding source. [Fixtures](fixtures/README.md) retain their
 licenses and pinned revisions. [Benchmarks](bench/README.md) preserve raw samples;
 [remote validation](remote_development.md) describes the CI and Testbox workflow.

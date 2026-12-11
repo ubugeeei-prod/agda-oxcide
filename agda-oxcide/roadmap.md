@@ -133,7 +133,8 @@ implemented.
   absurd lambdas after binders. See decisions 0380, 0406, 0408, and 0417.
 - [x] Operator sections with several inner holes or outer holes, notations
   declared before their targets, ASCII idiom brackets, and constructor
-  operators in patterns. See decisions 0375, 0385, 0394, 0395, and 0399.
+  operators in patterns. See decisions 0375, 0385, 0394, 0395
+  (`sections_with_outer_holes`), and 0399.
 - [x] `INLINE` functions seen through in termination checking, projections
   of fields copied by module application, and clauses that split a no-eta
   record only with the `pattern` directive, as Agda requires. See decisions

@@ -214,7 +214,7 @@ The processor depends on generic libraries. Generic libraries do not depend on
 Agda syntax or types. Documentation, tests, allocation checks, and safe Agda
 specifications stay beside their implementations. The root `dune-workspace`
 connects independently declared packages. Decision records live under
-[`.x/decisions/`](.x/decisions/).
+[`.x/decisions/`](.x/decisions/README.md).
 
 ## License
 
