@@ -80,3 +80,11 @@
    (chdir
     %{workspace_root}
     (run %{exe:../verify/verify.exe} feature-rules)))))
+
+(test
+ (name lossless_corpus_test)
+ (modules lossless_corpus_test)
+ (libraries agx-syntax.dump agx-syntax.lex agx-text-source agx-tree agx-test)
+ (deps
+  (source_tree owned)
+  (glob_files_rec git/*.agda)))
