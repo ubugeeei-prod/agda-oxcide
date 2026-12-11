@@ -282,6 +282,8 @@ The [shared quotation comparison](history/2026_12_11_shared_quotation/README.md)
 measures reusing the term of a repeated value when reading back normal forms.
 The [identity table comparison](history/2026_12_11_identity_tables/README.md)
 measures hashing and comparing session table keys as integers.
+The [second release-profile comparison](history/2026_12_11_perf_round_two_release/README.md)
+measures the space-overhead, quotation, and session table changes together.
 
 ## Continuous collection
 
