@@ -661,8 +661,11 @@ and unify st solving level left right =
         then postpone st solving level left right
     | VDef (left, left_spine), VDef (right, right_spine) ->
         if left <> right then
-          unify_partial_functions st solving level left left_spine right
-            right_spine
+          if path_application st left || path_application st right then
+            unify_path st solving level left left_spine right right_spine
+          else
+            unify_partial_functions st solving level left left_spine right
+              right_spine
         else if
           left <> erased && awaits_argument st left
           && not (same_spine st level left_spine right_spine)
@@ -686,8 +689,37 @@ and unify st solving level left right =
         let fresh = VRigid (level, []) in
         unify st solving (level + 1) (apply st left fresh)
           (apply st right fresh)
+    | VDef (id, spine), other when path_application st id ->
+        unify st solving level (path_unfold st spine) other
+    | other, VDef (id, spine) when path_application st id ->
+        unify st solving level other (path_unfold st spine)
     | _ -> raise Mismatch);
     st.depth <- st.depth - 1)
+
+and path_application st id =
+  match (global st id).definition with
+  | Primitive Path_apply -> true
+  | _ -> false
+
+(* A neutral path application against something else. Eta for paths
+   applies the other side to a fresh variable as a function, so compare
+   [p @ r] there as the application [p r]. [r] is not an endpoint, or the
+   path application would have reduced. *)
+and path_unfold st spine =
+  match arguments_of spine with
+  | _ :: _ :: _ :: _ :: path :: point :: rest ->
+      apply_all st (apply st path point) rest
+  | _ -> raise Mismatch
+
+and unify_path st solving level left left_spine right right_spine =
+  if path_application st left then
+    unify st solving level
+      (path_unfold st left_spine)
+      (VDef (right, right_spine))
+  else
+    unify st solving level
+      (VDef (left, left_spine))
+      (path_unfold st right_spine)
 
 and awaits_argument st id =
   match (global st id).definition with

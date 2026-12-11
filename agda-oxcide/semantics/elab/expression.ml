@@ -232,7 +232,27 @@ and check_lambda ?continuation ?(shared = None) e ctx token names body expected
                expected ->
           check_lambda ?continuation ~shared e ctx token names body expected
       | other when path_type e other <> None ->
-          unsupported e name "path lambdas"
+          let _, family, x, y = Option.get (path_type e other) in
+          if annotation <> None then
+            fail e name
+              ("a lambda with a typed binder is a function, but the expected \
+                type is the path type " ^ show e ctx other);
+          if
+            visibility <> Explicit || irrelevant || Option.is_some argument
+            || Option.is_some pattern
+          then fail e name "a path lambda binds one explicit interval variable";
+          let binder = { (Core.explicit spelling) with name = spelling } in
+          let inner =
+            bind e ctx
+              (if spelling = "_" then "" else spelling)
+              binder (interval_type e name)
+          in
+          let body =
+            check_lambda ?continuation ~shared e inner token rest body
+              (Core.apply e.core family (VRigid (ctx.level, [])))
+          in
+          path_boundary e ctx name family body x y;
+          Lam (binder, body)
       | other ->
           fail e name ("a lambda cannot have the type " ^ show e ctx other))
 
@@ -240,6 +260,32 @@ and check_lambda ?continuation ?(shared = None) e ctx token names body expected
 and annotation_type e ctx annotation =
   erased_position e true (fun () ->
       eval e ctx (fst (check_type e ctx annotation)))
+
+(* The interval [I]. *)
+and interval_type e token =
+  match builtin e "INTERVAL" with
+  | Some id -> VDef (id, [])
+  | None -> fail e token "this needs the INTERVAL builtin"
+
+(* A path lambda's body, under its interval variable, must be [x] at [i0]
+   and [y] at [i1]. *)
+and path_boundary e ctx token family body x y =
+  List.iter
+    (fun (name, expected) ->
+      let endpoint =
+        match builtin e name with
+        | Some id -> VDef (id, [])
+        | None -> fail e token ("a path needs the " ^ name ^ " builtin")
+      in
+      let actual = Core.eval e.core (endpoint :: ctx.env) body in
+      Core.set_origin e.core token;
+      try Core.equate e.core ctx.level actual expected
+      with Mismatch ->
+        fail e token
+          (Printf.sprintf "%s != %s of type %s" (show e ctx actual)
+             (show e ctx expected)
+             (show e ctx (Core.apply e.core family endpoint))))
+    [ ("IZERO", x); ("IONE", y) ]
 
 (* A clause of a system: only face constraints, such as [(i = i0) (j = i1)]. *)
 and face_clause (clause : Parse.lam_clause) =
@@ -1440,8 +1486,22 @@ and apply_with_instances e ctx token pending term type_ arguments =
              && refine_to_function e ctx argument_token (Core.explicit "_")
                   type_ ->
           apply_with_instances e ctx token pending term type_ arguments
-      | other when path_type e other <> None ->
-          unsupported e argument_token "path application"
+      | other
+        when argument.arg_visibility = Explicit
+             && argument.arg_name = None
+             && path_type e other <> None ->
+          (* [p r] for [p : PathP A x y] is [p @ r : A r]. *)
+          let level, family, x, y = Option.get (path_type e other) in
+          let point = check_argument e ctx argument (interval_type e token) in
+          let quoted value = quote e ctx value in
+          let term =
+            path_application e argument_token
+              (quoted level, quoted family, quoted x, quoted y)
+              term point
+          in
+          apply_with_instances e ctx token pending term
+            (Core.apply e.core family (eval e ctx point))
+            rest
       | other ->
           fail e argument_token
             (Printf.sprintf "%s is not a function type, but it is applied"

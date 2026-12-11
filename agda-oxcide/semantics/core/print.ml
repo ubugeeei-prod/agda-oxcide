@@ -17,6 +17,14 @@ let rec closed_level = function
 type precedence = Binder | Operator | Application | Atom
 type projection_style = Prefix | Postfix
 
+let path_application st term =
+  match spine_view [] term with
+  | Def id, _ :: _ :: _ :: _ :: _ :: _ :: _ -> (
+      match (global st id).definition with
+      | Primitive Path_apply -> true
+      | _ -> false)
+  | _ -> false
+
 let print ?(projections = Prefix) st names term =
   let buffer = Buffer.create 64 in
   let add text = Buffer.add_string buffer text in
@@ -107,6 +115,13 @@ let print ?(projections = Prefix) st names term =
                   add " ";
                   go names Atom record)
       | App (Def id, _) when id = erased -> add (short_name (global st id).name)
+      | App _ when path_application st term ->
+          (* A path application is written as an application. *)
+          let _, arguments = spine_view [] term in
+          go names precedence
+            (match List.filteri (fun index _ -> index >= 4) arguments with
+            | path :: rest -> List.fold_left (fun fn x -> App (fn, x)) path rest
+            | [] -> term)
       | App _ -> (
           let head, arguments = spine_view [] term in
           let name =

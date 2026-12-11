@@ -1001,16 +1001,94 @@ and introduce e p (first : row) =
       in
       Bind
         (compile e { p with ctx; target; rows; exposed = exposed :: p.exposed })
-  | other ->
+  | other -> (
       let token =
         match first.rest with
         | pattern :: _ -> pattern.origin
         | [] -> first.rhs.node.token
       in
-      if path_type e other <> None then
-        unsupported e token "interval patterns for a path";
-      fail e token
-        ("too many arguments: the remaining type is " ^ show e p.ctx other)
+      match path_type e other with
+      | Some (_, family, x, y) -> path_slot e p token family x y
+      | None ->
+          fail e token
+            ("too many arguments: the remaining type is " ^ show e p.ctx other))
+
+(* A clause pattern beyond the arguments of a path type binds an interval
+   variable, as upstream's interval patterns do. Every clause must bind it,
+   and each body is checked against the endpoints. *)
+and path_slot e p token family x y =
+  let interval =
+    match builtin e "INTERVAL" with
+    | Some id -> VDef (id, [])
+    | None -> raise (Internal "a path type without the interval")
+  in
+  let slot = p.ctx.level in
+  let rows =
+    List.map
+      (fun (row : row) ->
+        match row.rest with
+        | pattern :: rest
+          when pattern.visibility = Explicit && pattern.argument = None ->
+            absorb { row with rest } (pattern.pattern, slot)
+        | _ ->
+            unsupported e token
+              "a path defined by clauses that do not all bind its interval \
+               variable")
+      p.rows
+  in
+  let ctx = bind e p.ctx "" (Core.explicit "") interval in
+  let exposed =
+    { exposed_slot = slot; exposed_visibility = Explicit; exposed_name = "" }
+  in
+  Bind
+    (compile e
+       {
+         p with
+         ctx;
+         target = Core.apply e.core family (VRigid (slot, []));
+         rows;
+         exposed = exposed :: p.exposed;
+         boundaries = (slot, x, y) :: p.boundaries;
+       })
+
+(* The body of a clause that binds interval variables for a path is each
+   endpoint of that path where the variable is the endpoint. *)
+and check_boundaries e p ctx token term =
+  List.iter
+    (fun (slot, x, y) ->
+      List.iter
+        (fun (name, expected) ->
+          let endpoint =
+            match builtin e name with
+            | Some id -> VDef (id, [])
+            | None -> raise (Internal "a path type without its endpoints")
+          in
+          let at = refine e ctx ~flexible:slot slot endpoint in
+          let actual = Core.eval e.core at.env term in
+          (* The endpoint is a function of the arguments that later
+             patterns bind. *)
+          let later =
+            List.filter_map
+              (fun exposed ->
+                if exposed.exposed_slot > slot then
+                  Some (List.nth at.env (at.level - 1 - exposed.exposed_slot))
+                else None)
+              p.exposed
+          in
+          let expected =
+            List.fold_right
+              (fun argument fn -> Core.apply e.core fn argument)
+              later (refresh e at expected)
+          in
+          Core.set_origin e.core token;
+          try Core.equate e.core ctx.level actual expected
+          with Mismatch ->
+            fail e token
+              (Printf.sprintf "%s != %s at the endpoint %s of the path"
+                 (show e at actual) (show e at expected)
+                 (if name = "IZERO" then "i0" else "i1")))
+        [ ("IZERO", x); ("IONE", y) ])
+    p.boundaries
 
 and absurd_clause e (row : row) token =
   if row.rhs.node.body <> None then
@@ -1212,6 +1290,9 @@ and finish_clause e p (row : row) =
   in
   match helper with
   | None -> finish_rhs e p ctx row
+  | Some _ when p.boundaries <> [] ->
+      unsupported e row.rhs.node.token
+        "a clause function for a clause that binds an interval variable"
   | Some helper ->
       let rec used (node : node) =
         node.used <- true;
@@ -1256,6 +1337,9 @@ and finish_rhs e p ctx (row : row) =
       forward ctx.level (body e { p with target; exposed } ctx row.rhs)
 
 and body e p ctx (rhs : rhs) =
+  if p.boundaries <> [] && (rhs.rewrites <> [] || rhs.node.withs <> []) then
+    unsupported e rhs.node.token
+      "rewrite or with in a clause that binds an interval variable for a path";
   match rhs.rewrites with
   | equation :: rest ->
       e.hooks.rewriting e p ctx equation { rhs with rewrites = rest }
@@ -1324,7 +1408,11 @@ and finish_body e p ctx (rhs : rhs) =
         fail e node.token
           "this clause has no right-hand side and no absurd pattern"
     | Some expr -> (
-        let leaf ctx = Body (Expression.check e ctx expr p.target) in
+        let leaf ctx =
+          let term = Expression.check e ctx expr p.target in
+          check_boundaries e p ctx expr.first term;
+          Body term
+        in
         match node.where_ with
         | None -> leaf ctx
         | Some (Parse.Local_where declarations) ->

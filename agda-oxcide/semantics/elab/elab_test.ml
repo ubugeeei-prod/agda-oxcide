@@ -615,26 +615,87 @@ let () =
     standing_in ~name:"Agda.Primitive.Cubical"
       ("{-# BUILTIN INTERVAL I #-}\n" ^ body)
   in
-  it "should refuse paths until they are checked" (fun () ->
+  it "should check path lambdas, applications, and interval clauses" (fun () ->
       let path =
         interval
-        ^ "open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)\n"
+        ^ "open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)\n\
+           reflp : {A : Set} {x : A} → x ≡p x\n\
+           reflp {x = x} = λ i → x\n\
+           sym : {A : Set} {x y : A} → x ≡p y → y ≡p x\n\
+           sym p = λ i → p (~ i)\n\
+           cong : {A B : Set} (f : A → B) {x y : A} → x ≡p y → f x ≡p f y\n\
+           cong f p i = f (p i)\n"
       in
+      accepts ~options:cubical
+        (path
+       ^ "at0 : {A : Set} {x y : A} (p : x ≡p y) → p i0 ≡ x\n\
+          at0 p = refl\n\
+          at1 : {A : Set} {x y : A} (p : x ≡p y) → sym p i0 ≡ y\n\
+          at1 p = refl\n\
+          symsym : {A : Set} {x y : A} (p : x ≡p y) → sym (sym p) ≡p p\n\
+          symsym p = reflp\n\
+          congid : {A : Set} {x y : A} (p : x ≡p y) → cong (λ a → a) p ≡p p\n\
+          congid p = reflp\n\
+          eta : {A : Set} {x y : A} (p : x ≡p y) →\n\
+         \  _≡_ {A = x ≡p y} (λ i → p i) p\n\
+          eta p = refl\n\
+          funExt : {A B : Set} {f g : A → B} → ((a : A) → f a ≡p g a) → f ≡p g\n\
+          funExt h i a = h a i\n\
+          square : {A : Set} {x : A} → PathP (λ i → x ≡p x) reflp reflp\n\
+          square {x = x} i j = x\n\
+          meets : {A : Set} {x y : A} (p : x ≡p y) → PathP (λ i → x ≡p p i) \
+          reflp p\n\
+          meets p i j = p (i ∧ j)\n\
+          two : PathP (λ i → ℕ) 1 1\n\
+          two = λ _ → 1\n");
       rejects ~options:cubical
-        (path ^ "stay : {A : Set} {x : A} → x ≡p x\nstay {x = x} = λ i → x\n")
-        "unsupported: path lambdas";
+        (path ^ "bad : {A : Set} {x y : A} → x ≡p y\nbad {x = x} = λ i → x\n")
+        "!= y of type";
       rejects ~options:cubical
-        (path ^ "at : {A : Set} {x y : A} → x ≡p y → I → A\nat p i = p i\n")
-        "unsupported: path application";
+        (path
+       ^ "stay : {A : Set} {x : A} → x ≡p x\nstay {x = x} = λ (i : I) → x\n")
+        "a lambda with a typed binder is a function";
       rejects ~options:cubical
-        (path ^ "same : {A : Set} {x : A} → x ≡p x → x ≡p x\nsame p i = p i\n")
-        "unsupported: interval patterns for a path");
-  rejects ~options:cubical "postulate _~_ : Set\n{-# BUILTIN PATH _~_ #-}\n"
-    "a PATH builtin outside Agda.Builtin.Cubical.Path";
-  rejects "postulate _~_ : Set\n{-# BUILTIN PATH _~_ #-}\n"
-    "the PATH builtin needs --cubical";
-  standing_in ~name:"Agda.Builtin.Cubical.Path" "{-# BUILTIN PATH _~_ #-}\n"
-    "not in scope: _~_";
+        (path ^ "stay : {A : Set} {x : A} → x ≡p x\nstay {x = x} = λ {i} → x\n")
+        "a path lambda binds one explicit interval variable";
+      rejects ~options:cubical
+        (path ^ "bad : {A : Set} {x y : A} → x ≡p y\nbad {x = x} i = x\n")
+        "at the endpoint i1 of the path";
+      rejects ~options:cubical
+        (path
+       ^ "data B : Set where\n\
+         \  t f : B\n\
+          bad : B → t ≡p t\n\
+          bad t i = t\n\
+          bad x = reflp\n")
+        "do not all bind its interval variable";
+      (* Paths of different endpoints are different. *)
+      rejects ~options:cubical
+        (path
+       ^ "data B : Set where\n\
+         \  t f : B\n\
+          bad : (p : t ≡p f) → p i0 ≡ f\n\
+          bad p = refl\n")
+        "!=";
+      rejects ~options:cubical
+        (path
+       ^ "data B : Set where\n\
+         \  t f : B\n\
+          bad : (p : t ≡p t) (i : I) → p i ≡ t\n\
+          bad p i = refl\n")
+        "!=";
+      rejects ~options:cubical
+        (path
+       ^ "bad : {A : Set} {x : A} → x ≡p x → x ≡p x\n\
+          bad p i with p i\n\
+          ... | y = y\n")
+        "rewrite or with in a clause that binds an interval variable";
+      rejects ~options:cubical "postulate _~_ : Set\n{-# BUILTIN PATH _~_ #-}\n"
+        "a PATH builtin outside Agda.Builtin.Cubical.Path";
+      rejects "postulate _~_ : Set\n{-# BUILTIN PATH _~_ #-}\n"
+        "the PATH builtin needs --cubical";
+      standing_in ~name:"Agda.Builtin.Cubical.Path" "{-# BUILTIN PATH _~_ #-}\n"
+        "not in scope: _~_");
   it "should declare the Kan operations but refuse them at use" (fun () ->
       rejects ~options:cubical
         (interval

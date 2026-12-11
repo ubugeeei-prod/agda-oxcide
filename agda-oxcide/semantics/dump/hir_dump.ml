@@ -515,6 +515,7 @@ let primitive out (node : Core.primitive) =
   | Kan Transport -> add out "transport"
   | Kan Homogeneous_composition -> add out "homogeneous-composition"
   | Kan Composition -> add out "composition"
+  | Path_apply -> add out "path-apply"
 
 let array out label item (entries @ shared) =
   let count = shared_length entries in

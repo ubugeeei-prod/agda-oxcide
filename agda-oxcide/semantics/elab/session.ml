@@ -338,6 +338,9 @@ type problem = {
   inherited : binding list;
   owner : int;
   owner_token : int;
+  (* The interval slots that clauses bind for a path type, with the
+     endpoints the type requires at [i0] and [i1]. *)
+  boundaries : (int * value * value) list;
 }
 
 type clause_mode =
@@ -1188,6 +1191,17 @@ let path_type e value =
     when builtin e "PATHP" = Some id ->
       Some (level, family, x, y)
   | _ -> None
+
+(* The application [p r] of a path [p : PathP A x y], given the quoted
+   arguments of its type. *)
+let path_application e token (level, family, x, y) path point =
+  match builtin e "PATHAPPLY" with
+  | Some id ->
+      List.fold_left
+        (fun fn argument -> App (fn, argument))
+        (Def id)
+        [ level; family; x; y; path; point ]
+  | None -> fail e token "path application needs the PATHP builtin"
 
 let library_module e =
   String.starts_with ~prefix:"Agda.Builtin." e.qualifier

@@ -297,6 +297,8 @@ and apply_definition st id definition arguments =
           interval_connection st id primitive left right arguments
       | Interval_negation names, [ operand ] ->
           interval_negation st id names operand arguments
+      | Path_apply, _ :: _ :: left :: right :: path :: point :: rest ->
+          path_apply st id left right path point rest arguments
       | ( Partial_union,
           _ :: left_face :: right_face :: _ :: left :: right :: rest ) ->
           partial_union st id left_face right_face left right rest arguments
@@ -670,6 +672,27 @@ and interval_negation st id names operand arguments =
       apply_global st names.min [ negate left; negate right ]
   | Interval_complement inner -> inner
   | Interval_atom -> interval_stuck id arguments [ operand ]
+
+(* A path applied at an endpoint is that endpoint of its type. A path
+   lambda, or a function defined by interval clauses, is applied. Any other
+   path is neutral, and the application keeps the endpoints for later. *)
+and path_apply st id left right path point rest arguments =
+  tick st;
+  let point = force st point in
+  match interval_endpoint st point with
+  | Some Interval_zero -> apply_all st left rest
+  | Some _ -> apply_all st right rest
+  | None -> (
+      match force st path with
+      | VLam (_, closure) -> apply_all st (instantiate st closure point) rest
+      | VDef (head, _) as path when awaits_arguments st head ->
+          apply_all st (apply st path point) rest
+      | path -> interval_stuck id arguments [ point; path ])
+
+and awaits_arguments st id =
+  match st.globals.(id).definition with
+  | Function { tree = Some _; _ } -> true
+  | _ -> false
 
 (* [primPOr i j u v] is [u] where [i] is [i1] or [j] is [i0], and [v] where
    [i] is [i0] or [j] is [i1], as upstream [primPOr] reduces. *)

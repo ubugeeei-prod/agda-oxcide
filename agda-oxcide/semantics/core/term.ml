@@ -260,6 +260,10 @@ type primitive =
      whose face is [i1]. *)
   | Partial_union
   | Kan of kan_operation
+  (* The application [p r] of a path [p : PathP A x y], with the arguments
+     [ℓ A x y p r]. At an endpoint it is [x] or [y], whatever [p] is, and
+     upstream calls it [IApply]. *)
+  | Path_apply
 
 type function_ = {
   mutable tree : tree option;

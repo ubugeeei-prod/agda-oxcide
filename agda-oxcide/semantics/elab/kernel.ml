@@ -103,6 +103,23 @@ and core_check e ctx term expected =
         (bind e ctx "" binder domain)
         body
         (Core.instantiate e.core closure (VRigid (ctx.level, [])))
+  | Lam (binder, body), expected when path_type e expected <> None ->
+      let _, family, x, y = Option.get (path_type e expected) in
+      let builtin_value name =
+        match builtin e name with
+        | Some id -> VDef (id, [])
+        | None -> raise (Ill_typed "a path type without the interval")
+      in
+      core_check e
+        (bind e ctx "" binder (builtin_value "INTERVAL"))
+        body
+        (Core.apply e.core family (VRigid (ctx.level, [])));
+      List.iter
+        (fun (name, endpoint) ->
+          let actual = Core.eval e.core (builtin_value name :: ctx.env) body in
+          if not (Core.convertible e.core ctx.level actual endpoint) then
+            raise (Ill_typed "a path lambda does not have its endpoints"))
+        [ ("IZERO", x); ("IONE", y) ]
   | _ -> (
       let head, arguments = Core.spine_view [] term in
       let agree inferred =

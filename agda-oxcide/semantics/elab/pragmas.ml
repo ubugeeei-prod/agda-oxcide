@@ -897,7 +897,33 @@ let cubical_postulate e token kind name =
               (Core.eval e.core [] expected)) ->
       fail e token (kind ^ " does not have the type of the builtin")
   | _ -> ());
-  happened e (Interface.Bound (kind, id))
+  happened e (Interface.Bound (kind, id));
+  if kind = "PATHP" then
+    (* The hidden primitive of path application:
+       [{ℓ} {A : I → Set ℓ} {x : A i0} {y : A i1} → PathP A x y → (r : I) →
+       A r]. *)
+    let implicit name domain body =
+      Pi ({ (Core.explicit name) with visibility = Implicit }, domain, body)
+    in
+    let at index endpoint = App (Var index, known endpoint) in
+    let path = App (App (App (App (Def id, Var 3), Var 2), Var 1), Var 0) in
+    let type_ =
+      implicit "ℓ" (Def Core.level_type)
+        (implicit "A"
+           (explicit "_" interval (Sort (Universe (Var 1))))
+           (implicit "x" (at 0 "IZERO")
+              (implicit "y" (at 1 "IONE")
+                 (explicit "p" path
+                    (explicit "r" interval (App (Var 4, Var 0)))))))
+    in
+    let apply =
+      Core.add_global e.core
+        ~name:(qualified e "PathP.apply")
+        ~type_
+        ~type_value:(Core.eval e.core [] type_)
+        (Primitive Path_apply)
+    in
+    happened e (Interface.Bound ("PATHAPPLY", apply))
 
 let builtin_module e = String.starts_with ~prefix:"<builtin>/" e.path
 

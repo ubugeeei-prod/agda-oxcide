@@ -499,6 +499,7 @@ let abstract ?(inline_count = 0) ?(captures = []) e (p : problem) ctx token
       inherited;
       owner = auxiliary;
       owner_token = token;
+      boundaries = [];
     }
   in
   e.nesting <- e.nesting + 1;

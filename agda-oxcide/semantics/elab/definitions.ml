@@ -210,6 +210,7 @@ let define_function ?(trailing = As_written) e ctx id token nodes =
       inherited = [];
       owner = id;
       owner_token = token;
+      boundaries = [];
     }
   in
   let tree =
