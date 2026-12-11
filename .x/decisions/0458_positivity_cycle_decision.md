@@ -31,3 +31,15 @@ how arcs are read off constructor types. This is a specification proof
 about the model. It is not a proof about `positivity.ml`, which still uses
 the order-dependent check at this commit. Conformance cases belong with the
 positivity fix.
+
+## Conformance test
+
+The fix landed in `7419ee6b`
+([0492](0492_mutual_strict_positivity.md)). `positivity.ml` now computes
+strongly connected components once per mutual group. The
+`positivity_test.ml` case "should decide mutual blocks as the reachability
+model" runs `Examples`. The block of 0444 is rejected with its two
+declarations in either order, and the block whose ⊖ arc leaves the cycle
+is accepted. Pinned Agda 2.8.0 gives the same three answers. This is a
+conformance test on three blocks, not a proof that the component
+computation agrees with `rejects`.

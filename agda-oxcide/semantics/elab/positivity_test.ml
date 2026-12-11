@@ -181,6 +181,17 @@ data Bad where
   bad : Wrap → Bad
 |}
         message);
+  (* Conformance with Decide.Examples in positivity.agda (records 0444 and
+     0458): a block is rejected exactly when a negative arc lies on a cycle,
+     whatever the order of its declarations. Pinned Agda 2.8.0 gives the
+     same answers. *)
+  it "should decide mutual blocks as the reachability model" (fun () ->
+      let block first second = "mutual\n" ^ first ^ second in
+      let d_of_e = "  data D : Set where\n    d : E → D\n" in
+      let e_of_d = "  data E : Set where\n    e : (D → ⊥) → E\n" in
+      rejects (block d_of_e e_of_d) "not strictly positive";
+      rejects (block e_of_d d_of_e) "not strictly positive";
+      accepts (block "  data D : Set where\n    d : D → D\n" e_of_d));
   it "should follow occurrences through functions of the group" (fun () ->
       rejects {|
 data D : Set
