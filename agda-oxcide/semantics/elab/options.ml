@@ -222,6 +222,7 @@ let without_k options = value options Without_k
 let guardedness options = value options Guardedness
 let level_universe options = value options Level_universe
 let universe_polymorphism options = value options Universe_polymorphism
+let import_sorts options = value options Import_sorts
 let cubical_compatible options = value options Cubical_compatible
 let postfix_projections options = value options Postfix_projections
 let qualified_instances options = value options Qualified_instances
@@ -494,10 +495,11 @@ let unsafe options =
    not report. *)
 let honoured = function
   | Safe | Without_k | Cubical_compatible | Sized_types | Guardedness
-  | Level_universe | Universe_polymorphism | Exact_split | Postfix_projections
-  | Show_implicit | Show_irrelevant | Show_identity_substitutions
-  | Keep_pattern_variables | Print_pattern_synonyms | Caching | Main
-  | Qualified_instances | Backtracking_instance_search ->
+  | Level_universe | Universe_polymorphism | Import_sorts | Exact_split
+  | Postfix_projections | Show_implicit | Show_irrelevant
+  | Show_identity_substitutions | Keep_pattern_variables
+  | Print_pattern_synonyms | Caching | Main | Qualified_instances
+  | Backtracking_instance_search ->
       true
   | _ -> false
 

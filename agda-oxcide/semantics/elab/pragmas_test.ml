@@ -173,9 +173,8 @@ open Pack
       rejects ~options:"{-# OPTIONS --two-level #-}\n" "" "unsupported: option";
       rejects ~options:"{-# OPTIONS --prop #-}\n" "" "unsupported: option";
       rejects ~options:"{-# OPTIONS --rewriting #-}\n" "" "unsupported: option";
-      (* These change what must be rejected, which is not implemented. *)
-      rejects ~options:"{-# OPTIONS --no-import-sorts #-}\n" ""
-        "unsupported: option";
+      rejects ~options:"{-# OPTIONS --no-load-primitives #-}\n" ""
+        "unsupported: option --no-load-primitives";
       (* Under --warning=error, a warning that agx does not decide could stop
          Agda. *)
       rejects ~options:"{-# OPTIONS -Werror #-}\n" ""
@@ -186,6 +185,56 @@ open Pack
         ~options:
           "{-# OPTIONS --warning=noUserWarning -WnoUnreachableClauses #-}\n"
         "");
+  it "should make the implicit primitive import optional for each module"
+    (fun () ->
+      let options = "{-# OPTIONS --no-import-sorts #-}\n" in
+      let qualified = "x : Agda.Primitive.Set1\nx = Agda.Primitive.Set\n" in
+      accepts ~bare:true qualified;
+      rejects ~bare:true ~options qualified "not in scope: Agda.Primitive.Set1";
+      rejects ~bare:true ~options "data A : Set where\n" "not in scope: Set";
+      rejects ~bare:true ~options "data A : Set₁ where\n" "not in scope: Set₁";
+      rejects ~bare:true
+        ~options:"{-# OPTIONS --cubical --no-import-sorts #-}\n"
+        "postulate\n  A : SSet₁\n" "not in scope: SSet₁";
+      accepts ~bare:true
+        ~options:(options ^ "{-# OPTIONS --import-sorts #-}\n")
+        "data A : Set where\n";
+      accepts ~bare:true ~options
+        ~modules:[ ("Ordinary", "module Ordinary where\ndata A : Set where\n") ]
+        "open import Ordinary\na : A → A\na x = x\n");
+  it "should resolve universe suffixes through the spelling in scope" (fun () ->
+      let options = "{-# OPTIONS --no-import-sorts #-}\n" in
+      accepts ~bare:true ~options
+        {|open import Agda.Primitive as P renaming (Set to Type)
+data Set : Type where
+  a : Set
+
+x : Type₁
+x = Type0
+
+y : P.Set2
+y = Type1
+
+w : P.Setω2
+w = P.Setω₁
+|};
+      accepts ~bare:true ~options
+        "open import Agda.Primitive renaming (Set to _X_X_)\n\
+         x : _X_X₁_\n\
+         x = _X_X_\n";
+      accepts ~bare:true "pass : (Set₁ : Set) → Set\npass Set₁ = Set₁\n";
+      rejects ~bare:true ~options
+        "open import Agda.Primitive renaming (Set to Type)\n\
+         data Type₁ : Type where\n"
+        "duplicate definition of Type₁";
+      rejects ~bare:true ~options
+        {|open import Agda.Primitive using () renaming (Set to U)
+data Set₁ : U where
+open import Agda.Primitive using (Set)
+postulate
+  A : Set₁
+|}
+        "ambiguous name: Set₁");
   it "should allow fixed universe suffixes but reject explicit level arguments"
     (fun () ->
       let options = "{-# OPTIONS --no-universe-polymorphism #-}\n" in

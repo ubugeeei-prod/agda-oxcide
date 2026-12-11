@@ -8,7 +8,7 @@ ex07_level_laws	accept	accepted
 ex08_level_not_equal	reject	rejected	ch28_universe_levels/ex08_level_not_equal.agda:10:10: typing: F (a ⊔ b) !=< F a
 ex09_level_successor_distinct	reject	rejected	ch28_universe_levels/ex09_level_successor_distinct.agda:10:11: typing: F (lsuc a) !=< F a
 ex10_quantifier_notation	accept	accepted
-ex11_setomega	accept	rejected	ch28_universe_levels/ex11_setomega.agda:19:5: typing: not in scope: Setω₁
+ex11_setomega	accept	accepted
 ex12_setomega_not_small	reject	rejected	ch28_universe_levels/ex12_setomega_not_small.agda:10:12: typing: Setω !=< Set₁
 ex13_setomega_not_self_typed	reject	rejected	ch28_universe_levels/ex13_setomega_not_self_typed.agda:11:5: typing: Setω₁ !=< Setω
 ex14_level_name_is_bound	accept	accepted

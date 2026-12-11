@@ -129,8 +129,9 @@ let () =
            ]);
       assert_eq ~expected:(Some "--type-in-type")
         (unsupported [ "--type-in-type" ]);
-      assert_eq ~expected:(Some "--no-import-sorts")
-        (unsupported [ "--no-import-sorts" ]);
+      assert_eq ~expected:None (unsupported [ "--no-import-sorts" ]);
+      assert_eq ~expected:(Some "--no-load-primitives")
+        (unsupported [ "--no-load-primitives" ]);
       assert_eq ~expected:(Some "--lossy-unification")
         (unsupported [ "--experimental-lossy-unification" ]);
       (* Cubical Agda's implied --two-level is honoured, an explicit one is

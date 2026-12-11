@@ -28,8 +28,8 @@ ex27_trust_me	accept	rejected	ch19_built_ins/ex27_trust_me.agda:13:1: typing: mo
 ex28_reject_trust_me_safe	reject	rejected	ch19_built_ins/ex28_reject_trust_me_safe.agda:10:1: typing: module not found: Agda.Builtin.TrustMe
 ex29_renamed_sorts	accept	unsupported	ch19_built_ins/ex29_renamed_sorts.agda:1:1: typing: unsupported: option --prop
 ex30_reject_sort_rebinding	reject	unsupported	ch19_built_ins/ex30_reject_sort_rebinding.agda:11:1: typing: unsupported: builtin TYPE
-ex31_unimported_sorts	accept	unsupported	ch19_built_ins/ex31_unimported_sorts.agda:1:1: typing: unsupported: option --no-import-sorts
-ex32_reject_unimported_set	reject	unsupported	ch19_built_ins/ex32_reject_unimported_set.agda:1:1: typing: unsupported: option --no-import-sorts
+ex31_unimported_sorts	accept	accepted
+ex32_reject_unimported_set	reject	rejected	ch19_built_ins/ex32_reject_unimported_set.agda:9:15: typing: not in scope: Set
 ex33_universe_levels	accept	accepted
 ex34_reject_level_rebinding	reject	unsupported	ch19_built_ins/ex34_reject_level_rebinding.agda:11:1: typing: unsupported: builtin LEVEL
 ex35_sized_type_builtins	accept	unsupported	ch19_built_ins/ex35_sized_type_builtins.agda:10:1: typing: unsupported: builtin SIZEUNIV

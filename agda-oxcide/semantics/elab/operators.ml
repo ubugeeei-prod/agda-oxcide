@@ -569,27 +569,6 @@ let argument_of e (tree : Parse.expr Mixfix.tree) =
         arg_checker = None;
       }
 
-let subscript_level name prefix =
-  (* [Set₁₂] spells a universe level in subscript digits. *)
-  let size = String.length prefix in
-  if String.length name <= size || String.sub name 0 size <> prefix then None
-  else
-    let rec digits position level =
-      if position = String.length name then Some level
-      else if
-        position + 2 < String.length name
-        && name.[position] = '\xe2'
-        && name.[position + 1] = '\x82'
-        && Char.code name.[position + 2] >= 0x80
-        && Char.code name.[position + 2] <= 0x89
-        && level < 1_000_000
-      then
-        digits (position + 3)
-          ((level * 10) + Char.code name.[position + 2] - 0x80)
-      else None
-    in
-    digits size 0
-
 let closed_level_term level =
   let rec go term count =
     if count = 0 then term else go (App (Def Core.level_suc, term)) (count - 1)

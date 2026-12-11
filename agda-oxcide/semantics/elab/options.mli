@@ -50,6 +50,10 @@ val without_k : t -> bool
 val guardedness : t -> bool
 val level_universe : t -> bool
 val universe_polymorphism : t -> bool
+
+val import_sorts : t -> bool
+(** Whether to bring [Agda.Primitive] and its default sort names into scope. *)
+
 val cubical_compatible : t -> bool
 val postfix_projections : t -> bool
 

@@ -74,48 +74,60 @@ let head_of_entity e ctx token = function
       | Some candidates -> Head_projections candidates
       | None -> ambiguous e token candidates)
 
+let strict_universe e token =
+  if not (Options.two_level e.options) then
+    fail e token
+      "Universe SSet is disabled (use option --two-level to enable SSet)";
+  unsupported e token "the strict universes SSet and SSetω"
+
+let fixed_sort e token universe level =
+  if level > max_sort_suffix then
+    unsupported e token ("universe level above " ^ string_of_int max_sort_suffix);
+  match universe with
+  | Set_name ->
+      Head_term
+        ( Sort (Universe (closed_level_term level)),
+          VSort (VUniverse (closed_level (level + 1))) )
+  | Prop_name ->
+      Head_term
+        ( Sort (Proposition (closed_level_term level)),
+          VSort (VUniverse (closed_level (level + 1))) )
+  | Omega_name -> Head_term (Sort (Omega level), VSort (VOmega (level + 1)))
+  | Strict_name | Strict_omega_name -> strict_universe e token
+  | Level_universe_name | Interval_universe_name ->
+      raise (Internal "suffix on a special sort")
+
+let scoped_head e ctx scope token name =
+  let exact = Scope.find scope name in
+  match suffixed_sort scope name with
+  | None -> (
+      match exact with
+      | Some entry -> Some (head_of_entity e ctx token entry.entity)
+      | None -> None)
+  | Some (Suffixed_sort (universe, level)) when Option.is_none exact ->
+      Some (fixed_sort e token universe level)
+  | Some _ -> fail e token ("ambiguous name: " ^ name)
+
 let head_of_name e ctx token name =
   let index = lookup ctx name in
   if index >= 0 then head_of_local e ctx token index
   else
-    match Scope.find e.scope name with
-    | Some entry -> head_of_entity e ctx token entry.entity
+    match scoped_head e ctx e.scope token name with
+    | Some head -> head
     | None -> fail e token ("not in scope: " ^ name)
 
 let head_of_atom e ctx (atom : Parse.expr) =
   match atom.form with
-  | Parse.Ident when atom.first = atom.last -> (
-      let name = text e atom.first in
-      let index = lookup ctx name in
-      if index >= 0 then Some (head_of_local e ctx atom.first index)
-      else
-        match Scope.find e.scope name with
-        | Some entry -> Some (head_of_entity e ctx atom.first entry.entity)
-        | None -> (
-            let sort prefix universe =
-              match
-                (subscript_level name prefix, Scope.find e.scope prefix)
-              with
-              | Some level, Some { entity = Sort_name found; _ }
-                when found = universe ->
-                  Some level
-              | _ -> None
-            in
-            match (sort "Set" Set_name, sort "Prop" Prop_name) with
-            | Some level, _ ->
-                Some
-                  (Head_term
-                     ( Sort (Universe (closed_level_term level)),
-                       VSort (VUniverse (closed_level (level + 1))) ))
-            | None, Some level ->
-                Some
-                  (Head_term
-                     ( Sort (Proposition (closed_level_term level)),
-                       VSort (VUniverse (closed_level (level + 1))) ))
-            | None, None -> fail e atom.first ("not in scope: " ^ name)))
+  | Parse.Ident when atom.first = atom.last ->
+      Some (head_of_name e ctx atom.first (text e atom.first))
   | Parse.Ident -> (
-      match find_entity e atom with
-      | Some entity -> Some (head_of_entity e ctx atom.first entity)
+      let head =
+        match qualifier e atom with
+        | Some scope -> scoped_head e ctx scope atom.first (text e atom.last)
+        | None -> None
+      in
+      match head with
+      | Some _ -> head
       | None ->
           fail e atom.first ("not in scope: " ^ Parse.name_text e.tokens atom))
   | _ -> None
@@ -1330,11 +1342,7 @@ let sort_application ~check e ctx token universe arguments =
   | Level_universe_name, _ -> fail e token "LevelUniv takes no arguments"
   | Interval_universe_name, [] ->
       (Sort Interval_universe, VSort (VStrict (closed_level 1)))
-  | (Strict_name | Strict_omega_name), _ ->
-      if not (Options.two_level e.options) then
-        fail e token
-          "Universe SSet is disabled (use option --two-level to enable SSet)";
-      unsupported e token "the strict universes SSet and SSetω"
+  | (Strict_name | Strict_omega_name), _ -> strict_universe e token
   | (Set_name | Prop_name), [ { arg_visibility = Explicit; arg_tree; _ } ] ->
       if not (Options.universe_polymorphism e.options) then
         fail e token

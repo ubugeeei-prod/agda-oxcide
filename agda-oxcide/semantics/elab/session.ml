@@ -135,6 +135,7 @@ type loader = string -> import
 
 type session = {
   core : Core.t;
+  primitives : entity Scope.t;
   modules : (string, module_state) Hashtbl.t;
   (* The builtins and instances of every module loaded so far, and those that
      the imports of the module being checked bring. *)
@@ -637,6 +638,70 @@ let find_entity e (expr : Parse.expr) =
           (fun (entry : entity Scope.entry) -> entry.entity)
           (Scope.find scope (text e expr.last))
 
+(* A numeric suffix belongs to the last identifier part of a mixfix name.
+   ASCII and subscript digits are separate suffix forms. Cap the level before
+   constructing its chain of level successors. *)
+let max_sort_suffix = 1_000_000
+
+let suffix_digit name index width =
+  let byte = Char.code name.[index] in
+  if width = 1 then if byte >= 0x30 && byte <= 0x39 then byte - 0x30 else -1
+  else if
+    index >= 2 && byte >= 0x80 && byte <= 0x89
+    && name.[index - 1] = '\x82'
+    && name.[index - 2] = '\xe2'
+  then byte - 0x80
+  else -1
+
+let rec numeric_suffix name width index place level =
+  let digit = if index < 0 then -1 else suffix_digit name index width in
+  if digit < 0 then
+    let after_base = index + 1 in
+    if after_base = 0 || name.[after_base - 1] = '_' then None
+    else
+      let base = String.sub name 0 after_base in
+      let base =
+        if name.[String.length name - 1] = '_' then base ^ "_" else base
+      in
+      Some (base, level)
+  else
+    let overflow = max_sort_suffix + 1 in
+    numeric_suffix name width (index - width)
+      (Int.min overflow (place * 10))
+      (Int.min overflow (level + (place * digit)))
+
+type suffixed_sort = Suffixed_sort of universe * int | Ambiguous_sort
+
+let suffixed_sort scope name =
+  let last = String.length name - 1 in
+  let last = if last >= 0 && name.[last] = '_' then last - 1 else last in
+  if last < 1 then None
+  else
+    let width = if suffix_digit name last 1 >= 0 then 1 else 3 in
+    if suffix_digit name last width < 0 then None
+    else
+      match numeric_suffix name width last 1 0 with
+      | None -> None
+      | Some (base, level) -> (
+          let sort = function
+            | Sort_name
+                (( Set_name | Prop_name | Omega_name | Strict_name
+                 | Strict_omega_name ) as universe) ->
+                Some universe
+            | _ -> None
+          in
+          match Scope.find scope base with
+          | None -> None
+          | Some { entity = Ambiguous candidates; _ } -> (
+              match List.filter_map sort candidates with
+              | [] -> None
+              | [ universe ] -> Some (Suffixed_sort (universe, level))
+              | _ -> Some Ambiguous_sort)
+          | Some entry ->
+              Option.map
+                (fun universe -> Suffixed_sort (universe, level))
+                (sort entry.entity))
+
 (* A name that more than one opened module brings stands for none of them,
    and using it is an error. *)
 let ambiguous e token candidates =
@@ -822,7 +887,8 @@ let fresh e token name naming =
   in
   let taken =
     match found with
-    | None | Some { entity = Notation _ | Sort_name _; _ } -> false
+    | None -> (not e.shadowing) && Option.is_some (suffixed_sort e.scope name)
+    | Some { entity = Notation _; _ } -> false
     | Some _ -> not e.shadowing
   in
   if (not shared) && (taken || Spellings.mem name e.declared) then

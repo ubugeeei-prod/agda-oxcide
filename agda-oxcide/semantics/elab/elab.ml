@@ -32,24 +32,19 @@ type session = Session.session
 
 (* Modules and files. *)
 
-let primitive_names () =
-  let add scope name entity =
-    Scope.add scope name { Scope.entity; fixity = Mixfix.default_fixity }
-  in
-  (* Only Set is always in scope. Prop needs --prop, which is unsupported, and
-     Setω is a name of Agda.Primitive. *)
-  add (Scope.empty ()) "Set" (Sort_name Set_name)
+let add_sort name universe scope =
+  Scope.add scope name
+    { Scope.entity = Sort_name universe; fixity = Mixfix.default_fixity }
 
 let primitive_module () =
   let add scope name entity fixity =
     Scope.add scope name { Scope.entity; fixity }
   in
   let scope =
-    add (primitive_names ()) "Setω" (Sort_name Omega_name) Mixfix.default_fixity
-  in
-  let scope = add scope "SSet" (Sort_name Strict_name) Mixfix.default_fixity in
-  let scope =
-    add scope "SSetω" (Sort_name Strict_omega_name) Mixfix.default_fixity
+    Scope.empty () |> add_sort "Set" Set_name
+    |> add_sort "Setω" Omega_name
+    |> add_sort "SSet" Strict_name
+    |> add_sort "SSetω" Strict_omega_name
   in
   let scope =
     add scope "Level" (global_entity Core.level_type 0 0) Mixfix.default_fixity
@@ -70,6 +65,7 @@ let primitive_module () =
 let session ?max_steps ?max_depth () =
   {
     core = Core.create ?max_steps ?max_depth ();
+    primitives = primitive_module ();
     modules = Hashtbl.create 64;
     loaded = Interface.view ();
     view = Interface.view ();
@@ -162,6 +158,7 @@ end = struct
   let fork (state : session) ~fuel =
     {
       core = Core.fork state.core ~fuel;
+      primitives = state.primitives;
       modules = Hashtbl.copy state.modules;
       loaded = Interface.fork state.loaded;
       view = Interface.view ();
@@ -334,7 +331,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       core = session.core;
       path;
       tokens;
-      scope = primitive_names ();
+      scope = Scope.empty ();
       exports = Scope.empty ();
       file_scope = true;
       file_aliases = Scope.no_names ();
@@ -385,12 +382,16 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
     | Some _ -> Parse.preamble file
     | None -> Parse.declarations file);
   e.core.level_universe <- Options.level_universe e.options;
-  (* Upstream's implicit [open import Agda.Primitive using (Set; SSet)]
-     names SSet under --two-level. *)
-  if Options.two_level e.options then
-    e.scope <-
-      Scope.add e.scope "SSet"
-        { Scope.entity = Sort_name Strict_name; fixity = Mixfix.default_fixity };
+  (if Options.import_sorts e.options then
+     (* The implicit open gives access to the full qualified module and only
+       opens [Set] and, under --two-level, [SSet]. *)
+     let scope = add_sort "Set" Set_name e.scope in
+     let scope =
+       if Options.two_level e.options then add_sort "SSet" Strict_name scope
+       else scope
+     in
+     e.scope <-
+       Scope.add_module scope [ "Agda"; "Primitive" ] session.primitives);
   Declaration_warnings.check e file;
   ignore (Declarations.declarations e (Context.empty ()) (Parse.preamble file));
   e.declared <- Spellings.of_list [];
@@ -493,7 +494,7 @@ and load_module ~load ~solve e token name =
   | Some (Checked interface) -> import interface
   | Some Checking -> fail e token ("cyclic module dependency through " ^ name)
   | None -> (
-      if String.equal name "Agda.Primitive" then primitive_module ()
+      if String.equal name "Agda.Primitive" then session.primitives
       else
         match load name with
         | Missing -> fail e token ("module not found: " ^ name)
