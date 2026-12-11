@@ -194,7 +194,7 @@ let publish path ~perms ~write ~install =
       install temp)
 
 let check ~file ~path after =
-  let _ = components path in
+  ignore (components path : string list);
   if String.length after > max_bytes then fail path "snapshot exceeds 1 MiB";
   let before = snapshot ~follow:true file in
   match before with
@@ -215,6 +215,16 @@ let check ~file ~path after =
               ignore (regular_file target);
               Unix.rename temp target);
           fail path "proposal staged, review it before accepting")
+
+(* The snapshot path a proposal file below [prefix] stages, if its name is a
+   valid [.snap.new] record. *)
+let staged_path ~prefix name =
+  if not (String.ends_with ~suffix name) then None
+  else
+    let name = String.sub name 0 (String.length name - String.length ".new") in
+    if component name && String.length prefix + String.length name <= max_path
+    then Some (prefix ^ name)
+    else None
 
 let pending ~directory =
   let remaining = ref max_entries in
@@ -240,14 +250,10 @@ let pending ~directory =
                     if String.length prefix > max_path then
                       fail path "proposal directory path is too long";
                     walk (depth + 1) prefix path paths
-                | Some { st_kind = Unix.S_REG; _ }
-                  when String.ends_with ~suffix name ->
-                    let name = String.sub name 0 (String.length name - 4) in
-                    if
-                      component name
-                      && String.length prefix + String.length name <= max_path
-                    then (prefix ^ name) :: paths
-                    else paths
+                | Some { st_kind = Unix.S_REG; _ } -> (
+                    match staged_path ~prefix name with
+                    | Some path -> path :: paths
+                    | None -> paths)
                 | _ -> paths
               in
               entries paths
