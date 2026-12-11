@@ -225,9 +225,9 @@ let cases =
     ( "agda-oxcide/semantics/core/rename.agda",
       [],
       Hir [ "fn @\"rename._⟨_⟩"; "fn @rename.map" ] );
-    ( "agda-oxcide/semantics/core/unify.agda",
+    ( "agda-oxcide/semantics/core/term.agda",
       [],
-      Hir [ "fn @unify.add-left"; "fn @unify.add-right" ] );
+      Hir [ "fn @term.size"; "fn @term.fresh" ] );
     ( "agda-oxcide/semantics/elab/expression.agda",
       [],
       Hir
