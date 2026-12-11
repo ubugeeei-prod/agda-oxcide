@@ -102,12 +102,21 @@ let opening ?scope e ctx name =
 
 (* [p_q] is two parts of an operator, one following the other, written with
    the hole between them left open: [,_]] of [[_,_]]. [[_≈_]] of [_[_≈_]]
-   leaves the two holes between its three parts open. *)
+   leaves the two holes between its three parts open, and [∼⟨_⟩_] of
+   [_∼⟨_⟩_] also its last hole: an empty piece at either end stands for the
+   operator's outer hole on that side. A single part with an outer hole open
+   is an [opening] instead. *)
 let joined e ctx name =
-  match String.split_on_char '_' name with
-  | first :: (_ :: _ as rest)
-    when List.for_all (fun part -> part <> "") rest && first <> "" -> (
-      let spelled = Array.of_list (first :: rest) in
+  let pieces = String.split_on_char '_' name in
+  let leading = String.equal (List.hd pieces) "" in
+  let trailing = String.equal (List.nth pieces (List.length pieces - 1)) "" in
+  let inner = List.filter (fun piece -> not (String.equal piece "")) pieces in
+  let expected =
+    List.length inner + (if leading then 1 else 0) + if trailing then 1 else 0
+  in
+  match inner with
+  | first :: _ :: _ when List.length pieces = expected -> (
+      let spelled = Array.of_list inner in
       let size = Array.length spelled in
       let follows (notation : Mixfix.notation) =
         let parts = notation.parts in
@@ -116,14 +125,20 @@ let joined e ctx name =
           || String.equal parts.(start + offset) spelled.(offset)
              && from start (offset + 1)
         in
+        let fits start =
+          ((not leading) || (start = 0 && notation.leading))
+          && ((not trailing)
+             || (start + size = Array.length parts && notation.trailing))
+          && from start 0
+        in
         let rec at start =
-          start + size <= Array.length parts && (from start 0 || at (start + 1))
+          start + size <= Array.length parts && (fits start || at (start + 1))
         in
         at 0
       in
       match List.filter follows (notations_of e ctx first) with
       | [] -> None
-      | notations -> Some (first :: rest, notations))
+      | notations -> Some (pieces, notations))
   | _ -> None
 
 (* Insert references to the binders for the open holes. Their origin is only

@@ -61,10 +61,7 @@ let cases =
         ".x/fixtures/git/agda_categories/src";
         ".x/fixtures/git/standard_library/src";
       ],
-      Check
-        (Error
-           ".x/fixtures/git/agda_categories/src/Categories/Category/Construction/Path.agda:29:25: \
-            typing: not in scope: ∼⁺⟨_⟩_\n") );
+      Check (Ok 55) );
     ( ".x/fixtures/git/agda_categories/src/Categories/Category/Instance/FinCatShapes.agda",
       [
         ".x/fixtures/git/agda_categories/src";

@@ -34,28 +34,40 @@ let () =
       operators
   in
   (* A word [p_q] or [p_q_r] is parts joined when some operator has them
-     follow each other in that order. *)
+     follow each other in that order. An empty piece at an end opens the
+     operator's outer hole there. *)
   let joined word =
-    match String.split_on_char '_' word with
-    | _ :: _ :: _ as parts when List.for_all (fun part -> part <> "") parts -> (
+    let pieces = String.split_on_char '_' word in
+    let leading = List.hd pieces = "" in
+    let trailing = List.nth pieces (List.length pieces - 1) = "" in
+    let parts = List.filter (fun piece -> piece <> "") pieces in
+    let expected =
+      List.length parts + (if leading then 1 else 0) + if trailing then 1 else 0
+    in
+    match parts with
+    | _ :: _ :: _ when List.length pieces = expected -> (
+        let size = List.length parts in
         let follows (notation : Mixfix.notation) =
+          let count = Array.length notation.parts in
           let rec prefix parts index =
             match parts with
             | [] -> true
             | part :: rest ->
-                index < Array.length notation.parts
+                index < count
                 && notation.parts.(index) = part
                 && prefix rest (index + 1)
           in
-          let rec at index =
-            index < Array.length notation.parts
-            && (prefix parts index || at (index + 1))
+          let fits index =
+            ((not leading) || (index = 0 && notation.leading))
+            && ((not trailing) || (index + size = count && notation.trailing))
+            && prefix parts index
           in
+          let rec at index = index < count && (fits index || at (index + 1)) in
           at 0
         in
         match List.filter follows notations with
         | [] -> None
-        | candidates -> Some (parts, candidates))
+        | candidates -> Some (pieces, candidates))
     | _ -> None
   in
   (* A word is a part when some operator has it as a name part. *)
@@ -357,6 +369,12 @@ let () =
         (resolve "if_then_else c");
       (* The operand before the parts is a whole application or operator. *)
       equal_string ~expected:"<within 1,2 _⟦_≈_⟧ (f c)>" (resolve "f c ⟦_≈_⟧");
+      (* An empty piece at an end opens that outer hole as well. *)
+      equal_string ~expected:"<within 1,2 if_then_else_ c>"
+        (resolve "if c then_else_");
+      equal_string ~expected:"<within 0,1 _⟦_≈_⟧ a>" (resolve "_⟦_≈ a ⟧");
+      (* The operator still needs its remaining parts. *)
+      equal_string ~expected:"error at 1" (resolve "f _⟦_≈");
       (* Parts out of order are no token. *)
       equal_string ~expected:"(c ≈_⟦_⟧)" (resolve "c ≈_⟦_⟧");
       equal_string ~expected:"error at 2" (resolve "c ⟦_≈_⟧ ⟧"));

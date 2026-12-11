@@ -50,8 +50,10 @@ type 'atom token =
   | Joined of 'atom * string list * notation list
       (** Two or more consecutive name parts written as one token with the holes
           between them left open, as [,_]] of [[_,_]] and [[_≈_]] of
-          [_[_≈_]]: the spellings in order and the operators in which they
-          follow each other. *)
+          [_[_≈_]]: the pieces of the token between its underscores in order,
+          and the operators in which the parts follow each other. An empty
+          piece at either end, as in [∼⟨_⟩_] of [_∼⟨_⟩_], leaves the outer
+          hole on that side open as well. *)
 
 type 'atom tree =
   | Leaf of 'atom

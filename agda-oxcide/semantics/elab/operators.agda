@@ -150,3 +150,17 @@ choose = if_then_else 1
 
 chosen : choose 2 3 ≡ 3
 chosen = refl
+
+-- An underscore at an end of such a token leaves that outer hole open too.
+infixr 2 _∼⟨_⟩_
+_∼⟨_⟩_ : ℕ → ℕ → ℕ → ℕ
+x ∼⟨ p ⟩ q = x * 100 + p * 10 + q
+
+trailing-hole : (1 ∼⟨_⟩_) 2 3 ≡ 123
+trailing-hole = refl
+
+leading-hole : (_∼⟨_⟩ 3) 1 2 ≡ 123
+leading-hole = refl
+
+checked-trailing-hole : apply₂ (5 ∼⟨_⟩_) ≡ 545
+checked-trailing-hole = refl

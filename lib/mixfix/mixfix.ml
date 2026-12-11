@@ -537,7 +537,8 @@ let resolve_atoms tokens =
       done;
       Ok (Apply (leaf 0, arguments))
 
-(* A [Joined] token is consecutive parts around holes that are left open. Each
+(* A [Joined] token is consecutive parts around holes that are left open, and
+   an empty piece at either end opens the outer hole on that side. Each
    hole is filled with the token's own atom, which marks it; the sequence is
    resolved as if it had been written out; and the operator that holds marked
    atoms as arguments becomes a section with those holes open. *)
@@ -555,15 +556,16 @@ let resolve ?(max_steps = 1_000_000) (tokens : 'atom token array) =
     Array.iteri
       (fun position token ->
         match token with
-        | Joined (atom, parts, candidates) ->
+        | Joined (atom, pieces, candidates) ->
             List.iteri
-              (fun index part ->
+              (fun index piece ->
                 if index > 0 then (
                   expanded := Atom atom :: !expanded;
                   positions := position :: !positions);
-                expanded := Part (atom, part, candidates) :: !expanded;
-                positions := position :: !positions)
-              parts;
+                if not (String.equal piece "") then (
+                  expanded := Part (atom, piece, candidates) :: !expanded;
+                  positions := position :: !positions))
+              pieces;
             marks := atom :: !marks
         | token ->
             expanded := token :: !expanded;
