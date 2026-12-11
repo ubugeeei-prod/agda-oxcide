@@ -4,8 +4,15 @@ type phase = Created | Running | Shutdown | Exited of int
 
 type t = {
   workspace : Workspace.t;
+  sync : Sync.t;
   mutable phase : phase;
   mutable proof_actions : bool;
+}
+
+type files = Sync.files = {
+  includes : string list @@ global;
+  read : string -> limit:int -> (Source.t option, Check.import_error) result
+  @@ global;
 }
 
 type step = { messages : Json.t list; exit_code : int option }
@@ -14,7 +21,12 @@ let create ?workspace () =
   let workspace =
     match workspace with Some value -> value | None -> Workspace.create ()
   in
-  { workspace; phase = Created; proof_actions = false }
+  {
+    workspace;
+    sync = Sync.create workspace;
+    phase = Created;
+    proof_actions = false;
+  }
 
 let supports_proof_actions capabilities =
   let workspace = object_path capabilities [ "workspace"; "workspaceEdit" ] in
@@ -95,7 +107,7 @@ let is_notification = function
   | Initialize | Shutdown_request | Format | Symbols | Actions | Unknown ->
       false
 
-let dispatch session (request : Json_rpc.request) =
+let dispatch session (files @ local) (request : Json_rpc.request) =
   let notification = request.id = None in
   let reply value =
     match request.id with
@@ -106,6 +118,23 @@ let dispatch session (request : Json_rpc.request) =
     match request.id with
     | None -> [ log message ]
     | Some id -> [ Json_rpc.error ~id ~code message ]
+  in
+  let rec report = function
+    | Sync.Rejected_update (error, messages) -> report error @ messages
+    | Request_error (code, message) -> reject code message
+    | Json.Duplicate_member name ->
+        reject (-32602) ("duplicate field: " ^ bounded_text name)
+    | Workspace.Stale_version ->
+        reject (-32602) "stale document version ignored"
+    | Workspace.Already_open -> reject (-32602) "document is already open"
+    | Workspace.Closed_document -> reject (-32602) "document is closed"
+    | Workspace.Resource_exhausted _ | Index.Resource_exhausted
+    | Json.Resource_exhausted ->
+        reject (-32001)
+          "request resource budget exhausted; reopen any rejected document \
+           update"
+    | Invalid_argument message -> reject (-32602) (bounded_text message)
+    | error -> raise error
   in
   try
     (match request.id with
@@ -136,16 +165,12 @@ let dispatch session (request : Json_rpc.request) =
           match method_ with
           | Ignore -> []
           | Open ->
-              [
-                Sync.did_open session.workspace
-                  (Sync.parse_open (params request));
-              ]
-          | Change -> [ Sync.did_change session.workspace (params request) ]
+              Sync.did_open session.sync files
+                (Sync.parse_open (params request))
+          | Change -> Sync.did_change session.sync files (params request)
           | Close ->
-              [
-                Sync.did_close session.workspace
-                  (open_document session (params request));
-              ]
+              Sync.did_close session.sync files
+                (open_document session (params request))
           | Shutdown_request when not notification ->
               session.phase <- Shutdown;
               reply Json.null
@@ -161,23 +186,15 @@ let dispatch session (request : Json_rpc.request) =
               let value = params request in
               let document = open_document session value in
               reply
-                (Edits.proof_actions document (Edits.parse_code_actions value))
+                (Edits.proof_actions
+                   ~prove:(Sync.prove session.sync files)
+                   document
+                   (Edits.parse_code_actions value))
           | Initialize -> reject (-32600) "server is already initialized"
           | _ ->
               if notification then []
               else reject (-32601) "method is not implemented")
-  with
-  | Request_error (code, message) -> reject code message
-  | Json.Duplicate_member name ->
-      reject (-32602) ("duplicate field: " ^ bounded_text name)
-  | Workspace.Stale_version -> reject (-32602) "stale document version ignored"
-  | Workspace.Already_open -> reject (-32602) "document is already open"
-  | Workspace.Closed_document -> reject (-32602) "document is closed"
-  | Workspace.Resource_exhausted _ | Index.Resource_exhausted
-  | Json.Resource_exhausted ->
-      reject (-32001)
-        "request resource budget exhausted; reopen any rejected document update"
-  | Invalid_argument message -> reject (-32602) (bounded_text message)
+  with error -> report error
 
 let step session messages =
   {
@@ -186,22 +203,24 @@ let step session messages =
       (match session.phase with Exited code -> Some code | _ -> None);
   }
 
-let handle session value =
+let handle_with_files session (files @ local) value =
   match session.phase with
   | Exited _ -> step session []
   | Created | Running | Shutdown ->
       let messages =
-        try dispatch session (Json_rpc.request value)
+        try dispatch session files (Json_rpc.request value)
         with Json_rpc.Invalid_request ->
           [ Json_rpc.error ~id:Json.null ~code:(-32600) "invalid request" ]
       in
       step session messages
 
-let receive session body =
+let handle session value = handle_with_files session None value
+
+let receive_with_files session (files @ local) body =
   match session.phase with
   | Exited _ -> step session []
   | Created | Running | Shutdown -> (
-      try handle session (Json.parse body) with
+      try handle_with_files session files (Json.parse body) with
       | Json.Error _ ->
           step session
             [ Json_rpc.error ~id:Json.null ~code:(-32700) "invalid JSON" ]
@@ -211,6 +230,8 @@ let receive session body =
               Json_rpc.error ~id:Json.null ~code:(-32001)
                 "message resource budget exhausted";
             ])
+
+let receive session body = receive_with_files session None body
 
 let encode message =
   try Json.render message
@@ -223,7 +244,7 @@ let encode message =
     in
     Json.render fallback
 
-let run session ~(next @ local) ~(send @ local) =
+let run ?(files @ local) session ~(next @ local) ~(send @ local) =
   let rec send_messages = function
     | [] -> ()
     | [ message ] -> send (encode message)
@@ -235,7 +256,7 @@ let run session ~(next @ local) ~(send @ local) =
     match next () with
     | None -> 1
     | Some body -> (
-        let result = receive session body in
+        let result = receive_with_files session files body in
         send_messages result.messages;
         match result.exit_code with Some code -> code | None -> loop ())
   in

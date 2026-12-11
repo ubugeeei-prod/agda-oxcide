@@ -13,13 +13,15 @@
 (library
  (name sync)
  (public_name agx-lsp.sync)
- (modules sync)
+ (modules sync document_imports)
  (libraries
   agx-json
   agx-text-source
+  agx-text-utf8
   agx-text-index
   agx-semantics.check
   agx-lint
+  agx-prove
   agx-workspace
   agx-lsp.wire)
  (ocamlopt_flags
@@ -63,6 +65,8 @@
  (modules lsp)
  (libraries
   agx-json
+  agx-text-source
+  agx-semantics.check
   agx-json-rpc
   agx-text-index
   agx-workspace
@@ -125,9 +129,20 @@
   (glob_files .snap/*.snap))
  (libraries agx-lsp agx-snap agx-test))
 
+(test
+ (name document_imports_test)
+ (modules document_imports_test)
+ (libraries agx-lsp agx-json agx-semantics.check agx-text-source agx-test))
+
 (install
  (section lib)
- (files edits.agda lsp.agda outline.agda sync.agda wire.agda))
+ (files
+  document_imports.agda
+  edits.agda
+  lsp.agda
+  outline.agda
+  sync.agda
+  wire.agda))
 
 (install
  (section share)

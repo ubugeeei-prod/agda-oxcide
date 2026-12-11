@@ -15,6 +15,13 @@ type loader = string -> import
 (** Resolve a module to an owned source snapshot. Only [Missing] falls back to
     the embedded library. *)
 
+val import_roots : path:string -> includes:string list -> Parse.t -> string list
+(** Search the checked module's root before the explicit include directories. *)
+
+val resolve_import : roots:string list -> read:loader -> loader
+(** Resolve a module name within the roots, continuing only on [Missing]. [read]
+    receives a candidate file path. *)
+
 type kind =
   | Lexical
   | Syntax

@@ -6,6 +6,12 @@ type t
 
 type step = { messages : Json.t list; exit_code : int option }
 
+type files = {
+  includes : string list @@ global;
+  read : string -> limit:int -> (Source.t option, Check.import_error) result
+  @@ global;
+}
+
 val create : ?workspace:Workspace.t -> unit -> t
 val receive : t -> string -> step
 
@@ -17,10 +23,13 @@ val encode : Json.t -> string
     response exceeds the JSON rendering budget. *)
 
 val run :
+  ?files:files @ local ->
   t ->
   next:(unit -> string option) @ local ->
   send:(string -> unit) @ local ->
   int
 (** Run a session over complete JSON bodies. The caller supplies framing and
     I/O. EOF without an exit notification returns status 1. An already exited
-    session returns its recorded status without calling either callback. *)
+    session returns its recorded status without calling either callback. The
+    optional file reader is scoped to this run. Paths are absolute and [None]
+    means only that the candidate is absent. *)

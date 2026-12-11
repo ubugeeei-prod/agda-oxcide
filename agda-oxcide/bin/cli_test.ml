@@ -50,7 +50,7 @@ let () =
             flush = (fun _ -> ());
             stderr_is_terminal = (fun () -> false);
             use_binary_streams = (fun () -> ());
-            serve_lsp = (fun () -> failwith "unexpected LSP session");
+            serve_lsp = (fun _ -> failwith "unexpected LSP session");
             link = (fun ~output:_ _ -> failwith "unexpected link");
           }
         in
@@ -101,7 +101,7 @@ let () =
           flush = (fun _ -> ());
           stderr_is_terminal = (fun () -> false);
           use_binary_streams = (fun () -> ());
-          serve_lsp = (fun () -> failwith "unexpected LSP session");
+          serve_lsp = (fun _ -> failwith "unexpected LSP session");
           link = (fun ~output:_ _ -> failwith "unexpected link");
         }
       in
@@ -125,7 +125,7 @@ let () =
           flush = (fun _ -> ());
           stderr_is_terminal = (fun () -> false);
           use_binary_streams = (fun () -> ());
-          serve_lsp = (fun () -> Test.fail "unexpected LSP session");
+          serve_lsp = (fun _ -> Test.fail "unexpected LSP session");
           link = (fun ~output:_ _ -> failwith "unexpected link");
         }
       in

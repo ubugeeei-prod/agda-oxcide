@@ -100,10 +100,10 @@ let parse_code_actions value =
   let selection = selected_range (required value "range") in
   if wants_quickfix (required value "context") then Quickfix selection else Skip
 
-let proof_actions document = function
+let proof_actions ?(prove @ local = Workspace.prove) document = function
   | Skip -> Json.array []
   | Quickfix selection -> (
-      match Workspace.prove document with
+      match prove document with
       | Error error when error.kind = Check.Resource -> resource ()
       | Error _ -> Json.array []
       | Ok result ->

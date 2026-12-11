@@ -9,7 +9,7 @@ let usage =
   \       agx build object [OPTIONS] FILE\n\
   \       agx build [OPTIONS] -o OUTPUT FILE\n\
   \       agx dump <lossless|hir|clif> [OPTIONS] FILE\n\
-  \       agx lsp"
+  \       agx lsp [--include DIR]..."
 
 let dump_usage =
   "Usage: agx dump <lossless|hir|clif> [OPTIONS] FILE\n\n\
@@ -132,35 +132,15 @@ let with_source ~read_source ~max_bytes budget path use =
 (* Imported modules are files below the checked file's module root or an
    include directory. Their bytes count against the same input budget. *)
 let loader ~read_import ~max_bytes ~includes budget path syntax =
-  let depth =
-    match Parse.header syntax with
-    | None -> 0
-    | Some (name, _) ->
-        let name = Parse.name_text (Parse.tokens syntax) name in
-        List.length (String.split_on_char '.' name) - 1
-  in
-  let rec up directory count =
-    if count = 0 then directory else up (Filename.dirname directory) (count - 1)
-  in
-  let directory = if path = "-" then "." else Filename.dirname path in
-  let roots = up directory depth :: includes in
-  fun name ->
-    let relative =
-      String.concat Filename.dir_sep (String.split_on_char '.' name) ^ ".agda"
-    in
-    let rec search = function
-      | [] -> Check.Missing
-      | root :: rest -> (
-          let candidate = Filename.concat root relative in
-          match read_import candidate ~limit:(min max_bytes budget.bytes) with
-          | Ok None -> search rest
-          | Ok (Some text) ->
-              budget.bytes <- budget.bytes - Source.length text;
-              Check.Loaded (candidate, text)
-          | Error Input_limit -> Check.Refused (Import_limit candidate)
-          | Error (Io_error message) -> Check.Refused (Import_read message))
-    in
-    search roots
+  let roots = Check.import_roots ~path ~includes syntax in
+  Check.resolve_import ~roots ~read:(fun candidate ->
+      match read_import candidate ~limit:(min max_bytes budget.bytes) with
+      | Ok None -> Check.Missing
+      | Ok (Some text) ->
+          budget.bytes <- budget.bytes - Source.length text;
+          Check.Loaded (candidate, text)
+      | Error Input_limit -> Check.Refused (Import_limit candidate)
+      | Error (Io_error message) -> Check.Refused (Import_read message))
 
 let render_source_diagnostic ~mode ~color ~kind ~status display
     (diagnostic : Check.diagnostic) =
@@ -793,9 +773,24 @@ let main ~reader arguments =
       parse_request (Dumping stage)
         (Array.sub arguments 2 (Array.length arguments - 2))
       |> execute ~reader
-  | [ _; "lsp" ] ->
+  | _ :: "lsp" :: _ ->
+      let includes = ref [] in
+      let add_include directory =
+        if directory = "" || List.length !includes = 64 then
+          raise (Arg.Bad "lsp expects up to 64 nonempty include directories");
+        includes := directory :: !includes
+      in
+      Arg.parse_argv ~current:(ref 0)
+        (Array.sub arguments 1 (Array.length arguments - 1))
+        [
+          ( "--include",
+            Arg.String add_include,
+            "DIR Resolve imported modules under DIR" );
+        ]
+        (fun _ -> raise (Arg.Bad "lsp expects options only"))
+        "Usage: agx lsp [--include DIR]...";
       use_binary_streams ();
-      serve_lsp ()
+      serve_lsp (List.rev !includes)
   | _ :: (("check" | "fmt" | "lint" | "prove") as command) :: _ ->
       let mode =
         match command with

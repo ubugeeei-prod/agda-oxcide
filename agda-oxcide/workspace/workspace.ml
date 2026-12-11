@@ -236,3 +236,5 @@ let statistics document =
     checks = Incremental.executions document.checked;
     proofs = Incremental.executions document.proved;
   }
+
+let max_steps workspace = workspace.max_steps

@@ -11,6 +11,40 @@ type import = Elab.import =
 
 type loader = Elab.loader
 
+let import_roots ~path ~includes syntax =
+  let depth =
+    match Parse.header syntax with
+    | None -> 0
+    | Some (name, _) ->
+        let name = Parse.name_text (Parse.tokens syntax) name in
+        List.length (String.split_on_char '.' name) - 1
+  in
+  let rec up directory count =
+    if count = 0 then directory else up (Filename.dirname directory) (count - 1)
+  in
+  let directory = if path = "-" then "." else Filename.dirname path in
+  up directory depth :: includes
+
+let resolve_import ~roots ~read name =
+  let components = String.split_on_char '.' name in
+  if
+    List.exists
+      (fun part ->
+        part = "" || String.contains part '/' || String.contains part '\\'
+        || String.contains part '\000')
+      components
+  then Missing
+  else
+    let relative = String.concat Filename.dir_sep components ^ ".agda" in
+    let rec search = function
+      | [] -> Missing
+      | root :: rest -> (
+          match read (Filename.concat root relative) with
+          | Missing -> search rest
+          | reply -> reply)
+    in
+    search roots
+
 type kind =
   | Lexical
   | Syntax

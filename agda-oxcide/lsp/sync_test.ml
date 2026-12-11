@@ -5,14 +5,17 @@ let () =
   describe "sync" @@ fun it ->
   let object_ = Json.object_ in
   let did_open workspace value =
-    Sync.did_open workspace (Sync.parse_open (Wire.require_object value))
+    Sync.did_open (Sync.create workspace) None
+      (Sync.parse_open (Wire.require_object value))
+    |> List.hd
   in
   let did_change workspace value =
-    Sync.did_change workspace (Wire.require_object value)
+    Sync.did_change (Sync.create workspace) None (Wire.require_object value)
+    |> List.hd
   in
   let did_close workspace value =
     let _, document = Wire.document workspace (Wire.require_object value) in
-    Sync.did_close workspace document
+    Sync.did_close (Sync.create workspace) None document |> List.hd
   in
   let field value name = Option.get (Json.member value name) in
   let int_field value name = Option.get (Json.integer (field value name)) in

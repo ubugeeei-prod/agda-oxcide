@@ -792,6 +792,133 @@ int main(void) { return agx_entry() == 42 ? 0 : 1; }
       equal_string ~expected:"agx: protocol: truncated message body\n"
         incomplete.stderr;
       ignore (run_with_exit ~input:"" 1 [ "lsp" ]));
+  it "should republish diagnostics when an open transitive import changes"
+    (fun () ->
+      Exec.with_directory (fun directory ->
+          let includes = Filename.concat directory "include files" in
+          Unix.mkdir includes 0o700;
+          let good =
+            "module Base where\nopen import Agda.Builtin.Nat\nx : Nat\nx = 1\n"
+          in
+          let bad =
+            "module Base where\n\
+             open import Agda.Builtin.Bool\n\
+             x : Bool\n\
+             x = true\n"
+          in
+          write (Filename.concat includes "Base.agda") good;
+          write
+            (Filename.concat includes "Middle.agda")
+            "module Middle where\nopen import Base public\n";
+          let root = "file://" ^ directory ^ "/Root.agda" in
+          let other = "file://" ^ directory ^ "/Other.agda" in
+          let base = "file://" ^ directory ^ "/include%20files/Base.agda" in
+          let json pairs = Json.object_ pairs in
+          let str = Json.string in
+          let integer = Json.int in
+          let frame body =
+            let body = Json.render body in
+            Json_rpc.frame_header (String.length body) ^ body
+          in
+          let notify method_ fields =
+            frame (Json_rpc.notification ~method_ (json fields))
+          in
+          let document ?version uri fields =
+            ( "textDocument",
+              json
+                (("uri", str uri)
+                ::
+                (match version with
+                | None -> fields
+                | Some n -> ("version", integer n) :: fields)) )
+          in
+          let open_ uri source =
+            notify "textDocument/didOpen"
+              [
+                document ~version:1 uri
+                  [ ("languageId", str "agda"); ("text", str source) ];
+              ]
+          in
+          let change version source =
+            notify "textDocument/didChange"
+              [
+                document ~version base [];
+                ("contentChanges", Json.array [ json [ ("text", str source) ] ]);
+              ]
+          in
+          let raw body = Json_rpc.frame_header (String.length body) ^ body in
+          let input =
+            String.concat ""
+              [
+                raw
+                  {|{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}|};
+                open_ root
+                  "module Root where\n\
+                   open import Agda.Builtin.Nat\n\
+                   open import Middle\n\
+                   n : Nat\n\
+                   n = x\n";
+                open_ other "module Other where\nU : Set₁\nU = Set\n";
+                open_ base good;
+                change 2 bad;
+                change 1 good;
+                change 3 bad;
+                notify "textDocument/didClose" [ document base [] ];
+                raw {|{"jsonrpc":"2.0","id":2,"method":"shutdown"}|};
+                raw {|{"jsonrpc":"2.0","method":"exit"}|};
+              ]
+          in
+          let result =
+            run_with_exit ~input 0 [ "lsp"; "--include"; includes ]
+          in
+          equal_string ~expected:"" result.stderr;
+          let field value name = Json.member value name in
+          let cursor = ref 0 in
+          let next () =
+            if !cursor = String.length result.stdout then raise End_of_file;
+            let ch = result.stdout.[!cursor] in
+            incr cursor;
+            ch
+          in
+          let rec messages acc =
+            match Json_rpc.read_length next with
+            | None -> List.rev acc
+            | Some length -> (
+                let body =
+                  Json.parse (String.sub result.stdout !cursor length)
+                in
+                cursor := !cursor + length;
+                match (field body "method", field body "params") with
+                | Some method_, Some params
+                  when method_ = str "textDocument/publishDiagnostics" ->
+                    messages (params :: acc)
+                | _ -> messages acc)
+          in
+          let diagnostics = messages [] in
+          let for_uri uri =
+            List.filter
+              (fun value -> field value "uri" = Some (str uri))
+              diagnostics
+          in
+          let root_messages = for_uri root in
+          equal_int ~expected:1 (List.length (for_uri other));
+          List.iter
+            (fun value ->
+              require
+                (field value "version" = Some (integer 1))
+                "dependent version changed")
+            root_messages;
+          match
+            List.map (fun value -> field value "diagnostics") root_messages
+          with
+          | [
+           Some (Json.Array []);
+           Some (Json.Array []);
+           Some (Json.Array [ error ]);
+           Some (Json.Array []);
+          ] ->
+              containing (Json.render error) "Bool !=< Nat"
+          | _ -> fail (Json.render (Json.array root_messages))));
   it
     "should ensure that rich, compact, and JSON diagnostics share source \
      ownership" (fun () ->

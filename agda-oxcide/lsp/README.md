@@ -1,6 +1,7 @@
 # Language server
 
-Run `agx lsp` with a client's standard input/output transport. The serial session
+Run `agx lsp [--include DIR]...` with a client's standard input/output
+transport. The serial session
 implements initialization, shutdown, full-text open/change/close synchronization,
 versioned check/lint diagnostics, formatting edits, flat document symbols, and
 checked proof code actions for clients supporting versioned document edits.
@@ -11,6 +12,7 @@ owned text index. Protocol output contains framed JSON only.
 | --- | --- |
 | `wire` | Request fields, protocol values, bounded message text |
 | `sync` | Open, full-text change, close, and published diagnostics |
+| `document_imports` | Local file URI decoding, import lookup, and bounded dependency tracking |
 | `outline` | Flat document symbols in source order |
 | `edits` | Formatting edits and checked proof actions |
 | `lsp` | The session's phases, dispatch, and the serving loop |
@@ -19,6 +21,16 @@ Full-text changes replace the source once, even when a notification contains
 several full snapshots. Stale versions are ignored. A rejected newer update
 invalidates the document's synchronized state: reopen it before requesting
 analysis. Closing clears diagnostics. Document versions use signed LSP integers.
+
+For local file URIs, the server searches the checked module's root, each
+`--include` directory in order, and the embedded builtins. An open document
+supplies its current in-memory contents when its path matches a candidate.
+Disk reads happen at the executable boundary. The server records paths tried
+during a check, including missing candidates and transitive imports. Opening
+or closing a matching document, or changing its contents, refreshes affected
+diagnostics for their existing document versions. Byte-identical changes reuse
+the previous check. Clients must open an import to synchronize unsaved edits.
+Disk changes become visible on a subsequent check that reads the file.
 
 Frames, JSON, document storage, semantic work, result count, diagnostic text,
 and response output have explicit limits. Invalid JSON can recover at the next
@@ -31,7 +43,7 @@ literals and versioned `documentChanges`; otherwise this capability is omitted.
 Search and output limits apply even when no candidate is found.
 
 Only implemented capabilities are advertised. This is an initial server for the
-documented dependent-function subset. Hover, completion, imports,
+documented dependent-function subset. Hover, completion, disk watching,
 range-edit synchronization, asynchronous scheduling, and preemptive cancellation
 are not implemented. The serial loop completes one bounded request before the
 next; it does not advertise or claim asynchronous cancellation.
@@ -40,7 +52,8 @@ Each module has a safe model beside it. `lsp` proves that an exited session
 processes nothing, that exit code 0 is reached only from the shutdown phase,
 and that the code is 0 or 1. `sync` proves that versions never go back, that a
 stale or repeated message changes nothing, and that the last text of a batch
-wins. `wire` proves that bounded text stays within its budget, is a prefix of
+wins. `document_imports` models overlay precedence and ordered search.
+`wire` proves that bounded text stays within its budget, is a prefix of
 the text, and is the whole text when it fits. `outline` proves that the flat
 outline preserves source order and lists every declared name once. `edits`
 proves that editor positions are strictly ordered and that overlap is

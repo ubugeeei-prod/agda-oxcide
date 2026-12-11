@@ -45,6 +45,7 @@ val fmt : document -> (Fmt.edit list, Check.diagnostic) result
 val lint : document -> (Lint.report, Check.diagnostic) result
 val prove : document -> (Prove.t, Check.diagnostic) result
 val positions : document -> Index.t
+val max_steps : t -> int
 
 type statistics = { scans : int; parses : int; checks : int; proofs : int }
 

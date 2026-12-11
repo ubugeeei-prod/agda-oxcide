@@ -73,17 +73,44 @@ let read_file path limit =
       | Some length -> read_sized channel ~length ~limit
       | None -> read_channel channel limit)
 
+let read_import path ~limit =
+  match
+    Unix.openfile path [ Unix.O_RDONLY; Unix.O_NONBLOCK; Unix.O_CLOEXEC ] 0
+  with
+  | exception Unix.Unix_error (Unix.ENOENT, _, _) -> Ok None
+  | fd ->
+      let channel =
+        match Unix.in_channel_of_descr fd with
+        | channel -> channel
+        | exception error ->
+            Unix.close fd;
+            raise error
+      in
+      Fun.protect
+        ~finally:(fun () -> close_in_noerr channel)
+        (fun () ->
+          let stat = Unix.LargeFile.fstat fd in
+          if stat.st_kind <> Unix.S_REG then
+            Error (Io_error (path ^ ": expected a regular import file"))
+          else
+            let source =
+              if stat.st_size > 0L && stat.st_size <= Int64.of_int limit then
+                read_sized channel ~length:(Int64.to_int stat.st_size) ~limit
+              else read_channel channel limit
+            in
+            Result.map Option.some source)
+
 let read : type a. a Cli_io.input -> limit:int -> (a, read_error) result =
  fun input ~limit ->
   try
     match input with
     | Stdin -> read_channel stdin limit
     | File path -> read_file path limit
-    | Import path ->
-        if Sys.file_exists path then
-          Result.map Option.some (read_file path limit)
-        else Ok None
-  with Sys_error message -> Error (Io_error message)
+    | Import path -> read_import path ~limit
+  with
+  | Sys_error message -> Error (Io_error message)
+  | Unix.Unix_error (error, _, path) ->
+      Error (Io_error (path ^ ": " ^ Unix.error_message error))
 
 let channel = function Stdout -> stdout | Stderr -> stderr
 
@@ -100,9 +127,28 @@ let write_lsp_frame body =
   output_string stdout body;
   Stdlib.flush stdout
 
-let serve_lsp () =
+let serve_lsp includes =
   let workspace = Workspace.create ~hash_seed:(Random.bits ()) () in
-  Lsp.run (Lsp.create ~workspace ()) ~next:read_lsp_frame ~send:write_lsp_frame
+  let includes =
+    let cwd = Sys.getcwd () in
+    List.map
+      (fun path ->
+        if Filename.is_relative path then Filename.concat cwd path else path)
+      includes
+  in
+  let files : Lsp.files =
+    {
+      includes;
+      read =
+        (fun path ~limit ->
+          read (Import path) ~limit
+          |> Result.map_error (function
+               | Input_limit -> Check.Import_limit path
+               | Io_error message -> Check.Import_read message));
+    }
+  in
+  Lsp.run (Lsp.create ~workspace ()) ~files ~next:read_lsp_frame
+    ~send:write_lsp_frame
 
 let rec wait_for_linker pid =
   match Unix.waitpid [] pid with
