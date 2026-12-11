@@ -297,6 +297,7 @@ let rec expression output depth role (value : Parse.expr) =
   | Ellipsis -> node "ellipsis"
   | Idiom body -> wrap "idiom" body
   | Quote -> node "quote"
+  | Float -> node "float"
   | Equal (left, right) ->
       node "equal";
       nested "left" left;

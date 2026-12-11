@@ -731,7 +731,7 @@ two = Set
       rejects "x = (y" "expected right_paren";
       rejects "x : Set y : Set" "unexpected token";
       rejects "\xff" "lexical";
-      rejects "x = 1.5" "unsupported syntax");
+      rejects "x = 1." "expected a dotted term");
   it "should parse a do block with just a result expression" (fun () ->
       let parsed = parse "x = do y" in
       let tokens = Parse.tokens parsed in

@@ -510,7 +510,11 @@ let () =
       rejects "λ → x" "a lambda needs a binder";
       rejects "∀ → x" "a quantifier needs a binder";
       rejects "(x : A) y" "expected arrow";
-      rejects "1.5" "unsupported syntax";
+      (match (expression "f 1.5 -2.25").form with
+      | Concrete.Raw_app
+          [ _; { form = Concrete.Float; _ }; { form = Concrete.Float; _ } ] ->
+          ()
+      | _ -> fail "the floating-point literals were not kept");
       rejects "λ (x , y)" "expected arrow";
       rejects "∀ (x , y) → x" "unsupported syntax: pattern-matching binder";
       rejects "∀ () → x" "unsupported syntax: pattern-matching binder");

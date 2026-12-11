@@ -130,7 +130,8 @@ values = refl
   it "should refuse reflection until it is checked" (fun () ->
       rejects "x : ℕ\nx = quote x\n" "unsupported: reflection";
       rejects "unquoteDecl f = m\n" "unsupported: reflection";
-      rejects "macro\n  m : ℕ\n  m = 0\n" "unsupported: macros");
+      rejects "macro\n  m : ℕ\n  m = 0\n" "unsupported: macros";
+      rejects "x : ℕ\nx = 0.5\n" "unsupported: floating-point literals");
   it "should refuse overlapping fields and unfolding until they are checked"
     (fun () ->
       rejects "record R : Set₁ where\n  field\n    overlap ⦃ x ⦄ : Set\n"

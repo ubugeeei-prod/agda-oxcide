@@ -805,8 +805,12 @@ and atom cursor =
           && adjacent cursor (cursor.position - 1)
           && raw_kind cursor (cursor.position + 1) = Lex.Decimal
           && adjacent cursor cursor.position
-        then unsupported cursor "floating-point literal";
-        node cursor first Literal
+        then (
+          (* [0.5]: the digits, the point, and the fraction. *)
+          ignore (take cursor);
+          ignore (take cursor);
+          node cursor first Float)
+        else node cursor first Literal
     | Lex.Left_paren
       when raw_kind cursor (cursor.position + 1) = Lex.Bar
            && adjacent cursor cursor.position ->

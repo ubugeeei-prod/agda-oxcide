@@ -353,6 +353,7 @@ and infer e ctx (expr : Parse.expr) =
       fail e expr.first "this pattern syntax is not an expression"
   | Parse.Equal _ -> unsupported e expr.first "cubical face constraints"
   | Parse.Quote -> unsupported e expr.first "reflection"
+  | Parse.Float -> unsupported e expr.first "floating-point literals"
 
 and literal_application e ctx (expr : Parse.expr) converter raw type_ =
   let id = literal_converter e converter in

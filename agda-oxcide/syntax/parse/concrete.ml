@@ -34,6 +34,8 @@ and form =
   (* [quote], [quoteTerm], or [unquote]: a reflection keyword, applied to
      what follows it like a function. *)
   | Quote
+  (* [0.5]: a floating-point literal over its three tokens. *)
+  | Float
   | Do of do_statement list * expr
 
 and do_statement =
