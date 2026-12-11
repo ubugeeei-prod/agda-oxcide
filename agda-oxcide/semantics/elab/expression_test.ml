@@ -621,6 +621,34 @@ four = let g = λ {A = B} (x : B) → x in g {A = ℕ} 4
          t : ℕ\n\
          t = use (λ {A = B : ℕ} (x : B) → x)\n"
         "Nat !=< Set");
+  (* Agda checks an inferred lambda's body against a new metavariable,
+     which inserts the trailing hidden and instance arguments of a name or
+     application below the binders. Pinned Agda 2.8.0 accepts the first
+     module and rejects the others. *)
+  it "should insert the trailing arguments of an inferred lambda's body"
+    (fun () ->
+      let f = "f : ⦃ _ : ℕ ⦄ → ℕ\nf ⦃ n ⦄ = n\n" in
+      accepts
+        (f
+       ^ {|t : ℕ
+t = (λ ⦃ x ⦄ → f) ⦃ 3 ⦄
+u : ℕ
+u = let g = λ ⦃ x : ℕ ⦄ → f in g ⦃ 4 ⦄
+ok : t + u ≡ 7
+ok = refl
+|}
+        );
+      rejects
+        (f ^ "t : ℕ\nt = (λ (x : ℕ) → f) 3\n")
+        "No instance of type Nat was found in scope.";
+      rejects
+        (f ^ "t : ℕ\nt = (λ ⦃ x ⦄ ⦃ y ⦄ → f) ⦃ 3 ⦄ ⦃ 4 ⦄\n")
+        "Resolve instance argument of type Nat";
+      (* The hidden argument depends on the lambda's variable, which a
+         literal later instantiates, so it stays unsolved. *)
+      rejects
+        "id : {A : Set} → A → A\nid x = x\nt : ℕ\nt = (λ (x : ℕ) → id) 0 3\n"
+        "this implicit argument cannot be inferred");
   it "should infer a family from the rigid arguments of a polymorphic operand"
     (fun () ->
       accepts

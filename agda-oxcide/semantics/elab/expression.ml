@@ -1155,7 +1155,13 @@ and do_step e ctx (origin : Parse.expr) statement rest (result : Parse.expr) =
 
 and infer_lambda ?(shared = None) e ctx token names body =
   match names with
-  | [] -> infer e ctx body
+  | [] -> (
+      (* Agda checks the body against a new metavariable, which inserts the
+         trailing hidden and instance arguments of a name or application. *)
+      let term, type_ = infer e ctx body in
+      match body.form with
+      | Parse.Ident | Parse.Raw_app _ -> insert_implicit e ctx term type_
+      | _ -> (term, type_))
   | (name, spelling, visibility, annotation, irrelevant, erased, pattern, tactic)
     :: rest ->
       refuse_tactic e visibility tactic;
