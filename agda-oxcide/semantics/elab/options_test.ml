@@ -36,6 +36,10 @@ let () =
       assert_eq ~expected:(Some "Unrecognized option: -x") (error [ "-x" ]);
       assert_eq ~expected:(Some "Bad option in pragma: foo") (error [ "foo" ]);
       assert_eq ~expected:(Some "Bad option in pragma: -") (error [ "-" ]);
+      (* [--] ends the options, as in Agda's [getOpt]. *)
+      assert_eq ~expected:None (error [ "--" ]);
+      assert_eq ~expected:(Some "Bad option in pragma: --safe")
+        (error [ "-- --safe" ]);
       assert_eq
         ~expected:(Some "Option error: option `-W' requires an argument FLAG")
         (error [ "-W" ]);
@@ -79,6 +83,7 @@ let () =
       assert_eq ~expected:true
         (Option.is_some (unsafe [ "--safe --with-K --cubical-compatible" ]));
       assert_eq ~expected:None (unsafe [ "--safe --without-K --with-K" ]);
+      assert_eq ~expected:None (unsafe [ "--safe --cubical-compatible" ]);
       (* Large indices are unsafe with forced-argument recursion, which is on
          by default. *)
       assert_eq
@@ -197,6 +202,114 @@ let () =
         (unsupported [ "--cubical-compatible --with-K" ]);
       assert_eq ~expected:None (unsupported [ "--with-K --without-K" ]));
 
+  it "should start from Agda's default for every pragma flag" (fun () ->
+      (* Pinned Agda 2.8.0's defaults. Spelling the default changes nothing;
+         the other spelling is refused unless agx implements its effect. A
+         lane that implements an option moves it to [honoured]. *)
+      let honoured =
+        [
+          ("show-implicit", false);
+          ("show-irrelevant", false);
+          ("show-identity-substitutions", false);
+          ("sized-types", false);
+          ("guardedness", false);
+          ("level-universe", false);
+          ("prop", false);
+          ("universe-polymorphism", true);
+          ("import-sorts", true);
+          ("postfix-projections", true);
+          ("keep-pattern-variables", true);
+          ("backtracking-instance-search", false);
+          ("qualified-instances", true);
+          ("main", true);
+          ("caching", true);
+          ("print-pattern-synonyms", true);
+        ]
+      and refused =
+        [
+          ("forced-argument-recursion", true);
+          ("unicode", true);
+          ("allow-unsolved-metas", false);
+          ("allow-incomplete-matches", false);
+          ("positivity-check", true);
+          ("termination-check", true);
+          ("type-in-type", false);
+          ("omega-in-omega", false);
+          ("cumulativity", false);
+          ("two-level", false);
+          ("cohesion", false);
+          ("polarity", false);
+          ("injective-type-constructors", false);
+          ("irrelevant-projections", false);
+          ("experimental-irrelevance", false);
+          ("copatterns", true);
+          ("pattern-matching", true);
+          ("hidden-argument-puns", false);
+          ("eta-equality", true);
+          ("forcing", true);
+          ("projection-like", true);
+          ("rewriting", false);
+          ("guarded", false);
+          ("lossy-unification", false);
+          ("infer-absurd-clauses", true);
+          ("double-check", false);
+          ("auto-inline", false);
+          ("fast-reduce", true);
+          ("call-by-name", false);
+          ("load-primitives", true);
+          ("allow-exec", false);
+          ("save-metas", false);
+          ("keep-covering-clauses", false);
+          ("large-indices", false);
+          ("experimental-lazy-instances", false);
+        ]
+      in
+      let spell name value = (if value then "--" else "--no-") ^ name in
+      let differing =
+        List.concat_map
+          (fun (expected, flags) ->
+            List.concat_map
+              (fun (name, default) ->
+                let other = spell name (not default) in
+                [
+                  (spell name default, None);
+                  (other, if expected then Some other else None);
+                ]
+                |> List.filter (fun (word, wanted) ->
+                       unsupported [ word ] <> wanted)
+                |> List.map fst)
+              flags)
+          [ (false, honoured); (true, refused) ]
+      in
+      assert_eq ~show:(String.concat " ") ~expected:[] differing;
+      assert_eq ~expected:500 (Options.instance_search_depth Options.default);
+      assert_eq ~expected:0
+        (Options.instance_search_depth
+           (options [ "--instance-search-depth=0" ]));
+      assert_eq ~expected:12
+        (Options.instance_search_depth
+           (options [ "--instance-search-depth=12" ]));
+      (* Options that imply others, as Agda's accessors report them. *)
+      let cubical = options [ "--cubical" ] in
+      assert_eq ~expected:(true, true, true)
+        ( Options.cubical_compatible cubical,
+          Options.without_k cubical,
+          Options.two_level cubical );
+      assert_eq ~expected:true
+        (Options.backtracking_instance_search
+           (options [ "--overlapping-instances" ]));
+      assert_eq ~expected:false
+        (Options.import_sorts (options [ "--no-load-primitives" ]));
+      assert_eq ~expected:true
+        (Warnings.enabled (Options.warning_mode Options.default) CoverageIssue);
+      assert_eq ~expected:false
+        (Warnings.enabled
+           (Options.warning_mode (options [ "--allow-incomplete-matches" ]))
+           CoverageIssue);
+      assert_eq ~expected:false (Options.safe Options.default);
+      assert_eq ~expected:false (Options.without_k Options.default);
+      assert_eq ~expected:false (Options.cubical_compatible Options.default));
+
   it "should decide imports with Agda's infective and coinfective options"
     (fun () ->
       assert_eq ~expected:None (import [ "--safe" ] [ "--safe --without-K" ]);
@@ -235,6 +348,19 @@ let () =
               flag from a module which does not.")
         (import [] [ "--sized-types" ]);
       assert_eq ~expected:None (import [ "--guardedness" ] [ "--guardedness" ]);
+      (* Pinned Agda 2.8.0 refuses both imports. *)
+      assert_eq
+        ~expected:
+          (Some
+             "[CoInfectiveImport] Importing module M not using the \
+              --no-universe-polymorphism flag from a module which does.")
+        (import [ "--no-universe-polymorphism" ] []);
+      assert_eq
+        ~expected:
+          (Some
+             "[CoInfectiveImport] Importing module M not using the \
+              --no-cumulativity flag from a module which does.")
+        (import [] [ "--cumulativity" ]);
       (* Agda's --with-K turns erased matches back on after
          --cubical-compatible turned them off, which enables erasure. *)
       assert_eq
