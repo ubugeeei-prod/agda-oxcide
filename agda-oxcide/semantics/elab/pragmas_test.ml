@@ -35,8 +35,8 @@ data _≡_ {A : Set} (x : A) : A → Set where
      x"
   in
   it "should bind the IO builtin of the embedded module" (fun () ->
-      (* Agda.Builtin.IO declares its polarities, which only an embedded
-         module may, and binds a postulate as IO under --safe. *)
+      (* Agda.Builtin.IO declares its polarities, which --safe allows only
+         in an embedded module, and binds a postulate as IO under --safe. *)
       accepts ~options:"{-# OPTIONS --safe #-}\n"
         {|
 open import Agda.Builtin.IO
@@ -55,7 +55,9 @@ Action A = IO A
       rejects
         (binding "data Command (A : Set) : Set where")
         "The argument to BUILTIN IO must be a postulated name";
-      rejects "{-# POLARITY ℕ ++ #-}\n" "unsupported: pragma POLARITY");
+      (* A pragma for a name the block does not declare is ignored with a
+         warning, as in pinned Agda 2.8.0. *)
+      accepts "{-# POLARITY ℕ ++ #-}\n");
   it "should ensure that options restrict what is accepted" (fun () ->
       accepts ~options:"{-# OPTIONS --safe --without-K #-}\n" "x : ℕ\nx = 0\n";
       rejects ~options:"{-# OPTIONS --safe #-}\n" "postulate\n  A : Set\n"

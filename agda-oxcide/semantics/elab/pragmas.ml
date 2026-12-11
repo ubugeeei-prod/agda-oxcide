@@ -1720,10 +1720,9 @@ let pragma e ctx token =
            declaration"
   | [ "BUILTIN"; "REWRITE"; name ] -> Rewriting.bind_relation e token name
   | [ "BUILTIN"; builtin; name ] -> bind_builtin e token builtin name
-  | "POLARITY" :: _ when builtin_module e ->
-      (* Only Agda.Builtin.IO declares polarities. Without them the
-         positivity checker treats every argument of the postulate as an
-         unknown occurrence, which can only reject more datatypes. *)
+  | "POLARITY" :: _ ->
+      (* The block's pragmas were read before its declarations, and a
+         postulate reads its polarities when it is declared. *)
       ()
   | "REWRITE" :: names -> Rewriting.add_rules e ctx token names
   | [ (("INLINE" | "NOINLINE") as word); name ]

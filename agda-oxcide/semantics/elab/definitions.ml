@@ -696,7 +696,10 @@ let declare_signature ?(irrelevant = false) ?(erased = false)
     Ids.replace e.session.erased id ());
   if postulate then (
     Ids.remove e.session.seals id;
-    (Core.global e.core id).definition <- Axiom)
+    (Core.global e.core id).definition <- Axiom;
+    Option.iter
+      (Positivity.declare_polarities e name id ~prefix:ctx.level)
+      (Names.find_opt spelling e.polarity_pragmas))
   else (
     e.pending <- (id, name) :: e.pending;
     if limit > mark then e.deferred <- (id, mark, limit) :: e.deferred);

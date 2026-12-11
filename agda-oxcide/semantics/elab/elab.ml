@@ -423,6 +423,7 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       file_scope = true;
       file_aliases = Scope.no_names ();
       fixities = Scope.no_names ();
+      polarity_pragmas = Scope.no_names ();
       delayed_syntax = [];
       field_notations = [];
       pending = [];

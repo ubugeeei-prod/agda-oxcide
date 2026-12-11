@@ -590,6 +590,10 @@ type state = {
   mutable file_scope : bool;
   mutable file_aliases : (string list * entity Scope.t) list Names.t;
   mutable fixities : Mixfix.fixity Names.t;
+  (* The POLARITY pragmas of the innermost block, Agda's [scopePolarities]:
+     the occurrences each declares for a name the block declares. A
+     postulate of that name reads them when it is declared. *)
+  mutable polarity_pragmas : occurrence list Names.t;
   (* [syntax] declarations of this block whose target is declared later. *)
   mutable delayed_syntax : delayed_syntax list;
   (* During a record telescope, a field's notation belongs to its slot. *)

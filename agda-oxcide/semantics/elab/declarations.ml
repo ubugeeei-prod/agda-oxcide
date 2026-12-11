@@ -145,6 +145,11 @@ let rec declarations_hiding ?(keyword = false) e ctx
     (list : Parse.declaration list) (on_anonymous @ local) =
   let fixities = e.fixities in
   e.fixities <- declared_fixities e fixities list;
+  (* A keyword block shares the POLARITY pragmas of the block around it,
+     which looked into it. *)
+  let polarity_pragmas = e.polarity_pragmas in
+  if not keyword then
+    e.polarity_pragmas <- Declaration_warnings.polarities e list;
   let delayed = e.delayed_syntax in
   e.delayed_syntax <- [];
   let ctx = ref ctx in
@@ -196,6 +201,7 @@ let rec declarations_hiding ?(keyword = false) e ctx
   retry_postponed_definitions ~final:true e;
   e.postponed_definitions <- outer_postponed;
   e.fixities <- fixities;
+  e.polarity_pragmas <- polarity_pragmas;
   (* A keyword block shares the names of the block around it. *)
   (match e.delayed_syntax with
   | { declaration; _ } :: _ when not keyword -> (
@@ -674,7 +680,13 @@ and postulates e ctx ~instance (inner : Parse.declaration list) =
           e.private_ <- true;
           postulates e ctx ~instance children;
           e.private_ <- private_
-      | Parse.Pragma -> pragma e ctx inner.token
+      | Parse.Pragma -> (
+          match Declaration_warnings.pragma_words e inner.token with
+          | "POLARITY" :: _ ->
+              fail e inner.token
+                "A `postulate` block can only contain type signatures, \
+                 possibly under keywords `instance` and `private`"
+          | _ -> pragma e ctx inner.token)
       | _ -> fail e inner.token "only type signatures can be postulated")
     inner
 

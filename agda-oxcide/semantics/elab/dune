@@ -658,6 +658,7 @@
  (public_name agx-semantics.declarations)
  (modules declarations)
  (libraries
+  agx-semantics.declaration_warnings
   agx-mixfix
   agx-syntax.lex
   agx-syntax.parse

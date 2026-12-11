@@ -111,6 +111,57 @@ data Bad : Set where
   bad : Not Bad → Bad
 |}
         "Bad is not strictly positive");
+  it "should read the occurrences that a POLARITY pragma declares" (fun () ->
+      (* Each verdict and message is pinned Agda 2.8.0's. *)
+      let with_pragma ?(arguments = "Set → Set") pragma field =
+        "postulate F : " ^ arguments ^ "\n{-# POLARITY F " ^ pragma
+        ^ " #-}\ndata D : Set where\n  c : " ^ field ^ " → D\n"
+      in
+      accepts (with_pragma "++" "F D");
+      accepts (with_pragma "_" "F (D → ⊥)");
+      rejects (with_pragma "+" "F D")
+        "D is not strictly positive, because it occurs in the first argument \
+         of F in the type of the constructor c in the definition of D";
+      rejects
+        (with_pragma "-" "F (F D)")
+        "D is not strictly positive, because it occurs in the first argument \
+         of F in the first argument of F in the type of the constructor c in \
+         the definition of D";
+      (* An unknown polarity reads as [*]. *)
+      rejects (with_pragma "x" "F D") "D is not strictly positive";
+      (* An argument without a polarity is used in arbitrary ways. *)
+      rejects
+        (with_pragma ~arguments:"Set → Set → Set" "++" "F ℕ D")
+        "D is not strictly positive, because it occurs in the second argument \
+         of F";
+      accepts (with_pragma ~arguments:"Set → Set → Set" "++ *" "F D ℕ");
+      (* The pragma may follow the datatype that uses the postulate. *)
+      accepts
+        "postulate F : Set → Set\n\
+         data D : Set where\n\
+        \  c : F D → D\n\
+         {-# POLARITY F ++ #-}\n";
+      (* A postulate of a parameterised module takes its parameters first,
+         and an application of the module keeps the polarities. *)
+      accepts
+        "module N (A : Set) where\n\
+        \  postulate G : Set → Set\n\
+        \  {-# POLARITY G ++ #-}\n\
+         open N ℕ\n\
+         data D : Set where\n\
+        \  c : G D → D\n";
+      (* A pragma for a function or a datatype has no effect. *)
+      rejects
+        "F : Set → Set\n\
+         F X = X → ⊥\n\
+         {-# POLARITY F ++ #-}\n\
+         data D : Set where\n\
+        \  c : F D → D\n"
+        "D is not strictly positive, because it occurs to the left of an arrow \
+         in the type of the constructor c";
+      (* Agda.Builtin.IO declares IO strictly positive in both arguments. *)
+      accepts
+        "open import Agda.Builtin.IO\ndata D : Set where\n  c : IO D → D\n");
   it "should ensure that positivity passes through positive parameters"
     (fun () ->
       accepts

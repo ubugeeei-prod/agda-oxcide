@@ -35,8 +35,12 @@ let trigger options (warning : Warnings.name) =
   | EmptyAbstract | EmptyPrivate | EmptyInstance | EmptyMutual | EmptyPostulate
   | EmptyPrimitive | EmptyGeneralize | EmptyField | EmptyMacro | EmptyWhere
   | HiddenGeneralize | UselessAbstract | UselessPrivate | UselessInstance
-  | OpenImportAbstract | OpenImportPrivate | UnknownNamesInFixityDecl ->
+  | OpenImportAbstract | OpenImportPrivate | UnknownNamesInFixityDecl
+  | EmptyPolarityPragma | PolarityPragmasButNotPostulates
+  | UnknownNamesInPolarityPragmas ->
       Decided
+  (* Reported when a postulate reads the polarities of its pragma. *)
+  | TooManyPolarities -> Decided
   (* Reported when an instance is registered, and refused for instance
      constructors and fields. *)
   | InstanceWithExplicitArg | WrongInstanceDeclaration -> Decided
@@ -122,9 +126,6 @@ let trigger options (warning : Warnings.name) =
   | EmptyConstructor | InvalidConstructorBlock -> Around [ lone_constructors ]
   | CantGeneralizeOverSorts -> Around [ "variable" ]
   | UselessMacro -> Around [ "macro" ]
-  | EmptyPolarityPragma | PolarityPragmasButNotPostulates
-  | UnknownNamesInPolarityPragmas | TooManyPolarities ->
-      Around (pragmas [ "POLARITY" ])
   | InvalidCatchallPragma -> Around (pragmas [ "CATCHALL" ])
   | InvalidCoverageCheckPragma -> Around (pragmas [ "NON_COVERING" ])
   | InvalidNoPositivityCheckPragma -> Around (pragmas [ "NO_POSITIVITY_CHECK" ])

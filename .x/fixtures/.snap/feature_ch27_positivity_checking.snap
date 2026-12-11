@@ -21,11 +21,11 @@ ex20_skip_before_block	accept	unsupported	ch27_positivity_checking/ex20_skip_bef
 ex21_skip_forward_declared	accept	unsupported	ch27_positivity_checking/ex21_skip_forward_declared.agda:14:1: typing: unsupported: pragma NO_POSITIVITY_CHECK
 ex22_skip_only_marked	reject	unsupported	ch27_positivity_checking/ex22_skip_only_marked.agda:8:1: typing: unsupported: pragma NO_POSITIVITY_CHECK
 ex23_skip_under_safe	reject	rejected	ch27_positivity_checking/ex23_skip_under_safe.agda:10:1: typing: [SafeFlagNoPositivityCheck] Cannot use NO_POSITIVITY_CHECK pragma with safe flag.
-ex24_polarity_pragma	accept	unsupported	ch27_positivity_checking/ex24_polarity_pragma.agda:11:1: typing: unsupported: pragma POLARITY
-ex25_polarity_kinds	accept	unsupported	ch27_positivity_checking/ex25_polarity_kinds.agda:13:1: typing: unsupported: pragma POLARITY
-ex26_polarity_negative	reject	unsupported	ch27_positivity_checking/ex26_polarity_negative.agda:10:1: typing: unsupported: pragma POLARITY
-ex27_polarity_false_proof	accept	unsupported	ch27_positivity_checking/ex27_polarity_false_proof.agda:14:1: typing: unsupported: pragma POLARITY
+ex24_polarity_pragma	accept	accepted
+ex25_polarity_kinds	accept	accepted
+ex26_polarity_negative	reject	rejected	ch27_positivity_checking/ex26_polarity_negative.agda:13:7: typing: D is not strictly positive, because it occurs in the first argument of F in the type of the constructor c in the definition of D
+ex27_polarity_false_proof	accept	accepted
 ex28_polarity_under_safe	reject	rejected	ch27_positivity_checking/ex28_polarity_under_safe.agda:8:1: typing: postulates are not allowed with --safe
-ex29_polarity_too_many	reject	unsupported	ch27_positivity_checking/ex29_polarity_too_many.agda:12:1: typing: unsupported: --warning=error, as agx does not decide the warning EmptyPolarityPragma
+ex29_polarity_too_many	reject	rejected	ch27_positivity_checking/ex29_polarity_too_many.agda:10:3: typing: [TooManyPolarities] 1 too many polarities given in the POLARITY pragma for F
 ex30_projected_copattern_value	accept	accepted
 ex31_projected_copattern_negative	reject	rejected	ch27_positivity_checking/ex31_projected_copattern_negative.agda:17:1: typing: D is not strictly positive, because it occurs to the left of an arrow in the definition of W-unbox, which occurs in the de

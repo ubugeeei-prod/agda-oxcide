@@ -663,6 +663,20 @@ and analyse e root =
 
 let name e id = Core.short_name (Core.global e.core id).name
 
+(* The occurrences a POLARITY pragma declares for postulate [id], after the
+   [prefix] arguments of the enclosing context, which upstream's [abstract]
+   makes [Mixed]. Upstream warns about polarities beyond the arguments of
+   the type and keeps them; no occurrence reads them. *)
+let declare_polarities e token id ~prefix occurrences =
+  let given = List.length occurrences in
+  let arguments = arity e id - prefix in
+  if given > arguments then
+    warn e token TooManyPolarities
+      (string_of_int (given - arguments)
+      ^ " too many polarities given in the POLARITY pragma for " ^ name e id);
+  Ids.replace e.session.occurrences id
+    (Array.append (Array.make prefix Mixed) (Array.of_list occurrences))
+
 let nth = function
   | 0 -> "first"
   | 1 -> "second"
