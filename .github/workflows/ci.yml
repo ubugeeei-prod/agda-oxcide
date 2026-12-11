@@ -5,13 +5,24 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # Pushes to main cancel each other, so verify main on a fixed schedule too.
+  schedule:
+    - cron: '23 */2 * * *'
 
 permissions:
   contents: read
 
+# Each event has its own group: newer pushes cancel older pushes, while
+# scheduled and dispatched runs always finish.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+
+# Toolchain sticky disks are keyed by everything that defines them and are
+# committed once, by the first successful job that formats them. Pull requests
+# read them but never commit.
+env:
+  TOOLCHAIN_DISK_COMMIT: ${{ github.event_name == 'pull_request' && 'false' || 'if-missing' }}
 
 jobs:
   provenance:
@@ -42,7 +53,6 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
-      - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
       - name: Record the actual execution environment
         run: |
           mkdir -p .tools/check_logs
@@ -53,55 +63,54 @@ jobs:
             free -b
             cat /sys/fs/cgroup/cpu.max || true
           } > .tools/check_logs/environment.txt
-      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+      - uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
-          primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
-          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-          gc-max-store-size-linux: 5G
-      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
-        id: opam-cache
+          key: agx-nix-v1-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          path: /nix
+          commit: ${{ env.TOOLCHAIN_DISK_COMMIT }}
+      - uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
+      - name: Plan the pinned developer environment
+        run: mkdir -p .tools && nix run .#x -- --plan setup > .tools/setup_plan
+      - uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
-          path: |
-            ~/.opam
-            _opam
-          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.x/x.ml', 'flake.nix', 'flake.lock') }}
-          restore-keys: |
-            opam-${{ runner.os }}-${{ runner.arch }}-
+          key: agx-opam-v2-${{ runner.arch }}-${{ hashFiles('.tools/setup_plan', 'flake.nix', 'flake.lock') }}
+          path: ~/.agx_opam
+          commit: ${{ env.TOOLCHAIN_DISK_COMMIT }}
+      # One disk holds the opam root and the local switch. opam refuses to
+      # create a switch in an existing directory and treats a switch inside
+      # its root as a global one, so both are linked from beside the root.
+      - name: Link the retained opam root and local switch
+        run: |
+          mkdir -p ~/.agx_opam/root
+          ln -s ~/.agx_opam/root ~/.opam
+          test ! -d ~/.agx_opam/_opam || ln -s ~/.agx_opam/_opam _opam
       - name: Build and retain the pinned developer environment
         shell: bash
         run: nix run .#x -- setup
-      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
-        id: cranelift-cache
+      - name: Retain a freshly built local switch
+        if: env.TOOLCHAIN_DISK_COMMIT != 'false'
+        run: test -L _opam || cp -a _opam ~/.agx_opam/
+      - uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
-          path: |
-            ~/.cargo/registry
-            .tools/cranelift
-          key: cranelift-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('agda-oxcide/native/cranelift/Cargo.toml', 'agda-oxcide/native/cranelift/Cargo.lock', 'flake.nix', 'flake.lock') }}
+          key: agx-cargo-registry-v1-${{ runner.arch }}-${{ hashFiles('agda-oxcide/native/cranelift/Cargo.toml', 'agda-oxcide/native/cranelift/Cargo.lock') }}
+          path: ~/.cargo/registry
+          commit: ${{ env.TOOLCHAIN_DISK_COMMIT }}
+      - uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: agx-cranelift-v1-${{ runner.arch }}-${{ hashFiles('agda-oxcide/native/cranelift/Cargo.toml', 'agda-oxcide/native/cranelift/Cargo.lock', 'flake.nix', 'flake.lock') }}
+          path: .tools/cranelift
+          commit: ${{ env.TOOLCHAIN_DISK_COMMIT }}
       - name: Check build, formatting, fixtures, specifications, and native tests
         run: nix run .#x -- check --full --no-cache
       - name: Render verified progress evidence
         run: nix run .#x -- dashboard --output .tools/check_logs/dashboard.svg
-      - uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cranelift-cache.outputs.cache-hit != 'true'
-        with:
-          path: |
-            ~/.cargo/registry
-            .tools/cranelift
-          key: ${{ steps.cranelift-cache.outputs.cache-primary-key }}
-      - uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.opam-cache.outputs.cache-hit != 'true'
-        with:
-          path: |
-            ~/.opam
-            _opam
-          key: ${{ steps.opam-cache.outputs.cache-primary-key }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: matrix.arch == 'x64' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: matrix.arch == 'x64' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           node-version: '24.22.2'
           package-manager-cache: false
       - name: Record agx benchmarks
-        if: matrix.arch == 'x64' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: matrix.arch == 'x64' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           AGX_BENCH_RUNNER: ${{ matrix.runner }}
           AGX_BENCH_SUITE: general
@@ -126,22 +135,33 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
-      - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
-      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+      - uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
-          primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
-          save: false
-      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+          key: agx-nix-v1-${{ runner.arch }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          path: /nix
+          commit: ${{ env.TOOLCHAIN_DISK_COMMIT }}
+      - uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
+      - name: Plan the pinned developer environment
+        run: mkdir -p .tools && nix run .#x -- --plan setup > .tools/setup_plan
+      - uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
-          path: |
-            ~/.opam
-            _opam
-          key: opam-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.x/x.ml', 'flake.nix', 'flake.lock') }}
-          restore-keys: |
-            opam-${{ runner.os }}-${{ runner.arch }}-
+          key: agx-opam-v2-${{ runner.arch }}-${{ hashFiles('.tools/setup_plan', 'flake.nix', 'flake.lock') }}
+          path: ~/.agx_opam
+          commit: ${{ env.TOOLCHAIN_DISK_COMMIT }}
+      # One disk holds the opam root and the local switch. opam refuses to
+      # create a switch in an existing directory and treats a switch inside
+      # its root as a global one, so both are linked from beside the root.
+      - name: Link the retained opam root and local switch
+        run: |
+          mkdir -p ~/.agx_opam/root
+          ln -s ~/.agx_opam/root ~/.opam
+          test ! -d ~/.agx_opam/_opam || ln -s ~/.agx_opam/_opam _opam
       - name: Build and retain the pinned developer environment
         shell: bash
         run: nix run .#x -- setup
+      - name: Retain a freshly built local switch
+        if: env.TOOLCHAIN_DISK_COMMIT != 'false'
+        run: test -L _opam || cp -a _opam ~/.agx_opam/
       - name: Establish the upstream oracle smoke baseline
         run: nix run .#x -- oracle
       - name: Retain oracle evidence
