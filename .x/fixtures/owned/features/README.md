@@ -47,7 +47,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch29_sort_system`](ch29_sort_system/README.md) — Sort System | 15 | 9 | 6 | 2 | 4 | 5 |  |  | 4 |  |
 | [`ch30_cumulativity`](ch30_cumulativity/README.md) — Cumulativity | 9 | 5 | 4 | 1 | 2 | 6 |  |  |  |  |
 | [`ch31_prop`](ch31_prop/README.md) — Prop | 18 | 10 | 8 |  | 1 | 17 |  |  |  |  |
-| [`ch32_without_k`](ch32_without_k/README.md) — Without K | 17 | 10 | 7 | 10 | 4 |  |  | 3 |  |  |
+| [`ch32_without_k`](ch32_without_k/README.md) — Without K | 17 | 10 | 7 | 10 | 5 |  |  | 2 |  |  |
 | [`ch33_safe_agda`](ch33_safe_agda/README.md) — Safe Agda | 29 | 4 | 25 | 4 | 2 | 19 |  | 4 |  |  |
 | [`ch34_irrelevance`](ch34_irrelevance/README.md) — Irrelevance | 19 | 8 | 11 | 6 | 10 | 3 |  |  |  |  |
 | [`ch35_runtime_irrelevance`](ch35_runtime_irrelevance/README.md) — Run-time Irrelevance | 17 | 9 | 8 |  | 1 | 14 |  |  | 2 |  |
@@ -66,7 +66,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 20 | 13 | 7 |  | 7 | 2 |  |  | 11 |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 11 | 1 |  |  | 1 | 3 |  |
-| **Total** | 973 | 561 | 412 | 301 | 231 | 326 | 1 | 22 | 92 |  |
+| **Total** | 973 | 561 | 412 | 301 | 232 | 326 | 1 | 21 | 92 |  |
 
 ## Wrongly accepted (known)
 
@@ -86,7 +86,6 @@ agx accepts these modules although pinned Agda rejects them. Each is a soundness
 - `.x/fixtures/owned/features/ch27_positivity_checking/ex12_cycle_two_types.agda`: positivity lane: positivity is checked across the types of a mutual block
 - `.x/fixtures/owned/features/ch32_without_k/ex11_k_helper_imported.agda`: options lane: a --without-K module cannot import one without it (CoInfectiveImport)
 - `.x/fixtures/owned/features/ch32_without_k/ex13_structural_descent.agda`: data-sort lane: without K, the termination order does not descend through equality proofs
-- `.x/fixtures/owned/features/ch32_without_k/ex16_small_equality_rejected.agda`: data-sort lane: without K, an index sort must fit the datatype's sort (NotLeqSort)
 - `.x/fixtures/owned/features/ch33_safe_agda/ex13_sized_types.agda`: options lane: --safe forbids --sized-types
 - `.x/fixtures/owned/features/ch33_safe_agda/ex17_cubical_compatible_k.agda`: options lane: --cubical-compatible and --with-K are inconsistent
 - `.x/fixtures/owned/features/ch33_safe_agda/ex25_compile_pragma.agda`: options lane: --safe forbids COMPILE pragmas

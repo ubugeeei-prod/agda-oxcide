@@ -13,6 +13,37 @@ let rec flatten_instances (declarations : Parse.declaration list) =
       | _ -> [ declaration ])
     declarations
 
+(* Without K, every index type must fit in the datatype's sort: matching on
+   a small family indexed by a large type would otherwise decide equations
+   between large values. A datatype in [Prop l] is compared as [Set l]. The
+   sort cannot depend on the indices, so it is valid under all of them. *)
+let index_sorts e inner (signature : Parse.expr) type_ sort =
+  let sort =
+    match sort with VProposition level -> VUniverse level | sort -> sort
+  in
+  let rec check ctx type_ =
+    match Core.force e.core type_ with
+    | VPi (binder, domain, closure) ->
+        let index_sort =
+          try Kernel.core_sort e ctx (quote e ctx domain)
+          with Kernel.Ill_typed reason ->
+            fail e signature.first
+              ("the sort of the index " ^ show e ctx domain ^ " is not known: "
+             ^ reason)
+        in
+        if not (Core.sort_leq e.core ctx.level index_sort sort) then
+          fail e signature.first
+            ("without K, the index " ^ show e ctx domain ^ " of sort "
+            ^ show e ctx (VSort index_sort)
+            ^ " does not fit in the datatype's sort " ^ show e ctx (VSort sort)
+            );
+        check
+          (bind e ctx binder.name binder domain)
+          (Core.instantiate e.core closure (VRigid (ctx.level, [])))
+    | _ -> ()
+  in
+  check inner type_
+
 let data_header ?(is_record = false) e ctx token name params
     (signature : Parse.expr) =
   let mark = Core.meta_count e.core in
@@ -51,6 +82,7 @@ let data_header ?(is_record = false) e ctx token name params
         "the sort of a datatype cannot depend on its indices"
   done;
   finish_declaration e mark;
+  if e.without_k then index_sorts e inner signature (eval e inner term) sort;
   let spelling = text e name in
   fresh e name spelling Definition;
   let closed = close inner term in

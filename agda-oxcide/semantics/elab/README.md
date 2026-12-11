@@ -130,7 +130,9 @@ fields from the original value, and infers omitted hidden and instance
 fields against the updated telescope.
 
 A datatype must be strictly positive and its constructors must fit its
-universe. A group of functions must pass size-change termination checking over
+universe. With `--without-K` or `--cubical-compatible`, the type of each of
+its indices must fit there too. A datatype in `Prop ℓ` is compared as
+`Set ℓ`. A group of functions must pass size-change termination checking over
 structural orderings before anything else may depend on it. Call arguments are
 compared as written: variables, constructors, and solved metavariables are
 looked through, and nothing is reduced. Missing definitions, duplicate
@@ -173,8 +175,7 @@ rules, and cubical features. Each is an explicit error. String and character
 literal patterns are supported.
 
 Known gaps against Agda that are *not* errors yet: injectivity of indexed
-constructors is not restricted under `--without-K`, and the sorts of datatype
-indices are not checked against the datatype's sort. The
+constructors is not restricted under `--without-K`. The
 [open soundness fixes](../../roadmap.md#open-soundness-fixes) in the roadmap,
 such as positivity across a mutual block, are further gaps of this kind.
 

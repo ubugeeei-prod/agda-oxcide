@@ -18,7 +18,6 @@ ch24_copatterns/ex15_ambiguous_projection.agda: parity-gap lane: an overloaded p
 ch27_positivity_checking/ex12_cycle_two_types.agda: positivity lane: positivity is checked across the types of a mutual block
 ch32_without_k/ex11_k_helper_imported.agda: options lane: a --without-K module cannot import one without it (CoInfectiveImport)
 ch32_without_k/ex13_structural_descent.agda: data-sort lane: without K, the termination order does not descend through equality proofs
-ch32_without_k/ex16_small_equality_rejected.agda: data-sort lane: without K, an index sort must fit the datatype's sort (NotLeqSort)
 ch33_safe_agda/ex13_sized_types.agda: options lane: --safe forbids --sized-types
 ch33_safe_agda/ex17_cubical_compatible_k.agda: options lane: --cubical-compatible and --with-K are inconsistent
 ch33_safe_agda/ex25_compile_pragma.agda: options lane: --safe forbids COMPILE pragmas

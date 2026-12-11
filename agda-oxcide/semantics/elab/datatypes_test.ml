@@ -152,6 +152,35 @@ data Σ {a b} (A : Set a) (B : A → Set b) : Set (a ⊔ b) where
 |});
   it "should ensure that constructors must fit the datatype's universe"
     constructors_must_fit_the_datatype's_universe;
+  it "should keep index types inside the datatype's sort without K" (fun () ->
+      let without_k = "{-# OPTIONS --without-K #-}\n" in
+      let small_equality =
+        {|
+data _≡₀_ {ℓ} {A : Set ℓ} (x : A) : A → Set where
+  refl : x ≡₀ x
+|}
+      in
+      rejects ~options:without_k small_equality
+        "without K, the index A of sort Set ℓ does not fit in the datatype's \
+         sort Set";
+      accepts small_equality;
+      rejects
+        ~options:"{-# OPTIONS --cubical-compatible #-}\n"
+        "data Small : Set → Set where\n"
+        "without K, the index Set of sort Set₁ does not fit";
+      accepts ~options:without_k
+        {|
+open import Agda.Primitive using (Level; lsuc; _⊔_)
+data _≡ˡ_ {ℓ} {A : Set ℓ} (x : A) : A → Set ℓ where
+  refl : x ≡ˡ x
+data Lifted : Level → Set where
+  lifted : ∀ {ℓ} → Lifted ℓ
+data Joined {a b} {A : Set a} : A → Set (a ⊔ b) where
+data Large : Set → Set₁ where
+  large : Large ℕ
+data Vec (A : Set) : ℕ → Set where
+  [] : Vec A zero
+|});
   it "should ensure that a signature can precede the constructors" (fun () ->
       accepts
         {|
