@@ -19,13 +19,13 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch01_lexical_structure`](ch01_lexical_structure/README.md) — Lexical Structure | 26 | 13 | 13 | 12 | 13 |  |  |  | 1 |  |
 | [`ch02_core_language`](ch02_core_language/README.md) — Core language | 24 | 13 | 11 | 13 | 11 |  |  |  |  |  |
 | [`ch03_function_types`](ch03_function_types/README.md) — Function Types | 14 | 9 | 5 | 9 | 5 |  |  |  |  |  |
-| [`ch04_lambda_abstraction`](ch04_lambda_abstraction/README.md) — Lambda Abstraction | 25 | 17 | 8 | 12 | 8 | 1 |  |  | 4 |  |
+| [`ch04_lambda_abstraction`](ch04_lambda_abstraction/README.md) — Lambda Abstraction | 25 | 17 | 8 | 13 | 8 | 1 |  |  | 3 |  |
 | [`ch05_implicit_arguments`](ch05_implicit_arguments/README.md) — Implicit Arguments | 20 | 13 | 7 | 9 | 6 | 3 |  |  | 2 |  |
 | [`ch06_telescopes`](ch06_telescopes/README.md) — Telescopes | 19 | 15 | 4 | 14 | 4 |  |  |  | 1 |  |
 | [`ch07_function_definitions`](ch07_function_definitions/README.md) — Function Definitions | 23 | 15 | 8 | 12 | 7 | 1 |  |  | 3 |  |
 | [`ch08_datatypes`](ch08_datatypes/README.md) — Data Types | 18 | 11 | 7 | 10 | 7 | 1 |  |  |  |  |
-| [`ch09_recordtypes`](ch09_recordtypes/README.md) — Record Types | 40 | 28 | 12 | 18 | 10 | 4 |  |  | 8 |  |
-| [`ch10_letandwhere`](ch10_letandwhere/README.md) — Local Definitions: let and where | 25 | 18 | 7 | 15 | 5 | 4 |  |  | 1 |  |
+| [`ch09_recordtypes`](ch09_recordtypes/README.md) — Record Types | 40 | 28 | 12 | 21 | 12 |  |  |  | 7 |  |
+| [`ch10_letandwhere`](ch10_letandwhere/README.md) — Local Definitions: let and where | 25 | 18 | 7 | 15 | 6 | 3 |  |  | 1 |  |
 | [`ch11_mutualrecursion`](ch11_mutualrecursion/README.md) — Mutual Recursion | 16 | 10 | 6 | 7 | 5 | 3 |  |  | 1 |  |
 | [`ch12_postulates`](ch12_postulates/README.md) — Postulates | 10 | 7 | 3 | 4 | 3 | 1 |  |  | 2 |  |
 | [`ch13_modulesystem`](ch13_modulesystem/README.md) — Module System | 42 | 26 | 16 | 26 | 15 | 1 |  |  |  |  |
@@ -34,12 +34,12 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch16_syntactic_sugar`](ch16_syntactic_sugar/README.md) — Syntactic Sugar | 19 | 12 | 7 | 6 | 5 | 4 |  |  | 4 |  |
 | [`ch17_patternsynonyms`](ch17_patternsynonyms/README.md) — Pattern Synonyms | 12 | 5 | 7 | 5 | 7 |  |  |  |  |  |
 | [`ch18_literal_overloading`](ch18_literal_overloading/README.md) — Literal Overloading | 12 | 6 | 6 | 2 | 6 |  |  |  | 4 |  |
-| [`ch19_built_ins`](ch19_built_ins/README.md) — Built-ins | 42 | 27 | 15 | 11 | 11 | 14 | 1 |  | 5 |  |
+| [`ch19_built_ins`](ch19_built_ins/README.md) — Built-ins | 42 | 27 | 15 | 12 | 11 | 13 | 1 |  | 5 |  |
 | [`ch20_abstractdefinitions`](ch20_abstractdefinitions/README.md) — Abstract definitions | 18 | 8 | 10 | 8 | 9 | 1 |  |  |  |  |
 | [`ch21_opaquedefinitions`](ch21_opaquedefinitions/README.md) — Opaque definitions | 16 | 8 | 8 | 8 | 6 | 2 |  |  |  |  |
 | [`ch22_generalization_of_declared_variables`](ch22_generalization_of_declared_variables/README.md) — Generalization of Declared Variables | 22 | 17 | 5 | 14 | 4 | 2 |  |  | 2 |  |
-| [`ch23_withabstraction`](ch23_withabstraction/README.md) — With-Abstraction | 29 | 19 | 10 | 15 | 10 | 2 |  |  | 2 |  |
-| [`ch24_copatterns`](ch24_copatterns/README.md) — Copatterns | 15 | 10 | 5 | 8 | 4 | 2 |  |  | 1 |  |
+| [`ch23_withabstraction`](ch23_withabstraction/README.md) — With-Abstraction | 29 | 19 | 10 | 17 | 10 | 1 |  |  | 1 |  |
+| [`ch24_copatterns`](ch24_copatterns/README.md) — Copatterns | 15 | 10 | 5 | 10 | 5 |  |  |  |  |  |
 | [`ch25_coverage_checking`](ch25_coverage_checking/README.md) — Coverage Checking | 25 | 14 | 11 | 12 | 10 | 2 |  |  | 1 |  |
 | [`ch26_termination_checking`](ch26_termination_checking/README.md) — Termination Checking | 24 | 11 | 13 | 6 | 12 | 6 |  |  |  |  |
 | [`ch27_positivity_checking`](ch27_positivity_checking/README.md) — Positivity Checking | 29 | 12 | 17 | 4 | 14 | 11 |  |  |  |  |
@@ -56,9 +56,9 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch38_instancearguments`](ch38_instancearguments/README.md) — Instance Arguments | 20 | 12 | 8 | 2 | 7 | 1 |  |  | 10 |  |
 | [`ch39_lossy_unification`](ch39_lossy_unification/README.md) — Lossy Unification | 8 | 5 | 3 | 1 | 2 | 5 |  |  |  |  |
 | [`ch40_rewriting`](ch40_rewriting/README.md) — Rewriting | 16 | 9 | 7 |  | 1 | 15 |  |  |  |  |
-| [`ch41_pragmas`](ch41_pragmas/README.md) — Pragmas | 19 | 10 | 9 | 3 | 2 | 13 |  |  | 1 |  |
-| [`ch42_coinduction`](ch42_coinduction/README.md) — Coinduction | 20 | 12 | 8 |  | 1 | 15 |  |  | 4 |  |
-| [`ch43_sized_types`](ch43_sized_types/README.md) — Sized Types | 16 | 9 | 7 |  | 6 | 1 |  |  | 9 |  |
+| [`ch41_pragmas`](ch41_pragmas/README.md) — Pragmas | 19 | 10 | 9 | 4 | 3 | 11 |  |  | 1 |  |
+| [`ch42_coinduction`](ch42_coinduction/README.md) — Coinduction | 20 | 12 | 8 | 12 | 8 |  |  |  |  |  |
+| [`ch43_sized_types`](ch43_sized_types/README.md) — Sized Types | 16 | 9 | 7 |  | 7 |  |  |  | 9 |  |
 | [`ch44_guarded`](ch44_guarded/README.md) — Guarded Type Theory | 10 | 5 | 5 |  |  | 10 |  |  |  |  |
 | [`ch45_cubical`](ch45_cubical/README.md) — Cubical | 28 | 15 | 13 |  | 2 | 26 |  |  |  |  |
 | [`ch46_cubical_compatible`](ch46_cubical_compatible/README.md) — Cubical compatible | 9 | 5 | 4 | 4 | 2 | 3 |  |  |  |  |
@@ -66,7 +66,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 20 | 13 | 7 |  | 7 | 2 |  |  | 11 |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 11 | 2 |  |  |  | 3 |  |
-| **Total** | 976 | 563 | 413 | 323 | 299 | 263 | 1 |  | 90 |  |
+| **Total** | 976 | 563 | 413 | 345 | 312 | 236 | 1 |  | 82 |  |
 
 ## Wrongly accepted (known)
 
