@@ -140,6 +140,11 @@ let () =
       let show = Print.print st [] in
       equal_string ~expected:"\"\\n\\\"\"" (show (Lit (Text ("x\n\"", 1))));
       equal_string ~expected:"'\\x732b'" (show (Lit (Character 0x732b))));
+  it "should print the full unsigned range of a word literal" (fun () ->
+      let st, _, _, _, _, _ = state () in
+      let word = Lit (Word { high = 0xffff_ffff; low = 0xffff_ffff }) in
+      equal_string ~expected:"word64[18446744073709551615]"
+        (Print.print st [] word));
   it "should abbreviate an argument only after crossing the output limit"
     (fun () ->
       let st, _, _, _, _, _ = state () in

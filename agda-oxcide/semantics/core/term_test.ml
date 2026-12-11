@@ -47,6 +47,32 @@ let () =
               assert_eq ~expected:(expected = 0) (equal_literals left right))
             cases)
         cases);
+  it "should compare both limbs of unsigned words" (fun () ->
+      let word high low = Word { high; low } in
+      let ascending =
+        [
+          word 0 0;
+          word 0 0xffff_ffff;
+          word 1 0;
+          word 0x8000_0000 0;
+          word 0xffff_ffff 0xffff_ffff;
+        ]
+      in
+      List.iteri
+        (fun i left ->
+          List.iteri
+            (fun j right ->
+              assert_eq ~expected:(Int.compare i j)
+                (Int.compare (compare_literals left right) 0);
+              assert_eq ~expected:(i = j) (equal_literals left right))
+            ascending)
+        ascending;
+      require
+        (not (equal_literals (word 0 0) (Nat 0)))
+        "a word and a natural shared a literal kind";
+      require
+        (compare_literals (Character 0) (word 0 0) < 0)
+        "word order displaced character order");
   it "should extract the visible text at either end of a shared buffer"
     (fun () ->
       let bytes = "x猫" in

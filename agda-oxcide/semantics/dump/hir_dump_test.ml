@@ -209,6 +209,30 @@ answer = 42
       require
         (List.mem "  return 42" (String.split_on_char '\n' text))
         "the definition body did not retain the natural literal");
+  it "should render checked Word64 primitives and solved word literals"
+    (fun () ->
+      let lines =
+        checked
+          {|
+module Words where
+open import Agda.Builtin.Word
+open import Agda.Builtin.Equality
+same : primWord64FromNat 4294967296 ≡ _
+same = refl
+|}
+        |> rendered |> String.split_on_char '\n'
+      in
+      List.iter
+        (fun suffix ->
+          require
+            (List.exists (String.ends_with ~suffix) lines)
+            ("missing " ^ suffix))
+        [
+          "= word64-type";
+          "= word64-from-nat";
+          "= word64-to-nat";
+          "= word64[4294967296]";
+        ]);
   it "should snapshot literal branches, scoped bindings, and solved values"
     (fun () ->
       let source =

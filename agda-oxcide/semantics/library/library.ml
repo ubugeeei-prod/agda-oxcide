@@ -238,6 +238,26 @@ data Int : Set where
 primitive primShowInteger : Int → String
 |}
 
+let word =
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+
+module Agda.Builtin.Word where
+
+open import Agda.Builtin.Nat using (Nat)
+
+private
+  primitive primWord64Type : Set
+
+Word64 : Set
+Word64 = primWord64Type
+
+{-# BUILTIN WORD64 Word64 #-}
+
+primitive
+  primWord64ToNat : Word64 → Nat
+  primWord64FromNat : Nat → Word64
+|}
+
 let literal_converter ~module_ ~class_ ~input_module ~input ~function_ ~builtin
     =
   Printf.sprintf
@@ -275,6 +295,7 @@ let modules =
     ("Agda.Builtin.Char", char);
     ("Agda.Builtin.String", string);
     ("Agda.Builtin.Int", int);
+    ("Agda.Builtin.Word", word);
     ( "Agda.Builtin.FromNat",
       literal_converter ~module_:"FromNat" ~class_:"Number" ~input_module:"Nat"
         ~input:"Nat" ~function_:"fromNat" ~builtin:"FROMNAT" );

@@ -304,6 +304,7 @@ primitive
       reject bool "TRUE B" "expected a constructor: B";
       reject nat "CHAR Missing" "expected a type: Missing";
       reject nat "CHAR N" "CHAR needs its primitive type";
+      reject nat "WORD64 N" "WORD64 needs its primitive type";
       reject nat "FROMNAT z" "expected a defined name: z";
       rejects ~bare:true
         (nat
@@ -330,6 +331,15 @@ primitive
         \  s : NatShape A → NatShape A\n\
          {-# BUILTIN NATURAL NatShape #-}\n"
         "NATURAL needs zero and successor constructors");
+  it "should check the conversion signatures of machine words" (fun () ->
+      let safe = "{-# OPTIONS --safe #-}\n" in
+      let open_word = "open import Agda.Builtin.Word using (Word64)\n" in
+      rejects ~options:safe
+        (open_word ^ "primitive primWord64ToNat : ℕ → ℕ\n")
+        "primWord64ToNat does not have the type of the primitive";
+      rejects ~options:safe
+        (open_word ^ "primitive primWord64FromNat : Word64 → ℕ\n")
+        "primWord64FromNat does not have the type of the primitive");
   it "should reject malformed integer and equality representations" (fun () ->
       let integer = "data I : Set where\n  pos neg : N → I\n" in
       let bind = "{-# BUILTIN INTEGER I #-}\n" in

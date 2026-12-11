@@ -49,6 +49,20 @@ bad = '\xd800'
           equal_string ~expected:"a character literal cannot be a surrogate"
             diagnostic.message
       | Ok _ -> fail "a surrogate checked as a character");
+  it "should report an out-of-range Nat before converting it to Word64"
+    (fun () ->
+      let source =
+        {|open import Agda.Builtin.Word
+w : Word64
+w = primWord64FromNat 4611686018427387904
+|}
+      in
+      match check source with
+      | Error { kind = Check.Resource; message; _ } ->
+          equal_string ~expected:"literal is outside the supported range"
+            message
+      | Error diagnostic -> fail diagnostic.message
+      | Ok _ -> fail "an out-of-range natural checked as a word");
   it "should charge string primitive work against the step budget" (fun () ->
       let text =
         "open import Agda.Builtin.String\n" ^ "payload : String\npayload = \""
@@ -334,6 +348,56 @@ bad = '\xd800'
           (Result.is_error (compare ~max_steps:100_000 "Missing"))
           "a cached import used a dependency that is no longer available";
         equal_int ~expected:4 !rewinds
+      in
+      exercise (Check.from_syntax_cached (Check.import_cache ()));
+      exercise (Check.from_syntax_serial (Check.serial_import_cache ())));
+  it "should restore a solved Word64 literal from a checked import" (fun () ->
+      let common =
+        let declarations =
+          List.init 256 (fun i ->
+              Printf.sprintf "f%d : (A : Set) → A → A\nf%d A x = x\n" i i)
+        in
+        Source.of_string
+          ({|module Common where
+open import Agda.Builtin.Word public
+open import Agda.Builtin.Equality public
+same : primWord64FromNat 4294967296 ≡ _
+same = refl
+|}
+          ^ String.concat "" declarations)
+      in
+      let load = function
+        | "Common" -> Check.Loaded ("Common.agda", common)
+        | _ -> Check.Missing
+      in
+      let exercise from_cache =
+        let validations = ref 0 in
+        let speculate () =
+          incr validations;
+          (load, fun () -> fail "restoring a word forced a fresh check")
+        in
+        List.iter
+          (fun root ->
+            let source =
+              Source.of_string
+                ("module " ^ root ^ " where\n"
+               ^ {|open import Common
+use : primWord64FromNat 4294967296 ≡ primWord64FromNat 4294967296
+use = same
+|}
+                )
+            in
+            let syntax =
+              Check.scan source |> Result.get_ok |> Check.parse |> Result.get_ok
+            in
+            let checked =
+              from_cache ~max_steps:100_000 ~path:(root ^ ".agda") ~load
+                ~speculate syntax
+              |> Result.get_ok
+            in
+            equal_int ~expected:1 (Check.declarations checked))
+          [ "First"; "Second"; "Third" ];
+        equal_int ~expected:1 !validations
       in
       exercise (Check.from_syntax_cached (Check.import_cache ()));
       exercise (Check.from_syntax_serial (Check.serial_import_cache ())));

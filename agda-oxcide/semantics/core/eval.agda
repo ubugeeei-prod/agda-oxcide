@@ -5,6 +5,7 @@ module eval where
 open import Agda.Builtin.Nat using (zero; suc; _+_; _-_) renaming (Nat to ℕ)
 open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.Strict using (primForce; primForceLemma)
+open import Agda.Builtin.Word using (primWord64FromNat; primWord64ToNat)
 
 -- A numeral has a ready head. A variable needs the propositional witness.
 strict-ready : ∀ (f : ℕ → ℕ) → primForce 2 f ≡ f 2
@@ -12,6 +13,18 @@ strict-ready f = refl
 
 strict-witness : ∀ (x : ℕ) (f : ℕ → ℕ) → primForce x f ≡ f x
 strict-witness x f = primForceLemma x f
+
+word-zero : primWord64ToNat (primWord64FromNat 0) ≡ 0
+word-zero = refl
+
+word-low-boundary : primWord64ToNat (primWord64FromNat 4294967295) ≡ 4294967295
+word-low-boundary = refl
+
+word-high-boundary : primWord64ToNat (primWord64FromNat 4294967296) ≡ 4294967296
+word-high-boundary = refl
+
+word-largest-nat : primWord64ToNat (primWord64FromNat 4611686018427387903) ≡ 4611686018427387903
+word-largest-nat = refl
 
 -- Terms name a variable by its distance from the innermost binder (an index);
 -- values name it by its distance from the outermost (a level). With n

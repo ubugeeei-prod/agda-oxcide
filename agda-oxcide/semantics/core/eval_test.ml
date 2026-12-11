@@ -359,6 +359,46 @@ let () =
           ignore
             (Eval.eval st []
                (App (App (Def plus, Lit (Nat max_int)), Lit (Nat 1))))));
+  it "should convert words exactly and refuse overflow into Nat" (fun () ->
+      let st = create () in
+      let from_nat =
+        add st "fromNat" set (Primitive (Word_operation Word_from_nat))
+      in
+      let to_nat =
+        add st "toNat" set (Primitive (Word_operation Word_to_nat))
+      in
+      List.iter
+        (fun (number, high, low) ->
+          let word = Lit (Word { high; low }) in
+          assert_eq ~expected:word
+            (normal st (App (Def from_nat, Lit (Nat number))));
+          assert_eq ~expected:(Lit (Nat number))
+            (normal st (App (Def to_nat, word))))
+        [
+          (0, 0, 0);
+          (0xffff_ffff, 0, 0xffff_ffff);
+          (0x1_0000_0000, 1, 0);
+          (max_int, max_int lsr 32, 0xffff_ffff);
+        ];
+      let word = Lit (Word { high = (max_int lsr 32) + 1; low = 0 }) in
+      raises ~expected:"word value outside Nat"
+        ~matches:(function Resource_exhausted Literal -> true | _ -> false)
+        (fun () -> ignore (normal st (App (Def to_nat, word)))));
+  it "should retry word conversion when its input metavariable is solved"
+    (fun () ->
+      let st = create () in
+      let convert =
+        add st "fromNat" set (Primitive (Word_operation Word_from_nat))
+      in
+      let id = fresh_meta st in
+      let stuck = Eval.eval st [] (App (Def convert, Meta id)) in
+      assert_eq
+        ~expected:(VBlocked (convert, [ EApp (VFlex (id, [])) ], id))
+        stuck;
+      st.metas.(id).solution <- Some (VLit (Nat 42));
+      assert_eq
+        ~expected:(VLit (Word { high = 0; low = 42 }))
+        (Eval.force st stuck));
   it "should reduce natural subtraction and multiplication on literals"
     (fun () ->
       let st = create () in

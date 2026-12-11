@@ -252,6 +252,7 @@ and apply_definition st id definition arguments =
       | Level_zero, [] -> zero_level
       | Strict strict, _ -> apply_strict st id strict arguments
       | Text_operation operation, _ -> apply_text st id operation arguments
+      | Word_operation operation, _ -> apply_word st id operation arguments
       | _ -> VDef (id, spine_of arguments))
   | Axiom | Datatype _ -> VDef (id, spine_of arguments)
   | Constructor _ -> raise (Internal "constructor used as a definition")
@@ -392,6 +393,22 @@ and apply_text st id operation arguments =
             charge st size;
             boolean (equal_text left left_start right right_start))
       | _ -> blocked left right)
+  | _ -> VDef (id, spine_of arguments)
+
+and apply_word st id operation arguments =
+  match arguments with
+  | [ input ] -> (
+      tick st;
+      match (operation, force st input) with
+      | Word_from_nat, VLit (Nat number) ->
+          if number < 0 then raise (Resource_exhausted Literal);
+          VLit (Word { high = number lsr 32; low = number land 0xffff_ffff })
+      | Word_to_nat, VLit (Word { high; low }) ->
+          if high > max_int lsr 32 then raise (Resource_exhausted Literal);
+          VLit (Nat ((high lsl 32) lor low))
+      | _, (VFlex (meta, _) | VBlocked (_, _, meta)) ->
+          VBlocked (id, spine_of arguments, meta)
+      | _ -> VBlocked (id, spine_of arguments, rigid))
   | _ -> VDef (id, spine_of arguments)
 
 and string_from_list st { nil; cons } value =

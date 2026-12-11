@@ -1,11 +1,19 @@
 type visibility = Explicit | Implicit | Instance
 type binder = { name : string; visibility : visibility; irrelevant : bool }
 
-(* A text literal can share the suffix of a UTF-8 string. The offset is a
-   byte boundary and the suffix always ends with the backing string. *)
-type literal = Nat of int | Text of string * int | Character of int
+(* Text offsets mark UTF-8 suffixes. Word limbs are unsigned 32-bit values
+   stored as tagged integers so checked import snapshots can serialize them. *)
+type literal =
+  | Nat of int
+  | Text of string * int
+  | Character of int
+  | Word of { high : int; low : int }
 
 let text bytes = Text (bytes, 0)
+
+let word_text ~high ~low =
+  Int64.logor (Int64.shift_left (Int64.of_int high) 32) (Int64.of_int low)
+  |> Printf.sprintf "%Lu"
 
 let text_contents bytes start =
   if start = 0 then bytes
@@ -25,6 +33,7 @@ let equal_literals left right =
   | Nat left, Nat right | Character left, Character right -> left = right
   | Text (left, left_start), Text (right, right_start) ->
       equal_text left left_start right right_start
+  | Word left, Word right -> left.high = right.high && left.low = right.low
   | _ -> false
 
 let[@zero_alloc strict] (compare_literals @ portable) left right =
@@ -45,6 +54,11 @@ let[@zero_alloc strict] (compare_literals @ portable) left right =
         else
           Char.code (String.unsafe_get left (left_start + common))
           - Char.code (String.unsafe_get right (right_start + common))
+  | Word left, Word right ->
+      let order = left.high - right.high in
+      if order <> 0 then order else left.low - right.low
+  | Word _, _ -> 1
+  | _, Word _ -> -1
   | Nat _, _ | Text _, Character _ -> -1
   | _, Nat _ | Character _, Text _ -> 1
 
@@ -109,6 +123,7 @@ type builtin =
 
 type strict = Force | Force_lemma of int
 type text_kind = Character_type | String_type
+type word_operation = Word_to_nat | Word_from_nat
 
 type character_property =
   | Lower
@@ -148,6 +163,8 @@ type primitive =
   | Strict of strict
   | Text_type of text_kind
   | Text_operation of text_operation
+  | Word_type
+  | Word_operation of word_operation
 
 type function_ = {
   mutable tree : tree option;

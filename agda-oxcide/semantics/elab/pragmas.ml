@@ -305,6 +305,16 @@ let primitive e token name expected =
       validate (Sort (Universe (Def Core.level_zero)))
         (Text_type
            (if name = "primCharType" then Character_type else String_type))
+  | "primWord64Type" ->
+      validate (Sort (Universe (Def Core.level_zero))) Word_type
+  | "primWord64ToNat" ->
+      validate
+        (arrow (known "WORD64") (known "NATURAL"))
+        (Word_operation Word_to_nat)
+  | "primWord64FromNat" ->
+      validate
+        (arrow (known "NATURAL") (known "WORD64"))
+        (Word_operation Word_from_nat)
   | "primCharToNat" ->
       operation Char_to_nat (arrow (known "CHAR") (known "NATURAL"))
   | "primNatToChar" ->
@@ -480,14 +490,18 @@ let pragma e token =
             fail e token
               "INTEGERPOS and INTEGERNEGSUC need different constructors";
           bind builtin id
-      | "CHAR" | "STRING" -> (
-          let kind = if builtin = "CHAR" then Character_type else String_type in
+      | "CHAR" | "STRING" | "WORD64" -> (
+          let primitive =
+            if builtin = "WORD64" then Word_type
+            else
+              Text_type
+                (if builtin = "CHAR" then Character_type else String_type)
+          in
           match Scope.find e.scope name with
           | Some { entity = Global { id; _ }; _ } -> (
               match Core.force core (Core.eval core [] (Def id)) with
               | VDef (id, [])
-                when (Core.global core id).definition
-                     = Primitive (Text_type kind) ->
+                when (Core.global core id).definition = Primitive primitive ->
                   bind builtin id
               | _ -> fail e token (builtin ^ " needs its primitive type"))
           | _ -> fail e token ("expected a type: " ^ name))

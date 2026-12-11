@@ -164,6 +164,10 @@ let literal out (node : Core.literal) =
       add out "char[";
       int out code;
       add out "]"
+  | Word { high; low } ->
+      add out "word64[";
+      add out (Core.word_text ~high ~low);
+      add out "]"
 
 (* Left operands of an application admit another application. Right operands
    admit projections and atoms. The receiver of a projection admits another
@@ -414,6 +418,9 @@ let primitive out (node : Core.primitive) =
   | Level_max -> add out "level-max"
   | Text_type Character_type -> add out "character-type"
   | Text_type String_type -> add out "string-type"
+  | Word_type -> add out "word64-type"
+  | Word_operation Word_to_nat -> add out "word64-to-nat"
+  | Word_operation Word_from_nat -> add out "word64-from-nat"
   | Text_operation Char_to_nat -> add out "char-to-nat"
   | Text_operation Nat_to_char -> add out "nat-to-char"
   | Text_operation Char_equal -> add out "char-equal"

@@ -40,4 +40,5 @@ let () =
           "Agda.Builtin.Unit";
           "Agda.Builtin.Sigma";
           "Agda.Builtin.Strict";
+          "Agda.Builtin.Word";
         ])
