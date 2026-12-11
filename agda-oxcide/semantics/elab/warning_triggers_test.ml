@@ -118,6 +118,36 @@ let () =
       assert_eq ~expected:false (Warning_triggers.decided InlineNoExactSplit);
       assert_eq ~expected:false (Warning_triggers.decided ShadowingInTelescope));
 
+  (* The verdict model in warning_triggers.agda assumes that every warning
+     agx leaves undecided is benign: refusing covers only fatal warnings, and
+     a kept error warning rejects the module even without --warning=error. *)
+  it "should leave only benign warnings undecided" (fun () ->
+      let undecided_errors =
+        Warnings.fold
+          (fun warning names ->
+            if Warning_triggers.decided warning || not (Warnings.error warning)
+            then names
+            else Warnings.name warning :: names)
+          []
+      in
+      assert_eq ~expected:[] undecided_errors;
+      (* The warnings that the checker leaves undecided where it raises them,
+         through Session.undecided. *)
+      assert_eq ~expected:[]
+        (List.filter Warnings.error
+           [
+             PatternShadowsConstructor;
+             CoverageNoExactSplit;
+             UnreachableClauses;
+             InstanceWithExplicitArg;
+             WrongInstanceDeclaration;
+             FixingRelevance;
+             DuplicateFields;
+             TooManyFields;
+             UserWarning;
+             UnsupportedIndexedMatch;
+           ]));
+
   it "should find each mark in the source" (fun () ->
       assert_eq
         ~expected:(Some ("InvalidConstructorBlock", "data"))
