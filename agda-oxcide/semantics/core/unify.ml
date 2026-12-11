@@ -660,6 +660,17 @@ and unify st solving level left right =
         if left <> right then
           unify_partial_functions st solving level left left_spine right
             right_spine
+        else if
+          left <> erased && awaits_argument st left
+          && not (same_spine st level left_spine right_spine)
+        then
+          (* Upstream compares terms of a function type by eta, so a
+             partial application unfolds once both sides are applied; its
+             arguments are not compared one by one. *)
+          let fresh = VRigid (level, []) in
+          unify st solving (level + 1)
+            (apply st (VDef (left, left_spine)) fresh)
+            (apply st (VDef (right, right_spine)) fresh)
         else if left <> erased then
           unify_spine st solving level left_spine right_spine
         else if solving then

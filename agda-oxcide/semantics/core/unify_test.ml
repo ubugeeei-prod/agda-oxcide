@@ -1597,6 +1597,31 @@ let () =
       match Eval.force st (VFlex (index_meta, [])) with
       | VCon (head, [ _ ]) -> assert_eq ~expected:suc head
       | _ -> fail "expected the index to be a successor");
+  it "should compare partial applications of a function by eta" (fun () ->
+      (* Upstream's [equalFun]: [f ?m] and [f x] are applied to a fresh
+         variable and unfold, so their arguments are not compared. *)
+      let st = create ~max_steps:4096 () in
+      let nat, _, _ = naturals st in
+      let unknown = Body (Lam (explicit "y", Var 0)) in
+      let f =
+        function_of st "f"
+          (Pi (explicit "n", Def nat, Pi (explicit "m", Def nat, Def nat)))
+          (Bind (on_nat nat unknown unknown))
+      in
+      let partial argument = VDef (f, [ EApp argument ]) in
+      let meta = fresh_meta st in
+      assert_eq ~expected:Unify.Waits
+        (Unify.probe_equate st 1
+           (partial (VFlex (meta, [])))
+           (partial (variable 0)));
+      assert_eq ~expected:Unify.Fits
+        (Unify.probe_equate st 1 (partial (variable 0)) (partial (variable 0)));
+      (* A datatype does not reduce, so its arguments are compared. *)
+      let pair = datatype_family st in
+      assert_eq ~expected:Unify.Different
+        (Unify.probe_equate st 2
+           (VDef (pair, [ EApp (variable 1) ]))
+           (VDef (pair, [ EApp (variable 0) ]))));
   it "should fail a trial whose assignment makes a postponed equation false"
     (fun () ->
       (* Upstream's [solveAwakeConstraints] inside [checkCandidateForMeta]. *)

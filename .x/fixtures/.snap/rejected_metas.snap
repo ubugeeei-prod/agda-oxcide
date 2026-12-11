@@ -9,6 +9,7 @@ owned/rejected/metas/named_binder_level.agda:14:41: typing: unsolved metavariabl
 owned/rejected/metas/named_underscore_domain.agda:10:10: typing: unsolved metavariable: this implicit argument cannot be inferred
 owned/rejected/metas/nonvariant_argument.agda:21:14: typing: unsolved metavariable: this implicit argument cannot be inferred
 owned/rejected/metas/pair_component_family.agda:22:22: typing: unsolved metavariable: this implicit argument cannot be inferred
+owned/rejected/metas/partial_application_spine.agda:36:29: typing: unsolved metavariable: this implicit argument cannot be inferred
 owned/rejected/metas/pending_goal.agda:8:9: typing: unsolved goal
 owned/rejected/metas/pending_hole.agda:8:11: typing: unsolved goal
 owned/rejected/metas/stuck_sum_motive.agda:19:37: typing: unsolved metavariable: this implicit argument cannot be inferred
