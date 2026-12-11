@@ -49,7 +49,7 @@ The stdlib sweep gained `Data.List.NonEmpty.Properties`,
 `Data.Vec.Recursive` (with its `Categorical`, `Effectful`, and
 `Properties` modules), and `Text.Printf.Generic`, with no regressions.
 
-Open: `Relation.Nary` now stops at `_⇒_ = liftₙ 2 _ (λ A B → A → B)`.
-The returned argument there is `_bs .fst`, which Agda solves to `Set _`
-while it checks the lambda. agx leaves `{B : Set₁} {R : Set₁} → (B → R)`
-unsolved for `λ A → A → A`, which Agda 2.8.0 accepts.
+`Relation.Nary` also needs the returned argument `_bs .fst` of
+`_⇒_ = liftₙ 2 _ (λ A B → A → B)` to become a universe while the lambda
+is checked. [0532](0532_prune_level_metavariables_in_sorts.md) records
+that step.

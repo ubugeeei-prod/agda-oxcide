@@ -967,54 +967,64 @@ and solve st level meta spine value left right =
 
 (* A type [D (E (?A Γ x))] with rigid datatypes [D] and [E] cannot agree
    with [?T Γ] until its flexible argument no longer needs [x]. Follow
-   rigid datatypes and open lambdas inside their arguments. A stuck
-   function can lose its arguments through reduction, so stop there. *)
+   rigid datatypes, sorts, level maxima, and open lambdas inside their
+   arguments. A stuck function can lose its arguments through reduction,
+   so stop there. Upstream prunes the same metavariables in its occurs
+   check, so [?B Γ = Set (?l Γ A)] makes [?l] independent of [A]. *)
 and restrict_datatype_arguments st level meta spine value =
-  match value with
-  | VDef (id, arguments)
-    when (not st.metas.(meta).frozen)
-         && (match (global st id).definition with
-            | Datatype _ -> true
-            | _ -> false)
-         && (not (full_context level spine))
-         && List.for_all
-              (function EApp _ -> true | EProj _ -> false)
-              arguments -> (
-      match argument_heads st [] 0 true spine with
-      | Variables (_, allowed, true) ->
-          let solved = st.solved in
-          let rec restrict scope (allowed @ local) argument =
-            tick st;
-            enter st;
-            (match force st argument with
-            | VFlex (other, spine)
-              when other <> meta && not st.metas.(other).frozen -> (
-                match argument_heads st [] 0 true spine with
-                | Variables (arity, heads, true) ->
-                    narrow st other arity heads (stack_ fun head ->
-                        contains st head allowed)
-                | _ -> ())
-            | VDef (id, arguments) -> (
-                match (global st id).definition with
-                | Datatype _ -> restrict_arguments scope allowed arguments
-                | _ -> ())
-            | VLam (_, body) ->
-                restrict (scope + 1)
-                  (stack_ (scope :: allowed))
-                  (instantiate st body (VRigid (scope, [])))
-            | _ -> ());
-            st.depth <- st.depth - 1
-          and restrict_arguments scope (allowed @ local) = function
-            | [] -> ()
-            | EApp argument :: rest ->
-                restrict scope allowed argument;
-                restrict_arguments scope allowed rest
-            | EProj _ :: _ -> ()
-          in
-          restrict_arguments level allowed arguments;
-          st.solved <> solved
-      | _ -> false)
-  | _ -> false
+  let rigid_type =
+    match value with
+    | VDef (id, arguments) ->
+        (match (global st id).definition with Datatype _ -> true | _ -> false)
+        && List.for_all (function EApp _ -> true | EProj _ -> false) arguments
+    | VSort (VUniverse _ | VProposition _ | VStrict _) -> true
+    | _ -> false
+  in
+  if (not rigid_type) || st.metas.(meta).frozen || full_context level spine then
+    false
+  else
+    match argument_heads st [] 0 true spine with
+    | Variables (_, allowed, true) ->
+        let solved = st.solved in
+        let rec restrict scope (allowed @ local) argument =
+          tick st;
+          enter st;
+          (match force st argument with
+          | VFlex (other, spine)
+            when other <> meta && not st.metas.(other).frozen -> (
+              match argument_heads st [] 0 true spine with
+              | Variables (arity, heads, true) ->
+                  narrow st other arity heads (stack_ fun head ->
+                      contains st head allowed)
+              | _ -> ())
+          | VDef (id, arguments) -> (
+              match (global st id).definition with
+              | Datatype _ -> restrict_arguments scope allowed arguments
+              | _ -> ())
+          | VSort (VUniverse inner | VProposition inner | VStrict inner) ->
+              restrict scope allowed inner
+          | VLevel (_, atoms) -> restrict_atoms scope allowed atoms
+          | VLam (_, body) ->
+              restrict (scope + 1)
+                (stack_ (scope :: allowed))
+                (instantiate st body (VRigid (scope, [])))
+          | _ -> ());
+          st.depth <- st.depth - 1
+        and restrict_arguments scope (allowed @ local) = function
+          | [] -> ()
+          | EApp argument :: rest ->
+              restrict scope allowed argument;
+              restrict_arguments scope allowed rest
+          | EProj _ :: _ -> ()
+        and restrict_atoms scope (allowed @ local) = function
+          | [] -> ()
+          | (atom, _) :: rest ->
+              restrict scope allowed atom;
+              restrict_atoms scope allowed rest
+        in
+        restrict level allowed value;
+        st.solved <> solved
+    | _ -> false
 
 (* If every argument is headed by a rigid variable, a solution cannot
    inspect one with a pattern match. Drop arguments whose head is absent

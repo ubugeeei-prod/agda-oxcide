@@ -1643,6 +1643,26 @@ let () =
         (Unify.convertible st 2 inferred_type
            (VDef (pair, [ EApp scope; EApp scope ])))
         "the inferred type was not updated with its parameter");
+  it "should prune a sort's level metavariable of a variable out of scope"
+    (fun () ->
+      (* As upstream's occurs check: [?B x = Set (?l x a)] drops [a]. *)
+      let x = variable 0 and a = variable 1 in
+      let check ?(frozen = false) sort =
+        let st = create ~max_steps:4096 () in
+        let typed = fresh_meta st and level = fresh_meta st in
+        if frozen then freeze_meta st typed;
+        let inner = VFlex (level, [ EApp a; EApp x ]) in
+        let value = VSort (sort inner) in
+        let solved = Unify.try_equate st 2 (VFlex (typed, [ EApp x ])) value in
+        (solved, meta_count st)
+      in
+      let universe inner = VUniverse inner in
+      assert_eq ~expected:(true, 3) (check universe);
+      assert_eq ~expected:(true, 3) (check (fun inner -> VProposition inner));
+      assert_eq ~expected:(true, 3)
+        (check (fun inner -> VUniverse (VLevel (1, [ (inner, 0) ]))));
+      (* A frozen metavariable stands for a variable and keeps waiting. *)
+      assert_eq ~expected:(false, 2) (check ~frozen:true universe));
   it "should retain a lambda binder when restricting a datatype argument"
     (fun () ->
       let check ~frozen =

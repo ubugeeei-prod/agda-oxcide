@@ -66,6 +66,22 @@ Named false ℓ = Set ℓ
         )
         "unsolved metavariable");
 
+  it "should type a lambda's bound type through its universe" (fun () ->
+      (* Using [A] as a type makes [_B] a universe whose level cannot
+         depend on [A]; its type [Set₁] then fixes the level. *)
+      let source result =
+        {|
+postulate
+  P : {B : Set₁} {R : |} ^ result
+        ^ {|} → (B → R) → Set
+
+x : Set
+x = P (λ A → A → A)
+|}
+      in
+      accepts (source "Set₁");
+      rejects (source "Set₂") "Set₁ !=< Set₂");
+
   it "should compare a stuck call with one blocked on a metavariable" (fun () ->
       (* Every clause of [F] returns a known head or a bare pattern
          variable, so Agda 2.8.0 inverts it and compares the arguments. *)
