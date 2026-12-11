@@ -178,6 +178,42 @@ let () =
             (Tree.child root index = None)
             "an invalid child index has a view")
         [ -1; 4; max_int ]);
+  it "should find the token holding each byte past zero-width children"
+    (fun () ->
+      (* Conformance with `at-byte` in tree.agda: the upper-bound search
+         returns the child that starts at or before the byte and ends after
+         it, skipping empty recovery nodes at the same offset. *)
+      let rec shapes count =
+        if count = 0 then [ [] ]
+        else
+          List.concat_map
+            (fun rest -> List.map (fun width -> width :: rest) [ 0; 1; 2 ])
+            (shapes (count - 1))
+      in
+      List.iter
+        (fun widths ->
+          let store = Tree.create_store ~capacity:64 in
+          let total = List.fold_left ( + ) 0 widths in
+          let source = Source.of_string (String.make total 'x') in
+          let _, children =
+            List.fold_left_map
+              (fun start width ->
+                ( start + width,
+                  if width = 0 then Tree.node store Tree.Group [||]
+                  else Tree.token store Tree.Text source ~start ~length:width ))
+              0 widths
+          in
+          let root =
+            Tree.root (Tree.node store Tree.Group (Array.of_list children))
+          in
+          for position = 0 to total - 1 do
+            let leaf = Tree.Query.at_byte position root |> unwrap in
+            require
+              (Tree.offset leaf <= position && position < Tree.end_offset leaf)
+              "the leaf does not hold the byte";
+            require (Option.is_some (Tree.token_text leaf)) "not a token"
+          done)
+        (List.concat_map shapes (List.init 6 Fun.id)));
   (* Byte lookup ends at a leaf, searches stop at the first match in preorder,
    and range predicates include exactly the nodes inside their range. *)
   it "should reach leaves in queries and stop at the first match" (fun () ->

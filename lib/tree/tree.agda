@@ -199,5 +199,296 @@ query-sound p root = find-sound p (preorder root)
 
 -- Children are a list here and an array with cached starts in the
 -- implementation. Hash consing, node identity, the explicit traversal
--- stack, binary search for a byte, and the bound on interned nodes are not
--- modelled. This is not a refinement proof of the OxCaml code.
+-- stack, and the bound on interned nodes are not modelled. One step of the
+-- binary search for a byte is modelled below. This is not a refinement
+-- proof of the OxCaml code.
+
+------------------------------------------------------------------------
+-- Finding the child that holds a byte
+
+-- `at_byte` descends from a node to the child whose bytes contain a
+-- relative position. Each inner node caches `starts`, the prefix sums of
+-- its children's widths, and an upper-bound binary search counts the
+-- starts at or before the position; the child before that count holds it.
+-- Zero-width recovery nodes share their start with the next child, and the
+-- upper bound skips them. The model proves one descent step for any split
+-- point between `low` and `high`, so the halving in the native code is one
+-- instance; it does not model the arithmetic of the midpoint, the arrays,
+-- or the outer loop over levels, which repeats the same step.
+
+infix 4 _≤_ _<_
+data _≤_ : ℕ → ℕ → Set where
+  z≤n : ∀ {n} → zero ≤ n
+  s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+
+_<_ : ℕ → ℕ → Set
+m < n = suc m ≤ n
+
+data ⊥ : Set where
+
+⊥-elim : ∀ {A : Set} → ⊥ → A
+⊥-elim ()
+
+true≢false : true ≡ false → ⊥
+true≢false ()
+
+≤-refl : ∀ n → n ≤ n
+≤-refl zero = z≤n
+≤-refl (suc n) = s≤s (≤-refl n)
+
+≤-trans : ∀ {l m n} → l ≤ m → m ≤ n → l ≤ n
+≤-trans z≤n below = z≤n
+≤-trans (s≤s below) (s≤s above) = s≤s (≤-trans below above)
+
+≤-step : ∀ {m n} → m ≤ n → m ≤ suc n
+≤-step z≤n = z≤n
+≤-step (s≤s below) = s≤s (≤-step below)
+
+≤-pred : ∀ {m n} → suc m ≤ suc n → m ≤ n
+≤-pred (s≤s below) = below
+
+≤-antisym : ∀ {m n} → m ≤ n → n ≤ m → m ≡ n
+≤-antisym z≤n z≤n = refl
+≤-antisym (s≤s below) (s≤s above) = cong suc (≤-antisym below above)
+
+≤-+ʳ : ∀ m n → m ≤ m + n
+≤-+ʳ zero n = z≤n
+≤-+ʳ (suc m) n = s≤s (≤-+ʳ m n)
+
++-zero : ∀ m → m + zero ≡ m
++-zero zero = refl
++-zero (suc m) = cong suc (+-zero m)
+
++-suc : ∀ m n → m + suc n ≡ suc (m + n)
++-suc zero n = refl
++-suc (suc m) n = cong suc (+-suc m n)
+
+≡-≤ : ∀ {m n} → m ≡ n → m ≤ n
+≡-≤ {m} refl = ≤-refl m
+
++-monoˡ : ∀ {m n} k → m ≤ n → m + k ≤ n + k
++-monoˡ k z≤n = ≤-trans (≤-+ʳ k _) (≡-≤ (+-comm′ k _))
+  where
+  +-comm′ : ∀ a b → a + b ≡ b + a
+  +-comm′ zero b = sym (+-zero b)
+  +-comm′ (suc a) b = trans (cong suc (+-comm′ a b)) (sym (+-suc b a))
++-monoˡ k (s≤s below) = s≤s (+-monoˡ k below)
+
+-- Boolean comparison as the native `<=`.
+leq : ℕ → ℕ → Bool
+leq zero n = true
+leq (suc m) zero = false
+leq (suc m) (suc n) = leq m n
+
+leq-sound : ∀ m n → leq m n ≡ true → m ≤ n
+leq-sound zero n holds = z≤n
+leq-sound (suc m) (suc n) holds = s≤s (leq-sound m n holds)
+
+leq-refuted : ∀ m n → leq m n ≡ false → n < m
+leq-refuted (suc m) zero refuted = s≤s z≤n
+leq-refuted (suc m) (suc n) refuted = s≤s (leq-refuted m n refuted)
+
+leq-complete : ∀ {m n} → m ≤ n → leq m n ≡ true
+leq-complete z≤n = refl
+leq-complete (s≤s below) = leq-complete below
+
+-- The upper-bound search over a predicate that holds on a prefix. `pick`
+-- chooses the probe; the native code takes low + (high - low) / 2.
+Prefix : (ℕ → Bool) → Set
+Prefix holds = ∀ i j → i ≤ j → holds j ≡ true → holds i ≡ true
+
+search : (ℕ → Bool) → (ℕ → ℕ → ℕ) → ℕ → ℕ → ℕ → ℕ
+search holds pick zero low high = low
+search holds pick (suc fuel) low high with leq high low
+... | true = low
+... | false with holds (pick low high)
+...   | true = search holds pick fuel (suc (pick low high)) high
+...   | false = search holds pick fuel low (pick low high)
+
+Below : (ℕ → Bool) → ℕ → Set
+Below holds low = ∀ i → i < low → holds i ≡ true
+
+Above : (ℕ → Bool) → ℕ → ℕ → Set
+Above holds high size = ∀ i → high ≤ i → i < size → holds i ≡ false
+
+infixr 2 _×_
+infixr 4 _,_
+data _×_ (A B : Set) : Set where
+  _,_ : A → B → A × B
+
+-- A probe lies in the open search range.
+Picks : (ℕ → ℕ → ℕ) → Set
+Picks pick = ∀ low high → low < high →
+  (low ≤ pick low high) × (pick low high < high)
+
+<⇒≤ : ∀ {m n} → m < n → m ≤ n
+<⇒≤ (s≤s below) = ≤-step below
+
+-- A failed probe fails for every later index.
+refuted : ∀ (holds : ℕ → Bool) (pick : ℕ → ℕ → ℕ) → Prefix holds →
+  ∀ (low high : ℕ) →
+  holds (pick low high) ≡ false → ∀ {size} → Above holds (pick low high) size
+refuted holds pick prefix low high probe i from within with holds i in present
+... | false = refl
+... | true =
+  ⊥-elim (true≢false (trans (sym (prefix (pick low high) i from present)) probe))
+
+-- The result is the boundary of the prefix: the predicate holds before it
+-- and fails from it to the end. Fuel `high - low` suffices, because every
+-- probe narrows the range by at least one.
+search-boundary : ∀ (holds : ℕ → Bool) (pick : ℕ → ℕ → ℕ) →
+  Prefix holds → Picks pick → ∀ (size fuel low high : ℕ) → Below holds low → Above holds high size →
+  low ≤ high → high ≤ size → high ≤ low + fuel →
+  Below holds (search holds pick fuel low high) ×
+  Above holds (search holds pick fuel low high) size ×
+  (search holds pick fuel low high ≤ size)
+search-boundary holds pick prefix picks size zero low high below above
+  ordered inside enough =
+  below ,
+  (λ i from within → above i
+    (≤-trans enough (≤-trans (≡-≤ (+-zero low)) from)) within) ,
+  ≤-trans ordered inside
+search-boundary holds pick prefix picks size (suc fuel) low high below above
+  ordered inside enough with leq high low in stop
+... | true =
+  below ,
+  (λ i from within → above i (≤-trans (leq-sound high low stop) from) within) ,
+  ≤-trans ordered inside
+... | false with picks low high (leq-refuted high low stop)
+...   | after-low , before-high with holds (pick low high) in probe
+...     | true =
+  search-boundary holds pick prefix picks size fuel (suc (pick low high)) high
+    (λ i earlier → prefix i (pick low high) (≤-pred earlier) probe)
+    above before-high inside
+    (≤-trans enough (≤-trans (≡-≤ (+-suc low fuel))
+      (s≤s (+-monoˡ fuel after-low))))
+...     | false =
+  search-boundary holds pick prefix picks size fuel low (pick low high)
+    below (refuted holds pick prefix low high probe) after-low
+    (≤-trans (<⇒≤ before-high) inside)
+    (≤-pred (≤-trans before-high (≤-trans enough (≡-≤ (+-suc low fuel)))))
+
+-- Cached starts are prefix sums of the child widths.
+start : List ℕ → ℕ → ℕ
+start widths zero = zero
+start [] (suc index) = zero
+start (width ∷ widths) (suc index) = width + start widths index
+
+width-at : List ℕ → ℕ → ℕ
+width-at [] index = zero
+width-at (width ∷ widths) zero = width
+width-at (width ∷ widths) (suc index) = width-at widths index
+
++-assoc : ∀ l m n → (l + m) + n ≡ l + (m + n)
++-assoc zero m n = refl
++-assoc (suc l) m n = cong suc (+-assoc l m n)
+
++-monoʳ : ∀ k {m n} → m ≤ n → k + m ≤ k + n
++-monoʳ zero below = below
++-monoʳ (suc k) below = s≤s (+-monoʳ k below)
+
+start-next : ∀ widths index → index < length widths →
+  start widths (suc index) ≡ start widths index + width-at widths index
+start-next (width ∷ widths) zero inside = +-zero width
+start-next (width ∷ widths) (suc index) (s≤s inside) =
+  trans (cong (width +_) (start-next widths index inside))
+    (sym (+-assoc width (start widths index) (width-at widths index)))
+
+start-mono : ∀ widths {i j} → i ≤ j → start widths i ≤ start widths j
+start-mono widths z≤n = z≤n
+start-mono [] (s≤s below) = z≤n
+start-mono (width ∷ widths) (s≤s below) = +-monoʳ width (start-mono widths below)
+
+-- The probe: does child `index` start at or before the position?
+starts-before : List ℕ → ℕ → ℕ → Bool
+starts-before widths relative index = leq (start widths index) relative
+
+starts-prefix : ∀ widths relative → Prefix (starts-before widths relative)
+starts-prefix widths relative i j below holds =
+  leq-complete (≤-trans (start-mono widths below)
+    (leq-sound (start widths j) relative holds))
+
+data _⊎_ (A B : Set) : Set where
+  left : A → A ⊎ B
+  right : B → A ⊎ B
+
+≤-cases : ∀ {m n} → m ≤ n → (m < n) ⊎ (m ≡ n)
+≤-cases {zero} {zero} z≤n = right refl
+≤-cases {zero} {suc n} z≤n = left (s≤s z≤n)
+≤-cases (s≤s below) with ≤-cases below
+... | left smaller = left (s≤s smaller)
+... | right same = right (cong suc same)
+
+-- The child before the boundary holds the position: it starts at or
+-- before it and ends after it, so it has positive width.
+Holds : List ℕ → ℕ → ℕ → Set
+Holds widths relative index =
+  index < length widths ×
+  start widths index ≤ relative ×
+  relative < start widths index + width-at widths index
+
+data Child (widths : List ℕ) (relative result : ℕ) : Set where
+  child : ∀ index → result ≡ suc index → Holds widths relative index →
+    Child widths relative result
+
+no-between : ∀ {m n} → m ≤ n → suc n ≤ m → ⊥
+no-between z≤n ()
+no-between (s≤s below) (s≤s above) = no-between below above
+
+nonempty : ∀ widths relative → relative < start widths (length widths) →
+  zero < length widths
+nonempty (width ∷ widths) relative inside = s≤s z≤n
+
+boundary-child : ∀ widths relative result → relative < start widths (length widths) →
+  Below (starts-before widths relative) result →
+  Above (starts-before widths relative) result (length widths) →
+  result ≤ length widths → Child widths relative result
+boundary-child widths relative zero inside below above bounded =
+  ⊥-elim (true≢false (above zero z≤n (nonempty widths relative inside)))
+boundary-child widths relative (suc index) inside below above bounded =
+  child index refl
+    (bounded ,
+     leq-sound (start widths index) relative (below index (≤-refl (suc index))) ,
+     ends (≤-cases bounded))
+  where
+  ends : (suc index < length widths) ⊎ (suc index ≡ length widths) →
+    relative < start widths index + width-at widths index
+  ends (left more) = ≤-trans
+    (leq-refuted (start widths (suc index)) relative
+      (above (suc index) (≤-refl (suc index)) more))
+    (≡-≤ (start-next widths index bounded))
+  ends (right last) = ≤-trans inside
+    (≡-≤ (trans (cong (start widths) (sym last)) (start-next widths index bounded)))
+
+nothing-below : ∀ {holds} → Below holds zero
+nothing-below i ()
+
+-- Searching all children of a node for a position inside it returns one
+-- more than the index of the child that holds the position.
+at-byte : ∀ widths relative (pick : ℕ → ℕ → ℕ) → Picks pick →
+  relative < start widths (length widths) →
+  Child widths relative
+    (search (starts-before widths relative) pick (length widths) zero
+      (length widths))
+at-byte widths relative pick picks inside
+  with search-boundary (starts-before widths relative) pick
+         (starts-prefix widths relative) picks (length widths) (length widths)
+         zero (length widths) nothing-below
+         (λ i from within → ⊥-elim (no-between from within))
+         z≤n (≤-refl (length widths)) (≤-refl (length widths))
+... | below , above , bounded =
+  boundary-child widths relative
+    (search (starts-before widths relative) pick (length widths) zero
+      (length widths))
+    inside below above bounded
+
+-- The native midpoint, low + (high - low) / 2, on a zero-width recovery
+-- node between two tokens: position 2 is the first byte of the third child,
+-- so the search returns 3 and the empty second child is skipped.
+open import Agda.Builtin.Nat using (_-_; div-helper)
+
+halve : ℕ → ℕ → ℕ
+halve low high = low + div-helper 0 1 (high - low) 1
+
+_ : search (starts-before (2 ∷ 0 ∷ 3 ∷ []) 2) halve 3 0 3 ≡ 3
+_ = refl
