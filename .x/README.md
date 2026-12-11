@@ -4,6 +4,17 @@ This directory owns agx development workflows, pinned fixtures, and benchmark
 workloads. Reusable test, measurement, mutation, and process libraries live
 under `lib/`. [Workspace libraries](../lib/README.md)
 
+| Directory | Responsibility |
+| --- | --- |
+| `x.ml` | The task program behind `./x` |
+| [`verify/`](verify/licensing.md) | `check`, `test`, and `oracle`: audits, proofs, native tests, and the fixture manifest |
+| [`bench/`](bench/README.md) | Benchmarks, the compatibility corpus collector, the dashboard, and recorded history |
+| [`fixtures/`](fixtures/README.md) | Pinned upstream corpora and owned accepted and rejected cases |
+| `cover/`, `mutate/`, `snap/` | The `cover`, `mutate`, and `snap` task programs |
+| [`source_cases/`](source_cases/README.md) | Test helpers that check Agda sources through the real pipeline |
+| `unicode/` | The generator for the Unicode property tables in `lib/text/unicode` |
+| [`decisions/`](decisions/README.md) | Decision records |
+
 Run development tasks through the owned native entrypoint:
 
 ```sh
@@ -81,8 +92,8 @@ in the existing build directory during a forced verification.
 
 Keep snapshot baselines in `.snap/` next to their test suites. Run
 `./x snap test` to collect snapshot mismatches. Pass Dune aliases to limit
-the run. `./x snap review` displays pending changes, and `./x snap accept PATH`
-applies one selected proposal. [Snapshot tests](../lib/snap/README.md)
+the run. `./x snap list` names the pending proposals, `./x snap review [PATH]`
+displays them, and `./x snap accept PATH` or `./x snap reject PATH` settles one. [Snapshot tests](../lib/snap/README.md)
 
 `./x cover` builds the implementations under `lib/` and `agda-oxcide/` with
 every region counted, runs the whole suite, and prints line and outcome
