@@ -45,26 +45,27 @@ let plan ?(max_edits = 100_000) tokens =
     add (Lex.count tokens) (String.length source) 0 "\n";
   List.rev !edits
 
+(* Copy [source] once, replacing each planned range. The plan adds at most the
+   final newline, so the output is at most one byte longer. *)
+let apply source edits =
+  if String.length source = Sys.max_string_length then raise Resource_exhausted;
+  let build =
+    Build.create ~initial_capacity:(String.length source)
+      ~limit:(String.length source + 1)
+  in
+  let cursor = ref 0 in
+  List.iter
+    (fun edit ->
+      Build.append_slice build source ~start:!cursor
+        ~length:(edit.start - !cursor);
+      Build.append build edit.inserted;
+      cursor := edit.start + edit.removed)
+    edits;
+  Build.append_slice build source ~start:!cursor
+    ~length:(String.length source - !cursor);
+  Build.contents build
+
 let render ?max_edits tokens =
   let edits = plan ?max_edits tokens in
   let source = Source.bytes (Lex.source tokens) in
-  match edits with
-  | [] -> source
-  | _ ->
-      if String.length source = Sys.max_string_length then
-        raise Resource_exhausted;
-      let build =
-        Build.create ~initial_capacity:(String.length source)
-          ~limit:(String.length source + 1)
-      in
-      let cursor = ref 0 in
-      List.iter
-        (fun edit ->
-          Build.append_slice build source ~start:!cursor
-            ~length:(edit.start - !cursor);
-          Build.append build edit.inserted;
-          cursor := edit.start + edit.removed)
-        edits;
-      Build.append_slice build source ~start:!cursor
-        ~length:(String.length source - !cursor);
-      Build.contents build
+  match edits with [] -> source | _ -> apply source edits
