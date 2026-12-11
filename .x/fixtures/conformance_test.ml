@@ -33,10 +33,8 @@ let cases =
       ],
       Check
         (Error
-           ".x/fixtures/git/agda_categories/src/Categories/Utils/EqReasoning.agda:39:22: \
-            typing: cannot match on a value of type _55836 ℓa ℓb ℓr ℓs A B R S \
-            a b c d x y z w f g eq₁ eq₂ eq₃ eq₄: it is not a defined datatype\n")
-    );
+           ".x/fixtures/git/agda_categories/src/Categories/Category/Monoidal/Instance/StrictCats.agda:49:11: \
+            typing: missing type signature for unique-eq₀\n") );
     ( ".x/fixtures/git/agda_categories/src/Categories/Bicategory/Construction/Spans.agda",
       [
         ".x/fixtures/git/agda_categories/src";
