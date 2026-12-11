@@ -21,6 +21,12 @@ let sort_has_meta e level = function
       term_has_meta e (Core.quote e.core level value)
   | VOmega _ | VStrict_omega _ | VInterval_universe | VLevel_universe -> false
 
+(* In monomorphic modules an inferred universe level cannot depend on any
+   local variable. Ordinary term metavariables keep their scope. *)
+let fresh_universe_level e ctx =
+  if Options.universe_polymorphism e.options then eval e ctx (fresh_meta e ctx)
+  else VFlex (Core.fresh_meta e.core, [])
+
 (* The type of a neutral value, read from its head and eliminations. Lambdas
    and constructors have no inferable type here. *)
 let rec type_of e ctx value =
@@ -362,7 +368,7 @@ let used_function_sort e ctx domain codomain =
   let codomain =
     match codomain with
     | (VUniverse level | VProposition level) when open_level codomain -> (
-        let outer = eval e ctx (fresh_meta e ctx) in
+        let outer = fresh_universe_level e ctx in
         let depth = Core.depth core in
         match Core.equate core (ctx.level + 1) level outer with
         | () -> (

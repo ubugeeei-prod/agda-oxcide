@@ -49,6 +49,7 @@ val cubical : t -> [ `None | `Full | `Erased ]
 val without_k : t -> bool
 val guardedness : t -> bool
 val level_universe : t -> bool
+val universe_polymorphism : t -> bool
 val cubical_compatible : t -> bool
 val postfix_projections : t -> bool
 

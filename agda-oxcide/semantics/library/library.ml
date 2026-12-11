@@ -2,7 +2,8 @@
    are embedded so a distributed agx needs no Agda installation. *)
 
 let bool =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-universe-polymorphism
+            --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.Bool where
 
@@ -15,7 +16,8 @@ data Bool : Set where
 |}
 
 let nat =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-universe-polymorphism
+            --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.Nat where
 
@@ -119,7 +121,8 @@ data _≡_ {a} {A : Set a} (x : A) : A → Set a where
 |}
 
 let unit =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-universe-polymorphism
+            --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.Unit where
 
@@ -162,7 +165,8 @@ primitive
 |}
 
 let char =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-universe-polymorphism
+            --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.Char where
 
@@ -267,7 +271,8 @@ primitive primShowInteger : Int → String
 |}
 
 let word =
-  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
+  {|{-# OPTIONS --cubical-compatible --safe --no-universe-polymorphism
+            --no-sized-types --no-guardedness --level-universe #-}
 
 module Agda.Builtin.Word where
 

@@ -342,7 +342,7 @@ and check_type e ctx (expr : Parse.expr) =
       match Core.force e.core type_ with
       | VSort sort -> (term, sort)
       | VFlex _ ->
-          let sort = VUniverse (eval e ctx (fresh_meta e ctx)) in
+          let sort = VUniverse (fresh_universe_level e ctx) in
           unify e ctx expr.first type_ (VSort sort);
           (term, sort)
       | other -> fail e expr.first (show e ctx other ^ " is not a sort"))
@@ -373,7 +373,7 @@ and pi_type ?(shared = None) e ctx names body =
             let term = fresh_meta e ctx in
             (term, None, eval e ctx term, None)
         | None ->
-            let sort = VUniverse (eval e ctx (fresh_meta e ctx)) in
+            let sort = VUniverse (fresh_universe_level e ctx) in
             let term = typed_meta e ctx name (VSort sort) in
             (term, Some sort, eval e ctx term, None)
       in
@@ -396,7 +396,7 @@ and pi_type ?(shared = None) e ctx names body =
             | Some (VSort sort) -> sort
             | _ ->
                 Core.set_origin e.core name;
-                let sort = VUniverse (eval e ctx (fresh_meta e ctx)) in
+                let sort = VUniverse (fresh_universe_level e ctx) in
                 expect_meta_type e ctx name domain (VSort sort);
                 sort)
       in

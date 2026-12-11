@@ -186,6 +186,50 @@ open Pack
         ~options:
           "{-# OPTIONS --warning=noUserWarning -WnoUnreachableClauses #-}\n"
         "");
+  it "should allow fixed universe suffixes but reject explicit level arguments"
+    (fun () ->
+      let options = "{-# OPTIONS --no-universe-polymorphism #-}\n" in
+      let levels = "open import Agda.Primitive using (Level; lzero)\n" in
+      accepts ~bare:true ~options
+        (levels
+       ^ {|data High : Set₁ where
+  high : High
+
+fixed : Set₁
+fixed = Set
+
+sameLevel : Level → Level
+sameLevel l = l
+|}
+        );
+      rejects ~bare:true ~options
+        (levels ^ "postulate\n  Bad : Set lzero\n")
+        "Universe polymorphism is disabled";
+      rejects ~bare:true ~options
+        ("open import Agda.Primitive using (lsuc; lzero) renaming (Set to Type)\n"
+       ^ "bad : Set₁\nbad = Type lzero\n")
+        "Universe polymorphism is disabled";
+      accepts ~bare:true
+        ~options:(options ^ "{-# OPTIONS --universe-polymorphism #-}\n")
+        (levels ^ "postulate\n  Good : Set lzero\n"));
+  it "should apply universe polymorphism options to each module" (fun () ->
+      let options = "{-# OPTIONS --safe --no-universe-polymorphism #-}\n" in
+      let modules =
+        [
+          ( "Fixed",
+            options
+            ^ "module Fixed where\nopen import Agda.Builtin.Nat public\n" );
+          ("Default", "{-# OPTIONS --safe #-}\nmodule Default where\n");
+        ]
+      in
+      accepts ~bare:true ~options ~modules "open import Fixed\nn : Nat\nn = 0\n";
+      rejects ~bare:true ~options ~modules "open import Default\n"
+        "not using the --no-universe-polymorphism flag";
+      accepts ~bare:true ~modules
+        "open import Fixed\n\
+         open import Agda.Primitive using (lzero)\n\
+         postulate\n\
+        \  Good : Set lzero\n");
   it "should put Level in its own universe when requested" (fun () ->
       let options = "{-# OPTIONS --safe --level-universe #-}\n" in
       let primitive = "open import Agda.Primitive\n" in

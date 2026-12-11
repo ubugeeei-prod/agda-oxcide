@@ -1336,6 +1336,10 @@ let sort_application ~check e ctx token universe arguments =
           "Universe SSet is disabled (use option --two-level to enable SSet)";
       unsupported e token "the strict universes SSet and SSetω"
   | (Set_name | Prop_name), [ { arg_visibility = Explicit; arg_tree; _ } ] ->
+      if not (Options.universe_polymorphism e.options) then
+        fail e token
+          "Universe polymorphism is disabled (use option \
+           --universe-polymorphism to allow level arguments to sorts)";
       let level = check e ctx arg_tree (VDef (Core.level_type, [])) in
       let successor =
         VSort (VUniverse (Core.level_successor e.core (eval e ctx level)))

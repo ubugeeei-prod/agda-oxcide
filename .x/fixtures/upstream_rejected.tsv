@@ -23,6 +23,7 @@ InstanceArgumentsNotFound.agda	InstanceNoCandidate	typing: no instance found for
 Issue3420-Identity.agda	NotLeqSort	typing: without K, the index A of sort Set a does not fit in the datatype's sort Set
 Issue6654a.agda	ConstructorDoesNotFitInData	typing: this constructor does not fit in the universe of its datatype
 MagicWith.agda	UnequalTerms	typing: the type of the generated with-function is not well-formed: IsZero
+NeedOptionUniversePolymorphism.agda	NeedOptionUniversePolymorphism	typing: Universe polymorphism is disabled
 OpaqueSibling.agda	UnequalTerms	typing: suc (suc (suc h)) ≡ suc (suc (suc h)) !=< suc (suc (suc h)) ≡ 6
 UnequalTerms.agda	UnequalTerms	typing: One !=< Zero
 UnsolvedMetas.agda	UnsolvedMetaVariables	typing: unsolved goal
