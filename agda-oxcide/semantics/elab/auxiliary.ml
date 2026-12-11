@@ -64,6 +64,7 @@ let rewrite e p ctx (equation : Parse.expr) rhs =
                   active = [ (P_con ([ refl ], [], token), proof_slot) ];
                   bindings = !bindings;
                   dots = [];
+                  inexact = false;
                   rest = [];
                   trailing = As_written;
                 };
@@ -177,6 +178,7 @@ let with_ e p ctx (rhs : rhs) =
               active = [];
               bindings = !bindings;
               dots = [];
+              inexact = false;
               rest = [];
               trailing = As_written;
             }
@@ -227,6 +229,7 @@ let with_ e p ctx (rhs : rhs) =
                   active = [];
                   bindings = [];
                   dots = [];
+                  inexact = false;
                   rest = [];
                   trailing = As_written;
                 }

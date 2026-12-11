@@ -231,6 +231,93 @@ let name_slots e (p : problem) (row : row) =
       let ctx = with_names ctx (names 0 ctx.names) in
       { ctx with binders = binders 0 ctx.binders }
 
+(* Agda's check in [bindLHSVars]: a variable written in the clause whose type
+   is a datatype, or a record that allows matching, with a constructor of the
+   same name. The constructor is out of scope, or the variable would be a
+   constructor pattern. An as-pattern name is not such a variable. *)
+let shadowed_constructors e ctx (row : row) =
+  let clause = row.rhs.node.token in
+  List.iter
+    (fun (binding : binding) ->
+      if
+        binding.token >= clause
+        && Lex.kind e.tokens (binding.token + 1) <> Lex.At
+      then
+        let head =
+          match Core.force e.core (slot_type ctx binding.slot) with
+          | VDef (head, _) -> (
+              match datatype_of e head with
+              | Some _ -> Some head
+              | None -> record_origin e head)
+          | _ -> None
+        in
+        match
+          Option.bind head (fun head ->
+              Option.map (fun info -> (head, info)) (datatype_of e head))
+        with
+        | Some (head, info) when not (Ids.mem e.session.unmatchable head) ->
+            Array.iter
+              (fun constructor ->
+                let name = (Core.global e.core constructor).name in
+                if String.equal (Core.short_name name) binding.name then
+                  warn e binding.token PatternShadowsConstructor
+                    ("The pattern variable " ^ binding.name
+                   ^ " has the same name as the constructor " ^ name))
+              info.constructors
+        | _ -> ())
+    row.bindings
+
+(* Whether a pattern of a row at [slot] stands at the split [variable],
+   directly or through a variable it was unified with. *)
+let at_split e ctx variable slot =
+  slot = variable
+  ||
+  match Core.force e.core (slot_value ctx slot) with
+  | VRigid (other, []) -> other = variable
+  | _ -> false
+
+(* The rows of a branch of a split on [variable]. A row that has no
+   constructor, literal, or dot pattern there is not exact in the branch
+   (Agda's [isTrivialPattern] at the leaf). *)
+let mark_inexact e ctx variable (rows : row list) =
+  let at = at_split e ctx variable in
+  List.map
+    (fun (row : row) ->
+      if
+        row.inexact
+        || List.exists (fun (_, slot) -> at slot) row.active
+        || List.exists (fun (_, slot) -> at slot) row.dots
+      then row
+      else { row with inexact = true })
+    rows
+
+(* Agda's [CoverageNoExactSplit], for a clause used at a leaf where it is not
+   exact. *)
+let inexact_clause e (p : problem) (row : row) =
+  let node = row.rhs.node in
+  (* A clause of a pattern-matching lambda starts at its first pattern. *)
+  let token =
+    match node.patterns with
+    | first :: _ when Lex.kind e.tokens node.token = Lex.Lambda -> first.origin
+    | _ -> node.token
+  in
+  (* Agda reports the clauses of a definition together, once. *)
+  let message =
+    "Exact splitting is enabled, but the following clauses could not be \
+     preserved as definitional equalities in the translation to a case tree\n\
+     when checking the definition of "
+    ^ Core.short_name (Core.global e.core p.owner).name
+  in
+  if
+    row.inexact
+    && not
+         (List.exists
+            (fun (report : Warnings.report) ->
+              report.warning = CoverageNoExactSplit
+              && String.equal report.message message)
+            e.warnings)
+  then warn e token CoverageNoExactSplit message
+
 exception Undecided_split of int * string
 exception Unproved_branch
 
@@ -525,6 +612,7 @@ and compile_normal e p row =
               | P_absurd token -> (token, true)
               | _ -> (row.rhs.node.token, false)
             in
+            if absurd then shadowed_constructors e p.ctx row;
             match Core.force e.core (slot_value p.ctx slot) with
             | VRigid (variable, []) -> (
                 match
@@ -558,6 +646,11 @@ and compile_normal e p row =
       attempt None active
 
 and split_literal e p variable token =
+  (* Agda does not track the literals that a dot pattern excludes, so its
+     exactness and reachability differ from this case tree there. *)
+  if List.exists (fun (row : row) -> row.dots <> []) p.rows then (
+    undecided e token CoverageNoExactSplit;
+    undecided e token UnreachableClauses);
   if variable < p.flexible then
     fail e token
       "cannot match on a variable that is bound outside this definition";
@@ -604,6 +697,7 @@ and split_literal e p variable token =
   let branch (literal, rows) =
     Core.tick e.core;
     let rows = List.map snd (List.merge order (List.rev rows) fallback) in
+    let rows = mark_inexact e p.ctx variable rows in
     let ctx = refine e p.ctx ~flexible:p.flexible variable (VLit literal) in
     let target = refresh e ctx p.target in
     (literal, compile e { p with ctx; rows; target })
@@ -767,7 +861,13 @@ and split e p (row : row) variable absurd token =
                 if indexed then remember ordinal ctx;
                 let ctx = refine e ctx ~flexible:p.flexible variable value in
                 let target = refresh e ctx p.target in
-                Some (fields, compile e { p with ctx; target }))
+                (* Agda splits a record with eta lazily. *)
+                let rows =
+                  match datatype_of e data with
+                  | Some { record = true; eta = true; _ } -> p.rows
+                  | _ -> mark_inexact e p.ctx variable p.rows
+                in
+                Some (fields, compile e { p with ctx; target; rows }))
       in
       if absurd then row.rhs.node.used <- true;
       Split
@@ -796,6 +896,8 @@ and finish e p (row : row) =
 
 and finish_clause e p (row : row) =
   let ctx = name_slots e p row in
+  shadowed_constructors e ctx row;
+  inexact_clause e p row;
   List.iter
     (fun ((expr : Parse.expr), slot) ->
       match expr.form with

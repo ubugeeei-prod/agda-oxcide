@@ -3,7 +3,7 @@ ex02_reject_reduction_outside	reject	rejected	ch20_abstractdefinitions/ex02_reje
 ex03_reject_hidden_datatype_constructors	reject	rejected	ch20_abstractdefinitions/ex03_reject_hidden_datatype_constructors.agda:14:9: typing: Constructor c is abstract, thus, not in scope here
 ex04_reject_hidden_recordtype_constructors	reject	rejected	ch20_abstractdefinitions/ex04_reject_hidden_recordtype_constructors.agda:17:9: typing: Constructor mk is abstract, thus, not in scope here
 ex05_reject_hidden_recordtype_fields	reject	rejected	ch20_abstractdefinitions/ex05_reject_hidden_recordtype_fields.agda:21:10: typing: boxed .content ≡ boxed .content !=< boxed .content ≡ 3
-ex06_reject_useless_block	reject	unsupported	ch20_abstractdefinitions/ex06_reject_useless_block.agda:1:1: typing: unsupported: --warning=error, as agx does not decide the warning PatternShadowsConstructor
+ex06_reject_useless_block	reject	rejected	ch20_abstractdefinitions/ex06_reject_useless_block.agda:10:1: typing: [UselessAbstract] Using abstract here has no effect. Abstract applies to only definitions like data definitions, record type defin
 ex07_reject_missing_signature	reject	rejected	ch20_abstractdefinitions/ex07_reject_missing_signature.agda:12:3: typing: Missing type signature for abstract definition x.
 ex08_integer_representation	accept	accepted
 ex09_reject_representation_inside_signature	reject	rejected	ch20_abstractdefinitions/ex09_reject_representation_inside_signature.agda:25:27: typing: ℤ !=< _ x × _ x

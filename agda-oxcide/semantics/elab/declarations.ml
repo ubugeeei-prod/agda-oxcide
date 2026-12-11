@@ -405,7 +405,13 @@ and opaque_block e (names : Parse.expr list) =
         match Ids.find_opt session.seals (opaque_original e id) with
         | Some { owner = Opaque_in other; _ } ->
             List.rev_append (Ids.find session.unfoldings other) blocks
-        | _ -> blocks)
+        | _ ->
+            warn e name.first UnfoldTransparentName
+              ("The name "
+              ^ Parse.name_text e.tokens name
+              ^ ", mentioned by an unfolding clause, does not belong to an \
+                 opaque block. This has no effect.");
+            blocks)
     | Some _ -> fail e name.first "only opaque definitions can be unfolded"
     | None ->
         fail e name.first ("not in scope: " ^ Parse.name_text e.tokens name)

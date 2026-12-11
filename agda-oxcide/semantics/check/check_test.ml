@@ -965,3 +965,133 @@ proof f g = refl
           | _ -> fail ("a malformed module name was resolved: " ^ name))
         [ "A..B"; ".A"; "A."; "A/B"; "A\\B"; "A\000B" ];
       Test.assert_eq ~expected:[] !reads)
+
+let () =
+  describe "check warnings" @@ fun it ->
+  (* The names of the warnings that checking a module reports, or its error.
+     [modules] are importable sources. *)
+  let warnings ?(options = "") ?(modules = []) body =
+    let load name =
+      match List.assoc_opt name modules with
+      | Some text ->
+          Check.Loaded (name ^ ".agda", Source.of_string text, Check.No_library)
+      | None -> Check.Missing
+    in
+    let source = Source.of_string (options ^ "module M where\n" ^ body) in
+    match Check.run ~path:"M.agda" ~load source with
+    | Ok checked ->
+        Ok
+          (List.map
+             (fun (diagnostic : Check.diagnostic) ->
+               List.hd (String.split_on_char ' ' diagnostic.message))
+             (Check.warnings checked))
+    | Error diagnostic -> Error diagnostic.message
+  in
+  let bool = "open import Agda.Builtin.Bool\n" in
+
+  it "should report a pattern variable named as a hidden constructor" (fun () ->
+      let data = "module A where\n  data B : Set where\n    x y : B\n" in
+      Test.assert_eq ~expected:(Ok [ "[PatternShadowsConstructor]" ])
+        (warnings (data ^ "f : A.B → A.B\nf x = x\n"));
+      Test.assert_eq ~expected:(Ok [])
+        (warnings (data ^ "open A\nf : B → B\nf x = x\nf y = x\n"));
+      Test.assert_eq ~expected:(Ok [])
+        (warnings (data ^ "f : A.B → A.B\nf z = z\n")));
+
+  it "should report clauses that are not exact under --exact-split" (fun () ->
+      let same =
+        bool
+        ^ "same : Bool → Bool → Bool\n\
+           same true true = true\n\
+           same false false = true\n\
+           same _ _ = false\n"
+      in
+      let exact =
+        bool ^ "not : Bool → Bool\nnot true = false\nnot false = true\n"
+      in
+      let options = "{-# OPTIONS --exact-split #-}\n" in
+      Test.assert_eq ~expected:(Ok [ "[CoverageNoExactSplit]" ])
+        (warnings ~options same);
+      Test.assert_eq ~expected:(Ok []) (warnings ~options exact);
+      Test.assert_eq ~expected:(Ok []) (warnings same));
+
+  it "should report repeated and ignored names in import directives" (fun () ->
+      Test.assert_eq ~expected:(Ok [ "[DuplicateUsing]" ])
+        (warnings "open import Agda.Builtin.Bool using (true; true)\n");
+      Test.assert_eq ~expected:(Ok [])
+        (warnings "open import Agda.Builtin.Bool using (true; false)\n");
+      Test.assert_eq ~expected:(Ok [ "[UselessHiding]" ])
+        (warnings "open import Agda.Builtin.Bool using (true) hiding (false)\n");
+      Test.assert_eq ~expected:(Ok [])
+        (warnings "open import Agda.Builtin.Bool hiding (false)\n"));
+
+  it "should report the warning of an imported module" (fun () ->
+      let modules =
+        [
+          ("Old", "module Old where\n{-# WARNING_ON_IMPORT \"Old is old\" #-}\n");
+          ("New", "module New where\n");
+        ]
+      in
+      Test.assert_eq ~expected:(Ok [ "[UserWarning]" ])
+        (warnings ~modules "import Old\n");
+      Test.assert_eq ~expected:(Ok []) (warnings ~modules "import New\n");
+      Test.assert_eq ~expected:(Ok [])
+        (warnings ~modules ~options:"{-# OPTIONS -WnoUserWarning #-}\n"
+           "import Old\n"))
+
+let () =
+  describe "check opaque warnings" @@ fun it ->
+  let warnings body =
+    match
+      Check.run ~path:"M.agda" (Source.of_string ("module M where\n" ^ body))
+    with
+    | Ok checked ->
+        Ok
+          (List.map
+             (fun (diagnostic : Check.diagnostic) ->
+               List.hd (String.split_on_char ' ' diagnostic.message))
+             (Check.warnings checked))
+    | Error diagnostic -> Error diagnostic.message
+  in
+  it "should report opaque blocks that affect nothing" (fun () ->
+      Test.assert_eq
+        ~expected:(Ok [ "[NotAffectedByOpaque]"; "[UselessOpaque]" ])
+        (warnings "opaque\n  data D : Set where\n    c : D\n");
+      Test.assert_eq ~expected:(Ok [])
+        (warnings
+           "opaque\n\
+           \  f : Set₁\n\
+           \  f = Set\n\
+           \    where\n\
+           \      data E : Set where\n"));
+  it "should report transparent names in unfolding clauses" (fun () ->
+      let defined = "g : Set₁\ng = Set\nopaque\n  f : Set₁\n  f = Set\n" in
+      Test.assert_eq ~expected:(Ok [ "[UnfoldTransparentName]" ])
+        (warnings (defined ^ "opaque\n  unfolding g\n  h : Set₁\n  h = g\n"));
+      Test.assert_eq ~expected:(Ok [])
+        (warnings (defined ^ "opaque\n  unfolding f\n  h : Set₁\n  h = f\n")))
+
+let () =
+  describe "check record field warnings" @@ fun it ->
+  let check body =
+    match
+      Check.run ~path:"M.agda"
+        (Source.of_string
+           ("{-# OPTIONS -Werror #-}\n\
+             module M where\n\
+             postulate\n\
+            \  A : Set\n\
+            \  z : A\n\
+             record R : Set where\n\
+            \  field a b : A\n" ^ body))
+    with
+    | Ok _ -> None
+    | Error diagnostic -> Some diagnostic.message
+  in
+  it "should reject the record fields that Agda only warns about" (fun () ->
+      Test.assert_eq ~expected:(Some "not a field of this record: c")
+        (check "r : R\nr = record { a = z ; b = z ; c = z }\n");
+      Test.assert_eq ~expected:(Some "duplicate record field: a")
+        (check "r : R → R\nr x = record x { a = z ; a = z }\n");
+      Test.assert_eq ~expected:None
+        (check "r : R\nr = record { a = z ; b = z }\n"))

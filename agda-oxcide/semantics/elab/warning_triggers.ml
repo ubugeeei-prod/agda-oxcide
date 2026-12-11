@@ -11,7 +11,6 @@ type trigger =
 let attribute = "@"
 let dot = "."
 let instance_braces = "{{"
-let literal = "literal"
 let absurd = "()"
 let lone_constructors = "data _"
 let pragmas names = List.map (fun name -> "{-# " ^ name) names
@@ -38,7 +37,20 @@ let scoped_pragmas =
 
 let trigger options (warning : Warnings.name) =
   match warning with
-  | _ when Warnings.error warning -> Decided
+  (* Agda's errors: agx rejects what they report. *)
+  | AbstractInLetBindings | CoInfectiveImport | ConstructorDoesNotFitInData
+  | CoverageIssue | HiddenNotInArgumentPosition | InfectiveImport
+  | InstanceNotInArgumentPosition | InvalidCharacterLiteral | MacroInLetBindings
+  | MissingDataDeclaration | MissingDefinitions | NotAllowedInMutual
+  | NotStrictlyPositive | OverlappingTokensWarning | PragmaCompiled
+  | RewriteAmbiguousRules | RewriteMaybeNonConfluent | RewriteMissingRule
+  | RewriteNonConfluent | SafeFlagEta | SafeFlagInjective
+  | SafeFlagNoCoverageCheck | SafeFlagNonTerminating | SafeFlagNoPositivityCheck
+  | SafeFlagNoUniverseCheck | SafeFlagPolarity | SafeFlagPostulate
+  | SafeFlagPragma | SafeFlagTerminating | SafeFlagWithoutKFlagPrimEraseEquality
+  | TerminationIssue | TooManyArgumentsToSort | TopLevelPolarity
+  | UnsolvedConstraints | UnsolvedInteractionMetas | UnsolvedMetaVariables ->
+      Decided
   (* Reported by [Declaration_warnings] from the syntax of each block. *)
   | EmptyAbstract | EmptyPrivate | EmptyInstance | EmptyMutual | EmptyPostulate
   | EmptyPrimitive | EmptyGeneralize | EmptyField | EmptyMacro | EmptyWhere
@@ -48,6 +60,34 @@ let trigger options (warning : Warnings.name) =
   (* Reported when an instance is registered, and refused for instance
      constructors and fields. *)
   | InstanceWithExplicitArg | WrongInstanceDeclaration -> Decided
+  (* Reported when a clause's variables are named, at its leaf or absurd
+     split. *)
+  | PatternShadowsConstructor -> Decided
+  (* Reported at a leaf whose clause is not exact; CATCHALL is refused. *)
+  | CoverageNoExactSplit -> Decided
+  (* agx rejects a clause that no case reaches. Its case tree reaches other
+     clauses than Agda's only when a literal split meets a dot pattern,
+     which is refused there. *)
+  | UnreachableClauses -> Decided
+  (* [Declaration_warnings] reports opaque blocks without effect and what
+     they do not affect; an unfolding clause reports a transparent name.
+     agx rejects a wrong name in an unfolding clause and an opaque or
+     abstract definition without a type signature. *)
+  (* agx rejects a record expression or update with a repeated or unknown
+     field. A record built from modules is refused in
+     [Declaration_warnings]. *)
+  | DuplicateFields | TooManyFields -> Decided
+  | NotAffectedByOpaque | UselessOpaque | UnfoldTransparentName
+  | UnfoldingWrongName | MissingTypeSignatureForOpaque ->
+      Decided
+  (* Reported when a directive is applied. agx rejects a directive that
+     names what the module does not export, which Agda only warns about. *)
+  | DuplicateUsing | UselessHiding | FixityInRenamingModule | ModuleDoesntExport
+    ->
+      Decided
+  (* Agda fixes the relevance only of constructors, which
+     [Declaration_warnings] refuses. *)
+  | FixingRelevance -> Decided
   (* Raised while reading options, which agx does as Agda does. *)
   | OptionRenamed | WarningProblem -> Decided
   (* Agda 2.8.0 raises no DeprecationWarning; agx reads no library file and
@@ -67,7 +107,6 @@ let trigger options (warning : Warnings.name) =
   | AsPatternShadowsConstructorOrPatternSynonym | FixingCohesion
   | FixingPolarity | PlentyInHardCompileTimeMode | UselessTactic ->
       Around [ attribute ]
-  | FixingRelevance -> Around [ dot ]
   | EmptyConstructor | InvalidConstructorBlock -> Around [ lone_constructors ]
   | CantGeneralizeOverSorts -> Around [ "variable" ]
   | UselessMacro -> Around [ "macro" ]
@@ -109,20 +148,12 @@ let trigger options (warning : Warnings.name) =
   | UselessPatternDeclarationForRecord -> Around [ "pattern" ]
   | ShadowingInTelescope | UnknownFixityInMixfixDecl -> Anywhere
   | AbsurdPatternRequiresAbsentRHS -> Around [ absurd ]
-  | PatternShadowsConstructor -> Anywhere
-  | ClashesViaRenaming | FixityInRenamingModule -> Around [ "renaming" ]
-  | DuplicateUsing -> Around [ "using" ]
-  | ModuleDoesntExport -> Around [ "using"; "hiding"; "renaming" ]
-  | UselessHiding -> Around [ "hiding" ]
+  | ClashesViaRenaming -> Around [ "renaming" ]
   | UselessPublic -> Around [ "public" ]
   | IllformedAsClause -> Around [ "as" ]
-  | CoverageNoExactSplit -> Anywhere
   | InlineNoExactSplit -> Around (pragmas [ "INLINE" ])
   | InstanceArgWithExplicitArg | InstanceNoOutputTypeName ->
       Around [ instance_braces ]
-  | MissingTypeSignatureForOpaque | NotAffectedByOpaque | UnfoldingWrongName
-  | UnfoldTransparentName | UselessOpaque ->
-      Around [ "opaque" ]
   | NotInScope -> Around scoped_pragmas
   | UnsupportedIndexedMatch ->
       if Options.cubical_compatible options then Anywhere else Decided
@@ -145,17 +176,38 @@ let trigger options (warning : Warnings.name) =
            ])
   | PragmaExpectsUnambiguousProjectionOrFunction ->
       Around (pragmas [ "STATIC"; "INJECTIVE"; "NOT_PROJECTION_LIKE" ])
-  | UselessPragma -> Anywhere
-  (* agx reaches a clause by other splits than Agda only around literal and
-     dot patterns. *)
-  | UnreachableClauses -> Around [ dot; literal ]
+  (* A misplaced OPTIONS pragma is reported; Agda finds other pragmas useless
+     where they are scope checked or checked. *)
+  | UselessPragma ->
+      Around
+        (pragmas
+           [
+             "CATCHALL";
+             "COMPILE";
+             "STATIC";
+             "INJECTIVE_FOR_INFERENCE";
+             "NOT_PROJECTION_LIKE";
+             "INLINE";
+             "NOINLINE";
+             "OVERLAPPABLE";
+             "OVERLAPPING";
+             "OVERLAPS";
+             "INCOHERENT";
+             "ETA";
+             "DISPLAY";
+             "WARNING_ON_USAGE";
+             "BUILTIN";
+             "TERMINATING";
+             "NON_TERMINATING";
+             "MEASURE";
+             "NO_TERMINATION_CHECK";
+             "NO_POSITIVITY_CHECK";
+           ])
   | UserWarning -> Around (pragmas [ "WARNING_ON_USAGE" ])
   | InvalidDisplayForm | UnusedVariablesInDisplayForm ->
       Around (pragmas [ "DISPLAY" ])
   | RewritesNothing -> Around [ "rewrite" ]
   | WithClauseProjectionFixityMismatch -> Around [ dot ]
-  | DuplicateFields | TooManyFields -> Around [ "record" ]
-  | _ -> Anywhere
 
 let decided warning = trigger Options.default warning = Decided
 
@@ -193,13 +245,13 @@ let marks tokens =
         in
         match words with word :: _ -> add ("{-# " ^ word) index | [] -> ())
     | At -> add attribute index
-    | Dot -> add dot index
+    (* A dot inside a qualified name follows a name directly. *)
+    | Dot when index = 0 || Lex.kind tokens (index - 1) <> Name -> add dot index
     | Left_instance -> add instance_braces index
     | Left_brace when Lex.kind tokens (index + 1) = Left_brace ->
         add instance_braces index
     | Left_paren when Lex.kind tokens (next (index + 1)) = Right_paren ->
         add absurd index
-    | Decimal | String | Character | Natural | Negative -> add literal index
     | _ -> ()
   done;
   !found

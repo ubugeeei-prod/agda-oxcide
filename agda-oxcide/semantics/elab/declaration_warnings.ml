@@ -58,6 +58,8 @@ let rec instantiates ~already (declarations : Parse.declaration list) =
   List.exists
     (fun (declaration : Parse.declaration) ->
       match declaration.decl with
+      (* A definition without a signature gets one, which becomes the
+         instance. *)
       | Signature _ | Clause _ | Unquote _ -> not already
       | Block (Instance_block, inner) -> instantiates ~already:true inner
       | Block ((Postulate | Mutual | Abstract | Private | Opaque), inner) ->
@@ -91,14 +93,13 @@ let declaring_builtins =
     "LEVELUNIV";
   ]
 
+(* A pragma token is [{-#], its words, and [#-}]. *)
 let pragma_words e token =
   let text = text e token in
-  if String.length text < 6 then []
-  else
-    String.sub text 3 (String.length text - 6)
-    |> String.map (function '\n' | '\r' | '\t' -> ' ' | c -> c)
-    |> String.split_on_char ' '
-    |> List.filter (fun word -> word <> "")
+  String.sub text 3 (String.length text - 6)
+  |> String.map (function '\n' | '\r' | '\t' -> ' ' | c -> c)
+  |> String.split_on_char ' '
+  |> List.filter (fun word -> word <> "")
 
 (* Agda's [declaredNames]: the names a block declares in its own scope. *)
 let rec declared e (declarations : Parse.declaration list) =
@@ -181,8 +182,29 @@ let iter_openings action (declarations : Parse.declaration list) =
 let open_or_import (declaration : Parse.declaration) =
   match declaration.decl with Import _ -> "`import'" | _ -> "`open'"
 
-(* [where] says what kind of where block the declarations are in, if any:
-   Agda inserts [private] around an anonymous one. *)
+(* Where the declarations are: in what kind of where block, if any, as Agda
+   inserts [private] around an anonymous one, and whether in an opaque
+   block. *)
+type place = { block : [ `None | `Anonymous | `Named ]; opaque : bool }
+
+(* Agda's [notAffectedByOpaque]: a definition that is not a function, in an
+   opaque block and not in a where block. *)
+let not_affected e (where : place) token =
+  if where.opaque && where.block = `None then
+    warn e token NotAffectedByOpaque
+      "Only function definitions can be marked opaque. This definition will be \
+       treated as transparent."
+
+(* Agda's [interestingOpaqueDecl]: a definition by clauses. *)
+let rec defines_function (declarations : Parse.declaration list) =
+  List.exists
+    (fun (declaration : Parse.declaration) ->
+      match declaration.decl with
+      | Clause _ | Unquote _ -> true
+      | Block (_, inner) -> defines_function inner
+      | _ -> false)
+    declarations
+
 let rec block e ~where (declarations : Parse.declaration list) =
   List.iter (declaration e ~where) declarations;
   unknown_fixities e declarations
@@ -196,6 +218,9 @@ and declaration e ~where (d : Parse.declaration) =
         (empty_block kind)
   | Block (kind, inner) -> (
       (* The nicifier treats a block's contents before the block. *)
+      let where =
+        if kind = Opaque then { where with opaque = true } else where
+      in
       List.iter (declaration e ~where) inner;
       match kind with
       | Private ->
@@ -208,7 +233,7 @@ and declaration e ~where (d : Parse.declaration) =
                      better place this statement outside of the private block")
                 directive.public_keyword)
             inner;
-          if where = `Anonymous || not (privatizes inner) then
+          if where.block = `Anonymous || not (privatizes inner) then
             warn e token UselessPrivate
               "Using private here has no effect. Private applies only to \
                declarations that introduce new identifiers into the module, \
@@ -242,6 +267,14 @@ and declaration e ~where (d : Parse.declaration) =
               "Using instance here has no effect. Instance applies only to \
                declarations that introduce new identifiers into the module, \
                like type signatures and axioms."
+      | Opaque ->
+          if not (defines_function inner) then
+            warn e token UselessOpaque "This `opaque` block has no effect."
+      | Primitive ->
+          List.iter
+            (fun (inner : Parse.declaration) ->
+              not_affected e where inner.token)
+            inner
       | Variable ->
           List.iter
             (fun (inner : Parse.declaration) ->
@@ -274,13 +307,24 @@ and nested e ~where (declaration : Parse.declaration) =
       declarations
   in
   match declaration.decl with
-  | Block _ -> ()
-  | Data { constructors = Some constructors; _ } -> instances constructors
+  | Data { constructors = Some constructors; _ } ->
+      not_affected e where declaration.token;
+      instances constructors;
+      (* Agda makes an irrelevant constructor relevant with a warning. *)
+      List.iter
+        (fun (inner : Parse.declaration) ->
+          match inner.decl with
+          | Signature { irrelevant = true; _ } ->
+              undecided e inner.token FixingRelevance
+          | _ -> ())
+        constructors
   | Module { body; params; _ } ->
+      not_affected e where declaration.token;
       List.iter (binding e ~where) params;
       block e ~where body
   | Module_alias { params; _ } -> List.iter (binding e ~where) params
   | Record { body = Some body; params; _ } ->
+      not_affected e where declaration.token;
       instances body;
       List.iter (binding e ~where) params;
       block e ~where body
@@ -295,8 +339,10 @@ and nested e ~where (declaration : Parse.declaration) =
       | None -> ()
       | Some (Local_where []) | Some (Named_where { body = []; _ }) ->
           warn e declaration.token EmptyWhere "Empty `where' block (ignored)"
-      | Some (Local_where body) -> block e ~where:`Anonymous body
-      | Some (Named_where { body; _ }) -> block e ~where:`Named body)
+      | Some (Local_where body) ->
+          block e ~where:{ where with block = `Anonymous } body
+      | Some (Named_where { body; _ }) ->
+          block e ~where:{ where with block = `Named } body)
   | Signature { type_; _ } -> expression e ~where type_
   | _ -> ()
 
@@ -338,6 +384,8 @@ and expression e ~where (expr : Parse.expr) =
       expression record;
       List.iter (fun (_, value) -> expression value) fields
   | Record_from_modules (fields, _) ->
+      undecided e expr.first DuplicateFields;
+      undecided e expr.first TooManyFields;
       List.iter (fun (_, value) -> expression value) fields
   | Do (statements, last) ->
       List.iter
@@ -360,4 +408,6 @@ and expression e ~where (expr : Parse.expr) =
       ()
 
 let check e (file : Parse.t) =
-  block e ~where:`None (Parse.preamble file @ Parse.declarations file)
+  block e
+    ~where:{ block = `None; opaque = false }
+    (Parse.preamble file @ Parse.declarations file)

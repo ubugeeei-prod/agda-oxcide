@@ -194,13 +194,37 @@ let mention e (item : Parse.item) = ((item.module_, text e item.name), item.name
 
 (* [using] may mention a name twice; Agda drops the repeats with a warning. *)
 let distinct_uses e (directive : Parse.directive) =
-  List.fold_left
-    (fun kept (item : Parse.item) ->
-      let ((key, _) as used) = mention e item in
-      if List.mem_assoc key kept then kept else used :: kept)
-    []
-    (Option.value directive.using ~default:[])
-  |> List.rev
+  let kept =
+    List.fold_left
+      (fun kept (item : Parse.item) ->
+        let ((key, _) as used) = mention e item in
+        if List.mem_assoc key kept then kept else used :: kept)
+      []
+      (Option.value directive.using ~default:[])
+    |> List.rev
+  in
+  let items = Option.value directive.using ~default:[] in
+  (match
+     List.filter
+       (fun (item : Parse.item) ->
+         let key, _ = mention e item in
+         List.length
+           (List.filter (fun other -> fst (mention e other) = key) items)
+         > 1)
+       items
+   with
+  | [] -> ()
+  | (first : Parse.item) :: _ as repeated ->
+      let show ((module_, name), _) =
+        if module_ then "module " ^ name else name
+      in
+      let names =
+        List.sort_uniq compare
+          (List.map (fun item -> show (mention e item)) repeated)
+      in
+      warn e first.name DuplicateUsing
+        ("Duplicates in `using` directive: " ^ String.concat " " names));
+  kept
 
 (* Report the names mentioned more than once, at the second mention of the
    first such name. *)
@@ -252,7 +276,41 @@ let check_targets e (directive : Parse.directive) =
         directive.renaming)
 
 let select e (contents : entity Scope.t) (directive : Parse.directive) =
+  (* Agda's [checkNoFixityInRenamingModule]. *)
+  List.iter
+    (fun (rename : Parse.rename) ->
+      match rename.fixity with
+      | Some fixity when rename.from.module_ ->
+          warn e fixity.token FixityInRenamingModule
+            "Modules do not have fixity"
+      | _ -> ())
+    directive.renaming;
   check_mentions e directive;
+  (* With [using], [hiding] only keeps out a module whose name is used. *)
+  (match directive.using with
+  | Some items -> (
+      let used (item : Parse.item) =
+        List.exists
+          (fun (other : Parse.item) ->
+            (not other.module_)
+            && String.equal (text e other.name) (text e item.name))
+          items
+      in
+      match
+        List.filter
+          (fun (item : Parse.item) -> (not item.module_) || not (used item))
+          directive.hiding
+      with
+      | [] -> ()
+      | (first : Parse.item) :: _ as useless ->
+          warn e first.name UselessHiding
+            ("Ignoring names in `hiding' directive: "
+            ^ String.concat ", "
+                (List.map
+                   (fun (item : Parse.item) ->
+                     (if item.module_ then "module " else "") ^ text e item.name)
+                   useless)))
+  | None -> ());
   let find (item : Parse.item) =
     let name = text e item.name in
     if item.module_ then (

@@ -9,8 +9,8 @@ ex08_multiple_clauses	accept	accepted
 ex09_clause_without_layout	accept	accepted
 ex10_reject_late_clause	reject	rejected	ch21_opaquedefinitions/ex10_reject_late_clause.agda:18:3: typing: Unfolding declarations can only appear as the first declaration immediately after `opaque`.
 ex11_reject_clause_outside_block	reject	rejected	ch21_opaquedefinitions/ex11_reject_clause_outside_block.agda:14:1: typing: Unfolding declarations can only appear as the first declaration immediately after `opaque`.
-ex12_reject_transparent_name	reject	unsupported	ch21_opaquedefinitions/ex12_reject_transparent_name.agda:1:1: typing: unsupported: --warning=error, as agx does not decide the warning PatternShadowsConstructor
-ex13_reject_sealed_datatype	reject	unsupported	ch21_opaquedefinitions/ex13_reject_sealed_datatype.agda:1:1: typing: unsupported: --warning=error, as agx does not decide the warning PatternShadowsConstructor
+ex12_reject_transparent_name	reject	rejected	ch21_opaquedefinitions/ex12_reject_transparent_name.agda:16:13: typing: [UnfoldTransparentName] The name double, mentioned by an unfolding clause, does not belong to an opaque block. This has no effec
+ex13_reject_sealed_datatype	reject	rejected	ch21_opaquedefinitions/ex13_reject_sealed_datatype.agda:11:3: typing: [NotAffectedByOpaque] Only function definitions can be marked opaque. This definition will be treated as transparent.
 ex14_reject_missing_signature	reject	rejected	ch21_opaquedefinitions/ex14_reject_missing_signature.agda:12:3: typing: Missing type signature for opaque definition x.
 ex15_reject_unfold_inside_signature	reject	rejected	ch21_opaquedefinitions/ex15_reject_unfold_inside_signature.agda:22:10: typing: S is not a sort
 ex16_lifted_type_alias	accept	accepted

@@ -191,6 +191,7 @@ let define_function ?(trailing = As_written) e ctx id token nodes =
           active = [];
           bindings = [];
           dots = [];
+          inexact = false;
           rest = node.patterns;
           trailing;
         })

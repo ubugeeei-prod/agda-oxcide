@@ -137,6 +137,18 @@ let () =
         (warnings "private\n  x = Set\nabstract\n  y : Set₁\n  y = Set\n");
       assert_eq ~expected:(Ok [ "[UselessPrivate]" ])
         (warnings "private\n  private\n    x = Set\n");
+      let record = "record R : Set where\n  constructor r\n" in
+      assert_eq ~expected:(Ok [])
+        (warnings (record ^ "instance\n  i = r\n  j : R\n  j = r\n"));
+      assert_eq
+        ~expected:
+          (Error
+             "[UselessInstance] Using instance here has no effect. Instance \
+              applies only to declarations that introduce new identifiers into \
+              the module, like type signatures and axioms.")
+        (warnings
+           ~options:"{-# OPTIONS -W ignore -WUselessInstance -Werror #-}\n"
+           (record ^ "instance\n  instance\n    k : R\n    k = r\n"));
       assert_eq ~expected:(Ok [ "[UselessPrivate]" ])
         (warnings "x : Set₁\nx = y\n  where\n  private\n    y = Set\n");
       (* Pinned Agda gives no warning for a definition without a signature
@@ -194,3 +206,76 @@ let () =
         (warnings ~options:"{-# OPTIONS -W ignore -Werror #-}\n" missing);
       assert_eq ~expected:(Error "missing definition of x")
         (warnings ~options:"{-# OPTIONS -W ignore #-}\n" missing))
+
+let () =
+  describe "declaration warnings that stop a check" @@ fun it ->
+  (* The error of a module where only [flag] is enabled and made fatal, or
+     [None] when the check succeeds. *)
+  let fatal flag body =
+    let options = "{-# OPTIONS -W ignore -W" ^ flag ^ " -Werror #-}\n" in
+    match
+      Check.run ~path:"M.agda"
+        (Source.of_string (options ^ "module M where\n" ^ body))
+    with
+    | Ok _ -> None
+    | Error diagnostic ->
+        Some (List.hd (String.split_on_char ' ' diagnostic.message))
+  in
+  let stops flag body =
+    assert_eq ~expected:(Some ("[" ^ flag ^ "]")) (fatal flag body)
+  in
+  let passes flag body =
+    match fatal flag body with
+    | Some message when message = "[" ^ flag ^ "]" ->
+        Test.fail ("unexpected " ^ flag)
+    | _ -> ()
+  in
+
+  it "should report every kind of empty block" (fun () ->
+      List.iter
+        (fun (flag, keyword) ->
+          stops flag (keyword ^ "\n");
+          passes flag (keyword ^ "\n  x : Set\n"))
+        [
+          ("EmptyAbstract", "abstract");
+          ("EmptyInstance", "instance");
+          ("EmptyPrimitive", "primitive");
+          ("EmptyGeneralize", "variable");
+          ("EmptyField", "field");
+          ("EmptyMacro", "macro");
+        ];
+      passes "EmptyAbstract" "opaque\n");
+
+  it "should decide abstract and instance blocks through nested blocks"
+    (fun () ->
+      passes "UselessAbstract"
+        "abstract\n  x : Set₁\n  x = y\n    where\n      y = Set\n";
+      stops "UselessAbstract" "abstract\n  abstract\n    postulate A : Set\n";
+      passes "UselessAbstract" "abstract\n  unquoteDecl x = y\n";
+      stops "UselessAbstract"
+        "abstract\n  abstract\n    x : Set₁\n    x = Set\n";
+      passes "UselessInstance" "instance\n  postulate i : Set\n";
+      passes "UselessInstance" "instance\n  mutual\n    j : Set₁\n    j = Set\n");
+
+  it "should report open and import in private and abstract blocks" (fun () ->
+      stops "OpenImportPrivate"
+        "private\n  open import Agda.Builtin.Bool public\n";
+      passes "OpenImportPrivate" "private\n  open import Agda.Builtin.Bool\n";
+      stops "OpenImportAbstract" "abstract\n  open import Agda.Builtin.Bool\n";
+      stops "OpenImportAbstract" "module N where\nabstract\n  open N\n";
+      passes "OpenImportAbstract" "open import Agda.Builtin.Bool\n");
+
+  it "should report definitions that an opaque block does not affect" (fun () ->
+      stops "NotAffectedByOpaque" "opaque\n  primitive primLevelZero : Set\n";
+      stops "NotAffectedByOpaque" "opaque\n  record R : Set where\n";
+      passes "UselessOpaque" "opaque\n  mutual\n    f : Set₁\n    f = Set\n");
+
+  it "should refuse an irrelevant constructor under --warning=error" (fun () ->
+      match fatal "FixingRelevance" "data D : Set where\n  .c : D\n" with
+      | Some "unsupported:" -> ()
+      | other -> Test.fail (Option.value other ~default:"accepted"));
+
+  it "should read pragmas that declare the name they bind" (fun () ->
+      (* The fixity is for a name that the builtin declares. *)
+      passes "UnknownNamesInFixityDecl"
+        "infix 4 Lvl\n{-# BUILTIN\tLEVELUNIV\r\n  Lvl #-}\n")

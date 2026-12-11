@@ -10,6 +10,7 @@ let mock_checker () =
         Printf.eprintf "%s:1:1: typing: needs its library\n" file;
         exit 1
     | "A.agda" ->
+        Printf.eprintf "%s:1:1: warning: [EmptyWhere] Empty where block\n" file;
         Printf.printf "checked %s (1 definitions)\n" file;
         exit 0
     | "B.agda" ->
@@ -42,6 +43,14 @@ let () =
         "process_failure";
       check (Exited 0) "checked A.agda (0 definitions)\n"
         "A.agda:3:1: typing: rejected\n" "process_failure";
+      check (Exited 0) "checked A.agda (0 definitions)\n"
+        "A.agda:x:1: warning: [EmptyWhere] Empty `where' block\n"
+        "process_failure";
+      check (Exited 0) "checked A.agda (0 definitions)\n"
+        "A.agda:3:y: warning: [EmptyWhere] Empty `where' block\n"
+        "process_failure";
+      check (Exited 0) "checked A.agda (0 definitions)\n"
+        "A.agda: warning: [EmptyWhere] Empty `where' block\n" "process_failure";
       check (Exited 1) "" "typing error" "rejected";
       check (Exited 2) "" "usage" "process_failure";
       check (Exited 3) "" "budget" "resource";
@@ -136,13 +145,24 @@ let () =
           equal_int ~expected:0 (integer "incomplete" summary);
           (match field "fixtures" report with
           | Json.Array [ fixture ] ->
-              equal_string ~expected:revision (text "revision" fixture)
+              equal_string ~expected:revision (text "revision" fixture);
+              equal_int ~expected:1 (integer "accepted_with_warnings" fixture)
           | _ -> fail "expected one fixture in snapshot");
           (match read "results/example.json" with
           | Json.Array [ accepted; rejected ] ->
               equal_string ~expected:(path ^ "/src/A.agda")
                 (text "file" accepted);
               equal_string ~expected:"accepted" (text "outcome" accepted);
+              require
+                (field "accepted" accepted = Json.bool true
+                && field "accepted" rejected = Json.bool false)
+                "accepted is recorded apart from the outcome";
+              (match field "warnings" accepted with
+              | Json.Array [ Json.String warning ] ->
+                  require
+                    (String.ends_with ~suffix:"Empty where block" warning)
+                    warning
+              | _ -> fail "expected one warning");
               equal_string ~expected:(path ^ "/src/B.agda")
                 (text "file" rejected);
               equal_string ~expected:"rejected" (text "outcome" rejected)

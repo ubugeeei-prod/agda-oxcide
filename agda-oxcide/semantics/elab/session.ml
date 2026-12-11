@@ -241,6 +241,9 @@ type row = {
   dots : (Parse.expr * int) list;
   rest : arg_pattern list;
   trailing : trailing_arguments;
+  (* The case tree split a position where the clause has no constructor,
+     literal, or dot pattern: Agda's clause is not exact there. *)
+  inexact : bool;
 }
 
 type exposed = {
@@ -523,7 +526,10 @@ let unsupported e token feature = fail e token ("unsupported: " ^ feature)
 let warn e token warning message =
   if Warnings.fatal (Options.warning_mode e.options) warning then
     fail e token ("[" ^ Warnings.name warning ^ "] " ^ message)
-  else e.warnings <- { Warnings.warning; token; message } :: e.warnings
+  else
+    (* A clause reached by several cases is checked once by Agda. *)
+    let report = { Warnings.warning; token; message } in
+    if not (List.mem report e.warnings) then e.warnings <- report :: e.warnings
 
 let warn_user e token message =
   if Warnings.enabled (Options.warning_mode e.options) UserWarning then (

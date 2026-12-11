@@ -1,0 +1,3 @@
+stdlib src/Function/Endomorphism/Propositional.agda:23:1: warning: [UserWarning] Function.Equality was deprecated in v2.0.\u{A}Use the standard function hierarchy in Function/Function.Bundles instead.
+stdlib src/Function/Endomorphism/Propositional.agda:28:1: warning: [UserWarning] Function.Endomorphism.Setoid was deprecated in v2.1.\u{A}Use Function.Endo.Setoid instead.
+stdlib src/Function/Endomorphism/Setoid.agda:24:1: warning: [UserWarning] Function.Equality was deprecated in v2.0.\u{A}Use the standard function hierarchy in Function/Function.Bundles instead.

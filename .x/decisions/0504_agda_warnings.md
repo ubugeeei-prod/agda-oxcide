@@ -41,10 +41,35 @@ agx reports these warnings where Agda does:
   without effect (Agda's `mkPrivate`, `mkAbstract`, and `mkInstance`,
   including `private` in an anonymous where block), `open` and `import` in
   such blocks, hidden generalizable variables, and fixity or syntax
-  declarations for names that the block does not declare.
+  declarations for names that the block does not declare. A definition
+  without a signature counts for `instance` as it does for Agda, which gives
+  it a signature. In an `opaque` block outside where blocks, a datatype,
+  record, module, or primitive is `NotAffectedByOpaque`, and a block without
+  a definition by clauses is `UselessOpaque`.
 - `UselessPragma` for an `OPTIONS` pragma after the start of the file.
 - `InstanceWithExplicitArg` and `WrongInstanceDeclaration` when an instance
   declaration is registered.
+- `PatternShadowsConstructor` when a clause's variables are named, at its
+  leaf or absurd split: a variable written in the clause, not an as-pattern
+  name, whose type is a datatype, or a record that allows matching, with a
+  constructor of the same name.
+- `CoverageNoExactSplit` under `--exact-split`. A split marks every row that
+  has no constructor, literal, or dot pattern at the split position, as
+  Agda's `isTrivialPattern` does at a leaf; a record with eta is split lazily
+  and marks nothing. A marked clause used at a leaf is reported once for its
+  definition. agx refuses `CATCHALL`.
+- `DuplicateUsing`, `UselessHiding`, and `FixityInRenamingModule` when a
+  directive is applied.
+- `UserWarning` for an imported module's `WARNING_ON_IMPORT`, as
+  [decision 0524](0524_warning_on_import.md) records.
+- `UnfoldTransparentName` for a name in an unfolding clause that is not
+  opaque.
+
+agx rejects, where Agda only warns, a directive that names what the module
+does not export (`ModuleDoesntExport`), a clause that no case reaches
+(`UnreachableClauses`), a wrong name in an unfolding clause, and an opaque or
+abstract definition without a signature. Under `--warning=error` both
+reject, so these are decided.
 
 Every other benign warning is undecided.
 [`Warning_triggers`](../../agda-oxcide/semantics/elab/warning_triggers.ml)
@@ -52,11 +77,16 @@ names, for each, the syntax around which Agda can raise it: a keyword, a
 pragma, an attribute `@`, a dot, instance braces, a literal, or an absurd
 pattern. When the module's mode makes such a warning fatal and the source
 contains its syntax, the module is refused as `unsupported: --warning=error,
-as agx does not decide the warning X`. A warning that can arise anywhere
-(`PatternShadowsConstructor`, `UselessPragma` at other pragmas,
-`CoverageNoExactSplit`) refuses every module that makes it fatal. Instance
-blocks in a datatype or record are refused through `Session.undecided`,
-because agx does not check those instances as Agda does. Warnings that Agda
+as agx does not decide the warning X`. A dot directly after a name belongs to
+a qualified name and is not a mark. A warning that can arise anywhere
+(`ShadowingInTelescope`, `UnknownFixityInMixfixDecl`, and
+`UnsupportedIndexedMatch` under `--cubical-compatible`) refuses every module
+that makes it fatal. Some places are refused through `Session.undecided`:
+instance blocks in a datatype or record, which agx does not check as Agda
+does; an irrelevant constructor, whose relevance Agda fixes; a literal split
+that meets a dot pattern, where Agda's exactness and reachability differ from
+agx's case tree; a record built from modules; and the import of a module that has, or imports, a
+`WARNING_ON_USAGE` pragma. Warnings that Agda
 cannot raise in a module agx checks are decided: those of backends,
 libraries, cubical Agda, and refused primitives or options, and
 `DeprecationWarning`, which Agda 2.8.0 never raises.
@@ -75,7 +105,12 @@ constraints.
   that Agda does not. With `-Werror` prepended to every module, agx accepts
   none of them: each is refused or rejected.
 - Unit tests beside the code: `warnings_test.ml`, `warning_triggers_test.ml`,
-  `declaration_warnings_test.ml`, and the option and pragma tests.
+  `declaration_warnings_test.ml`, the option and pragma tests, and
+  `check_test.ml`, with a positive and a negative case for each class.
+- With `--exact-split` prepended, the 436 `test/Succeed` modules that agx
+  accepts give the same definitions with `CoverageNoExactSplit` in agx and
+  pinned Agda, except `Issue3065`, a literal split that meets a dot pattern,
+  which is refused under `--warning=error`.
 - [`warnings.agda`](../../agda-oxcide/semantics/elab/warnings.agda) proves
   that `noerror` makes nothing fatal and that removing an error warning leaves
   the mode unchanged.
@@ -83,9 +118,12 @@ constraints.
   proves that a module that is not refused can meet no fatal undecided
   warning. These are specification proofs about models, not about the OCaml
   code.
-- The feature cases that use `--warning=error` stay refused, now naming the
-  undecided warning, until `PatternShadowsConstructor` and the warnings of
-  each case are decided.
+- Feature cases now rejected as Agda rejects them: ch07 ex21 and ch25 ex24
+  (`CoverageNoExactSplit`), ch13 ex18 (agx rejects the directive), ch15 ex11
+  (`UnknownNamesInFixityDecl`), ch20 ex06 (`UselessAbstract`), ch21 ex12
+  (`UnfoldTransparentName`), ch21 ex13 (`NotAffectedByOpaque`), ch38 ex20
+  (`InstanceWithExplicitArg`), ch41 ex14 (`UselessPragma`), and ch41 ex17
+  (`UserWarning`).
 
 ## Which warnings reject a module
 
@@ -124,9 +162,9 @@ conformance test on five modules, not a refinement proof.
 
 ## Open questions
 
-- Decide `PatternShadowsConstructor`, `UselessPragma` at the remaining
-  pragmas, `CoverageNoExactSplit`, `UnreachableClauses`, `UserWarning`, and
-  the opaque warnings, which the feature cases need.
+- Decide `UselessPragma` and `NotInScope` at `DISPLAY`,
+  `NOT_PROJECTION_LIKE`, and the other scoped pragmas, and
+  `WARNING_ON_USAGE`, which ch41 ex02, ex11, and ex16 need.
 - agx rejects some modules that Agda accepts with a warning, such as an
   absurd clause with a right-hand side or a record expression with an unknown
   field. Under `--warning=error` both reject; without it agx is stricter.
