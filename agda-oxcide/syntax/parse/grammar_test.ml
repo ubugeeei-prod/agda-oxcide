@@ -219,6 +219,37 @@ let () =
       | _ -> fail "the face constraints were not kept");
       rejects "(i = )" "expected an expression";
       rejects "(i = i0 = i1)" "expected right_paren");
+  it "should keep the argument name of a named hidden lambda binder" (fun () ->
+      let cursor = cursor "λ {A = X} {B = _} y → y" in
+      let text = Lex.text cursor.tokens in
+      (match (Grammar.expression cursor).form with
+      | Concrete.Lambda
+          ( [
+              {
+                visibility = Implicit;
+                names = [ x ];
+                pattern = Some { form = Concrete.Named (a, _); _ };
+                _;
+              };
+              {
+                names = [ _ ];
+                pattern =
+                  Some
+                    {
+                      form =
+                        Concrete.Named (_, { form = Concrete.Underscore; _ });
+                      _;
+                    };
+                _;
+              };
+              { visibility = Explicit; pattern = None; _ };
+            ],
+            _ ) ->
+          equal_string ~expected:"A" (text a);
+          equal_string ~expected:"X" (text x)
+      | _ -> fail "named hidden binders");
+      rejects "λ {p = (a , b)} → b" "expected a binder name";
+      rejects "λ {A = X Y} → Y" "expected right_brace");
   it "should end an absurd lambda after its binders" (fun () ->
       (match (expression "λ _ {y} ()").form with
       | Concrete.Lambda

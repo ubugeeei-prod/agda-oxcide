@@ -152,3 +152,10 @@ module Idioms where
 
   ascii-idiom : (| suc (| suc 1 |) |) ≡ ⦇ suc ⦇ suc 1 ⦈ ⦈
   ascii-idiom = refl
+
+-- λ {B = b} binds the hidden argument named B and skips the one before it.
+pick-named : ({A : Set} {B : ℕ} → ℕ) → ℕ
+pick-named k = k {ℕ} {7}
+
+pick-named-β : pick-named (λ {B = b} → b) ≡ 7
+pick-named-β = refl

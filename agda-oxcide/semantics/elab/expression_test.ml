@@ -223,6 +223,29 @@ apply F wrap _>>=_ mf mx = do
         \  zero ← 1\n\
         \  zero\n"
         "constructor or pattern synonym in a do bind");
+  it "should bind a hidden lambda argument by its name" (fun () ->
+      let apply =
+        {|
+apply : ({A : Set} {B : ℕ} → ℕ) → ℕ
+apply k = k {ℕ} {7}
+|}
+      in
+      accepts
+        (apply
+       ^ {|
+second : apply (λ {B = b} → b) ≡ 7
+second = refl
+
+both : ({x : ℕ} {y : ℕ} → ℕ → ℕ) → ℕ
+both k = k {1} {2} 3
+
+sum : both (λ {x = a} {y = _} c → a + c) ≡ 4
+sum = refl
+|}
+        );
+      rejects
+        (apply ^ "wrong : ℕ\nwrong = apply (λ {C = c} → c)\n")
+        "a lambda cannot have the type");
   it "should take a record apart in a do bind and refuse other patterns"
     (fun () ->
       let pair =

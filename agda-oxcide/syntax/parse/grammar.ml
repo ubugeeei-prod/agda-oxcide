@@ -451,6 +451,28 @@ and pattern_binding cursor visibility =
     local = None;
   }
 
+and named_binding cursor visibility =
+  let argument = take cursor in
+  ignore (take cursor);
+  let name = binder_name cursor in
+  let form =
+    if Lex.kind cursor.tokens name = Lex.Underscore then Underscore else Ident
+  in
+  spend cursor;
+  spend cursor;
+  let inner = { first = name; last = name; form } in
+  {
+    visibility;
+    names = [ name ];
+    type_ = None;
+    irrelevant = false;
+    erasure = None;
+    (* The argument's name and the binder, for the checker to match. *)
+    pattern =
+      Some { first = argument; last = name; form = Named (argument, inner) };
+    local = None;
+  }
+
 and free_group ?(lambda_patterns = false) cursor visibility ~irrelevant bindings
     =
   let erasure = optional_erasure cursor in
@@ -460,6 +482,15 @@ and free_group ?(lambda_patterns = false) cursor visibility ~irrelevant bindings
       lambda_patterns && (not irrelevant) && erasure = None
       && kind cursor = Lex.Left_paren
     then read (pattern_binding cursor visibility :: bindings)
+    else if
+      lambda_patterns && (not irrelevant) && erasure = None
+      && visibility <> Explicit
+      && kind cursor = Lex.Name
+      && raw_kind cursor (cursor.position + 1) = Lex.Equals
+    then
+      (* [λ {A = X} → …] binds the hidden argument named [A] as [X]; it
+         stands alone in its braces. *)
+      named_binding cursor visibility :: bindings
     else read (free_binding cursor visibility ~irrelevant erasure :: bindings)
   in
   let group = read bindings in

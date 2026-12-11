@@ -125,9 +125,23 @@ and check_lambda ?continuation ?(shared = None) e ctx token names body expected
       | None -> check e ctx body expected
       | Some rest -> rest ctx expected)
   | (name, spelling, visibility, annotation, irrelevant, pattern) :: rest -> (
+      (* [λ {A = X} → …] binds the hidden argument named [A]. *)
+      let argument, pattern =
+        match pattern with
+        | Some { Parse.form = Parse.Named (argument, _); _ } ->
+            (Some (text e argument), None)
+        | _ -> (None, pattern)
+      in
+      let matches (binder : binder) =
+        binder.visibility = visibility
+        &&
+        match argument with
+        | None -> true
+        | Some argument -> String.equal binder.name argument
+      in
       match Core.force e.core expected with
       | VPi (binder, domain, closure) ->
-          if binder.visibility = visibility then
+          if matches binder then
             let shared =
               match annotation with
               | None -> None
@@ -173,6 +187,8 @@ and check_lambda ?continuation ?(shared = None) e ctx token names body expected
                   (Core.instantiate e.core closure (VRigid (ctx.level, []))) )
           else
             fail e name "this binder is hidden but the expected argument is not"
+      | VFlex _ when Option.is_some argument ->
+          fail e name "a named lambda binder needs a known function type"
       | VFlex _
         when refine_to_function e ctx name
                { name = spelling; visibility; irrelevant = false }
