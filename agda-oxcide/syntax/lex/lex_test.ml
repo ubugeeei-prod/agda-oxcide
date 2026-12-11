@@ -551,6 +551,17 @@ let () =
           "abstracts";
           "eta-equalit";
         ]);
+  it "should scan dot runs as single dots despite the reserved dot words"
+    (fun () ->
+      let kinds text =
+        let tokens = scan text in
+        List.init (Lex.count tokens) (Lex.kind tokens)
+      in
+      Test.assert_eq ~expected:[ Lex.Dot; Lex.Dot ] (kinds "..");
+      Test.assert_eq ~expected:[ Lex.Dot; Lex.Dot; Lex.Dot ] (kinds "...");
+      Test.assert_eq
+        ~expected:[ "x"; "."; "."; "y"; "."; "."; "."; "|"; "z" ]
+        (significant (scan "x..y ... | z")));
   it "should refuse negative byte and diagnostic budgets" (fun () ->
       let source = Source.of_string "" in
       invalid_argument (fun () -> ignore (Lex.scan ~max_bytes:(-1) source));
