@@ -74,14 +74,18 @@ let rec quoted_name e ctx (name : Parse.expr) =
       if name.first = name.last && lookup ctx (text e name.first) >= 0 then
         fail e name.first
           ("quote: " ^ text e name.first ^ " is a variable, not a defined name");
-      match Option.map alias_target (find_entity e name) with
-      | Some (Global { id; _ }) | Some (Constructors [ id ]) ->
-          warn_named_use e name.first id;
-          id
-      | Some (Constructors _) ->
-          fail e name.first ("quote: ambiguous name " ^ text e name.last)
-      | Some (Ambiguous candidates) -> ambiguous e name.first candidates
-      | Some _ -> fail e name.first "quote needs a defined name"
+      match find_entry e name with
+      | Some entry -> (
+          match entry_names entry with
+          | [ quoted ] ->
+              warn_named_use e name.first (Core.name_target quoted);
+              quoted
+          | [] -> (
+              match entry.entity with
+              | Ambiguous candidates -> ambiguous e name.first candidates
+              | _ -> fail e name.first "quote needs a defined name")
+          | _ -> fail e name.first ("quote: ambiguous name " ^ text e name.last)
+          )
       | None -> fail e name.first ("not in scope: " ^ text e name.last))
   | _ -> fail e name.first "quote needs a defined name"
 

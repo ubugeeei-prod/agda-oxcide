@@ -199,6 +199,7 @@ type session = {
   mutable next_synonym_warning_id : int;
   (* Modules entered so far, numbered so that two of one name differ. *)
   mutable section_count : int;
+  mutable next_copied_name : int;
   literal_names : Spellings.t Ids.t;
   irrelevant : unit Ids.t;
   (* Erased definitions, constructors, and projections ([@0]): usable only
@@ -886,18 +887,51 @@ let opened_module e (name : Parse.expr) =
                ~modules:(fun step _ -> not (List.mem step steps))))
   | None -> None
 
-let find_entity e (expr : Parse.expr) =
-  if expr.first = expr.last then
-    Option.map
-      (fun (entry : entity Scope.entry) -> entry.entity)
-      (Scope.find e.scope (text e expr.first))
+let find_entry e (expr : Parse.expr) =
+  if expr.first = expr.last then Scope.find e.scope (text e expr.first)
   else
     match qualifier e expr with
     | None -> None
-    | Some scope ->
-        Option.map
-          (fun (entry : entity Scope.entry) -> entry.entity)
-          (Scope.find scope (text e expr.last))
+    | Some scope -> Scope.find scope (text e expr.last)
+
+let find_entity e expr =
+  Option.map
+    (fun (entry : entity Scope.entry) -> entry.entity)
+    (find_entry e expr)
+
+let entry_names (entry : entity Scope.entry) =
+  match entry.quoted with
+  | _ :: _ as names -> names
+  | [] -> (
+      match alias_target entry.entity with
+      | Global { id; _ } -> [ Defined_name id ]
+      | Constructors ids -> List.map (fun id -> Defined_name id) ids
+      | _ -> [])
+
+let merge_constructor_entries (left : entity Scope.entry)
+    (right : entity Scope.entry) before after =
+  let ids, quoted =
+    if left.quoted = [] && right.quoted = [] then
+      (before @ List.filter (fun id -> not (List.mem id before)) after, [])
+    else
+      let existing = entry_names left in
+      let quoted =
+        existing
+        @ List.filter
+            (fun name ->
+              not
+                (List.exists
+                   (fun other -> Core.compare_names name other = 0)
+                   existing))
+            (entry_names right)
+      in
+      (List.map Core.name_target quoted, quoted)
+  in
+  {
+    Scope.entity = Constructors ids;
+    fixity = Scope.merge_fixity left.fixity right.fixity;
+    quoted;
+  }
 
 (* A numeric suffix belongs to the last identifier part of a mixfix name.
    ASCII and subscript digits are separate suffix forms. Cap the level before
@@ -1061,22 +1095,19 @@ let merge_synonyms added existing =
 
 let add_overloads (entry : entity Scope.entry) previous =
   match (entry.entity, previous) with
-  | Constructors added, Some { Scope.entity = Constructors existing; fixity } ->
-      {
-        Scope.entity =
-          Constructors
-            (added @ List.filter (fun id -> not (List.mem id added)) existing);
-        fixity = Scope.merge_fixity entry.fixity fixity;
-      }
-  | Synonym added, Some { Scope.entity = Synonym existing; fixity } ->
+  | ( Constructors added,
+      Some ({ Scope.entity = Constructors existing; _ } as other) ) ->
+      merge_constructor_entries entry other added existing
+  | Synonym added, Some { Scope.entity = Synonym existing; fixity; _ } ->
       {
         Scope.entity = Synonym (added @ existing);
         fixity = Scope.merge_fixity entry.fixity fixity;
+        quoted = [];
       }
   | _ -> entry
 
 let declare e name entity =
-  let entry = { Scope.entity; fixity = pending_fixity e name } in
+  let entry = Scope.entry entity (pending_fixity e name) in
   (match entity with
   | Global { id; prefix; _ }
     when prefix > 0 && not (Ids.mem e.session.module_parameters id) ->

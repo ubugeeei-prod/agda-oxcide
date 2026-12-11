@@ -20,8 +20,8 @@ through two paths, inequality of two copies, and computation through
 the copied definition. Pinned Agda 2.8.0 accepts the fixture and the
 separate applied import probe.
 
-An argumentless alias still shares existing globals, including their
-quoted names. Its name identity remains the gap recorded in
-[the argumentless alias decision](0556_erasure_of_argumentless_aliases.md).
+The [argumentless copy follow-up](0578_argumentless_module_copy_names.md)
+gives these aliases an independent quoted identity while sharing their
+semantic globals.
 
 [Named application and standard-library measurements](../bench/history/2026_12_12_applied_module_names/README.md)

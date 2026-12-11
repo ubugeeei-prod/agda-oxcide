@@ -168,9 +168,15 @@ let literal out (node : Core.literal) =
       add out "word64[";
       add out (Core.word_text ~high ~low);
       add out "]"
-  | Name id ->
+  | Name (Defined_name id) ->
       add out "name[";
       int out id;
+      add out "]"
+  | Name (Copied_name { spelling; stamp; _ }) ->
+      add out "name[";
+      quote out spelling;
+      add out " ";
+      int out stamp;
       add out "]"
   | Metavariable id ->
       add out "meta[";

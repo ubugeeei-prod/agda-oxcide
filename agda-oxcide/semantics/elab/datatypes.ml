@@ -444,15 +444,14 @@ let data e ctx token name params signature constructors =
         List.fold_left2
           (fun space name constructor ->
             Scope.add space name
-              {
-                Scope.entity = Constructors [ constructor ];
-                fixity = pending_fixity e name;
-              })
+              (Scope.entry (Constructors [ constructor ])
+                 (pending_fixity e name)))
           (Scope.empty ()) names ids
       in
       List.iter2
         (fun name constructor -> declare e name (Constructors [ constructor ]))
         names ids;
+      let space = Scope.name_module space (text e name) in
       e.scope <- Scope.add_module e.scope [ text e name ] space;
       if not e.private_ then
         e.exports <- Scope.add_module e.exports [ text e name ] space;

@@ -4,7 +4,7 @@ let equal_string, fail = Test.(equal_string, fail)
 let () =
   describe "scope" @@ fun it ->
   let entry ?(fixity = Mixfix.default_fixity) entity =
-    { Scope.entity; fixity }
+    Scope.entry entity fixity
   in
 
   let fixity associativity level = { Mixfix.associativity; level } in

@@ -1,15 +1,39 @@
 type visibility = Explicit | Implicit | Instance
 
+(* A copied name has a fresh stamp and a semantic target. The global count
+   at the copy places the stamp in the same ordering as defined names. *)
+type name =
+  | Defined_name of int
+  | Copied_name of {
+      target : int;
+      stamp : int;
+      before_global : int;
+      spelling : string;
+      erased : bool;
+    }
+
+let name_target = function
+  | Defined_name id | Copied_name { target = id; _ } -> id
+
+let[@zero_alloc strict] compare_names left right =
+  match (left, right) with
+  | Defined_name left, Defined_name right -> left - right
+  | Copied_name left, Copied_name right -> left.stamp - right.stamp
+  | Defined_name id, Copied_name alias ->
+      if id < alias.before_global then -1 else 1
+  | Copied_name alias, Defined_name id ->
+      if id < alias.before_global then 1 else -1
+
 (* Text offsets mark UTF-8 suffixes. Word limbs are unsigned 32-bit values
    stored as tagged integers so checked import snapshots can serialize them.
-   A name literal, Agda's [quote x], is the global it names. A metavariable
+   A name literal, Agda's [quote x], identifies a global or a copy. A metavariable
    literal names a metavariable to a running metaprogram. *)
 type literal =
   | Nat of int
   | Text of string * int
   | Character of int
   | Word of { high : int; low : int }
-  | Name of int
+  | Name of name
   | Metavariable of int
 
 let text bytes = Text (bytes, 0)
@@ -35,9 +59,9 @@ let equal_literals left right =
   match (left, right) with
   | Nat left, Nat right
   | Character left, Character right
-  | Name left, Name right
   | Metavariable left, Metavariable right ->
       left = right
+  | Name left, Name right -> compare_names left right = 0
   | Text (left, left_start), Text (right, right_start) ->
       equal_text left left_start right right_start
   | Word left, Word right -> left.high = right.high && left.low = right.low
@@ -47,9 +71,9 @@ let[@zero_alloc strict] (compare_literals @ portable) left right =
   match (left, right) with
   | Nat left, Nat right
   | Character left, Character right
-  | Name left, Name right
   | Metavariable left, Metavariable right ->
       left - right
+  | Name left, Name right -> compare_names left right
   | Text (left, left_start), Text (right, right_start) ->
       let length = String.length left - left_start in
       let order = length - (String.length right - right_start) in

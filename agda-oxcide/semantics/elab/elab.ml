@@ -48,12 +48,11 @@ let unembedded_builtin_modules =
   ]
 
 let add_sort name universe scope =
-  Scope.add scope name
-    { Scope.entity = Sort_name universe; fixity = Mixfix.default_fixity }
+  Scope.add scope name (Scope.entry (Sort_name universe) Mixfix.default_fixity)
 
 let primitive_module () =
   let add scope name entity fixity =
-    Scope.add scope name { Scope.entity; fixity }
+    Scope.add scope name (Scope.entry entity fixity)
   in
   let scope =
     Scope.empty () |> add_sort "Set" Set_name
@@ -94,6 +93,7 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     definitions = 0;
     next_synonym_warning_id = -1;
     section_count = 0;
+    next_copied_name = 0;
     irrelevant = Ids.create 16;
     erased = Ids.create 16;
     generalized = Ids.create 16;
@@ -202,6 +202,7 @@ end = struct
       definitions = state.definitions;
       next_synonym_warning_id = state.next_synonym_warning_id;
       section_count = state.section_count;
+      next_copied_name = state.next_copied_name;
       literal_names = Ids.copy state.literal_names;
       irrelevant = Ids.copy state.irrelevant;
       erased = Ids.copy state.erased;

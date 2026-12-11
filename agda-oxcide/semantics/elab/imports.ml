@@ -58,26 +58,23 @@ let same_binding e (left : entity Scope.entry) (right : entity Scope.entry) =
                | entity -> [ entity ])
               @ [ after ]);
           fixity = Scope.merge_fixity left.fixity right.fixity;
+          quoted = [];
         }
   | Global { id = left_id; _ }, Global { id = right_id; _ }
-    when left_id = right_id ->
+    when left_id = right_id && left.quoted = right.quoted ->
       Some left
   | Constructors existing, Constructors added ->
-      Some
-        {
-          Scope.entity =
-            Constructors
-              (existing
-              @ List.filter (fun id -> not (List.mem id existing)) added);
-          fixity = Scope.merge_fixity left.fixity right.fixity;
-        }
+      Some (merge_constructor_entries left right existing added)
   | Synonym existing, Synonym added ->
       Some
         {
           Scope.entity = Synonym (merge_synonyms existing added);
           fixity = Scope.merge_fixity left.fixity right.fixity;
+          quoted = [];
         }
-  | left_entity, right_entity when left_entity = right_entity -> Some left
+  | left_entity, right_entity
+    when left_entity = right_entity && left.quoted = right.quoted ->
+      Some left
   | _ -> None
 
 (* Modules of one name stand side by side: [Reflects.recompute] is looked up
@@ -175,25 +172,25 @@ let overlay e (existing : entity Scope.entry) (added : entity Scope.entry) =
       {
         Scope.entity = Ambiguous (candidates before @ [ after ]);
         fixity = Scope.merge_fixity added.fixity existing.fixity;
+        quoted = [];
       }
   | Constructors before, Constructors after ->
-      {
-        Scope.entity =
-          Constructors
-            (after @ List.filter (fun id -> not (List.mem id after)) before);
-        fixity = Scope.merge_fixity added.fixity existing.fixity;
-      }
+      merge_constructor_entries added existing after before
   | Synonym before, Synonym after ->
       {
         Scope.entity = Synonym (merge_synonyms after before);
         fixity = Scope.merge_fixity added.fixity existing.fixity;
+        quoted = [];
       }
-  | before, after when compatible e before after -> added
+  | before, after
+    when compatible e before after && existing.quoted = added.quoted ->
+      added
   | Ambiguous list, after when List.exists (compatible e after) list -> existing
   | before, after ->
       {
         Scope.entity = Ambiguous (candidates before @ candidates after);
         fixity = Scope.merge_fixity added.fixity existing.fixity;
+        quoted = [];
       }
 
 (* Bring the names of an opened module into scope. What is opened [public]

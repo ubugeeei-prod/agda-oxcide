@@ -23,12 +23,20 @@ module Names = Map.MakePortable (struct
   let compare = compare_names
 end)
 
-type 'a entry = { entity : 'a; fixity : Mixfix.fixity }
+type 'a entry = {
+  entity : 'a;
+  fixity : Mixfix.fixity;
+  quoted : Term.name list;
+      (** Names from a module copy. An ordinary entry uses its entity. *)
+}
+
+let entry entity fixity = { entity; fixity; quoted = [] }
 
 type 'a t = {
   names : 'a entry Names.t;
   modules : 'a t Names.t;
   parts : string list Names.t;
+  module_name : string option;
   ambiguous : bool;
       (** Several modules go by this module's name, as when a renaming clashes
           with a kept module. A qualified name is looked up in all of them, but
@@ -45,6 +53,7 @@ let empty () =
     names = no_names ();
     modules = no_names ();
     parts = no_names ();
+    module_name = None;
     ambiguous = false;
   }
 
@@ -79,10 +88,10 @@ let index names =
 let filter scope ~names:keep_name ~modules:keep_module =
   let names = Names.filter keep_name scope.names in
   {
+    scope with
     names;
     modules = Names.filter keep_module scope.modules;
     parts = index names;
-    ambiguous = scope.ambiguous;
   }
 
 (* Replace every binding: names in increasing order, then modules. [entry]
@@ -90,8 +99,10 @@ let filter scope ~names:keep_name ~modules:keep_module =
 let rebind scope ~names:entry ~modules:contents =
   let names = Names.mapi entry scope.names in
   let modules = Names.mapi contents scope.modules in
-  { names; modules; parts = index names; ambiguous = scope.ambiguous }
+  { scope with names; modules; parts = index names }
 
+let name_module scope name = { scope with module_name = Some name }
+let module_name scope ~default = Option.value scope.module_name ~default
 let find scope name = Names.find_opt name scope.names
 let remove scope name = { scope with names = Names.remove name scope.names }
 

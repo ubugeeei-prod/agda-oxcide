@@ -103,20 +103,66 @@ let check_copy e token copied =
            name)
   | None -> ()
 
-let alias e token contents =
+let alias e token ~namespace contents =
   check_copy e token contents;
-  if e.compile_time = 0 then contents
-  else
-    let rec erase member =
-      Core.tick e.core;
-      match member with
-      | (Global _ | Constructors _) as entry -> erase_alias entry
-      | Ambiguous entries -> Ambiguous (List.map erase entries)
-      | Notation notation ->
-          Notation { notation with target = erase notation.target }
-      | entry -> entry
+  let rec erase = function
+    | (Global _ | Constructors _) as entry -> erase_alias entry
+    | Ambiguous entries -> Ambiguous (List.map erase entries)
+    | Notation notation ->
+        Notation { notation with target = erase notation.target }
+    | entry -> entry
+  in
+  let before_global = Core.global_count e.core in
+  let rec copy qualifier contents =
+    let depth = Core.depth e.core in
+    Core.enter e.core;
+    let result =
+      Scope.rebind contents
+        ~names:(fun _ (entry : entity Scope.entry) ->
+          Core.tick e.core;
+          let entity =
+            if e.compile_time = 0 then entry.entity else erase entry.entity
+          in
+          let erased =
+            match entity with Erased_alias _ -> true | _ -> false
+          in
+          let quoted =
+            List.map
+              (fun previous ->
+                Core.tick e.core;
+                let target = Core.name_target previous in
+                let name = Core.short_name (Core.global e.core target).name in
+                Core.charge e.core
+                  (String.length qualifier + String.length name + 1);
+                let stamp = e.session.next_copied_name in
+                e.session.next_copied_name <- stamp + 1;
+                let erased =
+                  erased
+                  ||
+                  match previous with
+                  | Copied_name previous -> previous.erased
+                  | Defined_name _ -> false
+                in
+                Copied_name
+                  {
+                    target;
+                    stamp;
+                    before_global;
+                    spelling = qualifier ^ "." ^ name;
+                    erased;
+                  })
+              (entry_names entry)
+          in
+          { entry with entity; quoted })
+        ~modules:(fun name inner ->
+          let name = Scope.module_name inner ~default:name in
+          Core.charge e.core (String.length qualifier + String.length name + 1);
+          copy (qualifier ^ "." ^ name) inner)
     in
-    Scope.map contents erase
+    Core.restore_depth e.core depth;
+    result
+  in
+  copy (qualified e namespace) contents
 
 let register_copy e ~member ~copy =
   record_copy e.session copy member;
@@ -160,7 +206,9 @@ let copy_scope entity contents =
   let rec scope depth (contents : entity Scope.t) =
     Scope.rebind contents
       ~names:(fun name (entry : entity Scope.entry) ->
-        { entry with entity = entity depth name entry.entity })
+        let target = entity depth name entry.entity in
+        if target == entry.entity then entry
+        else { entry with entity = target; quoted = [] })
       ~modules:(fun _ inner -> scope (depth + 1) inner)
   in
   scope 0 contents

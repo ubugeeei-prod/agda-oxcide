@@ -409,12 +409,10 @@ let record ~body:elaborate ~between e ctx token name params signature body =
             Core.project e.core record_value index projection :: !projection_env;
           space :=
             Scope.add !space spelling
-              {
-                Scope.entity =
-                  global_entity projection ctx.level
-                    (inner.level + 1 - ctx.level);
-                fixity = field_fixity spelling;
-              })
+              (Scope.entry
+                 (global_entity projection ctx.level
+                    (inner.level + 1 - ctx.level))
+                 (field_fixity spelling)))
         fields;
       info.projections <- projections;
       info.irrelevant <-
@@ -475,11 +473,9 @@ let record ~body:elaborate ~between e ctx token name params signature body =
               (fun index (spelling, _, _) ->
                 e.scope <-
                   Scope.add e.scope spelling
-                    {
-                      Scope.entity =
-                        global_entity projections.(index) over.level 0;
-                      fixity = field_fixity spelling;
-                    })
+                    (Scope.entry
+                       (global_entity projections.(index) over.level 0)
+                       (field_fixity spelling)))
               fields
           in
           let field_record = e.field_record in
@@ -498,7 +494,8 @@ let record ~body:elaborate ~between e ctx token name params signature body =
           if instance_constructor then Instances.register e named constructor
       | None -> ());
       e.fixities <- outer_fixities;
-      e.scope <- Scope.add_module e.scope [ text e name ] !space;
+      let space = Scope.name_module !space (text e name) in
+      e.scope <- Scope.add_module e.scope [ text e name ] space;
       if not e.private_ then
-        e.exports <- Scope.add_module e.exports [ text e name ] !space;
+        e.exports <- Scope.add_module e.exports [ text e name ] space;
       Positivity.close e

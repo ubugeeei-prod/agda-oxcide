@@ -9,7 +9,7 @@ let declare e token name arguments notation =
   let target_name = text e name in
   let target, fixity =
     match Scope.find e.scope target_name with
-    | Some { entity = (Global _ | Constructors _) as entity; fixity } ->
+    | Some { entity = (Global _ | Constructors _) as entity; fixity; _ } ->
         (entity, fixity)
     | Some _ -> fail e name "a notation needs a defined name"
     | None -> fail e name ("not in scope: " ^ target_name)
@@ -62,8 +62,6 @@ let declare e token name arguments notation =
         | Parse.Binding (binders, body) -> (List.map index binders, index body))
       arguments
   in
-  let entry =
-    { Scope.entity = Notation { target_name; target; plan }; fixity }
-  in
+  let entry = Scope.entry (Notation { target_name; target; plan }) fixity in
   e.scope <- Scope.add e.scope spelling entry;
   if not e.private_ then e.exports <- Scope.add e.exports spelling entry

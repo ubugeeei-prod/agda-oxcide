@@ -18,9 +18,8 @@ covering compile-time use, the original member, a constructor pattern
 and pattern synonym, and five rejected run-time uses. The owned
 `erased_alias.agda` case also checks the rejection on the CLI.
 
-Quotation still returns the original name for an argumentless alias in
-agx. Agda gives the alias a separate name. A probe equating
-`quote Original.value` and `quote Erased.Alias.value` was rejected
-by Agda and accepted by agx.
+The [follow-up on copy identities](0578_argumentless_module_copy_names.md)
+adds the aliased names for quotation and checks their erasure when decoding
+reflected terms.
 
 [Module alias and standard-library measurements](../bench/history/2026_12_12_erased_argumentless_aliases/README.md)

@@ -76,16 +76,21 @@ let () =
   it "should order name literals by their globals after every other kind"
     (fun () ->
       assert_eq ~expected:(-1)
-        (Int.compare (compare_literals (Name 2) (Name 5)) 0);
-      require (equal_literals (Name 3) (Name 3)) "equal names differed";
+        (Int.compare
+           (compare_literals (Name (Defined_name 2)) (Name (Defined_name 5)))
+           0);
       require
-        (not (equal_literals (Name 3) (Nat 3)))
+        (equal_literals (Name (Defined_name 3)) (Name (Defined_name 3)))
+        "equal names differed";
+      require
+        (not (equal_literals (Name (Defined_name 3)) (Nat 3)))
         "a name equalled a natural";
       require
-        (compare_literals (Name 0) (Word { high = 0; low = 0 }) > 0)
+        (compare_literals (Name (Defined_name 0)) (Word { high = 0; low = 0 })
+        > 0)
         "a name preceded a word";
       require
-        (compare_literals (Text ("", 0)) (Name 0) < 0)
+        (compare_literals (Text ("", 0)) (Name (Defined_name 0)) < 0)
         "a name preceded a string");
   it "should order metavariable literals after names" (fun () ->
       require (equal_literals (Metavariable 1) (Metavariable 1)) "unequal metas";
@@ -93,7 +98,7 @@ let () =
         (compare_literals (Metavariable 0) (Metavariable 2) < 0)
         "metavariables out of order";
       require
-        (compare_literals (Metavariable 0) (Name 9) > 0)
+        (compare_literals (Metavariable 0) (Name (Defined_name 9)) > 0)
         "a meta preceded a name";
       require
         (compare_literals (Nat 9) (Metavariable 0) < 0)

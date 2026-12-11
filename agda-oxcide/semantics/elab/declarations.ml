@@ -367,7 +367,8 @@ and declare_one e ctx (declaration : Parse.declaration) =
           (* An alias copies its target as an application does, even with
              no arguments. *)
           let selected =
-            if arguments = [] then Applied_modules.alias e token selected
+            if arguments = [] then
+              Applied_modules.alias e token ~namespace selected
             else selected
           in
           let applied =
@@ -395,6 +396,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
                 e.declared <- declared;
                 retag ctx.level applied
           in
+          let applied = Scope.name_module applied namespace in
           let path = [ namespace ] in
           e.scope <- Scope.add_module e.scope path applied;
           if not e.private_ then
@@ -864,6 +866,7 @@ and module_ e ctx token name params body =
   match name with
   | Some name ->
       let path = components e name in
+      let contents = Scope.name_module contents (text e name.last) in
       e.scope <- Scope.add_module e.scope path contents;
       if not e.private_ then
         e.exports <- Scope.add_module e.exports path contents

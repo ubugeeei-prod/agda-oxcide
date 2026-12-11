@@ -81,7 +81,17 @@ let natural r value =
 
 let name r value =
   match view r value with
-  | VLit (Name id) -> id
+  | VLit (Name name) ->
+      let e = r.e in
+      (match name with
+      | Copied_name { erased = true; spelling; _ } when e.compile_time = 0 ->
+          fail e r.token
+            ("[DefinitionIsErased] Identifier " ^ spelling
+           ^ " is declared erased, so it cannot be used here")
+      | _ -> ());
+      let id = Core.name_target name in
+      Heads.erased_use e r.token id;
+      id
   | value -> non_canonical r ~value "name"
 
 let visibility r value =
@@ -330,7 +340,9 @@ let message r ctx parts =
          | VCon (_, [ value ]) -> (
              match view r value with
              | VLit (Text (bytes, start)) -> Core.text_contents bytes start
-             | VLit (Name id) -> short_name (Core.global r.e.core id).name
+             | VLit (Name (Defined_name id)) ->
+                 short_name (Core.global r.e.core id).name
+             | VLit (Name (Copied_name { spelling; _ })) -> short_name spelling
              | _ when r.withheld ->
                  unsupported r.e r.token
                    "a metaprogram that shows a term after getContext"

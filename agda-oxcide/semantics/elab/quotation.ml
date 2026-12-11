@@ -359,7 +359,7 @@ let rec reflect e kit level env types term expected =
       let free = free_parameters e kit datatype in
       construct kit.con
         [
-          Lit (Name id);
+          Lit (Name (Defined_name id));
           list kit
             (List.filteri
                (fun index _ -> index >= free)
@@ -438,7 +438,7 @@ and defined e kit level env types id parameters free arguments =
   in
   construct kit.def
     [
-      Lit (Name id);
+      Lit (Name (Defined_name id));
       list kit
         (List.filteri
            (fun index _ -> index >= free)

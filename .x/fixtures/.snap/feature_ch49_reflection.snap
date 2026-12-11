@@ -21,3 +21,6 @@ ex20_value_term_roundtrip	accept	unsupported	ch49_reflection/ex20_value_term_rou
 ex21_round_trip_keeps_constructors	accept	accepted
 ex22_constructors_are_not_literals	reject	rejected	ch49_reflection/ex22_constructors_are_not_literals.agda:18:8: typing: con quote suc (arg (arg-info visible (modality relevant quantity-ω)) (con quote suc (arg (arg-info visible (modality relevant qua
 ex23_application_names	accept	accepted
+ex24_argumentless_alias_names	accept	accepted
+ex25_reject_erased_alias_use	reject	rejected	ch49_reflection/ex25_reject_erased_alias_use.agda:16:7: typing: [DefinitionIsErased] Identifier ch49_reflection.ex24_argumentless_alias_names.T.Erased.value is declared erased, so it cannot be used he
+ex26_reject_ambiguous_alias_constructors	reject	rejected	ch49_reflection/ex26_reject_ambiguous_alias_constructors.agda:18:7: typing: ambiguous constructor
