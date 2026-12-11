@@ -735,4 +735,19 @@ instance
         "no instance found for Eq Bool";
       rejects
         (ord ^ "bad : Ord Bool\nOrd.lt bad = λ _ _ → true\n")
-        "no instance found for Eq Bool")
+        "no instance found for Eq Bool");
+  it "should search for an instance that unification already solved" (fun () ->
+      let solved instances =
+        {|
+record C (n : ℕ) : Set where
+  field val : ℕ
+
+postulate
+  c0 c1 : C 0
+  foo : {{c : C 0}} → c ≡ c0 → ℕ
+|}
+        ^ instances ^ "\nbar : ℕ\nbar = foo refl\n"
+      in
+      rejects (solved "") "no instance found for C 0";
+      accepts (solved "instance\n  i0 : C 0\n  i0 = c0\n");
+      rejects (solved "instance\n  i1 : C 0\n  i1 = c1\n") "c1 !=< c0")

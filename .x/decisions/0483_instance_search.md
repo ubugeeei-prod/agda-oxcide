@@ -41,6 +41,12 @@ resolution" section and of `Agda/TypeChecking/InstanceArguments.hs`:
 - A search deeper than `--instance-search-depth` (500 by default) fails with
   "instance search depth exhausted", Agda's `InstanceSearchDepthExhausted`.
   Each step of the search is also charged to the shared step budget.
+- An instance metavariable that unification solves before its search runs
+  is still searched for, and the found instance must equal the solution, as
+  `findInstance` compares them with `equalTerm`. Skipping the search had
+  accepted `bar = foo refl` for `foo : {{c : C 0}} → c ≡ c0 → Nat` without
+  any instance; pinned Agda reports `InstanceNoCandidate`, and
+  `UnequalTerms` when the only instance is another postulate.
 - An instance metavariable is not an ordinary typed obligation: settling
   obligations would otherwise eta-expand it when its type is a record.
 - An instance whose type takes an explicit argument, or ends in a variable or

@@ -817,31 +817,42 @@ and require e ctx token ~depth ~relevant meta goal =
 
 and attempt e ~final obligation =
   let ctx = obligation.instance_ctx in
+  (* A metavariable that unification has solved is still searched for, and
+     the solution must be what the search finds, as Agda's [findInstance]
+     compares them. Irrelevant evidence is never compared. *)
+  let unsolved () =
+    match
+      (Core.force e.core obligation.instance_meta, obligation.instance_meta)
+    with
+    | VFlex (found, _), VFlex (original, _) -> found = original
+    | _ -> false
+  in
   match
-    (Core.force e.core obligation.instance_meta, obligation.instance_meta)
+    search e ctx obligation.instance_token ~depth:obligation.instance_depth
+      ~relevant:obligation.instance_relevant obligation.instance_goal
   with
-  | VFlex (found, _), VFlex (original, _) when found = original -> (
-      match
-        search e ctx obligation.instance_token ~depth:obligation.instance_depth
-          ~relevant:obligation.instance_relevant obligation.instance_goal
-      with
-      | exception Depth_exhausted message ->
-          fail e obligation.instance_token message
-      | Found term ->
-          Core.set_origin e.core obligation.instance_token;
-          Core.equate e.core ctx.level obligation.instance_meta
-            (eval e ctx term);
-          true
-      | Waiting reason ->
-          if final then
+  | exception Depth_exhausted message ->
+      fail e obligation.instance_token message
+  | Found term ->
+      if obligation.instance_relevant || unsolved () then (
+        Core.set_origin e.core obligation.instance_token;
+        let found = eval e ctx term in
+        match Core.equate e.core ctx.level obligation.instance_meta found with
+        | () -> ()
+        | exception Mismatch ->
             fail e obligation.instance_token
-              ("unsolved instance constraint: " ^ reason)
-          else (
-            obligation.instance_reason <- reason;
-            false))
-  | _ ->
-      (* Solved by unification: Agda does not search for it then. *)
+              (Printf.sprintf "%s !=< %s: the instance found for %s"
+                 (show e ctx found)
+                 (show e ctx obligation.instance_meta)
+                 (show e ctx obligation.instance_goal)));
       true
+  | Waiting reason ->
+      if final then
+        fail e obligation.instance_token
+          ("unsolved instance constraint: " ^ reason)
+      else (
+        obligation.instance_reason <- reason;
+        false)
 
 (* Repeat the search where it was asked for, and carry back what it records. *)
 let resolve_obligation e ~final obligation =
