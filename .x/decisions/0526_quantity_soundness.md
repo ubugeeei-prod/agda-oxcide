@@ -57,6 +57,16 @@ agx reports "unsupported: erasure checking" for all of them at this
 commit, so none is wrongly accepted. When the erasure lane lands, these
 ten programs are the conformance cases to add.
 
+## Conformance after quantity checking landed
+
+After [`0533_erasure`](0533_erasure.md), agx gives the same answers as
+pinned Agda 2.8.0 on all ten programs. The case "should keep erased
+variables out of run-time code as the model does" in
+[`expression_test.ml`](../../agda-oxcide/semantics/elab/expression_test.ml)
+checks them. One diagnostic differs: for the let-bound `m`, Agda reports
+`VariableIsErased`, while agx reports `DefinitionIsErased`. The case
+matches only the message text that the two share.
+
 ## Scope
 
 This is a specification proof about the model. It omits functions and

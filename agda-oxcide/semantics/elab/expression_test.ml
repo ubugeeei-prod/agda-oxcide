@@ -3,6 +3,47 @@ let accepts, rejects = Source_cases.(accepts, rejects)
 
 let () =
   describe "expression" @@ fun it ->
+  it "should keep erased variables out of run-time code as the model does"
+    (fun () ->
+      (* [Quantities] in context.agda (decision 0526): run-time code uses
+         only run-time variables, while types, erased arguments, and erased
+         bindings may use any. Pinned Agda 2.8.0 gives the same answers. *)
+      let options = "{-# OPTIONS --erasure #-}\n" in
+      let ignore_erased = "g : @0 ℕ → ℕ\ng x = 0\n" in
+      let secret = "@0 secret : ℕ\nsecret = 3\n" in
+      accepts ~options
+        (ignore_erased ^ secret
+       ^ {|
+id′ : (@0 A : Set) → A → A
+id′ A x = x
+
+use : @0 ℕ → ℕ
+use n = g n
+
+bound : ℕ → ℕ
+bound n = let @0 m : ℕ
+              m = suc n
+          in n
+
+same : (@0 n : ℕ) → n ≡ secret → ℕ
+same n p = 0
+|}
+        );
+      rejects ~options "f : @0 ℕ → ℕ\nf x = x\n" "[VariableIsErased]";
+      rejects ~options "h : ℕ → ℕ\nh x = x\n\nuse : @0 ℕ → ℕ\nuse n = h n\n"
+        "[VariableIsErased]";
+      (* Agda reports [VariableIsErased] for the let-bound name. *)
+      rejects ~options
+        "bound : ℕ → ℕ\n\
+         bound n = let @0 m : ℕ\n\
+        \              m = suc n\n\
+        \          in m\n"
+        "is declared erased, so it cannot be used here";
+      rejects ~options
+        (secret ^ "leak : ℕ\nleak = secret\n")
+        "[DefinitionIsErased]";
+      rejects ~options "k : @0 ℕ → ℕ\nk zero = 0\nk (suc n) = 1\n"
+        "[SplitError.ErasedDatatype");
   it "should check erased domains and binder types in compile-time mode"
     (fun () ->
       let options = "{-# OPTIONS --erasure #-}\n" in
