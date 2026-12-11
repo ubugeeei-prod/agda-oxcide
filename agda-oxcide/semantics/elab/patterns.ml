@@ -55,7 +55,50 @@ let rec pattern_of e ctx (expr : Parse.expr) =
                 fail e expr.first "a character literal cannot be a surrogate";
               P_literal (Character scalar, expr.first))
       | _ -> raise (Internal "unrecognized literal pattern"))
+  | Parse.Record_expr fields -> record_pattern e ctx expr fields
   | _ -> fail e expr.first "this is not a pattern"
+
+(* [record { f = p }] is a record's constructor applied to the written field
+   patterns. The written names select the candidate records, and the type the
+   pattern is checked against chooses among them, as for an overloaded
+   constructor. The patterns are explicit and named by their fields: [align]
+   places them by name, and every field that is not written is a wildcard. *)
+and record_pattern e ctx (expr : Parse.expr) fields =
+  let constructors =
+    List.fold_left
+      (fun constructors (id, _) ->
+        match Option.bind (record_origin e id) (datatype_of e) with
+        | Some info ->
+            let constructor = info.constructors.(0) in
+            if List.exists (Int.equal constructor) constructors then
+              constructors
+            else constructor :: constructors
+        | None -> raise (Internal "record origin"))
+      []
+      (Heads.records_with_fields e fields)
+  in
+  if constructors = [] then
+    fail e expr.first "no record in scope has the written fields";
+  List.iteri
+    (fun index (name, _) ->
+      List.iteri
+        (fun other (later, _) ->
+          if other > index && Lex.matches e.tokens later (text e name) then
+            fail e later ("duplicate record field: " ^ text e later))
+        fields)
+    fields;
+  P_con
+    ( List.rev constructors,
+      List.map
+        (fun (name, (value : Parse.expr)) ->
+          {
+            visibility = Explicit;
+            argument = Some (text e name);
+            pattern = pattern_of e ctx value;
+            origin = value.first;
+          })
+        fields,
+      expr.first )
 
 and pattern_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
   match tree with
@@ -335,25 +378,60 @@ let field_binders e constructor =
   collect info.fields
     (skip info.parameters (Core.global e.core constructor).type_)
 
-let align e token (binders : binder list) (patterns : arg_pattern list) =
-  let rec go (binders : binder list) (patterns : arg_pattern list) =
-    match (binders, patterns) with
-    | [], [] -> []
-    | [], extra :: _ ->
-        fail e extra.origin "too many arguments in a constructor pattern"
-    | binder :: binders, pattern :: rest
-      when binder.visibility = pattern.visibility
-           &&
-           match pattern.argument with
-           | None -> true
-           | Some name -> String.equal name binder.name ->
-        pattern.pattern :: go binders rest
-    | binder :: binders, _ when binder.visibility <> Explicit ->
-        P_wild :: go binders patterns
-    | _ :: _, [] -> fail e token "too few arguments in a constructor pattern"
-    | _ :: _, pattern :: _ -> fail e pattern.origin "unexpected hidden pattern"
+(* A record pattern names each of its explicit patterns by its field. *)
+let by_field (pattern : arg_pattern) =
+  pattern.visibility = Explicit && Option.is_some pattern.argument
+
+let align_fields e (binders : binder list) (patterns : arg_pattern list) =
+  let placed =
+    List.map
+      (fun (binder : binder) ->
+        match
+          List.find_opt
+            (fun (pattern : arg_pattern) ->
+              Option.equal String.equal pattern.argument (Some binder.name))
+            patterns
+        with
+        | Some pattern -> pattern.pattern
+        | None -> P_wild)
+      binders
   in
-  go binders patterns
+  List.iter
+    (fun (pattern : arg_pattern) ->
+      if
+        not
+          (List.exists
+             (fun (binder : binder) ->
+               Option.equal String.equal pattern.argument (Some binder.name))
+             binders)
+      then
+        fail e pattern.origin
+          ("not a field of this record: " ^ Option.get pattern.argument))
+    patterns;
+  placed
+
+let align e token (binders : binder list) (patterns : arg_pattern list) =
+  if List.exists by_field patterns then align_fields e binders patterns
+  else
+    let rec go (binders : binder list) (patterns : arg_pattern list) =
+      match (binders, patterns) with
+      | [], [] -> []
+      | [], extra :: _ ->
+          fail e extra.origin "too many arguments in a constructor pattern"
+      | binder :: binders, pattern :: rest
+        when binder.visibility = pattern.visibility
+             &&
+             match pattern.argument with
+             | None -> true
+             | Some name -> String.equal name binder.name ->
+          pattern.pattern :: go binders rest
+      | binder :: binders, _ when binder.visibility <> Explicit ->
+          P_wild :: go binders patterns
+      | _ :: _, [] -> fail e token "too few arguments in a constructor pattern"
+      | _ :: _, pattern :: _ ->
+          fail e pattern.origin "unexpected hidden pattern"
+    in
+    go binders patterns
 
 let absorb row (pattern, slot) =
   let rec go row = function

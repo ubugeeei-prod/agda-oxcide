@@ -177,10 +177,7 @@ let cases =
       Check (Ok 451) );
     ( ".x/fixtures/git/standard_library/src/Data/List/Relation/Binary/Sublist/DecPropositional.agda",
       [ ".x/fixtures/git/standard_library/src" ],
-      Check
-        (Error
-           ".x/fixtures/git/standard_library/src/Data/List/Relation/Binary/Sublist/Heterogeneous/Properties.agda:610:23: \
-            typing: this is not a pattern\n") );
+      Check (Ok 60) );
     ( ".x/fixtures/git/standard_library/src/Data/List/Relation/Ternary/Interleaving/Propositional.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check

@@ -878,8 +878,9 @@ type record_value = Written_field of Parse.expr | Module_field of int * entity
 
 (* A record can be selected by its written field names when its type is
    missing. Search the current lexical scope, including qualified names.
-   The same binding can be reached by several paths. *)
-let infer_record_type e ctx token fields =
+   The same binding can be reached by several paths. Each candidate is a
+   record type and the number of arguments it takes from the context. *)
+let records_with_fields e fields =
   let matches projections =
     let rec find token index =
       index < Array.length projections
@@ -899,17 +900,17 @@ let infer_record_type e ctx token fields =
         | Some info -> matches info.projections
         | None -> raise (Internal "record origin"))
   in
-  let candidate = ref None in
+  let candidates = ref [] in
   let rec consider = function
     | Global { id; prefix; _ } -> (
-        match !candidate with
-        | Some (chosen, captured) when chosen = id ->
-            if prefix > captured then candidate := Some (id, prefix)
-        | None when matching id -> candidate := Some (id, prefix)
-        | Some _ when matching id ->
-            fail e token
-              "ambiguous record expression: the fields match multiple records"
-        | _ -> ())
+        let same (other, _) = Int.equal other id in
+        match List.find_opt same !candidates with
+        | Some (_, captured) ->
+            if prefix > captured then
+              candidates :=
+                (id, prefix)
+                :: List.filter (fun entry -> not (same entry)) !candidates
+        | None -> if matching id then candidates := (id, prefix) :: !candidates)
     | Ambiguous entities ->
         List.iter
           (fun entity ->
@@ -932,9 +933,19 @@ let infer_record_type e ctx token fields =
         search rest
   in
   search [ e.scope ];
-  match !candidate with
-  | None -> fail e token "no record in scope has the written fields"
-  | Some (id, prefix) ->
+  List.rev !candidates
+
+let record_with_fields e token fields =
+  match records_with_fields e fields with
+  | [] -> fail e token "no record in scope has the written fields"
+  | [ found ] -> found
+  | _ :: _ :: _ ->
+      fail e token
+        "ambiguous record expression: the fields match multiple records"
+
+let infer_record_type e ctx token fields =
+  match record_with_fields e token fields with
+  | id, prefix ->
       let head, type_ = global_reference e ctx id prefix in
       let rec parameters value type_ =
         match Core.force e.core type_ with

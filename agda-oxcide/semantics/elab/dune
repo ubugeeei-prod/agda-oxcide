@@ -201,7 +201,8 @@
   agx-semantics.context
   agx-semantics.session
   agx-semantics.operators
-  agx-semantics.synonyms)
+  agx-semantics.synonyms
+  agx-semantics.heads)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

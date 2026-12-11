@@ -119,3 +119,51 @@ _ = refl
 
 -- Named hidden patterns, which may skip earlier hidden fields, and the
 -- grouping of with-clauses are covered by the executable cases.
+
+-- A record pattern names the fields it matches. The written names select
+-- the record, the fields are matched in declaration order, and every field
+-- that is not written is a wildcard, including a hidden one.
+module RecordPatterns where
+  open import Agda.Builtin.Nat using (_+_)
+
+  record Pair : Set where
+    constructor pair
+    field
+      fst : ℕ
+      snd : ℕ
+
+  record Sized : Set where
+    field
+      {count} : ℕ
+      value : ℕ
+
+  swap : Pair → Pair
+  swap record { snd = b ; fst = a } = record { fst = b ; snd = a }
+
+  first : Pair → ℕ
+  first record { fst = a } = a
+
+  total : Sized → ℕ
+  total record { value = v ; count = n } = n + v
+
+  value-only : Sized → ℕ
+  value-only record { value = v } = v
+
+  nested : Pair → Pair → ℕ
+  nested record { fst = suc a } record { snd = b } = a + b
+  nested record { fst = zero } _ = 0
+
+  _ : swap (pair 1 2) ≡ pair 2 1
+  _ = refl
+
+  _ : first (pair 3 4) ≡ 3
+  _ = refl
+
+  _ : total (record { count = 3 ; value = 4 }) ≡ 7
+  _ = refl
+
+  _ : value-only (record { count = 3 ; value = 4 }) ≡ 4
+  _ = refl
+
+  _ : nested (pair 5 0) (pair 0 6) ≡ 10
+  _ = refl
