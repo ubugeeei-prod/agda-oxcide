@@ -155,8 +155,13 @@ and unify st solving level left right =
           solving
           && (left_blocker = rigid || right_blocker = rigid)
           && (constructor_headed st left_id
-             || returns_distinct_head st left_id
-                  (if left_blocker = rigid then right_spine else left_spine))
+             ||
+             if left_blocker = rigid then
+               returns_distinct_head st level left_id ~blocked:right_spine
+                 ~fixed:left_spine
+             else
+               returns_distinct_head st level left_id ~blocked:left_spine
+                 ~fixed:right_spine)
         then unify_spine st solving level left_spine right_spine
         else if not (same_spine st level left_spine right_spine) then
           postpone st solving level left right
@@ -334,7 +339,8 @@ and constructor_headed st id =
    function may return a constructor in one clause and an original argument
    in another. Track only arguments introduced by [Bind], and reject any
    remaining elimination after a body. *)
-and returns_distinct_head st id spine =
+and returns_distinct_head st level id ~blocked ~fixed =
+  let entry = global st id in
   let constructor_at_head constructor arity =
     let info = constructor_info st constructor in
     arity = info.fields && not (eta_record st info.datatype)
@@ -347,14 +353,30 @@ and returns_distinct_head st id spine =
         saturated rest (count - 1)
     | _ -> false
   in
-  let distinct argument =
+  let rec data_result type_ arguments =
+    tick st;
+    match (force st type_, arguments) with
+    | VPi (_, _, closure), EApp argument :: rest ->
+        data_result (instantiate st closure argument) rest
+    | VDef (head, _), [] -> (
+        match (global st head).definition with
+        | Datatype { record = false; _ } -> true
+        | _ -> false)
+    | _ -> false
+  in
+  let distinct argument counterpart =
     match force st argument with
     | VRigid _ | VLit _ -> true
     | VBlocked (head, _, blocker) when head <> id && blocker = rigid -> (
         (* A zero left addend returns the right neutral. Its different
            stable head cannot equal a blocked addition of naturals. *)
-        match (global st id).definition with
+        match entry.definition with
         | Function { builtin = Some Nat_plus; _ } -> true
+        | Function { builtin = None; _ } ->
+            (* At an inductive result type, the same fixed argument with a
+               different rigid head cannot be this stuck application. *)
+            same st level argument counterpart
+            && data_result entry.type_value (List.rev fixed)
         | _ -> false)
     | VCon (constructor, fields) ->
         let info = constructor_info st constructor in
@@ -378,32 +400,34 @@ and returns_distinct_head st id spine =
         | _ -> false)
     | _ -> false
   in
-  let rec result env arguments term =
-    match (term, arguments) with
-    | Lam ({ irrelevant = true; _ }, body), EApp argument :: arguments ->
+  let rec result env blocked fixed term =
+    match (term, blocked, fixed) with
+    | ( Lam ({ irrelevant = true; _ }, body),
+        EApp argument :: blocked,
+        EApp counterpart :: fixed ) ->
         (* A clause may return an erased lambda after the final split. *)
         tick st;
-        result (Some argument :: env) arguments body
-    | Var index, [] -> (
+        result (Some (argument, counterpart) :: env) blocked fixed body
+    | Var index, [], [] -> (
         match List.nth_opt env index with
-        | Some (Some argument) -> distinct argument
+        | Some (Some (argument, counterpart)) -> distinct argument counterpart
         | _ -> false)
-    | body, [] -> fixed_result 0 body body
+    | body, [], [] -> fixed_result 0 body body
     | _ -> false
   in
-  let rec leaves env arguments tree =
+  let rec leaves env blocked fixed tree =
     tick st;
-    match (tree, arguments) with
-    | Body body, arguments -> result env arguments body
-    | Bind rest, EApp argument :: arguments ->
-        leaves (Some argument :: env) arguments rest
-    | Bound (_, rest), _ -> leaves (None :: env) arguments rest
-    | Split_literal { cases; fallback; _ }, _ ->
-        leaves env arguments fallback
+    match (tree, blocked, fixed) with
+    | Body body, _, _ -> result env blocked fixed body
+    | Bind rest, EApp argument :: blocked, EApp counterpart :: fixed ->
+        leaves (Some (argument, counterpart) :: env) blocked fixed rest
+    | Bound (_, rest), _, _ -> leaves (None :: env) blocked fixed rest
+    | Split_literal { cases; fallback; _ }, _, _ ->
+        leaves env blocked fixed fallback
         && Array.for_all
-             (fun (_, subtree) -> leaves env arguments subtree)
+             (fun (_, subtree) -> leaves env blocked fixed subtree)
              cases
-    | Split { branches; _ }, _ ->
+    | Split { branches; _ }, _, _ ->
         Array.for_all
           (function
             | None -> true
@@ -411,15 +435,16 @@ and returns_distinct_head st id spine =
                 let rec fields count env =
                   if count = 0 then env else fields (count - 1) (None :: env)
                 in
-                leaves (fields count env) arguments subtree)
+                leaves (fields count env) blocked fixed subtree)
           branches
-    | Unreachable, _ -> true
+    | Unreachable, _, _ -> true
     | _ -> false
   in
-  match (global st id).definition with
+  match entry.definition with
   (* The numeric fast paths return literals or Boolean constructors. When
      they cannot reduce, these same source clauses apply. *)
-  | Function { tree = Some tree; _ } -> leaves [] (List.rev spine) tree
+  | Function { tree = Some tree; _ } ->
+      leaves [] (List.rev blocked) (List.rev fixed) tree
   | _ -> false
 
 and unify_eta st solving level constructor fields other constructor_left =

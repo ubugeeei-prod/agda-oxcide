@@ -828,6 +828,48 @@ let () =
       Unify.equate st 2 hole chosen;
       require (Unify.retry st = None) "a valid reducing choice was rejected";
       require (postponed st = []) "the equation did not resume");
+  it
+    "should infer a blocked argument when both calls pass the same fixed result"
+    (fun () ->
+      let check reverse =
+        let st = create () in
+        let datatype, _, _ = naturals st in
+        let select, chosen =
+          selection ~result_type:(fun _ -> Def datatype) st
+        in
+        let other, _ = selection ~result_type:(fun _ -> Def datatype) st in
+        let choice = variable 0 and input = variable 1 in
+        let hole = VFlex (fresh_meta st, [ EApp choice ]) in
+        let flexible = select hole (other input (VLit (Nat 0))) in
+        let rigid = select choice (other input (VLit (Nat 0))) in
+        if reverse then Unify.equate st 2 rigid flexible
+        else Unify.equate st 2 flexible rigid;
+        assert_eq ~expected:[] (postponed st);
+        assert_eq ~expected:true (Unify.convertible st 2 hole choice);
+        assert_eq ~expected:false (Unify.convertible st 2 hole chosen)
+      in
+      check false;
+      check true);
+  it
+    "should keep a reducing solution available when the forwarded argument is \
+     free" (fun () ->
+      let st = create () in
+      let datatype, _, _ = naturals st in
+      let select, chosen = selection ~result_type:(fun _ -> Def datatype) st in
+      let other, _ = selection ~result_type:(fun _ -> Def datatype) st in
+      let choice = variable 0 and input = variable 1 in
+      let prefix = fresh_meta st and suffix = fresh_meta st in
+      let goal = select choice (other input (VLit (Nat 0))) in
+      let prefix_hole = VFlex (prefix, []) in
+      let suffix_hole = VFlex (suffix, [ EApp input; EApp choice ]) in
+      Unify.equate st 2 (select prefix_hole suffix_hole) goal;
+      assert_eq ~expected:false (meta_solved st prefix);
+      assert_eq ~expected:false (meta_solved st suffix);
+      equal_int ~expected:1 (List.length (postponed st));
+      Unify.equate st 2 prefix_hole chosen;
+      Unify.equate st 2 suffix_hole goal;
+      assert_eq ~expected:None (Unify.retry st);
+      assert_eq ~expected:[] (postponed st));
   it "should recognize a fixed remainder result only for a literal accumulator"
     (fun () ->
       let st = create () in
@@ -845,7 +887,9 @@ let () =
             (Def helper) (accumulator :: arguments)
         in
         let call = add "remainder" (Some (Body (Lam (binder, term)))) None in
-        Unify.returns_distinct_head st call [ EApp (variable 0) ]
+        let arguments = [ EApp (variable 0) ] in
+        Unify.returns_distinct_head st 1 call ~blocked:arguments
+          ~fixed:arguments
       in
       assert_eq ~expected:true (check zero [ zero; zero; zero ]);
       assert_eq ~expected:false (check (Var 0) [ zero; zero; zero ]);

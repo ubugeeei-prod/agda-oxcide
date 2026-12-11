@@ -37,6 +37,32 @@ get-offset xs zs = offset (length xs) (refl {x = length (zero ∷ zs) + length x
 blocked-addends : get-offset (1 ∷ []) (2 ∷ 3 ∷ []) ≡ 2
 blocked-addends = refl
 
+module FixedListSuffix where
+  append : List ℕ → List ℕ → List ℕ
+  append [] ys = ys
+  append (x ∷ xs) ys = x ∷ append xs ys
+
+  copy : List ℕ → List ℕ
+  copy [] = []
+  copy (x ∷ xs) = x ∷ copy xs
+
+  data At (xs : List ℕ) : Set where
+    at : At xs
+
+  atAppend : (xs ys : List ℕ) → At (append xs ys)
+  atAppend xs ys = at
+
+  inferPrefix : (xs ys : List ℕ) → At (append (copy xs) (copy ys))
+  inferPrefix xs ys = atAppend _ (copy ys)
+
+  inferredPrefix : ∀ xs ys → inferPrefix xs ys ≡ atAppend (copy xs) (copy ys)
+  inferredPrefix xs ys = refl
+
+  -- A free suffix could be the entire result of the rigid application.
+  alternativeSpine : ∀ xs ys → append [] (append (copy xs) (copy ys)) ≡
+                      append (copy xs) (copy ys)
+  alternativeSpine xs ys = refl
+
 module Remainder where
   data Empty : Set where
 
