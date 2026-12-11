@@ -492,6 +492,15 @@ let () =
            (VRigid (0, [ EProj (1, 101); EProj (0, 100) ])));
       assert_eq ~expected:(false, false)
         (solve [ variable 1; variable 1 ] (variable 1));
+      let first = VRigid (0, [ EProj (0, 100) ])
+      and nested = VRigid (0, [ EProj (1, 101); EProj (0, 100) ]) in
+      assert_eq ~expected:(false, false) (solve [ first; first ] first);
+      assert_eq ~expected:(false, false) (solve [ nested; nested ] nested);
+      (* A field index must fit the code of its position. *)
+      assert_eq ~expected:(false, false)
+        (solve
+           (List.init 4096 (fun index -> variable (index + 3)))
+           (variable 3));
       (* An irrelevant field is not inverted. *)
       let st = create () in
       let constructor, _, _ = pair st ~irrelevant:true in
