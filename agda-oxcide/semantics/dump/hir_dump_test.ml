@@ -212,7 +212,7 @@ answer = 42
   it "should render checked conversion primitives and solved word literals"
     (fun () ->
       let lines =
-        checked
+        checked ~path:"Words.agda"
           {|
 module Words where
 open import Agda.Builtin.Char.Properties

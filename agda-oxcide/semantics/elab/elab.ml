@@ -433,6 +433,14 @@ and load_module ~load ~solve e token name =
               with Parse.Error { token; message } ->
                 raise (source_error path tokens token message)
             in
+            (match Parse.header file with
+            | Some (header, _) ->
+                let declared = Parse.name_text tokens header in
+                if not (String.equal declared name) then
+                  fail e token
+                    (Printf.sprintf "%s declares the module %s instead of %s"
+                       path declared name)
+            | None -> ());
             let interface =
               check_module session ~load ~solve ~observe:None ~root:false ~path
                 ~name tokens file
@@ -454,9 +462,31 @@ let leading_import file =
       if String.equal name "Agda.Primitive" then None else Some name
   | _ -> None
 
+(* The module A.B.C belongs in a file whose path ends in A/B/C.agda. Only an
+   Agda file path is compared: standard input and in-memory documents have no
+   file name to match. *)
+let matches_file_name ~path name =
+  let rec matches path = function
+    | [] -> true
+    | component :: rest ->
+        String.equal (Filename.basename path) component
+        && matches (Filename.dirname path) rest
+  in
+  (not (Filename.check_suffix path ".agda"))
+  || matches
+       (Filename.chop_suffix path ".agda")
+       (List.rev (String.split_on_char '.' name))
+
 let check session ~load ?solve ?observe ~path (file : Parse.t) =
   let tokens = Parse.tokens file in
   let name = root_name ~path file in
+  (match Parse.header file with
+  | Some (header, _) when not (matches_file_name ~path name) ->
+      raise
+        (source_error path tokens header.first
+           (Printf.sprintf "the module name %s does not match the file name %s"
+              name path))
+  | Some _ | None -> ());
   Hashtbl.replace session.modules name Checking;
   let interface =
     check_module session ~load ~solve ~observe ~root:true ~path ~name tokens

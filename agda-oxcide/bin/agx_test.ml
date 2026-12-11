@@ -89,7 +89,7 @@ let () =
             ];
           ignore (run_with_exit 3 [ "check"; "--max-steps"; "0"; identity ]);
           ignore (run_with_exit 3 [ "check"; "--max-bytes"; "1"; identity ]);
-          let exact = file "exact.agda" "module M where" in
+          let exact = file "M.agda" "module M where" in
           ignore (run_with_exit 0 [ "check"; "--max-bytes"; "14"; exact ]);
           write exact "module M where ";
           ignore (run_with_exit 3 [ "check"; "--max-bytes"; "14"; exact ]);
