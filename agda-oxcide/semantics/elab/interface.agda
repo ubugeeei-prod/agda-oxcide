@@ -121,3 +121,336 @@ cost steps nested = steps - nested
 own-and-nested : ∀ nested steps → nested ≤ steps → nested + cost steps nested ≡ steps
 own-and-nested zero steps z≤n = refl
 own-and-nested (suc nested) (suc steps) (s≤s within) = cong suc (own-and-nested nested steps within)
+
+------------------------------------------------------------------------
+-- Literals resolve in the module's own view
+
+-- A builtin binding, such as NATURAL or a FROMNAT converter, decides what
+-- a literal means. Two modules checked in one session may bind the same
+-- builtin to different definitions when neither imports the other, as
+-- Agda allows. A literal must then resolve in the view of the module that
+-- contains it, which holds its own bindings and those its imports bring,
+-- not in the session's combined view.
+--
+-- The model numbers builtins and definitions. An interface is the list of
+-- events a module's check recorded: a binding, or an imported interface
+-- with its own events. `bring` applies events to a view, newest binding
+-- first, as `Interface.apply` does. `admit` checks a module's events as
+-- `bind_builtin` and the import check do: a binding is refused when the
+-- view already binds the builtin, and an import is refused when
+-- `conflicts` finds one of its bindings bound otherwise in the view, as
+-- `Interface.conflict` does. The section proves:
+--
+-- * `admit-view`: an admitted module's view is the one its own events
+--   bring. It depends on no other module of the session.
+-- * `admit-agree`: if every imported interface was itself admitted, the
+--   admitted view binds each builtin to at most one definition.
+-- * `imports-agree`: so every builtin that an imported module resolved,
+--   the importing module resolves to the same definition. A value checked
+--   under one binding is never used under another.
+-- * The evaluated examples show why the session's view is not enough: two
+--   admitted modules bind the same builtin differently, the combined view
+--   answers with the second binding in the first module, and a module that
+--   imports both is refused.
+--
+-- The model omits the `brought` set that skips an interface met twice,
+-- the reuse flag that the section above covers, instances, and the
+-- kernel's folding of literals. It is a specification of the rule, not a
+-- proof about `interface.ml` or the kernel.
+module LiteralViews where
+  data Empty : Set where
+
+  absurd : {A : Set} → Empty → A
+  absurd ()
+
+  data Either (A B : Set) : Set where
+    left : A → Either A B
+    right : B → Either A B
+
+  infixr 5 _++_
+  infix 4 _∈_
+
+  data Binding : Set where
+    _↦_ : (builtin target : ℕ) → Binding
+
+  data Event : Set where
+    bound-to : ℕ → ℕ → Event
+    imported : List Event → Event
+
+  View : Set
+  View = List Binding
+
+  _++_ : View → View → View
+  [] ++ v = v
+  (x ∷ u) ++ v = x ∷ (u ++ v)
+
+  bring : View → Event → View
+  bring* : View → List Event → View
+
+  bring v (bound-to b t) = (b ↦ t) ∷ v
+  bring v (imported es) = bring* v es
+
+  bring* v [] = v
+  bring* v (e ∷ es) = bring* (bring v e) es
+
+  data Answer : Set where
+    unbound : Answer
+    bound : ℕ → Answer
+
+  pick : Bool → ℕ → Answer → Answer
+  pick true t _ = bound t
+  pick false _ a = a
+
+  lookup : ℕ → View → Answer
+  lookup b [] = unbound
+  lookup b ((c ↦ t) ∷ v) = pick (b == c) t (lookup b v)
+
+  not : Bool → Bool
+  not true = false
+  not false = true
+
+  _||_ : Bool → Bool → Bool
+  true || _ = true
+  false || b = b
+
+  differs : Answer → ℕ → Bool
+  differs unbound _ = false
+  differs (bound s) t = not (s == t)
+
+  conflicts : View → Event → Bool
+  conflicts* : View → List Event → Bool
+
+  conflicts v (bound-to b t) = differs (lookup b v) t
+  conflicts v (imported es) = conflicts* v es
+
+  conflicts* v [] = false
+  conflicts* v (e ∷ es) = conflicts v e || conflicts* v es
+
+  free : Answer → Bool
+  free unbound = true
+  free (bound _) = false
+
+  guard : Bool → Maybe View → Maybe View
+  guard true r = r
+  guard false _ = nothing
+
+  admit : View → List Event → Maybe View
+  admit v [] = just v
+  admit v (bound-to b t ∷ es) = guard (free (lookup b v)) (admit ((b ↦ t) ∷ v) es)
+  admit v (imported is ∷ es) = guard (not (conflicts* v is)) (admit (bring* v is) es)
+
+  -- The two-module example.
+  first second both : List Event
+  first = bound-to 0 1 ∷ []
+  second = bound-to 0 2 ∷ []
+  both = imported first ∷ imported second ∷ []
+
+  _ : admit [] first ≡ just (bring* [] first)
+  _ = refl
+
+  _ : admit [] second ≡ just (bring* [] second)
+  _ = refl
+
+  _ : lookup 0 (bring* [] first) ≡ bound 1
+  _ = refl
+
+  -- The session holds both; its view answers the second binding.
+  _ : lookup 0 (bring* [] both) ≡ bound 2
+  _ = refl
+
+  _ : admit [] both ≡ nothing
+  _ = refl
+
+  -- Facts about views.
+  data _∈_ {A : Set} (x : A) : List A → Set where
+    here : ∀ {xs} → x ∈ (x ∷ xs)
+    there : ∀ {y xs} → x ∈ xs → x ∈ (y ∷ xs)
+
+  -- A view agrees when it binds each builtin to at most one definition.
+  Agree : View → Set
+  Agree v = ∀ {b b′ t s} → (b ↦ t) ∈ v → (b′ ↦ s) ∈ v → b ≡ b′ → t ≡ s
+
+  ==-refl : ∀ n → (n == n) ≡ true
+  ==-refl zero = refl
+  ==-refl (suc n) = ==-refl n
+
+  ∈-++ : ∀ {x} u {v} → x ∈ (u ++ v) → Either (x ∈ u) (x ∈ v)
+  ∈-++ [] m = right m
+  ∈-++ (_ ∷ u) here = left here
+  ∈-++ (_ ∷ u) (there m) with ∈-++ u m
+  ... | left n = left (there n)
+  ... | right n = right n
+
+  ∈-left : ∀ {x} u {v} → x ∈ u → x ∈ (u ++ v)
+  ∈-left (_ ∷ u) here = here
+  ∈-left (_ ∷ u) (there m) = there (∈-left u m)
+
+  ∈-right : ∀ {x} u {v} → x ∈ v → x ∈ (u ++ v)
+  ∈-right [] m = m
+  ∈-right (_ ∷ u) m = there (∈-right u m)
+
+  -- Bringing events adds the same bindings in front of any view.
+  bring-++ : ∀ u v e → bring (u ++ v) e ≡ bring u e ++ v
+  bring*-++ : ∀ u v es → bring* (u ++ v) es ≡ bring* u es ++ v
+
+  bring-++ u v (bound-to b t) = refl
+  bring-++ u v (imported es) = bring*-++ u v es
+
+  bring*-++ u v [] = refl
+  bring*-++ u v (e ∷ es) =
+    trans (cong (λ w → bring* w es) (bring-++ u v e)) (bring*-++ (bring u e) v es)
+
+  brought : View → List Event → View
+  brought v es = bring* [] es ++ v
+
+  bring*-front : ∀ v es → bring* v es ≡ brought v es
+  bring*-front v es = bring*-++ [] v es
+
+  -- A lookup finds a binding of the view, and in an agreeing view it finds
+  -- every binding of its builtin.
+  found-head : ∀ {b c t s v} → b ≡ c → bound t ≡ bound s → (b ↦ s) ∈ ((c ↦ t) ∷ v)
+  found-head refl refl = here
+
+  step-sound : ∀ e b c t s v → (b == c) ≡ e → pick e t (lookup b v) ≡ bound s →
+    (lookup b v ≡ bound s → (b ↦ s) ∈ v) → (b ↦ s) ∈ ((c ↦ t) ∷ v)
+  step-sound true b c t s v q r _ = found-head (==-sound b c q) r
+  step-sound false b c t s v q r f = there (f r)
+
+  lookup-sound : ∀ b v {s} → lookup b v ≡ bound s → (b ↦ s) ∈ v
+  lookup-sound b [] ()
+  lookup-sound b ((c ↦ t) ∷ v) {s} p =
+    step-sound (b == c) b c t s v refl p (lookup-sound b v)
+
+  clash : ∀ {A : Set} {x : Bool} → x ≡ true → x ≡ false → A
+  clash refl ()
+
+  agree-step : ∀ e {b c s t v} → (b == c) ≡ e → Agree ((c ↦ s) ∷ v) →
+    (b ↦ t) ∈ ((c ↦ s) ∷ v) → (Agree v → (b ↦ t) ∈ v → lookup b v ≡ bound t) →
+    pick e s (lookup b v) ≡ bound t
+  agree-step true {b} {c} q ag m _ = cong bound (ag here m (sym (==-sound b c q)))
+  agree-step false {b} q ag here _ = clash (==-refl b) q
+  agree-step false q ag (there m) f =
+    f (λ x y e → ag (there x) (there y) e) m
+
+  lookup-agree : ∀ {v b t} → Agree v → (b ↦ t) ∈ v → lookup b v ≡ bound t
+  lookup-agree {(c ↦ s) ∷ v} {b} ag m =
+    agree-step (b == c) refl ag m lookup-agree
+
+  -- Facts about the checks.
+  guard-just : ∀ c r {w} → guard c r ≡ just w → r ≡ just w
+  guard-just true r p = p
+  guard-just false r ()
+
+  guard-true : ∀ c r {w} → guard c r ≡ just w → c ≡ true
+  guard-true true r _ = refl
+  guard-true false r ()
+
+  free-unbound : ∀ a → free a ≡ true → a ≡ unbound
+  free-unbound unbound _ = refl
+  free-unbound (bound _) ()
+
+  not-true : ∀ c → not c ≡ true → c ≡ false
+  not-true false _ = refl
+  not-true true ()
+
+  not-false : ∀ c → not c ≡ false → c ≡ true
+  not-false true _ = refl
+  not-false false ()
+
+  ||-false-left : ∀ a b → (a || b) ≡ false → a ≡ false
+  ||-false-left false b _ = refl
+  ||-false-left true b ()
+
+  ||-false-right : ∀ a b → (a || b) ≡ false → b ≡ false
+  ||-false-right false b p = p
+  ||-false-right true b ()
+
+  subst : ∀ {A : Set} (P : A → Set) {x y} → x ≡ y → P x → P y
+  subst P refl p = p
+
+  unbound-bound : ∀ {t} → unbound ≡ bound t → Empty
+  unbound-bound ()
+
+  -- An admitted module's view is the one its own events bring.
+  admit-view : ∀ v es {w} → admit v es ≡ just w → w ≡ bring* v es
+  admit-view v [] refl = refl
+  admit-view v (bound-to b t ∷ es) p =
+    admit-view ((b ↦ t) ∷ v) es (guard-just (free (lookup b v)) _ p)
+  admit-view v (imported is ∷ es) p =
+    admit-view (bring* v is) es (guard-just (not (conflicts* v is)) _ p)
+
+  -- Admitted views agree.
+  agree-[] : Agree []
+  agree-[] ()
+
+  extend-agree : ∀ {b t v} → lookup b v ≡ unbound → Agree v → Agree ((b ↦ t) ∷ v)
+  extend-agree p ag here here _ = refl
+  extend-agree p ag here (there n) refl =
+    absurd (unbound-bound (trans (sym p) (lookup-agree ag n)))
+  extend-agree p ag (there n) here refl =
+    absurd (unbound-bound (trans (sym p) (lookup-agree ag n)))
+  extend-agree p ag (there m) (there n) e = ag m n e
+
+  Cross : View → View → Set
+  Cross u v = ∀ {b b′ t s} → (b ↦ t) ∈ u → (b′ ↦ s) ∈ v → b ≡ b′ → t ≡ s
+
+  append-agree : ∀ u {v} → Agree u → Agree v → Cross u v → Agree (u ++ v)
+  append-agree u au av cr m n e with ∈-++ u m | ∈-++ u n
+  ... | left m′ | left n′ = au m′ n′ e
+  ... | right m′ | right n′ = av m′ n′ e
+  ... | left m′ | right n′ = cr m′ n′ e
+  ... | right m′ | left n′ = sym (cr n′ m′ (sym e))
+
+  -- An import without conflicts agrees with the view it joins.
+  calm : ∀ {v} e → conflicts v e ≡ false → Agree v → Cross (bring [] e) v
+  calm* : ∀ {v} es → conflicts* v es ≡ false → Agree v → Cross (bring* [] es) v
+
+  calm {v} (bound-to b t) p ag here n refl =
+    sym (==-sound _ t (not-false _
+      (trans (sym (cong (λ a → differs a t) (lookup-agree ag n))) p)))
+  calm (bound-to b t) p ag (there ()) n e
+  calm (imported es) p ag m n e = calm* es p ag m n e
+
+  calm* [] p ag () n e
+  calm* {v} (e ∷ es) p ag m n eq
+    with ∈-++ (bring* [] es) (subst (λ w → _ ∈ w) (bring*-front (bring [] e) es) m)
+  ... | left m′ = calm* es (||-false-right (conflicts v e) _ p) ag m′ n eq
+  ... | right m′ = calm e (||-false-left (conflicts v e) _ p) ag m′ n eq
+
+  -- Every imported interface was itself admitted, so its view agrees.
+  data Sound : List Event → Set where
+    sound-end : Sound []
+    sound-bound : ∀ {b t es} → Sound es → Sound (bound-to b t ∷ es)
+    sound-import : ∀ {is es} → Agree (bring* [] is) → Sound es → Sound (imported is ∷ es)
+
+  admit-agree : ∀ v es {w} → Agree v → Sound es → admit v es ≡ just w → Agree w
+  admit-agree v [] ag sound-end refl = ag
+  admit-agree v (bound-to b t ∷ es) ag (sound-bound s) p =
+    admit-agree ((b ↦ t) ∷ v) es
+      (extend-agree (free-unbound _ (guard-true (free (lookup b v)) _ p)) ag) s
+      (guard-just (free (lookup b v)) _ p)
+  admit-agree v (imported is ∷ es) ag (sound-import ai s) p =
+    admit-agree (bring* v is) es
+      (subst Agree (sym (bring*-front v is))
+        (append-agree (bring* [] is) ai ag
+          (calm* is (not-true _ (guard-true (not (conflicts* v is)) _ p)) ag)))
+      s (guard-just (not (conflicts* v is)) _ p)
+
+  -- An admitted module is a module whose own check agrees.
+  admitted-agree : ∀ es {w} → Sound es → admit [] es ≡ just w → Agree (bring* [] es)
+  admitted-agree es s p = subst Agree (admit-view [] es p) (admit-agree [] es agree-[] s p)
+
+  -- What an import resolved, the importing module resolves the same way.
+  reach : ∀ {x is} v es → imported is ∈ es → x ∈ bring* [] is → x ∈ bring* v es
+  reach {x} {is} v (imported is ∷ es) here m =
+    subst (λ w → x ∈ w) (sym (bring*-front (bring* v is) es))
+      (∈-right (bring* [] es)
+        (subst (λ w → x ∈ w) (sym (bring*-front v is)) (∈-left (bring* [] is) m)))
+  reach v (e ∷ es) (there i) m = reach (bring v e) es i m
+
+  imports-agree : ∀ es {w is b t} → Sound es → admit [] es ≡ just w →
+    imported is ∈ es → lookup b (bring* [] is) ≡ bound t → lookup b w ≡ bound t
+  imports-agree es {w} {is} {b} s p i r =
+    lookup-agree (admit-agree [] es agree-[] s p)
+      (subst (λ u → (b ↦ _) ∈ u) (sym (admit-view [] es p))
+        (reach [] es i (lookup-sound b (bring* [] is) r)))
