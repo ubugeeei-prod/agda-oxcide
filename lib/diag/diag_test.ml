@@ -1,14 +1,12 @@
 let describe, require, equal_string = Test.(describe, require, equal_string)
 let raises, invalid_argument, fail = Test.(raises, invalid_argument, fail)
+let assert_eq, contains = Test.(assert_eq, contains)
 
 let () =
   describe "diag" @@ fun it ->
-  let contains text needle =
-    let rec go i =
-      i + String.length needle <= String.length text
-      && (String.sub text i (String.length needle) = needle || go (i + 1))
-    in
-    require (go 0) (Printf.sprintf "missing %S in %S" needle text)
+  let assert_contains text fragment =
+    require (contains text fragment)
+      (Printf.sprintf "missing %S in %S" fragment text)
   in
 
   let example () =
@@ -36,11 +34,11 @@ let () =
   in
   it "should include source, notes, and fixes in rich reports" (fun () ->
       let report = Diag.render Rich (example ()) in
-      contains report "error · typing: Set₁ !=< Set";
-      contains report "sample.agda:2:9";
-      contains report "value = ⟦Set⟧";
-      contains report "note: A universe";
-      contains report "help: raise";
+      assert_contains report "error · typing: Set₁ !=< Set";
+      assert_contains report "sample.agda:2:9";
+      assert_contains report "value = ⟦Set⟧";
+      assert_contains report "note: A universe";
+      assert_contains report "help: raise";
       require
         (not (String.contains report '\027'))
         "plain rendering emitted ANSI";
@@ -51,11 +49,13 @@ let () =
       let diagnosis =
         { diagnosis with fixes = [ { fix with replacement = "" } ] }
       in
-      contains (Diag.render Rich diagnosis) "     remove sample.agda:2:9\n";
+      assert_contains
+        (Diag.render Rich diagnosis)
+        "     remove sample.agda:2:9\n";
       let diagnosis =
         { diagnosis with fixes = [ { fix with replacement = " " } ] }
       in
-      contains
+      assert_contains
         (Diag.render Rich diagnosis)
         "     replace sample.agda:2:9 with  \n");
   it "should render compact reports on one line" (fun () ->
@@ -63,22 +63,22 @@ let () =
         (Diag.render Compact (example ())));
   it "should preserve byte ranges and complete fixes in JSON" (fun () ->
       let report = Json.parse (Diag.render Json (example ())) in
-      require (Json.member report "schema" = Some (Json.int 1)) "wrong schema";
+      assert_eq ~expected:(Some (Json.int 1)) (Json.member report "schema");
       match Json.member report "fixes" with
       | Some (Json.Array [ fix ]) ->
-          require
-            (Json.member fix "replacement" = Some (Json.string "Set₁"))
-            "the fix was changed"
+          assert_eq
+            ~expected:(Some (Json.string "Set₁"))
+            (Json.member fix "replacement")
       | _ -> fail "missing fix");
   it "should escape terminal controls and bidi overrides" (fun () ->
       let d = example () in
       let report =
         Diag.render Compact { d with message = "a\027[31m\nb\226\128\174c\255" }
       in
-      contains report "\\u{1B}";
-      contains report "\\u{A}";
-      contains report "\\u{202E}";
-      contains report "\\xFF";
+      assert_contains report "\\u{1B}";
+      assert_contains report "\\u{A}";
+      assert_contains report "\\u{202E}";
+      assert_contains report "\\xFF";
       require (not (String.contains report '\027')) "a terminal escape survived");
   it "should check ranges and output budgets" (fun () ->
       invalid_argument (fun () ->
@@ -109,12 +109,12 @@ let () =
             fixes = [];
           }
       in
-      contains report "⟦∅⟧";
+      assert_contains report "⟦∅⟧";
       require
         (String.length report < 2048)
         "a source excerpt copied an entire long line");
   it "should keep ANSI opt-in and human-facing" (fun () ->
-      contains (Diag.render ~color:true Rich (example ())) "\027[";
+      assert_contains (Diag.render ~color:true Rich (example ())) "\027[";
       List.iter
         (fun mode ->
           require
@@ -129,12 +129,12 @@ let () =
       let json = Json.parse (Diag.render Json { d with message = "\255" }) in
       match Json.member json "message" with
       | Some encoded ->
-          require
-            (Json.member encoded "encoding" = Some (Json.string "bytes"))
-            "invalid UTF-8 was silently rewritten";
-          require
-            (Json.member encoded "hex" = Some (Json.string "ff"))
-            "raw metadata bytes changed"
+          assert_eq
+            ~expected:(Some (Json.string "bytes"))
+            (Json.member encoded "encoding");
+          assert_eq
+            ~expected:(Some (Json.string "ff"))
+            (Json.member encoded "hex")
       | None -> fail "missing encoded message");
   it "should write every byte as the two hex digits it decodes from" (fun () ->
       (* Conformance with `decode-encode` and `encode-digits` in diag.agda:
@@ -180,9 +180,9 @@ let () =
             fixes = [];
           }
       in
-      contains report "info · typing:";
-      contains report "prefix ⟦";
-      contains report "(span continues)";
+      assert_contains report "info · typing:";
+      assert_contains report "prefix ⟦";
+      assert_contains report "(span continues)";
       require (not (String.contains report '\r')) "excerpt retained CR";
       require (String.length report < 512) "excerpt exceeded its visual bound");
   it "should clip diagnostic fields at scalar boundaries" (fun () ->
@@ -196,7 +196,7 @@ let () =
       let report =
         Diag.render Compact { diagnosis with message = "x\u{0080}y" }
       in
-      contains report "x\\u{80}y");
+      assert_contains report "x\\u{80}y");
   it "should reject invalid coordinates and extreme render budgets" (fun () ->
       List.iter
         (fun (length, line, column) ->
