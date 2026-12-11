@@ -111,8 +111,9 @@ variables; variables it depends on come first, the rest follow it. The
 generated type is checked again by a small checker for kernel terms before it
 is used. With-clauses are clauses of the auxiliary function, matched against
 the parent's arguments, so ellipses and repeated patterns need no special
-case. `where` blocks, `let`, and pattern-matching lambdas are definitions
-lifted over the whole context.
+case. `where` blocks and `let` definitions are lifted over the whole context.
+Pattern-matching lambdas are checked in that context, then omit unused
+captures when their checked type and decision tree can be strengthened.
 
 ## Declarations
 
