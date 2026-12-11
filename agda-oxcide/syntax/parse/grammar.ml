@@ -196,6 +196,14 @@ let qualified_name cursor =
   do
     cursor.position <- cursor.position + 2
   done;
+  (* [R.constructor]: a record's constructor by the keyword, last. *)
+  if
+    raw_kind cursor cursor.position = Lex.Dot
+    && adjacent cursor (cursor.position - 1)
+    && adjacent cursor cursor.position
+    && raw_kind cursor (cursor.position + 1) = Lex.Keyword
+    && matches cursor (cursor.position + 1) "constructor"
+  then cursor.position <- cursor.position + 2;
   node cursor first Ident
 
 let rec expression cursor =

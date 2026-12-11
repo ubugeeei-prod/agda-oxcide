@@ -311,6 +311,15 @@ let () =
       | _ -> fail "instance");
       (match atom "..." with Concrete.Ellipsis -> () | _ -> fail "ellipsis");
       (match atom "A.B.c" with Concrete.Ident -> () | _ -> fail "qualified");
+      (* [R.constructor] ends a qualified name with the keyword. *)
+      (match expression "R.constructor x" with
+      | {
+       form = Concrete.Raw_app [ { form = Concrete.Ident; first; last }; _ ];
+       _;
+      }
+        when last = first + 2 ->
+          ()
+      | _ -> fail "R.constructor");
       match atom "record { a = x ; b = y }" with
       | Concrete.Record_expr [ _; _ ] -> ()
       | _ -> fail "record");

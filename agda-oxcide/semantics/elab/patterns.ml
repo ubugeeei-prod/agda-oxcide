@@ -3,6 +3,17 @@ open Context
 open Session
 open Operators
 
+(* What the head of an applied pattern stands for. Agda's left-hand side
+   parser does not take [R.constructor] as the head of an application, as it
+   is no constructor name in the operator grammar; alone it is resolved as
+   the constructor. *)
+let pattern_head e (expr : Parse.expr) =
+  if Lex.kind e.tokens expr.last = Lex.Keyword then
+    fail e expr.first
+      "could not parse the left-hand side: R.constructor cannot be applied in \
+       a pattern"
+  else pattern_entity e expr.first (find_entity e expr)
+
 let rec pattern_of e ctx (expr : Parse.expr) =
   match expr.form with
   | Parse.Paren inner -> pattern_of e ctx inner
@@ -114,7 +125,7 @@ and pattern_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
         (fst (Heads.name_literal e ctx keyword.first name), keyword.first)
   | Mixfix.Apply (Mixfix.Leaf ({ form = Parse.Ident; _ } as head), arguments)
     -> (
-      match pattern_entity e head.first (find_entity e head) with
+      match pattern_head e head with
       | Some (Constructors ids) ->
           P_con (ids, List.map (argument_pattern e ctx) arguments, head.first)
       | Some (Synonym synonym) ->

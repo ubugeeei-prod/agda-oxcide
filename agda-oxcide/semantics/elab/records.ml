@@ -514,6 +514,12 @@ let record ~body:elaborate ~between e ctx token name params signature body =
           if instance_constructor then Instances.register e named constructor
       | None -> ());
       e.fixities <- outer_fixities;
+      (* [R.constructor] names the constructor, named or not. The keyword
+         cannot be written unqualified, so only the qualified name reaches
+         it. *)
+      space :=
+        Scope.add !space "constructor"
+          (Scope.entry (Constructors [ constructor ]) Mixfix.default_fixity);
       let space = Scope.name_module !space (text e name) in
       let space = Scope.identify space (qualified e (text e name)) in
       e.scope <- Scope.add_module e.scope [ text e name ] space;

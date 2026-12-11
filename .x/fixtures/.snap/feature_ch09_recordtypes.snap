@@ -5,9 +5,9 @@ ex04_prefix_copatterns	accept	accepted
 ex05_postfix_copatterns	accept	accepted
 ex06_copattern_lambda	accept	accepted
 ex07_constructordirective	accept	accepted
-ex08_anonymous_constructorname	accept	rejected	ch09_recordtypes/ex08_anonymous_constructorname.agda:19:12: syntax: expected a dotted term
-ex09_reject_abstractrecord_constructorname	reject	rejected	ch09_recordtypes/ex09_reject_abstractrecord_constructorname.agda:13:7: syntax: expected a dotted term
-ex10_reject_privaterecord_constructorname	reject	rejected	ch09_recordtypes/ex10_reject_privaterecord_constructorname.agda:12:14: syntax: expected a dotted term
+ex08_anonymous_constructorname	accept	accepted
+ex09_reject_abstractrecord_constructorname	reject	rejected	ch09_recordtypes/ex09_reject_abstractrecord_constructorname.agda:13:5: typing: Constructor S is abstract, thus, not in scope here
+ex10_reject_privaterecord_constructorname	reject	rejected	ch09_recordtypes/ex10_reject_privaterecord_constructorname.agda:12:5: typing: not in scope: Hidden.R.constructor
 ex11_fields_between_declarations	accept	accepted
 ex12_reject_missing_fieldvalue	reject	rejected	ch09_recordtypes/ex12_reject_missing_fieldvalue.agda:17:11: typing: unsolved metavariable: this implicit argument cannot be inferred
 ex13_unknown_fieldname_warning	accept	rejected	ch09_recordtypes/ex13_unknown_fieldname_warning.agda:17:38: typing: not a field of this record: third

@@ -624,6 +624,32 @@ a = refl
       rejects ~options:"{-# OPTIONS --safe #-}\n"
         (loop ^ "{-# ETA Loop #-}\n")
         "Cannot use ETA pragma with safe flag.");
+  it "should name a record's constructor as R.constructor" (fun () ->
+      (* Pinned Agda 2.8.0 accepts the expressions and the bare pattern, and
+         cannot parse the applied pattern. *)
+      let records =
+        "record Named : Set where\n\
+        \  constructor mk\n\
+        \  field\n\
+        \    x : ℕ\n\
+         record Anon : Set where\n\
+        \  field\n\
+        \    y : ℕ\n"
+      in
+      accepts
+        (records
+       ^ "n : Named\n\
+          n = Named.constructor 1\n\
+          a : Anon\n\
+          a = Anon.constructor 2\n\
+          same : Anon.constructor 2 ≡ record { y = 2 }\n\
+          same = refl\n");
+      rejects
+        (records ^ "get : Anon → ℕ\nget (Anon.constructor k) = k\n")
+        "could not parse the left-hand side";
+      rejects
+        (records ^ "get : Anon → ℕ\nget Anon.constructor = 0\n")
+        "too few arguments in a constructor pattern");
   it "should ensure that unsupported record features are named" (fun () ->
       rejects "record R where\n  field\n    n : ℕ\n"
         "the record R has no signature";

@@ -71,9 +71,13 @@ let hidden_record_constructor e (copied : entity Scope.t) =
   in
   let rec search (scope : entity Scope.t) =
     let found =
-      Scope.fold_names scope None (fun _ (entry : entity Scope.entry) found ->
+      Scope.fold_names scope None
+        (fun name (entry : entity Scope.entry) found ->
           match found with
           | Some _ -> found
+          (* [R.constructor] is how an expression names the constructor, not
+             a member that the record's module passes on to a copy. *)
+          | None when name = "constructor" -> None
           | None -> (
               match alias_target entry.entity with
               | Global { id; _ } -> hidden id
