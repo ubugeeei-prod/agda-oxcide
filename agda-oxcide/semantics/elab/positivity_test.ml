@@ -888,6 +888,70 @@ data E where
          argument of I (in the type of the constructor e in the definition of \
          E), which occurs in an index of the target type of the constructor i \
          in the definition of I");
+  it "should place a forward declared function in the group" (fun () ->
+      (* [F] is declared before [D] and defined after it, so it belongs to
+         [D]'s group, as in upstream's interleaved mutual block. Pinned Agda
+         2.8.0 rejects this. *)
+      rejects "F : Set\ndata D : Set\ndata D where\n  c : (F → ⊥) → D\nF = D\n"
+        "D is not strictly positive, because it occurs in the definition of F, \
+         which occurs to the left of an arrow in the type of the constructor c \
+         in the definition of D";
+      (* A record pattern binds the argument it matches; the fields stand
+         for that argument. *)
+      let paired body =
+        "record P : Set₁ where\n\
+        \  constructor _,_\n\
+        \  field\n\
+        \    fst snd : Set\n\
+         data D : Set\n\
+         F : P → Set\n\
+         data D where\n\
+        \  c : F (D , ℕ) → D\n\
+         F (a , b) = " ^ body ^ "\n"
+      in
+      rejects (paired "a → ℕ")
+        "D is not strictly positive, because it occurs in the first argument \
+         of F (in the type of the constructor c in the definition of D), which \
+         occurs to the left of an arrow in the definition of F";
+      accepts (paired "ℕ → a");
+      (* A parameter in a constructor's target is no index occurrence. *)
+      accepts
+        {|
+data Vec (A : Set) : ℕ → Set where
+  [] : Vec A 0
+  _∷_ : {n : ℕ} → A → Vec A n → Vec A (suc n)
+data T : Set where
+  t : Vec T 2 → T
+|};
+      rejects "data Bad : Set where\n  bad : ((Bad → ℕ) → ℕ) → Bad\n"
+        "Bad is not strictly positive, because it occurs to the left of an \
+         arrow in the type of the constructor bad in the definition of Bad");
+  it "should take the arguments a body leaves to its lambdas and type"
+    (fun () ->
+      (* Pinned Agda 2.8.0 decides each the same way. *)
+      let through definitions body =
+        definitions ^ "data D : Set\nW : Set\ndata D where\n  c : W → D\nW = "
+        ^ body ^ "\n"
+      in
+      let lambda = "F : Set → Set → Set\nF X = λ Y → Y → X\n" in
+      accepts (through lambda "F D ℕ");
+      rejects (through lambda "F ℕ D")
+        "D is not strictly positive, because it occurs in the second argument \
+         of F in the definition of W";
+      let eta =
+        "N : Set → Set → Set\nN X Y = Y → X\nK : Set → Set → Set\nK = N\n"
+      in
+      accepts (through eta "K D ℕ");
+      rejects (through eta "K ℕ D")
+        "D is not strictly positive, because it occurs in the second argument \
+         of K in the definition of W";
+      (* An argument beyond a function's arity is used in arbitrary ways. *)
+      rejects
+        (through
+           "Id : (A : Set₁) → A → A\nId A x = x\nG : Set → Set\nG X = ℕ → X\n"
+           "Id (Set → Set) G D")
+        "D is not strictly positive, because it occurs in the third argument \
+         of Id in the definition of W");
   it "should follow occurrences through every kind of clause" (fun () ->
       (* Literal patterns, a missing absurd case, and an absurd clause of a
          function in the same mutual block. Agda agrees on each. *)
