@@ -59,4 +59,23 @@ let () =
       assert_eq ~expected:(Error "[EmptyPostulate] Empty postulate block.")
         (warnings
            ~options:"{-# OPTIONS -W ignore -WEmptyPostulate -Werror #-}\n"
-           "postulate\n"))
+           "postulate\n"));
+
+  it "should reject modules as the warning rejection model" (fun () ->
+      (* [rejects-under-error] and [rejects-without-error] in warnings.agda.
+         Pinned Agda 2.8.0 rejects the first and the last two modules and
+         accepts the other two. *)
+      let body = "postulate\nprivate\n" in
+      assert_eq ~expected:(Error "[EmptyPostulate] Empty postulate block.")
+        (warnings
+           ~options:"{-# OPTIONS -W ignore -WEmptyPostulate -Werror #-}\n" body);
+      assert_eq ~expected:(Ok [ "[EmptyPostulate]" ])
+        (warnings ~options:"{-# OPTIONS -W ignore -WEmptyPostulate #-}\n" body);
+      assert_eq ~expected:(Ok [])
+        (warnings ~options:"{-# OPTIONS -W ignore -Werror #-}\n" body);
+      (* MissingDefinitions is an error warning in either mode. *)
+      let missing = "postulate\n  A : Set\nx : A\n" in
+      assert_eq ~expected:(Error "missing definition of x")
+        (warnings ~options:"{-# OPTIONS -W ignore -Werror #-}\n" missing);
+      assert_eq ~expected:(Error "missing definition of x")
+        (warnings ~options:"{-# OPTIONS -W ignore #-}\n" missing))
