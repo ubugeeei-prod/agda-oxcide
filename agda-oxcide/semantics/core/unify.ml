@@ -522,7 +522,14 @@ let rec same st level left right =
 and postpone st solving level left right =
   if solving then
     st.postponed <-
-      { level; left; right; origin = st.origin; inversion = st.inversion_depth }
+      {
+        level;
+        left;
+        right;
+        origin = st.origin;
+        inversion = st.inversion_depth;
+        guarded = false;
+      }
       :: st.postponed
   else raise Mismatch
 
@@ -1555,17 +1562,18 @@ and solve st level meta spine value left right =
 
 (* A type [D (E (?A Γ x))] with rigid datatypes [D] and [E] cannot agree
    with [?T Γ] until its flexible argument no longer needs [x]. Follow
-   rigid datatypes, sorts, level maxima, and open lambdas inside their
-   arguments. A stuck function can lose its arguments through reduction,
-   so stop there. Upstream prunes the same metavariables in its occurs
-   check, so [?B Γ = Set (?l Γ A)] makes [?l] independent of [A]. *)
+   rigid datatypes, function types, sorts, level maxima, and open lambdas
+   inside their arguments. A stuck function can lose its arguments through
+   reduction, so stop there. Upstream prunes the same metavariables in its
+   occurs check, so [?B Γ = Set (?l Γ A)] makes [?l] independent of [A],
+   and [?T Γ = ?A Γ x → C] makes [?A] independent of [x]. *)
 and restrict_datatype_arguments st level meta spine value =
   let rigid_type =
     match value with
     | VDef (id, arguments) ->
         (match (global st id).definition with Datatype _ -> true | _ -> false)
         && List.for_all (function EApp _ -> true | EProj _ -> false) arguments
-    | VSort (VUniverse _ | VProposition _ | VStrict _) -> true
+    | VSort (VUniverse _ | VProposition _ | VStrict _) | VPi _ -> true
     | _ -> false
   in
   if (not rigid_type) || st.metas.(meta).frozen || full_context level spine then
@@ -1593,6 +1601,11 @@ and restrict_datatype_arguments st level meta spine value =
               restrict scope allowed inner
           | VLevel (_, atoms) -> restrict_atoms scope allowed atoms
           | VLam (_, body) ->
+              restrict (scope + 1)
+                (stack_ (scope :: allowed))
+                (instantiate st body (VRigid (scope, [])))
+          | VPi (_, domain, body) ->
+              restrict scope allowed domain;
               restrict (scope + 1)
                 (stack_ (scope :: allowed))
                 (instantiate st body (VRigid (scope, [])))
@@ -1967,11 +1980,24 @@ let trial ~commit st run =
       rollback ();
       raise error
 
-(* Upstream's [solveAwakeConstraints], run where a trial has just solved
-   metavariables: a postponed equation that is now definitely false makes
-   the trial fail. [awake] selects the equations that the solved
-   metavariables woke, as upstream wakes only those. What a retried equation solves is kept with the trial;
-   an equation that still waits is left as it was. *)
+(* [left = right] waits until [left] is no longer a metavariable, and is
+   then checked as any postponed equation. *)
+let postpone_guarded st level left right =
+  st.postponed <-
+    {
+      level;
+      left;
+      right;
+      origin = st.origin;
+      inversion = st.inversion_depth;
+      guarded = true;
+    }
+    :: st.postponed
+
+let waits_on_guard st (equation : postponed) =
+  equation.guarded
+  && match force st equation.left with VFlex _ -> true | _ -> false
+
 (* Run [retried] on a postponed equation at the inversion depth where it
    was postponed. *)
 let resume st (equation : postponed) (retried @ local) =
@@ -1985,11 +2011,17 @@ let resume st (equation : postponed) (retried @ local) =
       st.inversion_depth <- depth;
       raise error
 
+(* Upstream's [solveAwakeConstraints], run where a trial has just solved
+   metavariables: a postponed equation that is now definitely false makes
+   the trial fail. [awake] selects the equations that the solved
+   metavariables woke, as upstream wakes only those. A guarded equation sleeps until its
+   metavariable is solved. What a retried equation solves is kept with the
+   trial; an equation that still waits is left as it was. *)
 let wake ?(awake = fun _ -> true) st =
   List.iter
     (fun (equation : postponed) ->
       tick st;
-      if awake equation then
+      if awake equation && not (waits_on_guard st equation) then
         match
           trial ~commit:true st (fun () ->
               resume st equation (fun () ->
@@ -2184,7 +2216,9 @@ let retry st =
     st.postponed <- [];
     List.iter
       (fun (equation : postponed) ->
-        if !failed = None then (
+        if waits_on_guard st equation then
+          st.postponed <- equation :: st.postponed
+        else if !failed = None then (
           let origin = st.origin in
           st.origin <- equation.origin;
           (try

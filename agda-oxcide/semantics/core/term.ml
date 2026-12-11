@@ -395,13 +395,18 @@ type rewriting = { heads : int iarray; rules : rewrite_rule list iarray }
 let no_rewriting = { heads = Iarray.of_list []; rules = Iarray.of_list [] }
 
 (* [inversion] is the inversion depth at which the equation was postponed;
-   a retry resumes there, as upstream's constraints keep their context. *)
+   a retry resumes there, as upstream's constraints keep their context. A
+   [guarded] equation waits until its left side is no longer a
+   metavariable, even where unification could solve that metavariable: Agda
+   postpones an application whose function type is a metavariable until
+   something else determines it. *)
 type postponed = {
   level : int;
   left : value;
   right : value;
   origin : int;
   inversion : int;
+  guarded : bool;
 }
 
 type resource = Steps | Depth | Globals | Metas | Literal

@@ -1515,7 +1515,8 @@ and apply_with_instances e ctx token pending term type_ arguments =
           else fail e argument_token "unexpected hidden argument"
       | VFlex _ as flexible when argument.arg_visibility = Explicit -> (
           match
-            refine_to_function e ctx argument_token (Core.explicit "_") flexible
+            refine_to_function ~guard:true e ctx argument_token
+              (Core.explicit "_") flexible
           with
           | Some type_ ->
               apply_with_instances e ctx token pending term type_ arguments

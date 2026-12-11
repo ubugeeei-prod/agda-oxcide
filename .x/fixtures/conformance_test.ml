@@ -110,11 +110,7 @@ let cases =
       Check (Ok 28) );
     ( ".x/fixtures/git/standard_library/src/Algebra/Properties/CommutativeMonoid/Sum.agda",
       [ ".x/fixtures/git/standard_library/src" ],
-      Check
-        (Error
-           ".x/fixtures/git/standard_library/src/Data/Vec/Functional/Relation/Binary/Pointwise/Properties.agda:128:19: \
-            typing: the type of the generated with-function is not \
-            well-formed: an unsolved metavariable\n") );
+      Check (Ok 183) );
     ( ".x/fixtures/git/standard_library/src/Algebra/Properties/CommutativeSemiring/Binomial.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check

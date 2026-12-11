@@ -795,8 +795,12 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
    function type to use, or [None] when the type is no metavariable. A
    metavariable applied to a non-pattern spine, as [_B v (suc n)], cannot be
    solved yet: the equation waits, and the application goes on at the new
-   function type, as Agda postpones it until the type is known. *)
-let refine_to_function e ctx token binder type_ =
+   function type, as Agda postpones it until the type is known. With
+   [guard], as for an application, the equation waits even over a pattern:
+   Agda postpones an application whose function type is a metavariable
+   until something else determines that type, and refines the type of a
+   lambda at once. *)
+let refine_to_function ?(guard = false) e ctx token binder type_ =
   let core = e.core in
   match Core.force core type_ with
   | VFlex (_, spine)
@@ -839,7 +843,10 @@ let refine_to_function e ctx token binder type_ =
       let function_type =
         VPi (binder, domain, { env = ctx.env; body = codomain })
       in
-      unify e ctx token type_ function_type;
+      if guard then (
+        Core.set_origin core token;
+        Core.postpone_guarded core ctx.level type_ function_type)
+      else unify e ctx token type_ function_type;
       Some
         (match Core.force core type_ with
         | VPi _ as solved -> solved

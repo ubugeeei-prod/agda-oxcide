@@ -1419,7 +1419,61 @@ record Ran (k : ℕ → ℕ → Code) (v : ℕ) : Set where
         )
         "unsolved";
       rejects "bad : (k : ℕ) → ℕ\nbad k = k 1\n"
-        "Nat is not a function type, but it is applied")
+        "Nat is not a function type, but it is applied");
+  it "should wait for something else to give an applied variable its type"
+    (fun () ->
+      (* Pinned Agda 2.8.0 postpones [p n] until the type of [p] is known:
+         it rejects a module where nothing else determines that type, with
+         UnsolvedConstraints, and checks the waiting application once it
+         is. A lambda refines its type to a function type at once. *)
+      let code = "data P : Set where\n  a b : P\n" in
+      List.iter
+        (fun body -> rejects (code ^ body) "unsolved")
+        [
+          "f : ∀ (n : ℕ) p → p n ≡ a → ℕ\nf n p e = n\n";
+          "f : ∀ p (n : ℕ) → p n ≡ a → ℕ\nf p n e = n\n";
+          "f : ∀ (q : ℕ → P) p n → (∀ m → q m ≡ p m) → q n ≡ p n\n\
+           f q p n r = r n\n";
+        ];
+      accepts
+        (code
+       ^ "f : ∀ p (n : ℕ) → p n ≡ a → (q : ℕ → P) → p ≡ q → ℕ\n\
+          f p n e q r = n\n\
+          g : ∀ (q : ℕ → P) p (n : ℕ) → p ≡ q → p n ≡ a → ℕ\n\
+          g q p n r e = n\n\
+          h : ∀ p → p ≡ (λ n → n) → p 0 ≡ 0 → ℕ\n\
+          h p e e′ = 0\n");
+      rejects
+        (code
+       ^ "f : ∀ p (n : ℕ) → p n ≡ a → (q : P) → p ≡ q → ℕ\nf p n e q r = n\n")
+        "P !=< Nat → P";
+      rejects
+        (code
+       ^ "f : ∀ p (n : ℕ) → p n ≡ a → (q : P → P) → p ≡ q → ℕ\n\
+          f p n e q r = n\n")
+        "P → P !=< Nat → P";
+      (* The implicit argument of [_∘′_] is created where [k] and [m] are
+         bound. Agda's occurs check prunes them from it when the type of
+         [k] is solved with a function type over it. Pinned Agda 2.8.0
+         accepts [f] and leaves that argument unsolved in [g]. *)
+      let fold =
+        {|
+fold : {A : Set} → A → (A → A) → ℕ → A
+fold z s zero = z
+fold z s (suc n) = s (fold z s n)
+_∘′_ : {A B C : Set} → (B → C) → (A → B) → A → C
+(f ∘′ g) x = f (g x)
+|}
+      in
+      accepts
+        (fold
+       ^ "f : ∀ (z : ℕ) (s : ℕ → ℕ) {k} m → fold k (s ∘′_) m z ≡ z → ℕ\n\
+          f z s m e = m\n");
+      rejects
+        (fold
+       ^ "g : ∀ (z : ℕ) (s : ℕ → ℕ) {k} m → fold k (_∘′_ {B = ℕ} s) m ≡ k → ℕ\n\
+          g z s m e = m\n")
+        "unsolved")
 
 (* Generated level equations and bounds compared with pinned Agda 2.8.0. *)
 let () =

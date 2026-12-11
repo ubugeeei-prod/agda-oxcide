@@ -885,7 +885,14 @@ let () =
       assert_eq
         ~expected:
           (Some
-             { level = 0; left; right = set_value; origin = 17; inversion = 0 })
+             {
+               level = 0;
+               left;
+               right = set_value;
+               origin = 17;
+               inversion = 0;
+               guarded = false;
+             })
         (Unify.retry st);
       equal_int ~expected:29 (origin st));
   it "should compare a blocked call when its reduction returns a rigid argument"

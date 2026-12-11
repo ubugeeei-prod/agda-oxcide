@@ -1,3 +1,6 @@
+owned/rejected/metas/application_type_unknown.agda:13:17: typing: unsolved metavariable: this implicit argument cannot be inferred
+owned/rejected/metas/application_type_unknown_closed.agda:14:7: typing: unsolved metavariable: this implicit argument cannot be inferred
+owned/rejected/metas/application_type_unknown_compared.agda:13:28: typing: unsolved metavariable: this implicit argument cannot be inferred
 owned/rejected/metas/enumerated_input_guess.agda:23:7: typing: unsolved metavariable: this implicit argument cannot be inferred
 owned/rejected/metas/erased_argument_solution.agda:12:13: typing: [UnsolvedConstraints] Cannot solve erasure constraint: the solution wrap A uses an erased definition
 owned/rejected/metas/erased_projection_solution.agda:15:15: typing: [UnsolvedConstraints] Cannot solve erasure constraint: the solution r .value uses an erased definition
