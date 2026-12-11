@@ -219,7 +219,7 @@ Generalization over instance arguments, erasure quantities, `INLINE` on a
 coinductive constructor, definitions by projection mixed with ordinary
 clauses, sized types,
 declarations between record fields, natural literal patterns above 256,
-floating-point literals, overlapping instance fields, reflection, rewriting
+floating-point literals, reflection, rewriting
 rules, and cubical features. Each is an explicit error. String and character
 literal patterns are supported.
 

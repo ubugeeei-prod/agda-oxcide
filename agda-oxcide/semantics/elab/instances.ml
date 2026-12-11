@@ -438,6 +438,11 @@ let overlaps e ctx newer older =
 let resolve_overlap e ctx ~settled candidates =
   match candidates with
   | first :: _ when List.for_all incoherent candidates -> [ first ]
+  | first :: _
+    when List.for_all
+           (fun c -> c.candidate_overlap = Some Field_overlap)
+           candidates ->
+      [ first ]
   | _
     when List.for_all (fun c -> c.candidate_overlap = None) candidates
          || not settled ->
@@ -526,7 +531,14 @@ let collect e ctx ~relevant head =
                     binder.visibility = Instance
                     && relevant_candidate e ~relevant irrelevant
                     && matches domain
-                  then add (local field domain);
+                  then
+                    add
+                      {
+                        (local field domain) with
+                        candidate_overlap =
+                          Ids.find_opt e.session.overlap
+                            info.projections.(index);
+                      };
                   fields (depth + 1) field domain irrelevant;
                   walk (index + 1)
                     (Core.instantiate e.core closure (eval e ctx field))

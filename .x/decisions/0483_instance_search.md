@@ -116,9 +116,17 @@ recursive local instances; the unit tests now expect both.
   `Data.List.NonEmpty.Instances`, `Data.Maybe.Instances`, and the `Reader`,
   `State`, and `Writer` monad `Instances` modules.
 
+## Overlapping instance fields
+
+An `overlap` instance field marks its projection `Field_overlap` in the
+session's overlap table. When every surviving candidate comes from such a
+field, the first is chosen, Agda's `FieldOverlap` rule; otherwise the
+fields take part as ordinary candidates. Only instance fields can be marked.
+Pinned Agda accepts `x == fromNat 3` with `Ord` and `Num` both carrying an
+`overlap {{eqA}} : Eq A` and rejects it without `overlap`.
+
 ## Open questions
 
-- `overlap` record fields and the `FieldOverlap` rule.
 - Generalization over waiting instance arguments.
 - Instance search after generalization, which would retire the separate
   erased-instance path.

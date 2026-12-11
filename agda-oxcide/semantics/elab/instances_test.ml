@@ -660,4 +660,29 @@ _ = use true
       (* A global candidate can overlap a local one, as in Agda's
          OverlapLocal1. *)
       accepts (postulated "  {-# OVERLAPPING Ct #-}\n");
-      rejects (postulated "") "ambiguous instances")
+      rejects (postulated "") "ambiguous instances");
+  it "should pick the first of overlapping instance fields" (fun () ->
+      let fields overlap =
+        classes
+        ^ Printf.sprintf
+            {|
+record Ord (A : Set) : Set where
+  field
+    lt : A → A → Bool
+    %s{{eqA}} : Eq A
+
+record Num (A : Set) : Set where
+  field
+    fromNat : ℕ → A
+    %s{{eqA}} : Eq A
+
+test : {A : Set} {{OrdA : Ord A}} {{NumA : Num A}} → A → Bool
+test {{o}} {{n}} x = (x == Num.fromNat n 3) && Ord.lt o x (Num.fromNat n 3)
+|}
+            overlap overlap
+      in
+      accepts (fields "overlap ");
+      rejects (fields "") "ambiguous instances";
+      rejects
+        (classes ^ "record R : Set where\n  field\n    overlap x : ℕ\n")
+        "only instance fields can overlap")

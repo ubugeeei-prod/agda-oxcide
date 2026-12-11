@@ -115,6 +115,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       let inductive = ref false in
       let coinductive = ref false in
       let fields = ref [] in
+      let overlapping = ref [] in
       let fielded = ref inner in
       let total = ref sort in
       let sorts = ref [] in
@@ -160,6 +161,30 @@ let record ~body:elaborate ~between e ctx token name params signature body =
               | other -> unsupported e directive ("record directive " ^ other))
           | Parse.Block (Parse.Field, signatures) ->
               elaborate_pending ();
+              (* [overlap {{x}} : A]: instance fields whose candidates may
+                 overlap. *)
+              let signatures =
+                List.concat_map
+                  (fun (field : Parse.declaration) ->
+                    match field.decl with
+                    | Parse.Block (Parse.Overlap, inner) ->
+                        List.map
+                          (fun (inner : Parse.declaration) ->
+                            (match inner.decl with
+                            | Parse.Signature
+                                { names; visibility = Parse.Instance; _ } ->
+                                List.iter
+                                  (fun name ->
+                                    overlapping := text e name :: !overlapping)
+                                  names
+                            | _ ->
+                                fail e inner.token
+                                  "only instance fields can overlap");
+                            inner)
+                          inner
+                    | _ -> [ field ])
+                  signatures
+              in
               List.iter
                 (fun (field : Parse.declaration) ->
                   match field.decl with
@@ -213,8 +238,6 @@ let record ~body:elaborate ~between e ctx token name params signature body =
                                   :: e.field_notations)
                               (Mixfix.notation spelling (field_fixity spelling)))
                         names
-                  | Parse.Block (Parse.Overlap, _) ->
-                      unsupported e field.token "overlapping instance fields"
                   | _ -> fail e field.token "expected a field signature")
                 signatures
           | Parse.Fixity _ | Parse.Pragma -> ()
@@ -316,6 +339,8 @@ let record ~body:elaborate ~between e ctx token name params signature body =
           in
           if e.root then e.session.definitions <- e.session.definitions + 1;
           projections.(index) <- projection;
+          if List.mem spelling !overlapping then
+            Ids.replace e.session.overlap projection Field_overlap;
           Ids.replace e.session.fields projection (id, index);
           Ids.replace e.session.field_names projection ();
           if binder.irrelevant then

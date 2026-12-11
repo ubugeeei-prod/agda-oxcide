@@ -111,7 +111,15 @@ type unfolding = { abstract : bool; block : int; everything : bool }
 type module_state = Checking | Checked of entity Scope.t Interface.t
 type goal = { goal_core : Core.t; goal_ctx : ctx; goal_type : value }
 type import_error = Import_limit of string | Import_read of string
-type overlap = Overlappable | Overlapping | Overlaps | Incoherent
+
+(* [Field_overlap] marks the projection of an [overlap] instance field. *)
+type overlap =
+  | Overlappable
+  | Overlapping
+  | Overlaps
+  | Incoherent
+  | Field_overlap
+
 type import = Missing | Loaded of string * Source.t | Refused of import_error
 type loader = string -> import
 
