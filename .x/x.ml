@@ -31,19 +31,25 @@ let heading text =
 let child_environment () =
   (* Keep Cargo's cache outside Dune's cleaned action directories without
      mutating the environment of this process. *)
-  let prefix = "AGX_CARGO_TARGET_DIR=" in
   let cache = Filename.concat (Sys.getcwd ()) ".tools/cranelift" in
+  let replaced =
+    [
+      "AGX_CARGO_TARGET_DIR=";
+      "AGX_DEV_OUTPUT=";
+      "AGX_DEV_COLOR=";
+      "AGX_SNAP_DIR=";
+    ]
+  in
   let retained =
     Unix.environment () |> Array.to_list
     |> List.filter (fun entry ->
-           (not (String.starts_with ~prefix entry))
-           && not (String.starts_with ~prefix:"AGX_DEV_OUTPUT=" entry))
-    |> List.filter (fun entry ->
-           (not (String.starts_with ~prefix:"AGX_DEV_COLOR=" entry))
-           && not (String.starts_with ~prefix:"AGX_SNAP_DIR=" entry))
+           not
+             (List.exists
+                (fun prefix -> String.starts_with ~prefix entry)
+                replaced))
   in
   let environment =
-    (prefix ^ cache)
+    ("AGX_CARGO_TARGET_DIR=" ^ cache)
     :: ("AGX_DEV_OUTPUT=" ^ !output_mode)
     :: ("AGX_DEV_COLOR=" ^ !color_mode)
     :: retained
@@ -94,6 +100,11 @@ let verify action arguments =
   in
   build (cache @ [ ".x/verify/verify.exe" ]);
   opam (verifier :: action :: arguments)
+
+(* Measurements of the server build the release agx with the benchmark runner. *)
+let build_release_server () =
+  build
+    [ "--profile"; "release"; "agda-oxcide/bin/agx.exe"; ".x/bench/bench.exe" ]
 
 let dashboard output =
   build [ ".x/bench/bench.exe" ];
@@ -370,13 +381,7 @@ let dispatch = function
       build [ "--profile"; "release"; ".x/bench/bench.exe" ];
       opam (benchmark :: action :: arguments)
   | "bench-lsp" :: arguments ->
-      build
-        [
-          "--profile";
-          "release";
-          "agda-oxcide/bin/agx.exe";
-          ".x/bench/bench.exe";
-        ];
+      build_release_server ();
       opam
         (benchmark :: "bench-lsp" :: "_build/default/agda-oxcide/bin/agx.exe"
        :: arguments)
@@ -401,13 +406,7 @@ let dispatch = function
         | [ _; output ] -> output
         | _ -> ".tools/benchmarks"
       in
-      build
-        [
-          "--profile";
-          "release";
-          "agda-oxcide/bin/agx.exe";
-          ".x/bench/bench.exe";
-        ];
+      build_release_server ();
       run
         [
           "node";
