@@ -97,10 +97,7 @@ and data cursor first =
     if accept cursor Lex.Colon then Some (expression cursor) else None
   in
   let constructors =
-    if keyword cursor "where" then (
-      ignore (take cursor);
-      Some (signatures cursor))
-    else None
+    if accept_keyword cursor "where" then Some (signatures cursor) else None
   in
   if signature = None && constructors = None then
     fail cursor "expected a datatype signature or definition";
@@ -114,9 +111,7 @@ and record cursor first =
     if accept cursor Lex.Colon then Some (expression cursor) else None
   in
   let body =
-    if keyword cursor "where" then (
-      ignore (take cursor);
-      Some (block cursor declaration))
+    if accept_keyword cursor "where" then Some (block cursor declaration)
     else None
   in
   if signature = None && body = None then
@@ -148,8 +143,8 @@ and module_ cursor first ~opened =
     }
   else (
     if opened then fail cursor "expected a module application";
-    if not (keyword cursor "where") then fail cursor "expected module where";
-    ignore (take cursor);
+    if not (accept_keyword cursor "where") then
+      fail cursor "expected module where";
     let body = block cursor declaration in
     { token = first; decl = Module { name; params; body } })
 
@@ -224,8 +219,7 @@ and clause_or_signature ?(erasure = None) cursor first =
        with [q]. *)
     let rewrite_items () =
       let rewrites = ref [] in
-      while keyword cursor "rewrite" do
-        ignore (take cursor);
+      while accept_keyword cursor "rewrite" do
         rewrites := expression cursor :: !rewrites;
         while accept cursor Lex.Bar do
           rewrites := expression cursor :: !rewrites
@@ -233,7 +227,7 @@ and clause_or_signature ?(erasure = None) cursor first =
       done;
       List.rev !rewrites
     in
-    let rewrites = if keyword cursor "rewrite" then rewrite_items () else [] in
+    let rewrites = rewrite_items () in
     let using_ = ref [] in
     let using_binding () =
       let written = expression cursor in
@@ -245,8 +239,7 @@ and clause_or_signature ?(erasure = None) cursor first =
       | Some (pattern, _) -> using_ := (pattern, value) :: !using_
       | None -> fail_at written.first "a using binding needs a left arrow"
     in
-    while keyword cursor "using" do
-      ignore (take cursor);
+    while accept_keyword cursor "using" do
       using_binding ();
       while accept cursor Lex.Bar do
         using_binding ()
@@ -265,10 +258,7 @@ and clause_or_signature ?(erasure = None) cursor first =
             ~missing:"an inline with needs a pattern and an expression"
         in
         let binder =
-          if keyword cursor "in" then (
-            ignore (take cursor);
-            Some (name cursor))
-          else None
+          if accept_keyword cursor "in" then Some (name cursor) else None
         in
         (match inversion with
         | Some (_, arrow) when !ordinary ->
@@ -292,8 +282,7 @@ and clause_or_signature ?(erasure = None) cursor first =
       if accept cursor Lex.Equals then Some (expression cursor) else None
     in
     let where_ =
-      if keyword cursor "where" then (
-        ignore (take cursor);
+      if accept_keyword cursor "where" then
         let declarations =
           if
             keyword cursor "instance"
@@ -304,14 +293,14 @@ and clause_or_signature ?(erasure = None) cursor first =
             [ declaration cursor ]
           else block cursor declaration
         in
-        Some (Local_where declarations))
+        Some (Local_where declarations)
       else if keyword cursor "module" then (
         let module_token = take cursor in
         let module_name =
           if accept cursor Lex.Underscore then None else Some (name cursor)
         in
-        if not (keyword cursor "where") then fail cursor "expected module where";
-        ignore (take cursor);
+        if not (accept_keyword cursor "where") then
+          fail cursor "expected module where";
         let body = block cursor declaration in
         Some (Named_where { module_name; module_token; body }))
       else None

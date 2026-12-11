@@ -17,12 +17,7 @@ let rename_fixity cursor =
 
 (* One name of a directive: [x], or [module M] for the module alone. *)
 let import_item cursor =
-  let module_ =
-    if keyword cursor "module" then (
-      ignore (take cursor);
-      true)
-    else false
-  in
+  let module_ = accept_keyword cursor "module" in
   { module_; name = name cursor }
 
 (* A parenthesized list separated by semicolons: [(a; b; c)]. *)
@@ -53,19 +48,14 @@ let directive cursor =
   let public = ref false in
   let running = ref true in
   while !running do
-    if keyword cursor "using" then (
-      ignore (take cursor);
+    if accept_keyword cursor "using" then
       let items = parenthesized cursor import_item in
-      using := Some (Option.value !using ~default:[] @ items))
-    else if keyword cursor "hiding" then (
-      ignore (take cursor);
-      hiding := !hiding @ parenthesized cursor import_item)
-    else if keyword cursor "renaming" then (
-      ignore (take cursor);
-      renaming := !renaming @ parenthesized cursor rename)
-    else if keyword cursor "public" then (
-      ignore (take cursor);
-      public := true)
+      using := Some (Option.value !using ~default:[] @ items)
+    else if accept_keyword cursor "hiding" then
+      hiding := !hiding @ parenthesized cursor import_item
+    else if accept_keyword cursor "renaming" then
+      renaming := !renaming @ parenthesized cursor rename
+    else if accept_keyword cursor "public" then public := true
     else running := false
   done;
   { using = !using; hiding = !hiding; renaming = !renaming; public = !public }

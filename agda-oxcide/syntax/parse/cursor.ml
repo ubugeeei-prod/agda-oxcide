@@ -129,6 +129,13 @@ let accept cursor expected =
     true)
   else false
 
+(* Take the keyword [text] when it comes next. *)
+let accept_keyword cursor text =
+  if keyword cursor text then (
+    ignore (take cursor);
+    true)
+  else false
+
 let expect cursor expected =
   if not (accept cursor expected) then
     fail cursor ("expected " ^ Lex.kind_name expected)

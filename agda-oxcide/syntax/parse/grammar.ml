@@ -573,8 +573,7 @@ and lambda cursor =
     done;
     expect cursor Lex.Right_brace;
     node cursor first (Ext_lambda (List.rev !clauses)))
-  else if keyword cursor "where" then (
-    ignore (take cursor);
+  else if accept_keyword cursor "where" then (
     let clauses = block cursor (lambda_clause ~closing:Lex.End) in
     if clauses = [] then fail cursor "expected lambda clauses";
     node cursor first (Ext_lambda clauses))
@@ -621,8 +620,7 @@ and let_in cursor =
   let_body cursor first declarations
 
 and let_body cursor first declarations =
-  if not (keyword cursor "in") then fail cursor "expected in";
-  ignore (take cursor);
+  if not (accept_keyword cursor "in") then fail cursor "expected in";
   let body = expression cursor in
   node cursor first (Let (declarations, body))
 
