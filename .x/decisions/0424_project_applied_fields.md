@@ -20,3 +20,9 @@ applied module and use one in the index of a datatype. Pinned Agda and agx
 both check them; both also reject `n .key` for a natural number `n`. At
 the pinned revision, the 32 AVL modules move past 57:30 and stop at
 `Data.Tree.AVL.Indexed` 204:38 with an unsolved implicit argument.
+
+Running `./x corpus --fixture standard_library --jobs 6` at `0ec6b5e` and
+`dc39137` gives the same 758 accepted modules out of 1,187, with every check
+completed. The record suite also checks a qualified copy
+and its reduction, and rejects using it on a record specialized to another
+type. The same two cases agree with pinned Agda.
