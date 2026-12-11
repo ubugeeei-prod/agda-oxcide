@@ -4,8 +4,10 @@ owned/rejected/universes/large_box.agda:6:9: typing: this constructor does not f
 owned/rejected/universes/large_parameter.agda:6:11: typing: this constructor does not fit in the universe of its datatype
 owned/rejected/universes/large_sigma.agda:6:10: typing: this constructor does not fit in the universe of its datatype
 owned/rejected/universes/large_wrapper.agda:5:1: typing: a field does not fit in the universe of its record
+owned/rejected/universes/level_convertible_atoms.agda:14:10: typing: Set (f x ⊔ f tt) → Set (f x ⊔ f tt) !=< Set (f tt ⊔ c) → Set (f x ⊔ f tt)
 owned/rejected/universes/level_escape.agda:8:11: typing: Set ℓ !=< Set
 owned/rejected/universes/level_index_large.agda:9:12: typing: this constructor does not fit in the universe of its datatype
+owned/rejected/universes/level_irrelevant_atoms.agda:11:9: typing: Set (f _ ⊔ f _) !=< Set (f _ ⊔ c)
 owned/rejected/universes/level_join.agda:8:16: typing: Set (a ⊔ b) !=< Set a
 owned/rejected/universes/level_join_idem.agda:9:10: typing: a ≡ a !=< a ≡ lsuc a
 owned/rejected/universes/level_max_wrong.agda:9:10: typing: Set a !=< Set (a ⊔ b)

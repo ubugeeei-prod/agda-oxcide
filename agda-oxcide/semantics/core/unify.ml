@@ -1326,17 +1326,25 @@ and unify_sort st solving level left right =
       ()
   | _ -> raise Mismatch
 
+(* Atoms are deduplicated only syntactically, so two atoms of one side can be
+   convertible ([f x] and [f tt] by record eta). Equal counts with a one-sided
+   inclusion would then let [f x ⊔ f tt] equal [f tt ⊔ c]; each side's atoms
+   must be found among the other's. *)
 and level_equal st level (left_constant, left_atoms)
     (right_constant, right_atoms) =
+  let included atoms others =
+    List.for_all
+      (fun (atom, offset) ->
+        List.exists
+          (fun (other, other_offset) ->
+            offset = other_offset && same st level atom other)
+          others)
+      atoms
+  in
   left_constant = right_constant
   && List.length left_atoms = List.length right_atoms
-  && List.for_all
-       (fun (atom, offset) ->
-         List.exists
-           (fun (other, other_offset) ->
-             offset = other_offset && same st level atom other)
-           right_atoms)
-       left_atoms
+  && included left_atoms right_atoms
+  && included right_atoms left_atoms
 
 and unify_level st solving level left right =
   let left_view = level_view st left in
