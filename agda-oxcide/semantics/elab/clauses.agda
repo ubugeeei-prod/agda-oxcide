@@ -577,3 +577,282 @@ module SplitOrder where
   closed-first-match record? mode (suc fuel) ((k , xs) ∷ rows) c | just (i , (p , neutral))
     with locate-closed xs at (first-closed {k} {xs} {rows} c)
   ... | ()
+
+  ----------------------------------------------------------------------
+  -- Every split removes a constructor pattern, so fuel is never short
+
+  -- `eval` above takes fuel, and `closed-first-match` allows it to run
+  -- out. Each split step either drops the first row or replaces the
+  -- constructor pattern it split by that pattern's fields, and it never
+  -- adds a constructor pattern to any row; eta expansion only replaces a
+  -- value. So the number of constructor patterns in the matrix decreases
+  -- at every step, and fuel one above that number is enough. With it,
+  -- `closed-total` drops the out-of-fuel case of `closed-first-match`. The
+  -- measure is about this model; the case-tree construction in
+  -- `clauses.ml` is bounded by its own limits, which the model does not
+  -- describe.
+
+  mutual
+    pat-size : Pat → ℕ
+    pat-size var = 0
+    pat-size (pcon c ps) = suc (pats-size ps)
+
+    pats-size : List Pat → ℕ
+    pats-size [] = 0
+    pats-size (p ∷ ps) = pat-size p + pats-size ps
+
+  cells-size : List Cell → ℕ
+  cells-size [] = 0
+  cells-size ((p , v) ∷ xs) = pat-size p + cells-size xs
+
+  rows-size : List Row → ℕ
+  rows-size [] = 0
+  rows-size ((k , xs) ∷ rows) = cells-size xs + rows-size rows
+
+  infix 4 _≤_
+  data _≤_ : ℕ → ℕ → Set where
+    z≤n : ∀ {n} → zero ≤ n
+    s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+
+  ≤-refl : ∀ {n} → n ≤ n
+  ≤-refl {zero} = z≤n
+  ≤-refl {suc n} = s≤s ≤-refl
+
+  ≤-trans : ∀ {l m n} → l ≤ m → m ≤ n → l ≤ n
+  ≤-trans z≤n q = z≤n
+  ≤-trans (s≤s p) (s≤s q) = s≤s (≤-trans p q)
+
+  ≤-step : ∀ {m n} → m ≤ n → m ≤ suc n
+  ≤-step z≤n = z≤n
+  ≤-step (s≤s p) = s≤s (≤-step p)
+
+  ≡-≤ : ∀ {m n} → m ≡ n → m ≤ n
+  ≡-≤ refl = ≤-refl
+
+  +-suc : ∀ m n → m + suc n ≡ suc (m + n)
+  +-suc zero n = refl
+  +-suc (suc m) n = cong suc (+-suc m n)
+
+  +-zero : ∀ m → m + 0 ≡ m
+  +-zero zero = refl
+  +-zero (suc m) = cong suc (+-zero m)
+
+  +-comm : ∀ m n → m + n ≡ n + m
+  +-comm zero n = sym (+-zero n)
+  +-comm (suc m) n = trans (cong suc (+-comm m n)) (sym (+-suc n m))
+
+  +-mono : ∀ {a b c d} → a ≤ b → c ≤ d → a + c ≤ b + d
+  +-mono {zero} {b} z≤n q = ≤-trans q (left b)
+    where
+    left : ∀ b {d} → d ≤ b + d
+    left zero = ≤-refl
+    left (suc b) = ≤-step (left b)
+  +-mono (s≤s p) q = s≤s (+-mono p q)
+
+  cells-++ : ∀ xs ys → cells-size (xs ++ ys) ≡ cells-size xs + cells-size ys
+  cells-++ [] ys = refl
+  cells-++ ((p , v) ∷ xs) ys = trans (cong (pat-size p +_) (cells-++ xs ys)) (sym (+-assoc (pat-size p) _ _))
+    where
+    +-assoc : ∀ a b c → (a + b) + c ≡ a + (b + c)
+    +-assoc zero b c = refl
+    +-assoc (suc a) b c = cong suc (+-assoc a b c)
+
+  place-size : ∀ mode pre zs post →
+    cells-size (place mode pre zs post) ≡ cells-size pre + (cells-size zs + cells-size post)
+  place-size in-place pre zs post =
+    trans (cells-++ pre (zs ++ post)) (cong (cells-size pre +_) (cells-++ zs post))
+  place-size append pre zs post =
+    trans (cells-++ pre (post ++ zs))
+      (cong (cells-size pre +_) (trans (cells-++ post zs) (+-comm (cells-size post) (cells-size zs))))
+
+  cut-size : ∀ i xs {pre p v post} → cut i xs ≡ just (pre , (p , v) , post) →
+    cells-size xs ≡ cells-size pre + (pat-size p + cells-size post)
+  cut-size i xs {pre} {p} {v} {post} found =
+    trans (cong cells-size (cut-sound i xs found)) (cells-++ pre ((p , v) ∷ post))
+
+  vars-size : ∀ ws → cells-size (vars ws) ≡ 0
+  vars-size [] = refl
+  vars-size (w ∷ ws) = vars-size ws
+
+  zip-size : ∀ ps ws {zs} → zip-exact ps ws ≡ just zs → cells-size zs ≡ pats-size ps
+  zip-size [] [] refl = refl
+  zip-size [] (w ∷ ws) ()
+  zip-size (p ∷ ps) [] ()
+  zip-size (p ∷ ps) (w ∷ ws) found with zip-exact ps ws in at
+  zip-size (p ∷ ps) (w ∷ ws) () | nothing
+  zip-size (p ∷ ps) (w ∷ ws) refl | just zs = cong (pat-size p +_) (zip-size ps ws at)
+
+  data IsCon : Pat → Set where
+    is-con : ∀ {c ps} → IsCon (pcon c ps)
+
+  -- How a split pair's fields compare with its pattern.
+  data SplitSize (p : Pat) (v : Val) : Split → Set where
+    mismatch-size : SplitSize p v mismatch
+    unchanged-size : v ≡ neutral → SplitSize p v unchanged
+    fields-size : ∀ {zs} → cells-size zs ≤ pat-size p →
+      (IsCon p → suc (cells-size zs) ≤ pat-size p) → SplitSize p v (fields zs)
+
+  split-size : ∀ p v → SplitSize p v (split-pair p v)
+  split-size var neutral = unchanged-size refl
+  split-size (pcon c ps) neutral = unchanged-size refl
+  split-size var (vcon d ws) =
+    fields-size (≡-≤ (vars-size ws)) (λ ())
+  split-size (pcon c ps) (vcon d ws) with c == d
+  ... | false = mismatch-size
+  ... | true with zip-exact ps ws in at
+  ...   | nothing = mismatch-size
+  ...   | just zs =
+    fields-size (≤-step (≡-≤ (zip-size ps ws at))) (λ _ → s≤s (≡-≤ (zip-size ps ws at)))
+
+  -- The row's split cell holds a constructor pattern and a constructor value.
+  record Opened (i : ℕ) (xs : List Cell) : Set where
+    constructor opened
+    field
+      {pre post} : List Cell
+      {c d} : ℕ
+      {ps} : List Pat
+      {ws} : List Val
+      found-cut : cut i xs ≡ just (pre , (pcon c ps , vcon d ws) , post)
+
+  split-cell : Maybe (List Cell × Cell × List Cell) → Cell
+  split-cell nothing = (var , neutral)
+  split-cell (just (pre , x , post)) = x
+
+  cell-pat : Cell → Pat
+  cell-pat (p , v) = p
+
+  cell-val : Cell → Val
+  cell-val (p , v) = v
+
+  data StepSize (i : ℕ) (xs : List Cell) : Step → Set where
+    dropped-size : StepSize i xs dropped
+    kept-size : ∀ {ys} → cells-size ys ≤ cells-size xs →
+      (Opened i xs → suc (cells-size ys) ≤ cells-size xs) → StepSize i xs (kept ys)
+
+  step-size : ∀ mode i xs → StepSize i xs (step-row mode i xs)
+  step-size mode i xs with cut i xs in at
+  ... | nothing = kept-size ≤-refl no-split
+    where
+    no-split : Opened i xs → suc (cells-size xs) ≤ cells-size xs
+    no-split (opened found) with trans (sym at) found
+    ... | ()
+  ... | just (pre , (p , v) , post) with split-pair p v | split-size p v
+  ...   | mismatch | mismatch-size = dropped-size
+  ...   | unchanged | unchanged-size v-neutral = kept-size ≤-refl not-neutral
+    where
+    not-neutral : Opened i xs → suc (cells-size xs) ≤ cells-size xs
+    not-neutral (opened found) with trans (sym v-neutral) (cong (λ m → cell-val (split-cell m)) (trans (sym at) found))
+    ... | ()
+  ...   | fields zs | fields-size fits strictly =
+    kept-size
+      (≤-trans (≡-≤ (place-size mode pre zs post))
+        (≤-trans (+-mono (≤-refl {cells-size pre}) (+-mono fits (≤-refl {cells-size post})))
+          (≡-≤ (sym (cut-size i xs at)))))
+      shrinks
+    where
+    shrinks : Opened i xs → suc (cells-size (place mode pre zs post)) ≤ cells-size xs
+    shrinks (opened found) with cong (λ m → cell-pat (split-cell m)) (trans (sym at) found)
+    ... | refl =
+      ≤-trans (≡-≤ (cong suc (place-size mode pre zs post)))
+        (≤-trans (≡-≤ (sym (+-suc (cells-size pre) _)))
+          (≤-trans (+-mono (≤-refl {cells-size pre})
+                      (≤-trans (≡-≤ (cong suc (+-comm (cells-size zs) (cells-size post))))
+                        (≤-trans (≡-≤ (sym (+-suc (cells-size post) (cells-size zs))))
+                          (≤-trans (+-mono (≤-refl {cells-size post}) (strictly is-con))
+                            (≡-≤ (+-comm (cells-size post) _))))))
+            (≡-≤ (sym (cut-size i xs at)))))
+
+  -- A matrix step never grows the measure …
+  step-le : ∀ mode i rows → rows-size (step mode i rows) ≤ rows-size rows
+  step-le mode i [] = z≤n
+  step-le mode i ((k , xs) ∷ rows) with step-row mode i xs | step-size mode i xs
+  ... | dropped | dropped-size = ≤-trans (step-le mode i rows) (right (cells-size xs))
+    where
+    right : ∀ a {b} → b ≤ a + b
+    right zero = ≤-refl
+    right (suc a) = ≤-step (right a)
+  ... | kept ys | kept-size fits _ = +-mono fits (step-le mode i rows)
+
+  opened-positive : ∀ {i xs} → Opened i xs → 1 ≤ cells-size xs
+  opened-positive {i} {xs} (opened {pre} {post} {ps = ps} found) =
+    ≤-trans (s≤s z≤n)
+      (≤-trans (+-mono (z≤n {cells-size pre}) (s≤s (z≤n {pats-size ps + cells-size post})))
+        (≡-≤ (sym (cut-size i xs found))))
+
+  -- … and shrinks it when the first row's split cell is opened.
+  step-lt : ∀ mode i k xs rows → Opened i xs →
+    suc (rows-size (step mode i ((k , xs) ∷ rows))) ≤ rows-size ((k , xs) ∷ rows)
+  step-lt mode i k xs rows open′ with step-row mode i xs | step-size mode i xs
+  ... | dropped | dropped-size =
+    +-mono (opened-positive open′) (step-le mode i rows)
+  ... | kept ys | kept-size _ strictly = +-mono (strictly open′) (step-le mode i rows)
+
+  -- Eta expansion changes values only.
+  set-size : ∀ i w xs → cells-size (set-value i w xs) ≡ cells-size xs
+  set-size i w [] = refl
+  set-size zero w ((p , v) ∷ xs) = refl
+  set-size (suc i) w ((p , v) ∷ xs) = cong (pat-size p +_) (set-size i w xs)
+
+  eta-size : ∀ i w rows → rows-size (eta i w rows) ≡ rows-size rows
+  eta-size i w [] = refl
+  eta-size i w ((k , xs) ∷ rows) = cong₂+ (set-size i w xs) (eta-size i w rows)
+    where
+    cong₂+ : ∀ {a b c d} → a ≡ b → c ≡ d → a + c ≡ b + d
+    cong₂+ refl refl = refl
+
+  cut-set : ∀ i w xs {pre p v post} → cut i xs ≡ just (pre , (p , v) , post) →
+    cut i (set-value i w xs) ≡ just (pre , (p , w) , post)
+  cut-set i w [] ()
+  cut-set zero w ((p , v) ∷ xs) refl = refl
+  cut-set (suc i) w (x ∷ xs) found with cut i xs in at
+  cut-set (suc i) w (x ∷ xs) () | nothing
+  cut-set (suc i) w (x ∷ xs) refl | just (pre , (p , v) , post) rewrite cut-set i w xs at = refl
+
+  -- The located cell is the one `cut` finds, and it holds a constructor.
+  locate-cut : ∀ xs {i x} → locate xs ≡ just (i , x) →
+    Σ (List Cell) (λ pre → Σ (List Cell) (λ post → cut i xs ≡ just (pre , x , post)))
+  locate-cut [] ()
+  locate-cut ((pcon c ps , v) ∷ xs) refl = [] , xs , refl
+  locate-cut ((var , v) ∷ xs) found with locate xs in at
+  locate-cut ((var , v) ∷ xs) () | nothing
+  locate-cut ((var , v) ∷ xs) refl | just (j , y) with locate-cut xs at
+  ... | pre , post , cut-at rewrite cut-at = (var , v) ∷ pre , post , refl
+
+  locate-con : ∀ xs {i p v} → locate xs ≡ just (i , (p , v)) → IsCon p
+  locate-con [] ()
+  locate-con ((pcon c ps , v) ∷ xs) refl = is-con
+  locate-con ((var , v) ∷ xs) found with locate xs in at
+  locate-con ((var , v) ∷ xs) () | nothing
+  locate-con ((var , v) ∷ xs) refl | just (j , (p , w)) = locate-con xs at
+
+  -- With fuel above the measure, evaluation never runs out.
+  enough-fuel : ∀ record? mode fuel rows → suc (rows-size rows) ≤ fuel →
+    eval record? mode fuel rows ≡ out-of-fuel → ⊥
+  enough-fuel record? mode zero rows () out
+  enough-fuel record? mode (suc fuel) [] bound ()
+  enough-fuel record? mode (suc fuel) ((k , xs) ∷ rows) (s≤s bound) out with locate xs in at
+  enough-fuel record? mode (suc fuel) ((k , xs) ∷ rows) (s≤s bound) () | nothing
+  ... | just (i , (p , vcon d ws)) with locate-con xs at | locate-cut xs at
+  ...   | is-con | pre , post , cut-at =
+    enough-fuel record? mode fuel (step mode i ((k , xs) ∷ rows))
+      (≤-trans (step-lt mode i k xs rows (opened cut-at)) bound) out
+  enough-fuel record? mode (suc fuel) ((k , xs) ∷ rows) (s≤s bound) () | just (i , (var , neutral))
+  enough-fuel record? mode (suc fuel) ((k , xs) ∷ rows) (s≤s bound) out | just (i , (pcon c ps , neutral))
+    with record? c
+  enough-fuel record? mode (suc fuel) ((k , xs) ∷ rows) (s≤s bound) () | just (i , (pcon c ps , neutral)) | false
+  ... | true with locate-cut xs at
+  ...   | pre , post , cut-at =
+    enough-fuel record? mode fuel (step mode i (eta i w ((k , xs) ∷ rows)))
+      (≤-trans (step-lt mode i k (set-value i w xs) (eta i w rows) (opened (cut-set i w xs cut-at)))
+        (≤-trans (≡-≤ (eta-size i w ((k , xs) ∷ rows))) bound))
+      out
+    where
+    w = vcon c (neutrals ps)
+
+  -- So on closed arguments, fuel one above the measure gives first-match.
+  closed-total : ∀ record? mode rows → rows-closed rows ≡ true →
+    eval record? mode (suc (rows-size rows)) rows ≡ first-match rows
+  closed-total record? mode rows c with closed-first-match record? mode (suc (rows-size rows)) rows c
+  ... | inj₁ out with enough-fuel record? mode (suc (rows-size rows)) rows ≤-refl out
+  ...   | ()
+  closed-total record? mode rows c | inj₂ same = same
