@@ -108,7 +108,11 @@ and declare_one e ctx (declaration : Parse.declaration) =
           List.iter
             (fun (inner : Parse.declaration) ->
               match inner.decl with
-              | Parse.Signature { names; type_; _ } ->
+              | Parse.Signature { names; type_; irrelevant; _ } ->
+                  (* A dotted postulate may only be used in irrelevant
+                     positions, which agx does not track for declarations. *)
+                  if irrelevant then
+                    unsupported e inner.token "irrelevant definitions";
                   List.iter
                     (fun name ->
                       declare_signature e ctx ~postulate:true name type_)

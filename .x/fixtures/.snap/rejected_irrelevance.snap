@@ -1,3 +1,4 @@
+owned/rejected/irrelevance/dotted_axiom.agda:11:3: typing: unsupported: irrelevant definitions
 owned/rejected/irrelevance/irrelevant_abstraction.agda:8:13: typing: b is irrelevant, so it cannot be used in a relevant position
 owned/rejected/irrelevance/irrelevant_argument.agda:11:15: typing: n is irrelevant, so it cannot be used in a relevant position
 owned/rejected/irrelevance/irrelevant_box.agda:11:17: typing: n is irrelevant, so it cannot be used in a relevant position
