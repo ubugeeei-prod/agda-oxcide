@@ -13,3 +13,5 @@ ex12_stream	accept	accepted
 ex13_stream_unguarded	reject	rejected	ch24_copatterns/ex13_stream_unguarded.agda:20:1: typing: termination checking failed for stuck-tail: a recursive call does not decrease any argument
 ex14_eta_tuple_expression	accept	accepted
 ex15_ambiguous_projection	reject	rejected	ch24_copatterns/ex15_ambiguous_projection.agda:16:28: typing: cannot resolve the overloaded projection backward: its principal argument has type A, which is not a record type
+ex16_copies_of_one_projection	accept	accepted
+ex17_reject_unapplied_overloaded_projection	reject	rejected	ch24_copatterns/ex17_reject_unapplied_overloaded_projection.agda:24:9: typing: cannot resolve the overloaded projection first: it is not applied to a visible argument

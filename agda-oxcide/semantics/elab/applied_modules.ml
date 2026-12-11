@@ -217,12 +217,15 @@ let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
                 Ids.replace e.session.irrelevant copy ();
               if Ids.mem e.session.field_names member then
                 Ids.replace e.session.field_names copy ();
-              (* Without its record value the copy still projects. *)
-              (if wanted > count then
-                 match projection_origin e member with
-                 | Some origin ->
-                     Ids.replace e.session.field_origins copy origin
-                 | None -> ());
+              (* Without its record value the copy still projects. Its own
+                 arguments come first, then those the member still takes. *)
+              (match projection_site e member with
+              | Some (origin, position) ->
+                  let consumed = min member_prefix ctx.level + count in
+                  if position >= consumed then
+                    Ids.replace e.session.field_origins copy
+                      (origin, ctx.level + position - consumed)
+              | None -> ());
               Global
                 {
                   id = copy;

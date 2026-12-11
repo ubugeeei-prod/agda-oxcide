@@ -156,8 +156,10 @@ type session = {
      module made of one. Such names may be shared. *)
   field_names : unit Ids.t;
   (* What applying a module made of a projection before its record value
-     was given. It still projects, as the original projection does. *)
-  field_origins : int Ids.t;
+     was given. It still projects, as the original projection does: the
+     original, and how many arguments the copy takes before the record
+     value. *)
+  field_origins : (int * int) Ids.t;
   (* Functions marked INLINE. Termination checking looks through their
      definitions as Agda does. *)
   inline : unit Ids.t;
@@ -775,12 +777,18 @@ let declare e name entity =
       e.delayed_syntax <- waiting;
       List.iter (fun delayed -> e.hooks.syntax e delayed.declaration) ready)
 
-(* The projection a field name projects with, if it still projects: a
-   projection, or what applying a module made of one before its record value
-   was given. *)
-let projection_origin e id =
-  if Ids.mem e.session.fields id then Some id
-  else Ids.find_opt e.session.field_origins id
+(* The projection a field name projects with, if it still projects, and how
+   many arguments it takes before the record value: a projection, or what
+   applying a module made of one before its record value was given. *)
+let projection_site e id =
+  match Ids.find_opt e.session.fields id with
+  | Some (record, _) ->
+      Option.map
+        (fun (info : datatype) -> (id, info.parameters))
+        (datatype_of e record)
+  | None -> Ids.find_opt e.session.field_origins id
+
+let projection_origin e id = Option.map fst (projection_site e id)
 
 (* A name that only fields share is an overloaded projection, as in Agda's
    scope checker: the candidates are told apart where the name is used. *)

@@ -39,7 +39,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch21_opaquedefinitions`](ch21_opaquedefinitions/README.md) — Opaque definitions | 16 | 8 | 8 | 8 | 6 | 2 |  |  |  |  |
 | [`ch22_generalization_of_declared_variables`](ch22_generalization_of_declared_variables/README.md) — Generalization of Declared Variables | 22 | 17 | 5 | 14 | 4 | 3 |  |  | 1 |  |
 | [`ch23_withabstraction`](ch23_withabstraction/README.md) — With-Abstraction | 29 | 19 | 10 | 17 | 10 | 1 |  |  | 1 |  |
-| [`ch24_copatterns`](ch24_copatterns/README.md) — Copatterns | 15 | 10 | 5 | 10 | 5 |  |  |  |  |  |
+| [`ch24_copatterns`](ch24_copatterns/README.md) — Copatterns | 17 | 11 | 6 | 11 | 6 |  |  |  |  |  |
 | [`ch25_coverage_checking`](ch25_coverage_checking/README.md) — Coverage Checking | 25 | 14 | 11 | 12 | 10 | 2 |  |  | 1 |  |
 | [`ch26_termination_checking`](ch26_termination_checking/README.md) — Termination Checking | 24 | 11 | 13 | 6 | 12 | 6 |  |  |  |  |
 | [`ch27_positivity_checking`](ch27_positivity_checking/README.md) — Positivity Checking | 29 | 12 | 17 | 4 | 14 | 11 |  |  |  |  |
@@ -66,7 +66,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 20 | 13 | 7 |  | 7 | 2 |  |  | 11 |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 11 | 2 |  |  |  | 3 |  |
-| **Total** | 976 | 563 | 413 | 357 | 315 | 230 | 1 |  | 73 |  |
+| **Total** | 978 | 564 | 414 | 358 | 316 | 230 | 1 |  | 73 |  |
 
 ## Wrongly accepted (known)
 

@@ -312,7 +312,12 @@ let projection_for_record e token candidates record =
   match found with
   | [] -> refuse_projection e token "no matching candidate found"
   | [ (_, candidate) ] -> candidate
-  | _ -> refuse_projection e token "several matching candidates can be applied"
+  | found ->
+      refuse_projection e token
+        ("several matching candidates can be applied: "
+        ^ String.concat ", "
+            (List.rev_map (fun (key, _) -> (Core.global e.core key).name) found)
+        )
 
 (* An overloaded projection without a visible argument is chosen by the
    expected type: its first visible domain must be a record type, and the

@@ -857,4 +857,25 @@ open Cone
 record Arrow (c : Cone) : Set where
   field
     same : ψ c ≡ ψ c
+|};
+      (* Copies of one projection, made by applying a module whose own
+         copies still wait for the record value, are one candidate. *)
+      accepts
+        {|
+module Base (X : Set) where
+  record Box (A : Set) : Set where
+    field from : A
+module Wrapped (X : Set) where
+  open Base X
+  carrier : Set
+  carrier = X
+  module Fields where
+    open Box public
+module _ (X : Set) where
+  open Wrapped X using (module Fields)
+  open Base X
+  open Fields
+  open Box
+  get : Box ℕ → ℕ
+  get b = from b
 |})
