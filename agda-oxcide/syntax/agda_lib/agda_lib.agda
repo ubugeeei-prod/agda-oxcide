@@ -65,3 +65,73 @@ nearest empty rest proof = skip-empty zero empty (suc zero ∷ rest) proof
 
 ambiguous : ∀ n rest → locate (suc (suc n) ∷ rest) ≡ several zero
 ambiguous n rest = refl
+
+------------------------------------------------------------------------
+-- The owner, stated without the search
+
+-- A specification that does not mention the order of the walk: the library
+-- file `n` directories up owns the module when no directory below it holds
+-- a library file and that directory holds exactly one.
+
+data Owns : List ℕ → ℕ → Set where
+  here : ∀ {rest} → Owns (suc zero ∷ rest) zero
+  up : ∀ {rest n} → Owns rest n → Owns (zero ∷ rest) (suc n)
+
+data ⊥ : Set where
+
+¬_ : Set → Set
+¬ A = A → ⊥
+
++-zero : ∀ n → n + zero ≡ n
++-zero zero = refl
++-zero (suc n) rewrite +-zero n = refl
+
+-- The walk finds every owner, counted from where it starts.
+
+search-complete : ∀ above {ds n} → Owns ds n → search above ds ≡ owner (n + above)
+search-complete above here = refl
+search-complete above (up {n = n} owns)
+  rewrite search-complete (suc above) owns | +-suc n above = refl
+
+-- Whatever the walk reports as the owner is one.
+
+data Found (ds : List ℕ) (above found : ℕ) : Set where
+  found-at : ∀ n → found ≡ n + above → Owns ds n → Found ds above found
+
+search-sound : ∀ above ds {found} → search above ds ≡ owner found →
+  Found ds above found
+search-sound above [] ()
+search-sound above (zero ∷ rest) eq with search-sound (suc above) rest eq
+... | found-at n refl owns = found-at (suc n) (+-suc n above) (up owns)
+search-sound above (suc zero ∷ rest) refl = found-at zero refl here
+search-sound above (suc (suc _) ∷ rest) ()
+
+locate-sound : ∀ ds {n} → locate ds ≡ owner n → Owns ds n
+locate-sound ds eq with search-sound zero ds eq
+... | found-at n refl owns rewrite +-zero n = owns
+
+locate-complete : ∀ {ds n} → Owns ds n → locate ds ≡ owner n
+locate-complete {n = n} owns = shift (search-complete zero owns) (+-zero n)
+  where
+  shift : ∀ {o x y} → o ≡ owner x → x ≡ y → o ≡ owner y
+  shift eq refl = eq
+
+-- A module has at most one owning library file.
+
+owner-unique : ∀ {ds m n} → Owns ds m → Owns ds n → m ≡ n
+owner-unique here here = refl
+owner-unique (up p) (up q) rewrite owner-unique p q = refl
+
+-- When the walk reports an ambiguous directory or finds nothing, no library
+-- file owns the module: agx's errors and its library-less check are not a
+-- choice among owners.
+
+ambiguous-has-no-owner : ∀ {ds k n} → locate ds ≡ several k → ¬ Owns ds n
+ambiguous-has-no-owner {n = n} eq owns with search-complete zero owns
+... | found rewrite eq with found
+... | ()
+
+none-has-no-owner : ∀ {ds n} → locate ds ≡ none → ¬ Owns ds n
+none-has-no-owner {n = n} eq owns with search-complete zero owns
+... | found rewrite eq with found
+... | ()
