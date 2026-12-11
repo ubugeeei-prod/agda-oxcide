@@ -197,6 +197,8 @@ type scoped_instance = {
   instance_prefix : int;
   instance_name : string option;
   instance_head : int;
+  instance_irrelevant : bool;
+      (** A candidate whose value is irrelevant serves only irrelevant goals. *)
 }
 
 type erased_instance = {

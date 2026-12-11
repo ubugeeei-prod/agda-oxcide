@@ -146,7 +146,9 @@
   agx-semantics.context
   agx-semantics.session
   agx-semantics.operators
-  agx-semantics.metas)
+  agx-semantics.metas
+  agx-semantics.instances
+  agx-semantics.patterns)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

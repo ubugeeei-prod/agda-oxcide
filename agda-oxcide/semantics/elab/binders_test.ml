@@ -155,7 +155,73 @@ t₃ = refl
       in
       rejects
         (pair ^ "f : Pair → ℕ\nf p = let (mk a) = p in a\n")
-        "unsupported: a pattern binder that does not name every field";
+        "too few arguments in a constructor pattern";
       rejects
         (pair ^ "f : Pair → ℕ\nf p = let (mk 1 b) = p in b\n")
-        "this is not a pattern for a binder")
+        "a pattern binder needs the constructor of a record with eta");
+  it "should read a binder pattern as a clause pattern" (fun () ->
+      let has =
+        {|
+record Has : Set where
+  constructor has
+  field
+    {d} : ℕ
+    .{{same}} : d ≡ d
+    x : ℕ
+pattern h {d} x = has {d = d} x
+|}
+      in
+      (* A synonym, a hidden field given by name, and hidden fields left
+         out. *)
+      accepts
+        (has
+       ^ {|
+f : Has → ℕ
+f = λ (h {d} x) → d + x
+g : Has → ℕ
+g = λ (has y) → y
+k : f (has {d = 2} {{refl}} 3) ≡ 5
+k = refl
+|}
+        );
+      rejects
+        (has ^ "f : Has → ℕ\nf = λ (has {{s}} y) → y\n")
+        "an irrelevant record field in a lambda binder");
+  it "should make the instance fields of a lambda binder candidates" (fun () ->
+      let records =
+        {|
+record NZ (n : ℕ) : Set where
+  field ok : ℕ
+record Irr : Set where
+  constructor irr
+  field
+    {d} : ℕ
+    .{{same}} : NZ d
+    x : ℕ
+record Rel : Set where
+  constructor rel
+  field
+    {d} : ℕ
+    {{same}} : NZ d
+    x : ℕ
+erased : ∀ {n} → .{{NZ n}} → ℕ
+erased = 0
+needed : ∀ {n} → {{NZ n}} → ℕ
+needed {{z}} = NZ.ok z
+|}
+      in
+      accepts
+        (records
+       ^ {|
+f : Irr → ℕ
+f = λ (irr {d} x) → erased {d}
+g : Rel → ℕ
+g = λ (rel {d} x) → needed {d}
+seven : g (rel {d = 0} {{record { ok = 7 }}} 1) ≡ 7
+seven = refl
+|}
+        );
+      (* An irrelevant field cannot give a relevant instance. *)
+      rejects
+        (records ^ "bad : Irr → ℕ\nbad = λ (irr {d} x) → needed {d}\n")
+        "no instance found")

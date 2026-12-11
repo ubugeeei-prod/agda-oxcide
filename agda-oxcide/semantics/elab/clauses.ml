@@ -859,16 +859,17 @@ and body e p ctx (rhs : rhs) =
         Binders.visit_pattern
           ~irrelevant_error:
             (Some "an irrelevant record field in a using binding") e base tree
-          (Var 0) type_ (fun (atom : Parse.expr) term type_ ->
-            let name = text e atom.first in
-            if Spellings.mem name !seen then
-              fail e atom.first ("repeated pattern variable: " ^ name);
-            seen := Spellings.add name !seen;
-            names := Scope.Names.add name atom.first !names;
-            let term = rebase (!current.level - base.level) term in
-            let value = eval e !current term in
-            current := define e !current name (Core.explicit name) type_ value;
-            definitions := term :: !definitions);
+          (Var 0) type_ (fun token name _ term type_ ->
+            (* An instance field that is not written binds no name. *)
+            if name <> "" then (
+              if Spellings.mem name !seen then
+                fail e token ("repeated pattern variable: " ^ name);
+              seen := Spellings.add name !seen;
+              names := Scope.Names.add name token !names;
+              let term = rebase (!current.level - base.level) term in
+              let value = eval e !current term in
+              current := define e !current name (Core.explicit name) type_ value;
+              definitions := term :: !definitions));
         (!current, !definitions)
       in
       let ctx, definitions = List.fold_left binding (ctx, []) rhs.node.using_ in

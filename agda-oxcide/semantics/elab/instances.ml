@@ -38,7 +38,7 @@ let scoped_parameter (binder : binder) =
   (binder.visibility = Implicit && not binder.irrelevant)
   || (binder.visibility = Instance && binder.irrelevant)
 
-let register_scoped e ctx token name id prefix =
+let register_scoped ?(irrelevant = false) e ctx token name id prefix =
   let _, type_ = global_reference e ctx id prefix in
   let rec result level type_ =
     Core.tick e.core;
@@ -56,6 +56,7 @@ let register_scoped e ctx token name id prefix =
           instance_prefix = prefix;
           instance_name = name;
           instance_head = head;
+          instance_irrelevant = irrelevant;
         }
         :: e.scoped_instances
   | None ->
@@ -187,6 +188,7 @@ let rec resolve_now e ctx token ~settled ~trail ~irrelevant domain =
           (not (resolved_erased ()))
           && candidate.instance_head = head
           && candidate.instance_prefix <= ctx.level
+          && ((not candidate.instance_irrelevant) || irrelevant || e.erasing > 0)
         then
           let visible =
             match candidate.instance_name with
