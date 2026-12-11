@@ -107,6 +107,11 @@ and record_pattern e ctx (expr : Parse.expr) fields =
 and pattern_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
   match tree with
   | Mixfix.Leaf atom -> pattern_of e ctx atom
+  | Mixfix.Apply
+      (Mixfix.Leaf ({ form = Parse.Quote; _ } as keyword), [ Mixfix.Leaf name ])
+    when text e keyword.first = "quote" ->
+      P_literal
+        (fst (Heads.name_literal e ctx keyword.first name), keyword.first)
   | Mixfix.Apply (Mixfix.Leaf ({ form = Parse.Ident; _ } as head), arguments)
     -> (
       match pattern_entity e head.first (find_entity e head) with

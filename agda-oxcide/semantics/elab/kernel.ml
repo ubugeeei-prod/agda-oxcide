@@ -69,6 +69,10 @@ let rec core_infer e ctx term =
       match builtin e "WORD64" with
       | Some id -> VDef (id, [])
       | None -> raise (Ill_typed "a word literal without the WORD64 builtin"))
+  | Lit (Name _) -> (
+      match builtin e "QNAME" with
+      | Some id -> VDef (id, [])
+      | None -> raise (Ill_typed "a name literal without the QNAME builtin"))
   | Proj (record, field, projection) -> (
       let record_type = core_infer e ctx record in
       match

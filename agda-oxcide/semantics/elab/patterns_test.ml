@@ -127,8 +127,11 @@ pred {zero} = 0
 values : pred {3} ≡ 5
 values = refl
 |});
-  it "should refuse reflection until it is checked" (fun () ->
-      rejects "x : ℕ\nx = quote x\n" "unsupported: reflection";
+  it "should refuse reflection beyond name literals until it is checked"
+    (fun () ->
+      rejects "x : ℕ\nx = quoteTerm zero\n" "unsupported: reflection";
+      rejects "f : ℕ → ℕ\nf (quote zero) = 0\nf _ = 1\n"
+        "quote needs the QNAME builtin";
       rejects "unquoteDecl f = m\n" "unsupported: reflection";
       rejects "macro\n  m : ℕ\n  m = 0\n" "unsupported: macros";
       rejects "x : ℕ\nx = 0.5\n" "unsupported: floating-point literals");

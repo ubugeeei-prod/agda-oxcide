@@ -656,6 +656,12 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
       | None ->
           let term, type_ = infer e ctx atom in
           (Head_term (term, type_), []))
+  | Mixfix.Apply
+      ( Mixfix.Leaf ({ form = Parse.Quote; _ } as keyword),
+        Mixfix.Leaf name :: arguments )
+    when text e keyword.first = "quote" ->
+      let literal, type_ = Heads.name_literal e ctx keyword.first name in
+      (Head_term (Lit literal, type_), List.map (argument_of e) arguments)
   | Mixfix.Apply (head, arguments) ->
       let head, earlier = head_of_tree e ctx head in
       (head, earlier @ List.map (argument_of e) arguments)

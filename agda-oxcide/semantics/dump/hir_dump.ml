@@ -168,6 +168,10 @@ let literal out (node : Core.literal) =
       add out "word64[";
       add out (Core.word_text ~high ~low);
       add out "]"
+  | Name id ->
+      add out "name[";
+      int out id;
+      add out "]"
 
 (* Left operands of an application admit another application. Right operands
    admit projections and atoms. The receiver of a projection admits another
@@ -493,6 +497,10 @@ let primitive out (node : Core.primitive) =
   | Interval_min -> add out "interval-min"
   | Interval_max -> add out "interval-max"
   | Interval_negation _ -> add out "interval-negation"
+  | Name_operation Name_equal -> add out "name-equal"
+  | Name_operation Name_less -> add out "name-less"
+  | Name_operation Show_name -> add out "show-name"
+  | Unevaluated -> add out "unevaluated"
 
 let array out label item (entries @ shared) =
   let count = shared_length entries in

@@ -21,6 +21,30 @@ let relevant_use e ctx token index =
          "%s is irrelevant, so it cannot be used in a relevant position"
          (if name = "" then text e token else name))
 
+(* The global that [quote name] denotes, as Agda's [quote] resolves it: a
+   defined name or an unambiguous constructor, never a bound variable. *)
+let rec quoted_name e ctx (name : Parse.expr) =
+  match name.form with
+  | Parse.Paren inner -> quoted_name e ctx inner
+  | Parse.Ident -> (
+      if name.first = name.last && lookup ctx (text e name.first) >= 0 then
+        fail e name.first
+          ("quote: " ^ text e name.first ^ " is a variable, not a defined name");
+      match find_entity e name with
+      | Some (Global { id; _ }) | Some (Constructors [ id ]) -> id
+      | Some (Constructors _) ->
+          fail e name.first ("quote: ambiguous name " ^ text e name.last)
+      | Some (Ambiguous candidates) -> ambiguous e name.first candidates
+      | Some _ -> fail e name.first "quote needs a defined name"
+      | None -> fail e name.first ("not in scope: " ^ text e name.last))
+  | _ -> fail e name.first "quote needs a defined name"
+
+let name_literal e ctx token name =
+  match builtin e "QNAME" with
+  | Some type_ -> (Name (quoted_name e ctx name), VDef (type_, []))
+  | None ->
+      fail e token "quote needs the QNAME builtin (Agda.Builtin.Reflection)"
+
 let head_of_local e ctx token index =
   relevant_use e ctx token index;
   Head_term (Var index, List.nth ctx.types index)

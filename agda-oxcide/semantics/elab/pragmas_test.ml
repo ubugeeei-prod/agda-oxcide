@@ -1174,4 +1174,71 @@ unfolded = refl
             "[SafeFlagNonTerminating] Cannot use NON_TERMINATING" );
           ("POLARITY X", "[SafeFlagPolarity] Cannot use POLARITY pragma");
           ("TERMINATING", "[SafeFlagTerminating] Cannot use TERMINATING pragma");
-        ])
+        ]);
+  it "should bind reflection builtins only where Agda's modules do" (fun () ->
+      (* Name, Meta, and Float are postulates of type Set anywhere. *)
+      accepts
+        "postulate N F M : Set\n\
+         {-# BUILTIN QNAME N #-}\n\
+         {-# BUILTIN FLOAT F #-}\n\
+         {-# BUILTIN AGDAMETA M #-}\n";
+      rejects "N : Set\nN = ℕ\n{-# BUILTIN QNAME N #-}\n"
+        "QNAME needs a postulate of type Set";
+      rejects "postulate N : Set₁\n{-# BUILTIN FLOAT N #-}\n"
+        "FLOAT needs a postulate of type Set";
+      (* The reflection machinery trusts the shapes of the rest. Their shape
+         is checked before the refusal. *)
+      let reflection = "open import Agda.Builtin.Reflection\n" in
+      rejects "record T : Set where\n{-# BUILTIN AGDATERM T #-}\n"
+        "AGDATERM needs a datatype with exactly 10 constructors";
+      rejects "data T : Set where\n  t : T\n{-# BUILTIN AGDATERMVAR t #-}\n"
+        "AGDATERMVAR needs a constructor of AGDATERM";
+      rejects
+        (reflection ^ "{-# BUILTIN AGDATERMVAR zero #-}\n")
+        "AGDATERMVAR needs a constructor of AGDATERM";
+      rejects
+        (reflection ^ "{-# BUILTIN AGDATCMRETURN zero #-}\n")
+        "AGDATCMRETURN needs a postulate";
+      rejects "postulate r : Set\n{-# BUILTIN AGDATCMANYTHING r #-}\n"
+        "unsupported: builtin AGDATCMANYTHING";
+      rejects
+        "postulate r : Set\n{-# BUILTIN QNAME r #-}\n{-# BUILTIN QNAME r #-}\n"
+        "duplicate binding for builtin QNAME";
+      List.iter
+        (fun (declarations, builtin) ->
+          rejects
+            (declarations ^ "\n{-# BUILTIN " ^ builtin ^ " #-}\n")
+            "outside the embedded Agda.Builtin modules")
+        [
+          ("data T : Set where\n  a b c d e f : T", "AGDASORT T");
+          (reflection ^ "data T : Set where\n  t : T", "AGDATERMVAR var");
+          ("postulate TC : Set → Set", "AGDATCM TC");
+          ("postulate r : Set", "AGDATCMRETURN r");
+        ]);
+  it "should check the types of the primitives that agx does not compute"
+    (fun () ->
+      let float = "open import Agda.Builtin.Float\n" in
+      accepts
+        (float
+       ^ "open import Agda.Builtin.Reflection\n\
+          plus : Float → Float → Float\n\
+          plus = primFloatPlus\n\
+          shown : Float → _\n\
+          shown = primShowFloat\n");
+      (* Unevaluated primitives stay stuck. *)
+      rejects
+        (float
+       ^ "same : (x : Float) → primFloatEquality x x ≡ true\nsame x = refl\n")
+        "!=";
+      rejects "postulate F : Set\nprimitive primFloatSqrt : F → F\n"
+        "primitive needs the FLOAT builtin";
+      rejects
+        "postulate F : Set\n\
+         {-# BUILTIN FLOAT F #-}\n\
+         primitive primFloatSqrt : F → ℕ\n"
+        "primFloatSqrt does not have the type of the primitive";
+      rejects
+        "postulate F : Set\n\
+         {-# BUILTIN FLOAT F #-}\n\
+         primitive primFloatAnything : F → F\n"
+        "unsupported: primitive primFloatAnything")

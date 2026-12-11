@@ -14,8 +14,8 @@ ex13_reject_wrong_natplus	reject	rejected	ch19_built_ins/ex13_reject_wrong_natpl
 ex14_word64	accept	exhausted	ch19_built_ins/ex14_word64.agda:1:1: resource: literal is outside the supported range
 ex15_integer_binding	accept	unsupported	ch19_built_ins/ex15_integer_binding.agda:19:1: typing: unsupported: STRING bound to a postulate instead of its primitive type
 ex16_reject_integer_nullary_pos	reject	rejected	ch19_built_ins/ex16_reject_integer_nullary_pos.agda:15:1: typing: INTEGER needs two constructors from NATURAL
-ex17_float_primitives	accept	rejected	ch19_built_ins/ex17_float_primitives.agda:13:1: typing: module not found: Agda.Builtin.Float
-ex18_float_binding	accept	unsupported	ch19_built_ins/ex18_float_binding.agda:9:1: typing: unsupported: builtin FLOAT
+ex17_float_primitives	accept	unsupported	ch19_built_ins/ex17_float_primitives.agda:15:40: typing: unsupported: floating-point literals
+ex18_float_binding	accept	unsupported	ch19_built_ins/ex18_float_binding.agda:16:8: typing: unsupported: floating-point literals
 ex19_char_primitives	accept	accepted
 ex20_reject_char_datatype	reject	rejected	ch19_built_ins/ex20_reject_char_datatype.agda:11:1: typing: CHAR needs its primitive type
 ex21_string_primitives	accept	accepted

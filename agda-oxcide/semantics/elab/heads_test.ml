@@ -895,4 +895,103 @@ module _ (X : Set) where
   open Box
   get : Box ℕ → ℕ
   get b = from b
-|})
+|});
+  it "should quote a defined name as a literal of the QNAME builtin" (fun () ->
+      let reflection = "open import Agda.Builtin.Reflection\n" in
+      let string = "open import Agda.Builtin.String\n" in
+      accepts
+        (reflection ^ string
+       ^ {|
+data D : Name → Set where
+  d : D (quote ℕ)
+isNat : Name → Bool
+isNat (quote ℕ) = true
+isNat _ = false
+yes : isNat (quote ℕ) ≡ true
+yes = refl
+no : isNat (quote Bool) ≡ false
+no = refl
+same : primQNameEquality (quote suc) (quote suc) ≡ true
+same = refl
+other : primQNameEquality (quote suc) (quote zero) ≡ false
+other = refl
+ordered : primQNameLess (quote zero) (quote suc) ≡ true
+ordered = refl
+unordered : primQNameLess (quote suc) (quote zero) ≡ false
+unordered = refl
+shownConstructor : primShowQName (quote zero) ≡ "Agda.Builtin.Nat.Nat.zero"
+shownConstructor = refl
+shownDefinition : primShowQName (quote isNat) ≡ "test.isNat"
+shownDefinition = refl
+record R : Set where
+  constructor mk
+  field f : ℕ
+recordConstructor : primShowQName (quote mk) ≡ "test.mk"
+recordConstructor = refl
+fieldName : primShowQName (quote R.f) ≡ "test.R.f"
+fieldName = refl
+parenthesized : primShowQName (quote (_+_)) ≡ "Agda.Builtin.Nat._+_"
+parenthesized = refl
+matched : D (quote ℕ) → Bool
+matched d = true
+impossible : D (quote Bool) → ⊥
+impossible ()
+withName : (b : Bool) → D (quote ℕ) → Bool
+withName b x with b
+... | true = true
+... | false = false
+qualified : primShowQName (quote Agda.Builtin.Nat.suc) ≡ "Agda.Builtin.Nat.Nat.suc"
+qualified = refl
+partial : Name → Bool
+partial = primQNameEquality (quote zero)
+applied : partial (quote zero) ≡ true
+applied = refl
+|}
+        );
+      rejects
+        (reflection ^ "x : primQNameEquality _ (quote zero) ≡ true\nx = refl\n")
+        "unsolved";
+      (* A name variable blocks each operation, on either side. *)
+      List.iter
+        (fun goal ->
+          rejects
+            (reflection ^ string ^ "f : (n : Name) → " ^ goal ^ "\nf n = refl\n")
+            "!=")
+        [
+          "primQNameEquality n n ≡ true";
+          "primQNameEquality (quote zero) n ≡ true";
+          "primQNameLess n (quote zero) ≡ false";
+          "primShowQName n ≡ \"\"";
+        ];
+      rejects (reflection ^ "x : quote ℕ ≡ quote Bool\nx = refl\n") "quote Bool";
+      rejects
+        (reflection ^ "f : ℕ → Name\nf n = quote n\n")
+        "quote: n is a variable";
+      rejects
+        (reflection ^ "x : Name\nx = quote nowhere\n")
+        "not in scope: nowhere";
+      rejects
+        (reflection ^ "x : Name\nx = quote (suc zero)\n")
+        "quote needs a defined name";
+      rejects
+        (reflection ^ "x : Name\nx = quote Set\n")
+        "quote needs a defined name";
+      rejects
+        (reflection
+       ^ "data A : Set where\n\
+         \  c : A\n\
+          data B : Set where\n\
+         \  c : B\n\
+          x : Name\n\
+          x = quote c\n")
+        "quote: ambiguous name c";
+      rejects
+        ~modules:
+          [
+            ("M1", "module M1 where\nx : Set₁\nx = Set\n");
+            ("M2", "module M2 where\nx : Set₁\nx = Set\n");
+          ]
+        (reflection ^ "open import M1\nopen import M2\ny : Name\ny = quote x\n")
+        "ambiguous name";
+      rejects "postulate N : Set\nx : N\nx = quote ℕ\n"
+        "quote needs the QNAME builtin")

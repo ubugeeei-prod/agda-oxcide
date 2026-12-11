@@ -73,6 +73,20 @@ let () =
       require
         (compare_literals (Character 0) (word 0 0) < 0)
         "word order displaced character order");
+  it "should order name literals by their globals after every other kind"
+    (fun () ->
+      assert_eq ~expected:(-1)
+        (Int.compare (compare_literals (Name 2) (Name 5)) 0);
+      require (equal_literals (Name 3) (Name 3)) "equal names differed";
+      require
+        (not (equal_literals (Name 3) (Nat 3)))
+        "a name equalled a natural";
+      require
+        (compare_literals (Name 0) (Word { high = 0; low = 0 }) > 0)
+        "a name preceded a word";
+      require
+        (compare_literals (Text ("", 0)) (Name 0) < 0)
+        "a name preceded a string");
   it "should extract the visible text at either end of a shared buffer"
     (fun () ->
       let bytes = "x猫" in

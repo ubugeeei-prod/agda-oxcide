@@ -2,12 +2,14 @@ type visibility = Explicit | Implicit | Instance
 type binder = { name : string; visibility : visibility; irrelevant : bool }
 
 (* Text offsets mark UTF-8 suffixes. Word limbs are unsigned 32-bit values
-   stored as tagged integers so checked import snapshots can serialize them. *)
+   stored as tagged integers so checked import snapshots can serialize them.
+   A name literal, Agda's [quote x], is the global it names. *)
 type literal =
   | Nat of int
   | Text of string * int
   | Character of int
   | Word of { high : int; low : int }
+  | Name of int
 
 let text bytes = Text (bytes, 0)
 
@@ -30,7 +32,10 @@ let[@zero_alloc strict] equal_text left left_start right right_start =
 
 let equal_literals left right =
   match (left, right) with
-  | Nat left, Nat right | Character left, Character right -> left = right
+  | Nat left, Nat right
+  | Character left, Character right
+  | Name left, Name right ->
+      left = right
   | Text (left, left_start), Text (right, right_start) ->
       equal_text left left_start right right_start
   | Word left, Word right -> left.high = right.high && left.low = right.low
@@ -38,7 +43,10 @@ let equal_literals left right =
 
 let[@zero_alloc strict] (compare_literals @ portable) left right =
   match (left, right) with
-  | Nat left, Nat right | Character left, Character right -> left - right
+  | Nat left, Nat right
+  | Character left, Character right
+  | Name left, Name right ->
+      left - right
   | Text (left, left_start), Text (right, right_start) ->
       let length = String.length left - left_start in
       let order = length - (String.length right - right_start) in
@@ -57,6 +65,8 @@ let[@zero_alloc strict] (compare_literals @ portable) left right =
   | Word left, Word right ->
       let order = left.high - right.high in
       if order <> 0 then order else left.low - right.low
+  | Name _, _ -> 1
+  | _, Name _ -> -1
   | Word _, _ -> 1
   | _, Word _ -> -1
   | Nat _, _ | Text _, Character _ -> -1
@@ -188,6 +198,10 @@ type text_operation =
 (* The interval's endpoints and connections, which negation produces. *)
 type interval_names = { zero : int; one : int; min : int; max : int }
 
+(* Operations on name literals, [primQNameEquality], [primQNameLess], and
+   [primShowQName]. *)
+type name_operation = Name_equal | Name_less | Show_name
+
 type primitive =
   | Level_type
   | Level_zero
@@ -207,6 +221,12 @@ type primitive =
   | Interval_max
   (* Negation moves inwards, so it names the operations it produces. *)
   | Interval_negation of interval_names
+  | Name_operation of name_operation
+  (* A primitive of Agda whose type is checked but whose computation agx does
+     not implement, such as the floating-point operations. Its applications
+     stay stuck like those of a postulate, so it can only make conversion
+     incomplete. *)
+  | Unevaluated
 
 type function_ = {
   mutable tree : tree option;

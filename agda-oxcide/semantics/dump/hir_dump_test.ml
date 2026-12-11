@@ -240,6 +240,26 @@ same = refl
           "= string-from-list-injective[#Agda.Builtin.Equality.refl]";
           "= word64[4294967296]";
         ]);
+  it "should render name literals and the reflection primitives" (fun () ->
+      let lines =
+        checked ~path:"Names.agda"
+          {|
+module Names where
+open import Agda.Builtin.Reflection
+open import Agda.Builtin.Equality
+same : primQNameEquality (quote Name) (quote Name) ≡ _
+same = refl
+|}
+        |> rendered |> String.split_on_char '\n'
+      in
+      List.iter
+        (fun fragment ->
+          require
+            (List.exists (fun line -> Test.contains line fragment) lines)
+            ("missing " ^ fragment))
+        [
+          "= name-equal"; "= name-less"; "= show-name"; "= unevaluated"; "name[";
+        ]);
   it "should snapshot literal branches, scoped bindings, and solved values"
     (fun () ->
       let source =

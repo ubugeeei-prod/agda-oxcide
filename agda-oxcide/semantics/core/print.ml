@@ -45,6 +45,7 @@ let print ?(projections = Prefix) st names term =
           add (Printf.sprintf "%S" (text_contents bytes start))
       | Lit (Character code) -> add (Printf.sprintf "'\\x%x'" code)
       | Lit (Word { high; low }) -> add ("word64[" ^ word_text ~high ~low ^ "]")
+      | Lit (Name id) -> add ("quote " ^ short_name (global st id).name)
       | Sort (Universe level) -> sort names precedence "Set" level
       | Sort (Proposition level) -> sort names precedence "Prop" level
       | Sort (Omega level) ->

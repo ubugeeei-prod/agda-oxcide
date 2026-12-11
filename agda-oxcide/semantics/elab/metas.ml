@@ -49,6 +49,7 @@ let rec type_of e ctx value =
   | VLit (Character _) ->
       Option.map (fun id -> VDef (id, [])) (builtin e "CHAR")
   | VLit (Word _) -> Option.map (fun id -> VDef (id, [])) (builtin e "WORD64")
+  | VLit (Name _) -> Option.map (fun id -> VDef (id, [])) (builtin e "QNAME")
   | VPi (binder, domain, closure) -> (
       match Option.map (Core.force e.core) (type_of e ctx domain) with
       | Some (VSort domain_sort) -> (

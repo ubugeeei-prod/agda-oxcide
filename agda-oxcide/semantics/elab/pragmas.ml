@@ -182,6 +182,73 @@ let strict_primitive e token name type_ =
     fail e token (name ^ " does not have the type of the primitive");
   Primitive (Strict strict)
 
+(* The type of a primitive that agx checks but does not compute with, or
+   [None] for one it does not know. Agda.Builtin.Float and
+   Agda.Builtin.Reflection declare them. *)
+let unevaluated_type e token name =
+  let known name =
+    match builtin e name with
+    | Some id -> Def id
+    | None -> fail e token ("primitive needs the " ^ name ^ " builtin")
+  in
+  let arrow domain codomain = Pi (Core.explicit "", domain, codomain) in
+  let zero = Def Core.level_zero in
+  let maybe item = App (App (known "MAYBE", zero), item) in
+  let pair first second =
+    App
+      ( App (App (App (known "SIGMA", zero), zero), first),
+        Lam (Core.explicit "_", second) )
+  in
+  let integer () = known "INTEGER" in
+  let float_function name =
+    let float = known "FLOAT" in
+    let unary result = arrow float result
+    and binary result = arrow float (arrow float result) in
+    match name with
+    | "primFloatInequality" | "primFloatEquality" | "primFloatLess" ->
+        Some (binary (known "BOOL"))
+    | "primFloatIsInfinite" | "primFloatIsNaN" | "primFloatIsNegativeZero"
+    | "primFloatIsSafeInteger" ->
+        Some (unary (known "BOOL"))
+    | "primFloatToWord64" -> Some (unary (maybe (known "WORD64")))
+    | "primNatToFloat" -> Some (arrow (known "NATURAL") float)
+    | "primIntToFloat" -> Some (arrow (integer ()) float)
+    | "primFloatRound" | "primFloatFloor" | "primFloatCeiling" ->
+        Some (unary (maybe (integer ())))
+    | "primFloatToRatio" -> Some (unary (pair (integer ()) (integer ())))
+    | "primRatioToFloat" -> Some (arrow (integer ()) (arrow (integer ()) float))
+    | "primFloatDecode" -> Some (unary (maybe (pair (integer ()) (integer ()))))
+    | "primFloatEncode" ->
+        Some (arrow (integer ()) (arrow (integer ()) (maybe float)))
+    | "primShowFloat" -> Some (unary (known "STRING"))
+    | "primFloatPlus" | "primFloatMinus" | "primFloatTimes" | "primFloatDiv"
+    | "primFloatPow" | "primFloatATan2" ->
+        Some (binary float)
+    | _ -> Some (unary float)
+  in
+  match name with
+  | "primFloatInequality" | "primFloatEquality" | "primFloatLess"
+  | "primFloatIsInfinite" | "primFloatIsNaN" | "primFloatIsNegativeZero"
+  | "primFloatIsSafeInteger" | "primFloatToWord64" | "primNatToFloat"
+  | "primIntToFloat" | "primFloatRound" | "primFloatFloor" | "primFloatCeiling"
+  | "primFloatToRatio" | "primRatioToFloat" | "primFloatDecode"
+  | "primFloatEncode" | "primShowFloat" | "primFloatPlus" | "primFloatMinus"
+  | "primFloatTimes" | "primFloatDiv" | "primFloatPow" | "primFloatATan2"
+  | "primFloatNegate" | "primFloatSqrt" | "primFloatExp" | "primFloatLog"
+  | "primFloatSin" | "primFloatCos" | "primFloatTan" | "primFloatASin"
+  | "primFloatACos" | "primFloatATan" | "primFloatSinh" | "primFloatCosh"
+  | "primFloatTanh" | "primFloatASinh" | "primFloatACosh" | "primFloatATanh" ->
+      float_function name
+  | "primQNameFixity" -> Some (arrow (known "QNAME") (known "FIXITY"))
+  | "primQNameToWord64s" ->
+      Some (arrow (known "QNAME") (pair (known "WORD64") (known "WORD64")))
+  | "primMetaEquality" | "primMetaLess" ->
+      let meta = known "AGDAMETA" in
+      Some (arrow meta (arrow meta (known "BOOL")))
+  | "primShowMeta" -> Some (arrow (known "AGDAMETA") (known "STRING"))
+  | "primMetaToNat" -> Some (arrow (known "AGDAMETA") (known "NATURAL"))
+  | _ -> None
+
 let primitive e token name expected =
   let builtin_id name =
     match builtin e name with
@@ -420,7 +487,20 @@ let primitive e token name expected =
       operation
         (Show_int { positive; negative })
         (arrow (known "INTEGER") (known "STRING"))
-  | _ -> strict_primitive e token name expected
+  | "primQNameEquality" | "primQNameLess" ->
+      let name_type = known "QNAME" in
+      validate
+        (arrow name_type (arrow name_type (bool ())))
+        (Name_operation
+           (if name = "primQNameEquality" then Name_equal else Name_less))
+  | "primShowQName" ->
+      validate
+        (arrow (known "QNAME") (known "STRING"))
+        (Name_operation Show_name)
+  | _ -> (
+      match unevaluated_type e token name with
+      | Some type_ -> validate type_ Unevaluated
+      | None -> strict_primitive e token name expected)
 
 (* Agda's own condition on an EQUALITY binding, from [bindBuiltinEquality]:
    a datatype whose type ends in [(x y : A) → Set _], with one constructor
@@ -647,8 +727,141 @@ let interval_builtin e token kind name =
   | "IZERO" -> add (interval ()) Interval_zero
   | _ -> add (interval ()) Interval_one
 
+let builtin_module e = String.starts_with ~prefix:"<builtin>/" e.path
+
+(* The datatypes of Agda.Builtin.Reflection and the builtins of their
+   constructors. *)
+let reflection_data =
+  [
+    ("ASSOC", [ "ASSOCLEFT"; "ASSOCRIGHT"; "ASSOCNON" ]);
+    ("PRECEDENCE", [ "PRECRELATED"; "PRECUNRELATED" ]);
+    ("FIXITY", [ "FIXITYFIXITY" ]);
+    ("HIDING", [ "VISIBLE"; "HIDDEN"; "INSTANCE" ]);
+    ("RELEVANCE", [ "RELEVANT"; "IRRELEVANT" ]);
+    ("QUANTITY", [ "QUANTITY-0"; "QUANTITY-ω" ]);
+    ("MODALITY", [ "MODALITY-CONSTRUCTOR" ]);
+    ("ARGINFO", [ "ARGARGINFO" ]);
+    ("ARG", [ "ARGARG" ]);
+    ("AGDABLOCKER", [ "AGDABLOCKERANY"; "AGDABLOCKERALL"; "AGDABLOCKERMETA" ]);
+    ("ABS", [ "ABSABS" ]);
+    ( "AGDALITERAL",
+      [
+        "AGDALITNAT";
+        "AGDALITWORD64";
+        "AGDALITFLOAT";
+        "AGDALITCHAR";
+        "AGDALITSTRING";
+        "AGDALITQNAME";
+        "AGDALITMETA";
+      ] );
+    ( "AGDATERM",
+      [
+        "AGDATERMVAR";
+        "AGDATERMCON";
+        "AGDATERMDEF";
+        "AGDATERMMETA";
+        "AGDATERMLAM";
+        "AGDATERMEXTLAM";
+        "AGDATERMPI";
+        "AGDATERMSORT";
+        "AGDATERMLIT";
+        "AGDATERMUNSUPPORTED";
+      ] );
+    ( "AGDASORT",
+      [
+        "AGDASORTSET";
+        "AGDASORTLIT";
+        "AGDASORTPROP";
+        "AGDASORTPROPLIT";
+        "AGDASORTINF";
+        "AGDASORTUNSUPPORTED";
+      ] );
+    ( "AGDAPATTERN",
+      [
+        "AGDAPATCON";
+        "AGDAPATDOT";
+        "AGDAPATVAR";
+        "AGDAPATLIT";
+        "AGDAPATPROJ";
+        "AGDAPATABSURD";
+      ] );
+    ("AGDACLAUSE", [ "AGDACLAUSECLAUSE"; "AGDACLAUSEABSURD" ]);
+    ( "AGDADEFINITION",
+      [
+        "AGDADEFINITIONFUNDEF";
+        "AGDADEFINITIONDATADEF";
+        "AGDADEFINITIONRECORDDEF";
+        "AGDADEFINITIONDATACONSTRUCTOR";
+        "AGDADEFINITIONPOSTULATE";
+        "AGDADEFINITIONPRIMITIVE";
+      ] );
+    ( "AGDAERRORPART",
+      [
+        "AGDAERRORPARTSTRING";
+        "AGDAERRORPARTTERM";
+        "AGDAERRORPARTPATT";
+        "AGDAERRORPARTNAME";
+      ] );
+  ]
+
+(* The postulated operations of the TC monad that Agda 2.8.0 declares. *)
+let reflection_operations =
+  [
+    "AGDATCMRETURN";
+    "AGDATCMBIND";
+    "AGDATCMUNIFY";
+    "AGDATCMTYPEERROR";
+    "AGDATCMINFERTYPE";
+    "AGDATCMCHECKTYPE";
+    "AGDATCMNORMALISE";
+    "AGDATCMREDUCE";
+    "AGDATCMCATCHERROR";
+    "AGDATCMQUOTETERM";
+    "AGDATCMUNQUOTETERM";
+    "AGDATCMQUOTEOMEGATERM";
+    "AGDATCMGETCONTEXT";
+    "AGDATCMEXTENDCONTEXT";
+    "AGDATCMINCONTEXT";
+    "AGDATCMFRESHNAME";
+    "AGDATCMDECLAREDEF";
+    "AGDATCMDECLAREPOSTULATE";
+    "AGDATCMDECLAREDATA";
+    "AGDATCMDEFINEDATA";
+    "AGDATCMDEFINEFUN";
+    "AGDATCMGETTYPE";
+    "AGDATCMGETDEFINITION";
+    "AGDATCMBLOCK";
+    "AGDATCMCOMMIT";
+    "AGDATCMISMACRO";
+    "AGDATCMPRAGMAFOREIGN";
+    "AGDATCMPRAGMACOMPILE";
+    "AGDATCMWITHNORMALISATION";
+    "AGDATCMWITHRECONSTRUCTED";
+    "AGDATCMWITHEXPANDLAST";
+    "AGDATCMWITHREDUCEDEFS";
+    "AGDATCMASKNORMALISATION";
+    "AGDATCMASKRECONSTRUCTED";
+    "AGDATCMASKEXPANDLAST";
+    "AGDATCMASKREDUCEDEFS";
+    "AGDATCMFORMATERRORPARTS";
+    "AGDATCMDEBUGPRINT";
+    "AGDATCMNOCONSTRAINTS";
+    "AGDATCMWORKONTYPES";
+    "AGDATCMRUNSPECULATIVE";
+    "AGDATCMGETINSTANCES";
+    "AGDATCMSOLVEINSTANCES";
+    "AGDATCMCHECKFROMSTRING";
+  ]
+
 let bind_builtin e token builtin name =
   let core = e.core in
+  (* The reflection machinery trusts the shapes of these builtins, so only
+     the embedded Agda.Builtin modules, whose declarations are Agda's, may
+     bind them. *)
+  let reflection_outside () =
+    unsupported e token
+      ("builtin " ^ builtin ^ " outside the embedded Agda.Builtin modules")
+  in
   let once builtin ~own ~session =
     if own || (session && not (Session.library_module e)) then
       fail e token ("duplicate binding for builtin " ^ builtin);
@@ -895,6 +1108,59 @@ let bind_builtin e token builtin name =
           bind "REFL" info.constructors.(0))
   | "CUBEINTERVALUNIV" | "INTERVAL" | "IZERO" | "IONE" ->
       interval_builtin e token builtin name
+  (* The shape is checked first, so that a binding outside the embedded
+     modules is refused only when Agda would accept it. *)
+  | _ when List.mem_assoc builtin reflection_data ->
+      let id, info = datatype () in
+      let constructors = List.assoc builtin reflection_data in
+      if
+        info.record
+        || Array.length info.constructors <> List.length constructors
+      then
+        fail e token
+          (Printf.sprintf "%s needs a datatype with exactly %d constructors"
+             builtin (List.length constructors));
+      if not (builtin_module e) then reflection_outside ();
+      bind builtin id
+  | _
+    when List.exists
+           (fun (_, constructors) -> List.mem builtin constructors)
+           reflection_data -> (
+      let parent, _ =
+        List.find
+          (fun (_, constructors) -> List.mem builtin constructors)
+          reflection_data
+      in
+      let candidates =
+        match Scope.find e.scope name with
+        | Some { entity = Constructors ids; _ } -> ids
+        | _ -> []
+      in
+      match
+        List.filter
+          (fun id ->
+            Some (constructor_of e id).datatype = Session.builtin e parent)
+          candidates
+      with
+      | [ id ] ->
+          if not (builtin_module e) then reflection_outside ();
+          bind builtin id
+      | _ -> fail e token (builtin ^ " needs a constructor of " ^ parent))
+  (* Nothing computes by these types, so any postulate in Set will do, as in
+     Agda. *)
+  | "QNAME" | "AGDAMETA" | "FLOAT" -> (
+      match Scope.find e.scope name with
+      | Some { entity = Global { id; _ }; _ }
+        when (Core.global core id).definition = Axiom && has_type id set_zero ->
+          bind builtin id
+      | _ -> fail e token (builtin ^ " needs a postulate of type Set"))
+  | _ when builtin = "AGDATCM" || List.mem builtin reflection_operations -> (
+      match Scope.find e.scope name with
+      | Some { entity = Global { id; _ }; _ }
+        when (Core.global core id).definition = Axiom ->
+          if not (builtin_module e) then reflection_outside ();
+          bind builtin id
+      | _ -> fail e token (builtin ^ " needs a postulate"))
   | _ -> unsupported e token ("builtin " ^ builtin)
 
 (* The options of a module come from the OPTIONS pragmas that begin its file,
@@ -952,8 +1218,6 @@ let unsafe_pragma = function
       in
       Some ("[" ^ warning ^ "] Cannot use " ^ word ^ " pragma with safe flag.")
   | _ -> None
-
-let builtin_module e = String.starts_with ~prefix:"<builtin>/" e.path
 
 let pragma e token =
   let words = pragma_words e token in

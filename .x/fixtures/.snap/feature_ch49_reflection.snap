@@ -1,20 +1,20 @@
-ex01_name_literals	accept	rejected	ch49_reflection/ex01_name_literals.agda:12:1: typing: module not found: Agda.Builtin.Reflection
-ex02_name_out_of_scope	reject	rejected	ch49_reflection/ex02_name_out_of_scope.agda:8:1: typing: module not found: Agda.Builtin.Reflection
-ex03_name_fixity	accept	rejected	ch49_reflection/ex03_name_fixity.agda:8:1: typing: module not found: Agda.Builtin.Reflection
-ex04_quoted_terms	accept	rejected	ch49_reflection/ex04_quoted_terms.agda:11:1: typing: module not found: Agda.Builtin.Reflection
-ex05_plus_to_times	accept	rejected	ch49_reflection/ex05_plus_to_times.agda:12:1: typing: module not found: Agda.Builtin.Reflection
-ex06_goal_directed_solver	accept	rejected	ch49_reflection/ex06_goal_directed_solver.agda:10:1: typing: module not found: Agda.Builtin.Reflection
-ex07_metaprogram_reports_error	reject	rejected	ch49_reflection/ex07_metaprogram_reports_error.agda:11:1: typing: module not found: Agda.Builtin.Reflection
-ex08_run_metaprogram	accept	rejected	ch49_reflection/ex08_run_metaprogram.agda:10:1: typing: module not found: Agda.Builtin.Reflection
-ex09_ill_typed_solution	reject	rejected	ch49_reflection/ex09_ill_typed_solution.agda:10:1: typing: module not found: Agda.Builtin.Reflection
+ex01_name_literals	accept	accepted
+ex02_name_out_of_scope	reject	rejected	ch49_reflection/ex02_name_out_of_scope.agda:11:17: typing: not in scope: Nowhere
+ex03_name_fixity	accept	unsupported	ch49_reflection/ex03_name_fixity.agda:15:73: typing: unsupported: floating-point literals
+ex04_quoted_terms	accept	unsupported	ch49_reflection/ex04_quoted_terms.agda:16:12: typing: unsupported: reflection
+ex05_plus_to_times	accept	unsupported	ch49_reflection/ex05_plus_to_times.agda:15:1: typing: unsupported: macros
+ex06_goal_directed_solver	accept	unsupported	ch49_reflection/ex06_goal_directed_solver.agda:16:1: typing: unsupported: macros
+ex07_metaprogram_reports_error	reject	unsupported	ch49_reflection/ex07_metaprogram_reports_error.agda:14:1: typing: unsupported: macros
+ex08_run_metaprogram	accept	unsupported	ch49_reflection/ex08_run_metaprogram.agda:14:9: typing: unsupported: reflection
+ex09_ill_typed_solution	reject	unsupported	ch49_reflection/ex09_ill_typed_solution.agda:14:9: typing: unsupported: reflection
 ex10_default_arguments	accept	unsupported	ch49_reflection/ex10_default_arguments.agda:19:9: syntax: unsupported syntax: expected @0 or @erased
-ex11_define_declared	accept	rejected	ch49_reflection/ex11_define_declared.agda:12:1: typing: module not found: Agda.Builtin.Reflection
-ex12_declare_and_define	accept	rejected	ch49_reflection/ex12_declare_and_define.agda:10:1: typing: module not found: Agda.Builtin.Reflection
+ex11_define_declared	accept	unsupported	ch49_reflection/ex11_define_declared.agda:31:1: typing: unsupported: reflection
+ex12_declare_and_define	accept	unsupported	ch49_reflection/ex11_define_declared.agda:31:1: typing: unsupported: reflection
 ex13_generated_datatype	accept	unsupported	ch49_reflection/ex13_generated_datatype.agda:21:13: syntax: unsupported syntax: unquoteDecl data
-ex14_define_undeclared	reject	rejected	ch49_reflection/ex14_define_undeclared.agda:9:1: typing: module not found: Agda.Builtin.Reflection
-ex15_inspect_definitions	accept	rejected	ch49_reflection/ex15_inspect_definitions.agda:12:1: typing: module not found: Agda.Builtin.Reflection
-ex16_catch_failures	accept	rejected	ch49_reflection/ex16_catch_failures.agda:11:1: typing: module not found: Agda.Builtin.Reflection
-ex17_recursive_metaprogram	reject	rejected	ch49_reflection/ex17_recursive_metaprogram.agda:10:1: typing: module not found: Agda.Builtin.Reflection
-ex18_exec_needs_flag	reject	rejected	ch49_reflection/ex18_exec_needs_flag.agda:10:1: typing: module not found: Agda.Builtin.Reflection
-ex19_axiom_under_safe	reject	rejected	ch49_reflection/ex19_axiom_under_safe.agda:9:1: typing: module not found: Agda.Builtin.Reflection
-ex20_value_term_roundtrip	accept	rejected	ch49_reflection/ex20_value_term_roundtrip.agda:11:1: typing: module not found: Agda.Builtin.Reflection
+ex14_define_undeclared	reject	unsupported	ch49_reflection/ex11_define_declared.agda:31:1: typing: unsupported: reflection
+ex15_inspect_definitions	accept	unsupported	ch49_reflection/ex15_inspect_definitions.agda:25:14: typing: unsupported: reflection
+ex16_catch_failures	accept	unsupported	ch49_reflection/ex16_catch_failures.agda:20:9: typing: unsupported: reflection
+ex17_recursive_metaprogram	reject	unsupported	ch49_reflection/ex17_recursive_metaprogram.agda:13:1: typing: unsupported: macros
+ex18_exec_needs_flag	reject	rejected	ch49_reflection/ex18_exec_needs_flag.agda:11:1: typing: module not found: Agda.Builtin.Reflection.External
+ex19_axiom_under_safe	reject	unsupported	ch49_reflection/ex19_axiom_under_safe.agda:16:1: typing: unsupported: reflection
+ex20_value_term_roundtrip	accept	unsupported	ch49_reflection/ex20_value_term_roundtrip.agda:20:7: typing: unsupported: reflection

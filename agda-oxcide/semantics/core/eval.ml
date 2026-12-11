@@ -277,6 +277,7 @@ and apply_definition st id definition arguments =
       | Strict strict, _ -> apply_strict st id strict arguments
       | Text_operation operation, _ -> apply_text st id operation arguments
       | Word_operation operation, _ -> apply_word st id operation arguments
+      | Name_operation operation, _ -> apply_name st id operation arguments
       | Conversion_injective (_, refl), _ ->
           apply_injective st id refl arguments
       | (Interval_min | Interval_max), [ left; right ] ->
@@ -423,6 +424,48 @@ and apply_text st id operation arguments =
             charge st size;
             boolean (equal_text left left_start right right_start))
       | _ -> blocked left right)
+  | _ -> VDef (id, spine_of arguments)
+
+(* Agda qualifies the constructor of a datatype by the datatype, whose module
+   holds it. A record's constructor belongs to the enclosing module. *)
+and qualified_name st id =
+  let name = (global st id).name in
+  match (global st id).definition with
+  | Constructor { datatype; _ }
+    when match (global st datatype).definition with
+         | Datatype { record; _ } -> not record
+         | _ -> false ->
+      let parts = String.split_on_char '.' name in
+      (global st datatype).name ^ "." ^ List.nth parts (List.length parts - 1)
+  | _ -> name
+
+(* Names compare by the globals they denote. Agda orders them by their
+   internal identifiers, which agx's global numbering stands in for, and
+   shows them qualified. *)
+and apply_name st id operation arguments =
+  let blocked value =
+    let blocker =
+      match value with
+      | VFlex (meta, _) | VBlocked (_, _, meta) -> meta
+      | _ -> rigid
+    in
+    VBlocked (id, spine_of arguments, blocker)
+  in
+  match (operation, arguments) with
+  | Show_name, [ name ] -> (
+      tick st;
+      match force st name with
+      | VLit (Name name) -> VLit (text (qualified_name st name))
+      | name -> blocked name)
+  | (Name_equal | Name_less), [ left; right ] -> (
+      tick st;
+      match (force st left, force st right) with
+      | VLit (Name left), VLit (Name right) ->
+          let value =
+            if operation = Name_equal then left = right else left < right
+          in
+          VCon ((if value then st.bool_true else st.bool_false), [])
+      | VLit (Name _), other | other, _ -> blocked other)
   | _ -> VDef (id, spine_of arguments)
 
 and apply_word st id operation arguments =
