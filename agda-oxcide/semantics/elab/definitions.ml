@@ -292,6 +292,17 @@ let after_let_group e ctx before =
     in
     shadows [] e.defined
 
+(* As in Agda's [LetDef], a function bound by a let has one clause, without
+   [with], [rewrite], or [where], and with a right-hand side. *)
+let let_function e head (clauses : (int * Parse.clause * _) list) =
+  match clauses with
+  | [ (_, clause, _) ]
+    when clause.withs = [] && clause.rewrites = [] && clause.using_ = []
+         && clause.with_patterns = [] && clause.where_ = None
+         && clause.rhs <> None ->
+      ()
+  | _ -> fail e head "not a valid let binding"
+
 let rec define_clauses e ctx clauses (on_anonymous @ local) =
   match clauses with
   | [] -> ()
@@ -324,6 +335,7 @@ let rec define_clauses e ctx clauses (on_anonymous @ local) =
           let mine, rest = own [] clauses in
           (match function_of e name with
           | Some id ->
+              if e.shadowing then let_function e head mine;
               (* Like upstream, the clauses of an irrelevant definition
                  can use irrelevant definitions; irrelevant variables stay
                  unusable without --irrelevant-projections. *)

@@ -1,6 +1,6 @@
 ex01_letbound_function	accept	accepted
 ex02_reject_recursive_letbinding	reject	rejected	ch10_letandwhere/ex02_reject_recursive_letbinding.agda:13:9: typing: termination checking failed for loop: a recursive call does not decrease any argument
-ex03_reject_letbinding_datatype_match	reject	accepted
+ex03_reject_letbinding_datatype_match	reject	rejected	ch10_letandwhere/ex03_reject_letbinding_datatype_match.agda:13:9: typing: not a valid let binding
 ex04_letbound_recordtype_match	accept	accepted
 ex05_sequential_letbindings	accept	accepted
 ex06_letbindings_substituted	accept	accepted

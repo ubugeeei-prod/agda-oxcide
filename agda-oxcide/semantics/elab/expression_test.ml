@@ -564,7 +564,22 @@ pair x y = x ∷ y ∷ []
 e : List ℕ
 e = pair {_} 1 2
 |};
-      rejects "a : ℕ\na = let x = true in x\n" "!=<");
+      rejects "a : ℕ\na = let x = true in x\n" "!=<";
+      (* A let-bound function has a single clause. *)
+      rejects
+        "a : ℕ\n\
+         a = let pred : ℕ → ℕ\n\
+        \        pred zero = zero\n\
+        \        pred (suc m) = m\n\
+        \    in pred 3\n"
+        "not a valid let binding";
+      rejects
+        "a : ℕ\n\
+         a = let f : ℕ → ℕ\n\
+        \        f n = m\n\
+        \          where m = n\n\
+        \    in f 3\n"
+        "not a valid let binding");
   it "should check explicit instance arguments" (fun () ->
       accepts
         {|
