@@ -1,0 +1,11 @@
+owned/rejected/universes/large_box.agda:6:9: typing: this constructor does not fit in the universe of its datatype
+owned/rejected/universes/large_parameter.agda:6:11: typing: this constructor does not fit in the universe of its datatype
+owned/rejected/universes/large_sigma.agda:6:10: typing: this constructor does not fit in the universe of its datatype
+owned/rejected/universes/large_wrapper.agda:5:1: typing: a field does not fit in the universe of its record
+owned/rejected/universes/level_escape.agda:8:11: typing: Set ℓ !=< Set
+owned/rejected/universes/level_join.agda:8:16: typing: Set (a ⊔ b) !=< Set a
+owned/rejected/universes/level_member.agda:7:1: typing: a field does not fit in the universe of its record
+owned/rejected/universes/level_successor.agda:11:11: typing: Set (lsuc ℓ) !=< Set ℓ
+owned/rejected/universes/omega_small.agda:8:9: typing: Setω !=< Set₁
+owned/rejected/universes/set_type.agda:6:8: typing: Set₁ !=< Set
+owned/rejected/universes/shape_level.agda:11:27: typing: Set₁ !=< Set
