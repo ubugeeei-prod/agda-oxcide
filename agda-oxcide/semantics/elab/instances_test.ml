@@ -750,4 +750,95 @@ postulate
       in
       rejects (solved "") "no instance found for C 0";
       accepts (solved "instance\n  i0 : C 0\n  i0 = c0\n");
-      rejects (solved "instance\n  i1 : C 0\n  i1 = c1\n") "c1 !=< c0")
+      rejects (solved "instance\n  i1 : C 0\n  i1 = c1\n") "c1 !=< c0");
+  let ready =
+    {|
+record Ready (n : ℕ) : Set where
+
+instance
+  ready : {n : ℕ} → Ready (suc n)
+  ready = record {}
+
+P : (n : ℕ) → .{{Ready n}} → Set
+P n = ℕ
+
+variable m : ℕ
+|}
+  in
+  it "should search for erased instances in a generalized signature" (fun () ->
+      (* Each module is checked or rejected as pinned Agda 2.8.0 does. *)
+      accepts (ready ^ "g : P 1 → m ≡ m → ℕ\ng _ _ = 0\n");
+      accepts (ready ^ "g : {{r : Ready m}} → P m → ℕ\ng _ = 0\n");
+      accepts
+        (ready
+       ^ "module M (k : ℕ) {{r : Ready k}} where\n\
+         \  g : P k → m ≡ m → ℕ\n\
+         \  g _ _ = 0\n");
+      accepts
+        (ready
+       ^ {|
+h : ℕ → ℕ
+h k = k
+  where
+    instance
+      local : Ready 7
+      local = record {}
+    g : P 7 → m ≡ m → ℕ
+    g _ _ = 0
+|}
+        );
+      rejects (ready ^ "g : P 0 → m ≡ m → ℕ\ng _ _ = 0\n") "no instance found";
+      (* agx searches only datatypes and records here; Agda finds no
+         instance of the postulate either. *)
+      rejects
+        (ready
+       ^ {|
+postulate C : ℕ → Set
+Q : (n : ℕ) → .{{C n}} → Set
+Q n = ℕ
+g : Q 1 → m ≡ m → ℕ
+g _ _ = 0
+|}
+        )
+        "without a datatype or record head");
+  it "should search classes that are variables, constructors, and fields"
+    (fun () ->
+      accepts
+        {|
+id′ : {A : Set} → {{A}} → A
+id′ {{a}} = a
+
+use : {A : Set} → {{a : A}} → A
+use = id′
+|};
+      (* A local instance whose type has no class is no candidate. *)
+      accepts (ready ^ "f : {{A : Set}} → {{r : Ready 3}} → P 3 → ℕ\nf _ = 0\n");
+      let constructor =
+        {|
+data D : Set where
+  instance c : D
+
+get : {{D}} → D
+get {{d}} = d
+
+t : get ≡ c
+t = refl
+|}
+      in
+      accepts constructor;
+      accepts ~options:"{-# OPTIONS --no-qualified-instances #-}\n" constructor;
+      accepts
+        (ready
+       ^ {|
+record Pack : Set where
+  field
+    {{inner}} : Ready 1
+open Pack
+
+use : Pack → ℕ
+use p = f
+  where
+    f : {{Ready 1}} → ℕ
+    f = 0
+|}
+        ))
