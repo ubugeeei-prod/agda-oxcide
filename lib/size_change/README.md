@@ -10,11 +10,14 @@ The call graph is closed under composition. The functions pass when every
 idempotent call from a function to itself strictly decreases an argument in its
 own position. Lexicographic and permuted descent need no special case.
 
-Matrices are immutable strings of cells, so comparing and hashing them does not
-follow pointers. The scalar operations `compose_order`, `best`, and `get` are
-checked `[@zero_alloc]`. The closure can grow exponentially in the arity, so
-the number of distinct calls is bounded; reaching the bound raises
-`Resource_exhausted`, distinct from a failed check.
+Matrices are immutable. Small matrices keep one byte per cell in a string;
+larger ones keep only the known cells of each row, packed into integer arrays,
+so comparing and hashing either form does not follow pointers. `matrix_rows`
+takes only the known cells of each row, in column order. The scalar
+operations `compose_order`, `best`, and `get` are checked `[@zero_alloc]`.
+The closure can grow exponentially in the arity, so the number of distinct
+calls is bounded; reaching the bound raises `Resource_exhausted`, distinct
+from a failed check.
 
 The safe model proves the algebra the closure relies on: composition is a
 monoid with a zero, the better-of operation is a semilattice, composition
