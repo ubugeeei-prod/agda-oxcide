@@ -1,6 +1,9 @@
+owned/rejected/metas/goal_type.agda:10:9: typing: unsolved goal
 owned/rejected/metas/missing_value.agda:16:5: typing: unsolved metavariable: this implicit argument cannot be inferred
+owned/rejected/metas/named_underscore_domain.agda:10:10: typing: unsolved metavariable: this implicit argument cannot be inferred
 owned/rejected/metas/pending_goal.agda:8:9: typing: unsolved goal
 owned/rejected/metas/pending_hole.agda:8:11: typing: unsolved goal
+owned/rejected/metas/unconstrained_list.agda:11:9: typing: unsolved metavariable: this implicit argument cannot be inferred
 owned/rejected/metas/unsolved_domain.agda:7:10: typing: unsolved metavariable: this implicit argument cannot be inferred
 owned/rejected/metas/unsolved_implicit.agda:11:13: typing: unsolved metavariable: this implicit argument cannot be inferred
 owned/rejected/metas/unsolved_meta.agda:8:9: typing: unsolved metavariable: this implicit argument cannot be inferred
