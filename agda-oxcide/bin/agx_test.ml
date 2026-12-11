@@ -1049,4 +1049,35 @@ int main(void) { return agx_entry() == 42 ? 0 : 1; }
           in
           containing failed.stderr "host cc exited with status 1";
           require (not (Sys.file_exists output)) "failed link was published";
-          equal_int ~expected:1 (Array.length (Sys.readdir directory))))
+          equal_int ~expected:1 (Array.length (Sys.readdir directory))));
+  it "should reject incomplete build and language server arguments" (fun () ->
+      List.iter
+        (fun arguments ->
+          let result = run_with_exit 2 arguments in
+          equal_string ~expected:"" result.stdout;
+          containing result.stderr "build requires -o OUTPUT")
+        [
+          [ "build"; "-" ];
+          [ "build"; "-o"; "-"; "-" ];
+          [ "build"; "-o"; ""; "-" ];
+        ];
+      containing (run_with_exit 0 [ "build"; "--help" ]).stdout
+        "Usage: agx build";
+      containing (run_with_exit 2 [ "lsp"; "--include"; "" ]).stderr
+        "lsp expects up to 64 nonempty include directories";
+      let many =
+        List.concat_map
+          (fun index -> [ "--include"; "dir" ^ string_of_int index ])
+          (List.init 65 Fun.id)
+      in
+      containing (run_with_exit 2 ("lsp" :: many)).stderr
+        "lsp expects up to 64 nonempty include directories");
+  it "should report lexical nesting exhaustion as a tooling limit" (fun () ->
+      let input = String.concat "" (List.init 300 (fun _ -> "{- ")) in
+      List.iter
+        (fun command ->
+          let result = run_with_exit ~input 3 [ command; "-" ] in
+          equal_string ~expected:"" result.stdout;
+          equal_string ~expected:"<stdin>: resource: tooling budget exhausted\n"
+            result.stderr)
+        [ "fmt"; "lint" ])
