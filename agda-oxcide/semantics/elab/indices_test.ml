@@ -278,6 +278,42 @@ J : {A : Set} {x : A} (P : (y : A) → x ≡ y → Set) → P x refl →
     {y : A} (p : x ≡ y) → P y p
 J P base refl = base
 |});
+  it "should delete equal text literals only with K" (fun () ->
+      let without_k = "{-# OPTIONS --without-K #-}\n" in
+      (* A natural literal is a constructor form: injectivity, not deletion. *)
+      accepts ~options:without_k
+        "unique : (p : 3 ≡ 3) → p ≡ refl\nunique refl = refl\n";
+      let string =
+        "open import Agda.Builtin.String\n\
+         unique : (p : \"a\" ≡ \"a\") → p ≡ refl\n\
+         unique refl = refl\n"
+      in
+      accepts string;
+      rejects ~options:without_k string "without K";
+      rejects ~options:without_k
+        "open import Agda.Builtin.Char\n\
+         unique : (p : 'a' ≡ 'a') → p ≡ refl\n\
+         unique refl = refl\n"
+        "without K");
+  it "should compare a string slice with an equal literal" (fun () ->
+      rejects
+        {|
+open import Agda.Builtin.Char
+open import Agda.Builtin.String
+open import Agda.Builtin.Maybe
+open import Agda.Builtin.Sigma
+
+rest : Maybe (Σ Char (λ _ → String)) → String
+rest nothing = ""
+rest (just (_ , tail)) = tail
+
+data D : String → Set where
+  d : D "bc"
+
+bad : D (rest (primStringUncons "abc")) → ⊥
+bad ()
+|}
+        "not absurd");
   it "should refine eta-expanded function indices without K" (fun () ->
       let options = "{-# OPTIONS --without-K #-}\n" in
       accepts ~options

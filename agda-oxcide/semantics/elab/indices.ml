@@ -186,9 +186,18 @@ let rec unify_indices e ctx ~flexible equations =
               else List.combine left_fields right_fields @ rest
             in
             unify_indices e ctx ~flexible equations
-      | VLit left, VLit right ->
-          if left = right then unify_indices e ctx ~flexible rest
-          else Impossible
+      | VLit left, VLit right -> (
+          if
+            (* A text literal can be a slice of a longer string, so equal
+             literals need not be structurally equal. A natural is a
+             constructor form and is decided by injectivity. Equal strings,
+             characters, or words are deleted as Agda does, which needs K. *)
+            not (Core.equal_literals left right)
+          then Impossible
+          else
+            match left with
+            | Nat _ -> unify_indices e ctx ~flexible rest
+            | Text _ | Character _ | Word _ -> reflexive ())
       | VLit (Nat number), VCon (constructor, fields)
       | VCon (constructor, fields), VLit (Nat number) -> (
           match (builtin e "ZERO", builtin e "SUC", fields) with

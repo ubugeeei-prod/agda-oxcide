@@ -80,6 +80,34 @@ diagnostic, 161 modules in all. It gave the same exit status and the same
 first diagnostic for each, so the change rejects no module that the base
 accepts.
 
+## Literal equations
+
+The same unifier compared two literals with OCaml's structural `=`. A text
+literal is a `Text (bytes, start)` slice. `primStringUncons "abc"` returns
+its tail as `("abc", 1)`, which is not structurally equal to the literal
+`("bc", 0)` even though both are the string "bc". The unifier reported
+`Impossible` for `D (rest (primStringUncons "abc"))` against `d : D "bc"`,
+so `bad ()` checked and `bad d : ⊥` followed, with K or without it.
+Literals are now compared with `Core.equal_literals`, the same equality
+that conversion uses.
+
+Equal literals other than naturals were also deleted without regard to
+`--without-K`. Agda reads a natural literal as its `zero`/`suc` form
+(`eqConstructorForm`), so `3 = 3` is solved by injectivity and needs no K.
+A string, character, or word literal has no constructor form, so Agda's
+`literalStrategy` turns `l = l` into a `Deletion` step that K must allow.
+Under `--without-K`, pinned Agda rejects `unique : (p : "a" ≡ "a") → p ≡ refl`
+with `SplitError.UnificationStuck`. agx accepted it. Equal non-natural
+literals now take the existing reflexive path, which reports the
+equation as undecided without K.
+
+| Fixture | Agda 2.8.0 | agx before | agx after |
+| --- | --- | --- | --- |
+| `rejected/unification/string_slice.agda` (proves ⊥) | ShouldBeEmpty | accepted | rejected: the constructor d applies |
+| `rejected/unification/string_without_k.agda` | SplitError.UnificationStuck | accepted | rejected: without K |
+| `rejected/unification/char_without_k.agda` | SplitError.UnificationStuck | accepted | rejected: without K |
+| `unique : (p : 3 ≡ 3) → p ≡ refl` under `--without-K` (unit case) | accepted | accepted | accepted |
+
 ## Open
 
 - The eta-record cycle above.
