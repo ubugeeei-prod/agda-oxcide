@@ -232,8 +232,40 @@ main-nothing w as none with parse as [] in eq
 ... | request f fs with trans (sym none) (parse-files as f fs eq)
 ... | ()
 
--- Arguments are modelled as already classified words and a file as the
--- outcome of processing it. This does not prove that option values are read
--- correctly, the file-count rules, that budgets are shared between files, that
--- input stays within its byte limit, or that a verdict is right. It is not a
--- refinement proof of the OxCaml code; the executable cases run the binary.
+------------------------------------------------------------------------
+-- Serial checks carry the remaining allowance from one file to the next.
+
+record Resources : Set where
+  constructor resources
+  field
+    bytes steps : ℕ
+
+spend : (available needed : ℕ) → Maybe ℕ
+spend available zero = just available
+spend zero (suc needed) = nothing
+spend (suc available) (suc needed) = spend available needed
+
+charge : (available needed : Resources) → Maybe Resources
+charge (resources bytes steps) (resources used work) with spend bytes used | spend steps work
+... | just remainingBytes | just remainingSteps = just (resources remainingBytes remainingSteps)
+... | _ | _ = nothing
+
+charge-files : (ℕ → Resources) → Resources → List ℕ → Maybe Resources
+charge-files cost available [] = just available
+charge-files cost available (input ∷ inputs) with charge available (cost input)
+... | nothing = nothing
+... | just remaining = charge-files cost remaining inputs
+
+-- Replaying exact charges preserves both exhaustion and the remaining allowance.
+same-batch-charge : ∀ fresh cached available inputs →
+  (∀ input → fresh input ≡ cached input) →
+  charge-files fresh available inputs ≡ charge-files cached available inputs
+same-batch-charge fresh cached available [] same = refl
+same-batch-charge fresh cached available (input ∷ inputs) same
+  rewrite same input with charge available (cached input)
+... | nothing = refl
+... | just remaining = same-batch-charge fresh cached remaining inputs same
+
+-- Arguments are modelled as classified words and each file by its outcome
+-- and resource charge. The executable cases check option parsing and compare
+-- the actual verdicts and charges of cold and cached checks.

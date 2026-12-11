@@ -556,10 +556,16 @@ let execute ~reader
         | Ok () -> 0
         | Error failure -> write_failure failure
       else
+        let cache =
+          (* An import's checked image can first help its third use. *)
+          match files.rest with
+          | [] | [ _ ] -> None
+          | _ -> Some (Check.import_cache ())
+        in
         process_inputs
           (fun ~path ~display source ->
             let+ checked =
-              check_source ~read_import ~max_bytes ~includes budget ~path
+              check_source ?cache ~read_import ~max_bytes ~includes budget ~path
                 ~display source
             in
             write_stdout (check_summary budget display checked))

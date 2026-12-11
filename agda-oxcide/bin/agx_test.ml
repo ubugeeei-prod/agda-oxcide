@@ -364,6 +364,33 @@ bad p = value p
           [ "check"; "--jobs"; "4"; identity; "-"; identity ]
       in
       containing result.stdout "<stdin> (1 definitions)");
+  it "should charge reused imports against the serial step allowance" (fun () ->
+      Exec.with_directory (fun directory ->
+          let file name source =
+            let path = Filename.concat directory (name ^ ".agda") in
+            write path ("module " ^ name ^ " where\n" ^ source);
+            path
+          in
+          let identity index =
+            Printf.sprintf "f%d : (A : Set) → A → A\nf%d A x = x\n" index index
+          in
+          ignore (file "Shared" (String.concat "" (List.init 192 identity)));
+          let root name = file name "open import Shared\nU : Set₁\nU = Set\n" in
+          let preceding = List.map root [ "First"; "Second"; "Third" ] in
+          let roots = preceding @ [ root "Fourth" ] in
+          let check status steps =
+            let options = [ "--jobs"; "1"; "--diagnostics"; "compact" ] in
+            run_with_exit status
+              ([ "check"; "--max-steps"; steps ] @ options @ roots)
+          in
+          ignore (check 0 "6000");
+          (* The fourth file still pays for its already checked import. *)
+          let limited = check 3 "4800" in
+          let summary path = "checked " ^ path ^ " (1 definitions)\n" in
+          equal_string
+            ~expected:(String.concat "" (List.map summary preceding))
+            limited.stdout;
+          containing limited.stderr "Fourth.agda:1:1: resource:"));
   it "should resolve imports from a parsed qualified module header" (fun () ->
       Exec.with_directory (fun directory ->
           let nested = Filename.concat directory "Nested" in
