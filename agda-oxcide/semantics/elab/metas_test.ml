@@ -622,6 +622,51 @@ bad n = probe n _
      a variable outside it, or a repeated variable that the right-hand
      side mentions leaves several solutions or none, and the input is
      refused. Pinned Agda 2.8.0 gives the same answers. *)
+  it "should compare stuck spines only as the stuck spine model allows"
+    (fun () ->
+      (* [StuckSpines] in unify.agda (decision 0505). Pinned Agda 2.8.0
+         gives the same three answers. *)
+      let recursive = {|
+g : ℕ → ℕ
+g zero = zero
+g (suc n) = g n
+|} in
+      (* The suc clause returns a call of g, so g ?m = g x has the second
+         solution suc x, which a later argument forces. *)
+      accepts
+        (recursive
+       ^ {|
+pick : (x : ℕ) {m : ℕ} → g m ≡ g x → m ≡ suc x → ℕ
+pick x _ _ = x
+
+use : ℕ → ℕ
+use x = pick x refl refl
+|}
+        );
+      rejects
+        (recursive
+       ^ {|
+pick : (x : ℕ) {m : ℕ} → g m ≡ g x → ℕ
+pick x _ = x
+
+use : ℕ → ℕ
+use x = pick x refl
+|}
+        )
+        "unsolved metavariable";
+      (* No clause of h returns a call of h, so x is the only solution. *)
+      accepts
+        {|
+h : ℕ → ℕ
+h zero = zero
+h (suc n) = suc (suc n)
+
+pick : (x : ℕ) {m : ℕ} → h m ≡ h x → ℕ
+pick x _ = x
+
+use : ℕ → ℕ
+use x = pick x refl
+|});
   it "should solve metavariables exactly in the pattern fragment model"
     (fun () ->
       let pick spine family body =

@@ -28,8 +28,28 @@ bodies `on-zero` and `on-suc`.
   are the same stuck call, though `suc x` and `x` differ, so solving
   `g ?m ≡ g x` with `?m := x` would lose the solution `suc x`.
 
+## Conformance test
+
+The `metas_test.ml` case "should compare stuck spines only as the stuck
+spine model allows" checks three programs:
+
+- With the g above, `g ?m ≡ g x` is postponed, and a later argument
+  `?m ≡ suc x` solves it. agx accepts.
+- With only `g ?m ≡ g x`, the metavariable stays unsolved. agx rejects.
+- With `h zero = zero`, `h (suc n) = suc (suc n)`, `h ?m ≡ h x` is solved
+  with `?m := x`. agx accepts.
+
+Pinned Agda 2.8.0 gives the same three answers. A further probe,
+`k y zero = y`, `k y (suc n) = suc y` with `k (k b x) ?m ≡ k b x`, has the
+solution `?m := zero`, because the zero clause returns the fixed argument,
+itself a call of k. Pinned Agda and agx both leave it unsolved rather than
+comparing spines and failing. The condition must therefore be checked
+after the fixed arguments are substituted, as `returns_distinct_head` does
+with its `~fixed` spine.
+
 ## Scope
 
 The model omits further arguments that are not fixed, other heads,
 clauses that match deeper than one constructor, and how definitional
-equality is decided. This is a specification proof. It is not a refinement proof about `unify.ml`.
+equality is decided. This is a specification proof and a conformance test
+on three programs. It is not a refinement proof about `unify.ml`.
