@@ -36,9 +36,10 @@ declarations, pragmas as
 opaque tokens, dependent telescopes, quantifiers, lambdas, absurd and extended
 lambdas, `let`, record expressions and updates, dot/as/absurd patterns, named
 and instance arguments, with, rewrite, where blocks, irrefutable lambda binder
-patterns, and layout-delimited `do` blocks with ordinary and pattern binds and
-sequencing. A parenthesized `i = i0` is a cubical face constraint; the
-checker refuses it until interval types exist.
+patterns, and layout-delimited `do` blocks with ordinary and pattern binds,
+`where` alternatives of a bind, `let` statements, and sequencing. A
+parenthesized `i = i0` is a cubical face constraint; the checker refuses it
+until interval types exist.
 
 Instance arguments and binders accept both `{{ … }}` and `⦃ … ⦄`. The
 concrete tree retains written `@0` and `@erased` annotations for syntax
@@ -46,11 +47,10 @@ consumers. The checker reports unsupported erasure when it encounters one.
 An inline `with` item keeps its pattern, arrow token, and scrutinee.
 Adjacent inline items share one coverage problem during elaboration.
 
-The parser rejects `let` statements, `where` alternatives of a bind, and
-explicit braces within `do` blocks. Idiom brackets accept `⦇ … ⦈` and the
-adjacent ASCII `(| … |)`, without alternatives. Other forms that report a
-syntax error include floating-point literals, reflection declarations, and
-other modality annotations. Nesting depth and node count are bounded.
+The parser rejects explicit braces within `do` blocks. Idiom brackets accept
+`⦇ … ⦈` and the adjacent ASCII `(| … |)`, without alternatives. Other forms
+that report a syntax error include floating-point literals, reflection
+declarations, and other modality annotations. Nesting depth and node count are bounded.
 
 The safe cursor model proves the column rule and the packed entry round trip.
 Executable cases exercise their use and check the behavior of supported forms.

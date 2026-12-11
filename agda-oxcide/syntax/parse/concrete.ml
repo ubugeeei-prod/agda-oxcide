@@ -35,9 +35,17 @@ and form =
 
 and do_statement =
   | Do_then of expr
+  (* [let ds] without [in]: [ds] are in scope for the rest of the block. *)
+  | Do_let of int * declaration list
   | Do_bind of { name : int; arrow : int; value : expr }
-  (* [p ← e] with a pattern [p] that is not a single name. *)
-  | Do_match of { pattern : expr; arrow : int; value : expr }
+  (* [p ← e] with a pattern [p] that is not a single name, or any bind
+     followed by [where] and the clauses for the values [p] does not match. *)
+  | Do_match of {
+      pattern : expr;
+      arrow : int;
+      value : expr;
+      alternatives : lam_clause list;
+    }
 
 and module_assignment = {
   module_name : expr;

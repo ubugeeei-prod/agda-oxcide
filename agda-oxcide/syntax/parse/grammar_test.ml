@@ -428,6 +428,34 @@ let () =
           equal_string ~expected:"←" (Lex.text cursor.tokens applied.arrow);
           equal_string ~expected:"g a" (text applied.value)
       | _ -> fail "the pattern binds were not kept in source order");
+  it "should keep the alternatives of a bind in a do block" (fun () ->
+      let cursor =
+        cursor
+          "do\n\
+          \  just y ← m where nothing → n\n\
+          \  z ← k y\n\
+          \    where suc w → w\n\
+          \          zero → o\n\
+          \  f z"
+      in
+      let text = Concrete.name_text cursor.tokens in
+      match (Grammar.expression cursor).form with
+      | Concrete.Do
+          ( [
+              Do_match { pattern; alternatives = [ nothing ]; _ };
+              Do_match
+                {
+                  pattern = { form = Concrete.Ident; _ } as name;
+                  alternatives = [ { patterns = [ successor ]; _ }; _ ];
+                  _;
+                };
+            ],
+            _ ) ->
+          equal_string ~expected:"just y" (text pattern);
+          equal_string ~expected:"nothing" (text (List.hd nothing.patterns));
+          equal_string ~expected:"z" (text name);
+          equal_string ~expected:"suc w" (text successor)
+      | _ -> fail "the binds and alternatives were not kept");
   it "should ensure that malformed expressions are errors" (fun () ->
       rejects "" "expected an expression";
       rejects "(x" "expected right_paren";
@@ -449,9 +477,10 @@ let () =
       rejects "do x ←" "a do bind needs an expression";
       rejects "do x ← m" "a do block must end with an expression";
       rejects "do\n  ← m\n  x" "a do bind needs a pattern";
-      rejects "do\n  x ← m\n    where b → n\n  x"
-        "unsupported syntax: where clauses";
-      rejects "do\n  let x = m\n  x" "unsupported syntax: let statement";
+      rejects "do\n  m\n    where b → n\n  x"
+        "a where block in a do block needs a bind";
+      rejects "do\n  x ← m\n    where\n  x" "expected lambda clauses";
+
       rejects "do { x ; y }" "unsupported syntax: explicit braces";
       let parse max_depth block =
         Grammar.expression

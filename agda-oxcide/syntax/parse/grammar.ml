@@ -633,12 +633,60 @@ and do_block cursor =
       node cursor first (Do (List.rev statements, result))
   | (Do_bind { arrow; _ } | Do_match { arrow; _ }) :: _ ->
       fail_at arrow "a do block must end with an expression"
+  | Do_let (token, _) :: _ ->
+      fail_at token "a do block must end with an expression"
   | [] -> fail cursor "a do block needs a statement"
 
 and do_statement cursor =
-  if keyword cursor "let" then unsupported cursor "let statement in a do block";
+  if keyword cursor "let" then
+    let first = take cursor in
+    let declarations = block cursor cursor.declaration in
+    if keyword cursor "in" then
+      (* [let ds in e] is an ordinary expression statement. *)
+      Do_then (let_body cursor first declarations)
+    else (
+      if declarations = [] then fail cursor "expected a declaration";
+      Do_let (first, declarations))
+  else do_statement_after_let cursor
+
+and do_statement_after_let cursor =
+  let statement = do_bind cursor in
+  if keyword cursor "where" then (
+    let where = take cursor in
+    (* Each alternative matches the one bound value: [suc k → e] is the
+       pattern [suc k], not two arguments. *)
+    let alternative cursor =
+      match lambda_clause cursor ~closing:Lex.End with
+      | { patterns = first :: _ :: _ as atoms; body } ->
+          let last = List.nth atoms (List.length atoms - 1) in
+          spend cursor;
+          {
+            patterns =
+              [
+                { first = first.first; last = last.last; form = Raw_app atoms };
+              ];
+            body;
+          }
+      | clause -> clause
+    in
+    let alternatives = block cursor alternative in
+    if alternatives = [] then fail cursor "expected lambda clauses";
+    match statement with
+    | Do_bind { name; arrow; value } ->
+        let form =
+          if Lex.kind cursor.tokens name = Lex.Underscore then Underscore
+          else Ident
+        in
+        spend cursor;
+        let pattern = { first = name; last = name; form } in
+        Do_match { pattern; arrow; value; alternatives }
+    | Do_match bind -> Do_match { bind with alternatives }
+    | Do_then _ | Do_let _ ->
+        fail_at where "a where block in a do block needs a bind")
+  else statement
+
+and do_bind cursor =
   let statement = expression cursor in
-  if keyword cursor "where" then unsupported cursor "where clauses in a do bind";
   let arrow (expr : expr) =
     expr.first = expr.last
     &&
@@ -689,6 +737,7 @@ and do_statement cursor =
                   pattern;
                   arrow = separator.first;
                   value = bound_value separator rest;
+                  alternatives = [];
                 }
           | _ -> fail_at separator.first "a do bind needs a pattern"))
   | _ -> Do_then statement

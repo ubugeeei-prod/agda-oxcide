@@ -303,14 +303,25 @@ let rec expression output depth role (value : Parse.expr) =
       List.iter
         (function
           | Parse.Do_then value -> nested "then" value
+          | Parse.Do_let (token, declarations) ->
+              token_ref output (depth + 1) "let" token;
+              List.iter (declaration output (depth + 2)) declarations
           | Parse.Do_bind { name; arrow; value } ->
               token_ref output (depth + 1) "bind" name;
               token_ref output (depth + 2) "arrow" arrow;
               expression output (depth + 2) "value" value
-          | Parse.Do_match { pattern; arrow; value } ->
+          | Parse.Do_match { pattern; arrow; value; alternatives } ->
               nested "match" pattern;
               token_ref output (depth + 2) "arrow" arrow;
-              expression output (depth + 2) "value" value)
+              expression output (depth + 2) "value" value;
+              List.iter
+                (fun (clause : Parse.lam_clause) ->
+                  row output (depth + 2) "alternative";
+                  List.iter
+                    (expression output (depth + 3) "pattern")
+                    clause.patterns;
+                  Option.iter (expression output (depth + 3) "body") clause.body)
+                alternatives)
         statements;
       nested "result" body
 

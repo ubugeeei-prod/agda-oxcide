@@ -159,3 +159,14 @@ pick-named k = k {ℕ} {7}
 
 pick-named-β : pick-named (λ {B = b} → b) ≡ 7
 pick-named-β = refl
+
+-- A let statement in a do block scopes over the statements after it.
+let-do : ℕ → ℕ
+let-do n = do
+  let m = suc n
+  k ← m
+  let r = suc k
+  r
+
+let-do-β : let-do 1 ≡ 3
+let-do-β = refl

@@ -246,6 +246,51 @@ sum = refl
       rejects
         (apply ^ "wrong : ℕ\nwrong = apply (λ {C = c} → c)\n")
         "a lambda cannot have the type");
+  it "should match the alternatives of a bind and scope do lets" (fun () ->
+      accepts
+        {|
+open import Agda.Builtin.Maybe
+
+_>>=_ : {A B : Set} → Maybe A → (A → Maybe B) → Maybe B
+nothing >>= _ = nothing
+just x >>= k = k x
+
+pred? : ℕ → Maybe ℕ
+pred? zero = nothing
+pred? (suc n) = just n
+
+twice : ℕ → Maybe ℕ
+twice n = do
+  just m ← just (pred? n) where nothing → just 100
+  zero ← pred? m
+    where suc k → just k
+  let r = m + 1
+      s = r + r
+  just s
+
+values : twice 5 ≡ just 2
+values = refl
+
+fallback : twice 0 ≡ just 100
+fallback = refl
+
+doubled : twice 2 ≡ just 4
+doubled = refl
+|};
+      rejects
+        {|
+open import Agda.Builtin.Maybe
+
+_>>=_ : {A B : Set} → Maybe A → (A → Maybe B) → Maybe B
+nothing >>= _ = nothing
+just x >>= k = k x
+
+partial : Maybe ℕ → Maybe ℕ
+partial m = do
+  just n ← just m where just _ → nothing
+  just n
+|}
+        "incomplete pattern matching");
   it "should take a record apart in a do bind and refuse other patterns"
     (fun () ->
       let pair =

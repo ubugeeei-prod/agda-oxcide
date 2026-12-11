@@ -53,6 +53,7 @@ let rec generalized e ctx bound (expr : Parse.expr) found =
       let bound, found =
         List.fold_left
           (fun (bound, found) -> function
+            | Parse.Do_let _ -> (bound, found)
             | Parse.Do_then action ->
                 let found = generalized_name e ctx bound "_>>_" found in
                 (bound, generalized e ctx bound action found)
@@ -60,9 +61,17 @@ let rec generalized e ctx bound (expr : Parse.expr) found =
                 let found = generalized_name e ctx bound "_>>=_" found in
                 let found = generalized e ctx bound value found in
                 (text e name :: bound, found)
-            | Parse.Do_match { value; _ } ->
+            | Parse.Do_match { value; alternatives; _ } ->
                 let found = generalized_name e ctx bound "_>>=_" found in
                 let found = generalized e ctx bound value found in
+                let found =
+                  List.fold_left
+                    (fun found (clause : Parse.lam_clause) ->
+                      match clause.body with
+                      | Some body -> generalized e ctx bound body found
+                      | None -> found)
+                    found alternatives
+                in
                 (bound, found))
           (bound, found) statements
       in

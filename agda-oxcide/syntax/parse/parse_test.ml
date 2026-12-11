@@ -159,6 +159,29 @@ two = Set
               ()
           | _ -> fail "the face constraint was not a pattern of the clause")
       | _ -> fail "the clause was split");
+  it "should scope a do block's lets over the statements after them" (fun () ->
+      (match
+         declarations
+           "f = do\n  let a = y\n      b = z\n  g a\n  let c = a in h c\n"
+       with
+      | [ declaration ] -> (
+          match clause declaration with
+          | {
+           rhs =
+             Some
+               {
+                 form =
+                   Parse.Do
+                     ( [ Parse.Do_let (_, [ _; _ ]); Parse.Do_then _ ],
+                       { form = Parse.Let ([ _ ], _); _ } );
+                 _;
+               };
+           _;
+          } ->
+              ()
+          | _ -> fail "the do lets were not kept in order")
+      | _ -> fail "the do block was split");
+      rejects "f = do\n  let x = m\n" "a do block must end with an expression");
   it "should read consecutive rewrite keywords as one sequence" (fun () ->
       match declarations "f x\n  rewrite p x\n  rewrite q x | r x\n  = s\n" with
       | [ declaration ] ->
