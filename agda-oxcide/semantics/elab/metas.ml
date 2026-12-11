@@ -519,9 +519,18 @@ let settle e =
                       obligation.obligation_token solution
                       obligation.obligation_type))
                 (* Not readable yet when the solution still has unsolved
-                 parts; try again after more is known. *)
-                && term_has_meta e
-                     (Core.quote e.core obligation.obligation_ctx.level solution)
+                   parts, or when it is a function type whose sort waits
+                   for the level of a variable's type, as the [B → A] of
+                   [∀ {A} (f : B → A) → ! ≡ f] does until [!] fixes [A] in
+                   [Set]. Try again after more is known: Agda compares the
+                   sort of such a solution when it solves the type. *)
+                && (term_has_meta e
+                      (Core.quote e.core obligation.obligation_ctx.level
+                         solution)
+                   ||
+                   match Core.force e.core solution with
+                   | VPi _ -> true
+                   | _ -> false)
                 || waiting_for_erasure
               then e.obligations <- obligation :: e.obligations;
               if adopt_record_fields e ~covered obligation solution then

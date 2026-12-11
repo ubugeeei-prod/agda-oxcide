@@ -158,6 +158,29 @@ x = P (λ A → A → A)
       accepts (source "Set₁");
       rejects (source "Set₂") "Set₁ !=< Set₂");
 
+  it "should fix the level of a function type once its codomain is known"
+    (fun () ->
+      (* The type [B → A] of [_≡_] is solved while the universe of [A] is
+         still open, so its sort can be read only after [!] puts [A] in
+         [Set]. Agda compares the sort when it solves the type. Pinned Agda
+         2.8.0 accepts both modules. *)
+      accepts
+        {|
+postulate
+  B : Set
+  ! : {A : Set} → B → A
+
+T : Set₁
+T = ∀ {A} (f : B → A) → ! ≡ f
+|};
+      accepts
+        {|
+record IsInitial (B : Set) : Set₁ where
+  field
+    ! : {A : Set} → B → A
+    !-unique : ∀ {A} (f : B → A) → ! ≡ f
+|});
+
   it "should compare calls of a function declared ahead of its clauses"
     (fun () ->
       (* Agda 2.8.0 does not wait for [Coeff]'s clauses to solve [i]. *)
