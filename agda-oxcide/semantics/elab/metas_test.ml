@@ -82,6 +82,48 @@ x = P (λ A → A → A)
       accepts (source "Set₁");
       rejects (source "Set₂") "Set₁ !=< Set₂");
 
+  it "should skip the arguments a recursive call only passes on" (fun () ->
+      (* Upstream's polarity: [go]'s where-module parameters reach it only
+         through its own recursive call, so they are nonvariant and the
+         two stuck calls agree. *)
+      accepts
+        {|
+data Fin : ℕ → Set where
+  zero : ∀ {n} → Fin (suc n)
+  suc : ∀ {n} → Fin n → Fin (suc n)
+
+data _≤′_ (m : ℕ) : ℕ → Set where
+  ≤′-refl : m ≤′ m
+  ≤′-step : ∀ {n} → m ≤′ n → m ≤′ suc n
+
+space : ∀ {n} → Fin n → ℕ
+space f = suc (go f)
+  where
+  go : ∀ {n} → Fin n → ℕ
+  go {suc n} zero = n
+  go (suc x) = go x
+
+space≤′n : ∀ {n} (x : Fin n) → space x ≤′ n
+space≤′n zero = ≤′-refl
+space≤′n (suc x) = ≤′-step (space≤′n x)
+|};
+      (* Nothing then determines the skipped argument. *)
+      rejects
+        {|
+f : ℕ → ℕ → ℕ
+f zero m = zero
+f (suc n) m = f n m
+
+postulate
+  k : ℕ
+  P : ℕ → Set
+  g : ∀ n m → P (f n m)
+
+h : ∀ n → P (f n k)
+h n = g n _
+|}
+        "unsolved metavariable");
+
   it "should compare a stuck call with one blocked on a metavariable" (fun () ->
       (* Every clause of [F] returns a known head or a bare pattern
          variable, so Agda 2.8.0 inverts it and compares the arguments. *)

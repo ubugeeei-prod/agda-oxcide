@@ -1470,6 +1470,66 @@ let () =
       in
       check (Body (Lit (Nat 1))) ~expected:false;
       mismatch (fun () -> check (Body (Var 0)) ~expected:true));
+  it "should count neither own recursive arguments nor solved metavariables"
+    (fun () ->
+      let st = create ~max_steps:4096 () in
+      let nat, _, _ = naturals st in
+      let n = Def nat in
+      let arrows = Pi (explicit "x", n, Pi (explicit "y", n, n)) in
+      let nonvariant ?(type_ = arrows) body =
+        let id =
+          add_global st ~name:"f" ~type_ ~type_value:(eval st [] type_)
+            (Function { tree = None; constant = None; builtin = None })
+        in
+        (match (global st id).definition with
+        | Function fn -> fn.tree <- Some (Bind (Bind (Body (body (Def id)))))
+        | _ -> failwith "expected a function");
+        Unify.nonvariant_arguments st id
+      in
+      let call self first second = App (App (self, first), second) in
+      (* Upstream's occurrence graph: an argument passed on in its own
+         position by a recursive call is unused. *)
+      equal_int ~expected:0b11
+        (nonvariant (fun self -> call self (Var 1) (Var 0)));
+      equal_int ~expected:0 (nonvariant (fun self -> call self (Var 0) (Var 1)));
+      equal_int ~expected:0b10
+        (nonvariant (fun self -> call self (App (Def nat, Var 1)) (Var 0)));
+      (* A metavariable solved after the clauses were checked is read
+         through its solution, which here ignores both arguments. *)
+      let solved = fresh_meta st in
+      Unify.equate st 2
+        (VFlex (solved, [ EApp (variable 1); EApp (variable 0) ]))
+        (VLit (Nat 0));
+      let applied = call (Meta solved) (Var 1) (Var 0) in
+      equal_int ~expected:0b11 (nonvariant (fun _ -> applied));
+      let constant = fresh_meta st in
+      Unify.equate st 0 (VFlex (constant, [])) (VLit (Nat 0));
+      equal_int ~expected:0b11 (nonvariant (fun _ -> Meta constant));
+      let open_meta = fresh_meta st in
+      equal_int ~expected:0
+        (nonvariant (fun _ -> call (Meta open_meta) (Var 1) (Var 0)));
+      (* So is one in the type of a later argument. *)
+      let typed =
+        Pi
+          ( explicit "x",
+            n,
+            Pi (explicit "y", App (App (Meta solved, Var 0), Var 0), n) )
+      in
+      equal_int ~expected:0b1 (nonvariant ~type_:typed (fun _ -> Var 0));
+      (* Only solved metavariables change; every other form is kept. *)
+      let kept =
+        Lam
+          ( explicit "z",
+            Pi
+              ( explicit "w",
+                Proj (Var 0, 0, 0),
+                App
+                  ( App
+                      (Sort (Universe (Var 1)), Sort (Proposition (Lit (Nat 1)))),
+                    App (Sort (Strict (Con 0)), Sort Size_universe) ) ) )
+      in
+      assert_eq ~expected:kept (Unify.instantiate_solved st 0 kept);
+      assert_eq ~expected:(Lit (Nat 0)) (Unify.instantiate_solved st 2 applied));
   it "should find the arguments that upstream polarity makes nonvariant"
     (fun () ->
       let st = create () in

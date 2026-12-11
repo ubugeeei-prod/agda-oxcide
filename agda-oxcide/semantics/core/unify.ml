@@ -51,6 +51,31 @@ let max_polarity_arguments = Sys.int_size - 1
    depends on them. Matching on an eta record is not a proper match there;
    only uses of its fields count. A value computed from arguments uses them
    when it is used. Arguments beyond a clause's patterns are used. *)
+(* [term] under [size] variables, with each solved metavariable replaced by
+   its solution. Nothing else is reduced. *)
+let rec instantiate_solved st size term =
+  let same = instantiate_solved st in
+  match spine_view [] term with
+  | Meta meta, _ when meta_solved st meta ->
+      let env = List.init size (fun index -> VRigid (size - 1 - index, [])) in
+      quote st size (eval st env term)
+  | _ -> (
+      match term with
+      | Var _ | Def _ | Con _ | Meta _ | Lit _
+      | Sort
+          ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
+          | Level_universe | Size_universe ) ->
+          term
+      | Lam (binder, body) -> Lam (binder, same (size + 1) body)
+      | Pi (binder, domain, body) ->
+          Pi (binder, same size domain, same (size + 1) body)
+      | App (fn, argument) -> App (same size fn, same size argument)
+      | Proj (record, field, projection) ->
+          Proj (same size record, field, projection)
+      | Sort (Universe level) -> Sort (Universe (same size level))
+      | Sort (Proposition level) -> Sort (Proposition (same size level))
+      | Sort (Strict level) -> Sort (Strict (same size level)))
+
 let nonvariant_arguments st id =
   match (global st id).definition with
   | Function { tree = Some tree; builtin = None; _ } -> (
@@ -63,19 +88,57 @@ let nonvariant_arguments st id =
       let rec mentions slots depth mask = function
         | Var index ->
             if index >= depth then mask lor slot slots (index - depth) else mask
-        | Def _ | Con _ | Meta _ | Lit _
+        | Def _ | Con _ | Lit _
         | Sort
             ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
             | Level_universe | Size_universe ) ->
             mask
+        | Meta _ as meta -> solved slots depth mask meta
         | Lam (_, body) -> mentions slots (depth + 1) mask body
         | Pi (_, domain, body) ->
             mentions slots (depth + 1) (mentions slots depth mask domain) body
-        | App (fn, argument) ->
-            mentions slots depth (mentions slots depth mask fn) argument
+        | App (fn, argument) as call -> (
+            match spine_view [] call with
+            | Def callee, arguments when callee = id ->
+                recursive slots depth mask 0 arguments
+            | Meta meta, _ when meta_solved st meta ->
+                solved slots depth mask call
+            | _ -> mentions slots depth (mentions slots depth mask fn) argument)
         | Proj (record, _, _)
         | Sort (Universe record | Proposition record | Strict record) ->
             mentions slots depth mask record
+      (* A clause keeps the metavariables solved after it was checked, and
+         each is applied to every variable in scope. Upstream instantiates
+         them before it computes polarity, so their solutions count. *)
+      and solved slots depth mask term =
+        match spine_view [] term with
+        | Meta meta, _ when meta_solved st meta ->
+            mentions slots depth mask
+              (instantiate_solved st (List.length slots + depth) term)
+        | _ -> mentions_spine slots depth mask term
+      and mentions_spine slots depth mask = function
+        | App (fn, argument) ->
+            mentions slots depth (mentions_spine slots depth mask fn) argument
+        | _ -> mask
+      (* A recursive call that passes an argument on in its own position does
+         not use it. Upstream's occurrence graph reaches the same fixpoint:
+         the edge from the argument back to itself adds no occurrence. *)
+      and recursive slots depth mask position = function
+        | [] -> mask
+        | (Var index as argument) :: rest ->
+            let own =
+              index >= depth
+              && position < max_polarity_arguments
+              && slot slots (index - depth) = 1 lsl position
+            in
+            let mask =
+              if own then mask else mentions slots depth mask argument
+            in
+            recursive slots depth mask (position + 1) rest
+        | argument :: rest ->
+            recursive slots depth
+              (mentions slots depth mask argument)
+              (position + 1) rest
       in
       let rec walk slots bound = function
         | Body body ->
@@ -128,7 +191,9 @@ let nonvariant_arguments st id =
                   telescope (count - 1) body (domain :: domains)
               | _ -> None
           in
-          match telescope arity (global st id).type_ [] with
+          match
+            telescope arity (instantiate_solved st 0 (global st id).type_) []
+          with
           | None -> 0
           | Some (domains, result) ->
               (* [domains] lists the last argument's type first. *)
