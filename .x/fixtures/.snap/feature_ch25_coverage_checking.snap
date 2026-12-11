@@ -3,7 +3,7 @@ ex02_missing_case	reject	rejected	ch25_coverage_checking/ex02_missing_case.agda:
 ex03_missing_case_false_proof	reject	rejected	ch25_coverage_checking/ex03_missing_case_false_proof.agda:13:1: typing: incomplete pattern matching: no clause covers (0)
 ex04_catchall_last	accept	accepted
 ex05_non_covering_pragma	accept	unsupported	ch25_coverage_checking/ex05_non_covering_pragma.agda:13:1: typing: unsupported: pragma NON_COVERING
-ex06_non_covering_under_safe	reject	unsupported	ch25_coverage_checking/ex06_non_covering_under_safe.agda:13:1: typing: unsupported: pragma NON_COVERING
+ex06_non_covering_under_safe	reject	rejected	ch25_coverage_checking/ex06_non_covering_under_safe.agda:13:1: typing: [SafeFlagNoCoverageCheck] Cannot use NON_COVERING pragma with safe flag.
 ex07_absurd_clause	accept	accepted
 ex08_absurd_on_inhabited	reject	rejected	ch25_coverage_checking/ex08_absurd_on_inhabited.agda:14:5: typing: this pattern is not absurd: the constructor unit applies
 ex09_all_combinations	accept	accepted

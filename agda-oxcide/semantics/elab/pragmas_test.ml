@@ -40,8 +40,78 @@ data _≡_ {A : Set} (x : A) : A → Set where
         "postulates are not allowed with --safe";
       accepts "postulate\n  A : Set\n";
       (* Later options override earlier ones. *)
-      accepts ~options:"{-# OPTIONS --without-K --with-K #-}\n"
-        "uip : (x : ℕ) (p : x ≡ x) → p ≡ refl\nuip x refl = refl\n");
+      let uip = "uip : (x : ℕ) (p : x ≡ x) → p ≡ refl\nuip x refl = refl\n" in
+      rejects ~options:"{-# OPTIONS --with-K --without-K #-}\n" uip "without K";
+      accepts ~options:"{-# OPTIONS --with-K #-}\n" uip;
+      (* In Agda, --with-K after --without-K turns erased matches back on,
+         which enables erasure. *)
+      rejects ~options:"{-# OPTIONS --without-K --with-K #-}\n" ""
+        "unsupported: option --erasure");
+  it "should reject what --safe forbids even when agx does not implement it"
+    (fun () ->
+      rejects ~options:"{-# OPTIONS --safe --sized-types #-}\n" ""
+        "[SafeFlagPragma] The --safe mode does not allow OPTIONS pragma \
+         --sized-types";
+      rejects ~options:"{-# OPTIONS --safe --cubical-compatible --with-K #-}\n"
+        "" "pragmas --cubical-compatible and --with-K";
+      rejects ~options:"{-# OPTIONS --safe --rewriting #-}\n" ""
+        "[SafeFlagPragma]";
+      rejects
+        ~options:
+          "{-# OPTIONS --safe --sized-types #-}\n\
+           {-# OPTIONS --no-sized-types #-}\n"
+        "" "[SafeFlagPragma]";
+      rejects ~options:"{-# OPTIONS --without #-}\n" ""
+        "[OptionError] Unrecognized option: --without";
+      let safe = "{-# OPTIONS --safe #-}\n" in
+      rejects ~options:safe
+        "{-# TERMINATING #-}\nloop : ℕ → ℕ\nloop n = loop n\n"
+        "[SafeFlagTerminating] Cannot use TERMINATING pragma with safe flag.";
+      rejects ~options:safe
+        "data Unit : Set where\n\
+        \  unit : Unit\n\
+         {-# COMPILE GHC Unit = data () (()) #-}\n"
+        "[PragmaCompiled]";
+      accepts ~options:safe
+        "data Unit : Set where\n\
+        \  unit : Unit\n\
+         {-# FOREIGN GHC import Data.Bool #-}\n";
+      (* Agda ignores an OPTIONS pragma after the module header. *)
+      accepts "{-# OPTIONS --safe #-}\npostulate\n  A : Set\n");
+  it "should check imports against the options of the imported module"
+    (fun () ->
+      let unsafe = ("Unsafe", "module Unsafe where\npostulate\n  A : Set\n") in
+      let safe = "{-# OPTIONS --safe #-}\n" in
+      rejects ~options:safe ~modules:[ unsafe ] "open import Unsafe\n"
+        "[CoInfectiveImport] Importing module Unsafe not using the --safe flag \
+         from a module which does.";
+      (* A module checked once for one importer keeps its own options for the
+         next. *)
+      rejects
+        ~modules:
+          [
+            unsafe;
+            ( "Safe_user",
+              "{-# OPTIONS --safe #-}\n\
+               module Safe_user where\n\
+               open import Unsafe\n" );
+          ]
+        "open import Unsafe\nopen import Safe_user\n"
+        "Importing module Unsafe not using the --safe flag";
+      accepts ~modules:[ unsafe ] "open import Unsafe\nB : Set\nB = A\n";
+      let k =
+        ( "K",
+          "module K where\n\
+           open import Agda.Builtin.Equality\n\
+           uip : {A : Set} {x : A} (p : x ≡ x) → p ≡ refl\n\
+           uip refl = refl\n" )
+      in
+      rejects ~options:"{-# OPTIONS --without-K #-}\n" ~modules:[ k ]
+        "open import K\n" "not using the --without-K flag";
+      rejects
+        ~modules:
+          [ ("Sized", "{-# OPTIONS --sized-types #-}\nmodule Sized where\n") ]
+        "open import Sized\n" "[InfectiveImport]");
   it "should select projection notation without changing which terms check"
     (fun () ->
       let pack =
@@ -78,6 +148,8 @@ open Pack
       rejects ~options:"{-# OPTIONS --no-import-sorts #-}\n" ""
         "unsupported: option";
       rejects ~options:"{-# OPTIONS -Werror #-}\n" "" "unsupported: option";
+      rejects ~options:"{-# OPTIONS --exact-split -W error #-}\n" ""
+        "unsupported: option --warning=error";
       accepts
         ~options:
           "{-# OPTIONS --warning=noUserWarning -WnoUnreachableClauses #-}\n"

@@ -6,4 +6,4 @@ ex05_default_library	accept	accepted
 ex06_default_into_cubical	reject	unsupported	ch46_cubical_compatible/ex06_default_into_cubical.agda:1:1: typing: unsupported: option --cubical
 ex07_compatible_refutes_k	reject	rejected	ch46_cubical_compatible/ex07_compatible_refutes_k.agda:13:5: typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation x = x without K
 ex08_without_k_imports_compatible	accept	accepted
-ex09_compatible_imports_without_k	reject	accepted
+ex09_compatible_imports_without_k	reject	rejected	ch46_cubical_compatible/ex09_compatible_imports_without_k.agda:10:1: typing: [CoInfectiveImport] Importing module ch46_cubical_compatible.ex03_without_k_library not using the --cubical-compatible flag

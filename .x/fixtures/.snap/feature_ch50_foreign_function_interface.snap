@@ -13,4 +13,4 @@ ex12_javascript_compile	accept	accepted
 ex13_compile_imported_name	accept	accepted
 ex14_compile_unknown_name	accept	accepted
 ex15_foreign_under_safe	accept	accepted
-ex16_compile_under_safe	reject	accepted
+ex16_compile_under_safe	reject	rejected	ch50_foreign_function_interface/ex16_compile_under_safe.agda:13:1: typing: [PragmaCompiled] COMPILE pragma not allowed in safe mode.

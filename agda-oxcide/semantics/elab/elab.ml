@@ -312,9 +312,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       defined = [];
       declared = Spellings.of_list [];
       private_ = false;
-      safe = false;
-      without_k = false;
-      projections = Core.Postfix;
+      options = Options.default;
       qualifier = name;
       nesting = 0;
       auxiliaries = 0;
@@ -336,6 +334,10 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       root;
     }
   in
+  Pragmas.file_options e
+    (match Parse.header file with
+    | Some _ -> Parse.preamble file
+    | None -> Parse.declarations file);
   ignore (Declarations.declarations e (Context.empty ()) (Parse.preamble file));
   e.declared <- Spellings.of_list [];
   let ctx =
@@ -364,7 +366,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
     match e.erased_instances with
     | [] -> ()
     | _ -> raise (Internal "unverified erased instances at module exit"));
-  Imports.retag 0 e.exports
+  (Imports.retag 0 e.exports, e.options)
 
 (* A module is checked with a view of its own, which starts with nothing and
    receives what its imports bring. *)
@@ -378,10 +380,10 @@ and check_module session ~load ~solve ~observe ~root ~path ~name tokens file =
   core.postponed <- [];
   Core.set_origin core 0;
   session.view <- view;
-  let scope =
+  let scope, options =
     Fun.protect
       (fun () ->
-        let scope =
+        let checked =
           check_source session ~load ~solve ~observe ~root ~path ~name tokens
             file
         in
@@ -391,7 +393,7 @@ and check_module session ~load ~solve ~observe ~root ~path ~name tokens file =
             raise
               (source_error path tokens equation.origin
                  "unsolved module equation"));
-        scope)
+        checked)
       ~finally:(fun () ->
         session.view <- outer;
         core.postponed <- pending;
@@ -402,11 +404,14 @@ and check_module session ~load ~solve ~observe ~root ~path ~name tokens file =
   let id = session.interfaces in
   session.interfaces <- id + 1;
   Interface.finish ~loaded:session.loaded view ~id ~path
-    ~source:(Lex.source tokens) ~scope ~steps
+    ~source:(Lex.source tokens) ~scope ~options ~steps
 
 and load_module ~load ~solve e token name =
   let session = e.session in
   let import (interface : entity Scope.t Interface.t) =
+    Option.iter (fail e token)
+      (Options.incompatible_import ~current:e.options
+         ~imported:interface.options name);
     (match Interface.conflict session.view interface with
     | Some builtin ->
         fail e token

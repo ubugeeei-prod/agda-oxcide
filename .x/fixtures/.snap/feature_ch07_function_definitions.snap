@@ -18,6 +18,6 @@ ex17_aspattern_reduces	accept	accepted
 ex18_case_tree_definitional_clauses	accept	accepted
 ex19_reject_non_definitional_clause	reject	rejected	ch07_function_definitions/ex19_reject_non_definitional_clause.agda:18:12: typing: max m 0 ≡ max m 0 !=< max m 0 ≡ m
 ex20_exact_split_catchall	accept	rejected	ch07_function_definitions/ex20_exact_split_catchall.agda:13:1: typing: incomplete pattern matching: no clause covers (0) (suc n)
-ex21_reject_exact_split_violation	reject	unsupported	ch07_function_definitions/ex21_reject_exact_split_violation.agda:1:1: typing: unsupported: option -Werror
-ex22_no_exact_split_override	accept	unsupported	ch07_function_definitions/ex22_no_exact_split_override.agda:1:1: typing: unsupported: option --no-exact-split
+ex21_reject_exact_split_violation	reject	unsupported	ch07_function_definitions/ex21_reject_exact_split_violation.agda:1:1: typing: unsupported: option --warning=error
+ex22_no_exact_split_override	accept	accepted
 ex23_useless_catchall_warning	accept	rejected	ch07_function_definitions/ex23_useless_catchall_warning.agda:12:1: typing: incomplete pattern matching: no clause covers (false)

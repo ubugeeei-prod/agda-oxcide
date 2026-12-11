@@ -82,7 +82,8 @@ let data_header ?(is_record = false) e ctx token name params
         "the sort of a datatype cannot depend on its indices"
   done;
   finish_declaration e mark;
-  if e.without_k then index_sorts e inner signature (eval e inner term) sort;
+  if Options.without_k e.options then
+    index_sorts e inner signature (eval e inner term) sort;
   let spelling = text e name in
   fresh e name spelling Definition;
   let closed = close inner term in

@@ -25,4 +25,4 @@ ex24_head_stuck_on_transport	reject	unsupported	ch45_cubical/ex24_head_stuck_on_
 ex25_erased_motive_match	reject	unsupported	ch45_cubical/ex25_erased_motive_match.agda:13:30: typing: unsupported: erasure checking
 ex26_erased_glue	accept	unsupported	ch45_cubical/ex26_erased_glue.agda:14:1: typing: unsupported: erasure checking
 ex27_glue_not_erased	reject	unsupported	ch45_cubical/ex27_glue_not_erased.agda:1:1: typing: unsupported: option --erased-cubical
-ex28_cubical_k_unsafe	reject	unsupported	ch45_cubical/ex28_cubical_k_unsafe.agda:1:1: typing: unsupported: option --cubical
+ex28_cubical_k_unsafe	reject	rejected	ch45_cubical/ex28_cubical_k_unsafe.agda:1:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragmas --cubical-compatible and --with-K

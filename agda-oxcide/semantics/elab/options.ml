@@ -1,0 +1,528 @@
+(* The boolean pragma options of Agda 2.8.0
+   (Agda.Interaction.Options.Types). Each is unset until an option assigns it,
+   and an unset option takes Agda's default. *)
+type flag =
+  | Show_implicit
+  | Show_irrelevant
+  | Show_identity_substitutions
+  | Unicode
+  | Allow_unsolved_metas
+  | Allow_incomplete_matches
+  | Positivity_check
+  | Termination_check
+  | Type_in_type
+  | Omega_in_omega
+  | Cumulativity
+  | Prop
+  | Level_universe
+  | Two_level
+  | Sized_types
+  | Cohesion
+  | Flat_split
+  | Polarity
+  | Guardedness
+  | Injective_type_constructors
+  | Universe_polymorphism
+  | Irrelevant_projections
+  | Experimental_irrelevance
+  | Without_k
+  | Cubical_compatible
+  | Copatterns
+  | Pattern_matching
+  | Exact_split
+  | Hidden_argument_puns
+  | Eta_equality
+  | Forcing
+  | Projection_like
+  | Erasure
+  | Erased_matches
+  | Erase_record_parameters
+  | Rewriting
+  | Guarded
+  | Lossy_unification
+  | Require_unique_meta_solutions
+  | Postfix_projections
+  | Keep_pattern_variables
+  | Infer_absurd_clauses
+  | Backtracking_instance_search
+  | Qualified_instances
+  | Safe
+  | Double_check
+  | Main
+  | Caching
+  | Count_clusters
+  | Auto_inline
+  | Print_pattern_synonyms
+  | Fast_reduce
+  | Call_by_name
+  | Import_sorts
+  | Load_primitives
+  | Allow_exec
+  | Save_metas
+  | Keep_covering_clauses
+  | Large_indices
+  | Forced_argument_recursion
+  | Experimental_lazy_instances
+
+(* The options that [pragmaFlag] declares: [--name] assigns true and
+   [--no-name] assigns false. Their order is Agda's [pragmaOptions]. *)
+let switches =
+  [
+    ("show-implicit", Show_implicit, false);
+    ("show-irrelevant", Show_irrelevant, false);
+    ("show-identity-substitutions", Show_identity_substitutions, false);
+    ("unicode", Unicode, true);
+    ("allow-unsolved-metas", Allow_unsolved_metas, false);
+    ("allow-incomplete-matches", Allow_incomplete_matches, false);
+    ("positivity-check", Positivity_check, true);
+    ("termination-check", Termination_check, true);
+    ("type-in-type", Type_in_type, false);
+    ("omega-in-omega", Omega_in_omega, false);
+    ("cumulativity", Cumulativity, false);
+    ("prop", Prop, false);
+    ("level-universe", Level_universe, false);
+    ("two-level", Two_level, false);
+    ("sized-types", Sized_types, false);
+    ("cohesion", Cohesion, false);
+    ("flat-split", Flat_split, false);
+    ("polarity", Polarity, false);
+    ("guardedness", Guardedness, false);
+    ("injective-type-constructors", Injective_type_constructors, false);
+    ("universe-polymorphism", Universe_polymorphism, true);
+    ("irrelevant-projections", Irrelevant_projections, false);
+    ("experimental-irrelevance", Experimental_irrelevance, false);
+    ("copatterns", Copatterns, true);
+    ("pattern-matching", Pattern_matching, true);
+    ("hidden-argument-puns", Hidden_argument_puns, false);
+    ("eta-equality", Eta_equality, true);
+    ("forcing", Forcing, true);
+    ("projection-like", Projection_like, true);
+    ("erasure", Erasure, false);
+    ("erased-matches", Erased_matches, true);
+    ("erase-record-parameters", Erase_record_parameters, false);
+    ("rewriting", Rewriting, false);
+    ("guarded", Guarded, false);
+    ("lossy-unification", Lossy_unification, false);
+    ("require-unique-meta-solutions", Require_unique_meta_solutions, true);
+    ("postfix-projections", Postfix_projections, true);
+    ("keep-pattern-variables", Keep_pattern_variables, true);
+    ("infer-absurd-clauses", Infer_absurd_clauses, true);
+    ("backtracking-instance-search", Backtracking_instance_search, false);
+    ("qualified-instances", Qualified_instances, true);
+    ("double-check", Double_check, false);
+    ("main", Main, true);
+    ("caching", Caching, true);
+    ("count-clusters", Count_clusters, false);
+    ("auto-inline", Auto_inline, false);
+    ("print-pattern-synonyms", Print_pattern_synonyms, true);
+    ("fast-reduce", Fast_reduce, true);
+    ("call-by-name", Call_by_name, false);
+    ("import-sorts", Import_sorts, true);
+    ("load-primitives", Load_primitives, true);
+    ("allow-exec", Allow_exec, false);
+    ("save-metas", Save_metas, false);
+    ("keep-covering-clauses", Keep_covering_clauses, false);
+    ("large-indices", Large_indices, false);
+    ("forced-argument-recursion", Forced_argument_recursion, true);
+    ("experimental-lazy-instances", Experimental_lazy_instances, false);
+  ]
+
+(* Options with their own flag and no negative form. *)
+let specials =
+  [
+    ("without-K", Without_k, false);
+    ("cubical-compatible", Cubical_compatible, false);
+    ("exact-split", Exact_split, false);
+    ("safe", Safe, false);
+  ]
+
+let describe flag =
+  List.find (fun (_, candidate, _) -> candidate = flag) (switches @ specials)
+
+let default_of flag =
+  let _, _, value = describe flag in
+  value
+
+type cubical = Full | Erased
+
+type t = {
+  (* Assigned flags, newest first. *)
+  assigned : (flag * bool) list;
+  cubical : cubical option;
+  warnings_as_errors : bool;
+  (* Options outside the flags that agx does not implement, newest first. *)
+  refused : string list;
+}
+
+let default =
+  { assigned = []; cubical = None; warnings_as_errors = false; refused = [] }
+
+let assign flag value options =
+  {
+    options with
+    assigned = (flag, value) :: List.remove_assoc flag options.assigned;
+  }
+
+let assigned options flag = List.assoc_opt flag options.assigned
+
+let raw options flag =
+  Option.value (assigned options flag) ~default:(default_of flag)
+
+(* Agda's [setDefault]: assign the value only to an unset flag. *)
+let set_default flag value options =
+  match assigned options flag with
+  | None -> assign flag value options
+  | Some _ -> options
+
+(* Agda's [lensKeepDefault]: an unset flag stays unset when the value is its
+   default. *)
+let keep_default flag value options =
+  match assigned options flag with
+  | None when value = default_of flag -> options
+  | _ -> assign flag value options
+
+(* The value Agda's accessor reports (Agda.Interaction.Options.Base), where
+   some options imply others. *)
+let rec value options flag =
+  match flag with
+  | Erasure ->
+      raw options Erasure
+      || raw options Erase_record_parameters
+      || assigned options Erased_matches = Some true
+  | Erased_matches -> raw options Erased_matches && value options Erasure
+  | Cohesion -> raw options Cohesion || raw options Flat_split
+  | Import_sorts -> raw options Import_sorts && raw options Load_primitives
+  | Require_unique_meta_solutions ->
+      raw options Require_unique_meta_solutions
+      && not (raw options Lossy_unification)
+  | flag -> raw options flag
+
+let safe options = value options Safe
+let without_k options = value options Without_k
+let postfix_projections options = value options Postfix_projections
+
+let enable_cubical variant options =
+  { options with cubical = Some variant }
+  |> set_default Cubical_compatible true
+  |> set_default Without_k true |> set_default Two_level true
+  |> set_default Flat_split false
+  |> set_default Erased_matches false
+
+(* Options without an argument whose effect is not a single flag. *)
+let special options = function
+  | "safe" -> Some (assign Safe true options |> set_default Sized_types false)
+  | "with-K" ->
+      Some (assign Without_k false options |> keep_default Erased_matches true)
+  | "without-K" ->
+      Some
+        (assign Without_k true options
+        |> set_default Flat_split false
+        |> set_default Erased_matches false)
+  | "cubical-compatible" ->
+      Some
+        (assign Cubical_compatible true options
+        |> set_default Without_k true
+        |> set_default Flat_split false
+        |> set_default Erased_matches false)
+  | "cubical" -> Some (enable_cubical Full options)
+  | "erased-cubical" -> Some (enable_cubical Erased options)
+  | "exact-split" -> Some (assign Exact_split true options)
+  | "no-exact-split" -> Some (assign Exact_split false options)
+  | "experimental-lossy-unification" ->
+      Some (assign Lossy_unification true options)
+  | "overlapping-instances" ->
+      Some (assign Backtracking_instance_search true options)
+  | "no-confluence-check" ->
+      Some
+        {
+          options with
+          refused =
+            List.filter
+              (fun option ->
+                option <> "--local-confluence-check"
+                && option <> "--confluence-check")
+              options.refused;
+        }
+  | ("local-confluence-check" | "confluence-check" | "no-syntactic-equality") as
+    name ->
+      Some { options with refused = ("--" ^ name) :: options.refused }
+  | _ -> None
+
+let switch options name =
+  let find name =
+    List.find_map
+      (fun (long, flag, _) -> if long = name then Some flag else None)
+      switches
+  in
+  match find name with
+  | Some flag -> Some (assign flag true options)
+  | None -> (
+      match String.starts_with ~prefix:"no-" name with
+      | false -> None
+      | true -> (
+          match find (String.sub name 3 (String.length name - 3)) with
+          | Some flag -> Some (assign flag false options)
+          | None -> None))
+
+let removed =
+  [
+    "guardedness-preserving-type-constructors";
+    "no-coverage-check";
+    "no-sort-comparison";
+    "subtyping";
+    "no-subtyping";
+  ]
+
+(* Options with an argument, and how the argument is described. *)
+let with_argument = function
+  | "verbose" | "termination-depth" | "instance-search-depth"
+  | "inversion-max-depth" ->
+      Some "N"
+  | "profile" -> Some "TYPE"
+  | "warning" -> Some "FLAG"
+  | _ -> None
+
+let warning options = function
+  | "error" -> { options with warnings_as_errors = true }
+  | "noerror" -> { options with warnings_as_errors = false }
+  (* Other warning flags only select benign warnings, which agx does not
+     report. An unknown or unremovable warning is itself a benign warning. *)
+  | _ -> options
+
+let take_argument options name argument =
+  match name with
+  | "warning" -> warning options argument
+  | _ -> { options with refused = ("--" ^ name) :: options.refused }
+
+let rec words options = function
+  | [] -> Ok options
+  | word :: rest
+    when String.length word >= 2 && word.[0] = '-' && word.[1] = '-' -> (
+      let body = String.sub word 2 (String.length word - 2) in
+      let name, argument =
+        match String.index_opt body '=' with
+        | Some split ->
+            ( String.sub body 0 split,
+              Some
+                (String.sub body (split + 1) (String.length body - split - 1))
+            )
+        | None -> (body, None)
+      in
+      let no_argument outcome =
+        match (outcome, argument) with
+        | None, _ -> None
+        | Some options, None -> Some (Ok options)
+        | Some _, Some _ ->
+            Some
+              (Error
+                 ("Option error: option `--" ^ name
+                ^ "' doesn't allow an argument"))
+      in
+      let continue = function Ok options -> words options rest | e -> e in
+      match no_argument (special options name) with
+      | Some outcome -> continue outcome
+      | None -> (
+          match no_argument (switch options name) with
+          | Some outcome when name <> "no-flat-split" -> continue outcome
+          | _ -> (
+              match (with_argument name, argument) with
+              | Some _, Some argument ->
+                  words (take_argument options name argument) rest
+              | Some _, None -> (
+                  match rest with
+                  | argument :: rest ->
+                      words (take_argument options name argument) rest
+                  | [] ->
+                      Error
+                        ("Option error: option `--" ^ name
+                       ^ "' requires an argument "
+                        ^ Option.get (with_argument name)))
+              | None, _ ->
+                  if name = "syntactic-equality" then
+                    words
+                      { options with refused = word :: options.refused }
+                      rest
+                  else if name = "no-flat-split" then
+                    Error "Option error: option `--no-flat-split' is ambiguous"
+                  else if List.mem name removed then
+                    Error ("Option --" ^ name ^ " has been removed")
+                  else Error ("Unrecognized option: " ^ word))))
+  | word :: rest
+    when String.length word >= 2
+         && word.[0] = '-'
+         && (word.[1] = 'W' || word.[1] = 'v') -> (
+      let long = if word.[1] = 'W' then "warning" else "verbose" in
+      let attached = String.sub word 2 (String.length word - 2) in
+      match (attached, rest) with
+      | "", argument :: rest -> words (take_argument options long argument) rest
+      | "", [] ->
+          Error
+            ("Option error: option `" ^ word ^ "' requires an argument "
+            ^ Option.get (with_argument long))
+      | argument, rest -> words (take_argument options long argument) rest)
+  | word :: _ when String.starts_with ~prefix:"-" word ->
+      Error ("Unrecognized option: " ^ word)
+  | word :: _ -> Error ("Bad option in pragma: " ^ word)
+
+let apply options pragma =
+  match words options pragma with
+  | Ok options when value options Count_clusters ->
+      Error "Cluster counting has not been enabled in this build of Agda."
+  | result -> result
+
+(* Agda's [unsafePragmaOptions]. *)
+let unsafe_settings options =
+  let on = value options in
+  List.filter_map
+    (fun (unsafe, setting) -> if unsafe then Some setting else None)
+    [
+      (on Allow_unsolved_metas, "--allow-unsolved-metas");
+      (on Allow_incomplete_matches, "--allow-incomplete-matches");
+      (not (on Positivity_check), "--no-positivity-check");
+      (not (on Termination_check), "--no-termination-check");
+      (on Type_in_type, "--type-in-type");
+      (on Omega_in_omega, "--omega-in-omega");
+      (on Sized_types, "--sized-types");
+      (on Injective_type_constructors, "--injective-type-constructors");
+      (on Irrelevant_projections, "--irrelevant-projections");
+      (on Experimental_irrelevance, "--experimental-irrelevance");
+      (on Rewriting, "--rewriting");
+      ( on Cubical_compatible && not (on Without_k),
+        "--cubical-compatible and --with-K" );
+      (on Without_k && on Flat_split, "--without-K and --flat-split");
+      (on Cumulativity, "--cumulativity");
+      (on Allow_exec, "--allow-exec");
+      (not (on Load_primitives), "--no-load-primitives");
+      (on Without_k && on Large_indices, "--without-K and --large-indices");
+      ( on Large_indices && on Forced_argument_recursion,
+        "--large-indices and --forced-argument-recursion" );
+    ]
+
+let unsafe options =
+  match unsafe_settings options with
+  | settings when safe options && settings <> [] ->
+      let settings = List.sort_uniq String.compare settings in
+      let words =
+        List.concat_map (String.split_on_char ' ') settings |> List.length
+      in
+      Some
+        ("[SafeFlagPragma] The --safe mode does not allow OPTIONS pragma"
+        ^ (if words > 1 then "s " else " ")
+        ^ String.concat " " settings)
+  | _ -> None
+
+(* Settings whose effect agx implements, or which cannot change what is
+   accepted. The display and interaction flags are those that Agda ignores
+   when deciding whether an interface must be rechecked
+   ([recheckBecausePragmaOptionsChanged]). --sized-types and --guardedness
+   only enable constructs that agx refuses separately, and --exact-split adds
+   only benign warnings, which agx does not report. *)
+let honoured = function
+  | Safe | Without_k | Cubical_compatible | Sized_types | Guardedness
+  | Exact_split | Postfix_projections | Show_implicit | Show_irrelevant
+  | Show_identity_substitutions | Keep_pattern_variables
+  | Print_pattern_synonyms | Caching | Main ->
+      true
+  | _ -> false
+
+(* How to name a setting that agx refuses. Agda's --with-K turns erased
+   matches back on after --without-K or --cubical-compatible turned them off,
+   and that alone enables erasure. *)
+let spelling options name flag value =
+  let written = (if value then "--" else "--no-") ^ name in
+  match flag with
+  | Erasure
+    when (not (raw options Erasure))
+         && not (raw options Erase_record_parameters) ->
+      written ^ ", which --with-K enables after --without-K"
+  | _ -> written
+
+let value_default flag = value default flag
+
+(* Cubical Agda is named before the flags it implies. *)
+let unsupported options =
+  let changed () =
+    List.find_map
+      (fun (name, flag, _) ->
+        let value = value options flag in
+        (* Compare with the default as Agda's accessor reports it. *)
+        if value = value_default flag || honoured flag then None
+        else Some (spelling options name flag value))
+      switches
+  in
+  match options.cubical with
+  | Some Full -> Some "--cubical"
+  | Some Erased -> Some "--erased-cubical"
+  | None -> (
+      match changed () with
+      | Some _ as changed -> changed
+      | None -> (
+          match List.rev options.refused with
+          | first :: _ -> Some first
+          | [] ->
+              if options.warnings_as_errors then Some "--warning=error"
+              else None))
+
+(* Agda's [infectiveCoinfectiveOptions]. *)
+type kind = Infective | Coinfective
+
+let incompatible_import ~current ~imported name =
+  let ordinary kind description active =
+    let compatible =
+      match kind with
+      | Infective -> (not (active imported)) || active current
+      | Coinfective -> (not (active current)) || active imported
+    in
+    (kind, description, compatible)
+  in
+  let flag flag options = value options flag in
+  let cubical_compatible =
+    (* With --with-K and without --safe, a --cubical-compatible module may
+       import a module that uses --with-K. *)
+    let compatible =
+      (not (flag Cubical_compatible current))
+      || flag Cubical_compatible imported
+      || not
+           (flag Without_k imported || flag Without_k current
+          || flag Safe current)
+    in
+    (Coinfective, "--cubical-compatible", compatible)
+  in
+  let checks =
+    [
+      ordinary Coinfective "--safe" (flag Safe);
+      ordinary Coinfective "--without-K" (flag Without_k);
+      cubical_compatible;
+      ordinary Coinfective "--no-universe-polymorphism" (fun options ->
+          not (flag Universe_polymorphism options));
+      ordinary Coinfective "--no-cumulativity" (fun options ->
+          not (flag Cumulativity options));
+      ordinary Coinfective "--level-universe" (flag Level_universe);
+      ordinary Infective "--cubical/--erased-cubical" (fun options ->
+          Option.is_some options.cubical);
+      ordinary Infective "--guarded" (flag Guarded);
+      ordinary Infective "--prop" (flag Prop);
+      ordinary Infective "--two-level" (flag Two_level);
+      ordinary Infective "--rewriting" (flag Rewriting);
+      ordinary Infective "--sized-types" (flag Sized_types);
+      ordinary Infective "--guardedness" (flag Guardedness);
+      ordinary Infective "--flat-split" (flag Flat_split);
+      ordinary Infective "--polarity" (flag Polarity);
+      ordinary Infective "--cohesion" (flag Cohesion);
+      ordinary Infective "--erasure" (flag Erasure);
+      ordinary Infective "--erased-matches" (flag Erased_matches);
+    ]
+  in
+  List.find_map
+    (fun (kind, description, compatible) ->
+      if compatible then None
+      else
+        Some
+          (match kind with
+          | Infective ->
+              "[InfectiveImport] Importing module " ^ name ^ " using the "
+              ^ description ^ " flag from a module which does not."
+          | Coinfective ->
+              "[CoInfectiveImport] Importing module " ^ name ^ " not using the "
+              ^ description ^ " flag from a module which does."))
+    checks

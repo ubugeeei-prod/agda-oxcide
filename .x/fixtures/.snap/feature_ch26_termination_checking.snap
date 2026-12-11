@@ -10,12 +10,12 @@ ex09_cycle_loops	reject	rejected	ch26_termination_checking/ex09_cycle_loops.agda
 ex10_higher_order_argument	accept	accepted
 ex11_terminating_pragma	accept	unsupported	ch26_termination_checking/ex11_terminating_pragma.agda:10:1: typing: unsupported: pragma TERMINATING
 ex12_terminating_blocks	accept	unsupported	ch26_termination_checking/ex12_terminating_blocks.agda:10:1: typing: unsupported: pragma TERMINATING
-ex13_terminating_under_safe	reject	unsupported	ch26_termination_checking/ex13_terminating_under_safe.agda:10:1: typing: unsupported: pragma TERMINATING
+ex13_terminating_under_safe	reject	rejected	ch26_termination_checking/ex13_terminating_under_safe.agda:10:1: typing: [SafeFlagTerminating] Cannot use TERMINATING pragma with safe flag.
 ex14_non_terminating_pragma	accept	unsupported	ch26_termination_checking/ex14_non_terminating_pragma.agda:9:1: typing: unsupported: pragma NON_TERMINATING
 ex15_non_terminating_no_unfold	reject	unsupported	ch26_termination_checking/ex15_non_terminating_no_unfold.agda:11:1: typing: unsupported: pragma NON_TERMINATING
 ex16_terminating_unfolds	accept	unsupported	ch26_termination_checking/ex16_terminating_unfolds.agda:9:1: typing: unsupported: pragma TERMINATING
-ex17_non_terminating_under_safe	reject	unsupported	ch26_termination_checking/ex17_non_terminating_under_safe.agda:10:1: typing: unsupported: pragma NON_TERMINATING
-ex18_depth_two	accept	unsupported	ch26_termination_checking/ex18_depth_two.agda:1:1: typing: unsupported: option --termination-depth=2
+ex17_non_terminating_under_safe	reject	rejected	ch26_termination_checking/ex17_non_terminating_under_safe.agda:10:1: typing: [SafeFlagNonTerminating] Cannot use NON_TERMINATING pragma with safe flag.
+ex18_depth_two	accept	unsupported	ch26_termination_checking/ex18_depth_two.agda:1:1: typing: unsupported: option --termination-depth
 ex19_depth_default	reject	rejected	ch26_termination_checking/ex19_depth_default.agda:13:1: typing: termination checking failed for f: a recursive call does not decrease any argument
 ex20_local_helper_loop	reject	rejected	ch26_termination_checking/ex20_local_helper_loop.agda:12:1: typing: termination checking failed for outer: a recursive call does not decrease any argument
 ex21_lambda_loop	reject	rejected	ch26_termination_checking/ex21_lambda_loop.agda:15:1: typing: termination checking failed for run: a recursive call does not decrease any argument

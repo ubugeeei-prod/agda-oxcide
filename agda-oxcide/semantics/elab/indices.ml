@@ -157,7 +157,7 @@ let rec unify_indices e ctx ~flexible equations =
         | _ -> undecided ()
       in
       let reflexive () =
-        if e.without_k then
+        if Options.without_k e.options then
           Reflexive
             (Printf.sprintf
                "cannot eliminate the reflexive equation %s = %s without K"
@@ -181,7 +181,7 @@ let rec unify_indices e ctx ~flexible equations =
           if left <> right then Impossible
           else
             let equations =
-              if e.without_k then
+              if Options.without_k e.options then
                 constructor_equations e ctx left left_fields right_fields rest
               else List.combine left_fields right_fields @ rest
             in

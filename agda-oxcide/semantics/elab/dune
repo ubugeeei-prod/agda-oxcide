@@ -10,10 +10,17 @@
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (library
+ (name options)
+ (public_name agx-semantics.options)
+ (modules options)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
  (name interface)
  (public_name agx-semantics.interface)
  (modules interface)
- (libraries agx-text-source)
+ (libraries agx-semantics.options agx-text-source)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
@@ -620,9 +627,18 @@
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (test
+ (name options_test)
+ (modules options_test)
+ (libraries agx-semantics.options agx-test))
+
+(test
  (name interface_test)
  (modules interface_test)
- (libraries agx-semantics.interface agx-text-source agx-test))
+ (libraries
+  agx-semantics.interface
+  agx-semantics.options
+  agx-text-source
+  agx-test))
 
 (test
  (name context_test)

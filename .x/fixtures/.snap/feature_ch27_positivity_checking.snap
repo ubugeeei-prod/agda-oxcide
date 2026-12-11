@@ -20,7 +20,7 @@ ex19_skip_inside_block	accept	rejected	ch27_positivity_checking/ex19_skip_inside
 ex20_skip_before_block	accept	unsupported	ch27_positivity_checking/ex20_skip_before_block.agda:7:1: typing: unsupported: pragma NO_POSITIVITY_CHECK
 ex21_skip_forward_declared	accept	rejected	ch27_positivity_checking/ex21_skip_forward_declared.agda:11:1: typing: U is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor constructor
 ex22_skip_only_marked	reject	unsupported	ch27_positivity_checking/ex22_skip_only_marked.agda:8:1: typing: unsupported: pragma NO_POSITIVITY_CHECK
-ex23_skip_under_safe	reject	unsupported	ch27_positivity_checking/ex23_skip_under_safe.agda:10:1: typing: unsupported: pragma NO_POSITIVITY_CHECK
+ex23_skip_under_safe	reject	rejected	ch27_positivity_checking/ex23_skip_under_safe.agda:10:1: typing: [SafeFlagNoPositivityCheck] Cannot use NO_POSITIVITY_CHECK pragma with safe flag.
 ex24_polarity_pragma	accept	unsupported	ch27_positivity_checking/ex24_polarity_pragma.agda:11:1: typing: unsupported: pragma POLARITY
 ex25_polarity_kinds	accept	unsupported	ch27_positivity_checking/ex25_polarity_kinds.agda:13:1: typing: unsupported: pragma POLARITY
 ex26_polarity_negative	reject	unsupported	ch27_positivity_checking/ex26_polarity_negative.agda:10:1: typing: unsupported: pragma POLARITY

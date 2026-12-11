@@ -22,6 +22,9 @@ type 'scope t = private {
   source : Source.t;
   scope : 'scope;  (** The names it exports. *)
   events : 'scope event list;  (** What its check did, in order. *)
+  options : Options.t;
+      (** The options it was checked with, which its importers must be
+          compatible with. *)
   cost : int;  (** Steps of its own check, without those of its imports. *)
   reusable : bool;
       (** It saw nothing that its imports did not bring, and so did they. *)
@@ -88,6 +91,7 @@ val finish :
   path:string ->
   source:Source.t ->
   scope:'scope ->
+  options:Options.t ->
   steps:int ->
   'scope t
 (** The interface of a module whose check took [steps] in all. The session

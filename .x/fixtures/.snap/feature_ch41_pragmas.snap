@@ -10,7 +10,7 @@ ex09_non_covering_block	accept	unsupported	ch41_pragmas/ex09_non_covering_block.
 ex10_not_projection_like	accept	unsupported	ch41_pragmas/ex10_not_projection_like.agda:19:1: typing: unsupported: pragma NOT_PROJECTION_LIKE
 ex11_not_projection_like_early	reject	unsupported	ch41_pragmas/ex11_not_projection_like_early.agda:1:1: typing: unsupported: option --warning=error
 ex12_options_pragma	accept	accepted
-ex13_options_unknown	reject	unsupported	ch41_pragmas/ex13_options_unknown.agda:1:1: typing: unsupported: option --no-such-option
+ex13_options_unknown	reject	rejected	ch41_pragmas/ex13_options_unknown.agda:1:1: typing: [OptionError] Unrecognized option: --no-such-option
 ex14_options_misplaced	reject	unsupported	ch41_pragmas/ex14_options_misplaced.agda:1:1: typing: unsupported: option --warning=error
 ex15_warning_on_usage	accept	accepted
 ex16_usage_warning_fatal	reject	unsupported	ch41_pragmas/ex16_usage_warning_fatal.agda:1:1: typing: unsupported: option --warning=error

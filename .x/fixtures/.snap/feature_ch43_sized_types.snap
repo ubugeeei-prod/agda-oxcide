@@ -13,4 +13,4 @@ ex12_sized_membership	accept	rejected	ch43_sized_types/ex12_sized_membership.agd
 ex13_infinite_size	accept	rejected	ch43_sized_types/ex13_infinite_size.agda:10:1: typing: module not found: Agda.Builtin.Size
 ex14_sized_stream_map	accept	rejected	ch43_sized_types/ex14_sized_stream_map.agda:9:1: typing: module not found: Agda.Builtin.Size
 ex15_unsized_stream_map	reject	unsupported	ch43_sized_types/ex15_unsized_stream_map.agda:13:3: typing: unsupported: coinductive records
-ex16_sized_types_unsafe	reject	accepted
+ex16_sized_types_unsafe	reject	rejected	ch43_sized_types/ex16_sized_types_unsafe.agda:1:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragma --sized-types

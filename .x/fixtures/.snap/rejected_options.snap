@@ -1,0 +1,10 @@
+owned/rejected/options/cubical_compatible_imports_without_k.agda:8:1: typing: [CoInfectiveImport] Importing module imported.without_k_helper not using the --cubical-compatible flag from a module which does.
+owned/rejected/options/imports_sized_types.agda:6:1: typing: [InfectiveImport] Importing module imported.sized_helper using the --sized-types flag from a module which does not.
+owned/rejected/options/safe_compile.agda:10:1: typing: [PragmaCompiled] COMPILE pragma not allowed in safe mode.
+owned/rejected/options/safe_cubical_compatible_k.agda:3:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragmas --cubical-compatible and --with-K
+owned/rejected/options/safe_imports_unsafe.agda:9:1: typing: [CoInfectiveImport] Importing module imported.postulated_absurdity not using the --safe flag from a module which does.
+owned/rejected/options/safe_later_pragma.agda:3:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragma --sized-types
+owned/rejected/options/safe_sized_types.agda:3:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragma --sized-types
+owned/rejected/options/safe_terminating.agda:9:1: typing: [SafeFlagTerminating] Cannot use TERMINATING pragma with safe flag.
+owned/rejected/options/unknown_option.agda:3:1: typing: [OptionError] Unrecognized option: --without
+owned/rejected/options/without_k_imports_k.agda:8:1: typing: [CoInfectiveImport] Importing module imported.k_helper not using the --without-K flag from a module which does.

@@ -730,30 +730,63 @@ let bind_builtin e token builtin name =
           bind "REFL" info.constructors.(0))
   | _ -> unsupported e token ("builtin " ^ builtin)
 
+(* The options of a module come from the OPTIONS pragmas that begin its file,
+   applied in order. Agda refuses an unsafe setting under --safe after each
+   pragma, so a later pragma cannot take it back. *)
+let file_options e (leading : Parse.declaration list) =
+  let rec apply last = function
+    | { Parse.decl = Parse.Pragma; token } :: rest -> (
+        match pragma_words e token with
+        | "OPTIONS" :: words ->
+            (match Options.apply e.options words with
+            | Ok options -> e.options <- options
+            | Error message -> fail e token ("[OptionError] " ^ message));
+            Option.iter (fail e token) (Options.unsafe e.options);
+            apply (Some token) rest
+        | _ -> apply last rest)
+    | _ -> last
+  in
+  match apply None leading with
+  | Some token ->
+      Option.iter
+        (fun option -> unsupported e token ("option " ^ option))
+        (Options.unsupported e.options)
+  | None -> ()
+
+(* Pragmas that --safe forbids outside Agda's builtin modules, with Agda's
+   errors. *)
+let unsafe_pragma = function
+  | "COMPILE" ->
+      Some "[PragmaCompiled] COMPILE pragma not allowed in safe mode."
+  | ( "ETA" | "INJECTIVE" | "NON_COVERING" | "NO_POSITIVITY_CHECK"
+    | "NO_UNIVERSE_CHECK" | "NON_TERMINATING" | "POLARITY" | "TERMINATING" ) as
+    word ->
+      let warning =
+        match word with
+        | "ETA" -> "SafeFlagEta"
+        | "INJECTIVE" -> "SafeFlagInjective"
+        | "NON_COVERING" -> "SafeFlagNoCoverageCheck"
+        | "NO_POSITIVITY_CHECK" -> "SafeFlagNoPositivityCheck"
+        | "NO_UNIVERSE_CHECK" -> "SafeFlagNoUniverseCheck"
+        | "NON_TERMINATING" -> "SafeFlagNonTerminating"
+        | "POLARITY" -> "SafeFlagPolarity"
+        | _ -> "SafeFlagTerminating"
+      in
+      Some ("[" ^ warning ^ "] Cannot use " ^ word ^ " pragma with safe flag.")
+  | _ -> None
+
+let builtin_module e = String.starts_with ~prefix:"<builtin>/" e.path
+
 let pragma e token =
-  match pragma_words e token with
-  | "OPTIONS" :: options ->
-      List.iter
-        (function
-          | "--safe" -> e.safe <- true
-          | "--without-K" | "--cubical-compatible" -> e.without_k <- true
-          | "--with-K" -> e.without_k <- false
-          | "--postfix-projections" -> e.projections <- Postfix
-          | "--no-postfix-projections" -> e.projections <- Prefix
-          (* These forbid features that are not implemented anyway. *)
-          | "--no-sized-types" | "--no-guardedness" | "--exact-split"
-          (* These enable features. Their constructs are separate errors
-             until they are implemented, so the flag itself is harmless. *)
-          | "--guardedness" | "--sized-types" ->
-              ()
-          (* Silencing a warning accepts nothing new; turning warnings into
-             errors would need the warnings themselves. *)
-          | option
-            when String.starts_with ~prefix:"--warning=no" option
-                 || String.starts_with ~prefix:"-Wno" option ->
-              ()
-          | option -> unsupported e token ("option " ^ option))
-        options
+  let words = pragma_words e token in
+  (match words with
+  | word :: _ when Options.safe e.options && not (builtin_module e) ->
+      Option.iter (fail e token) (unsafe_pragma word)
+  | _ -> ());
+  match words with
+  (* The file's leading OPTIONS pragmas are already applied. Agda ignores the
+     others with a benign warning. *)
+  | "OPTIONS" :: _ -> ()
   | [ "BUILTIN"; builtin; name ] -> bind_builtin e token builtin name
   | [ "INLINE"; name ] -> (
       (* Inlining changes no reduction, only what the termination checker

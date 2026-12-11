@@ -3,7 +3,7 @@ ex02_reject_reduction_outside	reject	unsupported	ch20_abstractdefinitions/ex02_r
 ex03_reject_hidden_datatype_constructors	reject	unsupported	ch20_abstractdefinitions/ex03_reject_hidden_datatype_constructors.agda:9:1: typing: unsupported: abstract and opaque blocks
 ex04_reject_hidden_recordtype_constructors	reject	unsupported	ch20_abstractdefinitions/ex04_reject_hidden_recordtype_constructors.agda:11:1: typing: unsupported: abstract and opaque blocks
 ex05_reject_hidden_recordtype_fields	reject	unsupported	ch20_abstractdefinitions/ex05_reject_hidden_recordtype_fields.agda:12:1: typing: unsupported: abstract and opaque blocks
-ex06_reject_useless_block	reject	unsupported	ch20_abstractdefinitions/ex06_reject_useless_block.agda:1:1: typing: unsupported: option -Werror
+ex06_reject_useless_block	reject	unsupported	ch20_abstractdefinitions/ex06_reject_useless_block.agda:1:1: typing: unsupported: option --warning=error
 ex07_reject_missing_signature	reject	unsupported	ch20_abstractdefinitions/ex07_reject_missing_signature.agda:11:1: typing: unsupported: abstract and opaque blocks
 ex08_integer_representation	accept	unsupported	ch20_abstractdefinitions/ex08_integer_representation.agda:19:3: typing: unsupported: abstract and opaque blocks
 ex09_reject_representation_inside_signature	reject	unsupported	ch20_abstractdefinitions/ex09_reject_representation_inside_signature.agda:21:1: typing: unsupported: abstract and opaque blocks

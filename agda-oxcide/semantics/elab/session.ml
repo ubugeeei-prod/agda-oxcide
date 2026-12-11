@@ -279,9 +279,8 @@ type state = {
   mutable defined : string list;
   mutable declared : Spellings.t;
   mutable private_ : bool;
-  mutable safe : bool;
-  mutable without_k : bool;
-  mutable projections : Core.projection_style;
+  (* The module's OPTIONS pragmas, set before its first declaration. *)
+  mutable options : Options.t;
   mutable qualifier : string;
   mutable nesting : int;
   mutable auxiliaries : int;
@@ -382,7 +381,10 @@ let eval e ctx term = Context.eval e.core ctx term
 let quote e ctx value = Context.quote e.core ctx value
 
 let render_term e names term =
-  Core.print ~projections:e.projections e.core names term
+  let projections : Core.projection_style =
+    if Options.postfix_projections e.options then Postfix else Prefix
+  in
+  Core.print ~projections e.core names term
 
 let show_term e ctx term = render_term e (Context.display ctx) term
 let show e ctx value = show_term e ctx (quote e ctx value)

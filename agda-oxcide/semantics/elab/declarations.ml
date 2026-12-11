@@ -104,7 +104,8 @@ and declare_one e ctx (declaration : Parse.declaration) =
   | Parse.Block (kind, inner) -> (
       match kind with
       | Parse.Postulate ->
-          if e.safe then fail e token "postulates are not allowed with --safe";
+          if Options.safe e.options then
+            fail e token "postulates are not allowed with --safe";
           List.iter
             (fun (inner : Parse.declaration) ->
               match inner.decl with
