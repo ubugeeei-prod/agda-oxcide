@@ -287,6 +287,8 @@ measures the space-overhead, quotation, and session table changes together.
 The [session comparison](history/2026_12_11_session_performance_dd5fbe1/README.md)
 measures release builds at `4cb7856` and `dd5fbe1` on single-file, batch,
 serial, and parallel checks and on the language server.
+The [variable operand comparison](history/2026_12_11_variable_operands/README.md)
+measures reading variable arguments without a call to the evaluator.
 
 ## Continuous collection
 

@@ -186,9 +186,16 @@ let rec eval st env term =
   | Lam (binder, body) -> VLam (binder, { env; body })
   | Pi (binder, domain, body) -> VPi (binder, eval st env domain, { env; body })
   | App (fn, argument) -> (
+      (* Most operands are variables: read them without the stack check,
+         poll, and dispatch that a call to [eval] pays on entry. *)
+      let argument =
+        match argument with
+        | Var index -> lookup env index
+        | _ -> eval st env argument
+      in
       match fn with
-      | App _ | Def _ -> eval_application st env fn (eval st env argument) []
-      | _ -> apply st (eval st env fn) (eval st env argument))
+      | App _ | Def _ -> eval_application st env fn argument []
+      | _ -> apply st (eval st env fn) argument)
   | Proj (record, field, projection) ->
       project st (eval st env record) field projection
   | Sort sort -> VSort (eval_sort st env sort)
@@ -204,7 +211,12 @@ and eval_sort st env = function
 and eval_application st env head first rest =
   match head with
   | App (fn, argument) ->
-      eval_application st env fn (eval st env argument) (first :: rest)
+      let argument =
+        match argument with
+        | Var index -> lookup env index
+        | _ -> eval st env argument
+      in
+      eval_application st env fn argument (first :: rest)
   | Def id -> (
       match st.globals.(id).definition with
       | Axiom | Datatype _ ->
