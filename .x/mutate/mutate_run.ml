@@ -46,19 +46,19 @@ type target = {
 
 type outcome = Killed | Timed_out | Survived
 
+(* Tests read their fixtures relative to their own directory. *)
+let run_test ~environment ~timeout test =
+  let previous = Sys.getcwd () in
+  Sys.chdir (Filename.dirname test);
+  Fun.protect
+    ~finally:(fun () -> Sys.chdir previous)
+    (fun () -> Exec.run ~environment ~timeout [ test ])
+
 let run_tests ~environment ~timeout tests =
   let rec go = function
     | [] -> Survived
     | test :: rest -> (
-        let directory = Filename.dirname test in
-        let previous = Sys.getcwd () in
-        Sys.chdir directory;
-        let result =
-          Fun.protect
-            ~finally:(fun () -> Sys.chdir previous)
-            (fun () -> Exec.run ~environment ~timeout [ test ])
-        in
-        match result.status with
+        match (run_test ~environment ~timeout test).status with
         | Exited 0 -> go rest
         | Timed_out -> Timed_out
         | Exited _ | Signaled _ -> Killed)
@@ -75,6 +75,22 @@ let environment mutant =
     (match mutant with
     | Some id -> ("AGX_MUTANT=" ^ string_of_int id) :: inherited
     | None -> inherited)
+
+(* The implementations of a directory, their sites numbered across all of
+   them. *)
+let targets directory =
+  List.fold_left
+    (fun (first, targets) path ->
+      let source = read_file path in
+      let sites =
+        try Mutate.sites ~first source
+        with Mutate.Syntax_error message -> fail (path ^ ": " ^ message)
+      in
+      ( first + List.length sites,
+        { path; source; sites; instrumented = { text = source; regions = [] } }
+        :: targets ))
+    (0, []) (modules false directory)
+  |> snd |> List.rev
 
 let build targets files =
   let render ~skip =
@@ -126,25 +142,7 @@ let main () =
         exit 2))
     test_directories;
   Mirror.synchronize ~root:mirror;
-  let targets =
-    List.fold_left
-      (fun (first, targets) path ->
-        let source = read_file path in
-        let sites =
-          try Mutate.sites ~first source
-          with Mutate.Syntax_error message -> fail (path ^ ": " ^ message)
-        in
-        ( first + List.length sites,
-          {
-            path;
-            source;
-            sites;
-            instrumented = { text = source; regions = [] };
-          }
-          :: targets ))
-      (0, []) (modules false directory)
-    |> snd |> List.rev
-  in
+  let targets = targets directory in
   let tests =
     List.concat_map (modules true) test_directories
     |> List.map (fun source ->
@@ -168,13 +166,8 @@ let main () =
   | Killed | Timed_out ->
       List.iter
         (fun test ->
-          let previous = Sys.getcwd () in
-          Sys.chdir (Filename.dirname test);
           let result =
-            Fun.protect
-              ~finally:(fun () -> Sys.chdir previous)
-              (fun () ->
-                Exec.run ~environment:(environment None) ~timeout:600. [ test ])
+            run_test ~environment:(environment None) ~timeout:600. test
           in
           if result.status <> Exited 0 then
             fail
