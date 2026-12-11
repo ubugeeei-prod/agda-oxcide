@@ -103,7 +103,9 @@ and declare_one e ctx (declaration : Parse.declaration) =
         fail e token "only record fields can be declared hidden";
       let declared id =
         match e.instance_block with
-        | Some nesting when nesting = e.nesting -> Instances.register e token id
+        | Some nesting when nesting = e.nesting ->
+            e.instance_declared <- id :: e.instance_declared;
+            Instances.register e token id
         | _ -> ()
       in
       List.iter
@@ -518,7 +520,7 @@ and instances e ctx token (inner : Parse.declaration list) =
     postulated;
   let pending = e.pending and defined = e.defined in
   e.defined <- [];
-  let block = e.instance_block in
+  let block = e.instance_block and declared = e.instance_declared in
   if not local then e.instance_block <- Some e.nesting;
   let _, names =
     Fun.protect
@@ -554,9 +556,11 @@ and instances e ctx token (inner : Parse.declaration list) =
               Global { id; prefix = 0; parameters = 0; reexported = false };
             _;
           } ->
-          if not (Instances.is_instance e id) then Instances.register e token id
+          if not (List.mem id e.instance_declared) then
+            Instances.register e token id
       | _ -> unsupported e token "this name in an instance block")
     names;
+  e.instance_declared <- declared;
   e.defined <- names @ defined
 
 and mutual e ctx (inner : Parse.declaration list) =

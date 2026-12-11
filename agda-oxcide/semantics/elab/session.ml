@@ -373,6 +373,8 @@ type state = {
      nesting. A signature there registers its instance at once, as Agda's
      does, so that later definitions of the block can use it. *)
   mutable instance_block : int option;
+  (* The instances registered that way, so that none is registered twice. *)
+  mutable instance_declared : int list;
   mutable erasing : int;
   (* Within the clauses of an irrelevant definition, which can use other
      irrelevant definitions but not irrelevant variables. *)
