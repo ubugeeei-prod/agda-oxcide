@@ -445,6 +445,7 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       instance_block = None;
       instance_declared = [];
       unquoted = [];
+      generated = [];
       macro_block = None;
       erasing = 0;
       compile_time = 0;

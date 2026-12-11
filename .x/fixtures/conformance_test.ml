@@ -364,8 +364,8 @@ let syntax_sources =
        g = record {",
       "<stdin>:3:13: syntax: expected a record field or module name\n" );
     ("unquoteDecl f g = m (quote h) quoteTerm unquote\nmacro\n  m = n", "");
-    ( "unquoteDecl data D = m",
-      "<stdin>:1:13: syntax: unsupported syntax: unquoteDecl data\n" );
+    ("unquoteDecl data D constructor c = m", "");
+    ("unquoteDecl data = m", "<stdin>:1:18: syntax: expected a datatype name\n");
     ( "{-# OPTIONS --safe --without-K #-",
       "<stdin>:1:1: lexical: unterminated block comment\n" );
   ]

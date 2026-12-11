@@ -72,6 +72,12 @@ let notation_entry e ctx name origin =
   | Some { Scope.entity = Notation _; _ } as entry -> entry
   | _ -> None
 
+(* A term a metaprogram generated, checked by the checker it registered. *)
+let generated e key ctx expected =
+  match List.assoc_opt key e.generated with
+  | Some check -> check ctx expected
+  | None -> raise (Internal "a generated term outside its declaration")
+
 let rec check e ctx (expr : Parse.expr) expected =
   Core.tick e.core;
   Core.set_origin e.core expr.first;
@@ -107,6 +113,7 @@ let rec check e ctx (expr : Parse.expr) expected =
       fst
         (e.hooks.local_block_term e ctx declarations (fun ctx ->
              (check e ctx body expected, expected)))
+  | Parse.Generated key -> generated e key ctx expected
   | _ -> (
       match Core.force e.core expected with
       | VPi (binder, domain, closure) when binder.visibility <> Explicit ->
@@ -846,6 +853,9 @@ and infer e ctx (expr : Parse.expr) =
   | Parse.Equal _ -> unsupported e expr.first "cubical face constraints"
   | Parse.Quote -> unsupported e expr.first "reflection"
   | Parse.Float -> unsupported e expr.first "floating-point literals"
+  | Parse.Generated key ->
+      let type_ = eval e ctx (fresh_meta e ctx) in
+      (generated e key ctx type_, type_)
 
 and literal_application e ctx (expr : Parse.expr) converter raw type_ =
   let id = literal_converter e converter in

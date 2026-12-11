@@ -72,8 +72,10 @@ unquoted outside it can name a different variable or none, as in Agda.
 | `isMacro f` | exact |
 | `debugPrint` | does nothing; Agda prints only under verbosity |
 
-`declareDef`, `defineFun`, `freshName`, and the remaining operations stay
-refused.
+`declareDef`, `defineFun`, `freshName`, and `declarePostulate` run in
+`unquoteDecl` and `unquoteDef` since
+[`0602_generated_declarations`](0602_generated_declarations.md). The
+remaining operations stay refused.
 
 ## Evidence
 

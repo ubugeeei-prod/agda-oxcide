@@ -415,7 +415,7 @@ and expression e ~where (expr : Parse.expr) =
         statements;
       expression last
   | Ident | Literal | Question | Underscore | Absurd_lambda _ | Absurd
-  | Ellipsis | Quote | Float ->
+  | Ellipsis | Quote | Float | Generated _ ->
       ()
 
 let check e (file : Parse.t) =

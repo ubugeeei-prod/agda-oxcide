@@ -162,7 +162,8 @@
   agx-semantics.heads
   agx-semantics.pragmas
   agx-semantics.quotation
-  agx-semantics.expression)
+  agx-semantics.expression
+  agx-semantics.definitions)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
@@ -686,7 +687,8 @@
   agx-semantics.abstraction
   agx-semantics.applied_modules
   agx-semantics.auxiliary
-  agx-semantics.instances)
+  agx-semantics.instances
+  agx-semantics.metaprograms)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

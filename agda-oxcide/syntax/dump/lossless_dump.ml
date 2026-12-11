@@ -292,6 +292,7 @@ let rec expression output depth role (value : Parse.expr) =
   | Idiom body -> wrap "idiom" body
   | Quote -> node "quote"
   | Float -> node "float"
+  | Generated key -> node ("generated " ^ string_of_int key)
   | Equal (left, right) ->
       node "equal";
       nested "left" left;
@@ -479,8 +480,12 @@ and declaration output depth (value : Parse.declaration) =
               token_ref output (next + 1) "body" body)
         arguments;
       List.iter (name "notation") notation
-  | Unquote { names; value } ->
-      node "unquote";
+  | Unquote { kind; names; value } ->
+      node
+        (match kind with
+        | Unquote_decl -> "unquote_decl"
+        | Unquote_def -> "unquote_def"
+        | Unquote_data -> "unquote_data");
       List.iter (name "name") names;
       expr "value" value
   | Unfolding names ->

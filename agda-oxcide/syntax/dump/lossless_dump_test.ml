@@ -381,3 +381,18 @@ updated = record (make x) { first = y }
          ^ "    error/invalid 0..1 \"\\xff\"\n"
          ^ "lexical omitted 1\nconcrete unavailable\n")
         (Lossless_dump.render_tokens tokens))
+
+let () =
+  describe "unquoting declarations in the syntax dump" @@ fun it ->
+  it "should name each kind of unquoting declaration" (fun () ->
+      let dump =
+        concrete
+          "unquoteDecl f = m\n\
+           unquoteDef g = n\n\
+           unquoteDecl data D constructor c = o\n"
+      in
+      List.iter
+        (fun kind ->
+          Test.require (Test.contains dump kind)
+            (Printf.sprintf "expected %s in %s" kind dump))
+        [ "unquote_decl"; "unquote_def"; "unquote_data" ])

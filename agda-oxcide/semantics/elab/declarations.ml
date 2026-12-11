@@ -209,7 +209,8 @@ and declare_one e ctx (declaration : Parse.declaration) =
   | Parse.Clause _ -> raise (Internal "clauses are grouped by the caller")
   | Parse.Fixity _ -> ()
   | Parse.Pragma -> pragma e ctx token
-  | Parse.Unquote _ -> unsupported e token "reflection"
+  | Parse.Unquote { kind; names; value } ->
+      Metaprograms.declarations e ctx token kind names value
   | Parse.Unfolding _ ->
       fail e token
         "Unfolding declarations can only appear as the first declaration \

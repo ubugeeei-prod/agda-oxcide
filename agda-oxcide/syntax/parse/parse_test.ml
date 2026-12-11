@@ -184,17 +184,29 @@ two = Set
   it "should keep the names of unquoting declarations and macro blocks"
     (fun () ->
       (match
-         declarations "unquoteDecl f g = m\nunquoteDef h = n\nmacro\n  k = l\n"
+         declarations
+           "unquoteDecl f g = m\n\
+            unquoteDef h = n\n\
+            unquoteDecl data D constructor c d = o\n\
+            unquoteDecl data E = p\n\
+            macro\n\
+           \  k = l\n"
        with
       | [
-       { decl = Parse.Unquote { names = [ _; _ ]; _ }; _ };
-       { decl = Parse.Unquote { names = [ _ ]; _ }; _ };
+       { decl = Parse.Unquote { kind = Unquote_decl; names = [ _; _ ]; _ }; _ };
+       { decl = Parse.Unquote { kind = Unquote_def; names = [ _ ]; _ }; _ };
+       {
+         decl = Parse.Unquote { kind = Unquote_data; names = [ _; _; _ ]; _ };
+         _;
+       };
+       { decl = Parse.Unquote { kind = Unquote_data; names = [ _ ]; _ }; _ };
        { decl = Parse.Block (Parse.Macro, [ _ ]); _ };
       ] ->
           ()
       | _ -> fail "the reflection declarations were not kept");
       rejects "unquoteDecl = m\n" "expected a name to define";
-      rejects "unquoteDecl data D = m\n" "unsupported syntax: unquoteDecl data");
+      rejects "unquoteDecl data = m\n" "expected a datatype name";
+      rejects "unquoteDecl data D c = m\n" "expected equals");
   it "should keep overlapping fields and the names an opaque block unfolds"
     (fun () ->
       (match

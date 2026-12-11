@@ -36,6 +36,10 @@ and form =
   | Quote
   (* [0.5]: a floating-point literal over its three tokens. *)
   | Float
+  (* A term that the checker generated rather than read, such as the body
+     of a clause a metaprogram defines: a key into the checker's table of
+     them. The parser never produces it. *)
+  | Generated of int
   | Do of do_statement list * expr
 
 and do_statement =
@@ -141,12 +145,16 @@ and decl =
       arguments : syntax_argument list;
       notation : int list;
     }
-  (* [unquoteDecl x y = e] or [unquoteDef x = e]: names a macro defines. *)
-  | Unquote of { names : int list; value : expr }
+  (* [unquoteDecl x y = e], [unquoteDef x = e], or
+     [unquoteDecl data D constructor c₁ c₂ = e]: the names a metaprogram
+     declares or defines. For [data], the first name is the datatype and the
+     others are its constructors. *)
+  | Unquote of { kind : unquote; names : int list; value : expr }
   (* [unfolding x y] at the start of an [opaque] block. *)
   | Unfolding of expr list
 
 and associativity = Left | Right | Non
+and unquote = Unquote_decl | Unquote_def | Unquote_data
 
 and block =
   | Private

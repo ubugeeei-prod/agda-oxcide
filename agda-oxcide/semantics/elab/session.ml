@@ -582,6 +582,10 @@ type state = {
      value, which has lost the term's form, such as [suc zero] for the
      literal [1]; quoteTerm reads the term. *)
   mutable unquoted : (int * (term * term * int)) list;
+  (* While an unquoting declaration runs: the checkers of the terms its
+     metaprogram generated, such as the bodies of the clauses it defines,
+     by the key of their [Parse.Generated] form. *)
+  mutable generated : (int * (ctx -> value -> term)) list;
   (* While the declarations of a macro block are checked: its nesting. *)
   mutable macro_block : int option;
   mutable erasing : int;

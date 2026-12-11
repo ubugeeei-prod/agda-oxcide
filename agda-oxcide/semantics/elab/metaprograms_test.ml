@@ -817,6 +817,251 @@ applied = refl
             h : ℕ\n\
             h = unquote (λ h → unify h (lam visible a))\n")
         "non-canonical abstraction");
+  let generating =
+    header
+    ^ "open import Agda.Builtin.Sigma\n\
+       hArg : {A : Set} → A → Arg A\n\
+       hArg = arg (arg-info hidden (modality relevant quantity-ω))\n\
+       natT : Term\n\
+       natT = def (quote ℕ) []\n"
+  in
+  let clause1 telescope patterns body =
+    "(clause (" ^ telescope ^ ") (" ^ patterns ^ ") (" ^ body ^ ") ∷ [])"
+  in
+  let define name clauses =
+    name ^ " : ℕ → ℕ\nunquoteDef " ^ name ^ " = defineFun " ^ name ^ " "
+    ^ clauses ^ "\n"
+  in
+  let declared name =
+    "unquoteDecl " ^ name
+    ^ " = bindTC (quoteTC (ℕ → ℕ)) λ t → bindTC (declareDef (vArg " ^ name
+    ^ ") t) λ _ → "
+  in
+  let identity =
+    clause1 "(\"n\" , vArg natT) ∷ []" "vArg (var 0) ∷ []" "var 0 []"
+  in
+  it "should check generated definitions as pinned Agda does" (fun () ->
+      (* Agda 2.8.0 accepts each of these. *)
+      accepts
+        (generating
+       ^ "plus : ℕ → ℕ → ℕ\n\
+          unquoteDef plus = defineFun plus\n\
+         \  ( clause ((\"n\" , vArg natT) ∷ []) (vArg (con (quote zero) []) ∷ \
+          vArg (var 0) ∷ []) (var 0 [])\n\
+         \  ∷ clause ((\"m\" , vArg natT) ∷ (\"n\" , vArg natT) ∷ []) (vArg \
+          (con (quote suc) (vArg (var 1) ∷ [])) ∷ vArg (var 0) ∷ []) (con \
+          (quote suc) (vArg (def plus (vArg (var 1 []) ∷ vArg (var 0 []) ∷ \
+          [])) ∷ []))\n\
+         \  ∷ [])\n\
+          ok : plus 2 3 ≡ 5\n\
+          ok = refl\n\
+          unquoteDecl double = bindTC (freshName \"helper\") λ helper → bindTC \
+          (quoteTC (ℕ → ℕ)) λ t → bindTC (declareDef (vArg helper) t) λ _ → \
+          bindTC (defineFun helper (clause ((\"n\" , vArg natT) ∷ []) (vArg \
+          (var 0) ∷ []) (def (quote plus) (vArg (var 0 []) ∷ vArg (var 0 []) ∷ \
+          [])) ∷ [])) λ _ → bindTC (declareDef (vArg double) t) λ _ → \
+          defineFun double (clause ((\"n\" , vArg natT) ∷ []) (vArg (var 0) ∷ \
+          []) (def helper (vArg (var 0 []) ∷ [])) ∷ [])\n\
+          ok′ : double 3 ≡ 6\n\
+          ok′ = refl\n"
+        ^ define "isTwo"
+            "(clause [] (vArg (lit (nat 2)) ∷ []) (lit (nat 1)) ∷ clause \
+             ((\"n\" , vArg natT) ∷ []) (vArg (var 0) ∷ []) (lit (nat 0)) ∷ \
+             [])"
+        ^ "two : isTwo 2 ≡ 1\n\
+           two = refl\n\
+           elim : {A : Set} → ⊥ → A\n\
+           unquoteDef elim = defineFun elim (absurd-clause ((\"A\" , hArg \
+           (agda-sort (lit 0))) ∷ (\"b\" , vArg (def (quote ⊥) [])) ∷ []) \
+           (hArg (var 1) ∷ vArg (absurd 0) ∷ []) ∷ [])\n\
+           sym : {x y : ℕ} → x ≡ y → y ≡ x\n\
+           unquoteDef sym = defineFun sym (clause ((\"x\" , hArg natT) ∷ []) \
+           (hArg (var 0) ∷ hArg (dot (var 0 [])) ∷ vArg (con (quote refl) []) \
+           ∷ []) (con (quote refl) []) ∷ [])\n\
+           text : String → ℕ → ℕ\n\
+           unquoteDef text = defineFun text (clause ((\"_\" , vArg natT) ∷ []) \
+           (vArg (lit (string \"a\")) ∷ vArg (var 0) ∷ []) (lit (nat 1)) ∷ \
+           clause ((\"_\" , vArg (def (quote String) [])) ∷ (\"_\" , vArg \
+           natT) ∷ []) (vArg (var 1) ∷ vArg (var 0) ∷ []) (var 0 []) ∷ [])\n\
+           a : text \"a\" 5 ≡ 1\n\
+           a = refl\n\
+           b : text \"b\" 5 ≡ 5\n\
+           b = refl\n\
+           module M (k : ℕ) where\n\
+          \  addK : ℕ → ℕ\n\
+          \  unquoteDef addK = defineFun addK (clause ((\"x\" , vArg natT) ∷ \
+           []) (vArg (var 0) ∷ []) (def (quote plus) (vArg (var 0 []) ∷ vArg \
+           (var 1 []) ∷ [])) ∷ [])\n\
+          \  const : ℕ → ℕ → ℕ\n\
+          \  unquoteDef const = defineFun const (clause ((\"x\" , vArg natT) ∷ \
+           []) (vArg (var 0) ∷ []) (lam visible (abs \"y\" (var 1 []))) ∷ [])\n\
+           k : M.addK 10 1 ≡ 11\n\
+           k = refl\n\
+           c : M.const 0 7 8 ≡ 7\n\
+           c = refl\n"));
+  it "should reject generated definitions that pinned Agda rejects" (fun () ->
+      (* Agda 2.8.0 rejects each of these, for the same reason. *)
+      rejects
+        (generating
+        ^ define "pred"
+            (clause1 "[]" "vArg (con (quote zero) []) ∷ []" "lit (nat 0)"))
+        "incomplete pattern matching";
+      rejects
+        (generating
+        ^ define "loop"
+            (clause1 "(\"n\" , vArg natT) ∷ []" "vArg (var 0) ∷ []"
+               "def loop (vArg (var 0 []) ∷ [])"))
+        "termination checking failed";
+      rejects
+        (generating
+        ^ define "bad"
+            (clause1 "(\"n\" , vArg natT) ∷ []" "vArg (var 0) ∷ []"
+               "lit (string \"no\")"))
+        "!=<";
+      rejects
+        (generating
+        ^ define "one"
+            (clause1 "(\"n\" , vArg natT) ∷ []" "vArg (var 0) ∷ []"
+               "lit (nat 1)")
+        ^ "no : one 0 ≡ 0\nno = refl\n")
+        "!=<";
+      rejects
+        (generating
+       ^ "unquoteDecl x = bindTC (quoteTC ℕ) λ t → declareDef (vArg x) t\n")
+        "Missing definition for x";
+      rejects (generating ^ "unquoteDecl x = returnTC tt\n") "Unbound name: x";
+      rejects
+        (generating
+       ^ "unquoteDecl x = bindTC (quoteTC ℕ) λ t → bindTC (declareDef (hArg x) \
+          t) λ _ → returnTC tt\n")
+        "Cannot declare hidden function x";
+      rejects
+        (generating
+        ^ define "k"
+            (clause1 "(\"m\" , vArg natT) ∷ (\"n\" , vArg natT) ∷ []"
+               "vArg (var 0) ∷ []" "var 0 []"))
+        "Missing bindings for telescope variable m.";
+      rejects
+        (generating
+       ^ "unquoteDecl x = bindTC (declareDef (vArg x) (lit (nat 3))) λ _ → \
+          returnTC tt\n")
+        "!=<";
+      rejects
+        (generating
+       ^ "second : ℕ → ℕ → ℕ\n\
+          unquoteDef second = defineFun second (clause ((\"m\" , vArg natT) ∷ \
+          (\"n\" , vArg natT) ∷ []) (vArg (var 1) ∷ vArg (var 0) ∷ []) (var 1 \
+          []) ∷ [])\n\
+          no : second 1 2 ≡ 2\n\
+          no = refl\n")
+        "!=<";
+      rejects
+        (generating ^ "unquoteDecl x = defineFun x " ^ identity ^ "\n")
+        "Missing declaration for x";
+      rejects
+        (generating ^ declared "x" ^ "defineFun x []\n")
+        "Missing definition for x";
+      rejects
+        (generating
+       ^ "unquoteDecl x = bindTC (quoteTC ℕ) λ t → declareDef (vArg (quote \
+          natT)) t\n")
+        "Multiple definitions of natT.";
+      rejects
+        (generating
+       ^ "phantom : ℕ\nphantom = 0\nunquoteDef phantom = returnTC tt\n")
+        "Missing type signatures for unquoteDef phantom";
+      rejects ~options:"{-# OPTIONS --safe #-}\n"
+        (generating
+       ^ "unquoteDecl x = bindTC (quoteTC ℕ) λ t → declarePostulate (vArg x) t\n"
+        )
+        "Cannot postulate x with safe flag";
+      rejects
+        (generating
+       ^ "unquoteDecl x = bindTC (quoteTC ℕ) λ t → typeError (strErr \"no\" ∷ \
+          [])\n")
+        "no");
+  it "should generate postulates, literal patterns, and lambdas" (fun () ->
+      (* Agda 2.8.0 accepts the first module and rejects the others: two
+         unbound telescope variables, [con] of a datatype (an internal error
+         in Agda), and a non-canonical pattern, clause, argument,
+         telescope, and literal. *)
+      accepts
+        (generating
+       ^ "open import Agda.Builtin.Char\n\
+          unquoteDecl ax = bindTC (quoteTC ℕ) λ t → declarePostulate (vArg ax) t\n\
+          use : ℕ\n\
+          use = ax\n\
+          k : ℕ → ℕ → ℕ\n\
+          unquoteDef k = defineFun k (clause ((\"x\" , vArg natT) ∷ []) (vArg \
+          (var 0) ∷ []) (lam visible (abs \"y\" (var 0 []))) ∷ [])\n\
+          ok : k 1 2 ≡ 2\n\
+          ok = refl\n\
+          c : Char → Name → ℕ\n\
+          unquoteDef c = defineFun c (clause [] (vArg (lit (char 'a')) ∷ vArg \
+          (lit (name (quote zero))) ∷ []) (lit (nat 1)) ∷ clause ((\"\" , vArg \
+          natT) ∷ (\"\" , vArg natT) ∷ []) (vArg (var 1) ∷ vArg (var 0) ∷ []) \
+          (lit (nat 0)) ∷ [])\n\
+          a : c 'a' (quote zero) ≡ 1\n\
+          a = refl\n\
+          b : c 'a' (quote suc) ≡ 0\n\
+          b = refl\n");
+      rejects
+        (generating
+        ^ define "k"
+            (clause1
+               "(\"a\" , vArg natT) ∷ (\"b\" , vArg natT) ∷ (\"n\" , vArg \
+                natT) ∷ []"
+               "vArg (var 0) ∷ []" "var 0 []"))
+        "Missing bindings for telescope variables a, b.";
+      rejects
+        (generating
+        ^ define "k" (clause1 "[]" "vArg (con (quote ℕ) []) ∷ []" "lit (nat 0)")
+        )
+        "con applied to a name that is no constructor";
+      List.iter
+        (fun (postulated, clauses, what) ->
+          rejects
+            (generating ^ "postulate p : " ^ postulated ^ "\n"
+           ^ define "k" clauses)
+            ("Cannot unquote non-canonical " ^ what))
+        [
+          ("Pattern", clause1 "[]" "vArg p ∷ []" "lit (nat 0)", "pattern");
+          ("Clause", "(p ∷ [])", "clause");
+          ("Arg Pattern", clause1 "[]" "p ∷ []" "lit (nat 0)", "argument");
+          ( "Σ String (λ _ → Arg Term)",
+            clause1 "p ∷ []" "vArg (var 0) ∷ []" "lit (nat 0)",
+            "telescope" );
+          ("Literal", clause1 "[]" "vArg (lit p) ∷ []" "lit (nat 0)", "literal");
+        ]);
+  it "should refuse generation that agx does not support" (fun () ->
+      List.iter
+        (fun (body, reason) ->
+          rejects (generating ^ body) ("unsupported: " ^ reason))
+        [
+          ( "y : ℕ\n\
+             y = unquote λ h → bindTC (freshName \"f\") λ _ → unify h (lit \
+             (nat 0))\n",
+            "freshName outside unquoteDecl and unquoteDef" );
+          ( "unquoteDecl x = catchTC (bindTC (quoteTC (ℕ → ℕ)) λ t → \
+             declareDef (vArg x) t) (returnTC tt)\n",
+            "declareDef inside catchTC" );
+          ( "unquoteDecl x = bindTC (getType x) λ _ → returnTC tt\n",
+            "a name that is not declared yet" );
+          ( "unquoteDecl x = bindTC (quoteTC ℕ) λ t → declareDef (arg \
+             (arg-info instance′ (modality relevant quantity-ω)) x) t\n",
+            "declaring an instance" );
+          ( "f : ℕ → ℕ\nunquoteDecl x = defineFun (quote f) " ^ identity ^ "\n",
+            "defining a function that the declaration does not" );
+          ( define "p" (clause1 "[]" "vArg (var 0) ∷ []" "lit (nat 0)"),
+            "a pattern variable outside the clause telescope" );
+          ( define "p"
+              (clause1 "(\"n\" , vArg natT) ∷ []"
+                 "vArg (proj (quote zero)) ∷ []" "lit (nat 0)"),
+            "a generated projection pattern" );
+          ( define "p" (clause1 "[]" "vArg (lit (nat 300)) ∷ []" "lit (nat 0)"),
+            "this literal pattern" );
+          ("unquoteDecl data D = returnTC tt\n", "unquoteDecl data");
+        ]);
   it "should read a withheld term by de Bruijn index where it is unquoted"
     (fun () ->
       let quoted =

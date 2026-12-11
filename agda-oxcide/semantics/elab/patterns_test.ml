@@ -132,7 +132,7 @@ values = refl
       rejects "x : ℕ\nx = unquote zero\n" "a tactic needs the";
       rejects "f : ℕ → ℕ\nf (quote zero) = 0\nf _ = 1\n"
         "quote needs the QNAME builtin";
-      rejects "unquoteDecl f = m\n" "unsupported: reflection";
+      rejects "unquoteDecl f = m\n" "unquote needs the QNAME builtin";
       rejects "macro\n  m : ℕ\n  m = 0\n" "a tactic needs the AGDATERM builtin";
       rejects "x : ℕ\nx = 0.5\n" "unsupported: floating-point literals");
   it "should refuse unfolding outside opaque blocks" (fun () ->

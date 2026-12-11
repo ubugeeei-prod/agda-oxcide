@@ -165,18 +165,35 @@ let unfolding cursor first =
   if !names = [] then fail cursor "expected a name to unfold";
   { token = first; decl = Unfolding (List.rev !names) }
 
-(* [unquoteDecl x y = e] or [unquoteDef x = e]. *)
+(* [unquoteDecl x y = e], [unquoteDef x = e], or
+   [unquoteDecl data D constructor c₁ c₂ = e]. *)
 let unquote cursor first =
+  let definition = word cursor "unquoteDef" in
   ignore (take cursor);
-  if keyword cursor "data" then unsupported cursor "unquoteDecl data";
+  let data = (not definition) && keyword cursor "data" in
+  if data then ignore (take cursor);
   let names = ref [] in
-  while kind cursor = Lex.Name do
-    names := take cursor :: !names
-  done;
+  let read () =
+    while kind cursor = Lex.Name do
+      names := take cursor :: !names
+    done
+  in
+  if data then (
+    if kind cursor <> Lex.Name then fail cursor "expected a datatype name";
+    names := [ take cursor ];
+    if keyword cursor "constructor" then (
+      ignore (take cursor);
+      read ()))
+  else read ();
   if !names = [] then fail cursor "expected a name to define";
   expect cursor Lex.Equals;
   let value = expression cursor in
-  { token = first; decl = Unquote { names = List.rev !names; value } }
+  let kind =
+    if definition then Unquote_def
+    else if data then Unquote_data
+    else Unquote_decl
+  in
+  { token = first; decl = Unquote { kind; names = List.rev !names; value } }
 
 (* [pattern p x {y} = e], or a lone [pattern] record directive at the end of
    a record. *)

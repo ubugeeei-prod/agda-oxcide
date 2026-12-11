@@ -16,6 +16,28 @@ open Session
    type error while checking an unquoted term. [catchTC] recovers from it. *)
 exception Failed of string
 
+(* What an unquoting declaration lets its metaprogram declare and define. *)
+type generation = {
+  (* Names that [unquoteDecl] or [freshName] made and that are not declared
+     yet, with the token that names each in the declaration, if any. *)
+  reserved : (int, int option) Hashtbl.t;
+  (* The functions that [defineFun] may define: the names of [unquoteDef]
+     and the functions declared here. *)
+  definable : (int, unit) Hashtbl.t;
+  (* The names the declaration must leave defined, newest first. *)
+  mutable told : int list;
+  (* The names the declaration brings into scope, with their tokens. *)
+  mutable scoped : (int * int) list;
+  mutable next_key : int;
+}
+
+(* Where the variables of a generated clause are: Agda numbers the
+   variables bound in the term first, then the clause telescope, then the
+   context of the definition. [slots] are the slots of the telescope's
+   variables by Agda's index, found by name in the context [base] long where
+   the term starts. *)
+type clause_scope = { slots : int option array; base : int; outer : ctx }
+
 type run = {
   e : state;
   token : int;
@@ -28,17 +50,24 @@ type run = {
   pattern_lambda : int Lazy.t;
   (* Whether the computation was given a value that agx withholds, such as
      a type from [getContext]. *)
-  mutable withheld : bool;
+  withheld : bool ref;
   (* The withheld terms, by key: the value each stands for and its type. *)
   stand_ins : (int, term * term Lazy.t * int) Hashtbl.t;
   (* [withNormalisation]'s setting for operations that process their result. *)
-  mutable normalising : bool;
+  normalising : bool ref;
   (* The context the computation started in: [inContext] extends it. *)
   origin : ctx;
   (* The slots of the hidden lambdas that unquoting a lambda inserted.
      Agda resolves a reflected variable before it inserts them, so they
      have no number. *)
   inserted : int list;
+  (* The declaration that runs the computation, if one does. *)
+  generation : generation option;
+  (* How many [catchTC] computations are running, whose effects a failure
+     undoes. *)
+  catching : int ref;
+  (* Within a generated clause: where its variables are. *)
+  clause : clause_scope option;
 }
 
 (* A withheld term: the reflection of [value], of type [type_], which Agda
@@ -52,12 +81,12 @@ let withhold r (ctx : ctx) value type_ =
     ( Core.quote core ctx.level value,
       lazy (Core.quote core ctx.level (Lazy.force type_)),
       ctx.level );
-  r.withheld <- true;
+  r.withheld := true;
   VDef (Core.erased, [ EApp (VLit (Metavariable key)) ])
 
 (* A withheld value that is never unquoted, such as a function's clauses. *)
 let withheld_value r =
-  r.withheld <- true;
+  r.withheld := true;
   VDef (Core.erased, [])
 
 let need e token name =
@@ -78,7 +107,7 @@ let view r value =
    computation Agda postpones until the metavariable is solved; agx refuses
    it. *)
 let non_canonical r ?value what =
-  if r.withheld then
+  if !(r.withheld) then
     unsupported r.e r.token "a metaprogram that inspects a withheld reflection";
   (match value with
   | Some (VFlex _) ->
@@ -108,8 +137,20 @@ let natural r value =
   | VLit (Nat number) -> number
   | value -> non_canonical r ~value "natural number"
 
+(* A name literal's definition, which need not be declared yet. *)
+let declared_or_reserved r value =
+  match view r value with
+  | VLit (Name name) -> Core.name_target name
+  | value -> non_canonical r ~value "name"
+
 let name r value =
   match view r value with
+  | VLit (Name (Defined_name id))
+    when match r.generation with
+         | Some generation -> Hashtbl.mem generation.reserved id
+         | None -> false ->
+      (* Agda fails internally on a name it has not declared yet. *)
+      unsupported r.e r.token "a name that is not declared yet"
   | VLit (Name name) ->
       let e = r.e in
       (match name with
@@ -149,20 +190,41 @@ let argument_info r value =
 
 (* The index in [ctx] of the variable that Agda numbers [index]. Agda
    numbers the variables of the context only, and not the hidden lambdas
-   that unquoting a lambda inserted. *)
-let numbered r (ctx : ctx) index =
-  let rec find remaining position = function
-    | [] -> None
-    | value :: rest -> (
+   that unquoting a lambda inserted. In a generated clause, the variables
+   bound in its term come first, then those of its telescope, then those of
+   the definition's context. *)
+let variable r (ctx : ctx) index =
+  (* Among the first [limit] positions of [ctx]: [Left] the position of
+     the variable numbered [remaining], or [Right] how many are numbered. *)
+  let rec find limit remaining position count = function
+    | value :: rest when position < limit -> (
         match value with
         | VRigid (slot, [])
           when slot = ctx.level - 1 - position && not (List.mem slot r.inserted)
           ->
-            if remaining = 0 then Some position
-            else find (remaining - 1) (position + 1) rest
-        | _ -> find remaining (position + 1) rest)
+            if remaining = 0 then Either.Left position
+            else find limit (remaining - 1) (position + 1) (count + 1) rest
+        | _ -> find limit remaining (position + 1) count rest)
+    | _ -> Either.Right count
   in
-  find index 0 ctx.env
+  match r.clause with
+  | None -> (
+      match find ctx.level index 0 0 ctx.env with
+      | Either.Left position -> Some position
+      | Either.Right _ -> None)
+  | Some scope -> (
+      match find (ctx.level - scope.base) index 0 0 ctx.env with
+      | Either.Left position -> Some position
+      | Either.Right count ->
+          let index = index - count in
+          let telescope = Array.length scope.slots in
+          if index < telescope then
+            Option.map (fun slot -> ctx.level - 1 - slot) scope.slots.(index)
+          else
+            Option.map
+              (fun position -> ctx.level - scope.outer.level + position)
+              (Quotation.agx_index scope.outer.level scope.outer.env
+                 (index - telescope)))
 
 let short_name name =
   List.nth
@@ -184,6 +246,8 @@ let rec unreflect r ctx value expected =
   match view r value with
   | VDef (id, [ EApp key ]) when id = Core.erased -> (
       match view r key with
+      | VLit (Metavariable _) when Option.is_some r.clause ->
+          unsupported e r.token "a withheld term in a generated clause"
       | VLit (Metavariable key) when Hashtbl.mem r.stand_ins key ->
           (* Like a reflected term, it is read by de Bruijn index in the
              context where it is unquoted. *)
@@ -204,8 +268,7 @@ let rec unreflect r ctx value expected =
           typed (quote e ctx (at term)) (at (Lazy.force type_))
       | value -> non_canonical r ~value "term")
   | VCon (id, [ index; spine ]) when id = kit.var -> (
-      (* Agda numbers the variables of the context only. *)
-      match numbered r ctx (natural r index) with
+      match variable r ctx (natural r index) with
       | Some index ->
           apply r ctx (var index) (List.nth ctx.types index) spine expected
       | None -> raise (Failed "a reflected variable is out of scope"))
@@ -415,6 +478,254 @@ and apply r ctx term type_ spine expected =
     (List.map (argument r) (items r spine))
     expected
 
+(* The unquoting declaration that runs the computation: declaring and
+   defining names is refused anywhere else, and inside [catchTC], whose
+   failure would have to undo the declarations. *)
+let generating r what =
+  if !(r.catching) > 0 then unsupported r.e r.token (what ^ " inside catchTC");
+  match r.generation with
+  | Some generation -> generation
+  | None ->
+      unsupported r.e r.token (what ^ " outside unquoteDecl and unquoteDef")
+
+(* A name for a definition that is not declared yet. Agda's [freshName] and
+   the names of [unquoteDecl] are names without a definition; agx reserves
+   a global for each, which only a declaration of the metaprogram gives a
+   type, and [name] refuses until then. *)
+let reserve e spelling =
+  Core.add_global e.core ~name:(qualified e spelling) ~type_:(Def Core.erased)
+    ~type_value:(VDef (Core.erased, []))
+    Axiom
+
+let spelling_of r id = short_name (Core.global r.e.core id).name
+
+(* Agda's [declareDef] and [declarePostulate]: the reflected type is checked
+   in the context the declaration runs in, as a written signature is. A
+   declared function must then be defined by [defineFun]. *)
+let declare_definition r ~postulate argument type_ =
+  let e = r.e in
+  let generation =
+    generating r (if postulate then "declarePostulate" else "declareDef")
+  in
+  match view r argument with
+  | VCon (arg, [ info; name_value ]) when arg = r.kit.arg ->
+      let visibility = argument_info r info in
+      let id = declared_or_reserved r name_value in
+      let spelling = spelling_of r id in
+      let token =
+        match Hashtbl.find_opt generation.reserved id with
+        | Some token -> Option.value token ~default:r.token
+        | None -> raise (Failed ("Multiple definitions of " ^ spelling ^ "."))
+      in
+      if visibility = Implicit then
+        raise (Failed ("Cannot declare hidden function " ^ spelling));
+      if visibility = Instance then
+        unsupported e r.token "declaring an instance";
+      if postulate && Options.safe e.options then
+        fail e r.token ("Cannot postulate " ^ spelling ^ " with safe flag");
+      let ctx = r.origin in
+      let mark = Core.meta_count e.core in
+      let term, _ = type_of r ctx type_ in
+      Metas.finish_declaration ~defer:(not postulate) e mark;
+      let limit = Core.meta_count e.core in
+      let global = Core.global e.core id in
+      let closed = close ctx term in
+      global.type_ <- closed;
+      global.type_value <- Core.eval e.core [] closed;
+      if e.root then e.session.definitions <- e.session.definitions + 1;
+      Hashtbl.remove generation.reserved id;
+      generation.told <- id :: generation.told;
+      if not postulate then (
+        global.definition <-
+          Function { tree = None; constant = None; builtin = None };
+        seal e id;
+        Hashtbl.replace generation.definable id ();
+        e.pending <- (id, token) :: e.pending;
+        if limit > mark then e.deferred <- (id, mark, limit) :: e.deferred)
+  | value -> non_canonical r ~value "argument"
+
+(* The names of a reflected clause telescope, outermost first, made
+   distinct: a written clause binds each variable by its name. *)
+let telescope_names r telescope =
+  let used = Hashtbl.create 8 in
+  List.map
+    (fun entry ->
+      match view r entry with
+      | VCon (_, [ text; _ ]) ->
+          let written = text_of r text in
+          let base = if written = "" || written = "_" then "z" else written in
+          let rec pick count =
+            let candidate =
+              if count = 0 then base else base ^ string_of_int count
+            in
+            if Hashtbl.mem used candidate then pick (count + 1)
+            else (
+              Hashtbl.replace used candidate ();
+              candidate)
+          in
+          pick 0
+      | value -> non_canonical r ~value "telescope")
+    (items r telescope)
+  |> Array.of_list
+
+(* A reflected clause as a written one, as Agda's [toAbstract] of
+   [QNamed Clause] makes it: its patterns bind the telescope's variables by
+   name, and its dot patterns and body are the reflected terms, checked
+   where the clause compiler checks written ones. *)
+let clause_node r generation value =
+  let e = r.e in
+  let clause = need e r.token "AGDACLAUSECLAUSE"
+  and absurd_clause = need e r.token "AGDACLAUSEABSURD" in
+  let telescope, patterns, body =
+    match view r value with
+    | VCon (id, [ telescope; patterns; body ]) when id = clause ->
+        (telescope, patterns, Some body)
+    | VCon (id, [ telescope; patterns ]) when id = absurd_clause ->
+        (telescope, patterns, None)
+    | value -> non_canonical r ~value "clause"
+  in
+  let names = telescope_names r telescope in
+  let count = Array.length names in
+  let generated term =
+    let key = generation.next_key in
+    generation.next_key <- key + 1;
+    let check (ctx : ctx) expected =
+      let slots =
+        Array.init count (fun index ->
+            let found = Context.lookup ctx names.(count - 1 - index) in
+            if found < 0 || ctx.level - 1 - found < r.origin.level then None
+            else Some (ctx.level - 1 - found))
+      in
+      let scope = { slots; base = ctx.level; outer = r.origin } in
+      unreflect { r with clause = Some scope } ctx term expected
+    in
+    e.generated <- (key, check) :: e.generated;
+    { Parse.first = r.token; last = r.token; form = Parse.Generated key }
+  in
+  let bound = Array.make count false in
+  let variable index =
+    if index >= count then
+      unsupported e r.token "a pattern variable outside the clause telescope";
+    bound.(count - 1 - index) <- true;
+    names.(count - 1 - index)
+  in
+  let pattern_con = need e r.token "AGDAPATCON"
+  and pattern_dot = need e r.token "AGDAPATDOT"
+  and pattern_var = need e r.token "AGDAPATVAR"
+  and pattern_lit = need e r.token "AGDAPATLIT"
+  and pattern_proj = need e r.token "AGDAPATPROJ"
+  and pattern_absurd = need e r.token "AGDAPATABSURD" in
+  let rec pattern value =
+    tick e.core;
+    match view r value with
+    | VCon (id, [ constructor; arguments ]) when id = pattern_con -> (
+        let constructor = name r constructor in
+        match (Core.global e.core constructor).definition with
+        | Constructor _ ->
+            P_con
+              ([ constructor ], List.map argument (items r arguments), r.token)
+        | _ -> raise (Failed "con applied to a name that is no constructor"))
+    | VCon (id, [ term ]) when id = pattern_dot -> P_dot (generated term)
+    | VCon (id, [ index ]) when id = pattern_var ->
+        P_var (variable (natural r index), r.token)
+    | VCon (id, [ index ]) when id = pattern_absurd ->
+        ignore (variable (natural r index));
+        P_absurd r.token
+    | VCon (id, [ literal ]) when id = pattern_lit -> literal_pattern literal
+    | VCon (id, [ _ ]) when id = pattern_proj ->
+        unsupported e r.token "a generated projection pattern"
+    | value -> non_canonical r ~value "pattern"
+  and argument value =
+    match view r value with
+    | VCon (id, [ info; item ]) when id = r.kit.arg ->
+        {
+          visibility = argument_info r info;
+          argument = None;
+          pattern = pattern item;
+          origin = r.token;
+        }
+    | value -> non_canonical r ~value "argument"
+  and literal_pattern literal =
+    match view r literal with
+    | VCon (id, [ value ]) -> (
+        match view r value with
+        | VLit (Nat number) when id = r.kit.literal_nat -> (
+            match (builtin e "ZERO", builtin e "SUC") with
+            | Some zero, Some suc when number <= 256 ->
+                let rec build count =
+                  if count = 0 then P_con ([ zero ], [], r.token)
+                  else
+                    P_con
+                      ( [ suc ],
+                        [
+                          {
+                            visibility = Explicit;
+                            argument = None;
+                            pattern = build (count - 1);
+                            origin = r.token;
+                          };
+                        ],
+                        r.token )
+                in
+                build number
+            | _ -> unsupported e r.token "this literal pattern")
+        | VLit ((Text _ | Character _ | Name _) as literal)
+          when id = r.kit.literal_string || id = r.kit.literal_char
+               || id = r.kit.literal_name ->
+            P_literal (literal, r.token)
+        | _ -> unsupported e r.token "this literal pattern")
+    | value -> non_canonical r ~value "literal"
+  in
+  let patterns = List.map argument (items r patterns) in
+  (* Agda's [checkClauseTelescopeBindings]. *)
+  (match
+     List.filteri (fun index _ -> not bound.(index)) (Array.to_list names)
+   with
+  | [] -> ()
+  | missing ->
+      raise
+        (Failed
+           ("Missing bindings for telescope "
+           ^ (if List.length missing = 1 then "variable " else "variables ")
+           ^ String.concat ", " missing
+           ^ ". All variables in the clause telescope must be bound in the \
+              left-hand side.")));
+  {
+    token = r.token;
+    patterns;
+    with_patterns = [];
+    rewrites = [];
+    using_ = [];
+    withs = [];
+    body = Option.map generated body;
+    where_ = None;
+    children = [];
+    used = false;
+  }
+
+(* Agda's [defineFun]: the clauses are checked as the written clauses of
+   the function are, coverage and termination included. Only a function
+   that the declaration may define, and that has no clauses yet, can be. *)
+let define_function r name_value clauses =
+  let e = r.e in
+  let generation = generating r "defineFun" in
+  let id = declared_or_reserved r name_value in
+  let spelling = spelling_of r id in
+  if Hashtbl.mem generation.reserved id then
+    raise (Failed ("Missing declaration for " ^ spelling));
+  if not (Hashtbl.mem generation.definable id && is_pending e id) then
+    unsupported e r.token "defining a function that the declaration does not";
+  if clauses = [] then fail e r.token ("Missing definition for " ^ spelling);
+  let nodes = List.map (clause_node r generation) clauses in
+  let outer = e.irrelevant_body in
+  if Ids.mem e.session.irrelevant id then e.irrelevant_body <- true;
+  Fun.protect
+    ~finally:(fun () -> e.irrelevant_body <- outer)
+    (fun () ->
+      erased_position e (Ids.mem e.session.erased id) (fun () ->
+          Definitions.checking_body e id (fun () ->
+              Definitions.define_function e r.origin id r.token nodes)))
+
 (* Agda's error message for [typeError]: the parts side by side. *)
 let message r ctx parts =
   String.concat ""
@@ -427,7 +738,7 @@ let message r ctx parts =
              | VLit (Name (Defined_name id)) ->
                  short_name (Core.global r.e.core id).name
              | VLit (Name (Copied_name { spelling; _ })) -> short_name spelling
-             | _ when r.withheld ->
+             | _ when !(r.withheld) ->
                  unsupported r.e r.token
                    "an error that shows a term once a reflection is withheld"
              | value -> show r.e ctx value)
@@ -459,13 +770,13 @@ let rec run r ctx computation continuations =
       | Some "AGDATCMGETCONTEXT", [] ->
           proceed r ctx (eval e ctx (context r ctx)) continuations
       | Some "AGDATCMINFERTYPE", [ term ] ->
-          let normalising = r.normalising && can_reflect r term in
+          let normalising = !(r.normalising) && can_reflect r term in
           let type_ = inferred r ctx term in
           proceed r ctx
             (quote_value r ctx ~normalising type_ (lazy (sort_of r ctx type_)))
             continuations
       | Some "AGDATCMCHECKTYPE", [ term; type_ ] ->
-          let normalising = r.normalising && can_reflect r term in
+          let normalising = !(r.normalising) && can_reflect r term in
           let type_ = eval e ctx (fst (type_of r ctx type_)) in
           let term = unreflect r ctx term type_ in
           proceed r ctx
@@ -485,7 +796,7 @@ let rec run r ctx computation continuations =
             unsupported e r.token
               "quoteTC of a value that holds a withheld term";
           proceed r ctx
-            (quote_value r ctx ~normalising:r.normalising value (lazy type_))
+            (quote_value r ctx ~normalising:!(r.normalising) value (lazy type_))
             continuations
       | Some "AGDATCMUNQUOTETERM", [ _; type_; term ] ->
           proceed r ctx (eval e ctx (unreflect r ctx term type_)) continuations
@@ -526,16 +837,16 @@ let rec run r ctx computation continuations =
           in
           proceed r ctx (run r inner computation []) continuations
       | Some "AGDATCMWITHNORMALISATION", [ _; _; flag; computation ] ->
-          let previous = r.normalising in
-          r.normalising <- boolean r flag;
+          let previous = !(r.normalising) in
+          r.normalising := boolean r flag;
           let value =
             Fun.protect
-              ~finally:(fun () -> r.normalising <- previous)
+              ~finally:(fun () -> r.normalising := previous)
               (fun () -> run r ctx computation [])
           in
           proceed r ctx value continuations
       | Some "AGDATCMASKNORMALISATION", [] ->
-          proceed r ctx (bool_value r r.normalising) continuations
+          proceed r ctx (bool_value r !(r.normalising)) continuations
       | Some "AGDATCMISMACRO", [ name_value ] ->
           proceed r ctx
             (bool_value r (Ids.mem e.session.macros (name r name_value)))
@@ -550,13 +861,27 @@ let rec run r ctx computation continuations =
                 macros")
       | Some "AGDATCMDEBUGPRINT", [ _; _; _ ] ->
           proceed r ctx (VCon (r.unit, [])) continuations
+      | Some "AGDATCMFRESHNAME", [ text ] ->
+          let generation = generating r "freshName" in
+          let id = reserve e (text_of r text) in
+          Hashtbl.replace generation.reserved id None;
+          proceed r ctx (VLit (Name (Defined_name id))) continuations
+      | Some "AGDATCMDECLAREDEF", [ argument; type_ ] ->
+          declare_definition r ~postulate:false argument type_;
+          proceed r ctx (VCon (r.unit, [])) continuations
+      | Some "AGDATCMDECLAREPOSTULATE", [ argument; type_ ] ->
+          declare_definition r ~postulate:true argument type_;
+          proceed r ctx (VCon (r.unit, [])) continuations
+      | Some "AGDATCMDEFINEFUN", [ name_value; clauses ] ->
+          define_function r name_value (items r clauses);
+          proceed r ctx (VCon (r.unit, [])) continuations
       | Some _, _ ->
           unsupported e r.token
             ("the TC operation " ^ short_name (Core.global e.core id).name)
       | None, _ -> non_canonical r "type checking computation")
   | value -> non_canonical r ~value "type checking computation"
 
-and can_reflect r value = (not r.withheld) || not (mentions_stand_in r value)
+and can_reflect r value = (not !(r.withheld)) || not (mentions_stand_in r value)
 
 and quote_value r ctx ~normalising value type_ =
   let reflected =
@@ -797,6 +1122,8 @@ and catch r ctx first handler =
   in
   match
     Core.trial ~commit:true r.e.core (fun () ->
+        incr r.catching;
+        Fun.protect ~finally:(fun () -> decr r.catching) @@ fun () ->
         try
           result := Some (run r ctx first []);
           settle_new r obligations constructor_obligations
@@ -825,11 +1152,14 @@ let start e ctx token =
           Option.map (fun id -> (id, operation)) (builtin e operation))
         Pragmas.reflection_operations;
     pattern_lambda = lazy (need e token "AGDATERMEXTLAM");
-    withheld = false;
+    withheld = ref false;
     stand_ins = Hashtbl.create 4;
-    normalising = false;
+    normalising = ref false;
     origin = ctx;
     inserted = [];
+    generation = None;
+    catching = ref 0;
+    clause = None;
   }
 
 (* Agda's [unquoteTactic]: run [tactic] on [hole], a new metavariable of
@@ -985,3 +1315,90 @@ let macro e ctx (atom : Parse.expr) trees expected =
       Option.iter (Session.unify e ctx token type_) expected;
       run_on_hole r ctx (eval e ctx tactic) hole hole_type;
       (applied, type_, [])
+
+(* [TC ⊤]. *)
+let tc_unit e token =
+  App
+    ( App (Def (need e token "AGDATCM"), Def Core.level_zero),
+      Def (need e token "UNIT") )
+
+(* Agda's [unquoteDecl x₁ … xₙ = m] and [unquoteDef x₁ … xₙ = m]. In [m],
+   checked in compile-time mode against [TC ⊤], each [xᵢ] stands for its
+   [Name]. [unquoteDecl] makes the names, which [m] must declare and define;
+   [unquoteDef] takes the functions whose signatures are waiting for their
+   clauses, which [m] must define. [m] runs in the context of the
+   declaration, and every definition it generates is checked as a written
+   one is. *)
+let declarations e ctx token (kind : Parse.unquote) names value =
+  (match kind with
+  | Parse.Unquote_data -> unsupported e token "unquoteDecl data"
+  | Parse.Unquote_decl | Parse.Unquote_def -> ());
+  let generation =
+    {
+      reserved = Hashtbl.create 4;
+      definable = Hashtbl.create 4;
+      told = [];
+      scoped = [];
+      next_key = 0;
+    }
+  in
+  let ids =
+    List.map
+      (fun name_token ->
+        let spelling = text e name_token in
+        match kind with
+        | Parse.Unquote_def -> (
+            match Definitions.function_of e spelling with
+            | Some id
+              when match (Core.global e.core id).definition with
+                   | Function { tree = None; _ } -> true
+                   | _ -> false ->
+                Hashtbl.replace generation.definable id ();
+                id
+            | _ ->
+                fail e name_token
+                  ("Missing type signatures for unquoteDef " ^ spelling))
+        | Parse.Unquote_decl | Parse.Unquote_data ->
+            fresh e name_token spelling Definition;
+            let id = reserve e spelling in
+            Hashtbl.replace generation.reserved id (Some name_token);
+            generation.scoped <- (id, name_token) :: generation.scoped;
+            id)
+      names
+  in
+  generation.told <- List.rev ids;
+  let name_type = VDef (need e token "QNAME", []) in
+  let inner =
+    List.fold_left2
+      (fun inner name_token id ->
+        let spelling = text e name_token in
+        Context.define e.core inner spelling (Core.explicit spelling) name_type
+          (VLit (Name (Defined_name id))))
+      ctx names ids
+  in
+  let computation =
+    erased_position e true (fun () ->
+        Expression.check e inner value (eval e inner (tc_unit e token)))
+  in
+  let r = { (start e ctx token) with generation = Some generation } in
+  Fun.protect
+    ~finally:(fun () -> e.generated <- [])
+    (fun () ->
+      (try ignore (run r ctx (eval e inner computation) [])
+       with Failed message -> fail e token message);
+      (* Agda's [isDefined] for each name the declaration told. *)
+      List.iter
+        (fun id ->
+          let spelling = spelling_of r id in
+          if Hashtbl.mem generation.reserved id then
+            fail e token ("Unbound name: " ^ spelling)
+          else
+            match (Core.global e.core id).definition with
+            | Function { tree = None; _ } when is_pending e id ->
+                fail e token ("Missing definition for " ^ spelling)
+            | _ -> ())
+        (List.rev generation.told));
+  List.iter
+    (fun (id, name_token) ->
+      declare e (text e name_token) (global_entity id ctx.level 0))
+    (List.rev generation.scoped)

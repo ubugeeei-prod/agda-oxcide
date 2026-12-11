@@ -8,15 +8,15 @@ ex07_metaprogram_reports_error	reject	rejected	ch49_reflection/ex07_metaprogram_
 ex08_run_metaprogram	accept	accepted
 ex09_ill_typed_solution	reject	rejected	ch49_reflection/ex09_ill_typed_solution.agda:14:9: typing: primStringType !=< Nat
 ex10_default_arguments	accept	accepted
-ex11_define_declared	accept	unsupported	ch49_reflection/ex11_define_declared.agda:31:1: typing: unsupported: reflection
-ex12_declare_and_define	accept	unsupported	ch49_reflection/ex11_define_declared.agda:31:1: typing: unsupported: reflection
-ex13_generated_datatype	accept	unsupported	ch49_reflection/ex13_generated_datatype.agda:21:13: syntax: unsupported syntax: unquoteDecl data
-ex14_define_undeclared	reject	unsupported	ch49_reflection/ex11_define_declared.agda:31:1: typing: unsupported: reflection
+ex11_define_declared	accept	accepted
+ex12_declare_and_define	accept	accepted
+ex13_generated_datatype	accept	unsupported	ch49_reflection/ex13_generated_datatype.agda:21:1: typing: unsupported: unquoteDecl data
+ex14_define_undeclared	reject	rejected	ch49_reflection/ex14_define_undeclared.agda:12:12: typing: Missing type signatures for unquoteDef phantom
 ex15_inspect_definitions	accept	accepted
 ex16_catch_failures	accept	accepted
 ex17_recursive_metaprogram	reject	unsupported	ch49_reflection/ex17_recursive_metaprogram.agda:15:42: typing: unsupported: quoteTerm of a variable that a pattern defines
 ex18_exec_needs_flag	reject	rejected	ch49_reflection/ex18_exec_needs_flag.agda:23:12: typing: Option --allow-exec needed to call external commands from macros
-ex19_axiom_under_safe	reject	unsupported	ch49_reflection/ex19_axiom_under_safe.agda:16:1: typing: unsupported: reflection
+ex19_axiom_under_safe	reject	rejected	ch49_reflection/ex19_axiom_under_safe.agda:16:1: typing: Cannot postulate Anything with safe flag
 ex20_value_term_roundtrip	accept	accepted
 ex21_round_trip_keeps_constructors	accept	accepted
 ex22_constructors_are_not_literals	reject	rejected	ch49_reflection/ex22_constructors_are_not_literals.agda:18:8: typing: con quote suc (arg (arg-info visible (modality relevant quantity-ω)) (con quote suc (arg (arg-info visible (modality relevant qua
@@ -28,3 +28,5 @@ ex27_normalised_tc_terms	accept	accepted
 ex28_reject_word64_tc_shape	reject	unsupported	ch49_reflection/ex28_reject_word64_tc_shape.agda:20:8: typing: unsupported: a metaprogram that inspects a withheld reflection
 ex29_extra_arguments_meet_the_type	reject	rejected	ch49_reflection/ex29_extra_arguments_meet_the_type.agda:25:9: typing: primStringType !=< Nat
 ex30_inserted_lambdas_have_no_index	reject	rejected	ch49_reflection/ex30_inserted_lambdas_have_no_index.agda:25:11: typing: Nat ≡ Nat !=< Nat ≡ Bool
+ex31_generated_clauses_must_cover	reject	rejected	ch49_reflection/ex31_generated_clauses_must_cover.agda:15:1: typing: incomplete pattern matching: no clause covers (suc n)
+ex32_generated_recursion_must_terminate	reject	rejected	ch49_reflection/ex32_generated_recursion_must_terminate.agda:28:1: typing: termination checking failed for loop: a recursive call does not decrease any argument
