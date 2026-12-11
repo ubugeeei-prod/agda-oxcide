@@ -25,15 +25,23 @@ let import_item cursor =
   in
   { module_; name = name cursor }
 
-let import_items cursor =
+(* A parenthesized list separated by semicolons: [(a; b; c)]. *)
+let parenthesized cursor item =
   expect cursor Lex.Left_paren;
   let items = ref [] in
   while kind cursor <> Lex.Right_paren do
-    items := import_item cursor :: !items;
+    items := item cursor :: !items;
     if kind cursor <> Lex.Right_paren then expect cursor Lex.Semicolon
   done;
   ignore (take cursor);
   List.rev !items
+
+(* [x to y], optionally giving [y] a fixity: [x to infixl 6 y]. *)
+let rename cursor =
+  let from = import_item cursor in
+  expect_word cursor "to";
+  let fixity = rename_fixity cursor in
+  { from; to_ = name cursor; fixity }
 
 (* The directives after the name of a module that is opened or imported:
    any number of [using], [hiding], [renaming], and [public], in any order.
@@ -47,32 +55,17 @@ let directive cursor =
   while !running do
     if keyword cursor "using" then (
       ignore (take cursor);
-      using := Some (Option.value !using ~default:[] @ import_items cursor))
+      let items = parenthesized cursor import_item in
+      using := Some (Option.value !using ~default:[] @ items))
     else if keyword cursor "hiding" then (
       ignore (take cursor);
-      hiding := !hiding @ import_items cursor)
+      hiding := !hiding @ parenthesized cursor import_item)
     else if keyword cursor "renaming" then (
       ignore (take cursor);
-      expect cursor Lex.Left_paren;
-      while kind cursor <> Lex.Right_paren do
-        let from = import_item cursor in
-        expect_word cursor "to";
-        let fixity =
-          if kind cursor = Lex.Keyword then rename_fixity cursor else None
-        in
-        let to_ = name cursor in
-        renaming := { from; to_; fixity } :: !renaming;
-        if kind cursor <> Lex.Right_paren then expect cursor Lex.Semicolon
-      done;
-      ignore (take cursor))
+      renaming := !renaming @ parenthesized cursor rename)
     else if keyword cursor "public" then (
       ignore (take cursor);
       public := true)
     else running := false
   done;
-  {
-    using = !using;
-    hiding = !hiding;
-    renaming = List.rev !renaming;
-    public = !public;
-  }
+  { using = !using; hiding = !hiding; renaming = !renaming; public = !public }
