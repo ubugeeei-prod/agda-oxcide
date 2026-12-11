@@ -943,6 +943,37 @@ let () =
           (text "犬", 0);
           (text "猫a", 0);
         ]);
+  it "should find every present natural literal case at every table size"
+    (fun () ->
+      (* Conformance with `table-complete` and `search-sound` in eval.agda:
+         each present literal selects its own branch and each absent one
+         falls back, for tables whose search takes every midpoint shape. *)
+      for size = 0 to 17 do
+        let st = create () in
+        let nat, _, _, _ = naturals st in
+        let match_ =
+          add st "classify" (Pi (explicit "n", Def nat, Def nat)) (function_ ())
+        in
+        install st match_
+          (Bind
+             (Split_literal
+                {
+                  slot = 0;
+                  cases =
+                    Iarray.of_list
+                      (List.init size (fun index ->
+                           (Nat (2 * index), Body (Lit (Nat (index + 1))))));
+                  fallback = Body (Lit (Nat 0));
+                }));
+        for literal = 0 to (2 * size) + 1 do
+          let expected =
+            if literal mod 2 = 0 && literal < 2 * size then (literal / 2) + 1
+            else 0
+          in
+          assert_eq ~expected:(Lit (Nat expected))
+            (normal st (App (Def match_, Lit (Nat literal))))
+        done
+      done);
   it "should charge text pattern matching at the long comparison boundary"
     (fun () ->
       let run ~steps ~input ~pattern =
