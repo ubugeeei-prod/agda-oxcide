@@ -1106,7 +1106,9 @@ let equate_types st level left right =
 type trial = Fits | Different | Waits
 
 let trial ~commit st run =
-  if st.solution_trail <> None then raise (Internal "nested unification trial");
+  (* A trial may run inside another; what an inner trial commits is undone
+     with the outer one. *)
+  let outer = st.solution_trail in
   let count = st.meta_count and solved = st.solved in
   let postponed = st.postponed and depth = st.depth and origin = st.origin in
   let rollback () =
@@ -1120,12 +1122,17 @@ let trial ~commit st run =
     st.postponed <- postponed;
     st.depth <- depth;
     st.origin <- origin;
-    st.solution_trail <- None
+    st.solution_trail <- outer
   in
   st.solution_trail <- Some [];
   match run () with
   | () when st.postponed == postponed ->
-      if commit then st.solution_trail <- None else rollback ();
+      if commit then
+        match outer with
+        | None -> st.solution_trail <- None
+        | Some earlier ->
+            st.solution_trail <- Some (Option.get st.solution_trail @ earlier)
+      else rollback ();
       Fits
   | () ->
       rollback ();

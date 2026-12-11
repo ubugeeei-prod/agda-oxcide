@@ -380,15 +380,16 @@ let rec mentions_fresh first = function
 (* Compare a candidate with the goal, undoing every change. A candidate that
    fits also returns the solution it would give, unless that still mentions a
    metavariable the comparison made. *)
-let check e ctx candidate goal =
+let check ?(arguments = fun _ -> ()) e ctx candidate goal =
   let first = Core.meta_count e.core in
   let solution = ref None in
   let trial =
     Core.trial ~commit:false e.core (fun () ->
-        let term, result, _ =
+        let term, result, instances =
           instantiate e ctx ~fresh:(raw_meta e ctx) candidate
         in
         Core.equate e.core ctx.level result goal;
+        arguments instances;
         let term = Core.quote e.core ctx.level (eval e ctx term) in
         if not (mentions_fresh first term) then solution := Some term)
   in
@@ -606,6 +607,8 @@ let collect e ctx ~relevant head =
   | Head_var _ -> ());
   if !waiting then None else Some (List.rev !found)
 
+exception Depth_exhausted of string
+
 let rec search e ctx token ~depth ~relevant goal =
   Core.tick e.core;
   match Core.force e.core goal with
@@ -632,15 +635,47 @@ let rec search e ctx token ~depth ~relevant goal =
 
 and choose e ctx token ~depth ~relevant goal candidates =
   if depth + 1 > Options.instance_search_depth e.options then
-    fail e token
-      (Printf.sprintf "instance search depth exhausted (limit %d) for %s"
-         (Options.instance_search_depth e.options)
-         (show e ctx goal));
+    raise
+      (Depth_exhausted
+         (Printf.sprintf "instance search depth exhausted (limit %d) for %s"
+            (Options.instance_search_depth e.options)
+            (show e ctx goal)));
+  (* With --backtracking-instance-search, a candidate is kept only if each of
+     its instance arguments has a solution or may still get one. A failed
+     search for one is a mismatch; an exhausted depth is not. *)
+  let arguments instances =
+    List.iter
+      (fun ((binder : binder), domain, argument) ->
+        match
+          search e ctx token ~depth:(depth + 1)
+            ~relevant:(relevant && not binder.irrelevant)
+            domain
+        with
+        | Found term ->
+            if not binder.irrelevant then
+              Core.equate e.core ctx.level (eval e ctx argument)
+                (eval e ctx term)
+        | Waiting _ -> ()
+        | exception Error _ -> raise Mismatch)
+      instances
+  in
+  let backtracking = Options.backtracking_instance_search e.options in
+  let check candidate =
+    if not backtracking then check e ctx candidate goal
+    else
+      (* What the searches for arguments record is undone with the trial. *)
+      let obligations = e.obligations and instances = e.instance_obligations in
+      Fun.protect
+        (fun () -> check ~arguments e ctx candidate goal)
+        ~finally:(fun () ->
+          e.obligations <- obligations;
+          e.instance_obligations <- instances)
+  in
   let solutions = ref [] in
   let checked =
     List.filter_map
       (fun candidate ->
-        match check e ctx candidate goal with
+        match check candidate with
         | Core.Different, _ -> None
         | trial, solution ->
             solutions := (candidate, solution) :: !solutions;
@@ -745,6 +780,8 @@ and attempt e ~final obligation =
         search e ctx obligation.instance_token ~depth:obligation.instance_depth
           ~relevant:obligation.instance_relevant obligation.instance_goal
       with
+      | exception Depth_exhausted message ->
+          fail e obligation.instance_token message
       | Found term ->
           Core.set_origin e.core obligation.instance_token;
           Core.equate e.core ctx.level obligation.instance_meta

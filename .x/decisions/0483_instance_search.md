@@ -53,8 +53,15 @@ resolution" section and of `Agda/TypeChecking/InstanceArguments.hs`:
   variables is generalized is refused as unsupported. Agda would generalize
   it as an instance argument; agx must not make it an ordinary hidden one.
 
-`--backtracking-instance-search` stays unsupported: it needs nested
-trials, which `Core.trial` does not allow.
+With `--backtracking-instance-search` (or its alias
+`--overlapping-instances`), each instance argument of a candidate is
+searched for inside the candidate's trial, as Agda's `implicitArgs` does
+when it does not postpone: a failed search discards the candidate, a found
+one is assigned, and a waiting one keeps it. `Core.trial` therefore nests:
+an inner trial that commits hands its assignments to the outer one, which
+can still undo them. The elaboration obligations recorded by those searches
+are restored after the trial. An exhausted depth is a hard failure there,
+as Agda's `HellNo`, and not a discarded candidate.
 
 ## Irrelevant goals and instance fields
 

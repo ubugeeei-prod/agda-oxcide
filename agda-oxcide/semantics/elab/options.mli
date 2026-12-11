@@ -36,5 +36,9 @@ val postfix_projections : t -> bool
 val qualified_instances : t -> bool
 (** Whether instances in scope only under a qualified name are candidates. *)
 
+val backtracking_instance_search : t -> bool
+(** Whether a candidate's instance arguments are searched for before it is
+    accepted, [--backtracking-instance-search]. *)
+
 val instance_search_depth : t -> int
 (** The bound on nested instance searches, [--instance-search-depth]. *)

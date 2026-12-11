@@ -511,4 +511,25 @@ twice : (g : Generator) → {{Positive (Generator.modulus g)}} → ℕ
 twice g = halve (Generator.modulus g)
 |}
         )
-        "ambiguous instances")
+        "ambiguous instances");
+  it "should search the instance arguments of candidates when backtracking"
+    (fun () ->
+      let membership =
+        classes
+        ^ {|
+postulate
+  _∈_ : {A : Set} (x : A) → List A → Set
+  instance
+    here : {A : Set} {x : A} {xs : List A} → x ∈ (x ∷ xs)
+    there : {A : Set} {x y : A} {xs : List A} → {{x ∈ xs}} → x ∈ (y ∷ xs)
+
+found : 3 ∈ (1 ∷ 2 ∷ 3 ∷ 4 ∷ [])
+found = it
+|}
+      in
+      rejects membership "ambiguous instances";
+      accepts ~options:"{-# OPTIONS --backtracking-instance-search #-}\n"
+        membership;
+      rejects ~options:"{-# OPTIONS --backtracking-instance-search #-}\n"
+        (membership ^ "missing : 5 ∈ (1 ∷ [])\nmissing = it\n")
+        "no instance found")

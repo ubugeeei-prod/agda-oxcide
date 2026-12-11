@@ -304,6 +304,34 @@ let () =
       require (not (meta_solved st hole)) "pruning survived the rollback";
       require (postponed st = []) "the speculative equation survived";
       equal_int ~expected:1 (fresh_meta st));
+  it "should let an outer trial undo what a nested trial committed" (fun () ->
+      let st = create () in
+      let hole = fresh_meta st and other = fresh_meta st in
+      let x = variable 0 and y = variable 1 in
+      let repeated = VFlex (hole, [ EApp x; EApp y; EApp x ]) in
+      let outer =
+        Unify.trial ~commit:false st (fun () ->
+            (* The inner trial waits on the pruned equation and is undone. *)
+            require
+              (Unify.trial ~commit:true st (fun () ->
+                   Unify.equate st 2 repeated x)
+              = Unify.Waits)
+              "the pruned equation did not wait";
+            equal_int ~expected:2 (meta_count st);
+            require (postponed st = []) "the inner equation survived";
+            (* This one commits into the outer trial. *)
+            require
+              (Unify.trial ~commit:true st (fun () ->
+                   Unify.equate st 2 (VFlex (other, [])) set_value)
+              = Unify.Fits)
+              "a solvable equation did not fit";
+            require (meta_solved st other) "the inner commit was lost")
+      in
+      require (outer = Unify.Fits) "the outer trial did not fit";
+      require (not (meta_solved st other)) "the outer rollback kept a solution";
+      equal_int ~expected:2 (meta_count st);
+      equal_int ~expected:0 (solved_count st);
+      require (postponed st = []) "a speculative equation survived");
   it "should roll back a probe that exhausts the metavariable budget" (fun () ->
       let st = create ~max_metas:2 () in
       let hole = fresh_meta st and family = fresh_meta st in
