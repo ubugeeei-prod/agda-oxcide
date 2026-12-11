@@ -1,7 +1,7 @@
 # Declarations that metaprograms generate
 
 The sixth step of reflection support, after
-[`0579_macros_and_checker_operations`](0579_macros_and_checker_operations.md)
+[`0611_macros_and_checker_operations`](0611_macros_and_checker_operations.md)
 and [`0596_inserted_lambdas_have_no_index`](0596_inserted_lambdas_have_no_index.md).
 `unquoteDecl` and `unquoteDef` were refused, and so were `declareDef`,
 `declarePostulate`, `defineFun`, and `freshName`.

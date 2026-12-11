@@ -1,7 +1,7 @@
 # Qualified names of applied definitions
 
 Compare the native checker at `597f1e9b` with
-[qualified names for existing module copies](../../../decisions/0568_qualified_names_of_applied_definitions.md).
+[qualified names for existing module copies](../../../decisions/0610_qualified_names_of_applied_definitions.md).
 Both builds use the pinned OxCaml toolchain on an Apple M5 with
 macOS 26.6.2.
 

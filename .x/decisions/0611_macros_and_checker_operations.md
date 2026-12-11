@@ -74,7 +74,7 @@ unquoted outside it can name a different variable or none, as in Agda.
 
 `declareDef`, `defineFun`, `freshName`, and `declarePostulate` run in
 `unquoteDecl` and `unquoteDef` since
-[`0602_generated_declarations`](0602_generated_declarations.md). The
+[`0613_generated_declarations`](0613_generated_declarations.md). The
 remaining operations stay refused.
 
 ## Evidence
