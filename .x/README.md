@@ -53,7 +53,8 @@ tasks may invoke Dune themselves and must not retain a parent Dune build session
 | `cover` | Report the lines and decision outcomes that no test reaches |
 | `snap` | Collect, review, and accept explicit test snapshot proposals |
 
-Run `./x snap test` to collect snapshot mismatches. Pass Dune aliases to limit
+Keep snapshot baselines in `.snap/` next to their test suites. Run
+`./x snap test` to collect snapshot mismatches. Pass Dune aliases to limit
 the run. `./x snap review` displays pending changes, and `./x snap accept PATH`
 applies one selected proposal. [Snapshot tests](../lib/snap/README.md)
 

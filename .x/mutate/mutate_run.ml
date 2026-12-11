@@ -23,12 +23,19 @@ let modules suffix directory =
   |> List.sort String.compare
   |> List.map (Filename.concat directory)
 
-let snapshots directory =
+let snapshot_files directory =
   Sys.readdir directory |> Array.to_list
   |> List.filter (fun name -> Filename.check_suffix name ".snap")
   |> List.sort String.compare
   |> List.map (Filename.concat directory)
   |> List.filter (fun path -> not (Sys.is_directory path))
+
+let snapshots directory =
+  let baselines = Filename.concat directory ".snap" in
+  let adjacent = snapshot_files directory in
+  if Sys.file_exists baselines && Sys.is_directory baselines then
+    adjacent @ snapshot_files baselines
+  else adjacent
 
 type target = {
   path : string;

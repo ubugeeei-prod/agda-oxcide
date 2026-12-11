@@ -168,6 +168,7 @@ let () =
             "clif_system_v.snap"
         | host -> failwith ("unsupported CLIF snapshot host " ^ host)
       in
+      let file = ".snap/" ^ file in
       Snap.check ~file ~path:("agda-oxcide/native/" ^ file) snapshot);
   it "should detect a changed instruction in a separate module" (fun () ->
       let dump number =

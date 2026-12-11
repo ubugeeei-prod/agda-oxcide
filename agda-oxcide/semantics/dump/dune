@@ -1,3 +1,7 @@
+(dirs :standard .snap)
+
+(data_only_dirs .snap)
+
 (library
  (name hir_dump)
  (public_name agx-semantics.dump)
@@ -19,7 +23,7 @@
   agx-text-source
   agx-snap
   agx-test)
- (deps hir_dump.snap))
+ (deps .snap/hir_dump.snap))
 
 (install
  (section lib)

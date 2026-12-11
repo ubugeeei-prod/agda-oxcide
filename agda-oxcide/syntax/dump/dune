@@ -1,3 +1,7 @@
+(dirs :standard .snap)
+
+(data_only_dirs .snap)
+
 (library
  (name lossless_dump)
  (public_name agx-syntax.dump)
@@ -19,7 +23,7 @@
   agx-text-source
   agx-snap
   agx-test)
- (deps recovery.snap syntax.snap))
+ (deps .snap/recovery.snap .snap/syntax.snap))
 
 (install
  (section lib)

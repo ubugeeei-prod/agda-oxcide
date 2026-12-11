@@ -21,6 +21,8 @@ let with_project files action =
           require (git.status = Exec.Exited 0) git.stderr;
           List.iter
             (fun (path, contents) ->
+              let parent = Filename.dirname path in
+              if not (Sys.file_exists parent) then Unix.mkdir parent 0o755;
               Out_channel.with_open_bin path (fun channel ->
                   output_string channel contents))
             (("dune-project", "(lang dune 3.0)\n")
@@ -45,22 +47,24 @@ let () =
       ignore (run_with_exit 2 [ "--timeout"; "soon"; "." ]);
       ignore (run_with_exit 2 [ "/nonexistent/agx_mutate_target" ]);
       ignore (run_with_exit 2 [ "."; "/nonexistent/agx_mutate_tests" ]));
-  it "should compare mutants against a colocated snapshot on a clean build"
+  it "should compare mutants against a snapshot in .snap on a clean build"
     (fun () ->
       with_project
         [
           ( "dune",
-            "(library (name subject) (modules subject))\n\
+            "(dirs :standard .snap)\n\
+             (data_only_dirs .snap)\n\
+             (library (name subject) (modules subject))\n\
              (test (name subject_test) (modules subject_test)\n\
-             (libraries subject) (deps expected.snap))\n" );
+             (libraries subject) (deps .snap/expected.snap))\n" );
           ("subject.ml", "let output = string_of_bool true\n");
           ( "subject_test.ml",
             {|let () =
-  let expected = In_channel.with_open_text "expected.snap" input_line in
+  let expected = In_channel.with_open_text ".snap/expected.snap" input_line in
   if Subject.output <> expected then failwith "snapshot mismatch"
 |}
           );
-          ("expected.snap", "true\n");
+          (".snap/expected.snap", "true\n");
         ]
         (fun () ->
           let result = run_with_exit 0 [ "." ] in

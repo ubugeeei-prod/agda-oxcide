@@ -43,7 +43,8 @@
   `it "should …"` next to the code that exercises the behavior. Keep inputs,
   actions, and assertions in order, with case-specific setup inside the case.
   Use direct assertions such as `assert_eq ~expected actual` for structural equality.
-  Keep shared fixtures short and preserve exhaustive boundary coverage.
+  Keep shared fixtures short and preserve exhaustive boundary coverage. Store
+  authored snapshot baselines in `.snap/` beside their test suites.
 - Own performance-critical data structures and algorithms in this repository.
   Bound externally driven work, retained memory, collision chains, recursion,
   queues, and output. Treat resource exhaustion and cancellation as distinct from

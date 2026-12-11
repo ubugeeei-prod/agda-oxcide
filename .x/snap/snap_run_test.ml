@@ -180,7 +180,7 @@ let () =
   it "should accept exact bytes for one path and reject another proposal"
     (fun () ->
       repository (fun root ->
-          let path = "nested/new.snap" and other = "other.snap" in
+          let path = "nested/.snap/new.snap" and other = "other.snap" in
           stage root path "raw\000";
           stage root other "different\n";
           let result = run [ "review"; path ] in

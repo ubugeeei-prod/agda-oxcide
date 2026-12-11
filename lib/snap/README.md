@@ -1,11 +1,13 @@
 # Snapshot tests
 
-Use `Snap.check` to compare output with a colocated file byte for byte. Add the
-fixture to the test's Dune `deps`. Pass its visible test path as `file` and its
-repository-relative path as `path`.
+Use `Snap.check` to compare output with a colocated file byte for byte. Store
+baselines in the test suite's `.snap/` directory. Enable that hidden directory
+with `(dirs :standard .snap)` and `(data_only_dirs .snap)` in Dune, and add the
+baseline to the test's `deps`. Pass its path relative to the test as `file` and
+its repository-relative path as `path`.
 
 ```ocaml
-Snap.check ~file:"rich.snap" ~path:"lib/diag/rich.snap" rendered
+Snap.check ~file:".snap/rich.snap" ~path:"lib/diag/.snap/rich.snap" rendered
 ```
 
 Run the ordinary test suite to check the fixtures. To update a snapshot, collect
@@ -13,8 +15,8 @@ a proposal and review it before accepting the selected path.
 
 ```sh
 ./x snap test @lib/diag/runtest
-./x snap review lib/diag/rich.snap
-./x snap accept lib/diag/rich.snap
+./x snap review lib/diag/.snap/rich.snap
+./x snap accept lib/diag/.snap/rich.snap
 ./x test
 ```
 

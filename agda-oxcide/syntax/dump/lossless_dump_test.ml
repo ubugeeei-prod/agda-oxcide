@@ -31,8 +31,8 @@ let () =
       in
       let dump = Lossless_dump.render (parse source) in
       equal_string ~expected:dump (Lossless_dump.render (parse source));
-      Snap.check ~file:"syntax.snap" ~path:"agda-oxcide/syntax/dump/syntax.snap"
-        dump);
+      Snap.check ~file:".snap/syntax.snap"
+        ~path:"agda-oxcide/syntax/dump/.snap/syntax.snap" dump);
   it "should render a module header and preserve ordered import directives"
     (fun () ->
       let source =
@@ -194,8 +194,8 @@ record R (A : Set) : Set where
   it "should snapshot original malformed bytes and lexical recovery" (fun () ->
       let tokens = scan "\239\187\191x = \255\000\t\r\n{- unfinished" in
       let dump = Lossless_dump.render_tokens tokens in
-      Snap.check ~file:"recovery.snap"
-        ~path:"agda-oxcide/syntax/dump/recovery.snap" dump);
+      Snap.check ~file:".snap/recovery.snap"
+        ~path:"agda-oxcide/syntax/dump/.snap/recovery.snap" dump);
   it "should recover each byte from the quoted token leaves" (fun () ->
       let source = String.init 256 Char.chr in
       let dump = Lossless_dump.render_tokens (scan source) in

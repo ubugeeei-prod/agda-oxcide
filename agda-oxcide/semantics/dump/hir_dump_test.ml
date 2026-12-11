@@ -46,8 +46,8 @@ let () =
       let result = checked sample in
       let remaining = Check.remaining_steps result in
       let actual = rendered result in
-      Snap.check ~file:"hir_dump.snap"
-        ~path:"agda-oxcide/semantics/dump/hir_dump.snap" actual;
+      Snap.check ~file:".snap/hir_dump.snap"
+        ~path:"agda-oxcide/semantics/dump/.snap/hir_dump.snap" actual;
       equal_string ~expected:actual (rendered result);
       equal_int ~expected:remaining (Check.remaining_steps result));
   it "should be independent of absolute source path and arena addresses"

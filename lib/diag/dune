@@ -1,3 +1,7 @@
+(dirs :standard .snap)
+
+(data_only_dirs .snap)
+
 (library
  (name diag)
  (public_name agx-diag)
@@ -10,7 +14,7 @@
  (name diag_test)
  (modules diag_test)
  (libraries agx-diag agx-text-source agx-json agx-snap agx-test)
- (deps rich.snap))
+ (deps .snap/rich.snap))
 
 (install
  (section lib)
