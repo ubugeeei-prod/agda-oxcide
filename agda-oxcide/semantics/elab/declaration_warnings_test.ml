@@ -2,11 +2,14 @@ let describe, assert_eq = Test.(describe, assert_eq)
 
 let () =
   describe "declaration warnings" @@ fun it ->
+  let check ?(options = "") body =
+    let source = Source.of_string (options ^ "module M where\n" ^ body) in
+    Check.run ~path:"M.agda" source
+  in
   (* The names of the warnings that checking the module reports, or its
      error. *)
   let warnings ?(options = "") body =
-    let source = Source.of_string (options ^ "module M where\n" ^ body) in
-    match Check.run ~path:"M.agda" source with
+    match check ~options body with
     | Ok checked ->
         Ok
           (List.map
@@ -78,6 +81,31 @@ let () =
                abstract\n\
               \  open N\n\
               \  import Agda.Builtin.Nat\n")));
+
+  it "should locate each private open warning at its first public keyword"
+    (fun () ->
+      let result =
+        check
+          "module N where\n\
+          \  postulate A : Set\n\
+           private\n\
+          \  open N using () public public\n\
+          \  open import Agda.Builtin.Nat using () public\n"
+      in
+      match result with
+      | Error diagnostic -> Test.fail diagnostic.message
+      | Ok checked ->
+          let positions =
+            Check.warnings checked
+            |> List.filter_map (fun (diagnostic : Check.diagnostic) ->
+                   if
+                     String.starts_with ~prefix:"[OpenImportPrivate]"
+                       diagnostic.message
+                   then
+                     Some (diagnostic.line, diagnostic.column, diagnostic.length)
+                   else None)
+          in
+          assert_eq ~expected:[ (5, 19, 6); (6, 41, 6) ] positions);
 
   it "should look into nested blocks for what they change" (fun () ->
       (* An inner abstract block makes its definitions abstract, but a where

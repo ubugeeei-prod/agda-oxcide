@@ -45,7 +45,7 @@ let directive cursor =
   let using = ref None in
   let hiding = ref [] in
   let renaming = ref [] in
-  let public = ref false in
+  let public_keyword = ref None in
   let running = ref true in
   while !running do
     if accept_keyword cursor "using" then
@@ -55,7 +55,14 @@ let directive cursor =
       hiding := !hiding @ parenthesized cursor import_item
     else if accept_keyword cursor "renaming" then
       renaming := !renaming @ parenthesized cursor rename
-    else if accept_keyword cursor "public" then public := true
+    else if keyword cursor "public" then (
+      let token = take cursor in
+      if !public_keyword = None then public_keyword := Some token)
     else running := false
   done;
-  { using = !using; hiding = !hiding; renaming = !renaming; public = !public }
+  {
+    using = !using;
+    hiding = !hiding;
+    renaming = !renaming;
+    public_keyword = !public_keyword;
+  }

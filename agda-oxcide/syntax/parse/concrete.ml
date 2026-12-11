@@ -189,7 +189,7 @@ and directive = {
   using : item list option;
   hiding : item list;
   renaming : rename list;
-  public : bool;
+  public_keyword : int option;
 }
 
 and item = { module_ : bool; name : int }

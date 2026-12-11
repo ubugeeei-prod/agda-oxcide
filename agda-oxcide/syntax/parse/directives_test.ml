@@ -29,7 +29,7 @@ let () =
            | None -> []);
            clause "hiding" item directive.hiding;
            clause "renaming" rename directive.renaming;
-           (if directive.public then [ "public" ] else []);
+           Option.to_list (Option.map spelling directive.public_keyword);
            [ Printf.sprintf "rest %d" (cursor.count - cursor.position) ];
          ])
   in

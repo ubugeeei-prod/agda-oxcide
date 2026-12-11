@@ -169,13 +169,13 @@ let unknown_fixities e declarations =
           imported from another module, or declared in a super module): "
        ^ String.concat ", " unknown)
 
-let opens kind (declarations : Parse.declaration list) =
-  List.filter
+let iter_openings action (declarations : Parse.declaration list) =
+  List.iter
     (fun (declaration : Parse.declaration) ->
       match declaration.decl with
-      | Open { directive; _ } | Import { directive; _ } -> (
-          match kind with `Public -> directive.public | `Any -> true)
-      | _ -> false)
+      | Open { directive; _ } | Import { directive; _ } ->
+          action declaration directive
+      | _ -> ())
     declarations
 
 let open_or_import (declaration : Parse.declaration) =
@@ -199,26 +199,29 @@ and declaration e ~where (d : Parse.declaration) =
       List.iter (declaration e ~where) inner;
       match kind with
       | Private ->
-          List.iter
-            (fun _ ->
-              warn e token OpenImportPrivate
-                "`private' does not have any effect on `open public' so better \
-                 place this statement outside of the private block")
-            (opens `Public inner);
+          iter_openings
+            (fun _ directive ->
+              Option.iter
+                (fun public_token ->
+                  warn e public_token OpenImportPrivate
+                    "`private' does not have any effect on `open public' so \
+                     better place this statement outside of the private block")
+                directive.public_keyword)
+            inner;
           if where = `Anonymous || not (privatizes inner) then
             warn e token UselessPrivate
               "Using private here has no effect. Private applies only to \
                declarations that introduce new identifiers into the module, \
                like type signatures and data, record, and module declarations."
       | Abstract ->
-          List.iter
-            (fun (inner : Parse.declaration) ->
+          iter_openings
+            (fun (inner : Parse.declaration) _ ->
               warn e inner.token OpenImportAbstract
                 ("`abstract' does not have any effect on "
                ^ open_or_import inner
                ^ " so better place this statement outside of the abstract block"
                 ))
-            (opens `Any inner);
+            inner;
           if not (abstracts ~already:false inner) then
             warn e token UselessAbstract
               "Using abstract here has no effect. Abstract applies to only \

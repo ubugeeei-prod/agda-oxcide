@@ -282,15 +282,14 @@ and declare_one e ctx (declaration : Parse.declaration) =
           if not e.private_ then
             e.exports <- Scope.add_module e.exports path applied;
           if opened then
+            let public = Option.is_some directive.public_keyword in
             let selected = apply_directive e token applied directive in
             let selected =
-              if
-                params = [] && arguments = [] && directive.public
-                && ctx.level > 0
-              then foreign selected
+              if params = [] && arguments = [] && public && ctx.level > 0 then
+                foreign selected
               else selected
             in
-            merge_scope e token ~public:directive.public selected
+            merge_scope e token ~public selected
       | None ->
           fail e target.first
             ("no module " ^ Parse.name_text e.tokens target ^ " in scope"))
@@ -312,6 +311,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
       declare e spelling (Synonym [ synonym ])
   | Parse.Syntax _ -> syntax e declaration
   | Parse.Import { opened; name; arguments; alias; directive } -> (
+      let public = Option.is_some directive.public_keyword in
       let module_name = Parse.name_text e.tokens name in
       let loaded = e.hooks.load e token module_name in
       let bind (path : string list) contents =
@@ -329,9 +329,8 @@ and declare_one e ctx (declaration : Parse.declaration) =
           reopen_file_aliases e module_name loaded;
           bind path loaded;
           let opened = apply_directive e token loaded directive in
-          merge_scope e token ~public:directive.public
-            (if directive.public && ctx.level > 0 then foreign opened
-             else opened))
+          merge_scope e token ~public
+            (if public && ctx.level > 0 then foreign opened else opened))
         else
           let selected = apply_directive e token loaded directive in
           bind path selected;
@@ -353,24 +352,24 @@ and declare_one e ctx (declaration : Parse.declaration) =
               (if opened then applied
                else apply_directive e token applied directive);
             if opened then
-              merge_scope e token ~public:directive.public
+              merge_scope e token ~public
                 (apply_directive e token applied directive)
         | true, None ->
-            merge_scope e token ~public:directive.public
+            merge_scope e token ~public
               (apply_module e ctx token loaded
                  (apply_directive e token loaded directive)
                  arguments))
   | Parse.Open { name; arguments; directive } -> (
       match Scope.find_module e.scope (components e name) with
       | Some contents ->
+          let public = Option.is_some directive.public_keyword in
           let opened =
             apply_module e ctx token contents
               (apply_directive e token contents directive)
               arguments
           in
-          merge_scope e token ~public:directive.public
-            (if arguments = [] && directive.public && ctx.level > 0 then
-               foreign opened
+          merge_scope e token ~public
+            (if arguments = [] && public && ctx.level > 0 then foreign opened
              else opened)
       | None ->
           fail e name.first
