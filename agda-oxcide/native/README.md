@@ -26,6 +26,16 @@ object exports `agx_entry` with the same zero-argument I64 calling convention.
 and binary composition. Native tests link and execute objects for both results
 proved by the checked reference computations.
 
+`Lower_nat` lowers closed definitions of builtin Nat with literals, zero,
+successor, earlier closed aliases, and the checked addition, subtraction, and
+multiplication builtins. Lowering keeps each SSA value beside its exact natural
+magnitude. It uses the checker's addition and multiplication guards and refuses
+an intermediate outside `[0, max_int]` before it can wrap. Subtraction
+truncates at zero. The native result uses the zero-argument I64 ABI, with
+256 expression visits and at most 8,192 command words. `lower_nat.agda` models
+the exact result and bounds every accepted intermediate. Native tests execute
+Cranelift arithmetic and link the emitted objects independently.
+
 `Cranelift.dump` produces a human-readable CLIF dump for inspection and
 snapshot review. The pinned Cranelift writer controls the formatting and
 preserves the verified functions' symbols, signatures, and host calling

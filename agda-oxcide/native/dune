@@ -76,9 +76,29 @@
   .snap/lower_bool_apple_aarch64.snap
   .snap/lower_bool_system_v.snap))
 
+(library
+ (name lower_nat)
+ (public_name agx-native.lower_nat)
+ (modules lower_nat)
+ (modes native)
+ (libraries agx-native.cranelift agx-semantics.check agx-semantics.core)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name lower_nat_test)
+ (modules lower_nat_test)
+ (libraries
+  agx-native.lower_nat
+  agx-semantics.check
+  agx-text-source
+  agx-exec
+  agx-test)
+ (deps lower_nat.agda))
+
 (install
  (section lib)
- (files cranelift.agda lower_bool.agda))
+ (files cranelift.agda lower_bool.agda lower_nat.agda))
 
 (install
  (section share)
