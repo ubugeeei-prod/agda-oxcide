@@ -106,7 +106,7 @@ let () =
                  ]);
             let document =
               Printf.sprintf
-                {|{"schema":1,"fixtures":[{"name":"example","path":"%s","release":"test","revision":"%s","coverage_roots":["src"],"include":["%s/src"]}]}|}
+                {|{"schema":1,"fixtures":[{"name":"example","path":"%s","release":"test","revision":"%s","oracle_version":"2.8.0","notices":{"LICENSE":"none"},"entrypoints":[],"flags":[],"coverage_roots":["src"],"include":["%s/src"]}]}|}
                 path revision path
             in
             write ".x/fixtures/manifest.json" document;

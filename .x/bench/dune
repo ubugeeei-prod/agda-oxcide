@@ -51,7 +51,13 @@
  (name corpus)
  (public_name agx-dev.corpus)
  (modules corpus)
- (libraries agx-exec agx-json agx-text-utf8 threads.posix unix))
+ (libraries
+  agx-dev.manifest
+  agx-exec
+  agx-json
+  agx-text-utf8
+  threads.posix
+  unix))
 
 (library
  (name lsp_io)

@@ -1,12 +1,3 @@
-type fixture = {
-  name : string;
-  path : string;
-  release : string;
-  revision : string;
-  roots : string list;
-  includes : string list;
-}
-
 type outcome =
   | Accepted
   | Rejected
@@ -39,84 +30,11 @@ let label = function
   | Output_limit -> "output_limit"
   | Process_failure -> "process_failure"
 
-let manifest = ".x/fixtures/manifest.json"
 let timeout = 30.
 let max_output = 65536
 
-let relative_path path =
-  List.for_all
-    (function "" | "." | ".." | ".git" -> false | _ -> true)
-    (String.split_on_char '/' path)
-  && not (String.exists (fun byte -> Char.code byte < 32 || byte = '\\') path)
-
 let below directory path =
   path = directory || String.starts_with ~prefix:(directory ^ "/") path
-
-let valid_name name =
-  name <> ""
-  && String.for_all
-       (function 'a' .. 'z' | '0' .. '9' | '_' -> true | _ -> false)
-       name
-  && name <> "results"
-
-let valid_revision revision =
-  List.mem (String.length revision) [ 40; 64 ]
-  && String.for_all
-       (function '0' .. '9' | 'a' .. 'f' -> true | _ -> false)
-       revision
-
-let fixtures_from_manifest text =
-  let invalid name = failwith ("invalid fixture manifest field: " ^ name) in
-  let field object_ name =
-    match Json.member object_ name with
-    | Some value -> value
-    | None -> invalid name
-  in
-  let string name = function Json.String value -> value | _ -> invalid name in
-  let strings name = function
-    | Json.Array values -> List.map (string name) values
-    | _ -> invalid name
-  in
-  let root = Json.parse ~max_bytes:262144 text in
-  if Json.integer (field root "schema") <> Some 1 then invalid "schema";
-  let fixtures =
-    match field root "fixtures" with
-    | Json.Array (_ :: _ as entries) ->
-        List.map
-          (fun entry ->
-            let text name = string name (field entry name) in
-            let name = text "name" in
-            let path = text "path" in
-            let revision = text "revision" in
-            let roots =
-              strings "coverage_roots" (field entry "coverage_roots")
-            in
-            let includes =
-              match Json.member entry "coverage_include" with
-              | Some value -> strings "coverage_include" value
-              | None -> strings "include" (field entry "include")
-            in
-            if not (valid_name name) then invalid "name";
-            if
-              (not (relative_path path))
-              || not (String.starts_with ~prefix:".x/fixtures/git/" path)
-            then invalid "path";
-            if not (valid_revision revision) then invalid "revision";
-            if roots = [] || not (List.for_all relative_path roots) then
-              invalid "coverage_roots";
-            if not (List.for_all relative_path includes) then
-              invalid "coverage_include";
-            { name; path; release = text "release"; revision; roots; includes })
-          entries
-    | _ -> invalid "fixtures"
-  in
-  let unique field =
-    let values = List.map field fixtures in
-    List.length (List.sort_uniq String.compare values) = List.length values
-  in
-  if not (unique (fun fixture -> fixture.name)) then invalid "duplicate name";
-  if not (unique (fun fixture -> fixture.path)) then invalid "duplicate path";
-  fixtures
 
 let command arguments =
   let result = Exec.run ~timeout ~max_output:(4 * 1024 * 1024) arguments in
@@ -132,7 +50,7 @@ let nul_fields output =
   | "" :: fields when List.for_all (( <> ) "") fields -> List.rev fields
   | _ -> failwith "malformed NUL-delimited Git output"
 
-let tracked_sources fixture output =
+let tracked_sources (fixture : Manifest.fixture) output =
   let filename entry =
     match String.index_opt entry '\t' with
     | None -> failwith "malformed Git index entry"
@@ -144,9 +62,13 @@ let tracked_sources fixture output =
         else
           match String.split_on_char ' ' (String.sub entry 0 delimiter) with
           | [ ("100644" | "100755"); hash; "0" ]
-            when valid_revision hash && relative_path file && Utf8.valid file
+            when Manifest.object_id hash
+                 && Manifest.relative_path file
+                 && Utf8.valid file
                  && (not (String.contains file '\127'))
-                 && List.exists (fun root -> below root file) fixture.roots ->
+                 && List.exists
+                      (fun root -> below root file)
+                      fixture.coverage_roots ->
               let path = Filename.concat fixture.path file in
               if String.length path > 4096 then
                 failwith ("source path too long: " ^ path);
@@ -155,7 +77,7 @@ let tracked_sources fixture output =
   in
   nul_fields output |> List.filter_map filename |> List.sort_uniq String.compare
 
-let checkout fixture =
+let checkout (fixture : Manifest.fixture) =
   let query arguments = git ([ "-C"; fixture.path ] @ arguments) in
   let top = String.trim (query [ "rev-parse"; "--show-toplevel" ]) in
   if Unix.realpath fixture.path <> top then
@@ -183,21 +105,27 @@ let checkout fixture =
     <> ""
   then failwith ("fixture has ignored Agda sources: " ^ fixture.name)
 
-let prepare fixtures selected =
+let prepare (fixtures : Manifest.fixture list)
+    (selected : Manifest.fixture list) =
   let dependencies =
-    List.concat_map (fun fixture -> fixture.includes) selected
+    List.concat_map
+      (fun (fixture : Manifest.fixture) -> fixture.coverage_includes)
+      selected
     |> List.map (fun path ->
            if not (Sys.file_exists path && Sys.is_directory path) then
              failwith ("missing corpus include directory: " ^ path);
            match
-             List.find_opt (fun fixture -> below fixture.path path) fixtures
+             List.find_opt
+               (fun (fixture : Manifest.fixture) -> below fixture.path path)
+               fixtures
            with
            | Some fixture -> fixture
            | None -> failwith ("include is outside the pinned corpus: " ^ path))
   in
   let checkouts =
     List.sort_uniq
-      (fun left right -> String.compare left.path right.path)
+      (fun (left : Manifest.fixture) (right : Manifest.fixture) ->
+        String.compare left.path right.path)
       (selected @ dependencies)
   in
   List.iter checkout checkouts;
@@ -215,13 +143,15 @@ let prepare fixtures selected =
                "-z";
                "--";
              ]
-            @ fixture.roots)
+            @ fixture.coverage_roots)
           |> tracked_sources fixture
         in
         if files = [] then failwith ("no tracked Agda files: " ^ fixture.name);
         let arguments =
           [ "check"; "--diagnostics"; "compact" ]
-          @ List.concat_map (fun path -> [ "--include"; path ]) fixture.includes
+          @ List.concat_map
+              (fun path -> [ "--include"; path ])
+              fixture.coverage_includes
         in
         (fixture, files, arguments))
       selected
@@ -247,7 +177,7 @@ let digest path =
   let output = command [ "sha256sum"; "--"; path ] in
   if String.length output < 64 then failwith ("invalid digest: " ^ path);
   let sha = String.sub output 0 64 in
-  if not (valid_revision sha) then failwith ("invalid digest: " ^ path);
+  if not (Manifest.object_id sha) then failwith ("invalid digest: " ^ path);
   sha
 
 let capture name text =
@@ -321,7 +251,8 @@ let batch collect items =
       | Error error -> raise error)
     !tasks
 
-let collect_fixture ~jobs executable directory (fixture, files, arguments) =
+let collect_fixture ~jobs executable directory
+    ((fixture : Manifest.fixture), files, arguments) =
   let output = fixture.name ^ ".json" in
   let counts = Hashtbl.create (List.length outcomes) in
   List.iter (fun outcome -> Hashtbl.add counts outcome 0) outcomes;
@@ -363,7 +294,7 @@ let collect_fixture ~jobs executable directory (fixture, files, arguments) =
          ("name", Json.string fixture.name);
          ("release", Json.string fixture.release);
          ("revision", Json.string fixture.revision);
-         ("roots", Json.array (List.map Json.string fixture.roots));
+         ("roots", Json.array (List.map Json.string fixture.coverage_roots));
          ("arguments", Json.array (List.map Json.string arguments));
          ("total", Json.int total);
          ("outcomes", Json.string output);
@@ -384,17 +315,15 @@ let date () =
   Printf.sprintf "%04d-%02d-%02dT%02d:%02d:%02dZ" (tm.tm_year + 1900)
     (tm.tm_mon + 1) tm.tm_mday tm.tm_hour tm.tm_min tm.tm_sec
 
-let read_manifest () =
-  In_channel.with_open_bin manifest (fun channel ->
-      let size = In_channel.length channel in
-      if size > 262144L then failwith "fixture manifest exceeds size limit";
-      In_channel.really_input_string channel (Int64.to_int size) |> Option.get)
-
 (* Every fixture, or the one named. *)
 let select fixtures = function
   | None -> fixtures
   | Some name -> (
-      match List.find_opt (fun fixture -> fixture.name = name) fixtures with
+      match
+        List.find_opt
+          (fun (fixture : Manifest.fixture) -> fixture.name = name)
+          fixtures
+      with
       | Some fixture -> [ fixture ]
       | None -> raise (Arg.Bad ("unknown fixture: " ^ name)))
 
@@ -407,8 +336,12 @@ let write_results directory report =
 
 let run ~jobs ~fixture ~output executable =
   if jobs < 1 || jobs > 32 then raise (Arg.Bad "--jobs must be in 1–32");
-  let text = read_manifest () in
-  let fixtures = fixtures_from_manifest text in
+  let text = Manifest.read () in
+  let fixtures =
+    match Manifest.parse text with
+    | Ok fixtures -> fixtures
+    | Error message -> failwith message
+  in
   let selected = select fixtures fixture in
   let checkouts, plans = prepare fixtures selected in
   let revision () = String.trim (git [ "rev-parse"; "HEAD" ]) in
@@ -418,7 +351,7 @@ let run ~jobs ~fixture ~output executable =
   let compiler_revision = revision () in
   let working_tree = source_status () <> "" in
   let executable_sha256 = digest executable in
-  let manifest_sha256 = digest manifest in
+  let manifest_sha256 = digest Manifest.path in
   let date = date () in
   let host = String.trim (command [ "uname"; "-smr" ]) in
   let directory =
@@ -429,8 +362,8 @@ let run ~jobs ~fixture ~output executable =
   List.iter checkout checkouts;
   if
     revision () <> compiler_revision
-    || read_manifest () <> text
-    || digest manifest <> manifest_sha256
+    || Manifest.read () <> text
+    || digest Manifest.path <> manifest_sha256
     || digest executable <> executable_sha256
   then failwith "snapshot inputs changed while checking";
   let total, accepted, incomplete =
@@ -466,7 +399,7 @@ let run ~jobs ~fixture ~output executable =
         ( "input_checkouts",
           Json.array
             (List.map
-               (fun fixture ->
+               (fun (fixture : Manifest.fixture) ->
                  Json.object_
                    [
                      ("name", Json.string fixture.name);

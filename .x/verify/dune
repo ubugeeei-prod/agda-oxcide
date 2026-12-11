@@ -9,6 +9,7 @@
   agx-sexp
   agx-json
   agx-dev.cargo
+  agx-dev.manifest
   agx-exec
   agx-dev.progress
   compiler-libs.common
@@ -24,6 +25,17 @@
  (name progress_test)
  (modules progress_test)
  (libraries agx-dev.progress agx-exec agx-test))
+
+(library
+ (name manifest)
+ (public_name agx-dev.manifest)
+ (modules manifest)
+ (libraries agx-json))
+
+(test
+ (name manifest_test)
+ (modules manifest_test)
+ (libraries agx-dev.manifest agx-test))
 
 (library
  (name cargo)

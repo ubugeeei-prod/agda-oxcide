@@ -169,65 +169,11 @@ let run_live ~mode progress label arguments =
     Progress.fail progress;
     raise error
 
-let manifest = ".x/fixtures/manifest.json"
-
-type fixture = {
-  name : string;
-  path : string;
-  revision : string;
-  oracle : string;
-  entrypoints : string list;
-  includes : string list;
-  coverage_roots : string list;
-  flags : string list;
-  notices : (string * string) list;
-}
-
 let fixtures_from_manifest () =
-  let invalid name = fail ("invalid fixture manifest field: " ^ name) in
-  let field object_ name =
-    match Json.member object_ name with
-    | Some value -> value
-    | None -> invalid name
-  in
-  let text name = function Json.String s -> s | _ -> invalid name in
-  try
-    let root = Json.parse (read_file manifest) in
-    if Json.integer (field root "schema") <> Some 1 then invalid "schema";
-    match field root "fixtures" with
-    | Json.Array (_ :: _ as fixtures) ->
-        List.map
-          (fun fixture ->
-            let string name = text name (field fixture name) in
-            let strings name =
-              match field fixture name with
-              | Json.Array values -> List.map (text name) values
-              | _ -> invalid name
-            in
-            let notices =
-              match field fixture "notices" with
-              | Json.Object (_ :: _ as notices) ->
-                  List.map (fun (path, hash) -> (path, text path hash)) notices
-              | _ -> invalid "notices"
-            in
-            {
-              name = string "name";
-              path = string "path";
-              revision = string "revision";
-              oracle = string "oracle_version";
-              entrypoints = strings "entrypoints";
-              includes = strings "include";
-              coverage_roots = strings "coverage_roots";
-              flags = strings "flags";
-              notices;
-            })
-          fixtures
-    | _ -> invalid "fixtures"
-  with
-  | Json.Error { offset; message } ->
-      fail (Printf.sprintf "%s at byte %d: %s" manifest offset message)
-  | Json.Duplicate_member name -> fail ("duplicate fixture field: " ^ name)
-  | Json.Resource_exhausted -> fail ("manifest exceeds JSON limits: " ^ manifest)
+  match Manifest.parse (Manifest.read ()) with
+  | Ok fixtures -> fixtures
+  | Error message -> fail message
+  | exception Failure message -> fail message
 
 let rec files path =
   if path = ".x/fixtures" then []
@@ -246,7 +192,7 @@ let implementation_roots =
 
 (* The checkout of a fixture is the pinned revision, unchanged, with its
    reviewed notices, entrypoints, and compatibility roots. *)
-let check_fixture fixture =
+let check_fixture (fixture : Manifest.fixture) =
   let git arguments =
     run ([ "git"; "-C"; fixture.path ] @ arguments) |> String.trim
   in
@@ -690,8 +636,8 @@ let self_rule () =
     (List.map (with_extension ".agda") (implementations ()))
 
 (* Upstream Agda accepts each entrypoint of a fixture. *)
-let check_oracle_fixture agda ~version fixture =
-  if version <> fixture.oracle then
+let check_oracle_fixture agda ~version (fixture : Manifest.fixture) =
+  if version <> fixture.oracle_version then
     fail ("oracle version mismatch for " ^ fixture.name);
   let includes =
     List.concat_map (fun path -> [ "-i"; path ]) fixture.includes
