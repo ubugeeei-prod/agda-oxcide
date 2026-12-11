@@ -3,6 +3,17 @@ type edit = { token : int; start : int; removed : int; inserted : string }
 exception Invalid_source
 exception Resource_exhausted
 
+(* The length of a range once its trailing ASCII spaces and tabs are removed. *)
+let without_trailing_blanks source ~start ~length =
+  let kept = ref length in
+  while
+    !kept > 0
+    && (source.[start + !kept - 1] = ' ' || source.[start + !kept - 1] = '\t')
+  do
+    decr kept
+  done;
+  !kept
+
 let plan ?(max_edits = 100_000) tokens =
   if max_edits < 0 then invalid_arg "Fmt.plan: negative edit limit";
   if Lex.has_errors tokens then raise Invalid_source;
@@ -18,22 +29,17 @@ let plan ?(max_edits = 100_000) tokens =
   in
   for index = 0 to Lex.count tokens - 1 do
     let token = Lex.token tokens index in
-    let finish = token.#start + token.#length in
-    let kept = ref token.#length in
     let next = (Lex.token tokens (index + 1)).#kind in
-    if token.#kind = Lex.Whitespace && (next = Lex.Newline || next = Lex.End)
-    then (
-      while
-        !kept > 0
-        && (source.[token.#start + !kept - 1] = ' '
-           || source.[token.#start + !kept - 1] = '\t')
-      do
-        decr kept
-      done;
-      if !kept < token.#length then
-        add index (token.#start + !kept) (finish - token.#start - !kept) "");
-    retained := !retained + !kept;
-    if !kept > 0 then last := token.#kind
+    let kept =
+      if token.#kind = Lex.Whitespace && (next = Lex.Newline || next = Lex.End)
+      then
+        without_trailing_blanks source ~start:token.#start ~length:token.#length
+      else token.#length
+    in
+    if kept < token.#length then
+      add index (token.#start + kept) (token.#length - kept) "";
+    retained := !retained + kept;
+    if kept > 0 then last := token.#kind
   done;
   if !retained > 0 && !last <> Lex.Newline then
     add (Lex.count tokens) (String.length source) 0 "\n";
