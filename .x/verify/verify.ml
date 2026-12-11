@@ -232,54 +232,52 @@ let suffix extension path = Filename.check_suffix path extension
 let implementation_roots =
   [ "lib"; "agda-oxcide"; ".x" ] |> List.filter Sys.file_exists
 
+(* The checkout of a fixture is the pinned revision, unchanged, with its
+   reviewed notices, entrypoints, and compatibility roots. *)
+let check_fixture fixture =
+  let git arguments =
+    run ([ "git"; "-C"; fixture.path ] @ arguments) |> String.trim
+  in
+  if git [ "rev-parse"; "HEAD" ] <> fixture.revision then
+    fail ("fixture revision: " ^ fixture.name);
+  let gitlink = run [ "git"; "ls-files"; "--stage"; "--"; fixture.path ] in
+  if
+    not
+      (String.starts_with ~prefix:("160000 " ^ fixture.revision ^ " ") gitlink)
+  then fail ("fixture gitlink: " ^ fixture.name);
+  if git [ "diff"; "HEAD"; "--" ] <> "" then
+    fail ("modified fixture: " ^ fixture.name);
+  if git [ "ls-files"; "--others"; "--exclude-standard" ] <> "" then
+    fail ("untracked fixture input: " ^ fixture.name);
+  List.iter
+    (fun (notice, hash) ->
+      let output = run [ "sha256sum"; Filename.concat fixture.path notice ] in
+      if not (String.starts_with ~prefix:(hash ^ " ") output) then
+        fail ("fixture notice changed: " ^ notice))
+    fixture.notices;
+  List.iter
+    (fun entrypoint ->
+      if not (Sys.file_exists (Filename.concat fixture.path entrypoint)) then
+        fail ("missing entrypoint: " ^ entrypoint))
+    fixture.entrypoints;
+  List.iter
+    (fun root ->
+      let path = Filename.concat fixture.path root in
+      if not (Sys.file_exists path && Sys.is_directory path) then
+        fail ("missing compatibility root: " ^ path))
+    fixture.coverage_roots;
+  git [ "ls-files"; "-z"; "--"; "*.agda"; "*.lagda"; "*.lagda.*" ]
+  |> String.split_on_char '\000'
+  |> List.filter (fun path -> path <> "")
+  |> List.iter (fun relative ->
+         let source = Filename.concat fixture.path relative in
+         if contains (read_file source) "SPDX-License-Identifier:" then
+           if not (List.mem_assoc relative fixture.notices) then
+             fail ("unreviewed file-level license: " ^ source))
+
 let check_fixtures () =
   let fixtures = fixtures_from_manifest () in
-  List.iter
-    (fun fixture ->
-      let git arguments =
-        run ([ "git"; "-C"; fixture.path ] @ arguments) |> String.trim
-      in
-      if git [ "rev-parse"; "HEAD" ] <> fixture.revision then
-        fail ("fixture revision: " ^ fixture.name);
-      let gitlink = run [ "git"; "ls-files"; "--stage"; "--"; fixture.path ] in
-      if
-        not
-          (String.starts_with
-             ~prefix:("160000 " ^ fixture.revision ^ " ")
-             gitlink)
-      then fail ("fixture gitlink: " ^ fixture.name);
-      if git [ "diff"; "HEAD"; "--" ] <> "" then
-        fail ("modified fixture: " ^ fixture.name);
-      if git [ "ls-files"; "--others"; "--exclude-standard" ] <> "" then
-        fail ("untracked fixture input: " ^ fixture.name);
-      List.iter
-        (fun (notice, hash) ->
-          let output =
-            run [ "sha256sum"; Filename.concat fixture.path notice ]
-          in
-          if not (String.starts_with ~prefix:(hash ^ " ") output) then
-            fail ("fixture notice changed: " ^ notice))
-        fixture.notices;
-      List.iter
-        (fun entrypoint ->
-          if not (Sys.file_exists (Filename.concat fixture.path entrypoint))
-          then fail ("missing entrypoint: " ^ entrypoint))
-        fixture.entrypoints;
-      List.iter
-        (fun root ->
-          let path = Filename.concat fixture.path root in
-          if not (Sys.file_exists path && Sys.is_directory path) then
-            fail ("missing compatibility root: " ^ path))
-        fixture.coverage_roots;
-      git [ "ls-files"; "-z"; "--"; "*.agda"; "*.lagda"; "*.lagda.*" ]
-      |> String.split_on_char '\000'
-      |> List.filter (fun path -> path <> "")
-      |> List.iter (fun relative ->
-             let source = Filename.concat fixture.path relative in
-             if contains (read_file source) "SPDX-License-Identifier:" then
-               if not (List.mem_assoc relative fixture.notices) then
-                 fail ("unreviewed file-level license: " ^ source)))
-    fixtures;
+  List.iter check_fixture fixtures;
   List.length fixtures
 
 let implementations () =
