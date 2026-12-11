@@ -705,4 +705,45 @@ let () =
       require
         (messages ignored = [])
         "exited session tried to parse another message";
-      require (ignored.exit_code = Some 0) "exited session lost its exit code")
+      require (ignored.exit_code = Some 0) "exited session lost its exit code");
+  it "should snapshot handler failures as log messages and error responses"
+    (fun () ->
+      let workspace = Workspace.create ~max_documents:1 () in
+      let session = Lsp.create ~workspace () in
+      ignore (initialize session);
+      let open_uri uri =
+        notify session "textDocument/didOpen"
+          (object_
+             [
+               ( "textDocument",
+                 object_
+                   [
+                     ("uri", Json.string uri);
+                     ("languageId", Json.string "agda");
+                     ("version", Json.int 1);
+                     ("text", Json.string valid);
+                   ] );
+             ])
+      in
+      let transcript = Buffer.create 1024 in
+      let record label (step : Lsp.step) =
+        Printf.bprintf transcript "> %s\n" label;
+        List.iter
+          (fun message ->
+            Printf.bprintf transcript "%s\n" (Json.render message))
+          step.messages
+      in
+      record "duplicate field"
+        (Lsp.receive session
+           {|{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///a.agda","uri":"file:///b.agda","languageId":"agda","version":1,"text":""}}}|});
+      record "empty uri" (open_uri "");
+      record "first document" (open_uri uri);
+      record "document limit" (open_uri "file:///other.agda");
+      record "already open" (open_uri uri);
+      record "stale version" (replace session 1 valid);
+      record "notification with an id" (call session "initialized" (object_ []));
+      record "unknown method"
+        (call session "textDocument/hover" document_params);
+      Snap.check ~file:".snap/failures.snap"
+        ~path:"agda-oxcide/lsp/.snap/failures.snap"
+        (Buffer.contents transcript))

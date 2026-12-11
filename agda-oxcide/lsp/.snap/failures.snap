@@ -1,0 +1,16 @@
+> duplicate field
+{"jsonrpc":"2.0","method":"window/logMessage","params":{"type":1,"message":"duplicate field: uri"}}
+> empty uri
+{"jsonrpc":"2.0","method":"window/logMessage","params":{"type":1,"message":"Workspace: invalid URI"}}
+> first document
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///identity.agda","diagnostics":[],"version":1}}
+> document limit
+{"jsonrpc":"2.0","method":"window/logMessage","params":{"type":1,"message":"request resource budget exhausted; reopen any rejected document update"}}
+> already open
+{"jsonrpc":"2.0","method":"window/logMessage","params":{"type":1,"message":"document is already open"}}
+> stale version
+{"jsonrpc":"2.0","method":"window/logMessage","params":{"type":1,"message":"stale document version ignored"}}
+> notification with an id
+{"jsonrpc":"2.0","id":7,"error":{"code":-32600,"message":"method requires a notification"}}
+> unknown method
+{"jsonrpc":"2.0","id":7,"error":{"code":-32601,"message":"method is not implemented"}}
