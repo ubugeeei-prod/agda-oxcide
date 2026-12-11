@@ -1082,6 +1082,20 @@ let () =
           }
       in
       assert_eq ~expected:true (classify "unreachable" set impossible));
+  it "should compare a function awaiting an argument with a variable by eta"
+    (fun () ->
+      let st = create () in
+      let select, chosen = selection st in
+      let id =
+        match select (variable 0) set_value with
+        | VBlocked (id, _, _) -> id
+        | _ -> fail "expected a stuck call"
+      in
+      (* [select chosen] is the identity, which no variable [g] equals:
+         [select chosen x = x] differs from [g x]. *)
+      let partial = VDef (id, [ EApp chosen ]) in
+      mismatch (fun () -> Unify.equate st 1 partial (variable 0));
+      mismatch (fun () -> Unify.equate st 1 (variable 0) partial));
   it "should take an argument head from the blocked call's argument" (fun () ->
       let st = create ~max_steps:4096 () in
       let select, chosen = selection st and other, _ = selection st in
@@ -2736,4 +2750,51 @@ let () =
       assert_eq ~expected:(VStrict zero_level)
         (pi (VUniverse zero_level) VInterval_universe);
       assert_eq ~expected:(VStrict_omega 0)
-        (pi VInterval_universe (VUniverse (variable 0))))
+        (pi VInterval_universe (VUniverse (variable 0)));
+      assert_eq ~expected:(VProposition zero_level)
+        (pi VInterval_universe (VProposition zero_level));
+      assert_eq ~expected:(VStrict zero_level)
+        (pi VInterval_universe (VStrict zero_level));
+      (* An omega on either side makes the function type a strict omega. *)
+      assert_eq ~expected:(VStrict_omega 1) (pi VInterval_universe (VOmega 1));
+      assert_eq ~expected:(VStrict_omega 2) (pi (VOmega 2) VInterval_universe));
+  it "should follow funSort for sizes, strict sorts, and omegas" (fun () ->
+      let st = create () in
+      let pi domain codomain = Unify.pi_sort st 0 domain codomain in
+      let one = Eval.level_successor st zero_level in
+      let level_of = function
+        | VUniverse level | VProposition level | VStrict level -> level
+        | _ -> fail "expected a sort with a level"
+      in
+      assert_eq ~expected:(VOmega 2) (pi VSize_universe (VOmega 2));
+      assert_eq ~expected:(VOmega 1) (pi (VOmega 1) VSize_universe);
+      assert_eq ~expected:(VStrict_omega 0)
+        (pi (VStrict_omega 0) (VUniverse zero_level));
+      assert_eq ~expected:(VStrict_omega 1)
+        (pi (VUniverse zero_level) (VStrict_omega 1));
+      (match pi (VStrict zero_level) (VUniverse one) with
+      | VStrict level -> require (Unify.convertible st 0 level one) "SSet₁"
+      | _ -> fail "a function from a strict sort left the strict sorts");
+      let successor sort = Unify.successor_sort st sort in
+      (match successor (VStrict zero_level) with
+      | VStrict level -> require (Unify.convertible st 0 level one) "SSet₁"
+      | _ -> fail "the sort of SSet is SSet₁");
+      assert_eq ~expected:(VStrict_omega 4) (successor (VStrict_omega 3));
+      assert_eq ~expected:true
+        (Unify.convertible st 0 one (level_of (successor VInterval_universe)));
+      (match successor VInterval_universe with
+      | VStrict _ -> ()
+      | _ -> fail "the sort of IUniv is SSet₁");
+      (match successor VLevel_universe with
+      | VUniverse level -> require (Unify.convertible st 0 level one) "Set₁"
+      | _ -> fail "the sort of LevelUniv is Set₁");
+      assert_eq ~expected:(VOmega 0) (successor VSize_universe));
+  it "should relate the remaining sorts only to themselves and strict omegas"
+    (fun () ->
+      let st = create () in
+      let leq left right = Unify.sort_leq st 0 left right in
+      assert_eq ~expected:true (leq (VUniverse zero_level) (VStrict_omega 0));
+      assert_eq ~expected:true (leq VLevel_universe VLevel_universe);
+      assert_eq ~expected:true (leq VSize_universe VSize_universe);
+      assert_eq ~expected:false (leq VSize_universe (VUniverse zero_level));
+      assert_eq ~expected:false (leq VLevel_universe (VUniverse zero_level)))
