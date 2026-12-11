@@ -42,9 +42,9 @@ let cases =
       ],
       Check
         (Error
-           ".x/fixtures/git/agda_categories/src/Categories/Morphism/Isomorphism.agda:74:30: \
-            typing: cannot resolve the overloaded projection from: several \
-            matching candidates can be applied\n") );
+           ".x/fixtures/git/agda_categories/src/Categories/Morphism/Isomorphism.agda:207:17: \
+            typing: ambiguous record expression: the fields match multiple \
+            records\n") );
     ( ".x/fixtures/git/agda_categories/src/Categories/Category/CMonoidEnriched.agda",
       [
         ".x/fixtures/git/agda_categories/src";
