@@ -384,24 +384,32 @@ let date () =
   Printf.sprintf "%04d-%02d-%02dT%02d:%02d:%02dZ" (tm.tm_year + 1900)
     (tm.tm_mon + 1) tm.tm_mday tm.tm_hour tm.tm_min tm.tm_sec
 
+let read_manifest () =
+  In_channel.with_open_bin manifest (fun channel ->
+      let size = In_channel.length channel in
+      if size > 262144L then failwith "fixture manifest exceeds size limit";
+      In_channel.really_input_string channel (Int64.to_int size) |> Option.get)
+
+(* Every fixture, or the one named. *)
+let select fixtures = function
+  | None -> fixtures
+  | Some name -> (
+      match List.find_opt (fun fixture -> fixture.name = name) fixtures with
+      | Some fixture -> [ fixture ]
+      | None -> raise (Arg.Bad ("unknown fixture: " ^ name)))
+
+(* Replace [results.json] at once, so that a reader never sees part of it. *)
+let write_results directory report =
+  let temporary = Filename.concat directory "results.tmp" in
+  Out_channel.with_open_bin temporary (fun channel ->
+      output_string channel (Json.render report ^ "\n"));
+  Unix.rename temporary (Filename.concat directory "results.json")
+
 let run ~jobs ~fixture ~output executable =
   if jobs < 1 || jobs > 32 then raise (Arg.Bad "--jobs must be in 1–32");
-  let read_manifest () =
-    In_channel.with_open_bin manifest (fun channel ->
-        let size = In_channel.length channel in
-        if size > 262144L then failwith "fixture manifest exceeds size limit";
-        In_channel.really_input_string channel (Int64.to_int size) |> Option.get)
-  in
   let text = read_manifest () in
   let fixtures = fixtures_from_manifest text in
-  let selected =
-    match fixture with
-    | None -> fixtures
-    | Some name -> (
-        match List.find_opt (fun fixture -> fixture.name = name) fixtures with
-        | Some fixture -> [ fixture ]
-        | None -> raise (Arg.Bad ("unknown fixture: " ^ name)))
-  in
+  let selected = select fixtures fixture in
   let checkouts, plans = prepare fixtures selected in
   let revision () = String.trim (git [ "rev-parse"; "HEAD" ]) in
   let source_status () =
@@ -467,10 +475,7 @@ let run ~jobs ~fixture ~output executable =
                checkouts) );
       ]
   in
-  let temporary = Filename.concat directory "results.tmp" in
-  Out_channel.with_open_bin temporary (fun channel ->
-      output_string channel (Json.render report ^ "\n"));
-  Unix.rename temporary (Filename.concat directory "results.json");
+  write_results directory report;
   Printf.printf "corpus: %s (%d/%d accepted)\n%!" directory accepted total;
   if incomplete > 0 then
     failwith (Printf.sprintf "%d incomplete checks" incomplete)
