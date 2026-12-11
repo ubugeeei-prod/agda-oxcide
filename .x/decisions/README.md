@@ -48,3 +48,5 @@ numbers, name the file.
 | 0468 | [`0468_binder_patterns`](0468_binder_patterns.md), [`0468_literal_split_fallback`](0468_literal_split_fallback.md) |
 | 0483 | [`0483_instance_search`](0483_instance_search.md), [`0483_literal_views`](0483_literal_views.md) |
 | 0493 | [`0493_builtins_once_per_session`](0493_builtins_once_per_session.md), [`0493_overloaded_projections`](0493_overloaded_projections.md) |
+| 0506 | [`0506_generalize_record_telescopes`](0506_generalize_record_telescopes.md), [`0506_large_heap_space_overhead`](0506_large_heap_space_overhead.md) |
+| 0526 | [`0526_quantity_soundness`](0526_quantity_soundness.md), [`0526_warning_on_usage`](0526_warning_on_usage.md) |
