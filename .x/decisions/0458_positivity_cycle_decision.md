@@ -66,7 +66,7 @@ the specification. That is the standard correctness result for the
 algorithm and is assumed here. The `positivity_test.ml` case "should label
 components as the component specification requires" checks the
 assumption exhaustively on small graphs. For every directed graph with one
-to four nodes, self-loops included (69,905 graphs), `Positivity.components`
+to four nodes, self-loops included (66,066 graphs), `Positivity.components`
 gives two nodes the same label exactly when each reaches the other. That is
 a bounded conformance test, not a proof. This is a specification proof, not a
 refinement proof about `positivity.ml`.
