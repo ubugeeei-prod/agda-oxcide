@@ -370,6 +370,32 @@ let dump_ir ~path ~display ~max_bytes ~check { stage; max_dump_bytes } source =
       with_native_entry ~path ~display ~check source
         (Clif_dump.render ~max_bytes:max_dump_bytes)
 
+(* Proof search steps and solved goals are shared by every file of one
+   request. *)
+type search_budget = { mutable search : int; mutable goals : int }
+
+let prove_source ~read_import ~max_bytes ~includes budget search ~path ~display
+    source =
+  let+ result =
+    with_parsed_source ~read_import ~max_bytes ~includes budget ~path ~display
+      source (fun ~load syntax ->
+        Prove.from_syntax ~max_steps:budget.steps ~path ~load
+          ~max_search:search.search ~max_goals:search.goals syntax)
+  in
+  budget.steps <- Check.remaining_steps result.checked;
+  search.search <- result.remaining_search;
+  search.goals <- search.goals - List.length result.solutions;
+  let tokens = Parse.tokens (Check.syntax result.checked) in
+  List.iter
+    (fun (solution : Prove.solution) ->
+      let token = Lex.token tokens solution.token in
+      write_stdout
+        (Printf.sprintf "proof %s:%d:%d\n%s\n" display token.#line token.#column
+           solution.replacement))
+    result.solutions;
+  if result.solutions = [] then
+    write_stdout (Printf.sprintf "no goals %s\n" display)
+
 let lint_diagnosis ~display ~source (diagnostic : Lint.diagnostic) =
   let span ~start ~length =
     Diag.span ~source ~path:display ~start ~length ~line:diagnostic.line
@@ -688,30 +714,9 @@ let execute ~reader
         files
       |> finish
   | Prove { files; max_search } ->
-      let remaining_search = ref max_search in
-      let remaining_goals = ref 64 in
+      let search = { search = max_search; goals = 64 } in
       process_inputs
-        (fun ~path ~display source ->
-          let+ result =
-            with_parsed_source ~read_import ~max_bytes ~includes budget ~path
-              ~display source (fun ~load syntax ->
-                Prove.from_syntax ~max_steps:budget.steps ~path ~load
-                  ~max_search:!remaining_search ~max_goals:!remaining_goals
-                  syntax)
-          in
-          budget.steps <- Check.remaining_steps result.checked;
-          remaining_search := result.remaining_search;
-          remaining_goals := !remaining_goals - List.length result.solutions;
-          let tokens = Parse.tokens (Check.syntax result.checked) in
-          List.iter
-            (fun (solution : Prove.solution) ->
-              let token = Lex.token tokens solution.token in
-              write_stdout
-                (Printf.sprintf "proof %s:%d:%d\n%s\n" display token.#line
-                   token.#column solution.replacement))
-            result.solutions;
-          if result.solutions = [] then
-            write_stdout (Printf.sprintf "no goals %s\n" display))
+        (prove_source ~read_import ~max_bytes ~includes budget search)
         files
       |> finish
   | Run file ->
