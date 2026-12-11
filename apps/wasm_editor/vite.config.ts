@@ -19,11 +19,15 @@ function buildCommit() {
   }
 }
 
-const fontLicenses = [
-  ["@fontsource-variable/archivo", "archivo.txt"],
-  ["@fontsource-variable/source-serif-4", "source_serif_4.txt"],
-  ["@fontsource-variable/source-sans-3", "source_sans_3.txt"],
-  ["@fontsource/juliamono", "juliamono.txt"],
+// The design handoff ships its fonts with their licenses, and records the
+// sources of its images.
+const design = new URL("./public/design/agda-oxcide/", import.meta.url);
+const designNotices = [
+  ["assets/fonts/Archivo-OFL.txt", "archivo.txt"],
+  ["assets/fonts/EBGaramond-OFL.txt", "eb_garamond.txt"],
+  ["assets/fonts/IBMPlexMono-OFL.txt", "ibm_plex_mono.txt"],
+  ["assets/fonts/JuliaMono-OFL.txt", "juliamono.txt"],
+  ["ASSET-SOURCES.md", "asset_sources.md"],
 ] as const;
 
 // The landing page is the site root and the playground lives in its own
@@ -38,7 +42,10 @@ export default defineConfig({
   build: { rolldownOptions: { input: pages } },
   define: { "import.meta.env.AGX_COMMIT": JSON.stringify(buildCommit()) },
   test: { include: ["src/**/*_test.ts"] },
-  fmt: { ignorePatterns: ["dist/**", "playwright-report/**", "test-results/**"] },
+  fmt: {
+    // The design handoff stays byte-identical to the owner's files.
+    ignorePatterns: ["dist/**", "playwright-report/**", "test-results/**", "public/design/**"],
+  },
   lint: { options: { typeAware: true, typeCheck: true } },
   plugins: [
     {
@@ -62,11 +69,8 @@ export default defineConfig({
           new URL("./node_modules/monaco-editor/ThirdPartyNotices.txt", import.meta.url),
           join(licenses, "monaco_third_party.txt"),
         );
-        for (const [font, notice] of fontLicenses) {
-          cpSync(
-            new URL(`./node_modules/${font}/LICENSE`, import.meta.url),
-            join(licenses, notice),
-          );
+        for (const [source, notice] of designNotices) {
+          cpSync(new URL(source, design), join(licenses, notice));
         }
         cpSync(
           join(opam, "doc", "wasm_of_ocaml-compiler", "LICENSE"),

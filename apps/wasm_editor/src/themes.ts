@@ -1,137 +1,110 @@
 import type * as Monaco from "monaco-editor/editor/editor.api.js";
 
-// Keep these values equal to the custom properties in style.css.
-type Palette = {
-  paper: string;
-  sheet: string;
-  ink: string;
-  muted: string;
-  faint: string;
-  rule: string;
-  accent: string;
-  error: string;
-  warning: string;
-  selection: string;
-  literal: string;
-  hole: string;
+// The code palette of the design handoff (public/design/agda-oxcide/tokens.css).
+// One ink carries names, keywords, numbers, and punctuation; types and
+// universes, and equality with its proofs, take the two colors.
+const palette = {
+  ink: "#282622",
+  type: "#92352f",
+  proof: "#2e4884",
+  comment: "#59544c",
+  muted: "#565b52",
+  lineNumber: "#74756c",
+  red: "#7c252b",
+  warning: "#805f2a",
+  surface: "#f4f3ee",
+  line: "#c7c4b8",
+  controlLine: "#808174",
+  hover: "#e4e1d7",
+  selection: "#e7ced0",
 };
 
-const day: Palette = {
-  paper: "#f4f2eb",
-  sheet: "#fbfaf6",
-  ink: "#1d1c1a",
-  muted: "#5c5850",
-  faint: "#716c61",
-  rule: "#e3dfd4",
-  accent: "#25407a",
-  error: "#a3271d",
-  warning: "#7d5700",
-  selection: "#dbe2ee",
-  literal: "#87490f",
-  hole: "#2b6643",
-};
-
-const night: Palette = {
-  paper: "#161513",
-  sheet: "#1b1a17",
-  ink: "#e6e1d6",
-  muted: "#a7a194",
-  faint: "#8c8679",
-  rule: "#2e2c28",
-  accent: "#9fb6e2",
-  error: "#ee9283",
-  warning: "#d8b46c",
-  selection: "#2d3a52",
-  literal: "#d8a66d",
-  hole: "#93c9a5",
-};
-
-export type Scheme = "light" | "dark";
-
-export const editorThemes: Record<Scheme, string> = { light: "agx-day", dark: "agx-night" };
+export const editorTheme = "agx-folio";
 
 const bare = (hex: string) => hex.slice(1);
 
-function theme(base: "vs" | "vs-dark", p: Palette): Monaco.editor.IStandaloneThemeData {
+function folio(): Monaco.editor.IStandaloneThemeData {
+  const p = palette;
   const none = "#00000000";
   return {
-    base,
+    base: "vs",
     inherit: false,
     rules: [
-      { token: "", foreground: bare(p.ink), background: bare(p.sheet) },
+      { token: "", foreground: bare(p.ink) },
       { token: "identifier", foreground: bare(p.ink) },
-      { token: "keyword", foreground: bare(p.accent) },
-      { token: "keyword.sort", foreground: bare(p.accent) },
-      { token: "operator.reserved", foreground: bare(p.muted) },
-      { token: "delimiter", foreground: bare(p.muted) },
-      { token: "delimiter.bracket", foreground: bare(p.muted) },
-      { token: "comment", foreground: bare(p.faint) },
-      { token: "pragma", foreground: bare(p.faint) },
-      { token: "hole", foreground: bare(p.hole) },
-      { token: "number", foreground: bare(p.literal) },
-      { token: "string", foreground: bare(p.literal) },
-      { token: "string.char", foreground: bare(p.literal) },
-      { token: "string.escape", foreground: bare(p.literal) },
+      { token: "keyword", foreground: bare(p.ink) },
+      { token: "keyword.sort", foreground: bare(p.type) },
+      { token: "proof", foreground: bare(p.proof) },
+      { token: "operator.reserved", foreground: bare(p.ink) },
+      { token: "delimiter", foreground: bare(p.ink) },
+      { token: "delimiter.bracket", foreground: bare(p.ink) },
+      { token: "comment", foreground: bare(p.comment) },
+      { token: "pragma", foreground: bare(p.ink) },
+      { token: "hole", foreground: "5b4827" },
+      { token: "number", foreground: bare(p.ink) },
+      { token: "string", foreground: bare(p.ink) },
+      { token: "string.char", foreground: bare(p.ink) },
+      { token: "string.escape", foreground: bare(p.ink) },
     ],
     colors: {
       foreground: p.ink,
-      focusBorder: p.accent,
-      "editor.background": p.sheet,
+      focusBorder: p.red,
+      // The stone face shows through the editor and its gutter.
+      "editor.background": none,
       "editor.foreground": p.ink,
-      "editor.lineHighlightBackground": `${p.paper}`,
+      "editor.lineHighlightBackground": none,
       "editor.lineHighlightBorder": none,
-      "editor.selectionBackground": p.selection,
-      "editor.inactiveSelectionBackground": `${p.selection}aa`,
-      "editor.selectionHighlightBackground": `${p.selection}88`,
-      "editor.wordHighlightBackground": `${p.selection}66`,
-      "editor.wordHighlightStrongBackground": `${p.selection}88`,
-      "editor.findMatchBackground": `${p.selection}`,
+      "editor.selectionBackground": "#7c252b29",
+      "editor.inactiveSelectionBackground": "#7c252b1a",
+      "editor.selectionHighlightBackground": "#7c252b14",
+      "editor.wordHighlightBackground": none,
+      "editor.wordHighlightStrongBackground": none,
+      "editor.findMatchBackground": p.selection,
       "editor.findMatchHighlightBackground": `${p.selection}88`,
-      "editorCursor.foreground": p.ink,
-      "editorLineNumber.foreground": p.faint,
-      "editorLineNumber.activeForeground": p.ink,
+      "editorCursor.foreground": p.red,
+      "editorLineNumber.foreground": p.lineNumber,
+      "editorLineNumber.activeForeground": p.red,
       "editorIndentGuide.background1": none,
       "editorIndentGuide.activeBackground1": none,
-      "editorWhitespace.foreground": p.rule,
-      "editorBracketMatch.background": `${p.selection}88`,
+      "editorWhitespace.foreground": p.line,
+      "editorBracketMatch.background": none,
       "editorBracketMatch.border": none,
       ...Object.fromEntries(
-        [1, 2, 3, 4, 5, 6].map((level) => [`editorBracketHighlight.foreground${level}`, p.muted]),
+        [1, 2, 3, 4, 5, 6].map((level) => [`editorBracketHighlight.foreground${level}`, p.ink]),
       ),
-      "editorBracketHighlight.unexpectedBracket.foreground": p.error,
-      "editorError.foreground": p.error,
+      "editorBracketHighlight.unexpectedBracket.foreground": p.red,
+      "editorError.foreground": p.red,
       "editorWarning.foreground": p.warning,
-      "editorInfo.foreground": p.accent,
+      "editorInfo.foreground": p.proof,
       "editorOverviewRuler.border": none,
-      "editorOverviewRuler.errorForeground": p.error,
+      "editorOverviewRuler.errorForeground": p.red,
       "editorOverviewRuler.warningForeground": p.warning,
-      "editorGutter.background": p.sheet,
-      "editorWidget.background": p.paper,
+      "editorGutter.background": none,
+      "editorWidget.background": p.surface,
       "editorWidget.foreground": p.ink,
-      "editorWidget.border": p.rule,
-      "editorHoverWidget.background": p.paper,
-      "editorHoverWidget.border": p.rule,
-      "editorMarkerNavigation.background": p.paper,
-      "editorMarkerNavigationError.background": p.error,
-      "editorMarkerNavigationError.headerBackground": `${p.error}14`,
+      "editorWidget.border": p.controlLine,
+      "editorHoverWidget.background": p.surface,
+      "editorHoverWidget.border": p.controlLine,
+      "editorMarkerNavigation.background": p.surface,
+      "editorMarkerNavigationError.background": p.red,
+      "editorMarkerNavigationError.headerBackground": `${p.red}14`,
       "editorMarkerNavigationWarning.background": p.warning,
       "editorMarkerNavigationWarning.headerBackground": `${p.warning}14`,
-      "peekViewTitle.background": p.paper,
-      "input.background": p.sheet,
-      "input.border": p.rule,
-      "list.hoverBackground": p.paper,
+      "peekViewTitle.background": p.surface,
+      "input.background": p.surface,
+      "input.border": p.controlLine,
+      "list.hoverBackground": p.hover,
       "list.activeSelectionBackground": p.selection,
       "list.activeSelectionForeground": p.ink,
       "scrollbar.shadow": none,
-      "scrollbarSlider.background": `${p.faint}33`,
-      "scrollbarSlider.hoverBackground": `${p.faint}55`,
-      "scrollbarSlider.activeBackground": `${p.faint}77`,
-      "widget.shadow": none,
+      "scrollbarSlider.background": `${p.muted}33`,
+      "scrollbarSlider.hoverBackground": `${p.muted}55`,
+      "scrollbarSlider.activeBackground": `${p.muted}77`,
+      "widget.shadow": "#24262321",
     },
   };
 }
 
-export function defineThemes(monaco: typeof Monaco) {
-  monaco.editor.defineTheme(editorThemes.light, theme("vs", day));
-  monaco.editor.defineTheme(editorThemes.dark, theme("vs-dark", night));
+export function defineTheme(monaco: typeof Monaco) {
+  monaco.editor.defineTheme(editorTheme, folio());
 }

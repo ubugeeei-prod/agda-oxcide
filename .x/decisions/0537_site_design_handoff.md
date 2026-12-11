@@ -1,0 +1,67 @@
+# 0537: Build the site from the owner's design handoff
+
+The owner sent a design handoff for the landing page and the playground: the
+CSS that implements the design, its tokens, the fonts, two stone textures,
+a 1663 engraving of Euclid, a source record for every asset, and reference
+images. It replaces the screenshot measurements of
+[`0531_landing_page`](0531_landing_page.md) and the playground typography of
+[`0459_playground_typography`](0459_playground_typography.md).
+
+## Decision
+
+- The handoff lives byte for byte in
+  `apps/wasm_editor/public/design/agda-oxcide/`, with its relative layout
+  kept, so its CSS resolves `assets/` and `tokens.css` as the owner wrote
+  them. The formatter skips it. The pages never edit it; `playground.css`
+  and `landing.css` adapt it.
+- The landing page ports the handoff's brand page: Archivo, the logotype at
+  weight 580, width 88%, and tracking −0.065em, `#dcdbd3` on `#7c252b`, and
+  the red stone in soft light at opacity 0.7. Its container units keep the
+  handoff's 8 : 5 geometry. The unit is the smaller of 1% of the width and
+  1.6% of the height, so the composition fits wide windows. Below 56rem the
+  name, the sentence, and the figure stack.
+- The playground loads `styles.css`, then `playground-refinement.css`, then
+  `playground.css`, on `<body class="playground-page" data-texture="subtle">`.
+  The DOM uses the handoff's classes: the frontispiece with the wordmark and
+  the engraving, the running head, the example title and description, the
+  source pane, the marginal inspector, and the status line.
+- The playground stays wired to the real checker in the Wasm worker. Monaco
+  replaces the prototype's textarea. It is set in IBM Plex Mono with JuliaMono
+  for symbols at 16/27 without ligatures, on a transparent background over
+  the stone. The numbers end 44px in and the code starts at 64px, as in the
+  reference. The examples menu, the inspector's tabs, the diagnostics, the
+  input method, and the status line are the checker's own.
+- The engraving is shown as WebP and PNG images rendered by Chromium from the
+  handoff's SVGs, which embed the 3 MB original JPEG. The brand image is
+  1200 × 2400 (837 kB WebP) and the frontispiece image 480 × 1040 (165 kB).
+  Chromium cannot encode AVIF, so there is no AVIF variant.
+
+## Provenance
+
+- Engraving: "Astronomy: Ptolemy and Euclid with an armillary sphere between
+  them", 1663, Wellcome Collection 46318i, marked Public Domain Mark 1.0.
+  <https://wellcomecollection.org/works/a2y8dwm6>. The handoff crops Euclid
+  and recolors him with an SVG filter.
+- `red-stone.png` and `stone-slab.png` were generated for this design. The
+  handoff gives them no license name, and the engraving's mark does not cover
+  them.
+- Archivo, EB Garamond, IBM Plex Mono, and JuliaMono come with their SIL OFL
+  1.1 texts. The build copies those texts and `ASSET-SOURCES.md` to
+  `dist/licenses/`. The Fontsource packages are gone.
+
+## Differences from the prototype
+
+The prototype answered with prepared results. Its controls that need features
+the checker does not offer are left out rather than imitated: Check (agx
+checks every edit), Type at cursor, completion, Goals, Outline, the command
+search, the more-actions menu, the preferences dialog, and the resizable
+splitter. The inspector's tabs are Diagnostics and Input method. The status
+line shows the checker's result, its round trip, the cursor, the build, and
+the license instead of "Design preview".
+
+The design has one light theme, so the theme switch and the night palette are
+removed. The grammar is lexical, so only sorts take the type color; the
+prototype also colored declared type names such as `Vec` and `Nat`. The
+frontispiece keeps the Documentation and GitHub links. The design's third
+link is to its own design-system page, which the site does not have. Below
+520px the design hides both links, so `playground.css` keeps GitHub visible.

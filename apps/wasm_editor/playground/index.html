@@ -3,84 +3,132 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#7c252b" />
     <meta
       name="description"
       content="Check Agda modules in the browser with agx, an Agda processor written in OxCaml and compiled to WebAssembly."
     />
-    <title>agx Playground</title>
-    <script>
-      try {
-        const theme = localStorage.getItem("agx-playground-theme");
-        if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
-      } catch {}
-    </script>
+    <title>Playground — agda-oxcide</title>
+    <link rel="stylesheet" href="/design/agda-oxcide/styles.css" />
+    <link rel="stylesheet" href="/design/agda-oxcide/playground-refinement.css" />
   </head>
-  <body>
-    <header class="masthead">
-      <h1><span class="wordmark">agx</span> Playground</h1>
-      <nav class="controls" aria-label="Playground">
-        <label class="control">
-          <span class="control-label">Example</span>
-          <select id="example"></select>
-        </label>
-        <fieldset class="control theme">
-          <legend class="control-label">Theme</legend>
-          <label><input type="radio" name="theme" value="system" />Auto</label>
-          <label><input type="radio" name="theme" value="light" />Light</label>
-          <label><input type="radio" name="theme" value="dark" />Dark</label>
-        </fieldset>
-        <a class="repository-link" href="https://github.com/ubugeeei-prod/agda-oxcide">GitHub</a>
+  <body class="playground-page" data-texture="subtle">
+    <a class="skip-link" href="#editor">Skip to editor</a>
+
+    <header class="frontispiece">
+      <div class="frontispiece-title">
+        <a class="folio-wordmark" href="../" aria-label="agda-oxcide"
+          ><span>agda-</span><span>oxcide</span></a
+        >
+        <p>An Agda toolchain,<br />implemented in OxCaml.</p>
+      </div>
+      <figure class="frontispiece-figure">
+        <picture>
+          <source type="image/webp" srcset="/images/euclid_figure.webp" />
+          <img
+            src="/images/euclid_figure.png"
+            width="480"
+            height="1040"
+            alt="Euclid holding a sheet and a pair of dividers, from a 1663 engraving"
+          />
+        </picture>
+        <figcaption>
+          <a href="https://wellcomecollection.org/works/a2y8dwm6">Euclid, 1663 engraving</a>
+        </figcaption>
+      </figure>
+      <nav class="frontispiece-nav" aria-label="Project">
+        <a href="https://github.com/ubugeeei-prod/agda-oxcide#readme">Documentation</a>
+        <a href="https://github.com/ubugeeei-prod/agda-oxcide">GitHub</a>
       </nav>
     </header>
 
-    <main class="workspace">
-      <section class="source" aria-labelledby="source-heading">
-        <div class="pane-head">
-          <h2 id="source-heading">Source <span class="filename">Example.agda</span></h2>
-          <p class="readout" data-state="loading">
-            <span id="status" role="status">Loading the checker…</span>
-            <span id="elapsed" class="elapsed"></span>
-          </p>
+    <main class="workbench" id="workbench">
+      <div class="folio-running-head">
+        <div class="folio-running-title">
+          <span class="app-title">Playground</span>
+          <span class="document-kind">Example.agda</span>
         </div>
-        <div id="editor"></div>
-      </section>
+        <div class="folio-utilities">
+          <button
+            type="button"
+            id="example-toggle"
+            class="example-toggle"
+            aria-expanded="false"
+            aria-controls="examples-panel"
+          >
+            Examples<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+          </button>
+        </div>
+      </div>
 
-      <aside class="panel" aria-label="Diagnostics and input method">
-        <section id="diagnostics-panel" class="panel-section" aria-labelledby="diagnostics-heading">
-          <div class="pane-head">
-            <h2 id="diagnostics-heading">Diagnostics</h2>
-            <span id="diagnostics-count" class="count"></span>
-          </div>
-          <ul id="diagnostics" aria-label="Diagnostics" hidden></ul>
-          <p id="diagnostics-note" class="note">Waiting for the first check.</p>
-        </section>
+      <div class="workbench-toolbar">
+        <div class="workbench-title">
+          <h1 id="current-title"></h1>
+          <p id="sample-description"></p>
+        </div>
+      </div>
 
-        <section class="panel-section reference" aria-labelledby="input-heading">
-          <div class="pane-head">
-            <h2 id="input-heading">Input method</h2>
-          </div>
-          <p class="note">
-            Type an abbreviation such as <kbd>\to</kbd> and press <kbd>Space</kbd> or
-            <kbd>Tab</kbd>, as in Agda’s Emacs mode. Undo restores the abbreviation.
-            <kbd>F8</kbd> moves to the next diagnostic.
-          </p>
-          <dl id="abbreviations" class="abbreviations"></dl>
-        </section>
+      <aside class="sample-sidebar" id="examples-panel" aria-label="Examples">
+        <h2 class="sidebar-heading">Examples</h2>
+        <div id="examples-list"></div>
       </aside>
-    </main>
 
-    <footer class="colophon">
-      <p>
-        agx, an Agda processor written in OxCaml, checks this page in your browser through
-        WebAssembly. No source leaves the page.
-      </p>
-      <p class="colophon-meta">
-        <span id="build" hidden>Build <a id="build-commit"></a>.</span>
-        <a href="../licenses/agx.txt">MIT License</a>. Set in Source Serif 4, Source Sans 3 and
-        JuliaMono.
-      </p>
-    </footer>
+      <div class="workspace">
+        <section class="source-pane" aria-label="Source editor">
+          <div id="editor"></div>
+        </section>
+        <div id="splitter" aria-hidden="true"></div>
+        <section class="inspector" aria-label="Code inspector">
+          <div class="inspector-tabs" role="tablist" aria-label="Inspector panels">
+            <button
+              type="button"
+              role="tab"
+              id="tab-diagnostics"
+              aria-selected="true"
+              aria-controls="inspector-body"
+            >
+              Diagnostics<span class="count" id="diagnostics-count"></span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-input"
+              aria-selected="false"
+              aria-controls="inspector-body"
+              tabindex="-1"
+            >
+              Input method
+            </button>
+          </div>
+          <div id="inspector-body" role="tabpanel" aria-labelledby="tab-diagnostics" tabindex="0">
+            <div id="diagnostics-panel">
+              <ul id="diagnostics" class="diagnostics" aria-label="Diagnostics" hidden></ul>
+              <p id="diagnostics-note" class="empty-state">Waiting for the first check.</p>
+            </div>
+            <div id="input-panel" hidden>
+              <p class="note-prose">
+                Type an abbreviation such as <code>\to</code> and press <kbd>Space</kbd> or
+                <kbd>Tab</kbd>, as in Agda’s Emacs mode. Undo restores the abbreviation.
+                <kbd>F8</kbd> moves to the next diagnostic.
+              </p>
+              <dl id="abbreviations" class="abbreviations"></dl>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="statusbar">
+        <div class="status-left readout" data-state="loading">
+          <span id="status-text" role="status">Loading the checker…</span>
+          <span id="elapsed" class="elapsed"></span>
+        </div>
+        <div class="status-right">
+          <span id="cursor-position">Ln 1, Col 1</span>
+          <span id="build" hidden>Build <a id="build-commit"></a></span>
+          <a href="../licenses/agx.txt">MIT License</a>
+        </div>
+      </footer>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

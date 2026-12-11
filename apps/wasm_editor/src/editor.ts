@@ -3,7 +3,7 @@ import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
 import { registerAgda } from "./agda_language";
 import type { Diagnostic } from "./checker";
 import { translate } from "./input_method";
-import { defineThemes, editorThemes, type Scheme } from "./themes";
+import { defineTheme, editorTheme } from "./themes";
 
 export type Range = Diagnostic["range"];
 
@@ -14,15 +14,17 @@ const severities = [
   monaco.MarkerSeverity.Hint,
 ];
 
-const fontFamily = '"JuliaMono", "DejaVu Sans Mono", ui-monospace, monospace';
+// The design's code face: IBM Plex Mono, with JuliaMono for mathematical
+// symbols, at 16/27 without ligatures. The faces load from the design CSS.
+const fontFamily = '"IBM Plex Mono", JuliaMono, "DejaVu Sans Mono", monospace';
 
 export function createAgdaEditor(container: HTMLElement, source: string) {
   globalThis.MonacoEnvironment = { getWorker: () => new EditorWorker() };
   registerAgda(monaco);
-  defineThemes(monaco);
+  defineTheme(monaco);
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const narrow = window.matchMedia("(max-width: 30rem)").matches;
+  const narrow = window.matchMedia("(max-width: 520px)").matches;
   const model = monaco.editor.createModel(source, "agda", monaco.Uri.parse("file:///Example.agda"));
   const editor = monaco.editor.create(container, {
     model,
@@ -33,39 +35,48 @@ export function createAgdaEditor(container: HTMLElement, source: string) {
     folding: false,
     fontFamily,
     fontLigatures: false,
-    fontSize: narrow ? 13 : 14,
+    fontSize: narrow ? 14 : 16,
     guides: { indentation: false },
     hideCursorInOverviewRuler: true,
     letterSpacing: 0,
-    lineDecorationsWidth: 14,
-    lineHeight: narrow ? 20 : 22,
-    lineNumbersMinChars: narrow ? 2 : 3,
+    // With the pane's inset, the numbers end 44px in and the code starts at
+    // 64px, the left edge of the heading above.
+    lineDecorationsWidth: narrow ? 12 : 20,
+    lineHeight: narrow ? 24 : 27,
+    lineNumbersMinChars: narrow ? 2 : 4,
     minimap: { enabled: false },
     overviewRulerBorder: false,
     overviewRulerLanes: 0,
-    padding: { top: 16, bottom: 16 },
+    padding: { top: 14, bottom: 42 },
     // Word completion would guess from text; the checker offers none yet.
     quickSuggestions: false,
     wordBasedSuggestions: "off",
-    renderLineHighlight: "line",
-    renderLineHighlightOnlyWhenFocus: true,
+    // The current line shows in its number, not as a band over the stone.
+    renderLineHighlight: "none",
     scrollBeyondLastLine: false,
-    scrollbar: { useShadows: false, verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
+    scrollbar: { useShadows: false, verticalScrollbarSize: 6, horizontalScrollbarSize: 6 },
+    theme: editorTheme,
     smoothScrolling: !reducedMotion,
     stickyScroll: { enabled: false },
     // Agda source is meant to contain these characters.
     unicodeHighlight: { ambiguousCharacters: false, nonBasicASCII: false },
-    wordWrap: "on",
-    wrappingIndent: "indent",
+    // Long lines scroll inside the editor; the folio keeps its width.
+    wordWrap: "off",
   });
   bindInputMethod(editor, model);
 
   // Monaco measures glyphs once; measure again after the web font arrives.
-  void document.fonts.load(`14px ${fontFamily}`).then(() => monaco.editor.remeasureFonts());
+  void Promise.all([
+    document.fonts.load('16px "IBM Plex Mono"'),
+    document.fonts.load("16px JuliaMono", "∀λ≡ℕ"),
+  ]).then(() => monaco.editor.remeasureFonts());
 
   return {
     model,
-    setScheme: (scheme: Scheme) => monaco.editor.setTheme(editorThemes[scheme]),
+    onCursor: (report: (line: number, column: number) => void) =>
+      editor.onDidChangeCursorPosition(({ position }) =>
+        report(position.lineNumber, position.column),
+      ),
     replaceSource: (text: string) => {
       editor.pushUndoStop();
       editor.executeEdits("example", [{ range: model.getFullModelRange(), text }], () => [

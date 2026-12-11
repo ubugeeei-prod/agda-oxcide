@@ -43,16 +43,36 @@ test("shows the example's mistake on first load and checks its correction", asyn
   await expect(page.locator(".squiggly-error")).toHaveCount(0);
 });
 
+async function chooseExample(page, title) {
+  await page.getByRole("button", { name: "Examples" }).click();
+  await page
+    .getByRole("complementary", { name: "Examples" })
+    .getByRole("button", { name: title })
+    .click();
+}
+
 test("checks every curated example from the menu", async ({ page }) => {
   await page.goto("playground/");
   const status = page.getByRole("status");
   await expect(status).toHaveText("1 error");
-  const menu = page.getByRole("combobox", { name: "Example" });
-  for (const { id } of correct) {
-    await menu.selectOption(id);
+  for (const { title, description } of correct) {
+    await chooseExample(page, title);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    await expect(page.locator("#sample-description")).toHaveText(description);
     await expect(status).toHaveText("Checked");
     await expect(page.getByRole("list", { name: "Diagnostics" })).toBeHidden();
   }
+});
+
+test("closes the examples menu with Escape", async ({ page }) => {
+  await page.goto("playground/");
+  const toggle = page.getByRole("button", { name: "Examples" });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(toggle).toBeFocused();
+  await expect(page.getByRole("complementary", { name: "Examples" })).toBeHidden();
 });
 
 test("reports a Word64 equality and clears it when corrected", async ({ page }) => {
@@ -103,30 +123,42 @@ test("translates Agda input abbreviations while typing", async ({ page }) => {
   await expect(lines).not.toContainText("λ");
 });
 
-test("shows the playground title and repository link in a narrow header", async ({ page }) => {
+test("keeps the title and repository link in a narrow window", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto("playground/");
-  const header = page.getByRole("banner");
-  const title = header.getByRole("heading", { name: "agx Playground" });
-  const repository = header.getByRole("link", { name: "GitHub" });
+  const repository = page.getByRole("banner").getByRole("link", { name: "GitHub" });
 
-  await expect(title).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
   await expect(repository).toBeInViewport({ ratio: 1 });
   await expect(repository).toHaveAttribute("href", "https://github.com/ubugeeei-prod/agda-oxcide");
+  const { scrollWidth, clientWidth } = await page.evaluate(() => {
+    const { scrollWidth, clientWidth } = document.documentElement;
+    return { scrollWidth, clientWidth };
+  });
+  expect(scrollWidth).toBe(clientWidth);
 });
 
-test("switches to the dark theme and remembers the choice", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "light" });
+test("switches the inspector between diagnostics and the input method", async ({ page }) => {
   await page.goto("playground/");
-  const background = () =>
-    page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
-  expect(await background()).toBe("rgb(244, 242, 235)");
+  await expect(page.getByRole("status")).toHaveText("1 error");
+  const diagnostics = page.getByRole("tab", { name: /Diagnostics/ });
+  const input = page.getByRole("tab", { name: "Input method" });
+  await expect(diagnostics).toHaveAttribute("aria-selected", "true");
 
-  await page.getByRole("radio", { name: "Dark" }).check();
-  expect(await background()).toBe("rgb(22, 21, 19)");
-  await expect(page.locator(".monaco-editor").first()).toHaveClass(/vs-dark/);
+  await input.click();
+  await expect(input).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel")).toContainText("\\lambda");
+  await expect(page.getByRole("list", { name: "Diagnostics" })).toBeHidden();
 
-  await page.reload();
-  await expect(page.getByRole("radio", { name: "Dark" })).toBeChecked();
-  expect(await background()).toBe("rgb(22, 21, 19)");
+  await input.press("ArrowLeft");
+  await expect(diagnostics).toBeFocused();
+  await expect(diagnostics).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("list", { name: "Diagnostics" })).toBeVisible();
+});
+
+test("follows the editor's cursor in the status line", async ({ page }) => {
+  await page.goto("playground/");
+  await expect(page.getByRole("status")).toHaveText("1 error");
+  await page.getByRole("list", { name: "Diagnostics" }).getByRole("button").click();
+  await expect(page.getByText(/^Ln 15, Col \d+$/)).toBeVisible();
 });

@@ -2,12 +2,13 @@
 // browser test and by the pinned upstream Agda. The first one is loaded on
 // start and contains one deliberate mistake, so the diagnostics are visible.
 
-export type Example = { id: string; title: string; source: string };
+export type Example = { id: string; title: string; description: string; source: string };
 
 export const examples: readonly Example[] = [
   {
     id: "vectors",
     title: "Vectors and their lengths",
+    description: "A list whose length is part of its type.",
     source: `module Example where
 
 open import Agda.Builtin.Nat
@@ -79,6 +80,7 @@ pair = 2 , (20 ∷ 22 ∷ [])
   {
     id: "arithmetic",
     title: "Arithmetic by induction",
+    description: "Laws of addition, proved by induction on the naturals.",
     source: `module Example where
 
 open import Agda.Builtin.Nat
@@ -134,6 +136,7 @@ six = refl
   {
     id: "words",
     title: "Machine words",
+    description: "64-bit machine words and the naturals they encode.",
     source: `module Example where
 
 open import Agda.Builtin.Nat
@@ -194,6 +197,7 @@ zero? = refl
   {
     id: "evaluator",
     title: "A typed evaluator",
+    description: "Typed terms evaluated to the values their types promise.",
     source: `module Example where
 
 open import Agda.Builtin.Nat

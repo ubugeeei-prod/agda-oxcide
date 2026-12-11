@@ -1,13 +1,11 @@
-import "@fontsource-variable/source-serif-4/opsz.css";
-import "@fontsource-variable/source-sans-3/wght.css";
-import "@fontsource/juliamono/400.css";
-import "../style.css";
+import "../playground.css";
 import { connectChecker } from "./checker";
-import { connectColorScheme } from "./color_scheme";
 import { renderDiagnostics } from "./diagnostics_view";
 import { createAgdaEditor } from "./editor";
-import { examples } from "./examples";
+import { examples, type Example } from "./examples";
+import { connectExamplesMenu } from "./examples_menu";
 import { renderInputReference } from "./input_method_view";
+import { connectInspectorTabs } from "./inspector_tabs";
 import { createStatusReadout } from "./status_readout";
 
 function element<T extends HTMLElement>(selector: string) {
@@ -20,17 +18,38 @@ const [initial] = examples;
 const editor = createAgdaEditor(element("#editor"), initial.source);
 const { model } = editor;
 
-connectColorScheme(document.querySelectorAll<HTMLInputElement>('input[name="theme"]'), (scheme) =>
-  editor.setScheme(scheme),
+const title = element("#current-title");
+const description = element("#sample-description");
+const markCurrent = connectExamplesMenu(
+  {
+    workbench: element("#workbench"),
+    toggle: element<HTMLButtonElement>("#example-toggle"),
+    panel: element("#examples-panel"),
+    list: element("#examples-list"),
+  },
+  examples,
+  (example) => {
+    show(example);
+    editor.replaceSource(example.source);
+  },
 );
 
-const picker = element<HTMLSelectElement>("#example");
-picker.replaceChildren(...examples.map(({ id, title }) => new Option(title, id)));
-picker.addEventListener("change", () => {
-  const example = examples.find(({ id }) => id === picker.value);
-  if (example) editor.replaceSource(example.source);
+function show(example: Example) {
+  title.textContent = example.title;
+  description.textContent = example.description;
+  markCurrent(example);
+}
+show(initial);
+
+const cursor = element("#cursor-position");
+editor.onCursor((line, column) => {
+  cursor.textContent = `Ln ${line}, Col ${column}`;
 });
 
+connectInspectorTabs(element("#inspector-body"), [
+  { tab: element<HTMLButtonElement>("#tab-diagnostics"), section: element("#diagnostics-panel") },
+  { tab: element<HTMLButtonElement>("#tab-input"), section: element("#input-panel") },
+]);
 renderInputReference(element<HTMLDListElement>("#abbreviations"));
 
 const panel = {
@@ -40,7 +59,11 @@ const panel = {
   count: element("#diagnostics-count"),
 };
 const source = { lineAt: (line: number) => model.getLineContent(line + 1) };
-const readout = createStatusReadout(element(".readout"), element("#status"), element("#elapsed"));
+const readout = createStatusReadout(
+  element(".readout"),
+  element("#status-text"),
+  element("#elapsed"),
+);
 
 // The worker and its Wasm assets sit beside the playground page.
 const workerUrl = new URL("backend/worker.js", document.baseURI);

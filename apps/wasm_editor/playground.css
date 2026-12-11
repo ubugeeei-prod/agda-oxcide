@@ -1,0 +1,203 @@
+/* Adapts the design handoff's playground CSS (public/design/agda-oxcide/,
+   loaded first by the page) to this page: Monaco in place of the prototype's
+   textarea, the checker's diagnostics, the input method reference, and the
+   engraving as an image rather than inline SVG. */
+
+/* The figure */
+
+.playground-page .frontispiece-figure picture {
+  display: contents;
+}
+
+.playground-page .frontispiece-figure img {
+  display: block;
+  flex: 1;
+  width: 100%;
+  max-width: 184px;
+  height: auto;
+  min-height: 0;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+@media (min-width: 1700px) {
+  .playground-page .frontispiece-figure img {
+    max-width: 215px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .playground-page .frontispiece-figure img {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+  }
+}
+
+/* The design keeps only its third link below 520px. This page has two, so
+   the repository link stays. */
+@media (max-width: 520px) {
+  .playground-page .frontispiece-nav a:nth-child(2) {
+    display: block;
+  }
+}
+
+/* The editor: Monaco fills the source pane, and the stone shows through. */
+
+.playground-page .source-pane {
+  display: flex;
+  flex-direction: column;
+}
+
+.playground-page #editor {
+  flex: 1;
+  min-height: 0;
+  margin-left: 6px;
+}
+
+@media (max-width: 820px) {
+  .playground-page #editor {
+    margin-left: 10px;
+  }
+}
+
+.playground-page .monaco-editor,
+.playground-page .monaco-editor .margin,
+.playground-page .monaco-editor-background {
+  background: transparent;
+}
+
+.playground-page .monaco-editor .line-numbers {
+  font-size: 10px;
+}
+
+.playground-page .monaco-editor .inputarea:focus-visible {
+  outline: none;
+}
+
+.playground-page .source-pane:focus-within {
+  outline: none;
+}
+
+/* Diagnostics */
+
+.playground-page .diagnostics {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.playground-page button.diagnostic {
+  display: block;
+  width: 100%;
+  margin: 0 0 28px;
+  padding: 0;
+  text-align: left;
+}
+
+.playground-page .diagnostic > span {
+  display: block;
+}
+
+.playground-page .diagnostic > .diagnostic-location {
+  display: inline-flex;
+}
+
+.playground-page .diagnostic .inspector-heading {
+  margin-bottom: 6px;
+}
+
+.playground-page .diagnostic:hover .inspector-heading {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 5px;
+}
+
+.playground-page .diagnostic[data-severity="warning"] .inspector-heading,
+.playground-page .diagnostic[data-severity="warning"] .diagnostic-location,
+.playground-page .diagnostic[data-severity="warning"] .diagnostic-message {
+  color: var(--warning);
+}
+
+.playground-page .diagnostic[data-severity="info"] .inspector-heading,
+.playground-page .diagnostic[data-severity="hint"] .inspector-heading {
+  color: var(--ink);
+}
+
+.playground-page .diagnostic-message {
+  white-space: pre-wrap;
+}
+
+.playground-page .diagnostic-excerpt {
+  display: block;
+  font: 13px/1.65 var(--font-code);
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.playground-page .diagnostic-excerpt mark {
+  background: none;
+  color: var(--red);
+  text-decoration: underline wavy var(--red);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+/* While a newer revision is checked, the previous messages turn muted. */
+.playground-page #diagnostics-panel[aria-busy="true"] .diagnostic-message {
+  color: var(--muted);
+}
+
+/* The input method reference */
+
+.playground-page #input-panel .note-prose {
+  margin-top: 0;
+}
+
+.playground-page .note-prose kbd {
+  font: 13px/1.65 var(--font-code);
+}
+
+.playground-page .abbreviations {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: 2px 16px;
+  margin: 0;
+  font: 14px/1.9 var(--font-code);
+}
+
+.playground-page .abbreviations div {
+  display: flex;
+  gap: 10px;
+}
+
+.playground-page .abbreviations dt {
+  color: var(--muted);
+}
+
+.playground-page .abbreviations dd {
+  order: -1;
+  min-width: 1.2em;
+  margin: 0;
+  color: var(--ink);
+}
+
+/* The status line */
+
+.playground-page .readout[data-state="errors"] #status-text,
+.playground-page .readout[data-state="failed"] #status-text {
+  color: var(--red);
+}
+
+.playground-page .readout[data-state="notes"] #status-text {
+  color: var(--warning);
+}
+
+.playground-page .readout[data-state="checked"] #status-text {
+  color: var(--success);
+}
+
+.playground-page .elapsed {
+  font-variant-numeric: tabular-nums;
+}

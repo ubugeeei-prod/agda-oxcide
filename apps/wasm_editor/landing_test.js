@@ -34,7 +34,7 @@ test("links to the documentation and the repository", async ({ page }) => {
 
 test("describes the illustration", async ({ page }) => {
   await page.goto("./");
-  await expect(page.getByRole("img")).toHaveAccessibleName(/bearded scholar.*sheet.*quill/);
+  await expect(page.getByRole("img")).toHaveAccessibleName(/^Euclid .*1663 engraving$/);
 });
 
 test("loads every resource from the site itself", async ({ page }) => {
@@ -63,7 +63,7 @@ test("keeps the page within a 320 pixel viewport", async ({ page }) => {
 test("shows a visible focus ring on its links", async ({ page }) => {
   await page.goto("./");
   await page.keyboard.press("Tab");
-  const focused = page.getByRole("link", { name: "Documentation", exact: true });
+  const focused = page.getByRole("link", { name: "agx" });
   await expect(focused).toBeFocused();
   await expect(focused).toHaveCSS("outline-style", "solid");
 });

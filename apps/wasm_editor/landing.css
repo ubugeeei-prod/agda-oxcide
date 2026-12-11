@@ -1,21 +1,27 @@
-/* The landing page: one red sheet with the name, the illustration, and two
-   ways into the project. Measurements come from the 1564 × 978 design. */
-@import "@fontsource-variable/archivo/wdth.css";
+/* The brand page from the owner's design handoff (reference/brand.html).
+   Lengths are the handoff's container units on its 8 : 5 canvas. `--u` is
+   one such unit, limited by the height as well, so the composition fits
+   any window that is not narrow. Narrow windows stack it. */
+
+@font-face {
+  font-family: Archivo;
+  src: url("/design/agda-oxcide/assets/fonts/Archivo-variable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
 
 :root {
-  --red: #62141a;
-  --ink: #dddcd4;
-  --ink-soft: #e2dbd3;
-  --sans: "Archivo Variable", "Helvetica Neue", Arial, sans-serif;
-  --gutter: clamp(1.25rem, 3.4vw, 3.35rem);
+  --red: #7c252b;
+  --stone: #dcdbd3;
+  --gutter: 5vw;
 
   color-scheme: dark;
-  font: 400 1.08rem/1.45 var(--sans);
-  color: var(--ink-soft);
-  background-color: var(--red);
-  font-kerning: normal;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
+  background: var(--red);
+  color: var(--stone);
+  font-family: Archivo, Arial, sans-serif;
+  font-synthesis: none;
 }
 
 *,
@@ -26,167 +32,182 @@
 
 body {
   margin: 0;
-  /* Paper: a fine grain over a slow mottle, both drawn from SVG noise. */
-  background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .86 0 0 0 0 .84 1.1 0 0 0 -.5'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23g)' opacity='.22'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='turbulence' baseFrequency='.035 .05' numOctaves='3' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .7 0 0 0 0 .7 -2.4 0 0 0 .5'/%3E%3C/filter%3E%3Crect width='420' height='420' filter='url(%23f)' opacity='.14'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 1000' preserveAspectRatio='none'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .006' numOctaves='6' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .9 0 0 0 0 .5 0 0 0 0 .5 1.4 0 0 0 -.6'/%3E%3C/filter%3E%3Crect width='1600' height='1000' filter='url(%23m)' opacity='.12'/%3E%3C/svg%3E");
-  background-size:
-    240px 240px,
-    420px 420px,
-    100% 100%;
-  background-attachment: scroll, scroll, fixed;
 }
 
 a {
   color: inherit;
   text-decoration: none;
-  text-underline-offset: 0.2em;
-  text-decoration-thickness: 1px;
 }
 
 a:hover {
-  text-decoration-line: underline;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 a:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 0.25rem;
-  border-radius: 1px;
+  outline: 2px solid var(--stone);
+  outline-offset: 4px;
 }
 
-.page {
+.brand-canvas {
+  --u: min(1cqw, 1.6cqh);
+
   position: relative;
-  display: grid;
-  grid-template-rows: auto 1fr;
-  min-height: 100svh;
-  padding: 0 var(--gutter);
+  height: 100svh;
+  min-height: 30rem;
+  container-type: size;
+  isolation: isolate;
   overflow: hidden;
+  background: var(--red);
 }
 
-/* Masthead */
+/* Red stone: a texture made for this design, laid over the red in soft light. */
+.brand-canvas::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: url("/design/agda-oxcide/assets/red-stone.png") center / 100% auto;
+  filter: grayscale(1) brightness(1.9);
+  mix-blend-mode: soft-light;
+  opacity: 0.7;
+}
 
 .masthead {
   position: relative;
-  z-index: 1;
+  z-index: 3;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 1.5rem;
-  padding-top: 1.93rem;
+  padding: calc(2.22 * var(--u)) 3.61cqw;
 }
 
-.wordmark {
-  margin: 0 0 0 -0.06em;
-  font-size: 2.04rem;
-  font-weight: 640;
+.home {
+  font-size: calc(2.22 * var(--u));
+  font-weight: 620;
   line-height: 1;
-  letter-spacing: -0.06em;
-  color: var(--ink);
+  letter-spacing: -0.065em;
 }
 
-.site-links {
+.masthead nav {
   display: flex;
-  gap: 2.46rem;
-  margin: 0.23rem -0.1rem 0 0;
-  font-weight: 500;
-}
-
-/* Hero */
-
-.hero {
-  display: grid;
-  grid-template-rows: 1fr auto;
+  gap: calc(2.78 * var(--u));
+  font-size: max(calc(1.11 * var(--u)), 0.8125rem);
+  font-weight: 420;
 }
 
 .title {
-  position: relative;
-  z-index: 1;
+  position: absolute;
+  z-index: 2;
+  top: calc(10.41 * var(--u));
+  left: 3.2cqw;
   /* The name breaks only after its hyphen. */
   width: min-content;
-  margin: clamp(3rem, 8.1vw, 5.32rem) 0 3rem -0.025em;
-  font-size: min(18.4vw, 18rem);
-  font-weight: 560;
-  font-stretch: 85%;
+  margin: 0;
+  font-size: calc(18.25 * var(--u));
+  font-weight: 580;
+  font-stretch: 88%;
   line-height: 0.84;
-  letter-spacing: -0.048em;
-  color: var(--ink);
+  letter-spacing: -0.065em;
 }
 
-.lede {
-  position: relative;
-  z-index: 1;
-  padding-bottom: 3.72rem;
-}
-
-.lede p {
-  margin: 0 0 1.45rem;
-  font-size: 1.35rem;
-  line-height: 1.85rem;
-}
-
-.lede a {
-  font-weight: 560;
-}
-
-/* The illustration sits on the right and runs off the bottom edge. */
-
-.illustration {
+.archive {
   position: absolute;
-  right: 2.3vw;
-  bottom: 0;
-  width: min(50.9vw, 81.4svh);
-  aspect-ratio: 796 / 866;
+  inset: 0;
+  z-index: 1;
+  margin: 0;
+  pointer-events: none;
+}
+
+.archive img {
+  position: absolute;
+  top: calc(4.856 * var(--u));
+  right: calc(-2.43 * var(--u));
+  width: calc(59.03 * var(--u));
+  height: auto;
+}
+
+.introduction {
+  position: absolute;
+  z-index: 3;
+  bottom: calc(4.17 * var(--u));
+  left: 3.75cqw;
+  font-size: max(calc(1.53 * var(--u)), 1rem);
+  font-weight: 400;
+  line-height: 1.33;
+  letter-spacing: -0.018em;
+}
+
+.introduction p {
   margin: 0;
 }
 
-.illustration img,
-.illustration-slot {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: bottom;
+.read-link {
+  display: inline-block;
+  margin-top: calc(1.74 * var(--u));
+  font-size: max(calc(1.11 * var(--u)), 0.8125rem);
+  font-weight: 480;
+  letter-spacing: 0;
 }
 
-.illustration-slot {
-  display: grid;
-  place-items: center;
-  border: 1px dashed color-mix(in srgb, var(--ink) 45%, transparent);
-  border-bottom: 0;
-}
-
-.slot-note {
-  font-size: 0.875rem;
-  color: color-mix(in srgb, var(--ink) 75%, transparent);
-}
-
-/* Narrow screens stack the name, the lede, and then the illustration. */
-
+/* Narrow windows: the name, the sentence, and then the figure, in order. */
 @media (width < 56rem) {
-  .title {
-    font-size: calc((100vw - 2 * var(--gutter)) / 2.45);
+  .brand-canvas {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 100svh;
+    container-type: normal;
   }
 
-  .hero {
-    grid-template-rows: auto auto auto;
+  .masthead {
+    gap: 1rem;
+    padding: 1.25rem var(--gutter);
   }
 
-  .illustration {
-    position: relative;
-    right: auto;
-    order: 1;
-    width: min(100%, 32rem);
-    justify-self: end;
+  .home {
+    font-size: 1.75rem;
   }
 
-  .lede {
-    padding-bottom: 2.5rem;
-  }
-}
-
-@media (width < 30rem) {
-  .site-links {
+  .masthead nav {
     gap: 1.25rem;
+    font-size: 0.9375rem;
+  }
+
+  .title {
+    position: relative;
+    top: auto;
+    left: auto;
+    margin: 10vw var(--gutter) 0;
+    font-size: calc((100vw - 2 * var(--gutter)) / 2.5);
+  }
+
+  .introduction {
+    position: relative;
+    bottom: auto;
+    left: auto;
+    margin: 8vw var(--gutter) 0;
+    font-size: 1.25rem;
+  }
+
+  .read-link {
+    margin-top: 1rem;
+    font-size: 1rem;
+  }
+
+  .archive {
+    position: relative;
+    inset: auto;
+    order: 1;
+    align-self: flex-end;
+    width: min(78vw, 26rem);
+    height: min(110vw, 37rem);
+    margin: 2rem -3vw 0 0;
+    overflow: hidden;
+  }
+
+  .archive img {
+    position: static;
+    width: 100%;
   }
 }

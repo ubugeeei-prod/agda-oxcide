@@ -1,41 +1,42 @@
 # agda-oxcide site
 
 One Vite build produces the project's static site. The landing page is the
-site root and the agx Playground lives in `playground/`.
-[Decision record](../../.x/decisions/0531_landing_page.md)
+site root and the agx Playground lives in `playground/`. Both follow the
+owner's design handoff.
+[Landing page record](../../.x/decisions/0531_landing_page.md) ·
+[Design handoff record](../../.x/decisions/0537_site_design_handoff.md)
+
+## Design handoff
+
+`public/design/agda-oxcide/` holds the owner's handoff byte for byte: the
+tokens, `styles.css`, `playground-refinement.css`, the fonts with their
+licenses, the stone textures, the Euclid engraving, and `ASSET-SOURCES.md`,
+which records where each came from. The formatter skips the directory. Edit
+the design there only by replacing it with a newer handoff.
+
+The pages show the engraving as images rendered from the handoff's
+`euclid-brand.svg` and `euclid-figure.svg`, which embed the 3 MB original.
+`public/images/euclid_brand.*` is 1200 × 2400 and `euclid_figure.*` is
+480 × 1040, each in WebP with a PNG fallback. They were drawn by Chromium
+from the SVG at those widths, so they keep the crop and the off-white ink of
+the handoff's filter.
+
+- Engraving: Euclid, detail from a 1663 engraving. Wellcome Collection,
+  46318i. Public Domain Mark 1.0. Cropped and recolored using SVG for
+  agda-oxcide. <https://wellcomecollection.org/works/a2y8dwm6>
+- `red-stone.png` and `stone-slab.png` were generated for this design. They
+  carry no separate license name and are not covered by the engraving's mark.
+- Archivo, EB Garamond, IBM Plex Mono, and JuliaMono are under the SIL Open
+  Font License 1.1. The build copies their licenses and `ASSET-SOURCES.md` to
+  `dist/licenses/`.
 
 ## Landing page
 
-`index.html` and `landing.css` make a static page with no script. The paper
-texture is three SVG noise layers written into the stylesheet, so the page
-loads no image for it. Below 56rem the illustration follows the text. The
-page is set in Archivo, under the SIL Open Font License, from a pinned
-Fontsource package.
-
-### Illustration
-
-The engraving in the design has no established provenance, so the page holds
-a marked placeholder slot in its place. To use an engraving with a recorded
-source and an open license, export it as off-white ink on a transparent
-background, about 1600 pixels wide, in AVIF, WebP, and PNG. Put the files and
-a notice with the source, author, date, and license in `public/landing/`. Then
-replace the slot inside `<figure class="illustration">` with:
-
-```html
-<picture>
-  <source type="image/avif" srcset="landing/scholar.avif" />
-  <source type="image/webp" srcset="landing/scholar.webp" />
-  <img
-    src="landing/scholar.png"
-    width="1600"
-    height="1741"
-    alt="Engraving of a bearded scholar holding a sheet of paper and a quill"
-  />
-</picture>
-```
-
-The figure keeps the design's box: 796 × 866 at a 1564 × 978 viewport,
-anchored to the bottom right.
+`index.html` and `landing.css` port the handoff's brand page. The page has no
+script. Its lengths are the handoff's container units on an 8 : 5 canvas,
+limited by the window's height so the composition fits wide windows. Below
+56rem the name, the sentence, and the figure stack in that order. The red
+stone lies over `#7c252b` in soft light at opacity 0.7.
 
 ## Playground
 
@@ -49,6 +50,11 @@ index mistake, so the first check shows a diagnostic. The examples menu holds
 that module and three correct ones. Every example is checked by agx in the
 browser test and by the pinned upstream Agda.
 
+The page loads the handoff's `styles.css` and `playground-refinement.css`,
+then [`playground.css`](playground.css), which fits them to Monaco and to the
+checker's panels. The body carries `class="playground-page"` and
+`data-texture="subtle"`. The design is light only.
+
 ### Modules
 
 The TypeScript entrypoint `src/main.ts` composes the page.
@@ -61,16 +67,16 @@ The TypeScript entrypoint `src/main.ts` composes the page.
   subset of Agda's Emacs input method. Space keeps the space and Tab is
   consumed. Undo restores the abbreviation.
   [Unit tests](src/input_method_test.ts)
-- `src/themes.ts` and `style.css` share one palette for the day and night
-  themes. `src/color_scheme.ts` follows the system scheme until the reader
-  picks one, and remembers that choice.
+- `src/themes.ts` sets the design's code palette in Monaco. Names, keywords,
+  and numbers share one ink; sorts take the type color, and `≡` and `refl` the
+  proof color. The grammar is lexical, so declared type names stay in ink.
 - `src/status_readout.ts` and `src/diagnostics_view.ts` render the check
   state. The readout shows the time from a request to its reply as measured by
   the page. Selecting a diagnostic moves the editor to its range.
-- `src/examples.ts` holds the curated modules.
+- `src/examples.ts` holds the curated modules, and `src/examples_menu.ts`
+  opens them from the running head. `src/inspector_tabs.ts` switches the
+  marginal panel between diagnostics and the input method.
 - `public/playground/backend/worker.js` adapts the browser worker to agx's LSP entrypoint.
-
-[Design record](../../.x/decisions/0459_playground_typography.md)
 
 ## Build and verify
 
@@ -99,8 +105,9 @@ at 320 pixels. [The playground test](browser_test.js) opens `playground/` and
 verifies the downloaded Wasm. It expects the opening module's diagnostic and error marker, corrects the index,
 and expects a clean check. It checks every other example from the menu, edits
 a Word64 proof from a false equality to a checked one, types input method
-abbreviations, and switches and restores the theme. The build embeds the
-current commit from `GITHUB_SHA` or Git for the colophon.
+abbreviations, switches the inspector's tabs, and follows the cursor. It
+checks the page at 320 pixels. The build embeds the current commit from
+`GITHUB_SHA` or Git in the status line.
 
 The Wasm build uses the pinned OxCaml fork of Wasm_of_ocaml. Its
 `--enable=portable-int` flag preserves the native 63-bit integer semantics
@@ -111,10 +118,8 @@ to the same generic allocator used by `Array.make` on the garbage-collected
 Wasm heap. Checking the imported builtin module in the browser exercises this
 path. [Wasm_of_ocaml overview](https://ocsigen.org/js_of_ocaml/latest/js_of_ocaml/wasm_overview.html)
 
-The build carries the agx, Monaco, Wasm_of_ocaml, and font license notices in
-`dist/licenses/`. The playground is set in Source Serif 4, Source Sans 3, and
-JuliaMono, all under the SIL Open Font License and installed from pinned
-Fontsource packages. The page makes no font requests to other hosts. The compiler and standard library are from the
+The build carries the agx, Monaco, Wasm_of_ocaml, font, and image notices in
+`dist/licenses/`. The pages make no requests to other hosts. The compiler and standard library are from the
 [pinned OxCaml source](https://github.com/oxcaml/oxcaml/tree/5b5f19c242ee617ba50e88a43d89fb45afb744bd).
 
 ## GitHub Pages

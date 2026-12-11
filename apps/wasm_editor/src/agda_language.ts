@@ -54,6 +54,9 @@ const keywords = [
 
 const sorts = ["Set", "Prop", "Setω", "SSet"];
 
+// Equality and its proof, which the palette sets apart from other names.
+const proofs = ["≡", "_≡_", "refl"];
+
 const reserved = ["→", "->", "∀", "λ", "\\", "=", ":", "|", "..."];
 
 // Agda splits names only at whitespace and these characters.
@@ -63,6 +66,7 @@ export const agdaLanguage: Monaco.languages.IMonarchLanguage = {
   defaultToken: "",
   keywords,
   sorts,
+  proofs,
   reserved,
   tokenizer: {
     root: [
@@ -81,6 +85,7 @@ export const agdaLanguage: Monaco.languages.IMonarchLanguage = {
           cases: {
             "@keywords": "keyword",
             "@sorts": "keyword.sort",
+            "@proofs": "proof",
             "@reserved": "operator.reserved",
             "==?": "hole",
             "~(?:0x[0-9a-fA-F]+|[0-9]+)": "number",

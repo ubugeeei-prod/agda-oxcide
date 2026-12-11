@@ -30,23 +30,22 @@ function excerpt(text: string, { start, end }: Diagnostic["range"]) {
 function entry(diagnostic: Diagnostic, source: Source, jump: (d: Diagnostic) => void) {
   const { start } = diagnostic.range;
   const severity = severityName(diagnostic.severity);
+  const span = (className: string, text: string) => {
+    const element = document.createElement("span");
+    element.className = className;
+    element.textContent = text;
+    return element;
+  };
   const button = document.createElement("button");
   button.type = "button";
   button.className = "diagnostic";
   button.dataset.severity = severity;
-  const head = document.createElement("span");
-  head.className = "diagnostic-head";
-  const position = document.createElement("span");
-  position.className = "diagnostic-position";
-  position.textContent = `${start.line + 1}:${start.character + 1}`;
-  const label = document.createElement("span");
-  label.className = "diagnostic-severity";
-  label.textContent = capitalized(severity);
-  head.append(position, label);
-  const message = document.createElement("span");
-  message.className = "diagnostic-message";
-  message.textContent = diagnostic.message;
-  button.append(head, message, excerpt(source.lineAt(start.line), diagnostic.range));
+  button.append(
+    span("inspector-heading", capitalized(severity)),
+    span("diagnostic-location", `Example.agda:${start.line + 1}:${start.character + 1}`),
+    span("diagnostic-message", diagnostic.message),
+    excerpt(source.lineAt(start.line), diagnostic.range),
+  );
   button.addEventListener("click", () => jump(diagnostic));
   const item = document.createElement("li");
   item.append(button);
