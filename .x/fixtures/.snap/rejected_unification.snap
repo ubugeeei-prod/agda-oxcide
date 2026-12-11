@@ -1,5 +1,7 @@
 owned/rejected/unification/defined_index.agda:13:8: typing: cannot decide whether the constructor refl applies: 0 ≟ double n
 owned/rejected/unification/dot_mismatch.agda:9:10: typing: this dot pattern is suc m, but the position is forced to be m
+owned/rejected/unification/lambda_equation.agda:12:9: typing: cannot decide whether the constructor refl applies: λ y → suc x ≟ λ y → x
 owned/rejected/unification/nat_without_k.agda:11:10: typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation n = n without K
+owned/rejected/unification/stuck_sum.agda:12:11: typing: cannot decide whether the constructor refl applies: 0 ≟ m + n
 owned/rejected/unification/type_injective.agda:12:11: typing: cannot decide whether the constructor refl applies: Maybe B ≟ Maybe A
 owned/rejected/unification/without_k.agda:10:3: typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation x = x without K
