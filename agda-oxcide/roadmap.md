@@ -47,33 +47,35 @@ stage records its own result; missing stages fail the completion gate.
   standalone host executables with `agx build -o OUTPUT FILE`.
 - [ ] Lower general checked terms and case trees, define runtime representation and
   erasure, and enforce execution budgets before exposing user programs to JIT.
-- [ ] Complete `agx build` and `agx run`, including standalone linking and
-  upstream behavior comparisons. Backend tests alone do not establish these.
+- [ ] Complete `agx build` and `agx run` for general programs, with upstream
+  behavior comparisons. Backend tests alone do not establish these.
 
 ### Where the standard library fixture stands
 
-The 2026-12-11 audit at `8ef6d7b` checked 691 of the 1,187 modules under
-`src` of the pinned standard library. Each failure is recorded at its first
-diagnostic, including those that come from imports. [Raw outcomes](../.x/bench/history/2026_12_11_fixture_compatibility/standard_library.json)
+The 2026-12-11 run at `b9fc2ca` checked 721 of the 1,187 modules under `src`
+of the pinned standard library. Each failure is counted at its first
+diagnostic, including those that come from imports. [Raw outcomes](../.x/bench/history/2026_12_11_fixture_compatibility_b9fc2ca/standard_library.json)
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 60 | an implicit argument remains unsolved at line 690 | `Data.List.Relation.Unary.Any.Properties` |
 | 46 | missing `Agda.Builtin.Size` | `Size` |
 | 41 | missing `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 | 36 | termination checking fails for `<₋-accessible[_]` at line 88 | `Relation.Binary.Construct.Add.Infimum.Strict` |
-| 18 | an implicit argument remains unsolved at line 99 | `Data.Vec.Properties` |
-| 15 | the remaining type is not a function at line 93 | `Relation.Binary.Construct.Closure.Reflexive.Properties` |
+| 27 | two types do not compare equal at line 104 | `Data.List.Relation.Unary.All.Properties` |
+| 22 | two level-indexed `Σ` types do not compare equal at line 47 | `Data.Product.Nary.NonDependent` |
+| 20 | an implicit argument remains unsolved at line 99 | `Data.Vec.Properties` |
+| 18 | a pattern is not recognized at line 610 | `Data.List.Relation.Binary.Sublist.Heterogeneous.Properties` |
+| 17 | an operator application does not parse at line 152 | `Data.List.Relation.Binary.Permutation.Setoid.Properties` |
 | 15 | an implicit argument remains unsolved at line 586 | `Data.Integer.Properties` |
-| 13 | missing `Agda.Builtin.Word` | `Data.Word64.Base` |
-| 9 | clauses differ in argument count at line 29 | `Data.Nat.Show` |
-| 9 | missing `Agda.Builtin.IO` | `IO.Primitive.Core` |
+| 10 | missing `Agda.Builtin.IO` | `IO.Primitive.Core` |
 
-Behind these are instance search, module application, `do` notation, record
-updates, the builtin modules for strings, input and output, and
-reflection, and whatever each root module needs after its first failure.
-These counts say what to do next. They are not a measure of how much of the
-language is implemented.
+Behind these are sized types, musical coinduction, the builtin modules for
+input and output and floating-point numbers, reflection, and whatever each
+root module needs after its first failure. Later commits added record
+updates, record patterns, more `do` statement forms, and other features
+listed below; the next compatibility run will show their effect. These counts
+say what to do next. They are not a measure of how much of the language is
+implemented.
 
 - [x] Operator sections, notations from `syntax` declarations, instance
   arguments that are passed explicitly, `rewrite` followed by `with`, the
@@ -121,7 +123,58 @@ language is implemented.
   0130 and 0131.
 - [x] Capture lexical module parameters in generalized types and support the
   two strictness primitives. See decisions 0132 and 0133.
+- [x] Character, string, integer, and bounded `Word64` builtins with their
+  literals, display, conversions, and literal patterns. See decisions 0258,
+  0259, 0261 to 0265, 0289, and 0348.
+- [x] Ordinary record updates and record patterns matched by field name. In
+  `do` blocks, pattern binds, `where` alternatives, and `let` statements.
+  See decisions 0358, 0378, 0382, and 0407.
+- [x] Lambda binder forms: hidden arguments bound by name, as-patterns, and
+  absurd lambdas after binders. See decisions 0380, 0406, 0408, and 0417.
+- [x] Operator sections with several inner holes or outer holes, notations
+  declared before their targets, ASCII idiom brackets, and constructor
+  operators in patterns. See decisions 0375, 0385, 0394, 0395, and 0399.
+- [x] `INLINE` functions seen through in termination checking, projections
+  of fields copied by module application, and clauses that split a no-eta
+  record only with the `pattern` directive, as Agda requires. See decisions
+  0411, 0424 (`project_applied_fields`), and 0437.
 - [ ] The rows of the table, in order.
+
+### Read but refused
+
+These forms parse into the lossless tree so that tools see them, and the
+checker reports them as unsupported. None is accepted before it has a
+meaning.
+
+- Reflection: `quote`, `quoteTerm`, `unquote`, `unquoteDecl`, `unquoteDef`,
+  and `macro` blocks. See decision 0420.
+- Cubical face constraints such as `(i = i0)`. See decision 0389.
+- Overlapping instance fields, `opaque` blocks, and `unfolding`. See
+  decision 0422.
+- Floating-point literals, until a `FLOAT` builtin exists. See decision
+  0424 (`float_literals`).
+
+### Open soundness fixes
+
+agx accepts some modules that pinned Agda rejects. Each fix below is in
+progress, and none had landed when this list was written. Until each
+lands, a module that relies on the missing check can pass `agx check`.
+
+- [ ] Positivity across a mutual block. Each definition is checked in turn,
+  so an occurrence of an already defined member is invisible. Decision 0444
+  states the cycle rule the fix must meet.
+- [ ] The occurs check for index equations. A flexible variable that a
+  constructor-headed term merely mentions is reported impossible, so
+  `n = suc (pred n)` is refuted although n = 1 solves it. Decision 0442
+  states the strongly rigid rule.
+- [ ] Variable types after `with` abstraction. A variable whose type
+  mentions the abstracted scrutinee must not keep the old type.
+- [ ] Metavariable solutions outside the pattern fragment. Decision 0446
+  proves why a spine of distinct variables is the boundary.
+- [ ] Validation of `BUILTIN` bindings against the types Agda expects.
+
+Decisions 0442, 0444, and 0446 are specification proofs about models. They
+are not proofs about the OxCaml implementation and do not close these items.
 
 ### Performance TODOs
 
@@ -152,9 +205,9 @@ Do not bootstrap by allowing unresolved goals or trusting saved interfaces.
 - [x] `./x check` runs agx over every colocated specification and the owned
   fixtures, in addition to upstream Agda. The negative fixture must be rejected
   for the reason the oracle reports.
-- [ ] Negative soundness cases exist for typing, coverage, termination,
-  positivity, universes, and `--without-K` reflexive equations; extend them
-  with the upstream failing-test corpus.
+- [x] Owned negative cases cover typing, coverage, termination, positivity,
+  universes, and `--without-K` reflexive equations.
+- [ ] Extend the negative cases with the upstream failing-test corpus.
 - [ ] No correspondence evidence yet links a specification to its
   implementation beyond the executable cases beside each one.
 
