@@ -104,6 +104,21 @@ let () =
 
   let normal st term = Eval.quote st 0 (Eval.eval st [] term) in
 
+  let builtin_function st ~operand ~result ~arity builtin body =
+    let rec signature = function
+      | 0 -> result
+      | arity -> Pi (explicit "_", operand, signature (arity - 1))
+    in
+    let rec tree = function 0 -> body | arity -> Bind (tree (arity - 1)) in
+    let id =
+      add st "builtin" (signature arity)
+        (Function
+           { tree = Some (tree arity); constant = None; builtin = Some builtin })
+    in
+    fun arguments ->
+      List.fold_left (fun fn n -> App (fn, Lit (Nat n))) (Def id) arguments
+  in
+
   let strict_call id input continuation =
     List.fold_left
       (fun fn argument -> App (fn, argument))
@@ -263,6 +278,83 @@ let () =
           ignore
             (Eval.eval st []
                (App (App (Def plus, Lit (Nat max_int)), Lit (Nat 1))))));
+  it "should reduce natural subtraction and multiplication on literals"
+    (fun () ->
+      let st = create () in
+      let nat, _, _, _ = naturals st in
+      let binary builtin =
+        builtin_function st ~operand:(Def nat) ~result:(Def nat) ~arity:2
+          builtin Unreachable
+      in
+      let minus = binary Nat_minus in
+      assert_eq ~expected:(Lit (Nat 2)) (normal st (minus [ 5; 3 ]));
+      assert_eq ~expected:(Lit (Nat 0)) (normal st (minus [ 3; 5 ]));
+      let times = binary Nat_times in
+      assert_eq ~expected:(Lit (Nat 15)) (normal st (times [ 5; 3 ]));
+      assert_eq ~expected:(Lit (Nat 0)) (normal st (times [ 0; max_int ]));
+      raises ~expected:"literal overflow"
+        ~matches:(function Resource_exhausted Literal -> true | _ -> false)
+        (fun () -> ignore (normal st (times [ max_int; 2 ]))));
+  it "should use registered Boolean constructors for natural comparisons"
+    (fun () ->
+      let st = create () in
+      let nat, _, _, _ = naturals st in
+      let bool = add st "Bool" set (datatype ()) in
+      let boolean name ordinal =
+        add st name (Def bool)
+          (Constructor
+             {
+               datatype = bool;
+               ordinal;
+               parameters = 0;
+               fields = 0;
+               index_fields = [||];
+             })
+      in
+      let true_ = boolean "true" 0 in
+      let false_ = boolean "false" 1 in
+      complete st bool [| true_; false_ |] [||];
+      let comparison builtin =
+        builtin_function st ~operand:(Def nat) ~result:(Def bool) ~arity:2
+          builtin (Body (Con true_))
+      in
+      let equal = comparison Nat_equal in
+      let less = comparison Nat_less in
+      assert_eq ~expected:(Con true_) (normal st (equal [ 2; 3 ]));
+      bind_boolean st ~value:true true_;
+      assert_eq ~expected:(Con true_) (normal st (equal [ 2; 3 ]));
+      bind_boolean st ~value:false false_;
+      assert_eq ~expected:(Con true_) (normal st (equal [ 2; 2 ]));
+      assert_eq ~expected:(Con false_) (normal st (equal [ 2; 3 ]));
+      assert_eq ~expected:(Con true_) (normal st (less [ 2; 3 ]));
+      assert_eq ~expected:(Con false_) (normal st (less [ 2; 2 ])));
+  it "should reduce division and modulo on both sides of the counter boundary"
+    (fun () ->
+      let st = create () in
+      let nat, _, _, _ = naturals st in
+      let helper builtin =
+        builtin_function st ~operand:(Def nat) ~result:(Def nat) ~arity:4
+          builtin Unreachable
+      in
+      let div = helper Nat_div_helper in
+      let modulo = helper Nat_mod_helper in
+      assert_eq ~expected:(Lit (Nat 5)) (normal st (div [ 5; 2; 1; 2 ]));
+      assert_eq ~expected:(Lit (Nat 5)) (normal st (div [ 5; 2; 2; 2 ]));
+      assert_eq ~expected:(Lit (Nat 6)) (normal st (div [ 5; 2; 3; 2 ]));
+      assert_eq ~expected:(Lit (Nat 7)) (normal st (div [ 5; 2; 8; 2 ]));
+      assert_eq ~expected:(Lit (Nat 6)) (normal st (modulo [ 5; 2; 1; 2 ]));
+      assert_eq ~expected:(Lit (Nat 7)) (normal st (modulo [ 5; 2; 2; 2 ]));
+      assert_eq ~expected:(Lit (Nat 0)) (normal st (modulo [ 5; 2; 3; 2 ]));
+      assert_eq ~expected:(Lit (Nat 2)) (normal st (modulo [ 5; 2; 8; 2 ]));
+      let overflows term =
+        raises ~expected:"literal overflow"
+          ~matches:(function Resource_exhausted Literal -> true | _ -> false)
+          (fun () -> ignore (normal st term))
+      in
+      overflows (div [ 5; max_int; 2; 2 ]);
+      overflows (div [ 5; max_int - 1; 2; 0 ]);
+      overflows (div [ max_int; 2; 3; 2 ]);
+      overflows (modulo [ max_int; 2; 2; 2 ]));
   it "should ensure that an eta record split never blocks" (fun () ->
       let st = create () in
       let pair = add st "Pair" set (datatype ~record:true ~eta:true ()) in

@@ -207,6 +207,8 @@ The [upstream standard library comparison](history/2026_12_11_stdlib_upstream/RE
 measures the same accepted roots from source and with existing upstream interfaces.
 The [application allocation comparison](history/2026_12_11_application_allocations/README.md)
 measures temporary evaluator allocation and its effect on standard-library checks.
+The [natural helper comparison](history/2026_12_11_natural_helpers/README.md)
+measures literal division and modulo through the native checker.
 
 ## Continuous collection
 

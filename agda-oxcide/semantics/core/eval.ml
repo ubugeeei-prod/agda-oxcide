@@ -443,16 +443,16 @@ and builtin_nat st builtin arguments =
       match (force st k, force st m, force st n, force st j) with
       | VLit (Nat k), VLit (Nat m), VLit (Nat n), VLit (Nat j) ->
           let divisor = checked_add m 1 in
-          if builtin = Nat_div_helper then
+          let result =
             if n > j then
-              This
-                (VLit
-                   (Nat
-                      (checked_add k
-                         (checked_add (n - j - 1) divisor / divisor))))
-            else This (VLit (Nat k))
-          else if n > j then This (VLit (Nat ((n - j - 1) mod divisor)))
-          else This (VLit (Nat (checked_add k n)))
+              let remaining = n - j - 1 in
+              if builtin = Nat_div_helper then
+                checked_add k (checked_add remaining divisor / divisor)
+              else remaining mod divisor
+            else if builtin = Nat_div_helper then k
+            else checked_add k n
+          in
+          This (VLit (Nat result))
       | _ -> Null)
   | _ -> Null
 
