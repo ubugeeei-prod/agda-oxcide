@@ -81,19 +81,24 @@ function median(values) {
   return (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.floor(sorted.length / 2)]) / 2;
 }
 
-function summarize(title, csv, cli = false) {
+function csvRows(csv) {
   const [header, ...rows] = csv.trim().split("\n");
   const columns = header.split(",");
-  const groups = new Map();
-  for (const line of rows) {
+  return rows.map((line) => {
     const values = line.split(",");
-    const row = Object.fromEntries(columns.map((key, index) => [key, values[index]]));
+    return Object.fromEntries(columns.map((key, index) => [key, values[index]]));
+  });
+}
+
+function summarize(title, csv, cli = false) {
+  const groups = new Map();
+  for (const row of csvRows(csv)) {
     const iterations = cli ? 1 : Number(row.iterations);
     const memory = Number(cli ? row.peak_rss_bytes : row.bytes_per_op);
     const wall = Number(row.wall_ns) / iterations / 1e6;
     const cpu = Number(row.cpu_ns) / iterations / 1e6;
     if (!row.workload || wall <= 0 || ![wall, cpu, memory].every(Number.isFinite)) {
-      throw new Error(`invalid sample in ${title}: ${line}`);
+      throw new Error(`invalid sample in ${title}: ${JSON.stringify(row)}`);
     }
     if (!groups.has(row.workload)) groups.set(row.workload, []);
     groups.get(row.workload).push({ wall, cpu, memory });
@@ -111,6 +116,32 @@ function summarize(title, csv, cli = false) {
     const memory = median(samples.map((sample) => sample.memory));
     const unit = cli ? "B RSS" : "B allocated/op";
     lines.push(`| \`${workload}\` | ${samples.length} | ${median(wall).toFixed(6)} | ${p95.toFixed(6)} | ${cpu.toFixed(6)} | ${memory.toFixed(2)} ${unit} |`);
+  }
+  return lines.join("\n");
+}
+
+function summarizeLsp(csv) {
+  const groups = new Map();
+  for (const row of csvRows(csv)) {
+    const wall = Number(row.wall_ns) / 1e6;
+    const request = Number(row.request_bytes);
+    const response = Number(row.response_bytes);
+    if (!row.workload || ![wall, request, response].every((n) => Number.isFinite(n) && n > 0)) {
+      throw new Error(`invalid LSP sample: ${JSON.stringify(row)}`);
+    }
+    if (!groups.has(row.workload)) groups.set(row.workload, []);
+    groups.get(row.workload).push({ wall, request, response });
+  }
+  if (groups.size === 0) throw new Error("no LSP samples");
+  const lines = [
+    "### Language-server I/O\n",
+    "| Workload | Samples | Wall p50 (ms) | Wall p95 (ms) | Request p50 (B) | Response p50 (B) |",
+    "| --- | ---: | ---: | ---: | ---: | ---: |",
+  ];
+  for (const [workload, samples] of groups) {
+    const wall = samples.map((sample) => sample.wall).toSorted((a, b) => a - b);
+    const p95 = wall[Math.ceil(wall.length * 0.95) - 1];
+    lines.push(`| \`${workload}\` | ${samples.length} | ${median(wall).toFixed(6)} | ${p95.toFixed(6)} | ${median(samples.map((sample) => sample.request))} | ${median(samples.map((sample) => sample.response))} |`);
   }
   return lines.join("\n");
 }
@@ -134,6 +165,7 @@ function collect(agx, performance, output) {
     cli_identity: { path: join(repository, ".x/fixtures/owned/identity.agda"), declarations: 2 },
     cli_dependent_128: { path: generated, declarations: 128 },
   };
+  const lspArguments = ["bench-lsp", agx, "--runs", "31", "--warmup", "5"];
   const metadata = {
     schema: 1,
     revision,
@@ -155,7 +187,10 @@ function collect(agx, performance, output) {
     cli_runs: cliRuns,
     cli_cpu_resolution_ns: 10_000_000,
     cli_resource_sample: "separate process paired with each direct wall sample",
-    suite_arguments: Object.fromEntries(Object.entries(suites).map(([name, suite]) => [name, suite.args])),
+    suite_arguments: {
+      ...Object.fromEntries(Object.entries(suites).map(([name, suite]) => [name, suite.args])),
+      lsp_io: lspArguments,
+    },
     edited_fixture_sha256: sha256(run(performance, ["fixture", "edited"]).stdout),
     fixtures: Object.fromEntries(Object.entries(fixtures).map(([name, fixture]) => {
       const bytes = readFileSync(fixture.path);
@@ -174,6 +209,9 @@ function collect(agx, performance, output) {
     writeFileSync(join(directory, `${name}.csv`), csv);
     sections.push(summarize(suite.title, csv));
   }
+  const lsp = run(performance, lspArguments).stdout;
+  writeFileSync(join(directory, "lsp_io.csv"), lsp);
+  sections.push(summarizeLsp(lsp));
   const report = sections.join("\n\n") + "\n";
   writeFileSync(join(directory, "summary.md"), report);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, report);

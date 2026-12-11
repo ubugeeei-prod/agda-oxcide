@@ -8,7 +8,7 @@
 | Process source in an existing session | Time, heap allocation, and work for scanning, parsing, elaboration with type checking, and the entire source-to-check path | Each stage plus the full check on the generated module |
 | Query again or edit a document | Median and tail latency, heap allocation, and the number of scan, parse, and check executions | Cached check, byte-identical replacement, and one edited definition through `Workspace` |
 | Format, lint, or fill a goal | Time and allocation per request, output edits or diagnostics, search work, and whether proof candidates pass type checking | Add representative fixtures and validate their output before timing |
-| Serve editor requests | Request latency, bytes processed, canceled work, and validated cache reuse | Add open, change, and diagnostics round trips through the native language server |
+| Serve editor requests | Request latency and framed bytes | Cached full-text updates, large outline responses, and disk versus editor import reads through native stdio |
 | Maintain a long editing session | Peak RSS, live heap after full collection, bytes retained by caches, and resource refusals as documents and revisions accumulate | Track once a representative long-lived workload is available |
 | Check a project and build or run it | Equivalent upstream outcomes, cold and warm project time, single-file edit latency, peak RSS, and per-stage CPU and allocation. Add lowering time, artifact size, and runtime for native builds | Add when the corresponding Agda package and native workflows are implemented |
 
@@ -30,6 +30,7 @@ the same workload.
 | `stages` | The generated fixture and the stages of checking it, fresh and as a document |
 | `measure` | Checksum verification, timing, document work counters, allocation sampling |
 | `bench` | The command line |
+| `lsp_io` | Framed request and response timings from a client of the native server |
 | `solve` | Scoped metavariable solutions at 8–512 variables and a source-level implicit-argument workload |
 | `dashboard` | Accessible SVG from retained verification, compatibility, and benchmark evidence |
 | `corpus` | Pinned compatibility inputs, bounded checker processes, and per-file snapshots |
@@ -42,6 +43,35 @@ the last. `measure` proves the closed form of a batch's checksum and that the
 schedule has one row per run and workload. `bench` proves that exit codes are
 distinct, that the iteration count is never zero, and that an unknown workload
 name selects nothing. None of these models the measured quantities.
+
+## Language-server I/O
+
+Run `./x bench-lsp` for all workloads or select one by name. The default is 5
+warmup exchanges and 50 measured exchanges per workload.
+
+```sh
+./x bench-lsp outline_512 --runs 100 --warmup 10
+```
+
+| Workload | Timed exchange |
+| --- | --- |
+| `stdio_4k` | Send a byte-identical 4 KiB full-text update and receive versioned diagnostics |
+| `stdio_256k` | Send the same kind of update with 256 KiB of source |
+| `outline_512` | Send a document-symbol request and receive 512 validated symbols |
+| `imports_disk` | Edit a document that resolves a chain of eight 8 KiB imports on disk |
+| `imports_overlay` | Make the same edit with the same import bytes supplied by open documents |
+
+The client starts one native release server per workload with anonymous pipes
+for stdin and stdout. It records monotonic wall time between sending the frame
+and receiving the full response. The sample includes protocol and server work
+for that exchange. Startup, fixture preparation, client encoding and validation,
+and shutdown are outside the timer. Frame byte counts include headers.
+The client validates each response and collects one request at a time.
+
+The disk workload reads files created at setup and uses the normal OS page
+cache. The editor workload supplies those modules through open notifications.
+The expected disk import counts and source bytes in the CSV describe the fixture
+for each edit. System call counts and physical reads require a system profiler.
 
 ## Compatibility collection
 
@@ -236,6 +266,7 @@ another destination outside tracked source directories.
 | `cli.csv` | One fresh `agx check` process for wall time and a paired process for CPU time and peak RSS, after three warmups per fixture | Per-process peak RSS in bytes |
 | `agda.csv` | One batch per source stage and document query, with time divided by operations in the summary | OCaml heap bytes allocated per operation |
 | `edits.csv` | One source replacement and recheck per sample, after warmup | OCaml heap bytes allocated per edit |
+| `lsp_io.csv` | One framed request and its response per sample, after warmup | Request and response bytes |
 | `small.csv` | One batch per primitive or 1–4 declaration source-check workload | OCaml heap bytes allocated per operation |
 
 The x64 verification job collects the same suite after checks on successful

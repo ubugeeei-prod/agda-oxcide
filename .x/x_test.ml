@@ -80,6 +80,19 @@ let () =
       require
         (Exec.contains result.stdout (Printf.sprintf "%S" marker))
         "argument spelling was lost");
+  it "should build the release server for the LSP I/O benchmark" (fun () ->
+      let result =
+        invoke [ "--plan"; "bench-lsp"; "stdio_4k"; "--runs"; "3" ]
+      in
+      require (result.status = Exec.Exited 0) result.stderr;
+      require
+        (Exec.contains result.stdout
+           {|"--profile" "release" "agda-oxcide/bin/agx.exe" ".x/bench/bench.exe"|})
+        "the release server and benchmark are not built together";
+      require
+        (Exec.contains result.stdout
+           {|"bench-lsp" "_build/default/agda-oxcide/bin/agx.exe" "stdio_4k" "--runs" "3"|})
+        "the benchmark did not receive the server and arguments");
   it "should ensure that mutation plans build and forward" (fun () ->
       let result = invoke [ "--plan"; "mutate"; "lib/size_change" ] in
       require (result.status = Exec.Exited 0) "planning failed";

@@ -53,6 +53,12 @@
  (modules corpus)
  (libraries agx-exec agx-json agx-text-utf8 threads.posix unix))
 
+(library
+ (name lsp_io)
+ (public_name agx-dev.lsp_io)
+ (modules lsp_io)
+ (libraries agx-bench agx-exec agx-json agx-json-rpc unix))
+
 (test
  (name corpus_test)
  (modules corpus_test)
@@ -84,7 +90,9 @@
   agx-dev.solve
   agx-dev.dashboard
   agx-dev.corpus
+  agx-dev.lsp_io
   agx-json
+  agx-json-rpc
   agx-exec
   unix)
  (ocamlopt_flags
@@ -123,3 +131,10 @@
  (libraries agx-exec agx-test)
  (action
   (run %{test} ./%{exe:bench.exe})))
+
+(test
+ (name lsp_io_test)
+ (modules lsp_io_test)
+ (libraries agx-exec agx-test)
+ (action
+  (run %{test} ./%{exe:bench.exe} ./%{exe:../../agda-oxcide/bin/agx.exe})))

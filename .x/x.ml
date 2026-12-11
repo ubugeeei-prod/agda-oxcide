@@ -159,7 +159,7 @@ let setup () =
 let usage =
   "Usage: x [--system] [--plan] [--output rich|compact] [--color \
    auto|always|never] \
-   <setup|build|test|check|fmt|fmt-check|oracle|corpus|toolchain|bench|bench-agda|profile|benchmark|dashboard|mutate|cover|snap>\n\
+   <setup|build|test|check|fmt|fmt-check|oracle|corpus|toolchain|bench|bench-agda|bench-lsp|profile|benchmark|dashboard|mutate|cover|snap>\n\
    Benchmark, profile, corpus, mutate, cover, and snapshot arguments are \
    forwarded unchanged.\n\
    check and test accept --full to rerun verification and --no-cache to also \
@@ -178,7 +178,7 @@ let valid = function
       List.for_all
         (function "--full" | "--no-cache" -> true | _ -> false)
         flags
-  | ("bench" | "bench-agda" | "profile" | "corpus") :: _ -> true
+  | ("bench" | "bench-agda" | "bench-lsp" | "profile" | "corpus") :: _ -> true
   | ("snap" | "cover") :: _ -> true
   | "mutate" :: _ :: _ -> true
   | [ "benchmark" ] | [ "benchmark"; _ ] -> true
@@ -369,6 +369,17 @@ let dispatch = function
   | (("bench" | "bench-agda" | "profile") as action) :: arguments ->
       build [ "--profile"; "release"; ".x/bench/bench.exe" ];
       opam (benchmark :: action :: arguments)
+  | "bench-lsp" :: arguments ->
+      build
+        [
+          "--profile";
+          "release";
+          "agda-oxcide/bin/agx.exe";
+          ".x/bench/bench.exe";
+        ];
+      opam
+        (benchmark :: "bench-lsp" :: "_build/default/agda-oxcide/bin/agx.exe"
+       :: arguments)
   | "mutate" :: arguments ->
       build [ ".x/mutate/mutate_run.exe" ];
       opam (mutator :: arguments)

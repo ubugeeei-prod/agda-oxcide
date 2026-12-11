@@ -5,6 +5,7 @@ let usage =
   "Usage: performance <list|fixture|bench|bench-agda|profile> [WORKLOAD] \
    [OPTIONS]\n\
   \       performance dashboard VERIFICATION COMPATIBILITY SERIAL OUTPUT\n\
+  \       performance bench-lsp AGX [WORKLOAD] [OPTIONS]\n\
   \       performance corpus AGX [OPTIONS]"
 
 let dashboard verification compatibility serial output =
@@ -134,6 +135,8 @@ let () =
         dashboard verification compatibility serial output
     | _ :: "corpus" :: executable :: arguments ->
         Corpus.main executable arguments
+    | _ :: "bench-lsp" :: executable :: arguments ->
+        Lsp_io.main executable arguments
     | _ :: "bench" :: _ -> parse_and_run (Benchmark Small)
     | _ :: "bench-agda" :: _ -> parse_and_run (Benchmark Agda)
     | _ :: "profile" :: _ -> parse_and_run Profile
@@ -154,6 +157,9 @@ let () =
       exit 1
   | Json.Resource_exhausted | Json.Duplicate_member _ ->
       prerr_endline "performance: invalid or oversized JSON metadata";
+      exit 1
+  | Json_rpc.Framing_error message ->
+      prerr_endline ("performance: " ^ message);
       exit 1
   | Unix.Unix_error (error, operation, path) ->
       Printf.eprintf "performance: %s %s: %s\n" operation path

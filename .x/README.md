@@ -46,6 +46,7 @@ tasks may invoke Dune themselves and must not retain a parent Dune build session
 | `corpus` | Collect per-file agx outcomes for the pinned compatibility fixtures |
 | `toolchain` | Print resolved developer tool versions |
 | `bench` / `bench-agda` | Measure primitives / production checking stages |
+| `bench-lsp` | Measure native LSP pipe round trips and disk versus editor import reads |
 | `profile` | Sample heap allocations with source locations |
 | `benchmark` | Retain raw measurements and their environment |
 | `dashboard` | Render the README figure after a successful `check --full` |
