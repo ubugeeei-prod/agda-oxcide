@@ -231,11 +231,16 @@ let check_fixtures () =
   List.iter check_fixture fixtures;
   List.length fixtures
 
+let implementation path = suffix ".ml" path && not (suffix "_test.ml" path)
+
+(* A module is tested by [name_test.ml] or by a [name_test.sh] script. *)
+let tested implementation =
+  Sys.file_exists (with_extension "_test.ml" implementation)
+  || Sys.file_exists (with_extension "_test.sh" implementation)
+
 let implementations () =
   let implementations =
-    List.concat_map files implementation_roots
-    |> List.filter (fun path ->
-           suffix ".ml" path && not (suffix "_test.ml" path))
+    List.concat_map files implementation_roots |> List.filter implementation
   in
   if implementations = [] then fail "no implementations discovered";
   implementations
@@ -246,16 +251,8 @@ let proof_targets () =
       let specification = with_extension ".agda" implementation in
       if not (Sys.file_exists specification) then
         fail ("missing colocated proof: " ^ implementation);
-      let basename =
-        Filename.remove_extension (Filename.basename implementation)
-      in
-      let adjacent name =
-        Filename.concat (Filename.dirname implementation) name
-      in
-      if
-        (not (Sys.file_exists (adjacent (basename ^ "_test.ml"))))
-        && not (Sys.file_exists (adjacent (basename ^ "_test.sh")))
-      then fail ("missing module tests: " ^ implementation);
+      if not (tested implementation) then
+        fail ("missing module tests: " ^ implementation);
       if not (contains (read_file specification) "--safe") then
         fail ("specification does not declare --safe: " ^ specification);
       specification)
@@ -1268,20 +1265,9 @@ let usage =
 
 let record_verification () =
   let sources = List.concat_map files implementation_roots in
-  let implementations =
-    List.filter
-      (fun path -> suffix ".ml" path && not (suffix "_test.ml" path))
-      sources
-  in
+  let implementations = List.filter implementation sources in
   let count = List.length implementations in
-  let tests =
-    List.filter
-      (fun path ->
-        Sys.file_exists (with_extension "_test.ml" path)
-        || Sys.file_exists (Filename.remove_extension path ^ "_test.sh"))
-      implementations
-    |> List.length
-  in
+  let tests = List.length (List.filter tested implementations) in
   let hashed =
     List.filter
       (fun path ->
