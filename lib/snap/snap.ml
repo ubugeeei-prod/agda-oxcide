@@ -193,6 +193,20 @@ let publish path ~perms ~write ~install =
       close_out channel;
       install temp)
 
+(* Replace any earlier proposal for [path] below [directory]. *)
+let stage ~directory path proposal =
+  let target ~create =
+    match proposal_file ~create directory path with
+    | Some target -> target
+    | None -> fail path "proposal directory disappeared"
+  in
+  publish (target ~create:true) ~perms:0o600
+    ~write:(fun channel -> write_proposal channel proposal)
+    ~install:(fun temp ->
+      let target = target ~create:false in
+      ignore (regular_file target);
+      Unix.rename temp target)
+
 let check ~file ~path after =
   ignore (components path : string list);
   if String.length after > max_bytes then fail path "snapshot exceeds 1 MiB";
@@ -203,17 +217,7 @@ let check ~file ~path after =
       match Sys.getenv_opt "AGX_SNAP_DIR" with
       | None | Some "" -> fail path "mismatch, set AGX_SNAP_DIR to stage it"
       | Some directory ->
-          let target ~create =
-            match proposal_file ~create directory path with
-            | Some target -> target
-            | None -> fail path "proposal directory disappeared"
-          in
-          publish (target ~create:true) ~perms:0o600
-            ~write:(fun channel -> write_proposal channel { before; after })
-            ~install:(fun temp ->
-              let target = target ~create:false in
-              ignore (regular_file target);
-              Unix.rename temp target);
+          stage ~directory path { before; after };
           fail path "proposal staged, review it before accepting")
 
 (* The snapshot path a proposal file below [prefix] stages, if its name is a
