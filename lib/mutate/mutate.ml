@@ -83,36 +83,39 @@ let numbered ~first found =
     found
   |> List.mapi (fun index site -> { site with id = first + index })
 
+(* [assert false] has any type only while its argument is the literal. *)
+let assert_false (expression : expression) =
+  match expression.pexp_desc with
+  | Pexp_assert
+      { pexp_desc = Pexp_construct ({ txt = Lident "false"; _ }, None); _ } ->
+      true
+  | _ -> false
+
+(* A site at an expression, numbered later by [numbered]. *)
+let site (expression : expression) kind description =
+  let location = expression.pexp_loc in
+  {
+    id = 0;
+    span = span_of location;
+    kind;
+    line = location.loc_start.pos_lnum;
+    column = location.loc_start.pos_cnum - location.loc_start.pos_bol;
+    description;
+  }
+
 let sites ~first source =
   let structure = parse source in
   let found = ref [] in
   let capacities = Hashtbl.create 16 in
   let add (expression : expression) kind description =
-    let location = expression.pexp_loc in
-    if not location.loc_ghost then
-      found :=
-        {
-          id = 0;
-          span = span_of location;
-          kind;
-          line = location.loc_start.pos_lnum;
-          column = location.loc_start.pos_cnum - location.loc_start.pos_bol;
-          description;
-        }
-        :: !found
+    if not expression.pexp_loc.loc_ghost then
+      found := site expression kind description :: !found
   in
   let operand (expression : expression) = span_of expression.pexp_loc in
   let expr (iterator : Ast_iterator.iterator) (expression : expression) =
-    let assert_false =
-      match expression.pexp_desc with
-      | Pexp_assert
-          { pexp_desc = Pexp_construct ({ txt = Lident "false"; _ }, None); _ }
-        ->
-          true
-      | _ -> false
-    in
-    (* [assert false] has any type only while its argument is the literal. *)
-    if (not assert_false) && not (marked expression.pexp_attributes) then (
+    if
+      (not (assert_false expression)) && not (marked expression.pexp_attributes)
+    then (
       (match expression.pexp_desc with
       | Pexp_constant { pconst_desc = Pconst_integer (text, None); _ } -> (
           match int_of_string_opt text with
