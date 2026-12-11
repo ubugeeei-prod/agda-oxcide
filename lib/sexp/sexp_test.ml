@@ -1,4 +1,4 @@
-let describe, require, equal_int = Test.(describe, require, equal_int)
+let describe, assert_eq, equal_int = Test.(describe, assert_eq, equal_int)
 let raises, fail = Test.(raises, fail)
 
 open Sexp
@@ -12,44 +12,42 @@ let () =
       (fun () -> ignore (run ()))
   in
   it "should ensure that atoms and groups are read in order" (fun () ->
-      require (parse "abc" = Atom "abc") "a bare atom";
-      require (parse "()" = Group []) "an empty group";
-      require
-        (parse "(library (name x) (libraries a b))"
-        = Group
-            [
-              Atom "library";
-              Group [ Atom "name"; Atom "x" ];
-              Group [ Atom "libraries"; Atom "a"; Atom "b" ];
-            ])
-        "a nested group";
-      require
-        (parse "(a(b)c)" = Group [ Atom "a"; Group [ Atom "b" ]; Atom "c" ])
-        "parentheses end atoms");
+      assert_eq ~expected:(Atom "abc") (parse "abc");
+      assert_eq ~expected:(Group []) (parse "()");
+      assert_eq
+        ~expected:
+          (Group
+             [
+               Atom "library";
+               Group [ Atom "name"; Atom "x" ];
+               Group [ Atom "libraries"; Atom "a"; Atom "b" ];
+             ])
+        (parse "(library (name x) (libraries a b))");
+      (* Parentheses end atoms. *)
+      assert_eq
+        ~expected:(Group [ Atom "a"; Group [ Atom "b" ]; Atom "c" ])
+        (parse "(a(b)c)"));
   it "should ensure that quoted atoms keep their bytes" (fun () ->
-      require (parse {|"a b"|} = Atom "a b") "a space";
-      require (parse {|"(x) ; y"|} = Atom "(x) ; y") "delimiters inside quotes";
-      require (parse {|"say \"hi\""|} = Atom {|say "hi"|}) "an escaped quote";
-      require (parse {|"a\\b"|} = Atom {|a\b|}) "an escaped backslash";
-      require (parse {|""|} = Atom "") "the empty atom";
-      require
-        (parse {|(a"b"c)|} = Group [ Atom "a"; Atom "b"; Atom "c" ])
-        "a quote ends a bare atom");
+      assert_eq ~expected:(Atom "a b") (parse {|"a b"|});
+      assert_eq ~expected:(Atom "(x) ; y") (parse {|"(x) ; y"|});
+      assert_eq ~expected:(Atom {|say "hi"|}) (parse {|"say \"hi\""|});
+      assert_eq ~expected:(Atom {|a\b|}) (parse {|"a\\b"|});
+      assert_eq ~expected:(Atom "") (parse {|""|});
+      (* A quote ends a bare atom. *)
+      assert_eq
+        ~expected:(Group [ Atom "a"; Atom "b"; Atom "c" ])
+        (parse {|(a"b"c)|}));
   it "should ensure that whitespace and comments separate values" (fun () ->
-      require
-        (parse " \t\n( a ; the rest ) is ignored\n b )\r\n"
-        = Group [ Atom "a"; Atom "b" ])
-        "a comment inside a group";
-      require
-        (parse "; leading\nx ; trailing" = Atom "x")
-        "comments around a value";
-      require (parse_many "" = []) "the empty input";
-      require (parse_many "; only a comment" = []) "only a comment");
+      assert_eq
+        ~expected:(Group [ Atom "a"; Atom "b" ])
+        (parse " \t\n( a ; the rest ) is ignored\n b )\r\n");
+      assert_eq ~expected:(Atom "x") (parse "; leading\nx ; trailing");
+      assert_eq ~expected:[] (parse_many "");
+      assert_eq ~expected:[] (parse_many "; only a comment"));
   it "should ensure that a file is a sequence of values" (fun () ->
-      require
-        (parse_many "(a) b\n(c d)"
-        = [ Group [ Atom "a" ]; Atom "b"; Group [ Atom "c"; Atom "d" ] ])
-        "three values";
+      assert_eq
+        ~expected:[ Group [ Atom "a" ]; Atom "b"; Group [ Atom "c"; Atom "d" ] ]
+        (parse_many "(a) b\n(c d)");
       failed "more than one value" (fun () -> parse "a b");
       failed "no value" (fun () -> parse " ; nothing\n"));
   it "should ensure that malformed input is an error at its position" (fun () ->
