@@ -7,8 +7,8 @@ true as one. Accept a closed definition, a reference to an earlier closed
 definition, or an application of an earlier explicit unary Boolean selector.
 
 The selector may return its input, return a constructor, or split once on
-its argument. Lower the split to forward branches and a merge block with
-one typed parameter. Earlier-declaration references bound alias expansion
+its argument without index refinements. Lower the split to forward branches
+and a merge block with one typed parameter. Earlier-declaration references bound alias expansion
 and the resulting function has no loops or calls. Stop after 256 expression
 visits and cap the command buffer at 8,192 words. The result supports
 verified execution and a human-readable dump from the official CLIF writer.

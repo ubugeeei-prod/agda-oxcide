@@ -75,6 +75,7 @@ let selector state id input =
             slot = 0;
             data;
             branches = [| Some (0, Core.Body no); Some (0, Core.Body yes) |];
+            index_refinements = None;
           }
         when data = boolean.datatype ->
           let yes_block, _ = Cranelift.block state.entry ~parameters:0 in
