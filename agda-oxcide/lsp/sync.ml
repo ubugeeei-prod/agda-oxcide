@@ -61,6 +61,17 @@ let prove sync (files @ local) document =
       | _ -> Workspace.prove document)
   | _ -> Workspace.prove document
 
+(* An error reported at the start of the document because its range lies in
+   another file or cannot be computed. *)
+let unplaced_error message =
+  object_
+    [
+      ("range", zero_range);
+      ("severity", Json.int 1);
+      ("source", Json.string "agx");
+      ("message", Json.string (bounded_text message));
+    ]
+
 let diagnostics document checked =
   let messages =
     try
@@ -75,18 +86,10 @@ let diagnostics document checked =
                     ~length:error.length error.message;
                 ]
             | Some path ->
-                let message =
-                  Printf.sprintf "%s:%d:%d: %s" path error.line error.column
-                    error.message
-                in
                 [
-                  object_
-                    [
-                      ("range", zero_range);
-                      ("severity", Json.int 1);
-                      ("source", Json.string "agx");
-                      ("message", Json.string (bounded_text message));
-                    ];
+                  unplaced_error
+                    (Printf.sprintf "%s:%d:%d: %s" path error.line error.column
+                       error.message);
                 ])
       in
       let linted =
@@ -101,15 +104,7 @@ let diagnostics document checked =
       in
       checked @ linted
     with Index.Resource_exhausted ->
-      [
-        object_
-          [
-            ("range", zero_range);
-            ("severity", Json.int 1);
-            ("source", Json.string "agx");
-            ("message", Json.string "position index resource budget exhausted");
-          ];
-      ]
+      [ unplaced_error "position index resource budget exhausted" ]
   in
   publish ~uri:(Workspace.uri document)
     ~version:(Workspace.version document)
