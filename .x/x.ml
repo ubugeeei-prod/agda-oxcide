@@ -179,11 +179,11 @@ let setup () =
 let usage =
   "Usage: x [--system] [--plan] [--output rich|compact] [--color \
    auto|always|never] \
-   <setup|build|test|check|fmt|fmt-check|oracle|corpus|toolchain|bench|bench-agda|bench-lsp|profile|benchmark|dashboard|mutate|cover|snap>\n\
+   <setup|build|test|check|fmt|fmt-check|oracle|feature-matrix|corpus|toolchain|bench|bench-agda|bench-lsp|profile|benchmark|dashboard|mutate|cover|snap>\n\
    Benchmark, profile, corpus, mutate, cover, and snapshot arguments are \
    forwarded unchanged.\n\
    oracle accepts --features [FILTER] and --jobs N for the owned feature\n\
-   cases.\n\
+   cases. feature-matrix regenerates the feature READMEs from the snapshots.\n\
    check and test accept --full to rerun verification and --no-cache to also \
    bypass cached proofs and Dune's shared build cache.\n\
    dashboard accepts --output PATH for the generated SVG.\n\
@@ -202,6 +202,7 @@ let valid = function
   | ("snap" | "cover") :: _ -> true
   | "mutate" :: _ :: _ -> true
   | [ "benchmark" ] | [ "benchmark"; _ ] -> true
+  | [ "feature-matrix" ] -> true
   | [ "dashboard"; "--output"; _ ] -> true
   | _ -> false
 
@@ -363,6 +364,7 @@ let dispatch = function
   | [ "fmt" ] -> opam [ "dune"; "fmt" ]
   | [ "fmt-check" ] -> build [ "@fmt" ]
   | "oracle" :: arguments -> verify "oracle" arguments
+  | [ "feature-matrix" ] -> verify "feature-matrix" []
   | "corpus" :: arguments ->
       build
         [ "--profile"; "dev"; "agda-oxcide/bin/agx.exe"; ".x/bench/bench.exe" ];

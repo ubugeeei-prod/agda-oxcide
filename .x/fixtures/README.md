@@ -74,6 +74,13 @@ until the fixing commit removes its entry. Check one chapter with
 snapshot with `./x snap test @.x/fixtures/features/ch08_datatypes`,
 `./x snap review`, and `./x snap accept PATH`.
 
+`./x feature-matrix` regenerates the [feature matrix](owned/features/README.md)
+and each chapter's README from the case headers and explanation comments,
+the snapshots, and the known list. A chapter README lists every case on one
+line with its topic, explanation, pinned Agda's expectation, and agx's
+recorded outcome. The matrix is not a test: regenerate it after accepting
+snapshots. See [the decision record](../decisions/0474_feature_cases.md).
+
 The corpus includes the Agda standard library, Cubical, agda-categories,
 agda2hs's Agda libraries, and Agda's primitive modules. The manifest records
 the exact revisions, upstream Agda 2.8.0 smoke entrypoints, and native
