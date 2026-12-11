@@ -472,3 +472,274 @@ module Literals where
   other σ φ n c ts not-zero not-suc equal with against n c _ equal
   ... | at-zero _ is-zero _ = not-zero is-zero
   ... | at-suc _ _ is-suc _ = not-suc is-suc
+
+------------------------------------------------------------------------
+-- A cycle through the field of an eta record
+
+-- Agda eta-expands a variable of an eta record type before its cycle
+-- check. `b = box (suc (unbox b))` becomes the field equation
+-- `unbox b = suc (unbox b)`, a strongly rigid cycle, so Agda accepts
+-- `eta b ()`. agx does not follow record constructors in
+-- `occurs_strongly_rigid` and leaves the equation undecided (record 0469),
+-- which is incomplete but sound. This section states when following a
+-- record constructor is sound.
+--
+-- The model extends the terms of `Occurs` with projections. A projection
+-- reads a field of a value. `RigidField x i t` says that the projection
+-- `proj i (var x)` occurs in t from the root through constructors alone.
+-- The section proves:
+--
+-- * `eta-cycle`: if field i of the record constructor holds a constructor
+--   below which `proj i (var x)` occurs strongly rigidly, then
+--   `x = con r ts` has no solution under any assignment and any meaning
+--   of the stuck heads.
+-- * `eta-cycle?-sound`: a boolean check of that condition, field by
+--   field, answers `true` only when it holds.
+-- * Two equations that the rule must leave alone, each with a solution:
+--   `b = box (unbox b)` holds for every record value, since eta makes it
+--   reflexive, and `p = (suc (snd p) , zero)` mentions `snd p` below a
+--   constructor in the first field yet p = (1 , 0) solves it.
+--
+-- Only a projection of the same field counts, read directly; a cycle
+-- that passes through other fields, such as `p = (suc (snd p) , fst p)`,
+-- needs the field equations to be solved one after another, and the
+-- check leaves it undecided. The model assumes that a record value is
+-- its constructor applied to its fields, which is what eta-equality
+-- gives, and omits types, irrelevant fields, and coinductive records.
+-- It is a specification of the rule, not a proof about `indices.ml`.
+module EtaCycles where
+  open import Agda.Builtin.Nat using (_==_; _+_)
+  open import Agda.Builtin.Bool using (Bool; true; false)
+  open import Agda.Builtin.List using (List; []; _∷_)
+  open Occurs using
+    (Value; node; size; sizes; ≤-refl; ≤-trans; ≤-left; ≤-right; suc-≰;
+     cong-size; ≡-≤; Heads; Assignment; _∨_; ==-sound)
+
+  data Term : Set where
+    var : ℕ → Term
+    con : ℕ → List Term → Term
+    stuck : ℕ → List Term → Term
+    proj : ℕ → Term → Term
+
+  field-at : ℕ → List Value → Value
+  field-at _ [] = node 0 []
+  field-at zero (v ∷ vs) = v
+  field-at (suc i) (v ∷ vs) = field-at i vs
+
+  project : ℕ → Value → Value
+  project i (node c vs) = field-at i vs
+
+  eval : Assignment → Heads → Term → Value
+  evals : Assignment → Heads → List Term → List Value
+
+  eval σ φ (var x) = σ x
+  eval σ φ (con c ts) = node c (evals σ φ ts)
+  eval σ φ (stuck f ts) = φ f (evals σ φ ts)
+  eval σ φ (proj i t) = project i (eval σ φ t)
+
+  evals σ φ [] = []
+  evals σ φ (t ∷ ts) = eval σ φ t ∷ evals σ φ ts
+
+  -- proj i (var x) occurs in t from the root through constructors alone.
+  data RigidField (x i : ℕ) : Term → Set
+  data RigidFields (x i : ℕ) : List Term → Set
+
+  data RigidField x i where
+    here : RigidField x i (proj i (var x))
+    under : ∀ {c ts} → RigidFields x i ts → RigidField x i (con c ts)
+
+  data RigidFields x i where
+    now : ∀ {t ts} → RigidField x i t → RigidFields x i (t ∷ ts)
+    later : ∀ {t ts} → RigidFields x i ts → RigidFields x i (t ∷ ts)
+
+  -- The value of such an occurrence is part of the whole value.
+  field-part : ∀ {x i t} σ φ → RigidField x i t →
+    size (project i (σ x)) ≤ size (eval σ φ t)
+  fields-part : ∀ {x i ts} σ φ → RigidFields x i ts →
+    size (project i (σ x)) ≤ sizes (evals σ φ ts)
+
+  field-part {x} {i} σ φ here = ≤-refl (size (project i (σ x)))
+  field-part σ φ (under inside) = ≤-trans (fields-part σ φ inside) (≤-right 1 _)
+
+  fields-part {ts = t ∷ ts} σ φ (now inside) =
+    ≤-trans (field-part σ φ inside) (≤-left (size (eval σ φ t)) _)
+  fields-part {ts = t ∷ ts} σ φ (later inside) =
+    ≤-trans (fields-part σ φ inside) (≤-right (size (eval σ φ t)) _)
+
+  -- The field at position i of a list of terms.
+  data At : ℕ → List Term → Term → Set where
+    first : ∀ {t ts} → At zero (t ∷ ts) t
+    next : ∀ {i t u ts} → At i ts t → At (suc i) (u ∷ ts) t
+
+  at-field : ∀ {i ts t} σ φ → At i ts t → field-at i (evals σ φ ts) ≡ eval σ φ t
+  at-field σ φ first = refl
+  at-field σ φ (next a) = at-field σ φ a
+
+  cong-project : ∀ i {u v} → u ≡ v → project i u ≡ project i v
+  cong-project i refl = refl
+
+  trans : ∀ {A : Set} {a b c : A} → a ≡ b → b ≡ c → a ≡ c
+  trans refl q = q
+
+  -- Cycle: a field that holds its own projection below a constructor.
+  eta-cycle : ∀ {x r i ts c us} → At i ts (con c us) → RigidFields x i us →
+    ∀ σ φ → ¬ (σ x ≡ eval σ φ (con r ts))
+  eta-cycle {x} {r} {i} {ts} {c} {us} a inside σ φ equal =
+    suc-≰ _ (≤-trans (s≤s (fields-part σ φ inside)) (≡-≤ (cong-size same)))
+    where
+      same : eval σ φ (con c us) ≡ project i (σ x)
+      same = trans (sym′ (at-field σ φ a)) (sym′ (cong-project i equal))
+        where
+          sym′ : ∀ {A : Set} {a b : A} → a ≡ b → b ≡ a
+          sym′ refl = refl
+
+  -- The check: some field i is a constructor below which proj i (var x)
+  -- occurs strongly rigidly.
+  _∧_ : Bool → Bool → Bool
+  true ∧ b = b
+  false ∧ b = false
+
+  proj-here? : ℕ → ℕ → ℕ → Term → Bool
+  proj-here? x i j (var y) = (i == j) ∧ (x == y)
+  proj-here? x i j (con _ _) = false
+  proj-here? x i j (stuck _ _) = false
+  proj-here? x i j (proj _ _) = false
+
+  rigid? : ℕ → ℕ → Term → Bool
+  rigid-in? : ℕ → ℕ → List Term → Bool
+
+  rigid? x i (var y) = false
+  rigid? x i (con c ts) = rigid-in? x i ts
+  rigid? x i (stuck f ts) = false
+  rigid? x i (proj j t) = proj-here? x i j t
+
+  rigid-in? x i [] = false
+  rigid-in? x i (t ∷ ts) = rigid? x i t ∨ rigid-in? x i ts
+
+  below? : ℕ → ℕ → Term → Bool
+  below? x i (var _) = false
+  below? x i (con c us) = rigid-in? x i us
+  below? x i (stuck _ _) = false
+  below? x i (proj _ _) = false
+
+  fields? : ℕ → ℕ → List Term → Bool
+  fields? x i [] = false
+  fields? x i (t ∷ ts) = below? x i t ∨ fields? x (suc i) ts
+
+  eta-cycle? : ℕ → List Term → Bool
+  eta-cycle? x ts = fields? x zero ts
+
+  -- Its `true` answers are sound.
+  ∨-elim : ∀ {A : Set} a {b} → (a ∨ b) ≡ true → (a ≡ true → A) → (b ≡ true → A) → A
+  ∨-elim true _ f _ = f refl
+  ∨-elim false p _ g = g p
+
+  ∧-left : ∀ {a b} → (a ∧ b) ≡ true → a ≡ true
+  ∧-left {true} _ = refl
+  ∧-left {false} ()
+
+  ∧-right : ∀ {a b} → (a ∧ b) ≡ true → b ≡ true
+  ∧-right {true} p = p
+  ∧-right {false} ()
+
+  at-here : ∀ {x i j y} → i ≡ j → x ≡ y → RigidField x i (proj j (var y))
+  at-here refl refl = here
+
+  rigid?-sound : ∀ x i t → rigid? x i t ≡ true → RigidField x i t
+  rigid-in?-sound : ∀ x i ts → rigid-in? x i ts ≡ true → RigidFields x i ts
+
+  rigid?-sound x i (var y) ()
+  rigid?-sound x i (con c ts) p = under (rigid-in?-sound x i ts p)
+  rigid?-sound x i (stuck f ts) ()
+  rigid?-sound x i (proj j (var y)) p =
+    at-here (==-sound i j (∧-left p)) (==-sound x y (∧-right {i == j} p))
+  rigid?-sound x i (proj j (con _ _)) ()
+  rigid?-sound x i (proj j (stuck _ _)) ()
+  rigid?-sound x i (proj j (proj _ _)) ()
+
+  rigid-in?-sound x i [] ()
+  rigid-in?-sound x i (t ∷ ts) p =
+    ∨-elim (rigid? x i t) p (λ q → now (rigid?-sound x i t q))
+      (λ q → later (rigid-in?-sound x i ts q))
+
+  record Found (x i : ℕ) (ts : List Term) : Set where
+    constructor found
+    field
+      {index cons} : ℕ
+      {args} : List Term
+      position : At index ts (con cons args)
+      rigid : RigidFields x (index + i) args
+
+  subst : ∀ {A : Set} (P : A → Set) {a b} → a ≡ b → P a → P b
+  subst P refl p = p
+
+  +-suc : ∀ m n → m + suc n ≡ suc (m + n)
+  +-suc zero n = refl
+  +-suc (suc m) n = cong-suc (+-suc m n)
+    where
+      cong-suc : ∀ {a b} → a ≡ b → suc a ≡ suc b
+      cong-suc refl = refl
+
+  +-zero : ∀ m → m + zero ≡ m
+  +-zero zero = refl
+  +-zero (suc m) = cong-suc (+-zero m)
+    where
+      cong-suc : ∀ {a b} → a ≡ b → suc a ≡ suc b
+      cong-suc refl = refl
+
+  shift : ∀ {x i t ts} → Found x (suc i) ts → Found x i (t ∷ ts)
+  shift {x} {i} (found {j} {c} {us} a r) =
+    found (next a) (subst (λ k → RigidFields x k us) (+-suc j i) r)
+
+  below?-sound : ∀ x i t ts → below? x i t ≡ true → Found x i (t ∷ ts)
+  below?-sound x i (var _) ts ()
+  below?-sound x i (con c us) ts p = found first (rigid-in?-sound x i us p)
+  below?-sound x i (stuck _ _) ts ()
+  below?-sound x i (proj _ _) ts ()
+
+  fields?-sound : ∀ x i ts → fields? x i ts ≡ true → Found x i ts
+  fields?-sound x i [] ()
+  fields?-sound x i (t ∷ ts) p =
+    ∨-elim (below? x i t) p (λ q → below?-sound x i t ts q)
+      (λ q → shift (fields?-sound x (suc i) ts q))
+
+  eta-cycle?-sound : ∀ x r ts → eta-cycle? x ts ≡ true →
+    ∀ σ φ → ¬ (σ x ≡ eval σ φ (con r ts))
+  eta-cycle?-sound x r ts p with fields?-sound x zero ts p
+  ... | found {j} {c} {us} a rigid =
+    eta-cycle a (subst (λ k → RigidFields x k us) (+-zero j) rigid)
+
+  -- `b = box (suc (unbox b))`, with box and suc numbered 0 and 1, is a cycle.
+  unbox-b : Term
+  unbox-b = proj 0 (var 0)
+
+  _ : eta-cycle? 0 (con 1 (unbox-b ∷ []) ∷ []) ≡ true
+  _ = refl
+
+  -- `b = box (unbox b)` is reflexive under eta: every record value solves
+  -- it, and the check leaves it alone.
+  _ : eta-cycle? 0 (unbox-b ∷ []) ≡ false
+  _ = refl
+
+  eta-reflexive : ∀ v φ → let σ = λ (_ : ℕ) → node 0 (v ∷ []) in
+    σ 0 ≡ eval σ φ (con 0 (unbox-b ∷ []))
+  eta-reflexive v φ = refl
+
+  -- `p = (suc (snd p) , zero)` mentions snd p below suc in the first field,
+  -- yet p = (1 , 0) solves it, and the check leaves it alone.
+  one-zero : Value
+  one-zero = node 0 (node 1 (node 0 [] ∷ []) ∷ node 0 [] ∷ [])
+
+  other-field : List Term
+  other-field = con 1 (proj 1 (var 0) ∷ []) ∷ con 0 [] ∷ []
+
+  _ : eta-cycle? 0 other-field ≡ false
+  _ = refl
+
+  other-solvable : ∀ φ → let σ = λ (_ : ℕ) → one-zero in
+    σ 0 ≡ eval σ φ (con 0 other-field)
+  other-solvable φ = refl
+
+  -- A cycle through the other field is not found by this check.
+  _ : eta-cycle? 0 (con 1 (proj 1 (var 0) ∷ []) ∷ proj 0 (var 0) ∷ []) ≡ false
+  _ = refl
