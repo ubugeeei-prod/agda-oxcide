@@ -636,6 +636,12 @@ let () =
         (path
        ^ "at0 : {A : Set} {x y : A} (p : x ≡p y) → p i0 ≡ x\n\
           at0 p = refl\n\
+          inner : {A : Set} {x y : A} (p : x ≡p y) (i : I) →\n\
+         \  cong (λ a → a) p i ≡ p i\n\
+          inner p i = refl\n\
+          outer : {A : Set} {x y : A} (p : x ≡p y) (i : I) →\n\
+         \  p i ≡ cong (λ a → a) p i\n\
+          outer p i = refl\n\
           at1 : {A : Set} {x y : A} (p : x ≡p y) → sym p i0 ≡ y\n\
           at1 p = refl\n\
           symsym : {A : Set} {x y : A} (p : x ≡p y) → sym (sym p) ≡p p\n\
