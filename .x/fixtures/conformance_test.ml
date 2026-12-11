@@ -133,6 +133,9 @@ let cases =
         (Error
            ".x/fixtures/git/standard_library/src/Data/Nat/Combinatorics/Specification.agda:69:10: \
             typing: this is not a pattern\n") );
+    ( ".x/fixtures/git/standard_library/src/Data/Char/Properties.agda",
+      [ ".x/fixtures/git/standard_library/src" ],
+      Check (Ok 47) );
     ( ".x/fixtures/git/standard_library/src/Data/Container/Any.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check
