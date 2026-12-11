@@ -707,6 +707,9 @@ and check_written_argument e ctx (argument : argument) expected =
   bound ctx argument.arg_binders expected
 
 and infer_tree e ctx tree =
+  Instances.postponing e @@ fun () -> infer_tree_now e ctx tree
+
+and infer_tree_now e ctx tree =
   let token = tree_token e tree in
   let head, arguments = head_of_tree e ctx tree in
   match head with
@@ -862,6 +865,7 @@ and apply_with_instances e ctx token pending term type_ arguments =
 
 and check_tree ?(as_operand = false) e ctx (tree : Parse.expr Mixfix.tree)
     expected =
+  Instances.postponing e @@ fun () ->
   match tree with
   | Mixfix.Leaf atom
     when match atom.form with Parse.Ident -> false | _ -> true ->

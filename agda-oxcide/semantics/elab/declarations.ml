@@ -115,6 +115,15 @@ and declare_one e ctx (declaration : Parse.declaration) =
                       declare_signature ~irrelevant e ctx ~postulate:true name
                         type_)
                     names
+              | Parse.Block (Parse.Instance_block, children) ->
+                  (* [postulate instance]: postulated candidates. *)
+                  instances e ctx inner.token
+                    [
+                      {
+                        inner with
+                        decl = Parse.Block (Parse.Postulate, children);
+                      };
+                    ]
               | _ -> fail e inner.token "only type signatures can be postulated")
             inner
       | Parse.Primitive ->
@@ -397,6 +406,12 @@ and instances e ctx token (inner : Parse.declaration list) =
               then unsupported e name "an anonymous instance declaration")
             names
       | Parse.Clause _ -> ()
+      | Parse.Block (Parse.Postulate, children)
+        when List.for_all
+               (fun (child : Parse.declaration) ->
+                 match child.decl with Parse.Signature _ -> true | _ -> false)
+               children ->
+          ()
       | _ ->
           unsupported e declaration.token
             "this declaration in an instance block")
@@ -417,7 +432,7 @@ and instances e ctx token (inner : Parse.declaration list) =
       match Scope.find e.scope name with
       | Some
           { entity = Global { id; parameters = 0; reexported = false; _ }; _ }
-        when is_pending e id ->
+        when local && is_pending e id ->
           fail e token ("missing definition of instance " ^ name)
       | Some
           {

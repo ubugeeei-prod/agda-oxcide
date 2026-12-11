@@ -1,12 +1,12 @@
 ex01_fromnat_function	accept	accepted
 ex02_number_class	accept	rejected	ch18_literal_overloading/ex02_number_class.agda:15:15: typing: unexpected hidden argument
-ex03_constrained_literals	accept	rejected	ch18_literal_overloading/ex03_constrained_literals.agda:39:12: typing: ambiguous instances for Number _ _
-ex04_reject_unsatisfied_constraint	reject	rejected	ch18_literal_overloading/ex04_reject_unsatisfied_constraint.agda:38:16: typing: ambiguous instances for Number _ _
+ex03_constrained_literals	accept	rejected	ch18_literal_overloading/ex03_constrained_literals.agda:39:12: typing: no instance found for ⊤
+ex04_reject_unsatisfied_constraint	reject	rejected	ch18_literal_overloading/ex04_reject_unsatisfied_constraint.agda:38:16: typing: no instance found for ⊤
 ex05_renamed_fromnat	accept	accepted
 ex06_reject_fromnat_out_of_scope	reject	rejected	ch18_literal_overloading/ex06_reject_fromnat_out_of_scope.agda:25:8: typing: Nat !=< Parity
 ex07_negative_literals	accept	rejected	ch18_literal_overloading/ex07_negative_literals.agda:21:14: typing: no instance found for ⊤
 ex08_reject_negative_constraint	reject	rejected	ch18_literal_overloading/ex08_reject_negative_constraint.agda:28:8: typing: no instance found for ⊤
-ex09_string_literals	accept	rejected	ch18_literal_overloading/ex09_string_literals.agda:25:9: typing: ambiguous instances for IsString _ _
+ex09_string_literals	accept	rejected	ch18_literal_overloading/ex09_string_literals.agda:25:9: typing: no instance found for ⊤
 ex10_reject_string_constraint	reject	rejected	ch18_literal_overloading/ex10_reject_string_constraint.agda:30:10: typing: no instance found for ⊤
 ex11_reject_char_literal_overloading	reject	rejected	ch18_literal_overloading/ex11_reject_char_literal_overloading.agda:23:13: typing: no instance found for ⊤
 ex12_reject_overloaded_literal_match	reject	rejected	ch18_literal_overloading/ex12_reject_overloaded_literal_match.agda:22:1: typing: this clause is unreachable and was not checked

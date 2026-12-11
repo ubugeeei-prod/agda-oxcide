@@ -87,6 +87,7 @@ type generalizable = {
 type module_state = Checking | Checked of entity Scope.t Interface.t
 type goal = { goal_core : Core.t; goal_ctx : ctx; goal_type : value }
 type import_error = Import_limit of string | Import_read of string
+type overlap = Overlappable | Overlapping | Overlaps | Incoherent
 type import = Missing | Loaded of string * Source.t | Refused of import_error
 type loader = string -> import
 
@@ -113,6 +114,9 @@ type session = {
   (* Functions marked INLINE. Termination checking looks through their
      definitions as Agda does. *)
   inline : unit Ids.t;
+  (* How instances marked by OVERLAPPABLE, OVERLAPPING, OVERLAPS, or
+     INCOHERENT take part in resolving overlap. *)
+  overlap : overlap Ids.t;
   (* Records declared [no-eta-equality] without [pattern]: no clause can
      match on their constructor. *)
   unmatchable : unit Ids.t;
@@ -211,6 +215,24 @@ type erased_instance = {
   erased_candidates : scoped_instance list;
 }
 
+(* An instance argument whose search waits for its goal or candidates to be
+   known better. Its metavariable is solved by the candidate the search
+   settles on; the depth counts the searches that led to it. *)
+type instance_obligation = {
+  instance_ctx : ctx;
+  instance_token : int;
+  instance_meta : value;
+  instance_goal : value;
+  instance_relevant : bool;
+  instance_depth : int;
+  instance_path : string;
+  instance_tokens : Lex.t;
+  instance_scope : entity Scope.t;
+  instance_scoped : scoped_instance list;
+  instance_erasing : int;
+  mutable instance_reason : string;
+}
+
 type constructor_operand = {
   constructor_visibility : visibility;
   constructor_name : string option;
@@ -288,6 +310,10 @@ type state = {
   mutable constructor_obligations : constructor_obligation list;
   mutable scoped_instances : scoped_instance list;
   mutable erased_instances : erased_instance list;
+  mutable instance_obligations : instance_obligation list;
+  (* Within an application, as in Agda, instance search waits until the
+     whole application has been checked against its type. *)
+  mutable instance_postponing : int;
   mutable erasing : int;
   (* Within the clauses of an irrelevant definition, which can use other
      irrelevant definitions but not irrelevant variables. *)
@@ -344,6 +370,8 @@ and hooks = {
   generalize : state -> int -> value * value;
   resolve_constructor : state -> constructor_obligation -> bool;
   verify_erased_instance : state -> erased_instance -> unit;
+  (* Search again for a postponed instance: [true] once it is solved. *)
+  resolve_instance : state -> final:bool -> instance_obligation -> bool;
   (* Put a [syntax] declaration in scope once its target is. *)
   syntax : state -> Parse.declaration -> unit;
 }

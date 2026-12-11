@@ -150,12 +150,19 @@ type t = {
   assigned : (flag * bool) list;
   cubical : cubical option;
   warnings_as_errors : bool;
+  instance_search_depth : int;
   (* Options outside the flags that agx does not implement, newest first. *)
   refused : string list;
 }
 
 let default =
-  { assigned = []; cubical = None; warnings_as_errors = false; refused = [] }
+  {
+    assigned = [];
+    cubical = None;
+    warnings_as_errors = false;
+    instance_search_depth = 500;
+    refused = [];
+  }
 
 let assign flag value options =
   {
@@ -200,6 +207,8 @@ let rec value options flag =
 let safe options = value options Safe
 let without_k options = value options Without_k
 let postfix_projections options = value options Postfix_projections
+let qualified_instances options = value options Qualified_instances
+let instance_search_depth options = options.instance_search_depth
 
 let enable_cubical variant options =
   { options with cubical = Some variant }
@@ -292,6 +301,11 @@ let warning options = function
 let take_argument options name argument =
   match name with
   | "warning" -> warning options argument
+  | "instance-search-depth" -> (
+      match int_of_string_opt argument with
+      | Some depth when depth >= 0 ->
+          { options with instance_search_depth = depth }
+      | _ -> { options with refused = ("--" ^ name) :: options.refused })
   | _ -> { options with refused = ("--" ^ name) :: options.refused }
 
 let rec words options = function
@@ -421,7 +435,7 @@ let honoured = function
   | Safe | Without_k | Cubical_compatible | Sized_types | Guardedness
   | Exact_split | Postfix_projections | Show_implicit | Show_irrelevant
   | Show_identity_substitutions | Keep_pattern_variables
-  | Print_pattern_synonyms | Caching | Main ->
+  | Print_pattern_synonyms | Caching | Main | Qualified_instances ->
       true
   | _ -> false
 

@@ -97,8 +97,10 @@ let () =
       assert_eq ~expected:(Some "--lossy-unification")
         (unsupported [ "--experimental-lossy-unification" ]);
       assert_eq ~expected:(Some "--cubical") (unsupported [ "--cubical" ]);
+      assert_eq ~expected:None (unsupported [ "--instance-search-depth 10" ]);
+      assert_eq ~expected:None (unsupported [ "--no-qualified-instances" ]);
       assert_eq ~expected:(Some "--instance-search-depth")
-        (unsupported [ "--instance-search-depth 10" ]);
+        (unsupported [ "--instance-search-depth=deep" ]);
       assert_eq ~expected:(Some "--warning=error") (unsupported [ "-W error" ]);
       assert_eq ~expected:(Some "--warning=error") (unsupported [ "-Werror" ]);
       assert_eq ~expected:None (unsupported [ "-Werror -Wnoerror" ]);

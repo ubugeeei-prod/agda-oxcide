@@ -801,5 +801,31 @@ let pragma e token =
     | "WARNING_ON_USAGE" | "WARNING_ON_IMPORT" )
     :: _ ->
       ()
+  | (("OVERLAPPABLE" | "OVERLAPPING" | "OVERLAPS" | "INCOHERENT") as word)
+    :: names ->
+      let mode : overlap =
+        match word with
+        | "OVERLAPPABLE" -> Overlappable
+        | "OVERLAPPING" -> Overlapping
+        | "OVERLAPS" -> Overlaps
+        | _ -> Incoherent
+      in
+      List.iter
+        (fun name ->
+          match Scope.find e.scope name with
+          | Some { entity = Global { id; _ }; _ } ->
+              (* Agda only warns about a pragma for a definition of another
+                 module or for one that is no instance, and ignores it. *)
+              let own =
+                e.qualifier = ""
+                || String.starts_with ~prefix:(e.qualifier ^ ".")
+                     (Core.global e.core id).name
+              in
+              if own && Instances.is_instance e id then
+                if Ids.mem e.session.overlap id then
+                  fail e token ("duplicate overlap pragma for " ^ name)
+                else Ids.replace e.session.overlap id mode
+          | _ -> fail e token ("not in scope: " ^ name))
+        names
   | word :: _ -> unsupported e token ("pragma " ^ word)
   | [] -> fail e token "empty pragma"

@@ -100,6 +100,7 @@ let in_source e (variable : generalizable) run =
   e.group <- origin.group;
   e.deferred <- origin.deferred;
   e.erased_instances <- origin.erased_instances;
+  e.instance_obligations <- origin.instance_obligations;
   result
 
 (* The shared tail identifies the declaration's actual slots. Reuse their
@@ -529,13 +530,26 @@ let signature ?(sorts = false) e (ctx : ctx) (type_ : Parse.expr) =
   let unused = e.sorts_unused in
   e.sorts_unused <- not sorts;
   let constructors = e.constructor_obligations in
+  let instances = e.instance_obligations in
+  let first = Core.meta_count e.core in
   let term, sort = Expression.check_type e ctx type_ in
   e.sorts_unused <- unused;
   if e.constructor_obligations == constructors then settle e;
   (* A later argument may have removed a dependency that made an earlier
      equation wait. Retry it while the generalized metas are still writable. *)
-  if e.constructor_obligations != constructors || Core.postponed e.core <> []
+  if
+    e.constructor_obligations != constructors
+    || e.instance_obligations != instances
+    || Core.postponed e.core <> []
   then finish_declaration ~defer:true e (Core.meta_count e.core);
+  (* Agda generalizes over an instance argument whose search still waits;
+     agx does not yet, so it must not become an ordinary hidden argument. *)
+  List.iter
+    (fun obligation ->
+      if instance_meta obligation >= first then
+        unsupported e obligation.instance_token
+          "an instance argument left to generalization")
+    e.instance_obligations;
   e.generalizing <- enclosing;
   let term, count = generalize e ctx g term in
   (term, sort, count)

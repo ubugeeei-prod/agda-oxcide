@@ -78,6 +78,7 @@ let session ?max_steps ?max_depth () =
     applied_records = Ids.create 8;
     field_names = Ids.create 64;
     inline = Ids.create 16;
+    overlap = Ids.create 8;
     unmatchable = Ids.create 8;
   }
 
@@ -151,6 +152,7 @@ end = struct
       applied_records = Ids.copy state.applied_records;
       field_names = Ids.copy state.field_names;
       inline = Ids.copy state.inline;
+      overlap = Ids.copy state.overlap;
       unmatchable = Ids.copy state.unmatchable;
       kept_types = Ids.copy state.kept_types;
       generalized = Ids.copy state.generalized;
@@ -290,6 +292,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       generalize = Generalization.instance;
       resolve_constructor = Expression.resolve_constructor;
       verify_erased_instance = Instances.verify_erased_instance;
+      resolve_instance = Instances.resolve_obligation;
       syntax = Declarations.syntax;
     }
   in
@@ -320,6 +323,8 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       constructor_obligations = [];
       scoped_instances = [];
       erased_instances = [];
+      instance_obligations = [];
+      instance_postponing = 0;
       erasing = 0;
       irrelevant_body = false;
       deferred = [];
@@ -361,11 +366,11 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
   | (_, missing) :: _ ->
       fail e missing ("missing definition of " ^ text e missing)
   | [] -> ());
-  if e.erased_instances <> [] then (
+  if e.erased_instances <> [] || e.instance_obligations <> [] then (
     Metas.finish_declaration e (Core.meta_count e.core);
-    match e.erased_instances with
-    | [] -> ()
-    | _ -> raise (Internal "unverified erased instances at module exit"));
+    match (e.erased_instances, e.instance_obligations) with
+    | [], [] -> ()
+    | _ -> raise (Internal "unverified instances at module exit"));
   (Imports.retag 0 e.exports, e.options)
 
 (* A module is checked with a view of its own, which starts with nothing and

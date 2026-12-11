@@ -436,6 +436,7 @@
  (public_name agx-semantics.pragmas)
  (modules pragmas)
  (libraries
+  agx-semantics.instances
   agx-semantics.interface
   agx-mixfix
   agx-syntax.lex

@@ -120,7 +120,7 @@ test = refl
         "unsolved metavariable";
       rejects
         (witness ^ "instance\n  missing : Witness 0\n")
-        "missing definition of instance missing");
+        "missing definition of missing");
   it "should use registered definitions or eligible local arguments" (fun () ->
       rejects
         (witness
@@ -337,4 +337,132 @@ module _ (commute : (m n : ℕ) → m + n ≡ n + m) where
   right : (m : ℕ) {n d : ℕ} → Box d → Holds (m + n) d
   right m {n} rewrite commute m n = left {n} m
 |}
-        "no instance found for Permit")
+        "no instance found for Permit");
+  let classes =
+    {|
+it : {A : Set} → {{A}} → A
+it {{x}} = x
+
+record Eq (A : Set) : Set where
+  field eq : A → A → Bool
+
+_==_ : {A : Set} {{_ : Eq A}} → A → A → Bool
+_==_ {{e}} = Eq.eq e
+
+_&&_ : Bool → Bool → Bool
+false && _ = false
+true && y = y
+
+eqListBy : {A : Set} → {{Eq A}} → List A → List A → Bool
+eqListBy [] [] = true
+eqListBy (x ∷ xs) (y ∷ ys) = (x == y) && eqListBy xs ys
+eqListBy _ _ = false
+
+instance
+  eqNat : Eq ℕ
+  eqNat = record { eq = Agda.Builtin.Nat._==_ }
+|}
+  in
+  it "should search once the expected type fixes the goal" (fun () ->
+      accepts
+        (classes
+       ^ {|
+chosen : Eq ℕ
+chosen = it
+
+same : (1 == 1) ≡ true
+same = refl
+|}));
+  it "should fill the instance arguments of a candidate recursively" (fun () ->
+      let lists =
+        {|
+instance
+  eqList : {A : Set} → {{Eq A}} → Eq (List A)
+  eqList = record { eq = eqListBy }
+|}
+      in
+      accepts
+        (classes ^ lists
+       ^ {|
+different : ((1 ∷ 2 ∷ []) == (1 ∷ [])) ≡ false
+different = refl
+|});
+      rejects
+        (classes ^ lists
+       ^ {|
+wrong : ((1 ∷ 2 ∷ []) == (1 ∷ 2 ∷ [])) ≡ false
+wrong = refl
+|})
+        "!=<");
+  it "should reject a goal that two candidates solve" (fun () ->
+      rejects
+        (classes
+       ^ {|
+instance
+  eqNat′ : Eq ℕ
+  eqNat′ = record { eq = λ _ _ → true }
+
+choice : Bool
+choice = 1 == 2
+|}
+        )
+        "ambiguous instances");
+  it "should cut off a looping candidate at the search depth" (fun () ->
+      rejects
+        (classes
+       ^ {|
+postulate X : Set
+
+instance
+  loop : {A : Set} → {{Eq A}} → Eq A
+  loop {{e}} = e
+
+needed : Eq X
+needed = it
+|}
+        )
+        "instance search depth exhausted");
+  it "should never use an instance that takes an explicit argument" (fun () ->
+      rejects
+        (classes
+       ^ {|
+instance
+  constant : Bool → Eq Bool
+  constant b = record { eq = λ _ _ → b }
+
+used : Eq Bool
+used = it
+|}
+        )
+        "no instance found");
+  let overlap pragmas =
+    classes
+    ^ {|
+postulate
+  C : Set → Set → Set
+  instance
+    CIa : {a : Set} → C ℕ a
+    CaI : {a : Set} → C a ℕ
+|}
+    ^ pragmas ^ {|
+pick : C ℕ ℕ
+pick = it
+|}
+  in
+  it "should resolve overlap only as the overlap pragmas allow" (fun () ->
+      rejects (overlap "") "ambiguous instances";
+      rejects (overlap "{-# OVERLAPS CIa CaI #-}\n") "ambiguous instances";
+      accepts (overlap "{-# OVERLAPS CIa #-}\n{-# INCOHERENT CaI #-}\n");
+      let general =
+        classes
+        ^ {|
+postulate
+  D : Set → Set
+  instance
+    anything : {a : Set} → D a
+    numbers : D ℕ
+|}
+      in
+      rejects (general ^ "pick : D ℕ\npick = it\n") "ambiguous instances";
+      accepts
+        (general ^ "{-# OVERLAPPABLE anything #-}\npick : D ℕ\npick = it\n"))

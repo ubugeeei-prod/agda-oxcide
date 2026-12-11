@@ -11,29 +11,6 @@ let target e type_ =
       | _ -> None)
   | _ -> None
 
-(* Registration follows checking the definition. Its result must be a
-   datatype or record, reached through ordinary hidden parameters. *)
-let register e token id =
-  let rec result level type_ =
-    Core.tick e.core;
-    match Core.force e.core type_ with
-    | VPi ({ visibility = Implicit; irrelevant = false; _ }, _, closure) ->
-        result (level + 1)
-          (Core.instantiate e.core closure (VRigid (level, [])))
-    | VPi _ ->
-        unsupported e token
-          "instance candidates with explicit, irrelevant, or instance \
-           parameters"
-    | type_ -> (
-        match target e type_ with
-        | Some head -> head
-        | None ->
-            unsupported e token
-              "an instance candidate without a datatype or record head")
-  in
-  let head = result 0 (Core.global e.core id).type_value in
-  happened e (Interface.Instance { head; candidate = id })
-
 let scoped_parameter (binder : binder) =
   (binder.visibility = Implicit && not binder.irrelevant)
   || (binder.visibility = Instance && binder.irrelevant)
@@ -300,25 +277,430 @@ let rec resolve_now e ctx token ~settled ~trail ~irrelevant domain =
       in
       insert (Def id) (Core.global e.core id).type_value
 
+(* Instance search for a relevant goal, as Agda 2.8.0 does it: the goal is
+   [{Γ} → C vs]; each candidate in scope whose type ends in [C] is applied to
+   fresh metavariables for its hidden arguments and its result compared with
+   [C vs], with every change undone. A definite mismatch discards it. A sole
+   survivor is used; several, unless the overlap rules leave one, wait for
+   the goal or the candidates to be known better. The instance arguments of
+   the chosen candidate are searched for in turn, one level deeper. *)
+
+type head = Head_def of int | Head_var of int
+
+type instance_candidate = {
+  candidate_term : term;
+  candidate_type : value;
+  (* A constructor takes its datatype's parameters from its type only. *)
+  candidate_parameters : int;
+  candidate_global : int option;
+  candidate_overlap : overlap option;
+}
+
+type outcome = Found of term | Waiting of string
+
+let hidden (binder : binder) = binder.visibility <> Explicit
+
+(* Apply [term] to an argument for each hidden binder of its type. Instance
+   binders are returned with their arguments, in order, to be searched for. *)
+let instantiate e ctx ~fresh candidate =
+  let rec go term type_ parameters instances =
+    Core.tick e.core;
+    match Core.force e.core type_ with
+    | VPi (binder, domain, closure) when hidden binder ->
+        let argument =
+          if binder.irrelevant then Def Core.erased else fresh binder domain
+        in
+        let term = if parameters > 0 then term else App (term, argument) in
+        let instances =
+          if binder.visibility = Instance then
+            (binder, domain, argument) :: instances
+          else instances
+        in
+        go term
+          (Core.instantiate e.core closure (eval e ctx argument))
+          (parameters - 1) instances
+    | result -> (term, result, List.rev instances)
+  in
+  go candidate.candidate_term candidate.candidate_type
+    candidate.candidate_parameters []
+
+(* The class a type ends in, under its hidden binders. *)
+let rec class_of e level type_ =
+  Core.tick e.core;
+  match Core.force e.core type_ with
+  | VPi (binder, _, closure) when hidden binder ->
+      class_of e (level + 1)
+        (Core.instantiate e.core closure (VRigid (level, [])))
+  | VDef (head, _) -> Some (Head_def head)
+  | VRigid (level, _) -> Some (Head_var level)
+  | _ -> None
+
+(* Registration follows checking the definition. Agda indexes an instance by
+   the class its type ends in under hidden binders; one that takes an
+   explicit argument, or ends in a variable or a sort, is never a candidate,
+   which Agda reports only as a warning. *)
+let register e _token id =
+  match class_of e 0 (Core.global e.core id).type_value with
+  | Some (Head_def head) ->
+      happened e (Interface.Instance { head; candidate = id })
+  | Some (Head_var _) | None -> ()
+
+let is_instance e id =
+  (match class_of e 0 (Core.global e.core id).type_value with
+  | Some (Head_def head) ->
+      List.mem id (Interface.candidates e.session.view head)
+  | _ -> false)
+  || List.exists (fun scoped -> scoped.instance_id = id) e.scoped_instances
+
+let raw_meta e ctx _ _ = Context.fresh_meta e.core ctx
+
+(* An instance argument is solved by search, never by eta expansion, so it is
+   no obligation of the ordinary kind. *)
+let argument_meta e ctx token (binder : binder) domain =
+  if binder.visibility = Instance then Context.fresh_meta e.core ctx
+  else typed_meta e ctx token domain
+
+let fits e ctx candidate goal =
+  Core.trial ~commit:false e.core (fun () ->
+      let _, result, _ = instantiate e ctx ~fresh:(raw_meta e ctx) candidate in
+      Core.equate e.core ctx.level result goal)
+
+(* [specific] is strictly more specific than [general] when, with the hidden
+   variables of [specific] fixed, [general] can be instantiated to it. *)
+let specialises e ctx specific general =
+  let rec peel ctx type_ =
+    Core.tick e.core;
+    match Core.force e.core type_ with
+    | VPi (binder, domain, closure) when hidden binder ->
+        peel
+          (bind e ctx binder.name binder domain)
+          (Core.instantiate e.core closure (VRigid (ctx.level, [])))
+    | type_ -> (ctx, type_)
+  in
+  let inner, target = peel ctx specific.candidate_type in
+  fits e inner general target <> Core.Different
+
+let overlapping c =
+  match c.candidate_overlap with
+  | Some (Overlapping | Overlaps | Incoherent) -> true
+  | _ -> false
+
+let overlappable c =
+  match c.candidate_overlap with
+  | Some (Overlappable | Overlaps | Incoherent) -> true
+  | _ -> false
+
+let incoherent c = c.candidate_overlap = Some Incoherent
+
+let overlaps e ctx newer older =
+  (overlapping newer || overlappable older)
+  && specialises e ctx newer older
+  && not (specialises e ctx older newer)
+
+(* Agda's [resolveInstanceOverlap]: drop every candidate that a strictly
+   more specific one overlaps, keeping overlapping candidates that lost as
+   guards against later ones. *)
+let resolve_overlap e ctx ~settled candidates =
+  match candidates with
+  | first :: _ when List.for_all incoherent candidates -> [ first ]
+  | _
+    when List.for_all (fun c -> c.candidate_overlap = None) candidates
+         || not settled ->
+      candidates
+  | _ ->
+      let rec insert_new (survivors, guards) newer = function
+        | [] -> ([ newer ], guards)
+        | older :: olds as old_items ->
+            if overlaps e ctx newer older then
+              let items, guards = insert_new (survivors, guards) newer olds in
+              if (not (overlapping newer)) && overlapping older then
+                (items, guards)
+              else (items, older :: guards)
+            else if overlaps e ctx older newer then
+              if overlapping older || not (overlapping newer) then
+                (old_items, guards)
+              else
+                ( List.filter
+                    (fun item -> not (overlaps e ctx newer item))
+                    old_items,
+                  newer :: guards )
+            else
+              let items, guards = insert_new (survivors, guards) newer olds in
+              (older :: items, guards)
+      in
+      let insert newer (survivors, guards) =
+        Core.tick e.core;
+        if List.exists (fun guard -> overlaps e ctx guard newer) guards then
+          (survivors, guards)
+        else insert_new (survivors, guards) newer survivors
+      in
+      let survivors, _ = List.fold_right insert candidates ([], []) in
+      let global c = c.candidate_global <> None in
+      let sunk, coherent = List.partition incoherent survivors in
+      if List.for_all global sunk then
+        match coherent with [ c ] -> [ c ] | _ -> coherent @ sunk
+      else survivors
+
+let relevant_candidate e ~relevant irrelevant =
+  (not irrelevant) || (not relevant) || e.erasing > 0
+
+let collect e ctx ~relevant head =
+  let found = ref [] in
+  let add c = found := c :: !found in
+  let waiting = ref false in
+  let matches type_ =
+    match class_of e ctx.level type_ with
+    | Some other -> other = head
+    | None -> (
+        match Core.force e.core type_ with
+        | VFlex _ | VBlocked _ ->
+            waiting := true;
+            false
+        | _ -> false)
+  in
+  List.iteri
+    (fun index ((binder : binder), type_) ->
+      Core.tick e.core;
+      if
+        binder.visibility = Instance
+        && relevant_candidate e ~relevant binder.irrelevant
+        && matches type_
+      then
+        add
+          {
+            candidate_term = Var index;
+            candidate_type = type_;
+            candidate_parameters = 0;
+            candidate_global = None;
+            candidate_overlap = None;
+          })
+    (List.combine ctx.binders ctx.types);
+  List.iter
+    (fun scoped ->
+      Core.tick e.core;
+      if
+        scoped.instance_prefix <= ctx.level
+        && relevant_candidate e ~relevant scoped.instance_irrelevant
+        &&
+        match scoped.instance_name with
+        | None -> true
+        | Some name -> (
+            match Scope.find e.scope name with
+            | Some { entity = Global { id; _ }; _ } -> id = scoped.instance_id
+            | _ -> false)
+      then
+        let term, type_ =
+          global_reference e ctx scoped.instance_id scoped.instance_prefix
+        in
+        if matches type_ then
+          add
+            {
+              candidate_term = term;
+              candidate_type = type_;
+              candidate_parameters = 0;
+              candidate_global = None;
+              candidate_overlap = None;
+            })
+    e.scoped_instances;
+  (match head with
+  | Head_def head ->
+      List.iter
+        (fun id ->
+          Core.tick e.core;
+          if
+            if Options.qualified_instances e.options then visible e id
+            else
+              match
+                Scope.find e.scope
+                  (Core.short_name (Core.global e.core id).name)
+              with
+              | Some { entity = Global { id = found; _ }; _ } -> found = id
+              | _ -> false
+          then
+            add
+              {
+                candidate_term = Def id;
+                candidate_type = (Core.global e.core id).type_value;
+                candidate_parameters = 0;
+                candidate_global = Some id;
+                candidate_overlap = Ids.find_opt e.session.overlap id;
+              })
+        (List.rev (Interface.candidates e.session.view head))
+  | Head_var _ -> ());
+  if !waiting then None else Some (List.rev !found)
+
+let rec search e ctx token ~depth ~relevant goal =
+  Core.tick e.core;
+  match Core.force e.core goal with
+  | VPi (binder, domain, closure) when hidden binder -> (
+      let inner = bind e ctx binder.name binder domain in
+      let goal = Core.instantiate e.core closure (VRigid (ctx.level, [])) in
+      match search e inner token ~depth ~relevant goal with
+      | Found body -> Found (Lam (binder, body))
+      | waiting -> waiting)
+  | target -> (
+      match class_of e ctx.level target with
+      | None -> (
+          match target with
+          | VFlex _ | VBlocked _ -> Waiting "the goal's type is not yet known"
+          | _ ->
+              fail e token
+                ("instance search needs a goal whose type is a datatype, \
+                  record, postulate, or variable, not " ^ show e ctx target))
+      | Some head -> (
+          match collect e ctx ~relevant head with
+          | None -> Waiting "the type of a candidate is not yet known"
+          | Some candidates ->
+              choose e ctx token ~depth ~relevant target candidates))
+
+and choose e ctx token ~depth ~relevant goal candidates =
+  if depth + 1 > Options.instance_search_depth e.options then
+    fail e token
+      (Printf.sprintf "instance search depth exhausted (limit %d) for %s"
+         (Options.instance_search_depth e.options)
+         (show e ctx goal));
+  let checked =
+    List.filter_map
+      (fun candidate ->
+        match fits e ctx candidate goal with
+        | Core.Different -> None
+        | trial -> Some (candidate, trial))
+      candidates
+  in
+  (* The same global reached through two scopes is one candidate. *)
+  let rec distinct = function
+    | [] -> []
+    | ((c, _) as first) :: rest ->
+        first
+        :: distinct
+             (List.filter
+                (fun (other, _) ->
+                  c.candidate_global = None
+                  || other.candidate_global <> c.candidate_global)
+                rest)
+  in
+  let checked = distinct checked in
+  let settled = List.for_all (fun (_, trial) -> trial = Core.Fits) checked in
+  let survivors = resolve_overlap e ctx ~settled (List.map fst checked) in
+  match survivors with
+  | [] ->
+      fail e token (Printf.sprintf "no instance found for %s" (show e ctx goal))
+  | candidate :: _ when (not relevant) || List.length survivors = 1 ->
+      Found (commit e ctx token ~depth candidate goal)
+  | _ ->
+      Waiting
+        (Printf.sprintf "ambiguous instances (%d candidates) for %s"
+           (List.length survivors) (show e ctx goal))
+
+and commit e ctx token ~depth candidate goal =
+  Core.set_origin e.core token;
+  let term, result, instances =
+    instantiate e ctx ~fresh:(argument_meta e ctx token) candidate
+  in
+  unify e ctx token result goal;
+  List.iter
+    (fun ((binder : binder), domain, argument) ->
+      let meta =
+        if binder.irrelevant then Context.fresh_meta e.core ctx else argument
+      in
+      require e ctx token ~depth:(depth + 1) ~relevant:(not binder.irrelevant)
+        (eval e ctx meta) domain)
+    instances;
+  term
+
+(* Solve the metavariable [meta] of type [goal] by instance search now, or
+   record the search to be repeated. *)
+and require e ctx token ~depth ~relevant meta goal =
+  let obligation =
+    {
+      instance_ctx = ctx;
+      instance_token = token;
+      instance_meta = meta;
+      instance_goal = goal;
+      instance_relevant = relevant;
+      instance_depth = depth;
+      instance_path = e.path;
+      instance_tokens = e.tokens;
+      instance_scope = e.scope;
+      instance_scoped = e.scoped_instances;
+      instance_erasing = e.erasing;
+      instance_reason = "";
+    }
+  in
+  if e.instance_postponing > 0 || not (attempt e ~final:false obligation) then
+    e.instance_obligations <- obligation :: e.instance_obligations
+
+and attempt e ~final obligation =
+  let ctx = obligation.instance_ctx in
+  match
+    (Core.force e.core obligation.instance_meta, obligation.instance_meta)
+  with
+  | VFlex (found, _), VFlex (original, _) when found = original -> (
+      match
+        search e ctx obligation.instance_token ~depth:obligation.instance_depth
+          ~relevant:obligation.instance_relevant obligation.instance_goal
+      with
+      | Found term ->
+          Core.set_origin e.core obligation.instance_token;
+          Core.equate e.core ctx.level obligation.instance_meta
+            (eval e ctx term);
+          true
+      | Waiting reason ->
+          if final then
+            fail e obligation.instance_token
+              ("unsolved instance constraint: " ^ reason)
+          else (
+            obligation.instance_reason <- reason;
+            false))
+  | _ ->
+      (* Solved by unification: Agda does not search for it then. *)
+      true
+
+(* Repeat the search where it was asked for, and carry back what it records. *)
+let resolve_obligation e ~final obligation =
+  let origin =
+    {
+      e with
+      path = obligation.instance_path;
+      tokens = obligation.instance_tokens;
+      scope = obligation.instance_scope;
+      scoped_instances = obligation.instance_scoped;
+      erasing = obligation.instance_erasing;
+    }
+  in
+  let solved = attempt origin ~final obligation in
+  e.obligations <- origin.obligations;
+  e.instance_obligations <- origin.instance_obligations;
+  solved
+
 let resolve e ctx token ~irrelevant domain =
-  match resolve_now e ctx token ~settled:false ~trail:[] ~irrelevant domain with
-  | term -> term
-  | exception Waiting_for_indices _ when irrelevant && e.generalizing = None ->
-      (* Later operands and enclosing applications can fix the goal's index.
+  if not irrelevant then (
+    Core.set_origin e.core token;
+    let meta = Context.fresh_meta e.core ctx in
+    require e ctx token ~depth:0 ~relevant:true (eval e ctx meta) domain;
+    meta)
+  else
+    match
+      resolve_now e ctx token ~settled:false ~trail:[] ~irrelevant domain
+    with
+    | term -> term
+    | exception Waiting_for_indices _ when irrelevant && e.generalizing = None
+      ->
+        (* Later operands and enclosing applications can fix the goal's index.
          The term is erased either way, but evidence is still required. *)
-      e.erased_instances <-
-        {
-          erased_ctx = ctx;
-          erased_token = token;
-          erased_domain = domain;
-          erased_path = e.path;
-          erased_tokens = e.tokens;
-          erased_scope = e.scope;
-          erased_candidates = e.scoped_instances;
-        }
-        :: e.erased_instances;
-      Def Core.erased
-  | exception Waiting_for_indices message -> unsupported e token message
+        e.erased_instances <-
+          {
+            erased_ctx = ctx;
+            erased_token = token;
+            erased_domain = domain;
+            erased_path = e.path;
+            erased_tokens = e.tokens;
+            erased_scope = e.scope;
+            erased_candidates = e.scoped_instances;
+          }
+          :: e.erased_instances;
+        Def Core.erased
+    | exception Waiting_for_indices message -> unsupported e token message
 
 let verify_erased_instance e request =
   let origin =
@@ -338,3 +720,17 @@ let verify_erased_instance e request =
   | exception Waiting_for_indices message ->
       unsupported origin request.erased_token message);
   e.obligations <- origin.obligations
+
+(* Check an application with instance search postponed, then search for the
+   instances it asked for, as Agda's [postponeInstanceConstraints] does. *)
+let postponing e run =
+  e.instance_postponing <- e.instance_postponing + 1;
+  let result =
+    Fun.protect run ~finally:(fun () ->
+        e.instance_postponing <- e.instance_postponing - 1)
+  in
+  if e.instance_postponing = 0 then
+    while Metas.settle_instances e do
+      ()
+    done;
+  result

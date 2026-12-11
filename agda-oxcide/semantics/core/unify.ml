@@ -1071,11 +1071,12 @@ let equate_types st level left right =
         st.depth <- depth;
         raise Mismatch)
 
-(* Roll back assignments and delayed constraints unless a caller commits
-   a successful equation. The work spent stays in the step budget. *)
+(* Roll back assignments, new metavariables, and delayed constraints unless
+   a caller commits a successful run. [run] raises [Mismatch] for a definite
+   failure. The work spent stays in the step budget. *)
 type trial = Fits | Different | Waits
 
-let try_equate_mode ~commit st level left right =
+let trial ~commit st run =
   if st.solution_trail <> None then raise (Internal "nested unification trial");
   let count = st.meta_count and solved = st.solved in
   let postponed = st.postponed and depth = st.depth and origin = st.origin in
@@ -1093,7 +1094,7 @@ let try_equate_mode ~commit st level left right =
     st.solution_trail <- None
   in
   st.solution_trail <- Some [];
-  match unify st true level left right with
+  match run () with
   | () when st.postponed == postponed ->
       if commit then st.solution_trail <- None else rollback ();
       Fits
@@ -1106,6 +1107,9 @@ let try_equate_mode ~commit st level left right =
   | exception error ->
       rollback ();
       raise error
+
+let try_equate_mode ~commit st level left right =
+  trial ~commit st (fun () -> unify st true level left right)
 
 let try_equate st level left right =
   try_equate_mode ~commit:true st level left right = Fits

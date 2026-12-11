@@ -32,3 +32,9 @@ val incompatible_import : current:t -> imported:t -> string -> string option
 val safe : t -> bool
 val without_k : t -> bool
 val postfix_projections : t -> bool
+
+val qualified_instances : t -> bool
+(** Whether instances in scope only under a qualified name are candidates. *)
+
+val instance_search_depth : t -> int
+(** The bound on nested instance searches, [--instance-search-depth]. *)

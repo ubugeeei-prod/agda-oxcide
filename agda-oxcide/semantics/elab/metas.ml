@@ -291,6 +291,42 @@ let settle_constructors e =
       e.constructor_obligations <- e.constructor_obligations @ waiting;
       !progressed
 
+(* Oldest first, so that an instance found earlier can inform a later one. *)
+let settle_instances e =
+  match e.instance_obligations with
+  | [] -> false
+  | pending ->
+      let progressed = ref false in
+      e.instance_obligations <- [];
+      let waiting =
+        List.filter
+          (fun obligation ->
+            let solved = e.hooks.resolve_instance e ~final:false obligation in
+            if solved then progressed := true;
+            not solved)
+          (List.rev pending)
+      in
+      e.instance_obligations <- e.instance_obligations @ List.rev waiting;
+      !progressed
+
+let instance_meta (obligation : instance_obligation) =
+  match obligation.instance_meta with
+  | VFlex (meta, _) -> meta
+  | _ -> raise (Internal "instance obligation without a metavariable")
+
+(* Report the first instance due now that its search still cannot settle. *)
+let finish_instances e due =
+  let pending = List.rev e.instance_obligations in
+  List.iter
+    (fun obligation ->
+      if due (instance_meta obligation) then
+        if e.hooks.resolve_instance e ~final:true obligation then
+          e.instance_obligations <-
+            List.filter
+              (fun other -> other != obligation)
+              e.instance_obligations)
+    pending
+
 let ambiguous_constructor e obligation =
   fail e obligation.constructor_token
     "ambiguous constructor: the expected type is not yet known"
@@ -585,6 +621,7 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
     settle e;
     let solved = Core.solved_count e.core in
     let resolved = settle_constructors e in
+    let found = settle_instances e in
     (match Core.retry e.core with
     | Some equation ->
         let names = generic_names equation.level in
@@ -596,7 +633,7 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
                 (Core.quote e.core equation.level equation.right)))
     | None -> ());
     if
-      resolved
+      resolved || found
       || Core.solved_count e.core <> solved
       || (not defer)
          && Core.try_stuck_family e.core
@@ -613,6 +650,14 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
       List.iter (e.hooks.verify_erased_instance e) requests;
       settle_and_retry ();
       unsolved e first (Core.meta_count e.core));
+    let complete = e.nesting = 0 && e.deferred = [] in
+    let due meta =
+      complete || meta >= mark
+      || List.exists (fun (first, limit) -> meta >= first && meta < limit) also
+    in
+    if e.instance_obligations <> [] then (
+      finish_instances e due;
+      settle_and_retry ());
     (* Ranges left open by an earlier signature are due now as well. *)
     List.iter
       (fun obligation ->

@@ -1,0 +1,81 @@
+# Search for instances as Agda 2.8.0 does
+
+agx solved a relevant instance argument at the moment it inserted it. A goal
+whose type was still a metavariable, a local candidate with an unsolved index,
+or a second candidate that only a later argument would rule out made the
+search fail or refuse the program. Candidates with instance or irrelevant
+parameters were refused when declared, so recursive instances such as
+`eqList : {{Eq A}} → Eq (List A)` could not be written, and the feature cases
+of the instance-arguments chapter accepted nothing.
+
+## Decision
+
+Relevant instance goals follow the algorithm of the user manual's "Instance
+resolution" section and of `Agda/TypeChecking/InstanceArguments.hs`:
+
+- The goal `{Γ} → C vs` is searched under its hidden binders, and the found
+  term is abstracted over them (`insidePi`).
+- The candidates are the instance variables of the context, the scoped
+  (`let`, `where`, and private local) instances, and the global instances
+  registered for `C` that are visible. With `--no-qualified-instances` a
+  global instance must be in scope under its unqualified name.
+- Each candidate is applied to fresh metavariables for its hidden arguments
+  and its result compared with the goal inside `Core.trial`, which rolls back
+  every assignment, new metavariable, and postponed equation. A definite
+  mismatch discards the candidate (`checkCandidateForMeta`).
+- The overlap pragmas `OVERLAPPABLE`, `OVERLAPPING`, `OVERLAPS`, and
+  `INCOHERENT` follow `resolveInstanceOverlap`, including guards and sinking
+  incoherent global candidates. Overlap is resolved only when every surviving
+  comparison succeeded without postponed equations, which stands in for
+  Agda's `overlapOk`.
+- A sole survivor is committed; its instance arguments are searched for in
+  turn at depth + 1. Several survivors postpone the search. A postponed search
+  is retried with the other obligations of the declaration and is an error
+  ("unsolved instance constraint") when the declaration is finished, matching
+  Agda's `UnsolvedConstraints`. No candidate at all is an immediate error.
+- Within an application, search waits until the whole application has been
+  checked against its type, as `postponeInstanceConstraints` does around
+  `checkApplication`. Otherwise `pretty (1 ∷ [])` would commit to the more
+  specific `pretty-list` for the goal `Pretty ?A` before the argument fixes
+  `?A`, and recurse without end.
+- A search deeper than `--instance-search-depth` (500 by default) fails with
+  "instance search depth exhausted", Agda's `InstanceSearchDepthExhausted`.
+  Each step of the search is also charged to the shared step budget.
+- An instance metavariable is not an ordinary typed obligation: settling
+  obligations would otherwise eta-expand it when its type is a record.
+- An instance whose type takes an explicit argument, or ends in a variable or
+  a sort, is not registered. Agda only warns (`InstanceWithExplicitArg`,
+  `WrongInstanceDeclaration`) and never uses it.
+- Postulates may be instances (`postulate instance` and `instance` inside a
+  postulate block), and a top-level instance signature may be defined after
+  its block.
+- An instance argument still waiting when a signature with generalizable
+  variables is generalized is refused as unsupported. Agda would generalize
+  it as an instance argument; agx must not make it an ordinary hidden one.
+
+Irrelevant goals keep the earlier resolution with its erased-instance
+verification. `--backtracking-instance-search` stays unsupported: it needs
+nested trials, which `Core.trial` does not allow.
+
+## Evidence
+
+- Feature cases `ch38_instancearguments`: `ex02_it` and `ex17_incoherent` are
+  now accepted, and every reject case is still rejected, now for Agda's
+  reasons (`ex03` no candidate, `ex07` depth, `ex16` ambiguity). Most other
+  accept cases wait for `open R {{...}}` and constructor instances, which the
+  compatibility lane B implements.
+- Pinned Agda 2.8.0 agreed with agx on probes for a postponed `it`, recursive
+  `Eq (List Nat)`, ambiguity between two `Eq Nat`, `OVERLAPPABLE`, and
+  `--no-qualified-instances`.
+- Corpus at `b18c1893`, before and after: 943 and 948 of 2,919 modules
+  accepted, with none lost. The standard library gains
+  `Data.List.NonEmpty.Instances`, `Data.Maybe.Instances`, and the `Reader`,
+  `State`, and `Writer` monad `Instances` modules.
+
+## Open questions
+
+- Instance fields of eta records in the context as candidates.
+- `overlap` record fields and the `FieldOverlap` rule.
+- Generalization over waiting instance arguments.
+- Irrelevant goals through the same search, which would replace the separate
+  erased-instance path.
