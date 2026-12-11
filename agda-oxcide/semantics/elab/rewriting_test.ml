@@ -373,6 +373,28 @@ let () =
           five = refl\n\
           apply : ((k : ℕ) → F (k + 2)) → F 3\n\
           apply h = h\n"));
+  (* A module parameter is a variable of the rule. A head declared in the
+     module takes it as an argument, so the left-hand side binds it; a head
+     declared outside does not. Pinned Agda 2.8.0 agrees. *)
+  it "should treat module parameters as variables of a rule" (fun () ->
+      accepts ~options:rewriting
+        (relation
+       ^ "module M (k : ℕ) where\n\
+         \  postulate\n\
+         \    f : ℕ → ℕ\n\
+         \    r : (n : ℕ) → f n ≡ k\n\
+         \  {-# REWRITE r #-}\n\
+         \  use : f 3 ≡ k\n\
+         \  use = refl\n");
+      fatal_rejects
+        "postulate\n\
+        \  f : ℕ → ℕ\n\
+         module M (k : ℕ) where\n\
+        \  postulate\n\
+        \    r : (n : ℕ) → f n ≡ k\n\
+        \  {-# REWRITE r #-}\n"
+        "[RewriteVariablesNotBoundByLHS] r is not a legal rewrite rule, since \
+         the following variables are not bound by the left hand side: k");
   (* An omitted argument of the rule is a solved metavariable, which the
      left-hand side matches as written: [g] at another type is left alone. *)
   it "should match the solved implicit arguments of a rule" (fun () ->
