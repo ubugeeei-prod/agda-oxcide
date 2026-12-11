@@ -1,5 +1,27 @@
 @@ portable
 
+(** Lossless tokens over one immutable source snapshot.
+
+    Concrete tokens partition every source byte, including trivia and malformed
+    input. Index [count] addresses a virtual zero-width EOF token. Accessors
+    read stored fields directly; only [text] and [literal] copy spellings. *)
+
+type t
+(** The kinds, byte ranges, positions, and diagnostics of one scanned source. *)
+
+val scan :
+  ?max_bytes:int ->
+  ?max_tokens:int ->
+  ?max_depth:int ->
+  ?max_diagnostics:int ->
+  Source.t ->
+  t
+(** Tokenize a whole source. Defaults bound the source to 16 MiB, tokens to
+    1,000,000, comment and hole nesting to 256, and retained diagnostics to 64.
+    Exceeding a source, token, or nesting bound raises [Resource_exhausted];
+    diagnostics past their bound are only counted. Sources of 2 GiB or more are
+    refused. A negative limit raises [Invalid_argument]. *)
+
 type kind =
   | Name
   | Keyword
@@ -55,16 +77,6 @@ type resource = Source_bytes | Tokens | Nesting
 
 exception Resource_exhausted of resource
 
-type t
-
-val scan :
-  ?max_bytes:int ->
-  ?max_tokens:int ->
-  ?max_depth:int ->
-  ?max_diagnostics:int ->
-  Source.t ->
-  t
-
 val source : t -> Source.t
 val count : t -> int
 
@@ -93,10 +105,16 @@ val natural : t -> int -> int
 type literal = Text of string | Scalar of int
 
 val literal : t -> int -> (literal, string) result
+(** Decode the escapes of a string or character literal token. Rejected escapes
+    and other token kinds return a message. *)
+
 val matches : t -> int -> string -> bool [@@zero_alloc]
 val diagnostics : t -> diagnostic list
 val has_errors : t -> bool
+
 val omitted_diagnostics : t -> int
+(** Count the diagnostics dropped after [max_diagnostics] were retained. *)
+
 val is_trivia : kind -> bool [@@zero_alloc]
 val kind_name : kind -> string
 
