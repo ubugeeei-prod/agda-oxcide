@@ -397,6 +397,9 @@ type problem = {
 type clause_mode =
   | Complete
   | Partial of int
+  (* The rest of an absurd clause of the owner, checked alone after the
+     case tree closed it at its first absurd pattern. *)
+  | Absurd_rest of int
   | Uses_clause_functions of int * (int * int) list
 
 type obligation_mode = Compile_time | Run_time | Run_time_with_erasure

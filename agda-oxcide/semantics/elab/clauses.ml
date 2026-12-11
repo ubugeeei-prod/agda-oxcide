@@ -780,7 +780,8 @@ let rec compile e (p : problem) =
     match normalized.rows with
     | [] -> (
         match e.clause_mode with
-        | Partial owner when owner = normalized.owner -> Unreachable
+        | (Partial owner | Absurd_rest owner) when owner = normalized.owner ->
+            Unreachable
         | _ -> cover_missing e normalized normalized.ctx.level p.rows)
     | row :: _ -> compile_normal e normalized row
   in
@@ -1108,8 +1109,40 @@ and absurd_field e p (row : row) slot token =
            "this pattern is not absurd: the type "
            ^ show e p.ctx (slot_type p.ctx slot)
            ^ " is not known to be empty" ));
-  row.rhs.node.used <- true;
+  other_absurd_patterns e p row token;
   Unreachable
+
+(* Agda checks every pattern of an absurd clause: each absurd pattern needs
+   an empty type and each constructor pattern a possible case. The case tree
+   closes the clause at its first absurd pattern, so continue the clause
+   alone past that pattern, with its missing cases unreachable. Only a
+   continuation that reaches the end marks the clause used, so a clause
+   whose constructor patterns no case allows stays unreachable. *)
+and other_absurd_patterns e p (row : row) token =
+  let rec constrains = function
+    | P_absurd absurd -> absurd <> token
+    | P_con _ | P_literal _ -> true
+    | P_as (_, _, pattern) -> constrains pattern
+    | P_var _ | P_wild | P_dot _ -> false
+  in
+  if
+    List.exists (fun (pattern, _) -> constrains pattern) row.active
+    || List.exists
+         (fun (argument : arg_pattern) -> constrains argument.pattern)
+         row.rest
+  then (
+    let active =
+      List.filter
+        (fun (pattern, _) ->
+          match pattern with P_absurd absurd -> absurd <> token | _ -> true)
+        row.active
+    in
+    let outer = e.clause_mode in
+    e.clause_mode <- Absurd_rest p.owner;
+    Fun.protect
+      ~finally:(fun () -> e.clause_mode <- outer)
+      (fun () -> ignore (compile e { p with rows = [ { row with active } ] })))
+  else row.rhs.node.used <- true
 
 and split e p (row : row) variable absurd token =
   if absurd then absurd_clause e row token;
@@ -1128,7 +1161,7 @@ and split e p (row : row) variable absurd token =
   in
   match constructor_cases e p variable with
   | None when absurd && is_one_empty e (slot_type p.ctx variable) ->
-      row.rhs.node.used <- true;
+      other_absurd_patterns e p row token;
       Unreachable
   | None -> (
       let message =
@@ -1237,7 +1270,7 @@ and split e p (row : row) variable absurd token =
                 in
                 Some (fields, compile e { p with ctx; target; rows }))
       in
-      if absurd then row.rhs.node.used <- true;
+      if absurd then other_absurd_patterns e p row token;
       Split
         {
           slot = variable;
@@ -1404,6 +1437,8 @@ and finish_body e p ctx (rhs : rhs) =
   else (
     node.used <- true;
     match node.body with
+    | None when match e.clause_mode with Absurd_rest _ -> true | _ -> false ->
+        Unreachable
     | None ->
         fail e node.token
           "this clause has no right-hand side and no absurd pattern"
