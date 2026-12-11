@@ -158,9 +158,12 @@ let rec unify_indices e ctx ~flexible equations =
                   | _ -> fields 0 []
                 in
                 let value = VCon (constructor, values) in
+                (* Once every field is determined, the slot is a definition
+                   and no longer an argument of new metavariables. *)
                 let ctx =
-                  Context.refine e.core ctx ~keep_bound:true ~flexible slot
-                    value
+                  Context.refine e.core ctx
+                    ~keep_bound:(mentions e ctx slot value)
+                    ~flexible slot value
                 in
                 unify_indices e ctx ~flexible rest
             | _ -> undecided ())

@@ -413,6 +413,40 @@ module _ {p@(x , u) q@(y , v) : Σ ℕ (λ _ → ℕ)} where
 |}
         )
         "!=<");
+  it "should define a record slot that one field equation determines" (fun () ->
+      (* Matching makes [Y] the value [lift (lower X)], which mentions no
+         other field of [Y]: new metavariables no longer take [Y]. Pinned
+         Agda 2.8.0 accepts. *)
+      let options = "{-# OPTIONS --without-K #-}\n" in
+      let lift =
+        {|
+record Lift (A : Set) : Set where
+  constructor lift
+  field lower : A
+open Lift
+
+data Q : ℕ → ℕ → Set where
+  q : ∀ {i} → Q i i
+|}
+      in
+      accepts ~options
+        (lift
+       ^ {|
+same : {X Y : Lift ℕ} → lower X ≡ lower Y → Q (lower X) (lower Y)
+same refl = q
+
+named : {X Y : Lift ℕ} → lower X ≡ lower Y → Q (lower X) (lower Y)
+named {Y = Y} refl = q {lower Y}
+|}
+        );
+      rejects ~options
+        (lift
+       ^ {|
+other : {X Y : Lift ℕ} → lower X ≡ lower Y → Q (lower X) (suc (lower Y))
+other refl = q
+|}
+        )
+        "!=<");
   it "should ensure that equations between stuck terms are undecided" (fun () ->
       rejects {|
 f : (g : ℕ → ℕ) (m n : ℕ) → g m ≡ g n → ℕ
