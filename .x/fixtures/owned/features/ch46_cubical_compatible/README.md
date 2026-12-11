@@ -7,7 +7,7 @@ the outcome snapshot `.x/fixtures/.snap/feature_ch46_cubical_compatible.snap`, a
 wrong acceptances. Do not edit it by hand.
 
 1. [`ex01_compatible_library`](ex01_compatible_library.agda) — *option*. A module checked with --cubical-compatible. Agda generates the support code that Cubical Agda needs for its definitions. Later cases import it. Agda accepts; agx accepts.
-2. [`ex02_used_from_cubical`](ex02_used_from_cubical.agda) — *import*. A --cubical module may import a --cubical-compatible one and match on its data to build paths. Agda accepts; agx refuses as unsupported: `13:19: typing: unsupported: path lambdas`.
+2. [`ex02_used_from_cubical`](ex02_used_from_cubical.agda) — *import*. A --cubical module may import a --cubical-compatible one and match on its data to build paths. Agda accepts; agx accepts.
 3. [`ex03_without_k_library`](ex03_without_k_library.agda) — *import*. A module that disables K, but does not generate Cubical support code. Agda accepts; agx accepts.
 4. [`ex04_without_k_into_cubical`](ex04_without_k_into_cubical.agda) — *import*. --without-K alone is not enough: a --cubical module cannot import it. Agda rejects with `using the --cubical-compatible flag from a module which does.`; agx rejects: `9:1: typing: [CoInfectiveImport] Importing module ch46_cubical_compatible.ex03_without_k_library not using the --cubical-compatible flag from a`.
 5. [`ex05_default_library`](ex05_default_library.agda) — *import*. A module with Agda's default options, which include K. Agda accepts; agx accepts.

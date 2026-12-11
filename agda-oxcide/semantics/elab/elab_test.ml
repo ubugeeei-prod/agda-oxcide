@@ -646,6 +646,9 @@ let () =
           meets : {A : Set} {x y : A} (p : x ≡p y) → PathP (λ i → x ≡p p i) \
           reflp p\n\
           meets p i j = p (i ∧ j)\n\
+          congcomp : {A B C : Set} (f : A → B) (g : B → C) {x y : A}\n\
+         \  (p : x ≡p y) → cong (λ a → g (f a)) p ≡p cong g (cong f p)\n\
+          congcomp f g p = reflp\n\
           two : PathP (λ i → ℕ) 1 1\n\
           two = λ _ → 1\n");
       rejects ~options:cubical

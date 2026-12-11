@@ -64,6 +64,11 @@ The rules follow pinned Agda 2.8.0.
 
 ## Evidence
 
+- Record [0534](0534_face_systems.md) (`facewise-sound`,
+  `facewise-complete`, `dnf-sound` and `dnf-complete`, commit `ca26d035`)
+  proves the face-wise comparison sound, and complete given agreement on
+  the overlap, when the atoms are variable literals. This is a
+  specification proof about a model.
 - New `elab_test` cases cover:
   - `primSubOut (inS x) = x`, `primSubOut` at `i1`, and a stuck
     `primSubOut`;

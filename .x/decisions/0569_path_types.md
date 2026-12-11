@@ -62,6 +62,11 @@ pinned Agda 2.8.0.
 
 ## Evidence
 
+- Record [0534](0534_face_systems.md) (`PathEndpoints.commute`, commit
+  `ca26d035`) proves, in a model without types or lines, that reducing a
+  path application at an endpoint and substituting commute when every
+  path meets its endpoints. `Unchecked` shows they differ without the
+  boundary check. This is a specification proof, not refinement.
 - New `elab_test` cases cover:
   - reflexivity, symmetry and `cong` written as a path lambda, as path
     application, and as an interval clause;

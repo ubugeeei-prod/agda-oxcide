@@ -1,28 +1,28 @@
-ex01_path_basics	accept	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
-ex02_de_morgan_laws	accept	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
-ex03_interval_not_a_set	reject	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
-ex04_typed_lambda_path	accept	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
-ex05_typed_lambda_not_path	reject	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
-ex06_definitional_path_laws	accept	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
-ex07_function_extensionality	accept	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
+ex01_path_basics	accept	accepted
+ex02_de_morgan_laws	accept	accepted
+ex03_interval_not_a_set	reject	rejected	ch45_cubical/ex03_interval_not_a_set.agda:13:12: typing: IUniv !=< Set
+ex04_typed_lambda_path	accept	accepted
+ex05_typed_lambda_not_path	reject	rejected	ch45_cubical/ex05_typed_lambda_not_path.agda:12:19: typing: a lambda with a typed binder is a function, but the expected type is the path type PathP lzero (λ i → A) x x
+ex06_definitional_path_laws	accept	accepted
+ex07_function_extensionality	accept	accepted
 ex08_paths_need_cubical	reject	rejected	ch45_cubical/ex08_paths_need_cubical.agda:9:1: typing: [InfectiveImport] Importing module Agda.Builtin.Cubical.Path using the --cubical/--erased-cubical flag from a module which does not.
-ex09_transport_and_j	accept	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
-ex10_transp_side_condition	reject	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
-ex11_partial_elements	accept	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
-ex12_partial_faces_disagree	reject	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
-ex13_partial_face_missing	reject	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
-ex14_cubical_subtypes	accept	rejected	ch45_cubical/ex14_cubical_subtypes.agda:10:1: typing: module not found: Agda.Builtin.Cubical.Sub
-ex15_homogeneous_composition	accept	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
-ex16_hcomp_base_mismatch	reject	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
-ex17_glue_univalence	accept	rejected	ch45_cubical/ex17_glue_univalence.agda:11:1: typing: module not found: Agda.Builtin.Cubical.Glue
-ex18_circle_and_torus	accept	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
-ex19_hit_boundary_mismatch	reject	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
-ex20_propositional_truncation	accept	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
-ex21_hit_missing_path_case	reject	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
-ex22_indexed_transport	accept	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
-ex23_unsupported_indexed_match	accept	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
-ex24_head_stuck_on_transport	reject	unsupported	ch45_cubical/ex01_path_basics.agda:21:18: typing: unsupported: path lambdas
-ex25_erased_motive_match	reject	unsupported	ch45_cubical/ex25_erased_motive_match.agda:13:30: typing: unsupported: erasure checking
-ex26_erased_glue	accept	unsupported	ch45_cubical/ex26_erased_glue.agda:14:1: typing: unsupported: erasure checking
-ex27_glue_not_erased	reject	unsupported	ch45_cubical/ex27_glue_not_erased.agda:1:1: typing: unsupported: option --erasure
+ex09_transport_and_j	accept	unsupported	ch45_cubical/ex09_transport_and_j.agda:14:17: typing: unsupported: transp: the cubical Kan operations do not compute in agx yet
+ex10_transp_side_condition	reject	unsupported	ch45_cubical/ex10_transp_side_condition.agda:13:14: typing: unsupported: transp: the cubical Kan operations do not compute in agx yet
+ex11_partial_elements	accept	accepted
+ex12_partial_faces_disagree	reject	rejected	ch45_cubical/ex12_partial_faces_disagree.agda:13:13: typing: true != false of type Bool
+ex13_partial_face_missing	reject	rejected	ch45_cubical/ex13_partial_face_missing.agda:13:15: typing: primIMax i (primINeg i) != primINeg i of type I
+ex14_cubical_subtypes	accept	unsupported	ch45_cubical/ex14_cubical_subtypes.agda:13:62: typing: unsupported: the strict universes SSet and SSetω
+ex15_homogeneous_composition	accept	unsupported	ch45_cubical/ex14_cubical_subtypes.agda:13:62: typing: unsupported: the strict universes SSet and SSetω
+ex16_hcomp_base_mismatch	reject	unsupported	ch45_cubical/ex16_hcomp_base_mismatch.agda:13:25: typing: unsupported: hcomp: the cubical Kan operations do not compute in agx yet
+ex17_glue_univalence	accept	unsupported	ch45_cubical/ex17_glue_univalence.agda:11:1: typing: unsupported: the builtin module Agda.Builtin.Cubical.Glue
+ex18_circle_and_torus	accept	unsupported	ch45_cubical/ex18_circle_and_torus.agda:15:3: typing: unsupported: higher inductive types (path constructors)
+ex19_hit_boundary_mismatch	reject	unsupported	ch45_cubical/ex18_circle_and_torus.agda:15:3: typing: unsupported: higher inductive types (path constructors)
+ex20_propositional_truncation	accept	unsupported	ch45_cubical/ex20_propositional_truncation.agda:14:3: typing: unsupported: higher inductive types (path constructors)
+ex21_hit_missing_path_case	reject	unsupported	ch45_cubical/ex18_circle_and_torus.agda:15:3: typing: unsupported: higher inductive types (path constructors)
+ex22_indexed_transport	accept	unsupported	ch45_cubical/ex17_glue_univalence.agda:11:1: typing: unsupported: the builtin module Agda.Builtin.Cubical.Glue
+ex23_unsupported_indexed_match	accept	unsupported	ch45_cubical/ex17_glue_univalence.agda:11:1: typing: unsupported: the builtin module Agda.Builtin.Cubical.Glue
+ex24_head_stuck_on_transport	reject	unsupported	ch45_cubical/ex09_transport_and_j.agda:14:17: typing: unsupported: transp: the cubical Kan operations do not compute in agx yet
+ex25_erased_motive_match	reject	unsupported	ch45_cubical/ex17_glue_univalence.agda:11:1: typing: unsupported: the builtin module Agda.Builtin.Cubical.Glue
+ex26_erased_glue	accept	unsupported	ch45_cubical/ex26_erased_glue.agda:12:1: typing: unsupported: the builtin module Agda.Builtin.Cubical.Glue
+ex27_glue_not_erased	reject	unsupported	ch45_cubical/ex27_glue_not_erased.agda:12:1: typing: unsupported: the builtin module Agda.Builtin.Cubical.Glue
 ex28_cubical_k_unsafe	reject	rejected	ch45_cubical/ex28_cubical_k_unsafe.agda:1:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragmas --cubical-compatible and --with-K

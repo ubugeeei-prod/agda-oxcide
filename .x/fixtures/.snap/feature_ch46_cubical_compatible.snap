@@ -1,5 +1,5 @@
 ex01_compatible_library	accept	accepted
-ex02_used_from_cubical	accept	unsupported	ch46_cubical_compatible/ex02_used_from_cubical.agda:13:19: typing: unsupported: path lambdas
+ex02_used_from_cubical	accept	accepted
 ex03_without_k_library	accept	accepted
 ex04_without_k_into_cubical	reject	rejected	ch46_cubical_compatible/ex04_without_k_into_cubical.agda:9:1: typing: [CoInfectiveImport] Importing module ch46_cubical_compatible.ex03_without_k_library not using the --cubical-compatible flag from a
 ex05_default_library	accept	accepted

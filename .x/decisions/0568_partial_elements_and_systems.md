@@ -84,6 +84,16 @@ The rules follow pinned Agda 2.8.0 (`Agda/TypeChecking/Rules/Builtin.hs` and
 
 ## Evidence
 
+- Specification proofs in record
+  [0534](0534_face_systems.md) (`FaceSystems` in `core/eval.agda`, commit
+  `ca26d035`) model this representation:
+  - `checked-coherent`: pairwise agreement on consistent conjunctions makes
+    a system coherent.
+  - `chain-glue`: the `primPOr` chain is the glued element.
+  - The four `por` lemmas give `primPOr`'s reductions; the reduction at
+    `j = i1` relies on that agreement.
+
+  These are proofs about a model, not refinement of the OCaml.
 - New `elab_test` cases cover:
   - systems in clause and lambda form, overlaps, `λ ()` and absurd
     clauses;

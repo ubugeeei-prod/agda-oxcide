@@ -664,3 +664,23 @@ The paired difference is within the run-to-run noise of this machine.
 
 [Samples](history/2026_12_12_rewrite_rules_absent.csv) ·
 [Decision](../decisions/0567_rewrite_rules.md)
+
+## Cubical paths, systems and partial elements
+
+The standard-library corpus on one 32-vCPU Linux testbox
+(`x corpus --fixture standard_library --jobs 28`, dev profile) compares the
+baseline `f537c037` with the cubical changes. The changes add path
+application and partial-element cases to conversion, behind the
+mismatch and lambda cases. Runs alternate between the baseline and the
+changed build.
+
+| Build | Runs (s) | Median | Accepted |
+| --- | --- | ---: | ---: |
+| Baseline `f537c037` | 60.21, 60.26, 60.27 | 60.26 s | 949 / 1,187 |
+| Changed | 59.90, 60.08, 60.06 | 60.06 s | 949 / 1,187 |
+
+No standard-library module changes outcome. In the whole corpus, only the
+agda fixture's `Agda.Primitive.Cubical` and `Agda.Builtin.Cubical.Path`
+change, from rejected to accepted.
+
+[Decision](../decisions/0569_path_types.md)
