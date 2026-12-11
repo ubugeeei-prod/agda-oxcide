@@ -7,6 +7,20 @@ verifier. The initial API exposes I64 constants, arithmetic, comparisons,
 direct calls, block parameters, and branches. This is a backend foundation;
 the source compiler and CLI do not use it yet.
 
+`Lower_bool` lowers closed, zero-argument computations from checked HIR into
+one native function. It encodes the checked builtin Boolean constructors as
+zero and one. Earlier closed definitions are expanded inline, and explicit
+unary Boolean selectors become Cranelift branches and a typed merge. Selector
+leaves return their argument or a Boolean constructor. The resulting function
+has only forward edges and returns either zero or one.
+
+Lowering visits at most 256 expressions. One selector adds at most 25 command
+words, and the entry and return use at most 15 further words. The native
+builder is capped at 8,192 words. The private result can be executed or
+inspected through Cranelift's human-readable dump. `lower_bool.agda` models
+Boolean representation and branch selection, and supplies checked reference
+computations for the native tests.
+
 `Cranelift.dump` produces a human-readable CLIF dump for inspection and
 snapshot review. The pinned Cranelift writer controls the formatting and
 preserves the verified functions' symbols, signatures, and host calling

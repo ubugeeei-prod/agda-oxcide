@@ -1,0 +1,172 @@
+let describe, assert_eq, fail, require =
+  Test.(describe, assert_eq, fail, require)
+
+let () =
+  describe "lower_bool" @@ fun it ->
+  let checked ~path text =
+    match Check.run ~path (Source.of_string text) with
+    | Ok checked -> checked
+    | Error diagnostic ->
+        Test.failf "%s:%d:%d: %s" path diagnostic.line diagnostic.column
+          diagnostic.message
+  in
+  let entry checked name =
+    let rec find id =
+      if id = Check.Hir.global_count checked then
+        fail ("missing checked definition " ^ name)
+      else if String.equal (Check.Hir.global_name checked id) name then id
+      else find (id + 1)
+    in
+    find Check.Hir.first_definition
+  in
+  let lower checked name =
+    match Lower_bool.lower checked ~entry:(entry checked name) with
+    | Ok native -> native
+    | Error (Lower_bool.Unsupported message | Lower_bool.Backend_error message)
+      ->
+        fail message
+    | Error Lower_bool.Resource_limit -> fail "unexpected lowering limit"
+  in
+  let model =
+    lazy
+      (In_channel.with_open_bin "lower_bool.agda" In_channel.input_all
+      |> checked ~path:"lower_bool.agda")
+  in
+  it "should execute checked Boolean literals, aliases, and both split branches"
+    (fun () ->
+      let checked = Lazy.force model in
+      List.iter
+        (fun (name, expected) ->
+          let native = lower checked ("lower_bool." ^ name) in
+          assert_eq ~expected:(Ok expected) (Lower_bool.run native))
+        [
+          ("literal-true", true);
+          ("flip-true", false);
+          ("flip-false", true);
+          ("alias-false", false);
+          ("two-flips", true);
+          ("const-selected", true);
+        ]);
+  it "should expose the verified branch and merge in the official CLIF dump"
+    (fun () ->
+      let native = lower (Lazy.force model) "lower_bool.flip-true" in
+      match Lower_bool.dump native with
+      | Error _ -> fail "could not dump the lowered function"
+      | Ok text ->
+          require
+            (String.starts_with ~prefix:"function u0:0() -> i64 " text)
+            "missing canonical function header";
+          let lines = String.split_on_char '\n' text |> List.map String.trim in
+          let has prefix = List.exists (String.starts_with ~prefix) lines in
+          require (has "brif v1, block1, block2") "missing Boolean branch";
+          require (has "jump block3(") "missing jump passing a Boolean";
+          require (has "block3(v0: i64):") "missing typed merge parameter");
+  it "should reject entries and bodies outside the represented subset"
+    (fun () ->
+      let checked =
+        checked ~path:"rejected.agda"
+          {|module rejected where
+open import Agda.Builtin.Bool
+open import Agda.Builtin.Nat using (Nat)
+
+postulate axiom : Bool
+
+half : Bool → Bool
+half false = true
+half true = axiom
+
+dead-leaf : Bool
+dead-leaf = half false
+
+nat : Nat
+nat = 0
+
+first : Bool
+later : Bool
+first = later
+later = false
+
+hidden : {b : Bool} → Bool
+hidden {b} = b
+
+implicit-call : Bool
+implicit-call = hidden {true}
+
+id : Bool → Bool
+id b = b
+
+nested-selector : Bool → Bool
+nested-selector b = id b
+
+nested-call : Bool
+nested-call = nested-selector false
+
+module Shadow where
+  data Other : Set where
+    no yes : Other
+  value : Other
+  value = no
+|}
+      in
+      let refused id =
+        match Lower_bool.lower checked ~entry:id with
+        | Error (Lower_bool.Unsupported _) -> ()
+        | _ -> fail "unsupported checked HIR was not refused"
+      in
+      refused (-1);
+      refused (Check.Hir.global_count checked);
+      List.iter
+        (fun name -> refused (entry checked ("rejected." ^ name)))
+        [
+          "axiom";
+          "dead-leaf";
+          "nat";
+          "first";
+          "hidden";
+          "implicit-call";
+          "nested-call";
+          "Shadow.value";
+        ]);
+  it "should validate the constructor layout of an overridden Boolean module"
+    (fun () ->
+      let load = function
+        | "Agda.Builtin.Bool" ->
+            let source =
+              "module Agda.Builtin.Bool where\n\
+               data Bool : Set where\n\
+              \  true false : Bool\n"
+            in
+            Check.Loaded ("Agda/Builtin/Bool.agda", Source.of_string source)
+        | _ -> Check.Missing
+      in
+      let source =
+        Source.of_string
+          "module altered where\n\
+           open import Agda.Builtin.Bool\n\
+           value : Bool\n\
+           value = false\n"
+      in
+      let checked =
+        match Check.run ~path:"altered.agda" ~load source with
+        | Ok checked -> checked
+        | Error diagnostic -> fail diagnostic.message
+      in
+      match Lower_bool.lower checked ~entry:(entry checked "altered.value") with
+      | Error (Lower_bool.Unsupported "Boolean constructor representation") ->
+          ()
+      | _ -> fail "expected the constructor layout to be refused");
+  it "should stop lowering when a closed alias chain exceeds the visit limit"
+    (fun () ->
+      let text = Buffer.create 8_192 in
+      Buffer.add_string text
+        "module chains where\nopen import Agda.Builtin.Bool\n";
+      Buffer.add_string text "b0 : Bool\nb0 = false\n";
+      for index = 1 to 256 do
+        Printf.bprintf text "b%d : Bool\nb%d = b%d\n" index index (index - 1)
+      done;
+      let checked = checked ~path:"chains.agda" (Buffer.contents text) in
+      assert_eq ~expected:(Ok false)
+        (Lower_bool.run (lower checked "chains.b255"));
+      match Lower_bool.lower checked ~entry:(entry checked "chains.b256") with
+      | Error Lower_bool.Resource_limit -> ()
+      | _ -> fail "expected the lowering visit limit")
