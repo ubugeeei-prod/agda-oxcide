@@ -131,9 +131,7 @@ let () =
         @ List.init 63 (fun shift -> 1 lsl shift)
         @ List.init 63 (fun shift -> -1 lsl shift)
       in
-      List.iter
-        (fun word -> assert_eq ~expected:word (unmix (mix word)))
-        words);
+      List.iter (fun word -> assert_eq ~expected:word (unmix (mix word))) words);
   it "should reject duplicates independently of their values" (fun () ->
       assert_eq ~expected:(Error (Static_map.Duplicate "same"))
         (Static_map.build [| ("z", 0); ("same", 1); ("same", 2) |]);
