@@ -21,7 +21,7 @@ reads or writes shared mutable state cannot satisfy.
 | `operators` | Mixfix resolution of raw applications, literals, sort subscripts |
 | `indices` | Index unification for one constructor of a split |
 | `metas` | Typed metavariables, level obligations, finishing a declaration |
-| `instances` | Registration and lookup of checked instance candidates by their datatype head |
+| `instances` | Registration of instance candidates by their class, and instance search |
 | `kernel` | A checker for kernel terms: generated types and goal candidates |
 | `synonyms` | Pattern synonyms: matching arguments to parameters, expansion |
 | `heads` | What a name refers to, constructor overloading, sorts, record expressions, postfix projections |
@@ -57,10 +57,14 @@ agree, which is what determines universe levels. Constructors take their
 parameters from the expected datatype, so overloaded constructor names resolve
 by type.
 
-Instance search checks eligible local binders and checked declarations that
-are visible in the current scope. A registered declaration may take ordinary
-implicit parameters. The current search requires a known datatype or record
-head and a unique eligible candidate for it. An irrelevant instance argument
+[Instance search](../../../.x/decisions/0483_instance_search.md) follows
+Agda's: the candidates of the goal's class are the context's instance
+variables and the instance fields of its record variables, local and
+visible global instances. Each is compared with the goal in an undone trial;
+a sole survivor is used and its instance arguments are searched for in
+turn, several wait until the goal is known better, and the overlap pragmas
+and the search depth bound apply. Within an application the search waits
+until the application has been checked. An irrelevant instance argument
 still requires evidence before erasure.
 
 An operator section, `(_+ 1)` or `(1 +_)`, is the function of the operand that
@@ -183,8 +187,7 @@ the definitions; evaluation does not ask.
 
 ## Not implemented
 
-General instance search with overlapping or recursive candidates, erasure
-quantities, coinduction, definitions by projection
+Generalization over instance arguments, erasure quantities, coinduction, definitions by projection
 for records without eta-equality or mixed with ordinary clauses, sized types,
 declarations between record fields, natural literal patterns above 256,
 floating-point literals, overlapping instance fields, reflection, rewriting
