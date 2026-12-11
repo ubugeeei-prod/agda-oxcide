@@ -42,6 +42,12 @@ let rec core_infer e ctx term =
       core_check e ctx level (VDef (Core.level_type, []));
       VSort (VUniverse (Core.level_successor e.core (eval e ctx level)))
   | Sort (Omega level) -> VSort (VOmega (level + 1))
+  | Sort (Strict level) ->
+      core_check e ctx level (VDef (Core.level_type, []));
+      VSort (VStrict (Core.level_successor e.core (eval e ctx level)))
+  | Sort (Strict_omega level) -> VSort (VStrict_omega (level + 1))
+  | Sort Interval_universe ->
+      VSort (Core.successor_sort e.core VInterval_universe)
   | Lit (Nat _) -> (
       match builtin e "NATURAL" with
       | Some nat -> VDef (nat, [])

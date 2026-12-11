@@ -74,7 +74,16 @@ type term =
   | Sort of sort
   | Lit of literal
 
-and sort = Universe of term | Proposition of term | Omega of int
+(* [Strict] and [Strict_omega] are the strict universes [SSet ℓ] and
+   [SSetω], and [Interval_universe] is [IUniv], the sort of the cubical
+   interval. Decision 0496 records their rules. *)
+and sort =
+  | Universe of term
+  | Proposition of term
+  | Omega of int
+  | Strict of term
+  | Strict_omega of int
+  | Interval_universe
 
 type value =
   | VRigid of int * spine
@@ -88,7 +97,14 @@ type value =
   | VLit of literal
   | VLevel of int * (value * int) list
 
-and vsort = VUniverse of value | VProposition of value | VOmega of int
+and vsort =
+  | VUniverse of value
+  | VProposition of value
+  | VOmega of int
+  | VStrict of value
+  | VStrict_omega of int
+  | VInterval_universe
+
 and spine = elim list
 and elim = EApp of value | EProj of int * int
 and closure = { env : value list; body : term }
@@ -167,6 +183,9 @@ type text_operation =
   | Show_nat
   | Show_int of { positive : int; negative : int }
 
+(* The interval's endpoints and connections, which negation produces. *)
+type interval_names = { zero : int; one : int; min : int; max : int }
+
 type primitive =
   | Level_type
   | Level_zero
@@ -178,6 +197,14 @@ type primitive =
   | Word_type
   | Word_operation of word_operation
   | Conversion_injective of injective_conversion * int
+  (* The cubical interval [I], its endpoints, and its De Morgan operations. *)
+  | Interval_type
+  | Interval_zero
+  | Interval_one
+  | Interval_min
+  | Interval_max
+  (* Negation moves inwards, so it names the operations it produces. *)
+  | Interval_negation of interval_names
 
 type function_ = {
   mutable tree : tree option;
@@ -585,21 +612,25 @@ let rec free_in index = function
   | Pi (_, domain, body) -> free_in index domain || free_in (index + 1) body
   | App (fn, argument) -> free_in index fn || free_in index argument
   | Proj (record, _, _) -> free_in index record
-  | Sort (Universe level | Proposition level) -> free_in index level
-  | Sort (Omega _) -> false
+  | Sort (Universe level | Proposition level | Strict level) ->
+      free_in index level
+  | Sort (Omega _ | Strict_omega _ | Interval_universe) -> false
 
 (* Under a binder, the same interval starts one index later. *)
 let[@zero_alloc strict] rec free_in_range bound count (term @ local) =
   match term with
   | Var index -> index >= bound && index - bound < count
-  | Def _ | Con _ | Meta _ | Lit _ | Sort (Omega _) -> false
+  | Def _ | Con _ | Meta _ | Lit _
+  | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+      false
   | Lam (_, body) -> free_in_range (bound + 1) count body
   | Pi (_, domain, body) ->
       free_in_range bound count domain || free_in_range (bound + 1) count body
   | App (fn, argument) ->
       free_in_range bound count fn || free_in_range bound count argument
   | Proj (record, _, _) -> free_in_range bound count record
-  | Sort (Universe level | Proposition level) -> free_in_range bound count level
+  | Sort (Universe level | Proposition level | Strict level) ->
+      free_in_range bound count level
 
 let[@zero_alloc strict] free_in_prefix count (term @ local) =
   count > 0 && free_in_range 0 count term
@@ -617,8 +648,9 @@ let rec free_rigidly index = function
       (not (applies_metavariable fn))
       && (free_rigidly index fn || free_rigidly index argument)
   | Proj (record, _, _) -> free_rigidly index record
-  | Sort (Universe level | Proposition level) -> free_rigidly index level
-  | Sort (Omega _) -> false
+  | Sort (Universe level | Proposition level | Strict level) ->
+      free_rigidly index level
+  | Sort (Omega _ | Strict_omega _ | Interval_universe) -> false
 
 and applies_metavariable = function
   | Meta _ -> true
@@ -647,9 +679,13 @@ let rec equal_terms left right =
   | Proj (left, left_field, _), Proj (right, right_field, _) ->
       left_field = right_field && equal_terms left right
   | Sort (Universe left), Sort (Universe right)
-  | Sort (Proposition left), Sort (Proposition right) ->
+  | Sort (Proposition left), Sort (Proposition right)
+  | Sort (Strict left), Sort (Strict right) ->
       equal_terms left right
-  | Sort (Omega left), Sort (Omega right) -> left = right
+  | Sort (Omega left), Sort (Omega right)
+  | Sort (Strict_omega left), Sort (Strict_omega right) ->
+      left = right
+  | Sort Interval_universe, Sort Interval_universe -> true
   | _ -> false
 
 let rec spine_view arguments = function

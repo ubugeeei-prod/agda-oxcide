@@ -368,14 +368,17 @@ let argument_meta e ctx token (binder : binder) domain =
 
 let rec mentions_fresh first = function
   | Meta meta -> meta >= first
-  | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> false
+  | Var _ | Def _ | Con _ | Lit _
+  | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+      false
   | Lam (_, body) -> mentions_fresh first body
   | Pi (_, domain, body) ->
       mentions_fresh first domain || mentions_fresh first body
   | App (fn, argument) ->
       mentions_fresh first fn || mentions_fresh first argument
   | Proj (record, _, _) -> mentions_fresh first record
-  | Sort (Universe level | Proposition level) -> mentions_fresh first level
+  | Sort (Universe level | Proposition level | Strict level) ->
+      mentions_fresh first level
 
 (* Compare a candidate with the goal, undoing every change. A candidate that
    fits also returns the solution it would give, unless that still mentions a

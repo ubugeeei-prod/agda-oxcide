@@ -84,7 +84,9 @@ let rec compare_size core size argument pattern =
    unfolded, so no call disappears by computation. *)
 let rec shift cutoff amount = function
   | Var index when index >= cutoff -> Var (index + amount)
-  | (Var _ | Def _ | Con _ | Meta _ | Lit _ | Sort (Omega _)) as term -> term
+  | ( Var _ | Def _ | Con _ | Meta _ | Lit _
+    | Sort (Omega _ | Strict_omega _ | Interval_universe) ) as term ->
+      term
   | Lam (binder, body) -> Lam (binder, shift (cutoff + 1) amount body)
   | Pi (binder, domain, body) ->
       Pi (binder, shift cutoff amount domain, shift (cutoff + 1) amount body)
@@ -94,6 +96,7 @@ let rec shift cutoff amount = function
       Proj (shift cutoff amount record, field, projection)
   | Sort (Universe level) -> Sort (Universe (shift cutoff amount level))
   | Sort (Proposition level) -> Sort (Proposition (shift cutoff amount level))
+  | Sort (Strict level) -> Sort (Strict (shift cutoff amount level))
 
 (* Replace the [count] outermost variables of [body], where [arguments.(i)]
    stands for variable [count - 1 - i]. *)
@@ -102,7 +105,9 @@ let substitute count (arguments : term array) body =
     | Var index when index >= depth + count -> Var (index - count)
     | Var index when index >= depth ->
         shift 0 depth arguments.(count - 1 - (index - depth))
-    | (Var _ | Def _ | Con _ | Meta _ | Lit _ | Sort (Omega _)) as term -> term
+    | ( Var _ | Def _ | Con _ | Meta _ | Lit _
+      | Sort (Omega _ | Strict_omega _ | Interval_universe) ) as term ->
+        term
     | Lam (binder, body) -> Lam (binder, go (depth + 1) body)
     | Pi (binder, domain, body) ->
         Pi (binder, go depth domain, go (depth + 1) body)
@@ -111,6 +116,7 @@ let substitute count (arguments : term array) body =
         Proj (go depth record, field, projection)
     | Sort (Universe level) -> Sort (Universe (go depth level))
     | Sort (Proposition level) -> Sort (Proposition (go depth level))
+    | Sort (Strict level) -> Sort (Strict (go depth level))
   in
   go 0 body
 
@@ -118,12 +124,14 @@ let substitute count (arguments : term array) body =
 let occurs count index body =
   let rec go depth = function
     | Var found -> found = depth + count - 1 - index
-    | Def _ | Con _ | Meta _ | Lit _ | Sort (Omega _) -> false
+    | Def _ | Con _ | Meta _ | Lit _
+    | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+        false
     | Lam (_, body) -> go (depth + 1) body
     | Pi (_, domain, body) -> go depth domain || go (depth + 1) body
     | App (fn, argument) -> go depth fn || go depth argument
     | Proj (record, _, _) -> go depth record
-    | Sort (Universe level | Proposition level) -> go depth level
+    | Sort (Universe level | Proposition level | Strict level) -> go depth level
   in
   go 0 body
 
@@ -230,10 +238,13 @@ let[@zero_alloc strict] rec may_call (functions @ local) (term @ local) =
   | Meta _ -> true
   | App (fn, argument) -> may_call functions argument || may_call functions fn
   | Pi (_, domain, body) -> may_call functions domain || may_call functions body
-  | Lam (_, body) | Proj (body, _, _) | Sort (Universe body | Proposition body)
-    ->
+  | Lam (_, body)
+  | Proj (body, _, _)
+  | Sort (Universe body | Proposition body | Strict body) ->
       may_call functions body
-  | Var _ | Con _ | Lit _ | Sort (Omega _) -> false
+  | Var _ | Con _ | Lit _ | Sort (Omega _ | Strict_omega _ | Interval_universe)
+    ->
+      false
 
 external make_slots : int -> value -> value array @ local @@ portable
   = "%makearray_dynamic"
@@ -302,9 +313,12 @@ let structural_parameters e type_ =
 
 let rec mentioned found = function
   | Def id -> id :: found
-  | Var _ | Con _ | Meta _ | Lit _ | Sort (Omega _) -> found
-  | Lam (_, body) | Proj (body, _, _) | Sort (Universe body | Proposition body)
-    ->
+  | Var _ | Con _ | Meta _ | Lit _
+  | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+      found
+  | Lam (_, body)
+  | Proj (body, _, _)
+  | Sort (Universe body | Proposition body | Strict body) ->
       mentioned found body
   | Pi (_, domain, body) -> mentioned (mentioned found domain) body
   | App (fn, argument) -> mentioned (mentioned found fn) argument
@@ -583,8 +597,11 @@ let check e group =
     | Lam (_, body) -> meta_free body
     | Pi (_, domain, body) -> meta_free domain && meta_free body
     | Proj (record, _, _) -> meta_free record
-    | Sort (Universe level | Proposition level) -> meta_free level
-    | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> true
+    | Sort (Universe level | Proposition level | Strict level) ->
+        meta_free level
+    | Var _ | Def _ | Con _ | Lit _
+    | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+        true
   in
   (* Keep variables, constructors, solved metas, and canonical projections.
      The opaque fallback prevents an ordinary function call such as
@@ -664,7 +681,9 @@ let check e group =
      through before deciding whether inlining may drop the argument. *)
   let rec solved level env term =
     match term with
-    | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> term
+    | Var _ | Def _ | Con _ | Lit _
+    | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+        term
     | Meta _ | App _ -> (
         match (fst (Core.spine_view [] term), term) with
         | Meta meta, _ when Core.meta_solved core meta ->
@@ -683,6 +702,7 @@ let check e group =
         Proj (solved level env record, field, projection)
     | Sort (Universe level') -> Sort (Universe (solved level env level'))
     | Sort (Proposition level') -> Sort (Proposition (solved level env level'))
+    | Sort (Strict level') -> Sort (Strict (solved level env level'))
   in
   let inlined env size term =
     unfold_inline e core
@@ -816,9 +836,11 @@ let check e group =
           (VRigid (size, []) :: env)
           (size + 1) body
     | Proj (record, _, _) -> calls ~guarded caller parameters env size record
-    | Sort (Universe level | Proposition level) ->
+    | Sort (Universe level | Proposition level | Strict level) ->
         calls ~guarded:false caller parameters env size level
-    | Var _ | Con _ | Lit _ | Sort (Omega _) -> ()
+    | Var _ | Con _ | Lit _ | Sort (Omega _ | Strict_omega _ | Interval_universe)
+      ->
+        ()
   in
   (* Compare the original branch's parameters when a recursive call is found.
      Analysis beneath a lambda may already have extended its own context. *)

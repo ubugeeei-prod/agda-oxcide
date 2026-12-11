@@ -174,6 +174,13 @@ let rec literal_branch st cases fallback literal lower upper =
     else if order < 0 then literal_branch st cases fallback literal lower middle
     else literal_branch st cases fallback literal (middle + 1) upper)
 
+type interval_view =
+  | Interval_endpoint of primitive
+  | Interval_meet of value * value
+  | Interval_join of value * value
+  | Interval_complement of value
+  | Interval_atom
+
 let rec eval st env term =
   match term with
   | Var index -> lookup env index
@@ -205,6 +212,9 @@ and eval_sort st env = function
   | Universe level -> VUniverse (eval st env level)
   | Proposition level -> VProposition (eval st env level)
   | Omega level -> VOmega level
+  | Strict level -> VStrict (eval st env level)
+  | Strict_omega level -> VStrict_omega level
+  | Interval_universe -> VInterval_universe
 
 (* Hold the first argument separately. Neutral globals can build their
    retained spine directly, without boxing that argument in a temporary list. *)
@@ -267,6 +277,10 @@ and apply_definition st id definition arguments =
       | Word_operation operation, _ -> apply_word st id operation arguments
       | Conversion_injective (_, refl), _ ->
           apply_injective st id refl arguments
+      | (Interval_min | Interval_max), [ left; right ] ->
+          interval_connection st id primitive left right arguments
+      | Interval_negation names, [ operand ] ->
+          interval_negation st id names operand arguments
       | _ -> VDef (id, spine_of arguments))
   | Axiom | Datatype _ -> VDef (id, spine_of arguments)
   | Constructor _ -> raise (Internal "constructor used as a definition")
@@ -431,6 +445,74 @@ and apply_injective st id refl arguments =
       | VCon (constructor, []) when constructor = refl -> VCon (refl, [])
       | proof -> blocked_primitive id arguments proof)
   | _ -> VDef (id, spine_of arguments)
+
+(* Agda's reduction of the De Morgan operations on the interval. A
+   connection returns its absorbing element, or its other argument, when one
+   argument is an endpoint. Negation swaps the endpoints, cancels a negation,
+   and moves inwards through the connections by De Morgan's laws. Anything
+   else stays an application, and conversion compares those by their
+   disjunctive normal forms. *)
+and interval_connection st id primitive left right arguments =
+  tick st;
+  (* The unit of the connection and its absorbing element. *)
+  let unit = if primitive = Interval_min then Interval_one else Interval_zero in
+  let left = force st left in
+  match interval_endpoint st left with
+  | Some endpoint -> if endpoint = unit then right else left
+  | None -> (
+      let right = force st right in
+      match interval_endpoint st right with
+      | Some endpoint -> if endpoint = unit then left else right
+      | None -> interval_stuck id arguments [ left; right ])
+
+and interval_negation st id names operand arguments =
+  tick st;
+  let negate operand = apply_global st id [ operand ] in
+  let operand = force st operand in
+  match interval_view st operand with
+  | Interval_endpoint Interval_zero -> VDef (names.one, [])
+  | Interval_endpoint _ -> VDef (names.zero, [])
+  | Interval_meet (left, right) ->
+      apply_global st names.max [ negate left; negate right ]
+  | Interval_join (left, right) ->
+      apply_global st names.min [ negate left; negate right ]
+  | Interval_complement inner -> inner
+  | Interval_atom -> interval_stuck id arguments [ operand ]
+
+(* A stuck interval operation waits for the first operand that waits for a
+   metavariable, so it runs again once that is solved. *)
+and interval_stuck id arguments operands =
+  let rec waiting = function
+    | [] -> VDef (id, spine_of arguments)
+    | (VFlex (meta, _) | VBlocked (_, _, meta)) :: _ when meta <> rigid ->
+        VBlocked (id, spine_of arguments, meta)
+    | _ :: rest -> waiting rest
+  in
+  waiting operands
+
+and interval_endpoint st value =
+  match value with
+  | VDef (id, []) -> (
+      match st.globals.(id).definition with
+      | Primitive ((Interval_zero | Interval_one) as endpoint) -> Some endpoint
+      | _ -> None)
+  | _ -> None
+
+(* The outermost operation of an interval value that is already forced. *)
+and interval_view st value =
+  match value with
+  | VDef (id, spine) | VBlocked (id, spine, _) -> (
+      match (st.globals.(id).definition, spine) with
+      | Primitive ((Interval_zero | Interval_one) as endpoint), [] ->
+          Interval_endpoint endpoint
+      | Primitive Interval_min, [ EApp right; EApp left ] ->
+          Interval_meet (left, right)
+      | Primitive Interval_max, [ EApp right; EApp left ] ->
+          Interval_join (left, right)
+      | Primitive (Interval_negation _), [ EApp operand ] ->
+          Interval_complement operand
+      | _ -> Interval_atom)
+  | _ -> Interval_atom
 
 and blocked_primitive id arguments = function
   | VFlex (meta, _) | VBlocked (_, _, meta) ->
@@ -807,6 +889,9 @@ and quote st level value =
     | VSort (VUniverse sort) -> Sort (Universe (quote st level sort))
     | VSort (VProposition sort) -> Sort (Proposition (quote st level sort))
     | VSort (VOmega sort) -> Sort (Omega sort)
+    | VSort (VStrict sort) -> Sort (Strict (quote st level sort))
+    | VSort (VStrict_omega sort) -> Sort (Strict_omega sort)
+    | VSort VInterval_universe -> Sort Interval_universe
     | VLit literal -> Lit literal
     | VLevel (constant, atoms) ->
         level_term constant
@@ -915,6 +1000,8 @@ let rec quote_shared st quotation level value =
   | VCon (constructor, []) -> Con constructor
   | VDef (id, []) -> Def id
   | VSort (VOmega sort) -> Sort (Omega sort)
+  | VSort (VStrict_omega sort) -> Sort (Strict_omega sort)
+  | VSort VInterval_universe -> Sort Interval_universe
   | VLit literal -> Lit literal
   | _ -> (
       match quotation.table with
@@ -969,6 +1056,10 @@ and read_back st quotation level value =
     | VSort (VProposition sort) ->
         Sort (Proposition (quote_shared st quotation level sort))
     | VSort (VOmega sort) -> Sort (Omega sort)
+    | VSort (VStrict sort) ->
+        Sort (Strict (quote_shared st quotation level sort))
+    | VSort (VStrict_omega sort) -> Sort (Strict_omega sort)
+    | VSort VInterval_universe -> Sort Interval_universe
     | VLit literal -> Lit literal
     | VLevel (constant, atoms) ->
         level_term constant

@@ -6,17 +6,20 @@ open Session
    stands for a generalizable variable is not: it is what it will stay. *)
 let rec term_has_meta e = function
   | Meta meta -> not (Ids.mem e.session.kept_types meta)
-  | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> false
+  | Var _ | Def _ | Con _ | Lit _
+  | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+      false
   | Lam (_, body) -> term_has_meta e body
   | Pi (_, domain, body) -> term_has_meta e domain || term_has_meta e body
   | App (fn, argument) -> term_has_meta e fn || term_has_meta e argument
   | Proj (record, _, _) -> term_has_meta e record
-  | Sort (Universe level | Proposition level) -> term_has_meta e level
+  | Sort (Universe level | Proposition level | Strict level) ->
+      term_has_meta e level
 
 let sort_has_meta e level = function
-  | VUniverse value | VProposition value ->
+  | VUniverse value | VProposition value | VStrict value ->
       term_has_meta e (Core.quote e.core level value)
-  | VOmega _ -> false
+  | VOmega _ | VStrict_omega _ | VInterval_universe -> false
 
 (* The type of a neutral value, read from its head and eliminations. Lambdas
    and constructors have no inferable type here. *)
@@ -238,10 +241,10 @@ let used_function_sort e ctx domain codomain =
   (* Only a level that could mention the bound variable is in question: a
      metavariable made outside the binder cannot. *)
   let open_level = function
-    | VUniverse level | VProposition level ->
+    | VUniverse level | VProposition level | VStrict level ->
         let term = Core.quote core (ctx.level + 1) level in
         term_has_meta e term && Core.free_in 0 term
-    | VOmega _ -> false
+    | VOmega _ | VStrict_omega _ | VInterval_universe -> false
   in
   if open_level codomain then settle e;
   let codomain =

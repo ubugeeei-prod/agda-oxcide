@@ -524,3 +524,11 @@ Both development CLI binaries check 2,099 definitions in the pinned
 `Data/Nat/Properties.agda`. Median elapsed time was 172.6 ms before and
 174.1 ms after over 21 alternating pairs on Darwin arm64.
 [Decision and corpus comparison](../decisions/0495_rewrite_right_endpoints.md)
+
+## Comparing cubical interval expressions
+
+Three runs of the standard-library corpus with `--jobs 28` on a 32-vCPU
+Linux testbox gave the same 810 / 1,187 outcomes. The medians were 49.56 s
+before and 50.86 s after, with ranges of 49.54–49.74 s and 49.37–51.10 s.
+Peak RSS was 664 MiB both times.
+[Decision and corpus comparison](../decisions/0496_cubical_interval_kernel.md)

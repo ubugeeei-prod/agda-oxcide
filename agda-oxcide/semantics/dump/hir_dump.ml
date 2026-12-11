@@ -228,6 +228,11 @@ let rec term out depth outer (node : Core.term) =
   | Sort (Proposition level) ->
       enclosed out "Prop[" "]" (fun () -> term out child Arrow level)
   | Sort (Omega level) -> enclosed out "Setω[" "]" (fun () -> int out level)
+  | Sort (Strict level) ->
+      enclosed out "SSet[" "]" (fun () -> term out child Arrow level)
+  | Sort (Strict_omega level) ->
+      enclosed out "SSetω[" "]" (fun () -> int out level)
+  | Sort Interval_universe -> add out "IUniv"
   | Lit atom -> literal out atom
 
 let rec separated out item = function
@@ -279,6 +284,11 @@ let rec value out depth (node : Core.value) =
   | VSort (VProposition level) ->
       enclosed out "Prop[" "]" (fun () -> value out child level)
   | VSort (VOmega level) -> enclosed out "Setω[" "]" (fun () -> int out level)
+  | VSort (VStrict level) ->
+      enclosed out "SSet[" "]" (fun () -> value out child level)
+  | VSort (VStrict_omega level) ->
+      enclosed out "SSetω[" "]" (fun () -> int out level)
+  | VSort VInterval_universe -> add out "IUniv"
   | VLit atom -> literal out atom
   | VLevel (base, atoms) ->
       enclosed out "level[" "]" (fun () ->
@@ -475,6 +485,12 @@ let primitive out (node : Core.primitive) =
       add out "force-lemma[";
       con out id;
       add out "]"
+  | Interval_type -> add out "interval"
+  | Interval_zero -> add out "interval-zero"
+  | Interval_one -> add out "interval-one"
+  | Interval_min -> add out "interval-min"
+  | Interval_max -> add out "interval-max"
+  | Interval_negation _ -> add out "interval-negation"
 
 let array out label item (entries @ shared) =
   let count = shared_length entries in

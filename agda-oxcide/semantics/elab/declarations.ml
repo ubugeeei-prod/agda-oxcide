@@ -893,7 +893,9 @@ let lambda_reference e (ctx : ctx) id =
       | Var offset -> capture ~outer ~inner offset
       | Meta _ -> raise Keep
       | Def found when found = id -> raise Keep
-      | Def _ | Con _ | Lit _ | Sort (Omega _) -> ()
+      | Def _ | Con _ | Lit _
+      | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+          ()
       | Lam (_, body) -> inspect ~outer (inner + 1) body
       | Pi (_, domain, body) ->
           inspect ~outer inner domain;
@@ -901,7 +903,8 @@ let lambda_reference e (ctx : ctx) id =
       | App (head, argument) ->
           inspect ~outer inner head;
           inspect ~outer inner argument
-      | Proj (value, _, _) | Sort (Universe value | Proposition value) ->
+      | Proj (value, _, _)
+      | Sort (Universe value | Proposition value | Strict value) ->
           inspect ~outer inner value
     in
     let inspect_clause = inspect ~outer:capture_count in
@@ -999,7 +1002,10 @@ let lambda_reference e (ctx : ctx) id =
             Proj (same inner value, field, projection)
         | Sort (Universe level) -> Sort (Universe (same inner level))
         | Sort (Proposition level) -> Sort (Proposition (same inner level))
-        | (Def _ | Con _ | Meta _ | Lit _ | Sort (Omega _)) as term -> term
+        | Sort (Strict level) -> Sort (Strict (same inner level))
+        | ( Def _ | Con _ | Meta _ | Lit _
+          | Sort (Omega _ | Strict_omega _ | Interval_universe) ) as term ->
+            term
       in
       let rename_clause = rename ~outer:capture_count ~kept:retained in
       let rec rewrite inner tree =

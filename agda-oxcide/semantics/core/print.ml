@@ -50,6 +50,11 @@ let print ?(projections = Prefix) st names term =
       | Sort (Omega level) ->
           add "Setω";
           if level > 0 then add (subscript level)
+      | Sort (Strict level) -> sort names precedence "SSet" level
+      | Sort (Strict_omega level) ->
+          add "SSetω";
+          if level > 0 then add (subscript level)
+      | Sort Interval_universe -> add "IUniv"
       | Lam (binder, body) ->
           let name = fresh names binder.name in
           parenthesize precedence Binder (fun () ->

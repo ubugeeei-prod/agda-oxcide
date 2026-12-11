@@ -145,6 +145,9 @@ and unify st solving level left right =
     | other, VFlex (meta, spine) ->
         if not solving then raise Mismatch;
         solve st level meta spine other left right
+    | left, right
+      when interval_expression st left || interval_expression st right ->
+        unify_interval st solving level left right
     | VCon (constructor, fields), other
       when eta_record st (constructor_info st constructor).datatype ->
         unify_eta st solving level constructor fields other true
@@ -499,6 +502,95 @@ and unify_eta st solving level constructor fields other constructor_left =
         else unify st solving level projected field)
     fields
 
+(* Upstream's [compareInterval]. Two interval expressions are equal when
+   each is below the other in the free De Morgan algebra over their atoms,
+   which holds when every conjunction of one disjunctive normal form is below
+   a conjunction of the other. An expression that waits for a metavariable is
+   compared as it stands, and otherwise waits. Unequal forms of bare
+   variables differ for good; with other atoms they wait, as upstream. *)
+and unify_interval st solving level left right =
+  if interval_blocked st left || interval_blocked st right then (
+    if not (same_interval_term st level left right) then
+      postpone st solving level left right)
+  else
+    let left_form = interval_form st left
+    and right_form = interval_form st right in
+    if
+      not
+        (interval_below st level left_form right_form
+        && interval_below st level right_form left_form)
+    then
+      if interval_canonical left_form && interval_canonical right_form then
+        raise Mismatch
+      else postpone st solving level left right
+
+and same_interval_term st level left right =
+  tick st;
+  equal_terms (quote st level left) (quote st level right)
+
+and interval_blocked st value =
+  match force st value with
+  | VFlex _ -> true
+  | VBlocked (_, _, blocker) -> blocker <> rigid
+  | _ -> false
+
+and interval_expression st value =
+  match interval_view st value with Interval_atom -> false | _ -> true
+
+(* A disjunction of conjunctions of literals. A literal is an atom and
+   whether it is negated. Every clause and literal costs a step, which bounds
+   the exponential cases of distribution. *)
+and interval_form st value =
+  let rec form value positive =
+    tick st;
+    let value = force st value in
+    match interval_view st value with
+    | Interval_endpoint endpoint ->
+        if endpoint = Interval_one = positive then [ [] ] else []
+    | Interval_complement inner -> form inner (not positive)
+    | Interval_meet (left, right) when positive ->
+        meet (form left true) (form right true)
+    | Interval_join (left, right) when not positive ->
+        meet (form left false) (form right false)
+    | Interval_meet (left, right) | Interval_join (left, right) ->
+        form left positive @ form right positive
+    | Interval_atom -> [ [ (value, positive) ] ]
+  and meet left right =
+    List.concat_map
+      (fun left_clause ->
+        List.map
+          (fun right_clause ->
+            charge st (List.length left_clause + List.length right_clause);
+            left_clause @ right_clause)
+          right)
+      left
+  in
+  form value true
+
+and interval_canonical form =
+  List.for_all
+    (List.for_all (fun (atom, _) ->
+         match atom with VRigid (_, []) -> true | _ -> false))
+    form
+
+(* [left ≤ right]: every conjunction on the left is below some conjunction on
+   the right, that is, contains all of its literals. *)
+and interval_below st level left right =
+  List.for_all
+    (fun left_clause ->
+      List.exists
+        (fun right_clause ->
+          List.for_all
+            (fun (atom, positive) ->
+              List.exists
+                (fun (other, other_positive) ->
+                  tick st;
+                  positive = other_positive && same st level atom other)
+                left_clause)
+            right_clause)
+        right)
+    left
+
 and same_spine st level left right =
   let depth = st.depth in
   try
@@ -531,7 +623,10 @@ and unify_sort st solving level left right =
   match (left, right) with
   | VUniverse left, VUniverse right | VProposition left, VProposition right ->
       unify st solving level left right
-  | VOmega left, VOmega right -> if left <> right then raise Mismatch
+  | VOmega left, VOmega right | VStrict_omega left, VStrict_omega right ->
+      if left <> right then raise Mismatch
+  | VStrict left, VStrict right -> unify st solving level left right
+  | VInterval_universe, VInterval_universe -> ()
   | _ -> raise Mismatch
 
 and level_equal st level (left_constant, left_atoms)
@@ -757,11 +852,15 @@ and prune_neutral_arguments st level meta spine value =
       | VCon (_, fields) -> List.exists (forbidden scope) fields
       | VLam (_, body) -> under scope body
       | VPi (_, domain, body) -> forbidden scope domain || under scope body
-      | VSort (VUniverse sort_level | VProposition sort_level) ->
+      | VSort
+          (VUniverse sort_level | VProposition sort_level | VStrict sort_level)
+        ->
           forbidden scope sort_level
       | VLevel (_, atoms) ->
           List.exists (fun (atom, _) -> forbidden scope atom) atoms
-      | VSort (VOmega _) | VLit _ | VFlex _ -> false
+      | VSort (VOmega _ | VStrict_omega _ | VInterval_universe)
+      | VLit _ | VFlex _ ->
+          false
     in
     st.depth <- st.depth - 1;
     found
@@ -1398,13 +1497,21 @@ let try_stuck_family st ~(recover @ local) =
 let level_leq st level left right =
   convertible st level (level_maximum st left right) right
 
+(* Upstream's [leqSort]. The strict universes are above the fibrant ones
+   at the same level, and [IUniv] is below the strict universes only. *)
 let sort_leq st level left right =
   match (left, right) with
   | (VUniverse left | VProposition left), VUniverse right ->
       level_leq st level left right
   | VProposition left, VProposition right -> level_leq st level left right
+  | (VUniverse left | VProposition left | VStrict left), VStrict right ->
+      level_leq st level left right
   | VOmega left, VOmega right -> left <= right
+  | (VOmega left | VStrict_omega left), VStrict_omega right -> left <= right
   | (VUniverse _ | VProposition _), VOmega _ -> true
+  | (VUniverse _ | VProposition _ | VStrict _), VStrict_omega _ -> true
+  | VInterval_universe, (VInterval_universe | VStrict _ | VStrict_omega _) ->
+      true
   | _ -> false
 
 let[@zero_alloc strict] outer_level_atom level (value @ local) =
@@ -1446,18 +1553,47 @@ let strengthen_codomain_level st level value =
    variable. A codomain level that depends on that variable has no finite
    level, so the function type lives in Setω. *)
 let pi_sort st level domain codomain =
+  let strict = function VStrict _ | VStrict_omega _ -> true | _ -> false in
+  let omega = function VOmega index | VStrict_omega index -> index | _ -> 0 in
+  let omega_sort index =
+    if strict domain || strict codomain then VStrict_omega index
+    else VOmega index
+  in
   match (domain, codomain) with
-  | VOmega left, VOmega right -> VOmega (max left right)
-  | VOmega omega, _ | _, VOmega omega -> VOmega omega
-  | (VUniverse left | VProposition left), VUniverse right -> (
+  (* Upstream's [funSort]: [IUniv] behaves like [SSet], except that
+     functions from the interval into a universe stay in that universe. *)
+  | VInterval_universe, VInterval_universe -> VStrict zero_level
+  | VInterval_universe, (VUniverse right | VProposition right | VStrict right)
+    -> (
       match strengthen_codomain_level st level right with
-      | Some right -> VUniverse (level_maximum st left right)
-      | None -> VOmega 0)
-  | (VUniverse left | VProposition left), VProposition right -> (
+      | Some right -> (
+          match codomain with
+          | VUniverse _ -> VUniverse right
+          | VProposition _ -> VProposition right
+          | _ -> VStrict right)
+      | None -> VStrict_omega 0)
+  | VInterval_universe, (VOmega index | VStrict_omega index)
+  | (VOmega index | VStrict_omega index), VInterval_universe ->
+      VStrict_omega index
+  | (VUniverse left | VProposition left | VStrict left), VInterval_universe ->
+      VStrict left
+  | (VOmega _ | VStrict_omega _), _ | _, (VOmega _ | VStrict_omega _) ->
+      omega_sort (max (omega domain) (omega codomain))
+  | ( (VUniverse left | VProposition left | VStrict left),
+      (VUniverse right | VProposition right | VStrict right) ) -> (
       match strengthen_codomain_level st level right with
-      | Some right -> VProposition (level_maximum st left right)
-      | None -> VOmega 0)
+      | Some right -> (
+          let level = level_maximum st left right in
+          if strict domain || strict codomain then VStrict level
+          else
+            match codomain with
+            | VProposition _ -> VProposition level
+            | _ -> VUniverse level)
+      | None -> omega_sort 0)
 
 let successor_sort st = function
   | VUniverse level | VProposition level -> VUniverse (level_successor st level)
   | VOmega level -> VOmega (level + 1)
+  | VStrict level -> VStrict (level_successor st level)
+  | VStrict_omega level -> VStrict_omega (level + 1)
+  | VInterval_universe -> VStrict (VLevel (1, []))

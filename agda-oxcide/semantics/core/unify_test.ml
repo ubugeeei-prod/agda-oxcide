@@ -2189,4 +2189,97 @@ let () =
       assert_eq ~expected:Unify.Waits
         (Unify.probe_equate st 1 maximum zero_level);
       assert_eq ~expected:Unify.Waits
-        (Unify.probe_equate st 1 zero_level maximum))
+        (Unify.probe_equate st 1 zero_level maximum));
+  (* The interval's endpoints and De Morgan operations, as
+     Agda.Primitive.Cubical declares them. Conversion ignores their types. *)
+  let interval st =
+    let add name definition =
+      add_global st ~name ~type_:set ~type_value:set_value
+        (Primitive definition)
+    in
+    let zero = add "i0" Interval_zero and one = add "i1" Interval_one in
+    let min = add "primIMin" Interval_min in
+    let max = add "primIMax" Interval_max in
+    let negation = add "primINeg" (Interval_negation { zero; one; min; max }) in
+    let call id arguments = Eval.apply_global st id arguments in
+    ( VDef (zero, []),
+      VDef (one, []),
+      (fun left right -> call min [ left; right ]),
+      (fun left right -> call max [ left; right ]),
+      fun operand -> call negation [ operand ] )
+  in
+  it "should reduce the endpoints of interval operations as upstream does"
+    (fun () ->
+      let st = create () in
+      let zero, one, meet, join, negate = interval st in
+      let i = variable 0 in
+      assert_eq ~expected:one (negate zero);
+      assert_eq ~expected:zero (meet i zero);
+      assert_eq ~expected:i (meet one i);
+      assert_eq ~expected:one (join i one);
+      assert_eq ~expected:i (negate (negate i));
+      assert_eq
+        ~expected:(join (negate i) (negate (variable 1)))
+        (negate (meet i (variable 1))));
+  it "should equate interval expressions by the De Morgan laws" (fun () ->
+      let st = create () in
+      let zero, _, meet, join, negate = interval st in
+      let i = variable 0 and j = variable 1 and k = variable 2 in
+      let equal left right =
+        assert_eq ~expected:true (Unify.convertible st 3 left right);
+        assert_eq ~expected:true (Unify.convertible st 3 right left)
+      in
+      equal (join zero i) i;
+      equal (negate (join i j)) (meet (negate i) (negate j));
+      equal (meet i j) (meet j i);
+      equal (meet i (join i j)) i;
+      equal (join i (meet i j)) i;
+      equal (meet i (join j k)) (join (meet i j) (meet i k));
+      equal (join (meet i (negate i)) i) i);
+  it "should keep the interval a De Morgan algebra rather than a Boolean one"
+    (fun () ->
+      let st = create () in
+      let zero, one, meet, join, negate = interval st in
+      let i = variable 0 and j = variable 1 in
+      let different left right =
+        assert_eq ~expected:false (Unify.convertible st 2 left right);
+        assert_eq ~expected:false (Unify.convertible st 2 right left)
+      in
+      different zero one;
+      different (join i (negate i)) one;
+      different (meet i (negate i)) zero;
+      different i (negate i);
+      different (meet i j) i;
+      different (join i j) (meet i j);
+      different i zero);
+  it "should wait when an interval expression waits for a metavariable"
+    (fun () ->
+      let st = create () in
+      let _, _, meet, _, _ = interval st in
+      let hole = VFlex (fresh_meta st, []) in
+      let i = variable 0 and j = variable 1 in
+      assert_eq ~expected:Unify.Waits
+        (Unify.probe_equate st 2 (meet hole i) (meet i j)));
+  it "should place the interval universe below the strict universes only"
+    (fun () ->
+      let st = create () in
+      let leq left right = Unify.sort_leq st 0 left right in
+      assert_eq ~expected:false (leq VInterval_universe (VUniverse zero_level));
+      assert_eq ~expected:true (leq VInterval_universe (VStrict zero_level));
+      assert_eq ~expected:true (leq (VUniverse zero_level) (VStrict zero_level));
+      assert_eq ~expected:false
+        (leq (VStrict zero_level) (VUniverse zero_level));
+      assert_eq ~expected:false (leq (VStrict_omega 0) (VOmega 0));
+      assert_eq ~expected:true (leq (VOmega 0) (VStrict_omega 0)));
+  it "should give functions out of the interval the sort of their codomain"
+    (fun () ->
+      let st = create () in
+      let pi domain codomain = Unify.pi_sort st 0 domain codomain in
+      assert_eq ~expected:(VUniverse zero_level)
+        (pi VInterval_universe (VUniverse zero_level));
+      assert_eq ~expected:(VStrict zero_level)
+        (pi VInterval_universe VInterval_universe);
+      assert_eq ~expected:(VStrict zero_level)
+        (pi (VUniverse zero_level) VInterval_universe);
+      assert_eq ~expected:(VStrict_omega 0)
+        (pi VInterval_universe (VUniverse (variable 0))))

@@ -191,7 +191,8 @@ let abstract_metas ~arity metas term =
         Proj (go depth record, field, projection)
     | Sort (Universe level) -> Sort (Universe (go depth level))
     | Sort (Proposition level) -> Sort (Proposition (go depth level))
-    | Sort (Omega _) -> term
+    | Sort (Strict level) -> Sort (Strict (go depth level))
+    | Sort (Omega _ | Strict_omega _ | Interval_universe) -> term
   in
   go 0 term
 
@@ -219,7 +220,8 @@ let zonk e (ctx : ctx) term =
         Proj (go level env record, field, projection)
     | Sort (Universe inner) -> Sort (Universe (go level env inner))
     | Sort (Proposition inner) -> Sort (Proposition (go level env inner))
-    | Sort (Omega _) -> term
+    | Sort (Strict inner) -> Sort (Strict (go level env inner))
+    | Sort (Omega _ | Strict_omega _ | Interval_universe) -> term
   in
   go ctx.level ctx.env term
 
@@ -228,7 +230,9 @@ let zonk e (ctx : ctx) term =
 let find_meta e wanted term =
   let rec go depth term =
     match term with
-    | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> None
+    | Var _ | Def _ | Con _ | Lit _
+    | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+        None
     | Meta _ | App _ -> (
         let head, arguments = spine term [] in
         match head with
@@ -246,7 +250,7 @@ let find_meta e wanted term =
         | None -> go (depth + 1) body
         | found -> found)
     | Proj (record, _, _) -> go depth record
-    | Sort (Universe level | Proposition level) -> go depth level
+    | Sort (Universe level | Proposition level | Strict level) -> go depth level
   in
   go 0 term
 
@@ -361,9 +365,11 @@ let order_variables e ctx variables =
             visit owner right
         | Lam (_, body)
         | Proj (body, _, _)
-        | Sort (Universe body | Proposition body) ->
+        | Sort (Universe body | Proposition body | Strict body) ->
             visit owner body
-        | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> ()
+        | Var _ | Def _ | Con _ | Lit _
+        | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+            ()
       in
       Array.iteri
         (fun index (_, _, type_) -> visit index (quote e ctx type_))
@@ -404,13 +410,16 @@ let order_variables e ctx variables =
 let open_metas e term =
   let rec go found term =
     match term with
-    | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> found
+    | Var _ | Def _ | Con _ | Lit _
+    | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+        found
     | Meta meta ->
         if Core.meta_solved e.core meta || List.mem meta found then found
         else meta :: found
     | App (left, right) | Pi (_, left, right) -> go (go found left) right
-    | Lam (_, body) | Proj (body, _, _) | Sort (Universe body | Proposition body)
-      ->
+    | Lam (_, body)
+    | Proj (body, _, _)
+    | Sort (Universe body | Proposition body | Strict body) ->
         go found body
   in
   List.rev (go [] term)
@@ -435,14 +444,17 @@ let inherit_open_metas e (ctx : ctx) (g : generalization) =
      mention those binders either. *)
   let rec mentions_inner inner depth = function
     | Var index -> index >= depth && index - depth < inner
-    | Def _ | Con _ | Lit _ | Meta _ | Sort (Omega _) -> false
+    | Def _ | Con _ | Lit _ | Meta _
+    | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+        false
     | App (left, right) ->
         mentions_inner inner depth left || mentions_inner inner depth right
     | Pi (_, domain, body) ->
         mentions_inner inner depth domain
         || mentions_inner inner (depth + 1) body
     | Lam (_, body) -> mentions_inner inner (depth + 1) body
-    | Proj (body, _, _) | Sort (Universe body | Proposition body) ->
+    | Proj (body, _, _) | Sort (Universe body | Proposition body | Strict body)
+      ->
         mentions_inner inner depth body
   in
   let type_of meta =

@@ -33,12 +33,15 @@ let rec occurs_in variable depth term =
   let occurs = occurs_in variable in
   match term with
   | Var index -> index = variable + depth
-  | Def _ | Con _ | Meta _ | Lit _ | Sort (Omega _) -> false
+  | Def _ | Con _ | Meta _ | Lit _
+  | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+      false
   | Lam (_, body) -> occurs (depth + 1) body
   | Pi (_, domain, body) -> occurs depth domain || occurs (depth + 1) body
   | App (fn, argument) -> occurs depth fn || occurs depth argument
   | Proj (record, _, _) -> occurs depth record
-  | Sort (Universe level | Proposition level) -> occurs depth level
+  | Sort (Universe level | Proposition level | Strict level) ->
+      occurs depth level
 
 let rec parameter_positive e ~self variable depth term =
   let occurs = occurs_in variable in
@@ -256,9 +259,9 @@ let check_group e start group =
         scan (worse place Left_of_arrow) domain;
         scan place codomain
     | Lam (_, body) -> scan place body
-    | Sort (Universe level | Proposition level) ->
+    | Sort (Universe level | Proposition level | Strict level) ->
         scan (worse place In_sort) level
-    | Sort (Omega _) | Lit _ | Var _ -> ()
+    | Sort (Omega _ | Strict_omega _ | Interval_universe) | Lit _ | Var _ -> ()
     | Proj (record, _, _) -> scan (worse place Projected) record
     | Def _ | Con _ | Meta _ | App _ -> (
         let head, arguments = Core.spine_view [] term in

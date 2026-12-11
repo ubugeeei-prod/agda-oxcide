@@ -13,7 +13,9 @@ let free_levels size term =
 let rec lower count depth = function
   | Var index when index >= depth ->
       if index < depth + count then raise Exit else Var (index - count)
-  | (Var _ | Def _ | Con _ | Meta _ | Lit _ | Sort (Omega _)) as term -> term
+  | ( Var _ | Def _ | Con _ | Meta _ | Lit _
+    | Sort (Omega _ | Strict_omega _ | Interval_universe) ) as term ->
+      term
   | Lam (binder, body) -> Lam (binder, lower count (depth + 1) body)
   | Pi (binder, domain, body) ->
       Pi (binder, lower count depth domain, lower count (depth + 1) body)
@@ -22,6 +24,7 @@ let rec lower count depth = function
       Proj (lower count depth record, field, projection)
   | Sort (Universe level) -> Sort (Universe (lower count depth level))
   | Sort (Proposition level) -> Sort (Proposition (lower count depth level))
+  | Sort (Strict level) -> Sort (Strict (lower count depth level))
 
 (* [λ x y → f x y] and [f] can occur in two quotations of the same
    expression. Peel binders and their matching applications in one pass
@@ -67,16 +70,22 @@ let rec same_shifted depth inner term needle =
   | Proj (left, left_field, _), Proj (right, right_field, _) ->
       left_field = right_field && same_shifted depth inner left right
   | Sort (Universe left), Sort (Universe right)
-  | Sort (Proposition left), Sort (Proposition right) ->
+  | Sort (Proposition left), Sort (Proposition right)
+  | Sort (Strict left), Sort (Strict right) ->
       same_shifted depth inner left right
-  | Sort (Omega left), Sort (Omega right) -> left = right
+  | Sort (Omega left), Sort (Omega right)
+  | Sort (Strict_omega left), Sort (Strict_omega right) ->
+      left = right
+  | Sort Interval_universe, Sort Interval_universe -> true
   | _ -> false
 
 let rec replace needle placeholder depth term =
   if same_shifted depth 0 term needle then placeholder
   else
     match term with
-    | Var _ | Def _ | Con _ | Meta _ | Lit _ | Sort (Omega _) -> term
+    | Var _ | Def _ | Con _ | Meta _ | Lit _
+    | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+        term
     | Lam (binder, body) ->
         Lam (binder, replace needle placeholder (depth + 1) body)
     | Pi (binder, domain, body) ->
@@ -94,6 +103,8 @@ let rec replace needle placeholder depth term =
         Sort (Universe (replace needle placeholder depth level))
     | Sort (Proposition level) ->
         Sort (Proposition (replace needle placeholder depth level))
+    | Sort (Strict level) ->
+        Sort (Strict (replace needle placeholder depth level))
 
 (* Move a term over the parent context (with placeholders) to a position at
    level [base] of the auxiliary telescope. *)
@@ -106,7 +117,9 @@ let relevel ~size ~base ~of_level ~of_placeholder term =
           let target = of_level (size - 1 - (index - depth)) in
           if target < 0 || target >= base then raise Exit;
           Var (base + depth - target - 1)
-    | (Def _ | Con _ | Meta _ | Lit _ | Sort (Omega _)) as term -> term
+    | ( Def _ | Con _ | Meta _ | Lit _
+      | Sort (Omega _ | Strict_omega _ | Interval_universe) ) as term ->
+        term
     | Lam (binder, body) -> Lam (binder, go (depth + 1) body)
     | Pi (binder, domain, body) ->
         Pi (binder, go depth domain, go (depth + 1) body)
@@ -115,6 +128,7 @@ let relevel ~size ~base ~of_level ~of_placeholder term =
         Proj (go depth record, field, projection)
     | Sort (Universe level) -> Sort (Universe (go depth level))
     | Sort (Proposition level) -> Sort (Proposition (go depth level))
+    | Sort (Strict level) -> Sort (Strict (go depth level))
   in
   go 0 term
 

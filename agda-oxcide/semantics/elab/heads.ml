@@ -433,11 +433,13 @@ let check_application ~check ~apply e ctx token term type_
   in
   let rec has_meta = function
     | Meta _ -> true
-    | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> false
+    | Var _ | Def _ | Con _ | Lit _
+    | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+        false
     | Lam (_, body) | Proj (body, _, _) -> has_meta body
     | Pi (_, domain, body) | App (domain, body) ->
         has_meta domain || has_meta body
-    | Sort (Universe level | Proposition level) -> has_meta level
+    | Sort (Universe level | Proposition level | Strict level) -> has_meta level
   in
   (* A composition can carry a pattern lambda inside one of its operands. *)
   let rec contains_clause (expr : Parse.expr) =

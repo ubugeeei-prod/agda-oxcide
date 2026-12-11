@@ -131,8 +131,9 @@ let free_variables level term =
     | Pi (_, domain, body) -> go (depth + 1) (go depth found domain) body
     | App (fn, argument) -> go depth (go depth found fn) argument
     | Proj (record, _, _) -> go depth found record
-    | Sort (Universe level | Proposition level) -> go depth found level
-    | Sort (Omega _) -> found
+    | Sort (Universe level | Proposition level | Strict level) ->
+        go depth found level
+    | Sort (Omega _ | Strict_omega _ | Interval_universe) -> found
   in
   go 0 [] term
 
@@ -197,6 +198,10 @@ let rec rename_with st meta domain codomain (inverse @ local) value =
     | VSort (VProposition level) ->
         Sort (Proposition (rename_with st meta domain codomain inverse level))
     | VSort (VOmega level) -> Sort (Omega level)
+    | VSort (VStrict level) ->
+        Sort (Strict (rename_with st meta domain codomain inverse level))
+    | VSort (VStrict_omega level) -> Sort (Strict_omega level)
+    | VSort VInterval_universe -> Sort Interval_universe
     | VLit literal -> Lit literal
     | VLevel (constant, atoms) ->
         level_term constant (rename_atoms st meta domain codomain inverse atoms)

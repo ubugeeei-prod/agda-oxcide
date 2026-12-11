@@ -12,8 +12,9 @@ let rec mentions_global id = function
   | Pi (_, domain, body) -> mentions_global id domain || mentions_global id body
   | App (fn, argument) -> mentions_global id fn || mentions_global id argument
   | Proj (record, _, _) -> mentions_global id record
-  | Sort (Universe level | Proposition level) -> mentions_global id level
-  | Sort (Omega _) -> false
+  | Sort (Universe level | Proposition level | Strict level) ->
+      mentions_global id level
+  | Sort (Omega _ | Strict_omega _ | Interval_universe) -> false
 
 (* Before its last field a record may only open a module, name one, and give
    a simple definition: one clause that matches nothing, with a body and
@@ -234,7 +235,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
             match field_sort with
             | VUniverse (VLevel (_, []))
             | VProposition (VLevel (_, []))
-            | VOmega _ ->
+            | VOmega _ | VStrict_omega _ | VInterval_universe ->
                 field_sort
             | _ -> (
                 let term = Core.quote e.core level (VSort field_sort) in

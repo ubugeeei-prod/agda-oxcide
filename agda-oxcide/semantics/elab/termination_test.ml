@@ -77,14 +77,16 @@ length (_ ∷ xs) = suc (length xs)
       in
       let rec free_below bound depth = function
         | Var index -> index < depth + bound
-        | Def _ | Con _ | Meta _ | Lit _ | Sort (Omega _) -> true
+        | Def _ | Con _ | Meta _ | Lit _
+        | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+            true
         | Lam (_, body) -> free_below bound (depth + 1) body
         | Pi (_, domain, body) ->
             free_below bound depth domain && free_below bound (depth + 1) body
         | App (fn, argument) ->
             free_below bound depth fn && free_below bound depth argument
         | Proj (record, _, _) -> free_below bound depth record
-        | Sort (Universe level | Proposition level) ->
+        | Sort (Universe level | Proposition level | Strict level) ->
             free_below bound depth level
       in
       for count = 0 to 3 do
@@ -121,12 +123,15 @@ length (_ ∷ xs) = suc (length xs)
       in
       let rec mentions marker = function
         | Def id -> id = marker
-        | Var _ | Con _ | Meta _ | Lit _ | Sort (Omega _) -> false
+        | Var _ | Con _ | Meta _ | Lit _
+        | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+            false
         | Lam (_, body) -> mentions marker body
         | Pi (_, domain, body) -> mentions marker domain || mentions marker body
         | App (fn, argument) -> mentions marker fn || mentions marker argument
         | Proj (record, _, _) -> mentions marker record
-        | Sort (Universe level | Proposition level) -> mentions marker level
+        | Sort (Universe level | Proposition level | Strict level) ->
+            mentions marker level
       in
       for count = 1 to 3 do
         let arguments = Array.init count (fun index -> Def (100 + index)) in
