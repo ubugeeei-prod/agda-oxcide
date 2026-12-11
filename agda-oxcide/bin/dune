@@ -35,6 +35,7 @@
   agx-text-source
   unix
   agx-lsp
+  agx-native.lower
   agx-workspace
   agx-json-rpc)
  (ocamlopt_flags

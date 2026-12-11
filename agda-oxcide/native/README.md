@@ -10,6 +10,12 @@ Run verifies and executes the bounded function, then releases its machine code.
 The dump verifies the same lowered computation and writes official CLIF for
 inspection.
 
+`agx build -o OUTPUT FILE` uses the same checked entry to emit a host object.
+The CLI links it with a small C entry point using `cc` on `PATH`. The
+resulting program prints the same value as `agx run FILE`. It runs as a
+normal host executable with the platform C runtime. The CLI publishes the
+file after the link succeeds and requires a new output path.
+
 `Lower_bool` lowers closed, zero-argument computations from checked HIR into
 one native function. It encodes the checked builtin Boolean constructors as
 zero and one. Earlier closed definitions and saturated unary or binary Boolean

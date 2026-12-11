@@ -7,6 +7,7 @@ let usage =
   "Usage: agx <check|fmt|lint|prove> [OPTIONS] FILE...\n\
   \       agx run [OPTIONS] FILE\n\
   \       agx build object [OPTIONS] FILE\n\
+  \       agx build [OPTIONS] -o OUTPUT FILE\n\
   \       agx dump <lossless|hir|clif> [OPTIONS] FILE\n\
   \       agx lsp"
 
@@ -25,6 +26,10 @@ let object_usage =
    Emit a host object for the checked module's top-level Bool or Nat main.\n\
    Write the object bytes to standard output."
 
+let build_usage =
+  "Usage: agx build [OPTIONS] -o OUTPUT FILE\n\
+   Link a standalone executable for a checked Bool or Nat main using host cc."
+
 type dump = Lossless | Hir | Clif
 type dump_request = { stage : dump; max_dump_bytes : int }
 
@@ -35,6 +40,7 @@ type command_kind =
   | Proving
   | Running
   | Building_object
+  | Building
   | Dumping of dump
 
 type input_files = { first : string; rest : string list }
@@ -47,6 +53,7 @@ type command =
   | Prove of { files : input_files; max_search : int }
   | Run of string
   | Build_object of string
+  | Build of { file : string; output : string }
   | Dump of dump_request * string
 
 type color = Auto | Always | Never
@@ -450,6 +457,7 @@ let parse_request mode arguments =
   let max_search = ref 4096 in
   let jobs = ref None in
   let max_dump_bytes = ref dump_byte_limit in
+  let output = ref None in
   let diagnostic_mode = ref Diag.Rich in
   let color = ref Auto in
   let nonnegative name target value =
@@ -481,6 +489,13 @@ let parse_request mode arguments =
              " Check formatting without writing output" );
          ]
        else [])
+    @ (if mode = Building then
+         [
+           ( "-o",
+             Arg.String (fun path -> output := Some path),
+             "PATH New executable" );
+         ]
+       else [])
     @ (match mode with
       | Dumping _ ->
           [
@@ -493,7 +508,8 @@ let parse_request mode arguments =
                   max_dump_bytes := value),
               "N Maximum dump bytes (up to 1 MiB)" );
           ]
-      | Checking | Formatting | Linting | Proving | Running | Building_object ->
+      | Checking | Formatting | Linting | Proving | Running | Building_object
+      | Building ->
           [])
     @ [
         ( "--diagnostics",
@@ -532,6 +548,7 @@ let parse_request mode arguments =
     | Dumping _ -> dump_usage
     | Running -> run_usage
     | Building_object -> object_usage
+    | Building -> build_usage
     | _ -> usage);
   let files =
     match List.rev !files with
@@ -556,6 +573,14 @@ let parse_request mode arguments =
     | Running -> Run (single_file "run expects exactly one file")
     | Building_object ->
         Build_object (single_file "build object expects exactly one file")
+    | Building ->
+        let file = single_file "build expects exactly one file" in
+        let output =
+          match !output with
+          | Some path when path <> "" && path <> "-" -> path
+          | _ -> raise (Arg.Bad "build requires -o OUTPUT")
+        in
+        Build { file; output }
     | Dumping stage ->
         Dump
           ( { stage; max_dump_bytes = !max_dump_bytes },
@@ -713,6 +738,21 @@ let execute ~reader
           write_stdout bytes)
         file
       |> finish
+  | Build { file; output } ->
+      process
+        (fun ~path ~display source ->
+          let* object_file =
+            with_native_entry ~path ~display ~check:(check ~path ~display)
+              source (fun checked ~entry ->
+                Result.bind
+                  (Lower.lower checked ~entry)
+                  (Lower.object_file ~max_bytes:object_byte_limit))
+          in
+          link ~output object_file
+          |> Result.map_error (fun message ->
+                 Io_failure (one_line output, message)))
+        file
+      |> finish
   | Dump (request, file) ->
       process
         (fun ~path ~display source ->
@@ -732,15 +772,17 @@ let main ~reader arguments =
   match Array.to_list arguments with
   | [ _; "--help" ] | [ _; "-h" ] -> print_line usage
   | [ _; "--version" ] -> print_line "agx (development)"
-  | _ :: "run" :: _ ->
-      use_binary_streams ();
-      parse_request Running (Array.sub arguments 1 (Array.length arguments - 1))
-      |> execute ~reader
-  | [ _; "build"; ("--help" | "-h") ] -> print_line object_usage
   | _ :: "build" :: "object" :: _ ->
       use_binary_streams ();
       parse_request Building_object
         (Array.sub arguments 2 (Array.length arguments - 2))
+      |> execute ~reader
+  | [ _; "build"; ("--help" | "-h") ] ->
+      print_line (build_usage ^ "\n\n" ^ object_usage)
+  | _ :: (("run" | "build") as command) :: _ ->
+      use_binary_streams ();
+      let mode = if command = "run" then Running else Building in
+      parse_request mode (Array.sub arguments 1 (Array.length arguments - 1))
       |> execute ~reader
   | [ _; "dump"; ("--help" | "-h") ] -> print_line dump_usage
   | _ :: "dump" :: (("lossless" | "hir" | "clif") as stage) :: _ ->

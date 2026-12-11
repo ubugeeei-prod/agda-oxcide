@@ -48,7 +48,9 @@ JIT execution and host object output. It lowers bounded Boolean computations
 and closed natural-number arithmetic. `agx run FILE` executes a checked `main`
 in that subset and prints its result. `agx dump clif FILE` renders the official
 Cranelift IR for the same entry point. `agx build object FILE` emits a host
-object exposing the C ABI symbol `agx_entry`. [Native adapter](agda-oxcide/native/README.md)
+object exposing the C ABI symbol `agx_entry`. `agx build -o OUTPUT FILE`
+links that entry into a standalone executable using the host C toolchain.
+[Native adapter](agda-oxcide/native/README.md)
 Instance search resolves checked candidates in scope. Coinduction, reflection,
 and cubical features remain open. [Roadmap](agda-oxcide/roadmap.md)
 

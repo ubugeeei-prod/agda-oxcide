@@ -104,6 +104,72 @@ let serve_lsp () =
   let workspace = Workspace.create ~hash_seed:(Random.bits ()) () in
   Lsp.run (Lsp.create ~workspace ()) ~next:read_lsp_frame ~send:write_lsp_frame
 
+let rec wait_for_linker pid =
+  match Unix.waitpid [] pid with
+  | _, status -> status
+  | exception Unix.Unix_error (Unix.EINTR, _, _) -> wait_for_linker pid
+
+let link ~output (object_file : Lower.object_file) =
+  let output =
+    if Filename.is_relative output then Filename.concat (Sys.getcwd ()) output
+    else output
+  in
+  let parent = Filename.dirname output in
+  let rec create_directory attempts =
+    let path =
+      Filename.concat parent
+        (Printf.sprintf ".agx-link-%d-%08x" (Unix.getpid ()) (Random.bits ()))
+    in
+    match Unix.mkdir path 0o700 with
+    | () -> path
+    | exception Unix.Unix_error (Unix.EEXIST, _, _) when attempts > 1 ->
+        create_directory (attempts - 1)
+  in
+  let remove path =
+    try Unix.unlink path with Unix.Unix_error (Unix.ENOENT, _, _) -> ()
+  in
+  try
+    let directory = create_directory 16 in
+    let wrapper = Filename.concat directory "main.c" in
+    let object_path = Filename.concat directory "entry.o" in
+    let executable = Filename.concat directory "program" in
+    Fun.protect
+      ~finally:(fun () ->
+        List.iter remove [ wrapper; object_path; executable ];
+        Unix.rmdir directory)
+      (fun () ->
+        let print =
+          match object_file.result_kind with
+          | Bool_result -> {|puts(agx_entry() ? "true" : "false")|}
+          | Nat_result -> {|printf("%" PRId64 "\n", agx_entry())|}
+        in
+        Out_channel.with_open_bin wrapper (fun channel ->
+            Printf.fprintf channel
+              "#include <inttypes.h>\n\
+               #include <stdio.h>\n\
+               extern int64_t agx_entry(void);\n\
+               int main(void) { return %s < 0 || fflush(stdout) == EOF; }\n"
+              print);
+        Out_channel.with_open_bin object_path (fun channel ->
+            output_string channel object_file.bytes);
+        let arguments = [| "cc"; "-o"; executable; wrapper; object_path |] in
+        let pid =
+          Unix.create_process "cc" arguments Unix.stdin Unix.stderr Unix.stderr
+        in
+        match wait_for_linker pid with
+        | Unix.WEXITED 0 ->
+            Unix.link executable output;
+            Ok ()
+        | Unix.WEXITED status ->
+            Error (Printf.sprintf "host cc exited with status %d" status)
+        | Unix.WSIGNALED signal | Unix.WSTOPPED signal ->
+            Error (Printf.sprintf "host cc interrupted by signal %d" signal))
+  with
+  | Sys_error message -> Error message
+  | Unix.Unix_error (error, operation, path) ->
+      Error
+        (Printf.sprintf "%s %s: %s" operation path (Unix.error_message error))
+
 let console =
   {
     write = (fun stream text -> output_string (channel stream) text);
@@ -114,6 +180,7 @@ let console =
         set_binary_mode_in stdin true;
         set_binary_mode_out stdout true);
     serve_lsp;
+    link;
   }
 
 let () = exit (Cli.run ~reader:{ read } ~console Sys.argv)

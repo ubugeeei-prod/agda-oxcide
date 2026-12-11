@@ -1,5 +1,7 @@
 type t = Boolean of Lower_bool.t | Natural of Lower_nat.t
 type value = Bool of bool | Nat of int
+type result_kind = Bool_result | Nat_result
+type object_file = { bytes : string; result_kind : result_kind }
 type error = Unsupported of string | Limit of string | Backend_error of string
 
 let bool_error = function
@@ -63,3 +65,11 @@ let object_code ~max_bytes program =
   | Ok bytes when String.length bytes > max_bytes ->
       Error (Limit "native object byte budget exhausted")
   | result -> result
+
+let object_file ~max_bytes program =
+  let result_kind =
+    match program with Boolean _ -> Bool_result | Natural _ -> Nat_result
+  in
+  Result.map
+    (fun bytes -> { bytes; result_kind })
+    (object_code ~max_bytes program)

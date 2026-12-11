@@ -51,6 +51,7 @@ let () =
             stderr_is_terminal = (fun () -> false);
             use_binary_streams = (fun () -> ());
             serve_lsp = (fun () -> failwith "unexpected LSP session");
+            link = (fun ~output:_ _ -> failwith "unexpected link");
           }
         in
         let status =
@@ -101,6 +102,7 @@ let () =
           stderr_is_terminal = (fun () -> false);
           use_binary_streams = (fun () -> ());
           serve_lsp = (fun () -> failwith "unexpected LSP session");
+          link = (fun ~output:_ _ -> failwith "unexpected link");
         }
       in
       let status = Cli.run ~reader ~console [| "agx"; "--version" |] in
@@ -124,6 +126,7 @@ let () =
           stderr_is_terminal = (fun () -> false);
           use_binary_streams = (fun () -> ());
           serve_lsp = (fun () -> Test.fail "unexpected LSP session");
+          link = (fun ~output:_ _ -> failwith "unexpected link");
         }
       in
       let status = Cli.run ~reader ~console [| "agx"; "check"; "bad.agda" |] in

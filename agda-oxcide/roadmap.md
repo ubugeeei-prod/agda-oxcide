@@ -43,6 +43,8 @@ stage records its own result; missing stages fail the completion gate.
   license grants, and automated comparisons with source notices.
 - [x] Lower bounded, closed Boolean definitions and single-split selectors from
   checked HIR into one verified, loop-free Cranelift function.
+- [x] Run supported Bool and Nat entries through `agx run`, or link them into
+  standalone host executables with `agx build -o OUTPUT FILE`.
 - [ ] Lower general checked terms and case trees, define runtime representation and
   erasure, and enforce execution budgets before exposing user programs to JIT.
 - [ ] Complete `agx build` and `agx run`, including standalone linking and

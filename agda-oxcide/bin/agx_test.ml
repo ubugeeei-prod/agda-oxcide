@@ -321,6 +321,40 @@ main = copy 3
       run (natural ^ "(8 + 9) * 3 - 9\n") "42\n";
       run (natural ^ string_of_int max_int ^ "\n") (string_of_int max_int ^ "\n");
       containing (run_with_exit 0 [ "run"; "--help" ]).stdout "Usage: agx run");
+  it "should build standalone programs that agree with run" (fun () ->
+      Exec.with_directory (fun directory ->
+          List.iter
+            (fun (name, source) ->
+              let output = Filename.concat directory name in
+              let args = [ "build"; "-o"; output; "-" ] in
+              let expected =
+                (run_with_exit ~input:source 0 [ "run"; "-" ]).stdout
+              in
+              let built = run_with_exit ~input:source 0 args in
+              equal_string ~expected:"" built.stdout;
+              let run = Exec.run ~environment:without_path [ output ] in
+              require (run.status = Exec.Exited 0) run.stderr;
+              equal_string ~expected run.stdout;
+              ignore (run_with_exit ~input:source 4 args);
+              equal_string ~expected (Exec.run [ output ]).stdout)
+            [
+              ( "yes",
+                "open import Agda.Builtin.Bool\nmain : Bool\nmain = true\n" );
+              ( "no",
+                "open import Agda.Builtin.Bool\nmain : Bool\nmain = false\n" );
+              ( "answer",
+                "open import Agda.Builtin.Nat\nmain : Nat\nmain = 6 * 7\n" );
+            ];
+          let output = Filename.concat directory "failed" in
+          let args = [ "build"; "-o"; output; "-" ] in
+          ignore (run_with_exit ~input:"main : Set₁\nmain = Set\n" 1 args);
+          require
+            (not (Sys.file_exists output))
+            "unsupported output was published";
+          let good = "open import Agda.Builtin.Nat\nmain : Nat\nmain = 42\n" in
+          ignore (run_with_exit ~environment:without_path ~input:good 4 args);
+          require (not (Sys.file_exists output)) "failed link was published";
+          equal_int ~expected:3 (Array.length (Sys.readdir directory))));
   it "should enforce run input counts and source and typing budgets" (fun () ->
       let input = "open import Agda.Builtin.Nat\nmain : Nat\nmain = 42\n" in
       let bytes = String.length input in

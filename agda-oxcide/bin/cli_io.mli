@@ -19,6 +19,7 @@ type console = {
   stderr_is_terminal : unit -> bool;
   use_binary_streams : unit -> unit;
   serve_lsp : unit -> int;
+  link : output:string -> Lower.object_file -> (unit, string) result;
 }
 
 val write : stream -> string -> unit
@@ -26,6 +27,7 @@ val flush : stream -> unit
 val stderr_is_terminal : unit -> bool
 val use_binary_streams : unit -> unit
 val serve_lsp : unit -> int
+val link : output:string -> Lower.object_file -> (unit, string) result
 
 val handle : reader:reader -> console:console -> (unit -> 'a) -> 'a
 (** Handle native CLI I/O on the calling domain. Parallel checks receive the

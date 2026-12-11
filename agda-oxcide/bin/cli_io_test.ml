@@ -19,6 +19,7 @@ let () =
           stderr_is_terminal = (fun () -> false);
           use_binary_streams = (fun () -> ());
           serve_lsp = (fun () -> failwith "unexpected LSP session");
+          link = (fun ~output:_ _ -> failwith "unexpected link");
         }
       in
       handle ~reader ~console (fun () ->
