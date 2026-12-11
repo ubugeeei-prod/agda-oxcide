@@ -574,3 +574,17 @@ Both development builds check 2,099 definitions in the pinned
 median retired instructions were 2,926.5 million before and 2,926.7 million
 after. Median peak RSS was 86.8 MiB before and 86.7 MiB after.
 [Decision and benchmark details](../decisions/0516_reuse_nonvariant_erased_evidence.md)
+
+## Looking up warnings when resolving names
+
+Both release builds check 8,195 definitions and report the same successful
+summary without warnings. The fixture declares `A : Set`, `v : A`, and
+`f : A → A → A → A` as postulates, then defines `n0000` through
+`n8191` with type `A` and body `f v v v`.
+
+On Apple M5 (Darwin arm64, OxCaml 5.4.0+ox), ten alternating pairs of fresh
+`agx check` processes measured 29.86 ms before and 30.17 ms after.
+Median peak RSS was 30.92 MiB before and 30.98 MiB after. The comparison
+adds the usage-warning implementation to baseline `5b399d93`.
+[Samples](history/2026_12_12_usage_warning_lookup.csv) ·
+[Decision](../decisions/0526_warning_on_usage.md)
