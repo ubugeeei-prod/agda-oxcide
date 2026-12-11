@@ -1148,9 +1148,17 @@ let library_direction ~from ~dependency =
      || under "lib" dependency
      || (development && development_dependency))
 
-let check_dependencies () =
+(* A library that a [dune] file of the workspace declares, by its public name
+   when it has one. *)
+type library = {
+  dune : string;
+  name : string;
+  public : bool;
+  fields : Sexp.t list;
+}
+
+let library_declarations () =
   let declarations = ref [] in
-  let current_path = ref "" in
   let open Sexp in
   let field key fields =
     List.find_map
@@ -1159,39 +1167,44 @@ let check_dependencies () =
         | _ -> None)
       fields
   in
-  let rec libraries = function
+  let rec libraries dune = function
     | Group (Atom "library" :: fields) -> (
         match field "public_name" fields with
         | Some name ->
-            declarations := (!current_path, name, true, fields) :: !declarations
+            declarations :=
+              { dune; name; public = true; fields } :: !declarations
         | None ->
             Option.iter
               (fun name ->
                 declarations :=
-                  (!current_path, name, false, fields) :: !declarations)
+                  { dune; name; public = false; fields } :: !declarations)
               (field "name" fields))
-    | Group children -> List.iter libraries children
+    | Group children -> List.iter (libraries dune) children
     | Atom _ -> ()
   in
   List.concat_map files implementation_roots
   |> List.filter (fun path -> Filename.basename path = "dune")
   |> List.iter (fun path ->
-         current_path := path;
-         List.iter libraries
+         List.iter (libraries path)
            (parse_sexp ~what:path Sexp.parse_many (read_file path)));
-  (* Dune reports same-directory private libraries as external dependencies.
-     Resolve those names only in the directory that declares them. *)
-  let owned_library ~test directory name =
-    List.exists
-      (fun (path, declared, public, _) ->
-        let dependency = Filename.dirname path in
-        declared = name
-        && (public || directory = dependency)
-        && (test || library_direction ~from:directory ~dependency))
-      !declarations
-  in
+  !declarations
+
+(* Dune reports same-directory private libraries as external dependencies.
+   Resolve those names only in the directory that declares them. *)
+let owned_library declarations ~test directory name =
+  List.exists
+    (fun library ->
+      let dependency = Filename.dirname library.dune in
+      library.name = name
+      && (library.public || directory = dependency)
+      && (test || library_direction ~from:directory ~dependency))
+    declarations
+
+(* Check the [libraries] field of every declared library. *)
+let check_declared_dependencies declarations =
+  let open Sexp in
   List.iter
-    (fun (path, name, _, fields) ->
+    (fun { dune = path; name; fields; _ } ->
       List.iter
         (function
           | Group (Atom "libraries" :: dependencies) ->
@@ -1199,8 +1212,8 @@ let check_dependencies () =
                 (function
                   | Atom dependency
                     when bundled dependency
-                         || owned_library ~test:false (Filename.dirname path)
-                              dependency
+                         || owned_library declarations ~test:false
+                              (Filename.dirname path) dependency
                          || development_path path
                             && development_only dependency ->
                       ()
@@ -1213,11 +1226,13 @@ let check_dependencies () =
                 dependencies
           | _ -> ())
         fields)
-    !declarations;
-  let report =
-    run [ "dune"; "describe"; "external-lib-deps" ]
-    |> parse_sexp ~what:"dependency report" Sexp.parse
-  in
+    declarations
+
+(* Check every dependency of Dune's report, including those of tests and
+   executables, and return the number of dependency declarations seen. *)
+let check_dependency_report declarations report =
+  let open Sexp in
+  let owned_library = owned_library declarations in
   let seen = ref 0 in
   let rec inspect ~test ~directory = function
     | Group [ Atom "tests"; body ] -> inspect ~test:true ~directory body
@@ -1263,7 +1278,16 @@ let check_dependencies () =
     | Atom _ -> ()
   in
   inspect ~test:false ~directory:"." report;
-  if !seen = 0 then
+  !seen
+
+let check_dependencies () =
+  let declarations = library_declarations () in
+  check_declared_dependencies declarations;
+  let report =
+    run [ "dune"; "describe"; "external-lib-deps" ]
+    |> parse_sexp ~what:"dependency report" Sexp.parse
+  in
+  if check_dependency_report declarations report = 0 then
     fail "dependency report contained no dependency declarations"
 
 (* Run the full native build while the remaining audits and the Agda proofs
