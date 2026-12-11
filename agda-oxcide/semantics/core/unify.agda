@@ -2770,3 +2770,48 @@ module SizeConstraints where
   -- Both ∞ satisfy it.
   cycle-solved : All (λ _ → ∞) (var 0 1 ≼ var 1 0 ∷ var 1 0 ≼ var 0 0 ∷ [])
   cycle-solved = ≤∞ ∷ ≤∞ ∷ []
+
+  -- Termination by a size bound. A plain argument `j : Size< i` may be ∞
+  -- when `i` is, so the bound alone allows a call chain that never ends:
+  -- every step of the constant chain at ∞ descends.
+  forever : ℕ → Size
+  forever _ = ∞
+
+  descends-forever : ∀ n → forever (suc n) < forever n
+  descends-forever n = ∞<∞
+
+  -- A size that a constructor pattern binds names a subterm instead. A
+  -- sized natural number at ↑ i has its predecessor at i, with ↑ ∞ = ∞ as
+  -- in Agda, so there are values at ∞ with predecessors at ∞.
+  data SNat : Size → Set where
+    zero : ∀ {i} → SNat (ups i 1)
+    suc : ∀ {i} → SNat i → SNat (ups i 1)
+
+  record Sized : Set where
+    constructor sized
+    field
+      size : Size
+      number : SNat size
+
+  -- The immediate subterm order: the field of a `suc` pattern.
+  _⊏_ : Sized → Sized → Set
+  smaller ⊏ sized _ zero = Empty
+  smaller ⊏ sized _ (suc {i} n) = smaller ≡ sized i n
+
+  data Reachable (v : Sized) : Set where
+    reach : (∀ w → w ⊏ v → Reachable w) → Reachable v
+
+  -- Every value, at every size including ∞, is accessible for the subterm
+  -- order, so a call that passes a constructor's field descends in a
+  -- well-founded order even where the sizes do not.
+  values-accessible : ∀ {s} (n : SNat s) → Reachable (sized s n)
+  values-accessible zero = reach (λ _ ())
+  values-accessible (suc n) = reach λ { _ refl → values-accessible n }
+
+  -- A value at ∞ whose predecessor is also at ∞: the size does not
+  -- decrease, and the value still is accessible.
+  one-at-∞ : SNat ∞
+  one-at-∞ = suc {∞} (zero {∞})
+
+  one-at-∞-reachable : Reachable (sized ∞ one-at-∞)
+  one-at-∞-reachable = values-accessible one-at-∞

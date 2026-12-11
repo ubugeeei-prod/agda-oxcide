@@ -38,6 +38,21 @@ the most the solver may accept.
   to the variables of such a cycle loses no solution. `cycle-solved`
   shows that ∞ does solve it.
 
+Termination by size decrease ([0549](0549_size_decrease_in_termination.md))
+counts `j : Size< i` as below `i` only when a constructor pattern or a
+coinductive projection binds `j`. The model shows why the bound alone is
+not enough and a constructor pattern is:
+
+- `descends-forever`: the constant chain at ∞ descends at every step, so
+  a plain argument `j : Size< i` admits a call chain that never ends.
+- `values-accessible`: for sized natural numbers `SNat`, with `↑ ∞ = ∞`,
+  every value at every size, ∞ included, is accessible for the immediate
+  subterm order. A size bound by a `suc` pattern names the field, so a call
+  at that size descends in a well-founded order where the sizes do not.
+  `one-at-∞` is a value at ∞ whose predecessor is at ∞.
+
+The coinductive-projection case is not modelled.
+
 ## Evidence from pinned Agda
 
 With `{-# OPTIONS --sized-types #-}` and `Agda.Builtin.Size`, pinned Agda
@@ -65,13 +80,18 @@ the size constraint model does" in
 [`sizes_test.ml`](../../agda-oxcide/semantics/elab/sizes_test.ml) checks
 them.
 
-agx wrongly accepts one program that Agda rejects:
+Until 2b5c28e1, agx wrongly accepted one program that Agda rejects:
 `wf i j = acc (wf j)` at `∀ i → (j : Size< i) → Acc j`, for
 `data Acc (i : Size) : Set where acc : ((j : Size< i) → Acc j) → Acc i`.
-Agda reports a termination error at `wf j`. agx accepts it, and with
-`stuck (acc f) = stuck (f ∞)` at `Acc ∞ → ⊥` it derives `⊥` from
-`stuck (wf (↑ ∞) ∞)`. This is the `∞<∞` and `∞-inaccessible` situation
-of the model. It was reported to the main lane for the sized lane.
+Agda reports a termination error at `wf j`. agx accepted it, and with
+`stuck (acc f) = stuck (f ∞)` at `Acc ∞ → ⊥` derived `⊥` from
+`stuck (wf (↑ ∞) ∞)`. This is the `∞<∞` and `descends-forever` situation
+of the model. Since [0549](0549_size_decrease_in_termination.md), agx
+rejects it as Agda does: the rejected fixture
+`.x/fixtures/owned/rejected/sizes/sized_bottom.agda` holds the `⊥`
+derivation, and the model case in `sizes_test.ml` rejects `wf` and accepts
+`div (suc n) m = suc (div (minus n m) m)`, whose decrease a `suc` pattern
+binds. Pinned Agda 2.8.0 gives both verdicts.
 
 ## Scope
 

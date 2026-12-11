@@ -57,7 +57,30 @@ data Conat (i : Size) : Set where
         "Size< i";
       rejects ~options:sized
         (naturals ^ "loop : ∀ {i} → SNat i → SNat ∞\nloop x = suc (loop x)\n")
-        "termination checking failed");
+        "termination checking failed";
+      (* A plain argument j : Size< i may be ∞ where i is ([descends-forever]),
+         so its bound is no decrease. *)
+      rejects ~options:sized
+        (sizes
+       ^ "data Acc (i : Size) : Set where\n\
+         \  acc : ((j : Size< i) → Acc j) → Acc i\n\
+          wf : ∀ i → (j : Size< i) → Acc j\n\
+          wf i j = acc (wf j)\n")
+        "termination checking failed for wf";
+      (* A size that a constructor pattern binds names a subterm
+         ([values-accessible]): div recurses on minus n m, whose size is
+         that of n. *)
+      accepts ~options:sized
+        (naturals
+       ^ {|minus : ∀ {i} → SNat i → SNat ∞ → SNat i
+minus zero m = zero
+minus n zero = n
+minus (suc n) (suc m) = minus n m
+div : ∀ {i} → SNat i → SNat ∞ → SNat i
+div zero m = zero
+div (suc n) m = suc (div (minus n m) m)
+|}
+        ));
   it "should ensure that the size builtins need --sized-types" (fun () ->
       rejects "{-# BUILTIN SIZEUNIV SizeUniv #-}\n" "--sized-types needed";
       rejects "open import Agda.Builtin.Size\n" "InfectiveImport";
