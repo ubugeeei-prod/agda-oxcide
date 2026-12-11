@@ -1490,3 +1490,373 @@ module LiteralCoverage where
 
   _ : cover 4 1 ((lit 1 ∷ []) ∷ (lit 2 ∷ []) ∷ (any ∷ []) ∷ []) ≡ true
   _ = refl
+
+------------------------------------------------------------------------
+-- Constructor and literal columns together, with absurd patterns
+
+-- `Coverage` splits constructor columns and `LiteralCoverage` splits
+-- literal columns. A definition usually has both, as in
+-- `f true _ = …; f false "a" = …; f false _ = …`, and may have absurd
+-- clauses, as in `g (inj₁ ()) ; g (inj₂ n) = n`. This section checks such
+-- a matrix in one model. A column has a datatype, split into one branch
+-- per constructor, or a literal type, split into one branch per named
+-- literal and a fallback. An absurd pattern matches no value and is
+-- dropped by every split, and a datatype without constructors splits into
+-- no branches. The section proves:
+--
+-- * `cover-sound`: when the checker succeeds, every list of closed values
+--   of the column types matches some row.
+-- * `clean-match`: a matching row contains no absurd pattern, so the
+--   clause that runs always has a body. An absurd clause is never chosen.
+-- * Evaluated examples: the two definitions above are covered. Without
+--   its fallback row the first is refused, and so is an absurd pattern at
+--   an inhabited type.
+--
+-- The model splits the first column, runs on fuel, and omits indices,
+-- so an absurd pattern is accepted only at a datatype without
+-- constructors, not at one whose constructors unification rules out. It
+-- does not check that an absurd pattern stands at an empty type; such a
+-- row is only dropped, which keeps coverage sound. It is a specification
+-- of coverage, not a refinement proof of `clauses.ml`.
+module MixedCoverage where
+  open import Agda.Builtin.Bool using (Bool; true; false)
+  open import Agda.Builtin.Nat using (_==_)
+  open import Agda.Builtin.Sigma using (Σ; _,_)
+
+  data Ty : Set where
+    data-ty : ℕ → Ty
+    lit-ty : Ty
+
+  data Pat : Set where
+    var : Pat
+    pcon : ℕ → List Pat → Pat
+    plit : ℕ → Pat
+    absurd : Pat
+
+  data Val : Set where
+    vcon : ℕ → List Val → Val
+    vlit : ℕ → Val
+
+  infixr 6 _∧_
+
+  _∧_ : Bool → Bool → Bool
+  true ∧ b = b
+  false ∧ b = false
+
+  match : Pat → Val → Bool
+  matches : List Pat → List Val → Bool
+
+  match var v = true
+  match (pcon c ps) (vcon d vs) = (c == d) ∧ matches ps vs
+  match (pcon c ps) (vlit _) = false
+  match (plit n) (vlit m) = n == m
+  match (plit n) (vcon _ _) = false
+  match absurd v = false
+
+  matches [] [] = true
+  matches [] (v ∷ vs) = false
+  matches (p ∷ ps) [] = false
+  matches (p ∷ ps) (v ∷ vs) = match p v ∧ matches ps vs
+
+  module Signature (ctors : ℕ → List (Σ ℕ (λ _ → List Ty))) where
+    Ctor : Set
+    Ctor = Σ ℕ (λ _ → List Ty)
+
+    data _∈ᶜ_ (x : Ctor) : List Ctor → Set where
+      here : ∀ {xs} → x ∈ᶜ (x ∷ xs)
+      there : ∀ {y xs} → x ∈ᶜ xs → x ∈ᶜ (y ∷ xs)
+
+    -- Closed values of a type.
+    data Typed : Val → Ty → Set
+    data AllTyped : List Val → List Ty → Set
+
+    data Typed where
+      typed-con : ∀ {T c As args} → (c , As) ∈ᶜ ctors T → AllTyped args As →
+        Typed (vcon c args) (data-ty T)
+      typed-lit : ∀ {n} → Typed (vlit n) lit-ty
+
+    data AllTyped where
+      none : AllTyped [] []
+      cons : ∀ {v vs T Ts} → Typed v T → AllTyped vs Ts → AllTyped (v ∷ vs) (T ∷ Ts)
+
+    count : ∀ {A : Set} → List A → ℕ
+    count [] = 0
+    count (_ ∷ xs) = suc (count xs)
+
+    variables : ℕ → List Pat
+    variables zero = []
+    variables (suc k) = var ∷ variables k
+
+    all-variables : ℕ → List Pat → Bool
+    all-variables zero [] = true
+    all-variables (suc n) (var ∷ ps) = all-variables n ps
+    all-variables _ _ = false
+
+    -- The rows of the branch for constructor c with k arguments.
+    specialize : ℕ → ℕ → List (List Pat) → List (List Pat)
+    specialize c k [] = []
+    specialize c k ([] ∷ rows) = specialize c k rows
+    specialize c k ((var ∷ ps) ∷ rows) = (variables k ++ ps) ∷ specialize c k rows
+    specialize c k ((pcon d qs ∷ ps) ∷ rows) with (d == c) ∧ (count qs == k)
+    ... | true = (qs ++ ps) ∷ specialize c k rows
+    ... | false = specialize c k rows
+    specialize c k ((plit _ ∷ _) ∷ rows) = specialize c k rows
+    specialize c k ((absurd ∷ _) ∷ rows) = specialize c k rows
+
+    -- The literals that the first column names, the rows of the branch for
+    -- literal n, and the rows of the fallback.
+    named : List (List Pat) → List ℕ
+    named [] = []
+    named ((plit n ∷ _) ∷ rows) = n ∷ named rows
+    named (_ ∷ rows) = named rows
+
+    select : ℕ → List (List Pat) → List (List Pat)
+    select n [] = []
+    select n ([] ∷ rows) = select n rows
+    select n ((var ∷ ps) ∷ rows) = ps ∷ select n rows
+    select n ((plit m ∷ ps) ∷ rows) with m == n
+    ... | true = ps ∷ select n rows
+    ... | false = select n rows
+    select n ((pcon _ _ ∷ _) ∷ rows) = select n rows
+    select n ((absurd ∷ _) ∷ rows) = select n rows
+
+    fallback : List (List Pat) → List (List Pat)
+    fallback [] = []
+    fallback ((var ∷ ps) ∷ rows) = ps ∷ fallback rows
+    fallback (_ ∷ rows) = fallback rows
+
+    cover : ℕ → List Ty → List (List Pat) → Bool
+    split : ℕ → List Ty → List (List Pat) → Bool
+    branches : ℕ → List Ty → List (List Pat) → List Ctor → Bool
+    literals : ℕ → List Ty → List (List Pat) → List ℕ → Bool
+
+    cover zero Ts rows = false
+    cover (suc fuel) Ts [] = false
+    cover (suc fuel) Ts (row ∷ rows) with all-variables (count Ts) row
+    ... | true = true
+    ... | false = split fuel Ts (row ∷ rows)
+
+    split fuel [] rows = false
+    split fuel (data-ty T ∷ Ts) rows = branches fuel Ts rows (ctors T)
+    split fuel (lit-ty ∷ Ts) rows =
+      literals fuel Ts rows (named rows) ∧ cover fuel Ts (fallback rows)
+
+    branches fuel Ts rows [] = true
+    branches fuel Ts rows ((c , As) ∷ cs) =
+      cover fuel (As ++ Ts) (specialize c (count As) rows) ∧ branches fuel Ts rows cs
+
+    literals fuel Ts rows [] = true
+    literals fuel Ts rows (n ∷ ns) = cover fuel Ts (select n rows) ∧ literals fuel Ts rows ns
+
+    -- Facts about booleans, lists, and matching.
+    ∧-left : ∀ {a b} → (a ∧ b) ≡ true → a ≡ true
+    ∧-left {true} _ = refl
+    ∧-left {false} ()
+
+    ∧-right : ∀ {a b} → (a ∧ b) ≡ true → b ≡ true
+    ∧-right {true} p = p
+    ∧-right {false} ()
+
+    ∧-assoc : ∀ a b c → ((a ∧ b) ∧ c) ≡ (a ∧ (b ∧ c))
+    ∧-assoc true b c = refl
+    ∧-assoc false b c = refl
+
+    cong : ∀ {A B : Set} (f : A → B) {x y} → x ≡ y → f x ≡ f y
+    cong f refl = refl
+
+    sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
+    sym refl = refl
+
+    trans : ∀ {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+    trans refl q = q
+
+    suc-injective : ∀ {m n} → suc m ≡ suc n → m ≡ n
+    suc-injective refl = refl
+
+    ==-sound : ∀ m n → (m == n) ≡ true → m ≡ n
+    ==-sound zero zero _ = refl
+    ==-sound (suc m) (suc n) p = cong suc (==-sound m n p)
+
+    typed-count : ∀ {vs Ts} → AllTyped vs Ts → count vs ≡ count Ts
+    typed-count none = refl
+    typed-count (cons _ vs) = cong suc (typed-count vs)
+
+    typed-++ : ∀ {as bs As Bs} → AllTyped as As → AllTyped bs Bs →
+      AllTyped (as ++ bs) (As ++ Bs)
+    typed-++ none bs = bs
+    typed-++ (cons a as) bs = cons a (typed-++ as bs)
+
+    matches-++ : ∀ xs ys as bs → count xs ≡ count as →
+      matches (xs ++ ys) (as ++ bs) ≡ (matches xs as ∧ matches ys bs)
+    matches-++ [] ys [] bs same = refl
+    matches-++ (x ∷ xs) ys (a ∷ as) bs same
+      rewrite matches-++ xs ys as bs (suc-injective same) =
+      sym (∧-assoc (match x a) (matches xs as) (matches ys bs))
+
+    variables-count : ∀ k → count (variables k) ≡ k
+    variables-count zero = refl
+    variables-count (suc k) = cong suc (variables-count k)
+
+    variables-match : ∀ vs → matches (variables (count vs)) vs ≡ true
+    variables-match [] = refl
+    variables-match (v ∷ vs) = variables-match vs
+
+    all-variables-match : ∀ n row vs → all-variables n row ≡ true → count vs ≡ n →
+      matches row vs ≡ true
+    all-variables-match zero [] [] yes same = refl
+    all-variables-match (suc n) (var ∷ ps) (v ∷ vs) yes same =
+      all-variables-match n ps vs yes (suc-injective same)
+    all-variables-match zero [] (_ ∷ _) _ ()
+    all-variables-match zero (p ∷ ps) vs () same
+    all-variables-match (suc n) [] vs () same
+    all-variables-match (suc n) (var ∷ ps) [] _ ()
+    all-variables-match (suc n) (pcon c qs ∷ ps) vs () same
+    all-variables-match (suc n) (plit _ ∷ ps) vs () same
+    all-variables-match (suc n) (absurd ∷ ps) vs () same
+
+    -- Some row matches the values.
+    data Some (vs : List Val) : List (List Pat) → Set where
+      now : ∀ {row rows} → matches row vs ≡ true → Some vs (row ∷ rows)
+      later : ∀ {row rows} → Some vs rows → Some vs (row ∷ rows)
+
+    -- A matching row of a constructor branch comes from a matching row.
+    specialize-sound : ∀ c args ws rows →
+      Some (args ++ ws) (specialize c (count args) rows) → Some (vcon c args ∷ ws) rows
+    specialize-sound c args ws [] ()
+    specialize-sound c args ws ([] ∷ rows) found =
+      later (specialize-sound c args ws rows found)
+    specialize-sound c args ws ((var ∷ ps) ∷ rows) (now m) =
+      now (trans (sym (cong (_∧ matches ps ws) (variables-match args)))
+        (trans (sym (matches-++ (variables (count args)) ps args ws
+          (variables-count (count args)))) m))
+    specialize-sound c args ws ((var ∷ ps) ∷ rows) (later found) =
+      later (specialize-sound c args ws rows found)
+    specialize-sound c args ws ((pcon d qs ∷ ps) ∷ rows) found
+      with (d == c) ∧ (count qs == count args) in chosen
+    specialize-sound c args ws ((pcon d qs ∷ ps) ∷ rows) (now m) | true =
+      now (trans (cong (λ b → (b ∧ matches qs args) ∧ matches ps ws)
+                   (∧-left {d == c} {count qs == count args} chosen))
+            (trans (sym (matches-++ qs ps args ws
+                          (==-sound (count qs) (count args)
+                            (∧-right {d == c} {count qs == count args} chosen))))
+              m))
+    specialize-sound c args ws ((pcon d qs ∷ ps) ∷ rows) (later found) | true =
+      later (specialize-sound c args ws rows found)
+    ... | false = later (specialize-sound c args ws rows found)
+    specialize-sound c args ws ((plit _ ∷ _) ∷ rows) found =
+      later (specialize-sound c args ws rows found)
+    specialize-sound c args ws ((absurd ∷ _) ∷ rows) found =
+      later (specialize-sound c args ws rows found)
+
+    -- A fallback row matches whatever literal the column holds.
+    fallback-sound : ∀ v ws rows → Some ws (fallback rows) → Some (v ∷ ws) rows
+    fallback-sound v ws [] ()
+    fallback-sound v ws ([] ∷ rows) found = later (fallback-sound v ws rows found)
+    fallback-sound v ws ((var ∷ ps) ∷ rows) (now m) = now m
+    fallback-sound v ws ((var ∷ ps) ∷ rows) (later found) =
+      later (fallback-sound v ws rows found)
+    fallback-sound v ws ((pcon _ _ ∷ _) ∷ rows) found = later (fallback-sound v ws rows found)
+    fallback-sound v ws ((plit _ ∷ _) ∷ rows) found = later (fallback-sound v ws rows found)
+    fallback-sound v ws ((absurd ∷ _) ∷ rows) found = later (fallback-sound v ws rows found)
+
+    branch-at : ∀ fuel Ts rows cs {c As} → branches fuel Ts rows cs ≡ true →
+      (c , As) ∈ᶜ cs → cover fuel (As ++ Ts) (specialize c (count As) rows) ≡ true
+    branch-at fuel Ts rows ((c , As) ∷ cs) ok here = ∧-left ok
+    branch-at fuel Ts rows ((d , Bs) ∷ cs) ok (there member) =
+      branch-at fuel Ts rows cs
+        (∧-right {cover fuel (Bs ++ Ts) (specialize d (count Bs) rows)} ok) member
+
+    -- When the checker succeeds, every closed argument list matches a row.
+    cover-sound : ∀ fuel Ts rows → cover fuel Ts rows ≡ true →
+      ∀ vs → AllTyped vs Ts → Some vs rows
+    split-sound : ∀ fuel Ts rows → split fuel Ts rows ≡ true →
+      ∀ vs → AllTyped vs Ts → Some vs rows
+
+    cover-sound zero Ts rows () vs typed-vs
+    cover-sound (suc fuel) Ts [] () vs typed-vs
+    cover-sound (suc fuel) Ts (row ∷ rows) ok vs typed-vs
+      with all-variables (count Ts) row in every
+    ... | true = now (all-variables-match (count Ts) row vs every (typed-count typed-vs))
+    ... | false = split-sound fuel Ts (row ∷ rows) ok vs typed-vs
+
+    split-sound fuel [] rows () vs typed-vs
+    split-sound fuel (data-ty T ∷ Ts) rows ok (vcon c args ∷ ws)
+      (cons (typed-con {As = As} member typed-args) typed-ws)
+      with cover-sound fuel (As ++ Ts) (specialize c (count As) rows)
+             (branch-at fuel Ts rows (ctors T) ok member)
+             (args ++ ws) (typed-++ typed-args typed-ws)
+    ... | found rewrite sym (typed-count typed-args) = specialize-sound c args ws rows found
+    split-sound fuel (lit-ty ∷ Ts) rows ok (v ∷ ws) (cons _ typed-ws) =
+      fallback-sound v ws rows
+        (cover-sound fuel Ts (fallback rows)
+          (∧-right {literals fuel Ts rows (named rows)} ok) ws typed-ws)
+
+  -- A matching row has no absurd pattern: absurd matches nothing.
+  clean : Pat → Bool
+  cleans : List Pat → Bool
+
+  clean var = true
+  clean (pcon c ps) = cleans ps
+  clean (plit _) = true
+  clean absurd = false
+
+  cleans [] = true
+  cleans (p ∷ ps) = clean p ∧ cleans ps
+
+  ∧-both : ∀ {a b} → (a ∧ b) ≡ true → Σ (a ≡ true) (λ _ → b ≡ true)
+  ∧-both {true} p = refl , p
+  ∧-both {false} ()
+
+  ∧-intro : ∀ {a b} → a ≡ true → b ≡ true → (a ∧ b) ≡ true
+  ∧-intro refl refl = refl
+
+  clean-match : ∀ p v → match p v ≡ true → clean p ≡ true
+  cleans-matches : ∀ ps vs → matches ps vs ≡ true → cleans ps ≡ true
+
+  clean-match var v _ = refl
+  clean-match (pcon c ps) (vcon d vs) m with ∧-both {c == d} m
+  ... | _ , rest = cleans-matches ps vs rest
+  clean-match (pcon c ps) (vlit _) ()
+  clean-match (plit n) _ _ = refl
+  clean-match absurd v ()
+
+  cleans-matches [] [] _ = refl
+  cleans-matches [] (_ ∷ _) ()
+  cleans-matches (p ∷ ps) [] ()
+  cleans-matches (p ∷ ps) (v ∷ vs) m with ∧-both {match p v} m
+  ... | first , rest = ∧-intro (clean-match p v first) (cleans-matches ps vs rest)
+
+-- Booleans (0), sums of ℕ-like literals (1), and the empty type (2).
+module MixedExamples where
+  open import Agda.Builtin.Bool using (Bool; true; false)
+  open import Agda.Builtin.Sigma using (Σ; _,_)
+  open MixedCoverage
+
+  sig : ℕ → List (Σ ℕ (λ _ → List Ty))
+  sig zero = (0 , []) ∷ (1 , []) ∷ []
+  sig (suc zero) = (0 , data-ty 2 ∷ []) ∷ (1 , lit-ty ∷ []) ∷ []
+  sig (suc (suc _)) = []
+
+  open Signature sig
+
+  -- f true _ = …; f false "a" = …; f false _ = …, with "a" written 7.
+  _ : cover 8 (data-ty 0 ∷ lit-ty ∷ [])
+        ((pcon 0 [] ∷ var ∷ []) ∷ (pcon 1 [] ∷ plit 7 ∷ []) ∷ (pcon 1 [] ∷ var ∷ []) ∷ [])
+      ≡ true
+  _ = refl
+
+  -- Without the last row the literal column has no fallback.
+  _ : cover 8 (data-ty 0 ∷ lit-ty ∷ [])
+        ((pcon 0 [] ∷ var ∷ []) ∷ (pcon 1 [] ∷ plit 7 ∷ []) ∷ [])
+      ≡ false
+  _ = refl
+
+  -- g (inj₁ ()); g (inj₂ s) = …: the empty type splits into no branches.
+  _ : cover 8 (data-ty 1 ∷ [])
+        ((pcon 0 (absurd ∷ []) ∷ []) ∷ (pcon 1 (var ∷ []) ∷ []) ∷ [])
+      ≡ true
+  _ = refl
+
+  -- An absurd pattern at a Bool column covers nothing.
+  _ : cover 8 (data-ty 0 ∷ []) ((absurd ∷ []) ∷ []) ≡ false
+  _ = refl
