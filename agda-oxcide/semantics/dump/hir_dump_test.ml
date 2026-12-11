@@ -526,6 +526,46 @@ omega = wrapω₂ _ Setω
                lines)
             ("missing solution " ^ suffix))
         [ "= Prop[level[0]]"; "= SizeUniv"; "= Propω[0]"; "= Setω[1]" ]);
+  it "should name each natural builtin and render sorts written as terms"
+    (fun () ->
+      (* Pinned Agda 2.8.0 checks this module. *)
+      let lines =
+        checked ~path:"Builtins.agda"
+          {|{-# OPTIONS --prop --sized-types #-}
+module Builtins where
+open import Agda.Primitive
+open import Agda.Builtin.Nat
+open import Agda.Builtin.Size
+P : Set₁
+P = Prop
+Z : SizeUniv
+Z = Size
+lift : (ℓ : Level) → Set (lsuc ℓ)
+lift ℓ = Set ℓ
+|}
+        |> rendered |> String.split_on_char '\n'
+      in
+      List.iter
+        (fun (prefix, suffix) ->
+          require
+            (List.exists
+               (fun line ->
+                 String.starts_with ~prefix line
+                 && String.ends_with ~suffix line)
+               lines)
+            ("missing " ^ prefix ^ " … " ^ suffix))
+        [
+          ("fn @Agda.Builtin.Nat._-_ :", "[builtin=nat-minus] {");
+          ("fn @\"Agda.Builtin.Nat._==_\" :", "[builtin=nat-equal] {");
+          ("fn @\"Agda.Builtin.Nat._<_\" :", "[builtin=nat-less] {");
+          ("fn @Agda.Builtin.Nat.div-helper :", "[builtin=nat-div-helper] {");
+          ("fn @Agda.Builtin.Nat.mod-helper :", "[builtin=nat-mod-helper] {");
+          ("fn @Builtins.P : Set[@lsuc @lzero] {", "");
+          ("  return Prop[@lzero]", "");
+          ("fn @Builtins.Z : @Agda.Builtin.Size.SizeUniv {", "");
+          ("fn @Builtins.lift : (ℓ : @Level) → Set[@lsuc %0] {", "");
+          ("  return Set[%0]", "");
+        ]);
   it "should reject invalid budget overrides" (fun () ->
       let result = checked "module Demo where\n" in
       invalid_argument (fun () ->
