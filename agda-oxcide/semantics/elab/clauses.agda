@@ -874,8 +874,8 @@ module SplitOrder where
   -- always splits the first column and uses fuel, so it may reject more than
   -- `clauses.ml` does; rejecting is sound. A type without constructors
   -- splits into no branches, so it needs no clause, as an absurd pattern
-  -- says. Absurd pattern syntax, literals, indices, and the choice of split
-  -- column are not modelled.
+  -- says. Absurd pattern syntax, literals, and indices are not modelled;
+  -- `Choice` below lets a strategy choose the split column.
   -- This is a specification of coverage, not a refinement proof of
   -- `clauses.ml`.
 
@@ -1047,3 +1047,188 @@ module SplitOrder where
       ∀ vs → AllTyped vs Ts → Σ ℕ (λ k → first-row rows vs ≡ just k)
     covered-first fuel Ts rows ok vs typed-vs =
       some-first vs rows (cover-sound fuel Ts rows ok vs typed-vs)
+
+    --------------------------------------------------------------------
+    -- Any choice of split column is sound
+
+    -- Agda splits at the leftmost constructor pattern of the first row,
+    -- not always at the first column. `Choice pick` lets a strategy choose
+    -- the column from the types and rows. The column is moved to the front
+    -- of every row, of the values, and of the types (`pull`), and the split
+    -- proceeds as before. `cover-at-sound` proves that the checker is sound
+    -- for every strategy: the strategy decides only which definitions are
+    -- accepted. `leftmost` is the strategy of Agda; the first column is
+    -- `pick = 0`, which is `cover` above.
+    front : ∀ {A : Set} → A → List A → List A
+    front x [] = x ∷ []
+    front x (y ∷ ys) = y ∷ x ∷ ys
+
+    -- Move the element at position i to the front; out of range, keep.
+    pull : ∀ {A : Set} → ℕ → List A → List A
+    pull zero xs = xs
+    pull (suc i) [] = []
+    pull (suc i) (x ∷ xs) = front x (pull i xs)
+
+    pull-rows : ℕ → List (List Pat) → List (List Pat)
+    pull-rows i [] = []
+    pull-rows i (row ∷ rows) = pull i row ∷ pull-rows i rows
+
+    count-front : ∀ {A : Set} (x : A) xs → count (front x xs) ≡ suc (count xs)
+    count-front x [] = refl
+    count-front x (y ∷ ys) = refl
+
+    count-pull : ∀ {A : Set} i (xs : List A) → count (pull i xs) ≡ count xs
+    count-pull zero xs = refl
+    count-pull (suc i) [] = refl
+    count-pull (suc i) (x ∷ xs) =
+      trans (count-front x (pull i xs)) (cong suc (count-pull i xs))
+
+    matches-count : ∀ ps vs → matches ps vs ≡ true → count ps ≡ count vs
+    matches-count [] [] _ = refl
+    matches-count [] (v ∷ vs) ()
+    matches-count (p ∷ ps) [] ()
+    matches-count (p ∷ ps) (v ∷ vs) m =
+      cong suc (matches-count ps vs (∧-right {match p v} m))
+
+    ∧-swap : ∀ a b c → (a ∧ (b ∧ c)) ≡ (b ∧ (a ∧ c))
+    ∧-swap true b c = refl
+    ∧-swap false true c = refl
+    ∧-swap false false c = refl
+
+    matches-front : ∀ p ps v vs → count ps ≡ count vs →
+      matches (front p ps) (front v vs) ≡ (match p v ∧ matches ps vs)
+    matches-front p [] v [] _ = refl
+    matches-front p [] v (w ∷ ws) ()
+    matches-front p (q ∷ qs) v [] ()
+    matches-front p (q ∷ qs) v (w ∷ ws) _ =
+      ∧-swap (match q w) (match p v) (matches qs ws)
+
+    matches-pull : ∀ i ps vs → count ps ≡ count vs →
+      matches (pull i ps) (pull i vs) ≡ matches ps vs
+    matches-pull zero ps vs _ = refl
+    matches-pull (suc i) [] [] _ = refl
+    matches-pull (suc i) [] (v ∷ vs) ()
+    matches-pull (suc i) (p ∷ ps) [] ()
+    matches-pull (suc i) (p ∷ ps) (v ∷ vs) same =
+      trans
+        (matches-front p (pull i ps) v (pull i vs)
+          (trans (count-pull i ps)
+            (trans (suc-injective same) (sym (count-pull i vs)))))
+        (cong (match p v ∧_) (matches-pull i ps vs (suc-injective same)))
+
+    -- A row that matches the moved values matches the values.
+    unpull : ∀ i row vs → matches (pull i row) (pull i vs) ≡ true → matches row vs ≡ true
+    unpull i row vs m =
+      trans
+        (sym (matches-pull i row vs
+          (trans (sym (count-pull i row))
+            (trans (matches-count (pull i row) (pull i vs) m) (count-pull i vs)))))
+        m
+
+    some-unpull : ∀ i vs rows → Some (pull i vs) (pull-rows i rows) → Some vs rows
+    some-unpull i vs (row ∷ rows) (now m) = now (unpull i row vs m)
+    some-unpull i vs (row ∷ rows) (later found) = later (some-unpull i vs rows found)
+
+    typed-front : ∀ {v vs T Ts} → Typed v T → AllTyped vs Ts →
+      AllTyped (front v vs) (front T Ts)
+    typed-front v [] = v ∷ []
+    typed-front v (w ∷ ws) = w ∷ v ∷ ws
+
+    typed-pull : ∀ i {vs Ts} → AllTyped vs Ts → AllTyped (pull i vs) (pull i Ts)
+    typed-pull zero typed-vs = typed-vs
+    typed-pull (suc i) [] = []
+    typed-pull (suc i) (v ∷ vs) = typed-front v (typed-pull i vs)
+
+    module Choice (pick : List ℕ → List (List Pat) → ℕ) where
+      mutual
+        cover-at : ℕ → List ℕ → List (List Pat) → Bool
+        cover-at zero Ts rows = false
+        cover-at (suc fuel) Ts [] = false
+        cover-at (suc fuel) Ts (row ∷ rows) with all-variables (count Ts) row
+        ... | true = true
+        ... | false = split-at fuel (pick Ts (row ∷ rows)) Ts (row ∷ rows)
+
+        split-at : ℕ → ℕ → List ℕ → List (List Pat) → Bool
+        split-at fuel i Ts rows = split-front fuel (pull i Ts) (pull-rows i rows)
+
+        split-front : ℕ → List ℕ → List (List Pat) → Bool
+        split-front fuel [] rows = false
+        split-front fuel (T ∷ Ts) rows = branches-at fuel Ts rows (ctors T)
+
+        branches-at : ℕ → List ℕ → List (List Pat) → List Ctor → Bool
+        branches-at fuel Ts rows [] = true
+        branches-at fuel Ts rows ((c , As) ∷ cs) =
+          cover-at fuel (As ++ Ts) (specialize c (count As) rows) ∧
+          branches-at fuel Ts rows cs
+
+      branch-at′ : ∀ fuel Ts rows cs {c As} → branches-at fuel Ts rows cs ≡ true →
+        (c , As) ∈ᶜ cs → cover-at fuel (As ++ Ts) (specialize c (count As) rows) ≡ true
+      branch-at′ fuel Ts rows ((c , As) ∷ cs) ok here = ∧-left ok
+      branch-at′ fuel Ts rows ((d , Bs) ∷ cs) ok (there member) =
+        branch-at′ fuel Ts rows cs
+          (∧-right {cover-at fuel (Bs ++ Ts) (specialize d (count Bs) rows)} ok) member
+
+      -- Whatever column the strategy picks, an accepted definition leaves
+      -- no closed argument list unmatched.
+      mutual
+        cover-at-sound : ∀ fuel Ts rows → cover-at fuel Ts rows ≡ true →
+          ∀ vs → AllTyped vs Ts → Some vs rows
+        cover-at-sound zero Ts rows () vs typed-vs
+        cover-at-sound (suc fuel) Ts [] () vs typed-vs
+        cover-at-sound (suc fuel) Ts (row ∷ rows) ok vs typed-vs
+          with all-variables (count Ts) row in every
+        ... | true = now (all-variables-match (count Ts) row vs every (typed-count typed-vs))
+        ... | false =
+          some-unpull (pick Ts (row ∷ rows)) vs (row ∷ rows)
+            (split-front-sound fuel (pull (pick Ts (row ∷ rows)) Ts)
+              (pull-rows (pick Ts (row ∷ rows)) (row ∷ rows)) ok
+              (pull (pick Ts (row ∷ rows)) vs)
+              (typed-pull (pick Ts (row ∷ rows)) typed-vs))
+
+        split-front-sound : ∀ fuel Ts rows → split-front fuel Ts rows ≡ true →
+          ∀ vs → AllTyped vs Ts → Some vs rows
+        split-front-sound fuel [] rows () vs typed-vs
+        split-front-sound fuel (T ∷ Ts) rows ok (vcon c args ∷ ws)
+          (typed {As = As} member typed-args ∷ typed-ws)
+          with cover-at-sound fuel (As ++ Ts) (specialize c (count As) rows)
+                 (branch-at′ fuel Ts rows (ctors T) ok member)
+                 (args ++ ws) (typed-++ typed-args typed-ws)
+        ... | found rewrite sym (typed-count typed-args) =
+          specialize-sound c args ws rows found
+
+    -- Agda's strategy: the leftmost constructor pattern of the first row.
+    leftmost-pattern : List Pat → ℕ
+    leftmost-pattern [] = zero
+    leftmost-pattern (var ∷ ps) = suc (leftmost-pattern ps)
+    leftmost-pattern (pcon _ _ ∷ ps) = zero
+
+    leftmost : List ℕ → List (List Pat) → ℕ
+    leftmost Ts [] = zero
+    leftmost Ts (row ∷ rows) = leftmost-pattern row
+
+    open Choice leftmost public using ()
+      renaming (cover-at to cover-leftmost; cover-at-sound to cover-leftmost-sound)
+
+  -- Bool is type 0 with constructors 0 and 1. The leftmost strategy
+  -- accepts `swap-and` below, which matches on its second argument first,
+  -- and rejects a definition that misses a case.
+  module ColumnExamples where
+    bool : ℕ → List (Σ ℕ (λ _ → List ℕ))
+    bool zero = (0 , []) ∷ (1 , []) ∷ []
+    bool (suc _) = []
+
+    open Coverage bool
+
+    -- swap-and x true = x; swap-and x false = false
+    swap-and : List (List Pat)
+    swap-and = (var ∷ pcon 0 [] ∷ []) ∷ (var ∷ pcon 1 [] ∷ []) ∷ []
+
+    _ : cover-leftmost 4 (0 ∷ 0 ∷ []) swap-and ≡ true
+    _ = refl
+
+    -- Only true true.
+    partial : List (List Pat)
+    partial = (pcon 0 [] ∷ pcon 0 [] ∷ []) ∷ []
+
+    _ : cover-leftmost 4 (0 ∷ 0 ∷ []) partial ≡ false
+    _ = refl
