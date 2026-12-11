@@ -1645,3 +1645,600 @@ module LevelNormalCompleteness where
 
   _ : leq set-a⊔b set-suc-a⊔b ≡ true
   _ = refl
+
+------------------------------------------------------------------------
+-- Interval conversion compares disjunctive normal forms
+
+-- `unify_interval` decides an equation between two interval expressions
+-- as upstream's `compareInterval` does. `interval_form` turns each side
+-- into a disjunction of conjunctions of literals, an atom with a polarity:
+-- negation moves inwards, ∧ distributes over ∨, and ∨ concatenates.
+-- `interval_below l r` holds when every clause of l contains all the
+-- literals of some clause of r. The two sides are equal when each is
+-- below the other.
+--
+-- The model reads an expression in the four-element De Morgan algebra
+-- `M`, with 0 < a, b < 1, a and b incomparable, and ~a = a, ~b = b. M
+-- generates the variety of De Morgan algebras (Kalman, 1958), so two
+-- expressions are equal in the free De Morgan algebra on their atoms
+-- exactly when they agree under every valuation of the atoms in M. This
+-- fact is cited, not proved. The section proves:
+--
+-- * `form-sound`: a normal form has the value of its expression.
+-- * `below-sound`: `below l r` gives ⟦l⟧ ≤ ⟦r⟧ under every valuation, so
+--   `convertible-sound` gives equal values when both directions hold.
+-- * `below-complete`: when `below l r` fails, a clause of l has no clause
+--   of r among its literals. The valuation `split` built from that clause
+--   separates the two sides, so `convertible-complete` gives the converse.
+-- * Evaluated: `i ∨ ~ i` is not `i1` and `i ∧ ~ i` is not `i0`; the
+--   valuation i = a shows it.
+--
+-- Atoms are numbered and compared by number, where `unify.ml` compares
+-- them by conversion. The model omits metavariables, postponement, the
+-- step budget, and which mismatches are final. It is a specification of
+-- the algorithm, not a refinement proof of `unify.ml`.
+module IntervalConversion where
+  infixr 6 _&&_
+  infixr 5 _||_
+
+  _&&_ : Bool → Bool → Bool
+  true && b = b
+  false && _ = false
+
+  _||_ : Bool → Bool → Bool
+  true || _ = true
+  false || b = b
+
+  not : Bool → Bool
+  not true = false
+  not false = true
+
+  -- The four-element De Morgan algebra.
+  data M : Set where
+    o a b l : M
+
+  infixr 6 _⊓ᵐ_
+  infixr 5 _⊔ᵐ_
+
+  _⊓ᵐ_ : M → M → M
+  o ⊓ᵐ _ = o
+  l ⊓ᵐ y = y
+  a ⊓ᵐ o = o
+  a ⊓ᵐ a = a
+  a ⊓ᵐ b = o
+  a ⊓ᵐ l = a
+  b ⊓ᵐ o = o
+  b ⊓ᵐ a = o
+  b ⊓ᵐ b = b
+  b ⊓ᵐ l = b
+
+  _⊔ᵐ_ : M → M → M
+  o ⊔ᵐ y = y
+  l ⊔ᵐ _ = l
+  a ⊔ᵐ o = a
+  a ⊔ᵐ a = a
+  a ⊔ᵐ b = l
+  a ⊔ᵐ l = l
+  b ⊔ᵐ o = b
+  b ⊔ᵐ a = l
+  b ⊔ᵐ b = b
+  b ⊔ᵐ l = l
+
+  ¬ᵐ : M → M
+  ¬ᵐ o = l
+  ¬ᵐ a = a
+  ¬ᵐ b = b
+  ¬ᵐ l = o
+
+  eqM : M → M → Bool
+  eqM o o = true
+  eqM a a = true
+  eqM b b = true
+  eqM l l = true
+  eqM _ _ = false
+
+  eqM-sound : ∀ x y → eqM x y ≡ true → x ≡ y
+  eqM-sound o o _ = refl
+  eqM-sound a a _ = refl
+  eqM-sound b b _ = refl
+  eqM-sound l l _ = refl
+  eqM-sound o a ()
+  eqM-sound o b ()
+  eqM-sound o l ()
+  eqM-sound a o ()
+  eqM-sound a b ()
+  eqM-sound a l ()
+  eqM-sound b o ()
+  eqM-sound b a ()
+  eqM-sound b l ()
+  eqM-sound l o ()
+  eqM-sound l a ()
+  eqM-sound l b ()
+
+  -- Laws of M, checked over all of its elements.
+  every : (M → Bool) → Bool
+  every p = p o && p a && p b && p l
+
+  &&-left : ∀ {x y} → (x && y) ≡ true → x ≡ true
+  &&-left {true} _ = refl
+  &&-left {false} ()
+
+  &&-right : ∀ {x y} → (x && y) ≡ true → y ≡ true
+  &&-right {true} p = p
+  &&-right {false} ()
+
+  every-sound : ∀ p → every p ≡ true → ∀ x → p x ≡ true
+  every-sound p e o = &&-left e
+  every-sound p e a = &&-left (&&-right {p o} e)
+  every-sound p e b = &&-left (&&-right {p a} (&&-right {p o} e))
+  every-sound p e l = &&-right {p b} (&&-right {p a} (&&-right {p o} e))
+
+  law1 : ∀ (f g : M → M) → every (λ x → eqM (f x) (g x)) ≡ true → ∀ x → f x ≡ g x
+  law1 f g e x = eqM-sound (f x) (g x) (every-sound (λ x → eqM (f x) (g x)) e x)
+
+  law2 : ∀ (f g : M → M → M) → every (λ x → every (λ y → eqM (f x y) (g x y))) ≡ true →
+    ∀ x y → f x y ≡ g x y
+  law2 f g e x y =
+    eqM-sound (f x y) (g x y)
+      (every-sound (λ y → eqM (f x y) (g x y))
+        (every-sound (λ x → every (λ y → eqM (f x y) (g x y))) e x) y)
+
+  law3 : ∀ (f g : M → M → M → M) →
+    every (λ x → every (λ y → every (λ z → eqM (f x y z) (g x y z)))) ≡ true →
+    ∀ x y z → f x y z ≡ g x y z
+  law3 f g e x y z =
+    eqM-sound (f x y z) (g x y z)
+      (every-sound (λ z → eqM (f x y z) (g x y z))
+        (every-sound (λ y → every (λ z → eqM (f x y z) (g x y z)))
+          (every-sound (λ x → every (λ y → every (λ z → eqM (f x y z) (g x y z)))) e x)
+          y)
+        z)
+
+  ⊓ᵐ-assoc : ∀ x y z → (x ⊓ᵐ y) ⊓ᵐ z ≡ x ⊓ᵐ (y ⊓ᵐ z)
+  ⊓ᵐ-assoc = law3 (λ x y z → (x ⊓ᵐ y) ⊓ᵐ z) (λ x y z → x ⊓ᵐ (y ⊓ᵐ z)) refl
+
+  ⊔ᵐ-assoc : ∀ x y z → (x ⊔ᵐ y) ⊔ᵐ z ≡ x ⊔ᵐ (y ⊔ᵐ z)
+  ⊔ᵐ-assoc = law3 (λ x y z → (x ⊔ᵐ y) ⊔ᵐ z) (λ x y z → x ⊔ᵐ (y ⊔ᵐ z)) refl
+
+  ⊓ᵐ-distrib-left : ∀ x y z → x ⊓ᵐ (y ⊔ᵐ z) ≡ (x ⊓ᵐ y) ⊔ᵐ (x ⊓ᵐ z)
+  ⊓ᵐ-distrib-left = law3 (λ x y z → x ⊓ᵐ (y ⊔ᵐ z)) (λ x y z → (x ⊓ᵐ y) ⊔ᵐ (x ⊓ᵐ z)) refl
+
+  ⊓ᵐ-distrib-right : ∀ x y z → (y ⊔ᵐ z) ⊓ᵐ x ≡ (y ⊓ᵐ x) ⊔ᵐ (z ⊓ᵐ x)
+  ⊓ᵐ-distrib-right = law3 (λ x y z → (y ⊔ᵐ z) ⊓ᵐ x) (λ x y z → (y ⊓ᵐ x) ⊔ᵐ (z ⊓ᵐ x)) refl
+
+  ⊓ᵐ-unit : ∀ x → x ⊓ᵐ l ≡ x
+  ⊓ᵐ-unit = law1 (λ x → x ⊓ᵐ l) (λ x → x) refl
+
+  ⊔ᵐ-unit : ∀ x → x ⊔ᵐ o ≡ x
+  ⊔ᵐ-unit = law1 (λ x → x ⊔ᵐ o) (λ x → x) refl
+
+  ⊓ᵐ-zero : ∀ x → x ⊓ᵐ o ≡ o
+  ⊓ᵐ-zero = law1 (λ x → x ⊓ᵐ o) (λ _ → o) refl
+
+  ¬-⊓ᵐ : ∀ x y → ¬ᵐ (x ⊓ᵐ y) ≡ ¬ᵐ x ⊔ᵐ ¬ᵐ y
+  ¬-⊓ᵐ = law2 (λ x y → ¬ᵐ (x ⊓ᵐ y)) (λ x y → ¬ᵐ x ⊔ᵐ ¬ᵐ y) refl
+
+  ¬-⊔ᵐ : ∀ x y → ¬ᵐ (x ⊔ᵐ y) ≡ ¬ᵐ x ⊓ᵐ ¬ᵐ y
+  ¬-⊔ᵐ = law2 (λ x y → ¬ᵐ (x ⊔ᵐ y)) (λ x y → ¬ᵐ x ⊓ᵐ ¬ᵐ y) refl
+
+  ¬-¬ : ∀ x → ¬ᵐ (¬ᵐ x) ≡ x
+  ¬-¬ = law1 (λ x → ¬ᵐ (¬ᵐ x)) (λ x → x) refl
+
+  ⊔ᵐ-comm : ∀ x y → x ⊔ᵐ y ≡ y ⊔ᵐ x
+  ⊔ᵐ-comm = law2 (λ x y → x ⊔ᵐ y) (λ x y → y ⊔ᵐ x) refl
+
+  ⊔ᵐ-distrib : ∀ x y z → x ⊔ᵐ (y ⊓ᵐ z) ≡ (x ⊔ᵐ y) ⊓ᵐ (x ⊔ᵐ z)
+  ⊔ᵐ-distrib = law3 (λ x y z → x ⊔ᵐ (y ⊓ᵐ z)) (λ x y z → (x ⊔ᵐ y) ⊓ᵐ (x ⊔ᵐ z)) refl
+
+  -- The order of M.
+  infix 4 _≤_
+  _≤_ : M → M → Set
+  x ≤ y = x ⊔ᵐ y ≡ y
+
+  sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
+  sym refl = refl
+
+  cong₂ : ∀ {A B C : Set} (f : A → B → C) {x y u v} → x ≡ y → u ≡ v → f x u ≡ f y v
+  cong₂ f refl refl = refl
+
+  ≤-trans : ∀ {x y z} → x ≤ y → y ≤ z → x ≤ z
+  ≤-trans {x} {y} {z} p q =
+    trans (cong (x ⊔ᵐ_) (sym q)) (trans (sym (⊔ᵐ-assoc x y z)) (trans (cong (_⊔ᵐ z) p) q))
+
+  ≤-antisym : ∀ {x y} → x ≤ y → y ≤ x → x ≡ y
+  ≤-antisym {x} {y} p q = trans (sym q) (trans (⊔ᵐ-comm y x) p)
+
+  ≤-lub : ∀ {x y z} → x ≤ z → y ≤ z → x ⊔ᵐ y ≤ z
+  ≤-lub {x} {y} {z} p q = trans (⊔ᵐ-assoc x y z) (trans (cong (x ⊔ᵐ_) q) p)
+
+  ≤-glb : ∀ {x y z} → z ≤ x → z ≤ y → z ≤ x ⊓ᵐ y
+  ≤-glb {x} {y} {z} p q = trans (⊔ᵐ-distrib z x y) (cong₂ _⊓ᵐ_ p q)
+
+  ≤-left : ∀ x y → x ≤ x ⊔ᵐ y
+  ≤-left = law2 (λ x y → x ⊔ᵐ (x ⊔ᵐ y)) (λ x y → x ⊔ᵐ y) refl
+
+  ≤-right : ∀ x y → y ≤ x ⊔ᵐ y
+  ≤-right = law2 (λ x y → y ⊔ᵐ (x ⊔ᵐ y)) (λ x y → x ⊔ᵐ y) refl
+
+  ⊓ᵐ-left : ∀ x y → x ⊓ᵐ y ≤ x
+  ⊓ᵐ-left = law2 (λ x y → (x ⊓ᵐ y) ⊔ᵐ x) (λ x y → x) refl
+
+  ⊓ᵐ-right : ∀ x y → x ⊓ᵐ y ≤ y
+  ⊓ᵐ-right = law2 (λ x y → (x ⊓ᵐ y) ⊔ᵐ y) (λ x y → y) refl
+
+  ≤-top : ∀ x → x ≤ l
+  ≤-top = law1 (λ x → x ⊔ᵐ l) (λ _ → l) refl
+
+  -- Interval expressions and their values.
+  infixr 6 _∧_
+  infixr 5 _∨_
+
+  data I : Set where
+    i0 i1 : I
+    atom : ℕ → I
+    _∧_ _∨_ : I → I → I
+    ~_ : I → I
+
+  ⟦_⟧ : I → (ℕ → M) → M
+  ⟦ i0 ⟧ ρ = o
+  ⟦ i1 ⟧ ρ = l
+  ⟦ atom x ⟧ ρ = ρ x
+  ⟦ e ∧ f ⟧ ρ = ⟦ e ⟧ ρ ⊓ᵐ ⟦ f ⟧ ρ
+  ⟦ e ∨ f ⟧ ρ = ⟦ e ⟧ ρ ⊔ᵐ ⟦ f ⟧ ρ
+  ⟦ ~ e ⟧ ρ = ¬ᵐ (⟦ e ⟧ ρ)
+
+  -- Normal forms: disjunctions of conjunctions of literals.
+  data Lit : Set where
+    lit : ℕ → Bool → Lit
+
+  Clause Form : Set
+  Clause = List Lit
+  Form = List Clause
+
+  infixr 5 _++_
+  _++_ : ∀ {A : Set} → List A → List A → List A
+  [] ++ ys = ys
+  (x ∷ xs) ++ ys = x ∷ (xs ++ ys)
+
+  polar : Bool → M → M
+  polar true x = x
+  polar false x = ¬ᵐ x
+
+  literal : (ℕ → M) → Lit → M
+  literal ρ (lit x p) = polar p (ρ x)
+
+  clause : (ℕ → M) → Clause → M
+  clause ρ [] = l
+  clause ρ (t ∷ c) = literal ρ t ⊓ᵐ clause ρ c
+
+  value : (ℕ → M) → Form → M
+  value ρ [] = o
+  value ρ (c ∷ f) = clause ρ c ⊔ᵐ value ρ f
+
+  prefix : Clause → Form → Form
+  prefix c [] = []
+  prefix c (d ∷ g) = (c ++ d) ∷ prefix c g
+
+  meet : Form → Form → Form
+  meet [] g = []
+  meet (c ∷ f) g = prefix c g ++ meet f g
+
+  -- `interval_form`.
+  form : I → Bool → Form
+  form i0 true = []
+  form i0 false = [] ∷ []
+  form i1 true = [] ∷ []
+  form i1 false = []
+  form (atom x) p = (lit x p ∷ []) ∷ []
+  form (~ e) p = form e (not p)
+  form (e ∧ f) true = meet (form e true) (form f true)
+  form (e ∧ f) false = form e false ++ form f false
+  form (e ∨ f) true = form e true ++ form f true
+  form (e ∨ f) false = meet (form e false) (form f false)
+
+  value-++ : ∀ ρ f g → value ρ (f ++ g) ≡ value ρ f ⊔ᵐ value ρ g
+  value-++ ρ [] g = refl
+  value-++ ρ (c ∷ f) g =
+    trans (cong (clause ρ c ⊔ᵐ_) (value-++ ρ f g))
+      (sym (⊔ᵐ-assoc (clause ρ c) (value ρ f) (value ρ g)))
+
+  clause-++ : ∀ ρ c d → clause ρ (c ++ d) ≡ clause ρ c ⊓ᵐ clause ρ d
+  clause-++ ρ [] d = refl
+  clause-++ ρ (t ∷ c) d =
+    trans (cong (literal ρ t ⊓ᵐ_) (clause-++ ρ c d))
+      (sym (⊓ᵐ-assoc (literal ρ t) (clause ρ c) (clause ρ d)))
+
+  value-prefix : ∀ ρ c g → value ρ (prefix c g) ≡ clause ρ c ⊓ᵐ value ρ g
+  value-prefix ρ c [] = sym (⊓ᵐ-zero (clause ρ c))
+  value-prefix ρ c (d ∷ g) =
+    trans (cong₂ _⊔ᵐ_ (clause-++ ρ c d) (value-prefix ρ c g))
+      (sym (⊓ᵐ-distrib-left (clause ρ c) (clause ρ d) (value ρ g)))
+
+  value-meet : ∀ ρ f g → value ρ (meet f g) ≡ value ρ f ⊓ᵐ value ρ g
+  value-meet ρ [] g = refl
+  value-meet ρ (c ∷ f) g =
+    trans (value-++ ρ (prefix c g) (meet f g))
+      (trans (cong₂ _⊔ᵐ_ (value-prefix ρ c g) (value-meet ρ f g))
+        (sym (⊓ᵐ-distrib-right (value ρ g) (clause ρ c) (value ρ f))))
+
+  single : ∀ x → (x ⊓ᵐ l) ⊔ᵐ o ≡ x
+  single x = trans (⊔ᵐ-unit (x ⊓ᵐ l)) (⊓ᵐ-unit x)
+
+  -- A normal form has the value of its expression.
+  form-sound : ∀ e p ρ → value ρ (form e p) ≡ polar p (⟦ e ⟧ ρ)
+  form-sound i0 true ρ = refl
+  form-sound i0 false ρ = refl
+  form-sound i1 true ρ = refl
+  form-sound i1 false ρ = refl
+  form-sound (atom x) p ρ = single (polar p (ρ x))
+  form-sound (~ e) true ρ = form-sound e false ρ
+  form-sound (~ e) false ρ = trans (form-sound e true ρ) (sym (¬-¬ (⟦ e ⟧ ρ)))
+  form-sound (e ∧ f) true ρ =
+    trans (value-meet ρ (form e true) (form f true))
+      (cong₂ _⊓ᵐ_ (form-sound e true ρ) (form-sound f true ρ))
+  form-sound (e ∧ f) false ρ =
+    trans (value-++ ρ (form e false) (form f false))
+      (trans (cong₂ _⊔ᵐ_ (form-sound e false ρ) (form-sound f false ρ))
+        (sym (¬-⊓ᵐ (⟦ e ⟧ ρ) (⟦ f ⟧ ρ))))
+  form-sound (e ∨ f) true ρ =
+    trans (value-++ ρ (form e true) (form f true))
+      (cong₂ _⊔ᵐ_ (form-sound e true ρ) (form-sound f true ρ))
+  form-sound (e ∨ f) false ρ =
+    trans (value-meet ρ (form e false) (form f false))
+      (trans (cong₂ _⊓ᵐ_ (form-sound e false ρ) (form-sound f false ρ))
+        (sym (¬-⊔ᵐ (⟦ e ⟧ ρ) (⟦ f ⟧ ρ))))
+
+  -- `interval_below`.
+  same-polarity : Bool → Bool → Bool
+  same-polarity true q = q
+  same-polarity false q = not q
+
+  lit-eq : Lit → Lit → Bool
+  lit-eq (lit x p) (lit y q) = (x == y) && same-polarity p q
+
+  has : Lit → Clause → Bool
+  has t [] = false
+  has t (s ∷ c) = lit-eq t s || has t c
+
+  within : Clause → Clause → Bool
+  within [] c = true
+  within (t ∷ d) c = has t c && within d c
+
+  some : Clause → Form → Bool
+  some c [] = false
+  some c (d ∷ g) = within d c || some c g
+
+  below : Form → Form → Bool
+  below [] g = true
+  below (c ∷ f) g = some c g && below f g
+
+  convertible : I → I → Bool
+  convertible e f = below (form e true) (form f true) && below (form f true) (form e true)
+
+  -- Its answers are sound.
+  ==-sound : ∀ m n → (m == n) ≡ true → m ≡ n
+  ==-sound zero zero _ = refl
+  ==-sound (suc m) (suc n) p = cong suc (==-sound m n p)
+
+  polarity-sound : ∀ p q → same-polarity p q ≡ true → p ≡ q
+  polarity-sound true true _ = refl
+  polarity-sound false false _ = refl
+  polarity-sound true false ()
+  polarity-sound false true ()
+
+  lit-eq-sound : ∀ t s → lit-eq t s ≡ true → t ≡ s
+  lit-eq-sound (lit x p) (lit y q) e =
+    cong₂ lit (==-sound x y (&&-left e)) (polarity-sound p q (&&-right {x == y} e))
+
+  ||-elim : ∀ {A : Set} x {y} → (x || y) ≡ true → (x ≡ true → A) → (y ≡ true → A) → A
+  ||-elim true _ f _ = f refl
+  ||-elim false e _ g = g e
+
+  has-sound : ∀ ρ t c → has t c ≡ true → clause ρ c ≤ literal ρ t
+  has-sound ρ t [] ()
+  has-sound ρ t (s ∷ c) e =
+    ||-elim (lit-eq t s) e
+      (λ q → found (lit-eq-sound t s q))
+      (λ q → ≤-trans (⊓ᵐ-right (literal ρ s) (clause ρ c)) (has-sound ρ t c q))
+    where
+      found : t ≡ s → clause ρ (s ∷ c) ≤ literal ρ t
+      found refl = ⊓ᵐ-left (literal ρ t) (clause ρ c)
+
+  within-sound : ∀ ρ d c → within d c ≡ true → clause ρ c ≤ clause ρ d
+  within-sound ρ [] c _ = ≤-top (clause ρ c)
+  within-sound ρ (t ∷ d) c e =
+    ≤-glb (has-sound ρ t c (&&-left e)) (within-sound ρ d c (&&-right {has t c} e))
+
+  some-sound : ∀ ρ c g → some c g ≡ true → clause ρ c ≤ value ρ g
+  some-sound ρ c [] ()
+  some-sound ρ c (d ∷ g) e =
+    ||-elim (within d c) e
+      (λ q → ≤-trans (within-sound ρ d c q) (≤-left (clause ρ d) (value ρ g)))
+      (λ q → ≤-trans (some-sound ρ c g q) (≤-right (clause ρ d) (value ρ g)))
+
+  below-sound : ∀ ρ f g → below f g ≡ true → value ρ f ≤ value ρ g
+  below-sound ρ [] g _ = refl
+  below-sound ρ (c ∷ f) g e =
+    ≤-lub (some-sound ρ c g (&&-left e)) (below-sound ρ f g (&&-right {some c g} e))
+
+  convertible-sound : ∀ e f → convertible e f ≡ true → ∀ ρ → ⟦ e ⟧ ρ ≡ ⟦ f ⟧ ρ
+  convertible-sound e f c ρ =
+    trans (sym (form-sound e true ρ))
+      (trans
+        (≤-antisym (below-sound ρ (form e true) (form f true) (&&-left c))
+          (below-sound ρ (form f true) (form e true)
+            (&&-right {below (form e true) (form f true)} c)))
+        (form-sound f true ρ))
+
+  -- Completeness. A lattice map h from M onto two values lets a clause's
+  -- literals be true and every other literal false.
+  h : M → Bool
+  h o = false
+  h a = true
+  h b = false
+  h l = true
+
+  eqB : Bool → Bool → Bool
+  eqB true q = q
+  eqB false q = not q
+
+  eqB-sound : ∀ p q → eqB p q ≡ true → p ≡ q
+  eqB-sound true true _ = refl
+  eqB-sound false false _ = refl
+  eqB-sound true false ()
+  eqB-sound false true ()
+
+  h-⊓ᵐ : ∀ x y → h (x ⊓ᵐ y) ≡ (h x && h y)
+  h-⊓ᵐ x y =
+    eqB-sound _ _
+      (every-sound (λ y → eqB (h (x ⊓ᵐ y)) (h x && h y))
+        (every-sound (λ x → every (λ y → eqB (h (x ⊓ᵐ y)) (h x && h y))) refl x) y)
+
+  h-⊔ᵐ : ∀ x y → h (x ⊔ᵐ y) ≡ (h x || h y)
+  h-⊔ᵐ x y =
+    eqB-sound _ _
+      (every-sound (λ y → eqB (h (x ⊔ᵐ y)) (h x || h y))
+        (every-sound (λ x → every (λ y → eqB (h (x ⊔ᵐ y)) (h x || h y))) refl x) y)
+
+  -- The value of x: a when both literals of x are in the clause, b when
+  -- neither is, and otherwise the endpoint that makes the present one true.
+  pick : Bool → Bool → M
+  pick true true = a
+  pick false false = b
+  pick true false = l
+  pick false true = o
+
+  split : Clause → ℕ → M
+  split c x = pick (has (lit x true) c) (has (lit x false) c)
+
+  h-positive : ∀ p q → h (pick p q) ≡ p
+  h-positive true true = refl
+  h-positive false false = refl
+  h-positive true false = refl
+  h-positive false true = refl
+
+  h-negative : ∀ p q → h (¬ᵐ (pick p q)) ≡ q
+  h-negative true true = refl
+  h-negative false false = refl
+  h-negative true false = refl
+  h-negative false true = refl
+
+  h-literal : ∀ c t → h (literal (split c) t) ≡ has t c
+  h-literal c (lit x true) = h-positive (has (lit x true) c) (has (lit x false) c)
+  h-literal c (lit x false) = h-negative (has (lit x true) c) (has (lit x false) c)
+
+  h-clause : ∀ c d → h (clause (split c) d) ≡ within d c
+  h-clause c [] = refl
+  h-clause c (t ∷ d) =
+    trans (h-⊓ᵐ (literal (split c) t) (clause (split c) d))
+      (cong₂ _&&_ (h-literal c t) (h-clause c d))
+
+  h-value : ∀ c g → h (value (split c) g) ≡ some c g
+  h-value c [] = refl
+  h-value c (d ∷ g) =
+    trans (h-⊔ᵐ (clause (split c) d) (value (split c) g))
+      (cong₂ _||_ (h-clause c d) (h-value c g))
+
+  -- A clause holds all of its own literals.
+  ||-true : ∀ x → (x || true) ≡ true
+  ||-true true = refl
+  ||-true false = refl
+
+  ==-refl : ∀ n → (n == n) ≡ true
+  ==-refl zero = refl
+  ==-refl (suc n) = ==-refl n
+
+  lit-eq-refl : ∀ t → lit-eq t t ≡ true
+  lit-eq-refl (lit x true) rewrite ==-refl x = refl
+  lit-eq-refl (lit x false) rewrite ==-refl x = refl
+
+  has-there : ∀ t s c → has t c ≡ true → has t (s ∷ c) ≡ true
+  has-there t s c e rewrite e = ||-true (lit-eq t s)
+
+  within-there : ∀ s d c → within d c ≡ true → within d (s ∷ c) ≡ true
+  within-there s [] c _ = refl
+  within-there s (t ∷ d) c e
+    rewrite has-there t s c (&&-left e) = within-there s d c (&&-right {has t c} e)
+
+  within-self : ∀ c → within c c ≡ true
+  within-self [] = refl
+  within-self (t ∷ c) rewrite lit-eq-refl t = within-there t c c (within-self c)
+
+  data Empty : Set where
+
+  data Either′ (A B : Set) : Set where
+    left′ : A → Either′ A B
+    right′ : B → Either′ A B
+
+  record Separator (f g : Form) : Set where
+    constructor separator
+    field
+      {clause-of} : Clause
+      holds : some clause-of f ≡ true
+      misses : some clause-of g ≡ false
+
+  &&-false : ∀ x {y} → (x && y) ≡ false → Either′ (x ≡ false) (y ≡ false)
+  &&-false true e = right′ e
+  &&-false false _ = left′ refl
+
+  some-self : ∀ c f → some c (c ∷ f) ≡ true
+  some-self c f rewrite within-self c = refl
+
+  some-there : ∀ c d f → some c f ≡ true → some c (d ∷ f) ≡ true
+  some-there c d f e rewrite e = ||-true (within d c)
+
+  separator-there : ∀ {c f g} → Separator f g → Separator (c ∷ f) g
+  separator-there {c} {f} (separator {d} h m) = separator (some-there d c f h) m
+
+  below-separator : ∀ f g → below f g ≡ false → Separator f g
+  below-separator [] g ()
+  below-separator (c ∷ f) g e with &&-false (some c g) e
+  ... | left′ m = separator (some-self c f) m
+  ... | right′ r = separator-there (below-separator f g r)
+
+  clash : ∀ {x : Bool} → x ≡ true → x ≡ false → Empty
+  clash refl ()
+
+  -- A failed `below` has a valuation that separates the two sides.
+  below-complete : ∀ f g → (∀ ρ → value ρ f ≡ value ρ g) → below f g ≡ true
+  below-complete f g same = settle (below f g) refl
+    where
+      settle : ∀ r → below f g ≡ r → r ≡ true
+      settle true _ = refl
+      settle false e with below-separator f g e
+      ... | separator {c} holds misses =
+        absurd (clash
+          (trans (sym (h-value c g))
+            (trans (sym (cong h (same (split c)))) (trans (h-value c f) holds)))
+          misses)
+        where
+          absurd : ∀ {A : Set} → Empty → A
+          absurd ()
+
+  convertible-complete : ∀ e f → (∀ ρ → ⟦ e ⟧ ρ ≡ ⟦ f ⟧ ρ) → convertible e f ≡ true
+  convertible-complete e f same
+    rewrite below-complete (form e true) (form f true)
+              (λ ρ → trans (form-sound e true ρ) (trans (same ρ) (sym (form-sound f true ρ))))
+          | below-complete (form f true) (form e true)
+              (λ ρ → trans (form-sound f true ρ) (trans (sym (same ρ)) (sym (form-sound e true ρ))))
+    = refl
+
+  -- `i ∨ ~ i` is not `i1`, and `i ∧ ~ i` is not `i0`.
+  _ : convertible (atom 0 ∨ ~ atom 0) i1 ≡ false
+  _ = refl
+
+  _ : convertible (atom 0 ∧ ~ atom 0) i0 ≡ false
+  _ = refl
+
+  _ : ⟦ atom 0 ∨ ~ atom 0 ⟧ (λ _ → a) ≡ a
+  _ = refl
+
+  -- De Morgan's laws and distributivity are conversions.
+  _ : convertible (~ (atom 0 ∧ atom 1)) (~ atom 0 ∨ ~ atom 1) ≡ true
+  _ = refl
+
+  _ : convertible (atom 0 ∧ (atom 1 ∨ atom 2)) ((atom 0 ∧ atom 1) ∨ (atom 0 ∧ atom 2)) ≡ true
+  _ = refl
+
+  _ : convertible (atom 0 ∨ (atom 0 ∧ atom 1)) (atom 0) ≡ true
+  _ = refl
