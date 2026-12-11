@@ -58,7 +58,7 @@ let rewrite e p ctx (equation : Parse.expr) rhs =
         ("rewrite needs a proof of an equation, but this has type "
        ^ show e ctx other)
 
-let with_item e ctx (with_ : Parse.with_expr) =
+let with_item e ctx ~prefix (with_ : Parse.with_expr) =
   let expr = with_.expression in
   let term, type_ = Expression.infer e ctx expr in
   let term, type_ = Heads.insert_implicit e ctx term type_ in
@@ -75,9 +75,16 @@ let with_item e ctx (with_ : Parse.with_expr) =
             fail e expr.first
               "cannot determine the universe of this with-expression")
   in
+  let value = eval e ctx term in
+  (if prefix <> 0 then
+     match Core.force e.core value with
+     | VRigid (slot, []) when slot < prefix ->
+         fail e expr.first
+           "cannot with on a variable bound outside this definition"
+     | _ -> ());
   {
     item_term = term;
-    item_value = eval e ctx term;
+    item_value = value;
     item_type = type_;
     item_equation = equation;
   }
@@ -119,7 +126,7 @@ let with_ e p ctx (rhs : rhs) =
       let items, patterns, rest, rewrites =
         group [ first ] [ pattern_of e ctx written ] rest
       in
-      let items = List.map (with_item e ctx) items in
+      let items = List.map (with_item e ctx ~prefix:p.flexible) items in
       let inline_count = List.length patterns in
       let inline_names =
         if rest = [] && rewrites = [] then []
@@ -165,7 +172,7 @@ let with_ e p ctx (rhs : rhs) =
           in
           [ add 0 row patterns ])
   | ordinary ->
-      let items = List.map (with_item e ctx) ordinary in
+      let items = List.map (with_item e ctx ~prefix:p.flexible) ordinary in
       abstract ~captures e p ctx node.token items
         (fun _ inherited _ _ exposed ->
           List.map

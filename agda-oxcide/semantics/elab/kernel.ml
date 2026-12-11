@@ -7,6 +7,7 @@ open Metas
    syntactically, so its result is checked again before it is trusted. *)
 
 exception Ill_typed of string
+exception Unsolved_metavariable
 
 let rec core_infer e ctx term =
   match term with
@@ -33,9 +34,9 @@ let rec core_infer e ctx term =
                       ^ " is applied but is not a function type")))
             (core_infer e ctx head) arguments)
   | Pi (binder, domain, codomain) ->
-      let domain_sort = core_sort e ctx domain in
+      let domain_sort = infer_sort e ctx domain in
       let inner = bind e ctx "" binder (eval e ctx domain) in
-      let codomain_sort = core_sort e inner codomain in
+      let codomain_sort = infer_sort e inner codomain in
       VSort (Core.pi_sort e.core ctx.level domain_sort codomain_sort)
   | Sort (Universe level | Proposition level) ->
       core_check e ctx level (VDef (Core.level_type, []));
@@ -68,10 +69,10 @@ let rec core_infer e ctx term =
       | Some type_ -> type_
       | None ->
           raise (Ill_typed "a projection from a value that is not a record"))
-  | Meta _ -> raise (Ill_typed "an unsolved metavariable")
+  | Meta _ -> raise Unsolved_metavariable
   | Lam _ | Con _ -> raise (Ill_typed "this term needs an expected type")
 
-and core_sort e ctx term =
+and infer_sort e ctx term =
   match Core.force e.core (core_infer e ctx term) with
   | VSort sort -> sort
   | other -> raise (Ill_typed (show e ctx other ^ " is not a sort"))
@@ -154,11 +155,20 @@ and core_check e ctx term expected =
       | Def id, _ when id = Core.erased -> ()
       | _ -> agree (core_infer e ctx term))
 
+let core_sort e ctx term =
+  try infer_sort e ctx term
+  with Unsolved_metavariable -> raise (Ill_typed "an unsolved metavariable")
+
+let sort_is_known e ctx term =
+  match infer_sort e ctx term with
+  | _ -> true
+  | exception Unsolved_metavariable -> false
+
 let verify e ctx term expected =
   let depth = Core.depth e.core in
   try
     core_check e ctx term expected;
     true
-  with Ill_typed _ | Internal _ ->
+  with Ill_typed _ | Internal _ | Unsolved_metavariable ->
     Core.restore_depth e.core depth;
     false

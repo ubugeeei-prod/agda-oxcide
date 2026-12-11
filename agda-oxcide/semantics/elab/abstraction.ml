@@ -297,10 +297,15 @@ let abstract ?(inline_count = 0) ?(captures = []) e (p : problem) ctx token
       entries (move total !target)
   in
   let outer = truncate ctx prefix in
-  (try ignore (Kernel.core_sort e outer auxiliary_type)
-   with Kernel.Ill_typed reason ->
-     fail e token
-       ("the type of the generated with-function is not well-formed: " ^ reason));
+  let ill_formed reason =
+    fail e token
+      ("the type of the generated with-function is not well-formed: " ^ reason)
+  in
+  let validate term =
+    try Kernel.sort_is_known e outer term
+    with Kernel.Ill_typed reason -> ill_formed reason
+  in
+  let checked = validate auxiliary_type in
   e.auxiliaries <- e.auxiliaries + 1;
   let name =
     Printf.sprintf "%s-with-%d"
@@ -430,6 +435,15 @@ let abstract ?(inline_count = 0) ?(captures = []) e (p : problem) ctx token
   e.nesting <- e.nesting + 1;
   let tree = Clauses.compile e problem in
   e.nesting <- e.nesting - 1;
+  (* Branch bodies can solve an inferred result type. Validate the resolved
+     telescope before publishing the auxiliary function. *)
+  if not checked then (
+    Metas.settle e;
+    let type_ = quote e outer (eval e outer auxiliary_type) in
+    if not (validate type_) then ill_formed "an unsolved metavariable";
+    let global = Core.global core auxiliary in
+    global.type_ <- close outer type_;
+    global.type_value <- Core.eval core [] global.type_);
   let tree =
     List.fold_left (fun tree term -> Bound (term, tree)) tree !definitions
   in

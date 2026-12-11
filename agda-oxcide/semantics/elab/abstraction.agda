@@ -7,6 +7,17 @@ open import Agda.Builtin.Bool using (Bool; true; false)
 open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.List using (List; []; _∷_)
 
+select-inferred : ℕ → ℕ
+select-inferred n = select n
+  where
+  select : ℕ → _
+  select m with m == zero
+  ... | true = zero
+  ... | false = m
+
+selected-value : select-inferred 3 ≡ 3
+selected-value = refl
+
 fold : (ℕ → ℕ → ℕ) → List ℕ → ℕ
 fold f [] = zero
 fold f (x ∷ xs) = f x (fold f xs)

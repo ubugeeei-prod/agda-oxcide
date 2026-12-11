@@ -5,6 +5,50 @@ open Source_cases
 let () =
   describe "abstraction" @@ fun it ->
   let not = "not : Bool → Bool\nnot true = false\nnot false = true\n" in
+  it "should infer a local with-function result from its branches" (fun () ->
+      let select branches =
+        {|open import Agda.Builtin.Nat using (_==_)
+
+select : ℕ → ℕ
+select n = helper n
+  where
+  helper : ℕ → _
+  helper m with m == 0
+|}
+        ^ branches
+      in
+      accepts
+        (select
+           {|
+  ... | true = 0
+  ... | false = m
+
+selected : select 3 ≡ 3
+selected = refl
+|});
+      rejects (select {|
+  ... | true = 0
+  ... | false = true
+|}) "!=<";
+      rejects
+        (select {|
+  ... | true = _
+  ... | false = _
+|})
+        "unsolved metavariable");
+  it "should reject abstraction over a parameter of the enclosing clause"
+    (fun () ->
+      rejects
+        {|
+select : ℕ → ℕ
+select n = helper n
+  where
+  helper : ℕ → _
+  helper m with n
+  ... | zero = m
+  ... | suc predecessor = predecessor
+|}
+        "cannot with on a variable bound outside this definition");
   it "should ensure that the goal is generalized over the value" (fun () ->
       accepts
         (not
