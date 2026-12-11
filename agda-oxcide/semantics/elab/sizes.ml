@@ -330,8 +330,12 @@ let rec full_telescope term =
       ((binder, domain) :: rest, target)
   | _ -> ([], term)
 
-(* Whether a type term is [Size] itself. *)
+(* Whether a type term is [Size] itself, or [Size< u]. *)
 let is_size_term e = function Def id -> is_builtin e "SIZE" id | _ -> false
+
+let is_size_lt_term e = function
+  | App (Def id, _) -> is_builtin e "SIZELT" id
+  | _ -> false
 
 let rec polarities e id =
   match Ids.find_opt e.session.polarities id with
@@ -393,12 +397,15 @@ and compute e id (info : datatype) =
       Nonvariant info.constructors
   in
   (* Whether variable [k] of the type's telescope is used in a later part
-     of the telescope ([dependentPolarity]). *)
+     of the telescope whose own argument is used ([dependentPolarity],
+     which ignores nonvariant arguments). *)
   let used_later k =
     let rec go position = function
       | [] -> false
       | (_, domain) :: rest ->
-          (position > k && Core.free_in (position - k - 1) domain)
+          position > k
+          && current.(position) <> Nonvariant
+          && Core.free_in (position - k - 1) domain
           || go (position + 1) rest
     in
     let _, target = full_telescope type_ in
@@ -410,7 +417,8 @@ and compute e id (info : datatype) =
       (fun k (_, domain) ->
         if k < parameters then
           next.(k) <-
-            (if not (is_size_term e domain) then Invariant
+            (if not (is_size_term e domain || is_size_lt_term e domain) then
+               Invariant
              else if used_later k then Invariant
              else parameter_polarity current k)
         else next.(k) <- Invariant)
@@ -501,12 +509,16 @@ let open_sort e level =
 let size_sort e ctx inferred expected =
   active e
   &&
-  match (Core.force e.core inferred, Core.force e.core expected) with
-  | VSort VSize_universe, VSort (VUniverse level) -> (
+  match (Core.force e.core inferred, expected) with
+  | VSort VSize_universe, VSort (VUniverse (VFlex (meta, _) as level))
+    when Ids.mem e.session.open_sorts meta -> (
+      (* The level may already be settled by the sort of the function type
+         the binder belongs to, which SizeUniv leaves at its codomain's. *)
       match Core.force e.core level with
-      | VFlex (meta, _) when Ids.mem e.session.open_sorts meta ->
+      | VFlex _ ->
           Core.equate e.core ctx.level level Core.zero_level;
           true
+      | VLevel (0, []) -> true
       | _ -> false)
   | _ -> false
 
@@ -679,10 +691,12 @@ let rec solver_expression e value =
       | Some (Size_solver.Const n, meta) -> Some (Const (n + 1), meta)
       | None -> None)
   | VRigid (level, []) -> Some (Size_solver.Rigid (level, 0), None)
-  | VFlex (meta, spine) -> (
-      match old_size_expression e (VFlex (meta, spine)) with
-      | Some _ -> Some (Size_solver.Flex (meta, 0), Some (meta, spine))
-      | None -> None)
+  | VFlex (meta, spine)
+    when List.for_all (function EApp _ -> true | EProj _ -> false) spine ->
+      (* Upstream's metavariables are applied to variables only. agx's can
+         also be applied to the values of definitions in scope; the
+         solution is assigned by unification all the same. *)
+      Some (Size_solver.Flex (meta, 0), Some (meta, spine))
   | _ -> None
 
 (* [getSizeHypotheses]: [j < u] for every [j : Size< u] of the context. *)
@@ -712,7 +726,7 @@ let size_meta e (obligation : obligation) =
   match Core.force e.core obligation.obligation_meta with
   | VFlex (meta, spine)
     when Option.is_some (size_type e obligation.obligation_type) ->
-      Some (meta, spine, obligation.obligation_ctx)
+      Some (meta, spine)
   | _ -> None
 
 (* Retry a comparison now that metavariables may be solved; it may wait
@@ -729,15 +743,58 @@ let check_solved e (c : size_constraint) =
       c.size_right
   with Mismatch -> cannot_solve e c ""
 
-let assign e ctx (meta, spine) value =
+(* Give a size metavariable a solution of the solver: ∞, or a variable
+   among its arguments plus successors ([assignMeta]). A variable it is not
+   applied to makes the solution ∞, as upstream. The solution is installed
+   directly: the arguments need not be distinct variables. *)
+let assign e (meta, spine) expression =
   if not (Core.meta_solved e.core meta || Core.meta_frozen e.core meta) then
-    try Core.equate e.core ctx.level (VFlex (meta, spine)) value
-    with Mismatch -> raise (Internal "size solution")
+    let arguments = List.rev spine in
+    let count = List.length arguments in
+    let position level =
+      let rec find index = function
+        | [] -> None
+        | EApp value :: rest -> (
+            match Core.force e.core value with
+            | VRigid (found, []) when found = level -> Some index
+            | _ -> find (index + 1) rest)
+        | EProj _ :: rest -> find (index + 1) rest
+      in
+      find 0 arguments
+    in
+    let rec successors n term =
+      if n <= 0 then term
+      else
+        match builtin e "SIZESUC" with
+        | Some id -> successors (n - 1) (App (Def id, term))
+        | None -> raise (Internal "SIZESUC")
+    in
+    let infinite =
+      match builtin e "SIZEINF" with
+      | Some id -> Def id
+      | None -> raise (Internal "SIZEINF")
+    in
+    let body =
+      match expression with
+      | Size_solver.Rigid (level, n) -> (
+          match position level with
+          | Some index -> successors n (Var (count - 1 - index))
+          | None -> infinite)
+      | _ -> infinite
+    in
+    let rec wrap count term =
+      if count = 0 then term
+      else wrap (count - 1) (Lam (Core.explicit "x", term))
+    in
+    Core.set_solution e.core meta (Core.eval e.core [] (wrap count body))
 
 (* [solveSizeConstraints]. With [default], metavariables that remain
-   unsolved become ∞ ([DefaultToInfty]). *)
-let solve e ~default =
-  if active e && (!(e.size_constraints) <> [] || default) then (
+   unsolved become ∞ ([DefaultToInfty]). Unconstrained size metavariables
+   that are [due] become ∞ as well: agx requires the metavariables of a
+   local definition to be solved when it is finished, where upstream
+   leaves them to the enclosing declaration, which sets them to ∞. *)
+let solve ?(due = fun _ -> false) e ~default =
+  if active e then (
     let constraints = List.rev !(e.size_constraints) in
     e.size_constraints := [];
     let converted =
@@ -786,13 +843,17 @@ let solve e ~default =
              c.size_ctx)
             members
         in
-        List.iter
-          (fun (c, _, _) ->
-            if
+        (* Upstream casts each constraint to the longest context of its
+           cluster and leaves out those it cannot cast; they are compared
+           again afterwards. agx casts a context only into an extension of
+           it. *)
+        let members, uncastable =
+          List.partition
+            (fun (c, _, _) ->
               drop (longest.level - c.size_ctx.level) longest.types
-              != c.size_ctx.types
-            then cannot_solve e c "the constraints live in unrelated contexts")
-          members;
+              == c.size_ctx.types)
+            members
+        in
         let spines = List.concat_map (fun (_, _, metas) -> metas) members in
         match
           try
@@ -807,28 +868,12 @@ let solve e ~default =
         | Ok solution ->
             List.iter
               (fun (meta, expression) ->
-                let spine = List.assoc meta spines in
-                let arguments =
-                  List.filter_map
-                    (function
-                      | EApp value -> (
-                          match Core.force e.core value with
-                          | VRigid (level, []) -> Some level
-                          | _ -> None)
-                      | EProj _ -> None)
-                    spine
-                in
-                let value =
-                  match expression with
-                  | Size_solver.Infinity -> infinity e
-                  | Rigid (level, n) when List.mem level arguments ->
-                      successors e n (VRigid (level, []))
-                  | Rigid _ -> infinity e
-                  | Const _ | Flex _ ->
-                      let c, _, _ = List.hd members in
-                      cannot_solve e c "no size solves it"
-                in
-                assign e longest (meta, spine) value)
+                match expression with
+                | Size_solver.Infinity | Rigid _ ->
+                    assign e (meta, List.assoc meta spines) expression
+                | Const _ | Flex _ ->
+                    let c, _, _ = List.hd members in
+                    cannot_solve e c "no size solves it")
               solution;
             let unsolved =
               List.filter (fun id -> not (Core.meta_solved e.core id)) ids
@@ -838,21 +883,22 @@ let solve e ~default =
               List.iter
                 (fun id ->
                   if not (Core.meta_frozen e.core id) then
-                    assign e longest (id, List.assoc id spines) (infinity e))
+                    assign e (id, List.assoc id spines) Size_solver.Infinity)
                 unsolved;
             if List.for_all (Core.meta_solved e.core) ids then
               List.iter (fun (c, _, _) -> check_solved e c) members
-            else List.iter (fun (c, _, _) -> retry e c) members)
+            else List.iter (fun (c, _, _) -> retry e c) members;
+            List.iter (fun (c, _, _) -> retry e c) uncastable)
       (List.rev !clusters);
     (* Constraints outside the solver's format are compared again. *)
     List.iter (function c, None -> retry e c | _, Some _ -> ()) converted;
-    if default then
-      List.iter
-        (fun obligation ->
-          match size_meta e obligation with
-          | Some (meta, spine, ctx)
-            when (not (List.mem meta !constrained))
-                 && not (Core.meta_frozen e.core meta) ->
-              assign e ctx (meta, spine) (infinity e)
-          | _ -> ())
-        e.obligations)
+    List.iter
+      (fun obligation ->
+        match size_meta e obligation with
+        | Some (meta, spine)
+          when (default || due meta)
+               && (not (List.mem meta !constrained))
+               && not (Core.meta_frozen e.core meta) ->
+            assign e (meta, spine) Size_solver.Infinity
+        | _ -> ())
+      e.obligations)

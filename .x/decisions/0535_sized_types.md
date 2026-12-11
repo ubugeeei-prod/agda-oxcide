@@ -56,10 +56,23 @@ datatype by `sizePolarity`. Other arguments, such as the element type of a
 sized list, are compared for equality. This is a deliberate deviation that
 can reject a program Agda accepts, never the other way.
 
-Constraints from contexts that are not extensions of one another are not
-cast to a common context, as upstream's `castConstraintToCurrentContext`
-does by matching variable names; agx refuses them. A solution that is a
-bare constant is refused, where upstream would fail an internal assertion.
+Upstream casts every constraint of a cluster into its longest context,
+matching variables by name when the context is unrelated, and leaves out
+those it cannot cast. agx casts a constraint only into an extension of its
+own context and leaves out the others; they are compared again afterwards,
+as upstream's are. A solution is installed directly as the variable among
+the metavariable's arguments, since agx's metavariables can be applied to
+the values of local definitions, not only to distinct variables. agx also
+requires the metavariables of a local definition to be solved when it is
+finished, where upstream leaves them to the enclosing declaration, which
+sets the unconstrained ones to `∞`; agx sets those of the local definition
+to `∞` when it is finished. A solution that is a bare constant is refused,
+where upstream would fail an internal assertion.
+
+A postfix projection `t .π` of a term whose type is still unknown makes
+that type the projection's record applied to new metavariables, as the
+application of the projection function does in Agda (`n .force` in the
+constructor types of `Codata.Sized.Conat`).
 
 ## Known inconsistency
 
@@ -81,12 +94,24 @@ rely on `∞ < ∞`.
   the same size; agx rejected none that Agda accepted wrongly and accepted
   none that Agda rejected.
 - Unit cases in `sizes_test.ml` and `lib/size_solver/size_solver_test.ml`.
-- In the standard library, `Size`, `Codata.Sized.Thunk`, and
-  `Codata.Sized.M` check.
+- Standard-library corpus on a 32-vCPU testbox: the first step checked
+  859 of 1,187 modules instead of 850, losing none: `Size`,
+  `Codata.Sized.Thunk`, `Codata.Sized.M`, `Relation.Unary.Sized`,
+  `Data.Tree.Rose`, `Data.Tree.Rose.Properties`, `Data.Tree.Rose.Show`,
+  `Data.Tree.Binary.Show`, and `Text.Tree.Linear`. The second step, which
+  infers records from projections and settles the sizes of local
+  definitions, checked 864, adding `Codata.Sized.Conat`,
+  `Codata.Sized.Conat.Literals`, `Codata.Sized.Delay`, and
+  `Codata.Sized.Delay.Categorical` and `.Effectful`. agda_categories,
+  cubical, agda2hs, and Agda's own library were unchanged in both.
 
 ## Open questions
 
-- Polarities of arguments that are not sizes, as above.
-- `Codata.Sized.Stream` needs constraints from sibling clause contexts to be
-  solved together; `Codata.Sized.Conat` projects a field of a term whose
-  type is still a metavariable.
+- Polarities of arguments that are not sizes, and of types that occur in
+  each other's constructors, as above.
+- `Codata.Sized.Stream` stops at a pattern-matching lambda in a `where`
+  block whose signatures mention a generalized variable: an implicit
+  argument stays unsolved. The same happens without sizes, so it is not a
+  size problem.
+- `Codata.Sized.Conat.Bisimilarity` declares a parameter without a type,
+  which only its constructors determine.

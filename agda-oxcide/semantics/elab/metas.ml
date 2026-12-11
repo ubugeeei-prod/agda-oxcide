@@ -688,7 +688,10 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
     (* Size metavariables are solved once the declaration is checked;
        outside a local block, those left unconstrained become ∞. *)
     if !(e.size_constraints) <> [] || Sizes.active e then (
-      Sizes.solve e ~default:(e.nesting = 0 && e.deferred = []);
+      Sizes.solve
+        ~due:(fun meta -> meta >= mark)
+        e
+        ~default:(e.nesting = 0 && e.deferred = []);
       settle_and_retry ());
     if e.nesting = 0 && e.deferred = [] && e.erased_instances <> [] then (
       let first = Core.meta_count e.core in

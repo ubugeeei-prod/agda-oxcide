@@ -22,6 +22,24 @@ record Stream (i : Size) (A : Set) : Set where
 open Stream
 |}
   in
+  let postulated =
+    {|open import Agda.Builtin.Size
+postulate
+  P : Size → Set
+  f : Size → Size
+|}
+  in
+  let thunks =
+    {|open import Agda.Builtin.Size
+record Thunk (F : Size → Set) (i : Size) : Set where
+  coinductive
+  field force : {j : Size< i} → F j
+open Thunk
+data Conat (i : Size) : Set where
+  zero : Conat i
+  suc  : Thunk Conat i → Conat i
+|}
+  in
   it "should ensure that the size builtins need --sized-types" (fun () ->
       rejects "{-# BUILTIN SIZEUNIV SizeUniv #-}\n" "--sized-types needed";
       rejects "open import Agda.Builtin.Size\n" "InfectiveImport";
@@ -100,4 +118,186 @@ swap l r = node r l
        ^ "bad : {i : Size} {A : Set} → A → Stream i A\n\
           hd (bad a) = a\n\
           tl (bad {i} a) = bad {i} a\n")
-        "termination")
+        "termination");
+  it "should compare sizes by their maximum views, as Agda does" (fun () ->
+      accepts ~options:sized (postulated ^ "g : P (↑ ∞) → P ∞\ng p = p\n");
+      accepts ~options:sized
+        (postulated
+       ^ "g : (i j : Size) → P (i ⊔ˢ j) → P (j ⊔ˢ i)\ng i j p = p\n");
+      rejects ~options:sized
+        (postulated ^ "g : (i : Size) → P i → P ∞\ng i p = p\n")
+        "!=<";
+      rejects ~options:sized
+        (postulated ^ "g : (i : Size) → P ∞ → P i\ng i p = p\n")
+        "!=<";
+      rejects ~options:sized
+        (postulated ^ "g : (i : Size) → P ∞ → P (f i)\ng i p = p\n")
+        "!=<";
+      accepts ~options:sized
+        (postulated ^ "g : (i : Size) → P (i ⊔ˢ (↑ i)) → P (↑ i)\ng i p = p\n");
+      accepts ~options:sized
+        (postulated ^ "g : (i : Size) → P (i ⊔ˢ ∞) → P ∞\ng i p = p\n");
+      accepts ~options:sized
+        (naturals ^ "g : (i j : Size) → SNat i → SNat (i ⊔ˢ j)\ng i j n = n\n");
+      accepts ~options:sized
+        (naturals
+       ^ "g : (i j : Size) → SNat ((↑ i) ⊔ˢ i) → SNat (↑ i)\ng i j n = n\n"));
+  it "should ensure that a bounded size is below its bound" (fun () ->
+      accepts ~options:sized
+        (naturals
+       ^ "g : (i : Size) (j : Size< i) → SNat (↑ j) → SNat i\ng i j n = n\n");
+      rejects ~options:sized
+        (naturals
+       ^ "g : (i : Size) (j : Size< i) → SNat (↑ ↑ j) → SNat i\ng i j n = n\n")
+        "!=<";
+      accepts ~options:sized
+        (naturals
+       ^ "g : (i : Size) (j : Size< i) (k : Size< j) → SNat k → SNat i\n\
+          g i j k n = n\n");
+      accepts ~options:sized
+        (naturals ^ "g : (i : Size) (j : Size< i) → Size< (↑ i)\ng i j = j\n");
+      rejects ~options:sized
+        (naturals
+       ^ "g : (i : Size) → (Size< i → SNat ∞) → Size< (↑ i) → SNat ∞\n\
+          g i h k = h k\n")
+        "!=<";
+      accepts ~options:sized (naturals ^ "g : Size → Size< ∞\ng i = i\n");
+      rejects ~options:sized
+        (postulated ^ "g : (i : Size) → Size< (↑ (f i))\ng i = f i\n")
+        "!=<";
+      rejects ~options:sized
+        (naturals
+       ^ "g : (i : Size) → SNat ∞\n\
+          h : (i : Size) (j : Size< i) → SNat ∞\n\
+          g i = h i i\n\
+          h i j = g j\n")
+        "!=<");
+  it "should ensure that function domains are contravariant" (fun () ->
+      accepts ~options:sized
+        (naturals
+       ^ "g : (i : Size) → (SNat ∞ → SNat ∞) → SNat i → SNat ∞\ng i h = h\n");
+      rejects ~options:sized
+        (naturals
+       ^ "g : (i : Size) → (SNat i → SNat ∞) → SNat ∞ → SNat ∞\ng i h = h\n")
+        "!=<");
+  it "should give polarities only to arguments that are sizes" (fun () ->
+      accepts ~options:sized
+        (naturals
+       ^ "data D (i : Size) : Set where\n\
+         \  c : D i\n\
+          h : (i j : Size) → D i → D j\n\
+          h i j d = d\n");
+      accepts ~options:sized
+        (naturals
+       ^ "data D (i : Size) (k : Size< i) : Set where\n\
+         \  c : D i k\n\
+          h : (i : Size) (k : Size< i) → D i k → D ∞ k\n\
+          h i k d = d\n");
+      rejects ~options:sized
+        (naturals
+       ^ "data D : Size → Set where\n\
+         \  c : (i : Size) → (Size< i → SNat ∞) → D (↑ i)\n\
+          h : (i : Size) → D i → D ∞\n\
+          h i d = d\n")
+        "!=<";
+      rejects ~options:sized
+        (naturals
+       ^ "data D : Size → Set where\n\
+         \  c : (i : Size) → SNat i → D (i ⊔ˢ i)\n\
+          h : (i : Size) → D i → D ∞\n\
+          h i d = d\n")
+        "!=<";
+      (* A type met again in its own mutual block counts as invariant: a
+         deliberate deviation that rejects what Agda accepts. *)
+      rejects ~options:sized
+        (naturals
+       ^ "data A (i : Size) : Set\n\
+          data B (i : Size) : Set\n\
+          data A i where\n\
+         \  a : B i → A i\n\
+         \  a0 : A i\n\
+          data B i where\n\
+         \  b : A i → B i\n\
+          h : (i : Size) → A i → A ∞\n\
+          h i x = x\n")
+        "!=<";
+      accepts ~options:sized
+        (naturals
+       ^ "data D (i : Size) : Set where\n\
+         \  c : (SNat i → SNat ∞) → D i\n\
+          h : (i : Size) → D ∞ → D i\n\
+          h i d = d\n");
+      rejects ~options:sized
+        (naturals
+       ^ "data D (F : Size → Set) (i : Size) : Set where\n\
+         \  c : F i → D F i\n\
+          h : (i : Size) → D SNat i → D SNat ∞\n\
+          h i d = d\n")
+        "!=<");
+  it "should ensure that thunks of sizes are productive" (fun () ->
+      accepts ~options:sized
+        (thunks
+       ^ "_⊕_ : {i : Size} → Conat i → Conat i → Conat i\n\
+          zero ⊕ n = n\n\
+          suc m ⊕ n = suc λ where .force → m .force ⊕ n\n");
+      rejects ~options:sized
+        (thunks
+       ^ "bad : {i : Size} → Conat i\n\
+          bad {i} = suc λ where .force {j} → bad {i}\n")
+        "termination checking failed";
+      accepts ~options:sized
+        (thunks
+       ^ "data Fin : Conat ∞ → Set where\n\
+         \  zero : Fin zero\n\
+         \  suc : ∀ {n} → Fin (n .force) → Fin (suc n)\n");
+      accepts ~options:sized
+        (streams
+       ^ "map : {i : Size} {A B : Set} → (A → B) → Stream i A → Stream i B\n\
+          hd (map f s) = f (hd s)\n\
+          tl (map f s) = map f (tl s)\n");
+      accepts ~options:sized
+        (streams
+       ^ "repeat : {i : Size} {A : Set} → A → Stream i A\n\
+          hd (repeat a) = a\n\
+          tl (repeat {i} a) {j} = repeat {j} a\n"));
+  it "should ensure that a larger size is no decrease" (fun () ->
+      rejects ~options:sized
+        (naturals ^ "g : (i : Size) → SNat i → SNat ∞\ng i n = g (↑ i) n\n")
+        "termination checking failed";
+      accepts ~options:sized
+        (naturals
+       ^ "g : (i : Size) → SNat i → SNat ∞\n\
+          g .(↑ i) (zero {i}) = zero\n\
+          g .(↑ ↑ i) (suc {.(↑ i)} (suc {i} n)) = g (↑ i) (suc n)\n\
+          g .(↑ ↑ i) (suc {.(↑ i)} (zero {i})) = zero\n"));
+  it "should ensure that open sizes and sorts are settled" (fun () ->
+      accepts ~options:sized
+        (naturals ^ "g : SNat ∞\ng = h where\n  h : SNat ∞\n  h = zero\n");
+      rejects ~options:sized
+        (naturals
+       ^ "g : (i : Size) (j k : Size< i) → SNat j → SNat k → SNat i\n\
+          g i j k m n = suc′ m n where\n\
+         \  suc′ : {l : Size} → SNat l → SNat l → SNat (↑ l)\n\
+         \  suc′ a b = suc a\n")
+        "Cannot solve size constraints";
+      accepts ~options:sized
+        (naturals
+       ^ "All : (Size → Set) → Set\n\
+          All F = ∀ {i} → F i\n\
+          x : All SNat → SNat ∞\n\
+          x a = a\n");
+      accepts ~options:sized (naturals ^ "T : Set → SizeUniv\nT A = Size\n"));
+  it "should ensure that a size the solver does not understand waits" (fun () ->
+      rejects ~options:sized
+        (postulated
+       ^ "postulate Q : Size → Set\ng : (i : Size) → P i → Q i\ng i p = p\n")
+        "!=<";
+      (* [↑ i ≤ f i] and [↑ j ≤ f i] stay unsolved, as in Agda. *)
+      rejects ~options:sized
+        (postulated ^ "g : (i : Size) → Size< (f i)\ng i = i\n")
+        "Cannot solve size constraints";
+      rejects ~options:sized
+        (postulated ^ naturals
+       ^ "h : (i : Size) (j : Size< (f i)) → SNat j → SNat (f i)\n\
+          h i j n = suc n\n")
+        "Cannot solve size constraints")

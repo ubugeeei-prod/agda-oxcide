@@ -378,4 +378,7 @@ b = refl
         "an ellipsis needs a preceding with clause";
       rejects
         (pair ^ "p : P\np .fst = 0\n... | x = 0\np .snd = 1\n")
-        "an ellipsis needs a preceding with clause")
+        "an ellipsis needs a preceding with clause");
+  it "should ensure that a copattern can project a closed operator" (fun () ->
+      accepts ~options:guarded
+        (stream ^ "⟦_⟧ : ℕ → Stream ℕ\nhd ⟦ n ⟧ = n\ntl ⟦ n ⟧ = ⟦ suc n ⟧\n"))
