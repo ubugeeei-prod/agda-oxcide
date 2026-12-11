@@ -19,6 +19,46 @@ exit with status 1 on every module and compares its compact diagnostics with
 the category's snapshot in `.snap/rejected_<category>.snap`. Agreement on
 rejection is checked; agreement on the reason is reviewed in the snapshot.
 
+`owned/features/` transcribes every feature of the Agda user manual's
+language reference as owned cases, one directory per manual page in reading
+order: `ch01_lexical_structure` to `ch50_foreign_function_interface`. Agda
+rejects a module name part that is a keyword, so eleven directories fuse it
+with the next word, as in `ch08_datatypes` and `ch23_withabstraction`. A case
+is `chNN_<chapter>/exNN_<case>.agda` with module `chNN_<chapter>.exNN_<case>`,
+and the include root is `owned/features`. After any `{-# OPTIONS … #-}`
+pragma, each case begins with a header of `-- key: value` lines:
+
+```agda
+-- feature: data_types/indexed datatypes
+-- expect: reject
+-- agda-error: not strictly positive
+-- note: optional, repeatable
+module ch08_datatypes.ex03_indexed_vector where
+```
+
+`feature` starts with the manual page name (`data_types` or `data-types`) or
+the directory's spelling of it (`datatypes`). `expect` is `accept` or
+`reject`, and a rejected case names one line of pinned Agda's output in
+`agda-error`; Agda wraps long lines at about 80 columns. A `-- key: value`
+line is a field when its key is one of these four or a lowercase compound
+such as the misspelled `agda_error:`, which is an error. Every other comment
+in the block, including wrapped prose that starts with `word:`, is free text.
+The free comments, or else the first comment paragraph after the `module`
+line, explain the case. Cases use only `Agda.Builtin.*` and `Agda.Primitive`,
+and may import cases of their own chapter. The
+[typed parser](../verify/feature_case.mli) rejects any other header, path,
+module name, or import, and that fails every command below.
+
+`./x oracle` checks each case with pinned Agda 2.8.0 as
+`agda --no-libraries -i owned/features <case>`, in a private copy of the case
+and the siblings it imports, so interface files never enter the tree. An
+accepted case must exit 0. A rejected case must exit 42 with its
+`agda-error` text in the output. Any other status, a timeout after 300 s, or
+another Agda version fails as an infrastructure error. `./x oracle --features`
+checks only the feature cases, and `./x oracle --features ch08` (or
+`ch08_datatypes`, `datatypes`, `data_types`) checks one chapter; `--jobs N`
+bounds the concurrent Agda processes (default 4).
+
 The corpus includes the Agda standard library, Cubical, agda-categories,
 agda2hs's Agda libraries, and Agda's primitive modules. The manifest records
 the exact revisions, upstream Agda 2.8.0 smoke entrypoints, and native

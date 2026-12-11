@@ -105,6 +105,15 @@ let () =
       require
         (contains result.stdout "\"lib/size_change\"")
         "the directory was not forwarded");
+  it "should ensure that oracle plans forward the feature filter" (fun () ->
+      let result =
+        invoke [ "--plan"; "oracle"; "--features"; "ch08"; "--jobs"; "2" ]
+      in
+      assert_eq ~expected:(Exec.Exited 0) result.status;
+      require
+        (contains result.stdout
+           "\"oracle\" \"--features\" \"ch08\" \"--jobs\" \"2\"")
+        "the oracle lost its feature flags");
   it "should ensure that coverage plans build and forward" (fun () ->
       let result = invoke [ "--plan"; "cover"; "--missed"; "lib/json" ] in
       assert_eq ~expected:(Exec.Exited 0) result.status;

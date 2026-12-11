@@ -182,6 +182,8 @@ let usage =
    <setup|build|test|check|fmt|fmt-check|oracle|corpus|toolchain|bench|bench-agda|bench-lsp|profile|benchmark|dashboard|mutate|cover|snap>\n\
    Benchmark, profile, corpus, mutate, cover, and snapshot arguments are \
    forwarded unchanged.\n\
+   oracle accepts --features [FILTER] and --jobs N for the owned feature\n\
+   cases.\n\
    check and test accept --full to rerun verification and --no-cache to also \
    bypass cached proofs and Dune's shared build cache.\n\
    dashboard accepts --output PATH for the generated SVG.\n\
@@ -189,11 +191,9 @@ let usage =
    --system uses the current environment without invoking Nix."
 
 let valid = function
-  | [
-      ( "setup" | "build" | "fmt" | "fmt-check" | "oracle" | "toolchain"
-      | "dashboard" );
-    ] ->
+  | [ ("setup" | "build" | "fmt" | "fmt-check" | "toolchain" | "dashboard") ] ->
       true
+  | "oracle" :: _ -> true
   | ("check" | "test") :: flags ->
       List.for_all
         (function "--full" | "--no-cache" -> true | _ -> false)
@@ -362,7 +362,7 @@ let dispatch = function
   | "check" :: arguments -> verify "all" arguments
   | [ "fmt" ] -> opam [ "dune"; "fmt" ]
   | [ "fmt-check" ] -> build [ "@fmt" ]
-  | [ "oracle" ] -> verify "oracle" []
+  | "oracle" :: arguments -> verify "oracle" arguments
   | "corpus" :: arguments ->
       build
         [ "--profile"; "dev"; "agda-oxcide/bin/agx.exe"; ".x/bench/bench.exe" ];

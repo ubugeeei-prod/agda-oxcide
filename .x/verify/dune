@@ -9,6 +9,7 @@
   agx-sexp
   agx-json
   agx-dev.cargo
+  agx-dev.feature_case
   agx-dev.manifest
   agx-exec
   agx-dev.progress
@@ -36,6 +37,16 @@
  (name manifest_test)
  (modules manifest_test)
  (libraries agx-dev.manifest agx-test))
+
+(library
+ (name feature_case)
+ (public_name agx-dev.feature_case)
+ (modules feature_case))
+
+(test
+ (name feature_case_test)
+ (modules feature_case_test)
+ (libraries agx-dev.feature_case agx-test))
 
 (library
  (name cargo)

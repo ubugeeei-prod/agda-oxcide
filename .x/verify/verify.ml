@@ -646,8 +646,300 @@ let check_oracle_fixture agda ~version (fixture : Manifest.fixture) =
         target)
     fixture.entrypoints
 
-let check_oracle agda =
+(* Every fixture names the same pinned Agda, and [agda] must be that release. *)
+let pinned_agda agda =
   let version = String.trim (run [ agda; "--numeric-version" ]) in
+  match
+    List.sort_uniq String.compare
+      (List.map
+         (fun (fixture : Manifest.fixture) -> fixture.oracle_version)
+         (fixtures_from_manifest ()))
+  with
+  | [ pinned ] when pinned = version -> version
+  | [ pinned ] ->
+      fail
+        (Printf.sprintf "%s is Agda %s; the oracle needs pinned Agda %s" agda
+           version pinned)
+  | _ -> fail "the manifest must name exactly one oracle version"
+
+(* Owned feature cases, in path order. A file that is not a valid case fails
+   discovery; chapter READMEs and Agda's ignored interface outputs are
+   skipped. *)
+let feature_cases () =
+  let root = Feature_case.root in
+  let sorted directory =
+    Sys.readdir directory |> Array.to_list |> List.sort String.compare
+  in
+  let errors = ref [] in
+  let cases =
+    if not (Sys.file_exists root) then []
+    else
+      sorted root
+      |> List.concat_map (fun entry ->
+             let directory = Filename.concat root entry in
+             if entry = "README.md" then []
+             else if not (Sys.is_directory directory) then
+               fail ("not a feature chapter directory: " ^ directory)
+             else
+               sorted directory
+               |> List.filter_map (fun name ->
+                      if
+                        suffix ".agdai" name || name = "_build"
+                        || name = "README.md"
+                      then None
+                      else
+                        let path = entry ^ "/" ^ name in
+                        match
+                          Feature_case.parse ~path
+                            (read_file (Filename.concat root path))
+                        with
+                        | Ok case -> Some case
+                        | Error message ->
+                            errors := message :: !errors;
+                            None))
+  in
+  List.iter
+    (fun case ->
+      match Feature_case.dependencies cases case with
+      | Ok _ -> ()
+      | Error message -> errors := message :: !errors)
+    cases;
+  match List.rev !errors with
+  | [] -> cases
+  | errors ->
+      fail
+        (Printf.sprintf "%d invalid feature cases:\n%s" (List.length errors)
+           (String.concat "\n" errors))
+
+let replace_all text ~pattern ~by =
+  let length = String.length pattern in
+  let buffer = Buffer.create (String.length text) in
+  let rec copy position =
+    if position < String.length text then
+      if
+        length > 0
+        && position + length <= String.length text
+        && String.sub text position length = pattern
+      then (
+        Buffer.add_string buffer by;
+        copy (position + length))
+      else (
+        Buffer.add_char buffer text.[position];
+        copy (position + 1))
+  in
+  copy 0;
+  Buffer.contents buffer
+
+(* Remove a directory tree without following symbolic links. *)
+let rec remove_tree path =
+  match (Unix.lstat path).Unix.st_kind with
+  | Unix.S_DIR ->
+      Sys.readdir path
+      |> Array.iter (fun name -> remove_tree (Filename.concat path name));
+      Unix.rmdir path
+  | _ -> Unix.unlink path
+
+type feature_scope = {
+  only_features : bool;
+  filter : string option;
+  jobs : int;
+}
+
+let feature_timeout = 300.
+
+type feature_run = {
+  case : Feature_case.case;
+  directory : string;
+  pid : int;
+  started : float;
+}
+
+(* Check a case and the siblings it imports in a private copy of their
+   chapter, so Agda's interface files never enter the source tree and
+   concurrent checks never share them. *)
+let start_feature agda scratch cases index (case : Feature_case.case) =
+  let directory = Printf.sprintf "%s/%04d" scratch index in
+  let paths =
+    match Feature_case.dependencies cases case with
+    | Ok paths -> paths
+    | Error message -> fail message
+  in
+  List.iter
+    (fun path ->
+      let target = Filename.concat directory path in
+      make_directory (Filename.dirname target);
+      Out_channel.with_open_bin target (fun channel ->
+          output_string channel
+            (read_file (Filename.concat Feature_case.root path))))
+    paths;
+  let descriptor =
+    Unix.openfile
+      (Filename.concat directory "agda.log")
+      [ Unix.O_WRONLY; Unix.O_CREAT; Unix.O_TRUNC ]
+      0o600
+  in
+  let arguments =
+    [|
+      agda;
+      "--no-libraries";
+      "-i";
+      directory;
+      Filename.concat directory case.path;
+    |]
+  in
+  let pid =
+    Fun.protect
+      ~finally:(fun () -> Unix.close descriptor)
+      (fun () ->
+        Unix.create_process agda arguments Unix.stdin descriptor descriptor)
+  in
+  { case; directory; pid; started = Unix.gettimeofday () }
+
+(* Agda's output with the private copy's paths shown at the include root. *)
+let feature_output run =
+  let output = read_file (Filename.concat run.directory "agda.log") in
+  let root = Feature_case.root ^ "/" in
+  (* The canonical path first: it contains the temporary one on macOS. *)
+  replace_all
+    (replace_all output ~pattern:(Unix.realpath run.directory ^ "/") ~by:root)
+    ~pattern:(run.directory ^ "/") ~by:root
+
+let judge_feature run status =
+  let output = feature_output run in
+  let path = Filename.concat Feature_case.root run.case.path in
+  let problem =
+    match (status, run.case.expectation) with
+    | Some (Unix.WEXITED 0), Feature_case.Accept -> None
+    | Some (Unix.WEXITED 42), Reject error when contains output error -> None
+    | Some (Unix.WEXITED 42), Reject error ->
+        Some ("Agda rejected it without the expected error: " ^ error)
+    | Some (Unix.WEXITED 0), Reject _ ->
+        Some "Agda accepted it, but the header expects reject"
+    | Some (Unix.WEXITED 42), Accept ->
+        Some "Agda rejected it, but the header expects accept"
+    | Some (Unix.WEXITED code), _ ->
+        Some (Printf.sprintf "infrastructure failure: Agda exited with %d" code)
+    | Some (Unix.WSIGNALED signal | Unix.WSTOPPED signal), _ ->
+        Some
+          (Printf.sprintf "infrastructure failure: Agda stopped by signal %d"
+             signal)
+    | None, _ ->
+        Some
+          (Printf.sprintf "infrastructure failure: timed out after %.0f s"
+             feature_timeout)
+  in
+  Option.map
+    (fun problem ->
+      let log =
+        Printf.sprintf "%s/feature_%s.log" (log_directory ())
+          (String.map (function '/' -> '_' | byte -> byte) run.case.path)
+      in
+      make_directory (log_directory ());
+      Out_channel.with_open_bin log (fun channel ->
+          output_string channel output);
+      Printf.sprintf "%s: %s; full log: %s\n%s" path problem log
+        (Progress.failure_excerpt ~limit:(excerpt_limit ()) ~stdout:output
+           ~stderr:""))
+    problem
+
+let stop_feature run =
+  (try Unix.kill run.pid Sys.sigkill with Unix.Unix_error _ -> ());
+  ignore (Unix.waitpid [] run.pid)
+
+(* Run the selected cases with at most [jobs] Agda processes and return the
+   problems in path order. *)
+let run_features agda ~jobs cases selected =
+  Exec.with_directory @@ fun scratch ->
+  let pending = ref (List.mapi (fun index case -> (index, case)) selected) in
+  let running = ref [] in
+  let problems = ref [] in
+  let settle run status =
+    Option.iter
+      (fun problem -> problems := (run.case.path, problem) :: !problems)
+      (judge_feature run status);
+    remove_tree run.directory
+  in
+  let rec loop () =
+    while List.length !running < jobs && !pending <> [] do
+      match !pending with
+      | (index, case) :: rest ->
+          pending := rest;
+          running := start_feature agda scratch cases index case :: !running
+      | [] -> ()
+    done;
+    if !running <> [] then (
+      let before = List.length !running in
+      running :=
+        List.filter
+          (fun run ->
+            match Unix.waitpid [ Unix.WNOHANG ] run.pid with
+            | 0, _ ->
+                if Unix.gettimeofday () -. run.started < feature_timeout then
+                  true
+                else (
+                  stop_feature run;
+                  settle run None;
+                  false)
+            | _, status ->
+                settle run (Some status);
+                false)
+          !running;
+      if List.length !running = before then ignore (Unix.select [] [] [] 0.05);
+      loop ())
+  in
+  Fun.protect
+    ~finally:(fun () -> List.iter stop_feature !running)
+    (fun () -> loop ());
+  List.sort (fun (left, _) (right, _) -> String.compare left right) !problems
+  |> List.map snd
+
+let check_features agda ~version scope =
+  let cases = feature_cases () in
+  let chapters =
+    match scope.filter with
+    | None -> Feature_case.chapters
+    | Some filter -> (
+        match
+          List.filter (Feature_case.selects filter) Feature_case.chapters
+        with
+        | [] -> fail ("no feature chapter matches " ^ filter)
+        | chapters -> chapters)
+  in
+  let selected =
+    List.filter
+      (fun (case : Feature_case.case) -> List.memq case.chapter chapters)
+      cases
+  in
+  let count predicate = List.length (List.filter predicate selected) in
+  let rejects =
+    count (fun case ->
+        match case.expectation with Reject _ -> true | Accept -> false)
+  in
+  let chapters_with_cases =
+    List.length
+      (List.filter
+         (fun chapter ->
+           List.exists
+             (fun (case : Feature_case.case) -> case.chapter == chapter)
+             selected)
+         chapters)
+  in
+  match run_features agda ~jobs:scope.jobs cases selected with
+  | [] ->
+      Printf.printf
+        "oracle: %d feature cases in %d chapters matched pinned Agda %s (%d \
+         accept, %d reject)\n\
+         %!"
+        (List.length selected) chapters_with_cases version
+        (List.length selected - rejects)
+        rejects
+  | problems ->
+      List.iter print_endline problems;
+      fail
+        (Printf.sprintf "%d of %d feature cases did not match pinned Agda %s"
+           (List.length problems) (List.length selected) version)
+
+let check_owned_oracle agda ~version =
   List.iter (check_oracle_fixture agda ~version) (fixtures_from_manifest ());
   let owned = ".x/fixtures/owned" in
   let check_owned ?expected name =
@@ -707,6 +999,11 @@ let check_oracle agda =
     (sorted rejected);
   Printf.printf "oracle: %d owned modules rejected with the expected errors\n"
     !count
+
+let check_oracle scope agda =
+  let version = pinned_agda agda in
+  if not scope.only_features then check_owned_oracle agda ~version;
+  check_features agda ~version scope
 
 let check_naming () =
   let valid name =
@@ -1304,7 +1601,10 @@ let usage =
   "Usage: verify \
    <all|native|proofs|self|fixtures|oracle|naming|dependencies|io-boundaries|licenses> \
    [--agda PATH]\n\
-   all, native, and proofs also accept [--full] [--no-cache]."
+   all, native, and proofs also accept [--full] [--no-cache].\n\
+   oracle also accepts [--features [FILTER]] [--jobs N]: check only the owned\n\
+   feature cases, optionally of one chapter (ch08, ch08_data_types, or\n\
+   data_types), with at most N concurrent Agda processes (default 4)."
 
 let record_verification () =
   let sources = List.concat_map files implementation_roots in
@@ -1350,25 +1650,42 @@ let record_verification () =
     (fun channel -> output_string channel (Json.render report))
 
 let print_logs () = Printf.printf "Logs  %s/\n%!" (log_directory ())
+let default_scope = { only_features = false; filter = None; jobs = 4 }
 
 let parse_invocation () =
   match Array.to_list Sys.argv with
   | _ :: action :: arguments ->
       let supports_mode = List.mem action [ "all"; "native"; "proofs" ] in
-      let rec options agda mode = function
-        | [] -> Some (action, agda, mode)
-        | "--agda" :: path :: rest -> options path mode rest
+      let oracle = action = "oracle" in
+      let rec options agda mode scope = function
+        | [] -> Some (action, agda, mode, scope)
+        | "--agda" :: path :: rest -> options path mode scope rest
         | "--full" :: rest when supports_mode ->
-            options agda (if mode = Uncached then Uncached else Full) rest
-        | "--no-cache" :: rest when supports_mode -> options agda Uncached rest
+            options agda (if mode = Uncached then Uncached else Full) scope rest
+        | "--no-cache" :: rest when supports_mode ->
+            options agda Uncached scope rest
+        | "--features" :: filter :: rest
+          when oracle && not (String.starts_with ~prefix:"--" filter) ->
+            options agda mode
+              { scope with only_features = true; filter = Some filter }
+              rest
+        | "--features" :: rest when oracle ->
+            options agda mode { scope with only_features = true } rest
+        | "--jobs" :: jobs :: rest when oracle -> (
+            match int_of_string_opt jobs with
+            | Some jobs when jobs > 0 && jobs <= 64 ->
+                options agda mode { scope with jobs } rest
+            | _ -> None)
         | _ -> None
       in
-      options "agda" Incremental arguments
+      options "agda" Incremental default_scope arguments
   | _ -> None
 
 let verification () =
-  let action, agda, mode =
-    Option.value ~default:("invalid", "agda", Incremental) (parse_invocation ())
+  let action, agda, mode, scope =
+    Option.value
+      ~default:("invalid", "agda", Incremental, default_scope)
+      (parse_invocation ())
   in
   let progress = make_progress () in
   match action with
@@ -1402,7 +1719,7 @@ let verification () =
           Printf.sprintf "%d pinned fixtures" (check_fixtures ()));
       0
   | "oracle" ->
-      check_oracle agda;
+      check_oracle scope agda;
       0
   | "naming" ->
       audit progress "Check authored filenames" check_naming;
