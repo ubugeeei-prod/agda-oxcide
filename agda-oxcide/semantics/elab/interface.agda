@@ -123,14 +123,17 @@ own-and-nested zero steps z≤n = refl
 own-and-nested (suc nested) (suc steps) (s≤s within) = cong suc (own-and-nested nested steps within)
 
 ------------------------------------------------------------------------
--- Literals resolve in the module's own view
+-- Builtin bindings agree within a view and across a session
 
 -- A builtin binding, such as NATURAL or a FROMNAT converter, decides what
--- a literal means. Two modules checked in one session may bind the same
--- builtin to different definitions when neither imports the other, as
--- Agda allows. A literal must then resolve in the view of the module that
--- contains it, which holds its own bindings and those its imports bring,
--- not in the session's combined view.
+-- a literal means. Pinned Agda 2.8.0, checking without interface files,
+-- carries the bindings of every module a session has checked into the
+-- next module, even one that does not import it. A module that binds
+-- NATURAL and a later sibling that imports Agda.Builtin.Nat are refused
+-- with DuplicateBuiltinBinding in either order, and a later sibling may
+-- write literals that only an earlier one's binding makes legal. So a
+-- session binds each builtin at most once, and the kernel may fold
+-- literals by the session's view.
 --
 -- The model numbers builtins and definitions. An interface is the list of
 -- events a module's check recorded: a binding, or an imported interface
@@ -139,24 +142,31 @@ own-and-nested (suc nested) (suc steps) (s≤s within) = cong suc (own-and-neste
 -- `bind_builtin` and the import check do: a binding is refused when the
 -- view already binds the builtin, and an import is refused when
 -- `conflicts` finds one of its bindings bound otherwise in the view, as
--- `Interface.conflict` does. The section proves:
+-- `Interface.conflict` does. `admit-all` admits a session's modules in
+-- order, each from the view that the earlier ones left. The section
+-- proves:
 --
--- * `admit-view`: an admitted module's view is the one its own events
---   bring. It depends on no other module of the session.
--- * `admit-agree`: if every imported interface was itself admitted, the
+-- * `admit-view`: an admitted module's view is its starting view with its
+--   own events brought in front.
+-- * `admit-agree`: if every imported interface was itself admitted, an
 --   admitted view binds each builtin to at most one definition.
--- * `imports-agree`: so every builtin that an imported module resolved,
---   the importing module resolves to the same definition. A value checked
---   under one binding is never used under another.
--- * The evaluated examples show why the session's view is not enough: two
---   admitted modules bind the same builtin differently, the combined view
---   answers with the second binding in the first module, and a module that
---   imports both is refused.
+-- * `imports-agree`: every builtin that an imported module resolved, the
+--   importing module resolves to the same definition.
+-- * `session-agree` and `session-resolves`: the view of an admitted
+--   session binds each builtin at most once, and answers every module's
+--   own bindings and those its imports bring. Folding literals by the
+--   session's view therefore never reads a module's literal under a
+--   binding other than the one its check resolved.
+-- * Evaluated examples: two modules that bind builtin 0 to 1 and to 2 are
+--   each admitted alone. Their combined views answer 2 in the module that
+--   bound 1, which is why separately admitted views must not be combined.
+--   A session admits only the first of the two, in either order, and a
+--   module importing both is refused.
 --
 -- The model omits the `brought` set that skips an interface met twice,
 -- the reuse flag that the section above covers, instances, and the
 -- kernel's folding of literals. It is a specification of the rule, not a
--- proof about `interface.ml` or the kernel.
+-- proof about `interface.ml`, `session.ml`, or the kernel.
 module LiteralViews where
   data Empty : Set where
 
@@ -454,3 +464,74 @@ module LiteralViews where
     lookup-agree (admit-agree [] es agree-[] s p)
       (subst (λ u → (b ↦ _) ∈ u) (sym (admit-view [] es p))
         (reach [] es i (lookup-sound b (bring* [] is) r)))
+
+  -- A session checks its modules in order. Agda 2.8.0 without interface
+  -- files carries every builtin binding of a checked module into the next,
+  -- even one that does not import it, so each module is admitted from the
+  -- view that the earlier ones left.
+  bind-maybe : Maybe View → (View → Maybe View) → Maybe View
+  bind-maybe nothing _ = nothing
+  bind-maybe (just w) k = k w
+
+  admit-all : View → List (List Event) → Maybe View
+  admit-all v [] = just v
+  admit-all v (m ∷ ms) = bind-maybe (admit v m) (λ w → admit-all w ms)
+
+  data AllSound : List (List Event) → Set where
+    all-end : AllSound []
+    all-cons : ∀ {m ms} → Sound m → AllSound ms → AllSound (m ∷ ms)
+
+  -- The second of two sibling modules that bind builtin 0 is refused, in
+  -- either order, as Agda refuses it with DuplicateBuiltinBinding.
+  _ : admit-all [] (first ∷ second ∷ []) ≡ nothing
+  _ = refl
+
+  _ : admit-all [] (second ∷ first ∷ []) ≡ nothing
+  _ = refl
+
+  admit-keeps : ∀ v es {w x} → admit v es ≡ just w → x ∈ v → x ∈ w
+  admit-keeps v es {w} {x} p m =
+    subst (λ u → x ∈ u) (sym (trans (admit-view v es p) (bring*-front v es)))
+      (∈-right (bring* [] es) m)
+
+  admit-own : ∀ v es {w x} → admit v es ≡ just w → x ∈ bring* [] es → x ∈ w
+  admit-own v es {w} {x} p m =
+    subst (λ u → x ∈ u) (sym (trans (admit-view v es p) (bring*-front v es)))
+      (∈-left (bring* [] es) m)
+
+  session-agree : ∀ v ms {V} → Agree v → AllSound ms → admit-all v ms ≡ just V → Agree V
+  session-agree v [] ag _ refl = ag
+  session-agree v (m ∷ ms) {V} ag (all-cons s ss) p = go (admit v m) refl p
+    where
+      go : ∀ r → admit v m ≡ r → bind-maybe r (λ w → admit-all w ms) ≡ just V → Agree V
+      go nothing _ ()
+      go (just w) q p′ = session-agree w ms (admit-agree v m ag s q) ss p′
+
+  session-keeps : ∀ v ms {V x} → admit-all v ms ≡ just V → x ∈ v → x ∈ V
+  session-keeps v [] refl m = m
+  session-keeps v (e ∷ ms) {V} {x} p m = go (admit v e) refl p
+    where
+      go : ∀ r → admit v e ≡ r → bind-maybe r (λ w → admit-all w ms) ≡ just V → x ∈ V
+      go nothing _ ()
+      go (just w) q p′ = session-keeps w ms p′ (admit-keeps v e q m)
+
+  session-own : ∀ v ms {V m x} → admit-all v ms ≡ just V → m ∈ ms →
+    x ∈ bring* [] m → x ∈ V
+  session-own v (m ∷ ms) {V} {.m} {x} p here n = go (admit v m) refl p
+    where
+      go : ∀ r → admit v m ≡ r → bind-maybe r (λ w → admit-all w ms) ≡ just V → x ∈ V
+      go nothing _ ()
+      go (just w) q p′ = session-keeps w ms p′ (admit-own v m q n)
+  session-own v (e ∷ ms) {V} {m} {x} p (there i) n = go (admit v e) refl p
+    where
+      go : ∀ r → admit v e ≡ r → bind-maybe r (λ w → admit-all w ms) ≡ just V → x ∈ V
+      go nothing _ ()
+      go (just w) q p′ = session-own w ms p′ i n
+
+  -- So the session's view, which the kernel folds literals by, answers
+  -- every module's own bindings and those its imports bring.
+  session-resolves : ∀ ms {V m b t} → AllSound ms → admit-all [] ms ≡ just V →
+    m ∈ ms → lookup b (bring* [] m) ≡ bound t → lookup b V ≡ bound t
+  session-resolves ms {V} {m} {b} s p i r =
+    lookup-agree (session-agree [] ms agree-[] s p)
+      (session-own [] ms p i (lookup-sound b (bring* [] m) r))
