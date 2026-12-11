@@ -93,6 +93,25 @@ let () =
       in
       binding ~expected:(Some 30) (Interface.builtin ~loaded view "NATURAL");
       assert_eq ~expected:true both.reusable);
+  it "should find what an import would bind differently" (fun () ->
+      let loaded = Interface.view () in
+      let found = assert_eq ~show:(Option.value ~default:"none") in
+      let nat = interface ~loaded 0 [ Bound ("NATURAL", 7) ] in
+      let middle = interface ~loaded 1 [ Imported ("Nat", nat) ] in
+      let own = interface ~loaded 2 [ Bound ("NATURAL", 30) ] in
+      let negative = interface ~loaded 3 [ Literal_converter (From_neg, 5) ] in
+      let view, _ = check ~loaded 4 [ Bound ("NATURAL", 30) ] in
+      binding ~expected:(Some 30) (Interface.bound view "NATURAL");
+      binding ~expected:None (Interface.bound view "BOOL");
+      found ~expected:(Some "NATURAL") (Interface.conflict view middle);
+      found ~expected:None (Interface.conflict view own);
+      found ~expected:None (Interface.conflict view negative);
+      let view, _ = check ~loaded 5 [ Literal_converter (From_neg, 6) ] in
+      found ~expected:(Some "FROMNEG") (Interface.conflict view negative);
+      (* What the view already brought is not walked again. *)
+      let view, _ = check ~loaded 6 [ Imported ("Middle", middle) ] in
+      found ~expected:None (Interface.conflict view middle);
+      found ~expected:(Some "NATURAL") (Interface.conflict view own));
   it "should stay reusable while the session answers as the imports do"
     (fun () ->
       let loaded = Interface.view () in

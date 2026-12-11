@@ -119,19 +119,99 @@ open Pack
     (fun () ->
       rejects ~bare:true
         {|open import Agda.Primitive using (Level)
-primitive
-  primCharType : Set
-  primStringType : Set
-{-# BUILTIN CHAR primCharType #-}
-{-# BUILTIN STRING primStringType #-}
 data Bad {a : Level} (A : Set a) : Set a where
   nil : Bad A
   cons : A → A → Bad A
 {-# BUILTIN LIST Bad #-}
+|}
+        "LIST needs [] : List A and _∷_ : A → List A → List A");
+  it "should give LIST and MAYBE their constructors by number of fields"
+    (fun () ->
+      accepts ~bare:true
+        "data L (A : Set) : Set where\n\
+        \  cons : A → L A → L A\n\
+        \  nil : L A\n\
+         {-# BUILTIN LIST L #-}\n\
+         data M (A : Set) : Set where\n\
+        \  just : A → M A\n\
+        \  nothing : M A\n\
+         {-# BUILTIN MAYBE M #-}\n";
+      rejects ~bare:true
+        "data L (A : Set) : Set where\n  nil : L A\n{-# BUILTIN LIST L #-}\n"
+        "LIST needs exactly two constructors";
+      rejects ~bare:true
+        "data M (A : Set) : Set₁ where\n\
+        \  just : A → M A\n\
+        \  nothing : M A\n\
+         {-# BUILTIN MAYBE M #-}\n"
+        "MAYBE needs nothing : Maybe A and just : A → Maybe A";
+      (* The string primitives need the level-polymorphic list. *)
+      rejects ~bare:true
+        {|primitive
+  primCharType : Set
+  primStringType : Set
+{-# BUILTIN CHAR primCharType #-}
+{-# BUILTIN STRING primStringType #-}
+data L (A : Set) : Set where
+  nil : L A
+  cons : A → L A → L A
+{-# BUILTIN LIST L #-}
 primitive
-  primStringToList : primStringType → Bad primCharType
+  primStringToList : primStringType → L primCharType
 |}
         "primitive needs the standard LIST shape");
+  it "should bind each builtin once among a module and its imports" (fun () ->
+      let rebind = "data N : Set where\n  z : N\n  s : N → N\n" in
+      rejects ~bare:true
+        ("open import Agda.Builtin.Nat\n" ^ rebind
+       ^ "{-# BUILTIN NATURAL N #-}\n")
+        "duplicate binding for builtin NATURAL";
+      rejects ~bare:true
+        (rebind ^ "{-# BUILTIN NATURAL N #-}\nopen import Agda.Builtin.Nat\n")
+        "duplicate binding for builtin NATURAL through the import of \
+         Agda.Builtin.Nat";
+      rejects ~bare:true
+        (nat ^ "{-# BUILTIN NATURAL N #-}\n")
+        "duplicate binding for builtin NATURAL";
+      rejects ~bare:true
+        "open import Agda.Builtin.Nat\n\
+         data B : Set where\n\
+        \  yes no : B\n\
+         {-# BUILTIN BOOL B #-}\n"
+        "duplicate binding for builtin BOOL";
+      rejects ~bare:true
+        "open import Agda.Builtin.Equality\n\
+         data _≣_ {a} {A : Set a} (x : A) : A → Set a where\n\
+        \  same : x ≣ x\n\
+         {-# BUILTIN EQUALITY _≣_ #-}\n"
+        "duplicate binding for builtin EQUALITY";
+      rejects
+        "plus : ℕ → ℕ → ℕ\n\
+         plus zero n = n\n\
+         plus (suc m) n = suc (plus m n)\n\
+         {-# BUILTIN NATPLUS plus #-}\n"
+        "duplicate binding for builtin NATPLUS";
+      rejects ~bare:true
+        "open import Agda.Builtin.FromNat\n\
+         open import Agda.Builtin.Nat\n\
+         from : Nat → Nat\n\
+         from n = n\n\
+         {-# BUILTIN FROMNAT from #-}\n"
+        "duplicate binding for builtin FROMNAT";
+      (* Two imports that bind a builtin differently cannot both be used. *)
+      let modules =
+        [
+          ("Own", "module Own where\n" ^ rebind ^ "{-# BUILTIN NATURAL N #-}\n");
+        ]
+      in
+      rejects ~bare:true ~modules "import Own\nopen import Agda.Builtin.Nat\n"
+        "duplicate binding for builtin NATURAL through the import of \
+         Agda.Builtin.Nat";
+      (* Importing the same binding twice is not a second binding. *)
+      accepts ~bare:true
+        "open import Agda.Builtin.Nat\n\
+         open import Agda.Builtin.Char\n\
+         open import Agda.Builtin.String\n");
   it "should ensure that an arithmetic builtin must satisfy its equations"
     (fun () ->
       let plus = "_+_ : N → N → N\nz + n = n\ns m + n = s (m + n)\n" in
@@ -211,7 +291,10 @@ primitive
         "does not satisfy the defining equations";
       rejects ~bare:true
         "data B : Set where\n  a b c : B\n{-# BUILTIN BOOL B #-}\n"
-        "BOOL needs exactly two constant constructors";
+        "BOOL needs exactly two constructors";
+      rejects ~bare:true
+        "data B : Set₁ where\n  a b : B\n{-# BUILTIN BOOL B #-}\n"
+        "BOOL needs exactly two constant constructors in Set";
       rejects ~bare:true
         "data B : Set where\n\
         \  ff tt : B\n\
@@ -289,7 +372,7 @@ primitive
       accepts ~bare:true (force ^ equality ^ "  same : Eq x x\n" ^ lemma);
       rejects ~bare:true
         (force ^ equality ^ "  fake : (y : A) → Eq x y\n" ^ lemma)
-        "primForceLemma needs the standard equality type");
+        "wrong type of constructor of EQUALITY");
   it "should check that a builtin names the required sort of definition"
     (fun () ->
       let reject source pragma message =
@@ -313,6 +396,45 @@ primitive
          \  conv = n\n\
          \  {-# BUILTIN FROMNAT conv #-}\n")
         "a literal converter with module parameters");
+  it "should check the universe and shape of each datatype builtin" (fun () ->
+      rejects ~bare:true
+        "data N : Set₁ where\n  z : N\n  s : N → N\n{-# BUILTIN NATURAL N #-}\n"
+        "NATURAL needs zero and successor constructors of a datatype in Set";
+      rejects ~bare:true
+        "data T : Set where\n  tt : T\n{-# BUILTIN UNIT T #-}\n"
+        "UNIT needs a record type in Set with no fields";
+      accepts ~bare:true
+        "record T : Set where\n  constructor tt\n{-# BUILTIN UNIT T #-}\n";
+      rejects ~bare:true
+        "record P (A : Set) (B : A → Set) : Set where\n\
+        \  constructor _,_\n\
+        \  field\n\
+        \    fst : A\n\
+        \    snd : B fst\n\
+         {-# BUILTIN SIGMA P #-}\n"
+        "SIGMA needs a record type with two fields";
+      rejects ~bare:true "postulate C : Set\n{-# BUILTIN CHAR C #-}\n"
+        "unsupported: CHAR bound to a postulate";
+      (* Agda accepts any polymorphic relation as EQUALITY, but rewriting
+         needs the shape of Agda.Builtin.Equality. *)
+      let relation =
+        "data _≡_ {A : Set} (x : A) : A → Set where\n\
+        \  refl : x ≡ x\n\
+         {-# BUILTIN EQUALITY _≡_ #-}\n"
+      in
+      accepts ~bare:true relation;
+      rejects ~bare:true
+        (relation
+       ^ "data B : Set where\n\
+         \  t : B\n\
+          same : (b : B) → b ≡ t → B\n\
+          same b p rewrite p = t\n")
+        "unsupported: an EQUALITY builtin other than";
+      rejects ~bare:true
+        "data Always {A : Set} (x : A) : A → Set where\n\
+        \  always : (y : A) → Always x y\n\
+         {-# BUILTIN EQUALITY Always #-}\n"
+        "wrong type of constructor of EQUALITY");
   it "should check constructor roles independently of declaration order"
     (fun () ->
       accepts ~bare:true
@@ -393,8 +515,8 @@ primWord64ToNat _ = 0
         {|
 open import Agda.Builtin.Nat
 open import Agda.Builtin.Word
-data Eq (x : Nat) : Nat → Set where
-  fake : (y : Nat) → Eq x y
+data Eq {A : Set} (x : A) : A → Set where
+  same : Eq x x
 {-# BUILTIN EQUALITY Eq #-}
 primitive primWord64ToNatInjective : Set
 |}
@@ -565,13 +687,15 @@ neutral cs p = refl
        ^ "{-# BUILTIN INTEGERPOS pos #-}\n{-# BUILTIN INTEGERNEGSUC pos #-}\n")
         "INTEGERPOS and INTEGERNEGSUC need different constructors";
       List.iter
-        (fun definition ->
+        (fun (definition, message) ->
           rejects ~bare:true
             (definition ^ "{-# BUILTIN EQUALITY E #-}\n")
-            "EQUALITY needs one constructor and one index")
+            message)
         [
-          "data E : Set where\n  refl : E\n";
-          "data E : Set where\n  first second : E\n";
+          ( "data E : Set where\n  refl : E\n",
+            "the type of EQUALITY must be a polymorphic relation" );
+          ( "data E : Set where\n  first second : E\n",
+            "EQUALITY needs a datatype with exactly one constructor" );
         ]);
   it "should ensure that malformed and unknown pragmas are errors" (fun () ->
       rejects "{-# BUILTIN FROBNICATE ℕ #-}\n" "unsupported: builtin FROBNICATE";

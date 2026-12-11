@@ -116,42 +116,10 @@ let verify_builtin e token kind id =
         equations
 
 let primitive_identity e token name =
-  let core = e.core in
-  let equality, refl =
-    match (builtin e "EQUALITY", builtin e "REFL") with
-    | Some equality, Some refl -> (equality, refl)
-    | _ -> fail e token (name ^ " needs the EQUALITY builtin")
-  in
-  let hidden name domain body =
-    Pi ({ (explicit name) with visibility = Implicit }, domain, body)
-  in
-  let set index = Sort (Universe (Var index)) in
-  let level = Def level_type in
-  let equality_type =
-    hidden "a" level
-      (hidden "A" (set 0)
-         (Pi (explicit "x", Var 0, Pi (explicit "y", Var 1, set 3))))
-  in
-  let refl_result =
-    List.fold_left
-      (fun fn arg -> App (fn, arg))
-      (Def equality)
-      [ Var 2; Var 1; Var 0; Var 0 ]
-  in
-  let refl_type =
-    hidden "a" level (hidden "A" (set 0) (hidden "x" (Var 0) refl_result))
-  in
-  let has_type id expected =
-    Core.convertible core 0 (Core.global core id).type_value
-      (Core.eval core [] expected)
-  in
-  let info = Core.constructor_info core refl in
-  if
-    info.datatype <> equality || info.parameters <> 3 || info.fields <> 0
-    || (not (has_type equality equality_type))
-    || not (has_type refl refl_type)
-  then fail e token (name ^ " needs the standard equality type");
-  (equality, refl)
+  match (builtin e "EQUALITY", standard_equality e) with
+  | None, _ -> fail e token (name ^ " needs the EQUALITY builtin")
+  | Some _, None -> fail e token (name ^ " needs the standard equality type")
+  | Some _, Some identity -> identity
 
 (* Primitive declarations install kernel operations only after checking their
    complete dependent types. *)
@@ -433,6 +401,335 @@ let primitive e token name expected =
         (arrow (known "INTEGER") (known "STRING"))
   | _ -> strict_primitive e token name expected
 
+(* Agda's own condition on an EQUALITY binding, from [bindBuiltinEquality]:
+   a datatype whose type ends in [(x y : A) → Set _], with one constructor
+   that takes at most one argument of the last parameter's type and relates
+   the last variable in scope to itself. *)
+let equality_problem e id (info : Core.datatype) =
+  let core = e.core in
+  let rec telescope size domains value =
+    match Core.force core value with
+    | VPi (_, domain, body) ->
+        telescope (size + 1) (domain :: domains)
+          (Core.instantiate core body (VRigid (size, [])))
+    | target -> (size, domains, target)
+  in
+  let variable level value =
+    match Core.force core value with
+    | VRigid (found, []) -> found = level
+    | _ -> false
+  in
+  let size, domains, _ = telescope 0 [] (Core.global core id).type_value in
+  match domains with
+  | last :: previous :: _
+    when variable (size - 3) previous && variable (size - 3) last -> (
+      if info.record then
+        Some "EQUALITY must be a data type with a single constructor"
+      else
+        let size, domains, target =
+          telescope 0 [] (Core.global core info.constructors.(0)).type_value
+        in
+        let arguments_fit =
+          match size - info.parameters with
+          | 0 -> true
+          | 1 -> variable (size - 2) (List.hd domains)
+          | _ -> false
+        in
+        match target with
+        | VDef (_, spine) when arguments_fit -> (
+            (* A spine lists the last argument first. *)
+            match spine with
+            | EApp right :: EApp left :: _
+              when variable (size - 1) left && variable (size - 1) right ->
+                None
+            | _ -> Some "wrong type of constructor of EQUALITY")
+        | _ -> Some "wrong type of constructor of EQUALITY")
+  | _ -> Some "the type of EQUALITY must be a polymorphic relation"
+
+(* LIST and MAYBE: [D {a} (A : Set a) : Set a] as in Agda.Builtin, or
+   [D (A : Set) : Set]. Each of [bodies] gives a constructor's type below the
+   parameters from [D] applied to them under a number of further binders; the
+   element type is [Var 0] directly below the parameters. *)
+let element_container e id (info : Core.datatype) constructors bodies =
+  let core = e.core in
+  let hidden name domain body =
+    Pi ({ (Core.explicit name) with visibility = Implicit }, domain, body)
+  in
+  let set index = Sort (Universe (Var index)) in
+  let set_zero = Sort (Universe (Def Core.level_zero)) in
+  let level = Def Core.level_type in
+  let has_type id expected =
+    Core.convertible core 0 (Core.global core id).type_value
+      (Core.eval core [] expected)
+  in
+  let shape =
+    match info.parameters with
+    | 2 ->
+        Some
+          ( hidden "a" level (Pi (Core.explicit "A", set 0, set 1)),
+            (fun body -> hidden "a" level (hidden "A" (set 0) body)),
+            fun under -> App (App (Def id, Var (under + 1)), Var under) )
+    | 1 ->
+        Some
+          ( Pi (Core.explicit "A", set_zero, set_zero),
+            (fun body -> hidden "A" set_zero body),
+            fun under -> App (Def id, Var under) )
+    | _ -> None
+  in
+  match shape with
+  | Some (datatype_type, quantify, applied) ->
+      info.indices = 0 && (not info.record) && has_type id datatype_type
+      && List.for_all2
+           (fun constructor body ->
+             has_type constructor (quantify (body applied)))
+           (Array.to_list constructors)
+           bodies
+  | None -> false
+
+(* Agda binds each builtin once among the module and everything it imports,
+   and checks that the bound definition has the builtin's shape before
+   anything relies on it. agx binds only the builtins whose shape it checks
+   completely and refuses the others. *)
+let bind_builtin e token builtin name =
+  let core = e.core in
+  let bind builtin id =
+    if Interface.bound e.session.view builtin <> None then
+      fail e token ("duplicate binding for builtin " ^ builtin);
+    happened e (Interface.Bound (builtin, id))
+  in
+  let set_zero = Sort (Universe (Def Core.level_zero)) in
+  let arrow domain codomain = Pi (Core.explicit "_", domain, codomain) in
+  let has_type id expected =
+    Core.convertible core 0 (Core.global core id).type_value
+      (Core.eval core [] expected)
+  in
+  let function_ kind =
+    match Scope.find e.scope name with
+    | Some { entity = Global { id; _ }; _ } -> (
+        match (Core.global core id).definition with
+        | Function fn ->
+            verify_builtin e token kind id;
+            bind builtin id;
+            fn.builtin <- Some kind
+        | _ -> fail e token "this builtin must be a defined function")
+    | _ -> fail e token ("not in scope: " ^ name)
+  in
+  let constructor () =
+    match Scope.find e.scope name with
+    | Some { entity = Constructors [ id ]; _ } -> id
+    | _ -> fail e token ("expected a constructor: " ^ name)
+  in
+  let datatype () =
+    match Scope.find e.scope name with
+    | Some { entity = Global { id; _ }; _ } when datatype_of e id <> None ->
+        (id, Option.get (datatype_of e id))
+    | _ -> fail e token ("expected a datatype: " ^ name)
+  in
+  (* A datatype builtin with [count] constructors, which Agda orders by their
+     numbers of fields before giving them their roles. *)
+  let data count =
+    let id, info = datatype () in
+    if info.record || Array.length info.constructors <> count then
+      fail e token
+        (Printf.sprintf "%s needs exactly %s constructors" builtin
+           (if count = 2 then "two" else string_of_int count));
+    let constructors = Array.copy info.constructors in
+    Array.stable_sort
+      (fun left right ->
+        Int.compare (constructor_of e left).fields
+          (constructor_of e right).fields)
+      constructors;
+    (id, info, constructors)
+  in
+  let closed (info : Core.datatype) id =
+    info.parameters = 0 && info.indices = 0 && has_type id set_zero
+  in
+  match builtin with
+  | "FROMNAT" | "FROMNEG" | "FROMSTRING" -> (
+      let kind =
+        match builtin with
+        | "FROMNAT" -> Interface.From_nat
+        | "FROMNEG" -> Interface.From_neg
+        | _ -> Interface.From_string
+      in
+      match Scope.find e.scope name with
+      | Some { entity = Global { id; prefix = 0; parameters = 0; _ }; _ } ->
+          if Interface.literal_converter e.session.view kind >= 0 then
+            fail e token ("duplicate binding for builtin " ^ builtin);
+          note_literal_name e id name;
+          happened e (Interface.Literal_converter (kind, id))
+      | Some { entity = Global _; _ } ->
+          unsupported e token "a literal converter with module parameters"
+      | _ -> fail e token ("expected a defined name: " ^ name))
+  | "NATURAL" ->
+      let id, info, constructors = data 2 in
+      let zero = constructors.(0) and suc = constructors.(1) in
+      let nat = Def id in
+      if
+        not (closed info id && has_type zero nat && has_type suc (arrow nat nat))
+      then
+        fail e token
+          "NATURAL needs zero and successor constructors of a datatype in Set";
+      bind "NATURAL" id;
+      bind "ZERO" zero;
+      bind "SUC" suc;
+      Core.bind_naturals core ~zero ~suc;
+      happened e (Interface.Naturals { zero; suc })
+  | "NATPLUS" -> function_ Nat_plus
+  | "NATMINUS" -> function_ Nat_minus
+  | "NATTIMES" -> function_ Nat_times
+  | "NATEQUALS" -> function_ Nat_equal
+  | "NATLESS" -> function_ Nat_less
+  | "NATDIVSUCAUX" -> function_ Nat_div_helper
+  | "NATMODSUCAUX" -> function_ Nat_mod_helper
+  | "INTEGER" ->
+      let id, info = datatype () in
+      let nat =
+        match Session.builtin e "NATURAL" with
+        | Some nat -> nat
+        | None -> fail e token "INTEGER needs the NATURAL builtin"
+      in
+      if
+        info.parameters <> 0 || info.indices <> 0 || info.record
+        || Array.length info.constructors <> 2
+        || (not (has_type id set_zero))
+        || not
+             (Array.for_all
+                (fun constructor ->
+                  has_type constructor (arrow (Def nat) (Def id)))
+                info.constructors)
+      then fail e token "INTEGER needs two constructors from NATURAL";
+      bind builtin id
+  | "INTEGERPOS" | "INTEGERNEGSUC" ->
+      let id = constructor () in
+      (match Session.builtin e "INTEGER" with
+      | Some integer when (constructor_of e id).datatype = integer -> ()
+      | _ -> fail e token (builtin ^ " needs a constructor of INTEGER"));
+      let other =
+        if builtin = "INTEGERPOS" then "INTEGERNEGSUC" else "INTEGERPOS"
+      in
+      if Session.builtin e other = Some id then
+        fail e token "INTEGERPOS and INTEGERNEGSUC need different constructors";
+      bind builtin id
+  | "CHAR" | "STRING" | "WORD64" -> (
+      let primitive =
+        if builtin = "WORD64" then Word_type
+        else
+          Text_type (if builtin = "CHAR" then Character_type else String_type)
+      in
+      match Scope.find e.scope name with
+      | Some { entity = Global { id; _ }; _ } -> (
+          match Core.force core (Core.eval core [] (Def id)) with
+          | VDef (id, [])
+            when (Core.global core id).definition = Primitive primitive ->
+              bind builtin id
+          | _ when (Core.global core id).definition = Axiom ->
+              unsupported e token
+                (builtin ^ " bound to a postulate instead of its primitive type")
+          | _ -> fail e token (builtin ^ " needs its primitive type"))
+      | _ -> fail e token ("expected a type: " ^ name))
+  | "BOOL" ->
+      let id, info, constructors = data 2 in
+      if
+        not
+          (closed info id
+          && Array.for_all
+               (fun constructor -> has_type constructor (Def id))
+               constructors)
+      then fail e token "BOOL needs exactly two constant constructors in Set";
+      bind builtin id
+  | "TRUE" | "FALSE" ->
+      let id = constructor () in
+      let other = if builtin = "TRUE" then "FALSE" else "TRUE" in
+      (match Session.builtin e "BOOL" with
+      | Some bool when (constructor_of e id).datatype = bool -> ()
+      | _ -> fail e token (builtin ^ " needs a constructor of BOOL"));
+      if Session.builtin e other = Some id then
+        fail e token "TRUE and FALSE need different constructors";
+      bind builtin id;
+      let value = builtin = "TRUE" in
+      Core.bind_boolean core ~value id;
+      happened e (Interface.Boolean { value; constructor = id })
+  | "LIST" ->
+      let id, info, constructors = data 2 in
+      let element = Var 0 in
+      if
+        not
+          (element_container e id info constructors
+             [
+               (fun applied -> applied 0);
+               (fun applied -> arrow element (arrow (applied 1) (applied 2)));
+             ])
+      then
+        fail e token
+          "LIST needs [] : List A and _∷_ : A → List A → List A for List {a} \
+           (A : Set a) : Set a or List (A : Set) : Set";
+      bind builtin id
+  | "MAYBE" ->
+      let id, info, constructors = data 2 in
+      if
+        not
+          (element_container e id info constructors
+             [
+               (fun applied -> applied 0);
+               (fun applied -> arrow (Var 0) (applied 1));
+             ])
+      then
+        fail e token
+          "MAYBE needs nothing : Maybe A and just : A → Maybe A for Maybe {a} \
+           (A : Set a) : Set a or Maybe (A : Set) : Set";
+      bind builtin id
+  | "UNIT" ->
+      let id, info = datatype () in
+      (match info.constructors with
+      | [| unit |]
+        when info.record && closed info id && (constructor_of e unit).fields = 0
+        ->
+          ()
+      | _ -> fail e token "UNIT needs a record type in Set with no fields");
+      bind builtin id
+  | "SIGMA" ->
+      let id, info = datatype () in
+      let hidden name domain body =
+        Pi ({ (Core.explicit name) with visibility = Implicit }, domain, body)
+      in
+      let level = Def Core.level_type in
+      let set index = Sort (Universe (Var index)) in
+      let sigma_type =
+        hidden "a" level
+          (hidden "b" level
+             (Pi
+                ( Core.explicit "A",
+                  set 1,
+                  Pi
+                    ( Core.explicit "B",
+                      arrow (Var 0) (set 2),
+                      Sort
+                        (Universe (App (App (Def Core.level_max, Var 3), Var 2)))
+                    ) )))
+      in
+      (match info.constructors with
+      | [| pair |]
+        when info.record && info.parameters = 4 && info.indices = 0
+             && (constructor_of e pair).fields = 2
+             && has_type id sigma_type ->
+          ()
+      | _ ->
+          fail e token
+            "SIGMA needs a record type with two fields of type {a b : Level} \
+             (A : Set a) → (A → Set b) → Set (a ⊔ b)");
+      bind builtin id
+  | "EQUALITY" -> (
+      let id, info = datatype () in
+      if Array.length info.constructors <> 1 then
+        fail e token "EQUALITY needs a datatype with exactly one constructor";
+      match equality_problem e id info with
+      | Some problem -> fail e token problem
+      | None ->
+          bind builtin id;
+          bind "REFL" info.constructors.(0))
+  | _ -> unsupported e token ("builtin " ^ builtin)
+
 let pragma e token =
   match pragma_words e token with
   | "OPTIONS" :: options ->
@@ -457,155 +754,7 @@ let pragma e token =
               ()
           | option -> unsupported e token ("option " ^ option))
         options
-  | [ "BUILTIN"; builtin; name ] -> (
-      let core = e.core in
-      let bind name id = happened e (Interface.Bound (name, id)) in
-      let function_ kind =
-        match Scope.find e.scope name with
-        | Some { entity = Global { id; _ }; _ } -> (
-            match (Core.global core id).definition with
-            | Function fn ->
-                verify_builtin e token kind id;
-                fn.builtin <- Some kind;
-                bind builtin id
-            | _ -> fail e token "this builtin must be a defined function")
-        | _ -> fail e token ("not in scope: " ^ name)
-      in
-      let constructor () =
-        match Scope.find e.scope name with
-        | Some { entity = Constructors [ id ]; _ } -> id
-        | _ -> fail e token ("expected a constructor: " ^ name)
-      in
-      let datatype () =
-        match Scope.find e.scope name with
-        | Some { entity = Global { id; _ }; _ } when datatype_of e id <> None ->
-            (id, Option.get (datatype_of e id))
-        | _ -> fail e token ("expected a datatype: " ^ name)
-      in
-      match builtin with
-      | "FROMNAT" | "FROMNEG" | "FROMSTRING" -> (
-          match Scope.find e.scope name with
-          | Some { entity = Global { id; prefix = 0; parameters = 0; _ }; _ } ->
-              let kind =
-                match builtin with
-                | "FROMNAT" -> Interface.From_nat
-                | "FROMNEG" -> Interface.From_neg
-                | _ -> Interface.From_string
-              in
-              note_literal_name e id name;
-              happened e (Interface.Literal_converter (kind, id))
-          | Some { entity = Global _; _ } ->
-              unsupported e token "a literal converter with module parameters"
-          | _ -> fail e token ("expected a defined name: " ^ name))
-      | "NATURAL" -> (
-          let id, info = datatype () in
-          match info.constructors with
-          | [| first; second |] ->
-              let zero, suc =
-                if (constructor_of e first).fields = 0 then (first, second)
-                else (second, first)
-              in
-              if
-                (constructor_of e zero).fields <> 0
-                || (constructor_of e suc).fields <> 1
-                || info.parameters <> 0 || info.indices <> 0
-                || not
-                     (Core.convertible core 0 (Core.global core suc).type_value
-                        (Core.eval core []
-                           (Pi (Core.explicit "_", Def id, Def id))))
-              then fail e token "NATURAL needs zero and successor constructors";
-              bind "NATURAL" id;
-              bind "ZERO" zero;
-              bind "SUC" suc;
-              Core.bind_naturals core ~zero ~suc;
-              happened e (Interface.Naturals { zero; suc })
-          | _ -> fail e token "NATURAL needs exactly two constructors")
-      | "NATPLUS" -> function_ Nat_plus
-      | "NATMINUS" -> function_ Nat_minus
-      | "NATTIMES" -> function_ Nat_times
-      | "NATEQUALS" -> function_ Nat_equal
-      | "NATLESS" -> function_ Nat_less
-      | "NATDIVSUCAUX" -> function_ Nat_div_helper
-      | "NATMODSUCAUX" -> function_ Nat_mod_helper
-      | "INTEGER" ->
-          let id, info = datatype () in
-          let nat =
-            match Session.builtin e "NATURAL" with
-            | Some nat -> nat
-            | None -> fail e token "INTEGER needs the NATURAL builtin"
-          in
-          let type_ =
-            Core.eval core [] (Pi (Core.explicit "", Def nat, Def id))
-          in
-          if
-            info.parameters <> 0 || info.indices <> 0 || info.record
-            || Array.length info.constructors <> 2
-            || not
-                 (Array.for_all
-                    (fun constructor ->
-                      (constructor_of e constructor).fields = 1
-                      && Core.convertible core 0
-                           (Core.global core constructor).type_value type_)
-                    info.constructors)
-          then fail e token "INTEGER needs two constructors from NATURAL";
-          bind builtin id
-      | "INTEGERPOS" | "INTEGERNEGSUC" ->
-          let id = constructor () in
-          (match Session.builtin e "INTEGER" with
-          | Some integer when (constructor_of e id).datatype = integer -> ()
-          | _ -> fail e token (builtin ^ " needs a constructor of INTEGER"));
-          let other =
-            if builtin = "INTEGERPOS" then "INTEGERNEGSUC" else "INTEGERPOS"
-          in
-          if Session.builtin e other = Some id then
-            fail e token
-              "INTEGERPOS and INTEGERNEGSUC need different constructors";
-          bind builtin id
-      | "CHAR" | "STRING" | "WORD64" -> (
-          let primitive =
-            if builtin = "WORD64" then Word_type
-            else
-              Text_type
-                (if builtin = "CHAR" then Character_type else String_type)
-          in
-          match Scope.find e.scope name with
-          | Some { entity = Global { id; _ }; _ } -> (
-              match Core.force core (Core.eval core [] (Def id)) with
-              | VDef (id, [])
-                when (Core.global core id).definition = Primitive primitive ->
-                  bind builtin id
-              | _ -> fail e token (builtin ^ " needs its primitive type"))
-          | _ -> fail e token ("expected a type: " ^ name))
-      | "BOOL" | "LIST" | "MAYBE" | "UNIT" | "SIGMA" | "EQUALITY" ->
-          let id, info = datatype () in
-          if
-            builtin = "BOOL"
-            && not
-                 (info.parameters = 0 && info.indices = 0
-                 && Array.length info.constructors = 2
-                 && Array.for_all
-                      (fun constructor ->
-                        (constructor_of e constructor).fields = 0)
-                      info.constructors)
-          then fail e token "BOOL needs exactly two constant constructors";
-          bind builtin id;
-          if builtin = "EQUALITY" then (
-            if Array.length info.constructors <> 1 || info.indices <> 1 then
-              fail e token "EQUALITY needs one constructor and one index";
-            bind "REFL" info.constructors.(0))
-      | "TRUE" | "FALSE" ->
-          let id = constructor () in
-          let other = if builtin = "TRUE" then "FALSE" else "TRUE" in
-          (match Session.builtin e "BOOL" with
-          | Some bool when (constructor_of e id).datatype = bool -> ()
-          | _ -> fail e token (builtin ^ " needs a constructor of BOOL"));
-          if Session.builtin e other = Some id then
-            fail e token "TRUE and FALSE need different constructors";
-          bind builtin id;
-          let value = builtin = "TRUE" in
-          Core.bind_boolean core ~value id;
-          happened e (Interface.Boolean { value; constructor = id })
-      | _ -> unsupported e token ("builtin " ^ builtin))
+  | [ "BUILTIN"; builtin; name ] -> bind_builtin e token builtin name
   | [ "INLINE"; name ] -> (
       (* Inlining changes no reduction, only what the termination checker
          sees of a call. *)

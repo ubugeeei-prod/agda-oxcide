@@ -154,6 +154,14 @@ an arithmetic builtin only if it has the builtin's type and its clauses
 satisfy the builtin's defining equations on open terms, because the kernel
 then computes it on literals by machine arithmetic.
 
+As in Agda, a builtin is bound at most once among a module and everything its
+imports bring, so an import that binds a builtin differently is refused too.
+Each datatype builtin must have Agda's shape, universe, and constructor count
+before it is bound. Rewriting and `with … in` additionally need the
+`EQUALITY` of `Agda.Builtin.Equality`; other relations that Agda accepts as
+`EQUALITY` are refused there as unsupported.
+[Builtin bindings](../../../.x/decisions/0455_builtin_bindings.md)
+
 ## Not implemented
 
 General instance search with overlapping or recursive candidates, erasure

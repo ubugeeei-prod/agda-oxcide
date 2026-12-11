@@ -404,6 +404,12 @@ and check_module session ~load ~solve ~observe ~root ~path ~name tokens file =
 and load_module ~load ~solve e token name =
   let session = e.session in
   let import (interface : entity Scope.t Interface.t) =
+    (match Interface.conflict session.view interface with
+    | Some builtin ->
+        fail e token
+          ("duplicate binding for builtin " ^ builtin
+         ^ " through the import of " ^ name)
+    | None -> ());
     happened e (Interface.Imported (name, interface));
     interface.scope
   in

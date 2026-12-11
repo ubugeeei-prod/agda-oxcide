@@ -1,0 +1,15 @@
+owned/rejected/builtins/always_equality.agda:12:1: typing: wrong type of constructor of EQUALITY
+owned/rejected/builtins/char_datatype.agda:8:1: typing: CHAR needs its primitive type
+owned/rejected/builtins/duplicate_addition.agda:11:1: typing: duplicate binding for builtin NATPLUS
+owned/rejected/builtins/duplicate_equality.agda:10:1: typing: duplicate binding for builtin EQUALITY
+owned/rejected/builtins/duplicate_natural.agda:12:1: typing: duplicate binding for builtin NATURAL
+owned/rejected/builtins/large_natural.agda:9:1: typing: NATURAL needs zero and successor constructors of a datatype in Set
+owned/rejected/builtins/list_without_tail.agda:9:1: typing: LIST needs [] : List A and _∷_ : A → List A → List A for List {a} (A : Set a) : Set a or List (A : Set) : Set
+owned/rejected/builtins/natural_axiom.agda:7:1: typing: expected a datatype: N
+owned/rejected/builtins/natural_then_imported.agda:12:1: typing: duplicate binding for builtin NATURAL through the import of Agda.Builtin.Nat
+owned/rejected/builtins/rebound_bool_bottom.agda:14:1: typing: duplicate binding for builtin BOOL
+owned/rejected/builtins/rebound_natural_bottom.agda:16:1: typing: duplicate binding for builtin NATURAL
+owned/rejected/builtins/single_list.agda:8:1: typing: LIST needs exactly two constructors
+owned/rejected/builtins/swapped_booleans.agda:11:1: typing: duplicate binding for builtin BOOL
+owned/rejected/builtins/true_axiom.agda:11:1: typing: expected a constructor: b
+owned/rejected/builtins/unit_datatype.agda:8:1: typing: UNIT needs a record type in Set with no fields

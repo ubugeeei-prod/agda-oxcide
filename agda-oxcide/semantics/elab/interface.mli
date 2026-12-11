@@ -51,6 +51,16 @@ val builtin : loaded:'scope view -> 'scope view -> string -> int option
 (** What the session binds a builtin to. When the module's own view answers
     otherwise, the module is no longer reusable. *)
 
+val bound : 'scope view -> string -> int option
+(** What the module's own view binds a builtin to: a binding made by the module
+    or brought by its imports. Agda binds each builtin at most once in that
+    scope. *)
+
+val conflict : 'scope view -> 'scope t -> string option
+(** A builtin or literal converter that importing the interface would bind to
+    something other than what the view already binds it to. Agda rejects such an
+    import as a duplicate binding. *)
+
 val literal_converter : 'scope view -> literal -> int
 [@@zero_alloc strict]
 (** The converter definition the current module can use, or [-1] when no local

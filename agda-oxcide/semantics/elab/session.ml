@@ -657,6 +657,50 @@ let copied_field e ctx (atom : Parse.expr) =
 let builtin e name =
   Interface.builtin ~loaded:e.session.loaded e.session.view name
 
+(* Agda accepts any polymorphic relation with one reflexivity constructor as
+   EQUALITY. Rewriting, equations of [with … in], and the primitives that
+   state equations build [_≡_ {a} {A} x y] and match on [refl], so they use
+   the binding only when it has the shape of Agda.Builtin.Equality:
+   [_≡_ {a} {A : Set a} (x : A) : A → Set a] with [refl : x ≡ x]. *)
+let standard_equality e =
+  match (builtin e "EQUALITY", builtin e "REFL") with
+  | Some equality, Some refl ->
+      let core = e.core in
+      let hidden name domain body =
+        Pi ({ (explicit name) with visibility = Implicit }, domain, body)
+      in
+      let set index = Sort (Universe (Var index)) in
+      let level = Def level_type in
+      let equality_type =
+        hidden "a" level
+          (hidden "A" (set 0)
+             (Pi (explicit "x", Var 0, Pi (explicit "y", Var 1, set 3))))
+      in
+      let refl_type =
+        hidden "a" level
+          (hidden "A" (set 0)
+             (hidden "x" (Var 0)
+                (List.fold_left
+                   (fun fn arg -> App (fn, arg))
+                   (Def equality)
+                   [ Var 2; Var 1; Var 0; Var 0 ])))
+      in
+      let has_type id expected =
+        Core.convertible core 0 (Core.global core id).type_value
+          (Core.eval core [] expected)
+      in
+      let data = Core.datatype_info core equality in
+      let info = Core.constructor_info core refl in
+      if
+        (not data.record) && data.parameters = 3 && data.indices = 1
+        && data.constructors = [| refl |]
+        && info.datatype = equality && info.fields = 0
+        && has_type equality equality_type
+        && has_type refl refl_type
+      then Some (equality, refl)
+      else None
+  | _ -> None
+
 let note_literal_name e id name =
   let names =
     match Hashtbl.find_opt e.session.literal_names id with

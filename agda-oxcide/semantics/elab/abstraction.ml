@@ -131,9 +131,13 @@ type item = {
 }
 
 let equality_type e token =
-  match builtin e "EQUALITY" with
-  | Some equality -> equality
-  | None ->
+  match (builtin e "EQUALITY", standard_equality e) with
+  | _, Some (equality, _) -> equality
+  | Some _, None ->
+      unsupported e token
+        "an EQUALITY builtin other than _≡_ {a} {A : Set a} (x : A) : A → Set \
+         a with refl : x ≡ x"
+  | None, None ->
       fail e token
         "this needs the EQUALITY builtin (import Agda.Builtin.Equality)"
 

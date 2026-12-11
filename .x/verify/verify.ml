@@ -663,6 +663,8 @@ let check_oracle agda =
       "sort_shadow";
       "split_order_fields";
       "trailing_hidden_bound";
+      "builtin_modules";
+      "own_natural";
     ];
   let rejected = check_owned ~expected:42 "wrong_type" in
   if not (contains rejected "Bool !=< Nat") then
@@ -671,8 +673,9 @@ let check_oracle agda =
   if not (contains stuck "h x (checked false) != false") then
     fail "unexpected split order fixture failure";
   print_endline
-    "oracle: owned identity, naturals, and split order accepted; wrong_type \
-     and split_order_stuck rejected for the expected reasons";
+    "oracle: owned identity, naturals, split order, and builtin bindings \
+     accepted; wrong_type and split_order_stuck rejected for the expected \
+     reasons";
   let rejected = owned ^ "/rejected" in
   let sorted directory =
     Sys.readdir directory |> Array.to_list |> List.sort String.compare

@@ -123,6 +123,39 @@ let[@zero_alloc strict] literal_converter view = function
   | From_neg -> view.from_neg
   | From_string -> view.from_string
 
+let bound view name = Hashtbl.find_opt view.builtins name
+
+(* Walk what the import would bring, once per interface, without changing the
+   view. *)
+let conflict view interface =
+  let visited = Hashtbl.create 8 in
+  let rec events = function
+    | [] -> None
+    | Imported (_, inner) :: rest -> (
+        match visit inner with None -> events rest | found -> found)
+    | Bound (name, id) :: rest -> (
+        match bound view name with
+        | Some current when current <> id -> Some name
+        | _ -> events rest)
+    | Literal_converter (kind, id) :: rest ->
+        let current = literal_converter view kind in
+        if current >= 0 && current <> id then
+          Some
+            (match kind with
+            | From_nat -> "FROMNAT"
+            | From_neg -> "FROMNEG"
+            | From_string -> "FROMSTRING")
+        else events rest
+    | (Naturals _ | Boolean _ | Instance _) :: rest -> events rest
+  and visit interface =
+    if Hashtbl.mem view.brought interface.id || Hashtbl.mem visited interface.id
+    then None
+    else (
+      Hashtbl.replace visited interface.id ();
+      events interface.events)
+  in
+  visit interface
+
 let candidates view head =
   Option.value (Hashtbl.find_opt view.instances head) ~default:[]
 
