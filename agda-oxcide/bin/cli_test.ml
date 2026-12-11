@@ -276,7 +276,22 @@ let () =
           ("/u/u.agda-lib", "flags: --no-such-option\n");
           ("/u/U.agda", "module U where\n");
           ("/v/v.agda-lib", "flags: --rewriting\n");
-          ("/v/V.agda", "module V where\n");
+          ( "/v/V.agda",
+            {|module V where
+open import Agda.Builtin.Equality
+open import Agda.Builtin.Nat
+
+postulate
+  f : Nat → Nat
+  f-id : (n : Nat) → f n ≡ n
+
+{-# BUILTIN REWRITE _≡_ #-}
+{-# REWRITE f-id #-}
+
+test : f 0 ≡ 0
+test = refl
+|}
+          );
           ("/w/w.agda-lib", "flags: --without-K --overlapping-instances\n");
           ("/w/W.agda", "module W where\n");
         ]
@@ -348,7 +363,10 @@ let () =
       rejects [ "/s/S.agda" ] "[LibraryError] /s/s.agda-lib:1: Missing field";
       rejects [ "/t/T.agda" ] "Failed to read library file /t/t.agda-lib.";
       rejects [ "/u/U.agda" ] "[OptionError] /u/u.agda-lib: ";
-      rejects [ "/v/V.agda" ] "unsupported: option --rewriting";
+      let status, output = check [ "/v/V.agda" ] in
+      equal_int ~expected:0 status;
+      require (Test.contains output "checked /v/V.agda") output;
+      rejects [ "--no-libraries"; "/v/V.agda" ] "[NeedOptionRewriting]";
       let status, output = check [ "/w/W.agda" ] in
       equal_int ~expected:0 status;
       require

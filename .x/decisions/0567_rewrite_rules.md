@@ -83,6 +83,9 @@ agx implements rewriting for first-order linear rules and refuses the rest:
 - `rewriting_test` covers each accepted form, each warning, and each refusal,
   and was checked against Agda 2.8.0 for rule order, literal and successor
   matching, eta at records, and waiting for metavariables.
+- The CLI test checks a rewrite rule enabled by the owning `.agda-lib` file.
+  Agda 2.8.0 also accepts the equality computed by the rule and reports
+  `NeedOptionRewriting` when run with `--no-libraries`.
 
 - [`rewriting.agda`](../../agda-oxcide/semantics/elab/rewriting.agda)
   ([decision 0552](0552_rewrite_rule_soundness.md)) proves that legal
