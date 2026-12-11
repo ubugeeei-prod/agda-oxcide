@@ -245,4 +245,44 @@ first-ok = refl
       loops
         "g : ℕ → ⊥\n\
          g = unquote (λ h → unify h (lam visible (abs \"n\" (def (quote g) \
-         (vArg (con (quote suc) (vArg (var 0 []) ∷ [])) ∷ [])))))\n")
+         (vArg (con (quote suc) (vArg (var 0 []) ∷ [])) ∷ [])))))\n");
+  it "should quote what it unquotes as pinned Agda does" (fun () ->
+      (* Record 0538: quote after unquote is the identity on reflected
+         terms. Pinned Agda 2.8.0 accepts this module. Each reflected term
+         is unquoted under binders and quoted back, including the
+         eta-contracted reflection of a successor function. *)
+      accepts ~bare:true
+        {|
+module test where
+open import Agda.Builtin.Reflection
+open import Agda.Builtin.Equality
+open import Agda.Builtin.Nat
+open import Agda.Builtin.List
+open import Agda.Builtin.Unit
+
+give : Term → Term → TC ⊤
+give t hole = unify hole t
+
+vArg : {A : Set} → A → Arg A
+vArg = arg (arg-info visible (modality relevant quantity-ω))
+
+_ : quoteTerm (λ (n : Nat) → suc n) ≡ con (quote suc) []
+_ = refl
+
+_ : quoteTerm (λ (n : Nat) → unquote (give (var 0 [])) + 1)
+    ≡ quoteTerm (λ (n : Nat) → n + 1)
+_ = refl
+
+_ : quoteTerm (λ (f : Nat → Nat) (n : Nat) →
+      unquote (give (var 1 (vArg (var 0 []) ∷ []))))
+    ≡ quoteTerm (λ (f : Nat → Nat) (n : Nat) → f n)
+_ = refl
+
+_ : quoteTerm (λ (n : Nat) → unquote (give (def (quote _+_)
+      (vArg (var 0 []) ∷ vArg (lit (nat 7)) ∷ []))))
+    ≡ quoteTerm (λ (n : Nat) → n + 7)
+_ = refl
+
+_ : quoteTerm (unquote (give (quoteTerm 7))) ≡ lit (nat 7)
+_ = refl
+|})

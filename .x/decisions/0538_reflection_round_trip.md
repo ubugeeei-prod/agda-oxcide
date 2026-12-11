@@ -47,3 +47,28 @@ unquoted declaration must go through the same elaboration entry points
 (coverage, termination, positivity, and `--safe`). It needs a conformance
 test, not a model, once `unquoteDecl` lands. The test should include an
 unquoted definition that the termination checker rejects.
+
+## Conformance after `unquote` landed
+
+`unquote` landed with [record 0541](0541_run_metaprograms.md), so
+`metaprograms_test.ml` now checks the round trip ("should quote what it
+unquotes as pinned Agda does"). It unquotes a variable, an application of a
+bound function, and a call with a literal under binders, quotes them back,
+and compares the results with quoting the written terms. It also checks the
+eta-contracted reflection `con (quote suc) []` of `λ n → suc n`. Pinned
+Agda 2.8.0 accepts the same module. The unquoted-definition termination
+case this record asked for is "should check termination through the terms
+that tactics build".
+
+Two divergences remain:
+
+- agx unquotes the reflected constructors `con (quote zero) []` and
+  `con (quote suc) […]` as Nat literals, so `quoteTerm (unquote (give
+  (quoteTerm (suc (suc zero)))))` is `lit (nat 2)` in agx but the
+  constructor form in Agda. agx therefore accepts `… ≡ lit (nat 2)` by
+  `refl`, which Agda rejects: a wrong acceptance, reported to the main
+  lane. The model assumes unquote is the embedding, which this breaks.
+- agx refuses to unquote a `lam` whose function type is not yet known,
+  which Agda accepts. This is a refusal, not a wrong verdict.
+
+`unquoteDecl` has not landed yet.
