@@ -105,9 +105,11 @@ type generalizable = {
 
 (* Who can see through an abstract or opaque definition. *)
 type seal_owner =
-  (* Abstract in this module: visible to the abstract definitions of the
-     module and of its submodules. *)
-  | Abstract_in of string
+  (* Abstract in this module of this file: visible to the abstract
+     definitions of the module and of its submodules in the same file. As
+     Agda compares modules by their names' identities, a separate file
+     named as a child module is no submodule. *)
+  | Abstract_in of { file : string; module_ : string }
   (* Opaque in this block: visible to the blocks that unfold it. *)
   | Opaque_in of int
 
@@ -1250,7 +1252,9 @@ let shows e (seal : seal) =
   unfolding.everything
   ||
   match seal.owner with
-  | Abstract_in module_ -> unfolding.abstract && within ~module_ e.qualifier
+  | Abstract_in { file; module_ } ->
+      unfolding.abstract && String.equal file e.path
+      && within ~module_ e.qualifier
   | Opaque_in block -> (
       unfolding.block >= 0
       &&
@@ -1335,7 +1339,8 @@ let seal e id =
   let owner =
     match e.sealing with
     | Transparent -> None
-    | Sealing_abstract -> Some (Abstract_in e.qualifier)
+    | Sealing_abstract ->
+        Some (Abstract_in { file = e.path; module_ = e.qualifier })
     | Sealing_opaque block -> Some (Opaque_in block)
   in
   match owner with

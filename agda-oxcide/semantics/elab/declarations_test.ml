@@ -773,7 +773,26 @@ b = refl
          module Child where\n\
         \  abstract\n\
         \    seen : one ≡ 1\n\
-        \    seen = refl\n");
+        \    seen = refl\n";
+      (* A separate file named as a child module is no submodule. *)
+      let sealed =
+        ( "Sealed",
+          "module Sealed where\n\
+           open import Agda.Builtin.Nat\n\
+           abstract\n\
+          \  secret : Nat\n\
+          \  secret = 1\n" )
+      in
+      let child =
+        ( "Sealed.Child",
+          "module Sealed.Child where\n\
+           open import Agda.Builtin.Equality\n\
+           open import Sealed\n\
+           abstract\n\
+          \  peek : secret ≡ 1\n\
+          \  peek = refl\n" )
+      in
+      rejects ~modules:[ sealed; child ] "open import Sealed.Child\n" "!=<");
   it "should compare sealed applications only by their arguments" (fun () ->
       let block = "abstract\n  same : ℕ → ℕ\n  same n = n\n" in
       accepts (block ^ "equal : same 1 ≡ same 1\nequal = refl\n");

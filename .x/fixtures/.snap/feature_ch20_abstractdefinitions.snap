@@ -16,3 +16,4 @@ ex15_block_stops_at_modules	accept	accepted
 ex16_whereblocks_sealed	accept	accepted
 ex17_reject_whereblock_helper_outside	reject	rejected	ch20_abstractdefinitions/ex17_reject_whereblock_helper_outside.agda:22:15: typing: helper ≡ helper !=< helper ≡ 1
 ex18_recursion_across_sealed_blocks	accept	accepted
+ex19_submodule_sees_through	accept	accepted

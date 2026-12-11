@@ -35,7 +35,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch17_patternsynonyms`](ch17_patternsynonyms/README.md) — Pattern Synonyms | 12 | 5 | 7 | 5 | 7 |  |  |  |  |  |
 | [`ch18_literal_overloading`](ch18_literal_overloading/README.md) — Literal Overloading | 12 | 6 | 6 | 2 | 6 |  |  |  | 4 |  |
 | [`ch19_built_ins`](ch19_built_ins/README.md) — Built-ins | 42 | 27 | 15 | 17 | 13 | 9 | 1 |  | 2 |  |
-| [`ch20_abstractdefinitions`](ch20_abstractdefinitions/README.md) — Abstract definitions | 18 | 8 | 10 | 8 | 10 |  |  |  |  |  |
+| [`ch20_abstractdefinitions`](ch20_abstractdefinitions/README.md) — Abstract definitions | 19 | 9 | 10 | 9 | 10 |  |  |  |  |  |
 | [`ch21_opaquedefinitions`](ch21_opaquedefinitions/README.md) — Opaque definitions | 16 | 8 | 8 | 8 | 8 |  |  |  |  |  |
 | [`ch22_generalization_of_declared_variables`](ch22_generalization_of_declared_variables/README.md) — Generalization of Declared Variables | 22 | 17 | 5 | 15 | 5 | 1 |  |  | 1 |  |
 | [`ch23_withabstraction`](ch23_withabstraction/README.md) — With-Abstraction | 29 | 19 | 10 | 18 | 10 | 1 |  |  |  |  |
@@ -66,7 +66,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 20 | 13 | 7 | 4 | 3 | 13 |  |  |  |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 14 | 2 |  |  |  |  |  |
-| **Total** | 986 | 569 | 417 | 418 | 344 | 187 | 1 |  | 36 |  |
+| **Total** | 987 | 570 | 417 | 419 | 344 | 187 | 1 |  | 36 |  |
 
 ## Wrongly accepted (known)
 
