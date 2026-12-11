@@ -369,4 +369,20 @@ rewrite-result n rewrite refl {x = n} = λ m → n + m
 
 rewrite-result-value : rewrite-result 3 5 ≡ 8
 rewrite-result-value = refl
-|})
+|});
+  it "should reject literal patterns on irrelevant and outer variables"
+    (fun () ->
+      rejects "f : .(n : ℕ) → ℕ\nf 0 = 0\nf _ = 1\n"
+        "cannot match on an irrelevant argument";
+      rejects "f : ℕ\nf 3 = 0\n" "too many arguments: the remaining type is";
+      rejects
+        {|
+select : ℕ → ℕ
+select n = helper
+  where
+  helper : ℕ
+  helper with n
+  ... | 0 = 1
+  ... | _ = 2
+|}
+        "cannot with on a variable bound outside this definition")
