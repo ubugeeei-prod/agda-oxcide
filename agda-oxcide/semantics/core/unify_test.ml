@@ -2266,6 +2266,74 @@ let () =
       different (meet i j) i;
       different (join i j) (meet i j);
       different i zero);
+  it "should equate interval expressions exactly when the De Morgan model does"
+    (fun () ->
+      (* [IntervalConversion] in unify.agda (decision 0498): two expressions
+         are equal in the free De Morgan algebra exactly when they agree
+         under every valuation in its four-element algebra, here pairs of
+         booleans ordered componentwise with ~(x, y) = (not y, not x). Every
+         expression of depth at most two over i0, i1, i, and j is compared
+         with one representative of each class of agreeing expressions. *)
+      let st = create () in
+      let zero, one, meet, join, negate = interval st in
+      let elements =
+        [ (false, false); (true, false); (false, true); (true, true) ]
+      in
+      let valuations =
+        List.concat_map (fun x -> List.map (fun y -> (x, y)) elements) elements
+      in
+      let leaf term value = (term, List.map value valuations) in
+      let atoms =
+        [
+          leaf zero (fun _ -> (false, false));
+          leaf one (fun _ -> (true, true));
+          leaf (variable 0) fst;
+          leaf (variable 1) snd;
+        ]
+      in
+      let binary operation value (left, lefts) (right, rights) =
+        (operation left right, List.map2 value lefts rights)
+      in
+      let grow terms =
+        terms
+        @ List.map
+            (fun (term, values) ->
+              (negate term, List.map (fun (x, y) -> (not y, not x)) values))
+            terms
+        @ List.concat_map
+            (fun left ->
+              List.concat_map
+                (fun right ->
+                  [
+                    binary meet
+                      (fun (a, b) (c, d) -> (a && c, b && d))
+                      left right;
+                    binary join
+                      (fun (a, b) (c, d) -> (a || c, b || d))
+                      left right;
+                  ])
+                terms)
+            terms
+      in
+      let terms = grow (grow atoms) in
+      let classes = Hashtbl.create 64 in
+      List.iter
+        (fun (term, values) ->
+          if not (Hashtbl.mem classes values) then
+            Hashtbl.add classes values term)
+        terms;
+      let representatives =
+        Hashtbl.fold (fun _ term acc -> term :: acc) classes []
+      in
+      List.iter
+        (fun (term, values) ->
+          let representative = Hashtbl.find classes values in
+          List.iter
+            (fun other ->
+              assert_eq ~expected:(other == representative)
+                (Unify.convertible st 2 term other))
+            representatives)
+        terms);
   it "should wait when an interval expression waits for a metavariable"
     (fun () ->
       let st = create () in

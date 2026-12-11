@@ -40,3 +40,19 @@ by conversion. The model omits metavariables, postponement, the step
 budget, and which mismatches `unify.ml` reports as final. This is a
 specification proof about the algorithm, not a refinement proof of
 `unify.ml`.
+
+## Conformance test
+
+The `unify_test.ml` case "should equate interval expressions exactly when
+the De Morgan model does" runs `Unify.convertible` against the model's
+semantics. It writes M as pairs of booleans ordered componentwise, with
+~(x, y) = (not y, not x), so a = (true, false) and b = (false, true). It
+builds the 3,280 expressions of depth at most two over `i0`, `i1`, and two
+variables, which fall into 26 classes of expressions that agree under all
+16 valuations. Every expression is convertible with the representative of
+its own class and with no other representative, in about 85,000
+comparisons. This is an exhaustive conformance test on that bounded set of
+expressions. It checks `unify.ml` against the semantics that
+`convertible-sound` and `convertible-complete` characterize, but it is not a
+refinement proof. Interval programs cannot be checked end to end yet,
+because agx refuses `--cubical` at this commit.
