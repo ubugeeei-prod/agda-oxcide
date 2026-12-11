@@ -303,5 +303,4 @@ strings ()
       rejects {|
 grow : (n : ℕ) → n ≡ n + 1 → ⊥
 grow n ()
-|}
-        "n occurs in n + 1")
+|} "n occurs in n + 1")
