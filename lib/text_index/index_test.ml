@@ -227,6 +227,27 @@ let () =
       rejected "Index.byte_offset_prefix: split UTF-16 scalar" (fun () ->
           ignore
             (Index.byte_offset_prefix source ~max_bytes:11 ~line:0 ~character:2)));
+  it "should reject invalid prefix queries and stop at the byte budget"
+    (fun () ->
+      let source = Source.of_string "ab\ncd\n" in
+      let prefix ~max_bytes ~line ~character =
+        Index.byte_offset_prefix source ~max_bytes ~line ~character
+      in
+      List.iter
+        (fun (max_bytes, line, character) ->
+          rejected "Index.byte_offset_prefix: invalid position or budget"
+            (fun () -> ignore (prefix ~max_bytes ~line ~character)))
+        [ (-1, 0, 0); (8, -1, 0); (8, 0, -1) ];
+      rejected "Index.byte_offset_prefix: line outside source" (fun () ->
+          ignore (prefix ~max_bytes:8 ~line:3 ~character:0));
+      require (prefix ~max_bytes:1 ~line:1 ~character:0 = None) "line budget";
+      require (prefix ~max_bytes:2 ~line:0 ~character:3 = None) "column budget";
+      require
+        (prefix ~max_bytes:2 ~line:0 ~character:2 = Some 2)
+        "an exact column budget";
+      require
+        (prefix ~max_bytes:0 ~line:0 ~character:0 = Some 0)
+        "an empty budget at the origin");
   (* The defaults admit 16 MiB and one million lines, and nothing more. *)
   it "should handle the default limits" (fun () ->
       let size = 16 * 1024 * 1024 in
