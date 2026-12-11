@@ -558,6 +558,37 @@ h n x@()
         (families
        ^ "f : ℕ → Fin zero → suc zero ≤ suc zero → ℕ\nf _ () (s≤s ())\n")
         "this pattern is not absurd";
+      (* Every other pattern of an absurd clause is checked from the root:
+         a further absurd pattern needs an empty type, and a constructor,
+         also below an as-pattern or before the absurd one, a possible
+         case. Pinned Agda 2.8.0 gives each verdict. *)
+      accepts
+        (families
+       ^ {|
+a : Fin zero → suc zero ≤ zero → ℕ
+a () ()
+c : Fin zero → ℕ → ℕ
+c () zero
+d : Fin zero → Fin (suc zero) → ℕ
+d () (fsuc ())
+e : Fin zero → Fin (suc zero) → ℕ
+e () x@(fsuc ())
+j : Fin zero → suc zero ≤ suc zero → ℕ
+j () (s≤s z≤n)
+|}
+        );
+      List.iter
+        (fun clause ->
+          rejects (families ^ clause)
+            "this absurd clause has no case: one of its constructor patterns \
+             is impossible")
+        [
+          "f : Fin zero → Fin (suc zero) → ℕ\nf () (fsuc fzero)\n";
+          "f : Fin zero → Fin (suc zero) → ℕ\nf () x@(fsuc fzero)\n";
+          "f : Fin (suc zero) → Fin zero → ℕ\nf (fsuc fzero) ()\n";
+          "f : ℕ → Fin zero → Fin (suc zero) → ℕ\nf (suc n) () (fsuc fzero)\n";
+          "f : Fin zero → suc zero ≤ suc zero → ℕ\nf () (s≤s (s≤s m))\n";
+        ];
       (* [z≤n] is impossible at [suc zero ≤ _] whatever the clause. *)
       rejects
         (families ^ "f : Fin zero → suc zero ≤ zero → ℕ\nf () z≤n\n")
