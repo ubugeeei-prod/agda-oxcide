@@ -622,6 +622,47 @@ mutual
   R.T r = D → ℕ
 |}
         "D is not strictly positive, because it occurs to the left of an arrow");
+  it "should read a stuck projection after its record's parameters" (fun () ->
+      (* Each verdict and message is pinned Agda 2.8.0's. The projection
+         drops the record's parameter and keeps the record value strictly
+         positive. Agda names the projection R.f where agx says f. *)
+      let projected pragma field =
+        "record R (A : Set) : Set₁ where\n\
+        \  field f : Set\n\
+         postulate p : Set → R ℕ\n" ^ pragma
+        ^ "data D : Set where\n  c : R.f (p " ^ field ^ ") → D\n"
+      in
+      accepts (projected "{-# POLARITY p ++ #-}\n" "D");
+      rejects
+        (projected "{-# POLARITY p ++ #-}\n" "(D → ⊥)")
+        "D is not strictly positive, because it occurs to the left of an arrow \
+         in the first argument of p";
+      (* A projection applied to its parameters alone drops them. *)
+      accepts
+        "record R (A : Set) : Set₁ where\n\
+        \  field f : Set\n\
+         postulate G : {A : Set} → (R A → Set) → Set\n\
+         {-# POLARITY G _ ++ #-}\n\
+         data D : Set where\n\
+        \  c : G (R.f {D → ⊥}) → D\n";
+      rejects (projected "" "D")
+        "D is not strictly positive, because it occurs in the first argument \
+         of p");
+  it "should place a function by a mention in its fallback clause" (fun () ->
+      (* [F] is declared before [D], and only its catch-all clause, the
+         fallback of a literal split, mentions [D]. Pinned Agda 2.8.0
+         rejects this. *)
+      rejects
+        "open import Agda.Builtin.String\n\
+         mutual\n\
+        \  F : String → Set\n\
+        \  F \"a\" = ℕ\n\
+        \  F _ = D → ⊥\n\
+        \  data D : Set where\n\
+        \    c : F \"b\" → D\n"
+        "D is not strictly positive, because it occurs to the left of an arrow \
+         in the definition of F, which occurs in the type of the constructor c \
+         in the definition of D");
   it "should keep the position of a projected record value" (fun () ->
       (* Upstream reads [unbox W] as an elimination of [W], so [D] stays
          strictly positive through [W]'s field, with either notation. *)
