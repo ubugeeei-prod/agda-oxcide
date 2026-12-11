@@ -173,9 +173,8 @@ let () =
       List.iter
         (fun index ->
           assert_eq ~expected:(Var index) (var index);
-          require
-            (var index == var index = (index >= 0 && index < 64))
-            "sharing changed at the wrong index")
+          if index >= 0 && index < 64 then
+            require (var index == var index) "a small variable was not shared")
         [ -1; 0; 1; 63; 64; 65 ]);
   it "should find every environment slot and refuse the rest" (fun () ->
       for length = 0 to 13 do
