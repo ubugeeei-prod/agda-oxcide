@@ -235,6 +235,48 @@ let () =
       equal_string ~expected:"(f [[_] [_+_ a b]] c)" (resolve "f [ a + b ] c");
       equal_string ~expected:"([[_] f] a)" (resolve "[ f ] a");
       equal_string ~expected:"[⟨_,_⟩ [_+_ a b] c]" (resolve "⟨ a + b , c ⟩"));
+  it "should try the next operator when one would leave an atom behind"
+    (fun () ->
+      (* [Data.List.Kleene] exports a postfix [_+] next to an infix [_+_].
+         Only an application consumes an atom, so the postfix reading of
+         [x + y] cannot be completed. *)
+      let shared =
+        List.filter_map
+          (fun (name, fixity) -> Mixfix.notation name fixity)
+          [
+            ("_+", fixity Mixfix.Left 4.0);
+            ("_+_", fixity Mixfix.Left 6.0);
+            ("_*_", fixity Mixfix.Left 3.0);
+          ]
+      in
+      let parse candidates text =
+        let token word =
+          match
+            List.filter
+              (fun (notation : Mixfix.notation) ->
+                Array.exists (String.equal word) notation.parts)
+              candidates
+          with
+          | [] -> Mixfix.Atom word
+          | found -> Mixfix.Part (word, word, found)
+        in
+        match
+          Mixfix.resolve
+            (Array.of_list (List.map token (String.split_on_char ' ' text)))
+        with
+        | Ok tree -> show tree
+        | Error position -> "error at " ^ string_of_int position
+      in
+      equal_string ~expected:"[_+_ x y]" (parse shared "x + y");
+      equal_string ~expected:"[_+ x]" (parse shared "x +");
+      (* An operator after the postfix form keeps it. *)
+      equal_string ~expected:"[_*_ [_+ x] y]" (parse shared "x + * y");
+      let postfix =
+        List.filter
+          (fun (notation : Mixfix.notation) -> notation.name = "_+")
+          shared
+      in
+      equal_string ~expected:"error at 2" (parse postfix "x + y"));
   it "should ensure that general mixfix operators resolve" (fun () ->
       equal_string ~expected:"[if_then_else_ c [_+_ a b] d]"
         (resolve "if c then a + b else d");

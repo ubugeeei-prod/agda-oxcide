@@ -333,7 +333,20 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
                admitted notation && notation.trailing
                && Array.length notation.parts = 1))
       in
-      match plain @ sectioned with
+      (* Only an application consumes an atom, and an application never
+         follows a complete operator form. A form that stops before an atom
+         cannot be completed, so the next candidate is tried: in [x + y],
+         a postfix [_+] would leave [y] behind where the infix [_+_] takes
+         it. *)
+      let ends (tree, next) =
+        if next < count then
+          match tokens.(next) with
+          | Atom _ -> fail next
+          | Part _ | Qualified_part _ | Opening _ | Joined _ -> (tree, next)
+        else (tree, next)
+      in
+      let complete attempt () = ends (attempt ()) in
+      match List.map complete (plain @ sectioned) with
       | [] -> (tree, position)
       | attempts -> (
           match first_success position attempts with
