@@ -480,7 +480,8 @@ after = old
 |}
       in
       let load = function
-        | "Leaf" -> Check.Loaded ("Leaf.agda", Source.of_string leaf)
+        | "Leaf" ->
+            Check.Loaded ("Leaf.agda", Source.of_string leaf, Check.No_library)
         | _ -> Check.Missing
       in
       let warnings ~path source =
