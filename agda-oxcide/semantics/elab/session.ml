@@ -352,6 +352,10 @@ type state = {
   mutable private_ : bool;
   (* The module's OPTIONS pragmas, set before its first declaration. *)
   mutable options : Options.t;
+  (* The OPTIONS pragmas that begin the file, which set its options. *)
+  mutable leading_options : int list;
+  (* The warnings reported so far, newest first. *)
+  mutable warnings : Warnings.report list;
   mutable qualifier : string;
   mutable nesting : int;
   mutable auxiliaries : int;
@@ -465,6 +469,23 @@ let fail e token message =
 
 let text e token = Lex.text e.tokens token
 let unsupported e token feature = fail e token ("unsupported: " ^ feature)
+
+(* Agda's [warning]: under --warning=error a warning that is enabled stops the
+   check with Agda's text. Otherwise it is kept, and shown at the end if the
+   module's final options enable it. *)
+let warn e token warning message =
+  if Warnings.fatal (Options.warning_mode e.options) warning then
+    fail e token ("[" ^ Warnings.name warning ^ "] " ^ message)
+  else e.warnings <- { Warnings.warning; token; message } :: e.warnings
+
+(* Here Agda may raise a warning that agx does not decide. Under
+   --warning=error that could stop Agda, so the module is refused. *)
+let undecided e token warning =
+  if Warnings.fatal (Options.warning_mode e.options) warning then
+    unsupported e token
+      ("--warning=error, as agx does not decide the warning "
+     ^ Warnings.name warning ^ " here")
+
 let bind e ctx name binder type_ = Context.bind e.core ctx name binder type_
 
 let define e ctx name binder type_ value =

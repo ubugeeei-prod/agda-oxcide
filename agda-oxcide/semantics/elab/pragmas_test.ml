@@ -178,9 +178,12 @@ open Pack
         "unsupported: option";
       rejects ~options:"{-# OPTIONS --no-import-sorts #-}\n" ""
         "unsupported: option";
-      rejects ~options:"{-# OPTIONS -Werror #-}\n" "" "unsupported: option";
+      (* Under --warning=error, a warning that agx does not decide could stop
+         Agda. *)
+      rejects ~options:"{-# OPTIONS -Werror #-}\n" ""
+        "unsupported: --warning=error";
       rejects ~options:"{-# OPTIONS --exact-split -W error #-}\n" ""
-        "unsupported: option --warning=error";
+        "unsupported: --warning=error, as agx does not decide the warning";
       accepts
         ~options:
           "{-# OPTIONS --warning=noUserWarning -WnoUnreachableClauses #-}\n"

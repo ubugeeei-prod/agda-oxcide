@@ -25,6 +25,8 @@ type 'scope t = private {
   options : Options.t;
       (** The options it was checked with, which its importers must be
           compatible with. *)
+  warnings : Warnings.report list;
+      (** The warnings its check reported, in order, with positions in [source]. *)
   cost : int;  (** Steps of its own check, without those of its imports. *)
   reusable : bool;
       (** It saw nothing that its imports did not bring, and so did they. *)
@@ -92,6 +94,7 @@ val finish :
   source:Source.t ->
   scope:'scope ->
   options:Options.t ->
+  warnings:Warnings.report list ->
   steps:int ->
   'scope t
 (** The interface of a module whose check took [steps] in all. The session

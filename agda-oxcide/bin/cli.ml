@@ -123,7 +123,7 @@ let loader ~read_import ~max_bytes ~includes budget path syntax =
       | Error Cli_io.Input_limit -> Check.Refused (Import_limit candidate)
       | Error (Cli_io.Io_error message) -> Check.Refused (Import_read message))
 
-let render_source_diagnostic ~mode ~color ~kind display
+let render_source_diagnostic ?(severity = Diag.Error) ~mode ~color ~kind display
     (diagnostic : Check.diagnostic) =
   let display =
     match diagnostic.file with Some file -> one_line file | None -> display
@@ -135,7 +135,7 @@ let render_source_diagnostic ~mode ~color ~kind display
   in
   let diagnosis =
     {
-      Diag.severity = Error;
+      Diag.severity;
       code = kind;
       message = diagnostic.message;
       primary = { span; message = "" };
@@ -225,12 +225,18 @@ let check_source ?cache ~read_import ~max_bytes ~includes budget ~path ~display
             ~speculate:(speculate_imports budget load)
             syntax)
 
-let check_summary budget display result =
+(* The warnings of a checked source, for standard error, and its summary. *)
+let check_summary ~mode ~color budget display result =
   budget.steps <- Check.remaining_steps result;
-  Printf.sprintf "checked %s (%d definitions)\n" display
-    (Check.declarations result)
+  ( String.concat ""
+      (List.map
+         (render_source_diagnostic ~severity:Warning ~mode ~color
+            ~kind:"warning" display)
+         (Check.warnings result)),
+    Printf.sprintf "checked %s (%d definitions)\n" display
+      (Check.declarations result) )
 
-let check_file ~cache ~reader ~max_bytes ~includes budget path =
+let check_file ~mode ~color ~cache ~reader ~max_bytes ~includes budget path =
   with_source ~read_source:reader.Cli_io.read ~max_bytes budget path
     (fun ~display source ->
       let read_import path ~limit = reader.read (Cli_io.Import path) ~limit in
@@ -238,7 +244,7 @@ let check_file ~cache ~reader ~max_bytes ~includes budget path =
         check_source ~cache:(Concurrent cache) ~read_import ~max_bytes ~includes
           budget ~path ~display source
       in
-      check_summary budget display result)
+      check_summary ~mode ~color budget display result)
 
 let step_budget = 100_000_000
 let byte_budget = 64 * 1024 * 1024
@@ -246,6 +252,12 @@ let byte_budget = 64 * 1024 * 1024
 let write_stdout text =
   Cli_io.write Cli_io.Stdout text;
   Cli_io.flush Cli_io.Stdout
+
+let write_checked (warnings, summary) =
+  if warnings <> "" then (
+    Cli_io.write Cli_io.Stderr warnings;
+    Cli_io.flush Cli_io.Stderr);
+  write_stdout summary
 
 let publish_stdout text =
   write_stdout text;
@@ -294,7 +306,7 @@ let check_files ~reader ~mode ~color ~jobs ~max_bytes ~max_steps ~includes files
   let cache = Check.import_cache () in
   Parallel.map ~max_workers:jobs
     (fun path ->
-      check_file ~cache ~reader ~max_bytes ~includes
+      check_file ~mode ~color ~cache ~reader ~max_bytes ~includes
         { steps = max_steps; bytes = byte_budget }
         path
       |> Result.map_error (format_failure ~mode ~color))
@@ -704,7 +716,7 @@ let execute ~reader
             check_files ~reader ~mode:diagnostic_mode ~color ~jobs ~max_bytes
               ~max_steps ~includes paths
           in
-          match process_files (Result.map write_stdout) results with
+          match process_files (Result.map write_checked) results with
           | Ok () -> 0
           | Error failure -> write_failure failure)
       | None ->
@@ -715,7 +727,9 @@ let execute ~reader
                 check_source ?cache ~read_import ~max_bytes ~includes budget
                   ~path ~display source
               in
-              write_stdout (check_summary budget display checked))
+              write_checked
+                (check_summary ~mode:diagnostic_mode ~color budget display
+                   checked))
             files
           |> finish)
   | Format file -> process (format ~check:false) file |> finish

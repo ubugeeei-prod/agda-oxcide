@@ -15,6 +15,7 @@ type 'scope t = {
   scope : 'scope;
   events : 'scope event list;
   options : Options.t;
+  warnings : Warnings.report list;
   cost : int;
   reusable : bool;
 }
@@ -170,7 +171,7 @@ let candidates view head =
 
 let spend view steps = view.nested <- view.nested + steps
 
-let finish ~loaded view ~id ~path ~source ~scope ~options ~steps =
+let finish ~loaded view ~id ~path ~source ~scope ~options ~warnings ~steps =
   Ids.replace loaded.brought id ();
   {
     id;
@@ -179,6 +180,7 @@ let finish ~loaded view ~id ~path ~source ~scope ~options ~steps =
     scope;
     events = List.rev view.log;
     options;
+    warnings;
     cost = steps - view.nested;
     reusable = view.reusable;
   }

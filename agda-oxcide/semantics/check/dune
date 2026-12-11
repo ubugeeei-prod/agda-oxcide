@@ -8,6 +8,7 @@
   agx-syntax.lex
   agx-syntax.parse
   agx-semantics.core
+  agx-semantics.warnings
   agx-semantics.elab
   agx-semantics.library)
  (ocamlopt_flags

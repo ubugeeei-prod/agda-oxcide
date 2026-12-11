@@ -849,19 +849,30 @@ let file_options e (leading : Parse.declaration list) =
         match pragma_words e token with
         | "OPTIONS" :: words ->
             (match Options.apply e.options words with
-            | Ok options -> e.options <- options
+            | Ok (options, warnings) ->
+                List.iter
+                  (fun (warning, message) -> warn e token warning message)
+                  warnings;
+                e.options <- options
             | Error message -> fail e token ("[OptionError] " ^ message));
+            e.leading_options <- token :: e.leading_options;
             Option.iter (fail e token) (Options.unsafe e.options);
             apply (Some token) rest
         | _ -> apply last rest)
     | _ -> last
   in
-  match apply None leading with
+  (match apply None leading with
   | Some token ->
       Option.iter
         (fun option -> unsupported e token ("option " ^ option))
         (Options.unsupported e.options)
-  | None -> ()
+  | None -> ());
+  Option.iter
+    (fun (warning, token) ->
+      unsupported e token
+        ("--warning=error, as agx does not decide the warning "
+       ^ Warnings.name warning))
+    (Warning_triggers.refusal e.options e.tokens)
 
 (* Pragmas that --safe forbids outside Agda's builtin modules, with Agda's
    errors. *)
@@ -896,7 +907,11 @@ let pragma e token =
   match words with
   (* The file's leading OPTIONS pragmas are already applied. Agda ignores the
      others with a benign warning. *)
-  | "OPTIONS" :: _ -> ()
+  | "OPTIONS" :: _ ->
+      if not (List.mem token e.leading_options) then
+        warn e token UselessPragma
+          "OPTIONS pragma only allowed at beginning of file, before top module \
+           declaration"
   | [ "BUILTIN"; builtin; name ] -> bind_builtin e token builtin name
   | [ "INLINE"; name ] -> (
       (* Inlining changes no reduction, only what the termination checker

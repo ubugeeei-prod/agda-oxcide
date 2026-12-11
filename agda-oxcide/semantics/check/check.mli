@@ -104,6 +104,11 @@ val from_syntax_serial :
 val declarations : t -> int
 (** Definitions published by the checked source, excluding its imports. *)
 
+val warnings : t -> diagnostic list
+(** The warnings that checking the source reported, in order, each named as Agda
+    names it. They do not make the check fail: under [--warning=error] an
+    enabled warning is a [Typing] failure instead. *)
+
 val syntax : t -> Parse.t
 val remaining_steps : t -> int
 

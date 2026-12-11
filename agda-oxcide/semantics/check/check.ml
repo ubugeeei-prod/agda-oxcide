@@ -1,4 +1,8 @@
-type t = { syntax : Parse.t; session : Elab.session }
+type t = {
+  syntax : Parse.t;
+  session : Elab.session;
+  warnings : Warnings.report list;
+}
 
 type import_error = Elab.import_error =
   | Import_limit of string
@@ -64,6 +68,24 @@ type diagnostic = {
 }
 
 let declarations result = Elab.definitions result.session
+
+let warnings result =
+  let tokens = Parse.tokens result.syntax in
+  List.map
+    (fun (report : Warnings.report) ->
+      let token = Lex.token tokens report.token in
+      {
+        kind = Typing;
+        source = Some (Lex.source tokens);
+        file = None;
+        start = token.#start;
+        length = token.#length;
+        line = token.#line;
+        column = token.#column;
+        message = "[" ^ Warnings.name report.warning ^ "] " ^ report.message;
+      })
+    result.warnings
+
 let syntax result = result.syntax
 let remaining_steps result = Core.remaining_steps (Elab.core result.session)
 
@@ -228,8 +250,10 @@ let check_syntax ~session ~load ?solve ?observe ~path syntax =
       | None -> (
           let session = session () in
           try
-            Elab.check session ~load ?solve ?observe ~path syntax;
-            Ok { syntax; session }
+            let warnings =
+              Elab.check session ~load ?solve ?observe ~path syntax
+            in
+            Ok { syntax; session; warnings }
           with
           | Elab.Import_failed failure ->
               let file, message =

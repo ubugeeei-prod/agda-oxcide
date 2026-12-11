@@ -10,7 +10,7 @@ let () =
     List.iter (fun name -> ignore (Interface.builtin ~loaded view name)) looks;
     ( view,
       Interface.finish ~loaded view ~id ~path:"M.agda" ~source ~scope:id
-        ~options:Options.default ~steps )
+        ~options:Options.default ~warnings:[] ~steps )
   in
   let interface ?steps ?looks ~loaded id events =
     snd (check ?steps ?looks ~loaded id events)
@@ -177,12 +177,12 @@ let () =
       Interface.spend view 12;
       let checked =
         Interface.finish ~loaded view ~id:0 ~path:"M.agda" ~source ~scope:()
-          ~options:Options.default ~steps:100
+          ~options:Options.default ~warnings:[] ~steps:100
       in
       assert_eq ~expected:58 checked.cost;
       let alone =
         Interface.finish ~loaded (Interface.view ()) ~id:1 ~path:"M.agda"
-          ~source ~scope:() ~options:Options.default ~steps:7
+          ~source ~scope:() ~options:Options.default ~warnings:[] ~steps:7
       in
       assert_eq ~expected:7 alone.cost);
   it "should not bring to the session again what a finished module did"

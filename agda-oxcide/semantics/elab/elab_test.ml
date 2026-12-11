@@ -78,7 +78,7 @@ let () =
     let text = options ^ "module test where\n" ^ prelude ^ body in
     let tokens = Lex.scan (Source.of_string text) in
     match Elab.check session ~load ~path:"test.agda" (Parse.parse tokens) with
-    | () -> Ok (Elab.definitions session)
+    | (_ : Warnings.report list) -> Ok (Elab.definitions session)
     | exception Elab.Error diagnostic -> Error diagnostic.message
     | exception Parse.Error { message; _ } -> Error ("syntax: " ^ message)
   in

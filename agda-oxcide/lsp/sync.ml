@@ -12,11 +12,9 @@ type files = Document_imports.files = {
   @@ global;
 }
 
-type checked = {
-  dependencies : Document_imports.dependencies;
-  error : Check.diagnostic option;
-}
-
+(* A check either reports its warnings or fails with an error. *)
+type report = (Check.diagnostic list, Check.diagnostic) result
+type checked = { dependencies : Document_imports.dependencies; report : report }
 type entry = { document : Workspace.document; mutable checked : checked option }
 type t = { workspace : Workspace.t; mutable open_files : entry Files.t }
 
@@ -35,20 +33,24 @@ let with_syntax sync (files @ local) path document check =
       Document_imports.with_loader ~files ~overlay:(overlay sync) ~path
         ~source_bytes syntax check
 
+(* Positions are kept; the retained report does not own the source. *)
+let report result : report =
+  let unowned (diagnostic : Check.diagnostic) =
+    { diagnostic with source = None }
+  in
+  match result with
+  | Ok checked -> Ok (List.map unowned (Check.warnings checked))
+  | Error error -> Error (unowned error)
+
 let check_file sync (files @ local) path entry =
   let max_steps = Workspace.max_steps sync.workspace in
   let result, dependencies =
     with_syntax sync files path entry.document (fun ~load syntax ->
         Check.from_syntax ~max_steps ~path ~load syntax)
   in
-  let error =
-    match result with
-    | Ok _ -> None
-    | Error (error : Check.diagnostic) -> Some { error with source = None }
-  in
-  let checked = { dependencies; error } in
-  entry.checked <- Some checked;
-  error
+  let report = report result in
+  entry.checked <- Some { dependencies; report };
+  report
 
 let prove sync (files @ local) document =
   match (files, Document_imports.file_path (Workspace.uri document)) with
@@ -84,11 +86,17 @@ let lint_warnings document =
             ~length:warning.length warning.message)
         report.diagnostics
 
-let diagnostics document checked =
+let check_warning document (warning : Check.diagnostic) =
+  diagnostic document ~severity:2 ~start:warning.start ~length:warning.length
+    warning.message
+
+let diagnostics document (report : report) =
   let messages =
     try
       let checked =
-        Option.to_list (Option.map (check_error document) checked)
+        match report with
+        | Ok warnings -> List.map (check_warning document) warnings
+        | Error error -> [ check_error document error ]
       in
       checked @ lint_warnings document
     with Index.Resource_exhausted ->
@@ -110,12 +118,7 @@ let parse_open value =
   { uri; version; source }
 
 let standalone_diagnostics document =
-  let checked =
-    match Workspace.check document with
-    | Ok _ -> None
-    | Error error -> Some error
-  in
-  diagnostics document checked
+  diagnostics document (report (Workspace.check document))
 
 let refresh_dependents sync (files @ local) changed =
   let rec collect messages bindings =
@@ -127,8 +130,8 @@ let refresh_dependents sync (files @ local) changed =
           | Some checked
             when (not (Paths.mem path changed))
                  && Document_imports.affected checked.dependencies changed ->
-              let error = check_file sync files path entry in
-              diagnostics entry.document error :: messages
+              let report = check_file sync files path entry in
+              diagnostics entry.document report :: messages
           | _ -> messages
         in
         collect messages rest
@@ -182,8 +185,8 @@ let did_open sync (files @ local) { uri; version; source } =
       in
       let entry = { document; checked = None } in
       sync.open_files <- Files.add path entry sync.open_files;
-      let error = check_file sync files path entry in
-      diagnostics document error
+      let report = check_file sync files path entry in
+      diagnostics document report
       :: refresh_dependents sync files (Paths.singleton path)
   | _ ->
       let document =
@@ -324,12 +327,12 @@ let changed_diagnostics sync (files @ local) document ~changed =
   | Some files, Some path -> (
       match Files.find_opt path sync.open_files with
       | Some entry ->
-          let error =
+          let report =
             match entry.checked with
-            | Some checked when not changed -> checked.error
+            | Some checked when not changed -> checked.report
             | _ -> check_file sync files path entry
           in
-          let current = diagnostics document error in
+          let current = diagnostics document report in
           if changed then
             current :: refresh_dependents sync files (Paths.singleton path)
           else [ current ]

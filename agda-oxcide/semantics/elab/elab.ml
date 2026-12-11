@@ -337,6 +337,8 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       declared = Spellings.of_list [];
       private_ = false;
       options = Options.default;
+      leading_options = [];
+      warnings = [];
       qualifier = name;
       nesting = 0;
       auxiliaries = 0;
@@ -370,6 +372,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
     (match Parse.header file with
     | Some _ -> Parse.preamble file
     | None -> Parse.declarations file);
+  Declaration_warnings.check e file;
   ignore (Declarations.declarations e (Context.empty ()) (Parse.preamble file));
   e.declared <- Spellings.of_list [];
   let ctx =
@@ -399,7 +402,14 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
     match (e.erased_instances, e.instance_obligations) with
     | [], [] -> ()
     | _ -> raise (Internal "unverified instances at module exit"));
-  (Imports.retag 0 e.exports, e.options)
+  (* Agda's [applyFlagsToTCWarnings]: only the warnings that the final
+     options enable are shown. *)
+  let mode = Options.warning_mode e.options in
+  ( Imports.retag 0 e.exports,
+    e.options,
+    List.rev e.warnings
+    |> List.filter (fun (report : Warnings.report) ->
+           Warnings.enabled mode report.warning) )
 
 (* A module is checked with a view of its own, which starts with nothing and
    receives what its imports bring. *)
@@ -413,7 +423,7 @@ and check_module session ~load ~solve ~observe ~root ~path ~name tokens file =
   core.postponed <- [];
   Core.set_origin core 0;
   session.view <- view;
-  let scope, options =
+  let scope, options, warnings =
     Fun.protect
       (fun () ->
         let checked =
@@ -437,7 +447,7 @@ and check_module session ~load ~solve ~observe ~root ~path ~name tokens file =
   let id = session.interfaces in
   session.interfaces <- id + 1;
   Interface.finish ~loaded:session.loaded view ~id ~path
-    ~source:(Lex.source tokens) ~scope ~options ~steps
+    ~source:(Lex.source tokens) ~scope ~options ~warnings ~steps
 
 and load_module ~load ~solve e token name =
   let session = e.session in
@@ -541,4 +551,5 @@ let check session ~load ?solve ?observe ~path (file : Parse.t) =
     check_module session ~load ~solve ~observe ~root:true ~path ~name tokens
       file
   in
-  Hashtbl.replace session.modules name (Checked interface)
+  Hashtbl.replace session.modules name (Checked interface);
+  interface.warnings

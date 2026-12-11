@@ -149,7 +149,11 @@ type t = {
   (* Assigned flags, newest first. *)
   assigned : (flag * bool) list;
   cubical : cubical option;
-  warnings_as_errors : bool;
+  (* The warning mode as the -W options and --exact-split left it. The other
+     options that govern warnings apply when it is read. *)
+  warnings : Warnings.mode;
+  (* Warnings about the options themselves, newest first. *)
+  option_warnings : (Warnings.name * string) list;
   instance_search_depth : int;
   (* Options outside the flags that agx does not implement, newest first. *)
   refused : string list;
@@ -159,7 +163,8 @@ let default =
   {
     assigned = [];
     cubical = None;
-    warnings_as_errors = false;
+    warnings = Warnings.default;
+    option_warnings = [];
     instance_search_depth = 500;
     refused = [];
   }
@@ -207,6 +212,7 @@ let rec value options flag =
 let safe options = value options Safe
 let without_k options = value options Without_k
 let guardedness options = value options Guardedness
+let cubical_compatible options = value options Cubical_compatible
 let postfix_projections options = value options Postfix_projections
 let qualified_instances options = value options Qualified_instances
 
@@ -222,8 +228,20 @@ let enable_cubical variant options =
   |> set_default Flat_split false
   |> set_default Erased_matches false
 
+(* Agda's [renamedNoArgOption]: the old spelling still works and warns. *)
+let renamed old replacement options =
+  {
+    options with
+    option_warnings =
+      ( Warnings.OptionRenamed,
+        "Option --" ^ old ^ " is deprecated, please use --" ^ replacement
+        ^ " instead" )
+      :: options.option_warnings;
+  }
+
 (* Options without an argument whose effect is not a single flag. *)
-let special options = function
+let special options name =
+  match name with
   | "safe" -> Some (assign Safe true options |> set_default Sized_types false)
   | "with-K" ->
       Some (assign Without_k false options |> keep_default Erased_matches true)
@@ -240,12 +258,21 @@ let special options = function
         |> set_default Erased_matches false)
   | "cubical" -> Some (enable_cubical Full options)
   | "erased-cubical" -> Some (enable_cubical Erased options)
-  | "exact-split" -> Some (assign Exact_split true options)
-  | "no-exact-split" -> Some (assign Exact_split false options)
+  | ("exact-split" | "no-exact-split") as name ->
+      let on = name = "exact-split" in
+      Some
+        {
+          (assign Exact_split on options) with
+          warnings = Warnings.conform Warnings.exact_split on options.warnings;
+        }
   | "experimental-lossy-unification" ->
-      Some (assign Lossy_unification true options)
+      Some
+        (renamed name "lossy-unification"
+           (assign Lossy_unification true options))
   | "overlapping-instances" ->
-      Some (assign Backtracking_instance_search true options)
+      Some
+        (renamed name "backtracking-instance-search"
+           (assign Backtracking_instance_search true options))
   | "no-confluence-check" ->
       Some
         {
@@ -296,12 +323,16 @@ let with_argument = function
   | "warning" -> Some "FLAG"
   | _ -> None
 
-let warning options = function
-  | "error" -> { options with warnings_as_errors = true }
-  | "noerror" -> { options with warnings_as_errors = false }
-  (* Other warning flags only select benign warnings, which agx does not
-     report. An unknown or unremovable warning is itself a benign warning. *)
-  | _ -> options
+(* An unknown flag, or one that turns off an error, is itself a warning. *)
+let warning options flag =
+  match Warnings.update flag options.warnings with
+  | Ok warnings -> { options with warnings }
+  | Error problem ->
+      {
+        options with
+        option_warnings =
+          (Warnings.WarningProblem, problem) :: options.option_warnings;
+      }
 
 let take_argument options name argument =
   match name with
@@ -384,10 +415,24 @@ let rec words options = function
   | word :: _ -> Error ("Bad option in pragma: " ^ word)
 
 let apply options pragma =
-  match words options pragma with
+  match words { options with option_warnings = [] } pragma with
   | Ok options when value options Count_clusters ->
       Error "Cluster counting has not been enabled in this build of Agda."
-  | result -> result
+  | Ok options ->
+      Ok
+        ({ options with option_warnings = [] }, List.rev options.option_warnings)
+  | Error _ as error -> error
+
+(* Agda's [checkPragmaOptions] makes these warnings follow the options that
+   govern them. *)
+let warning_mode options =
+  let on = value options in
+  options.warnings
+  |> Warnings.conform [ TerminationIssue ] (on Termination_check)
+  |> Warnings.conform [ NotStrictlyPositive ] (on Positivity_check)
+  |> Warnings.conform Warnings.unsolved (not (on Allow_unsolved_metas))
+  |> Warnings.conform Warnings.incomplete_match
+       (not (on Allow_incomplete_matches))
 
 (* Agda's [unsafePragmaOptions]. *)
 let unsafe_settings options =
@@ -480,9 +525,7 @@ let unsupported options =
       | None -> (
           match List.rev options.refused with
           | first :: _ -> Some first
-          | [] ->
-              if options.warnings_as_errors then Some "--warning=error"
-              else None))
+          | [] -> None))
 
 (* Agda's [infectiveCoinfectiveOptions]. *)
 type kind = Infective | Coinfective

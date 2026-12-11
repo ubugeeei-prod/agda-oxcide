@@ -345,11 +345,33 @@ let class_of e start type_ =
    the class its type ends in under hidden binders; one that takes an
    explicit argument, or ends in a variable or a sort, is never a candidate,
    which Agda reports only as a warning. *)
-let register e _token id =
-  match class_of e 0 (Core.global e.core id).type_value with
+let register e token id =
+  let type_ = (Core.global e.core id).type_value in
+  match class_of e 0 type_ with
   | Some (Head_def head) ->
       happened e (Interface.Instance { head; candidate = id })
-  | Some (Head_var _) | None -> ()
+  | Some (Head_var _) | None ->
+      (* Agda's [getOutputTypeName]: a visible binder after the hidden ones,
+         or a variable or sort as the result. *)
+      let rec visible_binder level type_ =
+        match Core.force e.core type_ with
+        | VPi (binder, _, closure) when hidden binder ->
+            visible_binder (level + 1)
+              (Core.instantiate e.core closure (VRigid (level, [])))
+        | VPi _ -> true
+        | _ -> false
+      in
+      if visible_binder 0 type_ then
+        warn e token InstanceWithExplicitArg
+          ("Instance declarations with explicit arguments are never considered \
+            by instance search, so making "
+          ^ Core.short_name (Core.global e.core id).name
+          ^ " into an instance has no effect.")
+      else
+        warn e token WrongInstanceDeclaration
+          "Instances should be of type {Γ} → C, where C evaluates to a \
+           postulated name or the name of a data or record type, so `instance' \
+           is ignored here."
 
 let is_instance e id =
   (match class_of e 0 (Core.global e.core id).type_value with

@@ -7,7 +7,8 @@ let () =
     List.fold_left
       (fun options pragma ->
         Result.bind options (fun options ->
-            Options.apply options (String.split_on_char ' ' pragma)))
+            Options.apply options (String.split_on_char ' ' pragma)
+            |> Result.map fst))
       (Ok Options.default) pragmas
   in
   let options pragmas =
@@ -80,6 +81,42 @@ let () =
       assert_eq ~expected:true
         (Option.is_some (unsafe [ "--sized-types"; "--safe" ])));
 
+  it "should report renamed options and -W problems as warnings" (fun () ->
+      let warnings pragma =
+        match
+          Options.apply Options.default (String.split_on_char ' ' pragma)
+        with
+        | Ok (_, warnings) ->
+            List.map (fun (warning, _) -> Warnings.name warning) warnings
+        | Error message -> failwith message
+      in
+      assert_eq ~expected:[] (warnings "-WnoUserWarning --exact-split");
+      assert_eq
+        ~expected:[ "WarningProblem"; "WarningProblem"; "OptionRenamed" ]
+        (warnings "-WnoFoo -WnoTerminationIssue --overlapping-instances"));
+
+  it "should make warnings follow the options that govern them" (fun () ->
+      let mode pragmas = Options.warning_mode (options pragmas) in
+      let enabled pragmas warning = Warnings.enabled (mode pragmas) warning in
+      assert_eq ~expected:false (enabled [] CoverageNoExactSplit);
+      assert_eq ~expected:true
+        (enabled [ "--exact-split" ] CoverageNoExactSplit);
+      assert_eq ~expected:false
+        (enabled
+           [ "--exact-split -WnoCoverageNoExactSplit" ]
+           CoverageNoExactSplit);
+      assert_eq ~expected:true
+        (enabled
+           [ "-WnoCoverageNoExactSplit --exact-split" ]
+           CoverageNoExactSplit);
+      assert_eq ~expected:false
+        (enabled
+           [ "--no-termination-check -WTerminationIssue" ]
+           TerminationIssue);
+      assert_eq ~expected:true (enabled [ "-W ignore" ] TerminationIssue);
+      assert_eq ~expected:false
+        (enabled [ "--allow-unsolved-metas" ] UnsolvedMetaVariables));
+
   it "should name the first setting that agx does not implement" (fun () ->
       assert_eq ~expected:None (unsupported []);
       assert_eq ~expected:None
@@ -101,9 +138,7 @@ let () =
       assert_eq ~expected:None (unsupported [ "--no-qualified-instances" ]);
       assert_eq ~expected:(Some "--instance-search-depth")
         (unsupported [ "--instance-search-depth=deep" ]);
-      assert_eq ~expected:(Some "--warning=error") (unsupported [ "-W error" ]);
-      assert_eq ~expected:(Some "--warning=error") (unsupported [ "-Werror" ]);
-      assert_eq ~expected:None (unsupported [ "-Werror -Wnoerror" ]);
+      assert_eq ~expected:None (unsupported [ "-Werror" ]);
       (* Erasure mode changes quantities even without written annotations. *)
       assert_eq ~expected:(Some "--erasure") (unsupported [ "--erasure" ]);
       assert_eq

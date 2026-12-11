@@ -10,9 +10,25 @@
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (library
+ (name warnings)
+ (public_name agx-semantics.warnings)
+ (modules warnings)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
  (name options)
  (public_name agx-semantics.options)
  (modules options)
+ (libraries agx-semantics.warnings)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
+ (name warning_triggers)
+ (public_name agx-semantics.warning_triggers)
+ (modules warning_triggers)
+ (libraries agx-semantics.warnings agx-semantics.options agx-syntax.lex)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
@@ -20,7 +36,7 @@
  (name interface)
  (public_name agx-semantics.interface)
  (modules interface)
- (libraries agx-semantics.options agx-text-source)
+ (libraries agx-semantics.warnings agx-semantics.options agx-text-source)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
@@ -29,6 +45,8 @@
  (public_name agx-semantics.session)
  (modules session)
  (libraries
+  agx-semantics.warnings
+  agx-semantics.options
   agx-mixfix
   agx-syntax.lex
   agx-syntax.parse
@@ -437,6 +455,9 @@
  (public_name agx-semantics.pragmas)
  (modules pragmas)
  (libraries
+  agx-semantics.warnings
+  agx-semantics.options
+  agx-semantics.warning_triggers
   agx-semantics.instances
   agx-semantics.interface
   agx-mixfix
@@ -553,6 +574,18 @@
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (library
+ (name declaration_warnings)
+ (public_name agx-semantics.declaration_warnings)
+ (modules declaration_warnings)
+ (libraries
+  agx-semantics.warnings
+  agx-syntax.lex
+  agx-syntax.parse
+  agx-semantics.session)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
  (name declarations)
  (public_name agx-semantics.declarations)
  (modules declarations)
@@ -595,6 +628,7 @@
  (public_name agx-semantics.elab)
  (modules elab)
  (libraries
+  agx-semantics.declaration_warnings
   agx-semantics.interface
   agx-mixfix
   agx-syntax.lex
@@ -627,6 +661,26 @@
   agx-text-source)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name warnings_test)
+ (modules warnings_test)
+ (libraries agx-semantics.warnings agx-test))
+
+(test
+ (name declaration_warnings_test)
+ (modules declaration_warnings_test)
+ (libraries agx-semantics.check agx-text-source agx-test))
+
+(test
+ (name warning_triggers_test)
+ (modules warning_triggers_test)
+ (libraries
+  agx-semantics.warning_triggers
+  agx-semantics.options
+  agx-syntax.lex
+  agx-text-source
+  agx-test))
 
 (test
  (name options_test)
