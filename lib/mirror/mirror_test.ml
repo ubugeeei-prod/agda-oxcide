@@ -130,6 +130,31 @@ let () =
           write "lib/a.ml" "let a = 3\n";
           Mirror.synchronize ~root:"copy";
           assert_eq ~show:Fun.id ~expected:"let a = 3\n" (read "copy/lib/a.ml")));
+  it "should link a submodule instead of copying its files" (fun () ->
+      with_repository
+        [ ("lib/a.ml", "let a = 1\n"); ("vendor/inner.ml", "let b = 2\n") ]
+        (fun () ->
+          (* A gitlink entry stands for a checked-out submodule. *)
+          let link =
+            Exec.run
+              [
+                "git";
+                "update-index";
+                "--add";
+                "--cacheinfo";
+                "160000,0123456789abcdef0123456789abcdef01234567,vendor";
+              ]
+          in
+          require (link.status = Exec.Exited 0) link.stderr;
+          Mirror.synchronize ~root:"copy";
+          assert_eq ~expected:Unix.S_LNK (Unix.lstat "copy/vendor").st_kind;
+          assert_eq ~show:Fun.id
+            ~expected:(Filename.concat (Sys.getcwd ()) "vendor")
+            (Unix.readlink "copy/vendor");
+          (* A second run keeps the link that is already there. *)
+          Mirror.synchronize ~root:"copy";
+          assert_eq ~show:Fun.id ~expected:"let b = 2\n"
+            (read "copy/vendor/inner.ml")));
   it "should fail when Git does not answer" (fun () ->
       Exec.with_directory (fun root ->
           let cwd = Sys.getcwd () in

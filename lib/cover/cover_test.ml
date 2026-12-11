@@ -117,7 +117,15 @@ let () =
       text ~expected:"let f x = (#0; let y = x, [ x ] in y)\n"
         (wrapped "let f x = let y = x, [ x ] in y\n");
       text ~expected:"let f x = (#0; let g y = (#1; y) in g x)\n"
-        (wrapped "let f x = let g y = y in g x\n"));
+        (wrapped "let f x = let g y = y in g x\n");
+      (* Arrays and records of values, with or without a base, build a value
+         too; one that calls a function may raise. *)
+      text ~expected:"let f x = (#0; let y = [| x; 1 |] in y)\n"
+        (wrapped "let f x = let y = [| x; 1 |] in y\n");
+      text ~expected:"let f x = (#0; let y = { x with a = 1 } in y)\n"
+        (wrapped "let f x = let y = { x with a = 1 } in y\n");
+      text ~expected:"let f x = (#0; let y = { a = g x } in (#1; y))\n"
+        (wrapped "let f x = let y = { a = g x } in y\n"));
   it "should count the body of a loop as an outcome" (fun () ->
       let source = "let f n r = for i = 1 to n do r := i done\n" in
       text ~expected:"let f n r = (#0; for i = 1 to n do (#1; r := i) done)\n"
