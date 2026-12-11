@@ -25,8 +25,16 @@ const fontLicenses = [
   ["@fontsource/juliamono", "juliamono.txt"],
 ] as const;
 
+// The landing page is the site root and the playground lives in its own
+// directory, with the checker worker beside it.
+const pages = {
+  landing: fileURLToPath(new URL("index.html", import.meta.url)),
+  playground: fileURLToPath(new URL("playground/index.html", import.meta.url)),
+};
+
 export default defineConfig({
   base: "./",
+  build: { rolldownOptions: { input: pages } },
   define: { "import.meta.env.AGX_COMMIT": JSON.stringify(buildCommit()) },
   test: { include: ["src/**/*_test.ts"] },
   fmt: { ignorePatterns: ["dist/**", "playwright-report/**", "test-results/**"] },
@@ -38,7 +46,9 @@ export default defineConfig({
       writeBundle({ dir }) {
         if (!dir) throw new Error("The Wasm editor build requires an output directory");
         for (const asset of ["agx_worker.bc.wasm.js", "agx_worker.bc.wasm.assets"]) {
-          cpSync(new URL(asset, generated), join(dir, "backend", asset), { recursive: true });
+          cpSync(new URL(asset, generated), join(dir, "playground", "backend", asset), {
+            recursive: true,
+          });
         }
         const licenses = join(dir, "licenses");
         mkdirSync(licenses, { recursive: true });

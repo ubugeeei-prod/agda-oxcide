@@ -12,10 +12,10 @@ async function replaceSource(page, text) {
 test("shows the example's mistake on first load and checks its correction", async ({ page }) => {
   const wasm = page.waitForResponse(
     (response) =>
-      new URL(response.url()).pathname.startsWith("/agda-oxcide/backend/") &&
+      new URL(response.url()).pathname.startsWith("/agda-oxcide/playground/backend/") &&
       response.url().endsWith(".wasm"),
   );
-  await page.goto("./");
+  await page.goto("playground/");
   const status = page.getByRole("status");
   const diagnostics = page.getByRole("list", { name: "Diagnostics" });
   await expect(status).toHaveText("1 error");
@@ -44,7 +44,7 @@ test("shows the example's mistake on first load and checks its correction", asyn
 });
 
 test("checks every curated example from the menu", async ({ page }) => {
-  await page.goto("./");
+  await page.goto("playground/");
   const status = page.getByRole("status");
   await expect(status).toHaveText("1 error");
   const menu = page.getByRole("combobox", { name: "Example" });
@@ -56,7 +56,7 @@ test("checks every curated example from the menu", async ({ page }) => {
 });
 
 test("reports a Word64 equality and clears it when corrected", async ({ page }) => {
-  await page.goto("./");
+  await page.goto("playground/");
   const status = page.getByRole("status");
   await expect(status).toHaveText("1 error");
   const program = `module Example where
@@ -77,7 +77,7 @@ same = refl
 });
 
 test("translates Agda input abbreviations while typing", async ({ page }) => {
-  await page.goto("./");
+  await page.goto("playground/");
   await expect(page.getByRole("status")).toHaveText("1 error");
   const editor = page.getByRole("textbox", { name: "Agda source" });
   await editor.press("ControlOrMeta+A");
@@ -105,7 +105,7 @@ test("translates Agda input abbreviations while typing", async ({ page }) => {
 
 test("shows the playground title and repository link in a narrow header", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
-  await page.goto("./");
+  await page.goto("playground/");
   const header = page.getByRole("banner");
   const title = header.getByRole("heading", { name: "agx Playground" });
   const repository = header.getByRole("link", { name: "GitHub" });
@@ -117,7 +117,7 @@ test("shows the playground title and repository link in a narrow header", async 
 
 test("switches to the dark theme and remembers the choice", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
-  await page.goto("./");
+  await page.goto("playground/");
   const background = () =>
     page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
   expect(await background()).toBe("rgb(244, 242, 235)");

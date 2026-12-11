@@ -42,7 +42,8 @@ const panel = {
 const source = { lineAt: (line: number) => model.getLineContent(line + 1) };
 const readout = createStatusReadout(element(".readout"), element("#status"), element("#elapsed"));
 
-const workerUrl = new URL(`${import.meta.env.BASE_URL}backend/worker.js`, document.baseURI);
+// The worker and its Wasm assets sit beside the playground page.
+const workerUrl = new URL("backend/worker.js", document.baseURI);
 const documentChanged = connectChecker(new Worker(workerUrl), model, (state) => {
   readout(state);
   if (state.kind !== "checking") {
