@@ -27,8 +27,9 @@ Byte 0 holds GHC `Data.Char` flags `isLower`, `isAlpha`, `isPrint`, and `isSpace
 in bits 0 through 3. The following two little-endian 32-bit integers hold the
 result of `toUpper` and `toLower` in that order. GHC 9.10.3 produced the
 reference SHA-256 `22f843ac0ce587201a6bb2d3ae5362eb9dd21e419c499e2c95cb6ca3ed30597e`.
-The test evaluates the packed tables over the full range and compares the
-result with the digest of the same reference. The adjacent safe Agda
+The test evaluates the packed tables over the full range in the same layout and
+compares the MD5 `Digest` of the result with that of the reference,
+`cd6d7d48e713fede15a34946c038e956`. The adjacent safe Agda
 specifications cover range dispatch and the invariant for shared pages.
 
 [Unicode data license](unicode_license.txt)

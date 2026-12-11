@@ -1,13 +1,15 @@
 # Source snapshots
 
 `source.ml` implements immutable byte strings, checked half-open slices, allocation-
-free slice comparison, and replacement. It deliberately preserves malformed UTF-8.
+free slice comparison and common-prefix length, and replacement. It deliberately preserves malformed UTF-8.
 Every published string owns immutable storage. A replacement copies the source
 once; persistent chunked storage is a future optimization requiring its own laws.
 
 Slice equality borrows both snapshots. After the range checks, it compares
 eight bytes at a time with native word loads, then checks the remaining bytes.
-OxCaml checks the strict allocation contract at the interface.
+`common_prefix` measures the shared prefix of two ranges in the same way and
+returns -1 for an invalid range. OxCaml checks the strict allocation contracts
+of both at the interface.
 
 `source.agda` proves, for a sequence model, that cuts lose no byte, that a
 replacement changes only its range and can be undone, and that the

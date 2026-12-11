@@ -24,4 +24,5 @@ The collection run fails on a mismatch and writes its proposal under
 `.tools/snap`. Use `./x snap list` to see pending paths and `./x snap reject
 PATH` to remove a proposal. Acceptance checks the saved baseline against the
 current file and publishes the new bytes with a same-directory rename. Keep
-edits to one snapshot serialized with acceptance.
+edits to one snapshot serialized with acceptance. The `./x snap` commands use
+`Snap.pending`, `Snap.read`, `Snap.accept`, and `Snap.discard`.

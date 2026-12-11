@@ -3,7 +3,9 @@
 Each store owns its symbols and limits unique entries, retained spelling bytes,
 one spelling's byte length, and collision-chain length. Defaults are 64 MiB of
 spelling bytes, 1 MiB per spelling, and 64 entries per chain, alongside the
-caller's entry limit. `create_with_limits` accepts explicit nonnegative limits.
+caller's entry limit. `create_with_limits ~seed` accepts an explicit hash seed
+and nonnegative limits; `create` uses seed 0. `lookup` finds an existing symbol
+without inserting or consuming the byte and entry budgets.
 Byte accounting excludes object headers and bucket storage. The entry limit
 separately bounds symbol metadata and table growth.
 

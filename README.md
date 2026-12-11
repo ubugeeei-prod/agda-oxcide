@@ -187,7 +187,7 @@ The tracked `./x` launcher works from a fresh checkout. Use `./x build`, `./x ch
 interactive terminals. AI agents can use `./x --output compact --color never test`
 for concise totals. Full named logs are retained in `.tools/check_logs/`.
 Native tests use the owned
-[`describe` / `it "should …"` / `expect` helpers](lib/test/README.md).
+[`describe` / `it "should …"` / `assert_eq` helpers](lib/test/README.md).
 Inspect changes to the lossless syntax, checked HIR, and verified CLIF through
 their human-readable dumps. The [snapshot workflow](lib/snap/README.md)
 compares the rendered bytes.

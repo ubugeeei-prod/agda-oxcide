@@ -12,8 +12,9 @@ width is implied by a scalar count.
 `Text.slice` borrows a scalar-aligned range without copying; its unboxed view
 retains the parent. `detach` releases excess parent storage by copying only the
 selected bytes. Scalar cursors and folds avoid intermediate lists and copied
-suffixes. `Text.buffer` exposes only validated text and scalar appends, then
-publishes independent immutable values within an explicit byte limit.
+suffixes. `Text.build` creates a buffer that accepts only validated text and
+scalar appends, then publishes independent immutable values within an explicit
+byte limit.
 
 `Source.t` retains arbitrary bytes, including malformed UTF-8, for lossless
 diagnostics. `Source.bytes` exposes an immutable byte view. `Build` and `Intern`
@@ -34,6 +35,8 @@ not redefine Agda's target-language `String` or `Char` semantics.
 | [`Scan`](../text_scan/README.md) | Scalar and SWAR byte search | `agx-text-scan` |
 | [`Utf8`](../text_utf8/README.md) | Scalar decoding, encoding, and malformed-byte recovery | `agx-text-utf8` |
 | [`Index`](../text_index/README.md) | Bounded byte/UTF-16 position conversion | `agx-text-index` |
+| `Inline` | Short byte strings packed into two unboxed fields, with shared immutable spill | `agx-text-inline` |
+| [`Unicode`](unicode/README.md) | Character categories and simple case mappings | `agx-text.unicode` |
 
 The design distinguishes bytes, scalars, ownership, and construction following
 [this discussion of string design](https://zenn.dev/mod_poppo/articles/strings-for-new-language).

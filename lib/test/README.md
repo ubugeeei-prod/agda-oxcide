@@ -21,8 +21,16 @@ The callback registers cases with `it`. Cases run in declaration order after
 registration completes. `assert_eq ~expected actual` compares values
 structurally. Supply `~show` to render both values on a mismatch, or use
 `equal_int` and `equal_string` for built-in diagnostics. `same` checks object
-identity. `contains text fragment` finds a fragment in captured output. `it`
-requires a description starting with `should `.
+identity. `require condition message` fails with the message unless the condition
+holds. `raises ~expected ~matches` and `invalid_argument` expect an exception.
+`contains text fragment` finds a fragment in captured output. `it` requires a
+description starting with `should `.
+
+`measure_allocation name ~iterations ~expected action` checks the result of the
+action and rejects more than 512 bytes of allocation in the measured region.
+The GC counters are included in that region, so the action must repeat enough
+operations to tell constant overhead from allocation per call. The allocation
+tests of the runtime libraries use it.
 
 `./x test` summarizes live counts on one terminal line, then retains phase totals.
 `./x --output compact --color never test` keeps concise phase summaries for AI
