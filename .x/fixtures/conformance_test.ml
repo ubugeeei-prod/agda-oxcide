@@ -33,9 +33,10 @@ let cases =
       ],
       Check
         (Error
-           ".x/fixtures/git/agda_categories/src/Categories/Category/Monoidal/Braided.agda:34:5: \
-            typing: this declaration cannot stand before the last field of a \
-            record\n") );
+           ".x/fixtures/git/agda_categories/src/Categories/Utils/EqReasoning.agda:39:22: \
+            typing: cannot match on a value of type _55722 ℓa ℓb ℓr ℓs A B R S \
+            a b c d x y z w f g eq₁ eq₂ eq₃ eq₄: it is not a defined datatype\n")
+    );
     ( ".x/fixtures/git/agda_categories/src/Categories/Bicategory/Construction/Spans.agda",
       [
         ".x/fixtures/git/agda_categories/src";
@@ -43,19 +44,15 @@ let cases =
       ],
       Check
         (Error
-           ".x/fixtures/git/agda_categories/src/Categories/Category/Monoidal/Braided.agda:34:5: \
-            typing: this declaration cannot stand before the last field of a \
-            record\n") );
+           ".x/fixtures/git/agda_categories/src/Categories/Morphism/Isomorphism.agda:74:30: \
+            typing: cannot resolve the overloaded projection from: several \
+            matching candidates can be applied\n") );
     ( ".x/fixtures/git/agda_categories/src/Categories/Category/CMonoidEnriched.agda",
       [
         ".x/fixtures/git/agda_categories/src";
         ".x/fixtures/git/standard_library/src";
       ],
-      Check
-        (Error
-           ".x/fixtures/git/agda_categories/src/Categories/Category/CMonoidEnriched.agda:30:3: \
-            typing: this declaration cannot stand before the last field of a \
-            record\n") );
+      Check (Ok 40) );
     ( ".x/fixtures/git/agda_categories/src/Categories/Category/Construction/Path.agda",
       [
         ".x/fixtures/git/agda_categories/src";

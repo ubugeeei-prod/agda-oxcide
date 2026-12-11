@@ -25,7 +25,7 @@ let rec before_field e (list : Parse.declaration list) =
     clause.withs = [] && clause.rewrites = [] && clause.using_ = []
     && clause.with_patterns = [] && clause.where_ = None && clause.rhs <> None
   in
-  let variable (atom : Parse.expr) =
+  let rec variable (atom : Parse.expr) =
     match atom.form with
     | Parse.Underscore -> true
     | Parse.Ident -> (
@@ -34,6 +34,8 @@ let rec before_field e (list : Parse.declaration list) =
         match Scope.find e.scope (text e atom.first) with
         | Some { entity = Constructors _ | Synonym _; _ } -> false
         | _ -> true)
+    (* A let binds hidden variables as hidden lambdas, as in [B {X} {Y}]. *)
+    | Parse.Braces inner -> variable inner
     | _ -> false
   in
   let defines (clause : Parse.clause) =

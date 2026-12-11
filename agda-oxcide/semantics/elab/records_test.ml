@@ -440,6 +440,19 @@ t : R.y r ≡ 4
 t = refl
 |}
         );
+      (* bind hidden variables, *)
+      accepts
+        {|
+record R : Set₁ where
+  field
+    F : ℕ → Set
+    f : ∀ {n} → F n
+  private
+    g : ∀ {n} → F n
+    g {n} = f {n}
+  field
+    p : g {0} ≡ f
+|};
       (* What a module opened there holds is not the record's, *)
       rejects
         (defs
@@ -465,7 +478,8 @@ x m = Magma.Op m
       refused "  data D : Set where\n    d : D\n";
       refused "  f : ℕ → ℕ\n  f zero = zero\n  f (suc n) = n\n";
       refused "  postulate\n    p : A\n";
-      refused "  B : Set\n  B = A\n    where\n    C = A\n");
+      refused "  B : Set\n  B = A\n    where\n    C = A\n";
+      refused "  B : {n : ℕ} → Set\n  B {zero} = A\n  B {suc n} = A\n");
   it "should ensure that a field takes a name that is free" (fun () ->
       rejects "record R (A : Set) : Set where\n  field\n    A : ℕ\n"
         "duplicate definition of A";
