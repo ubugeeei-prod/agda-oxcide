@@ -1136,7 +1136,23 @@ applied = refl
           accepts (clause index result);
           accepts (clause ~rhs:"let q = 9 in " index result))
         [ (0, "2"); (1, "7"); (2, "5") ];
-      rejects (clause 3 "0") "a reflected variable is out of scope");
+      rejects (clause 3 "0") "a reflected variable is out of scope";
+      (* A where block sees the pattern variables of its clause, not the
+         constructor value that a split put in their place. *)
+      let below index result =
+        header
+        ^ "open import Agda.Builtin.Equality\n\
+           f : ℕ → ℕ → ℕ\n\
+           f zero b = 0\n\
+           f (suc a) b = g\n\
+          \  where\n\
+          \    g : ℕ\n\
+          \    g = unquote (λ h → unify h (var " ^ string_of_int index
+        ^ " []))\nok : f 5 7 ≡ " ^ result ^ "\nok = refl\n"
+      in
+      accepts (below 0 "7");
+      accepts (below 1 "4");
+      rejects (below 2 "0") "a reflected variable is out of scope");
   it "should read a withheld term by de Bruijn index where it is unquoted"
     (fun () ->
       let quoted =
