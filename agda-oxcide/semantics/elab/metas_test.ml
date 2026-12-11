@@ -595,4 +595,12 @@ probe (suc n) _ = n
 bad : (n : ℕ) → ℕ
 bad n = probe n _
 |}
-        "unsolved metavariable")
+        "unsolved metavariable");
+  it "should solve a sum that returns its variable addend" (fun () ->
+      (* Only zero leaves [m] unchanged. *)
+      accepts "x : ∀ m → _ + m ≡ m\nx m = refl\n";
+      accepts "x : ∀ m → suc _ + m ≡ suc (suc m)\nx m = refl\n";
+      (* Upstream leaves these open. *)
+      rejects "x : ∀ m → _ + suc m ≡ suc m\nx m = refl\n" "unsolved";
+      rejects "x : ∀ m → _ + (m + m) ≡ m + m\nx m = refl\n" "unsolved";
+      rejects "x : ∀ m n → _ + m ≡ n\nx m n = refl\n" "unsolved")

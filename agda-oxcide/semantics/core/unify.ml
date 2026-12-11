@@ -266,6 +266,19 @@ and reuse_erased_evidence st level left right =
    must be the second addend or a sum with that same second addend. *)
 and invert_successor_sum st level id spine result =
   match (result, spine) with
+  | VRigid (variable, []), [ EApp right; EApp unknown ] -> (
+      (* [_ + m ≟ m] for a variable [m]: only zero returns [m] unchanged,
+         as a successor would return a constructor. Upstream solves this
+         by inverting the clauses of addition; it leaves a sum with any
+         other fixed addend open. *)
+      match ((global st id).definition, force st right, force st unknown) with
+      | ( Function { builtin = Some Nat_plus; _ },
+          VRigid (addend, []),
+          (VFlex _ as unknown) )
+        when addend = variable ->
+          unify st true level unknown (VLit (Nat 0));
+          true
+      | _ -> false)
   | VCon (constructor, [ predecessor ]), [ EApp right; EApp unknown ]
     when constructor = st.nat_suc -> (
       match (global st id).definition with
