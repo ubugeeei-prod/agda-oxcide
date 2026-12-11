@@ -865,7 +865,15 @@ let () =
         "p i ≡ p i !=< p i ≡ q i";
       rejects ~options:cubical
         (path ^ "bad : (p : a ≡p a) (i : I) → q i ≡ p i\nbad p i = refl\n")
-        "q i ≡ q i !=< q i ≡ p i");
+        "q i ≡ q i !=< q i ≡ p i";
+      rejects ~options:cubical
+        (path
+       ^ "bad : (p : a ≡p a) (i : I) (x : A) → x ≡ p i\nbad p i x = refl\n")
+        "x ≡ x !=< x ≡ p i";
+      rejects ~options:cubical
+        (path
+       ^ "bad : (p : a ≡p a) (i : I) (x : A) → p i ≡ x\nbad p i x = refl\n")
+        "p i ≡ p i !=< p i ≡ x");
   it "should declare the Kan operations but refuse them at use" (fun () ->
       rejects ~options:cubical
         (interval
