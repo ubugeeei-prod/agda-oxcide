@@ -860,6 +860,20 @@ let[@inline] bump tokens =
   tokens.position <- tokens.position + 1;
   tokens.column <- tokens.column + 1
 
+(* A name cannot start with a backslash and a letter, as in Agda's lexer
+   ([@start]): [\x → x] is a lambda. A backslash before any other name
+   character starts a name. Agda reads every non-ASCII letter as a letter. *)
+let lambda_before tokens position =
+  let bytes = tokens.bytes in
+  position < String.length bytes
+  &&
+  match String.unsafe_get bytes position with
+  | 'a' .. 'z' | 'A' .. 'Z' | '_' -> true
+  | c when Char.code c >= 0x80 ->
+      let decoded = Utf8.decode bytes ~offset:position in
+      decoded.#scalar >= 0 && Unicode.is_alpha decoded.#scalar
+  | _ -> false
+
 let scan_ascii tokens start first =
   let bytes = tokens.bytes in
   let next =
@@ -906,6 +920,9 @@ let scan_ascii tokens start first =
   | '\'' ->
       scan_quoted tokens '\'' start;
       Character
+  | '\\' when lambda_before tokens (start + 1) ->
+      bump tokens;
+      Lambda
   | _ ->
       scan_word tokens;
       classify_word tokens start

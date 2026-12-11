@@ -91,6 +91,36 @@ let () =
           ]
         (significant tokens);
       equal_int ~expected:2 (List.length (Lex.diagnostics tokens)));
+  it "should read a backslash before a letter as a lambda" (fun () ->
+      (* Agda's [@start]: a name cannot begin with a backslash and a letter,
+         an underscore, or a non-ASCII letter; before another name character
+         the backslash begins a name, and inside a name it is a character. *)
+      let tokens = scan "\\x \\_ \\α \\{ \\ f\\g \\1 \\→ \\\\x" in
+      assert_eq
+        ~expected:
+          [
+            "\\";
+            "x";
+            "\\";
+            "_";
+            "\\";
+            "α";
+            "\\";
+            "{";
+            "\\";
+            "f\\g";
+            "\\1";
+            "\\→";
+            "\\\\x";
+          ]
+        (significant tokens);
+      let kinds =
+        List.init (Lex.count tokens) Fun.id
+        |> List.filter (fun index -> Lex.kind tokens index = Lex.Lambda)
+      in
+      equal_int ~expected:5 (List.length kinds);
+      (* At the end of the input it is a lambda as well. *)
+      assert_eq ~expected:Lex.Lambda (Lex.kind (scan "\\") 0));
   it "should read natural magnitudes without changing their spellings"
     (fun () ->
       List.iter

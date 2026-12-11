@@ -1,4 +1,4 @@
-ex01_lambda_expression	accept	rejected	ch04_lambda_abstraction/ex01_lambda_expression.agda:12:10: typing: not in scope: \x
+ex01_lambda_expression	accept	accepted
 ex02_typed_and_untyped_binders	accept	accepted
 ex03_reject_uninferable_binder	reject	rejected	ch04_lambda_abstraction/ex03_reject_uninferable_binder.agda:9:13: typing: unsolved metavariable: this implicit argument cannot be inferred
 ex04_currying	accept	accepted

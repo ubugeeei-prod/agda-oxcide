@@ -19,7 +19,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch01_lexical_structure`](ch01_lexical_structure/README.md) — Lexical Structure | 26 | 13 | 13 | 12 | 12 | 2 |  |  |  |  |
 | [`ch02_core_language`](ch02_core_language/README.md) — Core language | 24 | 13 | 11 | 13 | 11 |  |  |  |  |  |
 | [`ch03_function_types`](ch03_function_types/README.md) — Function Types | 14 | 9 | 5 | 9 | 5 |  |  |  |  |  |
-| [`ch04_lambda_abstraction`](ch04_lambda_abstraction/README.md) — Lambda Abstraction | 26 | 18 | 8 | 16 | 8 |  |  |  | 2 |  |
+| [`ch04_lambda_abstraction`](ch04_lambda_abstraction/README.md) — Lambda Abstraction | 26 | 18 | 8 | 17 | 8 |  |  |  | 1 |  |
 | [`ch05_implicit_arguments`](ch05_implicit_arguments/README.md) — Implicit Arguments | 20 | 13 | 7 | 12 | 7 |  |  |  | 1 |  |
 | [`ch06_telescopes`](ch06_telescopes/README.md) — Telescopes | 20 | 16 | 4 | 15 | 4 |  |  |  | 1 |  |
 | [`ch07_function_definitions`](ch07_function_definitions/README.md) — Function Definitions | 23 | 15 | 8 | 12 | 8 |  |  |  | 3 |  |
@@ -66,7 +66,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 26 | 16 | 10 | 11 | 7 | 8 |  |  |  |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 14 | 2 |  |  |  |  |  |
-| **Total** | 1006 | 580 | 426 | 459 | 366 | 154 | 1 |  | 26 |  |
+| **Total** | 1006 | 580 | 426 | 460 | 366 | 154 | 1 |  | 25 |  |
 
 ## Wrongly accepted (known)
 
