@@ -138,8 +138,8 @@ constraints.
   proves that a module that is not refused can meet no fatal undecided
   warning. [Decision 0542](0542_warning_verdicts.md) proves, for a model
   of the sites where a warning can arise, that agx accepts only what Agda
-  accepts and rejects only what Agda rejects or warns about. These are specification proofs about models,
-  not about the OCaml code.
+  accepts and rejects only what Agda rejects or warns about. These are
+  specification proofs about models, not about the OCaml code.
 - Feature cases now rejected as Agda rejects them: ch07 ex21 and ch25 ex24
   (`CoverageNoExactSplit`), ch13 ex18 (agx rejects the directive), ch15 ex11
   (`UnknownNamesInFixityDecl`), ch20 ex06 (`UselessAbstract`), ch21 ex12

@@ -241,7 +241,7 @@ module AbstractScope where
   ... | true = prefix (path owner) (path current)
   ... | false = false
 
-  -- agx's `within` when decision 0543 was written: the dotted names alone.
+  -- agx's `within` when decision 0544 was written: the dotted names alone.
   sees-by-text : (current owner : Module) → Bool
   sees-by-text current owner = prefix (dotted owner) (dotted current)
 
