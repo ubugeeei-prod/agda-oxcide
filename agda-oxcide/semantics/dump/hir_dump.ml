@@ -523,7 +523,7 @@ let primitive out (node : Core.primitive) =
   | Partial_union _ -> add out "partial-union"
   | Kan (Transport, _) -> add out "transport"
   | Kan (Homogeneous_composition, _) -> add out "homogeneous-composition"
-  | Kan (Composition, _) -> add out "composition"
+  | Kan (Composition _, _) -> add out "composition"
   | Path_apply -> add out "path-apply"
   | Sub_out _ -> add out "sub-out"
 

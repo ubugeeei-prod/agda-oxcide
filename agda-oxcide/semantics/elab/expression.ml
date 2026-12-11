@@ -326,6 +326,13 @@ and check_kan_application e ctx token term =
           | _ :: type_ :: face :: sides :: base :: _ ->
               composition_base_condition e ctx token names type_ face sides base
           | _ -> fail e token (text e token ^ " must be fully applied"))
+      | Primitive (Kan (Composition _, names)) -> (
+          (* Upstream's [checkPrimComp]: the same condition at [A i0]. *)
+          match arguments with
+          | _ :: family :: face :: sides :: base :: _ ->
+              let type_ = App (family, Def names.endpoints.zero) in
+              composition_base_condition e ctx token names type_ face sides base
+          | _ -> fail e token (text e token ^ " must be fully applied"))
       | _ -> ())
   | _ -> ()
 

@@ -221,6 +221,33 @@ let captures_operand st capture = function
       id = capture.operation && rewrite_rules_for st id = []
   | _ -> false
 
+(* Terms that a Kan reduction builds, written with variables as OCaml
+   functions as upstream writes them with [NamesT]. A [built] term takes the
+   number of binders above it. Its other free variables are the values that
+   [capture] records, which [Build.environment] lists in order. *)
+module Build = struct
+  type t = { mutable captured : value list; mutable count : int }
+  type built = int -> term
+
+  let create () = { captured = []; count = 0 }
+
+  let capture builder value : built =
+    let index = builder.count in
+    builder.captured <- value :: builder.captured;
+    builder.count <- index + 1;
+    fun depth -> Var (depth + index)
+
+  let environment builder = List.rev builder.captured
+  let global id : built = fun _ -> Def id
+  let ( <@> ) fn argument : built = fun depth -> App (fn depth, argument depth)
+  let applied fn arguments = List.fold_left ( <@> ) fn arguments
+
+  let lambda ?(irrelevant = false) name body : built =
+   fun depth ->
+    let variable : built = fun inner -> Var (inner - depth - 1) in
+    Lam ({ (Term.explicit name) with irrelevant }, body variable (depth + 1))
+end
+
 type interval_view =
   | Interval_endpoint of primitive
   | Interval_meet of value * value
@@ -355,6 +382,10 @@ and apply_definition st id definition arguments =
       | ( Kan (Homogeneous_composition, names),
           level :: type_ :: face :: sides :: base :: rest ) ->
           composition st id names level type_ face sides base rest arguments
+      | ( Kan (Composition { transport; composition }, names),
+          level :: family :: face :: sides :: base :: rest ) ->
+          heterogeneous_composition st ~transport ~composition names level
+            family face sides base rest
       | _ -> VDef (id, spine_of arguments))
   | Axiom | Datatype _ ->
       stuck_run st id arguments (VDef (id, spine_of arguments))
@@ -1005,6 +1036,55 @@ and composition st id names level type_ face sides base rest arguments =
                       body = App (Var 1, Var 0);
                     } ))
       | _ -> stuck ())
+
+(* [primComp {ℓ} A {φ} u a] is [u i1 1=1] where [φ] is [i1]. Otherwise it is
+   upstream's [mkComp]:
+     hcomp {ℓ i1} {A i1} {φ} (λ i o → forward i (u i o)) (forward i0 a)
+     where forward r x = transp {λ i → ℓ (i ∨ r)} (λ i → A (i ∨ r)) r x.
+   Decision 0621 records the rule. *)
+and heterogeneous_composition st ~transport ~composition names level family face
+    sides base rest =
+  tick st;
+  let face = force st face in
+  let one = names.endpoints.one in
+  match interval_endpoint st face with
+  | Some Interval_one ->
+      apply_all st
+        (apply st (apply st sides (VDef (one, []))) (VDef (erased, [])))
+        rest
+  | _ ->
+      let open Build in
+      let builder = create () in
+      let level = capture builder level
+      and family = capture builder family
+      and face = capture builder face
+      and sides = capture builder sides
+      and base = capture builder base in
+      let max left right =
+        applied (global names.endpoints.max) [ left; right ]
+      in
+      let forward r x =
+        applied (global transport)
+          [
+            lambda "i" (fun i -> level <@> max i r);
+            lambda "i" (fun i -> family <@> max i r);
+            r;
+            x;
+          ]
+      in
+      let term =
+        applied (global composition)
+          [
+            level <@> global one;
+            family <@> global one;
+            face;
+            lambda "i" (fun i ->
+                lambda ~irrelevant:true "o" (fun o ->
+                    forward i (sides <@> i <@> o)));
+            forward (global names.endpoints.zero) base;
+          ]
+      in
+      apply_all st (eval st (environment builder) (term 0)) rest
 
 (* What [transp] does on a line whose value at the fresh variable [size] is
    [line]. *)

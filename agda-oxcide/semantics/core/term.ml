@@ -255,9 +255,12 @@ type interval_names = { zero : int; one : int; min : int; max : int }
 type name_operation = Name_equal | Name_less | Show_name
 
 (* The Kan operations of Cubical Agda. [transp] and [hcomp] reduce for the
-   type formers that decisions 0607 and 0608 list. The elaborator refuses
-   every use of [primComp]. *)
-type kan_operation = Transport | Homogeneous_composition | Composition
+   type formers that decisions 0607 and 0608 list. [primComp] reduces to the
+   [primHComp] and [primTransp] that it names, as decision 0621 records. *)
+type kan_operation =
+  | Transport
+  | Homogeneous_composition
+  | Composition of { transport : int; composition : int }
 
 (* The globals that a Kan operation's reductions build terms from: the
    interval type and its operations. *)

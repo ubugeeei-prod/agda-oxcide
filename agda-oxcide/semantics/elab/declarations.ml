@@ -298,6 +298,13 @@ and declare_one e ctx (declaration : Parse.declaration) =
                           happened e (Interface.Bound ("primINeg", id))
                       | Primitive (Partial_union _) ->
                           happened e (Interface.Bound ("primPOr", id))
+                      | Primitive (Kan (Transport, _)) ->
+                          happened e (Interface.Bound ("primTransp", id))
+                      | Primitive (Kan (Homogeneous_composition, names)) ->
+                          happened e (Interface.Bound ("primHComp", id));
+                          complete_composition e names ~composition:id
+                      | Primitive Unevaluated when name = "primComp" ->
+                          happened e (Interface.Bound (name, id))
                       (* A property module finds the conversion it states
                          the injectivity of by its name. *)
                       | Primitive Unevaluated

@@ -1104,11 +1104,43 @@ let () =
         "unsupported: cubical face constraints";
       rejects_composed "bad : Partial i1 Bool\nbad = λ { j (j = i1) → true }\n"
         "");
-  it "should declare the Kan operations but refuse them at use" (fun () ->
+  it "should reduce comp to hcomp and check its base against its sides"
+    (fun () ->
+      let composition =
+        interval
+        ^ "open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)\n\
+           open import Agda.Primitive.Cubical using ()\n\
+          \  renaming (primHComp to hcomp; primComp to comp)\n\
+           reflp : {A : Set} {x : A} → x ≡p x\n\
+           reflp {x = x} = λ i → x\n"
+      in
+      accepts ~options:cubical
+        (composition
+       ^ "full : (A : Set) (x : A) → comp (λ _ → A) {i1} (λ _ _ → x) x ≡p x\n\
+          full A x = reflp\n\
+          fun : (r : I) (f : ℕ → ℕ) (n : ℕ) →\n\
+         \  comp (λ _ → ℕ → ℕ) (λ i → λ { (r = i1) → f }) f n ≡p\n\
+         \  hcomp {A = ℕ} (λ i → λ { (r = i1) → f n }) (f n)\n\
+          fun r f n = reflp\n");
       rejects ~options:cubical
-        (interval
-       ^ "move : {A : Set} → A → A\nmove a = primComp (λ _ → _) (λ _ → _) a\n")
-        "primComp: the cubical Kan operations do not compute";
+        (composition
+       ^ "stuck : (A : I → Set) (a : A i0) →\n\
+         \  comp A {i0} (λ _ → isOneEmpty) a ≡p primTransp A i0 a\n\
+          stuck A a = reflp\n")
+        "!=";
+      rejects ~options:cubical
+        (composition
+       ^ "bad : {A : Set} {x y z : A} → x ≡p y → y ≡p z → x ≡p z\n\
+          bad {A = A} {x = x} p q i =\n\
+         \  comp (λ _ → A) (λ j → λ { (i = i0) → x ; (i = i1) → q j }) (q i)\n"
+        )
+        "y != x of type A";
+      rejects ~options:cubical
+        (composition
+       ^ "part : (A : Set) → A → A\n\
+          part A = comp (λ _ → A) (λ _ → isOneEmpty)\n")
+        "comp must be fully applied");
+  it "should declare the Kan operations only in their module" (fun () ->
       rejects ~options:cubical "primitive\n  primHComp : Set\n"
         "declared only by Agda.Primitive.Cubical";
       rejects ~options:cubical
@@ -1130,6 +1162,20 @@ let () =
         "ITISONE needs a postulate";
       primitive_module "{-# BUILTIN PARTIAL Partial #-}\n"
         "PARTIAL needs the ISONE builtin";
+      (* Without [primComp] and [primTransp], [primHComp] has nothing to
+         complete. *)
+      primitive_module
+        "{-# BUILTIN IZERO i0 #-}\n\
+         {-# BUILTIN IONE i1 #-}\n\
+         primitive\n\
+        \  primIMin primIMax : I → I → I\n\
+        \  primINeg : I → I\n\
+         {-# BUILTIN ISONE IsOne #-}\n\
+         {-# BUILTIN PARTIAL Partial #-}\n\
+         primitive\n\
+        \  primHComp : I\n\
+         postulate bad : primComp\n"
+        "primComp";
       primitive_module "primitive\n  primPOr : I\n"
         "primitive needs the ISONE builtin";
       primitive_module

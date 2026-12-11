@@ -1505,4 +1505,49 @@ let () =
          with
         | VDef (id, _) -> id = hcomp
         | _ -> false)
-        "hcomp at a function of unknown domain is stuck")
+        "hcomp at a function of unknown domain is stuck";
+      (* [comp] is the side at i1 on a total face, and otherwise the [hcomp]
+         of forward transports. *)
+      let comp =
+        add st "comp" set
+          (Primitive
+             (Kan
+                (Composition { transport = transp; composition = hcomp }, names)))
+      in
+      let compose face extra =
+        Eval.eval st
+          [ VRigid (0, []) ]
+          (List.fold_left
+             (fun fn argument -> App (fn, argument))
+             (Def comp)
+             ([
+                level;
+                constant (Def data);
+                face;
+                Lam (explicit "i", Lam (explicit "o", Def element));
+                Var 0;
+              ]
+             @ extra))
+      in
+      assert_eq ~expected:(VDef (element, [])) (compose (Def one) []);
+      (match compose (Def zero) [] with
+      | VDef (id, [ EApp base; _; EApp face; _; _ ]) ->
+          assert_eq ~expected:hcomp id;
+          assert_eq ~expected:(VDef (zero, [])) face;
+          (* The base [transp (λ _ → D) i0 x] is [x]. *)
+          assert_eq ~expected:(VRigid (0, [])) base
+      | _ -> failwith "comp should unfold to hcomp");
+      (* Extra arguments apply the result, and a partial application stays
+         as it is. *)
+      require
+        (match compose (Def one) [ Def element ] with
+        | VDef (id, [ EApp _ ]) -> id = element
+        | _ -> false)
+        "the side is applied to the extra argument";
+      require
+        (match
+           Eval.eval st [] (App (App (Def comp, level), constant (Def data)))
+         with
+        | VDef (id, [ _; _ ]) -> id = comp
+        | _ -> false)
+        "a partial application of comp is stuck")

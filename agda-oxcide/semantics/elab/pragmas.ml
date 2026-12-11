@@ -618,11 +618,24 @@ let primitive e token name expected =
         | "primPOr" -> Partial_union endpoints
         | "primTransp" -> Kan (Transport, names ())
         | "primHComp" -> Kan (Homogeneous_composition, names ())
-        | _ -> Kan (Composition, names ()))
+        | _ ->
+            (* [primComp] reduces to [primHComp] and [primTransp], which
+               Agda.Primitive.Cubical declares after it. Its applications
+               stay stuck until [complete_composition] names them. *)
+            Unevaluated)
   | _ -> (
       match unevaluated_type e token name with
       | Some type_ -> validate type_ Unevaluated
       | None -> strict_primitive e token name expected)
+
+(* Once Agda.Primitive.Cubical has declared [primTransp] and then
+   [primHComp] as [composition], [primComp] reduces to them. *)
+let complete_composition e names ~composition =
+  match (builtin e "primComp", builtin e "primTransp") with
+  | Some id, Some transport ->
+      (Core.global e.core id).definition <-
+        Primitive (Kan (Composition { transport; composition }, names))
+  | _ -> ()
 
 (* Agda's own condition on an EQUALITY binding, from [bindBuiltinEquality]:
    a datatype whose type ends in [(x y : A) → Set _], with one constructor

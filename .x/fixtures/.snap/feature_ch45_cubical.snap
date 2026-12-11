@@ -36,3 +36,7 @@ ex35_transp_constant_any_face	accept	accepted
 ex36_transp_parameterised_line	reject	rejected	ch45_cubical/ex36_transp_parameterised_line.agda:16:12: typing: PathP lzero (λ i → List lzero Nat) (primTransp (λ x₁ → lzero) (λ _ → List lzero Nat) φ x) (primTransp (λ x₁ → lzero) (
 ex37_transp_level_line	accept	accepted
 ex38_transp_pi_unknown_sort	accept	rejected	ch45_cubical/ex38_transp_pi_unknown_sort.agda:16:8: typing: PathP (lsuc lzero) (λ i → B) (primTransp (λ x → lsuc lzero) (λ i → A i → B) i0 f u) (primTransp (λ x → lsuc lzero) (λ i → A
+ex39_comp_reductions	accept	accepted
+ex40_comp_base_mismatch	reject	rejected	ch45_cubical/ex40_comp_base_mismatch.agda:15:3: typing: y != x of type A
+ex41_comp_forward_sides	reject	rejected	ch45_cubical/ex41_comp_forward_sides.agda:19:15: typing: PathP lzero (λ i → A i1) (primHComp lzero (A i1) r (λ i → λ o → primTransp (λ i₁ → lzero) (λ i₁ → A (primIMax i₁ i)) i (pr
+ex42_comp_not_fully_applied	reject	rejected	ch45_cubical/ex42_comp_not_fully_applied.agda:13:9: typing: comp must be fully applied
