@@ -39,4 +39,4 @@ executables file outside the repository.
 Checked at the commit that added this chapter. agx refuses all 20 cases.
 Most stop at "module not found: Agda.Builtin.Reflection". ex10 stops at
 "unsupported syntax: expected @0 or @erased". ex13 stops at "unsupported
-syntax: unquoteDecl data". None of the 8 rejected cases is accepted.
+syntax: unquoteDecl data". None of the 7 rejected cases is accepted.

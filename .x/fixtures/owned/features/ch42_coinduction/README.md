@@ -32,4 +32,4 @@ which also requires `--guardedness`.
 Checked at the commit that added this chapter. agx refuses all 20 cases.
 Cases ex01–ex15 stop at "unsupported: coinductive records". Cases
 ex16–ex20 stop at "module not found: Agda.Builtin.Coinduction". None of
-the 9 rejected cases is accepted.
+the 8 rejected cases is accepted.
