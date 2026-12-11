@@ -754,7 +754,12 @@
 (test
  (name declarations_test)
  (modules declarations_test)
- (libraries agx-source-cases agx-semantics.check agx-test))
+ (libraries
+  agx-source-cases
+  agx-semantics.check
+  agx-semantics.core
+  agx-text-source
+  agx-test))
 
 (test
  (name instances_test)

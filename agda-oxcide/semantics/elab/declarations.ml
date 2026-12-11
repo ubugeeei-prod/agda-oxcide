@@ -684,6 +684,215 @@ let local_block ~shadowing ~defer_types e ctx (list : Parse.declaration list)
   e.scoped_instances <- scoped_instances;
   result
 
+(* Strengthen a checked, private helper over the captures used by its tree
+   and type. Each retained binder also retains the captures in its domain. *)
+let lambda_reference e (ctx : ctx) id =
+  let original () = fst (Heads.global_reference e ctx id ctx.level) in
+  let capture_count = ctx.level in
+  let work = min 4_096 (Core.remaining_steps e.core / 4) in
+  if
+    capture_count = 0 || capture_count > work
+    || Core.global_count e.core <> id + 1
+    || Option.is_some e.generalizing
+  then original ()
+  else
+    let exception Keep in
+    let work = ref work in
+    let visit () =
+      if !work = 0 then raise Keep;
+      decr work;
+      Core.tick e.core
+    in
+    let live = Array.make capture_count (-1) in
+    let mark slot =
+      if slot < 0 then raise Keep;
+      if slot < capture_count then live.(slot) <- 0
+    in
+    let capture ~outer ~inner offset =
+      if offset >= inner then mark (outer + inner - 1 - offset)
+    in
+    let rec inspect ~outer inner term =
+      visit ();
+      match term with
+      | Var offset -> capture ~outer ~inner offset
+      | Meta _ -> raise Keep
+      | Def found when found = id -> raise Keep
+      | Def _ | Con _ | Lit _ | Sort (Omega _) -> ()
+      | Lam (_, body) -> inspect ~outer (inner + 1) body
+      | Pi (_, domain, body) ->
+          inspect ~outer inner domain;
+          inspect ~outer (inner + 1) body
+      | App (head, argument) ->
+          inspect ~outer inner head;
+          inspect ~outer inner argument
+      | Proj (value, _, _) | Sort (Universe value | Proposition value) ->
+          inspect ~outer inner value
+    in
+    let inspect_clause = inspect ~outer:capture_count in
+    let rec examine inner tree =
+      visit ();
+      match tree with
+      | Unreachable -> ()
+      | Body term -> inspect_clause inner term
+      | Bind rest -> examine (inner + 1) rest
+      | Bound (term, rest) ->
+          inspect_clause inner term;
+          examine (inner + 1) rest
+      | Split { slot; branches; index_refinements; _ } ->
+          mark slot;
+          Iarray.iteri
+            (fun ordinal branch ->
+              visit ();
+              match branch with
+              | None -> ()
+              | Some (fields, branch) ->
+                  let inner = inner + fields in
+                  (match index_refinements with
+                  | None -> ()
+                  | Some facts ->
+                      List.iter
+                        (fun (offset, term) ->
+                          capture ~outer:capture_count ~inner offset;
+                          inspect_clause inner term)
+                        (Iarray.get facts ordinal));
+                  examine inner branch)
+            branches
+      | Split_literal { slot; cases; fallback } ->
+          mark slot;
+          Iarray.iter (fun (_, branch) -> examine inner branch) cases;
+          examine inner fallback
+    in
+    let rec telescope slot bindings type_ tree =
+      if slot = capture_count then (bindings, type_, tree)
+      else (
+        visit ();
+        match (type_, tree) with
+        | Pi (binder, domain, rest), Bind body ->
+            telescope (slot + 1) ((slot, binder, domain) :: bindings) rest body
+        | _ -> raise Keep)
+    in
+    try
+      let global = Core.global e.core id in
+      let fn, tree =
+        match global.definition with
+        | Function ({ tree = Some tree; constant = None; builtin = None } as fn)
+          ->
+            (fn, tree)
+        | _ -> raise Keep
+      in
+      let bindings, type_, tree = telescope 0 [] global.type_ tree in
+      inspect_clause 0 type_;
+      examine 0 tree;
+      List.iter
+        (fun (slot, _, domain) ->
+          if live.(slot) >= 0 then inspect ~outer:slot 0 domain)
+        bindings;
+      let retained = ref 0 in
+      for slot = 0 to capture_count - 1 do
+        if live.(slot) >= 0 then (
+          live.(slot) <- !retained;
+          incr retained)
+      done;
+      if !retained = capture_count then raise Keep;
+      let retained = !retained in
+      let capture_slot slot =
+        let position = live.(slot) in
+        if position < 0 then raise Keep;
+        position
+      in
+      let slot position =
+        if position < capture_count then capture_slot position
+        else retained + (position - capture_count)
+      in
+      let offset ~outer ~kept ~inner index =
+        if index < inner then index
+        else inner + kept - 1 - capture_slot (outer + inner - 1 - index)
+      in
+      let rec rename ~outer ~kept inner term =
+        visit ();
+        let same = rename ~outer ~kept in
+        match term with
+        | Var index -> Var (offset ~outer ~kept ~inner index)
+        | Lam (binder, body) -> Lam (binder, same (inner + 1) body)
+        | Pi (binder, domain, body) ->
+            Pi (binder, same inner domain, same (inner + 1) body)
+        | App (head, argument) -> App (same inner head, same inner argument)
+        | Proj (value, field, projection) ->
+            Proj (same inner value, field, projection)
+        | Sort (Universe level) -> Sort (Universe (same inner level))
+        | Sort (Proposition level) -> Sort (Proposition (same inner level))
+        | (Def _ | Con _ | Meta _ | Lit _ | Sort (Omega _)) as term -> term
+      in
+      let rename_clause = rename ~outer:capture_count ~kept:retained in
+      let rec rewrite inner tree =
+        visit ();
+        match tree with
+        | Unreachable -> Unreachable
+        | Body term -> Body (rename_clause inner term)
+        | Bind rest -> Bind (rewrite (inner + 1) rest)
+        | Bound (term, rest) ->
+            Bound (rename_clause inner term, rewrite (inner + 1) rest)
+        | Split { slot = split; data; branches; index_refinements } ->
+            let index_refinements =
+              Option.map
+                (fun facts ->
+                  Iarray.mapi
+                    (fun ordinal refinements ->
+                      visit ();
+                      match Iarray.get branches ordinal with
+                      | None -> []
+                      | Some (fields, _) ->
+                          let inner = inner + fields in
+                          List.map
+                            (fun (index, term) ->
+                              ( offset ~outer:capture_count ~kept:retained
+                                  ~inner index,
+                                rename_clause inner term ))
+                            refinements)
+                    facts)
+                index_refinements
+            in
+            let branches =
+              Iarray.map
+                (fun branch ->
+                  visit ();
+                  Option.map
+                    (fun (fields, branch) ->
+                      (fields, rewrite (inner + fields) branch))
+                    branch)
+                branches
+            in
+            Split { slot = slot split; data; branches; index_refinements }
+        | Split_literal { slot = split; cases; fallback } ->
+            let cases =
+              Iarray.map
+                (fun (key, branch) -> (key, rewrite inner branch))
+                cases
+            in
+            Split_literal
+              { slot = slot split; cases; fallback = rewrite inner fallback }
+      in
+      let closed =
+        List.fold_left
+          (fun body (slot, binder, domain) ->
+            let kept = live.(slot) in
+            if kept < 0 then body
+            else Pi (binder, rename ~outer:slot ~kept 0 domain, body))
+          (rename_clause 0 type_) bindings
+      in
+      let tree = wrap retained (rewrite 0 tree) in
+      let type_value = Core.eval e.core [] closed in
+      let reference = ref (Def id) in
+      for slot = 0 to capture_count - 1 do
+        if live.(slot) >= 0 then
+          reference := App (!reference, Var (capture_count - 1 - slot))
+      done;
+      global.type_ <- closed;
+      global.type_value <- type_value;
+      fn.tree <- Some tree;
+      !reference
+    with Keep -> original ()
+
 (* A pattern-matching lambda is an auxiliary function over the context. *)
 let extended_lambda e ctx (expr : Parse.expr) expected =
   e.auxiliaries <- e.auxiliaries + 1;
@@ -729,4 +938,4 @@ let extended_lambda e ctx (expr : Parse.expr) expected =
     | _ -> raise (Internal "not a pattern-matching lambda")
   in
   define_function e ctx id expr.first nodes;
-  fst (Heads.global_reference e ctx id ctx.level)
+  lambda_reference e ctx id
