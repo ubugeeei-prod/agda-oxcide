@@ -1025,6 +1025,13 @@ and infer_lambda ?(shared = None) e ctx token names body =
       let inner =
         bind e ctx (if spelling = "_" then "" else spelling) binder domain
       in
+      (* [λ {A = X} → …] binds [X] for the hidden argument named [A]. *)
+      let binder, pattern =
+        match pattern with
+        | Some { Parse.form = Parse.Named (argument, _); _ } ->
+            ({ binder with name = text e argument }, None)
+        | _ -> (binder, pattern)
+      in
       let body_term, body_type =
         match pattern with
         | None -> infer_lambda ~shared e inner token rest body

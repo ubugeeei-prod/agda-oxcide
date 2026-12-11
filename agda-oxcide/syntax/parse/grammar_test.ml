@@ -261,7 +261,21 @@ let () =
           equal_string ~expected:"A" (text a);
           equal_string ~expected:"X" (text x)
       | _ -> fail "named hidden binders");
+      (match (expression "λ {A = X : Set} → X").form with
+      | Concrete.Lambda
+          ( [
+              {
+                visibility = Implicit;
+                pattern = Some { form = Concrete.Named _; _ };
+                type_ = Some { form = Concrete.Ident; _ };
+                _;
+              };
+            ],
+            _ ) ->
+          ()
+      | _ -> fail "a typed named hidden binder");
       rejects "λ {p = (a , b)} → b" "expected a binder name";
+      rejects "λ {A = X : } → X" "expected an expression";
       rejects "λ {A = X Y} → Y" "expected right_brace");
   it "should end an absurd lambda after its binders" (fun () ->
       (match (expression "λ _ {y} ()").form with

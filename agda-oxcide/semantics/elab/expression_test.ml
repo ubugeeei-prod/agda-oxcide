@@ -599,6 +599,28 @@ a = refl
       rejects "f : ℕ → ℕ\nf = λ {x} → x\n" "hidden";
       (* The clause already binds the hidden argument, as upstream's does. *)
       rejects "id′ : {A : Set} → A → A\nid′ = λ {A} x → x\n" "hidden");
+  (* Pinned Agda 2.8.0 accepts the first module and rejects the others. *)
+  it "should bind a named hidden lambda argument with or without its type"
+    (fun () ->
+      accepts
+        {|
+use : ({A : Set} → A → A) → ℕ
+use f = f 1
+typed : use (λ {A = B : Set} (x : B) → x) ≡ 1
+typed = refl
+three : ℕ
+three = let g = λ {A = B : Set} (x : B) → x in g 3
+four : ℕ
+four = let g = λ {A = B} (x : B) → x in g {A = ℕ} 4
+|};
+      rejects "t : ℕ\nt = let g = λ {A = B} (x : B) → x in g {B = ℕ} 3\n"
+        "unexpected hidden argument";
+      rejects
+        "use : ({A : Set} → A → A) → ℕ\n\
+         use f = f 1\n\
+         t : ℕ\n\
+         t = use (λ {A = B : ℕ} (x : B) → x)\n"
+        "Nat !=< Set");
   it "should infer a family from the rigid arguments of a polymorphic operand"
     (fun () ->
       accepts

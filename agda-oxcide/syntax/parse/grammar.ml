@@ -518,10 +518,14 @@ and named_binding cursor visibility =
   spend cursor;
   spend cursor;
   let inner = { first = name; last = name; form } in
+  (* [λ {A = X : T} → …] also gives the binder's type. *)
+  let type_ =
+    if accept cursor Lex.Colon then Some (expression cursor) else None
+  in
   {
     visibility;
     names = [ name ];
-    type_ = None;
+    type_;
     irrelevant = false;
     erasure = None;
     tactic = None;
