@@ -118,6 +118,22 @@ let macro_entity e ctx (atom : Parse.expr) =
       | _ -> None)
   | _ -> None
 
+(* Where a constructor that a module application copies is written, the
+   copies it can stand for. Agda rejects two copies of one constructor
+   ([CantResolveOverloadedConstructorsTargetingSameDatatype]). *)
+let remember_fixed_constructors e token uses =
+  if List.exists (fun use -> use.fixed <> None) uses then (
+    let rec repeated = function
+      | [] -> false
+      | use :: rest ->
+          List.exists (fun other -> other.constructor = use.constructor) rest
+          || repeated rest
+    in
+    if repeated uses then
+      fail e token
+        "cannot resolve overloaded constructors targeting the same datatype";
+    Hashtbl.replace e.fixed_constructors token uses)
+
 let rec head_of_entity ?last e ctx token = function
   | Erased_alias original as alias ->
       check_alias_use ?last e token alias;
@@ -139,21 +155,23 @@ let rec head_of_entity ?last e ctx token = function
                (text e token));
       let term, type_ = global_reference e ctx id prefix in
       Head_term (term, type_)
-  | Constructors ids -> (
+  | Constructors uses -> (
       (* The constructors of an abstract datatype are not in scope outside
          the abstract definitions that see it. *)
-      let hidden id =
-        (Core.global e.core (constructor_of e id).datatype).sealed
+      let hidden { constructor; _ } =
+        (Core.global e.core (constructor_of e constructor).datatype).sealed
       in
-      let visible = List.filter (fun id -> not (hidden id)) ids in
-      List.iter (erased_use ?last e token) visible;
+      let visible = List.filter (fun use -> not (hidden use)) uses in
+      List.iter (fun use -> erased_use ?last e token use.constructor) visible;
       match visible with
       | [] ->
           fail e token
             (Printf.sprintf
                "Constructor %s is abstract, thus, not in scope here"
                (text e token))
-      | visible -> Head_constructors (visible, token))
+      | visible ->
+          remember_fixed_constructors e token visible;
+          Head_constructors (constructor_ids visible, token))
   | Sort_name universe -> Head_sort universe
   | Generalizable index -> (
       match e.generalizing with
@@ -347,6 +365,50 @@ let insert_implicit e ctx term type_ =
     insert_hidden ~delay_erased:false e ctx [] term type_
   in
   (term, type_)
+
+(* The parameters that the module application which copied [id], written at
+   [token], fixes: those of its copy of the constructor's datatype. *)
+let fixed_parameters e ctx token id =
+  match Hashtbl.find_opt e.fixed_constructors token with
+  | None -> []
+  | Some uses -> (
+      match List.find_opt (fun use -> use.constructor = id) uses with
+      | Some { fixed = Some (Global { id = copy; prefix; parameters; _ }); _ }
+        -> (
+          (* Only the module parameters the copy still takes are inserted,
+             not the indices of the datatype it stands for. *)
+          let term, type_ = global_reference e ctx copy prefix in
+          let rec insert count term type_ =
+            if count = 0 then term
+            else
+              match Core.force e.core type_ with
+              | VPi (binder, domain, closure) ->
+                  let meta =
+                    omitted_meta e ctx (Core.origin e.core) binder closure
+                      domain
+                  in
+                  insert (count - 1)
+                    (App (term, meta))
+                    (Core.instantiate e.core closure (eval e ctx meta))
+              | _ -> term
+          in
+          let term = insert parameters term type_ in
+          match Core.force e.core (eval e ctx term) with
+          | VDef (_, spine) -> arguments_of_spine spine
+          | _ -> raise (Internal "copied datatype"))
+      | _ -> [])
+
+(* A copied constructor's fixed parameters must be those of the type it is
+   used at. *)
+let check_fixed_parameters e ctx token fixed expected =
+  let rec go fixed expected =
+    match (fixed, expected) with
+    | value :: fixed, other :: expected ->
+        unify e ctx token value other;
+        go fixed expected
+    | _ -> ()
+  in
+  go fixed expected
 
 let check_implicit e ctx token term type_ expected =
   let #(term, type_, pending) =
@@ -1136,6 +1198,18 @@ let check_constructor ~apply ~check e ctx token ~use ids arguments expected =
   in
   let check_id id parameters =
     warn_constructor_use e use ids id;
+    let parameters =
+      match fixed_parameters e ctx token id with
+      | [] -> parameters
+      | fixed ->
+          check_fixed_parameters e ctx token fixed parameters;
+          let rec drop count list =
+            match list with
+            | _ :: rest when count > 0 -> drop (count - 1) rest
+            | _ -> list
+          in
+          fixed @ drop (List.length fixed) parameters
+    in
     let type_, arguments =
       constructor_fields ~check e ctx id parameters arguments
     in

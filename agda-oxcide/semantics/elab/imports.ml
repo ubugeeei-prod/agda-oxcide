@@ -15,6 +15,15 @@ let retag level scope =
     | Notation notation ->
         Notation { notation with target = entity notation.target }
     | Erased_alias target -> erase_alias (entity target)
+    | Constructors uses
+      when List.exists
+             (fun (use : scoped_constructor) -> use.fixed <> None)
+             uses ->
+        Constructors
+          (List.map
+             (fun (use : scoped_constructor) ->
+               { use with fixed = Option.map entity use.fixed })
+             uses)
     | other -> other
   in
   Scope.map scope entity

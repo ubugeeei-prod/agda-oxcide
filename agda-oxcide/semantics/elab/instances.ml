@@ -54,7 +54,7 @@ let visible e id =
   let name = Core.short_name (Core.global e.core id).name in
   let rec matches = function
     | Global { id = found; prefix; _ } when found = id -> Some prefix
-    | Constructors ids when List.mem id ids -> Some 0
+    | Constructors uses when List.mem id (constructor_ids uses) -> Some 0
     | Erased_alias target when e.compile_time > 0 -> matches target
     | _ -> None
   in
@@ -523,7 +523,8 @@ let collect e ctx ~relevant head =
               | Some { entity = Global { id = found; prefix; _ }; _ }
                 when found = id ->
                   Some prefix
-              | Some { entity = Constructors ids; _ } when List.mem id ids ->
+              | Some { entity = Constructors uses; _ }
+                when List.mem id (constructor_ids uses) ->
                   Some 0
               | _ -> None
           in

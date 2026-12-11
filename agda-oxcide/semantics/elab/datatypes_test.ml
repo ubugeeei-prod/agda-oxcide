@@ -101,6 +101,72 @@ module M (A : Set) where
   inside a = c {A} {2} a
 |}
         "!=<");
+  it "should fix the parameters that a module application gives a constructor"
+    (fun () ->
+      (* Agda's [copyDef] copies a constructor with the arguments of its
+         module application. Pinned Agda 2.8.0 accepts the first module
+         and rejects each of the others as noted. *)
+      let family =
+        {|
+module M (n : ℕ) where
+  data T : Set where
+    mk : T
+  module N (m : ℕ) where
+    data U : Set where
+      mu : U
+  data V : ℕ → Set where
+    mv : V n
+|}
+      in
+      accepts
+        (family
+       ^ {|
+module A = M 4
+
+a : M.T 4
+a = A.mk
+
+b : M.T 4 → ℕ
+b A.mk = 0
+
+module W where
+  open M 1 using (mk)
+  w : M.T 1
+  w = mk
+
+module P (k : ℕ) where
+  open M k public using (mk)
+
+p : M.T 7 → ℕ
+p P.mk = 0
+
+module Q = M 3
+
+q : M.N.U 3 5
+q = Q.N.mu
+
+v : M.V 2 2
+v = M.mv {2}
+
+open M 6 using (mv)
+
+six : M.V 6 6
+six = mv
+|}
+        );
+      (* [UnequalTerms] *)
+      rejects (family ^ "open M 1 using (mk)\n\nu : M.T 3\nu = mk\n") "1 !=< 3";
+      rejects
+        (family ^ "module A = M 4\n\nu : M.T 3 → ℕ\nu A.mk = 0\n")
+        "4 !=< 3";
+      rejects
+        (family ^ "module Q = M 3\n\nq : M.N.U 4 5\nq = Q.N.mu\n")
+        "3 !=< 4";
+      (* [CantResolveOverloadedConstructorsTargetingSameDatatype] *)
+      rejects
+        (family
+       ^ "open M 1 using (mk)\nopen M 2 using (mk)\n\nu : M.T 1\nu = mk\n")
+        "cannot resolve overloaded constructors targeting the same datatype");
   it "should make generalized indices hidden constructor fields" (fun () ->
       accepts
         {|

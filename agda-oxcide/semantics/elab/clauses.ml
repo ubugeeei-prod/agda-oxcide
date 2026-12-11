@@ -161,6 +161,10 @@ let rec normalize e (p : problem) bounds =
                    | Some row, P_con (ids, arguments, token) ->
                        if List.exists (Int.equal constructor) ids then (
                          warn_overloaded_constructor e token ids constructor;
+                         (* A copy of the constructor fixes parameters. *)
+                         Heads.check_fixed_parameters e p.ctx token
+                           (Heads.fixed_parameters e p.ctx token constructor)
+                           parameters;
                          Some
                            (List.fold_left absorb row
                               (List.combine

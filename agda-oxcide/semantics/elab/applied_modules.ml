@@ -44,6 +44,21 @@ let parameters (contents : entity Scope.t) =
   in
   search contents None
 
+(* The entity by which [contents] or one of its modules names [id]. *)
+let rec member_of (contents : entity Scope.t) id =
+  let found =
+    Scope.fold_names contents None (fun _ (entry : entity Scope.entry) found ->
+        match (found, alias_target entry.entity) with
+        | None, (Global { id = other; _ } as entity) when other = id ->
+            Some entity
+        | _ -> found)
+  in
+  match found with
+  | Some _ -> found
+  | None ->
+      Scope.fold_modules contents None (fun _ inner found ->
+          match found with Some _ -> found | None -> member_of inner id)
+
 (* The constructor of an abstract record that a module application would
    copy, if the copy cannot see it. Agda's [applySection] copies a record
    with its constructor, and an abstract constructor is reachable only in
@@ -81,10 +96,11 @@ let hidden_record_constructor e (copied : entity Scope.t) =
           | None -> (
               match alias_target entry.entity with
               | Global { id; _ } -> hidden id
-              | Constructors ids ->
+              | Constructors uses ->
                   List.find_map
-                    (fun id -> hidden (constructor_of e id).datatype)
-                    ids
+                    (fun use ->
+                      hidden (constructor_of e use.constructor).datatype)
+                    uses
               | _ -> None))
     in
     match found with
@@ -337,6 +353,8 @@ let (apply @ portable) ~(apply_arguments @ local portable) ?namespace e
                (if count = 1 then "" else "s")
                supplied);
         let values = List.map (eval e ctx) given in
+        let datatype_copies = Hashtbl.create 4 in
+
         let rec bound count tree =
           if count = 0 then tree else bound (count - 1) (Bind tree)
         in
@@ -433,6 +451,22 @@ let (apply @ portable) ~(apply_arguments @ local portable) ?namespace e
                   parameters = wanted - count;
                   reexported;
                 }
+          | Constructors uses ->
+              Constructors
+                (List.map
+                   (fun use ->
+                     match use.fixed with
+                     | Some fixed when takes_arguments fixed ->
+                         let copy = entity depth name fixed in
+                         if e.root && copy != fixed then
+                           e.session.definitions <- e.session.definitions - 1;
+                         { use with fixed = Some copy }
+                     | Some _ -> use
+                     | None -> (
+                         match datatype_copy depth use.constructor with
+                         | Some fixed -> { use with fixed = Some fixed }
+                         | None -> use))
+                   uses)
           | Erased_alias member -> erase_alias (entity depth name member)
           | Notation notation ->
               Notation
@@ -441,5 +475,49 @@ let (apply @ portable) ~(apply_arguments @ local portable) ?namespace e
                   target = entity depth notation.target_name notation.target;
                 }
           | other -> other
+        (* A constructor of a datatype that takes the module's parameters is
+           copied with them, as Agda's [copyDef] makes a constructor copy:
+           its datatype, copied here, carries the arguments it fixes. *)
+        (* Whether the application supplies arguments that [fixed] takes,
+           as for the copies of the module's own definitions. *)
+        and takes_arguments = function
+          | Global
+              { prefix = member_prefix; parameters = wanted; reexported; _ } ->
+              member_prefix = prefix && wanted >= supplied && not reexported
+          | _ -> false
+        and datatype_copy depth constructor =
+          let data = (constructor_of e constructor).datatype in
+          match Hashtbl.find_opt datatype_copies data with
+          | Some copy -> copy
+          | None ->
+              let copy =
+                match member_of contents data with
+                | Some member when takes_arguments member ->
+                    let copy =
+                      entity depth
+                        (Core.short_name (Core.global e.core data).name)
+                        member
+                    in
+                    (* A copy made only for the constructors is no
+                       definition of the module. *)
+                    if e.root && Option.is_none (member_of filtered data) then
+                      e.session.definitions <- e.session.definitions - 1;
+                    Some copy
+                | _ -> None
+              in
+              Hashtbl.replace datatype_copies data copy;
+              copy
+        (* One copy of a datatype serves its name and its constructors. *)
+        and shared depth name = function
+          | Global { id = member; _ } as original
+            when Option.is_some (datatype_of e member) -> (
+              match Hashtbl.find_opt datatype_copies member with
+              | Some (Some copy) -> copy
+              | _ ->
+                  let copy = entity depth name original in
+                  if copy != original then
+                    Hashtbl.replace datatype_copies member (Some copy);
+                  copy)
+          | other -> entity depth name other
         in
-        copy_scope entity filtered
+        copy_scope shared filtered

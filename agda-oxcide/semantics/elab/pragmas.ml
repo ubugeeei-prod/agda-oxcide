@@ -1209,7 +1209,7 @@ let bind_builtin e token builtin name =
   in
   let constructor () =
     match Scope.find e.scope name with
-    | Some { entity = Constructors [ id ]; _ } -> id
+    | Some { entity = Constructors [ { constructor = id; _ } ]; _ } -> id
     | _ -> fail e token ("expected a constructor: " ^ name)
   in
   let datatype () =
@@ -1491,7 +1491,7 @@ let bind_builtin e token builtin name =
       in
       let candidates =
         match Scope.find e.scope name with
-        | Some { entity = Constructors ids; _ } -> ids
+        | Some { entity = Constructors uses; _ } -> constructor_ids uses
         | _ -> []
       in
       match
@@ -1642,10 +1642,11 @@ let usage_warning e ctx token body =
     in
     let rec attach = function
       | Global { id; _ } -> Interface.warn_on_usage e.session.view id message
-      | Constructors ids ->
+      | Constructors uses ->
           List.iter
-            (fun id -> Interface.warn_on_usage e.session.view id message)
-            ids
+            (fun { constructor; _ } ->
+              Interface.warn_on_usage e.session.view constructor message)
+            uses
       | Synonym candidates ->
           List.iter
             (fun synonym ->
@@ -1727,7 +1728,7 @@ let pragma e ctx token =
                 (word
                ^ " directive only works on functions or constructors of \
                   records that allow copattern matching"))
-      | Some { entity = Constructors [ id ]; _ }
+      | Some { entity = Constructors [ { constructor = id; _ } ]; _ }
         when match (Core.global e.core id).definition with
              | Constructor { datatype; _ } ->
                  Ids.mem e.session.coinductive datatype

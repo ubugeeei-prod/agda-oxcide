@@ -5,7 +5,7 @@ open Operators
 
 let record_pattern_type e ctx token entity type_ =
   match (entity, Core.force e.core type_) with
-  | Some (Constructors [ id ]), (VFlex _ as unknown) ->
+  | Some (Constructors [ { constructor = id; _ } ]), (VFlex _ as unknown) ->
       let info = constructor_of e id in
       let data = info.datatype in
       if Core.eta_record e.core data then (
@@ -51,7 +51,7 @@ and visit ~binder ~irrelevant_error e ctx pattern term type_ (variable @ local)
   | P_wild -> ()
   | P_var (name, token) -> variable token name binder term type_
   | P_con (ids, arguments, token) -> (
-      let entity = Some (Constructors ids) in
+      let entity = Some (plain_constructors ids) in
       match record_pattern_type e ctx token entity type_ with
       | VDef (data, spine) -> (
           match datatype_of e data with

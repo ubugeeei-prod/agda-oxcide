@@ -403,7 +403,7 @@ let add_rules e ctx token names =
           match resolve e name with
           | None -> warn e token NotInScope ("Not in scope: " ^ name)
           | Some { entity = Global { id; _ }; _ }
-          | Some { entity = Constructors [ id ]; _ } -> (
+          | Some { entity = Constructors [ { constructor = id; _ } ]; _ } -> (
               need_option e token;
               try check_rule e token name id with Ignored -> ())
           | Some { entity = Synonym _; _ } -> not_a_rule ()

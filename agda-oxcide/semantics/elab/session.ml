@@ -42,7 +42,7 @@ and arg_pattern = {
    arguments belonging to that module, after the lexical ones. *)
 type entity =
   | Global of { id : int; prefix : int; parameters : int; reexported : bool }
-  | Constructors of int list
+  | Constructors of scoped_constructor list
   | Generalizable of int
   | Sort_name of universe
   | Notation of notation
@@ -57,6 +57,10 @@ type entity =
    from its holes: for each argument, the holes that name variables bound in
    it, and the hole that holds it. Holes are numbered in the order of the
    notation. *)
+(* A constructor, and for one that an application of its module copies,
+   the copy of its datatype there: the parameters that application fixes. *)
+and scoped_constructor = { constructor : int; fixed : entity option }
+
 and notation = {
   target_name : string;
   target : entity;
@@ -72,6 +76,11 @@ and synonym = {
   parameters : (string * visibility) list;
   stands_for : pattern;
 }
+
+let constructor_ids uses = List.map (fun use -> use.constructor) uses
+
+let plain_constructors ids =
+  Constructors (List.map (fun constructor -> { constructor; fixed = None }) ids)
 
 let global_entity id prefix parameters =
   Global { id; prefix; parameters; reexported = false }
@@ -559,6 +568,9 @@ type state = {
   (* The modules open here, innermost first: each module's number and the
      context level its parameters end at. *)
   mutable sections : (int * int) list;
+  (* Where a constructor that a module application copies is written: its
+     first token, and the constructors that name can stand for there. *)
+  fixed_constructors : (int, scoped_constructor list) Hashtbl.t;
   (* The qualified paths files were imported under, as Agda's
      [scopeImports] keeps them apart from the modules in scope. *)
   mutable import_paths : string list list;
@@ -980,14 +992,15 @@ let entry_names (entry : entity Scope.entry) =
   | [] -> (
       match alias_target entry.entity with
       | Global { id; _ } -> [ Defined_name id ]
-      | Constructors ids -> List.map (fun id -> Defined_name id) ids
+      | Constructors uses ->
+          List.map (fun use -> Defined_name use.constructor) uses
       | _ -> [])
 
 let merge_constructor_entries (left : entity Scope.entry)
     (right : entity Scope.entry) before after =
-  let ids, quoted =
+  let uses, quoted =
     if left.quoted = [] && right.quoted = [] then
-      (before @ List.filter (fun id -> not (List.mem id before)) after, [])
+      (before @ List.filter (fun use -> not (List.mem use before)) after, [])
     else
       let existing = entry_names left in
       let quoted =
@@ -1000,10 +1013,18 @@ let merge_constructor_entries (left : entity Scope.entry)
                    existing))
             (entry_names right)
       in
-      (List.map Core.name_target quoted, quoted)
+      let use name =
+        let id = Core.name_target name in
+        match
+          List.find_opt (fun use -> use.constructor = id) (before @ after)
+        with
+        | Some use -> use
+        | None -> { constructor = id; fixed = None }
+      in
+      (List.map use quoted, quoted)
   in
   {
-    Scope.entity = Constructors ids;
+    Scope.entity = Constructors uses;
     fixity = Scope.merge_fixity left.fixity right.fixity;
     quoted;
   }
@@ -1079,7 +1100,7 @@ let ambiguous e token candidates =
     List.filter_map
       (fun entity ->
         match alias_target entity with
-        | Global { id; _ } | Constructors (id :: _) ->
+        | Global { id; _ } | Constructors ({ constructor = id; _ } :: _) ->
             Some (Core.global e.core id).name
         | _ -> None)
       candidates

@@ -14,6 +14,11 @@ let pattern_head e (expr : Parse.expr) =
        a pattern"
   else pattern_entity e expr.first (find_entity e expr)
 
+(* The constructors a pattern names, remembering any copies. *)
+let constructor_pattern e token uses =
+  Heads.remember_fixed_constructors e token uses;
+  constructor_ids uses
+
 let rec pattern_of e ctx (expr : Parse.expr) =
   match expr.form with
   | Parse.Paren inner -> pattern_of e ctx inner
@@ -23,7 +28,8 @@ let rec pattern_of e ctx (expr : Parse.expr) =
   | Parse.As (name, inner) -> P_as (text e name, name, pattern_of e ctx inner)
   | Parse.Ident -> (
       match pattern_entity e expr.first (find_entity e expr) with
-      | Some (Constructors ids) -> P_con (ids, [], expr.first)
+      | Some (Constructors uses) ->
+          P_con (constructor_pattern e expr.first uses, [], expr.first)
       | Some (Synonym synonym) -> Synonyms.pattern e expr.first synonym []
       | _ ->
           if expr.first <> expr.last then
@@ -126,8 +132,11 @@ and pattern_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
   | Mixfix.Apply (Mixfix.Leaf ({ form = Parse.Ident; _ } as head), arguments)
     -> (
       match pattern_head e head with
-      | Some (Constructors ids) ->
-          P_con (ids, List.map (argument_pattern e ctx) arguments, head.first)
+      | Some (Constructors uses) ->
+          P_con
+            ( constructor_pattern e head.first uses,
+              List.map (argument_pattern e ctx) arguments,
+              head.first )
       | Some (Synonym synonym) ->
           Synonyms.pattern e head.first synonym
             (List.map (argument_pattern e ctx) arguments)
@@ -168,8 +177,9 @@ and pattern_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
         Option.bind (operator_scope e origin) (fun scope ->
             Scope.find scope name)
       with
-      | Some { entity = Constructors ids; _ } ->
-          P_con (ids, operands (), origin.first)
+      | Some { entity = Constructors uses; _ } ->
+          P_con
+            (constructor_pattern e origin.first uses, operands (), origin.first)
       | Some { entity = Synonym synonym; _ } ->
           Synonyms.pattern e origin.first synonym (operands ())
       | _ ->

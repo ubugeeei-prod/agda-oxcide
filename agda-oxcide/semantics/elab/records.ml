@@ -510,7 +510,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       (match !constructor_name with
       | Some named ->
           fresh e named (text e named) Constructor;
-          declare e (text e named) (Constructors [ constructor ]);
+          declare e (text e named) (plain_constructors [ constructor ]);
           if instance_constructor then Instances.register e named constructor
       | None -> ());
       e.fixities <- outer_fixities;
@@ -519,7 +519,9 @@ let record ~body:elaborate ~between e ctx token name params signature body =
          it. *)
       space :=
         Scope.add !space "constructor"
-          (Scope.entry (Constructors [ constructor ]) Mixfix.default_fixity);
+          (Scope.entry
+             (plain_constructors [ constructor ])
+             Mixfix.default_fixity);
       let space = Scope.name_module !space (text e name) in
       let space = Scope.identify space (qualified e (text e name)) in
       e.scope <- Scope.add_module e.scope [ text e name ] space;
