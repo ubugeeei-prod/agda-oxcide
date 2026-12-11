@@ -641,6 +641,11 @@ and postulates e ctx ~instance (inner : Parse.declaration list) =
             names
       | Parse.Block (Parse.Instance_block, children) ->
           postulates e ctx ~instance:true children
+      | Parse.Block (Parse.Private, children) ->
+          let private_ = e.private_ in
+          e.private_ <- true;
+          postulates e ctx ~instance children;
+          e.private_ <- private_
       | Parse.Pragma -> pragma e ctx inner.token
       | _ -> fail e inner.token "only type signatures can be postulated")
     inner
