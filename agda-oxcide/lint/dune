@@ -1,3 +1,7 @@
+(dirs :standard .snap)
+
+(data_only_dirs .snap)
+
 (library
  (name lint)
  (public_name agx-lint)
@@ -9,7 +13,8 @@
 (test
  (name lint_test)
  (modules lint_test)
- (libraries agx-lint agx-test))
+ (deps .snap/diagnostics.snap)
+ (libraries agx-lint agx-fmt agx-snap agx-test))
 
 (install
  (section lib)

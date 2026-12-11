@@ -1,0 +1,8 @@
+total=7 omitted=0
+1:10 trailing [3+2] trailing whitespace; fix token=2 start=3 removed=2 inserted=""
+2:18 trailing [11+2] trailing whitespace; fix token=8 start=11 removed=2 inserted=""
+3:1 goal [14+10] visible unsolved goal; fix none
+4:3 goal [28+1] visible unsolved goal; fix none
+4:4 trailing [29+1] trailing whitespace; fix token=15 start=29 removed=1 inserted=""
+5:8 trailing [38+2] trailing whitespace; fix token=18 start=38 removed=2 inserted=""
+6:4 final-newline [44+0] missing final newline; fix token=21 start=44 removed=0 inserted="\n"
