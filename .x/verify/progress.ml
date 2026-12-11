@@ -92,12 +92,13 @@ let test_activity progress group =
 let update progress ~completed ~total name =
   activity progress (Printf.sprintf "  · %d/%d · " completed total) name
 
-let start ?(announce = true) progress label =
+let start ?(announce = true) ?since progress label =
   clear progress;
   Buffer.clear progress.stdout;
   Buffer.clear progress.stderr;
   progress.label <- label;
-  progress.started <- progress.clock ();
+  progress.started <-
+    (match since with Some time -> time | None -> progress.clock ());
   progress.refreshed <- neg_infinity;
   progress.suites <- 0;
   progress.tests <- 0;

@@ -363,6 +363,48 @@ let () =
               require
                 (Exec.contains result.stdout "2 safe specifications")
                 "the summary did not report both completed proofs"));
+      it "should reuse unchanged proofs and recheck an edited directory"
+        (fun () ->
+          with_specifications (fun directory ->
+              let agda = Filename.concat directory "agda" in
+              Unix.symlink self agda;
+              let trace = Filename.concat directory "trace.log" in
+              let checked () =
+                let paths =
+                  if Sys.file_exists trace then
+                    In_channel.with_open_bin trace In_channel.input_all
+                    |> String.split_on_char '\n'
+                    |> List.filter (fun path ->
+                           Filename.check_suffix path ".agda")
+                  else []
+                in
+                if Sys.file_exists trace then Sys.remove trace;
+                List.sort String.compare paths
+              in
+              let proofs () =
+                run_with_exit
+                  ~environment:(environment directory "allowed")
+                  0
+                  [ "proofs"; "--agda"; agda ]
+              in
+              ignore (proofs ());
+              require
+                (checked () = [ ".x/x.agda"; "agda-oxcide/syntax/lex/lex.agda" ])
+                "the first run did not check both proofs";
+              let result = proofs () in
+              require (checked () = []) "an unchanged proof was checked again";
+              require
+                (Exec.contains result.stdout
+                   "2 safe specifications · 2 unchanged")
+                "the summary did not report the reused proofs";
+              Out_channel.with_open_bin "agda-oxcide/syntax/lex/lex.agda"
+                (fun channel ->
+                  output_string channel
+                    "{-# OPTIONS --safe --without-K #-}\n-- edited\n");
+              ignore (proofs ());
+              require
+                (checked () = [ "agda-oxcide/syntax/lex/lex.agda" ])
+                "only the edited directory should be checked again"));
       it "should ensure that generic libraries cannot depend on the processor"
         (fun () ->
           Exec.with_directory (fun directory ->

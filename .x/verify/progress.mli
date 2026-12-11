@@ -14,7 +14,10 @@ val create :
   unit ->
   t
 
-val start : ?announce:bool -> t -> string -> unit
+val start : ?announce:bool -> ?since:float -> t -> string -> unit
+(** Begin a phase. [since] dates work that began earlier on the same clock, such
+    as a build that ran concurrently with previous phases. *)
+
 val update : t -> completed:int -> total:int -> string -> unit
 
 val feed : t -> Exec.stream -> string -> unit

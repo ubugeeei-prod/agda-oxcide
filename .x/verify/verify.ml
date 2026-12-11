@@ -119,14 +119,15 @@ let run_stdout arguments =
            (Progress.failure_excerpt ~limit:(excerpt_limit ())
               ~stdout:result.stdout ~stderr:result.stderr))
 
+let progress_environment () =
+  Unix.environment () |> Array.to_list
+  |> List.filter (fun entry ->
+         not (String.starts_with ~prefix:"AGX_TEST_PROGRESS=" entry))
+  |> fun entries -> Array.of_list ("AGX_TEST_PROGRESS=1" :: entries)
+
 let run_live progress label arguments =
   Progress.start progress label;
-  let environment =
-    Unix.environment () |> Array.to_list
-    |> List.filter (fun entry ->
-           not (String.starts_with ~prefix:"AGX_TEST_PROGRESS=" entry))
-    |> fun entries -> Array.of_list ("AGX_TEST_PROGRESS=1" :: entries)
-  in
+  let environment = progress_environment () in
   try
     let result =
       Exec.run ~environment ~timeout:5400.
@@ -315,6 +316,45 @@ let proof_targets () =
       specification)
     implementations
 
+(* A proof result is reused only when every input its invocation can read is
+   unchanged: the resolved checker, the argument vector, and each Agda source
+   under the include directory. A stamp is written only after Agda exits 0, so
+   failed, interrupted, and unfinished checks always run again. *)
+let proof_cache = ".tools/check_cache/agda"
+
+let agda_source path =
+  suffix ".agda" path || contains (Filename.basename path) ".lagda"
+
+let resolve_program program =
+  if String.contains program '/' then Some program
+  else
+    Option.value ~default:"" (Sys.getenv_opt "PATH")
+    |> String.split_on_char ':'
+    |> List.find_map (fun directory ->
+           let candidate =
+             Filename.concat (if directory = "" then "." else directory) program
+           in
+           if Sys.file_exists candidate && not (Sys.is_directory candidate) then
+             Some candidate
+           else None)
+
+(* Read the sources visible through one include directory. Each call reads
+   the files again, so a later call observes edits made in between. *)
+let proof_inputs include_directory =
+  files include_directory |> List.filter agda_source
+  |> List.concat_map (fun path -> [ path; Digest.to_hex (Digest.file path) ])
+
+let proof_key ~checker arguments inputs =
+  Digest.to_hex
+    (Digest.string
+       (String.concat "\000"
+          (("agx-proof-cache-v1" :: checker :: arguments) @ inputs)))
+
+let proof_checker agda =
+  match resolve_program agda with
+  | Some path -> path ^ "\000" ^ Digest.to_hex (Digest.file path)
+  | None -> fail ("Agda executable not found: " ^ agda)
+
 let proof_workers () =
   match Sys.getenv_opt "AGX_PROOF_JOBS" with
   | None -> min 8 (Domain.recommended_domain_count ())
@@ -323,12 +363,135 @@ let proof_workers () =
       | Some jobs when jobs >= 1 && jobs <= 16 -> jobs
       | _ -> fail "AGX_PROOF_JOBS must be between 1 and 16")
 
-let check_proofs progress agda =
+(* A native build that runs while the proofs are checked. Its streams go to
+   retained logs; the native phase replays and follows them afterwards. *)
+type background = {
+  pid : int;
+  arguments : string list;
+  base : string;
+  started : float;
+  mutable status : Unix.process_status option;
+}
+
+let native_timeout = 5400.
+let native_output_limit = 64 * 1024 * 1024
+
+let start_background arguments =
+  incr log_number;
+  let directory = log_directory () in
+  make_directory directory;
+  let base = Printf.sprintf "%s/command_%04d" directory !log_number in
+  let descriptors = ref [] in
+  let open_file path flags =
+    let descriptor = Unix.openfile path flags 0o600 in
+    descriptors := descriptor :: !descriptors;
+    descriptor
+  in
+  let pid =
+    Fun.protect
+      ~finally:(fun () -> List.iter Unix.close !descriptors)
+      (fun () ->
+        let input = open_file "/dev/null" [ Unix.O_RDONLY ] in
+        let log suffix =
+          open_file (base ^ suffix)
+            [ Unix.O_WRONLY; Unix.O_CREAT; Unix.O_TRUNC ]
+        in
+        let stdout = log ".stdout.log" in
+        let stderr = log ".stderr.log" in
+        Unix.create_process_env (List.hd arguments) (Array.of_list arguments)
+          (progress_environment ()) input stdout stderr)
+  in
+  { pid; arguments; base; started = Unix.gettimeofday (); status = None }
+
+(* Interrupt the build so that Dune stops its own children, then reap it. *)
+let stop_background background =
+  if background.status = None then (
+    (try Unix.kill background.pid Sys.sigint
+     with Unix.Unix_error (Unix.ESRCH, _, _) -> ());
+    let deadline = Unix.gettimeofday () +. 10. in
+    let rec reap () =
+      match Unix.waitpid [ Unix.WNOHANG ] background.pid with
+      | 0, _ when Unix.gettimeofday () < deadline ->
+          ignore (Unix.select [] [] [] 0.05);
+          reap ()
+      | 0, _ ->
+          (try Unix.kill background.pid Sys.sigkill
+           with Unix.Unix_error (Unix.ESRCH, _, _) -> ());
+          ignore (Unix.waitpid [] background.pid)
+      | _ -> ()
+    in
+    reap ();
+    background.status <- Some (Unix.WEXITED 130))
+
+let background_failure background =
+  let read suffix = read_file (background.base ^ suffix) in
+  fail
+    (Printf.sprintf "%s failed; full logs: %s.*.log\n%s"
+       (String.concat " " background.arguments)
+       background.base
+       (Progress.failure_excerpt ~limit:(excerpt_limit ())
+          ~stdout:(read ".stdout.log") ~stderr:(read ".stderr.log")))
+
+let check_proofs ?background progress agda =
   phase ~announce:true progress "Check specifications with Agda" (fun () ->
       let module Directories = Map.Make (String) in
       let targets = proof_targets () in
       let total = List.length targets in
-      let completed = ref 0 in
+      let checker = proof_checker agda in
+      let invocation path =
+        [
+          agda;
+          "--no-libraries";
+          "--ignore-interfaces";
+          "--safe";
+          "--without-K";
+          "-i";
+          Filename.dirname path;
+          path;
+        ]
+      in
+      let observed = Hashtbl.create 32 in
+      let inputs directory =
+        match Hashtbl.find_opt observed directory with
+        | Some inputs -> inputs
+        | None ->
+            let inputs = proof_inputs directory in
+            Hashtbl.add observed directory inputs;
+            inputs
+      in
+      let stamp inputs path =
+        Filename.concat proof_cache
+          (proof_key ~checker (List.tl (invocation path)) inputs)
+      in
+      let unchanged, changed =
+        List.partition
+          (fun path ->
+            Sys.file_exists (stamp (inputs (Filename.dirname path)) path))
+          targets
+      in
+      (* Record a success only when the sources still match the inputs that
+         were read before Agda started; an edit during the run is checked
+         again next time. *)
+      let passed = ref [] in
+      let record () =
+        let current = Hashtbl.create 32 in
+        List.iter
+          (fun path ->
+            let directory = Filename.dirname path in
+            let now =
+              match Hashtbl.find_opt current directory with
+              | Some inputs -> inputs
+              | None ->
+                  let inputs = proof_inputs directory in
+                  Hashtbl.add current directory inputs;
+                  inputs
+            in
+            if now = inputs directory then
+              Out_channel.with_open_bin (stamp now path) ignore)
+          !passed
+      in
+      let reused = List.length unchanged in
+      let completed = ref reused in
       let pending =
         List.fold_right
           (fun path groups ->
@@ -336,7 +499,7 @@ let check_proofs progress agda =
               (function
                 | None -> Some [ path ] | Some paths -> Some (path :: paths))
               groups)
-          targets Directories.empty
+          changed Directories.empty
         |> Directories.bindings |> List.map snd
         |> List.sort (fun left right ->
                Int.compare (List.length right) (List.length left))
@@ -352,7 +515,13 @@ let check_proofs progress agda =
           active;
         Hashtbl.iter (fun pid _ -> ignore (Unix.waitpid [] pid)) active
       in
-      Fun.protect ~finally:stop (fun () ->
+      if changed <> [] then make_directory proof_cache;
+      let finish () =
+        stop ();
+        (* A stamp that cannot be written only means the proof runs again. *)
+        try record () with Sys_error _ -> ()
+      in
+      Fun.protect ~finally:finish (fun () ->
           (* Check one source per directory at a time. Agda resolves local
              imports there and can write their interface files as well. *)
           while !completed < total do
@@ -362,31 +531,31 @@ let check_proofs progress agda =
               match Queue.take pending with
               | [] -> assert false
               | path :: rest ->
-                  let arguments =
-                    [
-                      agda;
-                      "--no-libraries";
-                      "--ignore-interfaces";
-                      "--safe";
-                      "--without-K";
-                      "-i";
-                      Filename.dirname path;
-                      path;
-                    ]
-                  in
+                  let arguments = invocation path in
                   let pid, log = spawn_logged (Array.of_list arguments) in
                   Hashtbl.add active pid (path, rest, arguments, log)
             done;
             let pid, status = Unix.waitpid [] (-1) in
-            let path, rest, arguments, log = Hashtbl.find active pid in
-            Hashtbl.remove active pid;
-            ignore (command_output ~expected:0 arguments status log);
-            incr completed;
-            Progress.update progress ~completed:!completed ~total
-              (Filename.basename path);
-            if rest <> [] then Queue.add rest pending
+            match background with
+            | Some background when pid = background.pid ->
+                (* The concurrent build ended first. Stop at once when it
+                   failed; otherwise keep its status for the native phase. *)
+                background.status <- Some status;
+                if status <> Unix.WEXITED 0 then background_failure background
+            | _ -> (
+                match Hashtbl.find_opt active pid with
+                | None -> ()
+                | Some (path, rest, arguments, log) ->
+                    Hashtbl.remove active pid;
+                    ignore (command_output ~expected:0 arguments status log);
+                    passed := path :: !passed;
+                    incr completed;
+                    Progress.update progress ~completed:!completed ~total
+                      (Filename.basename path);
+                    if rest <> [] then Queue.add rest pending)
           done);
-      Printf.sprintf "%d safe specifications" total)
+      if reused = 0 then Printf.sprintf "%d safe specifications" total
+      else Printf.sprintf "%d safe specifications · %d unchanged" total reused)
 
 let check_licenses () =
   let metadata =
@@ -410,7 +579,7 @@ let check_licenses () =
   | Ok count -> count
   | Error message -> fail ("Cranelift license audit: " ^ message)
 
-let check_native progress ~format =
+let check_toolchain progress =
   phase progress "Check toolchain and licenses" (fun () ->
       if not (contains (run [ "ocamlopt"; "-help" ]) "-extension-universe") then
         fail "native checks require OxCaml. Run nix run .#x -- setup.";
@@ -425,11 +594,75 @@ let check_native progress ~format =
              "agda-oxcide/native/cranelift/Cargo.toml";
              "--check";
            ]);
-      Printf.sprintf "OxCaml %s · %d locked packages" compiler packages);
+      Printf.sprintf "OxCaml %s · %d locked packages" compiler packages)
+
+let native_build ~format =
+  [ "dune"; "build"; "--no-buffer"; "--force"; "@all"; "@runtest" ]
+  @ if format then [ "@fmt" ] else []
+
+(* Replay what the concurrent build has written so far, then follow it until
+   it exits. The phase reports the build's own elapsed time. *)
+let follow_native progress background =
+  Progress.start ~since:background.started progress
+    "Build and test native targets";
+  let readers =
+    List.map
+      (fun (stream, suffix) ->
+        ( stream,
+          Unix.openfile (background.base ^ suffix) [ Unix.O_RDONLY ] 0,
+          ref 0 ))
+      [ (Exec.Stdout, ".stdout.log"); (Exec.Stderr, ".stderr.log") ]
+  in
+  let close () =
+    List.iter (fun (_, descriptor, _) -> Unix.close descriptor) readers
+  in
+  let buffer = Bytes.create 65536 in
+  let drain () =
+    List.iter
+      (fun (stream, descriptor, received) ->
+        let rec read () =
+          let length = Unix.read descriptor buffer 0 (Bytes.length buffer) in
+          if length > 0 then (
+            received := !received + length;
+            if !received > native_output_limit then
+              fail "native build output exceeded its capture limit";
+            Progress.feed progress stream (Bytes.sub_string buffer 0 length);
+            read ())
+        in
+        read ())
+      readers
+  in
+  let rec wait () =
+    drain ();
+    match background.status with
+    | Some status -> status
+    | None -> (
+        match Unix.waitpid [ Unix.WNOHANG ] background.pid with
+        | 0, _ ->
+            if Unix.gettimeofday () -. background.started >= native_timeout then (
+              stop_background background;
+              fail "native build timed out")
+            else (
+              ignore (Unix.select [] [] [] 0.02);
+              wait ())
+        | _, status ->
+            background.status <- Some status;
+            wait ())
+  in
+  match Fun.protect ~finally:close wait with
+  | Unix.WEXITED 0 ->
+      Progress.finish progress;
+      read_file (background.base ^ ".stdout.log")
+      ^ read_file (background.base ^ ".stderr.log")
+  | _ -> background_failure background
+  | exception error ->
+      stop_background background;
+      raise error
+
+let check_native progress ~format =
+  check_toolchain progress;
   let output =
-    run_live progress "Build and test native targets"
-      ([ "dune"; "build"; "--no-buffer"; "--force"; "@all"; "@runtest" ]
-      @ if format then [ "@fmt" ] else [])
+    run_live progress "Build and test native targets" (native_build ~format)
   in
   native_cases := count_cases output
 
@@ -1026,6 +1259,26 @@ let check_dependencies () =
   if !seen = 0 then
     fail "dependency report contained no dependency declarations"
 
+(* Run the full native build while the remaining audits and the Agda proofs
+   use the time that the build spends compiling and testing. The dependency
+   audit runs first because it asks Dune for a report and Dune serializes
+   access to the build directory. *)
+let check_all progress agda =
+  let native = ref None in
+  Fun.protect
+    ~finally:(fun () -> Option.iter stop_background !native)
+    (fun () ->
+      phase ~announce:true progress "Audit workspace inputs" (fun () ->
+          check_dependencies ();
+          native := Some (start_background (native_build ~format:true));
+          check_naming ();
+          check_io_boundaries ();
+          Printf.sprintf "%d pinned fixtures" (check_fixtures ()));
+      let background = Option.get !native in
+      check_toolchain progress;
+      check_proofs ~background progress agda;
+      native_cases := count_cases (follow_native progress background))
+
 let usage =
   "Usage: verify \
    <all|native|proofs|self|fixtures|oracle|naming|dependencies|io-boundaries|licenses> \
@@ -1100,13 +1353,7 @@ let main () =
       print_endline usage;
       0
   | "all" ->
-      phase ~announce:true progress "Audit workspace inputs" (fun () ->
-          check_naming ();
-          check_dependencies ();
-          check_io_boundaries ();
-          Printf.sprintf "%d pinned fixtures" (check_fixtures ()));
-      check_proofs progress agda;
-      check_native progress ~format:true;
+      check_all progress agda;
       phase progress "Check specifications with agx" (fun () ->
           check_self ~build:false);
       record_verification ();
