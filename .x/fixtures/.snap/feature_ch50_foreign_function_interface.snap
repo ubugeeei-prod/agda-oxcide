@@ -2,13 +2,13 @@ ex01_foreign_ghc_code	accept	accepted
 ex02_haskell_handle_type	accept	accepted
 ex03_datatype_mapping	accept	accepted
 ex04_tree_mapping	accept	accepted
-ex05_postulated_functions	accept	rejected	ch50_foreign_function_interface/ex05_postulated_functions.agda:9:1: typing: module not found: Agda.Builtin.IO
+ex05_postulated_functions	accept	accepted
 ex06_compiled_axiom_has_no_value	reject	rejected	ch50_foreign_function_interface/ex06_compiled_axiom_has_no_value.agda:18:14: typing: answer ≡ answer !=< answer ≡ 42
 ex07_compiled_definition	accept	accepted
 ex08_export_as	accept	accepted
-ex09_polymorphic_binding	accept	rejected	ch50_foreign_function_interface/ex09_polymorphic_binding.agda:9:1: typing: module not found: Agda.Builtin.IO
+ex09_polymorphic_binding	accept	accepted
 ex10_level_polymorphic_type	accept	accepted
-ex11_class_dictionary	accept	rejected	ch50_foreign_function_interface/ex11_class_dictionary.agda:10:1: typing: module not found: Agda.Builtin.IO
+ex11_class_dictionary	accept	accepted
 ex12_javascript_compile	accept	accepted
 ex13_compile_imported_name	accept	accepted
 ex14_compile_unknown_name	accept	accepted

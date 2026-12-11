@@ -34,10 +34,10 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch16_syntactic_sugar`](ch16_syntactic_sugar/README.md) — Syntactic Sugar | 19 | 12 | 7 | 7 | 5 | 4 |  |  | 3 |  |
 | [`ch17_patternsynonyms`](ch17_patternsynonyms/README.md) — Pattern Synonyms | 12 | 5 | 7 | 5 | 7 |  |  |  |  |  |
 | [`ch18_literal_overloading`](ch18_literal_overloading/README.md) — Literal Overloading | 12 | 6 | 6 | 2 | 6 |  |  |  | 4 |  |
-| [`ch19_built_ins`](ch19_built_ins/README.md) — Built-ins | 42 | 27 | 15 | 16 | 12 | 11 | 1 |  | 2 |  |
+| [`ch19_built_ins`](ch19_built_ins/README.md) — Built-ins | 42 | 27 | 15 | 17 | 13 | 9 | 1 |  | 2 |  |
 | [`ch20_abstractdefinitions`](ch20_abstractdefinitions/README.md) — Abstract definitions | 18 | 8 | 10 | 8 | 10 |  |  |  |  |  |
 | [`ch21_opaquedefinitions`](ch21_opaquedefinitions/README.md) — Opaque definitions | 16 | 8 | 8 | 8 | 8 |  |  |  |  |  |
-| [`ch22_generalization_of_declared_variables`](ch22_generalization_of_declared_variables/README.md) — Generalization of Declared Variables | 22 | 17 | 5 | 14 | 4 | 3 |  |  | 1 |  |
+| [`ch22_generalization_of_declared_variables`](ch22_generalization_of_declared_variables/README.md) — Generalization of Declared Variables | 22 | 17 | 5 | 15 | 5 | 1 |  |  | 1 |  |
 | [`ch23_withabstraction`](ch23_withabstraction/README.md) — With-Abstraction | 29 | 19 | 10 | 18 | 10 | 1 |  |  |  |  |
 | [`ch24_copatterns`](ch24_copatterns/README.md) — Copatterns | 17 | 11 | 6 | 11 | 6 |  |  |  |  |  |
 | [`ch25_coverage_checking`](ch25_coverage_checking/README.md) — Coverage Checking | 25 | 14 | 11 | 12 | 11 | 1 |  |  | 1 |  |
@@ -64,9 +64,9 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch46_cubical_compatible`](ch46_cubical_compatible/README.md) — Cubical compatible | 9 | 5 | 4 | 4 | 4 | 1 |  |  |  |  |
 | [`ch47_two_level`](ch47_two_level/README.md) — Two-Level Type Theory | 14 | 8 | 6 |  | 1 | 13 |  |  |  |  |
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
-| [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 20 | 13 | 7 | 2 | 2 | 16 |  |  |  |  |
-| [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 11 | 2 |  |  |  | 3 |  |
-| **Total** | 980 | 566 | 414 | 407 | 338 | 194 | 1 |  | 40 |  |
+| [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 20 | 13 | 7 | 4 | 3 | 13 |  |  |  |  |
+| [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 14 | 2 |  |  |  |  |  |
+| **Total** | 980 | 566 | 414 | 415 | 341 | 187 | 1 |  | 36 |  |
 
 ## Wrongly accepted (known)
 

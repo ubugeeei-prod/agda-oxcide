@@ -347,6 +347,21 @@ postulate
 {-# BUILTIN FLAT     ♭  #-}
 |}
 
+(* Upstream's source, verbatim (MIT license). Under --safe, Agda allows the
+   postulate because the BUILTIN pragma below defines it. *)
+let io =
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness --level-universe #-}
+
+module Agda.Builtin.IO where
+
+postulate IO : ∀ {a} → Set a → Set a
+{-# POLARITY IO ++ ++ #-}
+{-# BUILTIN IO IO #-}
+
+{-# FOREIGN GHC type AgdaIO a b = IO b #-}
+{-# COMPILE GHC IO = type AgdaIO #-}
+|}
+
 (* Upstream's sources, verbatim (MIT license). Agda.Primitive.Cubical is an
    always-available primitive module: imports skip its option checks. *)
 let primitive_cubical =
@@ -1007,6 +1022,7 @@ let modules =
     ("Agda.Builtin.Word", word);
     ("Agda.Builtin.Word.Properties", word_properties);
     ("Agda.Builtin.Coinduction", coinduction);
+    ("Agda.Builtin.IO", io);
     ("Agda.Builtin.Float", float);
     ("Agda.Builtin.Reflection", reflection);
     ("Agda.Builtin.Size", size);

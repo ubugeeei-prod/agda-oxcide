@@ -34,8 +34,8 @@ ex33_universe_levels	accept	accepted
 ex34_reject_level_rebinding	reject	unsupported	ch19_built_ins/ex34_reject_level_rebinding.agda:11:1: typing: unsupported: builtin LEVEL
 ex35_sized_type_builtins	accept	accepted
 ex36_coinduction_builtins	accept	accepted
-ex37_io_builtin	accept	unsupported	ch19_built_ins/ex37_io_builtin.agda:9:1: typing: unsupported: builtin IO
-ex38_reject_io_wrong_kind	reject	unsupported	ch19_built_ins/ex38_reject_io_wrong_kind.agda:9:1: typing: unsupported: builtin IO
+ex37_io_builtin	accept	accepted
+ex38_reject_io_wrong_kind	reject	rejected	ch19_built_ins/ex38_reject_io_wrong_kind.agda:9:1: typing: IO needs a postulate of type Set → Set
 ex39_fromstring_binding	accept	accepted
 ex40_rewriting_relation	accept	unsupported	ch19_built_ins/ex40_rewriting_relation.agda:1:1: typing: unsupported: option --rewriting
 ex41_static_pragma	accept	accepted

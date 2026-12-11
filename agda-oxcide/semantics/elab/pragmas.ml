@@ -1157,6 +1157,32 @@ let bind_builtin e token builtin name =
           bind "REFL" info.constructors.(0))
   | "CUBEINTERVALUNIV" | "INTERVAL" | "IZERO" | "IONE" ->
       interval_builtin e token builtin name
+  | "IO" -> (
+      (* Type checking never runs an action, so the postulate needs no
+         behaviour here: binding it only records which one it is. Agda
+         checks the name against [Set → Set] after inserting its hidden
+         arguments, so a level-polymorphic postulate is accepted too. *)
+      let set level = Sort (Universe level) in
+      let monomorphic =
+        Pi
+          ( Core.explicit "_",
+            set (Def Core.level_zero),
+            set (Def Core.level_zero) )
+      in
+      let polymorphic =
+        Pi
+          ( { (Core.explicit "a") with visibility = Implicit },
+            Def Core.level_type,
+            Pi (Core.explicit "_", set (Var 0), set (Var 1)) )
+      in
+      match Scope.find e.scope name with
+      | Some { entity = Global { id; _ }; _ }
+        when (Core.global core id).definition = Axiom ->
+          if not (has_type id monomorphic || has_type id polymorphic) then
+            fail e token "IO needs a postulate of type Set → Set";
+          bind builtin id
+      | _ -> fail e token "The argument to BUILTIN IO must be a postulated name"
+      )
   (* The shape is checked first, so that a binding outside the embedded
      modules is refused only when Agda would accept it. *)
   | _ when List.mem_assoc builtin reflection_data ->
@@ -1370,6 +1396,11 @@ let pragma e ctx token =
           "OPTIONS pragma only allowed at beginning of file, before top module \
            declaration"
   | [ "BUILTIN"; builtin; name ] -> bind_builtin e token builtin name
+  | "POLARITY" :: _ when builtin_module e ->
+      (* Only Agda.Builtin.IO declares polarities. Without them the
+         positivity checker treats every argument of the postulate as an
+         unknown occurrence, which can only reject more datatypes. *)
+      ()
   | [ (("INLINE" | "NOINLINE") as word); name ]
     when not (String.contains name '.') -> (
       (* Inlining changes no reduction, only what the termination checker
