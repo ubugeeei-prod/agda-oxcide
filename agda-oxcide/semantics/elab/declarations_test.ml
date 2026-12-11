@@ -272,7 +272,20 @@ mutual
         \  loop n = spin n\n\
         \  spin : ℕ → ℕ\n\
         \  spin n = loop n\n"
-        "termination checking failed");
+        "termination checking failed";
+      (* A module or a nested mutual block has no place in a mutual block. *)
+      rejects "mutual\n  module M where\n    x : ℕ\n    x = 0\n"
+        "module definitions in mutual blocks are not supported";
+      rejects "mutual\n  mutual\n    x : ℕ\n    x = 0\n"
+        "mutual blocks in mutual blocks are not supported";
+      accepts
+        "module N where\n\
+        \  x : ℕ\n\
+        \  x = 0\n\
+         mutual\n\
+        \  module K = N\n\
+        \  y : ℕ\n\
+        \  y = K.x\n");
   it "should ensure that modules qualify and parameterise their contents"
     (fun () ->
       accepts

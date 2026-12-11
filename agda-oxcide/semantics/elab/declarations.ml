@@ -437,6 +437,20 @@ and instances e ctx token (inner : Parse.declaration list) =
   e.defined <- names @ defined
 
 and mutual e ctx (inner : Parse.declaration list) =
+  (* As in Agda's [mkOldMutual], a module or a nested mutual block in a
+     mutual block is refused: its position would be confusing. *)
+  let rec refuse (declaration : Parse.declaration) =
+    match declaration.decl with
+    | Parse.Module _ ->
+        fail e declaration.token
+          "module definitions in mutual blocks are not supported"
+    | Parse.Block (Parse.Mutual, _) ->
+        fail e declaration.token
+          "mutual blocks in mutual blocks are not supported"
+    | Parse.Block (_, inner) -> List.iter refuse inner
+    | _ -> ()
+  in
+  List.iter refuse inner;
   (* Declare every signature and datatype header first, in source order, then
      check the rest: a body may use a name whose signature comes later. *)
   let fixities = e.fixities in
