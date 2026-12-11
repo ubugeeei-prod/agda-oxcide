@@ -178,10 +178,25 @@ let () =
         ^ " }\n"
       in
       accepts (record [] ^ "computed : Wide.f00 value ≡ 0\ncomputed = refl\n");
-      rejects (record [ "f00 = 1" ]) "duplicate record field: f00";
+      (* Agda keeps the first assignment to a field and the fields the
+         record has, after scope checking the rest, and warns. *)
+      let fatal flag = "{-# OPTIONS -W ignore -W" ^ flag ^ " -Werror #-}\n" in
+      accepts
+        (record [ "f00 = 1"; "f00 = Set" ]
+        ^ "computed : Wide.f00 value ≡ 0\ncomputed = refl\n");
+      rejects ~options:(fatal "DuplicateFields")
+        (record [ "f00 = 1"; "f01 = 1"; "f00 = 2" ])
+        "[DuplicateFields] Duplicate fields f00, f01 in record";
+      accepts (record [ "bogus = 1"; "missing = λ x → x" ]);
+      rejects ~options:(fatal "TooManyFields")
+        (record [ "bogus = 1"; "missing = 2"; "bogus = 3" ])
+        "[TooManyFields] The record type Wide does not have the fields bogus, \
+         missing";
+      rejects (record [ "bogus = unknown" ]) "not in scope: unknown";
+      rejects (record [ "f00 = unknown" ]) "not in scope: unknown";
       rejects
-        (record [ "bogus = 1"; "missing = 2" ])
-        "not a field of this record: bogus");
+        (record [ "bogus = let y = 0 in y" ])
+        "an ignored record field value of this form");
   it "should fill record fields from applied modules" (fun () ->
       let prefix =
         {|

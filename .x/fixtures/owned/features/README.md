@@ -22,9 +22,9 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch04_lambda_abstraction`](ch04_lambda_abstraction/README.md) — Lambda Abstraction | 26 | 18 | 8 | 17 | 8 |  |  |  | 1 |  |
 | [`ch05_implicit_arguments`](ch05_implicit_arguments/README.md) — Implicit Arguments | 20 | 13 | 7 | 12 | 7 |  |  |  | 1 |  |
 | [`ch06_telescopes`](ch06_telescopes/README.md) — Telescopes | 20 | 16 | 4 | 15 | 4 |  |  |  | 1 |  |
-| [`ch07_function_definitions`](ch07_function_definitions/README.md) — Function Definitions | 23 | 15 | 8 | 12 | 8 |  |  |  | 3 |  |
+| [`ch07_function_definitions`](ch07_function_definitions/README.md) — Function Definitions | 23 | 15 | 8 | 13 | 8 |  |  |  | 2 |  |
 | [`ch08_datatypes`](ch08_datatypes/README.md) — Data Types | 18 | 11 | 7 | 10 | 7 | 1 |  |  |  |  |
-| [`ch09_recordtypes`](ch09_recordtypes/README.md) — Record Types | 40 | 28 | 12 | 26 | 12 |  |  |  | 2 |  |
+| [`ch09_recordtypes`](ch09_recordtypes/README.md) — Record Types | 40 | 28 | 12 | 27 | 12 |  |  |  | 1 |  |
 | [`ch10_letandwhere`](ch10_letandwhere/README.md) — Local Definitions: let and where | 26 | 18 | 8 | 15 | 7 | 3 |  |  | 1 |  |
 | [`ch11_mutualrecursion`](ch11_mutualrecursion/README.md) — Mutual Recursion | 16 | 10 | 6 | 7 | 5 | 3 |  |  | 1 |  |
 | [`ch12_postulates`](ch12_postulates/README.md) — Postulates | 10 | 7 | 3 | 5 | 3 | 1 |  |  | 1 |  |
@@ -66,7 +66,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 32 | 17 | 15 | 15 | 13 | 4 |  |  |  |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 14 | 2 |  |  |  |  |  |
-| **Total** | 1024 | 589 | 435 | 475 | 376 | 149 | 1 |  | 23 |  |
+| **Total** | 1024 | 589 | 435 | 477 | 376 | 149 | 1 |  | 21 |  |
 
 ## Wrongly accepted (known)
 

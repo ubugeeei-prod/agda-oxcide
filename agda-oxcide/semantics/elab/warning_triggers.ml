@@ -68,8 +68,9 @@ let trigger options (warning : Warnings.name) =
      that is not in scope. agx rejects a generalizable variable or a
      notation there, and an opaque or abstract definition without a type
      signature. *)
-  (* agx rejects a record expression or update with a repeated or unknown
-     field. A record built from modules is refused in
+  (* [Heads.check_record] reports a repeated or unknown field of a record
+     expression or update, or refuses an assignment there that it cannot
+     scope check. A record built from modules is refused in
      [Declaration_warnings]. *)
   | DuplicateFields | TooManyFields -> Decided
   | NotAffectedByOpaque | UselessOpaque | UnfoldTransparentName

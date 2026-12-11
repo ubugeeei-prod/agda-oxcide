@@ -299,7 +299,7 @@ let () =
         \    f : ℕ\n\
          x : R\n\
          x = record { g = 1 }\n"
-        "not a field of this record: g";
+        "unsolved metavariable";
       rejects "record R : Set where\n  field\n    f : Set\n" "universe");
   it "should ensure that local definitions and lambdas check" (fun () ->
       accepts

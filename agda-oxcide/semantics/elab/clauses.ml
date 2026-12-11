@@ -1091,17 +1091,41 @@ and check_boundaries e p ctx token term =
         [ ("IZERO", x); ("IONE", y) ])
     p.boundaries
 
-and absurd_clause e (row : row) token =
-  if row.rhs.node.body <> None then
-    fail e token "an absurd clause cannot have a right-hand side";
+(* Agda scope checks the right-hand side of an absurd clause, warns that it
+   should be omitted, and ignores it. *)
+and absurd_clause e p (row : row) token =
+  let node = row.rhs.node in
   if
-    row.rhs.node.where_ <> None
-    || row.rhs.node.rewrites <> []
-    || row.rhs.node.using_ <> [] || row.rhs.node.withs <> []
-  then unsupported e token "an absurd clause with auxiliary declarations"
+    node.where_ <> None || node.rewrites <> [] || node.using_ <> []
+    || node.withs <> []
+  then unsupported e token "an absurd clause with auxiliary declarations";
+  match node.body with
+  | None -> ()
+  | Some body ->
+      if Heads.scope_only e p.ctx (row_variables row) body then
+        warn e body.first AbsurdPatternRequiresAbsentRHS
+          "The right-hand side must be omitted if there is an absurd pattern, \
+           () or {}, in the left-hand side."
+      else
+        unsupported e body.first
+          "the right-hand side of an absurd clause in this form"
+
+(* The names that the patterns of a clause bind, matched or not yet. *)
+and row_variables (row : row) =
+  let rec pattern names = function
+    | P_var (name, _) -> name :: names
+    | P_as (name, _, inner) -> pattern (name :: names) inner
+    | P_con (_, arguments, _) -> List.fold_left argument names arguments
+    | P_wild | P_literal _ | P_dot _ | P_absurd _ -> names
+  and argument names (arg : arg_pattern) = pattern names arg.pattern in
+  let names = List.map (fun (binding : binding) -> binding.name) row.bindings in
+  let names =
+    List.fold_left (fun names (p, _) -> pattern names p) names row.active
+  in
+  List.fold_left argument names row.rest
 
 and absurd_field e p (row : row) slot token =
-  absurd_clause e row token;
+  absurd_clause e p row token;
   if not (uninhabited e p slot) then
     raise
       (Undecided_split
@@ -1145,7 +1169,7 @@ and other_absurd_patterns e p (row : row) token =
   else row.rhs.node.used <- true
 
 and split e p (row : row) variable absurd token =
-  if absurd then absurd_clause e row token;
+  if absurd then absurd_clause e p row token;
   if variable < p.flexible then
     fail e token
       "cannot match on a variable that is bound outside this definition";

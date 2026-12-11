@@ -1350,73 +1350,196 @@ let infer_record_type e ctx token (id, prefix) =
   in
   parameters (eval e ctx head) type_
 
+(* Agda scope checks an expression that it then ignores: the right-hand side
+   of an absurd clause, or the value of a field that the record does not
+   have. Each name must be in scope and each operator application must
+   parse, but nothing is type checked. [bound] are the variables the
+   expression sees besides those of [ctx]. The result is [false] for a form
+   this check does not follow, such as a let or a pattern-matching lambda,
+   and for an ambiguous name; the caller refuses the expression then. *)
+let scope_only e ctx bound (expr : Parse.expr) =
+  let scoped scope token spelling =
+    match Scope.find scope spelling with
+    | Some { entity = Ambiguous _; _ } -> false
+    | Some _ -> true
+    | None -> (
+        match suffixed_sort scope spelling with
+        | Some (Suffixed_sort _) -> true
+        | Some Ambiguous_sort -> false
+        | None -> fail e token ("not in scope: " ^ spelling))
+  in
+  let rec expression bound (expr : Parse.expr) =
+    Core.tick e.core;
+    match expr.form with
+    | Parse.Ident when expr.first = expr.last ->
+        let spelling = text e expr.first in
+        lookup ctx spelling >= 0
+        || List.mem spelling bound
+        || scoped e.scope expr.first spelling
+    | Parse.Ident -> (
+        match qualifier e expr with
+        | Some scope -> scoped scope expr.first (text e expr.last)
+        | None ->
+            fail e expr.first ("not in scope: " ^ Parse.name_text e.tokens expr)
+        )
+    | Parse.Literal | Parse.Float | Parse.Question | Parse.Underscore
+    | Parse.Absurd_lambda _ ->
+        true
+    | Parse.Paren inner
+    | Parse.Braces inner
+    | Parse.Double_braces inner
+    | Parse.Named (_, inner) ->
+        expression bound inner
+    | Parse.Raw_app _ -> tree bound (tree_of e ctx expr)
+    | Parse.Arrow (domain, codomain) | Parse.Erased_arrow (_, domain, codomain)
+      ->
+        expression bound domain && expression bound codomain
+    | Parse.Lambda (bindings, body) | Parse.Pi (bindings, body) ->
+        binders bound bindings body
+    | Parse.Record_expr fields -> values bound fields
+    | Parse.Record_update (record, fields) ->
+        expression bound record && values bound fields
+    | Parse.Ext_lambda _ | Parse.Let _ | Parse.Dot _ | Parse.As _ | Parse.Absurd
+    | Parse.Record_from_modules _ | Parse.Ellipsis | Parse.Idiom _
+    | Parse.Equal _ | Parse.Quote | Parse.Do _ | Parse.Generated _ ->
+        false
+  and values bound fields =
+    List.for_all (fun (_, value) -> expression bound value) fields
+  and binders bound (bindings : Parse.binding list) body =
+    match bindings with
+    | [] -> expression bound body
+    | binding :: rest ->
+        Option.is_none binding.pattern
+        && Option.is_none binding.tactic
+        && Option.is_none binding.local
+        && Option.fold ~none:true ~some:(expression bound) binding.type_
+        && binders (List.map (text e) binding.names @ bound) rest body
+  and tree bound = function
+    | Mixfix.Leaf atom -> expression bound atom
+    | Mixfix.Apply (head, arguments) ->
+        tree bound head && List.for_all (tree bound) arguments
+    | Mixfix.Operator (_, _, arguments)
+    | Mixfix.Section (_, _, _, arguments)
+    | Mixfix.Section_ends (_, _, _, arguments)
+    | Mixfix.Section_holes (_, _, _, arguments) ->
+        List.for_all (tree bound) arguments
+    | Mixfix.Section_operand _ -> true
+  in
+  expression bound expr
+
 type indexed_record_field = {
   name_token : int;
   value : Parse.expr;
-  mutable duplicate : bool;
+  (* Later assignments to the same field, last first. *)
+  mutable later : (int * Parse.expr) list;
   mutable used : bool;
 }
 
-type written_record_fields =
+type written_index =
   | Short_fields of (int * Parse.expr) list ref
   | Indexed_fields of indexed_record_field Scope.Names.t
 
+(* Agda checks the first assignment to a field and reports the later ones
+   with DuplicateFields, after it has scope checked them. *)
+type written_record_fields = {
+  index : written_index;
+  mutable repeated : (int * Parse.expr) list;
+}
+
 let index_record_fields e fields =
-  if List.length fields < 32 then Short_fields (ref fields)
-  else
-    let add index (name_token, value) =
-      Core.tick e.core;
-      let spelling = text e name_token in
-      match Scope.Names.find_opt spelling index with
-      | Some field ->
-          field.duplicate <- true;
-          index
-      | None ->
-          Scope.Names.add spelling
-            { name_token; value; duplicate = false; used = false }
+  let index =
+    if List.length fields < 32 then Short_fields (ref fields)
+    else
+      let add index (name_token, value) =
+        Core.tick e.core;
+        let spelling = text e name_token in
+        match Scope.Names.find_opt spelling index with
+        | Some field ->
+            field.later <- (name_token, value) :: field.later;
             index
-    in
-    Indexed_fields (List.fold_left add (Scope.no_names ()) fields)
+        | None ->
+            Scope.Names.add spelling
+              { name_token; value; later = []; used = false }
+              index
+      in
+      Indexed_fields (List.fold_left add (Scope.no_names ()) fields)
+  in
+  { index; repeated = [] }
 
 let consume_record_field e fields spelling =
-  match fields with
+  match fields.index with
   | Short_fields remaining -> (
       match
         List.partition
           (fun (token, _) -> Lex.matches e.tokens token spelling)
           !remaining
       with
-      | [ (_, value) ], rest ->
-          remaining := rest;
-          Some (Written_field value)
       | [], _ -> None
-      | (token, _) :: _, _ ->
-          fail e token ("duplicate record field: " ^ spelling))
+      | (_, value) :: later, rest ->
+          remaining := rest;
+          fields.repeated <- List.rev_append later fields.repeated;
+          Some (Written_field value))
   | Indexed_fields index -> (
       match Scope.Names.find_opt spelling index with
       | None -> None
-      | Some { duplicate = true; name_token; _ } ->
-          fail e name_token ("duplicate record field: " ^ spelling)
       | Some field ->
           field.used <- true;
+          fields.repeated <- field.later @ fields.repeated;
           Some (Written_field field.value))
 
-let check_unused_record_fields e = function
-  | Short_fields remaining -> (
-      match !remaining with
-      | (field, _) :: _ ->
-          fail e field ("not a field of this record: " ^ text e field)
-      | [] -> ())
+(* The assignments to fields that the record does not have, in source order,
+   with each later assignment to one of them. *)
+let unknown_record_fields e fields =
+  match fields.index with
+  | Short_fields remaining -> !remaining
   | Indexed_fields index ->
-      let first =
-        Scope.Names.fold
-          (fun _ field first ->
-            Core.tick e.core;
-            if field.used then first else min field.name_token first)
-          index max_int
-      in
-      if first <> max_int then
-        fail e first ("not a field of this record: " ^ text e first)
+      Scope.Names.fold
+        (fun _ field unknown ->
+          Core.tick e.core;
+          if field.used then unknown
+          else ((field.name_token, field.value) :: field.later) @ unknown)
+        index []
+      |> List.sort (fun (left, _) (right, _) -> Int.compare left right)
+
+let field_list e tokens =
+  let names =
+    List.fold_left
+      (fun names token ->
+        let name = text e token in
+        if List.mem name names then names else name :: names)
+      [] tokens
+  in
+  (match names with [ _ ] -> "field " | _ -> "fields ")
+  ^ String.concat ", " (List.rev names)
+
+(* Agda ignores the repeated and unknown assignments of a record expression
+   once they are scope checked, and warns about them. [missing] are the
+   fields that neither the expression nor a module gives. *)
+let check_unused_record_fields e ctx (expr : Parse.expr) fields ~record ~missing
+    =
+  let unknown = unknown_record_fields e fields in
+  let repeated =
+    List.sort
+      (fun (left, _) (right, _) -> Int.compare left right)
+      fields.repeated
+  in
+  List.iter
+    (fun (token, value) ->
+      if not (scope_only e ctx [] value) then
+        unsupported e token "an ignored record field value of this form")
+    (repeated @ unknown);
+  if repeated <> [] then
+    warn e expr.first DuplicateFields
+      ("Duplicate " ^ field_list e (List.map fst repeated) ^ " in record");
+  if unknown <> [] then
+    warn e expr.first TooManyFields
+      ("The record type " ^ record ^ " does not have the "
+      ^ field_list e (List.map fst unknown)
+      ^
+      match missing with
+      | [] -> ""
+      | [ field ] -> " but it would have the field " ^ field
+      | fields -> " but it would have the fields " ^ String.concat ", " fields)
 
 (* A record expression, checked field by field in declaration order.
    Explicit assignments take precedence over fields supplied by a module. *)
@@ -1472,6 +1595,7 @@ let check_record ?inherit_field ~check ~check_member e ctx (expr : Parse.expr)
           in
           let term = ref (Con constructor) in
           let fields = index_record_fields e fields in
+          let missing = ref [] in
           Array.iter
             (fun projection ->
               let name = Core.short_name (Core.global e.core projection).name in
@@ -1480,6 +1604,7 @@ let check_record ?inherit_field ~check ~check_member e ctx (expr : Parse.expr)
                 | Some _ as written -> written
                 | None -> module_field name
               in
+              if Option.is_none value then missing := name :: !missing;
               match (Core.force e.core !type_, value) with
               | VPi (binder, domain, closure), value when binder.irrelevant ->
                   (match value with
@@ -1507,7 +1632,9 @@ let check_record ?inherit_field ~check ~check_member e ctx (expr : Parse.expr)
                   type_ := Core.instantiate e.core closure (eval e ctx checked)
               | _ -> raise (Internal "record constructor arity"))
             info.projections;
-          check_unused_record_fields e fields;
+          check_unused_record_fields e ctx expr fields
+            ~record:(Core.short_name (Core.global e.core data).name)
+            ~missing:(List.rev !missing);
           !term
       | _ -> fail e expr.first (show e ctx expected ^ " is not a record type"))
   | other -> fail e expr.first (show e ctx other ^ " is not a record type")

@@ -1172,6 +1172,57 @@ applied = refl
         "ambiguous name";
       rejects "postulate N : Set\nx : N\nx = quote ℕ\n"
         "quote needs the QNAME builtin");
+  it "should scope check an ignored right-hand side without typing it"
+    (fun () ->
+      (* Pinned Agda 2.8.0 accepts each [accepts] case with the warning
+         AbsurdPatternRequiresAbsentRHS and rejects the others with
+         NotInScope, NoParseForApplication, or AmbiguousName. *)
+      let absurd body =
+        {|
+module M where
+  postulate p : ℕ
+module A where
+  postulate amb : ℕ
+module B where
+  postulate amb : ℕ
+open A
+open B
+h : List ℕ → {k : ℕ} → ⊥ → ℕ
+h |}
+        ^ body ^ "\n"
+      in
+      accepts (absurd "(x ∷ ys@(y ∷ _)) {k = j} () = x + y + j + 1 + M.p");
+      accepts (absurd "(x ∷ ys@(y ∷ _)) {k = j} () = ys");
+      rejects (absurd "(x ∷ ys@(y ∷ _)) () = k") "not in scope: k";
+      rejects (absurd "_ () = N.p") "not in scope: N.p";
+      rejects (absurd "_ () = M.q") "not in scope: q";
+      rejects (absurd "_ () = 1 + + 2") "could not parse";
+      accepts (absurd "_ () = Set₁ → Set");
+      accepts (absurd "_ () = (λ (z : ℕ) → z) 1");
+      accepts (absurd "_ () = ∀ {z : ℕ} → z ≡ z");
+      accepts (absurd "_ () = (x : ℕ) → (y : x ≡ x) → ℕ");
+      rejects (absurd "_ () = ∀ {z : ℕ} → w ≡ z") "not in scope: w";
+      accepts (absurd "_ () = 1.5");
+      accepts (absurd "_ () = λ ()");
+      accepts (absurd "_ () = suc {_} ?");
+      accepts (absurd "_ () = record { fst = _ } { x = 1 }");
+      accepts (absurd "_ () = record M.p { fst = ⦃ 1 ⦄ }");
+      rejects (absurd "_ () = Setω") "not in scope: Setω";
+      (* agx refuses what it does not follow: a name that two openings
+         bring, which Agda rejects as well, and forms that bind or define,
+         which Agda accepts. *)
+      List.iter
+        (fun body ->
+          rejects (absurd body)
+            "unsupported: the right-hand side of an absurd clause")
+        [
+          "_ () = amb";
+          "_ () = let z = 1 in z";
+          "_ () = λ where zero → zero";
+          "_ () = λ (zero , y) → y";
+          "_ () = ∀ {@(tactic M.p) z : ℕ} → ℕ";
+        ];
+      rejects (absurd "_ () = Set\n  where x = 1") "auxiliary declarations");
   it "should refuse sorts and record values that the scope withholds" (fun () ->
       (* Pinned Agda 2.8.0 rejects both modules. *)
       rejects "open import Agda.Primitive\nX : SSet₁\nX = SSet\n"

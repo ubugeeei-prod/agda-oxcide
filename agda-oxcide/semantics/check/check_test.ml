@@ -1364,13 +1364,55 @@ let () =
     | Ok _ -> None
     | Error diagnostic -> Some diagnostic.message
   in
-  it "should reject the record fields that Agda only warns about" (fun () ->
-      Test.assert_eq ~expected:(Some "not a field of this record: c")
+  it "should stop at the record field warnings under -Werror" (fun () ->
+      Test.assert_eq
+        ~expected:
+          (Some "[TooManyFields] The record type R does not have the field c")
         (check "r : R\nr = record { a = z ; b = z ; c = z }\n");
-      Test.assert_eq ~expected:(Some "duplicate record field: a")
+      Test.assert_eq
+        ~expected:(Some "[DuplicateFields] Duplicate field a in record")
         (check "r : R → R\nr x = record x { a = z ; a = z }\n");
       Test.assert_eq ~expected:None
         (check "r : R\nr = record { a = z ; b = z }\n"))
+
+let () =
+  describe "check ignored expression warnings" @@ fun it ->
+  let warnings body =
+    match
+      Check.run ~path:"M.agda"
+        (Source.of_string
+           ("module M where\n\
+             data ⊥ : Set where\n\
+             record R : Set₁ where\n\
+            \  field a : Set\n" ^ body))
+    with
+    | Ok checked ->
+        Ok
+          (List.map
+             (fun (diagnostic : Check.diagnostic) -> diagnostic.message)
+             (Check.warnings checked))
+    | Error diagnostic -> Error diagnostic.message
+  in
+  it "should warn about what Agda scope checks and then ignores" (fun () ->
+      Test.assert_eq
+        ~expected:
+          (Ok
+             [
+               "[AbsurdPatternRequiresAbsentRHS] The right-hand side must be \
+                omitted if there is an absurd pattern, () or {}, in the \
+                left-hand side.";
+             ])
+        (warnings "f : ⊥ → Set\nf () = Set\n");
+      Test.assert_eq
+        ~expected:
+          (Ok
+             [
+               "[DuplicateFields] Duplicate field a in record";
+               "[TooManyFields] The record type R does not have the fields c, b";
+             ])
+        (warnings "r : R\nr = record { a = ⊥ ; c = Set ; b = ⊥ ; a = Set }\n");
+      Test.assert_eq ~expected:(Error "not in scope: nope")
+        (warnings "r : R\nr = record { a = ⊥ ; b = nope }\n"))
 
 let () =
   describe "check pragma warnings" @@ fun it ->

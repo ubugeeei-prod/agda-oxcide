@@ -11,7 +11,7 @@ ex10_dotpattern_alternatives	accept	accepted
 ex11_reject_wrong_dotpattern	reject	rejected	ch07_function_definitions/ex11_reject_wrong_dotpattern.agda:15:7: typing: this dot pattern is m + m, but the position is forced to be m * m
 ex12_dotpatterns_shape_case_tree	accept	accepted
 ex13_absurdpattern	accept	accepted
-ex14_absurdpattern_right_hand_side_warning	accept	rejected	ch07_function_definitions/ex14_absurdpattern_right_hand_side_warning.agda:16:14: typing: an absurd clause cannot have a right-hand side
+ex14_absurdpattern_right_hand_side_warning	accept	accepted
 ex15_reject_absurdpattern_possible	reject	rejected	ch07_function_definitions/ex15_reject_absurdpattern_possible.agda:18:14: typing: this pattern is not absurd: the constructor even-plus2 applies
 ex16_aspattern	accept	accepted
 ex17_aspattern_reduces	accept	accepted

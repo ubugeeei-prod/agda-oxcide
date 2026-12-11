@@ -10,7 +10,7 @@ ex09_reject_abstractrecord_constructorname	reject	rejected	ch09_recordtypes/ex09
 ex10_reject_privaterecord_constructorname	reject	rejected	ch09_recordtypes/ex10_reject_privaterecord_constructorname.agda:12:5: typing: not in scope: Hidden.R.constructor
 ex11_fields_between_declarations	accept	accepted
 ex12_reject_missing_fieldvalue	reject	rejected	ch09_recordtypes/ex12_reject_missing_fieldvalue.agda:17:11: typing: unsolved metavariable: this implicit argument cannot be inferred
-ex13_unknown_fieldname_warning	accept	rejected	ch09_recordtypes/ex13_unknown_fieldname_warning.agda:17:38: typing: not a field of this record: third
+ex13_unknown_fieldname_warning	accept	accepted
 ex14_building_from_modules	accept	accepted
 ex15_building_from_applied_modules	accept	accepted
 ex16_reject_fieldvalue_from_two_modules	reject	rejected	ch09_recordtypes/ex16_reject_fieldvalue_from_two_modules.agda:21:18: typing: ambiguous record field from modules: x

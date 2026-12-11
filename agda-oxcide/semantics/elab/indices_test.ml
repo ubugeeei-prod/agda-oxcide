@@ -209,9 +209,12 @@ inhabited : ∀ {n} → ZeroOnly n → n ≡ 0 → ⊥
 inhabited () refl
 |})
         "not absurd";
+      (* Agda scope checks the right-hand side of an absurd clause, warns,
+         and ignores it. *)
+      accepts (record ^ "absurd : ZeroOnly 1 → ℕ\nabsurd () = Set\n");
       rejects
         (record ^ "absurd : ZeroOnly 1 → ℕ\nabsurd () = unknown\n")
-        "an absurd clause cannot have a right-hand side";
+        "not in scope: unknown";
       rejects
         (record
        ^ {|

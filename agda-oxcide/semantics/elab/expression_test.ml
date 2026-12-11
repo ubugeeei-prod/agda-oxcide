@@ -1071,9 +1071,19 @@ d = record { p = refl }
 b : Dep.n d ≡ 3
 b = refl
 |};
-      rejects
+      (* An assignment to a field that the record does not have is scope
+         checked, ignored, and reported with TooManyFields. *)
+      accepts (r ^ "x : R\nx = record { n = 1 ; b = true ; c = Set }\n");
+      rejects ~options:"{-# OPTIONS -W ignore -WTooManyFields -Werror #-}\n"
         (r ^ "x : R\nx = record { n = 1 ; b = true ; c = 0 }\n")
-        "not a field";
+        "[TooManyFields] The record type R does not have the field c";
+      rejects ~options:"{-# OPTIONS -W ignore -WTooManyFields -Werror #-}\n"
+        (r ^ "x : R → R\nx y = record y { c = 0 ; d = 0 }\n")
+        "[TooManyFields] The record type R does not have the fields c, d but \
+         it would have the fields n, b";
+      rejects
+        (r ^ "x : R\nx = record { n = 1 ; b = true ; c = λ y → z }\n")
+        "not in scope: z";
       rejects (r ^ "x : R\nx = record { n = true ; b = true }\n") "!=<";
       rejects "x : ℕ\nx = record { n = 1 }\n" "is not a record type");
 
@@ -1228,8 +1238,18 @@ old = record { value = 1 }
         "!=<";
       rejects (box ^ "bad : Box ℕ\nbad = record 0 { value = 2 }\n") "!=<";
       rejects (box ^ "bad = record 0 {}\n") "is not a record type";
-      rejects (box ^ "bad = record old { other = 2 }\n") "not a field";
-      rejects (box ^ "bad = record old { value = 2 ; value = 3 }\n") "duplicate");
+      let fatal flag = "{-# OPTIONS -W ignore -W" ^ flag ^ " -Werror #-}\n" in
+      rejects ~options:(fatal "TooManyFields")
+        (box ^ "bad = record old { other = 2 }\n")
+        "[TooManyFields] The record type Box does not have the field other";
+      rejects ~options:(fatal "DuplicateFields")
+        (box ^ "bad = record old { value = 2 ; value = 3 }\n")
+        "[DuplicateFields] Duplicate field value in record";
+      accepts
+        (box
+       ^ "bad = record old { value = 2 ; value = 3 ; other = 4 }\n\
+          check : Box.value bad ≡ 2\n\
+          check = refl\n"));
 
   it "should infer a qualified record and check its dependent fields" (fun () ->
       accepts
@@ -1384,9 +1404,9 @@ record Item : Set where
         (record ^ "bad = record { absent = 3 }\n")
         "no record in scope has the written fields";
       rejects (record ^ "bad = record { item = true }\n") "!=<";
-      rejects
+      rejects ~options:"{-# OPTIONS -W ignore -WDuplicateFields -Werror #-}\n"
         (record ^ "bad = record { item = 1 ; item = 2 }\n")
-        "duplicate record field");
+        "[DuplicateFields] Duplicate field item in record");
   it "should reject synthesis through an unsupplied instance parameter"
     (fun () ->
       rejects
