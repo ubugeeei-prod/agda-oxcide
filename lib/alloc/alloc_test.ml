@@ -42,7 +42,7 @@ let () =
         done
       done);
   it "should pad by the remainder that the padding model assumes" (fun () ->
-      (* Conformance with `Padding` in alloc.agda: for a power-of-two
+      (* Conformance with `padding-bits` in alloc.agda: for a power-of-two
          alignment, -used land (alignment - 1) is the remainder form. *)
       let alignments = List.init 21 (fun shift -> 1 lsl shift) in
       let used =
