@@ -56,28 +56,23 @@ let selected_range value =
   then invalid "reversed editor range";
   { first_line; first_column; last_line; last_column }
 
+(* Editor positions as [(line, character)], ordered line first. *)
+let before (line, character) (other_line, other_character) =
+  line < other_line || (line = other_line && character < other_character)
+
+(* A cursor touches a token it is inside or at either end of. A selection
+   touches a token it overlaps by at least one character. *)
 let touches document selection (token : Lex.token) =
   let index = Workspace.positions document in
   let first = Index.position index ~offset:token.#start in
   let last = Index.position index ~offset:(token.#start + token.#length) in
-  let before left_line left_column right_line right_column =
-    left_line < right_line
-    || (left_line = right_line && left_column < right_column)
-  in
-  if
-    selection.first_line = selection.last_line
-    && selection.first_column = selection.last_column
-  then
-    not
-      (before selection.last_line selection.last_column first.#line
-         first.#character
-      || before last.#line last.#character selection.first_line
-           selection.first_column)
-  else
-    before first.#line first.#character selection.last_line
-      selection.last_column
-    && before selection.first_line selection.first_column last.#line
-         last.#character
+  let token_first = (first.#line, first.#character) in
+  let token_last = (last.#line, last.#character) in
+  let selected_first = (selection.first_line, selection.first_column) in
+  let selected_last = (selection.last_line, selection.last_column) in
+  if selected_first = selected_last then
+    not (before selected_last token_first || before token_last selected_first)
+  else before token_first selected_last && before selected_first token_last
 
 let wants_quickfix context =
   let context = require_object context in
