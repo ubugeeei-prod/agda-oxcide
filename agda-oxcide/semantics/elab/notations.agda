@@ -87,3 +87,42 @@ separated-tail (part _) (hole _ ∷ ps) q = q
 
 -- That every hole occurs once, the fixity of the notation, and its use in
 -- expressions are covered by the executable cases.
+
+-- Like a fixity, a notation can be declared before its target in the same
+-- block. It is in scope from the target's declaration on, so the
+-- constructors of a datatype can use the notation of the datatype itself.
+module EarlySyntax where
+  open import Agda.Builtin.Nat using (_+_)
+
+  infix 4 Step
+  syntax Step R x y = x ⟨ R ⟩⁺ y
+
+  data Step (R : ℕ → ℕ → Set) : ℕ → ℕ → Set where
+    [_]  : ∀ {x y} → R x y → x ⟨ R ⟩⁺ y
+    _∷⁺_ : ∀ {x y z} → R x y → y ⟨ R ⟩⁺ z → x ⟨ R ⟩⁺ z
+
+  steps : ∀ {R x y} → x ⟨ R ⟩⁺ y → ℕ
+  steps [ _ ] = 1
+  steps (_ ∷⁺ rest) = suc (steps rest)
+
+  data Next : ℕ → ℕ → Set where
+    next : ∀ n → Next n (suc n)
+
+  two : 0 ⟨ Next ⟩⁺ 2
+  two = next 0 ∷⁺ [ next 1 ]
+
+  _ : steps two ≡ 2
+  _ = refl
+
+  -- A notation over a module parameter waits for the target there too.
+  module _ (k : ℕ) where
+    syntax Shift k m = m ≫[ k ]
+
+    Shift : ℕ → ℕ → ℕ
+    Shift k m = m + k
+
+    shifted : ℕ → ℕ
+    shifted m = m ≫[ k ]
+
+  _ : shifted 3 4 ≡ 7
+  _ = refl

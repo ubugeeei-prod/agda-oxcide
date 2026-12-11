@@ -284,6 +284,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       generalize = Generalization.instance;
       resolve_constructor = Expression.resolve_constructor;
       verify_erased_instance = Instances.verify_erased_instance;
+      syntax = Declarations.syntax;
     }
   in
   let e =
@@ -298,6 +299,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       file_scope = true;
       file_aliases = Scope.no_names ();
       fixities = Scope.no_names ();
+      delayed_syntax = [];
       field_notations = [];
       pending = [];
       group = [];

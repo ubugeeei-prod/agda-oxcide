@@ -62,8 +62,8 @@ let cases =
       ],
       Check
         (Error
-           ".x/fixtures/git/standard_library/src/Relation/Binary/Construct/Closure/Transitive.agda:99:8: \
-            typing: not in scope: Plus\n") );
+           ".x/fixtures/git/agda_categories/src/Categories/Category/Construction/Path.agda:29:25: \
+            typing: not in scope: ∼⁺⟨_⟩_\n") );
     ( ".x/fixtures/git/agda_categories/src/Categories/Category/Instance/FinCatShapes.agda",
       [
         ".x/fixtures/git/agda_categories/src";
@@ -228,6 +228,9 @@ let cases =
     ( ".x/fixtures/git/standard_library/src/Relation/Binary/HeterogeneousEquality/Quotients.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 149) );
+    ( ".x/fixtures/git/standard_library/src/Relation/Binary/Indexed/Homogeneous/Definitions.agda",
+      [ ".x/fixtures/git/standard_library/src" ],
+      Check (Ok 10) );
     ( ".x/fixtures/git/standard_library/src/Relation/Binary/Properties/StrictTotalOrder.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 111) );

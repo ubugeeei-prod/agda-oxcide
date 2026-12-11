@@ -258,6 +258,8 @@ type state = {
   mutable file_scope : bool;
   mutable file_aliases : (string list * entity Scope.t) list Names.t;
   mutable fixities : Mixfix.fixity Names.t;
+  (* [syntax] declarations of this block whose target is declared later. *)
+  mutable delayed_syntax : delayed_syntax list;
   (* During a record telescope, a field's notation belongs to its slot. *)
   mutable field_notations : (term Lazy.t list * Mixfix.notation) list;
   mutable pending : (int * int) list;
@@ -327,7 +329,11 @@ and hooks = {
   generalize : state -> int -> value * value;
   resolve_constructor : state -> constructor_obligation -> bool;
   verify_erased_instance : state -> erased_instance -> unit;
+  (* Put a [syntax] declaration in scope once its target is. *)
+  syntax : state -> Parse.declaration -> unit;
 }
+
+and delayed_syntax = { target : string; declaration : Parse.declaration }
 
 type unification =
   | Unified of ctx
@@ -574,7 +580,17 @@ let declare e name entity =
       e.scope <- Scope.add e.scope name entry;
       if not e.private_ then e.exports <- Scope.add e.exports name entry);
   e.defined <- name :: e.defined;
-  e.declared <- Spellings.add name e.declared
+  e.declared <- Spellings.add name e.declared;
+  if e.delayed_syntax <> [] then
+    let ready, waiting =
+      List.partition
+        (fun delayed -> String.equal delayed.target name)
+        e.delayed_syntax
+    in
+    if ready <> [] then (
+      (* The notation is exported with its target. *)
+      e.delayed_syntax <- waiting;
+      List.iter (fun delayed -> e.hooks.syntax e delayed.declaration) ready)
 
 (* What a declaration gives a name to. *)
 type naming = Definition | Constructor | Field | Pattern_synonym

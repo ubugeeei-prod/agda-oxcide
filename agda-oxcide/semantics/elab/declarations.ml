@@ -17,12 +17,25 @@ let apply_module e ctx token contents filtered arguments =
 
 let ignore_anonymous _ _ = ()
 
+(* A [syntax] declaration can precede its target in the same block, like a
+   fixity declaration. It waits until the target is declared. *)
+let syntax e (declaration : Parse.declaration) =
+  match declaration.decl with
+  | Parse.Syntax { name; arguments; notation } ->
+      let target = text e name in
+      if Option.is_none (Scope.find e.scope target) then
+        e.delayed_syntax <- { target; declaration } :: e.delayed_syntax
+      else Notations.declare e declaration.token name arguments notation
+  | _ -> raise (Internal "not a syntax declaration")
+
 (* Elaborate declarations in order. Return the context in which the names
    they define hide variables of the same name, and those names. *)
-let rec declarations_hiding e ctx (list : Parse.declaration list)
-    (on_anonymous @ local) =
+let rec declarations_hiding ?(keyword = false) e ctx
+    (list : Parse.declaration list) (on_anonymous @ local) =
   let fixities = e.fixities in
   e.fixities <- declared_fixities e fixities list;
+  let delayed = e.delayed_syntax in
+  e.delayed_syntax <- [];
   let ctx = ref ctx in
   let hidden = ref [] in
   let step token =
@@ -61,6 +74,13 @@ let rec declarations_hiding e ctx (list : Parse.declaration list)
   in
   loop list on_anonymous;
   e.fixities <- fixities;
+  (* A keyword block shares the names of the block around it. *)
+  (match e.delayed_syntax with
+  | { declaration; _ } :: _ when not keyword -> (
+      match declaration.decl with
+      | Parse.Syntax { name; _ } -> fail e name ("not in scope: " ^ text e name)
+      | _ -> raise (Internal "delayed syntax declaration"))
+  | waiting -> e.delayed_syntax <- waiting @ delayed);
   (!ctx, !hidden)
 
 and declarations e ctx list =
@@ -254,8 +274,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
       in
       Synonyms.validate e token synonym;
       declare e spelling (Synonym [ synonym ])
-  | Parse.Syntax { name; arguments; notation } ->
-      Notations.declare e token name arguments notation
+  | Parse.Syntax _ -> syntax e declaration
   | Parse.Import { opened; name; arguments; alias; directive } -> (
       let module_name = Parse.name_text e.tokens name in
       let loaded = e.hooks.load e token module_name in
@@ -326,7 +345,9 @@ and declarations_in_block e ctx inner =
      names they define hide variables after the block as well. *)
   let defined = e.defined in
   e.defined <- [];
-  let ctx, hidden = declarations_hiding e ctx inner ignore_anonymous in
+  let ctx, hidden =
+    declarations_hiding ~keyword:true e ctx inner ignore_anonymous
+  in
   e.defined <- hidden @ defined;
   ctx
 
