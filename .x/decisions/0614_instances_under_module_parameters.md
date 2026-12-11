@@ -137,6 +137,9 @@ declared, and their instances registered, with the others. Pinned Agda
 names both `eqList` and `go` for the failed termination check of a mutual
 instance whose record expression calls `go`; agx, which reports one,
 now names `eqList`.
+An overlap pragma inside an instance block, after the instance it marks,
+was refused; it is now taken as one after the block, which brings
+`Overlap1` and `Issue7250`.
 
 ## Evidence
 

@@ -725,6 +725,9 @@ and instances e ctx token (inner : Parse.declaration list) =
             names
       | Parse.Clause _ -> ()
       | Parse.Block (Parse.Postulate, _) -> ()
+      (* An overlap pragma may follow the instance it marks, as in Agda's
+         Overlap1. *)
+      | Parse.Pragma -> ()
       | _ ->
           unsupported e declaration.token
             "this declaration in an instance block")

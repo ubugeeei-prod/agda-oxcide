@@ -1548,4 +1548,18 @@ t x = c x
       accepts (mutual_ "");
       rejects
         (mutual_ "  q : Fun D D\n  instance\n    q = r\n")
-        "an instance with a signature outside its block")
+        "an instance with a signature outside its block");
+  it "should take an overlap pragma inside an instance block" (fun () ->
+      let block pragma =
+        "it : {A : Set} {{_ : A}} → A\n\
+         it {{x}} = x\n\
+         postulate\n\
+        \  C : Set → Set\n\
+        \  c : {A : Set} → C A\n\
+        \  d : C ℕ\n\
+         instance\n\
+        \  anyC : {A : Set} → C A\n\
+        \  anyC = c\n" ^ pragma ^ "  natC : C ℕ\n  natC = d\nx : C ℕ\nx = it\n"
+      in
+      accepts (block "  {-# OVERLAPPABLE anyC #-}\n");
+      rejects (block "") "Failed to solve the following constraints")

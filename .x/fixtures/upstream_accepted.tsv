@@ -117,6 +117,8 @@ Issue2753.agda
 Issue2760.agda
 Issue3358.agda
 Issue3434.agda
+Issue7250.agda	Succeed/Issue7250/A.agda,Succeed/Issue7250/B.agda
+Overlap1.agda
 UnifyWithIrrelevantArgument.agda
 localInstances.agda	Common/Bool.agda,Common/Char.agda,Common/Integer.agda,Common/List.agda,Common/Nat.agda,Common/String.agda
 
