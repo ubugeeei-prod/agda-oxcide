@@ -1141,6 +1141,44 @@ neutral cs p = refl
           ( "data E {A : Set} (x : A) : A → Set where\n  same : E x x → E x x\n",
             "wrong type of constructor of EQUALITY" );
         ]);
+  it "should warn as Agda about an ETA pragma that does not apply" (fun () ->
+      (* Each is accepted with a warning, which --warning=error makes fatal. *)
+      let warns source warning =
+        accepts ~bare:true source;
+        rejects ~bare:true ~options:"{-# OPTIONS --warning=error #-}\n" source
+          warning
+      in
+      let no_record = "[UselessPragma] ETA pragma is only applicable" in
+      warns "data D : Set where\n{-# ETA D #-}\n" no_record;
+      warns "postulate A : Set\n{-# ETA A #-}\n" no_record;
+      (* Record directives leave --warning=error undecided. *)
+      accepts ~bare:true
+        "record R : Set where\n  inductive\n  field x : R\n{-# ETA R #-}\n";
+      warns "data D : Set where\n  c : D\n{-# ETA c #-}\n"
+        "[PragmaExpectsDefinedSymbol] Target of ETA pragma";
+      warns "{-# ETA Nope #-}\n" "[NotInScope] Not in scope: Nope";
+      (* A coinductive record gets eta without a warning, unless it was
+         declared without eta. *)
+      let stream eta =
+        "record S : Set where\n  coinductive" ^ eta
+        ^ "\n  field s : S\n{-# ETA S #-}\n"
+      in
+      accepts ~bare:true ~options:"{-# OPTIONS --guardedness #-}\n" (stream "");
+      (* Without eta, [eta_conflicting_pragma] in the rejected fixtures
+         fails as in Agda. *)
+      accepts ~bare:true ~options:"{-# OPTIONS --guardedness #-}\n"
+        (stream "; no-eta-equality"));
+  it "should warn as Agda about an overlap pragma without an instance"
+    (fun () ->
+      let warns source warning =
+        accepts ~bare:true source;
+        rejects ~bare:true ~options:"{-# OPTIONS --warning=error #-}\n" source
+          warning
+      in
+      warns "{-# OVERLAPPABLE nothing #-}\n"
+        "[NotInScope] Not in scope: nothing";
+      warns "data D : Set where\n  c : D\n{-# OVERLAPPING c #-}\n"
+        "[UselessPragma] OVERLAPPING pragma can only be applied to instances");
   it "should ensure that malformed and unknown pragmas are errors" (fun () ->
       rejects "{-# BUILTIN FROBNICATE ℕ #-}\n" "unsupported: builtin FROBNICATE";
       rejects "{-# FROBNICATE #-}\n" "unsupported: pragma FROBNICATE";

@@ -242,6 +242,9 @@ type session = {
      unless an ETA pragma asks, no clause matches on them, and their
      recursive projections guard corecursive calls. *)
   coinductive : unit Ids.t;
+  (* Coinductive records declared [no-eta-equality]: an ETA pragma leaves
+     them without eta. *)
+  eta_refused : unit Ids.t;
   (* Records declared [inductive], or recursive. One in Prop is split only
      into Prop, as a datatype is: recursion on it would decide proofs. *)
   inductive_records : unit Ids.t;

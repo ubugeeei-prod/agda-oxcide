@@ -422,6 +422,8 @@ let record ~body:elaborate ~between e ctx token name params signature body =
         | Some eta -> eta
         | None -> not recursive);
       if !coinductive then Ids.replace e.session.coinductive id ();
+      if !coinductive && !eta = Some false then
+        Ids.replace e.session.eta_refused id ();
       (* Agda matches on a record with eta, one declared with [pattern],
          or a recursive one whose eta was not turned off explicitly. *)
       if !coinductive || (!eta = Some false && not !pattern) then

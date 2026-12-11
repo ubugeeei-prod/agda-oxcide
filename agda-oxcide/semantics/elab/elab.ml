@@ -105,6 +105,7 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     unfoldings = Ids.create 8;
     shown = [];
     coinductive = Ids.create 8;
+    eta_refused = Ids.create 8;
     inductive_records = Ids.create 8;
     polarities = Ids.create 8;
     open_sorts = Ids.create 8;
@@ -204,6 +205,7 @@ end = struct
       overlap = Ids.copy state.overlap;
       unmatchable = Ids.copy state.unmatchable;
       coinductive = Ids.copy state.coinductive;
+      eta_refused = Ids.copy state.eta_refused;
       inductive_records = Ids.copy state.inductive_records;
       polarities = Ids.copy state.polarities;
       open_sorts = Ids.copy state.open_sorts;

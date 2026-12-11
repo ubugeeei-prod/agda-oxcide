@@ -1427,20 +1427,30 @@ let pragma e ctx token =
       (* Agda decides by the kind of constructor or name. *)
       | Some _ -> undecided e token UselessPragma)
   | [ "ETA"; name ] -> (
-      (* Agda finds the pragma useless on a record declared without eta. *)
-      undecided e token UselessPragma;
-      (* Eta for a coinductive record is unsafe: expanding a value of it
-         need not stop. Matching on the record stays forbidden. *)
+      (* Upstream's [EtaPragma]: eta for a coinductive record is unsafe,
+         as expanding a value of it need not stop, and matching on the
+         record stays forbidden. Any other target only warns. *)
+      let useless message = warn e token UselessPragma message in
+      let no_record () =
+        useless "ETA pragma is only applicable to coinductive records"
+      in
       match Scope.find e.scope name with
       | Some { entity = Global { id; _ }; _ }
-        when Ids.mem e.session.coinductive id -> (
+        when Ids.mem e.session.coinductive id
+             && Session.builtin e "INFINITY" <> Some id -> (
           match datatype_of e id with
+          | Some _ when Ids.mem e.session.eta_refused id ->
+              useless "ETA pragma conflicts with no-eta-equality declaration"
           | Some info -> info.eta <- true
-          | None ->
-              fail e token
-                "ETA pragma is only applicable to coinductive records")
-      | _ -> fail e token "ETA pragma is only applicable to coinductive records"
-      )
+          | None -> no_record ())
+      | Some { entity = Global _; _ } -> no_record ()
+      | Some { entity = Constructors _; _ } ->
+          warn e token PragmaExpectsDefinedSymbol
+            "Target of ETA pragma should be a defined symbol"
+      | Some _ ->
+          undecided e token UselessPragma;
+          undecided e token PragmaExpectsDefinedSymbol
+      | None -> warn e token NotInScope ("Not in scope: " ^ name))
   | "WARNING_ON_IMPORT" :: _ -> import_warning e token body
   | "WARNING_ON_USAGE" :: _ -> usage_warning e ctx token body
   | "DISPLAY" :: head :: _ ->
@@ -1491,7 +1501,11 @@ let pragma e ctx token =
                   fail e token ("duplicate overlap pragma for " ^ name)
                 else Ids.replace e.session.overlap id mode
               else undecided e token UselessPragma
-          | _ -> fail e token ("not in scope: " ^ name))
+          | Some { entity = Constructors _; _ } ->
+              warn e token UselessPragma
+                (word ^ " pragma can only be applied to instances")
+          | Some _ -> undecided e token UselessPragma
+          | None -> warn e token NotInScope ("Not in scope: " ^ name))
         names
   | word :: _ -> unsupported e token ("pragma " ^ word)
   | [] -> fail e token "empty pragma"
