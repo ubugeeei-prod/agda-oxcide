@@ -160,7 +160,7 @@ and check_lambda ?continuation ?(shared = None) e ctx token names body expected
           if matches binder && erased && not binder.erased then
             unsupported e name
               "an erased lambda binder for an argument that is not erased"
-          else if matches binder then
+          else if matches binder then (
             let shared =
               match annotation with
               | None -> None
@@ -174,6 +174,7 @@ and check_lambda ?continuation ?(shared = None) e ctx token names body expected
                   unify e ctx name written domain;
                   share_annotation annotation written rest
             in
+            Sizes.require_inhabited_domain e ctx token domain;
             let inner =
               bind e ctx
                 (if spelling = "_" then "" else spelling)
@@ -197,7 +198,7 @@ and check_lambda ?continuation ?(shared = None) e ctx token names body expected
                       check_lambda ?continuation ~shared e inner token rest body
                         expected)
             in
-            Lam ({ binder with name = spelling }, term)
+            Lam ({ binder with name = spelling }, term))
           else if binder.visibility <> Explicit then
             let inner = bind e ctx "" binder domain in
             Lam
@@ -544,7 +545,7 @@ and infer e ctx (expr : Parse.expr) =
       let type_ = eval e ctx (fresh_meta e ctx) in
       (typed_meta e ctx expr.first type_, type_)
   | Parse.Lambda (bindings, body) ->
-      infer_lambda e ctx (lambda_names e bindings) body
+      infer_lambda e ctx expr.first (lambda_names e bindings) body
   | Parse.Let (declarations, body) ->
       e.hooks.local_block_term e ctx declarations (fun ctx -> infer e ctx body)
   | Parse.Question -> fail e expr.first "unsolved goal"
@@ -697,7 +698,7 @@ and do_step e ctx (origin : Parse.expr) statement rest (result : Parse.expr) =
       (term, type_, [ explicit value None; continuation ])
   | _ -> unsupported e token "non-function operator in do notation"
 
-and infer_lambda ?(shared = None) e ctx names body =
+and infer_lambda ?(shared = None) e ctx token names body =
   match names with
   | [] -> infer e ctx body
   | (name, spelling, visibility, annotation, irrelevant, erased, pattern)
@@ -714,16 +715,17 @@ and infer_lambda ?(shared = None) e ctx names body =
             (domain, share_annotation annotation domain rest)
         | None -> (eval e ctx (fresh_meta e ctx), None)
       in
+      Sizes.require_inhabited_domain e ctx token domain;
       let binder = { name = spelling; visibility; irrelevant; erased } in
       let inner =
         bind e ctx (if spelling = "_" then "" else spelling) binder domain
       in
       let body_term, body_type =
         match pattern with
-        | None -> infer_lambda ~shared e inner rest body
+        | None -> infer_lambda ~shared e inner token rest body
         | Some pattern ->
             Binders.scoped_pattern ~lambda:true e inner pattern domain
-              (fun inner -> infer_lambda ~shared e inner rest body)
+              (fun inner -> infer_lambda ~shared e inner token rest body)
       in
       ( Lam (binder, body_term),
         VPi (binder, domain, { env = ctx.env; body = quote e inner body_type })

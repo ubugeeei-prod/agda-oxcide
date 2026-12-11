@@ -74,6 +74,8 @@ Issue1015OnlyRecord.agda	ComatchingDisabledForRecord	@14:8: typing: Copattern ma
 Issue1015a.agda	ComatchingDisabledForRecord	@35:5: typing: Copattern matching is disabled for record R	Common/Size.agda
 Issue1209-3.agda	SafeFlagPragma	@3:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragma --sized-types
 Issue1209-4.agda	CoInfectiveImport	@3:1: typing: [CoInfectiveImport] Importing module Agda.Builtin.Size not using the --safe flag
+Issue1523c.agda	EmptyTypeOfSizes	@8:15: typing: Possibly empty type of sizes: Size< i	Common/Size.agda
+Issue1523d.agda	EmptyTypeOfSizes	@11:29: typing: Possibly empty type of sizes: Size< i	Common/Size.agda
 Issue1946-5.agda	UnequalSorts	@16:16: typing: SizeUniv !=< Set
 Issue2522.agda	UnequalTerms	@17:44: typing: D A ∞ !=< D (λ x₁ → A ∞) ∞
 Issue2774.agda	UnsolvedConstraints@unlocated	@11:34: typing: Cannot solve size constraints: ∞ =< i ⊔ˢ j

@@ -395,6 +395,7 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       auxiliaries = 0;
       obligations = [];
       size_constraints = ref [];
+      size_domain_checks = ref [];
       constructor_obligations = [];
       scoped_instances = [];
       erased_instances = [];
@@ -486,7 +487,11 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       fail e missing ("missing definition of " ^ text e missing)
   | [] -> ());
   Positivity.close ~force:true e;
-  if e.erased_instances <> [] || e.instance_obligations <> [] then (
+  if
+    e.erased_instances <> []
+    || e.instance_obligations <> []
+    || !(e.size_domain_checks) <> []
+  then (
     Metas.finish_declaration e (Core.meta_count e.core);
     match (e.erased_instances, e.instance_obligations) with
     | [], [] -> ()

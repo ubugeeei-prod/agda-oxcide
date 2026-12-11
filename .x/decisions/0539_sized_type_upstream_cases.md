@@ -19,7 +19,7 @@ in Agda 2.8.0. A rejection inventory row can now require an entire
 sequence of unlocated errors, while agx still has to identify the
 failing constraint at the expression.
 
-`Issue1523d.agda` still exposes a missing check: introducing a lambda
-at a bounded size domain requires evidence that the domain has a size
-in the enclosing context. The counterexample needs this check even
-though several size bounds occur in the context.
+`Issue1523d.agda` exposed a missing check at this point. Introducing
+a lambda at a bounded size domain requires evidence that the domain has
+a size in the enclosing context.
+[Decision 0543](0543_inhabited_size_lambda_domains.md) records the check.

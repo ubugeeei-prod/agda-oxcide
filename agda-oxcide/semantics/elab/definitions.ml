@@ -287,7 +287,9 @@ let infer_definition ?(arguments = []) e ctx name token (clause : Parse.clause)
         match arguments with
         | [] -> Expression.infer e ctx rhs
         | arguments ->
-            Expression.infer_lambda e ctx (lambda_binders e ctx arguments) rhs
+            Expression.infer_lambda e ctx token
+              (lambda_binders e ctx arguments)
+              rhs
       in
       let term, type_ =
         match clause.where_ with

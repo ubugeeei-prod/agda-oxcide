@@ -137,6 +137,12 @@ type size_constraint = {
   size_token : int;
 }
 
+type size_domain_check = {
+  domain_ctx : ctx;
+  domain_type : value;
+  domain_token : int;
+}
+
 type module_state = Checking | Checked of entity Scope.t Interface.t
 type goal = { goal_core : Core.t; goal_ctx : ctx; goal_type : value }
 type import_error = Import_limit of string | Import_read of string
@@ -471,6 +477,7 @@ type state = {
   (* Size comparisons that wait for metavariables. Copies of the state share
      them, as Agda's constraint store is shared. *)
   size_constraints : size_constraint list ref;
+  size_domain_checks : size_domain_check list ref;
   mutable constructor_obligations : constructor_obligation list;
   mutable scoped_instances : scoped_instance list;
   mutable erased_instances : erased_instance list;

@@ -744,6 +744,7 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
       e.constructor_obligations;
     List.iter (fun (first, limit) -> unsolved e first limit) also;
     unsolved e mark (Core.meta_count e.core);
+    Sizes.retry_domain_checks e ~complete:(complete && e.pending = []);
     if e.nesting = 0 && e.deferred = [] then (
       e.obligations <- [];
       (match !(e.size_constraints) with

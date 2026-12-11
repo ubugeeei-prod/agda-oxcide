@@ -699,6 +699,101 @@ let rec solver_expression e value =
       Some (Size_solver.Flex (meta, 0), Some (meta, spine))
   | _ -> None
 
+type domain_inhabitation = Inhabited | Possibly_empty | Waiting
+
+let is_waiting e = function
+  | VFlex (meta, _) -> not (Core.meta_frozen e.core meta)
+  | VBlocked (_, _, blocker) ->
+      Core.is_undefined blocker
+      || (blocker >= 0 && not (Core.meta_frozen e.core blocker))
+  | _ -> false
+
+(* A context entry's upper bound may be blocked even under successors. *)
+let rec bound_waits e value =
+  match Core.force e.core value with
+  | VDef (id, [ EApp value ]) when is_builtin e "SIZESUC" id ->
+      bound_waits e value
+  | value -> is_waiting e value
+
+(* [checkSizeVarNeverZero]: a variable [j : Size< (↑^n i)] enforces
+   [i ≥ j + 1 - n]. Every variable starts at zero. Scan from the newest
+   variable to [target], so all bounds on a variable have been accumulated
+   before using it to refine the minimum of an older one. *)
+let positive_variable e ctx target =
+  let minimum = Array.make (ctx.level - target) 0 in
+  let rec inspect level waiting types values =
+    if minimum.(0) > 0 then Inhabited
+    else if level = target then if waiting then Waiting else Possibly_empty
+    else (
+      Core.tick e.core;
+      match (types, values) with
+      | type_ :: types, VRigid (variable, []) :: values when variable = level ->
+          let forced = Core.force e.core type_ in
+          let waiting =
+            match forced with
+            | VDef (id, [ EApp upper ]) when is_builtin e "SIZELT" id -> (
+                match solver_expression e upper with
+                | Some (Rigid (lower, offset), _)
+                  when lower >= target && lower < level ->
+                    let index = lower - target in
+                    minimum.(index) <-
+                      max minimum.(index) (minimum.(level - target) + 1 - offset);
+                    waiting
+                | _ -> waiting || bound_waits e upper)
+            | other -> waiting || is_waiting e other
+          in
+          inspect (level - 1) waiting types values
+      | _ :: types, _ :: values -> inspect (level - 1) waiting types values
+      | _ -> raise (Internal "size context length"))
+  in
+  inspect (ctx.level - 1) false ctx.types ctx.env
+
+(* [checkSizeLtSat]: constructing a lambda must not introduce an
+   assumption that its bound is strictly positive. This check uses the
+   context before the lambda binder is introduced. *)
+let domain_inhabitation e ctx domain =
+  match Core.force e.core domain with
+  | VDef (id, [ EApp upper ]) when is_builtin e "SIZELT" id -> (
+      match Core.force e.core upper with
+      | VDef (id, []) when is_builtin e "SIZEINF" id -> Inhabited
+      | VDef (id, [ EApp _ ]) when is_builtin e "SIZESUC" id -> Inhabited
+      | VRigid (level, []) when level >= 0 && level < ctx.level ->
+          positive_variable e ctx level
+      | value -> if is_waiting e value then Waiting else Possibly_empty)
+  | value -> if is_waiting e value then Waiting else Inhabited
+
+let empty_domain e ctx token domain =
+  fail e token ("Possibly empty type of sizes: " ^ show e ctx domain)
+
+let require_inhabited_domain e ctx token domain =
+  if active e && Option.is_some (builtin e "SIZELT") then
+    match domain_inhabitation e ctx domain with
+    | Inhabited -> ()
+    | Possibly_empty -> empty_domain e ctx token domain
+    | Waiting ->
+        e.size_domain_checks :=
+          { domain_ctx = ctx; domain_type = domain; domain_token = token }
+          :: !(e.size_domain_checks)
+
+let retry_domain_checks e ~complete =
+  match !(e.size_domain_checks) with
+  | [] -> ()
+  | waiting ->
+      e.size_domain_checks :=
+        List.fold_left
+          (fun remaining check ->
+            let { domain_ctx; domain_type; domain_token } = check in
+            Core.tick e.core;
+            match domain_inhabitation e domain_ctx domain_type with
+            | Inhabited -> remaining
+            | Possibly_empty ->
+                empty_domain e domain_ctx domain_token domain_type
+            | Waiting when complete ->
+                fail e domain_token
+                  "cannot decide whether this size domain is inhabited"
+            | Waiting -> check :: remaining)
+          [] (List.rev waiting)
+
 (* [getSizeHypotheses]: [j < u] for every [j : Size< u] of the context. *)
 let hypotheses e ctx =
   List.concat
