@@ -1,5 +1,5 @@
 let describe, require, equal_int = Test.(describe, require, equal_int)
-let raises, failf = Test.(raises, failf)
+let assert_eq, raises, failf = Test.(assert_eq, raises, failf)
 
 let () =
   describe "workloads" @@ fun it ->
@@ -47,13 +47,13 @@ let () =
   it "should ensure that scans find the needle where it was placed" (fun () ->
       (* Early: just after the start. Late: just before the end. Miss: nowhere,
      so the scan reports the length. *)
-      require ((find "scan_scalar_early").results = [| 1; 2; 3; 4 |]) "early";
-      require
-        ((find "scan_scalar_late").results = [| 1023; 1022; 1021; 1020 |])
-        "late";
-      require
-        ((find "scan_scalar_miss").results = [| 1024; 1024; 1024; 1024 |])
-        "miss";
+      assert_eq ~expected:[| 1; 2; 3; 4 |] (find "scan_scalar_early").results;
+      assert_eq
+        ~expected:[| 1023; 1022; 1021; 1020 |]
+        (find "scan_scalar_late").results;
+      assert_eq
+        ~expected:[| 1024; 1024; 1024; 1024 |]
+        (find "scan_scalar_miss").results;
       List.iter agrees
         [
           "scan_scalar_early";
@@ -66,18 +66,16 @@ let () =
   it "should ensure that both scanners have the same expectations" (fun () ->
       List.iter
         (fun scenario ->
-          require
-            ((find ("scan_scalar_" ^ scenario)).results
-           = (find ("scan_swar_" ^ scenario)).results)
-            scenario)
+          assert_eq ~expected:(find ("scan_scalar_" ^ scenario)).results
+            (find ("scan_swar_" ^ scenario)).results)
         [ "early"; "late"; "miss" ]);
   it "should ensure that slices match on alternate inputs" (fun () ->
-      require ((find "source_equal").results = [| 1; 0; 1; 0 |]) "the pattern";
+      assert_eq ~expected:[| 1; 0; 1; 0 |] (find "source_equal").results;
       agrees "source_equal";
       agrees "source_copy");
   it "should ensure that checking counts the declarations of each source"
     (fun () ->
-      require ((find "check_fresh").results = [| 1; 2; 3; 4 |]) "the counts";
+      assert_eq ~expected:[| 1; 2; 3; 4 |] (find "check_fresh").results;
       List.iter agrees
         [ "check_fresh"; "check_cached"; "check_noop_update"; "check_changed" ]);
   it "should ensure that names are unique and only documents report work"

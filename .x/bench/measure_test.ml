@@ -1,4 +1,4 @@
-let describe, require, equal_string = Test.(describe, require, equal_string)
+let describe, assert_eq, equal_string = Test.(describe, assert_eq, equal_string)
 let raises = Test.raises
 
 let () =
@@ -33,11 +33,9 @@ let () =
             "ran")
       in
       equal_string ~expected:"ran" result;
-      require (counters = Some (1, 3, 6)) "the differences";
+      assert_eq ~expected:(Some (1, 3, 6)) counters;
       let plain = workload "w" (fun _ -> 0) in
-      require
-        (snd (Measure.read_work plain (fun () -> ())) = None)
-        "a workload without a document reported work");
+      assert_eq ~expected:None (snd (Measure.read_work plain (fun () -> ()))));
   it "should ensure that recomputing an unchanged document is a failure"
     (fun () ->
       let reading = ref (statistics 0 0 0) in
@@ -45,9 +43,9 @@ let () =
         { statistics = (fun () -> !reading); expect_reuse = true }
       in
       let subject = workload ~document_work "agda_warm" (fun _ -> 0) in
-      require
-        (snd (Measure.read_work subject (fun () -> ())) = Some (0, 0, 0))
-        "an untouched document";
+      assert_eq
+        ~expected:(Some (0, 0, 0))
+        (snd (Measure.read_work subject (fun () -> ())));
       List.iter
         (fun after ->
           reading := statistics 0 0 0;
