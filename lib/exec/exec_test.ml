@@ -39,7 +39,7 @@ let () =
       let result =
         Exec.run ~input:"input\000" (self :: "--echo" :: arguments)
       in
-      require (result.status = Exec.Exited 0) "child did not succeed";
+      assert_eq ~expected:(Exec.Exited 0) result.status;
       equal_string
         ~expected:
           ("input\000"
@@ -47,12 +47,9 @@ let () =
         result.stdout;
       equal_string ~expected:"separate error" result.stderr);
   it "should ensure that statuses remain distinct" (fun () ->
-      require
-        ((Exec.run [ self; "--exit" ]).status = Exec.Exited 17)
-        "exit status was lost";
-      require
-        ((Exec.run ~timeout:0.02 [ self; "--wait" ]).status = Exec.Timed_out)
-        "timeout was lost");
+      assert_eq ~expected:(Exec.Exited 17) (Exec.run [ self; "--exit" ]).status;
+      assert_eq ~expected:Exec.Timed_out
+        (Exec.run ~timeout:0.02 [ self; "--wait" ]).status);
   it "should ensure that large output is bounded" (fun () ->
       let result = Exec.run [ self; "--large" ] in
       equal_int ~expected:65536 (String.length result.stdout);
