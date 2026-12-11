@@ -67,6 +67,18 @@
 
 See `/Users/nishimura/.codex/RTK.md` for the local shell convention.
 
+## Run verification incrementally
+
+- Use `./x check` for routine verification and `./x test` for native tests.
+  Let Dune rerun test actions when their declared inputs change. Declare
+  fixture inputs and transitive imports as dependencies so the sandbox and
+  incremental build use the same inputs.
+- Use `./x check --full` to rerun all native tests and upstream Agda proofs
+  and write a full verification report. Use `./x check --full --no-cache`
+  to reproduce the CI verification mode, which bypasses Agda proof stamps
+  and Dune's shared build cache. Dune can reuse unchanged compilation
+  artifacts in the local build directory.
+
 ## Own external effects at the root
 
 - Keep production process I/O in `agda-oxcide/bin/agx.ml`. The entrypoint owns
