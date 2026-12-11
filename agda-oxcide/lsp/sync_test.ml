@@ -1,5 +1,6 @@
 let describe, require, equal_int = Test.(describe, require, equal_int)
 let raises, fail = Test.(raises, fail)
+let assert_eq, equal_string = Test.(assert_eq, equal_string)
 
 let () =
   describe "sync" @@ fun it ->
@@ -280,4 +281,91 @@ let () =
                       object_
                         [ ("uri", Json.string uri); ("version", Json.int 2) ] );
                     ("contentChanges", Json.null);
-                  ]))))
+                  ]))));
+  it "should search proofs through open imports" (fun () ->
+      let sync = Sync.create (Workspace.create ()) in
+      ignore (open_file sync disk base base_text);
+      ignore
+        (open_file sync disk main
+           "module Main where\nopen import Base\nf : U → U\nf x = ?\n");
+      let document = Option.get (Workspace.find sync.workspace ~uri:main) in
+      (match Sync.prove sync disk document with
+      | Ok result ->
+          assert_eq ~expected:[ "x" ]
+            (List.map
+               (fun (solution : Prove.solution) -> solution.replacement)
+               result.solutions)
+      | Error error -> fail error.message);
+      match Sync.prove sync None document with
+      | Error error ->
+          equal_string ~expected:"module not found: Base" error.message
+      | Ok _ -> fail "a proof without the file view found the import");
+  it "should republish dependents when a rejected change closes an import"
+    (fun () ->
+      let sync = Sync.create (Workspace.create ()) in
+      ignore (open_file sync disk base base_text);
+      ignore (open_file sync disk main main_text);
+      let reversed =
+        object_
+          [
+            ( "range",
+              object_
+                [
+                  ( "start",
+                    object_ [ ("line", Json.int 1); ("character", Json.int 0) ]
+                  );
+                  ( "end",
+                    object_ [ ("line", Json.int 0); ("character", Json.int 0) ]
+                  );
+                ] );
+            ("text", Json.string "");
+          ]
+      in
+      match change_file sync disk base 2 [ reversed ] with
+      | _ -> fail "a reversed range was applied"
+      | exception Sync.Rejected_update (Wire.Request_error (-32602, _), messages)
+        ->
+          assert_eq
+            ~expected:[ Json.string main ]
+            (List.map (fun message -> field (published message) "uri") messages);
+          require
+            (Workspace.find sync.workspace ~uri:base = None)
+            "the rejected document stayed open");
+  it "should index long lines and reject positions inside a surrogate pair"
+    (fun () ->
+      let long = "-- " ^ String.make 5000 'x' ^ "\n" in
+      let position line character =
+        object_ [ ("line", Json.int line); ("character", Json.int character) ]
+      in
+      let ranged (first_line, first) (last_line, last) text =
+        object_
+          [
+            ( "range",
+              object_
+                [
+                  ("start", position first_line first);
+                  ("end", position last_line last);
+                ] );
+            ("text", Json.string text);
+          ]
+      in
+      let workspace = Workspace.create () in
+      ignore (did_open workspace (item 1 (long ^ valid)));
+      let message =
+        did_change workspace
+          (change 2 [ ranged (2, 9) (2, 10) "A"; ranged (2, 9) (2, 10) "x" ])
+      in
+      equal_int ~expected:0 (count message);
+      let message =
+        did_change workspace
+          (change 3 [ full (long ^ broken); ranged (2, 9) (2, 10) "x" ])
+      in
+      equal_int ~expected:0 (count message);
+      let source =
+        Source.bytes
+          (Workspace.source (Option.get (Workspace.find workspace ~uri)))
+      in
+      equal_string ~expected:(long ^ valid) source;
+      rejected (fun () ->
+          did_change workspace
+            (change 4 [ full (long ^ "-- 😀\n"); ranged (1, 4) (1, 4) "x" ])))

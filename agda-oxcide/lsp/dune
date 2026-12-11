@@ -95,6 +95,7 @@
  (libraries
   agx-snap
   agx-lsp.sync
+  agx-prove
   agx-lsp.wire
   agx-json
   agx-workspace
