@@ -267,7 +267,33 @@ swap l r = node r l
         (naturals ^ "g : (i j : Size) → SNat i → SNat (i ⊔ˢ j)\ng i j n = n\n");
       accepts ~options:sized
         (naturals
-       ^ "g : (i j : Size) → SNat ((↑ i) ⊔ˢ i) → SNat (↑ i)\ng i j n = n\n"));
+       ^ "g : (i j : Size) → SNat ((↑ i) ⊔ˢ i) → SNat (↑ i)\ng i j n = n\n");
+      (* A view drops the smaller view of the same variable wherever it
+         stands among others. Pinned Agda 2.8.0 accepts these and rejects
+         the two below them with unsolved size constraints. *)
+      List.iter
+        (fun (left, right) ->
+          accepts ~options:sized
+            (postulated ^ "g : (i j k : Size) → P (" ^ left ^ ") → P (" ^ right
+           ^ ")\ng i j k p = p\n"))
+        [
+          ("(i ⊔ˢ j) ⊔ˢ (↑ i)", "j ⊔ˢ (↑ i)");
+          ("((↑ i) ⊔ˢ j) ⊔ˢ i", "(↑ i) ⊔ˢ j");
+          ("i ⊔ˢ (j ⊔ˢ (↑ i))", "j ⊔ˢ (↑ i)");
+        ];
+      accepts ~options:sized
+        (naturals
+       ^ "g : (i j k : Size) → SNat ((i ⊔ˢ k) ⊔ˢ j) →\n\
+         \  SNat ((j ⊔ˢ (↑ i)) ⊔ˢ k)\n\
+          g i j k n = n\n");
+      rejects ~options:sized
+        (postulated
+       ^ "g : (i j : Size) → P ((↑ i) ⊔ˢ j) → P (i ⊔ˢ j)\ng i j p = p\n")
+        "Cannot solve size constraints: ↑ i =< i ⊔ˢ j";
+      rejects ~options:sized
+        (naturals
+       ^ "g : (i j : Size) → SNat ((↑ i) ⊔ˢ j) → SNat (i ⊔ˢ j)\ng i j n = n\n")
+        "Cannot solve size constraints: ↑ i =< i ⊔ˢ j");
   it "should ensure that a bounded size is below its bound" (fun () ->
       accepts ~options:sized
         (naturals
