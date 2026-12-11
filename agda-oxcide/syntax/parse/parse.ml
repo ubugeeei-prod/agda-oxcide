@@ -243,22 +243,24 @@ let syntax cursor first =
         { name; arguments = List.rev !arguments; notation = List.rev !notation };
   }
 
+(* A telescope entry that binds nothing: a module opening in force for the
+   rest of the telescope and the body. *)
+let local_opening declaration =
+  {
+    visibility = Explicit;
+    names = [];
+    type_ = None;
+    irrelevant = false;
+    erasure = None;
+    pattern = None;
+    local = Some declaration;
+  }
+
 (* The telescope of a module: parameters, and between them [(open M e)] or
    [(let open M e)], which opens a module for the parameters after it and
    for the body. *)
 let rec module_telescope cursor =
   let params = ref (parameters cursor) in
-  let local declaration =
-    {
-      visibility = Explicit;
-      names = [];
-      type_ = None;
-      irrelevant = false;
-      erasure = None;
-      pattern = None;
-      local = Some declaration;
-    }
-  in
   let running = ref true in
   while !running do
     if
@@ -268,7 +270,7 @@ let rec module_telescope cursor =
       ignore (take cursor);
       let opened = opened_module cursor (take cursor) in
       expect cursor Lex.Right_paren;
-      params := !params @ [ local opened ] @ parameters cursor)
+      params := !params @ [ local_opening opened ] @ parameters cursor)
     else if starts_parenthesized cursor "let" then (
       ignore (take cursor);
       ignore (take cursor);
@@ -283,7 +285,8 @@ let rec module_telescope cursor =
               fail_at declaration.token
                 "expected a module opening in the telescope")
         declarations;
-      params := !params @ List.map local declarations @ parameters cursor)
+      params :=
+        !params @ List.map local_opening declarations @ parameters cursor)
     else running := false
   done;
   !params
