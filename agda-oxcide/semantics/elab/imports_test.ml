@@ -25,6 +25,36 @@ private
 
   let modules = [ lib ] in
 
+  it "should preserve independent parameters of a public import" (fun () ->
+      let modules =
+        [
+          ( "Ambient",
+            {|
+open import Agda.Builtin.Nat renaming (Nat to ℕ)
+module Ambient (n : ℕ) where
+
+external-value : ℕ
+external-value = n
+|}
+          );
+        ]
+      in
+      accepts ~modules
+        {|
+module Public {a b : ℕ} where
+  open import Ambient public
+  own-value : ℕ
+  own-value = a + b
+
+module Concrete = Public {a = 2} {b = 3}
+
+own-computes : Concrete.own-value ≡ 5
+own-computes = refl
+
+import-computes : Concrete.external-value 7 ≡ 7
+import-computes = refl
+|});
+
   it "should keep pending equations in the source that created them" (fun () ->
       let modules =
         [ ("Small", "module Small where\nseed : Set₁\nseed = Set\n") ]

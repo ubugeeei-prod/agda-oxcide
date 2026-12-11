@@ -261,8 +261,10 @@ and declare_one e ctx (declaration : Parse.declaration) =
           | None -> components e name)
           (if opened then loaded else apply_directive e token loaded directive);
         if opened then
+          let opened = apply_directive e token loaded directive in
           merge_scope e token ~public:directive.public
-            (apply_directive e token loaded directive))
+            (if directive.public && ctx.level > 0 then foreign opened
+             else opened))
       else
         (* A file with parameters, given them where it is imported. What is
            opened, and what [as] names, is the file applied to the
