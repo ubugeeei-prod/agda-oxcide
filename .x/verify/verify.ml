@@ -63,11 +63,23 @@ let rec make_directory path =
 let read_file path = In_channel.with_open_bin path In_channel.input_all
 let log_directory () = Printf.sprintf ".tools/check_logs/%d" (Unix.getpid ())
 
-let spawn_logged arguments =
+(* The path, without an extension, of the next command's logs. *)
+let next_log_base () =
   incr log_number;
   let directory = log_directory () in
   make_directory directory;
-  let path = Printf.sprintf "%s/command_%04d.log" directory !log_number in
+  Printf.sprintf "%s/command_%04d" directory !log_number
+
+(* Fail with the command, its logs, and an excerpt of its output. *)
+let failed_with_logs arguments base ~stdout ~stderr =
+  fail
+    (Printf.sprintf "%s failed; full logs: %s.*.log\n%s"
+       (String.concat " " arguments)
+       base
+       (Progress.failure_excerpt ~limit:(excerpt_limit ()) ~stdout ~stderr))
+
+let spawn_logged arguments =
+  let path = next_log_base () ^ ".log" in
   let descriptor =
     Unix.openfile path [ Unix.O_WRONLY; Unix.O_CREAT; Unix.O_TRUNC ] 0o600
   in
@@ -102,22 +114,14 @@ let run ?(expected = 0) arguments =
 (* Keep both streams of a captured command as evidence, including failed and
    cold-cache requests, and fail unless it exited successfully. *)
 let log_and_check arguments (result : Exec.result) =
-  incr log_number;
-  let directory = log_directory () in
-  make_directory directory;
-  let base = Printf.sprintf "%s/command_%04d" directory !log_number in
+  let base = next_log_base () in
   List.iter
     (fun (suffix, text) ->
       Out_channel.with_open_bin (base ^ suffix) (fun channel ->
           output_string channel text))
     [ (".stdout.log", result.stdout); (".stderr.log", result.stderr) ];
   if result.status <> Exec.Exited 0 then
-    fail
-      (Printf.sprintf "%s failed; full logs: %s.*.log\n%s"
-         (String.concat " " arguments)
-         base
-         (Progress.failure_excerpt ~limit:(excerpt_limit ())
-            ~stdout:result.stdout ~stderr:result.stderr))
+    failed_with_logs arguments base ~stdout:result.stdout ~stderr:result.stderr
 
 (* Machine-readable output must never include progress messages from stderr. *)
 let run_stdout arguments =
@@ -369,10 +373,7 @@ let native_timeout = 5400.
 let native_output_limit = 64 * 1024 * 1024
 
 let start_background ~mode arguments =
-  incr log_number;
-  let directory = log_directory () in
-  make_directory directory;
-  let base = Printf.sprintf "%s/command_%04d" directory !log_number in
+  let base = next_log_base () in
   let descriptors = ref [] in
   let open_file path flags =
     let descriptor = Unix.openfile path flags 0o600 in
@@ -418,12 +419,8 @@ let stop_background background =
 
 let background_failure background =
   let read suffix = read_file (background.base ^ suffix) in
-  fail
-    (Printf.sprintf "%s failed; full logs: %s.*.log\n%s"
-       (String.concat " " background.arguments)
-       background.base
-       (Progress.failure_excerpt ~limit:(excerpt_limit ())
-          ~stdout:(read ".stdout.log") ~stderr:(read ".stderr.log")))
+  failed_with_logs background.arguments background.base
+    ~stdout:(read ".stdout.log") ~stderr:(read ".stderr.log")
 
 let check_proofs ?background ~mode progress agda =
   phase ~announce:true progress "Check specifications with Agda" (fun () ->
