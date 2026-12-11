@@ -1073,4 +1073,18 @@ applied = refl
         (reflection ^ "open import M1\nopen import M2\ny : Name\ny = quote x\n")
         "ambiguous name";
       rejects "postulate N : Set\nx : N\nx = quote ℕ\n"
-        "quote needs the QNAME builtin")
+        "quote needs the QNAME builtin");
+  it "should refuse sorts and record values that the scope withholds" (fun () ->
+      (* Pinned Agda 2.8.0 rejects both modules. *)
+      rejects "open import Agda.Primitive\nX : SSet₁\nX = SSet\n"
+        "Universe SSet is disabled (use option --two-level to enable SSet)";
+      rejects
+        {|
+abstract
+  record R : Set where
+    field a : ℕ
+
+r : R
+r = record { a = 1 }
+|}
+        "Constructor of R is abstract, thus, not in scope here")
