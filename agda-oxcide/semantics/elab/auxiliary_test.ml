@@ -428,6 +428,22 @@ k P f n a b rfl with f n
 |}
         )
         "ill-typed pattern after with abstraction: b");
+  it "should split an abstracted value before the equations that mention it"
+    (fun () ->
+      (* Pinned Agda 2.8.0 accepts [lemma] and reports the last clause of
+         [again] unreachable. *)
+      let clauses name =
+        Printf.sprintf
+          "%s : ∀ (f : ℕ → Bool) x → f x ≡ true → ℕ\n\
+           %s f x eq with f x\n\
+           %s f x refl | true = 0\n\
+           %s f x () | false\n"
+          name name name name
+      in
+      accepts (clauses "lemma");
+      rejects
+        (clauses "again" ^ "again f x refl | true = 1\n")
+        "this clause is unreachable");
   it "should scope a where block on a with clause over its expressions"
     (fun () ->
       accepts

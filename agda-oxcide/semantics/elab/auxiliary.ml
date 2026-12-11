@@ -260,5 +260,16 @@ let with_ e p ctx (rhs : rhs) =
                     fail e pattern.origin "unexpected hidden pattern"
               in
               let row = align row exposed patterns in
-              { row with bindings = inherited @ row.bindings })
+              (* The with-function takes the abstracted values before the
+                 parent's variables whose types mention them, and Agda's
+                 coverage checker splits on the leftmost blocking variable of
+                 that telescope. Splitting an equation such as [eq : w ≡ just u]
+                 before [w] would solve [w] and leave a later [w = nothing]
+                 clause unreachable. *)
+              let active =
+                List.stable_sort
+                  (fun (_, left) (_, right) -> Int.compare left right)
+                  row.active
+              in
+              { row with active; bindings = inherited @ row.bindings })
             node.children)
