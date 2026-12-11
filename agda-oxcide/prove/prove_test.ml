@@ -10,14 +10,13 @@ let () =
     | Ok _ -> fail "expected one solution"
     | Error error -> fail error.message
   in
-  it "should ensure that synthesized identity checks again as source" (fun () ->
+  it "should check a synthesized identity again as source" (fun () ->
       let signature = "id : (A : Set) → A → A\nid = " in
       let replacement = solution (signature ^ "?") in
       match Check.run (Source.of_string (signature ^ replacement)) with
       | Ok checked -> equal_int ~expected:1 (Check.declarations checked)
       | Error diagnostic -> fail diagnostic.message);
-  it "should ensure that open goals retain printable uncaptured names"
-    (fun () ->
+  it "should retain printable uncaptured names in open goals" (fun () ->
       equal_string ~expected:"Set"
         (solution "choose : (A : Set₁) → Set₁\nchoose Set = ?");
       equal_string ~expected:"x" (solution "id : {A : Set} → A → A\nid x = ?");
@@ -29,8 +28,7 @@ let () =
       require
         (not (String.starts_with ~prefix:"λ x2 →" replacement))
         "a generated binder captured a name");
-  it "should ensure that unprovable and malicious candidates never publish"
-    (fun () ->
+  it "should never publish unprovable or malicious candidates" (fun () ->
       require
         (Result.is_error (prove "bad : (A : Set) → A\nbad = ?"))
         "an arbitrary inhabitant was invented";
@@ -41,8 +39,7 @@ let () =
       | Error diagnostic ->
           equal_string ~expected:"unsolved goal" diagnostic.message
       | Ok _ -> fail "a callback bypassed type checking");
-  it "should ensure that search limits differ from no candidate found"
-    (fun () ->
+  it "should distinguish search limits from finding no candidate" (fun () ->
       match
         Prove.run ~max_search:0
           (Source.of_string "id : (A : Set) → A → A\nid = ?")
@@ -52,7 +49,7 @@ let () =
             (diagnostic.kind = Check.Resource)
             "search exhaustion became a type error"
       | Ok _ -> fail "exhausted proof search succeeded");
-  it "should ensure that proof search reuses cached syntax" (fun () ->
+  it "should reuse cached syntax for proof search" (fun () ->
       let tokens =
         Lex.scan (Source.of_string "id : (A : Set) → A → A\nid = ?")
       in
@@ -60,8 +57,7 @@ let () =
       let result = Result.get_ok (Prove.from_syntax syntax) in
       same syntax (Check.syntax result.checked);
       equal_int ~expected:1 (List.length result.solutions));
-  it "should ensure that goals in constructor clauses check again as source"
-    (fun () ->
+  it "should check goals in constructor clauses again as source" (fun () ->
       let source =
         Source.of_string
           "data Nat : Set where\n\

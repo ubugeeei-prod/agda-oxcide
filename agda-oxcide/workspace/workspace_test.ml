@@ -9,7 +9,7 @@ let () =
   let open_ workspace uri text =
     Workspace.open_document workspace ~uri ~version:1 (Source.of_string text)
   in
-  it "should ensure that queries share tokens and no-op changes reuse results"
+  it "should share tokens between queries and reuse results after no-op changes"
     (fun () ->
       let workspace = Workspace.create () in
       let document = open_ workspace "file:///identity.agda" valid in
@@ -26,8 +26,7 @@ let () =
       same checked (Result.get_ok (Workspace.check document));
       equal_int ~expected:2 (Workspace.version document);
       equal_int ~expected:1 (Workspace.statistics document).checks);
-  it "should ensure that unrelated documents do not invalidate one another"
-    (fun () ->
+  it "should keep unrelated documents from invalidating one another" (fun () ->
       let workspace = Workspace.create () in
       let first = open_ workspace "file:///first.agda" valid in
       let second = open_ workspace "file:///second.agda" valid in
@@ -36,7 +35,7 @@ let () =
       same checked (Result.get_ok (Workspace.check first));
       equal_int ~expected:1 (Workspace.statistics first).scans;
       equal_int ~expected:1 (Workspace.statistics first).checks);
-  it "should ensure that invalid changes never return old success" (fun () ->
+  it "should never return an old success after an invalid change" (fun () ->
       let workspace = Workspace.create () in
       let document = open_ workspace "file:///identity.agda" valid in
       ignore (Result.get_ok (Workspace.check document));
@@ -58,8 +57,7 @@ let () =
       Workspace.change workspace document ~version:4 (Source.of_string valid);
       equal_int ~expected:1
         (Check.declarations (Result.get_ok (Workspace.check document))));
-  it "should ensure that rejected versions and sizes preserve snapshots"
-    (fun () ->
+  it "should preserve snapshots after rejected versions and sizes" (fun () ->
       let workspace =
         Workspace.create ~max_source_bytes:(String.length valid) ()
       in
@@ -77,7 +75,7 @@ let () =
             (Source.of_string (valid ^ " ")));
       equal_int ~expected:1 (Workspace.version document);
       equal_string ~expected:valid (Source.bytes (Workspace.source document)));
-  it "should ensure that close, reopen, and unknown queries bound identity"
+  it "should bound identities across close, reopen, and unknown queries"
     (fun () ->
       let workspace = Workspace.create ~max_documents:1 ~max_uris:1 () in
       for index = 1 to 100 do
