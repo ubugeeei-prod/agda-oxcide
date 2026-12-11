@@ -55,6 +55,11 @@ file:
   0566 has survivors in its candidate choice and depth bound. Decision 0467
   makes any split choice sound. A deeper search would accept more than Agda,
   and no test checks that.
+- `termination.ml` at 3a3ffeb, after the termination lane rewrote it: 564
+  mutants. 320 were killed, 4 timed out, and 240 survived. 25 survivors
+  skip a call. The others alter offsets, bounds, and operands throughout,
+  so the tests beside the file leave much of the call-matrix construction
+  unchecked. The survivor list went to the termination lane.
 - `positivity.ml` at 049776b: 197 mutants. 135 were killed, 9 timed out,
   and 53 survived. The positivity lane is replacing the file, so the
   survivor list went to that lane.
