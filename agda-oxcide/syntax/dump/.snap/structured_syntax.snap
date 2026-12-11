@@ -95,3 +95,45 @@
         clause anchor 463..469
           lhs/ident 463..469
           rhs/ident 472..473
+  block instance anchor 475..483
+    signature explicit anchor 486..493
+      name 486..493
+      type/ident 496..499
+  block abstract anchor 500..508
+    signature explicit anchor 511..522
+      name 511..522
+      type/ident 525..528
+  block opaque anchor 529..535
+    signature explicit anchor 538..544
+      name 538..544
+      type/ident 547..550
+  clause anchor 552..564
+    lhs/raw_app 552..566
+      argument/ident 552..564
+      argument/ident 565..566
+    using_pattern/ident 573..574
+    using_value/raw_app 579..582
+      argument/ident 579..580
+      argument/ident 581..582
+    rhs/ident 585..586
+  clause anchor 587..596
+    lhs/ident 587..596
+    rhs/idiom 599..610
+      body/raw_app 603..606
+        argument/ident 603..604
+        argument/ident 605..606
+  clause anchor 611..615
+    lhs/ident 611..615
+    rhs/question 618..619
+  syntax anchor 621..627
+    name 628..637
+    hole 638..639
+    syntax_binding
+      name 644..645
+      body 650..651
+    notation 655..658
+    notation 659..660
+    notation 661..664
+    notation 665..666
+    notation 667..668
+    notation 669..670

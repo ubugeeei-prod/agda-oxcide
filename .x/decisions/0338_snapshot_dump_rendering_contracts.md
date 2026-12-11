@@ -28,4 +28,12 @@ changes fail the new snapshots. The fixtures expose 12 additional changes.
 | Total | 142 | 4 | 123 | 19 |
 
 The replay had zero timeouts. The mutant-by-mutant comparison is in
-`.tools/dump_sensitivity/test_replay.jsonl` in the measurement workspace.
+`.tools/dump_sensitivity/test_replay_final.jsonl` in the measurement workspace.
+
+The implementation updates on `main` brought the coverage denominator to
+9,907 decision outcomes across 95 instrumented implementations. The initial
+snapshot change reached 8,897 outcomes on that implementation. The follow-up
+exercises diagnostic locations, concrete bindings and dump limits, and import
+cache invalidation and admission. `./x cover` reached 8,917 / 9,907 outcomes
+(90.01%) with zero skipped counter points. The dump replay retains all 123
+detections after these additions.

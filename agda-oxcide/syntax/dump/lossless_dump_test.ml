@@ -191,7 +191,7 @@ record R (A : Set) : Set where
           type/ident 121..122
 |}
         (concrete source));
-  it "should snapshot nested modules, record fields, and clause syntax"
+  it "should snapshot nested modules, record fields, and binding syntax"
     (fun () ->
       let source =
         {|module Surface where
@@ -214,6 +214,19 @@ module Inner (A : Set) where
     module Helpers where
       helper : A
       helper = x
+
+instance
+  witness : Set
+abstract
+  hidden-type : Set
+opaque
+  hidden : Set
+
+using-clause x using y ← f x = y
+idiomatic = ⦇ f x ⦈
+goal = ?
+
+syntax Σ-syntax A (λ x → B) = Σ[ x ∈ A ] B
 |}
       in
       Snap.check ~file:".snap/structured_syntax.snap"
@@ -224,6 +237,21 @@ module Inner (A : Set) where
       let dump = Lossless_dump.render_tokens tokens in
       Snap.check ~file:".snap/recovery.snap"
         ~path:"agda-oxcide/syntax/dump/.snap/recovery.snap" dump);
+  it "should report the byte ranges of unfinished literals and goals" (fun () ->
+      List.iter
+        (fun (source, diagnostic) ->
+          let lines =
+            Lossless_dump.render_tokens (scan source)
+            |> String.split_on_char '\n'
+          in
+          match List.rev lines with
+          | "" :: "concrete unavailable" :: actual :: _ ->
+              equal_string ~expected:diagnostic actual
+          | _ -> Test.fail "expected an unfinished token diagnostic")
+        [
+          ("\"unclosed", "lexical unterminated_literal 0..9");
+          ("{! unclosed", "lexical unterminated_hole 0..11");
+        ]);
   it "should recover each byte from the quoted token leaves" (fun () ->
       let source = String.init 256 Char.chr in
       let dump = Lossless_dump.render_tokens (scan source) in
@@ -250,7 +278,7 @@ module Inner (A : Set) where
               | Lossless_dump.Resource_exhausted Output_bytes -> true
               | _ -> false)
             (fun () -> ignore (Lossless_dump.render ~max_bytes syntax)))
-        [ 0; size - 1 ];
+        [ 0; 32; size - 1 ];
       invalid_argument (fun () ->
           ignore (Lossless_dump.render ~max_bytes:(-1) syntax)));
   it "should indent concrete expressions at the exact nesting limit" (fun () ->
@@ -273,6 +301,14 @@ module Inner (A : Set) where
                  (String.make (2 * depth) ' ')
                  start (start + 1))
             last_row;
+          let max_bytes =
+            String.length dump - String.length last_row - 1 + (2 * depth) - 1
+          in
+          raises ~expected:"output byte budget"
+            ~matches:(function
+              | Lossless_dump.Resource_exhausted Output_bytes -> true
+              | _ -> false)
+            (fun () -> ignore (Lossless_dump.render ~max_bytes syntax));
           raises ~expected:"nesting budget"
             ~matches:(function
               | Lossless_dump.Resource_exhausted Nesting -> true | _ -> false)

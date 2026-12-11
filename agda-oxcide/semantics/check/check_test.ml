@@ -105,6 +105,18 @@ bad = '\xd800'
           ("\"unclosed", "unterminated literal");
           ("{! unclosed", "unterminated goal");
         ]);
+  it "should locate malformed UTF-8 after a line break or a leading BOM"
+    (fun () ->
+      List.iter
+        (fun (prefix, line) ->
+          match check (prefix ^ "\xff") with
+          | Error diagnostic ->
+              Test.assert_eq ~expected:Check.Lexical diagnostic.kind;
+              equal_int ~expected:(String.length prefix) diagnostic.start;
+              equal_int ~expected:line diagnostic.line;
+              equal_int ~expected:1 diagnostic.column
+          | Ok _ -> fail "invalid UTF-8 checked")
+        [ ("-- x\n", 2); ("-- x\r", 2); ("\xef\xbb\xbf", 1) ]);
   it "should refuse references outside the checked metavariable arena"
     (fun () ->
       let checked = Result.get_ok (check "U : Set₁\nU = Set\n") in
@@ -234,6 +246,7 @@ bad = '\xd800'
     (fun () ->
       let exercise from_cache =
         let dependency = ref "module Bridge where\npostulate T : Set\n" in
+        let dependency_path = ref (Some "Bridge.agda") in
         let common =
           let identities =
             List.init 256 (fun i ->
@@ -245,8 +258,10 @@ bad = '\xd800'
         in
         let load = function
           | "Common" -> Check.Loaded ("Common.agda", common)
-          | "Bridge" ->
-              Check.Loaded ("Bridge.agda", Source.of_string !dependency)
+          | "Bridge" -> (
+              match !dependency_path with
+              | Some path -> Check.Loaded (path, Source.of_string !dependency)
+              | None -> Check.Missing)
           | _ -> Check.Missing
         in
         let validations = ref 0 and rewinds = ref 0 in
@@ -257,10 +272,11 @@ bad = '\xd800'
               incr rewinds;
               load )
         in
-        let compare ~max_steps name =
+        let compare ?(body = "x") ~max_steps name =
           let text =
             Printf.sprintf
-              "module %s where\nopen import Common\nid : T → T\nid x = x\n" name
+              "module %s where\nopen import Common\nid : T → T\nid x = %s\n"
+              name body
           in
           let syntax =
             Result.get_ok
@@ -304,26 +320,42 @@ bad = '\xd800'
         equal_int ~expected:1 !rewinds;
         dependency := "module Bridge where\npostulate T : Set\n";
         accept "Restored";
-        equal_int ~expected:3 !validations
+        equal_int ~expected:3 !validations;
+        require
+          (Result.is_error
+             (compare ~body:"unknown" ~max_steps:100_000 "Invalid"))
+          "a restored import hid an invalid declaration in the root";
+        equal_int ~expected:2 !rewinds;
+        dependency_path := Some "alternate/Bridge.agda";
+        accept "Moved";
+        equal_int ~expected:3 !rewinds;
+        dependency_path := None;
+        require
+          (Result.is_error (compare ~max_steps:100_000 "Missing"))
+          "a cached import used a dependency that is no longer available";
+        equal_int ~expected:4 !rewinds
       in
       exercise (Check.from_syntax_cached (Check.import_cache ()));
       exercise (Check.from_syntax_serial (Check.serial_import_cache ())));
   it "should check imports that exceed the cache capacity without saving them"
     (fun () ->
-      let cache = Check.import_cache () in
+      let support =
+        List.init 256 (Printf.sprintf "import Support%d\n") |> String.concat ""
+      in
       let load name =
-        let padding =
-          if name = "Large" then "--" ^ String.make (1024 * 1024) 'x' ^ "\n"
-          else ""
+        let header = "module " ^ name ^ " where\n" in
+        let definition = "U : Set₁\nU = Set\n" in
+        let text =
+          if name = "Large" then
+            "--" ^ String.make (1024 * 1024) 'x' ^ "\n" ^ header ^ definition
+          else if name = "Many" then header ^ support ^ definition
+          else if String.starts_with ~prefix:"Support" name then header
+          else header ^ definition
         in
-        let source =
-          Source.of_string
-            (padding ^ "module " ^ name ^ " where\nU : Set₁\nU = Set\n")
-        in
-        Check.Loaded (name ^ ".agda", source)
+        Check.Loaded (name ^ ".agda", Source.of_string text)
       in
       let speculate () = fail "a refused cache entry was restored" in
-      let check name root =
+      let check from_cache name root =
         let syntax =
           Source.of_string
             ("module " ^ root ^ " where\nopen import " ^ name
@@ -331,16 +363,22 @@ bad = '\xd800'
           |> Check.scan |> Result.get_ok |> Check.parse |> Result.get_ok
         in
         let result =
-          Check.from_syntax_cached cache ~max_steps:100_000
-            ~path:(root ^ ".agda") ~load ~speculate syntax
+          from_cache ~max_steps:100_000 ~path:(root ^ ".agda") ~load ~speculate
+            syntax
         in
         equal_int ~expected:1 (Check.declarations (Result.get_ok result))
       in
-      check "Large" "First";
-      check "Large" "Second";
-      for index = 0 to 8 do
-        check ("Imported" ^ string_of_int index) "Root"
-      done);
+      let exercise from_cache =
+        List.iter
+          (fun name ->
+            List.iter (check from_cache name) [ "First"; "Second"; "Third" ])
+          [ "Large"; "Many" ];
+        for index = 0 to 8 do
+          check from_cache ("Imported" ^ string_of_int index) "Root"
+        done
+      in
+      exercise (Check.from_syntax_cached (Check.import_cache ()));
+      exercise (Check.from_syntax_serial (Check.serial_import_cache ())));
   it "should keep erasure available to syntax consumers and refuse checking"
     (fun () ->
       let text = "variable\n  @0 ℓ : Level\nf : Set\nf = f" in

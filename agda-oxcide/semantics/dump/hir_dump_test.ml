@@ -127,6 +127,7 @@ second = same
           ("x⟨", "@\"x⟨.id\"");
           ("x⟩", "@\"x⟩.id\"");
           ("x\u{00a0}", "@\"x\u{00a0}.id\"");
+          ("x\u{200d}", "@\"x\\u{200d}.id\"");
         ]
       in
       List.iter
@@ -352,10 +353,24 @@ opened = refl
         (Hir_dump.render ~max_nodes:2 result);
       assert_eq ~expected:(Error Hir_dump.Depth_limit)
         (Hir_dump.render ~max_depth:1 result));
+  it "should print the omega universe of a checked axiom" (fun () ->
+      let text =
+        checked
+          "module Demo where\n\
+           open import Agda.Primitive\n\
+           postulate Large : Setω\n"
+        |> rendered
+      in
+      require
+        (List.mem "axiom @Demo.Large : Setω[0]"
+           (String.split_on_char '\n' text))
+        "the omega universe was omitted from the axiom type");
   it "should reject invalid budget overrides" (fun () ->
       let result = checked "module Demo where\n" in
       invalid_argument (fun () ->
           ignore (Hir_dump.render ~max_bytes:(-1) result));
+      invalid_argument (fun () ->
+          ignore (Hir_dump.render ~max_bytes:((1024 * 1024) + 1) result));
       invalid_argument (fun () ->
           ignore (Hir_dump.render ~max_nodes:(-1) result));
       invalid_argument (fun () ->
