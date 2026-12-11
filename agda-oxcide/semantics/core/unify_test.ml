@@ -439,8 +439,8 @@ let () =
     (fun () ->
       let st = create () in
       let binder = explicit "" in
-      let partial name domain body =
-        let type_ = Pi (binder, set, Pi (binder, domain, set)) in
+      let partial ?(last = binder) ?(result = set) name domain body =
+        let type_ = Pi (binder, set, Pi (last, domain, result)) in
         let id =
           add_global st ~name ~type_ ~type_value:(eval st [] type_)
             (Function
@@ -456,9 +456,18 @@ let () =
       let same = partial "same" set (Var 1) in
       let different = partial "different" set (Var 0) in
       let other_domain = partial "other_domain" (Var 0) (Var 1) in
+      let irrelevant =
+        partial ~last:{ binder with irrelevant = true } "irrelevant" set (Var 1)
+      in
       assert_eq ~expected:true (Unify.convertible st 1 left same);
       assert_eq ~expected:false (Unify.convertible st 1 left different);
-      assert_eq ~expected:false (Unify.convertible st 1 left other_domain));
+      assert_eq ~expected:false (Unify.convertible st 1 left other_domain);
+      assert_eq ~expected:false (Unify.convertible st 1 left irrelevant);
+      assert_eq ~expected:false (Unify.convertible st 1 irrelevant left);
+      let result = Pi (binder, set, set) in
+      let captured = partial ~result "captured" set (Lam (binder, Var 2)) in
+      let bound = partial ~result "bound" set (Lam (binder, Var 0)) in
+      assert_eq ~expected:false (Unify.convertible st 1 captured bound));
   it
     "should ensure that a repeated variable is an argument the solution ignores"
     (fun () ->
@@ -1068,6 +1077,51 @@ let () =
         (Unify.convertible st 2 inferred_type
            (VDef (pair, [ EApp scope; EApp scope ])))
         "the inferred type was not updated with its parameter");
+  it "should retain a lambda binder when restricting a datatype argument"
+    (fun () ->
+      let check ~frozen =
+        let st = create ~max_steps:4096 () in
+        let pair = datatype_family st in
+        let type_ =
+          Pi
+            ( explicit "A",
+              set,
+              Pi (explicit "family", Pi (explicit "B", set, set), set) )
+        in
+        let shape =
+          add_global st ~name:"Shape" ~type_ ~type_value:(eval st [] type_)
+            (Datatype { (datatype_info st pair) with constructors = [||] })
+        in
+        let x = variable 0 and outside = variable 1 in
+        let inferred = fresh_meta st and family = fresh_meta st in
+        if frozen then freeze_meta st family;
+        let inferred = VFlex (inferred, [ EApp x ]) in
+        let binder = explicit "B" in
+        let lambda =
+          eval st
+            [ x; outside; VFlex (family, []) ]
+            (Lam (binder, App (App (App (Var 3, Var 1), Var 2), Var 0)))
+        in
+        let expected = VDef (shape, [ EApp lambda; EApp x ]) in
+        if frozen then (
+          Unify.equate st 2 inferred expected;
+          assert_eq ~expected:false (meta_solved st family);
+          equal_int ~expected:2 (meta_count st);
+          equal_int ~expected:1 (List.length (postponed st)))
+        else (
+          assert_eq ~expected:true (Unify.try_equate st 2 inferred expected);
+          let input =
+            VFlex (family, [ EApp (variable 2); EApp outside; EApp x ])
+          in
+          assert_eq ~expected:true (Unify.try_equate st 3 input (variable 2));
+          let identity = eval st [] (Lam (binder, Var 0)) in
+          let shape_of_identity = VDef (shape, [ EApp identity; EApp x ]) in
+          assert_eq ~expected:true
+            (Unify.convertible st 2 inferred shape_of_identity);
+          assert_eq ~expected:[] (postponed st))
+      in
+      check ~frozen:false;
+      check ~frozen:true);
   it "should restore a pruned datatype argument after a failed trial" (fun () ->
       let st = create () in
       let pair = datatype_family st in
@@ -1463,6 +1517,44 @@ let () =
         (Unify.convertible st 1 applied zero_level)
         "a level was not solved";
       mismatch (fun () -> Unify.equate st 1 a (suc a)));
+  it "should solve a level while retaining the constructor argument position"
+    (fun () ->
+      let st = create ~max_steps:4096 () in
+      let _, choice = selection st in
+      let a = variable 1 in
+      let goal meta choice level = VFlex (meta, [ EApp level; EApp choice ]) in
+      let successor = Eval.level_successor st in
+      let expected = successor a in
+      let meta = fresh_meta st in
+      assert_eq ~expected:true
+        (Unify.try_equate st 2 (goal meta choice a) expected);
+      equal_int ~expected:1 (solved_count st);
+      assert_eq ~expected:true
+        (Unify.convertible st 2 (goal meta (variable 0) a) expected);
+      let frozen = fresh_meta st in
+      freeze_meta st frozen;
+      assert_eq ~expected:Unify.Waits
+        (Unify.probe_equate st 2 (goal frozen choice a) expected);
+      let missing = fresh_meta st in
+      assert_eq ~expected:Unify.Waits
+        (Unify.probe_equate st 2 (goal missing choice a)
+           (successor (variable 0)));
+      let record, _ =
+        record_fixture st ~name:"LevelRecord" ~parameters:0 set
+          (fun id -> Pi (explicit "level", Def level_type, Def id))
+          [
+            ( "level",
+              false,
+              fun id -> Pi (explicit "self", Def id, Def level_type) );
+          ]
+      in
+      let projection = (datatype_info st record).projections.(0) in
+      let projected = VRigid (1, [ EProj (0, projection) ]) in
+      let with_projection = fresh_meta st in
+      assert_eq ~expected:Unify.Waits
+        (Unify.probe_equate st 2
+           (goal with_projection choice projected)
+           (successor projected)));
   it "should subtract a successor only when every level component admits it"
     (fun () ->
       let st = create () in

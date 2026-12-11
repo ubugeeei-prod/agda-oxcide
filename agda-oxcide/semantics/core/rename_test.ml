@@ -86,6 +86,26 @@ let () =
       let projection = VRigid (35, [ EProj (1, 101) ]) in
       compare_pattern ~level:36 (projection :: arguments)
         [ projection; variable 35; variable 0 ]);
+  it
+    "should preserve the outer argument and both new binders in a dense context"
+    (fun () ->
+      let st = create ~max_depth:16 () in
+      let meta = fresh_meta st in
+      let arguments = spine (List.init 32 (fun n -> variable (n + 4))) in
+      let outer = explicit "outer" and inner = explicit "inner" in
+      let value =
+        Eval.eval st
+          [ variable 33 ]
+          (Lam (outer, Pi (inner, Var 1, App (Var 1, Var 0))))
+      in
+      let expected = Lam (outer, Pi (inner, Var 3, App (Var 1, Var 0))) in
+      for _ = 1 to 10 do
+        match Rename.rename_pattern st meta 36 arguments value with
+        | Some { arity; body } ->
+            assert_eq ~expected:(32, expected) (arity, body)
+        | None -> fail "expected a dense pattern"
+      done;
+      assert_eq ~expected:0 (depth st));
   it "should keep the dense position table off the GC heap" (fun () ->
       let st = create () in
       let meta = fresh_meta st in
@@ -211,6 +231,50 @@ let () =
         (Rename.position 0 [ (0, Rename.repeated); (1, 1); (0, 0) ]
         = This Rename.repeated)
         "the repeated variable still has a position");
+  it "should keep projections distinct across adjacent variable slots"
+    (fun () ->
+      let st = create () in
+      let meta = fresh_meta st in
+      let projection slot field = VRigid (slot, [ EProj (field, 100) ]) in
+      let last = projection 2 4095 and next = projection 3 0 in
+      let check arguments expected =
+        let value = VCon (7, [ variable 4; next; last ]) in
+        let actual =
+          match Rename.rename_pattern st meta 5 (spine arguments) value with
+          | Some { arity; body } -> Some (arity, body)
+          | None -> None
+        in
+        assert_eq ~expected actual
+      in
+      check
+        [ last; next; variable 4 ]
+        (Some (3, App (App (App (Con 7, Var 2), Var 1), Var 0)));
+      check
+        [ next; last; variable 4 ]
+        (Some (3, App (App (App (Con 7, Var 1), Var 2), Var 0)));
+      check [ last; variable 4; variable 2 ] None;
+      check [ variable 2; variable 4; last ] None;
+      check [ last; next; last ] None;
+      let outside = spine [ projection 2 4096 ] in
+      assert_eq ~expected:true
+        (match Rename.rename_pattern st meta 5 outside (VLit (Nat 0)) with
+        | None -> true
+        | Some _ -> false));
+  it "should keep eliminations after a projected pattern argument" (fun () ->
+      let st = create () in
+      let meta = fresh_meta st in
+      let projected = VRigid (2, [ EProj (4095, 100) ]) in
+      let value =
+        VRigid (2, [ EProj (1, 101); EApp (variable 4); EProj (4095, 100) ])
+      in
+      match
+        Rename.rename_pattern st meta 5 (spine [ projected; variable 4 ]) value
+      with
+      | Some { arity; body } ->
+          assert_eq
+            ~expected:(2, Proj (App (Var 1, Var 0), 1, 101))
+            (arity, body)
+      | None -> fail "expected a projected pattern");
   it "should ensure that a frozen metavariable is an argument like a variable"
     (fun () ->
       let st = create () in
@@ -227,6 +291,35 @@ let () =
       require
         (Rename.frozen_key frozen < Rename.projected_key 1000 4095)
         "the key of a frozen metavariable is below every other key");
+  it "should distinguish two frozen arguments and reject a repeated one"
+    (fun () ->
+      let st = create () in
+      let meta = fresh_meta st in
+      let first = fresh_meta st and second = fresh_meta st in
+      freeze_meta st first;
+      freeze_meta st second;
+      let first_arg = VFlex (first, []) and second_arg = VFlex (second, []) in
+      let convert arguments value =
+        match Rename.rename_pattern st meta 1 (spine arguments) value with
+        | Some { arity; body } -> Some (arity, body)
+        | None -> None
+      in
+      assert_eq
+        ~expected:(Some (3, Var 2))
+        (convert [ first_arg; variable 0; second_arg ] first_arg);
+      assert_eq
+        ~expected:(Some (3, Var 0))
+        (convert [ first_arg; variable 0; second_arg ] second_arg);
+      assert_eq ~expected:None (convert [ first_arg; first_arg ] first_arg);
+      require
+        (Rename.frozen_key second < Rename.projected_key 1000 4095)
+        "the second frozen argument must also have a reserved key");
+  it "should stop renaming at the depth budget" (fun () ->
+      let st = create ~max_depth:0 () in
+      let meta = fresh_meta st in
+      raises ~expected:"depth budget"
+        ~matches:(function Resource_exhausted Depth -> true | _ -> false)
+        (fun () -> ignore (Rename.rename_full st meta 0 (VLit (Nat 0)))));
   it "should ensure that a value is renamed into the parameters of a solution"
     (fun () ->
       let st = create () in
