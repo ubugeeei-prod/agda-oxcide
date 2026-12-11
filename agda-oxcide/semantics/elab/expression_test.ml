@@ -219,6 +219,40 @@ bad : Q true ≡ Q false
 bad = refl
 |};
         ]);
+  it "should compare proofs of a proposition as equal" (fun () ->
+      (* Upstream's [compareIrrelevant]: any two proofs agree, and a
+         metavariable among them is solved when it can be. *)
+      let options = "{-# OPTIONS --prop #-}\n" in
+      accepts ~options
+        {|
+record Box (A : Prop) (x : A) : Set where
+  constructor box
+
+postulate
+  P : Prop
+  p1 p2 : P
+
+foo : {c : P} → Box P c → Set₁
+foo _ = Set
+
+solved : Box P p1 → Set₁
+solved b = foo b
+
+given : Box P p1 → Set₁
+given b = foo {p2} b
+
+boxes : Box P p1 ≡ Box P p2
+boxes = refl
+|};
+      rejects ~options
+        {|
+record Box (A : Set) (x : A) : Set where
+  constructor box
+
+bad : Box Bool true ≡ Box Bool false
+bad = refl
+|}
+        "!=<");
   it "should scope shared binder types outside the whole typed group" (fun () ->
       accepts
         {|

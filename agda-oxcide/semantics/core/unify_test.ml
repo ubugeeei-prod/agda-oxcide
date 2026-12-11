@@ -2381,6 +2381,33 @@ let () =
       let blocker = fresh_meta st in
       mismatch (fun () ->
           compare (call blocker (variable 1)) (call blocker (variable 2))));
+  it "should take proofs of a proposition as equal" (fun () ->
+      let st = create ~max_steps:4096 () in
+      let prop = Sort (Proposition (Def level_zero)) in
+      let axiom name type_ =
+        add_global st ~name ~type_ ~type_value:(eval st [] type_) Axiom
+      in
+      (* [P : Set → Prop], [Q : Set → Set], and slot 0 is [R : Prop]. *)
+      let p = axiom "P" (Pi (explicit "A", set, prop)) in
+      let q = axiom "Q" (Pi (explicit "A", set, set)) in
+      let variable_type _ = VSort (VProposition zero_level) in
+      let compare type_ left right =
+        Unify.equate_argument st ~variable_type 3 type_ left right
+      in
+      let at head = VDef (head, [ EApp set_value ]) in
+      compare (at p) (variable 1) (variable 2);
+      compare (VRigid (0, [])) (variable 1) (variable 2);
+      mismatch (fun () -> compare (at q) (variable 1) (variable 2));
+      mismatch (fun () ->
+          compare
+            (VDef (p, [ EApp set_value; EApp set_value ]))
+            (variable 1) (variable 2));
+      (* A metavariable among the proofs is solved, also inside the
+         evidence wrapper. *)
+      let meta = fresh_meta st in
+      let proof = at q in
+      compare (at p) (VDef (erased, [ EApp (VFlex (meta, [])) ])) proof;
+      assert_eq ~expected:true (Unify.convertible st 3 (VFlex (meta, [])) proof));
   it "should synthesize singleton sections with relevant and erased fields"
     (fun () ->
       let st = create ~max_steps:4096 () in

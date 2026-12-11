@@ -1925,19 +1925,139 @@ let singleton_term st level type_ =
   in
   if eta_unit_type st level type_ then Some (construct level type_) else None
 
+(* Roll back assignments, new metavariables, and delayed constraints unless
+   a caller commits a successful run. [run] raises [Mismatch] for a definite
+   failure. The work spent stays in the step budget. *)
+type trial = Fits | Different | Waits
+
+let trial ~commit st run =
+  (* A trial may run inside another; what an inner trial commits is undone
+     with the outer one. *)
+  let outer = st.solution_trail in
+  let count = st.meta_count and solved = st.solved in
+  let postponed = st.postponed and depth = st.depth and origin = st.origin in
+  let rollback () =
+    List.iter
+      (fun (meta, previous) -> st.metas.(meta).solution <- previous)
+      (Option.get st.solution_trail);
+    if st.meta_count > count then
+      Array.fill st.metas count (st.meta_count - count) (dummy_meta ());
+    st.meta_count <- count;
+    st.solved <- solved;
+    st.postponed <- postponed;
+    st.depth <- depth;
+    st.origin <- origin;
+    st.solution_trail <- outer
+  in
+  st.solution_trail <- Some [];
+  match run () with
+  | () when st.postponed == postponed ->
+      if commit then
+        match outer with
+        | None -> st.solution_trail <- None
+        | Some earlier ->
+            st.solution_trail <- Some (Option.get st.solution_trail @ earlier)
+      else rollback ();
+      Fits
+  | () ->
+      rollback ();
+      Waits
+  | exception Mismatch ->
+      rollback ();
+      Different
+  | exception error ->
+      rollback ();
+      raise error
+
+(* Upstream's [solveAwakeConstraints], run where a trial has just solved
+   metavariables: a postponed equation that is now definitely false makes
+   the trial fail. What a retried equation solves is kept with the trial;
+   an equation that still waits is left as it was. *)
+(* Run [retried] on a postponed equation at the inversion depth where it
+   was postponed. *)
+let resume st (equation : postponed) (retried @ local) =
+  let depth = st.inversion_depth in
+  st.inversion_depth <- equation.inversion;
+  match retried () with
+  | result ->
+      st.inversion_depth <- depth;
+      result
+  | exception error ->
+      st.inversion_depth <- depth;
+      raise error
+
+let wake st =
+  List.iter
+    (fun (equation : postponed) ->
+      tick st;
+      match
+        trial ~commit:true st (fun () ->
+            resume st equation (fun () ->
+                unify st true equation.level equation.left equation.right))
+      with
+      | Different -> raise Mismatch
+      | Fits | Waits -> ())
+    (List.rev st.postponed)
+
+let try_equate_mode ~commit st level left right =
+  trial ~commit st (fun () -> unify st true level left right)
+
+let try_equate st level left right =
+  try_equate_mode ~commit:true st level left right = Fits
+
+let probe_equate st level left right =
+  try_equate_mode ~commit:false st level left right
+
+(* Whether [type_] is a proposition: a neutral type whose head's type, applied
+   to its arguments, ends in [Prop ℓ] or [Propω]. *)
+let proposition st ~(variable_type @ local) level type_ =
+  let rec result type_ = function
+    | [] -> Some type_
+    | EApp argument :: rest -> (
+        tick st;
+        match force st type_ with
+        | VPi (_, _, codomain) -> result (instantiate st codomain argument) rest
+        | _ -> None)
+    | EProj _ :: _ -> None
+  in
+  let ends_in_prop head_type spine =
+    match result head_type (List.rev spine) with
+    | Some type_ -> (
+        match force st type_ with
+        | VSort (VProposition _ | VProposition_omega _) -> true
+        | _ -> false)
+    | None -> false
+  in
+  match force st type_ with
+  | VDef (id, spine) | VBlocked (id, spine, _) ->
+      ends_in_prop (global st id).type_value spine
+  | VRigid (variable, spine) when variable >= 0 && variable < level ->
+      ends_in_prop (variable_type variable) spine
+  | _ -> false
+
 (* Compare already checked arguments at their common type. Constructor
    parameters come from that type, and arguments determine the types of
    later fields. As upstream's [compareElims], two applications of the
    same variable or definition compare their arguments at the head's
    domains, so arguments of a singleton type are equal. [variable_type]
-   gives the type of a variable in scope. This path does not assign
-   metavariables. *)
+   gives the type of a variable in scope. Otherwise this path does not
+   assign metavariables, except as upstream's [compareIrrelevant]: two
+   proofs of a proposition are equal, and a metavariable among them is
+   solved when it can be. *)
 let rec equate_argument st ~(variable_type @ local) level type_ left right =
   if not (same st level left right) then (
     tick st;
     enter st;
     let left_value = force st left and right_value = force st right in
     (match (left_value, right_value) with
+    | _ when proposition st ~variable_type level type_ ->
+        (* A proof may stand inside the evidence wrapper. *)
+        let proof value =
+          match force st value with
+          | VDef (id, [ EApp inner ]) when id = erased -> inner
+          | value -> value
+        in
+        ignore (try_equate st level (proof left) (proof right))
     | VRigid (left, _), VRigid (right, _)
       when left >= 0 && left < level && right >= 0 && right < level
            && eta_unit_type st level type_ ->
@@ -2052,89 +2172,6 @@ let equate_types st ~(variable_type @ local) level left right =
       with Mismatch ->
         st.depth <- depth;
         raise Mismatch)
-
-(* Roll back assignments, new metavariables, and delayed constraints unless
-   a caller commits a successful run. [run] raises [Mismatch] for a definite
-   failure. The work spent stays in the step budget. *)
-type trial = Fits | Different | Waits
-
-let trial ~commit st run =
-  (* A trial may run inside another; what an inner trial commits is undone
-     with the outer one. *)
-  let outer = st.solution_trail in
-  let count = st.meta_count and solved = st.solved in
-  let postponed = st.postponed and depth = st.depth and origin = st.origin in
-  let rollback () =
-    List.iter
-      (fun (meta, previous) -> st.metas.(meta).solution <- previous)
-      (Option.get st.solution_trail);
-    if st.meta_count > count then
-      Array.fill st.metas count (st.meta_count - count) (dummy_meta ());
-    st.meta_count <- count;
-    st.solved <- solved;
-    st.postponed <- postponed;
-    st.depth <- depth;
-    st.origin <- origin;
-    st.solution_trail <- outer
-  in
-  st.solution_trail <- Some [];
-  match run () with
-  | () when st.postponed == postponed ->
-      if commit then
-        match outer with
-        | None -> st.solution_trail <- None
-        | Some earlier ->
-            st.solution_trail <- Some (Option.get st.solution_trail @ earlier)
-      else rollback ();
-      Fits
-  | () ->
-      rollback ();
-      Waits
-  | exception Mismatch ->
-      rollback ();
-      Different
-  | exception error ->
-      rollback ();
-      raise error
-
-(* Upstream's [solveAwakeConstraints], run where a trial has just solved
-   metavariables: a postponed equation that is now definitely false makes
-   the trial fail. What a retried equation solves is kept with the trial;
-   an equation that still waits is left as it was. *)
-(* Run [retried] on a postponed equation at the inversion depth where it
-   was postponed. *)
-let resume st (equation : postponed) (retried @ local) =
-  let depth = st.inversion_depth in
-  st.inversion_depth <- equation.inversion;
-  match retried () with
-  | result ->
-      st.inversion_depth <- depth;
-      result
-  | exception error ->
-      st.inversion_depth <- depth;
-      raise error
-
-let wake st =
-  List.iter
-    (fun (equation : postponed) ->
-      tick st;
-      match
-        trial ~commit:true st (fun () ->
-            resume st equation (fun () ->
-                unify st true equation.level equation.left equation.right))
-      with
-      | Different -> raise Mismatch
-      | Fits | Waits -> ())
-    (List.rev st.postponed)
-
-let try_equate_mode ~commit st level left right =
-  trial ~commit st (fun () -> unify st true level left right)
-
-let try_equate st level left right =
-  try_equate_mode ~commit:true st level left right = Fits
-
-let probe_equate st level left right =
-  try_equate_mode ~commit:false st level left right
 
 (* Retry postponed equations until none makes progress. A definite failure
    returns the offending equation; undecided ones stay postponed. *)
