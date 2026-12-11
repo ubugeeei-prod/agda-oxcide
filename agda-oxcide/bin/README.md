@@ -20,13 +20,14 @@ the saved ones. Each file pays the original input bytes and recorded import
 steps. See the [checked import decision](../../.x/decisions/0216_parallel_checked_imports.md).
 
 Input uses a reusable byte buffer and the owned text buffer without a temporary
-string per read. Defaults bound each file to 16 MiB, aggregate source to 64 MiB,
-file count to 1024, and shared checking work to one hundred million steps. Reading verifies
-EOF even at the exact byte limit. Source checking runs in the agx process.
+string per read. Defaults bound each file to 16 MiB, aggregate source to
+64 MiB, file count to 1024, and shared checking work to one hundred million
+steps. Reading verifies EOF even at the exact byte limit. Source checking runs
+in the agx process.
 
-Source diagnostics default to the owned rich renderer. Use `--diagnostics compact`
-for a single-line, low-token view or `--diagnostics json` for schema-1 records
-on stderr. The same byte origins, source owners, and exit codes back every view.
+Source diagnostics default to the owned rich renderer. Use
+`--diagnostics compact` for a single-line, low-token view or
+`--diagnostics json` for schema-1 records on stderr. The same byte origins, source owners, and exit codes back every view.
 `--color auto|always|never` controls rich ANSI styling; compact and JSON never
 contain ANSI. Imported errors show the original imported snapshot without
 re-reading it. Lint diagnostics include their proposed edits in the same model.
@@ -70,9 +71,9 @@ See [the LSP implementation](../lsp/README.md) for capabilities and bounds.
 
 `agx dump lossless FILE` writes the token tree and concrete syntax.
 `agx dump hir FILE` writes the checked semantic environment. Both write a
-versioned UTF-8 document to stdout. A rejected lossless
-parse still exposes its tokens on stdout and reports the diagnostic on stderr
-with exit status 1. HIR requires a successful check.
+versioned UTF-8 document to stdout. A rejected lossless parse still exposes its
+tokens on stdout and reports the diagnostic on stderr with exit status 1. HIR
+requires a successful check.
 
 `agx dump clif FILE` checks the entire source and lowers its top-level `main`.
 It handles the closed Boolean and bounded Nat subsets described in the
