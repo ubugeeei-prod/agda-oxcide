@@ -309,6 +309,13 @@ The [option flag comparison](history/2026_12_11_option_flags/README.md)
 measures finding assigned options without polymorphic comparison.
 The [third release-profile comparison](history/2026_12_11_perf_round_three_release/README.md)
 measures the round's seven changes together, including the language server.
+The [regression bisect](history/2026_12_12_regression_bisect/README.md)
+attributes the instruction growth after `6424393` to commits, and measures
+the cost of the features that landed on 2026-12-11.
+The [option default comparison](history/2026_12_12_option_defaults/README.md)
+measures reading an option without copying the option table.
+The [module-application copy comparison](history/2026_12_12_applied_copy_table/README.md)
+measures recording module-application copies in a dense table.
 
 ## Continuous collection
 
