@@ -72,8 +72,12 @@ does not advertise or claim asynchronous cancellation.
 Each module has a safe model beside it. `lsp` proves that an exited session
 processes nothing, that exit code 0 is reached only from the shutdown phase,
 and that the code is 0 or 1. `sync` proves that versions never go back, that a
-stale or repeated message changes nothing, and that a range uses the current
-snapshot within a batch. `document_imports` models overlay precedence and
+stale or repeated message changes nothing, that a range uses the current
+snapshot within a batch, and that splicing UTF-8 bytes at the converted
+offsets of UTF-16 range edits leaves the UTF-8 of the client's text, so a
+sequence of edits gives what a full replacement would send. A randomized
+differential test in `sync_test.ml` checks the native edits against an
+independent reference. `document_imports` models overlay precedence and
 ordered search. `wire` proves that bounded text stays within its budget, is a prefix of
 the text, and is the whole text when it fits. `outline` proves that the flat
 outline preserves source order and lists every declared name once. `edits`
