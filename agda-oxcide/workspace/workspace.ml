@@ -85,17 +85,7 @@ let check_size workspace ~replacing source =
     raise (Resource_exhausted Total_bytes)
 
 let tooling_limit () =
-  Error
-    {
-      Check.kind = Check.Resource;
-      source = None;
-      file = None;
-      start = 0;
-      length = 0;
-      line = 1;
-      column = 1;
-      message = "tooling resource budget exhausted";
-    }
+  Error (Check.resource_diagnostic "tooling resource budget exhausted")
 
 let with_tokens tokens action =
   Result.bind tokens (fun tokens ->

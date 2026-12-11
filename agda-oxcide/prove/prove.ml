@@ -98,17 +98,7 @@ let search ?(max_search = 4096) ?(max_goals = 64) check =
         in
         Ok { checked; solutions; remaining_search = !remaining }
   with Search_limit ->
-    Error
-      {
-        Check.kind = Check.Resource;
-        source = None;
-        file = None;
-        start = 0;
-        length = 0;
-        line = 1;
-        column = 1;
-        message = "proof search or output budget exhausted";
-      }
+    Error (Check.resource_diagnostic "proof search or output budget exhausted")
 
 let run ?max_bytes ?max_steps ?max_search ?max_goals ?path ?load source =
   search ?max_search ?max_goals (fun solve ->

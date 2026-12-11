@@ -175,18 +175,19 @@ let lexical_diagnostic tokens =
         }
   | [] -> None
 
-let exhausted message =
-  Error
-    {
-      kind = Resource;
-      source = None;
-      file = None;
-      start = 0;
-      length = 0;
-      line = 1;
-      column = 1;
-      message;
-    }
+let resource_diagnostic message =
+  {
+    kind = Resource;
+    source = None;
+    file = None;
+    start = 0;
+    length = 0;
+    line = 1;
+    column = 1;
+    message;
+  }
+
+let exhausted message = Error (resource_diagnostic message)
 
 let guard action =
   try action () with

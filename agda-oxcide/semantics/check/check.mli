@@ -127,3 +127,6 @@ end
 val scan : ?max_bytes:int -> Source.t -> (Lex.t, diagnostic) result
 val parse : Lex.t -> (Parse.t, diagnostic) result
 val lexical_diagnostic : Lex.t -> diagnostic option
+
+val resource_diagnostic : string -> diagnostic
+(** A [Resource] failure that has no source position. *)
