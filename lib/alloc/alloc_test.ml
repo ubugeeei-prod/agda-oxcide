@@ -41,6 +41,23 @@ let () =
             [ 1; 2; 4; 8; 16; 128 ]
         done
       done);
+  it "should pad by the remainder that the padding model assumes" (fun () ->
+      (* Conformance with `Padding` in alloc.agda: for a power-of-two
+         alignment, -used land (alignment - 1) is the remainder form. *)
+      let alignments = List.init 21 (fun shift -> 1 lsl shift) in
+      let used =
+        List.init 4097 Fun.id
+        @ [ Sys.max_string_length - 1; Sys.max_string_length; max_int / 2 ]
+      in
+      List.iter
+        (fun alignment ->
+          List.iter
+            (fun used ->
+              equal_int
+                ~expected:((alignment - (used mod alignment)) mod alignment)
+                (-used land (alignment - 1)))
+            used)
+        alignments);
   it "should ensure that reset returns the whole capacity" (fun () ->
       let arena = Alloc.create ~capacity:8 in
       let _ = Alloc.alloc arena ~size:8 ~alignment:1 in
