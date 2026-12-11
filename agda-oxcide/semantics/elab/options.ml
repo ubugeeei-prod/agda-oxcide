@@ -371,6 +371,9 @@ let take_argument options name argument =
 
 let rec words options = function
   | [] -> Ok options
+  (* As in Agda's [getOpt], [--] ends the options; no word may follow. *)
+  | [ "--" ] -> Ok options
+  | "--" :: word :: _ -> Error ("Bad option in pragma: " ^ word)
   | word :: rest
     when String.length word >= 2 && word.[0] = '-' && word.[1] = '-' -> (
       let body = String.sub word 2 (String.length word - 2) in
