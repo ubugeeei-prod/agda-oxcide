@@ -53,6 +53,27 @@ split-preserves : (no yes : Leaf) (value : Bool) →
 split-preserves no yes false = leaf-preserves no false
 split-preserves no yes true = leaf-preserves yes true
 
+-- A closed expression can feed one selector's result to another selector.
+data Expression : Set where
+  bool : Bool → Expression
+  apply : Leaf → Leaf → Expression → Expression
+
+evaluate : Expression → Bool
+evaluate (bool value) = value
+evaluate (apply no yes argument) = select no yes (evaluate argument)
+
+native-evaluate : Expression → Word
+native-evaluate (bool value) = encode value
+native-evaluate (apply no yes argument) =
+  native-select no yes (native-evaluate argument)
+
+expression-preserves : (expression : Expression) →
+  native-evaluate expression ≡ encode (evaluate expression)
+expression-preserves (bool value) = refl
+expression-preserves (apply no yes argument)
+  rewrite expression-preserves argument =
+    split-preserves no yes (evaluate argument)
+
 -- Reserve 15 command words for the entry and a literal return. Each visited
 -- expression contributes at most 25 more for the largest selector.
 _ : 15 + 25 * 256 + 1777 ≡ 8192

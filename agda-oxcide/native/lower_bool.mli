@@ -15,5 +15,9 @@ val lower : Check.t -> entry:int -> (t, error) result
 val run : t -> (bool, error) result
 (** Verify and execute the bounded native function. *)
 
+val object_code : t -> (string, error) result
+(** Verify and emit a host object exporting [agx_entry]. The entry takes no
+    arguments and returns the Boolean as an I64 zero or one. *)
+
 val dump : t -> (string, error) result
 (** Produce a human-readable CLIF dump using the pinned Cranelift writer. *)

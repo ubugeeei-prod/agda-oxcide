@@ -137,6 +137,10 @@ let run native =
         Error (Backend_error "native Boolean result outside its representation")
   with Cranelift.Error message -> Error (Backend_error message)
 
+let object_code native =
+  try Ok (Cranelift.object_code native.program ~entry:native.entry)
+  with Cranelift.Error message -> Error (Backend_error message)
+
 let dump native =
   try Ok (Cranelift.dump native.program ~entry:native.entry)
   with Cranelift.Error message -> Error (Backend_error message)

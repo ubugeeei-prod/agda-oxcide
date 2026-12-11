@@ -64,6 +64,7 @@
   agx-native.lower_bool
   agx-semantics.check
   agx-text-source
+  agx-exec
   agx-test)
  (deps lower_bool.agda))
 

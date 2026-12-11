@@ -47,6 +47,38 @@ let () =
           ("two-flips", true);
           ("const-selected", true);
         ]);
+  it "should link host objects for both checked Boolean outcomes" (fun () ->
+      let checked = Lazy.force model in
+      List.iter
+        (fun (name, expected) ->
+          let native = lower checked ("lower_bool." ^ name) in
+          let bytes =
+            match Lower_bool.object_code native with
+            | Ok bytes -> bytes
+            | Error (Lower_bool.Backend_error message) -> fail message
+            | Error _ -> fail "object emission refused a lowered function"
+          in
+          Exec.with_directory (fun directory ->
+              let object_path = Filename.concat directory "value.o" in
+              let source_path = Filename.concat directory "main.c" in
+              let program = Filename.concat directory "program" in
+              Out_channel.with_open_bin object_path (fun channel ->
+                  Out_channel.output_string channel bytes);
+              Out_channel.with_open_text source_path (fun channel ->
+                  Printf.fprintf channel
+                    "#include <stdint.h>\n\
+                     extern int64_t agx_entry(void);\n\
+                     int main(void) { return agx_entry() == %d ? 0 : 1; }\n"
+                    expected);
+              let linked =
+                Exec.run [ "cc"; source_path; object_path; "-o"; program ]
+              in
+              require (linked.status = Exec.Exited 0) linked.stderr;
+              let ran = Exec.run [ program ] in
+              require
+                (ran.status = Exec.Exited 0)
+                ("linked object disagrees with Agda witness for " ^ name)))
+        [ ("alias-false", 0); ("two-flips", 1) ]);
   it "should expose the verified branch and merge in the official CLIF dump"
     (fun () ->
       let native = lower (Lazy.force model) "lower_bool.flip-true" in
