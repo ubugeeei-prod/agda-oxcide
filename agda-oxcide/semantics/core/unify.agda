@@ -44,6 +44,41 @@ iterate f (suc n) = f (iterate f n)
 partial-functions-agree : ∀ k n → iterate (add-left k) n ≡ iterate (add-right k) n
 partial-functions-agree k n = refl
 
+module DatatypeAlias where
+  data Index : ℕ → Set where
+    index : ∀ {n} → Index n
+
+  data Tagged : (n : ℕ) → Index n → Set where
+    tagged : ∀ {n i} → Tagged n i
+
+  Alias : (n : ℕ) → Index n → Set
+  Alias n i = Tagged n i
+
+  data Box (P : (n : ℕ) → Index n → Set) : Set where
+    box : Box P
+
+  alias-eta : Tagged ≡ Alias
+  alias-eta = refl
+
+  use-alias : Box Tagged → Box Alias
+  use-alias tagged-box = tagged-box
+
+  module Universe {a : Level} (A : Set a) where
+    data Family {b} (P : A → Set b) : List A → Set (a ⊔ b) where
+      family : ∀ xs → Family P xs
+
+    data With {b} (Q : List A → Set b) : Set b where
+      with-family : With Q
+
+    value : ∀ {b} {P} → With (Family {b} P)
+    value = with-family
+
+    At : List A → Set a
+    At xs = Family (λ _ → A) xs
+
+    inferred : With At
+    inferred = value
+
 length : List ℕ → ℕ
 length [] = zero
 length (_ ∷ xs) = suc (length xs)

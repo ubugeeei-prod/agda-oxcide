@@ -182,39 +182,43 @@ and unify st solving level left right =
     | _ -> raise Mismatch);
     st.depth <- st.depth - 1)
 
-(* A partially applied definition remains a neutral head until enough
-   arguments reach its case tree. Its checked telescope supplies the type
-   needed to compare two such functions on a fresh argument. *)
+(* A neutral function and a type constructor can agree at a Pi type.
+   Compare their checked telescopes and applications to a fresh argument.
+   Distinct datatype heads remain nominal. *)
 and unify_partial_functions st solving level left left_spine right right_spine =
-  let function_type id spine =
-    let entry = global st id in
-    match entry.definition with
-    | Function { tree = Some _; _ } ->
-        let consume type_ = function
-          | EApp argument -> (
-              tick st;
-              match force st type_ with
-              | VPi (_, _, closure) -> instantiate st closure argument
-              | _ -> raise Mismatch)
-          | EProj _ -> raise Mismatch
-        in
-        force st (List.fold_left consume entry.type_value (List.rev spine))
+  let left_entry = global st left and right_entry = global st right in
+  let solve_telescope =
+    match (left_entry.definition, right_entry.definition) with
+    | Function { tree = Some _; _ }, Function { tree = Some _; _ } -> false
+    (* Comparing the applied datatype can determine a universe left open
+       in its telescope, as in [Set (a ⊔ ?b)] compared with [Set a]. *)
+    | Function { tree = Some _; _ }, Datatype { defined = true; _ }
+    | Datatype { defined = true; _ }, Function { tree = Some _; _ } ->
+        solving
     | _ -> raise Mismatch
   in
-  match (function_type left left_spine, function_type right right_spine) with
+  let consume type_ = function
+    | EApp argument -> (
+        tick st;
+        match force st type_ with
+        | VPi (_, _, closure) -> instantiate st closure argument
+        | _ -> raise Mismatch)
+    | EProj _ -> raise Mismatch
+  in
+  let applied entry spine =
+    force st (List.fold_left consume entry.type_value (List.rev spine))
+  in
+  match (applied left_entry left_spine, applied right_entry right_spine) with
   | ( VPi (left_binder, left_domain, left_codomain),
       VPi (right_binder, right_domain, right_codomain) )
     when left_binder.visibility = right_binder.visibility
-         && (not (left_binder.irrelevant || right_binder.irrelevant))
-         && same st level left_domain right_domain ->
+         && not (left_binder.irrelevant || right_binder.irrelevant) ->
+      unify st solve_telescope level left_domain right_domain;
       let fresh = VRigid (level, []) in
       let inner = level + 1 in
-      if
-        not
-          (same st inner
-             (instantiate st left_codomain fresh)
-             (instantiate st right_codomain fresh))
-      then raise Mismatch;
+      unify st solve_telescope inner
+        (instantiate st left_codomain fresh)
+        (instantiate st right_codomain fresh);
       unify st solving inner
         (apply st (VDef (left, left_spine)) fresh)
         (apply st (VDef (right, right_spine)) fresh)

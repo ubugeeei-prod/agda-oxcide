@@ -468,6 +468,29 @@ let () =
       let captured = partial ~result "captured" set (Lam (binder, Var 2)) in
       let bound = partial ~result "bound" set (Lam (binder, Var 0)) in
       assert_eq ~expected:false (Unify.convertible st 1 captured bound));
+  it "should compare a partial datatype with its eta-expanded alias" (fun () ->
+      let st = create () in
+      let data = datatype_family st and other = datatype_family st in
+      let binder = explicit "" in
+      let type_ = Pi (binder, set, Pi (binder, set, set)) in
+      let alias name first second =
+        let body = App (App (Def data, Var first), Var second) in
+        add_global st ~name ~type_ ~type_value:(eval st [] type_)
+          (Function
+             {
+               tree = Some (Bind (Bind (Body body)));
+               constant = None;
+               builtin = None;
+             })
+      in
+      let applied id = Eval.apply st (VDef (id, [])) (variable 0) in
+      let family = applied data in
+      let equivalent = applied (alias "forward" 1 0) in
+      let changed = applied (alias "swap" 0 1) in
+      assert_eq ~expected:true (Unify.convertible st 1 family equivalent);
+      assert_eq ~expected:true (Unify.convertible st 1 equivalent family);
+      assert_eq ~expected:false (Unify.convertible st 1 family changed);
+      assert_eq ~expected:false (Unify.convertible st 1 family (applied other)));
   it
     "should ensure that a repeated variable is an argument the solution ignores"
     (fun () ->
