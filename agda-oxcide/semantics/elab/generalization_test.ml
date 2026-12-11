@@ -149,6 +149,28 @@ t = refl
     "should ensure that a level left open by a variable's type is generalized \
      too"
     a_level_left_open_by_a_variable's_type_is_generalized_too;
+  (* A level that a variable's type leaves open below its own binders is
+     generalized over the outer context, so each use chooses it. Pinned
+     Agda 2.8.0 accepts the module and rejects the mismatch. *)
+  it "should generalize a level left open below a variable's binders" (fun () ->
+      accepts
+        {|
+variable
+  P : (n : ℕ) → Set _
+  Q : (A : Set) → A → Set _
+f : P 0 → P 0
+f x = x
+g : {A : Set} {a : A} → Q A a → Q A a
+g x = x
+small : (R : ℕ → Set) → R 0 → R 0
+small R = f {P = R}
+large : (R : ℕ → Set₁) → R 0 → R 0
+large R = f {P = R}
+larger : (R : (A : Set) → A → Set₂) → R ℕ 0 → R ℕ 0
+larger R = g {Q = R}
+|};
+      rejects "variable P : (n : ℕ) → Set _\nf : P 0 → P 1\nf x = x\n"
+        "P 0 !=< P 1");
   it "should generalize a proposition of a generalized level" (fun () ->
       (* Pinned Agda 2.8.0 accepts this module. *)
       accepts ~options:"{-# OPTIONS --prop #-}\n"
