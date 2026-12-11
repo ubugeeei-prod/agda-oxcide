@@ -36,5 +36,5 @@ ex35_stream_eta_warning	accept	accepted
 ex36_superclass_instancefield	accept	accepted
 ex37_reject_conflicting_instancefields	reject	rejected	ch09_recordtypes/ex37_reject_conflicting_instancefields.agda:36:9: typing: unsolved instance constraint: ambiguous instances (2 candidates) for Eq A
 ex38_overlappable_instancefields	accept	accepted
-ex39_omitted_instancefield_clauses	accept	rejected	ch09_recordtypes/ex39_omitted_instancefield_clauses.agda:27:3: typing: missing type signature for _==_
+ex39_omitted_instancefield_clauses	accept	accepted
 ex40_instancefield_keyword	accept	rejected	ch09_recordtypes/ex40_instancefield_keyword.agda:14:9: typing: expected a field signature

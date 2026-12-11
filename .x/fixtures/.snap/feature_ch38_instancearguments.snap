@@ -1,16 +1,16 @@
 ex01_double_braces	accept	accepted
 ex02_it	accept	accepted
 ex03_no_candidates	reject	rejected	ch38_instancearguments/ex03_no_candidates.agda:16:9: typing: no instance found for Default Nat
-ex04_class_as_tuple_type	accept	rejected	ch38_instancearguments/ex04_class_as_tuple_type.agda:23:3: typing: missing type signature for mempty
+ex04_class_as_tuple_type	accept	accepted
 ex05_local_candidate	accept	accepted
-ex06_recursive_instances	accept	rejected	ch38_instancearguments/ex06_recursive_instances.agda:24:3: typing: missing type signature for _==_
+ex06_recursive_instances	accept	rejected	ch38_instancearguments/ex06_recursive_instances.agda:24:3: typing: termination checking failed for eqList-_==_: a recursive call does not decrease any argument
 ex07_search_depth	reject	rejected	ch38_instancearguments/ex07_search_depth.agda:22:10: typing: instance search depth exhausted (limit 500) for Eq X
 ex08_hidden_candidate	accept	accepted
 ex09_ctor_candidate	accept	accepted
 ex10_ctor_candidate_fails	reject	rejected	ch38_instancearguments/ex10_ctor_candidate_fails.agda:25:17: typing: no instance found for 1 ≡ 0
-ex11_qualified_instances	accept	rejected	ch38_instancearguments/ex11_qualified_instances.agda:17:3: typing: missing type signature for myFun
-ex12_no_qualified_instances	reject	rejected	ch38_instancearguments/ex12_no_qualified_instances.agda:17:3: typing: missing type signature for myFun
-ex13_dependent_instances	accept	rejected	ch38_instancearguments/ex13_dependent_instances.agda:26:3: typing: missing type signature for _==_
+ex11_qualified_instances	accept	accepted
+ex12_no_qualified_instances	reject	rejected	ch38_instancearguments/ex12_no_qualified_instances.agda:20:15: typing: no instance found for MyClass Nat
+ex13_dependent_instances	accept	accepted
 ex14_overlapping_rejected	reject	rejected	ch38_instancearguments/ex14_overlapping_rejected.agda:30:12: typing: unsolved instance constraint: ambiguous instances (2 candidates) for Pretty (List lzero Nat)
 ex15_overlappable	accept	accepted
 ex16_same_specificity	reject	rejected	ch38_instancearguments/ex16_same_specificity.agda:23:8: typing: unsolved instance constraint: ambiguous instances (2 candidates) for C Int Int

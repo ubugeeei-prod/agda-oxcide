@@ -217,6 +217,20 @@ let extend_lhs e lhs argument =
   | Lhs_ellipsis ->
       fail e (tree_token e argument) "an ellipsis cannot take further patterns"
 
+(* The projections a name in a clause head stands for: a field, or what
+   opening a record module made of one, as [open R {{...}}] makes [mempty] of
+   [R.mempty]. Agda reads [mempty {{ListMonoid}} = []] as a copattern. *)
+let projections_of e ctx (atom : Parse.expr) =
+  match fields_of e ctx atom with
+  | [] -> (
+      match named_entity e ctx atom with
+      | Some (Global { id; _ }) -> (
+          match projection_origin e id with
+          | Some origin when Ids.mem e.session.fields origin -> [ origin ]
+          | _ -> [])
+      | _ -> [])
+  | fields -> fields
+
 let rec lhs_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
   match tree with
   | Mixfix.Leaf { form = Parse.Ellipsis; _ } -> Lhs_ellipsis
@@ -235,6 +249,18 @@ let rec lhs_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
       let field = fields_of e ctx atom in
       applied e ctx
         (Lhs_field (lhs_of_tree e ctx record, field, atom.first, []))
+        after
+  | Mixfix.Apply
+      ( Mixfix.Leaf atom,
+        Mixfix.Leaf { form = Parse.Double_braces record; _ } :: after )
+    when projections_of e ctx atom <> [] ->
+      let field = projections_of e ctx atom in
+      applied e ctx
+        (Lhs_field
+           ( lhs_of_tree e ctx (tree_of ~sections:false e ctx record),
+             field,
+             atom.first,
+             [] ))
         after
   | Mixfix.Apply (head, arguments) ->
       applied e ctx (lhs_of_tree e ctx head) arguments
@@ -255,8 +281,8 @@ and applied e ctx lhs arguments =
   match arguments with
   | [] -> lhs
   | Mixfix.Leaf { form = Parse.Dot inner; _ } :: rest
-    when fields_of e ctx inner <> [] ->
-      let field = fields_of e ctx inner in
+    when projections_of e ctx inner <> [] ->
+      let field = projections_of e ctx inner in
       applied e ctx (Lhs_field (lhs, field, inner.first, [])) rest
   | argument :: rest -> applied e ctx (extend_lhs e lhs argument) rest
 

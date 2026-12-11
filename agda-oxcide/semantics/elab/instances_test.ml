@@ -841,4 +841,51 @@ use p = f
     f : {{Ready 1}} → ℕ
     f = 0
 |}
-        ))
+        ));
+  it "should define instances by the projections of an opened class" (fun () ->
+      accepts
+        {|
+record Monoid (A : Set) : Set where
+  field
+    mempty : A
+    _<>_ : A → A → A
+open Monoid {{...}}
+
+instance
+  ListMonoid : {A : Set} → Monoid (List A)
+  mempty {{ListMonoid}} = []
+  _<>_ {{ListMonoid}} xs ys = xs
+
+  NatMonoid : Monoid ℕ
+  NatMonoid .mempty = 0
+  NatMonoid ._<>_ = _+_
+
+mconcat : {A : Set} → {{Monoid A}} → List A → A
+mconcat [] = mempty
+mconcat (x ∷ xs) = x <> mconcat xs
+
+six : mconcat (1 ∷ 2 ∷ 3 ∷ []) ≡ 6
+six = refl
+|});
+  it "should read the class of a goal as Agda's getOutputTypeName does"
+    (fun () ->
+      (* A sort is no class: InvalidInstanceHeadType. *)
+      rejects
+        (classes ^ "bad : Set\nbad = it\n")
+        "instance search needs a goal whose type is a datatype";
+      (* A variable is a class whose candidates are local. *)
+      accepts (classes ^ "h : {B : Set} {{b : B}} → B\nh = it\n");
+      (* A function stuck on a variable is a class. *)
+      let stuck =
+        classes
+        ^ {|
+data ⊤ : Set where tt : ⊤
+T : Bool → Set
+T true = ⊤
+T false = ⊥
+|}
+      in
+      accepts (stuck ^ "f : (b : Bool) → {{T b}} → T b\nf b = it\n");
+      rejects
+        (stuck ^ "g : (b : Bool) → T b\ng b = it\n")
+        "no instance found for T b")

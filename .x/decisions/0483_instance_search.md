@@ -141,7 +141,22 @@ a top-level instance block registers its instance when it is declared, as
 Agda's does, so a later definition of the same block can use it; anonymous
 global instances are registered as well.
 
+## Copatterns through opened classes
+
+A clause head may name what `open R {{...}}` made of a field, applied to the
+defined instance in instance braces or after it with a dot:
+`mempty {{ListMonoid}} = []` and `defaultNat .default = 6`. As in Agda, the
+head is read as a copattern of the field the name was made from. With
+compatibility lane B's instance application and constructor instances
+(2f60819c), the instance-arguments feature cases accept 11 of 12; the
+remaining one, `ex06_recursive_instances`, fails termination checking of
+`eqList`, whose recursive call goes through instance search and a
+projection.
+
 ## Open questions
+
+- Termination through an instance found by search, as in
+  `xs == ys` inside `_==_ {{eqList}}`.
 
 - Generalization over waiting instance arguments.
 - Instance search after generalization, which would retire the separate
