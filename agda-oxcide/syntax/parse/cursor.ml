@@ -42,6 +42,7 @@ type cursor = {
   count : int;
   mutable position : int;
   mutable indent : int;
+  mutable tentative_parent : int;
   mutable item : int;
   mutable nodes : int;
   mutable depth : int;
@@ -80,6 +81,8 @@ let unsupported cursor feature = fail cursor ("unsupported syntax: " ^ feature)
 
 let take cursor =
   let token = token_at cursor cursor.position in
+  if cursor.tentative_parent >= 0 && begins_line cursor cursor.position then
+    cursor.tentative_parent <- -1;
   cursor.position <- cursor.position + 1;
   token
 
@@ -130,10 +133,12 @@ let enter cursor =
 
 let leave cursor = cursor.depth <- cursor.depth - 1
 
-(* A layout block starts at the column of the token after its keyword. A later
-   line at the same column starts another item; a shallower line closes it. *)
+(* A block starting on the keyword's line is tentative. A nested block can
+   start left of that column if it still lies inside the confirmed layout. *)
 let block cursor parse_item =
   let indent = cursor.indent in
+  let tentative_parent = cursor.tentative_parent in
+  let confirmed = if tentative_parent < 0 then indent else tentative_parent in
   let item = cursor.item in
   let items = ref [] in
   let position = cursor.position in
@@ -143,37 +148,39 @@ let block cursor parse_item =
     | Lex.Keyword -> matches cursor cursor.position "in"
     | _ -> false
   in
-  if
-    position < cursor.count
-    && (column_at cursor position > indent || not (begins_line cursor position))
-    && visible cursor position
-    && not (closes ())
-  then (
-    let column = column_at cursor position in
-    cursor.indent <- column;
-    let running = ref true in
-    while !running do
-      cursor.item <- cursor.position;
-      items := parse_item cursor :: !items;
-      if
-        cursor.position < cursor.count
-        && raw_kind cursor cursor.position = Lex.Semicolon
-        && visible cursor cursor.position
-      then (
-        ignore (take cursor);
-        if
-          closes ()
-          || begins_line cursor cursor.position
-             && column_at cursor cursor.position < column
-        then running := false)
-      else if
-        cursor.position < cursor.count
-        && begins_line cursor cursor.position
-        && column_at cursor cursor.position = column
-        && not (closes ())
-      then ()
-      else running := false
-    done);
+  (if position < cursor.count && not (closes ()) then
+     let column = column_at cursor position in
+     if column > confirmed then (
+       cursor.indent <- column;
+       cursor.tentative_parent <-
+         (if begins_line cursor position then -1 else confirmed);
+       let running = ref true in
+       while !running do
+         cursor.item <- cursor.position;
+         items := parse_item cursor :: !items;
+         if
+           cursor.position < cursor.count
+           && raw_kind cursor cursor.position = Lex.Semicolon
+           && visible cursor cursor.position
+         then (
+           ignore (take cursor);
+           if
+             closes ()
+             || begins_line cursor cursor.position
+                && column_at cursor cursor.position < column
+           then running := false)
+         else if
+           cursor.position < cursor.count
+           && begins_line cursor cursor.position
+           && column_at cursor cursor.position = column
+           && not (closes ())
+         then ()
+         else running := false
+       done;
+       (* A confirmed inner block also confirms shallower enclosing blocks. *)
+       cursor.tentative_parent <-
+         (if cursor.tentative_parent < 0 && column > indent then -1
+          else tentative_parent)));
   cursor.indent <- indent;
   cursor.item <- item;
   List.rev !items
@@ -198,6 +205,7 @@ let cursor_of ?(max_depth = 1024) ?(max_nodes = 16_000_000) tokens =
     count;
     position = 0;
     indent = 0;
+    tentative_parent = -1;
     item = -1;
     nodes = 0;
     depth = 0;

@@ -52,6 +52,27 @@ let () =
       | [ { decl = Parse.Module { body; _ }; _ }; _; _ ] ->
           equal_int ~expected:2 (List.length body)
       | _ -> fail "a shallower line did not close the nested block");
+  it "should start nested layout left of a tentative column" (fun () ->
+      match
+        declarations
+          {|
+private module _ where
+  one : Set₁
+  one = Set
+two : Set₁
+two = Set
+|}
+      with
+      | [
+       {
+         decl = Parse.Block (Private, [ { decl = Parse.Module { body; _ }; _ } ]);
+         _;
+       };
+       _;
+       _;
+      ] ->
+          equal_int ~expected:2 (List.length body)
+      | _ -> fail "the private module closed before its body");
   it "should ensure that a top-level header owns unindented declarations"
     (fun () ->
       let file =
