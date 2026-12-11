@@ -22,6 +22,14 @@ let () =
   let app fn arguments =
     List.fold_left (fun fn argument -> App (fn, argument)) fn arguments
   in
+  it "should show a named metavariable by its name alone" (fun () ->
+      let st, _, _, _, _, f = state () in
+      let meta_name = function 3 -> Some "m" | _ -> None in
+      let show = Print.print ~meta_name st [ "x" ] in
+      equal_string ~expected:"f m" (show (App (Def f, Meta 3)));
+      equal_string ~expected:"f m" (show (App (Def f, App (Meta 3, Var 0))));
+      equal_string ~expected:"f (_4 x)"
+        (show (App (Def f, App (Meta 4, Var 0)))));
   it "should ensure that operators print in mixfix form" (fun () ->
       let st, plus, cons, ite, neg, f = state () in
       let show = Print.print st [ "y"; "x" ] in
