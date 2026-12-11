@@ -1,9 +1,12 @@
-type solution = { token : int; replacement : string }
+type solution = {
+  token : int;  (** The index of the goal's token in the checked syntax. *)
+  replacement : string;  (** Source text that fills the goal. *)
+}
 
 type t = {
   checked : Check.t;
-  solutions : solution list;
-  remaining_search : int;
+  solutions : solution list;  (** In the order the checker reached the goals. *)
+  remaining_search : int;  (** Search steps left of [max_search]. *)
 }
 
 val run :
@@ -17,7 +20,10 @@ val run :
   (t, Check.diagnostic) result
 (** Bounded function-introduction and assumption search. The elaborator accepts
     a candidate only after its kernel checker confirms the candidate's type, so
-    a published solution is part of a completely checked definition. *)
+    a published solution is part of a completely checked definition. Exceeding
+    the search, goal, or rendered-output budget (4096 steps, 64 goals, 1 MiB per
+    solution by default) returns a resource diagnostic. Negative limits raise
+    [Invalid_argument]. *)
 
 val from_syntax :
   ?max_steps:int ->
@@ -27,3 +33,4 @@ val from_syntax :
   ?load:Check.loader ->
   Parse.t ->
   (t, Check.diagnostic) result
+(** Search the goals of already parsed syntax, with the same limits as [run]. *)
