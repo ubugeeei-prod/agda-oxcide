@@ -18,7 +18,7 @@ ex17_empty_instances_warning	accept	accepted
 ex18_reject_type_mismatch	reject	rejected	ch02_core_language/ex18_reject_type_mismatch.agda:12:9: typing: Bool !=< Nat
 ex19_reject_non_terminating	reject	rejected	ch02_core_language/ex19_reject_non_terminating.agda:12:1: typing: termination checking failed for loop: a recursive call does not decrease any argument
 ex20_reject_incomplete_match	reject	rejected	ch02_core_language/ex20_reject_incomplete_match.agda:11:1: typing: incomplete pattern matching: no clause covers (0)
-ex21_reject_not_strictly_positive	reject	rejected	ch02_core_language/ex21_reject_not_strictly_positive.agda:9:10: typing: Loop is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor loop
+ex21_reject_not_strictly_positive	reject	rejected	ch02_core_language/ex21_reject_not_strictly_positive.agda:9:10: typing: Loop is not strictly positive, because it occurs to the left of an arrow in the type of the constructor loop in the definition o
 ex22_overloaded_constructors	accept	accepted
 ex23_reject_ambiguous_overload	reject	rejected	ch02_core_language/ex23_reject_ambiguous_overload.agda:14:11: typing: ambiguous constructor: its datatype cannot be inferred here
 ex24_type_directed_instances	accept	accepted

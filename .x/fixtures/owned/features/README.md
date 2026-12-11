@@ -42,7 +42,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch24_copatterns`](ch24_copatterns/README.md) — Copatterns | 15 | 10 | 5 | 8 | 3 | 2 |  | 1 | 1 |  |
 | [`ch25_coverage_checking`](ch25_coverage_checking/README.md) — Coverage Checking | 25 | 14 | 11 | 12 | 10 | 2 |  |  | 1 |  |
 | [`ch26_termination_checking`](ch26_termination_checking/README.md) — Termination Checking | 24 | 11 | 13 | 6 | 12 | 6 |  |  |  |  |
-| [`ch27_positivity_checking`](ch27_positivity_checking/README.md) — Positivity Checking | 29 | 12 | 17 | 4 | 13 | 9 |  | 1 | 2 |  |
+| [`ch27_positivity_checking`](ch27_positivity_checking/README.md) — Positivity Checking | 29 | 12 | 17 | 4 | 14 | 11 |  |  |  |  |
 | [`ch28_universe_levels`](ch28_universe_levels/README.md) — Universe Levels | 23 | 11 | 12 | 6 | 9 | 7 |  |  | 1 |  |
 | [`ch29_sort_system`](ch29_sort_system/README.md) — Sort System | 15 | 9 | 6 | 2 | 4 | 5 |  |  | 4 |  |
 | [`ch30_cumulativity`](ch30_cumulativity/README.md) — Cumulativity | 9 | 5 | 4 | 1 | 2 | 6 |  |  |  |  |
@@ -66,7 +66,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 20 | 13 | 7 |  | 7 | 2 |  |  | 11 |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 11 | 2 |  |  |  | 3 |  |
-| **Total** | 973 | 561 | 412 | 321 | 295 | 262 | 1 | 3 | 91 |  |
+| **Total** | 973 | 561 | 412 | 321 | 296 | 264 | 1 | 2 | 89 |  |
 
 ## Wrongly accepted (known)
 
@@ -74,4 +74,3 @@ agx accepts these modules although pinned Agda rejects them. Each is a soundness
 
 - `.x/fixtures/owned/features/ch09_recordtypes/ex28_reject_recursive_without_directive.agda`: positivity lane: a recursive record must be declared inductive or coinductive (RecursiveRecordNeedsInductivity)
 - `.x/fixtures/owned/features/ch24_copatterns/ex15_ambiguous_projection.agda`: parity-gap lane: an overloaded projection must be disambiguated (AmbiguousOverloadedProjection)
-- `.x/fixtures/owned/features/ch27_positivity_checking/ex12_cycle_two_types.agda`: positivity lane: positivity is checked across the types of a mutual block

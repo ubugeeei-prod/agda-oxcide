@@ -229,6 +229,8 @@ and declare_one e ctx (declaration : Parse.declaration) =
             (fun _ contents -> contents))
         ~between:(fun fielded list ->
           let private_ = e.private_ and pending = e.pending in
+          let hold = e.positivity_hold in
+          if pending <> [] then e.positivity_hold <- hold + 1;
           e.private_ <- true;
           e.pending <- [];
           ignore (declarations e fielded list);
@@ -236,6 +238,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
           | (_, missing) :: _ ->
               fail e missing ("missing definition of " ^ text e missing)
           | [] -> ());
+          e.positivity_hold <- hold;
           e.pending <- pending;
           e.private_ <- private_)
         e ctx token name params signature body
@@ -596,6 +599,9 @@ and enclosed :
   let declared = e.declared in
   let private_ = e.private_ in
   let file_scope = e.file_scope in
+  (* A mutual group open outside the module stays open inside it. *)
+  let hold = e.positivity_hold in
+  if pending <> [] then e.positivity_hold <- hold + 1;
   e.file_scope <- false;
   e.exports <- Scope.empty ();
   e.pending <- [];
@@ -615,6 +621,7 @@ and enclosed :
       fail e missing ("missing definition of " ^ text e missing)
   | [] -> ());
   let result = finish inner (retag outer e.exports) in
+  e.positivity_hold <- hold;
   e.scope <- scope;
   e.exports <- exports;
   e.pending <- pending;

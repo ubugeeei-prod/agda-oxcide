@@ -6,4 +6,3 @@
 
 ch09_recordtypes/ex28_reject_recursive_without_directive.agda: positivity lane: a recursive record must be declared inductive or coinductive (RecursiveRecordNeedsInductivity)
 ch24_copatterns/ex15_ambiguous_projection.agda: parity-gap lane: an overloaded projection must be disambiguated (AmbiguousOverloadedProjection)
-ch27_positivity_checking/ex12_cycle_two_types.agda: positivity lane: positivity is checked across the types of a mutual block

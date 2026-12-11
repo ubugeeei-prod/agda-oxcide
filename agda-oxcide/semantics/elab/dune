@@ -368,7 +368,8 @@
   agx-semantics.clauses
   agx-semantics.copatterns
   agx-size-change
-  agx-semantics.termination)
+  agx-semantics.termination
+  agx-semantics.positivity)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

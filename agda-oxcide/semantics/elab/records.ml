@@ -337,7 +337,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       info.irrelevant <-
         Array.of_list
           (List.map (fun (_, (binder : binder), _) -> binder.irrelevant) fields);
-      Positivity.check e [| token |] id;
+      Positivity.complete e token [| token |] id;
       let recursive =
         List.exists (fun (_, _, term) -> mentions_global id term) fields
       in
@@ -391,4 +391,5 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       e.fixities <- outer_fixities;
       e.scope <- Scope.add_module e.scope [ text e name ] !space;
       if not e.private_ then
-        e.exports <- Scope.add_module e.exports [ text e name ] !space
+        e.exports <- Scope.add_module e.exports [ text e name ] !space;
+      Positivity.close e

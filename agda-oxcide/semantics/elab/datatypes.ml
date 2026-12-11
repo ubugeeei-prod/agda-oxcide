@@ -365,7 +365,7 @@ let data e ctx token name params signature constructors =
       let ids = List.rev !ids in
       let names = List.rev !names in
       info.constructors <- Array.of_list ids;
-      Positivity.check e (Array.of_list (List.rev !origins)) id;
+      Positivity.complete e token (Array.of_list (List.rev !origins)) id;
       info.defined <- true;
       let space =
         List.fold_left2
@@ -382,4 +382,5 @@ let data e ctx token name params signature constructors =
         names ids;
       e.scope <- Scope.add_module e.scope [ text e name ] space;
       if not e.private_ then
-        e.exports <- Scope.add_module e.exports [ text e name ] space
+        e.exports <- Scope.add_module e.exports [ text e name ] space;
+      Positivity.close e

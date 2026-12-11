@@ -1,14 +1,21 @@
-owned/rejected/positivity/double_negation.agda:8:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
-owned/rejected/positivity/negative.agda:8:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
-owned/rejected/positivity/negative_alias.agda:11:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
-owned/rejected/positivity/negative_axiom.agda:9:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
-owned/rejected/positivity/negative_branch.agda:14:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
-owned/rejected/positivity/negative_family_arg.agda:10:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
-owned/rejected/positivity/negative_function_wrapper.agda:14:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
-owned/rejected/positivity/negative_implicit.agda:10:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
-owned/rejected/positivity/negative_index.agda:10:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
-owned/rejected/positivity/negative_level.agda:12:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
-owned/rejected/positivity/negative_local.agda:10:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
-owned/rejected/positivity/negative_nested_param.agda:13:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
-owned/rejected/positivity/negative_param.agda:11:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
-owned/rejected/positivity/negative_reader.agda:12:9: typing: Bad is not strictly positive: it occurs to the left of an arrow or under an unknown operator in the constructor bad
+owned/rejected/positivity/double_negation.agda:8:9: typing: Bad is not strictly positive, because it occurs to the left of an arrow in the type of the constructor bad in the definition of Bad
+owned/rejected/positivity/group_alias.agda:13:7: typing: D is not strictly positive, because it occurs in a clause in the definition of F, which occurs to the left of an arrow in the type of the constructor c in the definition of D
+owned/rejected/positivity/group_block.agda:15:13: typing: Left is not strictly positive, because it occurs to the left of an arrow in the type of the constructor right in the definition of Right, which occurs in the type of the constructor left in the definition of Left
+owned/rejected/positivity/group_cycle.agda:20:7: typing: A is not strictly positive, because it occurs to the left of an arrow in the type of the constructor c in the definition of C, which occurs in the type of the constructor b in the definition of B, which occurs in the type of the constructor a in the definition of A
+owned/rejected/positivity/group_exploit.agda:17:11: typing: Left is not strictly positive, because it occurs to the left of an arrow in the type of the constructor right in the definition of Right, which occurs in the type of the constructor left in the definition of Left
+owned/rejected/positivity/group_reversed.agda:13:7: typing: A is not strictly positive, because it occurs in the type of the constructor b in the definition of B, which occurs to the left of an arrow in the type of the constructor a in the definition of A
+owned/rejected/positivity/group_wrap.agda:15:1: typing: Bad is not strictly positive, because it occurs to the left of an arrow in the definition of Wrap, which occurs in the type of the constructor bad in the definition of Bad
+owned/rejected/positivity/group_wrap_reversed.agda:12:1: typing: Bad is not strictly positive, because it occurs to the left of an arrow in the definition of Wrap, which occurs in the type of the constructor bad in the definition of Bad
+owned/rejected/positivity/negative.agda:8:9: typing: Bad is not strictly positive, because it occurs to the left of an arrow in the type of the constructor bad in the definition of Bad
+owned/rejected/positivity/negative_alias.agda:11:9: typing: Bad is not strictly positive, because it occurs to the left of an arrow in the type of the constructor bad in the definition of Bad
+owned/rejected/positivity/negative_axiom.agda:9:9: typing: Bad is not strictly positive, because it occurs in an argument of F not known to be strictly positive in the type of the constructor bad in the definition of Bad
+owned/rejected/positivity/negative_branch.agda:14:9: typing: Bad is not strictly positive, because it occurs to the left of an arrow in the type of the constructor bad in the definition of Bad
+owned/rejected/positivity/negative_family_arg.agda:10:9: typing: Bad is not strictly positive, because it occurs to the left of an arrow in the type of the constructor bad in the definition of Bad
+owned/rejected/positivity/negative_function_wrapper.agda:14:9: typing: Bad is not strictly positive, because it occurs in an argument of Fn not known to be strictly positive in the type of the constructor bad in the definition of Bad
+owned/rejected/positivity/negative_implicit.agda:10:9: typing: Bad is not strictly positive, because it occurs to the left of an arrow in the type of the constructor bad in the definition of Bad
+owned/rejected/positivity/negative_index.agda:10:9: typing: Bad is not strictly positive, because it occurs to the left of an arrow in the type of the constructor bad in the definition of Bad
+owned/rejected/positivity/negative_level.agda:12:9: typing: Bad is not strictly positive, because it occurs to the left of an arrow in the type of the constructor bad in the definition of Bad
+owned/rejected/positivity/negative_local.agda:10:9: typing: Bad is not strictly positive, because it occurs to the left of an arrow in the type of the constructor bad in the definition of Bad
+owned/rejected/positivity/negative_nested_param.agda:13:9: typing: Bad is not strictly positive, because it occurs to the left of an arrow in the type of the constructor bad in the definition of Bad
+owned/rejected/positivity/negative_param.agda:11:9: typing: Bad is not strictly positive, because it occurs in an argument of Fun not known to be strictly positive in the type of the constructor bad in the definition of Bad
+owned/rejected/positivity/negative_reader.agda:12:9: typing: Bad is not strictly positive, because it occurs in an argument of Reader not known to be strictly positive in the type of the constructor bad in the definition of Bad

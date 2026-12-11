@@ -91,7 +91,8 @@
    ../fixtures/owned/nat.agda
    ../fixtures/owned/recursive_nat.agda
    ../fixtures/owned/solvable_metas.agda
-   ../fixtures/owned/sort_shadow.agda)
+   ../fixtures/owned/sort_shadow.agda
+   ../fixtures/owned/positivity_accepted.agda)
   (sandbox always))
  (action
   (ignore-stdout

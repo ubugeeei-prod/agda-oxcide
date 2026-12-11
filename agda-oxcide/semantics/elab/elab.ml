@@ -348,6 +348,9 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       clause_mode = Complete;
       defer_local_types = false;
       headers = [];
+      positivity_start = Core.global_count session.core;
+      positivity_group = [];
+      positivity_hold = 0;
       shadowing = false;
       sorts_unused = false;
       generalizing = None;
@@ -384,6 +387,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
   | (_, missing) :: _ ->
       fail e missing ("missing definition of " ^ text e missing)
   | [] -> ());
+  Positivity.close ~force:true e;
   if e.erased_instances <> [] || e.instance_obligations <> [] then (
     Metas.finish_declaration e (Core.meta_count e.core);
     match (e.erased_instances, e.instance_obligations) with

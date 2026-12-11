@@ -35,7 +35,8 @@ let end_group e =
     e.session.shown <- disclosed @ e.session.shown;
     Fun.protect
       ~finally:(fun () -> conceal e)
-      (fun () -> Termination.check e group))
+      (fun () -> Termination.check e group));
+  Positivity.close e
 
 (* The clauses of a sealed definition are checked where its own kind of
    sealed definitions unfold, and what they declare is sealed alike. *)

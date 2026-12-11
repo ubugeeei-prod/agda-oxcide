@@ -89,6 +89,148 @@ data B where
   b : A → B
 |}
         "is not strictly positive");
+  it "should reject a negative occurrence through a datatype defined earlier"
+    (fun () ->
+      rejects
+        {|
+data Left : Set
+data Right : Set
+data Left where
+  left : Right → Left
+data Right where
+  right : (Left → ⊥) → Right
+|}
+        "Left is not strictly positive, because it occurs to the left of an \
+         arrow in the type of the constructor right in the definition of \
+         Right, which occurs in the type of the constructor left in the \
+         definition of Left";
+      rejects
+        {|
+mutual
+  data Left : Set where
+    left : Right → Left
+  data Right : Set where
+    right : (Left → ⊥) → Right
+|}
+        "Left is not strictly positive");
+  it "should name the datatype whose cycle reaches the negative occurrence"
+    (fun () ->
+      rejects
+        {|
+data A : Set
+data B : Set
+data A where
+  a : (B → ⊥) → A
+data B where
+  b : A → B
+|}
+        "A is not strictly positive, because it occurs in the type of the \
+         constructor b in the definition of B, which occurs to the left of an \
+         arrow in the type of the constructor a in the definition of A";
+      rejects
+        {|
+data A : Set
+data B : Set
+data C : Set
+data A where
+  a : B → A
+data B where
+  b : C → B
+data C where
+  c : (A → ⊥) → C
+|}
+        "A is not strictly positive, because it occurs to the left of an arrow \
+         in the type of the constructor c in the definition of C, which occurs \
+         in the type of the constructor b in the definition of B, which occurs \
+         in the type of the constructor a in the definition of A");
+  it "should accept a negative occurrence that is on no cycle" (fun () ->
+      accepts
+        {|
+data Ask : Set
+data Answer : Set
+data Ask where
+  ask : (Answer → ⊥) → Ask
+data Answer where
+  answer : ℕ → Answer
+|});
+  it "should follow occurrences through records of the group" (fun () ->
+      let message =
+        "Bad is not strictly positive, because it occurs to the left of an \
+         arrow in the definition of Wrap, which occurs in the type of the \
+         constructor bad in the definition of Bad"
+      in
+      rejects
+        {|
+data Bad : Set
+record Wrap : Set
+data Bad where
+  bad : Wrap → Bad
+record Wrap where
+  field
+    unwrap : Bad → ⊥
+|}
+        message;
+      rejects
+        {|
+data Bad : Set
+record Wrap : Set
+record Wrap where
+  field
+    unwrap : Bad → ⊥
+data Bad where
+  bad : Wrap → Bad
+|}
+        message);
+  it "should follow occurrences through functions of the group" (fun () ->
+      rejects {|
+data D : Set
+F : Set
+data D where
+  c : (F → ⊥) → D
+F = D
+|}
+        "D is not strictly positive, because it occurs in a clause in the \
+         definition of F, which occurs to the left of an arrow in the type of \
+         the constructor c in the definition of D";
+      rejects
+        {|
+mutual
+  data D : Set where
+    c : (F → ⊥) → D
+  F : Set
+  F = D
+|}
+        "D is not strictly positive";
+      accepts
+        {|
+mutual
+  data U : Set where
+    nat : U
+    pi : (a : U) → (El a → U) → U
+  El : U → Set
+  El nat = ℕ
+  El (pi a b) = (x : El a) → El (b x)
+|});
+  it "should keep a group open across a module in its middle" (fun () ->
+      rejects
+        {|
+data D : Set
+module M where
+  data E : Set where
+    e : (D → ⊥) → E
+data D where
+  d : M.E → D
+|}
+        "D is not strictly positive";
+      rejects
+        {|
+F : Set
+module M where
+  data E : Set where
+    e : (F → ⊥) → E
+F = M.E
+|}
+        "E is not strictly positive");
   it "should ensure that records are checked like datatypes" (fun () ->
       rejects
         {|

@@ -356,6 +356,13 @@ type state = {
   mutable defer_local_types : bool;
   (* Datatype headers a mutual block declared ahead of their declarations. *)
   mutable headers : int list;
+  (* The mutual group that strict positivity checks as a whole: the first
+     global it created, its completed datatypes and records with the tokens
+     of their definitions and constructor types, and how many enclosing
+     blocks set open declarations aside. *)
+  mutable positivity_start : int;
+  mutable positivity_group : (int * int * int array) list;
+  mutable positivity_hold : int;
   (* Inside let, a definition may reuse the name of a variable in scope. *)
   mutable shadowing : bool;
   (* While the function types of a signature are formed: the sort of the

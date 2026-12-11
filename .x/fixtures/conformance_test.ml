@@ -195,10 +195,9 @@ let cases =
       [ ".x/fixtures/git/standard_library/src" ],
       Check
         (Error
-           ".x/fixtures/git/standard_library/src/Data/Record.agda:52:13: \
-            typing: Signature is not strictly positive: it occurs to the left \
-            of an arrow or under an unknown operator in the constructor _,_∶_\n")
-    );
+           ".x/fixtures/git/standard_library/src/Data/Record.agda:164:50: \
+            typing: unsolved metavariable: this implicit argument cannot be \
+            inferred\n") );
     ( ".x/fixtures/git/standard_library/src/Data/String/Properties.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 27) );

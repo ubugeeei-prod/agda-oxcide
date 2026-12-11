@@ -132,7 +132,10 @@ fields against the updated telescope.
 A datatype must be strictly positive and its constructors must fit its
 universe. With `--without-K` or `--cubical-compatible`, the type of each of
 its indices must fit there too. A datatype in `Prop ℓ` is compared as
-`Set ℓ`. A group of functions must pass size-change termination checking over
+`Set ℓ`. Positivity is checked over a whole mutual group, including
+forward declarations, records, and the functions the group defines: a
+datatype is rejected when a path of occurrences from it back to itself
+passes a position that is not strictly positive. A group of functions must pass size-change termination checking over
 structural orderings before anything else may depend on it. Call arguments are
 compared as written: variables, constructors, and solved metavariables are
 looked through, and nothing is reduced. With `--without-K`, the only
