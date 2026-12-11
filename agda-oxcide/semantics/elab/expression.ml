@@ -447,6 +447,8 @@ and infer_lambda ?(shared = None) e ctx names body =
 
 and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
   match tree with
+  | Mixfix.Section_operand (origin, level) ->
+      (head_of_local e ctx origin.last (ctx.level - level - 1), [])
   | Mixfix.Leaf atom -> (
       match head_of_atom e ctx atom with
       | Some head -> (head, [])
@@ -461,13 +463,13 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
       let left_binder = Core.explicit left_name
       and right_binder = Core.explicit right_name in
       let left_type = eval e ctx (fresh_meta e ctx) in
-      let left_ctx = bind e ctx left_name left_binder left_type in
+      let left_ctx = bind e ctx "" left_binder left_type in
       let right_type = eval e left_ctx (fresh_meta e left_ctx) in
-      let inner = bind e left_ctx right_name right_binder right_type in
+      let inner = bind e left_ctx "" right_binder right_type in
       let body, body_type =
         infer_tree e inner
           (Mixfix.Operator
-             (name, left, section_ends_operands left right arguments))
+             (name, left, section_ends_operands ctx.level left right arguments))
       in
       let codomain =
         Pi (right_binder, quote e left_ctx right_type, quote e inner body_type)
@@ -478,17 +480,16 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
         [] )
   | Mixfix.Section
       (((Mixfix.Before | Mixfix.Within _) as side), name, origin, arguments) ->
-      (* [(_∙ e)] and [[ e ,_]]: the function of the operand that is not
-         there. The token that left the hole open names that operand inside
-         the function, which cannot clash: a variable of that name would not
-         have been read as a section. *)
+      (* [(_∙ e)] and [[ e ,_]]: bind the missing operand without bringing
+         a source name into scope. *)
       let spelling = text e origin.last in
       let binder = Core.explicit spelling in
       let domain = eval e ctx (fresh_meta e ctx) in
-      let inner = bind e ctx spelling binder domain in
+      let inner = bind e ctx "" binder domain in
       let body, body_type =
         infer_tree e inner
-          (Mixfix.Operator (name, origin, section_operands side origin arguments))
+          (Mixfix.Operator
+             (name, origin, section_operands ctx.level side origin arguments))
       in
       ( Head_term
           ( Lam (binder, body),
@@ -725,11 +726,20 @@ and check_tree ?(as_operand = false) e ctx (tree : Parse.expr Mixfix.tree)
       | VPi (binder, domain, closure) when binder.visibility <> Explicit -> (
           let term =
             match tree with
-            | Mixfix.Leaf atom
+            | (Mixfix.Leaf _ | Mixfix.Section_operand _)
               when as_operand
                    && binder.visibility = Implicit
                    && relation_on_hidden_variables e ctx expected -> (
-                match head_of_atom e ctx atom with
+                let head =
+                  match tree with
+                  | Mixfix.Leaf atom -> head_of_atom e ctx atom
+                  | Mixfix.Section_operand (origin, level) ->
+                      Some
+                        (head_of_local e ctx origin.last
+                           (ctx.level - level - 1))
+                  | _ -> None
+                in
+                match head with
                 | Some (Head_term (term, type_)) -> (
                     match Core.force e.core type_ with
                     | VPi (given, _, _)
@@ -757,7 +767,7 @@ and check_tree ?(as_operand = false) e ctx (tree : Parse.expr Mixfix.tree)
               let left_name = text e left.last in
               let right_name = text e right.last in
               let left_binder = { left_binder with name = left_name } in
-              let left_ctx = bind e ctx left_name left_binder left_type in
+              let left_ctx = bind e ctx "" left_binder left_type in
               let target =
                 Core.instantiate e.core left_body (VRigid (ctx.level, []))
               in
@@ -765,14 +775,14 @@ and check_tree ?(as_operand = false) e ctx (tree : Parse.expr Mixfix.tree)
               | VPi (right_binder, right_type, right_body)
                 when right_binder.visibility = Explicit ->
                   let right_binder = { right_binder with name = right_name } in
-                  let inner =
-                    bind e left_ctx right_name right_binder right_type
-                  in
+                  let inner = bind e left_ctx "" right_binder right_type in
                   let expected =
                     Core.instantiate e.core right_body
                       (VRigid (left_ctx.level, []))
                   in
-                  let operands = section_ends_operands left right arguments in
+                  let operands =
+                    section_ends_operands ctx.level left right arguments
+                  in
                   Lam
                     ( left_binder,
                       Lam
@@ -795,12 +805,14 @@ and check_tree ?(as_operand = false) e ctx (tree : Parse.expr Mixfix.tree)
           | Mixfix.Section (side, name, origin, arguments) ->
               let spelling = text e origin.last in
               let binder = { binder with name = spelling } in
-              let inner = bind e ctx spelling binder domain in
+              let inner = bind e ctx "" binder domain in
               Lam
                 ( binder,
                   check_tree e inner
                     (Mixfix.Operator
-                       (name, origin, section_operands side origin arguments))
+                       ( name,
+                         origin,
+                         section_operands ctx.level side origin arguments ))
                     (Core.instantiate e.core closure (VRigid (ctx.level, [])))
                 )
           | _ -> raise (Internal "not a section"))

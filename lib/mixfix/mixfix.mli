@@ -64,6 +64,9 @@ type 'atom tree =
   | Section_ends of string * 'atom * 'atom * 'atom tree list
       (** An operator with its first and last holes open, the atoms of both
           opening tokens in order, and the arguments of the middle holes. *)
+  | Section_operand of 'atom * int
+      (** An inserted operand, with its origin and binder level. The resolver
+          produces sections with open holes for the caller to fill. *)
 
 val resolve : ?max_steps:int -> 'atom token array -> ('atom tree, int) result
 (** Parse the whole sequence by the grammar of Danielsson and Norell. At a

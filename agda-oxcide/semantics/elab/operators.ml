@@ -120,21 +120,14 @@ let joined e ctx name =
       | notations -> Some (first, second, notations))
   | _ -> None
 
-(* The operands of a section with the token that left a hole open standing
-   in that hole: inside the function the section is, the token names the
-   operand that is not there. *)
-let operand_atom (origin : Parse.expr) =
-  (* The operator keeps its qualifier. The synthesized operand is a local
-     variable and uses the last token of the section's spelling. *)
-  if origin.first = origin.last then origin
-  else { origin with first = origin.last }
+(* Insert references to the binders for the open holes. Their origin is only
+   for diagnostics. The spelling remains available to the written operands. *)
+let section_ends_operands level left right arguments =
+  Mixfix.Section_operand (left, level)
+  :: (arguments @ [ Mixfix.Section_operand (right, level + 1) ])
 
-let section_ends_operands left right arguments =
-  Mixfix.Leaf (operand_atom left)
-  :: (arguments @ [ Mixfix.Leaf (operand_atom right) ])
-
-let section_operands side origin arguments =
-  let local = operand_atom origin in
+let section_operands level side origin arguments =
+  let local = Mixfix.Section_operand (origin, level) in
   let hole =
     match side with
     | Mixfix.Before -> 0
@@ -142,9 +135,9 @@ let section_operands side origin arguments =
     | Mixfix.Within hole -> hole
   in
   let rec insert index = function
-    | rest when index = hole -> Mixfix.Leaf local :: rest
+    | rest when index = hole -> local :: rest
     | argument :: rest -> argument :: insert (index + 1) rest
-    | [] -> [ Mixfix.Leaf local ]
+    | [] -> [ local ]
   in
   insert 0 arguments
 
@@ -335,7 +328,8 @@ let tree_of ?sections e ctx (expr : Parse.expr) =
   | _ -> Mixfix.Leaf expr
 
 let rec first_token e = function
-  | Mixfix.Leaf (atom : Parse.expr) -> atom.first
+  | Mixfix.Leaf (atom : Parse.expr) | Mixfix.Section_operand (atom, _) ->
+      atom.first
   | Mixfix.Apply (head, _) -> first_token e head
   | ( Mixfix.Operator (_, (origin : Parse.expr), arguments)
     | Mixfix.Section (_, _, (origin : Parse.expr), arguments)

@@ -98,6 +98,10 @@ e : ℕ → ℕ
 e = _+ 1
 f : (2 +_) ≡ (λ n → suc (suc n))
 f = refl
+g : (_+ (1 + 2)) 3 ≡ 6
+g = refl
+h : (_+ ((_+ 2) 1)) 3 ≡ 6
+h = refl
 |}
         );
       (* The operand that is there keeps its side. *)

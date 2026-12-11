@@ -53,6 +53,7 @@ type 'atom tree =
   | Operator of string * 'atom * 'atom tree list
   | Section of side * string * 'atom * 'atom tree list
   | Section_ends of string * 'atom * 'atom * 'atom tree list
+  | Section_operand of 'atom * int
 
 exception No_parse
 
@@ -506,7 +507,7 @@ let resolve ?(max_steps = 1_000_000) (tokens : 'atom token array) =
     let positions = Array.of_list (List.rev !positions) in
     let marked atom = List.exists (fun mark -> mark == atom) !marks in
     let rec close = function
-      | Leaf _ as leaf -> leaf
+      | (Leaf _ | Section_operand _) as leaf -> leaf
       | Apply (head, arguments) -> Apply (close head, List.map close arguments)
       | Section (side, name, origin, arguments) ->
           Section (side, name, origin, List.map close arguments)

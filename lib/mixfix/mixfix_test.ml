@@ -73,6 +73,7 @@ let () =
 
   let rec show = function
     | Mixfix.Leaf atom -> atom
+    | Mixfix.Section_operand (origin, _) -> origin
     | Mixfix.Apply (head, arguments) ->
         "(" ^ String.concat " " (show head :: List.map show arguments) ^ ")"
     | Mixfix.Operator (name, _, arguments) ->

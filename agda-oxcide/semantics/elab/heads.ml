@@ -14,10 +14,15 @@ let global_reference = Session.global_reference
 
 let relevant_use e ctx token index =
   if e.erasing = 0 && (List.nth ctx.binders index).irrelevant then
+    let name = List.nth ctx.names index in
     fail e token
       (Printf.sprintf
          "%s is irrelevant, so it cannot be used in a relevant position"
-         (List.nth ctx.names index))
+         (if name = "" then text e token else name))
+
+let head_of_local e ctx token index =
+  relevant_use e ctx token index;
+  Head_term (Var index, List.nth ctx.types index)
 
 (* The projection of an irrelevant field is no function: upstream gives it
    only with --irrelevant-projections, which is not safe. The field is
@@ -49,9 +54,7 @@ let head_of_entity e ctx token = function
 
 let head_of_name e ctx token name =
   let index = lookup ctx name in
-  if index >= 0 then (
-    relevant_use e ctx token index;
-    Head_term (Var index, List.nth ctx.types index))
+  if index >= 0 then head_of_local e ctx token index
   else
     match Scope.find e.scope name with
     | Some entry -> head_of_entity e ctx token entry.entity
@@ -62,9 +65,7 @@ let head_of_atom e ctx (atom : Parse.expr) =
   | Parse.Ident when atom.first = atom.last -> (
       let name = text e atom.first in
       let index = lookup ctx name in
-      if index >= 0 then (
-        relevant_use e ctx atom.first index;
-        Some (Head_term (Var index, List.nth ctx.types index)))
+      if index >= 0 then Some (head_of_local e ctx atom.first index)
       else
         match Scope.find e.scope name with
         | Some entry -> Some (head_of_entity e ctx atom.first entry.entity)
@@ -414,6 +415,7 @@ let check_application ~check ~apply e ctx token term type_
     | _ -> false
   in
   let rec overloaded ~bare = function
+    | Mixfix.Section_operand _ -> false
     | Mixfix.Apply (head, _) -> overloaded ~bare:true head
     | Mixfix.Operator (name, origin, _)
     | Mixfix.Section (_, name, origin, _)
