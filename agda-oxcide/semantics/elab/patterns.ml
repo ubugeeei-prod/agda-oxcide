@@ -134,6 +134,22 @@ and pattern_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
       | _ ->
           fail e head.first
             "only a constructor can be applied to arguments in a pattern")
+  | Mixfix.Apply (Mixfix.Leaf { form = Parse.Paren inner; _ }, arguments) -> (
+      (* Agda's parser flattens an application in a parenthesised head, so
+         [(c x) y] is [c x y]. *)
+      let head =
+        match inner.form with
+        | Parse.Raw_app atoms ->
+            resolve_operators ~sections:false ~constructors:true e ctx atoms
+        | _ -> Mixfix.Leaf inner
+      in
+      match head with
+      | Mixfix.Apply (head, earlier) ->
+          pattern_of_tree e ctx (Mixfix.Apply (head, earlier @ arguments))
+      | Mixfix.Leaf _ -> pattern_of_tree e ctx (Mixfix.Apply (head, arguments))
+      | _ ->
+          fail e (tree_token e head)
+            "this pattern is not a constructor application")
   | Mixfix.Apply (head, _) ->
       fail e (tree_token e head) "this pattern is not a constructor application"
   | Mixfix.Operator (name, origin, arguments) -> (

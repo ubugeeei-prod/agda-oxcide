@@ -55,6 +55,17 @@ length′ (_∷ᵛ_ {n = k} x xs) = suc k
       rejects "f : ℕ → ℕ\nf (n m) = n\n" "only a constructor can be applied";
       (* A name that is not a constructor is a variable. *)
       accepts "f : ℕ → ℕ\nf anything = anything\n");
+  (* Agda's parser flattens an application in a parenthesised head. Pinned
+     Agda 2.8.0 accepts the first three and rejects the others. *)
+  it "should apply a constructor written in parentheses" (fun () ->
+      accepts "f : ℕ → ℕ\nf zero = 0\nf ((suc) x) = x\n";
+      accepts "f : ℕ → ℕ\nf zero = 0\nf (((suc)) x) = x\n";
+      accepts "f : List ℕ → ℕ\nf [] = 0\nf ((_∷_ x) xs) = x\n";
+      rejects "f : ℕ → ℕ → ℕ\nf zero y = 0\nf ((suc x) y) = x\n"
+        "too many arguments";
+      rejects "f : List ℕ → ℕ\nf [] = 0\nf ((x ∷ xs) y) = x\n"
+        "this pattern is not a constructor application";
+      rejects "f : ℕ → ℕ\nf ((n) m) = n\n" "only a constructor can be applied");
   it "should resolve qualified constructors in patterns and using bindings"
     (fun () ->
       accepts
