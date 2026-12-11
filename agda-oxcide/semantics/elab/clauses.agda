@@ -1232,3 +1232,261 @@ module SplitOrder where
 
     _ : cover-leftmost 4 (0 ∷ 0 ∷ []) partial ≡ false
     _ = refl
+
+------------------------------------------------------------------------
+-- A literal split covers through its fallback
+
+-- `split_literal` in `clauses.ml` splits a column of literal patterns into
+-- one branch per literal that some row names and a fallback branch. A
+-- literal branch takes the rows with that literal and the rows without a
+-- literal in the column. The fallback takes only the rows without one,
+-- and it is compiled, and must cover, on its own.
+--
+-- The model has columns of literals, written as numbers, and patterns that
+-- are a literal or a variable. It splits the first column. It proves:
+--
+-- * `cover-sound`: when the checker succeeds, every list of values
+--   matches some row. Every value outside the named literals reaches the
+--   fallback, and the fallback must cover, so the proof needs no case on
+--   the value.
+-- * `fresh-unmatched`: if no row has a variable in the first column, a
+--   value larger than every named literal matches no row. So a catch-all
+--   is required, and `no-fallback-rejected` shows that the checker refuses
+--   such a matrix.
+--
+-- Agda reads a natural-number literal pattern as constructors when
+-- NATURAL is bound; this model is for the other literal types, such as
+-- strings and characters. Constructor columns, types, and the order of
+-- the merged rows are omitted; first-match order matters only for which
+-- row is chosen, not for whether one exists. This is a specification of
+-- the rule, not a refinement proof of `clauses.ml`.
+module LiteralCoverage where
+  open import Agda.Builtin.Bool using (Bool; true; false)
+  open import Agda.Builtin.Nat using (_==_)
+
+  data LPat : Set where
+    any : LPat
+    lit : ℕ → LPat
+
+  infixr 6 _∧_
+
+  _∧_ : Bool → Bool → Bool
+  true ∧ b = b
+  false ∧ _ = false
+
+  ∧-left : ∀ {a b} → (a ∧ b) ≡ true → a ≡ true
+  ∧-left {true} _ = refl
+  ∧-left {false} ()
+
+  ∧-right : ∀ {a b} → (a ∧ b) ≡ true → b ≡ true
+  ∧-right {true} p = p
+  ∧-right {false} ()
+
+  hit : LPat → ℕ → Bool
+  hit any _ = true
+  hit (lit n) m = n == m
+
+  hits : List LPat → List ℕ → Bool
+  hits [] [] = true
+  hits [] (_ ∷ _) = false
+  hits (_ ∷ _) [] = false
+  hits (p ∷ ps) (v ∷ vs) = hit p v ∧ hits ps vs
+
+  -- Some row matches the values.
+  data Hit (vs : List ℕ) : List (List LPat) → Set where
+    now : ∀ {row rows} → hits row vs ≡ true → Hit vs (row ∷ rows)
+    later : ∀ {row rows} → Hit vs rows → Hit vs (row ∷ rows)
+
+  -- The literals that the first column names.
+  named : List (List LPat) → List ℕ
+  named [] = []
+  named ([] ∷ rows) = named rows
+  named ((any ∷ _) ∷ rows) = named rows
+  named ((lit n ∷ _) ∷ rows) = n ∷ named rows
+
+  -- The rows of the branch for literal n, without the column.
+  select : ℕ → List (List LPat) → List (List LPat)
+  select n [] = []
+  select n ([] ∷ rows) = select n rows
+  select n ((any ∷ ps) ∷ rows) = ps ∷ select n rows
+  select n ((lit m ∷ ps) ∷ rows) with m == n
+  ... | true = ps ∷ select n rows
+  ... | false = select n rows
+
+  -- The rows of the fallback, without the column.
+  fallback : List (List LPat) → List (List LPat)
+  fallback [] = []
+  fallback ([] ∷ rows) = fallback rows
+  fallback ((any ∷ ps) ∷ rows) = ps ∷ fallback rows
+  fallback ((lit _ ∷ _) ∷ rows) = fallback rows
+
+  all-any : ℕ → List LPat → Bool
+  all-any zero [] = true
+  all-any (suc n) (any ∷ ps) = all-any n ps
+  all-any _ _ = false
+
+  mutual
+    cover : ℕ → ℕ → List (List LPat) → Bool
+    cover zero n rows = false
+    cover (suc fuel) n [] = false
+    cover (suc fuel) n (row ∷ rows) with all-any n row
+    ... | true = true
+    ... | false = split fuel n (row ∷ rows)
+
+    split : ℕ → ℕ → List (List LPat) → Bool
+    split fuel zero rows = false
+    split fuel (suc n) rows =
+      branches fuel n rows (named rows) ∧ cover fuel n (fallback rows)
+
+    branches : ℕ → ℕ → List (List LPat) → List ℕ → Bool
+    branches fuel n rows [] = true
+    branches fuel n rows (k ∷ ks) =
+      cover fuel n (select k rows) ∧ branches fuel n rows ks
+
+  count : List ℕ → ℕ
+  count [] = zero
+  count (_ ∷ vs) = suc (count vs)
+
+  suc-injective : ∀ {m n} → suc m ≡ suc n → m ≡ n
+  suc-injective refl = refl
+
+  all-any-hits : ∀ n row vs → all-any n row ≡ true → count vs ≡ n → hits row vs ≡ true
+  all-any-hits zero [] [] _ _ = refl
+  all-any-hits zero [] (_ ∷ _) _ ()
+  all-any-hits zero (_ ∷ _) _ () _
+  all-any-hits (suc n) [] _ () _
+  all-any-hits (suc n) (lit _ ∷ _) _ () _
+  all-any-hits (suc n) (any ∷ ps) [] _ ()
+  all-any-hits (suc n) (any ∷ ps) (v ∷ vs) p same =
+    all-any-hits n ps vs p (suc-injective same)
+
+  -- A fallback row matches whatever value the column holds.
+  fallback-sound : ∀ v ws rows → Hit ws (fallback rows) → Hit (v ∷ ws) rows
+  fallback-sound v ws [] ()
+  fallback-sound v ws ([] ∷ rows) found = later (fallback-sound v ws rows found)
+  fallback-sound v ws ((any ∷ ps) ∷ rows) (now m) = now m
+  fallback-sound v ws ((any ∷ ps) ∷ rows) (later found) =
+    later (fallback-sound v ws rows found)
+  fallback-sound v ws ((lit _ ∷ _) ∷ rows) found =
+    later (fallback-sound v ws rows found)
+
+  mutual
+    cover-sound : ∀ fuel n rows → cover fuel n rows ≡ true →
+      ∀ vs → count vs ≡ n → Hit vs rows
+    cover-sound zero n rows () vs same
+    cover-sound (suc fuel) n [] () vs same
+    cover-sound (suc fuel) n (row ∷ rows) ok vs same with all-any n row in every
+    ... | true = now (all-any-hits n row vs every same)
+    ... | false = split-sound fuel n (row ∷ rows) ok vs same
+
+    split-sound : ∀ fuel n rows → split fuel n rows ≡ true →
+      ∀ vs → count vs ≡ n → Hit vs rows
+    split-sound fuel zero rows () vs same
+    split-sound fuel (suc n) rows ok [] ()
+    split-sound fuel (suc n) rows ok (v ∷ ws) same =
+      fallback-sound v ws rows
+        (cover-sound fuel n (fallback rows)
+          (∧-right {branches fuel n rows (named rows)} ok) ws (suc-injective same))
+
+  -- Without a variable in the first column, no finite list of literal
+  -- rows covers: one more than their sum is named by none of them.
+  data Empty : Set where
+
+  sum : List ℕ → ℕ
+  sum [] = zero
+  sum (n ∷ ns) = n + sum ns
+
+  no-variable : List (List LPat) → Bool
+  no-variable [] = true
+  no-variable ([] ∷ rows) = no-variable rows
+  no-variable ((any ∷ _) ∷ rows) = false
+  no-variable ((lit _ ∷ _) ∷ rows) = no-variable rows
+
+  data _≤_ : ℕ → ℕ → Set where
+    z≤n : ∀ {n} → zero ≤ n
+    s≤s : ∀ {m n} → m ≤ n → suc m ≤ suc n
+
+  ≤-+ : ∀ m n → m ≤ (m + n)
+  ≤-+ zero n = z≤n
+  ≤-+ (suc m) n = s≤s (≤-+ m n)
+
+  ≤-shift : ∀ m n k → n ≤ k → n ≤ (m + k)
+  ≤-shift zero n k p = p
+  ≤-shift (suc m) n k p = ≤-suc (≤-shift m n k p)
+    where
+      ≤-suc : ∀ {a b} → a ≤ b → a ≤ suc b
+      ≤-suc z≤n = z≤n
+      ≤-suc (s≤s q) = s≤s (≤-suc q)
+
+  -- A literal at most the bound differs from one more than the bound.
+  ≢-above : ∀ m n → m ≤ n → (m == suc n) ≡ false
+  ≢-above zero n _ = refl
+  ≢-above (suc m) (suc n) (s≤s p) = ≢-above m n p
+
+  -- Row by row: every row names a literal at most `bound` in the first
+  -- column, so `suc bound` misses them all.
+  data Misses (bound : ℕ) : List (List LPat) → Set where
+    done : Misses bound []
+    skip-empty : ∀ {rows} → Misses bound rows → Misses bound ([] ∷ rows)
+    skip-lit : ∀ {m ps rows} → m ≤ bound → Misses bound rows →
+      Misses bound ((lit m ∷ ps) ∷ rows)
+
+  misses-none : ∀ bound ws rows → Misses bound rows → Hit (suc bound ∷ ws) rows → Empty
+  misses-none bound ws [] done ()
+  misses-none bound ws ([] ∷ rows) (skip-empty rest) (now ())
+  misses-none bound ws ([] ∷ rows) (skip-empty rest) (later found) =
+    misses-none bound ws rows rest found
+  misses-none bound ws ((lit m ∷ ps) ∷ rows) (skip-lit le rest) (now m-hits) =
+    clash (≢-above m bound le) m-hits
+    where
+      clash : ∀ {b} → b ≡ false → (b ∧ hits ps ws) ≡ true → Empty
+      clash refl ()
+  misses-none bound ws ((lit m ∷ ps) ∷ rows) (skip-lit le rest) (later found) =
+    misses-none bound ws rows rest found
+
+  weaken : ∀ {b b′ rows} → (∀ {k} → k ≤ b → k ≤ b′) → Misses b rows → Misses b′ rows
+  weaken f done = done
+  weaken f (skip-empty r) = skip-empty (weaken f r)
+  weaken f (skip-lit le r) = skip-lit (f le) (weaken f r)
+
+  sum-misses : ∀ rows → no-variable rows ≡ true → Misses (sum (named rows)) rows
+  sum-misses [] _ = done
+  sum-misses ([] ∷ rows) p = skip-empty (sum-misses rows p)
+  sum-misses ((any ∷ _) ∷ rows) ()
+  sum-misses ((lit m ∷ ps) ∷ rows) p =
+    skip-lit (≤-+ m (sum (named rows)))
+      (weaken (≤-shift m _ _) (sum-misses rows p))
+
+  fresh-unmatched : ∀ rows ws → no-variable rows ≡ true →
+    Hit (suc (sum (named rows)) ∷ ws) rows → Empty
+  fresh-unmatched rows ws p =
+    misses-none (sum (named rows)) ws rows (sum-misses rows p)
+
+  -- The checker refuses such a matrix: its fallback has no rows.
+  fallback-empty : ∀ rows → no-variable rows ≡ true → fallback rows ≡ []
+  fallback-empty [] _ = refl
+  fallback-empty ([] ∷ rows) p = fallback-empty rows p
+  fallback-empty ((any ∷ _) ∷ rows) ()
+  fallback-empty ((lit _ ∷ _) ∷ rows) p = fallback-empty rows p
+
+  cover-empty : ∀ fuel n → cover fuel n [] ≡ false
+  cover-empty zero n = refl
+  cover-empty (suc fuel) n = refl
+
+  ∧-false : ∀ a → (a ∧ false) ≡ false
+  ∧-false true = refl
+  ∧-false false = refl
+
+  no-fallback-rejected : ∀ fuel n rows → no-variable rows ≡ true →
+    split fuel (suc n) rows ≡ false
+  no-fallback-rejected fuel n rows p
+    rewrite fallback-empty rows p | cover-empty fuel n =
+    ∧-false (branches fuel n rows (named rows))
+
+  -- f "a" = …; f "b" = …, written with 1 and 2, is rejected; adding
+  -- f _ = … is accepted.
+  _ : cover 4 1 ((lit 1 ∷ []) ∷ (lit 2 ∷ []) ∷ []) ≡ false
+  _ = refl
+
+  _ : cover 4 1 ((lit 1 ∷ []) ∷ (lit 2 ∷ []) ∷ (any ∷ []) ∷ []) ≡ true
+  _ = refl
