@@ -41,8 +41,7 @@ let () =
   in
 
   let framed headers body = String.concat "" headers ^ "\r\n" ^ body in
-  it "should ensure that frames preserve Unicode byte lengths and boundaries"
-    (fun () ->
+  it "should preserve Unicode byte lengths and frame boundaries" (fun () ->
       with_input "Content-Length: 6\r\n\r\nλ😀Content-Length: 0\r\n\r\n"
         (fun read ->
           equal_string ~expected:"λ😀" (Option.get (read ()));
@@ -54,8 +53,7 @@ let () =
          \r\n\
          null" (fun read ->
           equal_string ~expected:"null" (Option.get (read ()))));
-  it "should ensure that malformed, truncated, and ambiguous frames fail"
-    (fun () ->
+  it "should reject malformed, truncated, and ambiguous frames" (fun () ->
       let rejects text =
         raises ~expected:"invalid message framing"
           ~matches:(function Json_rpc.Framing_error _ -> true | _ -> false)
@@ -82,7 +80,7 @@ let () =
         rejects (String.sub frame 0 length)
       done;
       rejects (String.concat "" (List.init 33 (fun _ -> "X: y\r\n")) ^ "\r\n"));
-  it "should ensure that input and output quotas count bytes" (fun () ->
+  it "should count bytes against input and output quotas" (fun () ->
       with_input "Content-Length: 4\r\n\r\nnull" (fun read ->
           raises ~expected:"body cap before allocation"
             ~matches:(function Json_rpc.Framing_error _ -> true | _ -> false)
@@ -90,7 +88,7 @@ let () =
       equal_string ~expected:"Content-Length: 6\r\n\r\n"
         (Json_rpc.frame_header (String.length "λ😀")));
   (* A charset may be quoted only as a whole. *)
-  it "should ensure that quoted charsets are unwrapped whole" (fun () ->
+  it "should unwrap quoted charsets whole" (fun () ->
       let content_type value =
         framed
           [
@@ -118,7 +116,7 @@ let () =
            "0"));
   (* Header lines end in CRLF, keep tabs and visible ASCII, and refuse every
    other control or non-ASCII byte. *)
-  it "should ensure that header bytes are visible ASCII or tab" (fun () ->
+  it "should accept only visible ASCII or tab in headers" (fun () ->
       equal_string ~expected:"0"
         (Option.get
            (read (framed [ "Content-Length: 1\r\n"; "X:\t~\r\n" ] "0")));
@@ -134,8 +132,7 @@ let () =
         (Option.get (read (framed [ "X:y\r\n"; "Content-Length: 1\r\n" ] "0")));
       fails_with "invalid message header field" (framed [ ":y\r\n" ] ""));
   (* Every decimal digit counts, and the budget admits exactly its own size. *)
-  it "should ensure that content lengths are decimal within the budget"
-    (fun () ->
+  it "should read decimal content lengths within the budget" (fun () ->
       equal_string ~expected:"123456789"
         (Option.get (read "Content-Length: 9\r\n\r\n123456789"));
       fails_with "invalid Content-Length" "Content-Length: 1:\r\n\r\n0";
@@ -155,14 +152,14 @@ let () =
       negative "Json_rpc.read_length: negative limit" (fun () ->
           ignore (read ~max_bytes:(-1) "")));
   (* A frame may carry 32 header fields and no more. *)
-  it "should ensure that a frame carries 32 header fields" (fun () ->
+  it "should accept at most 32 header fields per frame" (fun () ->
       let fields count = List.init count (fun _ -> "X: y\r\n") in
       equal_string ~expected:"0"
         (Option.get (read (framed ("Content-Length: 1\r\n" :: fields 31) "0")));
       fails_with "message header field budget exhausted"
         (framed ("Content-Length: 1\r\n" :: fields 32) "0"));
   (* Both directions admit 16 MiB by default; writing checks its own limit. *)
-  it "should ensure that the default budget is 16 MiB" (fun () ->
+  it "should default the body budget to 16 MiB" (fun () ->
       let size = 16 * 1024 * 1024 in
       let body = String.make size 'x' in
       equal_int ~expected:size
@@ -192,7 +189,7 @@ let () =
           ignore (Json_rpc.frame_header ~max_bytes:(-1) 0));
       negative "Json_rpc.frame_header: negative length" (fun () ->
           ignore (Json_rpc.frame_header (-1))));
-  it "should ensure that envelopes preserve arbitrary numeric IDs" (fun () ->
+  it "should preserve arbitrary numeric IDs in envelopes" (fun () ->
       let text =
         "{\"jsonrpc\":\"2.0\",\"id\":123456789012345678901234567890,\"method\":\"hello\"}"
       in
@@ -201,8 +198,7 @@ let () =
       let response = Json_rpc.response ~id:(Option.get request.id) Json.null in
       equal_string ~expected:"123456789012345678901234567890"
         (Json.render (Option.get (Json.member response "id"))));
-  it "should ensure that notifications and invalid requests stay distinct"
-    (fun () ->
+  it "should keep notifications and invalid requests distinct" (fun () ->
       let note =
         Json_rpc.request
           (Json_rpc.notification ~method_:"hello" (Json.object_ []))

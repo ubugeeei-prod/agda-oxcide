@@ -36,7 +36,7 @@ let () =
           checksum));
   (* Objects keep member order through parsing and rendering, and whitespace
    is allowed around every token. *)
-  it "should ensure that objects round-trip with whitespace anywhere" (fun () ->
+  it "should round-trip objects with whitespace anywhere" (fun () ->
       List.iter
         (fun text -> equal_string ~expected:text (canonical text))
         [ "{\"a\":1}"; "{\"a\":1,\"b\":[true,{\"c\":null}],\"a\":\"x\"}" ];
@@ -50,7 +50,7 @@ let () =
       equal_string ~expected:"\"a b\\\"c\\\\d\""
         (Json.render (Json.string "a b\"c\\d")));
   (* Escapes keep the bytes before and between them. *)
-  it "should ensure that escapes keep the bytes around them" (fun () ->
+  it "should keep the bytes around escapes" (fun () ->
       equal_string ~expected:"ab\ncd\te" (decoded "\"ab\\ncd\\te\"");
       equal_string ~expected:"\xf0\x90\x80\x80" (decoded "\"\\uD800\\uDC00\"");
       equal_string ~expected:"\xf4\x8f\xbf\xbf" (decoded "\"\\uDBFF\\uDFFF\"");
@@ -101,7 +101,7 @@ let () =
       done);
   (* A value costs one node and one level per container around it; an object
    member costs a node for its name too. *)
-  it "should ensure that nodes and depth are counted per value" (fun () ->
+  it "should count nodes and depth per value" (fun () ->
       let parses ?max_nodes ?max_depth text =
         ignore (Json.parse ?max_nodes ?max_depth text)
       in
@@ -141,7 +141,7 @@ let () =
       | _ -> fail "parsed nothing"
       | exception Json.Error _ -> ());
   (* Member lookup visits each field once within its budget. *)
-  it "should ensure that member lookup is bounded per field" (fun () ->
+  it "should bound member lookup per field" (fun () ->
       let fields count =
         Json.object_
           (List.init count (fun index -> (string_of_int index, Json.null)))
@@ -176,7 +176,7 @@ let () =
       ignore (Json.render large);
       resource (fun () ->
           ignore (Json.render (Json.string (String.make (size - 1) 'x')))));
-  it "should ensure that scalars and number lexemes round-trip" (fun () ->
+  it "should round-trip scalars and number lexemes" (fun () ->
       List.iter
         (fun text ->
           equal_string ~expected:text (Json.render (Json.parse text)))
@@ -200,7 +200,7 @@ let () =
         (fun text ->
           if Json.integer (Json.parse text) <> None then failf "rounded %s" text)
         [ "1.0"; "1e0"; "123456789012345678901234567890" ]);
-  it "should ensure that strings decode Unicode and every control" (fun () ->
+  it "should decode Unicode and every control in strings" (fun () ->
       let text = "a\000\b\012\n\r\t\"\\/λ😀" in
       equal_string
         ~expected:(Json.render (Json.string text))
@@ -231,7 +231,7 @@ let () =
       raises ~expected:"invalid UTF-8 output"
         ~matches:(function Json.Error _ -> true | _ -> false)
         (fun () -> ignore (Json.render (Json.string "\xff"))));
-  it "should ensure that invalid grammar never becomes a value" (fun () ->
+  it "should never turn invalid grammar into a value" (fun () ->
       List.iter rejects
         [
           "";
@@ -257,7 +257,7 @@ let () =
           "\000";
         ];
       List.iter rejects [ "null\000"; "[\000]"; "\011null"; "\012null" ]);
-  it "should ensure that duplicate decoded member names are explicit" (fun () ->
+  it "should make duplicate decoded member names explicit" (fun () ->
       let value = Json.parse "{\"x\":1,\"\\u0078\":2,\"other\":3}" in
       raises ~expected:"duplicate decoded member"
         ~matches:(function Json.Duplicate_member "x" -> true | _ -> false)
@@ -266,7 +266,7 @@ let () =
         (Option.get (Json.integer (Option.get (Json.member value "other"))));
       if Json.member value "missing" <> None then failf "invented member";
       resource (fun () -> ignore (Json.member ~max_fields:2 value "other")));
-  it "should ensure that parsing and output have independent budgets" (fun () ->
+  it "should budget parsing and output independently" (fun () ->
       resource (fun () -> ignore (Json.parse ~max_bytes:3 "null"));
       resource (fun () -> ignore (Json.parse ~max_nodes:0 "null"));
       resource (fun () -> ignore (Json.parse ~max_nodes:2 "{\"x\":1}"));
@@ -281,8 +281,7 @@ let () =
       equal_string ~expected:"\"\\u0000\""
         (Json.render ~max_bytes:8 (Json.string "\000"));
       invalid_argument (fun () -> ignore (Json.parse ~max_nodes:(-1) "null")));
-  it "should ensure that prefixes and arbitrary bytes never escape the parser"
-    (fun () ->
+  it "should contain prefixes and arbitrary bytes within the parser" (fun () ->
       List.iter
         (fun text ->
           for length = 0 to String.length text - 1 do
