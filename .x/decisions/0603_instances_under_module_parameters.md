@@ -45,6 +45,38 @@ records which metavariables each postponed equation waits on, and a
 candidate wakes only those whose metavariables its comparison solved.
 `Data.Rational.Unnormalised` and its `Properties` check.
 
+## Goals that Agda does not search yet
+
+Differential probes and seeded fuzzing against pinned Agda found three
+places where agx searched where Agda does not:
+
+- The domain of a non-dependent instance arrow, `{{C A}} → B`, was a
+  candidate in `B`. Agda checks a non-dependent function type without its
+  domain in the context, so `q : {A : Set} → {{C A}} → (x : A) → m x` is
+  `InstanceNoCandidate`, while `{{_ : C A}} →` binds a candidate. The slot
+  stays inaccessible to metavariables, as before, and is now skipped by
+  search, together with its instance fields. A clause still binds the
+  argument as an instance variable. agx accepted the first form.
+- A goal that mentions a generalizable variable of the signature being
+  checked was searched at once, so the sole candidate `eqNat` solved
+  `x.A := Nat` in `postulate q : (x ≈ x) ≡ true` for `variable x : A`,
+  which Agda rejects with `No instance of type Eq x.A`. Such a goal now
+  waits until generalization binds the variables, and is then searched
+  with them as bound variables (`bound_generalized`). The same change
+  makes `q : (y ≈ y) ≡ (y ≈ y)` for `y : Carrier S` find the instance field
+  of the bound `S`, which agx rejected and Agda accepts.
+- With `--backtracking-instance-search`, a goal whose class is applied to
+  an unsolved metavariable, also inside a definition or constructor
+  application, waits, as Agda's `areThereNonRigidMetaArguments` makes it.
+  Level arguments and frozen metavariables, which stand for bound
+  generalizable variables, do not count. Searching `C (?A z)` against
+  `cList : {{C A}} → C (List A)` had exhausted the depth. Agda also exempts
+  metavariables that a postponed equation constrains rigidly; agx does not
+  track those yet, so it may wait where Agda searches.
+
+The fixtures `rejected/instances/unnamed_arrow_domain.agda` and
+`rejected/instances/generalizable_goal.agda` record the two rejections.
+
 ## Evidence
 
 - Feature cases `ch38/ex21_parameterized_instances` (accept) and

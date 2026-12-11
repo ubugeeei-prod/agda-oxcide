@@ -774,11 +774,11 @@ and arrow_type e ctx (expr : Parse.expr) ~erased (domain : Parse.expr) codomain
     irrelevant || proposition_domain e ctx domain_sort domain_value
   in
   let binder = { name = "_"; visibility; irrelevant; erased; tactic = None } in
-  (* An unnamed explicit argument cannot be used in the codomain.
-     An unnamed instance may still be used by instance search. *)
+  (* An unnamed argument cannot be used in the codomain, not even by
+     instance search: Agda checks a non-dependent function type without
+     its domain in the context. *)
   let inner =
-    Context.bind ~accessible:(visibility = Instance) e.core ctx "" binder
-      domain_value
+    Context.bind ~accessible:false e.core ctx "" binder domain_value
   in
   let codomain_term, codomain_sort = check_type e inner codomain in
   ( Pi (binder, domain_term, codomain_term),

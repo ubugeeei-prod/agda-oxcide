@@ -447,25 +447,36 @@ let collect e ctx ~relevant head =
         | _ -> ())
     | _ -> ()
   in
-  let rec locals index binders types env =
-    match (binders, types, env) with
-    | (binder : binder) :: binders, type_ :: types, value :: env ->
+  let rec locals index binders types env bound =
+    match (binders, types, env, bound) with
+    | (binder : binder) :: binders, type_ :: types, value :: env, b :: bound ->
         Core.tick e.core;
+        (* The domain of a non-dependent function type is no variable of
+           the codomain's context in Agda: its slot is inaccessible. *)
+        let arrow =
+          (not b)
+          &&
+          match value with
+          | VRigid (level, []) -> level = ctx.level - 1 - index
+          | _ -> false
+        in
         if
-          binder.visibility = Instance
+          (not arrow)
+          && binder.visibility = Instance
           && relevant_candidate e ~relevant binder.irrelevant
           && usable_erasure e binder && matches type_
         then add (local (Var index) type_);
         (* Only variables: a let binding is no context variable in Agda. *)
         (match value with
         | VRigid (level, [])
-          when level = ctx.level - 1 - index && usable_erasure e binder ->
+          when level = ctx.level - 1 - index
+               && usable_erasure e binder && not arrow ->
             fields 0 (Var index) type_ binder.irrelevant
         | _ -> ());
-        locals (index + 1) binders types env
+        locals (index + 1) binders types env bound
     | _ -> ()
   in
-  locals 0 ctx.binders ctx.types ctx.env;
+  locals 0 ctx.binders ctx.types ctx.env ctx.bound;
   List.iter
     (fun (meta, level, type_) ->
       if level <= ctx.level then
@@ -554,6 +565,37 @@ let collect e ctx ~relevant head =
 
 exception Depth_exhausted of string
 
+(* Agda's [areThereNonRigidMetaArguments]: with backtracking, a goal whose
+   class is applied to an unsolved metavariable, also inside a definition or
+   constructor application, waits, as a candidate's instance arguments would
+   otherwise be searched for an unknown type without end. A level argument
+   does not count, nor a frozen metavariable, which stands for a bound
+   generalizable variable. *)
+let non_rigid_argument e goal =
+  let rec within value =
+    Core.tick e.core;
+    match Core.force e.core value with
+    | VFlex (meta, spine) -> (not (Core.meta_frozen e.core meta)) || elims spine
+    | VDef (head, spine) -> arguments (Core.global e.core head).type_value spine
+    | VRigid (_, spine) -> elims spine
+    | VCon (_, values) -> List.exists within values
+    | _ -> false
+  and elims spine =
+    List.exists (function EApp value -> within value | EProj _ -> false) spine
+  and arguments type_ spine =
+    match (spine, Core.force e.core type_) with
+    | EApp value :: rest, VPi (_, domain, closure) ->
+        let level =
+          match Core.force e.core domain with
+          | VDef (id, []) -> id = Core.level_type
+          | _ -> false
+        in
+        ((not level) && within value)
+        || arguments (Core.instantiate e.core closure value) rest
+    | _ -> elims spine
+  in
+  within goal
+
 (* A candidate as Agda lists it among those left. *)
 let candidate_name e ctx candidate = show_term e ctx candidate.candidate_term
 
@@ -576,6 +618,10 @@ let rec search ?(bound = false) e ctx token ~depth ~relevant goal =
               fail e token
                 ("instance search needs a goal whose type is a datatype, \
                   record, postulate, or variable, not " ^ show e ctx target))
+      | Some _
+        when Options.backtracking_instance_search e.options
+             && non_rigid_argument e target ->
+          Waiting (show e ctx target ^ " (an argument is not yet known)")
       | Some head -> (
           match collect e ctx ~relevant head with
           | None ->
@@ -751,10 +797,29 @@ and require ?(deferred = false) e ctx token ~depth ~relevant meta goal =
   then e.instance_obligations <- obligation :: e.instance_obligations
 
 and attempt e ~final obligation =
-  if obligation.instance_deferred && e.generalizing <> None && not final then (
+  if
+    (not final)
+    && ((obligation.instance_deferred && e.generalizing <> None)
+       || awaits_generalization e obligation)
+  then (
     obligation.instance_reason <- "generalization is not finished";
     false)
   else attempt_now e ~final obligation
+
+(* Agda searches only once the generalizable variables of a signature are
+   bound: a goal that mentions one waits, so that no candidate can solve
+   it, as [eqNat] would solve [x.A := Nat] for [Eq x.A]. *)
+and awaits_generalization e obligation =
+  match e.generalizing with
+  | None -> false
+  | Some { created = []; _ } -> false
+  | Some { created; _ } ->
+      let ctx = obligation.instance_ctx in
+      let generalizable meta =
+        List.exists (fun (variable, _, _) -> variable = meta) created
+      in
+      exists_meta generalizable
+        (Core.quote e.core ctx.level obligation.instance_goal)
 
 (* [term] over the variables a metavariable made in [ctx] is applied to,
    the bound slots, with how many there are. A defined slot stands for its

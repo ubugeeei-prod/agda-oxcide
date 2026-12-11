@@ -1358,4 +1358,84 @@ x = refl
         "instance declarations in a local context";
       rejects
         "f : ℕ → ℕ\nf n = n\n  module W where\n    postulate instance x : ℕ\n"
-        "postulated instances in a local context")
+        "postulated instances in a local context");
+  it "should not search the domain of a non-dependent instance arrow" (fun () ->
+      let class_ =
+        "postulate\n  C : Set → Set\n  m : {A : Set} {{_ : C A}} → A → Set\n"
+      in
+      (* Agda checks [{{C A}} → B] without its domain in the context. *)
+      rejects
+        (class_ ^ "postulate\n  q : {A : Set} → {{C A}} → (x : A) → m x\n")
+        "No instance of type C A";
+      accepts
+        (class_ ^ "postulate\n  q : {A : Set} → {{_ : C A}} → (x : A) → m x\n");
+      accepts (class_ ^ "q : {A : Set} → {{C A}} → A → Set\nq x = m x\n"));
+  it "should search a goal with a generalizable variable once it is bound"
+    (fun () ->
+      let eq =
+        {|
+record Eq (A : Set) : Set where
+  field _≈_ : A → A → Bool
+open Eq {{...}}
+
+instance
+  eqNat : Eq ℕ
+  eqNat = record { _≈_ = λ _ _ → true }
+
+record Setoid : Set₁ where
+  field
+    Carrier : Set
+    {{eq}} : Eq Carrier
+open Setoid
+
+variable
+  A : Set
+  x : A
+  S : Setoid
+  y : Carrier S
+|}
+      in
+      (* No candidate may solve the variable [x.A]. *)
+      rejects
+        (eq ^ "postulate\n  q : (x ≈ x) ≡ true\n")
+        "No instance of type Eq";
+      (* The instance field of the bound [S] serves [Eq (Carrier S)]. *)
+      accepts (eq ^ "q : (y ≈ y) ≡ (y ≈ y)\nq = refl\n"));
+  it "should wait with backtracking for a class argument not yet known"
+    (fun () ->
+      accepts ~options:"{-# OPTIONS --backtracking-instance-search #-}\n"
+        {|
+record C (A : Set) : Set where
+  field c : A → ℕ
+open C {{...}}
+
+instance
+  cList : {A : Set} {{_ : C A}} → C (List A)
+  cList = record { c = λ _ → 1 }
+
+record S : Set₁ where
+  field
+    Carrier : Set
+    {{eqC}} : C Carrier
+open S
+
+variable
+  s : S
+
+postulate
+  q : (z : Carrier s) → c z ≡ c z
+
+record Ix (n : ℕ) : Set where
+  field ix : ℕ
+open Ix {{...}}
+
+instance
+  ixSuc : {n : ℕ} → Ix (suc n)
+  ixSuc = record { ix = 1 }
+
+r : (n : ℕ) → ℕ
+r n = ix {n = suc n}
+
+t : {X : Set} {{_ : C X}} → X → ℕ
+t x = c x
+|})
