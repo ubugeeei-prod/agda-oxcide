@@ -1,0 +1,10 @@
+owned/rejected/termination/abstraction_loop.agda:8:1: typing: termination checking failed for again: a recursive call does not decrease any argument
+owned/rejected/termination/disjoint_loop.agda:11:1: typing: termination checking failed for disjoint: a recursive call does not decrease any argument
+owned/rejected/termination/growing.agda:8:1: typing: termination checking failed for grow: a recursive call does not decrease any argument
+owned/rejected/termination/helper_loop.agda:8:1: typing: termination checking failed for outer: a recursive call does not decrease any argument
+owned/rejected/termination/higher_order_loop.agda:11:1: typing: termination checking failed for spin: a recursive call does not decrease any argument
+owned/rejected/termination/lambda_loop.agda:8:1: typing: termination checking failed for spin: a recursive call does not decrease any argument
+owned/rejected/termination/loop.agda:8:1: typing: termination checking failed for loop: a recursive call does not decrease any argument
+owned/rejected/termination/ping_pong.agda:8:1: typing: termination checking failed for bounce: a recursive call does not decrease any argument
+owned/rejected/termination/rising_pair.agda:10:1: typing: termination checking failed for down: a recursive call does not decrease any argument
+owned/rejected/termination/swap_loop.agda:8:1: typing: termination checking failed for swap: a recursive call does not decrease any argument
