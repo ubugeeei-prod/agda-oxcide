@@ -173,7 +173,11 @@ lands, a module that relies on the missing check can pass `agx check`.
   states which variables must be retyped.
 - [ ] Metavariable solutions outside the pattern fragment. Decision 0446
   proves why a spine of distinct variables is the boundary.
-- [ ] Validation of `BUILTIN` bindings against the types Agda expects.
+- [ ] Validation of every `BUILTIN` binding against the shape Agda expects.
+  `NATURAL`, `BOOL`, `INTEGER`, the primitive types, and the arithmetic
+  functions are checked. `LIST`, `MAYBE`, `UNIT`, and `SIGMA` are bound
+  without a shape check, and `EQUALITY` only by its constructor and index
+  counts.
 
 Decisions 0442, 0444, 0446, and 0454 are specification proofs about models.
 They are not proofs about the OxCaml implementation and do not close these

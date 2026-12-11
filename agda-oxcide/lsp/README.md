@@ -63,10 +63,11 @@ The server never applies the edit itself. Clients must support code-action
 literals and versioned `documentChanges`; otherwise this capability is omitted.
 Search and output limits apply even when no candidate is found.
 
-Only implemented capabilities are advertised. This is an initial server for the
-documented dependent-function subset. Hover, completion, asynchronous
-scheduling, and preemptive cancellation are not implemented. The serial loop completes one bounded request before the
-next; it does not advertise or claim asynchronous cancellation.
+Only implemented capabilities are advertised. The server checks the same Agda
+subset as `agx check`; the [roadmap](../roadmap.md) tracks what is supported.
+Hover, completion, asynchronous scheduling, and preemptive cancellation are not
+implemented. The serial loop completes one bounded request before the next; it
+does not advertise or claim asynchronous cancellation.
 
 Each module has a safe model beside it. `lsp` proves that an exited session
 processes nothing, that exit code 0 is reached only from the shutdown phase,
