@@ -696,13 +696,6 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
         e
         ~default:(e.nesting = 0 && e.deferred = []);
       settle_and_retry ());
-    if e.nesting = 0 && e.deferred = [] && e.erased_instances <> [] then (
-      let first = Core.meta_count e.core in
-      let requests = List.rev e.erased_instances in
-      e.erased_instances <- [];
-      List.iter (e.hooks.verify_erased_instance e) requests;
-      settle_and_retry ();
-      unsolved e first (Core.meta_count e.core));
     let complete = e.nesting = 0 && e.deferred = [] in
     let due meta =
       complete || meta >= mark

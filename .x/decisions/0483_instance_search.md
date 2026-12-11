@@ -92,7 +92,25 @@ that are being generalized:
 - A local instance may take relevant instance arguments, which the search
   fills when it uses the candidate.
 
-Within a signature that is being generalized the earlier resolution stays:
+## Erased goals in generalized signatures
+
+The earlier resolution of erased goals inside generalized signatures is
+gone. It let the global `ready : {n} → Ready (suc n)` fit `Ready m` by
+solving the generalizable `m := suc ?n`, so `g : P m → ℕ` was accepted;
+pinned Agda reports `No instance of type Ready m was found in scope`. Its
+queue of erased goals was also never filled, and a parameterized local
+candidate was compared against rigid variables, refusing `local : {j} →
+Fresh (suc j)` for `Fresh 7`, which Agda accepts.
+
+Such a goal now joins the same search, deferred: it is not attempted while
+the signature is generalized, and afterwards a comparison that waits on a
+generalizable variable, now a frozen metavariable standing for a bound
+one, counts as a mismatch. Among the survivors of an irrelevant goal, one
+that fits outright is preferred to one whose comparison waits. The fixture
+`rejected/instances/generalized_erased_goal.agda` records Agda's rejection.
+
+The earlier note follows, for the record of why deferral is needed:
+within a signature that is being generalized the earlier resolution stays:
 there the generalizable variables are still metavariables, and a candidate
 for `NonZero m` would fit `NonZero ?n` by unifying `m` with `n`, which
 `Data.Nat.DivMod` showed. Agda searches only after generalization
@@ -159,5 +177,3 @@ projection.
   `xs == ys` inside `_==_ {{eqList}}`.
 
 - Generalization over waiting instance arguments.
-- Instance search after generalization, which would retire the separate
-  erased-instance path.

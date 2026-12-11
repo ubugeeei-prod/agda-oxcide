@@ -321,13 +321,11 @@ and catch r ctx first handler =
   let obligations = e.obligations
   and constructor_obligations = e.constructor_obligations
   and instance_obligations = e.instance_obligations
-  and erased_instances = e.erased_instances
   and warnings = e.warnings in
   let restore () =
     e.obligations <- obligations;
     e.constructor_obligations <- constructor_obligations;
     e.instance_obligations <- instance_obligations;
-    e.erased_instances <- erased_instances;
     e.warnings <- warnings
   in
   match

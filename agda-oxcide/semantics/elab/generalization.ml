@@ -99,7 +99,6 @@ let in_source e (variable : generalizable) run =
   e.pending <- origin.pending;
   e.group <- origin.group;
   e.deferred <- origin.deferred;
-  e.erased_instances <- origin.erased_instances;
   e.instance_obligations <- origin.instance_obligations;
   result
 
@@ -701,7 +700,8 @@ let signature ?(sorts = false) ?(compile_time = true) e (ctx : ctx)
      agx does not yet, so it must not become an ordinary hidden argument. *)
   List.iter
     (fun obligation ->
-      if instance_meta obligation >= first then
+      if instance_meta obligation >= first && not obligation.instance_deferred
+      then
         unsupported e obligation.instance_token
           "an instance argument left to generalization")
     e.instance_obligations;

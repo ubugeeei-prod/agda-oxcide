@@ -359,7 +359,6 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       generalize = Generalization.instance;
       resolve_constructor = Expression.resolve_constructor;
       force_lambda = Expression.force_lambda;
-      verify_erased_instance = Instances.verify_erased_instance;
       resolve_instance = Instances.resolve_obligation;
       expand_projected = Metas.expand_projected;
       syntax = Declarations.syntax;
@@ -398,7 +397,6 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       size_domain_checks = ref [];
       constructor_obligations = [];
       scoped_instances = [];
-      erased_instances = [];
       instance_obligations = [];
       instance_postponing = 0;
       instance_block = None;
@@ -487,14 +485,10 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       fail e missing ("missing definition of " ^ text e missing)
   | [] -> ());
   Positivity.close ~force:true e;
-  if
-    e.erased_instances <> []
-    || e.instance_obligations <> []
-    || !(e.size_domain_checks) <> []
-  then (
+  if e.instance_obligations <> [] || !(e.size_domain_checks) <> [] then (
     Metas.finish_declaration e (Core.meta_count e.core);
-    match (e.erased_instances, e.instance_obligations) with
-    | [], [] -> ()
+    match e.instance_obligations with
+    | [] -> ()
     | _ -> raise (Internal "unverified instances at module exit"));
   (* Agda's [applyFlagsToTCWarnings]: only the warnings that the final
      options enable are shown. *)

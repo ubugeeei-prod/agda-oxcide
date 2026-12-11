@@ -333,16 +333,6 @@ type scoped_instance = {
       (** A candidate whose value is irrelevant serves only irrelevant goals. *)
 }
 
-type erased_instance = {
-  erased_ctx : ctx;
-  erased_token : int;
-  erased_domain : value;
-  erased_path : string;
-  erased_tokens : Lex.t;
-  erased_scope : entity Scope.t;
-  erased_candidates : scoped_instance list;
-}
-
 (* An instance argument whose search waits for its goal or candidates to be
    known better. Its metavariable is solved by the candidate the search
    settles on; the depth counts the searches that led to it. *)
@@ -360,6 +350,8 @@ type instance_obligation = {
   instance_erasing : int;
   instance_compile_time : int;
   mutable instance_reason : string;
+  (* Asked for while a signature is generalized; searched after. *)
+  instance_deferred : bool;
 }
 
 type constructor_operand = {
@@ -480,7 +472,6 @@ type state = {
   size_domain_checks : size_domain_check list ref;
   mutable constructor_obligations : constructor_obligation list;
   mutable scoped_instances : scoped_instance list;
-  mutable erased_instances : erased_instance list;
   mutable instance_obligations : instance_obligation list;
   (* Within an application, as in Agda, instance search waits until the
      whole application has been checked against its type. *)
@@ -566,7 +557,6 @@ and hooks = {
   resolve_constructor : state -> constructor_obligation -> bool;
   (* Check a postponed lambda as it stands. *)
   force_lambda : state -> constructor_obligation -> unit;
-  verify_erased_instance : state -> erased_instance -> unit;
   (* Search again for a postponed instance: [true] once it is solved. *)
   resolve_instance : state -> final:bool -> instance_obligation -> bool;
   (* Expand the record metavariables that two types project: [true] when

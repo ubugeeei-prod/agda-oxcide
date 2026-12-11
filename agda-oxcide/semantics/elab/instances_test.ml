@@ -875,8 +875,7 @@ h k = k
 |}
         );
       rejects (ready ^ "g : P 0 → m ≡ m → ℕ\ng _ _ = 0\n") "no instance found";
-      (* agx searches only datatypes and records here; Agda finds no
-         instance of the postulate either. *)
+      (* A postulate is a class too; Agda finds no instance of it. *)
       rejects
         (ready
        ^ {|
@@ -887,7 +886,7 @@ g : Q 1 → m ≡ m → ℕ
 g _ _ = 0
 |}
         )
-        "without a datatype or record head");
+        "no instance found for C 1");
   it "should search classes that are variables, constructors, and fields"
     (fun () ->
       accepts
@@ -995,4 +994,99 @@ get {{w}} = W.n w
 
 t : get ≡ 4
 t = refl
-|})
+|});
+  it "should search for erased goals after generalization" (fun () ->
+      let ready =
+        {|
+record Ready (n : ℕ) : Set where
+
+instance
+  ready : {n : ℕ} → Ready (suc n)
+  ready = record {}
+
+P : (n : ℕ) → .{{Ready n}} → Set
+P n = ℕ
+
+variable m n : ℕ
+|}
+      in
+      (* The search must not instantiate the generalizable variable. *)
+      rejects (ready ^ "g : P m → ℕ\ng _ = 0\n") "no instance found for Ready";
+      accepts (ready ^ "g : P (suc m) → ℕ\ng _ = 0\n");
+      (* A local candidate over another bound variable does not fit. *)
+      accepts
+        (ready
+       ^ "h : .{{_ : Ready m}} .{{_ : Ready n}} → P m → P n → ℕ\nh _ _ = 0\n");
+      (* A parameterized local instance is instantiated with metavariables. *)
+      accepts
+        {|
+record Fresh (n : ℕ) : Set where
+
+Q : (n : ℕ) → .{{Fresh n}} → Set
+Q n = ℕ
+
+h : ℕ → ℕ
+h k = go 0
+  where
+    instance
+      local : {j : ℕ} → Fresh (suc j)
+      local = record {}
+    go : Q 7 → ℕ
+    go _ = k
+|});
+  it "should warn about instances that search can never use" (fun () ->
+      (* The warnings pinned Agda reports for the same declarations. *)
+      let warnings body =
+        match
+          Check.run ~path:"M.agda"
+            (Source.of_string ("module M where\n" ^ body))
+        with
+        | Ok checked ->
+            List.map
+              (fun (diagnostic : Check.diagnostic) ->
+                List.hd (String.split_on_char ' ' diagnostic.message))
+              (Check.warnings checked)
+        | Error diagnostic -> [ diagnostic.message ]
+      in
+      Test.assert_eq
+        ~expected:[ "[InstanceWithExplicitArg]" ]
+        (warnings "instance\n  f : {A : Set} → A → A\n  f x = x\n");
+      Test.assert_eq
+        ~expected:[ "[WrongInstanceDeclaration]" ]
+        (warnings "instance\n  s : Set₁\n  s = Set\n"));
+  it
+    "should use constructors of parameterized datatypes and incoherent \
+     candidates" (fun () ->
+      accepts
+        (classes
+       ^ {|
+data Is (b : Bool) : Bool → Set where
+  instance same : Is b b
+
+x : Is true true
+x = it
+
+postulate
+  C : ∀ {a} → Set a → Set
+  instance
+    anyC : ∀ {a} {A : Set a} → C A
+    anyD : ∀ {a} {A : Set a} → C A
+{-# INCOHERENT anyC anyD #-}
+
+y : C (ℕ → ℕ)
+y = it
+
+z : C Set
+z = it
+
+-- Agda ignores an overlap pragma for a function that is no instance.
+not : Bool → Bool
+not true = false
+not false = true
+{-# OVERLAPPABLE not #-}
+|}
+        ));
+  it "should refuse a local instance that has no class" (fun () ->
+      rejects
+        (classes ^ "f : ℕ → ℕ\nf n = n\n  where instance _ = λ (m : ℕ) → m\n")
+        "a local instance without a direct datatype result")
