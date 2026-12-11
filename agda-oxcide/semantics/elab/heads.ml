@@ -9,6 +9,7 @@ type head =
   | Head_constructors of int list
   | Head_sort of universe
   | Head_synonym of synonym
+  | Head_projections of entity list
 
 let global_reference = Session.global_reference
 
@@ -68,7 +69,10 @@ let head_of_entity e ctx token = function
   | Notation _ ->
       fail e token "a notation can only be used with all of its parts"
   | Synonym candidates -> Head_synonym (Synonyms.resolve e token candidates)
-  | Ambiguous candidates -> ambiguous e token candidates
+  | Ambiguous candidates as entity -> (
+      match field_candidates e entity with
+      | Some candidates -> Head_projections candidates
+      | None -> ambiguous e token candidates)
 
 let head_of_name e ctx token name =
   let index = lookup ctx name in
@@ -230,6 +234,112 @@ let postfix_projection e ctx token term type_ projection =
   | other, _ ->
       fail e token
         (Printf.sprintf "%s is not a field of %s" name (show e ctx other))
+
+(* An overloaded projection: a name that fields with different projections
+   share. Agda's [inferOrCheckProjApp] tells the candidates apart by the
+   record type of the first visible argument, the principal argument, and
+   refuses the name when that does not single out one projection. *)
+let refuse_projection e token reason =
+  fail e token
+    (Printf.sprintf "cannot resolve the overloaded projection %s: %s"
+       (text e token) reason)
+
+(* The record that a type names, through a type made by applying a module.
+   A type that is still unknown cannot choose: Agda waits for it, and agx
+   refuses the name. *)
+let principal_record e ctx token type_ =
+  match Core.force e.core type_ with
+  | VDef (data, _) when Option.is_some (record_origin e data) ->
+      Option.get (record_origin e data)
+  | VFlex _ | VBlocked _ ->
+      refuse_projection e token
+        "the type of its principal argument is not yet known"
+  | other ->
+      refuse_projection e token
+        (Printf.sprintf
+           "its principal argument has type %s, which is not a record type"
+           (show e ctx other))
+
+(* The candidates that project from [record]. A candidate that still
+   projects matches the fields of its record. One made from a given record
+   value is an ordinary function, which Agda tries with the parameters of
+   the modules it is defined in: it matches when its first argument has the
+   record type, or, as a projection-like function, when the arguments
+   before one of the record type are that type's parameters. Copies of one
+   projection count once, as the first of them. *)
+let projection_for_record e token candidates record =
+  let rec projection_like level type_ =
+    match Core.force e.core type_ with
+    | VPi (_, domain, closure) ->
+        (match Core.force e.core domain with
+        | VDef (data, spine) when record_origin e data = Some record ->
+            let arguments = arguments_of_spine spine in
+            level = 0
+            || List.length arguments = level
+               && List.for_all2
+                    (fun value expected ->
+                      match Core.force e.core value with
+                      | VRigid (found, []) -> found = expected
+                      | _ -> false)
+                    arguments (List.init level Fun.id)
+        | _ -> false)
+        || projection_like (level + 1)
+             (Core.instantiate e.core closure (VRigid (level, [])))
+    | _ -> false
+  in
+  let matches = function
+    | Global { id; _ } -> (
+        match projection_origin e id with
+        | Some origin -> (
+            match Ids.find_opt e.session.fields origin with
+            | Some (found, _) when found = record -> Some origin
+            | _ -> None)
+        | None ->
+            if projection_like 0 (Core.global e.core id).type_value then Some id
+            else None)
+    | _ -> None
+  in
+  let found =
+    List.fold_left
+      (fun found candidate ->
+        match matches candidate with
+        | Some key when not (List.mem_assoc key found) ->
+            (key, candidate) :: found
+        | _ -> found)
+      [] candidates
+  in
+  match found with
+  | [] -> refuse_projection e token "no matching candidate found"
+  | [ (_, candidate) ] -> candidate
+  | _ -> refuse_projection e token "several matching candidates can be applied"
+
+(* An overloaded projection without a visible argument is chosen by the
+   expected type: its first visible domain must be a record type, and the
+   candidate is that record's own field. *)
+let projection_for_expected e ctx token candidates expected =
+  let rec visible ctx type_ =
+    match Core.force e.core type_ with
+    | VPi (binder, domain, closure) when binder.visibility <> Explicit ->
+        let inner = bind e ctx "" binder domain in
+        visible inner (Core.instantiate e.core closure (VRigid (ctx.level, [])))
+    | VPi (_, domain, _) -> principal_record e ctx token domain
+    | VFlex _ | VBlocked _ ->
+        refuse_projection e token "its expected type is not yet known"
+    | _ -> refuse_projection e token "it is not applied to a visible argument"
+  in
+  let record = visible ctx expected in
+  match
+    List.find_opt
+      (function
+        | Global { id; _ } -> (
+            match Ids.find_opt e.session.fields id with
+            | Some (found, _) -> found = record
+            | None -> false)
+        | _ -> false)
+      candidates
+  with
+  | Some candidate -> candidate
+  | None -> refuse_projection e token "no matching candidate found"
 
 (* An argument of an application that is being checked against a type: one
    that is already a term, or one that waits to be checked against the

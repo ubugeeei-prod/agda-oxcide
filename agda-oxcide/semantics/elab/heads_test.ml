@@ -748,4 +748,81 @@ f = (λ y → 0) (c 1)
 |}
         "ambiguous constructor: the expected type is not yet known");
   it "should require a record type for a record expression" (fun () ->
-      rejects "f : ℕ → ℕ\nf = record { }\n" "is not a record type")
+      rejects "f : ℕ → ℕ\nf = record { }\n" "is not a record type");
+  it "should resolve an overloaded projection by its principal argument"
+    (fun () ->
+      let records =
+        {|
+record S : Set where
+  field f : ℕ
+record T (A : Set) : Set where
+  field f : A
+open S
+open T
+|}
+      in
+      accepts
+        (records
+       ^ {|
+s : S
+f s = 1
+t : T ℕ
+f t = 2
+sum : ℕ
+sum = f s + f {ℕ} t + t .f
+by-type : T ℕ → ℕ
+by-type = f
+module M = T {ℕ}
+open M
+copied : f t ≡ 2
+copied = refl
+|}
+        );
+      rejects (records ^ "bad : ℕ → ℕ\nbad n = f n\n") "not a record type";
+      rejects (records ^ "bad : ℕ\nbad = f\n") "not applied to a visible";
+      rejects (records ^ "bad : _ → ℕ\nbad = λ x → f x\n") "not yet known";
+      rejects
+        {|
+record T : Set where
+  field f : ℕ
+record S : Set where
+  field f : T → ℕ
+open T
+postulate s : S
+open S s
+bad : T → ℕ
+bad t = f t
+|}
+        "several matching candidates";
+      accepts
+        {|
+record T : Set where
+  field f : ℕ
+record S : Set where
+  field f : T → ℕ
+open T
+module _ (s : S) where
+  open S s
+  inside : T → ℕ
+  inside t = f t
+|};
+      (* A record that reexports the fields of another one projects them
+         as functions of its own value, like Agda's projection-like copies.
+         A field can share the overloaded name. *)
+      accepts
+        {|
+record Apex (n : ℕ) : Set where
+  field
+    ψ : ℕ
+    same : ψ ≡ ψ
+record Cone : Set where
+  field
+    N : ℕ
+    apex : Apex N
+  open Apex apex public
+open Apex
+open Cone
+record Arrow (c : Cone) : Set where
+  field
+    same : ψ c ≡ ψ c
+|})

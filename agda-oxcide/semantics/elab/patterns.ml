@@ -196,7 +196,7 @@ and argument_pattern e ctx (tree : Parse.expr Mixfix.tree) =
 type lhs =
   | Lhs_ellipsis
   | Lhs_name of string * int * Parse.expr Mixfix.tree list
-  | Lhs_field of lhs * int * int * Parse.expr Mixfix.tree list
+  | Lhs_field of lhs * int list * int * Parse.expr Mixfix.tree list
 
 let rec lhs_root = function
   | Lhs_ellipsis -> None
@@ -226,8 +226,8 @@ let rec lhs_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
       ( Mixfix.Leaf atom,
         (Mixfix.Leaf { form = Parse.Paren _ | Parse.Ident; _ } as record)
         :: after )
-    when field_of e ctx atom <> None ->
-      let field = Option.get (field_of e ctx atom) in
+    when fields_of e ctx atom <> [] ->
+      let field = fields_of e ctx atom in
       applied e ctx
         (Lhs_field (lhs_of_tree e ctx record, field, atom.first, []))
         after
@@ -250,8 +250,8 @@ and applied e ctx lhs arguments =
   match arguments with
   | [] -> lhs
   | Mixfix.Leaf { form = Parse.Dot inner; _ } :: rest
-    when field_of e ctx inner <> None ->
-      let field = Option.get (field_of e ctx inner) in
+    when fields_of e ctx inner <> [] ->
+      let field = fields_of e ctx inner in
       applied e ctx (Lhs_field (lhs, field, inner.first, [])) rest
   | argument :: rest -> applied e ctx (extend_lhs e lhs argument) rest
 

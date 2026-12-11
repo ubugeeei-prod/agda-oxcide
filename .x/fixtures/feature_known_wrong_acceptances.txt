@@ -4,4 +4,3 @@
 # in feature_test.ml fails on any other wrong acceptance, and on a listed case
 # that agx no longer accepts: remove its entry with the fix.
 
-ch24_copatterns/ex15_ambiguous_projection.agda: parity-gap lane: an overloaded projection must be disambiguated (AmbiguousOverloadedProjection)

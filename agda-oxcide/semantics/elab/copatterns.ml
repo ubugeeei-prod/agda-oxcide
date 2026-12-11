@@ -123,14 +123,24 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
               unsupported e token
                 (Printf.sprintf
                    "clauses of %s both with and without a projection" name)
-          | Some (field, field_token, before, after, rebuild) ->
+          | Some (candidates, field_token, before, after, rebuild) ->
+              (* An overloaded projection stands for the field of the record
+                 being defined, as in Agda's [disambiguateProjection]. *)
               let index =
-                match Ids.find_opt e.session.fields field with
-                | Some (record, index) when record = data -> index
-                | _ ->
+                match
+                  List.find_map
+                    (fun field ->
+                      match Ids.find_opt e.session.fields field with
+                      | Some (record, index) when record = data -> Some index
+                      | _ -> None)
+                    candidates
+                with
+                | Some index -> index
+                | None ->
                     fail e field_token
                       (Printf.sprintf "%s is not a field of the record type %s"
-                         (Core.short_name (Core.global e.core field).name)
+                         (Core.short_name
+                            (Core.global e.core (List.hd candidates)).name)
                          (show e inner result))
               in
               let given =

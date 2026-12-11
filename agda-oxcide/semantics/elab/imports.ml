@@ -110,12 +110,41 @@ let compatible e (left : entity) (right : entity) =
       true
   | left, right -> left = right
 
+(* Fields that project with different projections overload their name, as
+   Agda's scope checker keeps every field a name can stand for. A copy that
+   still projects counts as its original projection; what projects from a
+   given record value is a function of its own. *)
+let projection_key e = function
+  | Global { id; _ } when Ids.mem e.session.field_names id ->
+      Some (Option.value (projection_origin e id) ~default:id)
+  | _ -> None
+
+let overloads_field e before after =
+  match projection_key e after with
+  | None -> false
+  | Some key ->
+      let candidates =
+        match before with Ambiguous list -> list | entity -> [ entity ]
+      in
+      List.for_all
+        (fun candidate ->
+          match projection_key e candidate with
+          | Some other -> other <> key
+          | None -> false)
+        candidates
+
 (* Opening joins constructors and pattern synonyms with existing overloads.
    For other compatible entries the later binding is taken. Incompatible
-   entries produce an ambiguous name, reported when the name is used. *)
+   entries produce an ambiguous name, reported when the name is used unless
+   it overloads a projection. *)
 let overlay e (existing : entity Scope.entry) (added : entity Scope.entry) =
   let candidates = function Ambiguous list -> list | entity -> [ entity ] in
   match (existing.entity, added.entity) with
+  | before, after when overloads_field e before after ->
+      {
+        Scope.entity = Ambiguous (candidates before @ [ after ]);
+        fixity = Scope.merge_fixity added.fixity existing.fixity;
+      }
   | Constructors before, Constructors after ->
       {
         Scope.entity =

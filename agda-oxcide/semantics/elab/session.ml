@@ -135,6 +135,9 @@ type session = {
   (* The definitions that name a field: a projection, or what applying a
      module made of one. Such names may be shared. *)
   field_names : unit Ids.t;
+  (* What applying a module made of a projection before its record value
+     was given. It still projects, as the original projection does. *)
+  field_origins : int Ids.t;
   (* Functions marked INLINE. Termination checking looks through their
      definitions as Agda does. *)
   inline : unit Ids.t;
@@ -704,6 +707,24 @@ let declare e name entity =
       e.delayed_syntax <- waiting;
       List.iter (fun delayed -> e.hooks.syntax e delayed.declaration) ready)
 
+(* The projection a field name projects with, if it still projects: a
+   projection, or what applying a module made of one before its record value
+   was given. *)
+let projection_origin e id =
+  if Ids.mem e.session.fields id then Some id
+  else Ids.find_opt e.session.field_origins id
+
+(* A name that only fields share is an overloaded projection, as in Agda's
+   scope checker: the candidates are told apart where the name is used. *)
+let field_candidates e = function
+  | Ambiguous candidates
+    when List.for_all
+           (function
+             | Global { id; _ } -> Ids.mem e.session.field_names id | _ -> false)
+           candidates ->
+      Some candidates
+  | _ -> None
+
 (* What a declaration gives a name to. *)
 type naming = Definition | Constructor | Field | Pattern_synonym
 
@@ -719,6 +740,8 @@ let fresh e token name naming =
     | Some { entity = Synonym _; _ }, Pattern_synonym -> true
     | Some { entity = Global { id; _ }; _ }, Field ->
         Ids.mem e.session.field_names id
+    | Some { entity = Ambiguous _ as entity; _ }, Field ->
+        Option.is_some (field_candidates e entity)
     | _ -> false
   in
   let taken =
@@ -732,17 +755,44 @@ let fresh e token name naming =
 let qualified e name =
   if e.qualifier = "" then name else e.qualifier ^ "." ^ name
 
-(* The record field that a name projects, in a clause head or after a dot. A
-   name bound in the context, or declared again as a function, is not the
-   field. *)
-let field_of e ctx (atom : Parse.expr) =
+let named_entity e ctx (atom : Parse.expr) =
   match atom.form with
   | Parse.Ident
-    when atom.first <> atom.last || lookup ctx (text e atom.first) < 0 -> (
-      match find_entity e atom with
-      | Some (Global { id; _ }) when Ids.mem e.session.fields id -> Some id
-      | _ -> None)
+    when atom.first <> atom.last || lookup ctx (text e atom.first) < 0 ->
+      find_entity e atom
   | _ -> None
+
+(* The record fields that a name can project, in a clause head or after a
+   dot. A name bound in the context, or declared again as a function, is not
+   a field. An overloaded projection gives each projection it can stand
+   for; the record type it projects from chooses among them. *)
+let fields_of e ctx (atom : Parse.expr) =
+  match named_entity e ctx atom with
+  | Some (Global { id; _ }) when Ids.mem e.session.fields id -> [ id ]
+  | Some entity -> (
+      match field_candidates e entity with
+      | Some candidates ->
+          List.fold_left
+            (fun found -> function
+              | Global { id; _ } -> (
+                  match projection_origin e id with
+                  | Some origin when not (List.mem origin found) ->
+                      origin :: found
+                  | _ -> found)
+              | _ -> found)
+            [] candidates
+          |> List.rev
+      | None -> [])
+  | None -> []
+
+let field_of e ctx (atom : Parse.expr) =
+  match named_entity e ctx atom with
+  | Some (Global { id; _ }) when Ids.mem e.session.fields id -> Some id
+  | _ -> None
+
+(* The candidates of an overloaded projection written after a dot. *)
+let overloaded_field e ctx (atom : Parse.expr) =
+  Option.bind (named_entity e ctx atom) (field_candidates e)
 
 (* A name for what applying a module made of a record field. It is an
    ordinary function that takes the record value as its last argument. *)

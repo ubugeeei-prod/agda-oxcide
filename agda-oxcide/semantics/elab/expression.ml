@@ -734,6 +734,54 @@ and infer_tree_now e ctx tree =
   | Head_synonym synonym ->
       infer_synonym ~apply:apply_arguments ~check:check_argument e ctx tree
         synonym arguments
+  | Head_projections candidates ->
+      let term, type_, arguments =
+        projection_head e ctx token candidates arguments None
+      in
+      apply_arguments e ctx token term type_ arguments
+
+(* The candidate an overloaded projection stands for, as Agda's
+   [inferOrCheckProjApp] chooses it: by the type of the first visible
+   argument, which is inferred once and then passed on as checked, or
+   without one by the expected type. *)
+and projection_head e ctx token candidates arguments expected =
+  let rec split before = function
+    | [] -> None
+    | ({ arg_visibility = Explicit; _ } as principal) :: after ->
+        Some (List.rev before, principal, after)
+    | argument :: after -> split (argument :: before) after
+  in
+  let chosen, arguments =
+    match (split [] arguments, expected) with
+    | None, Some expected ->
+        (projection_for_expected e ctx token candidates expected, arguments)
+    | None, None ->
+        refuse_projection e token "it is not applied to a visible argument"
+    | Some (before, principal, after), _ ->
+        if principal.arg_binders <> [] || Option.is_some principal.arg_checker
+        then
+          refuse_projection e token
+            "the type of its principal argument cannot be inferred";
+        let principal_token = tree_token e principal.arg_tree in
+        let term, type_ = infer_tree e ctx principal.arg_tree in
+        let term, type_ = insert_implicit e ctx term type_ in
+        let record = principal_record e ctx token type_ in
+        let checked =
+          {
+            principal with
+            arg_checker =
+              Some
+                (fun ctx expected ->
+                  unify e ctx principal_token type_ expected;
+                  term);
+          }
+        in
+        ( projection_for_record e token candidates record,
+          before @ (checked :: after) )
+  in
+  match head_of_entity e ctx token chosen with
+  | Head_term (term, type_) -> (term, type_, arguments)
+  | _ -> raise (Internal "an overloaded projection names a definition")
 
 and apply_arguments e ctx token term type_ arguments =
   apply_with_instances e ctx token [] term type_ arguments
@@ -746,6 +794,43 @@ and apply_with_instances e ctx token pending term type_ arguments =
           ignore (Instances.resolve e ctx token ~irrelevant:true domain))
         (List.rev pending);
       (term, type_)
+  | {
+      arg_visibility = Explicit;
+      arg_tree = Mixfix.Leaf { form = Parse.Dot field; _ };
+      _;
+    }
+    :: rest
+    when Option.is_some (overloaded_field e ctx field) ->
+      (* [r .π] with an overloaded [π] is [π r]: the type of [r] chooses. *)
+      let term, type_ = insert_implicit e ctx term type_ in
+      let candidates = Option.get (overloaded_field e ctx field) in
+      let record = principal_record e ctx field.first type_ in
+      let term, type_ =
+        match projection_for_record e field.first candidates record with
+        | Global { id; _ } when Ids.mem e.session.fields id ->
+            postfix_projection e ctx field.first term type_ id
+        | chosen -> (
+            match head_of_entity e ctx field.first chosen with
+            | Head_term (projection, projection_type) ->
+                let record =
+                  {
+                    arg_visibility = Explicit;
+                    arg_name = None;
+                    arg_tree = Mixfix.Leaf field;
+                    arg_binders = [];
+                    arg_checker =
+                      Some
+                        (fun ctx expected ->
+                          unify e ctx field.first type_ expected;
+                          term);
+                  }
+                in
+                apply_arguments e ctx field.first projection projection_type
+                  [ record ]
+            | _ ->
+                raise (Internal "an overloaded projection names a definition"))
+      in
+      apply_with_instances e ctx token pending term type_ rest
   | {
       arg_visibility = Explicit;
       arg_tree = Mixfix.Leaf { form = Parse.Dot field; _ };
@@ -989,6 +1074,12 @@ and check_application_head e ctx tree token head arguments expected =
       check_constructor ~apply:apply_arguments ~check:check_argument e ctx token
         ids arguments expected
   | Head_term (term, type_) ->
+      check_application ~check:check_argument ~apply:apply_arguments e ctx token
+        term type_ arguments expected
+  | Head_projections candidates ->
+      let term, type_, arguments =
+        projection_head e ctx token candidates arguments (Some expected)
+      in
       check_application ~check:check_argument ~apply:apply_arguments e ctx token
         term type_ arguments expected
   | Head_sort universe ->
