@@ -23,6 +23,29 @@ let mock_child () =
          else "Downloading crates ...");
       print_endline "{\"packages\":[]}";
       exit (if mode = "cargo_error" then 9 else 0)
+  | ( Some
+        (("grouped" | "wrong_summary" | "wrong_subject" | "missing_subject") as
+         mode),
+      "agda" ) ->
+      if Sys.argv.(1) = "--numeric-version" then (
+        print_endline "2.8.0";
+        exit 0);
+      let source =
+        Array.find_opt (fun arg -> Filename.check_suffix arg ".agda") Sys.argv
+        |> Option.get
+      in
+      let code =
+        if mode = "wrong_summary" then "UnequalTerms" else "UnsolvedConstraints"
+      in
+      Printf.printf "error: [%s]\nUnsolved constraints.\n\n" code;
+      let subject =
+        if mode = "wrong_subject" then
+          Filename.concat (Filename.dirname source) "Helper.agda"
+        else source
+      in
+      if mode <> "missing_subject" then
+        Printf.printf "%s:14.7-18: error: [UnsolvedMetaVariables]\n" subject;
+      exit 42
   | Some mode, "agda" ->
       (match Sys.getenv_opt "AGX_VERIFY_TRACE" with
       | None -> ()
@@ -206,6 +229,51 @@ let () =
                       ( "Common/Base.agda,Common/Base.agda",
                         "duplicate source or dependency" );
                     ])));
+      it "should require a grouped error to end in the selected source"
+        (fun () ->
+          Exec.with_directory (fun directory ->
+              let agda = Filename.concat directory "agda" in
+              Unix.symlink self agda;
+              Exec.in_directory directory (fun () ->
+                  let root = ".x/fixtures" in
+                  let suite = root ^ "/git/agda/test/Fail" in
+                  List.iter
+                    (fun path -> Unix.mkdir path 0o700)
+                    [
+                      ".x";
+                      root;
+                      root ^ "/git";
+                      root ^ "/git/agda";
+                      root ^ "/git/agda/test";
+                      suite;
+                    ];
+                  let write file text =
+                    Out_channel.with_open_bin file (fun channel ->
+                        output_string channel text)
+                  in
+                  write (suite ^ "/Subject.agda") "module Subject where\n";
+                  write (root ^ "/manifest.json")
+                    {|{"schema":1,"fixtures":[{"name":"agda","path":".x/fixtures/git/agda","release":"v2.8.0","revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","oracle_version":"2.8.0","notices":{"LICENSE":"digest"},"entrypoints":["test/Fail/Subject.agda"],"include":[],"flags":[],"coverage_roots":["test"]}]}|};
+                  write
+                    (root ^ "/upstream_rejected.tsv")
+                    "Subject.agda\tUnsolvedConstraints,UnsolvedMetaVariables\t@14:7: \
+                     typing: unsolved metavariable\n";
+                  let verify mode code =
+                    run_with_exit
+                      ~environment:(environment directory mode)
+                      code
+                      [ "oracle"; "--upstream-rejected"; "--agda"; agda ]
+                  in
+                  ignore (verify "grouped" 0);
+                  List.iter
+                    (fun mode ->
+                      let result = verify mode 1 in
+                      require
+                        (contains result.stderr
+                           "error: [UnsolvedConstraints] followed by error: \
+                            [UnsolvedMetaVariables] in the selected source")
+                        result.stderr)
+                    [ "wrong_summary"; "wrong_subject"; "missing_subject" ])));
       it "should allow process handles only at the production root" (fun () ->
           with_specifications (fun _ ->
               Unix.mkdir "lib" 0o700;

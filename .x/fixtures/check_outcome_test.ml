@@ -82,9 +82,27 @@ let upstream_reject executable root path flags expected =
         | Some index -> String.sub diagnostic 0 index
         | None -> diagnostic
       in
-      require
-        (String.starts_with ~prefix:(path ^ ":") first_line
-        && Test.contains first_line (": " ^ expected))
+      let matches =
+        let prefix = path ^ ":" in
+        if String.starts_with ~prefix:"@" expected then
+          let anchored = String.sub expected 1 (String.length expected - 1) in
+          let positive number =
+            match int_of_string_opt number with
+            | Some number -> number > 0
+            | None -> false
+          in
+          match String.split_on_char ':' anchored with
+          | line :: column :: stage :: reason
+            when positive line && positive column
+                 && String.trim stage <> ""
+                 && List.exists (fun part -> String.trim part <> "") reason ->
+              String.starts_with ~prefix:(prefix ^ anchored) first_line
+          | _ -> Test.fail "expected @line:column: stage: reason"
+        else
+          String.starts_with ~prefix first_line
+          && Test.contains first_line (": " ^ expected)
+      in
+      require matches
         (Printf.sprintf "%s: expected %S in the first diagnostic, got\n%s" path
            expected diagnostic))
 

@@ -1020,7 +1020,8 @@ type 'a upstream_case = {
   flags : string option;
 }
 
-type upstream_rejection = { agda_error : string; agx_reason : string }
+type agda_rejection = { unlocated : string list; located : string }
+type upstream_rejection = { agda : agda_rejection; agx_reason : string }
 
 let upstream_test_directory = "git/agda/test"
 let upstream_test_root = Filename.concat ".x/fixtures" upstream_test_directory
@@ -1098,11 +1099,26 @@ let upstream_acceptances () =
   upstream_cases ~directory:"Succeed" ~inventory:"upstream_accepted.tsv"
     (fun dependencies -> Some ((), dependencies))
 
+let agda_rejection codes =
+  let valid_code code =
+    code <> ""
+    && String.for_all
+         (function
+           | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '.' -> true | _ -> false)
+         code
+  in
+  match List.rev (String.split_on_char ',' codes) with
+  | located :: earlier
+    when valid_code located && List.for_all valid_code earlier ->
+      Some { located; unlocated = List.rev earlier }
+  | _ -> None
+
 let upstream_rejections () =
   upstream_cases ~directory:"Fail" ~inventory:"upstream_rejected.tsv" (function
-    | agda_error :: agx_reason :: dependencies
-      when String.trim agda_error <> "" && String.trim agx_reason <> "" ->
-        Some ({ agda_error; agx_reason }, dependencies)
+    | codes :: agx_reason :: dependencies when String.trim agx_reason <> "" ->
+        Option.map
+          (fun agda -> ({ agda; agx_reason }, dependencies))
+          (agda_rejection codes)
     | _ -> None)
 
 let upstream_rules ~directory ~arguments cases =
@@ -1183,28 +1199,43 @@ let check_upstream_acceptances agda ~version =
   Printf.printf "oracle: %d upstream modules accepted by Agda %s\n%!"
     (List.length cases) version
 
+let agda_error code = "error: [" ^ code ^ "]"
+
+let matches_agda_rejection ~source expected output =
+  let headers =
+    String.split_on_char '\n' output
+    |> List.filter (fun line -> contains line "error: [")
+  in
+  let rec matches unlocated headers =
+    match (unlocated, headers) with
+    | code :: rest, line :: headers ->
+        String.equal (String.trim line) (agda_error code)
+        && matches rest headers
+    | [], line :: _ ->
+        String.starts_with ~prefix:(source ^ ":") line
+        && String.ends_with
+             ~suffix:(": " ^ agda_error expected.located)
+             (String.trim line)
+    | _, [] -> false
+  in
+  matches expected.unlocated headers
+
 let check_upstream_rejections agda ~version =
   let cases = upstream_rejections () in
   List.iter
     (fun case ->
       let path, source, result = run_upstream agda ~directory:"Fail" case in
       let output = result.stdout ^ result.stderr in
-      let expected = "error: [" ^ case.expected.agda_error ^ "]" in
-      let first_error =
-        List.find_opt
-          (fun line -> contains line "error: [")
-          (String.split_on_char '\n' output)
-      in
-      let matches =
-        match first_error with
-        | Some line ->
-            String.starts_with ~prefix:(source ^ ":") line
-            && contains line expected
-        | None -> false
-      in
-      if result.status <> Exec.Exited 42 || not matches then
+      let expected = case.expected.agda in
+      if
+        result.status <> Exec.Exited 42
+        || not (matches_agda_rejection ~source expected output)
+      then
+        let headers = List.map agda_error expected.unlocated in
+        let located = agda_error expected.located ^ " in the selected source" in
         fail
-          (Printf.sprintf "%s: expected Agda exit 42 with %s\n%s" path expected
+          (Printf.sprintf "%s: expected Agda exit 42 with %s\n%s" path
+             (String.concat " followed by " (headers @ [ located ]))
              output))
     cases;
   Printf.printf

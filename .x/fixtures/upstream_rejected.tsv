@@ -1,5 +1,7 @@
 # File in Agda's test/Fail directory, upstream error code, agx diagnostic fragment.
 # Optional fourth column: comma-separated supporting files relative to Agda's test directory.
+# Comma-separated error codes give unlocated errors followed by the located error.
+# Prefix an agx fragment with @line:column: to require a particular source position.
 
 # Coverage and indexed splitting
 AbsentRHSRequiresAbsurdPattern.agda	AbsentRHSRequiresAbsurdPattern	typing: this clause has no right-hand side and no absurd pattern
@@ -82,3 +84,26 @@ Issue586b.agda	SafeFlagTerminating	typing: [SafeFlagTerminating] Cannot use TERM
 RewritingNotSafe.agda	SafeFlagPragma	typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragma --rewriting	Common/List.agda,Common/Nat.agda
 SafeFlagNoTermination.agda	SafeFlagPragma	typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragma --no-termination-check
 SafeFlagPragmas.agda	SafeFlagPragma	typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragmas --allow-unsolved-metas
+
+# Constraint summaries followed by located metavariables
+ConstructorHeadedDivergenceIn2-2-10.agda	UnsolvedConstraints,UnsolvedMetaVariables	@27:5: typing: unsolved metavariable: this implicit argument cannot be inferred
+DontPrune.agda	UnsolvedConstraints,UnsolvedMetaVariables	@12:12: typing: unsolved metavariable: this implicit argument cannot be inferred	Common/Equality.agda,Common/Level.agda,Common/Product.agda
+FrozenMVar.agda	UnsolvedConstraints,UnsolvedMetaVariables	@14:7: typing: unsolved metavariable: this implicit argument cannot be inferred
+Issue118Comment9.agda	UnsolvedConstraints,UnsolvedMetaVariables	@17:11: typing: unsolved metavariable: this implicit argument cannot be inferred	Common/Coinduction.agda,Common/Level.agda
+Issue1258.agda	UnsolvedConstraints,UnsolvedMetaVariables	@20:9: typing: unsolved metavariable: this implicit argument cannot be inferred
+Issue1976-constraints.agda	UnsolvedConstraints,UnsolvedMetaVariables	@16:10: typing: unsolved metavariable: this implicit argument cannot be inferred
+Issue1976-constraints2.agda	UnsolvedConstraints,UnsolvedMetaVariables	@16:10: typing: unsolved metavariable: this implicit argument cannot be inferred
+Issue203b.agda	UnsolvedConstraints,UnsolvedMetaVariables	@8:11: typing: unsolved metavariable: this implicit argument cannot be inferred	Common/Level.agda
+Issue4134.agda	UnsolvedConstraints,UnsolvedMetaVariables	@12:7: typing: unsolved metavariable: this implicit argument cannot be inferred
+Issue483.agda	UnsolvedConstraints,UnsolvedMetaVariables	@17:7: typing: unsolved metavariable: this implicit argument cannot be inferred
+Issue483a.agda	UnsolvedConstraints,UnsolvedMetaVariables	@16:16: typing: unsolved metavariable: this implicit argument cannot be inferred
+Issue483b.agda	UnsolvedConstraints,UnsolvedMetaVariables	@12:16: typing: unsolved metavariable: this implicit argument cannot be inferred
+Issue483c.agda	UnsolvedConstraints,UnsolvedMetaVariables	@20:9: typing: unsolved metavariable: this implicit argument cannot be inferred	Common/Level.agda
+Issue585-11.agda	UnsolvedConstraints,UnsolvedMetaVariables	@20:17: typing: unsolved metavariable: this implicit argument cannot be inferred
+Issue691.agda	UnsolvedConstraints,UnsolvedMetaVariables	@21:11: typing: unsolved metavariable: this implicit argument cannot be inferred	Common/Equality.agda,Common/Level.agda
+Issue796.agda	UnsolvedConstraints,UnsolvedMetaVariables	@34:11: typing: unsolved metavariable: this implicit argument cannot be inferred
+Issue796o.agda	UnsolvedConstraints,UnsolvedMetaVariables	@27:9: typing: unsolved metavariable: this implicit argument cannot be inferred
+MetaAppUnderLambda.agda	UnsolvedConstraints,UnsolvedMetaVariables	@15:16: typing: unsolved metavariable: this implicit argument cannot be inferred
+NonLinearConstraint.agda	UnsolvedConstraints,UnsolvedMetaVariables	@7:16: typing: unsolved metavariable: this implicit argument cannot be inferred	Common/Equality.agda,Common/Level.agda
+PruningNonMillerPatternFail.agda	UnsolvedConstraints,UnsolvedMetaVariables	@13:17: typing: unsolved metavariable: this implicit argument cannot be inferred
+UnifyWithIrrelevantArgument.agda	UnsolvedConstraints,UnsolvedMetaVariables	@9:16: typing: unsolved metavariable: this implicit argument cannot be inferred
