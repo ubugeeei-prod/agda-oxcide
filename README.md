@@ -208,6 +208,7 @@ See [the CLI](agda-oxcide/bin/README.md), [development tasks](.x/README.md), and
 | --- | --- |
 | [`agda-oxcide/`](agda-oxcide/README.md) | Agda-specific syntax, semantics, tooling, and entrypoint |
 | [`lib/`](lib/README.md) | Language-independent libraries used to implement the processor |
+| [`apps/wasm_editor/`](apps/wasm_editor/README.md) | A browser playground that runs the agx language server in a worker |
 | [`.x/`](.x/README.md) | Native development tasks, verification, benchmarks, fixtures, and decisions |
 
 The processor depends on generic libraries. Generic libraries do not depend on
