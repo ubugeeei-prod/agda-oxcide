@@ -172,6 +172,7 @@ let () =
                   ignore (Snap.read ~directory ~path)))
             [
               "truncated";
+              "NOT-SNAP\000\000\000\000\000\000\000\000\000";
               "AGX-SNAP\001\003\000\000\000\000\000\000\000\000";
               "AGX-SNAP\001\000\000\000\000\000\255\255\255\255";
               "AGX-SNAP\001\000\000\000\000\000\000\000\000\000extra";
@@ -220,6 +221,31 @@ let () =
           stage ~directory ~file:(Filename.concat root path) ~path "new";
           fails ~expected:"snapshot root is missing" (fun () ->
               Snap.accept ~directory ~root:(Filename.concat root "absent") ~path);
+          assert_eq ~expected:[ path ] (Snap.pending ~directory)));
+  it "should list only staged records and accept through a current directory"
+    (fun () ->
+      within_directory (fun root directory ->
+          let path = "example.snap" in
+          stage ~directory ~file:(Filename.concat root path) ~path "new";
+          write (Filename.concat directory "notes.txt") "ignored";
+          (* A trailing [.] names the directory itself. *)
+          let current = Filename.concat directory "." in
+          assert_eq ~expected:[ path ] (Snap.pending ~directory:current);
+          Snap.accept ~directory:current ~root ~path;
+          equal_string ~expected:"new" (read (Filename.concat root path));
+          assert_eq ~expected:[] (Snap.pending ~directory)));
+  it "should refuse a proposal whose baseline directory has gone" (fun () ->
+      within_directory (fun root directory ->
+          let path = "nested/example.snap" in
+          let nested = Filename.concat root "nested" in
+          Unix.mkdir nested 0o700;
+          let file = Filename.concat root path in
+          write file "old";
+          stage ~directory ~file ~path "new";
+          Sys.remove file;
+          Unix.rmdir nested;
+          fails ~expected:"baseline changed, stage a new proposal" (fun () ->
+              Snap.accept ~directory ~root ~path);
           assert_eq ~expected:[ path ] (Snap.pending ~directory)));
   it "should refuse excessive or noncanonical proposal paths" (fun () ->
       within_directory (fun root directory ->
