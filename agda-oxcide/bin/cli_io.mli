@@ -1,17 +1,40 @@
+(** Typed external operations of the command driver. The CLI performs them as
+    effects; the executable root installs [handle] with the real channels,
+    files, and processes. *)
+
+(** {1 Input} *)
+
 type _ input =
   | Stdin : Source.t input
   | File : string -> Source.t input
   | Import : string -> Source.t option input
+      (** [None] means only that the candidate file is absent. *)
 
-type read_error = Input_limit | Io_error of string
+type read_error =
+  | Input_limit  (** The input has more bytes than [limit]. *)
+  | Io_error of string
+
+val read : 'a input -> limit:int -> ('a, read_error) result
 
 type reader = {
   read : 'a. 'a input -> limit:int -> ('a, read_error) result @@ portable;
 }
 
-val read : 'a input -> limit:int -> ('a, read_error) result
+(** {1 Output and processes} *)
 
 type stream = Stdout | Stderr
+
+val write : stream -> string -> unit
+val flush : stream -> unit
+val stderr_is_terminal : unit -> bool
+val use_binary_streams : unit -> unit
+
+val serve_lsp : string list -> int
+(** Serve the language server over standard streams with the given include
+    directories, returning its exit status. *)
+
+val link : output:string -> Lower.object_file -> (unit, string) result
+(** Link a checked object into a host executable at [output]. *)
 
 type console = {
   write : stream -> string -> unit;
@@ -22,13 +45,9 @@ type console = {
   link : output:string -> Lower.object_file -> (unit, string) result;
 }
 
-val write : stream -> string -> unit
-val flush : stream -> unit
-val stderr_is_terminal : unit -> bool
-val use_binary_streams : unit -> unit
-val serve_lsp : string list -> int
-val link : output:string -> Lower.object_file -> (unit, string) result
+(** {1 Handling} *)
 
 val handle : reader:reader -> console:console -> (unit -> 'a) -> 'a
 (** Handle native CLI I/O on the calling domain. Parallel checks receive the
-    portable reader directly. *)
+    portable reader directly. A backend exception is raised at the operation
+    that performed it. *)
