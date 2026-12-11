@@ -854,16 +854,26 @@ let reason g goal =
    field that is a [Pi] only after unfolding, and the target, are read
    from the stored type, as upstream's [telView] reduces to expose them. So
    is a field that mentions a definition created for it, such as a [let]
-   binding, which upstream substitutes. *)
+   binding, which upstream substitutes, and a field that mentions nothing
+   created since the group opened, which reads the same either way. *)
 let complete ?(inductive = true) ?(written = [||]) e token origins id =
   let info = Option.get (datatype_of e id) in
   let combine ordinal (written, locals) =
     let constructor = info.constructors.(ordinal) in
-    let local = ref false in
-    let mentions_local term =
+    (* Only a definition created since the group opened can be one of
+       its functions; anything older unfolds in either type. Reading the
+       stored domain otherwise saves normalising the written one. *)
+    let start = e.positivity_start in
+    let group = ref false and local = ref false in
+    let written_matters term =
+      group := false;
       local := false;
-      iter_defs (fun other -> if other >= locals then local := true) term;
-      !local
+      iter_defs
+        (fun other ->
+          if other >= locals then local := true
+          else if other >= start then group := true)
+        term;
+      !group && not !local
     in
     let rec go remaining written stored =
       if remaining = 0 then stored
@@ -871,7 +881,7 @@ let complete ?(inductive = true) ?(written = [||]) e token origins id =
         match (written, stored) with
         | Pi (binder, domain, written), Pi (_, stored_domain, stored) ->
             let domain =
-              if mentions_local domain then stored_domain else domain
+              if written_matters domain then domain else stored_domain
             in
             Pi (binder, domain, go (remaining - 1) written stored)
         | _ -> stored
