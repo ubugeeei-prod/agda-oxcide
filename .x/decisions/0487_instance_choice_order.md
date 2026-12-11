@@ -4,10 +4,10 @@ Agda solves an instance goal with the one candidate that fits. When several
 fit, it drops each candidate that an overlap rule lets a more specific
 candidate beat, such as an `OVERLAPPING` instance with a more specific
 type. It also treats candidates that are the same instance as one. Any
-other remainder is an ambiguity error. The answer must not depend on the
-order of the instance table, which follows declarations and imports. At
-this commit `instances.ml` reports "ambiguous instances" as soon as a
-second candidate fits, and a lane is adding the overlap rules.
+other remainder is an ambiguity error. The instance table follows
+declarations and imports, so a rule that depends on its order makes the
+answer depend on how a program is arranged. This record states an
+order-independent rule and lists where Agda and agx differ from it.
 
 Module `InstanceChoice` of
 [`instances.agda`](../../agda-oxcide/semantics/elab/instances.agda) takes
@@ -35,7 +35,38 @@ The model omits how fitting is decided, including unification,
 postponement on unsolved metavariables, and nested instance goals. It also
 omits the `INCOHERENT` pragma and the exact specificity test behind
 `beats`. This is a specification proof about the model, not a proof about
-`instances.ml`. A conformance test belongs with the overlap change.
+`instances.ml`.
+
+## Differences from Agda and agx
+
+The overlap rules landed in `0418b737`
+([0483_instance_search](0483_instance_search.md)), shortly before this
+record. The first version of this record said that they were still in
+progress. The instance lane reports that Agda's `dropSameCandidates` and
+`resolveInstanceOverlap` work incrementally and are not fully independent
+of order, and that `instances.ml` follows them:
+
+- `dropSameCandidates` keeps the first survivor and drops only the run of
+  candidates equal to it. Because any candidate that is not equal to the
+  first makes the result ambiguous, this gives the same outcome as
+  `classify` here, which requires every survivor to be the same as the
+  first. The two can differ only in which equal candidate is chosen, or
+  when Agda's equality test is not transitive.
+- The overlap rules are applied while candidates are inserted one at a
+  time. If a candidate is dropped before it can eliminate another one, the
+  result can depend on order when the overlap relation is not transitive.
+  This model instead drops a candidate whenever any fitting candidate
+  beats it.
+- An irrelevant goal takes the first survivor without checking for
+  ambiguity. The model does not cover irrelevant goals.
+
+These differences were reported by the instance lane and come from its
+reading of Agda's source. This record has not reproduced them with pinned
+Agda. Whether Agda is order-independent when its overlap relation is
+transitive remains an open question. So `order-independent` is a property
+of the model's rule, not a guarantee about Agda or agx. A conformance test
+of the evaluated cases belongs in `instances_test.ml`. It should use only
+cases where the two rules agree.
 
 agx rejected one form that pinned Agda 2.8.0 accepts. In a parameterized
 module it could not infer the type of `none ≡ ambiguous` from the

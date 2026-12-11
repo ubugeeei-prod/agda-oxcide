@@ -150,10 +150,12 @@ module Prerequisites where
 -- several fit, it drops candidates that an overlap rule lets a more
 -- specific candidate beat, such as an OVERLAPPING instance with a more
 -- specific type, and it treats candidates that are the same instance as
--- one. Any other remainder is an ambiguity error. The answer must not
--- depend on the order of the instance table, which follows declarations
--- and imports. `instances.ml` reports "ambiguous instances" as soon as a
--- second candidate fits, and a lane is adding Agda's overlap rules.
+-- one. Any other remainder is an ambiguity error. This section states an
+-- order-independent version of that rule. Agda 2.8.0 and `instances.ml`
+-- (record 0483_instance_search) apply the overlap rules and drop equal
+-- candidates incrementally, and an irrelevant goal takes the first
+-- survivor, so they can depend on the order of the table where this model
+-- does not; record 0487 lists the known differences.
 --
 -- `InstanceChoice` takes three parameters: whether a candidate fits the
 -- goal, whether one candidate beats another, and whether two candidates
