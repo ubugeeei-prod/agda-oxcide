@@ -26,45 +26,59 @@ let same_shape core size left right =
 (* Under --sized-types, the successor of sizes counts as a constructor and
    a variable of type [Size< u] as smaller than [u] (Agda's [compareTerm']
    and [compareVarVar]). [bound] gives [u] as a value in the call's
-   environment. *)
+   environment, and only for a variable that Agda's [usableSizeVars] lets
+   witness a decrease: one bound under a constructor pattern or after a
+   coinductive projection. Agda compares the bound only with a pattern
+   variable, never with a constructor or dot pattern as a whole. *)
 type sizes = { successor : int; bound : int -> value option }
 
 let no_sizes = { successor = -1; bound = (fun _ -> None) }
-let decrease = function Lt | Le -> Lt | Unknown -> Unknown
-let increase = function Lt -> Le | Le | Unknown -> Unknown
+
+(* Agda counts how much smaller an argument is: [Some k] is a decrease by
+   [k], negative for an increase, and [None] is unknown. A successor of
+   sizes moves it by one in either direction, so a later decrease can
+   cancel an increase: [j : Size< ↑ k] is below the pattern [↑ k]. A cell
+   of the call matrix keeps only the sign, as Agda's default cutoff does. *)
+let order_of = function
+  | Some depth when depth > 0 -> Lt
+  | Some 0 -> Le
+  | Some _ | None -> Unknown
 
 (* How a call argument relates to a parameter pattern of the caller. *)
 let rec compare_size ?(sizes = no_sizes) core size argument pattern =
+  order_of (compare_depth ~sizes core size argument pattern)
+
+and compare_depth ~sizes core size argument pattern =
   let argument = Core.force core argument in
   let pattern = Core.force core pattern in
   let successor = function
     | VDef (id, [ EApp inner ]) when id = sizes.successor -> Some inner
     | _ -> None
   in
-  if is_opaque argument || is_opaque pattern then Unknown
-  else if same_shape core size argument pattern then Le
+  if is_opaque argument || is_opaque pattern then None
+  else if same_shape core size argument pattern then Some 0
   else
     match (successor argument, successor pattern) with
     | Some argument, Some pattern ->
-        compare_size ~sizes core size argument pattern
+        compare_depth ~sizes core size argument pattern
     | Some argument, None ->
-        increase (compare_size ~sizes core size argument pattern)
-    | None, Some inner -> (
-        match decrease (compare_size ~sizes core size argument inner) with
-        | Unknown -> bounded ~sizes core size argument pattern
-        | order -> order)
+        Option.map pred (compare_depth ~sizes core size argument pattern)
+    | None, Some inner ->
+        Option.map succ (compare_depth ~sizes core size argument inner)
     | None, None -> (
         match structural ~sizes core size argument pattern with
-        | Unknown -> bounded ~sizes core size argument pattern
-        | order -> order)
+        | Lt -> Some 1
+        | Le -> Some 0
+        | Unknown -> bounded ~sizes core size argument pattern)
 
 and bounded ~sizes core size argument pattern =
-  match argument with
-  | VRigid (variable, []) -> (
+  match (argument, pattern) with
+  | VRigid (variable, []), VRigid (_, []) -> (
       match sizes.bound variable with
-      | Some above -> decrease (compare_size ~sizes core size above pattern)
-      | None -> Unknown)
-  | _ -> Unknown
+      | Some above ->
+          Option.map succ (compare_depth ~sizes core size above pattern)
+      | None -> None)
+  | _ -> None
 
 and structural ~sizes core size argument pattern =
   let compare_size = compare_size ~sizes in
@@ -567,20 +581,28 @@ let check e group =
         known
   in
   let graph = Size_change.create () in
-  (* The environment, its size, and the bounds of the size variables at the
-     leaf whose calls are being compared. *)
-  let current = ref ([], 0, []) in
+  (* The environment, its size, the types of the variables, and the
+     variables usable for size decrease at the leaf whose calls are being
+     compared. *)
+  let current = ref ([], 0, [], lazy []) in
+  let sized = Sizes.active e in
   let sizes =
     match builtin e "SIZESUC" with
-    | Some successor when Sizes.active e ->
+    | Some successor when sized ->
         {
           successor;
           bound =
             (fun level ->
-              let env, size, bounds = !current in
-              match List.assoc_opt level bounds with
-              | Some above when level < size ->
-                  Some (Core.eval core env (Core.quote core size above))
+              let env, size, types, usable = !current in
+              match List.assoc_opt level types with
+              | Some type_
+                when level < size && List.mem level (Lazy.force usable) -> (
+                  (* Read the type at the leaf, where splits may have
+                     refined the variables it mentions. *)
+                  let type_ = Core.eval core env (Core.quote core size type_) in
+                  match Sizes.size_type e type_ with
+                  | Some (Some above) -> Some above
+                  | _ -> None)
               | _ -> None);
         }
     | _ -> no_sizes
@@ -595,7 +617,10 @@ let check e group =
       | None -> fun _ -> true
     in
     let shift = if corner = None then 0 else 1 in
-    let rows = arity callee + shift
+    (* With sizes, a clause is eta-expanded over the rest of its type, so a
+       call may pass more arguments than the callee's case tree binds. *)
+    let given = if sized then Array.length arguments else 0 in
+    let rows = max (arity callee) given + shift
     and columns = Array.length parameters + shift in
     let base row column =
       if row >= Array.length arguments || not (counts column) then Unknown
@@ -946,41 +971,203 @@ let check e group =
      it is used, as Agda substitutes it. Its calls are compared at each
      leaf below it that uses it, whose patterns later splits may have
      refined: matching a balance proof can show that an index decreases. *)
-  (* The type of the next parameter, if known, gives the bound of a size
-     variable of type [Size< u]. *)
-  let argument remaining bounds size =
+  (* The type of the next parameter, if known. Under --sized-types the types
+     of the pattern variables give the bounds of those of type [Size< u]. *)
+  let argument remaining types size =
     match Option.map (Core.force core) remaining with
     | Some (VPi (_, domain, closure)) ->
-        let bounds =
-          match Sizes.size_type e domain with
-          | Some (Some above) -> (size, above) :: bounds
-          | _ -> bounds
-        in
-        (Some (Core.instantiate core closure (VRigid (size, []))), bounds)
-    | _ -> (None, bounds)
+        let types = if sized then (size, domain) :: types else types in
+        (Some (Core.instantiate core closure (VRigid (size, []))), types)
+    | _ -> (None, types)
   in
-  let rec walk ~remaining ~bounds caller tree env size parameters lets =
+  (* The types of the fields of [constructor] when it matches a variable of
+     type [type_], read in [env]: the fields are the variables from level
+     [size] on. A field that is an index of the constructor's target is
+     solved by the matched variable's index, as unification solves it:
+     [suc {i} j n] against [Nat k] gives [i = k]. *)
+  let field_types (info : datatype) data constructor type_ env size count types
+      =
+    match Core.force core (Core.eval core env (Core.quote core size type_)) with
+    | VDef (id, spine) when id = data ->
+        let arguments = arguments_of_spine spine in
+        let parameters = List.filteri (fun i _ -> i < info.parameters) arguments
+        and indices =
+          List.filteri (fun i _ -> i >= info.parameters) arguments
+        in
+        let rec fields index type_ types =
+          Core.tick core;
+          match Core.force core type_ with
+          | VPi (_, domain, closure) when index < count ->
+              fields (index + 1)
+                (Core.instantiate core closure (VRigid (size + index, [])))
+                ((size + index, domain) :: types)
+          | target -> (types, target)
+        in
+        let types, target =
+          fields 0
+            (List.fold_left (instantiate_pi e)
+               (Core.global core constructor).type_value parameters)
+            types
+        in
+        let targets =
+          match target with
+          | VDef (_, spine) ->
+              List.filteri
+                (fun i _ -> i >= info.parameters)
+                (arguments_of_spine spine)
+          | _ -> raise (Internal "constructor target")
+        in
+        let aliases =
+          List.fold_left2
+            (fun found target index ->
+              match (Core.force core target, Core.force core index) with
+              | VRigid (level, []), _
+                when level >= size && not (List.mem_assoc level found) ->
+                  (level, index) :: found
+              (* A variable already in scope that an index equation solves
+                 by a term that is no pattern, such as [∞], is that term: a
+                 dot pattern, which Agda's [compareVar] cannot see a
+                 variable below. The case tree keeps only pattern-like
+                 solutions. *)
+              | (VDef (id, _) as solution), VRigid (level, [])
+                when id <> sizes.successor
+                     && (not (List.mem_assoc level found))
+                     && not
+                          (Core.free_in
+                             (size + count - 1 - level)
+                             (Core.quote core (size + count) solution)) ->
+                  (level, solution) :: found
+              | _ -> found)
+            [] targets indices
+        in
+        (types, aliases)
+    | _ -> (types, [])
+  in
+  (* Agda's [usableSizeVars]: a pattern variable can witness a decrease
+     through its bound [Size< u] when it is bound under a constructor of a
+     datatype or of a record declared inductive without eta, or under a size
+     successor, or at the top after a coinductive projection. Another
+     record constructor does not count, and a coinductive one hides its
+     fields.
+     A column that is not structural ([setMasks]) offers only its bare
+     variable. [after] tells, for each column, whether the last projection
+     before it was coinductive. *)
+  let usable_variables ~after ~counts parameters =
+    let rec visit ~counts flag found value =
+      Core.tick core;
+      match Core.force core value with
+      | VRigid (level, []) -> if flag then level :: found else found
+      | VCon (constructor, fields) when counts ->
+          (* [isEtaOrCoinductiveRecordConstructor]: a record counts as
+             coinductive unless it is declared inductive. No clause matches
+             a coinductive record's constructor. *)
+          let data = (Core.constructor_info core constructor).datatype in
+          let flag =
+            match datatype_of e data with
+            | Some { record = true; _ } ->
+                (not (Core.eta_record core data))
+                && Ids.mem e.session.inductive_records data
+            | _ -> true
+          in
+          List.fold_left (visit ~counts flag) found fields
+      (* A size column always counts, so it needs no test here. *)
+      | VDef (id, [ EApp inner ]) when id = sizes.successor ->
+          visit ~counts true found inner
+      | _ -> found
+    in
+    List.fold_left
+      (fun (column, found) value ->
+        (column + 1, visit ~counts:(counts column) (after column) found value))
+      (0, []) parameters
+    |> snd
+  in
+  (* The columns of a function defined by the clauses of a field: those of
+     the function the field belongs to come first, and the projection
+     between them is coinductive or not. *)
+  let rec binds = function Bind rest -> 1 + binds rest | _ -> 0 in
+  let rec segments id =
+    match Hashtbl.find_opt parents id with
+    | None -> [ (0, false) ]
+    | Some (parent, record, _) ->
+        let before =
+          List.fold_left
+            (fun found (other, _, _, tree) ->
+              if other = parent then binds tree else found)
+            0 functions
+        in
+        let coinductive =
+          Ids.mem e.session.coinductive record
+          || builtin e "INFINITY" = Some record
+        in
+        (before, coinductive) :: segments parent
+  in
+  let after caller =
+    let segments = segments caller in
+    (* The last segment starts at column 0. *)
+    fun column -> snd (List.find (fun (start, _) -> start <= column) segments)
+  in
+  (* Agda eta-expands a clause over the rest of its type before checking it
+     ([etaExpandClause]): the body is applied to new parameters. *)
+  let expand remaining types env size parameters term =
+    let rec go count remaining types env size parameters =
+      Core.tick core;
+      match Core.force core remaining with
+      | VPi (_, domain, closure) ->
+          go (count + 1)
+            (Core.instantiate core closure (VRigid (size, [])))
+            ((size, domain) :: types)
+            (VRigid (size, []) :: env)
+            (size + 1) (size :: parameters)
+      | _ ->
+          let rec apply term index =
+            if index < 0 then term else apply (App (term, Var index)) (index - 1)
+          in
+          (apply (shift 0 count term) (count - 1), types, env, size, parameters)
+    in
+    match remaining with
+    | Some remaining when sized && may_call functions term ->
+        go 0
+          (Core.eval core env (Core.quote core size remaining))
+          types env size parameters
+    | _ -> (term, types, env, size, parameters)
+  in
+  let rec walk ~remaining ~types caller tree env size parameters lets =
     match tree with
     | Bind rest ->
-        let remaining, bounds = argument remaining bounds size in
-        walk ~remaining ~bounds caller rest
+        let remaining, types = argument remaining types size in
+        walk ~remaining ~types caller rest
           (VRigid (size, []) :: env)
           (size + 1) (size :: parameters) lets
     | Bound (term, rest) ->
-        walk ~remaining ~bounds caller rest (shape env term :: env) (size + 1)
+        walk ~remaining ~types caller rest (shape env term :: env) (size + 1)
           parameters ((term, size) :: lets)
     | Unreachable | Copattern _ -> ()
     | Body term -> (
         match inlined env size term with
         | Lam (_, body) ->
             (* A lambda at the start of the body is one more parameter. *)
-            let remaining, bounds = argument remaining bounds size in
-            walk ~remaining ~bounds caller (Body body)
+            let remaining, types = argument remaining types size in
+            walk ~remaining ~types caller (Body body)
               (VRigid (size, []) :: env)
               (size + 1) (size :: parameters) lets
         | term ->
-            current := (env, size, bounds);
+            let term, types, env, size, parameters =
+              expand remaining types env size parameters term
+            in
             let parameters = patterns env size parameters in
+            let usable =
+              lazy
+                (let counts =
+                   match structural_of caller with
+                   | Some structural ->
+                       fun column ->
+                         column < Array.length structural && structural.(column)
+                   | None -> fun _ -> true
+                 in
+                 usable_variables ~after:(after caller) ~counts
+                   (Lazy.force parameters))
+            in
+            current := (env, size, types, usable);
             (* The newest definitions come first, so a definition used by
                another is reached after it. *)
             let used =
@@ -1011,12 +1198,12 @@ let check e group =
         Iarray.iter
           (fun (_, subtree) ->
             Core.tick core;
-            walk ~remaining ~bounds caller subtree env size parameters lets)
+            walk ~remaining ~types caller subtree env size parameters lets)
           cases;
-        walk ~remaining ~bounds caller fallback env size parameters lets
+        walk ~remaining ~types caller fallback env size parameters lets
     | Split { slot; data; branches; index_refinements } ->
         let info = Option.get (datatype_of e data) in
-        let descend ordinal subtree ~refresh env size =
+        let descend ?(types = types) ordinal subtree ~refresh env size =
           let refinements =
             match index_refinements with
             | None -> []
@@ -1038,7 +1225,7 @@ let check e group =
               refresh_environment core size env
             else env
           in
-          walk ~remaining ~bounds caller subtree env size parameters lets
+          walk ~remaining ~types caller subtree env size parameters lets
         in
         Iarray.iteri
           (fun ordinal branch ->
@@ -1065,7 +1252,28 @@ let check e group =
                           if position = index then value else current)
                         extended
                     in
-                    descend ordinal subtree ~refresh:true substituted total
+                    let types, aliases =
+                      match List.assoc_opt variable types with
+                      | Some type_ when sized ->
+                          field_types info data constructor type_ env size count
+                            types
+                      | _ -> (types, [])
+                    in
+                    let substituted =
+                      match aliases with
+                      | [] -> substituted
+                      | _ ->
+                          List.mapi
+                            (fun position current ->
+                              match
+                                List.assoc_opt (total - 1 - position) aliases
+                              with
+                              | Some value -> value
+                              | None -> current)
+                            substituted
+                    in
+                    descend ~types ordinal subtree ~refresh:true substituted
+                      total
                 | VCon (found, fields) when found = constructor ->
                     descend ordinal subtree ~refresh:false (fields @ env)
                       (size + count)
@@ -1097,7 +1305,7 @@ let check e group =
      List.iter
        (fun (id, _, _, tree) ->
          if has_calls tree then
-           walk ~remaining:(Some (Core.global core id).type_value) ~bounds:[] id
+           walk ~remaining:(Some (Core.global core id).type_value) ~types:[] id
              tree [] 0 [] [])
        functions
    with error ->

@@ -44,7 +44,8 @@ data Answer : Set where
       definitions "positivity_accepted.agda" 32;
       definitions "inductivity_declared.agda" 15;
       definitions "candidate_constructors.agda" 7;
-      definitions "opened_fields.agda" 12);
+      definitions "opened_fields.agda" 12;
+      definitions "sized_recursion.agda" 60);
   it "should let a module see the builtins of the modules checked before it"
     (fun () ->
       (* As in pinned Agda, the session binds NATURAL once, and a later

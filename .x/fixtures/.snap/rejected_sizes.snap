@@ -1,0 +1,7 @@
+owned/rejected/sizes/eta_match_bound.agda:20:1: typing: termination checking failed for f: a recursive call does not decrease any argument
+owned/rejected/sizes/helper_bound.agda:14:1: typing: termination checking failed for wf: a recursive call does not decrease any argument
+owned/rejected/sizes/infinity_index.agda:21:9: typing: termination checking failed for g-force: a recursive call does not decrease any argument
+owned/rejected/sizes/noncoinductive_projection.agda:17:6: typing: termination checking failed for f-out: a recursive call does not decrease any argument
+owned/rejected/sizes/sized_bottom.agda:18:1: typing: termination checking failed for wf: a recursive call does not decrease any argument
+owned/rejected/sizes/successor_bound.agda:23:8: typing: termination checking failed for g-force: a recursive call does not decrease any argument
+owned/rejected/sizes/undeclared_inductivity_bound.agda:22:1: typing: termination checking failed for f: a recursive call does not decrease any argument

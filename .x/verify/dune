@@ -104,7 +104,8 @@
    ../fixtures/owned/solvable_metas.agda
    ../fixtures/owned/sort_shadow.agda
    ../fixtures/owned/positivity_accepted.agda
-   ../fixtures/owned/inductivity_declared.agda)
+   ../fixtures/owned/inductivity_declared.agda
+   ../fixtures/owned/sized_recursion.agda)
   (sandbox always))
  (action
   (ignore-stdout

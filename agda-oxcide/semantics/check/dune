@@ -39,7 +39,8 @@
   ../../../.x/fixtures/owned/positivity_accepted.agda
   ../../../.x/fixtures/owned/inductivity_declared.agda
   ../../../.x/fixtures/owned/candidate_constructors.agda
-  ../../../.x/fixtures/owned/opened_fields.agda))
+  ../../../.x/fixtures/owned/opened_fields.agda
+  ../../../.x/fixtures/owned/sized_recursion.agda))
 
 (install
  (section lib)

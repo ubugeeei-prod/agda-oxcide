@@ -231,8 +231,11 @@ when `↑ v ≤ u`. A size comparison that needs a metavariable waits until the
 declaration is finished, when the size constraint solver of
 `lib/size_solver` solves them under the bounds of the context and sets the
 size metavariables left open to `∞`. Termination checking counts `↑_` as a
-constructor and a variable of type `Size< u` as below `u`.
-[Sized types](../../../.x/decisions/0535_sized_types.md)
+constructor and a variable of type `Size< u` as below `u` only where Agda
+does: when a constructor pattern binds it or a coinductive projection
+precedes it.
+[Sized types](../../../.x/decisions/0535_sized_types.md) ·
+[Size decrease in termination](../../../.x/decisions/0549_size_decrease_in_termination.md)
 
 ## Not implemented
 

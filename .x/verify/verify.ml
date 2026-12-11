@@ -969,6 +969,7 @@ let check_owned_oracle agda ~version =
       "inductivity_declared";
       "candidate_constructors";
       "opened_fields";
+      "sized_recursion";
     ];
   let rejected = check_owned ~expected:42 "wrong_type" in
   if not (contains rejected "Bool !=< Nat") then
@@ -978,9 +979,9 @@ let check_owned_oracle agda ~version =
     fail "unexpected split order fixture failure";
   print_endline
     "oracle: owned identity, naturals, split order, builtin bindings, index \
-     cycles, with-abstraction, where blocks on with clauses, and solvable \
-     metavariables accepted; wrong_type and split_order_stuck rejected for the \
-     expected reasons";
+     cycles, with-abstraction, where blocks on with clauses, solvable \
+     metavariables, and sized recursion accepted; wrong_type and \
+     split_order_stuck rejected for the expected reasons";
   let rejected = owned ^ "/rejected" in
   let sorted directory =
     Sys.readdir directory |> Array.to_list |> List.sort String.compare

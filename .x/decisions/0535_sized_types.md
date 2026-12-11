@@ -36,8 +36,9 @@ termination checker. Where agx cannot reproduce a decision, it rejects.
 - Termination checking treats `↑_` as a constructor in dot patterns and
   arguments, registers `↑ t` against a non-successor pattern as an increase,
   and counts a variable of type `Size< u` as smaller than `u`
-  (`compareVarVar`). Size arguments count as structural parameters under
-  `--without-K` (`setMasks`).
+  (`compareVarVar`), only where Agda's `usableSizeVars` admits it
+  ([0549](0549_size_decrease_in_termination.md)). Size arguments count as
+  structural parameters under `--without-K` (`setMasks`).
 
 ## Rationale
 
