@@ -300,6 +300,19 @@ let check_files ~reader ~mode ~color ~jobs ~max_bytes ~max_steps ~includes files
       |> Result.map_error (format_failure ~mode ~color))
     files
 
+(* Standard input is read on the calling domain, so only requests that name
+   several files are checked on worker domains. *)
+let parallel_files ~jobs { first; rest } =
+  if jobs > 1 && rest <> [] && first <> "-" && not (List.mem "-" rest) then
+    Some (first :: rest)
+  else None
+
+(* An import's checked image can first help its third use. *)
+let serial_cache files =
+  match files.rest with
+  | [] | [ _ ] -> None
+  | _ -> Some (Sequential (Check.serial_import_cache ()))
+
 let rec process_files process = function
   | [] -> Ok ()
   | file :: rest -> (
@@ -672,38 +685,30 @@ let execute ~reader
     |> finish
   in
   match command with
-  | Check { files; jobs } ->
+  | Check { files; jobs } -> (
       let jobs =
         match jobs with Some value -> value | None -> Parallel.available ()
       in
-      if
-        jobs > 1 && files.rest <> [] && files.first <> "-"
-        && not (List.mem "-" files.rest)
-      then
-        let results =
-          check_files ~reader ~mode:diagnostic_mode ~color ~jobs ~max_bytes
-            ~max_steps ~includes
-            (files.first :: files.rest)
-        in
-        match process_files (Result.map write_stdout) results with
-        | Ok () -> 0
-        | Error failure -> write_failure failure
-      else
-        let cache =
-          (* An import's checked image can first help its third use. *)
-          match files.rest with
-          | [] | [ _ ] -> None
-          | _ -> Some (Sequential (Check.serial_import_cache ()))
-        in
-        process_inputs
-          (fun ~path ~display source ->
-            let+ checked =
-              check_source ?cache ~read_import ~max_bytes ~includes budget ~path
-                ~display source
-            in
-            write_stdout (check_summary budget display checked))
-          files
-        |> finish
+      match parallel_files ~jobs files with
+      | Some paths -> (
+          let results =
+            check_files ~reader ~mode:diagnostic_mode ~color ~jobs ~max_bytes
+              ~max_steps ~includes paths
+          in
+          match process_files (Result.map write_stdout) results with
+          | Ok () -> 0
+          | Error failure -> write_failure failure)
+      | None ->
+          let cache = serial_cache files in
+          process_inputs
+            (fun ~path ~display source ->
+              let+ checked =
+                check_source ?cache ~read_import ~max_bytes ~includes budget
+                  ~path ~display source
+              in
+              write_stdout (check_summary budget display checked))
+            files
+          |> finish)
   | Format file -> process (format ~check:false) file |> finish
   | Check_format files -> process_inputs (format ~check:true) files |> finish
   | Lint files ->
