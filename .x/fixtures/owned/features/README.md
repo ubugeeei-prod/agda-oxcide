@@ -42,7 +42,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch24_copatterns`](ch24_copatterns/README.md) — Copatterns | 19 | 12 | 7 | 12 | 7 |  |  |  |  |  |
 | [`ch25_coverage_checking`](ch25_coverage_checking/README.md) — Coverage Checking | 25 | 14 | 11 | 12 | 11 | 1 |  |  | 1 |  |
 | [`ch26_termination_checking`](ch26_termination_checking/README.md) — Termination Checking | 28 | 13 | 15 | 8 | 14 | 6 |  |  |  |  |
-| [`ch27_positivity_checking`](ch27_positivity_checking/README.md) — Positivity Checking | 29 | 12 | 17 | 4 | 14 | 11 |  |  |  |  |
+| [`ch27_positivity_checking`](ch27_positivity_checking/README.md) — Positivity Checking | 31 | 13 | 18 | 5 | 15 | 11 |  |  |  |  |
 | [`ch28_universe_levels`](ch28_universe_levels/README.md) — Universe Levels | 23 | 11 | 12 | 8 | 10 | 5 |  |  |  |  |
 | [`ch29_sort_system`](ch29_sort_system/README.md) — Sort System | 15 | 9 | 6 | 9 | 6 |  |  |  |  |  |
 | [`ch30_cumulativity`](ch30_cumulativity/README.md) — Cumulativity | 9 | 5 | 4 | 1 | 2 | 6 |  |  |  |  |
@@ -66,7 +66,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 20 | 13 | 7 | 4 | 3 | 13 |  |  |  |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 14 | 2 |  |  |  |  |  |
-| **Total** | 991 | 572 | 419 | 424 | 346 | 187 | 1 |  | 33 |  |
+| **Total** | 993 | 573 | 420 | 425 | 347 | 187 | 1 |  | 33 |  |
 
 ## Wrongly accepted (known)
 

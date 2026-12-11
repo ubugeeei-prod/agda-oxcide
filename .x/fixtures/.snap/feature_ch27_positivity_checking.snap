@@ -27,3 +27,5 @@ ex26_polarity_negative	reject	unsupported	ch27_positivity_checking/ex26_polarity
 ex27_polarity_false_proof	accept	unsupported	ch27_positivity_checking/ex27_polarity_false_proof.agda:14:1: typing: unsupported: pragma POLARITY
 ex28_polarity_under_safe	reject	rejected	ch27_positivity_checking/ex28_polarity_under_safe.agda:8:1: typing: postulates are not allowed with --safe
 ex29_polarity_too_many	reject	unsupported	ch27_positivity_checking/ex29_polarity_too_many.agda:12:1: typing: unsupported: --warning=error, as agx does not decide the warning EmptyPolarityPragma
+ex30_projected_copattern_value	accept	accepted
+ex31_projected_copattern_negative	reject	rejected	ch27_positivity_checking/ex31_projected_copattern_negative.agda:17:1: typing: D is not strictly positive, because it occurs to the left of an arrow in a clause in the definition of W-unbox, which occu

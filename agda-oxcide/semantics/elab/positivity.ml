@@ -19,7 +19,6 @@ type place =
   | Left_of_arrow
   | Argument_of of int
   | Variable_argument
-  | Projected
   | In_sort
 
 let worse place reason = match place with Inside -> reason | _ -> place
@@ -147,7 +146,6 @@ let describe_place e = function
   | Argument_of id ->
       " in an argument of " ^ name e id ^ " not known to be strictly positive"
   | Variable_argument -> " in an argument of a bound variable"
-  | Projected -> " under a projection"
   | In_sort -> " in a sort"
 
 let describe_where e where =
@@ -268,7 +266,9 @@ let check_group e start group =
         | Level_universe | Size_universe )
     | Lit _ | Var _ ->
         ()
-    | Proj (record, _, _) -> scan (worse place Projected) record
+    (* Upstream reads a projection as an elimination of its record value,
+       which keeps the position of the value. *)
+    | Proj (record, _, _) -> scan place record
     | Def _ | Con _ | Meta _ | App _ -> (
         let head, arguments = Core.spine_view [] term in
         match head with
@@ -286,7 +286,23 @@ let check_group e start group =
                     then scan place argument
                     else scan (worse place (Argument_of id)) argument)
                   arguments
-            | _ -> List.iter (scan (worse place (Argument_of id))) arguments)
+            | _ -> (
+                match Ids.find_opt e.session.fields id with
+                | Some (owner, _) ->
+                    (* The record value of a projection keeps its place;
+                       the record's parameters do not. *)
+                    let parameters =
+                      match datatype_of e owner with
+                      | Some info -> info.parameters
+                      | None -> List.length arguments
+                    in
+                    List.iteri
+                      (fun position argument ->
+                        if position = parameters then scan place argument
+                        else scan (worse place (Argument_of id)) argument)
+                      arguments
+                | None ->
+                    List.iter (scan (worse place (Argument_of id))) arguments))
         | Con _ -> List.iter (scan place) arguments
         | Meta meta ->
             if Core.meta_solved core meta then

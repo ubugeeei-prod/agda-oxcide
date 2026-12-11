@@ -333,4 +333,45 @@ mutual
   r : R
   R.T r = D → ℕ
 |}
+        "D is not strictly positive, because it occurs to the left of an arrow");
+  it "should keep the position of a projected record value" (fun () ->
+      (* Upstream reads [unbox W] as an elimination of [W], so [D] stays
+         strictly positive through [W]'s field, with either notation. *)
+      let source field =
+        {|
+record Box (A : Set₁) : Set₁ where
+  field unbox : A
+open Box
+
+data D : Set
+W : Box Set
+
+data D where
+  c : |}
+        ^ field ^ {| → D
+
+unbox W = ℕ → D
+|}
+      in
+      accepts (source "unbox W");
+      accepts (source "Box.unbox W");
+      (* A projected value left of an arrow is still negative. *)
+      rejects
+        (source "(unbox W → ⊥)")
+        "D is not strictly positive, because it occurs in a clause in the \
+         definition of W-unbox";
+      rejects
+        {|
+record Box (A : Set₁) : Set₁ where
+  field unbox : A
+open Box
+
+data D : Set
+W : Box Set
+
+data D where
+  c : unbox W → D
+
+unbox W = D → ⊥
+|}
         "D is not strictly positive, because it occurs to the left of an arrow")
