@@ -110,7 +110,7 @@ and they leave native implementation refinement open. Named-case counts include
 the integration suites. These are distinct from language compatibility.
 
 The compatibility card reads the complete
-[five-fixture run at `b9fc2ca`](history/2026_12_11_fixture_compatibility_b9fc2ca/README.md).
+[five-fixture run at `dd5fbe1`](history/2026_12_11_fixture_compatibility_dd5fbe1/README.md).
 The timing panel reads the 32-root `Data.Nat.Properties` batch in the
 [paired serial check comparison](history/2026_12_11_shared_import_state/README.md).
 CI uses the same `./x dashboard` task with its artifact path as `--output`.

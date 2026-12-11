@@ -5,12 +5,12 @@
 <text class="number" x="28" y="31" font-size="22">agx</text>
 <text class="muted" x="735" y="29" font-size="12">Verified 2026-12-11</text>
 <path class="rule" d="M28 49H932 M28 151H932"/>
-<text class="number" x="28" y="99" font-size="32">115 / 115</text>
+<text class="number" x="28" y="99" font-size="32">118 / 118</text>
 <text class="muted" x="28" y="126" font-size="13">modules with safe specifications</text>
-<text class="number" x="350" y="99" font-size="32">1,423</text>
+<text class="number" x="350" y="99" font-size="32">2,714</text>
 <text class="muted" x="350" y="126" font-size="13">named behavior tests</text>
-<text class="number" x="672" y="99" font-size="32">839 / 2,919</text>
-<text class="muted" x="672" y="126" font-size="13">pinned modules accepted · b9fc2ca</text>
+<text class="number" x="672" y="99" font-size="32">926 / 2,919</text>
+<text class="muted" x="672" y="126" font-size="13">pinned modules accepted · dd5fbe1</text>
 <text class="" x="28" y="185" font-size="15">Serial checking</text>
 <text class="muted" x="28" y="205" font-size="12">32 roots importing Data.Nat.Properties</text>
 <text class="muted" x="28" y="224" font-size="12">Median wall time · 3 paired runs</text>
@@ -18,5 +18,5 @@
 <text class="muted" x="690" y="191" font-size="12">Before · 14.18 s</text>
 <text class="accent" x="690" y="216" font-size="12">Shared · 1.59 s</text>
 <text class="number accent" x="834" y="207" font-size="27">8.9×</text>
-<text class="muted" x="28" y="258" font-size="11">115 / 115 modules have tests · Native refinement remains open</text>
+<text class="muted" x="28" y="258" font-size="11">118 / 118 modules have tests · Native refinement remains open</text>
 </svg>
