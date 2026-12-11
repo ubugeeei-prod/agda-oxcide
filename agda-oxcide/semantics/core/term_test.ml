@@ -169,6 +169,19 @@ let () =
       assert (free_in_prefix 1 term = false);
       assert (free_in_prefix 2 term = true);
       assert (free_in_range 2 1 term = true));
+  it "should find every environment slot and refuse the rest" (fun () ->
+      for length = 0 to 13 do
+        let env = List.init length (fun slot -> VLit (Nat slot)) in
+        for index = -1 to length + 4 do
+          match lookup env index with
+          | VLit (Nat slot) ->
+              require (index >= 0 && index < length) "found a missing slot";
+              equal_int ~expected:index slot
+          | _ -> require false "found another value"
+          | exception Internal _ ->
+              require (index < 0 || index >= length) "lost a bound slot"
+        done
+      done);
   it "should admit zero work and the last available step" (fun () ->
       let st =
         create ~max_globals:5 ~max_metas:0 ~max_steps:0 ~max_depth:0 ()

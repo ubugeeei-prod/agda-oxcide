@@ -263,6 +263,8 @@ The [mixfix equality comparison](history/2026_12_11_mixfix_monomorphic_equality/
 measures replacing polymorphic equality in operator resolution.
 The [remembered expression comparison](history/2026_12_11_mixfix_hole_outcomes/README.md)
 measures removing exponential backtracking from reasoning chains.
+The [environment lookup comparison](history/2026_12_11_unrolled_environment_lookup/README.md)
+measures deep evaluation environments in agda-categories.
 
 ## Continuous collection
 

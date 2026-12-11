@@ -490,9 +490,27 @@ let preserve_meta_scope st id (check @ local) =
       st.preserved_meta_scopes <- scopes;
       raise error
 
+(* Environments of record-heavy signatures are deep. Skip four cells per
+   iteration and finish within the last four. *)
 let rec lookup env index =
   match env with
-  | value :: rest -> if index = 0 then value else lookup rest (index - 1)
+  | _ :: _ :: _ :: _ :: rest when index >= 4 -> lookup rest (index - 4)
+  | value :: rest -> (
+      if index = 0 then value
+      else
+        match rest with
+        | value :: rest -> (
+            if index = 1 then value
+            else
+              match rest with
+              | value :: rest -> (
+                  if index = 2 then value
+                  else
+                    match rest with
+                    | value :: _ when index = 3 -> value
+                    | _ -> raise (Internal "unbound variable"))
+              | [] -> raise (Internal "unbound variable"))
+        | [] -> raise (Internal "unbound variable"))
   | [] -> raise (Internal "unbound variable")
 
 let spine_of arguments = List.rev_map (fun value -> EApp value) arguments
