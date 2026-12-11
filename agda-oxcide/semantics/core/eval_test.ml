@@ -1126,6 +1126,29 @@ let () =
         ~matches:(function Resource_exhausted Depth -> true | _ -> false)
         (fun () -> run 1);
       run 2);
+  it "should read a repeated value back once as a shared subterm" (fun () ->
+      let st = create () in
+      let pair = add st "pair" set Axiom in
+      (* Each value holds its predecessor twice: the tree doubles per step,
+         the graph grows by one node. The step's literal sets apart values
+         whose shapes the structural hash would otherwise see as equal. *)
+      let rec graph step =
+        if step = 0 then VLit (Nat 0)
+        else
+          let inner = graph (step - 1) in
+          VDef (pair, [ EApp inner; EApp inner; EApp (VLit (Nat step)) ])
+      in
+      let rec tree step =
+        if step = 0 then Lit (Nat 0)
+        else
+          let inner = tree (step - 1) in
+          App (App (App (Def pair, Lit (Nat step)), inner), inner)
+      in
+      assert_eq ~expected:(tree 14) (Eval.quote st 0 (graph 14));
+      match Eval.quote st 0 (graph 48) with
+      | App (App (_, left), right) ->
+          require (left == right) "a repeated value was read back twice"
+      | _ -> fail "expected an application of the pair");
   it "should charge list conversion only for the visible text suffix" (fun () ->
       let run steps =
         let st = create ~max_steps:steps () in

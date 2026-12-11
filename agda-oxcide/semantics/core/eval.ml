@@ -785,3 +785,167 @@ and quote_spine st level head spine =
       App (fn, quote st level argument)
   | EProj (field, projection) :: rest ->
       Proj (quote_spine st level head rest, field, projection)
+
+(* Quotation reads a value graph back as a term tree. Evaluation shares a
+   value wherever an environment holds it, and the normal form of a copied
+   signature can repeat one value millions of times. A large quotation
+   therefore remembers the term of each value it has read back at a level,
+   by the value's identity, and reuses that term. The result is the same
+   tree with shared subterms. Nothing changes metavariable solutions while a
+   quotation runs, so a reused term is the term it would read again. Reuse
+   only skips work, so a quotation never takes more steps than before.
+   Decision 0466 records the measurements. *)
+module Quoted = struct
+  type t = {
+    (* -1 marks an empty slot. *)
+    mutable levels : int array;
+    mutable values : value array;
+    mutable terms : term array;
+    mutable count : int;
+  }
+
+  (* Quotations below this many nodes do not build a table. *)
+  let threshold = 4096
+  let initial_capacity = 1024
+  let max_capacity = 1 lsl 20
+
+  (* Probing stops after this many slots. A value whose slots are taken is
+     read back again instead of being remembered. *)
+  let max_probes = 8
+
+  let create () =
+    {
+      levels = Array.make initial_capacity (-1);
+      values = Array.make initial_capacity (VLit (Nat 0));
+      terms = Array.make initial_capacity (Var 0);
+      count = 0;
+    }
+
+  (* The structural hash reads a bounded prefix of the value. Equal hashes
+     need not mean the same value: lookups compare identities. *)
+  let hash_key value level = Hashtbl.hash value lxor (level * 0x9e37_79b9)
+
+  let find table ~hash value level =
+    let mask = Array.length table.levels - 1 in
+    let rec probe index remaining =
+      if remaining = 0 then Null
+      else
+        let found = Array.unsafe_get table.levels index in
+        if found < 0 then Null
+        else if found = level && Array.unsafe_get table.values index == value
+        then This (Array.unsafe_get table.terms index)
+        else probe ((index + 1) land mask) (remaining - 1)
+    in
+    probe (hash land mask) max_probes
+
+  let rec add table ~hash value level term =
+    let capacity = Array.length table.levels in
+    if 2 * (table.count + 1) > capacity && capacity < max_capacity then (
+      let levels = table.levels
+      and values = table.values
+      and terms = table.terms in
+      table.levels <- Array.make (2 * capacity) (-1);
+      table.values <- Array.make (2 * capacity) (VLit (Nat 0));
+      table.terms <- Array.make (2 * capacity) (Var 0);
+      table.count <- 0;
+      Array.iteri
+        (fun index level ->
+          if level >= 0 then
+            let value = values.(index) in
+            add table ~hash:(hash_key value level) value level terms.(index))
+        levels);
+    if 2 * (table.count + 1) <= Array.length table.levels then
+      let mask = Array.length table.levels - 1 in
+      let rec probe index remaining =
+        if remaining > 0 then
+          if Array.unsafe_get table.levels index < 0 then (
+            Array.unsafe_set table.levels index level;
+            Array.unsafe_set table.values index value;
+            Array.unsafe_set table.terms index term;
+            table.count <- table.count + 1)
+          else probe ((index + 1) land mask) (remaining - 1)
+      in
+      probe (hash land mask) max_probes
+end
+
+type quotation = { mutable remaining : int; mutable table : Quoted.t option }
+
+let rec quote_shared st quotation level value =
+  match value with
+  | VRigid (_, []) | VCon (_, []) | VDef (_, []) | VSort (VOmega _) | VLit _ ->
+      read_back st quotation level value
+  | _ -> (
+      match quotation.table with
+      | None -> (
+          if quotation.remaining > 0 then
+            quotation.remaining <- quotation.remaining - 1
+          else quotation.table <- Some (Quoted.create ());
+          let term = read_back st quotation level value in
+          (* The table can start while this value is read back. *)
+          match quotation.table with
+          | Some table ->
+              Quoted.add table
+                ~hash:(Quoted.hash_key value level)
+                value level term;
+              term
+          | None -> term)
+      | Some table -> (
+          let hash = Quoted.hash_key value level in
+          match Quoted.find table ~hash value level with
+          | This term -> term
+          | Null ->
+              let term = read_back st quotation level value in
+              Quoted.add table ~hash value level term;
+              term))
+
+and read_back st quotation level value =
+  enter st;
+  let term =
+    match force st value with
+    | VRigid (variable, spine) ->
+        quote_elims st quotation level (var (level - variable - 1)) spine
+    | VFlex (meta, spine) -> quote_elims st quotation level (Meta meta) spine
+    | VDef (id, spine) | VBlocked (id, spine, _) ->
+        quote_elims st quotation level (Def id) spine
+    | VCon (constructor, fields) ->
+        List.fold_right
+          (fun field head -> App (head, quote_shared st quotation level field))
+          fields (Con constructor)
+    | VLam (binder, closure) ->
+        Lam
+          ( binder,
+            quote_shared st quotation (level + 1)
+              (instantiate st closure (VRigid (level, []))) )
+    | VPi (binder, type_, closure) ->
+        Pi
+          ( binder,
+            quote_shared st quotation level type_,
+            quote_shared st quotation (level + 1)
+              (instantiate st closure (VRigid (level, []))) )
+    | VSort (VUniverse sort) ->
+        Sort (Universe (quote_shared st quotation level sort))
+    | VSort (VProposition sort) ->
+        Sort (Proposition (quote_shared st quotation level sort))
+    | VSort (VOmega sort) -> Sort (Omega sort)
+    | VLit literal -> Lit literal
+    | VLevel (constant, atoms) ->
+        level_term constant
+          (List.map
+             (fun (atom, offset) ->
+               (quote_shared st quotation level atom, offset))
+             atoms)
+  in
+  st.depth <- st.depth - 1;
+  term
+
+and quote_elims st quotation level head spine =
+  match spine with
+  | [] -> head
+  | EApp argument :: rest ->
+      let fn = quote_elims st quotation level head rest in
+      App (fn, quote_shared st quotation level argument)
+  | EProj (field, projection) :: rest ->
+      Proj (quote_elims st quotation level head rest, field, projection)
+
+let quote st level value =
+  quote_shared st { remaining = Quoted.threshold; table = None } level value
