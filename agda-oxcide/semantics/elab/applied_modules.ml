@@ -129,13 +129,9 @@ let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
           | other -> other
         in
         let rec scope (contents : entity Scope.t) =
-          let result =
-            Scope.fold_names contents (Scope.empty ())
-              (fun name (entry : entity Scope.entry) result ->
-                Scope.add result name
-                  { entry with entity = entity name entry.entity })
-          in
-          Scope.fold_modules contents result (fun name inner result ->
-              Scope.add_module result [ name ] (scope inner))
+          Scope.rebind contents
+            ~names:(fun name (entry : entity Scope.entry) ->
+              { entry with entity = entity name entry.entity })
+            ~modules:(fun _ inner -> scope inner)
         in
         scope filtered

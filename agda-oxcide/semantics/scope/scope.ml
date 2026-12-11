@@ -16,21 +16,48 @@ let no_names () = Names.of_list []
 let empty () =
   { names = no_names (); modules = no_names (); parts = no_names () }
 
+(* Index the name parts of an operator. *)
+let index_parts parts name entry =
+  match Mixfix.notation name entry.fixity with
+  | None -> parts
+  | Some notation ->
+      Array.fold_left
+        (fun parts part ->
+          let existing = Option.value (Names.find_opt part parts) ~default:[] in
+          if List.exists (String.equal name) existing then parts
+          else Names.add part (name :: existing) parts)
+        parts notation.parts
+
 let add scope name entry =
-  let parts =
-    match Mixfix.notation name entry.fixity with
-    | None -> scope.parts
-    | Some notation ->
-        Array.fold_left
-          (fun parts part ->
-            let existing =
-              Option.value (Names.find_opt part parts) ~default:[]
-            in
-            if List.mem name existing then parts
-            else Names.add part (name :: existing) parts)
-          scope.parts notation.parts
-  in
-  { scope with names = Names.add name entry scope.names; parts }
+  {
+    scope with
+    names = Names.add name entry scope.names;
+    parts = index_parts scope.parts name entry;
+  }
+
+(* The operator index of [names] as adding them in increasing order to an
+   empty scope builds it, so candidates keep the same order. *)
+let index names =
+  Names.fold
+    (fun name entry parts -> index_parts parts name entry)
+    names (no_names ())
+
+(* The scope that adding the kept bindings in increasing order to an empty
+   one builds, without comparing names to place them again. *)
+let filter scope ~names:keep_name ~modules:keep_module =
+  let names = Names.filter keep_name scope.names in
+  {
+    names;
+    modules = Names.filter keep_module scope.modules;
+    parts = index names;
+  }
+
+(* Replace every binding: names in increasing order, then modules. [entry]
+   keeps the fixity, so the operator index is rebuilt as [filter] does. *)
+let rebind scope ~names:entry ~modules:contents =
+  let names = Names.mapi entry scope.names in
+  let modules = Names.mapi contents scope.modules in
+  { names; modules; parts = index names }
 
 let find scope name = Names.find_opt name scope.names
 let remove scope name = { scope with names = Names.remove name scope.names }

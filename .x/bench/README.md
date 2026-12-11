@@ -265,6 +265,8 @@ The [remembered expression comparison](history/2026_12_11_mixfix_hole_outcomes/R
 measures removing exponential backtracking from reasoning chains.
 The [environment lookup comparison](history/2026_12_11_unrolled_environment_lookup/README.md)
 measures deep evaluation environments in agda-categories.
+The [scope rebuild comparison](history/2026_12_11_scope_rebuilds/README.md)
+measures deriving applied and opened scopes without reinserting names.
 
 ## Continuous collection
 

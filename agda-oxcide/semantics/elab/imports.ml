@@ -240,19 +240,13 @@ let select e (contents : entity Scope.t) (directive : Parse.directive) =
                add result item (text e item.name) None)
              (Scope.empty ()) items)
     | None ->
-        let result =
-          Scope.fold_names contents (Scope.empty ()) (fun name entry result ->
-              let dropped =
-                match entry.entity with
-                | Notation notation -> List.mem notation.target_name hidden
-                | _ -> List.mem name hidden || List.mem_assoc name renamed
-              in
-              if dropped then result else Scope.add result name entry)
-        in
-        Scope.fold_modules contents result (fun name inner result ->
-            if List.mem name hidden_modules || List.mem_assoc name renamed then
-              result
-            else Scope.add_module result [ name ] inner)
+        Scope.filter contents
+          ~names:(fun name (entry : entity Scope.entry) ->
+            match entry.entity with
+            | Notation notation -> not (List.mem notation.target_name hidden)
+            | _ -> not (List.mem name hidden || List.mem_assoc name renamed))
+          ~modules:(fun name _ ->
+            not (List.mem name hidden_modules || List.mem_assoc name renamed))
   in
   List.fold_left
     (fun result (_, (rename : Parse.rename)) ->
