@@ -28,7 +28,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch10_letandwhere`](ch10_letandwhere/README.md) — Local Definitions: let and where | 26 | 18 | 8 | 15 | 7 | 3 |  |  | 1 |  |
 | [`ch11_mutualrecursion`](ch11_mutualrecursion/README.md) — Mutual Recursion | 16 | 10 | 6 | 7 | 5 | 3 |  |  | 1 |  |
 | [`ch12_postulates`](ch12_postulates/README.md) — Postulates | 10 | 7 | 3 | 4 | 3 | 1 |  |  | 2 |  |
-| [`ch13_modulesystem`](ch13_modulesystem/README.md) — Module System | 45 | 28 | 17 | 28 | 17 |  |  |  |  |  |
+| [`ch13_modulesystem`](ch13_modulesystem/README.md) — Module System | 48 | 29 | 19 | 29 | 19 |  |  |  |  |  |
 | [`ch14_mixfix_operators`](ch14_mixfix_operators/README.md) — Mixfix Operators | 20 | 14 | 6 | 13 | 6 |  |  |  | 1 |  |
 | [`ch15_syntaxdeclarations`](ch15_syntaxdeclarations/README.md) — Syntax Declarations | 11 | 4 | 7 | 1 | 5 | 4 |  |  | 1 |  |
 | [`ch16_syntactic_sugar`](ch16_syntactic_sugar/README.md) — Syntactic Sugar | 19 | 12 | 7 | 7 | 5 | 4 |  |  | 3 |  |

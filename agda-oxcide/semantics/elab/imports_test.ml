@@ -481,6 +481,36 @@ d = Inner.favourite
       rejects ~modules:[ clash ]
         (opened ^ "module M = N\n")
         "ambiguous module name N");
+  it "should ensure that two modules opened under one name are ambiguous"
+    (fun () ->
+      (* Pinned Agda 2.8.0 reports AmbiguousModule for each rejection and
+         checks each accepted case. *)
+      let n_in name body =
+        Printf.sprintf "module %s where\n  module N where\n    %s\n" name body
+      in
+      let two = n_in "A" "postulate x : Set" ^ n_in "B" "postulate y : Set" in
+      rejects (two ^ "open A\nopen B\nopen N\n") "ambiguous module name N";
+      (* A qualified name is still looked up in both. *)
+      accepts (two ^ "open A\nopen B\nz : Set\nz = N.x\nw : Set\nw = N.y\n");
+      (* So is the target of an alias. *)
+      rejects (two ^ "open A\nopen B\nmodule C = N\n") "ambiguous module name N";
+      (* One module reached twice, or through a re-export, is one module. *)
+      let one = n_in "A" "postulate x : Set" in
+      accepts (one ^ "open A\nopen A\nopen N\nz : Set\nz = x\n");
+      accepts (one ^ "module B where\n  open A public\nopen A\nopen B\nopen N\n");
+      (* An alias or an application is a copy: a module of its own. *)
+      rejects
+        (one ^ "module B = A\nopen A\nopen B\nopen N\n")
+        "ambiguous module name N";
+      rejects
+        "module A (X : Set₁) where\n\
+        \  module N where\n\
+        \    y : Set₁\n\
+        \    y = X\n\
+         open A Set\n\
+         open A Set\n\
+         open N\n"
+        "ambiguous module name N");
   it "should ensure that public openings are exported again" (fun () ->
       let reexport =
         ( "Again",

@@ -11,9 +11,16 @@ open Records
 open Pragmas
 open Imports
 
+(* An application copies the module, which is then a module of its own: two
+   applications at different places are different modules, as Agda names
+   each copy afresh. *)
 let apply_module ?namespace e ctx token contents filtered arguments =
-  Applied_modules.apply ~apply_arguments:Expression.apply_arguments ?namespace e
-    ctx token contents filtered arguments
+  let applied =
+    Applied_modules.apply ~apply_arguments:Expression.apply_arguments ?namespace
+      e ctx token contents filtered arguments
+  in
+  if arguments = [] then applied
+  else Scope.reidentify applied (Printf.sprintf "%s:%d" (qualified e "_") token)
 
 let ignore_anonymous _ _ = ()
 
@@ -433,6 +440,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
           in
           let applied = Scope.name_module applied namespace in
           let path = [ namespace ] in
+          let applied = Scope.reidentify applied (qualified e namespace) in
           e.scope <- Scope.add_module e.scope path applied;
           if not e.private_ then
             e.exports <- Scope.add_module e.exports path applied;
@@ -858,7 +866,13 @@ and enclosed :
   | (_, missing) :: _ ->
       fail e missing ("missing definition of " ^ text e missing)
   | [] -> ());
-  let result = finish inner (retag outer e.exports) in
+  (* A named module is one module wherever it is reached. *)
+  let own =
+    match qualifier with
+    | Some _ -> Scope.identify (retag outer e.exports) e.qualifier
+    | None -> retag outer e.exports
+  in
+  let result = finish inner own in
   e.positivity_hold <- hold;
   e.scope <- scope;
   e.exports <- exports;

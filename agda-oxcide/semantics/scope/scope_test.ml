@@ -237,6 +237,68 @@ let () =
           ~modules:(fun _ inner -> inner)
       in
       require (kept.ambiguous && rebound.ambiguous) "the mark was lost");
+  it "should ensure that two different named modules of one name are ambiguous"
+    (fun () ->
+      let merge (left : int Scope.entry) (right : int Scope.entry) =
+        if left.entity = right.entity then Some left else None
+      in
+      let named identity name value =
+        Scope.identify (Scope.add (Scope.empty ()) name (entry value)) identity
+      in
+      let joined left right =
+        Option.get
+          (Scope.find_module
+             (Scope.join_module ~merge
+                (Scope.join_module ~merge (Scope.empty ()) "N" left)
+                "N" right)
+             [ "N" ])
+      in
+      (* One module reached two ways, as through a re-export, is itself. *)
+      let same = joined (named "A.N" "a" 1) (named "A.N" "a" 1) in
+      require (not same.ambiguous) "a module reached twice is ambiguous";
+      (* A module without a name of its own takes the other's. *)
+      let unnamed =
+        joined (Scope.add (Scope.empty ()) "a" (entry 1)) (named "B.N" "b" 2)
+      in
+      require
+        ((not unnamed.ambiguous) && unnamed.identity = "B.N")
+        "an unnamed module made the union ambiguous";
+      let both = joined (named "A.N" "a" 1) (named "B.N" "b" 2) in
+      require both.ambiguous "two modules of one name are not ambiguous";
+      require
+        (Scope.find both "a" <> None && Scope.find both "b" <> None)
+        "a qualified name of either module is missing";
+      (* Modules inside a union are compared as well. *)
+      let outer identity inner =
+        Scope.add_module (named identity "o" 0) [ "K" ] inner
+      in
+      let nested =
+        joined
+          (outer "A.N" (named "A.N.K" "a" 1))
+          (outer "A.N" (named "B.N.K" "b" 2))
+      in
+      require
+        ((not nested.ambiguous)
+       && (Option.get (Scope.find_module nested [ "K" ])).ambiguous)
+        "a nested clash was not found";
+      (* A copy and the modules inside it are named after the copy. *)
+      let copy = Scope.reidentify (outer "A.N" (named "A.N.K" "a" 1)) "C" in
+      require
+        (copy.identity = "C"
+        && (Option.get (Scope.find_module copy [ "K" ])).identity = "C.K")
+        "a copy kept the original's name";
+      (* Filtering and rebinding keep the name. *)
+      let kept =
+        Scope.filter copy ~names:(fun _ _ -> true) ~modules:(fun _ _ -> true)
+      in
+      let rebound =
+        Scope.rebind copy
+          ~names:(fun _ entry -> entry)
+          ~modules:(fun _ inner -> inner)
+      in
+      require
+        (kept.identity = "C" && rebound.identity = "C")
+        "the name was lost");
   it "should ensure that modules nest without replacing siblings" (fun () ->
       let inner = Scope.add (Scope.empty ()) "y" (entry 3) in
       let scope = Scope.add_module (Scope.empty ()) [ "A"; "B" ] inner in

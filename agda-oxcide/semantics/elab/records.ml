@@ -515,6 +515,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       | None -> ());
       e.fixities <- outer_fixities;
       let space = Scope.name_module !space (text e name) in
+      let space = Scope.identify space (qualified e (text e name)) in
       e.scope <- Scope.add_module e.scope [ text e name ] space;
       if not e.private_ then
         e.exports <- Scope.add_module e.exports [ text e name ] space;

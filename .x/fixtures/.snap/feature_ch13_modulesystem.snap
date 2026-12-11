@@ -43,3 +43,6 @@ ex42_recordmodules	accept	accepted
 ex43_directive_names_missing_export	accept	accepted
 ex44_reject_ambiguous_renamed_target	reject	rejected	ch13_modulesystem/ex44_reject_ambiguous_renamed_target.agda:17:6: typing: ambiguous module name N: several modules go by this name
 ex45_qualified_names_through_clash	accept	accepted
+ex46_reject_ambiguous_opened_name	reject	rejected	ch13_modulesystem/ex46_reject_ambiguous_opened_name.agda:26:6: typing: ambiguous module name N: several modules go by this name
+ex47_reject_two_applications_ambiguous	reject	rejected	ch13_modulesystem/ex47_reject_two_applications_ambiguous.agda:16:6: typing: ambiguous module name N: several modules go by this name
+ex48_reexported_name_is_one	accept	accepted

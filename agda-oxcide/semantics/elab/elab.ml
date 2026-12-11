@@ -546,7 +546,7 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
     (fun (token, id) -> warn_named_use e token id)
     (List.rev e.deferred_usages);
   let mode = Options.warning_mode e.options in
-  ( Imports.retag 0 e.exports,
+  ( Scope.identify (Imports.retag 0 e.exports) e.qualifier,
     e.options,
     List.rev e.warnings
     |> List.filter (fun (report : Warnings.report) ->

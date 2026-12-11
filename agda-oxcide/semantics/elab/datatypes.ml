@@ -447,6 +447,7 @@ let data e ctx token name params signature constructors =
               (Scope.entry (Constructors [ constructor ])
                  (pending_fixity e name)))
           (Scope.empty ()) names ids
+        |> fun space -> Scope.identify space (qualified e (text e name))
       in
       List.iter2
         (fun name constructor -> declare e name (Constructors [ constructor ]))

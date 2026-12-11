@@ -41,6 +41,10 @@ type 'a t = {
       (** Several modules go by this module's name, as when a renaming clashes
           with a kept module. A qualified name is looked up in all of them, but
           the module cannot be opened or applied. *)
+  identity : string;
+      (** The module's name, as Agda's [AbstractModule] names it: a module
+          reached two ways is one module, and a copy made by an application is
+          another. Empty where the module has no name of its own. *)
 }
 
 (* A map with no bindings, made here: the library's own empty map is one
@@ -55,6 +59,7 @@ let empty () =
     parts = no_names ();
     module_name = None;
     ambiguous = false;
+    identity = "";
   }
 
 (* Index the name parts of an operator. *)
@@ -128,9 +133,30 @@ let rec add_module scope path contents =
         modules = Names.add name (add_module inner rest contents) scope.modules;
       }
 
+(* Name a module, as its declaration does. *)
+let identify scope identity = { scope with identity }
+
+(* Name a copy and the modules inside it after the module that copies them,
+   as Agda's module application does. *)
+let rec reidentify scope identity =
+  {
+    scope with
+    identity;
+    modules =
+      Names.mapi
+        (fun name inner -> reidentify inner (identity ^ "." ^ name))
+        scope.modules;
+  }
+
+(* Two named modules that are not the same module. *)
+let distinct left right =
+  left.identity <> "" && right.identity <> ""
+  && not (String.equal left.identity right.identity)
+
 (* The union of two modules that go by one name. A name bound in both stays
    when [merge] makes one binding of the two, and is dropped otherwise:
-   which of the two is meant could not be told. *)
+   which of the two is meant could not be told. Where two different modules
+   go by the name, it stands for neither: Agda's [AmbiguousModule]. *)
 let rec union ~merge left right =
   let scope =
     Names.fold
@@ -149,6 +175,8 @@ let rec union ~merge left right =
       Names.union
         (fun _ left right -> Some (union ~merge left right))
         scope.modules right.modules;
+    ambiguous = scope.ambiguous || right.ambiguous || distinct left right;
+    identity = (if scope.identity = "" then right.identity else scope.identity);
   }
 
 (* Bind a module beside one of the same name that is already there: a
