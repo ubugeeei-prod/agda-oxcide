@@ -8,6 +8,20 @@ open import Agda.Builtin.Maybe using (Maybe; just; nothing)
 open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.Sigma using (Σ; _,_; fst; snd)
 
+module InferredLocal where
+  id : {A : Set} → A → A
+  id x = x
+
+  apply-first : List (ℕ → ℕ) → ℕ
+  apply-first [] = zero
+  apply-first (f ∷ _) = f 4
+
+  value : ℕ
+  value = let functions = id ∷ [] in apply-first functions
+
+  computed : value ≡ 4
+  computed = refl
+
 mixed-radices : 0x3_E8 + 0b1_1000 ≡ 1_024
 mixed-radices = refl
 

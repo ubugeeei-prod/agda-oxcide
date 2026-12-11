@@ -4,6 +4,16 @@ open Source_cases
 
 let () =
   describe "expression" @@ fun it ->
+  it "should require a type for an unused let definition" (fun () ->
+      rejects
+        {|
+id : {A : Set} → A → A
+id x = x
+
+unused : ℕ
+unused = let functions = id ∷ [] in 0
+|}
+        "unsolved metavariable");
   it "should require a conversion before using a negative literal" (fun () ->
       rejects "negative : ℕ\nnegative = -2\n" "need the FROMNEG builtin");
   it "should ignore converters loaded for an unrelated module" (fun () ->

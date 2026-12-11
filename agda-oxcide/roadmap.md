@@ -49,19 +49,18 @@ stage records its own result; missing stages fail the completion gate.
 ### Where the standard library fixture stands
 
 Measured on 2026-12-11 with `agx check --include src FILE` for each of the
-1,187 modules under `src` of the pinned standard library. Of those, 613 check.
+1,187 modules under `src` of the pinned standard library. Of those, 622 check.
 Each failure is recorded at its first diagnostic, including those that come
 from imports. These are the largest groups by diagnostic location.
 
 | Stops | First failure | Where |
 | ---: | --- | --- |
-| 53 | an index remains unresolved in `lookup⁻` at line 256 | `Data.List.Relation.Binary.Pointwise` |
+| 85 | an index remains unresolved in `lookup⁻` at line 256 | `Data.List.Relation.Binary.Pointwise` |
 | 46 | `Agda.Builtin.Size` | `Size` |
-| 43 | the type of the local list of functions remains open at line 242 | `Data.List.Effectful` |
 | 40 | `Agda.Builtin.Coinduction` | `Codata.Musical.Notation` |
 | 36 | termination checking fails for `<₋-accessible[_]` at line 88 | `Relation.Binary.Construct.Add.Infimum.Strict` |
 | 25 | an implicit argument remains unsolved at line 107 | `Data.Vec.N-ary` |
-| 21 | a dependent pair type fails conversion at line 47 | `Data.Product.Nary.NonDependent` |
+| 22 | a dependent pair type fails conversion at line 47 | `Data.Product.Nary.NonDependent` |
 | 17 | elaboration stops in the cast equality proof at line 75 | `Data.Vec.Relation.Binary.Equality.Cast` |
 | 13 | `Agda.Builtin.Word` | `Data.Word64.Base` |
 | 13 | a nested operator section fails to resolve at line 152 | `Data.Nat.GCD.Lemmas` |

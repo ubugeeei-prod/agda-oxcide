@@ -197,7 +197,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
   let hooks =
     {
       local_block_term =
-        Declarations.local_block ~shadowing:true ~defer_types:false;
+        Declarations.local_block ~shadowing:true ~defer_types:true;
       local_block_tree =
         Declarations.local_block ~shadowing:false ~defer_types:true;
       named_where = Declarations.named_where;
