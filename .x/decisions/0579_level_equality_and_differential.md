@@ -59,6 +59,18 @@ bound the pinned source conformance test dumps it under.) It proves:
 - `mutual-equal-sound`: comparing constants and checking inclusion in both
   directions gives equal values under every environment, for any lists.
   `mutual-equal` refuses the pair above.
+- `one-sided-sound`: the one-sided check is sound when the left list is
+  `Apart`, holding no atom twice under the comparison `one-sided` uses.
+  The proof is a pigeonhole argument: every left atom is on the right
+  and the counts agree, so a right atom missing on the left would put the
+  apart left atoms into one place fewer (`apart-size`, `pigeonhole`).
+  `normal-sound` gets the same from `LevelNormalCompleteness.Distinct`,
+  which keeps variables apart. `right-apart` and `left-twice` show that
+  the bad pair is apart on the right and not on the left, so the
+  invariant cannot move to the right side. For `unify.ml` this means a
+  one-sided `level_equal` needs `level_maximum` to merge atoms by the
+  same comparison `level_equal` uses; it merges by `same_atom`, which is
+  finer than conversion, so `level_equal` keeps both inclusions.
 
 The model compares atoms as numbered variables. It does not model
 conversion, `same_atom`, or metavariables. It is a specification proof

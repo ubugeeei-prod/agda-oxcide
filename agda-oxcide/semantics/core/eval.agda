@@ -1952,3 +1952,103 @@ module LevelAtoms where
   -- It refuses the pair that `equal` accepted.
   _ : mutual-equal twice-a a-or-b ≡ false
   _ = refl
+
+  -- Pigeonhole: one-sided inclusion with equal counts is sound when the
+  -- left list holds no atom twice under the comparison `one-sided` uses.
+  -- Every left atom is on the right and the counts agree, so a right atom
+  -- missing on the left would leave the left atoms inside one fewer
+  -- places. That is the invariant `level_maximum` must keep for a
+  -- one-sided `level_equal` to be sound; with `same_atom` coarser than
+  -- conversion it did not, and `level_equal` checks both inclusions.
+  open unify.LevelCompleteness using (not-suc-≤; absurd) renaming (≤-≡ to ≤ₗ-≡)
+  open unify.LevelNormalCompleteness using
+    (Distinct; none; cons; drop; drop-size; drop-keeps;
+     elem-complete; all-in-complete)
+
+  data Apart : List Atom → Set where
+    nil : Apart []
+    _∷_ : ∀ {a as} → (a ∈ as → Empty) → Apart as → Apart (a ∷ as)
+
+  -- Normal forms keep variables apart, which keeps atoms apart.
+  distinct-apart : ∀ {as} → Distinct as → Apart as
+  distinct-apart none = nil
+  distinct-apart (cons f d) = f ∷ distinct-apart d
+
+  -- `elem` and `all-in` find exactly the members.
+  same-head : ∀ {x y k j bs} → x ≡ y → k ≡ j → atom x k ∈ (atom y j ∷ bs)
+  same-head refl refl = here
+
+  elem-member : ∀ a bs → elem a bs ≡ true → a ∈ bs
+  elem-member a [] ()
+  elem-member (atom x k) (atom y j ∷ bs) p with ||-cases {(x == y) && (k == j)} p
+  ... | left q = same-head (==-sound x y (&&-left q)) (==-sound k j (&&-right {x == y} q))
+  ... | right q = there (elem-member (atom x k) bs q)
+
+  all-in-member : ∀ as bs → all-in as bs ≡ true → ∀ {a} → a ∈ as → a ∈ bs
+  all-in-member (a ∷ as) bs p here = elem-member a bs (&&-left p)
+  all-in-member (b ∷ as) bs p (there m) = all-in-member as bs (&&-right {elem b bs} p) m
+
+  true-false : true ≡ false → Empty
+  true-false ()
+
+  decide : ∀ a bs → Either (a ∈ bs) (a ∈ bs → Empty)
+  decide a bs = go (elem a bs) refl
+    where
+      go : ∀ e → elem a bs ≡ e → Either (a ∈ bs) (a ∈ bs → Empty)
+      go true p = left (elem-member a bs p)
+      go false p = right (λ m → true-false (unify.trans (sym (elem-complete m)) p))
+
+  -- An apart list inside another is no longer than it.
+  apart-size : ∀ {L M} → Apart L → (∀ {a} → a ∈ L → a ∈ M) → size L ≤ₗ size M
+  apart-size {[]} _ _ = z≤n
+  apart-size {a ∷ L} (f ∷ d) sub =
+    ≤ₗ-≡ refl (sym (drop-size (sub here))) (s≤s (apart-size d inner))
+    where
+      inner : ∀ {b} → b ∈ L → b ∈ drop (sub here)
+      inner m with drop-keeps (sub here) (sub (there m))
+      ... | left refl = absurd (f m)
+      ... | right n = n
+
+  pigeonhole : ∀ {as bs} → Apart as → (∀ {a} → a ∈ as → a ∈ bs) →
+    size as ≡ size bs → ∀ {b} → b ∈ bs → b ∈ as
+  pigeonhole {as} d sub counts {b} m with decide b as
+  ... | left n = n
+  ... | right out =
+    absurd (not-suc-≤ _ (≤ₗ-≡ (unify.trans counts (drop-size m)) refl (apart-size d inner)))
+    where
+      inner : ∀ {a} → a ∈ as → a ∈ drop m
+      inner n with drop-keeps m (sub n)
+      ... | left refl = absurd (out n)
+      ... | right k = k
+
+  one-sided-sound : ∀ a b → Apart (Lvl.atoms a) → one-sided a b ≡ true →
+    ∀ ρ → sem a ρ ≡ sem b ρ
+  one-sided-sound (lvl c as) (lvl d bs) apart p ρ =
+    ≤-both
+      (included c d as bs ρ constants incl)
+      (included d c bs as ρ (≡-sym constants)
+        (all-in-complete bs (pigeonhole apart (all-in-member as bs incl) counts)))
+    where
+      constants = ==-sound c d (&&-left p)
+      rest = &&-right {c == d} p
+      counts = ==-sound (size as) (size bs) (&&-left rest)
+      incl = &&-right {size as == size bs} rest
+
+  -- A normal left side is enough.
+  normal-sound : ∀ a b → Distinct (Lvl.atoms a) → one-sided a b ≡ true →
+    ∀ ρ → sem a ρ ≡ sem b ρ
+  normal-sound a b d = one-sided-sound a b (distinct-apart d)
+
+  -- The invariant is needed on the left: the right side of the bad pair is
+  -- apart, and its left side is not.
+  a-not-after-b : atom 0 0 ∈ (atom 1 0 ∷ []) → Empty
+  a-not-after-b (there ())
+
+  b-alone : atom 1 0 ∈ [] → Empty
+  b-alone ()
+
+  right-apart : Apart (Lvl.atoms a-or-b)
+  right-apart = a-not-after-b ∷ (b-alone ∷ nil)
+
+  left-twice : Apart (Lvl.atoms twice-a) → Empty
+  left-twice (f ∷ _) = f here
