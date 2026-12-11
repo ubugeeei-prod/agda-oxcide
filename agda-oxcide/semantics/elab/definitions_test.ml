@@ -259,6 +259,47 @@ one = refl
 |});
   it "should reject a definition resumed after another declaration" (fun () ->
       rejects "f : ℕ\nf = 0\ng : ℕ\ng = 0\nf = 1\n" "duplicate definition of f");
+  it "should read an unsigned let function as a lambda" (fun () ->
+      accepts
+        {|
+record Pair : Set where
+  constructor pair
+  field first second : ℕ
+
+open import Agda.Builtin.Sigma using (Σ; _,_)
+
+sum : ℕ
+sum =
+  let add _ a = a + 1
+      shift {n} m = n + m
+      both (pair a b) = a + b
+      pick ⦃ n ⦄ = n
+      split (a , b) = a * b
+  in add zero 1 + shift {2} 3 + both (pair 4 5)
+     + pick ⦃ 6 ⦄ + split (7 , 8)
+
+proof : sum ≡ 78
+proof = refl
+|};
+      rejects "x : ℕ\nx = let f zero = 1 in f 0\n"
+        "a let-bound function can match only on a record constructor";
+      rejects "x : ℕ\nx = let f {n = m} = m in f {n = 1}\n"
+        "not a valid let binding";
+      rejects "x : ℕ\nx = let f x = f x in f 0\n" "not in scope: f";
+      rejects
+        {|
+record P : Set where
+  constructor _,_
+  field first second : ℕ
+infixr 5 _,_
+infixr 4 _⊕_
+_⊕_ : ℕ → ℕ → ℕ
+a ⊕ b = a
+x : ℕ
+x = let a ⊕ b , c = a in 0
+|}
+        "not a valid let binding";
+      rejects "x : ℕ\nx = let f x = 1 in f\n" "!=<");
   it "should require a signature for a let definition by clauses" (fun () ->
       rejects "x : ℕ\nx = let f zero = 1\n        f (suc n) = n\n    in f 2\n"
         "missing type signature for f")

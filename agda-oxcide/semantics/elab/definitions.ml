@@ -242,11 +242,53 @@ let define_function ?(trailing = As_written) e ctx id token nodes =
   e.group <- (id, token) :: e.group;
   end_group e
 
-let infer_definition e ctx name token (clause : Parse.clause) =
+(* As Agda's [letToAbstract], [let f x {y} = e] without a signature binds
+   [f] to [λ x {y} → e], whose binders have unknown types. A variable stays
+   a binder; any other pattern takes its argument apart as a lambda's
+   pattern binder does. *)
+let lambda_binders e ctx (arguments : Parse.expr Mixfix.tree list) =
+  let binding visibility (inner : Parse.expr) : Parse.binding =
+    let names, pattern =
+      match inner.form with
+      | Parse.Named _ -> fail e inner.first "not a valid let binding"
+      | _ -> (
+          match pattern_of e ctx inner with
+          | P_var (_, token) -> ([ token ], None)
+          | _ -> ([], Some inner))
+    in
+    {
+      visibility;
+      names;
+      type_ = None;
+      irrelevant = false;
+      erasure = None;
+      pattern;
+      local = None;
+    }
+  in
+  Operators.lambda_names e
+    (List.map
+       (function
+         | Mixfix.Leaf { Parse.form = Parse.Braces inner; _ } ->
+             binding Parse.Implicit inner
+         | Mixfix.Leaf { Parse.form = Parse.Double_braces inner; _ } ->
+             binding Parse.Instance inner
+         | Mixfix.Leaf atom -> binding Parse.Explicit atom
+         | tree ->
+             fail e (Operators.tree_token e tree) "not a valid let binding")
+       arguments)
+
+let infer_definition ?(arguments = []) e ctx name token (clause : Parse.clause)
+    =
   match (clause.rhs, clause.where_) with
   | Some rhs, (None | Some (Parse.Named_where _)) ->
       let mark = Core.meta_count e.core in
-      let infer ctx = Expression.infer e ctx rhs in
+      let infer ctx =
+        match arguments with
+        | [] -> Expression.infer e ctx rhs
+        | arguments ->
+            Expression.infer_lambda e ctx (lambda_binders e ctx arguments) rhs
+      in
       let term, type_ =
         match clause.where_ with
         | Some (Parse.Named_where module_) ->
@@ -438,7 +480,7 @@ let rec define_clauses e ctx clauses (on_anonymous @ local) =
                  | Some entry -> e.scope <- Scope.add e.scope name entry
                  | None -> ());
               if name = "_" then on_anonymous head id
-          | None ->
+          | None -> (
               if Spellings.mem name e.declared then
                 fail e head ("duplicate definition of " ^ name)
               else if
@@ -452,7 +494,15 @@ let rec define_clauses e ctx clauses (on_anonymous @ local) =
                 if name <> "_" then fresh e head name Definition;
                 let id = infer_definition e ctx name head clause in
                 if name = "_" then on_anonymous head id)
-              else fail e head ("missing type signature for " ^ name));
+              else
+                match first with
+                | Lhs_name (_, _, (_ :: _ as arguments))
+                  when e.shadowing && name <> "_" && List.length mine = 1 ->
+                    let_function e ctx head mine;
+                    fresh e head name Definition;
+                    ignore
+                      (infer_definition ~arguments e ctx name head clause : int)
+                | _ -> fail e head ("missing type signature for " ^ name)));
           if rest <> [] then
             define_clauses e (after_let_group e ctx before) rest on_anonymous)
 

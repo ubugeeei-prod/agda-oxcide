@@ -3,7 +3,7 @@ ex02_parenthesised_hidden_is_positional	accept	unsupported	ch16_syntactic_sugar/
 ex03_reject_pun_on_constructorname	reject	unsupported	ch16_syntactic_sugar/ex03_reject_pun_on_constructorname.agda:1:1: typing: unsupported: option --hidden-argument-puns
 ex04_doblock	accept	accepted
 ex05_ascii_arrows_and_then	accept	accepted
-ex06_doblock_without_binds	accept	rejected	ch16_syntactic_sugar/ex06_doblock_without_binds.agda:14:7: typing: missing type signature for p2
+ex06_doblock_without_binds	accept	accepted
 ex07_patternbind_alternatives	accept	accepted
 ex08_reject_partial_patternbind	reject	unsupported	ch16_syntactic_sugar/ex08_reject_partial_patternbind.agda:18:3: typing: unsupported: constructor or pattern synonym in a do bind
 ex09_absurd_bind	accept	rejected	ch16_syntactic_sugar/ex09_absurd_bind.agda:20:6: syntax: a do block must end with an expression

@@ -33,8 +33,9 @@ let cases =
       ],
       Check
         (Error
-           ".x/fixtures/git/agda_categories/src/Categories/Category/Monoidal/Instance/StrictCats.agda:49:11: \
-            typing: missing type signature for unique-eq₀\n") );
+           ".x/fixtures/git/agda_categories/src/Categories/Morphism/Isomorphism.agda:207:17: \
+            typing: ambiguous record expression: the fields match multiple \
+            records\n") );
     ( ".x/fixtures/git/agda_categories/src/Categories/Bicategory/Construction/Spans.agda",
       [
         ".x/fixtures/git/agda_categories/src";

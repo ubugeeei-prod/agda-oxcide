@@ -31,7 +31,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch13_modulesystem`](ch13_modulesystem/README.md) — Module System | 42 | 26 | 16 | 26 | 16 |  |  |  |  |  |
 | [`ch14_mixfix_operators`](ch14_mixfix_operators/README.md) — Mixfix Operators | 20 | 14 | 6 | 12 | 6 |  |  |  | 2 |  |
 | [`ch15_syntaxdeclarations`](ch15_syntaxdeclarations/README.md) — Syntax Declarations | 11 | 4 | 7 | 1 | 5 | 4 |  |  | 1 |  |
-| [`ch16_syntactic_sugar`](ch16_syntactic_sugar/README.md) — Syntactic Sugar | 19 | 12 | 7 | 6 | 5 | 4 |  |  | 4 |  |
+| [`ch16_syntactic_sugar`](ch16_syntactic_sugar/README.md) — Syntactic Sugar | 19 | 12 | 7 | 7 | 5 | 4 |  |  | 3 |  |
 | [`ch17_patternsynonyms`](ch17_patternsynonyms/README.md) — Pattern Synonyms | 12 | 5 | 7 | 5 | 7 |  |  |  |  |  |
 | [`ch18_literal_overloading`](ch18_literal_overloading/README.md) — Literal Overloading | 12 | 6 | 6 | 2 | 6 |  |  |  | 4 |  |
 | [`ch19_built_ins`](ch19_built_ins/README.md) — Built-ins | 42 | 27 | 15 | 16 | 12 | 11 | 1 |  | 2 |  |
