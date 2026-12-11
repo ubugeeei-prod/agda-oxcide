@@ -256,12 +256,7 @@ and pi_type ?(shared = None) e ctx names body =
                 pi_type ~shared e inner rest body)
       in
       ( Pi (binder, domain_term, codomain_term),
-        function_sort
-          ~over_level:
-            (match Core.force e.core domain with
-            | VDef (id, []) -> id = Core.level_type
-            | _ -> false)
-          e ctx domain_sort codomain_sort )
+        function_sort e ctx domain_sort codomain_sort )
 
 and infer e ctx (expr : Parse.expr) =
   Core.tick e.core;

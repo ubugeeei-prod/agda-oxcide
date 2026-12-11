@@ -111,6 +111,23 @@ read x = value x refl
 checked : read (box (box 7)) ≡ 7
 checked = refl
 |});
+  it "should allow a signature's level to depend on a data index" (fun () ->
+      let family =
+        {|
+open import Agda.Primitive using (Level; lsuc; lzero)
+
+level : ℕ → Level
+level zero = lzero
+level (suc n) = lsuc (level n)
+
+Family : (n : ℕ) → Set _
+Family n = Set (level n)
+|}
+      in
+      accepts (family ^ "at-one : Family 1\nat-one = Set\n");
+      rejects
+        (family ^ "bad : Set₁\nbad = (n : ℕ) → Family n\n")
+        "Setω !=< Set₁");
 
   let a_signature's_level_may_depend_on_a_level_it_binds () =
     accepts

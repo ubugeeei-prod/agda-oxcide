@@ -231,14 +231,8 @@ let settle e =
    only the obligation that fixes its universe is outstanding. What remains a
    metavariable after that mentions the bound variable only because
    metavariables are applied to every variable in scope; it is equated with
-   one that cannot mention it.
-
-   A level variable is the exception: [(ℓ : Level) → Set _] may well have a
-   level that depends on [ℓ], and then lives in [Setω]. Which it is cannot
-   be said before the level is known. In a signature the sort of the type is
-   not used, so there nothing is assumed and the largest sort is answered;
-   elsewhere the level is taken not to depend on the variable, as before. *)
-let function_sort ?(over_level = false) e ctx domain codomain =
+   one that cannot mention it. *)
+let used_function_sort e ctx domain codomain =
   let core = e.core in
   (* Only a level that could mention the bound variable is in question: a
      metavariable made outside the binder cannot. *)
@@ -251,9 +245,6 @@ let function_sort ?(over_level = false) e ctx domain codomain =
   if open_level codomain then settle e;
   let codomain =
     match codomain with
-    | (VUniverse _ | VProposition _)
-      when over_level && e.sorts_unused && open_level codomain ->
-        VOmega 0
     | (VUniverse level | VProposition level) when open_level codomain -> (
         let outer = eval e ctx (fresh_meta e ctx) in
         let depth = Core.depth core in
@@ -268,6 +259,11 @@ let function_sort ?(over_level = false) e ctx domain codomain =
     | codomain -> codomain
   in
   Core.pi_sort core ctx.level domain codomain
+
+(* The sort of a signature is unused. Its level can depend on any argument,
+   including the index of a type family. Leave that level unconstrained. *)
+let function_sort e ctx domain codomain =
+  if e.sorts_unused then VOmega 0 else used_function_sort e ctx domain codomain
 
 let unsolved e first limit =
   for meta = first to limit - 1 do
