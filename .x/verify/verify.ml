@@ -142,16 +142,9 @@ let run_stdout arguments =
   result.stdout
 
 let progress_environment ~mode =
-  let retained =
-    Unix.environment () |> Array.to_list
-    |> List.filter (fun entry ->
-           not
-             (String.starts_with ~prefix:"AGX_TEST_PROGRESS=" entry
-             || mode = Uncached
-                && String.starts_with ~prefix:"DUNE_CACHE=" entry))
-  in
-  let cache = if mode = Uncached then [ "DUNE_CACHE=disabled" ] else [] in
-  Array.of_list ("AGX_TEST_PROGRESS=1" :: (cache @ retained))
+  Exec.environment_with
+    (("AGX_TEST_PROGRESS", Some "1")
+    :: (if mode = Uncached then [ ("DUNE_CACHE", Some "disabled") ] else []))
 
 let run_live ~mode progress label arguments =
   Progress.start progress label;

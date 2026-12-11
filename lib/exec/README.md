@@ -9,6 +9,9 @@ Supply `on_output` to receive chunks while the process runs. The result
 includes both complete streams within the capture limit. The direct child
 is reaped on completion, timeout, capture failure, and callback failure.
 
+`Exec.environment_with` derives a child's environment from the current one,
+setting or removing named variables.
+
 `Exec.with_directory` owns a private scratch directory for the duration of
 a callback. Cleanup also runs when the callback raises and removes symbolic
 links without following their targets.

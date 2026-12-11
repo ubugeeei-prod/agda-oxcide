@@ -17,6 +17,11 @@ val run :
     within each stream. The final result still contains both complete streams
     within the configured limit. Callback exceptions stop and reap the child. *)
 
+val environment_with : (string * string option) list -> string array
+(** The current process environment for a child, with each named variable
+    replaced: [Some value] sets it and [None] removes it. Replacements come
+    first, in the given order, followed by the other inherited entries. *)
+
 val with_directory : (string -> 'a) -> 'a
 (** Own a private temporary directory and remove it, including on failure.
     Cleanup never follows symbolic links. *)

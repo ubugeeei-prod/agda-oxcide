@@ -85,22 +85,13 @@ let run_with_exit ?environment code arguments =
   result
 
 let environment directory mode =
-  let retained =
-    Unix.environment () |> Array.to_list
-    |> List.filter (fun value ->
-           (not (String.starts_with ~prefix:"PATH=" value))
-           && (not (String.starts_with ~prefix:"AGX_VERIFY_MOCK=" value))
-           && (not (String.starts_with ~prefix:"AGX_VERIFY_TRACE=" value))
-           && not (String.starts_with ~prefix:"AGX_PROOF_JOBS=" value))
-  in
-  Array.of_list
-    ([
-       "PATH=" ^ directory;
-       "AGX_VERIFY_MOCK=" ^ mode;
-       "AGX_VERIFY_TRACE=" ^ Filename.concat directory "trace.log";
-       "AGX_PROOF_JOBS=2";
-     ]
-    @ retained)
+  Exec.environment_with
+    [
+      ("PATH", Some directory);
+      ("AGX_VERIFY_MOCK", Some mode);
+      ("AGX_VERIFY_TRACE", Some (Filename.concat directory "trace.log"));
+      ("AGX_PROOF_JOBS", Some "2");
+    ]
 
 let in_directory directory action =
   let previous = Sys.getcwd () in

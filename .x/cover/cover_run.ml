@@ -78,12 +78,7 @@ let build targets =
   in
   Mirror.build ~root:mirror [ "@all" ] render
 
-let environment record =
-  let prefix = Cover.variable ^ "=" in
-  Unix.environment () |> Array.to_list
-  |> List.filter (fun entry -> not (String.starts_with ~prefix entry))
-  |> List.cons (prefix ^ record)
-  |> Array.of_list
+let environment record = Exec.environment_with [ (Cover.variable, Some record) ]
 
 (* Tests that passed before are run again: a run records only what it reaches. *)
 let run_tests ~record aliases =

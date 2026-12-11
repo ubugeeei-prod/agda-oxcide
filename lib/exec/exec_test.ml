@@ -105,4 +105,19 @@ let () =
       assert_eq ~show:Fun.id ~expected:result.stdout (Buffer.contents stdout);
       assert_eq ~show:Fun.id ~expected:result.stderr (Buffer.contents stderr);
       let result = Exec.run ~on_output:(fun _ _ -> ()) [ self; "--exit" ] in
-      assert_eq ~expected:(Exec.Exited 17) result.status)
+      assert_eq ~expected:(Exec.Exited 17) result.status);
+  it "should replace named variables in the inherited environment" (fun () ->
+      let replaced entry =
+        List.exists
+          (fun prefix -> String.starts_with ~prefix entry)
+          [ "PATH="; "HOME=" ]
+      in
+      let inherited =
+        Array.to_list (Unix.environment ())
+        |> List.filter (fun entry -> not (replaced entry))
+      in
+      assert_eq
+        ~expected:("PATH=/replaced" :: inherited)
+        (Array.to_list
+           (Exec.environment_with
+              [ ("PATH", Some "/replaced"); ("HOME", None) ])))

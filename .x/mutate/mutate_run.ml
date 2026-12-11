@@ -66,15 +66,7 @@ let run_tests ~environment ~timeout tests =
   go tests
 
 let environment mutant =
-  let inherited =
-    Unix.environment () |> Array.to_list
-    |> List.filter (fun value ->
-           not (String.starts_with ~prefix:"AGX_MUTANT=" value))
-  in
-  Array.of_list
-    (match mutant with
-    | Some id -> ("AGX_MUTANT=" ^ string_of_int id) :: inherited
-    | None -> inherited)
+  Exec.environment_with [ ("AGX_MUTANT", Option.map string_of_int mutant) ]
 
 (* The implementations of a directory, their sites numbered across all of
    them. *)

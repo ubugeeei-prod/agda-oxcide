@@ -26,13 +26,7 @@ let () =
     [ "--plan"; "bench"; "two words"; "a\"b"; "$(literal)"; ""; "line\nbreak" ]
   in
   let environment path =
-    let retained =
-      Unix.environment () |> Array.to_list
-      |> List.filter (fun value ->
-             (not (String.starts_with ~prefix:"PATH=" value))
-             && not (String.starts_with ~prefix:"AGX_ENTRY_CHILD=" value))
-    in
-    Array.of_list ([ "PATH=" ^ path; "AGX_ENTRY_CHILD=1" ] @ retained)
+    Exec.environment_with [ ("PATH", Some path); ("AGX_ENTRY_CHILD", Some "1") ]
   in
   let fixture action =
     Exec.with_directory (fun parent ->

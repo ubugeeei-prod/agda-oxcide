@@ -106,6 +106,23 @@ let rec wait child ~deadline ~poll =
       | Unix.WEXITED code -> Exited code
       | Unix.WSIGNALED signal | Unix.WSTOPPED signal -> Signaled signal)
 
+let environment_with replacements =
+  let replaced entry =
+    List.exists
+      (fun (name, _) -> String.starts_with ~prefix:(name ^ "=") entry)
+      replacements
+  in
+  let assignments =
+    List.filter_map
+      (fun (name, value) -> Option.map (fun value -> name ^ "=" ^ value) value)
+      replacements
+  in
+  Array.of_list
+    (assignments
+    @ List.filter
+        (fun entry -> not (replaced entry))
+        (Array.to_list (Unix.environment ())))
+
 let run ?(environment = Unix.environment ()) ?(input = "") ?(timeout = 30.)
     ?(max_output = 16 * 1024 * 1024) ?on_output arguments =
   if timeout <= 0. || (not (Float.is_finite timeout)) || max_output < 0 then
