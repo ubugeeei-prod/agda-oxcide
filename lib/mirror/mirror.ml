@@ -104,6 +104,25 @@ let synchronize ~root =
           Unix.symlink (Filename.concat (Sys.getcwd ()) path) target)
     (submodules ())
 
+(* The digits after the first [marker] at or after [from], as a number. *)
+let number_after text ~from marker =
+  let length = String.length marker in
+  let rec find index =
+    if index + length > String.length text then None
+    else if String.equal (String.sub text index length) marker then (
+      let start = index + length in
+      let stop = ref start in
+      while
+        !stop < String.length text
+        && match text.[!stop] with '0' .. '9' -> true | _ -> false
+      do
+        incr stop
+      done;
+      int_of_string_opt (String.sub text start (!stop - start)))
+    else find (index + 1)
+  in
+  find from
+
 (* [File "path", line 3, characters 4-9:] or [lines 3-5, characters 4-9:]. *)
 let header text =
   let prefix = "File \"" in
@@ -114,24 +133,7 @@ let header text =
     | None -> None
     | Some quote -> (
         let file = String.sub text after (quote - after) in
-        let number_after marker =
-          let length = String.length marker in
-          let rec find index =
-            if index + length > String.length text then None
-            else if String.equal (String.sub text index length) marker then (
-              let start = index + length in
-              let stop = ref start in
-              while
-                !stop < String.length text
-                && match text.[!stop] with '0' .. '9' -> true | _ -> false
-              do
-                incr stop
-              done;
-              int_of_string_opt (String.sub text start (!stop - start)))
-            else find (index + 1)
-          in
-          find quote
-        in
+        let number_after marker = number_after text ~from:quote marker in
         let line =
           match number_after ", line " with
           | Some line -> Some line
