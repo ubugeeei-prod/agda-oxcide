@@ -975,4 +975,24 @@ T false = ⊥
       accepts (stuck ^ "f : (b : Bool) → {{T b}} → T b\nf b = it\n");
       rejects
         (stuck ^ "g : (b : Bool) → T b\ng b = it\n")
-        "no instance found for T b")
+        "no instance found for T b");
+  it "should register an anonymous top-level instance without a signature"
+    (fun () ->
+      (* Pinned Agda 2.8.0 checks this module. *)
+      accepts
+        {|
+record W : Set where
+  field n : ℕ
+
+w0 : W
+w0 = record { n = 4 }
+
+instance
+  _ = w0
+
+get : {{W}} → ℕ
+get {{w}} = W.n w
+
+t : get ≡ 4
+t = refl
+|})

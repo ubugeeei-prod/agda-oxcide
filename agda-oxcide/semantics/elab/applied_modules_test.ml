@@ -332,4 +332,17 @@ a : Magma._≉_ nat 1 2
 a ()
 b : Setoid.Carrier (Magma.setoid nat) ≡ ℕ
 b = refl
-|})
+|});
+  it "should copy a syntax declaration into an applied module" (fun () ->
+      (* Pinned Agda 2.8.0 checks both uses. *)
+      let applied =
+        {|
+module N (A : Set) where
+  postulate f : A → A
+  syntax f x = ⟪ x ⟫
+
+module O = N ℕ
+|}
+      in
+      accepts (applied ^ "y : ℕ → ℕ\ny x = O.⟪ x ⟫\n");
+      accepts (applied ^ "open O\ny : ℕ → ℕ\ny x = ⟪ x ⟫\n"))
