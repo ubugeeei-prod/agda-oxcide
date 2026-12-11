@@ -156,7 +156,8 @@ let rec spine term arguments =
 (* Put variables for the metavariables [metas], the first outermost, into a
    term that moves under one new binder for each of them. A metavariable is
    applied to the [arity] variables in scope where it was made; the variable
-   stands for that application. *)
+   stands for that application. A slot that a split defined is not one of
+   them ([Context.meta_term]), so [arity] counts the bound slots. *)
 let abstract_metas ~arity metas term =
   let count = List.length metas in
   let rec position meta index = function
@@ -267,13 +268,7 @@ let find_meta e wanted term =
    that takes those as well. *)
 let rescope e (ctx : ctx) generalized term =
   let core = e.core in
-  let outer meta =
-    Core.eval core ctx.env
-      (List.fold_left
-         (fun fn slot -> App (fn, Var (ctx.level - 1 - slot)))
-         (Meta meta)
-         (List.init ctx.level Fun.id))
-  in
+  let outer meta = Core.eval core ctx.env (Context.meta_term ctx meta) in
   let arguments = List.rev_map (fun meta -> EApp (outer meta)) generalized in
   let rec go seen term =
     let term = zonk e ctx term in
@@ -507,11 +502,12 @@ let inherit_open_metas e (ctx : ctx) (g : generalization) =
         take name 0 (open_metas e (zonk e ctx (applied meta))))
     (List.rev g.created)
 
-let applied_meta (ctx : ctx) meta =
+let applied_meta (ctx : ctx) meta = Context.meta_term ctx meta
+
+let bound_arity (ctx : ctx) =
   List.fold_left
-    (fun fn slot -> App (fn, Var (ctx.level - 1 - slot)))
-    (Meta meta)
-    (List.init ctx.level Fun.id)
+    (fun count bound -> if bound then count + 1 else count)
+    0 ctx.bound
 
 (* Make hidden arguments of the metavariables for generalizable variables
    that the signature left unsolved, in the order they were made: a variable
@@ -615,7 +611,7 @@ let generalize e (ctx : ctx) (g : generalization) term =
                       List.filter (( != ) obligation) e.instance_obligations)
               waiting));
       let term = rescope e ctx metas term in
-      let arity = ctx.level in
+      let arity = bound_arity ctx in
       let rec binders earlier = function
         | [] -> []
         | (meta, name, type_) :: rest ->

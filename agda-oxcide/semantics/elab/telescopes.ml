@@ -113,7 +113,7 @@ let rec bind_generalized e ctx bound index =
     | [] -> bind_variable ctx (eval e ctx type_)
     | levels ->
         let term =
-          abstract_metas ~arity:ctx.level (List.map fst levels)
+          abstract_metas ~arity:(bound_arity ctx) (List.map fst levels)
             (quote e ctx (eval e ctx type_))
         in
         (* The metavariables themselves are of no further use. *)

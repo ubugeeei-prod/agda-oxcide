@@ -115,9 +115,9 @@ let cases =
       [ ".x/fixtures/git/standard_library/src" ],
       Check
         (Error
-           ".x/fixtures/git/standard_library/src/Data/Fin/Relation/Unary/Top.agda:47:33: \
-            typing: unsolved metavariable: this implicit argument cannot be \
-            inferred\n") );
+           ".x/fixtures/git/standard_library/src/Algebra/Properties/Semiring/Binomial.agda:58:1: \
+            typing: incomplete pattern matching: no clause covers (n) (zero \
+            (suc n))\n") );
     ( ".x/fixtures/git/standard_library/src/Data/Char/Properties.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 47) );

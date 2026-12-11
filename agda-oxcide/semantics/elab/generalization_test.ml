@@ -124,6 +124,33 @@ module Chain (R : A → B → Set ℓ) {S : A → B → Set ℓ}
 |}
       )
   in
+  it "should generalize a where declaration under a split" (fun () ->
+      (* The split defines the scrutinee's slot, which a metavariable made
+         there does not take as an argument (decision 0628). *)
+      accepts
+        {|
+variable
+  A : Set
+
+f : Bool → List A → List A
+f true l = g l where
+  g : List A → List A
+  g [] = []
+  g (x ∷ xs) = x ∷ g xs
+f false l = l
+|};
+      rejects
+        {|
+variable
+  A : Set
+
+f : Bool → Bool
+f true = g where
+  g : List A → List A
+  g xs = xs
+f false = false
+|}
+        "!=< Bool");
   it "should keep the written name of a variable solved to a dependency"
     (fun () ->
       (* [q] comes first, so [m] is solved to the [m] made for [q]'s type;
