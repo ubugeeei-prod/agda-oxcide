@@ -199,11 +199,16 @@ and clause_or_signature ?(erasure = None) cursor first =
     while accept cursor Lex.Bar do
       with_patterns := application cursor :: !with_patterns
     done;
+    (* [rewrite p | q] and [rewrite p rewrite q] rewrite with [p], then
+       with [q]. *)
     let rewrite_items () =
-      ignore (take cursor);
-      let rewrites = ref [ expression cursor ] in
-      while accept cursor Lex.Bar do
-        rewrites := expression cursor :: !rewrites
+      let rewrites = ref [] in
+      while keyword cursor "rewrite" do
+        ignore (take cursor);
+        rewrites := expression cursor :: !rewrites;
+        while accept cursor Lex.Bar do
+          rewrites := expression cursor :: !rewrites
+        done
       done;
       List.rev !rewrites
     in

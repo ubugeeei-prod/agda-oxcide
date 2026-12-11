@@ -49,6 +49,14 @@ items-lossless : ∀ ls → concat (items ls) ≡ ls
 items-lossless [] = refl
 items-lossless (l ∷ ls) rewrite concat-join l (items ls) | items-lossless ls = refl
 
+-- Consecutive rewrite keywords rewrite in order, like one list.
+items-lossless′ : ∀ ls → concat (items ls) ≡ ls
+items-lossless′ [] = refl
+items-lossless′ (l ∷ ls)
+  rewrite concat-join l (items ls)
+  rewrite items-lossless′ ls
+  = refl
+
 -- Two declarations on the block column are two items; a deeper line belongs
 -- to the declaration before it.
 _ : items (true ∷ false ∷ true ∷ []) ≡ (true ∷ false ∷ []) ∷ (true ∷ []) ∷ []

@@ -139,6 +139,26 @@ two = Set
             | _ -> false)
             "the where block was not attached"
       | _ -> fail "with clauses were not split into siblings");
+  it "should read consecutive rewrite keywords as one sequence" (fun () ->
+      match declarations "f x\n  rewrite p x\n  rewrite q x | r x\n  = s\n" with
+      | [ declaration ] ->
+          let rewritten = clause declaration in
+          equal_int ~expected:3 (List.length rewritten.rewrites);
+          require (rewritten.rhs <> None) "the body was lost"
+      | _ -> fail "a rewrite started a new declaration");
+  it "should attach a where block at a do block's column to the clause"
+    (fun () ->
+      match declarations "f x = do\n  y ← g x\n  h y\n  where\n  h = k\n" with
+      | [ declaration ] -> (
+          match clause declaration with
+          | {
+           rhs = Some { form = Parse.Do ([ _ ], _); _ };
+           where_ = Some (Parse.Local_where [ _ ]);
+           _;
+          } ->
+              ()
+          | _ -> fail "the where block was not the clause's")
+      | _ -> fail "the where block started a declaration");
   it "should retain sequential using bindings before a with expression"
     (fun () ->
       match

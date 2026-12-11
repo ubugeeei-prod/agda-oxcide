@@ -14,8 +14,9 @@ diagnostics, formatting, and elaboration share exact origins.
 
 Layout follows the column of the first token after a layout keyword. A later
 line at that column starts a sibling item, a deeper line continues the current
-item, and a shallower line closes the block. Closing delimiters and `in` also
-close a block. The top-level module owns unindented declarations.
+item, and a shallower line closes the block. Closing delimiters, `in`, and
+a `where` that would start an item also close a block. The top-level module
+owns unindented declarations.
 
 The cursor indexes only significant tokens. Each entry is one unboxed
 32-bit word holding a concrete token index and a line-start flag. Layout

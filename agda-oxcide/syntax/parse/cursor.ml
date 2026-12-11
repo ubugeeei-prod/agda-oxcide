@@ -165,7 +165,11 @@ let block cursor parse_item =
   let closes () =
     match raw_kind cursor cursor.position with
     | Lex.End | Lex.Right_paren | Lex.Right_brace | Lex.Right_instance -> true
-    | Lex.Keyword -> matches cursor cursor.position "in"
+    (* No item starts with [where]: at an item's column it belongs to the
+       enclosing clause, as after a [do] block. *)
+    | Lex.Keyword ->
+        matches cursor cursor.position "in"
+        || matches cursor cursor.position "where"
     | _ -> false
   in
   (if position < cursor.count && not (closes ()) then
