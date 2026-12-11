@@ -1,5 +1,5 @@
--- Pinned Agda 2.8.0 rejects this module with [UnequalSorts]: f x and f tt
--- are equal by record eta, so they do not account for c.
+-- Pinned Agda 2.8.0 rejects this module with [UnequalSorts].
+-- f x and f tt are equal by record eta, so they do not account for c.
 
 module level_unit_eta_atoms where
 open import Agda.Primitive

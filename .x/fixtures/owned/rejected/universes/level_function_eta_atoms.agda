@@ -1,5 +1,5 @@
--- Pinned Agda 2.8.0 rejects this module with [UnequalSorts]: f (λ y → g y)
--- and f g are equal by function eta, so they do not account for c.
+-- Pinned Agda 2.8.0 rejects this module with [UnequalSorts].
+-- f (λ y → g y) and f g are equal by function eta, so they do not account for c.
 
 module level_function_eta_atoms where
 open import Agda.Primitive
