@@ -534,6 +534,10 @@ and unify st solving level left right =
         unify st solving (level + 1)
           (instantiate st left fresh)
           (instantiate st right fresh)
+    | VLam _, VDef (id, spine) when partial_element st id spine ->
+        unify_on_faces st solving level id spine left
+    | VDef (id, spine), VLam _ when partial_element st id spine ->
+        unify_on_faces st solving level id spine right
     | VLam (_, closure), other ->
         let fresh = VRigid (level, []) in
         unify st solving (level + 1)
@@ -666,6 +670,9 @@ and unify st solving level left right =
           else
             unify_partial_functions st solving level left left_spine right
               right_spine
+        else if partial_element st left left_spine then
+          unify_on_faces st solving level left left_spine
+            (VDef (right, right_spine))
         else if
           left <> erased && awaits_argument st left
           && not (same_spine st level left_spine right_spine)
@@ -689,12 +696,98 @@ and unify st solving level left right =
         let fresh = VRigid (level, []) in
         unify st solving (level + 1) (apply st left fresh)
           (apply st right fresh)
+    | VDef (id, spine), _ when partial_element st id spine ->
+        unify_on_faces st solving level id spine right
+    | _, VDef (id, spine) when partial_element st id spine ->
+        unify_on_faces st solving level id spine left
     | VDef (id, spine), other when path_application st id ->
         unify st solving level (path_unfold st spine) other
     | other, VDef (id, spine) when path_application st id ->
         unify st solving level other (path_unfold st spine)
     | _ -> raise Mismatch);
     st.depth <- st.depth - 1)
+
+(* A system [primPOr i j u v] that is not applied to a proof: a partial
+   element of [PartialP (i ∨ j) A]. *)
+and partial_element st id spine =
+  match spine with
+  | [ _; _; _; _; _; _ ] -> (
+      match (global st id).definition with
+      | Primitive (Partial_union _) -> true
+      | _ -> false)
+  | _ -> false
+
+(* Upstream compares partial elements only where their formula holds
+   ([compareTermOnFace]). The formula of [primPOr i j u v] is [i ∨ j]. For
+   every assignment of endpoints to variables that makes a conjunction of
+   [i] true, the other side must equal [u] there, and likewise for [j] and
+   [v]. Each side is applied to the canonical proof, which an irrelevant
+   argument cannot inspect. Without a decomposition into variables, the
+   two sides are compared as written. *)
+and unify_on_faces st solving level id spine other =
+  let names =
+    match (global st id).definition with
+    | Primitive (Partial_union names) -> names
+    | _ -> raise (Internal "partial element")
+  in
+  match arguments_of spine with
+  | [ _; left_face; right_face; _; left; right ] -> (
+      match (face_maps st left_face, face_maps st right_face) with
+      | Some left_maps, Some right_maps ->
+          let proof = VDef (erased, []) in
+          let compare element maps =
+            List.iter
+              (fun map ->
+                let at value =
+                  apply st (substitute_faces st names level map value) proof
+                in
+                unify st solving level (at other) (at element))
+              maps
+          in
+          compare left left_maps;
+          compare right right_maps
+      | _ ->
+          let system = VDef (id, spine) in
+          if not (same st level system other) then
+            postpone st solving level system other)
+  | _ -> raise (Internal "partial element")
+
+(* The assignments of endpoints to variables that make an interval value
+   [i1]: one for each consistent conjunction of its normal form. [None]
+   when an atom is not a variable. *)
+and face_maps st value =
+  let form = interval_form st value in
+  if not (interval_canonical form) then None
+  else
+    Some
+      (List.filter_map
+         (fun clause ->
+           List.fold_left
+             (fun map (atom, positive) ->
+               match (map, atom) with
+               | Some map, VRigid (variable, []) -> (
+                   match List.assoc_opt variable map with
+                   | Some other when other <> positive -> None
+                   | Some _ -> Some map
+                   | None -> Some ((variable, positive) :: map))
+               | _ -> None)
+             (Some []) clause)
+         form)
+
+(* [value] with the variables of [map] replaced by their endpoints. *)
+and substitute_faces st names level map value =
+  match map with
+  | [] -> value
+  | _ ->
+      let env =
+        List.init level (fun index ->
+            let variable = level - 1 - index in
+            match List.assoc_opt variable map with
+            | Some true -> VDef (names.one, [])
+            | Some false -> VDef (names.zero, [])
+            | None -> VRigid (variable, []))
+      in
+      eval st env (quote st level value)
 
 and path_application st id =
   match (global st id).definition with

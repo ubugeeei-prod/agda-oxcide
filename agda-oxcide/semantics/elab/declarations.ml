@@ -263,7 +263,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
                           happened e (Interface.Bound ("primIMax", id))
                       | Primitive (Interval_negation _) ->
                           happened e (Interface.Bound ("primINeg", id))
-                      | Primitive Partial_union ->
+                      | Primitive (Partial_union _) ->
                           happened e (Interface.Bound ("primPOr", id))
                       | _ -> ());
                       declare e name (global_entity id 0 0))

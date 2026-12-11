@@ -562,6 +562,11 @@ let primitive e token name expected =
       validate
         (arrow (known "QNAME") (known "STRING"))
         (Name_operation Show_name)
+  | "primSubOut" ->
+      (* Only the embedded Agda.Builtin.Cubical.Sub declares it. *)
+      if not (String.equal e.qualifier "Agda.Builtin.Cubical.Sub") then
+        fail e token (name ^ " is declared only by Agda.Builtin.Cubical.Sub");
+      Primitive (Sub_out (builtin_id "SUBIN"))
   | "primPOr" | "primTransp" | "primHComp" | "primComp" ->
       (* Only the embedded Agda.Primitive.Cubical declares these, with
          upstream's types. The Kan operations are refused where they are
@@ -571,7 +576,14 @@ let primitive e token name expected =
         fail e token (name ^ " is declared only by Agda.Primitive.Cubical");
       Primitive
         (match name with
-        | "primPOr" -> Partial_union
+        | "primPOr" ->
+            Partial_union
+              {
+                zero = builtin_id "IZERO";
+                one = builtin_id "IONE";
+                min = builtin_id "primIMin";
+                max = builtin_id "primIMax";
+              }
         | "primTransp" -> Kan Transport
         | "primHComp" -> Kan Homogeneous_composition
         | _ -> Kan Composition)
@@ -778,10 +790,14 @@ let musical e token builtin name bind has_type =
 let cubical_builtin e token kind =
   if Options.cubical e.options = `None then
     fail e token ("the " ^ kind ^ " builtin needs --cubical or --erased-cubical");
-  if not (String.equal e.qualifier "Agda.Primitive.Cubical") then
+  let home =
+    if kind = "SUB" || kind = "SUBIN" then "Agda.Builtin.Cubical.Sub"
+    else "Agda.Primitive.Cubical"
+  in
+  if not (String.equal e.qualifier home) then
     fail e token
-      ("Duplicate binding for built-in thing " ^ kind
-     ^ ", previous binding to Agda.Primitive.Cubical");
+      ("Duplicate binding for built-in thing " ^ kind ^ ", previous binding to "
+     ^ home);
   if Interface.bound e.session.view kind <> None then
     fail e token ("duplicate binding for builtin " ^ kind)
 
@@ -850,6 +866,16 @@ let interval_builtin e token kind name =
              Sort (Strict (Def Core.level_zero)) ))
         Axiom
   | "PARTIAL" -> partial ~dependent:false
+  | "SUB" ->
+      (* [Sub : {ℓ} (A : Set ℓ) (φ : I) → Partial φ A → SSet ℓ]. *)
+      add
+        (hidden "ℓ" (Def Core.level_type)
+           (explicit "A" (Sort (Universe (Var 0)))
+              (explicit "φ" (known "INTERVAL")
+                 (explicit "u"
+                    (App (App (App (known "PARTIAL", Var 2), Var 0), Var 1))
+                    (Sort (Strict (Var 3)))))))
+        Axiom
   | _ -> partial ~dependent:true
 
 (* The builtins of Agda.Primitive.Cubical that name its postulates. The
@@ -877,6 +903,22 @@ let cubical_postulate e token kind name =
           (explicit "i" interval
              (explicit "j" interval
                 (explicit "_" (is_one side) (is_one (join (Var 2) (Var 1))))))
+    | "SUBIN" ->
+        (* [{ℓ} {A : Set ℓ} {φ : I} (x : A) → Sub A φ (λ _ → x)]. *)
+        let implicit name domain body =
+          Pi ({ (Core.explicit name) with visibility = Implicit }, domain, body)
+        in
+        let constant =
+          Lam ({ (Core.explicit "_") with irrelevant = true }, Var 1)
+        in
+        Some
+          (implicit "ℓ" (Def Core.level_type)
+             (implicit "A" (Sort (Universe (Var 0)))
+                (implicit "φ" interval
+                   (explicit "x" (Var 1)
+                      (App
+                         ( App (App (App (known "SUB", Var 3), Var 2), Var 1),
+                           constant ))))))
     | "PATHP" ->
         let set index = Sort (Universe (Var index)) in
         let at index endpoint = App (Var index, known endpoint) in
@@ -1351,7 +1393,7 @@ let bind_builtin e token builtin name =
           bind builtin id;
           bind "REFL" info.constructors.(0))
   | "CUBEINTERVALUNIV" | "INTERVAL" | "IZERO" | "IONE" | "ISONE" | "PARTIAL"
-  | "PARTIALP" ->
+  | "PARTIALP" | "SUB" ->
       interval_builtin e token builtin name
   | "IO" -> (
       (* Type checking never runs an action, so the postulate needs no
@@ -1379,8 +1421,7 @@ let bind_builtin e token builtin name =
           bind builtin id
       | _ -> fail e token "The argument to BUILTIN IO must be a postulated name"
       )
-
-  | "ITISONE" | "ISONE1" | "ISONE2" | "ISONEEMPTY" | "PATHP" ->
+  | "ITISONE" | "ISONE1" | "ISONE2" | "ISONEEMPTY" | "PATHP" | "SUBIN" ->
       cubical_postulate e token builtin name
   | "PATH" -> (
       (* Agda.Builtin.Cubical.Path, embedded verbatim, defines [_≡_] as

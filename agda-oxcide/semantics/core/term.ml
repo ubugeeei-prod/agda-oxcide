@@ -258,12 +258,14 @@ type primitive =
   | Unevaluated
   (* [primPOr]: the union of two partial elements, which picks the one
      whose face is [i1]. *)
-  | Partial_union
+  | Partial_union of interval_names
   | Kan of kan_operation
   (* The application [p r] of a path [p : PathP A x y], with the arguments
      [ℓ A x y p r]. At an endpoint it is [x] or [y], whatever [p] is, and
      upstream calls it [IApply]. *)
   | Path_apply
+  (* [primSubOut], which needs the postulate [inS] that it undoes. *)
+  | Sub_out of int
 
 type function_ = {
   mutable tree : tree option;

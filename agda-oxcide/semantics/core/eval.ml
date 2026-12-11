@@ -297,9 +297,11 @@ and apply_definition st id definition arguments =
           interval_connection st id primitive left right arguments
       | Interval_negation names, [ operand ] ->
           interval_negation st id names operand arguments
+      | Sub_out inclusion, _ :: _ :: face :: partial :: element :: rest ->
+          sub_out st id inclusion face partial element rest arguments
       | Path_apply, _ :: _ :: left :: right :: path :: point :: rest ->
           path_apply st id left right path point rest arguments
-      | ( Partial_union,
+      | ( Partial_union _,
           _ :: left_face :: right_face :: _ :: left :: right :: rest ) ->
           partial_union st id left_face right_face left right rest arguments
       | _ -> VDef (id, spine_of arguments))
@@ -672,6 +674,20 @@ and interval_negation st id names operand arguments =
       apply_global st names.min [ negate left; negate right ]
   | Interval_complement inner -> inner
   | Interval_atom -> interval_stuck id arguments [ operand ]
+
+(* [primSubOut] of an element of [Sub A φ u] is [u] applied to a proof where
+   [φ] is [i1], and [x] for [inS x], as upstream [primSubOut'] reduces. *)
+and sub_out st id inclusion face partial element rest arguments =
+  tick st;
+  let face = force st face in
+  match interval_endpoint st face with
+  | Some Interval_one ->
+      apply_all st (apply st partial (VDef (erased, []))) rest
+  | _ -> (
+      match force st element with
+      | VDef (head, [ EApp inner; _; _; _ ]) when head = inclusion ->
+          apply_all st inner rest
+      | element -> interval_stuck id arguments [ face; element ])
 
 (* A path applied at an endpoint is that endpoint of its type. A path
    lambda, or a function defined by interval clauses, is applied. Any other

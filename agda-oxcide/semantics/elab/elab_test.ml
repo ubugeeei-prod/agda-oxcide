@@ -696,6 +696,57 @@ let () =
         "the PATH builtin needs --cubical";
       standing_in ~name:"Agda.Builtin.Cubical.Path" "{-# BUILTIN PATH _~_ #-}\n"
         "not in scope: _~_");
+  it "should check cubical subtypes and compare partial elements on faces"
+    (fun () ->
+      let sub =
+        interval
+        ^ "open import Agda.Builtin.Cubical.Sub renaming (primSubOut to outS)\n\
+           ends : (i : I) → Partial (i ∨ ~ i) Bool\n\
+           ends i (i = i0) = true\n\
+           ends i (i = i1) = false\n\
+           ends′ : (i : I) → Partial (~ i ∨ i) Bool\n\
+           ends′ i (i = i1) = false\n\
+           ends′ i (i = i0) = true\n"
+      in
+      accepts ~options:cubical
+        (sub
+       ^ "out-in : {A : Set} {φ : I} (x : A) → outS {φ = φ} (inS x) ≡ x\n\
+          out-in x = refl\n\
+          out-one : {A : Set} {u : Partial i1 A} (x : Sub A i1 u) →\n\
+         \  outS x ≡ u 1=1\n\
+          out-one x = refl\n\
+          stuck : {A : Set} (φ : I) {u : Partial φ A} (x : Sub A φ u) →\n\
+         \  outS x ≡ outS x\n\
+          stuck φ x = refl\n\
+          same : (i : I) → Sub Bool (i ∨ ~ i) (λ _ → true) →\n\
+         \  Sub Bool (i ∨ ~ i) (λ { (i = i0) → true ; (i = i1) → true })\n\
+          same i x = x\n\
+          swap : (i : I) → Sub Bool (i ∨ ~ i) (ends i) →\n\
+         \  Sub Bool (i ∨ ~ i) (ends′ i)\n\
+          swap i x = x\n\
+          start : Sub Bool i1 (λ _ → true) → Sub Bool (i0 ∨ i1) (λ _ → true)\n\
+          start x = x\n");
+      rejects ~options:cubical
+        (sub ^ "bad : (i : I) → Sub Bool (i ∨ ~ i) (ends i)\nbad i = inS true\n")
+        "!=";
+      rejects ~options:cubical
+        (sub
+       ^ "bad : (i : I) → Sub Bool (i ∨ ~ i) (λ _ → true) →\n\
+         \  Sub Bool (i ∨ ~ i) (ends i)\n\
+          bad i x = x\n")
+        "!=";
+      rejects ~options:cubical
+        (interval ^ "{-# BUILTIN SUB Sub #-}\n")
+        "previous binding to Agda.Builtin.Cubical.Sub";
+      rejects ~options:cubical
+        (interval ^ "primitive\n  primSubOut : I\n")
+        "declared only by Agda.Builtin.Cubical.Sub";
+      standing_in ~name:"Agda.Builtin.Cubical.Sub"
+        "open import Agda.Primitive.Cubical\n\
+         {-# BUILTIN SUB Sub #-}\n\
+         postulate inS : I\n\
+         {-# BUILTIN SUBIN inS #-}\n"
+        "SUBIN does not have the type of the builtin");
   it "should declare the Kan operations but refuse them at use" (fun () ->
       rejects ~options:cubical
         (interval

@@ -1013,11 +1013,33 @@ module Agda.Builtin.Size where
 {-# BUILTIN SIZEMAX  _⊔ˢ_     #-}
 |}
 
+let cubical_sub =
+  {|{-# OPTIONS --erased-cubical --safe --no-sized-types --no-guardedness #-}
+
+module Agda.Builtin.Cubical.Sub where
+
+  open import Agda.Primitive.Cubical
+
+  {-# BUILTIN SUB Sub #-}
+
+  postulate
+    inS : ∀ {ℓ} {A : Set ℓ} {φ} (x : A) → Sub A φ (λ _ → x)
+
+  {-# BUILTIN SUBIN inS #-}
+
+  -- Sub A φ u is treated as A.
+  {-# COMPILE JS inS = _ => _ => _ => x => x #-}
+
+  primitive
+    primSubOut : ∀ {ℓ} {A : Set ℓ} {φ : I} {u : Partial φ A} → Sub _ φ u → A
+|}
+
 let modules =
   [
     ("Agda.Builtin.Bool", bool);
     ("Agda.Primitive.Cubical", primitive_cubical);
     ("Agda.Builtin.Cubical.Path", cubical_path);
+    ("Agda.Builtin.Cubical.Sub", cubical_sub);
     ("Agda.Builtin.Nat", nat);
     ("Agda.Builtin.List", list);
     ("Agda.Builtin.Maybe", maybe);
