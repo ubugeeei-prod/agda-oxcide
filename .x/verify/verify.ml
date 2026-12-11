@@ -1092,24 +1092,48 @@ let upstream_cases ~directory ~inventory ~expectation_description expectation =
   if cases = [] then fail (inventory ^ " has no cases");
   cases
 
+type upstream_warning = { code : string; point : (int * int) option }
+
+let upstream_warning expected =
+  let warning code point =
+    if
+      code <> ""
+      && String.for_all
+           (function
+             | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' -> true | _ -> false)
+           code
+    then Some { code; point }
+    else None
+  in
+  match String.split_on_char '@' expected with
+  | [ code ] -> warning code None
+  | [ code; position ] -> (
+      match String.split_on_char ':' position with
+      | [ line; column ] -> (
+          match (int_of_string_opt line, int_of_string_opt column) with
+          | Some line, Some column when line > 0 && column > 0 ->
+              warning code (Some (line, column))
+          | _ -> None)
+      | _ -> None)
+  | _ -> None
+
+let show_upstream_warning warning =
+  match warning.point with
+  | None -> warning.code
+  | Some (line, column) -> Printf.sprintf "%s@%d:%d" warning.code line column
+
 let upstream_acceptances () =
   upstream_cases ~directory:"Succeed" ~inventory:"upstream_accepted.tsv"
     ~expectation_description:
-      "expected optional dependencies and comma-separated warning codes"
-    (function
+      "expected optional dependencies and comma-separated Code or \
+       Code@line:column warnings" (function
     | [] -> Some ([], [])
     | [ dependencies ] -> Some ([], [ dependencies ])
-    | [ dependencies; codes ] ->
-        let codes = String.split_on_char ',' codes in
-        let valid_code code =
-          code <> ""
-          && String.for_all
-               (function
-                 | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' -> true | _ -> false)
-               code
-        in
-        if List.for_all valid_code codes then
-          Some (codes, if dependencies = "" then [] else [ dependencies ])
+    | [ dependencies; expected ] ->
+        let expected = String.split_on_char ',' expected in
+        let warnings = List.filter_map upstream_warning expected in
+        if List.length warnings = List.length expected then
+          Some (warnings, if dependencies = "" then [] else [ dependencies ])
         else None
     | _ -> None)
 
@@ -1212,7 +1236,7 @@ let check_upstream_acceptances agda ~version =
         fail (Printf.sprintf "%s: expected Agda acceptance\n%s" path output);
       let prefix = source ^ ":" in
       let start = String.length prefix in
-      let codes =
+      let warnings =
         String.split_on_char '\n' output
         |> List.filter_map (fun line ->
                if String.starts_with ~prefix line then
@@ -1220,17 +1244,34 @@ let check_upstream_acceptances agda ~version =
                    String.sub line start (String.length line - start)
                  in
                  match String.split_on_char ':' header with
-                 | [ _position; " warning"; code ] -> Some (String.trim code)
+                 | [ range; " warning"; code ] ->
+                     let stop =
+                       Option.value
+                         (String.index_opt range '-')
+                         ~default:(String.length range)
+                     in
+                     Some (String.sub range 0 stop, String.trim code)
                  | _ -> None
                else None)
       in
       List.iter
-        (fun code ->
-          if not (List.mem ("-W[no]" ^ code) codes) then
+        (fun warning ->
+          let code = "-W[no]" ^ warning.code in
+          let point =
+            Option.map
+              (fun (line, column) -> Printf.sprintf "%d.%d" line column)
+              warning.point
+          in
+          let matches (start, actual) =
+            actual = code
+            && Option.fold ~none:true ~some:(String.equal start) point
+          in
+          if not (List.exists matches warnings) then
             fail
               (Printf.sprintf
                  "%s: expected Agda warning %s in the selected source\n%s" path
-                 code output))
+                 (show_upstream_warning warning)
+                 output))
         case.expected)
     cases;
   Printf.printf "oracle: %d upstream modules accepted by Agda %s\n%!"
@@ -2160,9 +2201,13 @@ let verification () =
       0
   | "upstream-accepted-rules" ->
       upstream_rules ~directory:"Succeed"
-        ~arguments:(fun codes ->
+        ~arguments:(fun warnings ->
           "\n   accept"
-          ^ String.concat "" (List.map (Printf.sprintf " %S") codes))
+          ^ String.concat ""
+              (List.map
+                 (fun warning ->
+                   Printf.sprintf " %S" (show_upstream_warning warning))
+                 warnings))
         (upstream_acceptances ());
       0
   | "upstream-rejected-rules" ->

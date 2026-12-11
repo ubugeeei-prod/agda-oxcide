@@ -47,8 +47,8 @@ let mock_child () =
         Printf.printf "%s:14.7-18: error: [UnsolvedMetaVariables]\n" subject;
       exit 42
   | ( Some
-        (("warnings" | "missing_warning" | "import_warning" | "wrong_warning")
-         as mode),
+        (( "warnings" | "missing_warning" | "import_warning" | "wrong_warning"
+         | "wrong_position" ) as mode),
       "agda" ) ->
       if Sys.argv.(1) = "--numeric-version" then (
         print_endline "2.8.0";
@@ -66,6 +66,8 @@ let mock_child () =
             (Filename.concat (Filename.dirname source) "Helper.agda")
       | "wrong_warning" ->
           Printf.printf "%s:2.1-4: warning: -W[no]EmptyGeneralizeExtra\n" source
+      | "wrong_position" ->
+          Printf.printf "%s:2.10-14: warning: -W[no]EmptyGeneralize\n" source
       | _ -> ());
       exit 0
   | Some mode, "agda" ->
@@ -251,7 +253,7 @@ let () =
                   Out_channel.with_open_bin ".x/fixtures/upstream_accepted.tsv"
                     (fun channel ->
                       output_string channel
-                        "Subject.agda\tCommon/Base.agda,Succeed/Helper.agda\tEmptyField,EmptyGeneralize\n");
+                        "Subject.agda\tCommon/Base.agda,Succeed/Helper.agda\tEmptyField,EmptyGeneralize@2:1\n");
                   List.iter
                     (fun path -> Unix.mkdir (".x/fixtures/" ^ path) 0o700)
                     [
@@ -274,7 +276,7 @@ let () =
                     && contains result.stdout
                          "%{dep:../git/agda/test/Succeed/Subject.flags}"
                     && contains result.stdout
-                         {|accept "EmptyField" "EmptyGeneralize"|})
+                         {|accept "EmptyField" "EmptyGeneralize@2:1"|})
                     result.stdout;
                   List.iter
                     (fun (dependencies, expected) ->
@@ -305,17 +307,22 @@ let () =
       it "should require each selected warning in the accepted source"
         (fun () ->
           with_upstream_oracle ~suite:"Succeed" ~inventory:"accepted"
-            "Subject.agda\t\tEmptyField,EmptyGeneralize\n" (fun verify ->
+            "Subject.agda\t\tEmptyField,EmptyGeneralize@2:1\n" (fun verify ->
               ignore (verify "warnings" 0);
               List.iter
                 (fun mode ->
                   let result = verify mode 1 in
                   require
                     (contains result.stderr
-                       "expected Agda warning EmptyGeneralize in the selected \
-                        source")
+                       "expected Agda warning EmptyGeneralize@2:1 in the \
+                        selected source")
                     result.stderr)
-                [ "missing_warning"; "import_warning"; "wrong_warning" ]));
+                [
+                  "missing_warning";
+                  "import_warning";
+                  "wrong_warning";
+                  "wrong_position";
+                ]));
       it "should allow process handles only at the production root" (fun () ->
           with_specifications (fun _ ->
               Unix.mkdir "lib" 0o700;

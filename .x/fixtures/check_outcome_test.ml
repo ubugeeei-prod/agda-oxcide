@@ -76,20 +76,29 @@ let upstream_accept executable root path flags expected =
                    String.sub line start (String.length line - start)
                  in
                  match String.split_on_char ':' header with
-                 | _line :: _column :: " warning" :: message :: _ ->
-                     Some message
+                 | line :: column :: " warning" :: message :: _ ->
+                     Some (line ^ ":" ^ column, message)
                  | _ -> None
                else None)
       in
       List.iter
-        (fun code ->
+        (fun expected ->
+          let code, point =
+            match String.split_on_char '@' expected with
+            | [ code ] -> (code, None)
+            | [ code; point ] -> (code, Some point)
+            | _ -> Test.fail "expected Code or Code@line:column"
+          in
+          let prefix = " [" ^ code ^ "] " in
+          let matches (start, message) =
+            String.starts_with ~prefix message
+            && Option.fold ~none:true ~some:(String.equal start) point
+          in
           require
-            (List.exists
-               (String.starts_with ~prefix:(" [" ^ code ^ "] "))
-               warnings)
+            (List.exists matches warnings)
             (Printf.sprintf
                "%s: expected agx warning %s in the selected source\n%s" path
-               code result.stderr))
+               expected result.stderr))
         expected)
 
 let upstream_reject executable root path flags expected =
