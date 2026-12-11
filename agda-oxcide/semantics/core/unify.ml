@@ -521,7 +521,9 @@ let rec same st level left right =
 
 and postpone st solving level left right =
   if solving then
-    st.postponed <- { level; left; right; origin = st.origin } :: st.postponed
+    st.postponed <-
+      { level; left; right; origin = st.origin; inversion = st.inversion_depth }
+      :: st.postponed
   else raise Mismatch
 
 and unify st solving level left right =
@@ -971,6 +973,11 @@ and use_injectivity st level id spine blocker other =
   else
     match clause_inverse st id with
     | None -> false
+    (* Upstream's [InversionDepthReached]: inverting an unsatisfiable
+       equation such as [double ?x = suc (double ?y)] produces another one
+       forever. Past the limit the equation waits, and a metavariable it
+       would have solved is reported unsolved. *)
+    | Some _ when st.inversion_depth >= st.max_inversion_depth -> false
     | Some clauses -> (
         let rec arguments found = function
           | [] -> Some found
@@ -1027,31 +1034,42 @@ and use_injectivity st level id spine blocker other =
                       head = Head_unknown || head = Head_constant id)
                     clauses
                 in
-                match force st other with
-                | VBlocked (other_id, other_spine, blocker)
-                  when other_id = id
-                       && settled st blocker = rigid
-                       && not reduces_to_self ->
-                    unify_stuck_spines st true level id spine other_spine;
-                    true
-                | _ -> (
-                    match value_head st other with
-                    | None -> false
-                    | Some (Head_constant head)
-                      when head = id && reduces_to_self ->
-                        false
-                    | Some head -> (
-                        match
-                          List.filter
-                            (fun (found, _) ->
-                              found = head || found = Head_unknown)
-                            clauses
-                        with
-                        | [] -> raise Mismatch
-                        | [ (_, clause) ] ->
-                            invert_clause st level id spine blocker arguments
-                              clause other
-                        | _ -> false)))))
+                let inverted () =
+                  match force st other with
+                  | VBlocked (other_id, other_spine, blocker)
+                    when other_id = id
+                         && settled st blocker = rigid
+                         && not reduces_to_self ->
+                      unify_stuck_spines st true level id spine other_spine;
+                      true
+                  | _ -> (
+                      match value_head st other with
+                      | None -> false
+                      | Some (Head_constant head)
+                        when head = id && reduces_to_self ->
+                          false
+                      | Some head -> (
+                          match
+                            List.filter
+                              (fun (found, _) ->
+                                found = head || found = Head_unknown)
+                              clauses
+                          with
+                          | [] -> raise Mismatch
+                          | [ (_, clause) ] ->
+                              invert_clause st level id spine blocker arguments
+                                clause other
+                          | _ -> false))
+                in
+                let depth = st.inversion_depth in
+                st.inversion_depth <- depth + 1;
+                match inverted () with
+                | result ->
+                    st.inversion_depth <- depth;
+                    result
+                | exception error ->
+                    st.inversion_depth <- depth;
+                    raise error)))
 
 (* Upstream [invertFunction]: equate the blocked arguments with the clause's
    patterns, with fresh metavariables for its variables, and compare the
@@ -2037,13 +2055,27 @@ let trial ~commit st run =
    metavariables: a postponed equation that is now definitely false makes
    the trial fail. What a retried equation solves is kept with the trial;
    an equation that still waits is left as it was. *)
+(* Run [retried] on a postponed equation at the inversion depth where it
+   was postponed. *)
+let resume st (equation : postponed) (retried @ local) =
+  let depth = st.inversion_depth in
+  st.inversion_depth <- equation.inversion;
+  match retried () with
+  | result ->
+      st.inversion_depth <- depth;
+      result
+  | exception error ->
+      st.inversion_depth <- depth;
+      raise error
+
 let wake st =
   List.iter
     (fun (equation : postponed) ->
       tick st;
       match
         trial ~commit:true st (fun () ->
-            unify st true equation.level equation.left equation.right)
+            resume st equation (fun () ->
+                unify st true equation.level equation.left equation.right))
       with
       | Different -> raise Mismatch
       | Fits | Waits -> ())
@@ -2072,7 +2104,9 @@ let retry st =
         if !failed = None then (
           let origin = st.origin in
           st.origin <- equation.origin;
-          (try equate st equation.level equation.left equation.right
+          (try
+             resume st equation (fun () ->
+                 equate st equation.level equation.left equation.right)
            with Mismatch -> failed := Some equation);
           st.origin <- origin))
       pending;
@@ -2281,7 +2315,9 @@ let try_stuck_family st =
                 VBlocked (other, right, other_blocker) )
               when id = other && blocker = other_blocker && is_undefined blocker
               ->
-                recover_blocked_suffix st equation.level id blocker left right
+                resume st equation (fun () ->
+                    recover_blocked_suffix st equation.level id blocker left
+                      right)
             | _ -> false
           with Exit | Mismatch ->
             st.depth <- depth;

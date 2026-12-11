@@ -880,7 +880,9 @@ let () =
         (VFlex (meta, []))
         (eval st [] (Lam (explicit "x", Def level_type)));
       assert_eq
-        ~expected:(Some { level = 0; left; right = set_value; origin = 17 })
+        ~expected:
+          (Some
+             { level = 0; left; right = set_value; origin = 17; inversion = 0 })
         (Unify.retry st);
       equal_int ~expected:29 (origin st));
   it "should compare a blocked call when its reduction returns a rigid argument"
@@ -1723,6 +1725,52 @@ let () =
       assert_eq ~expected:None (Unify.retry st);
       assert_eq ~expected:false (meta_solved st meta);
       equal_int ~expected:1 (List.length (postponed st)));
+  it "should stop inverting at the inversion depth and resume there" (fun () ->
+      (* Upstream's [--inversion-max-depth]: past the limit an equation
+         waits, and a retry resumes at the depth where it waited. *)
+      let st = create ~max_steps:4096 () in
+      let nat, zero, _ = naturals st in
+      let three, constructors = enumeration st in
+      let a = VCon (constructors.(0), []) and c = VCon (constructors.(2), []) in
+      let f =
+        function_of st "f"
+          (Pi (explicit "n", Def nat, Def three))
+          (on_nat nat
+             (Body (Con constructors.(0)))
+             (Body (Con constructors.(1))))
+      in
+      let call () =
+        let meta = fresh_meta st in
+        (meta, eval st [] (App (Def f, Meta meta)))
+      in
+      equal_int ~expected:Term.default_max_inversion_depth
+        st.max_inversion_depth;
+      st.inversion_depth <- st.max_inversion_depth;
+      let meta, blocked = call () in
+      Unify.equate st 0 blocked a;
+      assert_eq ~expected:false (meta_solved st meta);
+      st.inversion_depth <- 0;
+      assert_eq ~expected:None (Unify.retry st);
+      assert_eq ~expected:false (meta_solved st meta);
+      equal_int ~expected:0 st.inversion_depth;
+      (* A lower depth inverts it. *)
+      st.max_inversion_depth <- st.max_inversion_depth + 1;
+      assert_eq ~expected:None (Unify.retry st);
+      assert_eq ~expected:true
+        (Unify.convertible st 0 (VFlex (meta, [])) (VCon (zero, [])));
+      assert_eq ~expected:[] (postponed st);
+      (* No clause returns [c], so the inversion fails and the depth is
+         restored, also when a retried equation fails. *)
+      mismatch (fun () -> Unify.equate st 0 (snd (call ())) c);
+      equal_int ~expected:0 st.inversion_depth;
+      st.max_inversion_depth <- 0;
+      let _, blocked = call () in
+      Unify.equate st 0 blocked c;
+      st.max_inversion_depth <- 1;
+      (match Unify.retry st with
+      | Some equation -> equal_int ~expected:0 equation.inversion
+      | None -> fail "the retried inversion did not fail");
+      equal_int ~expected:0 st.inversion_depth);
   it "should ignore an irrelevant argument when inverting a spine" (fun () ->
       (* Upstream [inverseSubst'] drops an irrelevant argument that is not a
          variable: [?F x₀ (erased (f x₁)) = x₀] is solved by [λ x _ → x].

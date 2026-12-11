@@ -357,8 +357,6 @@ type meta = {
   mutable irrelevant_goal : bool;
 }
 
-type postponed = { level : int; left : value; right : value; origin : int }
-
 (* The left-hand side of a rewrite rule, Agda's non-linear patterns
    restricted to the first-order linear fragment that agx accepts. A
    variable is a level of the rule's telescope, bound once. An application
@@ -392,6 +390,16 @@ type rewriting = { heads : int iarray; rules : rewrite_rule list iarray }
 
 let no_rewriting = { heads = Iarray.of_list []; rules = Iarray.of_list [] }
 
+(* [inversion] is the inversion depth at which the equation was postponed;
+   a retry resumes there, as upstream's constraints keep their context. *)
+type postponed = {
+  level : int;
+  left : value;
+  right : value;
+  origin : int;
+  inversion : int;
+}
+
 type resource = Steps | Depth | Globals | Metas | Literal
 
 exception Mismatch
@@ -424,6 +432,10 @@ type t = {
   mutable rewrite_rules : rewrite_rule array;
   mutable rewrite_rule_count : int;
   mutable rewriting : rewriting;
+  (* Upstream's [eInjectivityDepth] and [--inversion-max-depth]: how many
+     inversions enclose the current comparison, and how many may. *)
+  mutable inversion_depth : int;
+  mutable max_inversion_depth : int;
 }
 
 let level_type = 0
@@ -501,6 +513,9 @@ let add_global st ~name ~type_ ~type_value definition =
   st.global_count <- id + 1;
   id
 
+(* Upstream's default for [--inversion-max-depth]. *)
+let default_max_inversion_depth = 50
+
 let create ?(max_steps = 100_000_000) ?(max_depth = 20_000)
     ?(max_globals = 4_000_000) ?(max_metas = 16_000_000) () =
   if max_steps < 0 || max_depth < 0 || max_globals < 5 || max_metas < 0 then
@@ -529,6 +544,8 @@ let create ?(max_steps = 100_000_000) ?(max_depth = 20_000)
       rewrite_rules = [||];
       rewrite_rule_count = 0;
       rewriting = no_rewriting;
+      inversion_depth = 0;
+      max_inversion_depth = default_max_inversion_depth;
     }
   in
   let level = Def level_type in
@@ -625,6 +642,8 @@ let fork st ~fuel =
     rewrite_rules = Array.copy st.rewrite_rules;
     rewrite_rule_count = st.rewrite_rule_count;
     rewriting = st.rewriting;
+    inversion_depth = st.inversion_depth;
+    max_inversion_depth = st.max_inversion_depth;
   }
 
 let bind_naturals st ~zero ~suc =

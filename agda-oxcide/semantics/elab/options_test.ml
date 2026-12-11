@@ -295,6 +295,11 @@ let () =
       assert_eq ~expected:12
         (Options.instance_search_depth
            (options [ "--instance-search-depth=12" ]));
+      assert_eq ~expected:50 (Options.inversion_max_depth Options.default);
+      assert_eq ~expected:10
+        (Options.inversion_max_depth (options [ "--inversion-max-depth=10" ]));
+      assert_eq ~expected:(Some "--inversion-max-depth")
+        (Options.unsupported (options [ "--inversion-max-depth=-1" ]));
       (* Options that imply others, as Agda's accessors report them. *)
       let cubical = options [ "--cubical" ] in
       assert_eq ~expected:(true, true, true)

@@ -87,3 +87,7 @@ val backtracking_instance_search : t -> bool
 
 val instance_search_depth : t -> int
 (** The bound on nested instance searches, [--instance-search-depth]. *)
+
+val inversion_max_depth : t -> int
+(** The bound on nested inversions of a function's clauses,
+    [--inversion-max-depth]. *)

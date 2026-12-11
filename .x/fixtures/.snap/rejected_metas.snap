@@ -2,6 +2,7 @@ owned/rejected/metas/enumerated_input_guess.agda:23:7: typing: unsolved metavari
 owned/rejected/metas/erased_argument_solution.agda:12:13: typing: [UnsolvedConstraints] Cannot solve erasure constraint: the solution wrap A uses an erased definition
 owned/rejected/metas/erased_projection_solution.agda:15:15: typing: [UnsolvedConstraints] Cannot solve erasure constraint: the solution r .value uses an erased definition
 owned/rejected/metas/goal_type.agda:10:9: typing: unsolved goal
+owned/rejected/metas/inversion_depth_limit.agda:26:16: typing: unsolved metavariable: this implicit argument cannot be inferred
 owned/rejected/metas/inversion_free_argument.agda:19:5: typing: unsolved metavariable: this implicit argument cannot be inferred
 owned/rejected/metas/inversion_two_candidates.agda:18:7: typing: unsolved metavariable: this implicit argument cannot be inferred
 owned/rejected/metas/inversion_unknown_head.agda:22:7: typing: unsolved metavariable: this implicit argument cannot be inferred

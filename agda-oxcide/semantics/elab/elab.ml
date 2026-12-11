@@ -471,6 +471,7 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
     | Some _ -> Parse.preamble file
     | None -> Parse.declarations file);
   e.core.level_universe <- Options.level_universe e.options;
+  e.core.max_inversion_depth <- Options.inversion_max_depth e.options;
   (if Options.import_sorts e.options then
      (* The implicit open gives access to the full qualified module and only
        opens [Set], under --prop [Prop], and under --two-level [SSet]. *)
@@ -566,6 +567,7 @@ and check_module session ~load ~solve ~observe ~root ~library ~path ~name tokens
   let level_universe = core.level_universe in
   let rewriting = core.rewriting in
   core.rewriting <- Core.no_rewriting;
+  let max_inversion_depth = core.max_inversion_depth in
   core.postponed <- [];
   Core.set_origin core 0;
   session.view <- view;
@@ -589,6 +591,7 @@ and check_module session ~load ~solve ~observe ~root ~library ~path ~name tokens
         core.level_universe <- level_universe;
         (* After the check, the root module's rules stay in use. *)
         if not root then core.rewriting <- rewriting;
+        core.max_inversion_depth <- max_inversion_depth;
         Core.set_origin core origin)
   in
   let steps = before - Core.remaining_steps core in
@@ -745,4 +748,6 @@ let check session ~load ?solve ?observe ?(library = No_library) ~path
   in
   Hashtbl.replace session.modules name (Checked interface);
   session.core.level_universe <- Options.level_universe interface.options;
+  session.core.max_inversion_depth <-
+    Options.inversion_max_depth interface.options;
   interface.warnings

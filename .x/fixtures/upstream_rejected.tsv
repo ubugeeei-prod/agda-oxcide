@@ -203,6 +203,7 @@ Issue1258.agda	UnsolvedConstraints,UnsolvedMetaVariables	@20:9: typing: unsolved
 Issue1976-constraints.agda	UnsolvedConstraints,UnsolvedMetaVariables	@16:10: typing: unsolved metavariable: this implicit argument cannot be inferred
 Issue1976-constraints2.agda	UnsolvedConstraints,UnsolvedMetaVariables	@16:10: typing: unsolved metavariable: this implicit argument cannot be inferred
 Issue203b.agda	UnsolvedConstraints,UnsolvedMetaVariables	@8:11: typing: unsolved metavariable: this implicit argument cannot be inferred	Common/Level.agda
+Issue3067.agda	UnsolvedConstraints,UnsolvedMetaVariables	@25:41: typing: unsolved metavariable: this implicit argument cannot be inferred
 Issue4134.agda	UnsolvedConstraints,UnsolvedMetaVariables	@12:7: typing: unsolved metavariable: this implicit argument cannot be inferred
 Issue483.agda	UnsolvedConstraints,UnsolvedMetaVariables	@17:7: typing: unsolved metavariable: this implicit argument cannot be inferred
 Issue483a.agda	UnsolvedConstraints,UnsolvedMetaVariables	@16:16: typing: unsolved metavariable: this implicit argument cannot be inferred
