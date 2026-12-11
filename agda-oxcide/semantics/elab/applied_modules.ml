@@ -132,8 +132,10 @@ let register_copy e ~member ~copy =
     Ids.replace e.session.erased copy ();
   if Ids.mem e.session.field_names member then
     Ids.replace e.session.field_names copy ();
-  if not (Options.projection_like e.options) then
-    Ids.replace e.session.not_projection_like copy ()
+  if
+    (not (Options.projection_like e.options))
+    || Ids.mem e.session.not_projection_like member
+  then Ids.replace e.session.not_projection_like copy ()
 
 (* [R {{...}}], as upstream's [RecordModuleInstance]: each definition of
    [R] is copied with the last of the module's parameters, the record value

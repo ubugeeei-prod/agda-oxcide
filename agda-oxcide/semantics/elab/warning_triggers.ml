@@ -10,6 +10,7 @@ type trigger =
 
 let attribute = "@"
 let dot = "."
+let dot_in_with = ". with"
 let absurd = "()"
 let lone_constructors = "data _"
 let pragmas names = List.map (fun name -> "{-# " ^ name) names
@@ -158,7 +159,9 @@ let trigger options (warning : Warnings.name) =
       Around (pragmas [ "COMPILE" ])
   | UserWarning -> Around (pragmas [ "WARNING_ON_USAGE" ])
   | RewritesNothing -> Around [ "rewrite" ]
-  | WithClauseProjectionFixityMismatch -> Around [ dot ]
+  (* Raised only in the clauses of a with-function, which [with] or [rewrite]
+     makes, when a projection is written postfix on one side. *)
+  | WithClauseProjectionFixityMismatch -> Around [ dot_in_with ]
 
 let decided warning = trigger Options.default warning = Decided
 
@@ -202,6 +205,11 @@ let marks tokens =
         add absurd index
     | _ -> ()
   done;
+  (match List.assoc_opt dot !found with
+  | Some token
+    when List.mem_assoc "with" !found || List.mem_assoc "rewrite" !found ->
+      add dot_in_with token
+  | _ -> ());
   !found
 
 let refusal options tokens =

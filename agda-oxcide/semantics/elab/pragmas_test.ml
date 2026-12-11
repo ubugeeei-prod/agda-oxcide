@@ -375,6 +375,48 @@ identity-check = refl
       (* Pragmas for code generation do not affect checking. *)
       accepts
         "id : ℕ → ℕ\nid n = n\n{-# INLINE id #-}\n{-# COMPILE GHC id = id #-}\n");
+  it "should mark a function as never projection-like" (fun () ->
+      let header =
+        "module test where\n\
+         open import Agda.Builtin.Nat\n\
+         open import Agda.Builtin.Bool\n"
+      in
+      let fatal body fragment =
+        rejects ~bare:true ~options:"{-# OPTIONS --warning=error #-}\n"
+          (header ^ body) fragment
+      in
+      let get =
+        "record P (n : Nat) : Set where\n\
+        \  field the-bool : Bool\n\
+         get : (n : Nat) ⦃ p : P n ⦄ → Bool\n\
+         get _ ⦃ p ⦄ = P.the-bool p\n"
+      in
+      accepts ~bare:true (header ^ get ^ "{-# NOT_PROJECTION_LIKE get #-}\n");
+      fatal
+        ("{-# NOT_PROJECTION_LIKE get #-}\n" ^ get)
+        "[NotInScope] Not in scope: get";
+      fatal "postulate A : Set\n{-# NOT_PROJECTION_LIKE A #-}\n"
+        "[UselessPragma] NOT_PROJECTION_LIKE directive only applies to \
+         functions";
+      fatal "{-# NOT_PROJECTION_LIKE zero #-}\n"
+        "[PragmaExpectsUnambiguousProjectionOrFunction] Target of \
+         NOT_PROJECTION_LIKE pragma should be a function or projection";
+      fatal "f : Nat → Nat\nf n = n\n  where\n  {-# NOT_PROJECTION_LIKE n #-}\n"
+        "[PragmaExpectsUnambiguousProjectionOrFunction]";
+      rejects ~bare:true
+        (header ^ get ^ "{-# NOT_PROJECTION_LIKE P.the-bool #-}\n")
+        "unsupported: NOT_PROJECTION_LIKE for P.the-bool";
+      rejects ~bare:true
+        (header ^ get ^ "open P\n{-# NOT_PROJECTION_LIKE the-bool #-}\n")
+        "unsupported: NOT_PROJECTION_LIKE for a record projection";
+      (* A copy of the function is not projection-like either. *)
+      accepts ~bare:true
+        (header
+       ^ "module M (n : Nat) where\n\
+         \  f : Nat\n\
+         \  f = n\n\
+         \  {-# NOT_PROJECTION_LIKE f #-}\n\
+          module N = M 0\n"));
   it "should ensure that natural literals need a natural number type" (fun () ->
       accepts ~bare:true (nat ^ equality ^ "a : s (s z) ≡ 2\na = refl\n");
       rejects ~bare:true

@@ -1380,6 +1380,32 @@ let usage_warning e ctx token body =
         warn e token NotInScope
           ("Not in scope: " ^ String.concat "." (path @ [ name ]))
 
+(* Agda's [NOT_PROJECTION_LIKE]: the function is never made projection-like,
+   nor is a copy that applying a module makes of it. agx drops no parameters,
+   so the pragma changes only which copies resolve as projections and which
+   functions may head a rewrite rule. *)
+let not_projection_like e ctx token name =
+  let expects () =
+    warn e token PragmaExpectsUnambiguousProjectionOrFunction
+      "Target of NOT_PROJECTION_LIKE pragma should be a function or projection"
+  in
+  if (not (String.contains name '.')) && Context.lookup ctx name >= 0 then
+    expects ()
+  else
+    match Scope.find e.scope name with
+    | None when not (String.contains name '.') ->
+        warn e token NotInScope ("Not in scope: " ^ name)
+    | Some { entity = Global { id; _ }; _ } -> (
+        match (Core.global e.core id).definition with
+        | Function _ when Ids.mem e.session.fields id ->
+            unsupported e token "NOT_PROJECTION_LIKE for a record projection"
+        | Function _ -> Ids.replace e.session.not_projection_like id ()
+        | _ ->
+            warn e token UselessPragma
+              "NOT_PROJECTION_LIKE directive only applies to functions")
+    | Some { entity = Constructors _ | Synonym _; _ } -> expects ()
+    | _ -> unsupported e token ("NOT_PROJECTION_LIKE for " ^ name)
+
 let pragma e ctx token =
   let body = pragma_body e token in
   let words = pragma_words body in
@@ -1453,6 +1479,7 @@ let pragma e ctx token =
           undecided e token UselessPragma;
           undecided e token PragmaExpectsDefinedSymbol
       | None -> warn e token NotInScope ("Not in scope: " ^ name))
+  | [ "NOT_PROJECTION_LIKE"; name ] -> not_projection_like e ctx token name
   | "WARNING_ON_IMPORT" :: _ -> import_warning e token body
   | "WARNING_ON_USAGE" :: _ -> usage_warning e ctx token body
   | "DISPLAY" :: head :: _ ->

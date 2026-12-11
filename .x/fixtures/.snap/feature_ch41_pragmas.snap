@@ -7,8 +7,8 @@ ex06_inline_noinline	accept	accepted
 ex07_inline_ctor	accept	unsupported	ch41_pragmas/ex07_inline_ctor.agda:18:1: typing: unsupported: INLINE on a coinductive constructor
 ex08_ctor_not_inlined	reject	rejected	ch41_pragmas/ex08_ctor_not_inlined.agda:16:1: typing: termination checking failed for nats: a recursive call does not decrease any argument
 ex09_non_covering_block	accept	unsupported	ch41_pragmas/ex09_non_covering_block.agda:9:1: typing: unsupported: pragma NON_COVERING
-ex10_not_projection_like	accept	unsupported	ch41_pragmas/ex10_not_projection_like.agda:19:1: typing: unsupported: pragma NOT_PROJECTION_LIKE
-ex11_not_projection_like_early	reject	unsupported	ch41_pragmas/ex11_not_projection_like_early.agda:20:29: typing: unsupported: --warning=error, as agx does not decide the warning WithClauseProjectionFixityMismatch
+ex10_not_projection_like	accept	accepted
+ex11_not_projection_like_early	reject	rejected	ch41_pragmas/ex11_not_projection_like_early.agda:17:1: typing: [NotInScope] Not in scope: get-bool-from-p
 ex12_options_pragma	accept	accepted
 ex13_options_unknown	reject	rejected	ch41_pragmas/ex13_options_unknown.agda:1:1: typing: [OptionError] Unrecognized option: --no-such-option
 ex14_options_misplaced	reject	rejected	ch41_pragmas/ex14_options_misplaced.agda:9:1: typing: [UselessPragma] OPTIONS pragma only allowed at beginning of file, before top module declaration

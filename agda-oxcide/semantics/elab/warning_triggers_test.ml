@@ -44,7 +44,7 @@ let () =
       named "EmptyConstructor" "module M where\ndata _ where\n" "data";
       named "MisplacedAttributes" "module M where\nx : @0 Set\n" "@";
       named "WithClauseProjectionFixityMismatch"
-        "module M where\nf : .Set → Set\n" ".";
+        "module M where\nf : .Set → Set\nf x with x\n" ".";
       (* Trivia between the parentheses still makes an absurd pattern. *)
       named "AbsurdPatternRequiresAbsentRHS" "module M where\nf ( ) = x\n" "(";
       named "InlineNoExactSplit" "module M where\n{-# INLINE f #-}\n"
@@ -159,6 +159,10 @@ let () =
         (refusal "MisplacedAttributes" "module M where\nf : @0 Set → Set\n");
       assert_eq
         ~expected:(Some ("WithClauseProjectionFixityMismatch", "."))
+        (refusal "WithClauseProjectionFixityMismatch"
+           "module M where\nf (.x) rewrite p = x\n");
+      (* Only the clauses of a with-function can raise it. *)
+      assert_eq ~expected:None
         (refusal "WithClauseProjectionFixityMismatch"
            "module M where\nf (.x) = x\n");
       (* A dot inside a qualified name is not a mark. *)

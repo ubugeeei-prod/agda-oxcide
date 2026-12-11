@@ -315,6 +315,21 @@ let () =
          postulate g : (n : ℕ) (x : D n) → get n x ≡ 0\n\
          {-# REWRITE g #-}\n"
         "a rewrite rule whose head may be projection-like";
+      let unprojected marks =
+        relation
+        ^ "data D (n : ℕ) : Set where\n\
+          \  d : D n\n\
+           get : (n : ℕ) → D n → ℕ\n\
+           get n d = n\n" ^ marks
+        ^ "postulate g : (n : ℕ) (x : D n) → get n x ≡ 0\n\
+           {-# REWRITE g #-}\n\
+           zero' : (n : ℕ) (x : D n) → get n x ≡ 0\n\
+           zero' n x = refl\n"
+      in
+      accepts ~options:rewriting
+        (unprojected "{-# NOT_PROJECTION_LIKE get #-}\n");
+      accepts ~options:"{-# OPTIONS --rewriting --no-projection-like #-}\n"
+        (unprojected "");
       refused
         "postulate\n\
         \  f : ℕ → ℕ\n\
