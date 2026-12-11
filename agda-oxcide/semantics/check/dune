@@ -25,6 +25,7 @@
   ../../../.x/fixtures/owned/nat.agda
   ../../../.x/fixtures/owned/own_natural.agda
   ../../../.x/fixtures/owned/recursive_nat.agda
+  ../../../.x/fixtures/owned/scoped_helpers.agda
   ../../../.x/fixtures/owned/sort_shadow.agda
   ../../../.x/fixtures/owned/split_order_fields.agda
   ../../../.x/fixtures/owned/split_order_stuck.agda

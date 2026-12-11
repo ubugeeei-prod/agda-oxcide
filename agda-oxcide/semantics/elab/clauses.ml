@@ -903,15 +903,12 @@ and body e p ctx (rhs : rhs) =
 and finish_body e p ctx (rhs : rhs) =
   let node = rhs.node in
   if node.withs <> [] then (
+    (* An inline continuation carries a where block to the final match. Over
+       an ordinary with, the block scopes over the with-expressions only. *)
     (match node.where_ with
-    | None -> ()
-    | Some (Parse.Local_where _)
-      when List.for_all
-             (fun (item : Parse.with_expr) -> item.inversion <> None)
-             node.withs ->
-        (* Each inline continuation carries the block to the final match. *)
-        ()
-    | Some _ -> unsupported e node.token "a where block on a with clause");
+    | None | Some (Parse.Local_where _) -> ()
+    | Some (Parse.Named_where _) ->
+        unsupported e node.token "a named where module on a with clause");
     e.hooks.with_abstraction e p ctx rhs)
   else (
     node.used <- true;
@@ -924,7 +921,7 @@ and finish_body e p ctx (rhs : rhs) =
         match node.where_ with
         | None -> leaf ctx
         | Some (Parse.Local_where declarations) ->
-            e.hooks.local_block_tree e ctx declarations leaf
+            e.hooks.local_block e ctx declarations leaf
         | Some (Parse.Named_where module_) ->
             let owner = Core.global e.core p.owner in
             let public =

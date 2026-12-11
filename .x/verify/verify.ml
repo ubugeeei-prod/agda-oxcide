@@ -960,6 +960,7 @@ let check_owned_oracle agda ~version =
       "own_natural";
       "index_cycles";
       "abstracted_fields";
+      "scoped_helpers";
     ];
   let rejected = check_owned ~expected:42 "wrong_type" in
   if not (contains rejected "Bool !=< Nat") then
@@ -969,8 +970,8 @@ let check_owned_oracle agda ~version =
     fail "unexpected split order fixture failure";
   print_endline
     "oracle: owned identity, naturals, split order, builtin bindings, index \
-     cycles, and with-abstraction accepted; wrong_type and split_order_stuck \
-     rejected for the expected reasons";
+     cycles, with-abstraction, and where blocks on with clauses accepted; \
+     wrong_type and split_order_stuck rejected for the expected reasons";
   let rejected = owned ^ "/rejected" in
   let sorted directory =
     Sys.readdir directory |> Array.to_list |> List.sort String.compare

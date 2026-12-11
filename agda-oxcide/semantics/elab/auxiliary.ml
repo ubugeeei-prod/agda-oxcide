@@ -172,7 +172,18 @@ let with_ e p ctx (rhs : rhs) =
           in
           [ add 0 row patterns ])
   | ordinary ->
-      let items = List.map (with_item e ctx ~prefix:p.flexible) ordinary in
+      (* Pinned Agda scopes a where block on a with clause over its
+         with-expressions, not over the with-clauses below it. The block's
+         module binds the clause's variables, so a with-expression may not
+         reduce to one of them. *)
+      let infer ~prefix ctx = List.map (with_item e ctx ~prefix) ordinary in
+      let items =
+        match node.where_ with
+        | Some (Parse.Local_where declarations) ->
+            e.hooks.local_block e ctx declarations (fun inner ->
+                infer ~prefix:inner.level inner)
+        | Some (Parse.Named_where _) | None -> infer ~prefix:p.flexible ctx
+      in
       abstract ~captures e p ctx node.token items
         (fun _ inherited _ _ exposed ->
           List.map

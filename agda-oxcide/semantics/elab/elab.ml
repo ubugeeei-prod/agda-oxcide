@@ -277,8 +277,10 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
     {
       local_block_term =
         Declarations.local_block ~shadowing:true ~defer_types:true;
-      local_block_tree =
-        Declarations.local_block ~shadowing:false ~defer_types:true;
+      local_block =
+        (fun e ctx declarations continue ->
+          Declarations.local_block ~shadowing:false ~defer_types:true e ctx
+            declarations continue);
       named_where = Declarations.named_where;
       extended_lambda = Declarations.extended_lambda;
       with_abstraction = Auxiliary.with_;

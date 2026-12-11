@@ -401,4 +401,41 @@ k P f n a b rfl with f n
 ... | just v = stale P {f} n b
 |}
         )
-        "ill-typed pattern after with abstraction: b")
+        "ill-typed pattern after with abstraction: b");
+  it "should scope a where block on a with clause over its expressions"
+    (fun () ->
+      accepts
+        {|
+f : ℕ → ℕ
+f n with g n
+  where
+  g : ℕ → ℕ
+  g m = suc m
+... | zero = zero
+... | suc m = m
+
+f-value : f 3 ≡ 3
+f-value = refl
+|};
+      rejects
+        {|
+f : ℕ → ℕ
+f n with g n
+  where
+  g : ℕ → ℕ
+  g m = suc m
+... | zero = g 0
+... | suc m = m
+|}
+        "not in scope: g";
+      rejects
+        {|
+f : ℕ → ℕ
+f n with it
+  where
+  it : ℕ
+  it = n
+... | zero = zero
+... | suc m = m
+|}
+        "cannot with on a variable bound outside this definition")

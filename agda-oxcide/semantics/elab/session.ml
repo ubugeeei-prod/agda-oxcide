@@ -323,8 +323,9 @@ and hooks = {
     Parse.declaration list ->
     (ctx -> term * value) ->
     term * value;
-  local_block_tree :
-    state -> ctx -> Parse.declaration list -> (ctx -> tree) -> tree;
+  (* A where block on a clause: scoped over its body, or over the
+     expressions of its with-abstraction. *)
+  local_block : 'a. state -> ctx -> Parse.declaration list -> (ctx -> 'a) -> 'a;
   named_where :
     'a.
     state ->
