@@ -1,0 +1,353 @@
+[
+  {
+    "file": "Data/List/Relation/Binary/Disjoint/DecPropositional.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Disjoint/DecSetoid.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Disjoint/Propositional/Properties.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Disjoint/Setoid/Properties.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Prefix/Heterogeneous/Properties.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Prefix/Homogeneous/Properties.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Prefix/Propositional/Properties.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Suffix/Heterogeneous/Properties.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Suffix/Homogeneous/Properties.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Binary/Suffix/Propositional/Properties.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Unary/All/Properties.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Unary/AllPairs/Properties.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Unary/Grouped/Properties.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Unary/Linked/Properties.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Unary/Sorted/TotalOrder/Properties.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Unary/Unique/DecPropositional/Properties.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Unary/Unique/DecSetoid/Properties.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Unary/Unique/Propositional/Properties.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Relation/Unary/Unique/Setoid/Properties.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Sort.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Sort/MergeSort.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/List/Sort/MergeSort/Properties.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/Vec.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/Vec/Bounded.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/Vec/Bounded/Base.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Data/Vec/Bounded/Show.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  },
+  {
+    "file": "Text/Tabular/List.agda",
+    "before": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:89:29: typing: cannot decide whether the constructor here applies: cannot eliminate the reflexive equation x = x without K\n"
+    },
+    "after": {
+      "status": 1,
+      "stdout": "",
+      "stderr": ".x/fixtures/git/standard_library/src/Data/List/Relation/Unary/All/Properties.agda:104:36: typing: (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P xs pxs x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd) !=< (px ∷ pxs) [ there x xs pxs ]= λ-1 P.A.a P.A P.p P (x ∷ xs) (px ∷ pxs) x (lookup P.A.a P.A xs (index P.A.a P.A P.A.a (P.A ≡ x) xs pxs)) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .fst) (lookupAny P.A.a P.A P.p P xs P.A.a (P.A ≡ x) pxs pxs .snd)\n"
+    }
+  }
+]

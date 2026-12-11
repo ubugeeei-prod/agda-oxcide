@@ -30,3 +30,5 @@ the nested constructor and remains stuck, as does the direct axiom-K
 example. These check the selected fragment of proof-relevant
 injectivity. Agda's unifier also handles more general dependent
 telescopes.
+
+[Fixture replay and accepted controls](../bench/history/2026_12_11_dependent_constructor_indices/README.md)
