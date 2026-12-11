@@ -747,6 +747,26 @@ let () =
          postulate inS : I\n\
          {-# BUILTIN SUBIN inS #-}\n"
         "SUBIN does not have the type of the builtin");
+  it "should refuse higher inductive types and unembedded builtin modules"
+    (fun () ->
+      let path =
+        interval
+        ^ "open import Agda.Builtin.Cubical.Path renaming (_≡_ to _≡p_)\n"
+      in
+      rejects ~options:cubical
+        (path ^ "data S¹ : Set where\n  base : S¹\n  loop : base ≡p base\n")
+        "unsupported: higher inductive types";
+      rejects ~options:cubical
+        (path
+       ^ "postulate b : Bool\ndata T : Set where\n  t : T\n  p : b ≡p b\n")
+        "unsupported: higher inductive types";
+      (* Other errors in a constructor type stay errors. *)
+      rejects ~options:cubical
+        (path ^ "data T : Set where\n  t : T\n  u : missing → T\n")
+        "not in scope: missing";
+      rejects "data T : Set where\n  t : T\n  u : t → T\n" "not in scope: t";
+      rejects ~options:cubical "open import Agda.Builtin.Cubical.Glue\n"
+        "unsupported: the builtin module Agda.Builtin.Cubical.Glue");
   it "should declare the Kan operations but refuse them at use" (fun () ->
       rejects ~options:cubical
         (interval

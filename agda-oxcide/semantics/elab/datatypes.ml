@@ -314,12 +314,35 @@ let data e ctx token name params signature constructors =
               List.iter
                 (fun constructor_name ->
                   let mark = Core.meta_count e.core in
-                  let term, constructor_sort =
+                  (* A higher inductive type: a constructor whose type
+                     names an earlier constructor, or builds a path. *)
+                  let higher_inductive () =
+                    unsupported e constructor_name
+                      "higher inductive types (path constructors)"
+                  in
+                  let signature () =
+                    let earlier token =
+                      List.mem (text e token) !names
+                      && Lex.kind e.tokens token = Lex.Name
+                    in
+                    let rec mentions token =
+                      token <= type_.last
+                      && (earlier token || mentions (token + 1))
+                    in
                     match
                       Generalization.signature ~sorts:true
                         ~compile_time:(not (Options.without_k e.options))
                         e inner type_
                     with
+                    | result -> result
+                    | exception (Error _ as error)
+                      when Options.cubical e.options <> `None
+                           && mentions type_.first ->
+                        ignore error;
+                        higher_inductive ()
+                  in
+                  let term, constructor_sort =
+                    match signature () with
                     | term, sort, 0 -> (term, sort)
                     | term, _, _ -> (
                         (* The added hidden arguments are constructor fields.
@@ -354,6 +377,8 @@ let data e ctx token name params signature constructors =
                                    applied to the declared parameters")
                           arguments;
                         fields
+                    | other when path_type e other <> None ->
+                        higher_inductive ()
                     | other ->
                         fail e type_position
                           ("a constructor must build " ^ text e name ^ ", not "
