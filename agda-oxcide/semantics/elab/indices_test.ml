@@ -450,4 +450,35 @@ strings ()
       rejects {|
 grow : (n : ℕ) → n ≡ n + 1 → ⊥
 grow n ()
-|} "n occurs in n + 1")
+|} "n occurs in n + 1");
+  it "should compare a natural literal index with zero and successor" (fun () ->
+      (* Splitting [V 1] excludes [z] by [zero ≠ 1], as in Agda. *)
+      accepts
+        {|
+data V : ℕ → Set where
+  z : V zero
+  s : ∀ {n} → V n → V (suc n)
+f : V 0 → ℕ
+f z = 0
+g : V 1 → ℕ
+g (s z) = 1
+h : V 2 → ℕ
+h (s (s z)) = 2
+|});
+  it "should strip size successors against ∞ and variables" (fun () ->
+      accepts ~options:"{-# OPTIONS --sized-types #-}\n"
+        {|
+open import Agda.Builtin.Size
+data SN : Size → Set where
+  zero : ∀ {i} → SN (↑ i)
+  suc : ∀ {i} → SN i → SN (↑ i)
+f : SN ∞ → ℕ
+f zero = 0
+f (suc n) = suc (f n)
+g : (i : Size) → SN (↑ i) → ℕ
+g i zero = 0
+g i (suc n) = 1
+h : (i : Size) → SN i → ℕ
+h i zero = 0
+h i (suc n) = 1
+|})
