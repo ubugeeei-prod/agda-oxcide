@@ -77,7 +77,22 @@ let count value =
 
 let seconds ns = Printf.sprintf "%.2f s" (ns /. 1e9)
 
-let render ~verification ~compatibility ~serial =
+(* The figures that the dashboard shows, read from validated inputs. *)
+type figures = {
+  modules : int;
+  specs : int;
+  tests : int;
+  cases : int;
+  total : int;
+  accepted : int;
+  revision : string;
+  old : float;
+  now : float;
+  pairs : int;
+  date : string;
+}
+
+let figures ~verification ~compatibility ~serial =
   if integer verification "schema" <> 1 || integer compatibility "schema" <> 1
   then invalid_arg "Dashboard: unsupported schema";
   let modules = integer verification "modules" in
@@ -99,6 +114,35 @@ let render ~verification ~compatibility ~serial =
   if String.length revision < 7 then
     invalid_arg "Dashboard: missing compatibility revision";
   let old, now, pairs = serial_comparison serial in
+  let date = string verification "date" in
+  {
+    modules;
+    specs;
+    tests;
+    cases;
+    total;
+    accepted;
+    revision;
+    old;
+    now;
+    pairs;
+    date;
+  }
+
+let svg
+    {
+      modules;
+      specs;
+      tests;
+      cases;
+      total;
+      accepted;
+      revision;
+      old;
+      now;
+      pairs;
+      date;
+    } =
   let buffer = Buffer.create 8192 in
   let add format = Printf.bprintf buffer format in
   let text ?(class_ = "") x y size content =
@@ -118,7 +162,6 @@ let render ~verification ~compatibility ~serial =
      refinement: open.</desc>\n";
   add
     "<style>svg{background:#fff;color:#17212b;font-family:ui-sans-serif,system-ui,sans-serif}text{fill:currentColor}.muted{fill:#64717d}.number{font-weight:600;letter-spacing:-1px}.rule{stroke:#e4e8eb}.before{fill:#b7c0c8}.after{fill:#007f84}.accent{fill:#007f84}@media(prefers-color-scheme:dark){svg{background:#0d1117;color:#e6edf3}.muted{fill:#93a1ad}.rule{stroke:#29333d}.before{fill:#667582}.after,.accent{fill:#58d1cb}}</style>\n";
-  let date = string verification "date" in
   text ~class_:"number" 28 31 22 "agx";
   text ~class_:"muted" 735 29 12
     ("Verified " ^ String.sub date 0 (min 10 (String.length date)));
@@ -149,3 +192,6 @@ let render ~verification ~compatibility ~serial =
    ^ " modules have tests · Native refinement remains open");
   add "</svg>\n";
   Buffer.contents buffer
+
+let render ~verification ~compatibility ~serial =
+  svg (figures ~verification ~compatibility ~serial)
