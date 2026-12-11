@@ -372,6 +372,16 @@ opened = refl
           assert_eq ~expected:(Error Hir_dump.Depth_limit)
             (Hir_dump.render ~max_depth result))
         [ 0; depth - 1 ]);
+  it "should name each exceeded limit in its message" (fun () ->
+      assert_eq
+        ~expected:
+          [
+            "HIR dump exceeded its byte limit";
+            "HIR dump exceeded its node limit";
+            "HIR dump exceeded its depth limit";
+          ]
+        (List.map Hir_dump.error_message
+           [ Hir_dump.Output_limit; Node_limit; Depth_limit ]));
   it "should accept the exact node and depth limits of a single axiom"
     (fun () ->
       let result = checked "module Demo where\npostulate T : Set\n" in
