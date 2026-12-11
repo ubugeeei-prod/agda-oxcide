@@ -9,7 +9,7 @@ ex08_reject_true_bound_to_definition	reject	rejected	ch19_built_ins/ex08_reject_
 ex09_natural_binding	accept	accepted
 ex10_reject_natural_wrong_shape	reject	rejected	ch19_built_ins/ex10_reject_natural_wrong_shape.agda:14:1: typing: NATURAL needs exactly two constructors
 ex11_reject_natural_rebinding	reject	rejected	ch19_built_ins/ex11_reject_natural_rebinding.agda:15:1: typing: duplicate binding for builtin NATURAL
-ex12_nat_functions	accept	rejected	ch19_built_ins/ex12_nat_functions.agda:24:1: typing: this function does not satisfy the defining equations of the builtin
+ex12_nat_functions	accept	accepted
 ex13_reject_wrong_natplus	reject	rejected	ch19_built_ins/ex13_reject_wrong_natplus.agda:17:1: typing: this function does not satisfy the defining equations of the builtin
 ex14_word64	accept	exhausted	ch19_built_ins/ex14_word64.agda:1:1: resource: literal is outside the supported range
 ex15_integer_binding	accept	unsupported	ch19_built_ins/ex15_integer_binding.agda:19:1: typing: unsupported: STRING bound to a postulate instead of its primitive type

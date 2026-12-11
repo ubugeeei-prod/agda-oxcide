@@ -572,6 +572,57 @@ primitive
         ("data N : Set where\n  z : N\n  s : N → N\n" ^ plus
        ^ "{-# BUILTIN NATPLUS _+_ #-}\n")
         "needs the builtin NATURAL first");
+  it "should accept either recursion argument and summand order for arithmetic"
+    (fun () ->
+      let plus =
+        {|_+_ : N → N → N
+m + z = m
+m + s n = s (m + n)
+{-# BUILTIN NATPLUS _+_ #-}
+|}
+      in
+      let check_times clauses =
+        accepts ~bare:true
+          (nat ^ equality ^ plus ^ "_*_ : N → N → N\n" ^ clauses
+         ^ "{-# BUILTIN NATTIMES _*_ #-}\na : (6 * 7) ≡ 42\na = refl\n")
+      in
+      check_times "z * n = z\ns m * n = (m * n) + n\n";
+      check_times "m * z = z\nm * s n = m + (m * n)\n";
+      check_times "m * z = z\nm * s n = (m * n) + m\n";
+      rejects ~bare:true
+        (nat ^ plus
+       ^ {|bad : N → N → N
+bad m z = z
+bad m (s n) = bad m n + n
+{-# BUILTIN NATTIMES bad #-}
+|}
+        )
+        "does not satisfy the defining equations");
+  it "should accept subtraction that matches the first argument first"
+    (fun () ->
+      accepts ~bare:true
+        (nat ^ equality
+       ^ {|_∸_ : N → N → N
+z ∸ n = z
+s m ∸ z = s m
+s m ∸ s n = m ∸ n
+{-# BUILTIN NATMINUS _∸_ #-}
+a : (7 ∸ 2) ≡ 5
+a = refl
+b : (2 ∸ 7) ≡ 0
+b = refl
+|}
+        );
+      rejects ~bare:true
+        (nat
+       ^ {|bad : N → N → N
+bad z n = z
+bad (s m) z = m
+bad (s m) (s n) = bad m n
+{-# BUILTIN NATMINUS bad #-}
+|}
+        )
+        "does not satisfy the defining equations");
   it "should ensure that division helpers are verified like the other builtins"
     (fun () ->
       let div =

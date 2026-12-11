@@ -33,9 +33,10 @@ let verify_builtin e token kind id =
   in
   let f left right = call id [ left; right ] in
   let m = VRigid (0, []) and n = VRigid (1, []) in
+  let same = Core.convertible core 2 in
   (* The equations are built only once the type is known to fit: applying a
      function of another type to two arguments need not make sense. *)
-  let check result equations =
+  let check result satisfies_equations =
     let type_ =
       Pi
         (Core.explicit "_", Def nat, Pi (Core.explicit "_", Def nat, Def result))
@@ -45,43 +46,47 @@ let verify_builtin e token kind id =
         (Core.convertible core 0 (Core.global core id).type_value
            (Core.eval core [] type_))
     then fail e token "this function does not have the type of the builtin";
-    List.iter
-      (fun (left, right) ->
-        if not (Core.convertible core 2 left right) then
-          fail e token
-            "this function does not satisfy the defining equations of the \
-             builtin")
-      (equations ())
+    if not (satisfies_equations ()) then
+      fail e token
+        "this function does not satisfy the defining equations of the builtin"
   in
   let boolean name = Core.eval core [] (Con (need name)) in
   match kind with
   | Nat_plus ->
-      check nat (fun () -> [ (f zero n, n); (f (suc m) n, suc (f m n)) ])
+      check nat (fun () ->
+          (same (f zero n) n && same (f (suc m) n) (suc (f m n)))
+          || (same (f m zero) m && same (f m (suc n)) (suc (f m n))))
   | Nat_minus ->
       check nat (fun () ->
-          [ (f n zero, n); (f zero (suc m), zero); (f (suc n) (suc m), f n m) ])
+          (* If the second argument is blocked by matching on the first,
+             checking the two constructor forms establishes the same base. *)
+          (same (f n zero) n
+          || (same (f zero zero) zero && same (f (suc n) zero) (suc n)))
+          && same (f zero (suc m)) zero
+          && same (f (suc n) (suc m)) (f n m))
   | Nat_times ->
       let plus = need "NATPLUS" in
+      let step result summand smaller =
+        same result (call plus [ summand; smaller ])
+        || same result (call plus [ smaller; summand ])
+      in
       check nat (fun () ->
-          [ (f zero n, zero); (f (suc m) n, call plus [ n; f m n ]) ])
+          (same (f zero n) zero && step (f (suc m) n) n (f m n))
+          || (same (f m zero) zero && step (f m (suc n)) m (f m n)))
   | Nat_equal ->
       let true_ = boolean "TRUE" and false_ = boolean "FALSE" in
       check (need "BOOL") (fun () ->
-          [
-            (f zero zero, true_);
-            (f zero (suc n), false_);
-            (f (suc m) zero, false_);
-            (f (suc m) (suc n), f m n);
-          ])
+          same (f zero zero) true_
+          && same (f zero (suc n)) false_
+          && same (f (suc m) zero) false_
+          && same (f (suc m) (suc n)) (f m n))
   | Nat_less ->
       let true_ = boolean "TRUE" and false_ = boolean "FALSE" in
       check (need "BOOL") (fun () ->
-          [
-            (f zero zero, false_);
-            (f (suc m) zero, false_);
-            (f zero (suc n), true_);
-            (f (suc m) (suc n), f m n);
-          ])
+          same (f zero zero) false_
+          && same (f (suc m) zero) false_
+          && same (f zero (suc n)) true_
+          && same (f (suc m) (suc n)) (f m n))
   | Nat_div_helper | Nat_mod_helper ->
       (* On four literals the kernel divides instead of running the clauses. *)
       let k = VRigid (0, []) and m = VRigid (1, []) in

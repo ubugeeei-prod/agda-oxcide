@@ -12,6 +12,7 @@ WrongDotPattern.agda	UnequalTerms	typing: this dot pattern is zero, but the posi
 
 # Positivity, termination, and guardedness
 AbstractTermination.agda	TerminationIssue	typing: termination checking failed for f: a recursive call does not decrease any argument
+Issue503.agda	TerminationIssue	typing: termination checking failed for div: a recursive call does not decrease any argument
 BadInductionRecursion1.agda	NotStrictlyPositive	typing: D is not strictly positive, because it occurs in a clause in the definition of D′
 CoinductiveUnitRecord.agda	TerminationIssue	typing: termination checking failed for bad: a recursive call does not decrease any argument
 NotStrictlyPositiveInMutual.agda	NotStrictlyPositive	typing: Cheat is not strictly positive, because it occurs to the left of an arrow
