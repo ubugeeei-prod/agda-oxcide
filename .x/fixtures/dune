@@ -1,1 +1,12 @@
 (dirs owned)
+
+(test
+ (name conformance_test)
+ (modules conformance_test)
+ (libraries agx-exec agx-test unix)
+ (deps
+  manifest.json
+  (universe)
+  (sandbox none))
+ (action
+  (run %{test} ./%{exe:../../agda-oxcide/bin/agx.exe})))
