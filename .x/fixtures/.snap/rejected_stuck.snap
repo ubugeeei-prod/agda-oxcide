@@ -23,3 +23,4 @@ owned/rejected/stuck/rewritten_goal.agda:14:31: typing: n ≡ n !=< n ≡ suc n
 owned/rejected/stuck/string_stuck.agda:9:10: typing: primStringAppend "" s ≡ primStringAppend "" s !=< primStringAppend "" s ≡ s
 owned/rejected/stuck/times_zero.agda:9:11: typing: (n * 0) ≡ (n * 0) !=< (n * 0) ≡ 0
 owned/rejected/stuck/unit_eta.agda:11:12: typing: x ≡ x !=< x ≡ y
+owned/rejected/stuck/update_stale.agda:17:9: typing: 5 ≡ 5 !=< 5 ≡ 0
