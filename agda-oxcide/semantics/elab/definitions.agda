@@ -91,3 +91,27 @@ use-named value = helper value zero
 
 use-named-β : Named.helper (witness zero) (witness zero) zero ≡ zero
 use-named-β = refl
+
+-- Each new binding is visible in the next binding's right-hand side.
+-- Its own right-hand side still reads the surrounding variable.
+record Pair : Set where
+  constructor pair
+  field first second : ℕ
+
+from-pattern : ℕ → ℕ
+from-pattern x =
+  let pair x _ = pair (suc x) zero
+      pair next _ = pair x zero
+  in next
+
+pattern-shadow : ∀ x → from-pattern x ≡ suc x
+pattern-shadow x = refl
+
+from-name : ℕ → ℕ
+from-name x =
+  let x = suc x
+      next = x
+  in next
+
+name-shadow : ∀ x → from-name x ≡ suc x
+name-shadow x = refl

@@ -4,6 +4,38 @@ open Source_cases
 
 let () =
   describe "definitions" @@ fun it ->
+  it "should use each let definition in the very next binding" (fun () ->
+      let source =
+        {|
+record Pair : Set where
+  constructor pair
+  field first second : ℕ
+
+from-pattern : ℕ → ℕ
+from-pattern x =
+  let pair x _ = pair (suc x) zero
+      pair next _ = pair x zero
+  in next
+
+from-name : ℕ → ℕ
+from-name x =
+  let x = suc x
+      next = x
+  in next
+|}
+      in
+      Source_cases.accepts
+        (source
+       ^ {|
+pattern-proof : from-pattern 4 ≡ 5
+pattern-proof = refl
+name-proof : from-name 4 ≡ 5
+name-proof = refl
+|}
+        );
+      Source_cases.rejects
+        (source ^ "wrong : from-pattern 4 ≡ 4\nwrong = refl\n")
+        "!=<");
   it "should infer a let pattern's parameters from its use" (fun () ->
       let declarations =
         {|

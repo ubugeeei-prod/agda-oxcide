@@ -275,16 +275,34 @@ let let_pattern e ctx name (clause : Parse.clause) =
   | Some { entity = Constructors _; _ } -> lookup ctx name < 0
   | _ -> false
 
+(* Scope declarations are prepended to [defined]. Hide only the new names
+   that shadow context variables, and preserve their slots for references. *)
+let after_let_group e ctx before =
+  if not e.shadowing then ctx
+  else
+    let rec shadows hidden = function
+      | names when names == before -> hide hidden ctx
+      | name :: names ->
+          let hidden = if lookup ctx name < 0 then hidden else name :: hidden in
+          shadows hidden names
+      | [] -> raise (Internal "let declaration scope")
+    in
+    shadows [] e.defined
+
 let rec define_clauses e ctx clauses (on_anonymous @ local) =
   match clauses with
   | [] -> ()
   | (token, (clause : Parse.clause), first) :: following -> (
+      let before = e.defined in
       match lhs_root first with
       | None -> fail e token "an ellipsis needs a preceding with clause"
       | Some (name, head) when let_pattern e ctx name clause ->
           (* Consecutive bindings can destructure with the same constructor. *)
           pattern_binding e ctx head clause;
-          define_clauses e ctx following on_anonymous
+          if following <> [] then
+            define_clauses e
+              (after_let_group e ctx before)
+              following on_anonymous
       | Some (name, head) ->
           let plain_underscore =
             match first with Lhs_name ("_", _, []) -> true | _ -> false
@@ -318,7 +336,8 @@ let rec define_clauses e ctx clauses (on_anonymous @ local) =
                 let id = infer_definition e ctx name head clause in
                 if name = "_" then on_anonymous head id)
               else fail e head ("missing type signature for " ^ name));
-          define_clauses e ctx rest on_anonymous)
+          if rest <> [] then
+            define_clauses e (after_let_group e ctx before) rest on_anonymous)
 
 let declare_signature e ctx ~postulate name (type_ : Parse.expr) =
   let mark = Core.meta_count e.core in
