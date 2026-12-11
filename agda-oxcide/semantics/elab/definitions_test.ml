@@ -238,4 +238,9 @@ id : B → B
 id x = x
 one : id 1 ≡ 1
 one = refl
-|})
+|});
+  it "should reject a definition resumed after another declaration" (fun () ->
+      rejects "f : ℕ\nf = 0\ng : ℕ\ng = 0\nf = 1\n" "duplicate definition of f");
+  it "should require a signature for a let definition by clauses" (fun () ->
+      rejects "x : ℕ\nx = let f zero = 1\n        f (suc n) = n\n    in f 2\n"
+        "missing type signature for f")

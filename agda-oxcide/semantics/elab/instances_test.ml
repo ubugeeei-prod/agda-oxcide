@@ -491,7 +491,10 @@ postulate
       rejects "instance\n  _ : ℕ\n  _ = 0\n"
         "unsupported: an anonymous instance declaration";
       rejects "k : ℕ\ninstance\n  k = 0\n"
-        "unsupported: an instance with a signature outside its block");
+        "unsupported: an instance with a signature outside its block";
+      (* Pinned Agda warns that the block has no effect here. *)
+      rejects "instance\n  data X : Set where\n"
+        "unsupported: this declaration in an instance block");
   it "should use the instance fields of record variables" (fun () ->
       let generator =
         {|
@@ -549,4 +552,93 @@ found = it
         membership;
       rejects ~options:"{-# OPTIONS --backtracking-instance-search #-}\n"
         (membership ^ "missing : 5 ∈ (1 ∷ [])\nmissing = it\n")
-        "no instance found")
+        "no instance found");
+  it "should search under the hidden binders of an instance goal" (fun () ->
+      accepts
+        {|
+record Default (A : Set) : Set where
+  field default : A
+
+instance
+  dFun : {A : Set} → Default (A → ℕ)
+  dFun = record { default = λ _ → 1 }
+
+use : {{d : {A : Set} → Default (A → ℕ)}} → ℕ
+use {{d}} = Default.default (d {ℕ}) 0
+
+hiddenGoal : use ≡ 1
+hiddenGoal = refl
+|});
+  it "should refuse an instance goal that has no class head" (fun () ->
+      rejects "f : {{n : ℕ → ℕ}} → ℕ\nf {{n}} = n 0\ng : ℕ\ng = f\n"
+        "instance search needs a goal whose type is a datatype, record, \
+         postulate, or variable";
+      rejects "f : {{s : Set}} → ℕ\nf = 0\ng : ℕ\ng = f\n"
+        "instance search needs a goal whose type is a datatype, record, \
+         postulate, or variable");
+  it "should let each overlap pragma prefer the more specific instance"
+    (fun () ->
+      let overlapping =
+        {|
+record D (A : Set) : Set where
+  field v : ℕ
+it : {A : Set} → {{A}} → A
+it {{x}} = x
+instance
+  general : {A : Set} → D A
+  general = record { v = 0 }
+  specific : D ℕ
+  specific = record { v = 1 }
+|}
+      in
+      List.iter
+        (fun pragma ->
+          accepts
+            (overlapping ^ "{-# " ^ pragma
+           ^ " specific #-}\n\
+              pick : D.v (it {D ℕ}) ≡ 1\n\
+              pick = refl\n\
+              other : D.v (it {D Bool}) ≡ 0\n\
+              other = refl\n"))
+        [ "OVERLAPPING"; "OVERLAPS"; "INCOHERENT" ];
+      accepts
+        (overlapping
+       ^ "{-# INCOHERENT general #-}\npick : D.v (it {D ℕ}) ≡ 1\npick = refl\n"
+        ));
+  it "should consider only unqualified instances when asked" (fun () ->
+      let qualified =
+        {|
+record D (A : Set) : Set where
+  field v : ℕ
+it : {A : Set} → {{A}} → A
+it {{x}} = x
+module M where
+  instance
+    i : D ℕ
+    i = record { v = 1 }
+
+|}
+      in
+      let options = "{-# OPTIONS --no-qualified-instances #-}\n" in
+      rejects ~options
+        (qualified ^ "pick : D ℕ\npick = it\n")
+        "no instance found for D";
+      accepts ~options (qualified ^ "open M\npick : D ℕ\npick = it\n");
+      accepts (qualified ^ "pick : D ℕ\npick = it\n"));
+  it "should search for an erased instance argument when it is applied"
+    (fun () ->
+      let erased =
+        {|
+record D (A : Set) : Set where
+  field v : ℕ
+instance
+  i : D ℕ
+  i = record { v = 1 }
+f : (A : Set) → .{{D A}} → ℕ
+f _ = 0
+g : ℕ
+g = f ℕ
+|}
+      in
+      accepts erased;
+      rejects (erased ^ "h : ℕ\nh = f Bool\n") "no instance found for D Bool")
