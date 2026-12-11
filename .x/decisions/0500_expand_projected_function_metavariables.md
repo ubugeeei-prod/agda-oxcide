@@ -1,4 +1,4 @@
-# 0498 Expand a projected metavariable of a function type into a record
+# 0500 Expand a projected metavariable of a function type into a record
 
 `Categories.Functor.Construction.Constant` defines
 `constˡ c = const c ※ idF`. The implicit category `D₁` of `_※_` is fixed
