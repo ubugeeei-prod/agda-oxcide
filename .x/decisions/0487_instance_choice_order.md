@@ -64,9 +64,18 @@ These differences were reported by the instance lane and come from its
 reading of Agda's source. This record has not reproduced them with pinned
 Agda. Whether Agda is order-independent when its overlap relation is
 transitive remains an open question. So `order-independent` is a property
-of the model's rule, not a guarantee about Agda or agx. A conformance test
-of the evaluated cases belongs in `instances_test.ml`. It should use only
-cases where the two rules agree.
+of the model's rule, not a guarantee about Agda or agx.
+
+## Conformance test
+
+The `instances_test.ml` case "should choose instances as the instance
+choice model in either order" uses only cases where the two rules agree.
+An `OVERLAPPABLE` general instance loses to a specific one whichever is
+declared first. A second specific instance makes the goal ambiguous,
+since the rule does not settle two specific candidates. Pinned Agda 2.8.0
+accepts the first two programs and rejects the third with unsolved
+constraints. This is a conformance test on three programs, not a
+refinement proof about `instances.ml`.
 
 agx rejected one form that pinned Agda 2.8.0 accepts. In a parameterized
 module it could not infer the type of `none ≡ ambiguous` from the

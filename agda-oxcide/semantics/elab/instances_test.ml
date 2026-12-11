@@ -467,6 +467,23 @@ postulate
       rejects (general ^ "pick : D ℕ\npick = it\n") "ambiguous instances";
       accepts
         (general ^ "{-# OVERLAPPABLE anything #-}\npick : D ℕ\npick = it\n"));
+  (* Conformance with InstanceExamples in instances.agda (record 0487), on
+     cases where its order-independent rule and Agda's incremental overlap
+     resolution agree: an overlapping candidate wins in either declaration
+     order, and does not settle two other candidates that both fit. *)
+  it "should choose instances as the instance choice model in either order"
+    (fun () ->
+      let declare candidates =
+        classes ^ "postulate\n  D : Set → Set\n  instance\n" ^ candidates
+        ^ "{-# OVERLAPPABLE anything #-}\npick : D ℕ\npick = it\n"
+      in
+      let anything = "    anything : {a : Set} → D a\n" in
+      let numbers = "    numbers : D ℕ\n" in
+      accepts (declare (anything ^ numbers));
+      accepts (declare (numbers ^ anything));
+      rejects
+        (declare (anything ^ numbers ^ "    others : D ℕ\n"))
+        "ambiguous instances");
   it "should name the forms of an instance block that are not supported"
     (fun () ->
       (* Pinned Agda accepts both. They are refused as unsupported rather
