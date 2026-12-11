@@ -196,6 +196,19 @@ data Bad : Set where
         "E is not strictly positive, because it occurs in the first argument \
          of k in the first argument of N in the type of the constructor e in \
          the definition of E";
+      (* The parameters keep their occurrences; the later indices are
+         forgotten. *)
+      rejects ~options
+        (sized
+           "data N (A : Set) : Size → ℕ → Set where\n\
+           \  z : {i : Size} {n : ℕ} → A → N A (↑ i) n\n\
+            data E : Set where\n\
+           \  e : N E ∞ 0 → E\n\
+            data F : Set where\n\
+           \  f : N ℕ (k F) 0 → F\n")
+        "F is not strictly positive, because it occurs in the first argument \
+         of k in the second argument of N in the type of the constructor f in \
+         the definition of F";
       (* The first field of each constructor stands for the size, so its type
          is not read. Pinned Agda accepts this, and the proof of ⊥ below. *)
       accepts ~options
