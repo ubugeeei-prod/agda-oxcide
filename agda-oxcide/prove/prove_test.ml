@@ -1,5 +1,6 @@
 let describe, require, equal_int = Test.(describe, require, equal_int)
 let equal_string, same, fail = Test.(equal_string, same, fail)
+let assert_eq, invalid_argument = Test.(assert_eq, invalid_argument)
 
 let () =
   describe "prove" @@ fun it ->
@@ -82,4 +83,42 @@ let () =
       in
       require
         (Result.is_ok (Check.run completed))
-        "constructor-clause proof edits failed source rechecking")
+        "constructor-clause proof edits failed source rechecking");
+  it "should reject negative search and goal limits" (fun () ->
+      let source = Source.of_string "x : Set₁\nx = Set\n" in
+      invalid_argument (fun () -> ignore (Prove.run ~max_search:(-1) source));
+      invalid_argument (fun () -> ignore (Prove.run ~max_goals:(-1) source)));
+  it "should spend exactly the search steps of introduction and assumption"
+    (fun () ->
+      let source = Source.of_string "id : (A : Set) → A → A\nid = ?" in
+      (match Prove.run ~max_search:5 source with
+      | Ok result -> equal_int ~expected:0 result.remaining_search
+      | Error diagnostic -> fail diagnostic.message);
+      match Prove.run ~max_search:4 source with
+      | Error diagnostic ->
+          assert_eq ~expected:Check.Resource diagnostic.kind;
+          equal_string ~expected:"proof search or output budget exhausted"
+            diagnostic.message
+      | Ok _ -> fail "a search past its step budget succeeded");
+  it "should bound the number of searched goals" (fun () ->
+      let source =
+        Source.of_string
+          "a : (A : Set) → A → A\na = ?\nb : (A : Set) → A → A\nb = ?\n"
+      in
+      (match Prove.run ~max_goals:2 source with
+      | Ok result -> equal_int ~expected:2 (List.length result.solutions)
+      | Error diagnostic -> fail diagnostic.message);
+      match Prove.run ~max_goals:1 source with
+      | Error diagnostic -> assert_eq ~expected:Check.Resource diagnostic.kind
+      | Ok _ -> fail "a search past its goal budget succeeded");
+  it "should render implicit binders and avoid taken generated names" (fun () ->
+      equal_string ~expected:"λ {x1} → x1"
+        (solution "f : (A : Set) → {x : A} → A\nf A = ?");
+      equal_string ~expected:"λ x1' → x1'"
+        (solution "g : (x1 : Set) → x1 → x1\ng x1 = ?"));
+  it "should never publish an assumption hidden by a shadowing binder"
+    (fun () ->
+      match prove "s : (A B : Set) → A → B → A\ns A B x = λ x → ?" with
+      | Error diagnostic ->
+          equal_string ~expected:"unsolved goal" diagnostic.message
+      | Ok _ -> fail "a shadowed variable was published as a solution")
