@@ -240,25 +240,25 @@ let pending ~directory =
           | name ->
               if !remaining = 0 then fail directory "too many proposal entries";
               decr remaining;
-              let path = Filename.concat directory name in
-              let paths =
-                match lstat path with
-                | Some { st_kind = Unix.S_DIR; _ } when component name ->
-                    if depth = max_depth then
-                      fail path "proposal directory is too deep";
-                    let prefix = prefix ^ name ^ "/" in
-                    if String.length prefix > max_path then
-                      fail path "proposal directory path is too long";
-                    walk (depth + 1) prefix path paths
-                | Some { st_kind = Unix.S_REG; _ } -> (
-                    match staged_path ~prefix name with
-                    | Some path -> path :: paths
-                    | None -> paths)
-                | _ -> paths
-              in
-              entries paths
+              entries (visit depth prefix directory name paths)
         in
         entries paths)
+  (* Descend into a proposal subdirectory or collect a staged record. Other
+     entries, including symbolic links, are skipped. *)
+  and visit depth prefix directory name paths =
+    let path = Filename.concat directory name in
+    match lstat path with
+    | Some { st_kind = Unix.S_DIR; _ } when component name ->
+        if depth = max_depth then fail path "proposal directory is too deep";
+        let prefix = prefix ^ name ^ "/" in
+        if String.length prefix > max_path then
+          fail path "proposal directory path is too long";
+        walk (depth + 1) prefix path paths
+    | Some { st_kind = Unix.S_REG; _ } -> (
+        match staged_path ~prefix name with
+        | Some path -> path :: paths
+        | None -> paths)
+    | _ -> paths
   in
   match find_directory ~create:false directory with
   | None -> []
