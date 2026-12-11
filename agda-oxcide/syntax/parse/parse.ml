@@ -32,14 +32,23 @@ let split_inversion cursor written ~missing =
   | _ when arrow written -> fail_at written.first missing
   | _ -> (written, None)
 
-(* The telescope of a module: parameters, and between them [(open M e)],
-   which opens a module for the parameters after it and for the body. *)
+(* The telescope of a module: parameters, and between them [(open M e)] or
+   [(let open M e)], which opens a module for the parameters after it and
+   for the body. *)
 let rec module_telescope cursor =
   let params = ref (parameters cursor) in
-  while
-    kind cursor = Lex.Left_paren && matches cursor (cursor.position + 1) "open"
-  do
-    ignore (take cursor);
+  let local declaration =
+    {
+      visibility = Explicit;
+      names = [];
+      type_ = None;
+      irrelevant = false;
+      erasure = None;
+      pattern = None;
+      local = Some declaration;
+    }
+  in
+  let opening () =
     let first = take cursor in
     let name =
       if kind cursor = Lex.Name then qualified_name cursor
@@ -47,22 +56,34 @@ let rec module_telescope cursor =
     in
     let arguments = module_arguments cursor in
     let directive = directive cursor in
-    expect cursor Lex.Right_paren;
-    params :=
-      !params
-      @ [
-          {
-            visibility = Explicit;
-            names = [];
-            type_ = None;
-            irrelevant = false;
-            erasure = None;
-            pattern = None;
-            local =
-              Some { token = first; decl = Open { name; arguments; directive } };
-          };
-        ]
-      @ parameters cursor
+    { token = first; decl = Open { name; arguments; directive } }
+  in
+  let running = ref true in
+  while !running do
+    if
+      kind cursor = Lex.Left_paren
+      && matches cursor (cursor.position + 1) "open"
+    then (
+      ignore (take cursor);
+      let opened = opening () in
+      expect cursor Lex.Right_paren;
+      params := !params @ [ local opened ] @ parameters cursor)
+    else if starts_parenthesized cursor "let" then (
+      ignore (take cursor);
+      ignore (take cursor);
+      let declarations = block cursor declaration in
+      if declarations = [] then fail cursor "expected a module opening";
+      expect cursor Lex.Right_paren;
+      List.iter
+        (fun declaration ->
+          match declaration.decl with
+          | Open _ -> ()
+          | _ ->
+              fail_at declaration.token
+                "expected a module opening in the telescope")
+        declarations;
+      params := !params @ List.map local declarations @ parameters cursor)
+    else running := false
   done;
   !params
 

@@ -544,6 +544,36 @@ two = Set
       ] ->
           ()
       | _ -> fail "the telescope did not keep the open declaration in its place");
+  it "should read a let opening in a module telescope like an opening"
+    (fun () ->
+      (match
+         declarations
+           "module T where\n\
+            module M (A : Set) (let open N A; open O) (y : A) where\n"
+       with
+      | [
+       {
+         decl =
+           Parse.Module
+             {
+               params =
+                 [
+                   { local = None; _ };
+                   { local = Some { decl = Parse.Open _; _ }; _ };
+                   { local = Some { decl = Parse.Open _; _ }; _ };
+                   { local = None; _ };
+                 ];
+               _;
+             };
+         _;
+       };
+      ] ->
+          ()
+      | _ -> fail "the let openings were not kept in their place");
+      rejects "module T where\nmodule M (let x = y) where\n"
+        "expected a module opening in the telescope";
+      rejects "module T where\nmodule M (let) where\n"
+        "expected a module opening");
   it "should ensure that pattern synonyms keep their parameters" (fun () ->
       (match declarations "pattern yes a = true because ofʸ a" with
       | [

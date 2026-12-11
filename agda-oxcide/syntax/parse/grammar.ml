@@ -813,5 +813,6 @@ and module_arguments cursor =
   List.rev !arguments
 
 and parameters cursor =
-  (* Declaration telescopes also allow bare and hidden untyped names. *)
-  binders cursor
+  (* Declaration telescopes also allow bare and hidden untyped names. A
+     module's telescope continues after [(let open M e)]. *)
+  binders ~stop_at_let:true cursor
