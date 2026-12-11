@@ -75,6 +75,30 @@ w = primWord64FromNat 4611686018427387904
             message
       | Error diagnostic -> fail diagnostic.message
       | Ok _ -> fail "an out-of-range natural checked as a word");
+  it "should exhaust the literal range instead of wrapping Nat arithmetic"
+    (fun () ->
+      let prelude =
+        "open import Agda.Builtin.Nat\n\
+         open import Agda.Builtin.Bool\n\
+         open import Agda.Builtin.Equality\n"
+      in
+      List.iter
+        (fun claim ->
+          match check (prelude ^ "wrong : " ^ claim ^ "\nwrong = refl\n") with
+          | Error diagnostic ->
+              Test.assert_eq ~expected:Check.Resource diagnostic.kind;
+              equal_string ~expected:"literal is outside the supported range"
+                diagnostic.message
+          | Ok _ -> fail ("a wrapped natural proved " ^ claim))
+        [
+          "4611686018427387903 + 1 ≡ 0";
+          "suc 4611686018427387903 ≡ 0";
+          "4294967296 * 4294967296 ≡ 0";
+          "(4611686018427387904 < 1) ≡ true";
+        ];
+      match check (prelude ^ "floor : 0 - 1 ≡ 0\nfloor = refl\n") with
+      | Ok _ -> ()
+      | Error diagnostic -> fail diagnostic.message);
   it "should charge string primitive work against the step budget" (fun () ->
       let text =
         "open import Agda.Builtin.String\n" ^ "payload : String\npayload = \""
