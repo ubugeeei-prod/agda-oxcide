@@ -191,16 +191,16 @@ let compose ~first ~second =
                     let value = max left right in
                     if value > old then
                       Bytes.unsafe_set codes column (Char.unsafe_chr value)));
-          let flush column =
+          let emit_column column =
             emit column (decode (Char.code (Bytes.unsafe_get codes column)));
             Bytes.unsafe_set codes column '\000'
           in
-          if !count = 1 then flush touched.(0) [@nontail]
+          if !count = 1 then emit_column touched.(0) [@nontail]
           else if !count > 1 then (
             let sorted = Array.sub touched 0 !count in
             Array.sort Int.compare sorted;
             for slot = 0 to !count - 1 do
-              flush sorted.(slot)
+              emit_column sorted.(slot)
             done))
 
 let equal left right =
