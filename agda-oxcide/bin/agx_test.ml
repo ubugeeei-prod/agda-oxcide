@@ -1006,4 +1006,48 @@ int main(void) { return agx_entry() == 42 ? 0 : 1; }
       let lines =
         List.filter (( <> ) "") (String.split_on_char '\n' result.stderr)
       in
-      equal_int ~expected:65 (List.length lines))
+      equal_int ~expected:65 (List.length lines));
+  it "should read empty, special, oversized, and unreadable inputs" (fun () ->
+      Exec.with_directory (fun directory ->
+          let path name = Filename.concat directory name in
+          write (path "Empty.agda") "";
+          containing (run_with_exit 0 [ "check"; path "Empty.agda" ]).stdout
+            "(0 definitions)";
+          containing (run_with_exit 0 [ "check"; "/dev/null" ]).stdout
+            "(0 definitions)";
+          write (path "Root.agda") "module Root where\nopen import Lib\n";
+          write (path "Lib.agda") "";
+          containing (run_with_exit 0 [ "check"; path "Root.agda" ]).stdout
+            "(0 definitions)";
+          write (path "Lib.agda") ("module Lib where\n" ^ String.make 64 '\n');
+          let limited =
+            run_with_exit 3 [ "check"; "--max-bytes"; "64"; path "Root.agda" ]
+          in
+          equal_string ~expected:"" limited.stdout;
+          Unix.chmod (path "Lib.agda") 0o000;
+          let denied =
+            Fun.protect
+              ~finally:(fun () -> Unix.chmod (path "Lib.agda") 0o600)
+              (fun () -> run_with_exit 4 [ "check"; path "Root.agda" ])
+          in
+          containing denied.stderr "Permission denied"));
+  it "should withhold the executable when the host linker fails" (fun () ->
+      Exec.with_directory (fun directory ->
+          let bin = Filename.concat directory "bin" in
+          Unix.mkdir bin 0o700;
+          Unix.symlink "/usr/bin/false" (Filename.concat bin "cc");
+          let environment =
+            Unix.environment () |> Array.to_list
+            |> List.filter (fun value ->
+                   not (String.starts_with ~prefix:"PATH=" value))
+            |> fun retained -> Array.of_list (("PATH=" ^ bin) :: retained)
+          in
+          let output = Filename.concat directory "program" in
+          let good = "open import Agda.Builtin.Nat\nmain : Nat\nmain = 42\n" in
+          let failed =
+            run_with_exit ~environment ~input:good 4
+              [ "build"; "-o"; output; "-" ]
+          in
+          containing failed.stderr "host cc exited with status 1";
+          require (not (Sys.file_exists output)) "failed link was published";
+          equal_int ~expected:1 (Array.length (Sys.readdir directory))))
