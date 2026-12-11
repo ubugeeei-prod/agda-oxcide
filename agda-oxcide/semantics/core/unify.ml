@@ -737,9 +737,8 @@ and unify_spine st solving level left right =
 (* Compare two stuck applications of the same function argument by
    argument, skipping the arguments it never uses. Upstream [compareElims]
    ignores such a [Nonvariant] argument, so [f n ?m = f n k] leaves [?m]
-   open when no clause of [f] uses its second argument. Equal arguments are
-   still compared: erased evidence on one side can solve an irrelevant goal
-   on the other. *)
+   open when no clause of [f] uses its second argument. An erased argument can
+   still supply checked evidence for an irrelevant goal on the other side. *)
 and unify_stuck_spines st solving level id left right =
   if left != right then
     let nonvariant = nonvariant_arguments st id in
@@ -750,10 +749,16 @@ and unify_stuck_spines st solving level id left right =
         | [], [] -> 0
         | EApp left :: left_rest, EApp right :: right_rest ->
             let position = go left_rest right_rest in
-            if
-              position >= max_polarity_arguments
-              || nonvariant land (1 lsl position) = 0
-            then unify st solving level left right;
+            (if
+               position >= max_polarity_arguments
+               || nonvariant land (1 lsl position) = 0
+             then unify st solving level left right
+             else if solving then
+               match (left, right) with
+               | VDef (left, left_spine), VDef (right, right_spine)
+                 when left = erased && right = erased ->
+                   reuse_erased_evidence st level left_spine right_spine
+               | _ -> ());
             position + 1
         | EProj (left, _) :: left_rest, EProj (right, _) :: right_rest ->
             if left <> right then raise Mismatch;

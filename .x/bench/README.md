@@ -564,3 +564,11 @@ Both development builds check 2,099 definitions in the pinned
 median retired instructions were 2,951.5 million before and 2,957.0 million
 after. Median peak RSS was 86.4 MiB before and 86.7 MiB after.
 [Decision and corpus comparison](../decisions/0512_primitive_sort_scope.md)
+
+## Reusing erased evidence in stuck calls
+
+Both development builds check 2,099 definitions in the pinned
+`Data/Nat/Properties.agda`. Over eleven alternating pairs on Darwin arm64,
+median retired instructions were 2,926.5 million before and 2,926.7 million
+after. Median peak RSS was 86.8 MiB before and 86.7 MiB after.
+[Decision and benchmark details](../decisions/0516_reuse_nonvariant_erased_evidence.md)
