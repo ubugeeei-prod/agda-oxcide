@@ -64,6 +64,8 @@ let create ?(max_documents = 128) ?(max_uris = 4096)
     bytes = 0;
   }
 
+let max_steps workspace = workspace.max_steps
+
 let uri_source uri =
   if String.length uri > 8192 then raise (Resource_exhausted Uri_bytes);
   if uri = "" || not (Utf8.valid uri) then invalid_arg "Workspace: invalid URI";
@@ -234,5 +236,3 @@ let statistics document =
     checks = Incremental.executions document.checked;
     proofs = Incremental.executions document.proved;
   }
-
-let max_steps workspace = workspace.max_steps

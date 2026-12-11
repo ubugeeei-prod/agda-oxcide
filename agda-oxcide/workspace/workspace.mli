@@ -15,6 +15,7 @@ val create :
     steps per check/proof query. Query caches have additional bounded overhead. *)
 
 val max_steps : t -> int
+(** The checking step budget of each check or proof query. *)
 
 (** {1 Document lifecycle}
 
