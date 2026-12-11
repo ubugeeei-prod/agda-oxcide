@@ -170,9 +170,9 @@ let cases =
       [ ".x/fixtures/git/standard_library/src" ],
       Check
         (Error
-           ".x/fixtures/git/standard_library/src/Data/Integer/Properties.agda:1344:15: \
-            typing: unsolved metavariable: this implicit argument cannot be \
-            inferred\n") );
+           ".x/fixtures/git/standard_library/src/Data/Integer/Properties.agda:1725:1: \
+            typing: incomplete pattern matching: no clause covers (pos 0) \
+            (negsuc _) (k) (_) (_)\n") );
     ( ".x/fixtures/git/standard_library/src/Data/Record.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check

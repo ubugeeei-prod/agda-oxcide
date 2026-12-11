@@ -200,6 +200,91 @@ f = g _
       rejects
         (selection "(select c r)" "select c (select c r)")
         "unsolved metavariable");
+  (* The conformance programs of record 0525. Pinned Agda 2.8.0 gives the
+     same answer to each. *)
+  it "should invert a blocked call only through its single candidate clause"
+    (fun () ->
+      let three =
+        "data Three : Set where a b c : Three\n\n\
+         f : ℕ → Three\n\
+         f zero = a\n\
+         f (suc n) = b\n\n\
+         two : ℕ → Three\n\
+         two zero = a\n\
+         two (suc n) = two n\n\n\
+         h : ℕ → Three\n\
+         h zero = a\n\
+         h (suc n) = two n\n"
+      in
+      let goal type_ = three ^ "x : " ^ type_ ^ "\nx = refl\n" in
+      accepts (goal "f _ ≡ a");
+      (* The successor clause is the candidate, and [n] stays free. *)
+      rejects (goal "f _ ≡ b") "unsolved metavariable";
+      (* Both clauses can return [a]: the recursive one has an unknown head. *)
+      rejects (goal "two _ ≡ a") "unsolved metavariable";
+      rejects (goal "h _ ≡ a") "unsolved metavariable";
+      rejects (goal "f _ ≡ c") "!=<";
+      (* The unknown clause is the only candidate. It unfolds to [two _n],
+         which waits for [_n]. *)
+      rejects (goal "h _ ≡ b") "unsolved metavariable";
+      (* A single-clause function is unfolded, as upstream's [reduceHead]
+         does, so [k n] has the head [c]. *)
+      rejects
+        (three
+       ^ "k : ℕ → Three\n\
+          k _ = c\n\n\
+          g : ℕ → Three\n\
+          g zero = a\n\
+          g (suc n) = k n\n\n\
+          x : g _ ≡ b\n\
+          x = refl\n")
+        "!=<";
+      accepts
+        (three
+       ^ "k : ℕ → Three\n\
+          k _ = c\n\n\
+          g : ℕ → Three\n\
+          g zero = a\n\
+          g (suc n) = k n\n\n\
+          x : g _ ≡ a\n\
+          x = refl\n"));
+  it "should rule out an instance that makes a postponed equation fail"
+    (fun () ->
+      (* [_%_] reduces to [mod-helper], so [?m % ?o = o % (p * m)] waits.
+         As upstream's [checkCandidateForMeta], each candidate for the
+         irrelevant [NonZero ?o] retries it, which rules out
+         [NonZero (p * m)]. *)
+      accepts
+        {|
+open import Agda.Builtin.Unit using (⊤)
+
+T : Bool → Set
+T true = ⊤
+T false = ⊥
+
+not-zero : ℕ → Bool
+not-zero zero = false
+not-zero (suc _) = true
+
+record NonZero (n : ℕ) : Set where
+  field nonZero : T (not-zero n)
+
+instance
+  suc-nonzero : ∀ {n} → NonZero (suc n)
+  suc-nonzero = _
+
+infixl 7 _%_
+_%_ : (dividend divisor : ℕ) .{{_ : NonZero divisor}} → ℕ
+m % suc n = m + n
+
+postulate
+  lemma : ∀ m n .{{_ : NonZero n}} → m % n ≡ m * n
+  %-congˡ : ∀ {m n o} .{{_ : NonZero o}} → m ≡ n → m % o ≡ n % o
+
+test : ∀ m p o .{{_ : NonZero m}} .{{_ : NonZero (p * m)}} →
+       o % (p * m) % m ≡ o * (p * m) % m
+test m p o = %-congˡ (lemma o (p * m))
+|});
 
   it "should infer the unique enum argument from a blocked type" (fun () ->
       let declarations =
@@ -266,7 +351,9 @@ explicit = make {first} {on}
       accepts source;
       rejects
         (source ^ "invalid : Front Impossible\ninvalid = make\n")
-        "unsolved metavariable");
+        (* Pinned Agda 2.8.0 inverts [Shape] and reports
+           [Pick _f != Impossible]. *)
+        "!=<");
   it "should leave two inputs with the same datatype head ambiguous" (fun () ->
       rejects
         (nominal_family
@@ -760,7 +847,8 @@ bad n = probe n _
       (* Upstream leaves these open. *)
       rejects "x : ∀ m → _ + suc m ≡ suc m\nx m = refl\n" "unsolved";
       rejects "x : ∀ m → _ + (m + m) ≡ m + m\nx m = refl\n" "unsolved";
-      rejects "x : ∀ m n → _ + m ≡ n\nx m n = refl\n" "unsolved");
+      (* Pinned Agda 2.8.0 inverts [_+_] here and reports [m != n]. *)
+      rejects "x : ∀ m n → _ + m ≡ n\nx m n = refl\n" "!=<");
   (* Conformance with PatternFragment in core/unify.agda (record 0446): a
      metavariable is solved from a spine of distinct variables and a
      right-hand side that mentions only them. A constructor in the spine,

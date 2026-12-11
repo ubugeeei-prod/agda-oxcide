@@ -53,3 +53,9 @@ The model omits further arguments that are not fixed, other heads,
 clauses that match deeper than one constructor, and how definitional
 equality is decided. This is a specification proof and a conformance test
 on three programs. It is not a refinement proof about `unify.ml`.
+
+## Later
+
+[0550](0550_injectivity_inversion_in_unify.md) replaces `constructor_headed`
+and `returns_distinct_head` with upstream's `useInjectivity`, which covers
+this case.

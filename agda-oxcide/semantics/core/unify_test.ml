@@ -1002,30 +1002,6 @@ let () =
       Unify.equate st 2 suffix_hole goal;
       assert_eq ~expected:None (Unify.retry st);
       assert_eq ~expected:[] (postponed st));
-  it "should recognize a fixed remainder result only for a literal accumulator"
-    (fun () ->
-      let st = create () in
-      let add name tree builtin =
-        add_global st ~name ~type_:set ~type_value:set_value
-          (Function { tree; constant = None; builtin })
-      in
-      let helper = add "mod-helper" None (Some Nat_mod_helper) in
-      let zero = Lit (Nat 0) in
-      let binder = { (explicit "evidence") with irrelevant = true } in
-      let check accumulator arguments =
-        let term =
-          List.fold_left
-            (fun head arg -> App (head, arg))
-            (Def helper) (accumulator :: arguments)
-        in
-        let call = add "remainder" (Some (Body (Lam (binder, term)))) None in
-        let arguments = [ EApp (variable 0) ] in
-        Unify.returns_distinct_head st 1 call ~blocked:arguments
-          ~fixed:arguments
-      in
-      assert_eq ~expected:true (check zero [ zero; zero; zero ]);
-      assert_eq ~expected:false (check (Var 0) [ zero; zero; zero ]);
-      assert_eq ~expected:false (check zero [ zero; zero ]));
   it "should infer a blocked argument when reduction returns a constructor"
     (fun () ->
       let check reversed =
@@ -1041,47 +1017,6 @@ let () =
       in
       check false;
       check true);
-  it "should distinguish fixed result heads from erased and partial results"
-    (fun () ->
-      let st = create ~max_steps:2048 () in
-      let nat, _, _ = naturals st in
-      let add name type_ definition =
-        add_global st ~name ~type_ ~type_value:(eval st [] type_) definition
-      in
-      let opaque = add "Opaque" set Axiom in
-      let arrow = Pi (explicit "n", Def nat, set) in
-      let constant =
-        add "Constant" arrow
-          (Function
-             {
-               tree = Some (Bind (Body (Def nat)));
-               constant = None;
-               builtin = None;
-             })
-      in
-      let classify name result body =
-        let id =
-          add name
-            (Pi (explicit "n", Def nat, result))
-            (Function
-               { tree = Some (Bind body); constant = None; builtin = None })
-        in
-        Unify.constructor_headed st id ~blocked:[]
-      in
-      assert_eq ~expected:true (classify "opaque" set (Body (Def opaque)));
-      assert_eq ~expected:true (classify "datatype" set (Body (Def nat)));
-      assert_eq ~expected:false (classify "erased" set (Body (Def erased)));
-      assert_eq ~expected:false (classify "partial" arrow (Body (Def constant)));
-      let impossible =
-        Split
-          {
-            slot = 0;
-            data = nat;
-            branches = [: None; Some (1, Unreachable) :];
-            index_refinements = None;
-          }
-      in
-      assert_eq ~expected:true (classify "unreachable" set impossible));
   it "should compare a function awaiting an argument with a variable by eta"
     (fun () ->
       let st = create () in
@@ -1096,111 +1031,6 @@ let () =
       let partial = VDef (id, [ EApp chosen ]) in
       mismatch (fun () -> Unify.equate st 1 partial (variable 0));
       mismatch (fun () -> Unify.equate st 1 (variable 0) partial));
-  it "should take an argument head from the blocked call's argument" (fun () ->
-      let st = create ~max_steps:4096 () in
-      let select, chosen = selection st and other, _ = selection st in
-      let pair_constructor, _, _ = pair st ~irrelevant:false in
-      let choice = variable 0 in
-      let headed ?(spine = Fun.id) call =
-        match call with
-        | VBlocked (id, arguments, _) ->
-            Unify.constructor_headed st id ~blocked:(spine arguments)
-        | _ -> failwith "expected a stuck call"
-      in
-      let with_argument argument = headed (select choice argument) in
-      assert_eq ~expected:true (with_argument set_value);
-      assert_eq ~expected:true (with_argument (variable 1));
-      assert_eq ~expected:true (with_argument (VDef (level_type, [])));
-      assert_eq ~expected:true (with_argument (other choice set_value));
-      assert_eq ~expected:true (with_argument chosen);
-      (* A record with eta is compared by its projections. *)
-      assert_eq ~expected:false
-        (with_argument (VCon (pair_constructor, [ set_value; set_value ])));
-      (* The same function could reduce to the other side. *)
-      assert_eq ~expected:false (with_argument (select choice set_value));
-      assert_eq ~expected:false (with_argument (VDef (erased, [])));
-      (match select choice set_value with
-      | VBlocked (id, _, _) ->
-          assert_eq ~expected:false (with_argument (VDef (id, [])))
-      | _ -> failwith "expected a stuck call");
-      let meta = VFlex (fresh_meta st, []) in
-      assert_eq ~expected:false (with_argument meta);
-      assert_eq ~expected:false (with_argument (other meta set_value));
-      assert_eq ~expected:false (with_argument (VLit (Nat 1)));
-      (* A missing or projected argument has no head. *)
-      assert_eq ~expected:false
-        (headed ~spine:(fun _ -> [ EApp choice ]) (select choice set_value));
-      assert_eq ~expected:false
-        (headed
-           ~spine:(fun arguments -> EProj (0, 0) :: List.tl arguments)
-           (select choice set_value));
-      let nat, _, _ = naturals st in
-      let returning body =
-        literal_cases st nat [: (Nat 0, body) :] (Body (Lit (Nat 9)))
-      in
-      assert_eq ~expected:true
-        (headed ((returning (Body (Var 0))) choice set_value));
-      (* The matched argument is a literal pattern, not a variable. *)
-      assert_eq ~expected:false
-        (headed ((returning (Body (Var 1))) choice set_value));
-      let field =
-        let type_ = Pi (explicit "n", Def nat, Def nat) in
-        add_global st ~name:"predecessor" ~type_ ~type_value:(eval st [] type_)
-          (Function
-             {
-               tree =
-                 Some
-                   (Bind
-                      (Bound
-                         ( Lit (Nat 0),
-                           Split
-                             {
-                               slot = 0;
-                               data = nat;
-                               branches =
-                                 [:
-                                   Some (0, Body (Var 0)); Some (1, Body (Var 0));
-                                 :];
-                               index_refinements = None;
-                             } )));
-               constant = None;
-               builtin = None;
-             })
-      in
-      (* A constructor field or a defined slot is not an argument. *)
-      assert_eq ~expected:false
-        (Unify.constructor_headed st field ~blocked:[ EApp choice ]));
-  it "should require saturated constructor evidence to compare blocked heads"
-    (fun () ->
-      let st = create ~max_steps:2048 () in
-      let mk, _, _ = pair st ~irrelevant:false in
-      let info = datatype_info st (constructor_info st mk).datatype in
-      info.eta <- false;
-      let identity =
-        let type_ = Pi (explicit "A", set, Pi (explicit "x", Var 0, Var 1)) in
-        add_global st ~name:"identity" ~type_ ~type_value:(eval st [] type_)
-          (Function
-             {
-               tree = Some (Bind (Bind (Body (Var 0))));
-               constant = None;
-               builtin = None;
-             })
-      in
-      let call type_ value =
-        let spine = [ EApp value; EApp type_ ] in
-        Unify.returns_distinct_head st 0 identity ~blocked:spine ~fixed:spine
-      in
-      let field = VDef (level_type, []) in
-      let carrier = VDef ((constructor_info st mk).datatype, []) in
-      let saturated = VCon (mk, [ field; field ]) in
-      assert_eq ~expected:true (call carrier saturated);
-      assert_eq ~expected:false
-        (call
-           (VPi
-              (explicit "second", set_value, { env = [ carrier ]; body = Var 1 }))
-           (VCon (mk, [ field ])));
-      info.eta <- true;
-      assert_eq ~expected:false (call carrier saturated));
   it "should keep a reducing choice possible for an eta record result"
     (fun () ->
       let st = create () in
@@ -1318,8 +1148,11 @@ let () =
       Unify.equate st 2 input (VLit (Nat 0));
       assert_eq ~expected:None (Unify.retry st);
       assert_eq ~expected:[] (postponed st));
-  it "should postpone addition when the neutral head or second addend differs"
+  it "should invert addition only through a head its clauses can return"
     (fun () ->
+      (* Upstream [useInjectivity]: [_+_] returns its second argument or a
+         successor. [?g + r = suc l] needs [?n + r = l] after [?g := suc ?n],
+         which no clause can give for distinct [l] and [r]. *)
       let st = create ~max_steps:2048 () in
       let datatype, _, suc = naturals st in
       let add = addition st ~name:"_+_" ~builtin:(Some Nat_plus) datatype suc in
@@ -1327,19 +1160,471 @@ let () =
       let successor n = Eval.apply st (VCon (suc, [])) n in
       let left = variable 0 and right = variable 1 in
       let goal () = VFlex (fresh_meta st, []) in
-      let waits left right =
-        assert_eq ~expected:Unify.Waits (Unify.probe_equate st 2 left right)
+      let probe expected left right =
+        assert_eq ~expected (Unify.probe_equate st 2 left right)
       in
-      waits (add (goal ()) right) (successor left);
-      waits (add (goal ()) right) (successor (add left left));
-      waits (add (goal ()) right) (successor (other left right));
-      waits (other (goal ()) right) (successor right);
+      let waits = probe Unify.Waits and differs = probe Unify.Different in
+      differs (add (goal ()) right) (successor left);
+      differs (add (goal ()) right) (successor (add left left));
+      differs (add (goal ()) right) (successor (other left right));
+      probe Unify.Fits (other (goal ()) right) (successor right);
+      (* An addend blocked on a metavariable has no head yet. *)
       let flexible_right = goal () in
       waits (add (goal ()) flexible_right) (successor flexible_right);
       let select, _ = selection ~result_type:(fun _ -> Def datatype) st in
       let blocked_right = select (goal ()) right in
       waits (add (goal ()) blocked_right) (successor blocked_right);
-      waits (add (select (goal ()) left) right) (successor right));
+      differs (add (select (goal ()) left) right) (successor right));
+  (* Upstream [checkInjectivity] and [useInjectivity] on case trees: a
+     function over naturals into an enumeration [a | b | c]. *)
+  let enumeration st =
+    let add name type_ definition =
+      add_global st ~name ~type_ ~type_value:(eval st [] type_) definition
+    in
+    let info =
+      {
+        parameters = 0;
+        indices = 0;
+        constructors = [||];
+        record = false;
+        eta = false;
+        projections = [||];
+        irrelevant = [||];
+        positive = [||];
+        defined = true;
+      }
+    in
+    let data = add "Three" set (Datatype info) in
+    let constructor ordinal name =
+      add name (Def data)
+        (Constructor
+           {
+             datatype = data;
+             ordinal;
+             parameters = 0;
+             fields = 0;
+             index_fields = [||];
+           })
+    in
+    info.constructors <-
+      [| constructor 0 "a"; constructor 1 "b"; constructor 2 "c" |];
+    (data, info.constructors)
+  in
+  let function_of st name type_ tree =
+    add_global st ~name ~type_ ~type_value:(eval st [] type_)
+      (Function { tree = Some tree; constant = None; builtin = None })
+  in
+  let on_nat nat ?(index_refinements = None) zero successor =
+    Bind
+      (Split
+         {
+           slot = 0;
+           data = nat;
+           branches = [: Some (0, zero); Some (1, successor) :];
+           index_refinements;
+         })
+  in
+  it "should group the clauses of a function by the head each returns"
+    (fun () ->
+      let st = create ~max_steps:4096 () in
+      let nat, zero, suc = naturals st in
+      let three, constructors = enumeration st in
+      let a = constructors.(0) and b = constructors.(1) in
+      let arrow = Pi (explicit "n", Def nat, Def three) in
+      let inverse tree =
+        Unify.clause_inverse st (function_of st "f" arrow tree)
+      in
+      let heads tree =
+        Option.map
+          (List.map (fun (clause : Unify.clause) -> clause.result))
+          (inverse tree)
+      in
+      assert_eq
+        ~expected:
+          (Some
+             [
+               {
+                 Unify.patterns = [ Unify.Constructor (zero, []) ];
+                 variables = 0;
+                 result = Unify.Head_constant a;
+                 arity = 1;
+               };
+               {
+                 patterns = [ Unify.Constructor (suc, [ Unify.Any 0 ]) ];
+                 variables = 1;
+                 result = Unify.Head_constant b;
+                 arity = 1;
+               };
+             ])
+        (inverse (on_nat nat (Body (Con a)) (Body (Con b))));
+      (* Without a proper match there is nothing to invert. *)
+      assert_eq ~expected:None (heads (Bind (Body (Con a))));
+      (* Two clauses with unknown heads make it not injective. *)
+      let unknown = Body (Lam (explicit "x", Var 0)) in
+      assert_eq ~expected:None (heads (on_nat nat unknown unknown));
+      assert_eq
+        ~expected:(Some [ Unify.Head_unknown; Unify.Head_constant b ])
+        (heads (on_nat nat unknown (Body (Con b))));
+      (* A variable bound inside a constructor pattern is not an argument. *)
+      assert_eq ~expected:None
+        (heads (on_nat nat (Body (Con a)) (Body (Var 0))));
+      (* A literal with the natural builtins bound has a constructor head. *)
+      assert_eq
+        ~expected:(Some [ Unify.Head_constant zero; Unify.Head_constant suc ])
+        (heads (on_nat nat (Body (Lit (Nat 0))) (Body (Lit (Nat 2)))));
+      (* Sorts, function types, datatypes, and postulates are rigid heads;
+         an argument returned unchanged is a head at its position. *)
+      let postulate = function_of st "p" set (Body (Def three)) in
+      let axiom =
+        add_global st ~name:"q" ~type_:(Def nat)
+          ~type_value:(eval st [] (Def nat)) Axiom
+      in
+      assert_eq
+        ~expected:(Some [ Unify.Head_sort; Unify.Head_pi ])
+        (heads (on_nat nat (Body set) (Body (Pi (explicit "x", set, set)))));
+      assert_eq
+        ~expected:
+          (Some [ Unify.Head_constant three; Unify.Head_constant axiom ])
+        (heads (on_nat nat (Body (Def postulate)) (Body (Def axiom))));
+      assert_eq
+        ~expected:(Some [ Unify.Head_constant a; Unify.Head_argument 0 ])
+        (Option.map
+           (List.map (fun (clause : Unify.clause) -> clause.result))
+           (Unify.clause_inverse st
+              (function_of st "g"
+                 (Pi (explicit "n", Def nat, Pi (explicit "m", Def nat, Def nat)))
+                 (Bind
+                    (Bind
+                       (Split
+                          {
+                            slot = 1;
+                            data = nat;
+                            branches =
+                              [:
+                                Some (0, Body (Con a)); Some (1, Body (Var 2));
+                              :];
+                            index_refinements = None;
+                          }))))));
+      (* An applied variable has no head, and an impossible clause none at
+         all. A single-clause function is unfolded through its argument. *)
+      assert_eq
+        ~expected:(Some [ Unify.Head_unknown; Unify.Head_constant b ])
+        (heads (on_nat nat (Body (App (Var 0, Lit (Nat 1)))) (Body (Con b))));
+      assert_eq ~expected:(Some [ Unify.Head_constant b ])
+        (heads (on_nat nat Unreachable (Body (Con b))));
+      let identity =
+        function_of st "identity"
+          (Pi (explicit "n", Def nat, Def nat))
+          (Bind (Body (Var 0)))
+      in
+      assert_eq
+        ~expected:(Some [ Unify.Head_constant a; Unify.Head_constant b ])
+        (heads (on_nat nat (Body (App (Def identity, Con a))) (Body (Con b))));
+      (* A literal split on a computed value has an unknown head, and a
+         variable matched against a literal has the literal's head. *)
+      assert_eq
+        ~expected:(Some [ Unify.Head_unknown; Unify.Head_constant b ])
+        (heads
+           (on_nat nat
+              (Bound
+                 ( Lit (Nat 0),
+                   Split_literal
+                     { slot = 1; cases = [::]; fallback = Body (Con a) } ))
+              (Body (Con b))));
+      assert_eq
+        ~expected:(Some [ Unify.Head_constant suc; Unify.Head_constant b ])
+        (heads
+           (Bind
+              (Split_literal
+                 {
+                   slot = 0;
+                   cases = [: (Nat 3, Body (Var 0)) :];
+                   fallback = Body (Con b);
+                 })));
+      (* Literal cases and their fallback are clauses of their own. *)
+      let literal =
+        Bind
+          (Split_literal
+             {
+               slot = 0;
+               cases = [: (Nat 3, Body (Con a)) :];
+               fallback = Body (Con b);
+             })
+      in
+      assert_eq
+        ~expected:
+          (Some
+             [
+               ([ Unify.Literal (Nat 3) ], Unify.Head_constant a);
+               ([ Unify.Any 0 ], Unify.Head_constant b);
+             ])
+        (Option.map
+           (List.map (fun (clause : Unify.clause) ->
+                (clause.patterns, clause.result)))
+           (inverse literal));
+      (* A split on a computed value, as with-abstraction makes, and a
+         copattern clause have unknown heads. *)
+      assert_eq
+        ~expected:(Some [ Unify.Head_unknown; Unify.Head_constant b ])
+        (heads
+           (on_nat nat
+              (Bound
+                 ( Lit (Nat 0),
+                   Split
+                     {
+                       slot = 1;
+                       data = nat;
+                       branches = [: Some (0, Body (Con a)) :];
+                       index_refinements = None;
+                     } ))
+              (Body (Con b))));
+      assert_eq
+        ~expected:(Some [ Unify.Head_unknown; Unify.Head_constant b ])
+        (heads
+           (on_nat nat
+              (Copattern { record = three; fields = [::] })
+              (Body (Con b))));
+      (* An index refinement makes an earlier variable a dot pattern. *)
+      let forced =
+        Bind
+          (Bind
+             (Split
+                {
+                  slot = 1;
+                  data = nat;
+                  branches =
+                    [: Some (0, Body (Var 1)); Some (1, Body (Con b)) :];
+                  index_refinements =
+                    Some
+                      [: [ (1, Lit (Nat 0)) ]; [ (2, App (Con suc, Var 0)) ] :];
+                }))
+      in
+      assert_eq
+        ~expected:
+          (Some
+             [
+               ( [
+                   Unify.Dot (Lit (Nat 0), [ Unify.Unused; Unify.Unused ]);
+                   Unify.Constructor (zero, []);
+                 ],
+                 Unify.Head_constant zero );
+               ( [
+                   Unify.Dot
+                     ( App (Con suc, Var 0),
+                       [
+                         Unify.Pattern (Unify.Any 0); Unify.Unused; Unify.Unused;
+                       ] );
+                   Unify.Constructor (suc, [ Unify.Any 0 ]);
+                 ],
+                 Unify.Head_constant b );
+             ])
+        (Option.map
+           (List.map (fun (clause : Unify.clause) ->
+                (clause.patterns, clause.result)))
+           (Unify.clause_inverse st
+              (function_of st "forced"
+                 (Pi (explicit "n", Def nat, Pi (explicit "m", Def nat, Def nat)))
+                 forced))));
+  it "should solve, fail, or postpone a blocked call by its candidate clauses"
+    (fun () ->
+      let st = create ~max_steps:8192 () in
+      let nat, zero, suc = naturals st in
+      let three, constructors = enumeration st in
+      let a = constructors.(0)
+      and b = constructors.(1)
+      and c = constructors.(2) in
+      let arrow = Pi (explicit "n", Def nat, Def three) in
+      let call name tree =
+        let id = function_of st name arrow tree in
+        fun argument -> eval st [ argument ] (App (Def id, Var 0))
+      in
+      let f = call "f" (on_nat nat (Body (Con a)) (Body (Con b))) in
+      let g = call "g" (on_nat nat (Body (Con a)) (Body (Con a))) in
+      let hole () =
+        let meta = fresh_meta st in
+        (meta, VFlex (meta, []))
+      in
+      let constant id = VCon (id, []) in
+      let probe expected left right =
+        assert_eq ~expected (Unify.probe_equate st 0 left right)
+      in
+      (* The zero clause alone returns [a]. *)
+      let meta, input = hole () in
+      Unify.equate st 0 (f input) (constant a);
+      require (meta_solved st meta) "the zero clause was not inverted";
+      require
+        (Unify.convertible st 0 (VFlex (meta, [])) (VCon (zero, [])))
+        "expected zero";
+      probe Unify.Fits (snd (hole ()) |> f) (constant b);
+      probe Unify.Different (snd (hole ()) |> f) (constant c);
+      probe Unify.Different (constant c) (snd (hole ()) |> f);
+      probe Unify.Waits (snd (hole ()) |> g) (constant a);
+      (* Another call of [f] stuck for good: [f] cannot reduce to itself, so
+         the arguments are compared. *)
+      let k =
+        add_global st ~name:"k" ~type_:(Def nat)
+          ~type_value:(eval st [] (Def nat)) Axiom
+      in
+      let stuck = f (VDef (k, [])) in
+      let meta, input = hole () in
+      Unify.equate st 0 (f input) stuck;
+      require
+        (Unify.convertible st 0 (VFlex (meta, [])) (VDef (k, [])))
+        "expected the arguments to be compared";
+      (* A value with no head, such as a literal without a constructor
+         form, waits. *)
+      probe Unify.Waits (snd (hole ()) |> f) (VLit (Character 0));
+      (* A clause that waits for another argument does not reduce, so the
+         inversion is undone. *)
+      let two =
+        function_of st "two"
+          (Pi (explicit "n", Def nat, Pi (explicit "m", Def nat, Def three)))
+          (Bind
+             (Bind
+                (Split
+                   {
+                     slot = 0;
+                     data = nat;
+                     branches =
+                       [:
+                         Some
+                           ( 0,
+                             Split
+                               {
+                                 slot = 1;
+                                 data = nat;
+                                 branches =
+                                   [:
+                                     Some (0, Body (Con a));
+                                     Some (1, Body (Con c));
+                                   :];
+                                 index_refinements = None;
+                               } );
+                         Some (1, Body (Con b));
+                       :];
+                     index_refinements = None;
+                   })))
+      in
+      let both left right =
+        eval st [ right; left ] (App (App (Def two, Var 1), Var 0))
+      in
+      let first, left = hole () in
+      let second_meta = fresh_meta st in
+      let select, _ = selection ~result_type:(fun _ -> Def nat) st in
+      let blocked_second =
+        select (VFlex (second_meta, [])) (VFlex (fresh_meta st, []))
+      in
+      probe Unify.Waits (both left blocked_second) (constant a);
+      assert_eq ~expected:false (meta_solved st first);
+      (* A literal pattern is compared as the literal. *)
+      let literal =
+        function_of st "literal" arrow
+          (Bind
+             (Split_literal
+                {
+                  slot = 0;
+                  cases = [: (Nat 3, Body (Con a)) :];
+                  fallback = Body (Con b);
+                }))
+      in
+      let literal_meta, input = hole () in
+      Unify.equate st 0
+        (eval st [ input ] (App (Def literal, Var 0)))
+        (constant a);
+      require
+        (Unify.convertible st 0 (VFlex (literal_meta, [])) (VLit (Nat 3)))
+        "expected the literal";
+      let axiom =
+        add_global st ~name:"ax" ~type_:(Def three)
+          ~type_value:(eval st [] (Def three)) Axiom
+      in
+      (* A clause that needs more arguments than the call has is not used. *)
+      let lazy_ =
+        function_of st "lazy"
+          (Pi (explicit "n", Def nat, Pi (explicit "m", Def nat, Def three)))
+          (on_nat nat (Bind (Body (Con a))) (Bind (Body (Con b))))
+      in
+      probe Unify.Waits
+        (eval st [ snd (hole ()) ] (App (Def lazy_, Var 0)))
+        (VDef (axiom, []));
+      (* Applied to more arguments than its patterns, a clause keeps a head
+         only if no argument can eliminate it: the record constructor of a
+         pair can be projected. *)
+      let mk, _, _ = pair st ~irrelevant:false in
+      let over =
+        function_of st "over"
+          (Pi (explicit "n", Def nat, Pi (explicit "r", set, set)))
+          (Bind
+             (Bind
+                (Split
+                   {
+                     slot = 0;
+                     data = nat;
+                     branches =
+                       [: Some (0, Body (Def axiom)); Some (1, Body (Var 1)) :];
+                     index_refinements = None;
+                   })))
+      in
+      let pair_value = VCon (mk, [ set_value; set_value ]) in
+      probe Unify.Waits
+        (eval st
+           [ VLit (Nat 1); pair_value; snd (hole ()) ]
+           (App (App (App (Def over, Var 2), Var 1), Var 0)))
+        (VDef (axiom, [ EApp (VLit (Nat 1)) ]));
+      (* A dot pattern is compared after the patterns it uses. *)
+      let forced =
+        function_of st "forced"
+          (Pi (explicit "n", Def nat, Pi (explicit "m", Def nat, Def three)))
+          (Bind
+             (Bind
+                (Split
+                   {
+                     slot = 1;
+                     data = nat;
+                     branches =
+                       [: Some (0, Body (Con a)); Some (1, Body (Con b)) :];
+                     index_refinements =
+                       Some
+                         [:
+                           [ (1, Lit (Nat 0)) ]; [ (2, App (Con suc, Var 0)) ];
+                         :];
+                   })))
+      in
+      let index_meta, index = hole () and _, value = hole () in
+      Unify.equate st 0
+        (eval st [ value; index ] (App (App (Def forced, Var 1), Var 0)))
+        (constant b);
+      match Eval.force st (VFlex (index_meta, [])) with
+      | VCon (head, [ _ ]) -> assert_eq ~expected:suc head
+      | _ -> fail "expected the index to be a successor");
+  it "should fail a trial whose assignment makes a postponed equation false"
+    (fun () ->
+      (* Upstream's [solveAwakeConstraints] inside [checkCandidateForMeta]. *)
+      let st = create ~max_steps:4096 () in
+      let nat, zero, _ = naturals st in
+      let three, constructors = enumeration st in
+      let f =
+        function_of st "f"
+          (Pi (explicit "n", Def nat, Def three))
+          (on_nat nat
+             (Body (Con constructors.(0)))
+             (Body (Con constructors.(1))))
+      in
+      let input = VFlex (fresh_meta st, []) in
+      Unify.equate st 0
+        (eval st [ input ] (App (Def f, Var 0)))
+        (VLit (Character 0));
+      equal_int ~expected:1 (List.length (postponed st));
+      let assign value () =
+        Unify.equate st 0 input value;
+        Unify.wake st
+      in
+      assert_eq ~expected:Unify.Different
+        (Unify.trial ~commit:false st (assign (VCon (zero, []))));
+      (* An equation that still waits leaves the trial as it was. *)
+      assert_eq ~expected:Unify.Fits
+        (Unify.trial ~commit:false st (fun () -> Unify.wake st));
+      equal_int ~expected:1 (List.length (postponed st)));
   it "should reuse scoped erased evidence in either orientation" (fun () ->
       let erase value = VDef (erased, [ EApp value ]) in
       let check reverse =
@@ -2549,6 +2834,9 @@ let () =
       let st = create ~max_steps:1024 () in
       let nat, _, _ = naturals st in
       let select, chosen = selection ~result_type:(fun _ -> Def nat) st in
+      (* Without the NATURAL builtin a literal has no constructor form, so
+         inversion leaves these equations to the recovery. *)
+      bind_naturals st ~zero:(-1) ~suc:(-1);
       let unknown () = VFlex (fresh_meta st, []) in
       let ready = unknown () in
       let zero = VLit (Nat 0) and one = VLit (Nat 1) in

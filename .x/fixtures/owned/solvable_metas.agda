@@ -9,7 +9,7 @@ module solvable_metas where
 
 open import Agda.Primitive using (Level; _⊔_)
 open import Agda.Builtin.Bool using (Bool; true; false)
-open import Agda.Builtin.Nat using (Nat; zero; suc; _+_)
+open import Agda.Builtin.Nat using (Nat; zero; suc; _+_; _*_)
 open import Agda.Builtin.Equality using (_≡_; refl)
 open import Agda.Builtin.Sigma using (Σ; _,_)
 
@@ -140,3 +140,52 @@ variable
 
 take-self : ∀ {n} (xs : Vec A (m + n)) → take m xs ≡ take m xs
 take-self xs = refl
+
+-- Record 0525: f returns a in its zero clause only, so f _ ≡ a inverts f
+-- through that clause and solves _ := zero.
+data Three : Set where
+  a b c : Three
+
+pick-three : Nat → Three
+pick-three zero = a
+pick-three (suc n) = b
+
+inverted : pick-three _ ≡ a
+inverted = refl
+
+-- Instance search retries a postponed equation for each candidate. The
+-- irrelevant NonZero ?o has two local candidates, and only m keeps
+-- ?d % ?o = (o % (p * m)) % m solvable; _%_ can reduce to anything, so
+-- that equation waits.
+data Empty : Set where
+
+record Unit : Set where
+
+Holds : Bool → Set
+Holds true = Unit
+Holds false = Empty
+
+positive : Nat → Bool
+positive zero = false
+positive (suc _) = true
+
+record NonZero (n : Nat) : Set where
+  field nonZero : Holds (positive n)
+
+instance
+  suc-nonzero : ∀ {n} → NonZero (suc n)
+  suc-nonzero = _
+
+infixl 7 _%_
+_%_ : (dividend divisor : Nat) .{{_ : NonZero divisor}} → Nat
+m % suc n = m + n
+
+%-lemma : ∀ m n .{{_ : NonZero n}} → m % n ≡ m % n
+%-lemma m n = refl
+
+%-congˡ : ∀ {m n o} .{{_ : NonZero o}} → m ≡ n → m % o ≡ n % o
+%-congˡ refl = refl
+
+remainder : ∀ m p o .{{_ : NonZero m}} .{{_ : NonZero (p * m)}} →
+            o % (p * m) % m ≡ o % (p * m) % m
+remainder m p o = %-congˡ (%-lemma o (p * m))

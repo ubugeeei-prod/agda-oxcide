@@ -53,3 +53,9 @@ The stdlib sweep gained `Data.List.NonEmpty.Properties`,
 `_⇒_ = liftₙ 2 _ (λ A B → A → B)` to become a universe while the lambda
 is checked. [0532](0532_prune_level_metavariables_in_sorts.md) records
 that step.
+
+## Later
+
+[0550](0550_injectivity_inversion_in_unify.md) replaces `constructor_headed`
+and `returns_distinct_head` with upstream's `useInjectivity`, which covers
+this case.

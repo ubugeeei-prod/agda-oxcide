@@ -1,4 +1,7 @@
 owned/rejected/metas/goal_type.agda:10:9: typing: unsolved goal
+owned/rejected/metas/inversion_free_argument.agda:19:5: typing: unsolved metavariable: this implicit argument cannot be inferred
+owned/rejected/metas/inversion_two_candidates.agda:18:7: typing: unsolved metavariable: this implicit argument cannot be inferred
+owned/rejected/metas/inversion_unknown_head.agda:22:7: typing: unsolved metavariable: this implicit argument cannot be inferred
 owned/rejected/metas/irrelevant_binding.agda:17:12: typing: unsolved metavariable: this implicit argument cannot be inferred
 owned/rejected/metas/irrelevant_rigid_argument.agda:18:14: typing: unsolved metavariable: this implicit argument cannot be inferred
 owned/rejected/metas/missing_value.agda:16:5: typing: unsolved metavariable: this implicit argument cannot be inferred

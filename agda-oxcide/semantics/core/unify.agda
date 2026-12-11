@@ -2306,8 +2306,8 @@ module IntervalConversion where
 -- `unify.ml` meets `f ā ?m`, waiting for ?m, against `f ā w`, stuck for
 -- good on a neutral w. Comparing the spines solves ?m := w. That is the
 -- only solution when no clause of f, with the fixed arguments ā
--- substituted, can return an application of f itself
--- (`returns_distinct_head`, or a constructor-headed f). Otherwise another
+-- substituted, can return an application of f itself (`use_injectivity`,
+-- as upstream's `canReduceToSelf`). Otherwise another
 -- argument can reduce to the same stuck application, and committing to w
 -- loses that solution.
 --

@@ -221,6 +221,9 @@ let check ?(arguments = fun _ -> ()) e ctx candidate goal =
           instantiate e ctx ~fresh:(raw_meta e ctx) candidate
         in
         Core.equate e.core ctx.level result goal;
+        (* As upstream's [checkCandidateForMeta], an equation postponed
+           before the search may now fail and rule the candidate out. *)
+        Core.wake e.core;
         arguments instances;
         let term = Core.quote e.core ctx.level (eval e ctx term) in
         if not (mentions_fresh first term) then solution := Some term)

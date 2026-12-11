@@ -231,6 +231,282 @@ let[@inline] settled_or_frozen st blocker =
   if blocker >= 0 && st.metas.(blocker).frozen then rigid
   else settled st blocker
 
+(* Upstream [Agda.TypeChecking.Injectivity]. A clause's result head, and the
+   clauses of a function grouped by it, let an equation [f us = v] with [f us]
+   blocked on a metavariable pick the only clause that can produce the head of
+   [v]. *)
+type head =
+  | Head_constant of int
+  | Head_argument of int
+  | Head_rigid of int
+  | Head_pi
+  | Head_sort
+  | Head_unknown
+
+(* A clause pattern. Each variable has its own number. A dot pattern is a
+   term over the variables of the clause at the split that forced it. *)
+type pattern =
+  | Any of int
+  | Constructor of int * pattern list
+  | Literal of literal
+  | Dot of term * bound list
+
+and bound = Pattern of pattern | Let of term * bound list | Unused
+
+type clause = {
+  patterns : pattern list;
+  variables : int;
+  result : head;
+  arity : int;
+}
+
+type pattern_cell =
+  | Hole
+  | Matched of int * pattern_cell ref list
+  | Matched_literal of literal
+  | Forced of term * slot list
+
+and slot =
+  | Argument of int * pattern_cell ref
+  | Field of pattern_cell ref
+  | Computed of term * slot list
+
+exception Not_injective
+
+(* Whether [term], under [slots], refers to [cell], directly or through a
+   dot pattern or a constructor pattern. Index refinements are built from
+   variables, constructors, literals, and applications; anything else
+   counts as a reference. *)
+let rec mentions_cell cell slots = function
+  | Var index -> (
+      match List.nth_opt slots index with
+      | Some (Argument (_, other) | Field other) -> reaches cell other
+      | Some (Computed (term, slots)) -> mentions_cell cell slots term
+      | None -> false)
+  | App (fn, argument) ->
+      mentions_cell cell slots fn || mentions_cell cell slots argument
+  | Con _ | Def _ | Lit _ -> false
+  | _ -> true
+
+and reaches cell other =
+  other == cell
+  ||
+  match !other with
+  | Forced (term, slots) -> mentions_cell cell slots term
+  | Matched (_, fields) -> List.exists (reaches cell) fields
+  | Hole | Matched_literal _ -> false
+
+(* Freeze the cells of one clause. A cell met twice, as an argument and as
+   a slot of a dot pattern, keeps its variable number. *)
+let freeze_clause arguments =
+  let numbers = ref [] and count = ref 0 in
+  let forcing = ref [] and dots = ref [] in
+  let rec freeze cell =
+    match !cell with
+    | Hole -> (
+        match List.assq_opt cell !numbers with
+        | Some number -> Any number
+        | None ->
+            let number = !count in
+            incr count;
+            numbers := (cell, number) :: !numbers;
+            Any number)
+    | Matched (constructor, fields) ->
+        Constructor (constructor, List.map freeze fields)
+    | Matched_literal literal -> Literal literal
+    | Forced (term, slots) -> (
+        match List.assq_opt cell !dots with
+        | Some pattern -> pattern
+        | None ->
+            forcing := cell :: !forcing;
+            (* A forced term is built from variables, constructors,
+               literals, and applications. Only the variables it uses are
+               frozen. *)
+            let rec uses index = function
+              | Var other -> other = index
+              | App (fn, argument) -> uses index fn || uses index argument
+              | _ -> false
+            in
+            let pattern =
+              Dot
+                ( term,
+                  List.mapi
+                    (fun index slot ->
+                      if uses index term then freeze_slot slot else Unused)
+                    slots )
+            in
+            forcing := List.tl !forcing;
+            dots := (cell, pattern) :: !dots;
+            pattern)
+  and freeze_slot = function
+    | Argument (_, cell) | Field cell ->
+        (* The slots of a dot pattern include the variable it forces, which
+           its term does not mention. *)
+        if List.memq cell !forcing then Unused else Pattern (freeze cell)
+    | Computed (term, slots) -> Let (term, List.map freeze_slot slots)
+  in
+  let patterns = List.rev_map freeze arguments in
+  (patterns, !count)
+
+let literal_head st = function
+  | Nat number when st.nat_zero >= 0 ->
+      Head_constant (if number = 0 then st.nat_zero else st.nat_suc)
+  | _ -> Head_unknown
+
+(* A function with one clause and no match only renames its result; upstream
+   [reduceHead] unfolds such aliases. *)
+let rec alias_body arity = function
+  | Bind rest -> alias_body (arity + 1) rest
+  | Body body -> Some (arity, body)
+  | _ -> None
+
+(* Upstream [headSymbol] of a clause body, with the clause's patterns in
+   place of its variables. *)
+let rec cell_head st cell =
+  match !cell with
+  | Hole -> None
+  | Matched (constructor, _) -> Some (Head_constant constructor)
+  | Matched_literal literal -> Some (literal_head st literal)
+  | Forced (term, slots) -> Some (body_head st slots term [])
+
+and body_head st slots term arguments =
+  tick st;
+  match term with
+  | App (fn, argument) -> body_head st slots fn (argument :: arguments)
+  | Var index -> (
+      match (arguments, List.nth_opt slots index) with
+      | _ :: _, _ | _, None -> Head_unknown
+      | [], Some (Argument (position, cell)) -> (
+          match cell_head st cell with
+          | None -> Head_argument position
+          | Some head -> head)
+      | [], Some (Field cell) -> (
+          (* Upstream only inverts a variable bound directly by a clause
+             pattern. *)
+          match cell_head st cell with
+          | None -> raise Not_injective
+          | Some head -> head)
+      | [], Some (Computed (term, slots)) -> body_head st slots term [])
+  | Con constructor -> Head_constant constructor
+  | Lit literal -> literal_head st literal
+  | Def id when id = erased -> Head_unknown
+  | Def id -> (
+      match (global st id).definition with
+      | Datatype _ | Axiom -> Head_constant id
+      | Function { tree = Some tree; builtin = None; _ } -> (
+          match alias_body 0 tree with
+          | Some (arity, body) when arity <= List.length arguments -> (
+              let rec strip arguments = function
+                | App (fn, _) -> strip (arguments + 1) fn
+                | head -> (head, arguments)
+              in
+              match strip 0 body with
+              | Var index, extra when index < arity ->
+                  let argument = List.nth arguments (arity - 1 - index) in
+                  if extra = 0 then body_head st slots argument []
+                  else Head_unknown
+              | _ -> body_head st [] body [])
+          | _ -> Head_unknown)
+      | _ -> Head_unknown)
+  | Pi _ -> Head_pi
+  | Sort _ -> Head_sort
+  | Lam _ | Meta _ | Proj _ -> Head_unknown
+
+(* Upstream [checkInjectivity]: the clauses by result head, or [None]. A
+   function needs a clause with a proper match, that is on a datatype other
+   than an eta record or on a literal, and at most one clause whose head is
+   unknown. A clause under a split on a computed value, as with-abstraction
+   makes, counts once with an unknown head. *)
+let clause_inverse st id =
+  match (global st id).definition with
+  | Function { tree = Some tree; builtin = _; _ } -> (
+      let clauses = ref [] and proper = ref false in
+      let record arguments result =
+        let patterns, variables = freeze_clause arguments in
+        clauses :=
+          { patterns; variables; result; arity = List.length arguments }
+          :: !clauses
+      in
+      let rec walk slots arguments matching = function
+        | Body body ->
+            if matching then proper := true;
+            record arguments (body_head st slots body [])
+        | Bind rest ->
+            let cell = ref Hole in
+            walk
+              (Argument (List.length arguments, cell) :: slots)
+              (cell :: arguments) matching rest
+        | Bound (term, rest) ->
+            walk (Computed (term, slots) :: slots) arguments matching rest
+        | Unreachable -> ()
+        | Copattern _ ->
+            (* Upstream gives copattern clauses no inverse head. *)
+            record arguments Head_unknown
+        | Split_literal { slot; cases; fallback } -> (
+            match List.nth_opt slots (List.length slots - 1 - slot) with
+            | Some (Argument (_, cell) | Field cell) ->
+                Iarray.iter
+                  (fun (literal, subtree) ->
+                    cell := Matched_literal literal;
+                    walk slots arguments true subtree;
+                    cell := Hole)
+                  cases;
+                walk slots arguments matching fallback
+            | _ -> record arguments Head_unknown)
+        | Split { slot; data; branches; index_refinements } -> (
+            match List.nth_opt slots (List.length slots - 1 - slot) with
+            | Some (Argument (_, cell) | Field cell) ->
+                let constructors = (datatype_info st data).constructors in
+                let matching = matching || not (eta_record st data) in
+                Iarray.iteri
+                  (fun ordinal -> function
+                    | None -> ()
+                    | Some (count, subtree) ->
+                        let fields = List.init count (fun _ -> ref Hole) in
+                        cell := Matched (constructors.(ordinal), fields);
+                        let slots =
+                          List.rev_map (fun field -> Field field) fields @ slots
+                        in
+                        (* A variable that the indices of the constructor fix
+                           is a dot pattern, as upstream's [DotP]. *)
+                        let forced =
+                          match index_refinements with
+                          | None -> []
+                          | Some refinements ->
+                              List.filter_map
+                                (fun (index, term) ->
+                                  tick st;
+                                  match List.nth_opt slots index with
+                                  | Some (Argument (_, cell) | Field cell)
+                                    when (match !cell with
+                                         | Hole -> true
+                                         | _ -> false)
+                                         && not (mentions_cell cell slots term)
+                                    ->
+                                      cell := Forced (term, slots);
+                                      Some cell
+                                  | _ -> None)
+                                (Iarray.get refinements ordinal)
+                        in
+                        walk slots arguments matching subtree;
+                        List.iter (fun cell -> cell := Hole) forced;
+                        cell := Hole)
+                  branches
+            | _ -> record arguments Head_unknown)
+      in
+      match walk [] [] false tree with
+      | exception Not_injective -> None
+      | () ->
+          let unknown =
+            List.length
+              (List.filter
+                 (fun clause -> clause.result = Head_unknown)
+                 !clauses)
+          in
+          if (not !proper) || unknown > 1 then None
+          else Some (List.rev !clauses))
+  | _ -> None
+
 let rec same st level left right =
   let depth = st.depth in
   try
@@ -347,37 +623,39 @@ and unify st solving level left right =
             rigid
           else settled_or_frozen st blocker
         in
+        let left_waits = left_blocker and right_waits = right_blocker in
         let left_blocker = undefined_here left_blocker
         and right_blocker = undefined_here right_blocker in
         if left_blocker = rigid && right_blocker = rigid then
           unify_stuck_spines st solving level left_id left_spine right_spine
         else if
           (* One side waits for a metavariable, the other is stuck for
-             good. If no clause can return the same head, the first can
-             only equal the second by being the same application.
-             Upstream calls this comparing an application of an injective
-             function. *)
+             good. Upstream [useInjectivity] compares the arguments when no
+             clause can return the same head, and otherwise inverts. *)
           solving
-          && (left_blocker = rigid || right_blocker = rigid)
-          && (constructor_headed st left_id
-                ~blocked:
-                  (if left_blocker = rigid then right_spine else left_spine)
-             ||
-             if left_blocker = rigid then
-               returns_distinct_head st level left_id ~blocked:right_spine
-                 ~fixed:left_spine
-             else
-               returns_distinct_head st level left_id ~blocked:left_spine
-                 ~fixed:right_spine)
-        then unify_stuck_spines st solving level left_id left_spine right_spine
+          &&
+          if right_blocker = rigid && left_blocker <> rigid then
+            use_injectivity st level left_id left_spine left_waits right
+          else if left_blocker = rigid && right_blocker <> rigid then
+            use_injectivity st level left_id right_spine right_waits left
+          else false
+        then ()
         else if not (same_spine st level left_spine right_spine) then
           postpone st solving level left right
     | VBlocked (id, spine, blocker), other when settled st blocker <> rigid ->
-        if not (solving && invert_successor_sum st level id spine other) then
-          postpone st solving level left right
+        if
+          not
+            (solving
+            && (invert_successor_sum st level id spine other
+               || use_injectivity st level id spine blocker other))
+        then postpone st solving level left right
     | other, VBlocked (id, spine, blocker) when settled st blocker <> rigid ->
-        if not (solving && invert_successor_sum st level id spine other) then
-          postpone st solving level left right
+        if
+          not
+            (solving
+            && (invert_successor_sum st level id spine other
+               || use_injectivity st level id spine blocker other))
+        then postpone st solving level left right
     | VDef (left, left_spine), VDef (right, right_spine) ->
         if left <> right then
           unify_partial_functions st solving level left left_spine right
@@ -526,196 +804,205 @@ and invert_successor_sum st level id spine result =
       | _ -> false)
   | _ -> false
 
-(* Whether every clause of a function gives a value whose head is known: a
-   constructor, a datatype, a postulate, a function type, a sort, a
-   literal, or an argument bound by a variable pattern. Upstream inverts such
-   a function. An argument head stands for the head of the blocked call's
-   argument at that position, which must be stuck for good and must not be
-   another call of the same function: such a call could reduce to the other
-   side. Two clauses may share a head. *)
-and constructor_headed st id ~blocked =
-  let arguments = Array.of_list (List.rev blocked) in
-  let known_argument position =
-    position < Array.length arguments
-    &&
-    match arguments.(position) with
-    | EProj _ -> false
-    | EApp argument -> (
-        match force st argument with
-        | VCon (constructor, _) ->
-            (* Upstream compares a record with eta by its projections, and
-               a projected call is over-applied, so it never inverts. *)
-            not (eta_record st (constructor_info st constructor).datatype)
-        | VPi _ | VSort _ | VRigid _ -> true
-        | VDef (head, _) -> head <> id && head <> erased
-        | VBlocked (head, _, blocker) ->
-            head <> id && settled st blocker = rigid
-        | _ -> false)
-  in
-  (* [positions] maps the levels bound by [Bind] to argument positions. *)
-  let rec leaves tree env size positions count =
-    match tree with
-    | Body body -> (
-        match force st (eval st env body) with
-        | VCon _ | VLit _ | VPi _ | VSort _ -> true
-        | VRigid (variable, []) -> (
-            match List.assoc_opt variable positions with
-            | Some position -> known_argument position
-            | None -> false)
-        | VDef (head, _) -> (
-            head <> erased
-            &&
-            match (global st head).definition with
-            | Datatype _ | Axiom -> true
-            | _ -> false)
-        | _ -> false)
-    | Bind rest ->
-        leaves rest
-          (VRigid (size, []) :: env)
-          (size + 1)
-          ((size, count) :: positions)
-          (count + 1)
-    | Bound (term, rest) ->
-        leaves rest (eval st env term :: env) (size + 1) positions count
-    | Unreachable -> true
-    | Copattern _ -> false
-    | Split_literal { slot; cases; fallback; _ } ->
-        let positions = List.remove_assoc slot positions in
-        leaves fallback env size positions count
-        && Iarray.for_all
-             (fun (_, subtree) ->
-               tick st;
-               leaves subtree env size positions count)
-             cases
-    | Split { slot; branches; _ } ->
-        let positions = List.remove_assoc slot positions in
-        Iarray.for_all
-          (function
-            | None -> true
-            | Some (fields, subtree) ->
-                let env =
-                  List.init fields (fun index ->
-                      VRigid (size + fields - 1 - index, []))
-                  @ env
-                in
-                leaves subtree env (size + fields) positions count)
-          branches
-  in
-  match (global st id).definition with
-  | Function { tree = Some tree; builtin = None; _ } -> leaves tree [] 0 [] 0
-  | _ -> false
+(* Upstream [headSymbol'] of a value: a stuck application counts by its
+   function, a variable by itself. A value blocked on a metavariable has no
+   head yet. *)
+and value_head st value =
+  match force st value with
+  | VBlocked (id, _, blocker) when settled st blocker = rigid ->
+      Some (Head_constant id)
+  | VDef (id, _) when id <> erased -> Some (Head_constant id)
+  | VCon (constructor, _) -> Some (Head_constant constructor)
+  | VLit literal -> (
+      match literal_head st literal with
+      | Head_unknown -> None
+      | head -> Some head)
+  | VRigid (variable, _) -> Some (Head_rigid variable)
+  | VPi _ -> Some Head_pi
+  | VSort _ -> Some Head_sort
+  | VDef _ | VBlocked _ | VFlex _ | VLam _ | VLevel _ -> None
 
-(* Each reachable result must have a different head. In particular, a
-   function may return a constructor in one clause and an original argument
-   in another. Track only arguments introduced by [Bind], and reject any
-   remaining elimination after a body. *)
-and returns_distinct_head st level id ~blocked ~fixed =
-  let entry = global st id in
-  let constructor_at_head constructor arity =
-    let info = constructor_info st constructor in
-    arity = info.fields && not (eta_record st info.datatype)
+(* Upstream [useInjectivity] for [f us = v] with [f us] blocked on a
+   metavariable and [v] not. Returns whether the equation was handled. *)
+and use_injectivity st level id spine blocker other =
+  match clause_inverse st id with
+  | None -> false
+  | Some clauses -> (
+      let rec arguments found = function
+        | [] -> Some found
+        | EApp argument :: rest -> arguments (argument :: found) rest
+        | EProj _ :: _ -> None
+      in
+      match arguments [] spine with
+      | None -> false
+      | Some arguments -> (
+          let count = List.length arguments in
+          (* Upstream [isSuperRigid]: a head that no further argument can
+             eliminate. *)
+          let super_rigid = function
+            | Head_pi | Head_sort | Head_rigid _ | Head_unknown -> true
+            | Head_argument _ -> false
+            | Head_constant id -> (
+                match (global st id).definition with
+                | Axiom | Datatype _ -> true
+                | Constructor { datatype; fields; _ } ->
+                    fields = 0 || not (datatype_info st datatype).record
+                | Function _ | Primitive _ -> false)
+          in
+          let instantiate clause =
+            if clause.arity > count then raise_notrace Exit;
+            let head =
+              match clause.result with
+              | Head_argument position -> (
+                  match value_head st (List.nth arguments position) with
+                  | None -> raise_notrace Exit
+                  | Some head -> head)
+              | head -> head
+            in
+            if count > clause.arity && not (super_rigid head) then
+              (Head_unknown, clause)
+            else (head, clause)
+          in
+          (* An eta record result is compared by its fields, and upstream
+             skips the comparison entirely when they are all irrelevant.
+             Without the type at hand, leave such an equation open. *)
+          let eta_result = function
+            | Head_constant id, _ -> (
+                match (global st id).definition with
+                | Constructor { datatype; _ } -> eta_record st datatype
+                | _ -> false)
+            | _ -> false
+          in
+          match List.map instantiate clauses with
+          | exception Exit -> false
+          | clauses when List.exists eta_result clauses -> false
+          | clauses -> (
+              let reduces_to_self =
+                List.exists
+                  (fun (head, _) ->
+                    head = Head_unknown || head = Head_constant id)
+                  clauses
+              in
+              match force st other with
+              | VBlocked (other_id, other_spine, blocker)
+                when other_id = id
+                     && settled st blocker = rigid
+                     && not reduces_to_self ->
+                  unify_stuck_spines st true level id spine other_spine;
+                  true
+              | _ -> (
+                  match value_head st other with
+                  | None -> false
+                  | Some (Head_constant head) when head = id && reduces_to_self
+                    ->
+                      false
+                  | Some head -> (
+                      match
+                        List.filter
+                          (fun (found, _) ->
+                            found = head || found = Head_unknown)
+                          clauses
+                      with
+                      | [] -> raise Mismatch
+                      | [ (_, clause) ] ->
+                          invert_clause st level id spine blocker arguments
+                            clause other
+                      | _ -> false)))))
+
+(* Upstream [invertFunction]: equate the blocked arguments with the clause's
+   patterns, with fresh metavariables for its variables, and compare the
+   unfolded call with [other]. If the call does not unfold, the assignments
+   are undone and the equation waits. A mismatch fails the equation, as no
+   other clause could produce the head of [other]. *)
+and invert_clause st level id spine blocker arguments clause other =
+  let context =
+    let rec go variable spine =
+      if variable = level then spine
+      else go (variable + 1) (EApp (VRigid (variable, [])) :: spine)
+    in
+    go 0 []
   in
-  let rec saturated fields arity =
-    match (fields, arity) with
-    | [], 0 -> true
-    | _ :: rest, count when count > 0 ->
-        tick st;
-        saturated rest (count - 1)
-    | _ -> false
+  (* Upstream makes the pattern variables metavariables over the whole
+     context and prunes them when the solution of a blocking metavariable
+     cannot see it. Giving a variable the arguments of the metavariable it
+     is first compared with is the result of that pruning. *)
+  let variables = Array.make clause.variables None in
+  let rec build scope = function
+    | Any number -> (
+        match variables.(number) with
+        | Some value -> value
+        | None ->
+            let value = VFlex (fresh_meta st, scope) in
+            variables.(number) <- Some value;
+            value)
+    | Literal literal -> VLit literal
+    | Constructor (constructor, patterns) ->
+        VCon (constructor, List.rev_map (build scope) patterns)
+    | Dot (term, bounds) -> eval st (List.map (bound scope) bounds) term
+  and bound scope = function
+    | Pattern pattern -> build scope pattern
+    | Let (term, bounds) -> eval st (List.map (bound scope) bounds) term
+    | Unused -> VLit (Nat 0)
   in
-  let rec data_result type_ arguments =
-    tick st;
-    match (force st type_, arguments) with
-    | VPi (_, _, closure), EApp argument :: rest ->
-        data_result (instantiate st closure argument) rest
-    | VDef (head, _), [] -> (
-        match (global st head).definition with
-        | Datatype { record = false; _ } -> true
-        | _ -> false)
-    | _ -> false
+  let compare ~dots position pattern =
+    let argument = List.nth arguments position in
+    match pattern with
+    | Any number when not dots -> (
+        (* A variable stands for its argument unless a pattern has already
+           used it. *)
+        match variables.(number) with
+        | None -> variables.(number) <- Some argument
+        | Some value -> unify st true level argument value)
+    | (Constructor _ | Literal _) when not dots ->
+        let scope =
+          match force st argument with
+          | VFlex (_, scope) -> scope
+          | _ -> context
+        in
+        unify st true level argument (build scope pattern)
+    | Dot _ when dots -> unify st true level argument (build context pattern)
+    | Any _ | Constructor _ | Literal _ | Dot _ -> ()
   in
-  let distinct argument counterpart =
-    match force st argument with
-    | VRigid _ | VLit _ -> true
-    | VBlocked (head, _, blocker) when head <> id && blocker = rigid -> (
-        (* A zero left addend returns the right neutral. Its different
-           stable head cannot equal a blocked addition of naturals. *)
-        match entry.definition with
-        | Function { builtin = Some Nat_plus; _ } -> true
-        | Function { builtin = None; _ } ->
-            (* At an inductive result type, the same fixed argument with a
-               different rigid head cannot be this stuck application. *)
-            same st level argument counterpart
-            && data_result entry.type_value (List.rev fixed)
-        | _ -> false)
-    | VCon (constructor, fields) ->
-        let info = constructor_info st constructor in
-        (not (eta_record st info.datatype)) && saturated fields info.fields
-    | _ -> false
+  let outer = st.solution_trail in
+  let count = st.meta_count and solved = st.solved in
+  let postponed = st.postponed and depth = st.depth and origin = st.origin in
+  let rollback () =
+    List.iter
+      (fun (meta, previous) -> st.metas.(meta).solution <- previous)
+      (Option.get st.solution_trail);
+    if st.meta_count > count then
+      Array.fill st.metas count (st.meta_count - count) (dummy_meta ());
+    st.meta_count <- count;
+    st.solved <- solved;
+    st.postponed <- postponed;
+    st.depth <- depth;
+    st.origin <- origin;
+    st.solution_trail <- outer
   in
-  let rec fixed_result arity first = function
-    | App (head, argument) ->
-        tick st;
-        fixed_result (arity + 1) argument head
-    | Con constructor -> constructor_at_head constructor arity
-    | Lit _ -> arity = 0
-    | Def other when other <> id && arity = 4 -> (
-        (* The checked division and remainder clauses keep a literal
-           accumulator literal, even when a later argument blocks. *)
-        match (first, (global st other).definition) with
-        | ( Lit (Nat _),
-            Function { builtin = Some (Nat_div_helper | Nat_mod_helper); _ } )
-          ->
-            true
-        | _ -> false)
-    | _ -> false
+  let commit () =
+    match outer with
+    | None -> st.solution_trail <- None
+    | Some earlier ->
+        st.solution_trail <- Some (Option.get st.solution_trail @ earlier)
   in
-  let rec result env blocked fixed term =
-    match (term, blocked, fixed) with
-    | ( Lam ({ irrelevant = true; _ }, body),
-        EApp argument :: blocked,
-        EApp counterpart :: fixed ) ->
-        (* A clause may return an erased lambda after the final split. *)
-        tick st;
-        result (Some (argument, counterpart) :: env) blocked fixed body
-    | Var index, [], [] -> (
-        match List.nth_opt env index with
-        | Some (Some (argument, counterpart)) -> distinct argument counterpart
-        | _ -> false)
-    | body, [], [] -> fixed_result 0 body body
-    | _ -> false
-  in
-  let rec leaves env blocked fixed tree =
-    tick st;
-    match (tree, blocked, fixed) with
-    | Body body, _, _ -> result env blocked fixed body
-    | Bind rest, EApp argument :: blocked, EApp counterpart :: fixed ->
-        leaves (Some (argument, counterpart) :: env) blocked fixed rest
-    | Bound (_, rest), _, _ -> leaves (None :: env) blocked fixed rest
-    | Split_literal { cases; fallback; _ }, _, _ ->
-        leaves env blocked fixed fallback
-        && Iarray.for_all
-             (fun (_, subtree) -> leaves env blocked fixed subtree)
-             cases
-    | Split { branches; _ }, _, _ ->
-        Iarray.for_all
-          (function
-            | None -> true
-            | Some (count, subtree) ->
-                let rec fields count env =
-                  if count = 0 then env else fields (count - 1) (None :: env)
-                in
-                leaves (fields count env) blocked fixed subtree)
-          branches
-    | Unreachable, _, _ -> true
-    | _ -> false
-  in
-  match entry.definition with
-  (* The numeric fast paths return literals or Boolean constructors. When
-     they cannot reduce, these same source clauses apply. *)
-  | Function { tree = Some tree; _ } ->
-      leaves [] (List.rev blocked) (List.rev fixed) tree
-  | _ -> false
+  st.solution_trail <- Some [];
+  match
+    (* Dot patterns come last, once the variables they use stand for
+       parts of the arguments. *)
+    List.iteri (compare ~dots:false) clause.patterns;
+    List.iteri (compare ~dots:true) clause.patterns;
+    force st (VBlocked (id, spine, blocker))
+  with
+  | VBlocked (again, _, _) when again = id ->
+      rollback ();
+      false
+  | reduced ->
+      commit ();
+      unify st true level reduced other;
+      true
+  | exception error ->
+      rollback ();
+      raise error
 
 and unify_eta st solving level constructor fields other constructor_left =
   let info = datatype_info st (constructor_info st constructor).datatype in
@@ -1553,6 +1840,22 @@ let trial ~commit st run =
   | exception error ->
       rollback ();
       raise error
+
+(* Upstream's [solveAwakeConstraints], run where a trial has just solved
+   metavariables: a postponed equation that is now definitely false makes
+   the trial fail. What a retried equation solves is kept with the trial;
+   an equation that still waits is left as it was. *)
+let wake st =
+  List.iter
+    (fun (equation : postponed) ->
+      tick st;
+      match
+        trial ~commit:true st (fun () ->
+            unify st true equation.level equation.left equation.right)
+      with
+      | Different -> raise Mismatch
+      | Fits | Waits -> ())
+    (List.rev st.postponed)
 
 let try_equate_mode ~commit st level left right =
   trial ~commit st (fun () -> unify st true level left right)

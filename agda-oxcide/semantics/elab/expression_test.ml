@@ -215,7 +215,8 @@ different-tail : ∀ m n → suc (m + n) ≡ suc (m + n) → ℕ
 different-tail m n p = left-addend m p
 |}
         )
-        "unsolved");
+        (* As pinned Agda 2.8.0, inverting [_+_] reaches [m != n]. *)
+        "!=<");
   it "should elaborate let declarations between function binders" (fun () ->
       let prefix =
         {|

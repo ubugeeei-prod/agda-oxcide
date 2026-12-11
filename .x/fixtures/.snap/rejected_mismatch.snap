@@ -1,2 +1,4 @@
 owned/rejected/mismatch/eta_conflicting_pragma.agda:16:14: typing: x ≡ x !=< x ≡ constructor (x .f)
+owned/rejected/mismatch/inversion_no_candidate.agda:18:5: typing: f _5 ≡ f _5 !=< f _5 ≡ c
+owned/rejected/mismatch/inversion_unknown_body.agda:22:5: typing: h _5 ≡ h _5 !=< h _5 ≡ b
 owned/rejected/mismatch/projection_mismatch.agda:18:22: typing: Other !=< Pair
