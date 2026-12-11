@@ -592,6 +592,18 @@ f n = helper
     helper = n
 |}
         "unsupported: an anonymous where module");
+  it "should infer codomain dependencies only for accessible arguments"
+    (fun () ->
+      rejects "identity : ℕ → _\nidentity n = refl {x = n}\n"
+        "unsolved metavariable";
+      accepts
+        {|
+identity : (n : ℕ) → _
+identity n = refl {x = n}
+
+example : identity 3 ≡ refl {x = 3}
+example = refl
+|});
   it "should ensure that duplicate signatures are rejected" (fun () ->
       rejects "data D : Set\ndata D : Set where\n  c : D\n"
         "duplicate definition of D";

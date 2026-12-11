@@ -58,8 +58,9 @@ let with_names ctx names =
     in
     { ctx with names; name_indices }
 
-(* A variable: the new slot evaluates to itself. *)
-let bind core ctx name binder type_ =
+(* A variable: the new slot evaluates to itself. An inaccessible slot keeps
+   its de Bruijn position but is excluded from the scope of new metavariables. *)
+let bind ?(accessible = true) core ctx name binder type_ =
   {
     level = ctx.level + 1;
     env = VRigid (ctx.level, []) :: ctx.env;
@@ -68,7 +69,7 @@ let bind core ctx name binder type_ =
     name_indices = push_name ctx.level name ctx.names ctx.name_indices;
     binders = binder :: ctx.binders;
     telescope = lazy (Core.quote core ctx.level type_) :: ctx.telescope;
-    bound = true :: ctx.bound;
+    bound = accessible :: ctx.bound;
   }
 
 (* A definition: the new slot evaluates to [value]. *)
@@ -94,8 +95,8 @@ let slot_type ctx slot = List.nth ctx.types (ctx.level - 1 - slot)
 let slot_binder ctx slot = List.nth ctx.binders (ctx.level - 1 - slot)
 let slot_bound ctx slot = List.nth ctx.bound (ctx.level - 1 - slot)
 
-(* A metavariable is applied to the variables in scope, oldest first; slots
-   with a definition are not arguments. *)
+(* A metavariable is applied to the accessible variables in scope, oldest
+   first. Defined slots are not arguments. *)
 let meta_term ctx id =
   let rec go index = function
     | [] -> Meta id

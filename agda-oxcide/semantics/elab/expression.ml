@@ -220,7 +220,12 @@ and check_type e ctx (expr : Parse.expr) =
       in
       let domain_term, domain_sort = check_type e ctx domain in
       let binder = { name = "_"; visibility; irrelevant } in
-      let inner = bind e ctx "" binder (eval e ctx domain_term) in
+      (* An unnamed explicit argument cannot be used in the codomain.
+         An unnamed instance may still be used by instance search. *)
+      let inner =
+        Context.bind ~accessible:(visibility = Instance) e.core ctx "" binder
+          (eval e ctx domain_term)
+      in
       let codomain_term, codomain_sort = check_type e inner codomain in
       ( Pi (binder, domain_term, codomain_term),
         function_sort e ctx domain_sort codomain_sort )

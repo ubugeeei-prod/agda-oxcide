@@ -70,7 +70,7 @@ let cases =
       Check
         (Error
            ".x/fixtures/git/agda_categories/src/Categories/Utils/EqReasoning.agda:39:22: \
-            typing: cannot match on a value of type _45952 ℓa ℓb ℓr ℓs A B R S \
+            typing: cannot match on a value of type _45949 ℓa ℓb ℓr ℓs A B R S \
             a b c d x y z w f g eq₁ eq₂ eq₃ eq₄: it is not a defined datatype\n")
     );
     ( ".x/fixtures/git/agda_categories/src/Categories/Category/Instance/Simplex.agda",
@@ -136,8 +136,8 @@ let cases =
       Check
         (Error
            ".x/fixtures/git/standard_library/src/Data/Nat/Combinatorics/Specification.agda:121:30: \
-            typing: div-helper 0 (_50088 n k k≤n) (n P′ k) (_50088 n k k≤n) ≡ \
-            div-helper 0 (_50088 n k k≤n) (((n - k) !) / _) (_50088 n k k≤n) \
+            typing: div-helper 0 (_50085 n k k≤n) (n P′ k) (_50085 n k k≤n) ≡ \
+            div-helper 0 (_50085 n k k≤n) (((n - k) !) / _) (_50085 n k k≤n) \
             !=< ((k !) / _) ≡ ((k !) / _)\n") );
     ( ".x/fixtures/git/standard_library/src/Data/Char/Properties.agda",
       [ ".x/fixtures/git/standard_library/src" ],
@@ -211,6 +211,9 @@ let cases =
     ( ".x/fixtures/git/standard_library/src/Data/String/Properties.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 27) );
+    ( ".x/fixtures/git/standard_library/src/Data/Tree/AVL/Indexed.agda",
+      [ ".x/fixtures/git/standard_library/src" ],
+      Check (Ok 84) );
     ( ".x/fixtures/git/standard_library/src/Data/Vec/Effectful/Foldable.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 9) );

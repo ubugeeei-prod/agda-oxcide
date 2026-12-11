@@ -3,7 +3,7 @@
 module records where
 
 open import Agda.Builtin.Equality using (_≡_; refl)
-open import Agda.Builtin.Nat using (Nat; _+_)
+open import Agda.Builtin.Nat using (Nat; suc; _+_)
 
 module SuppliedFields where
   record Package : Set₁ where
@@ -182,3 +182,20 @@ module AppliedFieldProjections where
 
   _ : Indexed 5
   _ = at (entry 5 0)
+
+  variable
+    height : Nat
+
+  data Tree (B : Set) : Nat → Set where
+    leaf : Tree B 0
+    node : Entry B → Tree B height → Tree B (suc height)
+
+  ∃ : ∀ {B : Set} → (B → Set) → Set
+  ∃ = Σ _
+
+  -- The witness determines the parameter of Entry after matching the tree.
+  root : Tree Nat (suc height) → ∃ λ e → e .key ≡ e .key
+  root (node e t) = e , refl
+
+  _ : fst (root (node (entry 3 4) leaf)) ≡ entry 3 4
+  _ = refl

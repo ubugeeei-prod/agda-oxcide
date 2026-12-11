@@ -150,15 +150,15 @@ fn @Values.opened : @Agda.Builtin.Equality._≡_ ?30 ?31 (@Values.keep ?32 @Valu
   return #Agda.Builtin.Equality.refl
 }
 
-?0 [token=213, frozen=false, kept=false] = λ (x) → ⟨@lzero | []⟩
+?0 [token=213, frozen=false, kept=false] = level[0]
 
 ?1 [token=222, frozen=false, kept=false] = level[0]
 
-?2 [token=239, frozen=false, kept=false] = λ (x) → ⟨@lzero | []⟩
+?2 [token=239, frozen=false, kept=false] = level[0]
 
-?3 [token=242, frozen=false, kept=false] = λ (x) → ⟨@lzero | []⟩
+?3 [token=242, frozen=false, kept=false] = level[0]
 
-?4 [token=242, frozen=false, kept=false] = λ (x) → ⟨@lzero | []⟩
+?4 [token=242, frozen=false, kept=false] = level[0]
 
 ?5 [token=35, frozen=false, kept=false] = @Level
 
