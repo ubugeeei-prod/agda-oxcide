@@ -1,6 +1,9 @@
 let agda_fixture, agda_workloads = Stages.(agda_fixture, agda_workloads)
 let benchmark, profile = Measure.(benchmark, profile)
 
+(* The production checking stages and the solver workloads. *)
+let agda_suite () = agda_workloads () @ Solve.workloads ()
+
 let usage =
   "Usage: performance <list|fixture|bench|bench-agda|profile> [WORKLOAD] \
    [OPTIONS]\n\
@@ -98,7 +101,7 @@ let parse_and_run mode =
       let all, default =
         match suite with
         | Small -> (Workloads.workloads (), 20_000)
-        | Agda -> (agda_workloads () @ Solve.workloads (), 64)
+        | Agda -> (agda_suite (), 64)
       in
       let selected =
         match !name with None -> all | Some name -> [ find all name ]
@@ -114,8 +117,7 @@ let parse_and_run mode =
             raise (Arg.Bad "profile requires a workload from performance list")
       in
       let all, default =
-        if String.starts_with ~prefix:"agda_" name then
-          (agda_workloads () @ Solve.workloads (), 64)
+        if String.starts_with ~prefix:"agda_" name then (agda_suite (), 64)
         else (Workloads.workloads (), 100_000)
       in
       let iterations = Option.value !iterations ~default in
@@ -128,7 +130,7 @@ let () =
     | [ _; "list" ] ->
         List.iter
           (fun workload -> print_endline workload.Workloads.name)
-          (Workloads.workloads () @ agda_workloads () @ Solve.workloads ())
+          (Workloads.workloads () @ agda_suite ())
     | [ _; "fixture" ] -> print_string (agda_fixture ~edited:false)
     | [ _; "fixture"; "edited" ] -> print_string (agda_fixture ~edited:true)
     | [ _; "dashboard"; verification; compatibility; serial; output ] ->
@@ -146,10 +148,10 @@ let () =
   | Arg.Bad message ->
       prerr_endline message;
       exit 2
-  | Failure message ->
-      prerr_endline ("performance: " ^ message);
-      exit 1
-  | Sys_error message | Invalid_argument message ->
+  | Failure message
+  | Sys_error message
+  | Invalid_argument message
+  | Json_rpc.Framing_error message ->
       prerr_endline ("performance: " ^ message);
       exit 1
   | Json.Error { offset; message } ->
@@ -157,9 +159,6 @@ let () =
       exit 1
   | Json.Resource_exhausted | Json.Duplicate_member _ ->
       prerr_endline "performance: invalid or oversized JSON metadata";
-      exit 1
-  | Json_rpc.Framing_error message ->
-      prerr_endline ("performance: " ^ message);
       exit 1
   | Unix.Unix_error (error, operation, path) ->
       Printf.eprintf "performance: %s %s: %s\n" operation path
