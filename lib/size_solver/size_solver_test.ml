@@ -287,4 +287,56 @@ let () =
   it "should keep an unsolved variable while solving another" (fun () ->
       assert_eq
         ~expected:(Ok [ (1, i) ])
-        (solve ~hypotheses:[] [ lt y Infinity; le i x ]))
+        (solve ~hypotheses:[] [ lt y Infinity; le i x ]));
+  let sorted result = Result.map (List.sort compare) result in
+  it "should move offsets across each kind of constraint exactly" (fun () ->
+      (* ↑ X ≤ 3: X ≤ 2. *)
+      assert_eq
+        ~expected:(Ok [ (1, Const 2) ])
+        (solve ~hypotheses:[] [ le (Flex (1, 1)) (Const 3) ]);
+      (* 3 ≤ ↑ X: 2 ≤ X. *)
+      assert_eq
+        ~expected:(Ok [ (1, Const 2) ])
+        (solve ~hypotheses:[] [ le (Const 3) (Flex (1, 1)) ]);
+      (* ↑ X ≤ ↑³ i: X ≤ ↑² i. *)
+      assert_eq
+        ~expected:(Ok [ (1, Rigid (0, 2)) ])
+        (solve ~hypotheses:[] [ le (Flex (1, 1)) (Rigid (0, 3)) ]);
+      (* j < i ⊢ ↑² X ≤ ↑ i: ↑ X ≤ i, so X is j. *)
+      assert_eq
+        ~expected:(Ok [ (1, j) ])
+        (solve ~hypotheses:[ lt j i ] [ le (Flex (1, 2)) (Rigid (0, 1)) ]);
+      (* ↑³ i ≤ ↑ X: ↑² i ≤ X. *)
+      assert_eq
+        ~expected:(Ok [ (1, Rigid (0, 2)) ])
+        (solve ~hypotheses:[] [ le (Rigid (0, 3)) (Flex (1, 1)) ]);
+      (* 3 ≤ Y and ↑ Y ≤ ↑² X: 2 ≤ X. *)
+      assert_eq
+        ~expected:(Ok [ (1, Const 2); (2, Const 3) ])
+        (sorted
+           (solve ~hypotheses:[]
+              [ le (Const 3) y; le (Flex (2, 1)) (Flex (1, 2)) ]));
+      (* 3 ≤ Y and ↑³ Y ≤ ↑ X: 5 ≤ X. *)
+      assert_eq
+        ~expected:(Ok [ (1, Const 5); (2, Const 3) ])
+        (sorted
+           (solve ~hypotheses:[]
+              [ le (Const 3) y; le (Flex (2, 3)) (Flex (1, 1)) ])));
+  it "should require constants below a rigid to follow from the hypotheses"
+    (fun () ->
+      (* i ≤ 2 ⊢ ↑ i ≤ 2 needs i ≤ 1. *)
+      require
+        (Result.is_error
+           (solve
+              ~hypotheses:[ le i (Const 2) ]
+              [ le (Rigid (0, 1)) (Const 2) ]))
+        "↑ i ≤ 2 from i ≤ 2";
+      assert_eq ~expected:(Ok [])
+        (solve ~hypotheses:[ le i (Const 1) ] [ le (Rigid (0, 1)) (Const 2) ]);
+      (* 1 ≤ X ≤ i makes 1 ≤ i, which only a size below i implies. *)
+      require
+        (Result.is_error (solve ~hypotheses:[] [ le (Const 1) x; le x i ]))
+        "1 ≤ i without a size below i";
+      assert_eq
+        ~expected:(Ok [ (1, Const 1) ])
+        (solve ~hypotheses:[ lt j i ] [ le (Const 1) x; le x i ]))
