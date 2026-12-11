@@ -71,6 +71,35 @@ let () =
           invalid_argument (fun () ->
               ignore (Utf8.encode_into encoded ~offset:0 scalar))
       done);
+  it "should accept only the canonical encoding of each scalar" (fun () ->
+      (* Conformance with `decode-injective` and `no-surrogate` in
+         utf8.agda: every accepted sequence re-encodes to its own bytes, so
+         no scalar has a second, overlong, or surrogate encoding. *)
+      let text = Bytes.create 4 in
+      let encoded = Bytes.create 4 in
+      for first = 0 to 255 do
+        for second = 0 to 255 do
+          List.iter
+            (fun (third, fourth) ->
+              Bytes.set text 0 (Char.chr first);
+              Bytes.set text 1 (Char.chr second);
+              Bytes.set text 2 (Char.chr third);
+              Bytes.set text 3 (Char.chr fourth);
+              let decoded = Utf8.decode (Bytes.to_string text) ~offset:0 in
+              if decoded.#scalar >= 0 then (
+                require
+                  (decoded.#scalar < 0xd800 || decoded.#scalar > 0xdfff)
+                  "decoded a surrogate";
+                let width =
+                  Utf8.encode_into encoded ~offset:0 decoded.#scalar
+                in
+                equal_int ~expected:decoded.#width width;
+                require
+                  (Bytes.sub encoded 0 width = Bytes.sub text 0 width)
+                  "accepted a noncanonical sequence"))
+            [ (0x80, 0x80); (0x80, 0xbf); (0xbf, 0x80); (0xbf, 0xbf) ]
+        done
+      done);
   (* Bytes around the written scalar keep their values. *)
   it "should ensure that encoding writes only its own bytes" (fun () ->
       List.iter

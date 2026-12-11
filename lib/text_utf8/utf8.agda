@@ -8,7 +8,8 @@ open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Equality using (_≡_; refl)
 
 -- The decoder reads a leading byte and the continuation bytes it announces.
--- The model keeps of a byte only its class, not its payload bits.
+-- The model keeps of a byte only its class, not its payload bits. The last
+-- section adds payloads to show that accepted sequences are canonical.
 
 data Byte : Set where
   ascii : Byte -- 0xxxxxxx, a scalar by itself
@@ -222,3 +223,216 @@ _ = refl
 -- rejection of overlong encodings, surrogates, and values above U+10FFFF,
 -- `encode_into`, and `is_space` are covered by the executable tests, which
 -- compare every scalar and seeded byte sequences with the standard library.
+
+------------------------------------------------------------------------
+-- Accepted sequences are canonical
+
+-- The class model above ignores payload bits. Here a sequence keeps them:
+-- a lead byte is its class base plus a payload (0xc0 + a, 0xe0 + a,
+-- 0xf0 + a), a continuation byte is 0x80 + b, and an ASCII byte x is the
+-- pair of base-64 digits of x. `Accepted` states the range checks of
+-- `decode_at` on payloads: 0xc2 ≤ first ≤ 0xdf, the 0xe0 and 0xed second
+-- byte limits, 0xf0 ≤ first ≤ 0xf4 with the 0xf0 and 0xf4 limits, and
+-- continuation bytes. Translating byte ranges to payload ranges is a
+-- subtraction of the class base that this model does not check.
+
+open import Agda.Builtin.Nat using (_*_)
+
+data Sequence : Set where
+  one : (high low : ℕ) → Sequence
+  two : (a b : ℕ) → Sequence
+  three : (a b c : ℕ) → Sequence
+  four : (a b c d : ℕ) → Sequence
+
+_<_ : ℕ → ℕ → Set
+m < n = suc m ≤ n
+
+data ⊥ : Set where
+
+Not : Set → Set
+Not A = A → ⊥
+
+data Accepted : Sequence → Set where
+  one : ∀ {high low} → high < 2 → low < 64 → Accepted (one high low)
+  two : ∀ {a b} → 2 ≤ a → a < 32 → b < 64 → Accepted (two a b)
+  three : ∀ {a b c} → a < 16 → b < 64 → c < 64 →
+    (a ≡ 0 → 32 ≤ b) → (a ≡ 13 → b < 32) → Accepted (three a b c)
+  four : ∀ {a b c d} → a < 5 → b < 64 → c < 64 → d < 64 →
+    (a ≡ 0 → 16 ≤ b) → (a ≡ 4 → b < 16) → Accepted (four a b c d)
+
+-- The decoded scalar as four base-64 digits, most significant first; the
+-- native shifts by 18, 12, and 6 place them.
+record Digits : Set where
+  constructor digits
+  field
+    d₃ d₂ d₁ d₀ : ℕ
+
+scalar-digits : Sequence → Digits
+scalar-digits (one high low) = digits 0 0 high low
+scalar-digits (two a b) = digits 0 0 a b
+scalar-digits (three a b c) = digits 0 a b c
+scalar-digits (four a b c d) = digits a b c d
+
+≤-trans : ∀ {l m n} → l ≤ m → m ≤ n → l ≤ n
+≤-trans z≤n below = z≤n
+≤-trans (s≤s below) (s≤s above) = s≤s (≤-trans below above)
+
+≤-irrefl : ∀ {n} → suc n ≤ n → ⊥
+≤-irrefl (s≤s below) = ≤-irrefl below
+
+-- A payload cannot be both below and at least a bound.
+apart : ∀ {n bound} → n < bound → bound ≤ n → ⊥
+apart below above = ≤-irrefl (≤-trans below above)
+
+⊥-elim : ∀ {A : Set} → ⊥ → A
+⊥-elim ()
+
+no-zero : ∀ {n} → suc n ≤ 0 → ⊥
+no-zero ()
+
+two≤32 : 2 ≤ 32
+two≤32 = s≤s (s≤s z≤n)
+
+-- Equal decoded digits come from the same accepted sequence: each width
+-- covers digit patterns the other widths exclude, so no scalar has an
+-- overlong or second encoding.
+canonical : ∀ {s t} → Accepted s → Accepted t →
+  scalar-digits s ≡ scalar-digits t → s ≡ t
+canonical (one _ _) (one _ _) refl = refl
+canonical (two _ _ _) (two _ _ _) refl = refl
+canonical (three _ _ _ _ _) (three _ _ _ _ _) refl = refl
+canonical (four _ _ _ _ _ _) (four _ _ _ _ _ _) refl = refl
+canonical (one high _) (two least _ _) refl = ⊥-elim (apart high least)
+canonical (two least _ _) (one high _) refl = ⊥-elim (apart high least)
+canonical (one high _) (three _ _ _ e0 _) refl =
+  ⊥-elim (apart (≤-trans high two≤32) (e0 refl))
+canonical (three _ _ _ e0 _) (one high _) refl =
+  ⊥-elim (apart (≤-trans high two≤32) (e0 refl))
+canonical (one _ _) (four _ _ _ _ f0 _) refl = ⊥-elim (no-zero (f0 refl))
+canonical (four _ _ _ _ f0 _) (one _ _) refl = ⊥-elim (no-zero (f0 refl))
+canonical (two _ below _) (three _ _ _ e0 _) refl =
+  ⊥-elim (apart below (e0 refl))
+canonical (three _ _ _ e0 _) (two _ below _) refl =
+  ⊥-elim (apart below (e0 refl))
+canonical (two _ _ _) (four _ _ _ _ f0 _) refl = ⊥-elim (no-zero (f0 refl))
+canonical (four _ _ _ _ f0 _) (two _ _ _) refl = ⊥-elim (no-zero (f0 refl))
+canonical (three below _ _ _ _) (four _ _ _ _ f0 _) refl =
+  ⊥-elim (apart below (f0 refl))
+canonical (four _ _ _ _ f0 _) (three below _ _ _ _) refl =
+  ⊥-elim (apart below (f0 refl))
+
+-- No accepted sequence decodes to a surrogate, U+D800 to U+DFFF, whose
+-- digits are 0, 13, and at least 32.
+data Surrogate : Digits → Set where
+  surrogate : ∀ {d₁ d₀} → 32 ≤ d₁ → Surrogate (digits 0 13 d₁ d₀)
+
+no-surrogate : ∀ {s} → Accepted s → Surrogate (scalar-digits s) → ⊥
+no-surrogate (three _ _ _ _ ed) (surrogate least) = apart (ed refl) least
+no-surrogate (four _ _ _ _ f0 _) (surrogate least) =
+  apart (s≤s (s≤s (s≤s (s≤s (s≤s (s≤s (s≤s (s≤s (s≤s (s≤s (s≤s (s≤s
+    (s≤s (s≤s z≤n)))))))))))))) (f0 refl)
+
+-- The scalar value of the digits; with the three low digits below 64 the
+-- value determines them.
+value : Digits → ℕ
+value (digits d₃ d₂ d₁ d₀) = d₀ + (d₁ + (d₂ + d₃ * 64) * 64) * 64
+
+cong : ∀ {A B : Set} (f : A → B) {x y} → x ≡ y → f x ≡ f y
+cong f refl = refl
+
+sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
+sym refl = refl
+
+trans : ∀ {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+trans refl equal = equal
+
+data _×_ (A B : Set) : Set where
+  _,_ : A → B → A × B
+
++-zero : ∀ m → m + zero ≡ m
++-zero zero = refl
++-zero (suc m) = cong suc (+-zero m)
+
++-suc : ∀ m n → m + suc n ≡ suc (m + n)
++-suc zero n = refl
++-suc (suc m) n = cong suc (+-suc m n)
+
++-cancel : ∀ k {a b} → k + a ≡ k + b → a ≡ b
++-cancel zero equal = equal
++-cancel (suc k) equal = +-cancel k (suc-injective equal)
+  where
+  suc-injective : ∀ {m n} → suc m ≡ suc n → m ≡ n
+  suc-injective refl = refl
+
+interchange : ∀ d k m → d + (k + m) ≡ k + (d + m)
+interchange zero k m = refl
+interchange (suc d) k m =
+  trans (cong suc (interchange d k m)) (sym (+-suc k (d + m)))
+
+below-base : ∀ {a k} m → a < k → a ≡ k + m → ⊥
+below-base {k = suc k} m (s≤s fits) refl = escape m fits
+  where
+  escape : ∀ {k} m → suc (k + m) ≤ k → ⊥
+  escape {suc k} m (s≤s fits) = escape m fits
+
+-- Unique base-k decomposition with a low digit below k.
+base : ∀ k {d d′} x y → d < k → d′ < k →
+  d + x * k ≡ d′ + y * k → (d ≡ d′) × (x ≡ y)
+base k {d} {d′} zero zero low low′ equal =
+  trans (sym (+-zero d)) (trans equal (+-zero d′)) , refl
+base k {d} {d′} zero (suc y) low low′ equal = ⊥-elim (below-base (d′ + y * k) low
+  (trans (sym (+-zero d)) (trans equal (interchange d′ k (y * k)))))
+base k {d} {d′} (suc x) zero low low′ equal = ⊥-elim (below-base (d + x * k) low′
+  (trans (sym (+-zero d′)) (trans (sym equal) (interchange d k (x * k)))))
+base k {d} {d′} (suc x) (suc y) low low′ equal
+  with base k x y low low′
+         (+-cancel k (trans (sym (interchange d k (x * k)))
+           (trans equal (interchange d′ k (y * k)))))
+... | same-digit , same-high = same-digit , cong suc same-high
+
+-- The three low digits of every accepted sequence are below 64.
+data Low : Digits → Set where
+  low : ∀ {d₃ d₂ d₁ d₀} → d₂ < 64 → d₁ < 64 → d₀ < 64 →
+    Low (digits d₃ d₂ d₁ d₀)
+
+≤-step : ∀ {m n} → m ≤ n → m ≤ suc n
+≤-step z≤n = z≤n
+≤-step (s≤s below) = s≤s (≤-step below)
+
+<64 : ∀ {n bound} → n < bound → bound ≤ 64 → n < 64
+<64 below fits = ≤-trans below fits
+
+zero<64 : 0 < 64
+zero<64 = s≤s z≤n
+
+≤-refl : ∀ n → n ≤ n
+≤-refl zero = z≤n
+≤-refl (suc n) = s≤s (≤-refl n)
+
+≤-+ : ∀ m n → m ≤ n + m
+≤-+ m zero = ≤-refl m
+≤-+ m (suc n) = ≤-step (≤-+ m n)
+
+accepted-low : ∀ {s} → Accepted s → Low (scalar-digits s)
+accepted-low (one high below) =
+  low zero<64 (≤-trans high (≤-+ 2 62)) below
+accepted-low (two _ below below′) = low zero<64 (≤-trans below (≤-+ 32 32)) below′
+accepted-low (three below b c _ _) = low (≤-trans below (≤-+ 16 48)) b c
+accepted-low (four _ b c d _ _) = low b c d
+
+value-injective : ∀ {x y} → Low x → Low y → value x ≡ value y → x ≡ y
+value-injective {digits d₃ d₂ d₁ d₀} {digits e₃ e₂ e₁ e₀}
+  (low p₂ p₁ p₀) (low q₂ q₁ q₀) equal
+  with base 64 (d₁ + (d₂ + d₃ * 64) * 64) (e₁ + (e₂ + e₃ * 64) * 64)
+         p₀ q₀ equal
+... | refl , high with base 64 (d₂ + d₃ * 64) (e₂ + e₃ * 64) p₁ q₁ high
+...   | refl , higher with base 64 d₃ e₃ p₂ q₂ higher
+...     | refl , refl = refl
+
+-- The decoder is injective on accepted sequences: equal scalars come from
+-- equal byte sequences.
+decode-injective : ∀ {s t} → Accepted s → Accepted t →
+  value (scalar-digits s) ≡ value (scalar-digits t) → s ≡ t
+decode-injective accepted accepted′ equal =
+  canonical accepted accepted′
+    (value-injective (accepted-low accepted) (accepted-low accepted′) equal)
