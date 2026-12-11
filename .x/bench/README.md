@@ -297,6 +297,8 @@ The [large-heap space overhead comparison](history/2026_12_11_large_heap_space_o
 explains the peak memory of long serial batches and measures lowering the overhead once the heap is large.
 The [curried last binder comparison](history/2026_12_11_curried_last_binder/README.md)
 measures instantiating the last binder of a curried lambda without a closure record.
+The [option flag comparison](history/2026_12_11_option_flags/README.md)
+measures finding assigned options without polymorphic comparison.
 
 ## Continuous collection
 

@@ -175,10 +175,21 @@ let assign flag value options =
     assigned = (flag, value) :: List.remove_assoc flag options.assigned;
   }
 
-let assigned options flag = List.assoc_opt flag options.assigned
+(* Flags are constant constructors, so comparing them is comparing integers.
+   [List.assoc_opt] would call the runtime's polymorphic comparison for each
+   assigned flag, on every read of an option. *)
+let rec find_flag (flag : flag) = function
+  | [] -> None
+  | (assigned, value) :: rest ->
+      if assigned = flag then Some value else find_flag flag rest
 
-let raw options flag =
-  Option.value (assigned options flag) ~default:(default_of flag)
+let rec raw_flag (flag : flag) default = function
+  | [] -> default
+  | (assigned, value) :: rest ->
+      if assigned = flag then value else raw_flag flag default rest
+
+let assigned options flag = find_flag flag options.assigned
+let raw options flag = raw_flag flag (default_of flag) options.assigned
 
 (* Agda's [setDefault]: assign the value only to an unset flag. *)
 let set_default flag value options =
