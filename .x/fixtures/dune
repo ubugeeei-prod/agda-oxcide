@@ -1,6 +1,6 @@
-(dirs owned git)
+(dirs owned git .snap)
 
-(data_only_dirs git)
+(data_only_dirs git .snap)
 
 (test
  (name conformance_test)
@@ -25,3 +25,13 @@
     (run %{test} ./%{exe:../../agda-oxcide/bin/agx.exe} 6 8)
     (run %{test} ./%{exe:../../agda-oxcide/bin/agx.exe} 7 8)
     (run %{test} ./%{exe:../../agda-oxcide/bin/agx.exe} 8 8)))))
+
+(test
+ (name rejected_test)
+ (modules rejected_test)
+ (libraries agx-exec agx-snap agx-test)
+ (deps
+  (glob_files_rec owned/rejected/*.agda)
+  (glob_files .snap/rejected_*.snap))
+ (action
+  (run %{test} %{exe:../../agda-oxcide/bin/agx.exe})))

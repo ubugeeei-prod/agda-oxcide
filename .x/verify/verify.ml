@@ -667,7 +667,38 @@ let check_oracle agda =
     fail "unexpected split order fixture failure";
   print_endline
     "oracle: owned identity, naturals, and split order accepted; wrong_type \
-     and split_order_stuck rejected for the expected reasons"
+     and split_order_stuck rejected for the expected reasons";
+  let rejected = owned ^ "/rejected" in
+  let sorted directory =
+    Sys.readdir directory |> Array.to_list |> List.sort String.compare
+  in
+  let count = ref 0 in
+  List.iter
+    (fun category ->
+      let directory = Filename.concat rejected category in
+      List.iter
+        (fun name ->
+          if suffix ".agda" name then (
+            let path = Filename.concat directory name in
+            (* The first line names the error that pinned Agda reports. *)
+            let header = In_channel.with_open_bin path input_line in
+            let prefix = "-- Pinned Agda 2.8.0 rejects this module with " in
+            let error =
+              if String.starts_with ~prefix header then
+                let start = String.length prefix in
+                String.sub header start (String.length header - start - 1)
+              else fail ("missing the expected Agda error in " ^ path)
+            in
+            let output =
+              run ~expected:42 [ agda; "--no-libraries"; "-i"; directory; path ]
+            in
+            if not (contains output ("error: " ^ error)) then
+              fail (path ^ " was not rejected with " ^ error);
+            incr count))
+        (sorted directory))
+    (sorted rejected);
+  Printf.printf "oracle: %d owned modules rejected with the expected errors\n"
+    !count
 
 let check_naming () =
   let valid name =

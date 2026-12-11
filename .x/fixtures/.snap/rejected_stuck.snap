@@ -1,0 +1,14 @@
+owned/rejected/stuck/bool_eta.agda:13:11: typing: not (not b) ≡ not (not b) !=< not (not b) ≡ b
+owned/rejected/stuck/conjunction_split.agda:13:11: typing: both x false ≡ both x false !=< both x false ≡ false
+owned/rejected/stuck/equal_self.agda:10:11: typing: (n == n) ≡ (n == n) !=< (n == n) ≡ true
+owned/rejected/stuck/extensionality.agda:15:8: typing: double ≡ double !=< double ≡ twice
+owned/rejected/stuck/function_injective.agda:13:19: typing: drop m ≡ drop n !=< m ≡ n
+owned/rejected/stuck/less_suc.agda:10:11: typing: (n < suc n) ≡ (n < suc n) !=< (n < suc n) ≡ true
+owned/rejected/stuck/majority.agda:16:11: typing: majority x true false ≡ majority x true false !=< majority x true false ≡ x
+owned/rejected/stuck/max_split.agda:14:11: typing: max n 0 ≡ max n 0 !=< max n 0 ≡ n
+owned/rejected/stuck/minus_self.agda:9:11: typing: (n - n) ≡ (n - n) !=< (n - n) ≡ 0
+owned/rejected/stuck/no_eta.agda:15:9: typing: c ≡ c !=< c ≡ cell (c .value)
+owned/rejected/stuck/plus_zero.agda:9:11: typing: (n + 0) ≡ (n + 0) !=< (n + 0) ≡ n
+owned/rejected/stuck/string_stuck.agda:9:10: typing: primStringAppend "" s ≡ primStringAppend "" s !=< primStringAppend "" s ≡ s
+owned/rejected/stuck/times_zero.agda:9:11: typing: (n * 0) ≡ (n * 0) !=< (n * 0) ≡ 0
+owned/rejected/stuck/unit_eta.agda:11:12: typing: x ≡ x !=< x ≡ y
