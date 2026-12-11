@@ -81,6 +81,21 @@ open R
 |}
       in
       accepts (record_ ^ "r : R\nr .A = Lift ⊥\n");
+      (* The empty part can be a later field, and a later argument. *)
+      accepts
+        {|
+record Pair (A B : Set) : Set where
+  field
+    fst : A
+    snd : B
+record S : Set₁ where
+  field
+    A : Set
+    h : (ℕ → ℕ) → A → ℕ
+open S
+s : S
+s .A = Pair ℕ ⊥
+|};
       rejects
         (record_ ^ "r : R\nr .A = ℕ\n")
         "incomplete pattern matching: no clause defines the field f of r");
