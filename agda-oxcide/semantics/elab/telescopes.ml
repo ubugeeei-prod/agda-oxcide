@@ -236,7 +236,7 @@ let bind_parameters ?(generalize = false) ?(infer_generalized = false)
   match (found, params) with
   | [], _ -> bind_group ctx None params
   | _, { names = token :: _; _ } :: _
-    when infer_generalized
+    when (infer_generalized || Option.is_some signature)
          && List.for_all
               (fun (binding : Parse.binding) ->
                 binding.local = None && binding.pattern = None
@@ -249,6 +249,11 @@ let bind_parameters ?(generalize = false) ?(infer_generalized = false)
       let previous = e.generalizing in
       e.generalizing <- Some scope;
       let inner = bind_group ctx None params in
+      let tail =
+        match signature with
+        | Some type_ -> fst (Expression.check_type e inner type_)
+        | None -> Sort (Omega 0)
+      in
       finish_declaration ~defer:true e mark;
       e.generalizing <- previous;
       let rec wrap level binders types tail =
@@ -262,9 +267,7 @@ let bind_parameters ?(generalize = false) ?(infer_generalized = false)
               wrap level binders types (Pi (binder, domain, tail))
           | _ -> raise (Internal "module parameter telescope")
       in
-      let telescope =
-        wrap inner.level inner.binders inner.types (Sort (Omega 0))
-      in
+      let telescope = wrap inner.level inner.binders inner.types tail in
       let telescope, _ = Generalization.generalize e ctx scope telescope in
       let rec bind_telescope (ctx : ctx) telescope =
         Core.tick e.core;

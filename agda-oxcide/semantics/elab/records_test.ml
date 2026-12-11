@@ -530,6 +530,27 @@ t = record { Tag = ℕ ; value = 0 }
 e : Box.A b ≡ ℕ
 e = refl
 |});
+  it "should ensure that a parameter's variables are its own" (fun () ->
+      (* [g] has a type of its own, [Y → X] here, as in a signature. *)
+      accepts
+        {|
+Inverse : {X Y : Set} → (X → Y) → (Y → X) → Set
+Inverse {X} f g = (x : X) → g (f x) ≡ x
+
+variable
+  X Y : Set
+  f g : X → Y
+
+record Inv {f : X → Y} (r : Inverse f g) : Set where
+  field
+    back : Y → X
+
+id : {A : Set} → A → A
+id a = a
+
+i : Inv {X = Bool} {Y = Bool} {g = id} {f = id} (λ x → refl)
+i = record { back = λ x → x }
+|});
   it "should ensure that the constructor is not in scope inside its record"
     (fun () ->
       rejects
