@@ -430,9 +430,8 @@ and opaque_block e (names : Parse.expr list) =
 and opaque_original e id =
   if Ids.mem e.session.seals id then id
   else
-    match Ids.find_opt e.session.applied_copies id with
-    | Some member -> opaque_original e member
-    | None -> id
+    let member = copied_from e.session id in
+    if member < 0 then id else opaque_original e member
 
 and declarations_in_block e ctx inner =
   (* Keyword blocks share the surrounding scope and pending signatures. The

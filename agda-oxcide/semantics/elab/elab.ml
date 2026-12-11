@@ -91,7 +91,7 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     fields = Ids.create 64;
     module_parameters = Ids.create 64;
     applied_records = Ids.create 8;
-    applied_copies = Ids.create 16;
+    applied_copies = [||];
     field_names = Ids.create 64;
     field_origins = Ids.create 16;
     not_projection_like = Ids.create 8;
@@ -190,7 +190,7 @@ end = struct
       fields = Ids.copy state.fields;
       module_parameters = Ids.copy state.module_parameters;
       applied_records = Ids.copy state.applied_records;
-      applied_copies = Ids.copy state.applied_copies;
+      applied_copies = Array.copy state.applied_copies;
       field_names = Ids.copy state.field_names;
       field_origins = Ids.copy state.field_origins;
       not_projection_like = Ids.copy state.not_projection_like;

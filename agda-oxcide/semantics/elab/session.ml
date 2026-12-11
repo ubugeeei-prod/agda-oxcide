@@ -199,8 +199,10 @@ type session = {
   module_parameters : int Ids.t;
   (* Type names made by applying a module, and the record each applies. *)
   applied_records : int Ids.t;
-  (* Definitions made by applying a module, and the definition each copies. *)
-  applied_copies : int Ids.t;
+  (* By the id of a definition that applying a module made, the definition
+     it copies, and -1 for other ids. Every application makes copies, so the
+     table is dense and grows with the ids. *)
+  mutable applied_copies : int array;
   (* The definitions that name a field: a projection, or what applying a
      module made of one. Such names may be shared. *)
   field_names : unit Ids.t;
@@ -1318,6 +1320,19 @@ let seal e id =
   | Some owner ->
       Ids.replace e.session.seals id { owner; withheld = None; eta = false };
       e.session.shown <- id :: e.session.shown
+
+let record_copy session copy member =
+  let copies = session.applied_copies in
+  let length = Array.length copies in
+  if copy >= length then (
+    let grown = Array.make (max (copy + 1) (2 * length)) (-1) in
+    Array.blit copies 0 grown 0 length;
+    session.applied_copies <- grown);
+  session.applied_copies.(copy) <- member
+
+let copied_from session id =
+  if id < Array.length session.applied_copies then session.applied_copies.(id)
+  else -1
 
 let install e id tree =
   let global = Core.global e.core id in

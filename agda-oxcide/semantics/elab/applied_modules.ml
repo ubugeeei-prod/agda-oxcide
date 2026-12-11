@@ -86,7 +86,7 @@ let instance_application e (ctx : ctx) token (contents : entity Scope.t)
               if count = 0 then tree else bound (count - 1) (Bind tree)
             in
             install e copy (bound ctx.level (Body term));
-            Ids.replace e.session.applied_copies copy member;
+            record_copy e.session copy member;
             (match record_origin e member with
             | Some record -> Ids.replace e.session.applied_records copy record
             | None -> ());
@@ -210,7 +210,7 @@ let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
               in
               let copy = add_function e ctx name (quote e ctx type_) in
               install e copy (bound ctx.level (Body term));
-              Ids.replace e.session.applied_copies copy member;
+              record_copy e.session copy member;
               (match record_origin e member with
               | Some record -> Ids.replace e.session.applied_records copy record
               | None -> ());
