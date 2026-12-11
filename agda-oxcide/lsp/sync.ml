@@ -1,5 +1,6 @@
-(* Document synchronization: open, full-text change, close, and the
-   diagnostics published for each new snapshot. *)
+(* Document synchronization: open, full-text and ranged changes, close, and
+   watched import files, with the diagnostics published for each new
+   snapshot. *)
 
 open Wire
 module Files = Map.Make (String)
@@ -134,37 +135,41 @@ let refresh_dependents sync (files @ local) changed =
   in
   collect [] (Files.to_seq sync.open_files) [@nontail]
 
+(* The Agda files that changed on disk and are not open, from at most 4096
+   events naming at most 128 KiB of URIs. *)
+let watched_paths sync value =
+  let events =
+    match required value "changes" with
+    | Json.Array events -> events
+    | _ -> invalid "expected watched file changes array"
+  in
+  let rec collect paths remaining bytes = function
+    | [] -> paths
+    | event :: rest ->
+        if remaining = 0 then resource ();
+        let event = require_object event in
+        let kind = integer (required event "type") in
+        if kind < 1 || kind > 3 then invalid "invalid watched file change type";
+        let uri = text (required event "uri") in
+        let bytes = bytes - String.length uri in
+        if bytes < 0 then resource ();
+        let paths =
+          match Document_imports.file_path uri with
+          | Some path
+            when Filename.check_suffix path ".agda"
+                 && not (Files.mem path sync.open_files) ->
+              Paths.add path paths
+          | _ -> paths
+        in
+        collect paths (remaining - 1) bytes rest
+  in
+  collect Paths.empty 4096 (128 * 1024) events
+
 let did_change_watched_files sync (files @ local) value =
   match files with
   | None -> []
   | Some files ->
-      let events =
-        match required value "changes" with
-        | Json.Array events -> events
-        | _ -> invalid "expected watched file changes array"
-      in
-      let rec collect paths remaining bytes = function
-        | [] -> paths
-        | event :: rest ->
-            if remaining = 0 then resource ();
-            let event = require_object event in
-            let kind = integer (required event "type") in
-            if kind < 1 || kind > 3 then
-              invalid "invalid watched file change type";
-            let uri = text (required event "uri") in
-            let bytes = bytes - String.length uri in
-            if bytes < 0 then resource ();
-            let paths =
-              match Document_imports.file_path uri with
-              | Some path
-                when Filename.check_suffix path ".agda"
-                     && not (Files.mem path sync.open_files) ->
-                  Paths.add path paths
-              | _ -> paths
-            in
-            collect paths (remaining - 1) bytes rest
-      in
-      let changed = collect Paths.empty 4096 (128 * 1024) events in
+      let changed = watched_paths sync value in
       if Paths.is_empty changed then []
       else refresh_dependents sync files changed [@nontail]
 
