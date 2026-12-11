@@ -2240,117 +2240,6 @@ let retry st =
   done;
   !failed
 
-(* With a fixed prefix, copying its constructors preserves equality of the
-   suffix. Check the empty case and one open constructor case. The latter
-   keeps the head and recurses on the proper tail with the same suffix. *)
-let copies_list_prefix st level id parameters =
-  let entry = global st id in
-  let arguments args =
-    List.rev_map
-      (fun elimination ->
-        tick st;
-        match elimination with
-        | EApp argument -> argument
-        | EProj _ -> raise Exit)
-      args
-  in
-  let specialize type_ args =
-    force st
-      (List.fold_left
-         (fun type_ arg ->
-           tick st;
-           match force st type_ with
-           | VPi (_, _, body) -> instantiate st body arg
-           | _ -> raise Exit)
-         type_ args)
-  in
-  match entry.definition with
-  | Function { tree = Some _; builtin = None; _ } -> (
-      let parameters_in_order = arguments parameters in
-      let head = VRigid (level, []) and tail = VRigid (level + 1, []) in
-      let suffix = VRigid (level + 2, []) in
-      let scope = level + 3 in
-      match specialize entry.type_value parameters_in_order with
-      | VPi (prefix_binder, (VDef (data, args) as list_type), suffix_type)
-        when not prefix_binder.irrelevant -> (
-          let info = global st data in
-          let type_arguments = arguments args in
-          match
-            (info.definition, specialize info.type_value type_arguments)
-          with
-          | ( Datatype
-                {
-                  defined = true;
-                  record = false;
-                  indices = 0;
-                  constructors = [| first; second |];
-                  _;
-                },
-              VSort (VUniverse _) ) -> (
-              let nil, cons =
-                if (constructor_info st first).fields = 0 then (first, second)
-                else (second, first)
-              in
-              let output_returns_list =
-                match force st (instantiate st suffix_type tail) with
-                | VPi (binder, domain, result) when not binder.irrelevant ->
-                    same st scope domain list_type
-                    && same st scope (instantiate st result suffix) list_type
-                | _ -> false
-              in
-              let valid_constructors =
-                (constructor_info st nil).fields = 0
-                && (constructor_info st cons).fields = 2
-                && same st scope
-                     (specialize (global st nil).type_value type_arguments)
-                     list_type
-                &&
-                match specialize (global st cons).type_value type_arguments with
-                | VPi (binder, _, body) when not binder.irrelevant -> (
-                    match force st (instantiate st body head) with
-                    | VPi (binder, domain, result) when not binder.irrelevant ->
-                        same st scope domain list_type
-                        && same st scope (instantiate st result tail) list_type
-                    | _ -> false)
-                | _ -> false
-              in
-              let call constructor fields =
-                force st
-                  (apply_global st id
-                     (parameters_in_order
-                     @ [ VCon (constructor, fields); suffix ]))
-              in
-              output_returns_list && valid_constructors
-              && same st scope (call nil []) suffix
-              &&
-              match call cons [ tail; head ] with
-              | VCon (constructor, [ recursive; copied ])
-                when constructor = cons -> (
-                  same st scope copied head
-                  &&
-                  match force st recursive with
-                  | VBlocked (self, spine, blocker)
-                    when self = id && blocker = rigid ->
-                      same_spine st scope spine
-                        (EApp suffix :: EApp tail :: parameters)
-                  | _ -> false)
-              | _ -> false)
-          | _ -> false)
-      | _ -> false)
-  | _ -> false
-
-let recover_blocked_suffix st level id blocker left right =
-  match (left, right) with
-  | ( EApp suffix :: (EApp prefix :: parameters as fixed),
-      EApp other_suffix :: (EApp _ :: _ as other_fixed) ) -> (
-      match force st prefix with
-      | VBlocked (_, _, prefix_blocker) when prefix_blocker = blocker ->
-          same_spine st level fixed other_fixed
-          && copies_list_prefix st level id parameters
-          && try_equate st level suffix other_suffix
-      | _ -> false)
-  | _ -> false
-
 (* Once the ordinary equations have settled, try the remaining family
    equations that upstream solves by inverting an eta record constructor. *)
 let try_stuck_family st =
@@ -2436,13 +2325,6 @@ let try_stuck_family st =
             match (force st equation.left, force st equation.right) with
             | VFlex (meta, spine), value | value, VFlex (meta, spine) ->
                 candidate equation.level meta spine value
-            | ( VBlocked (id, left, blocker),
-                VBlocked (other, right, other_blocker) )
-              when id = other && blocker = other_blocker && is_undefined blocker
-              ->
-                resume st equation (fun () ->
-                    recover_blocked_suffix st equation.level id blocker left
-                      right)
             | _ -> false
           with Exit | Mismatch ->
             st.depth <- depth;

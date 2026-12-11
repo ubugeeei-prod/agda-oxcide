@@ -636,8 +636,11 @@ checked = pass
       rejects
         (declarations ^ "as-code two = nat\n" ^ use)
         "unsolved metavariable");
-  it "should infer the suffix of a blocked recursive witness by cancellation"
+  it "should infer the suffix of a blocked recursive witness from its arguments"
     (fun () ->
+      (* While [find] has no clauses, both [append] calls are stuck on them
+         and compared by their arguments, as upstream's [compareElims]
+         ([0597]). The suffix is used, so the two suffixes are equated. *)
       let witness append_cases =
         {|
 open import Agda.Builtin.Sigma using (Σ; _,_)

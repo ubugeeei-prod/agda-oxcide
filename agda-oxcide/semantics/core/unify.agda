@@ -121,19 +121,6 @@ module FixedListSuffix where
   append [] ys = ys
   append (x ∷ xs) ys = x ∷ append xs ys
 
-  tail : List ℕ → List ℕ
-  tail [] = []
-  tail (x ∷ xs) = xs
-
-  tails-agree : ∀ {xs ys} → xs ≡ ys → tail xs ≡ tail ys
-  tails-agree refl = refl
-
-  suffix-cancellation : ∀ prefix {left right} →
-                        append prefix left ≡ append prefix right → left ≡ right
-  suffix-cancellation [] proof = proof
-  suffix-cancellation (x ∷ prefix) proof =
-    suffix-cancellation prefix (tails-agree proof)
-
   copy : List ℕ → List ℕ
   copy [] = []
   copy (x ∷ xs) = x ∷ copy xs
