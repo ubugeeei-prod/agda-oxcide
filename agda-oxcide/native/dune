@@ -109,6 +109,16 @@
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
+(test
+ (name clif_dump_test)
+ (modules clif_dump_test)
+ (libraries
+  agx-native.clif_dump
+  agx-semantics.check
+  agx-text-source
+  agx-exec
+  agx-test))
+
 (install
  (section lib)
  (files clif_dump.agda cranelift.agda lower_bool.agda lower_nat.agda))
