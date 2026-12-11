@@ -382,6 +382,72 @@ main = copy 3
       run (natural ^ "(8 + 9) * 3 - 9\n") "42\n";
       run (natural ^ string_of_int max_int ^ "\n") (string_of_int max_int ^ "\n");
       containing (run_with_exit 0 [ "run"; "--help" ]).stdout "Usage: agx run");
+  it "should run random checked programs to the value the checker evaluates"
+    (fun () ->
+      (* Each program carries [main ≡ value] by [refl] for a value computed
+         here, so the checker's evaluator, the native run, and this
+         reference must all agree. `lower_test.ml` enumerates the subset in
+         process; this samples it through the command line. *)
+      let random = Random.State.make [| 0xa9; 11 |] in
+      let rec natural depth =
+        match if depth = 0 then 0 else Random.State.int random 5 with
+        | 0 ->
+            let n = Random.State.int random 9 in
+            (string_of_int n, n)
+        | 1 ->
+            let text, value = natural (depth - 1) in
+            ("suc (" ^ text ^ ")", value + 1)
+        | choice ->
+            let a, x = natural (depth - 1) and b, y = natural (depth - 1) in
+            let op, value =
+              match choice with
+              | 2 -> ("+", x + y)
+              | 3 -> ("-", max 0 (x - y))
+              | _ -> ("*", x * y)
+            in
+            (Printf.sprintf "(%s) %s (%s)" a op b, value)
+      in
+      let rec boolean depth =
+        match if depth = 0 then 0 else Random.State.int random 3 with
+        | 0 ->
+            let value = Random.State.bool random in
+            (string_of_bool value, value)
+        | 1 ->
+            let text, value = boolean (depth - 1) in
+            ("not (" ^ text ^ ")", not value)
+        | _ ->
+            let a, x = boolean (depth - 1) and b, y = boolean (depth - 1) in
+            (Printf.sprintf "implies (%s) (%s)" a b, (not x) || y)
+      in
+      let header =
+        "open import Agda.Builtin.Bool\n\
+         open import Agda.Builtin.Nat\n\
+         open import Agda.Builtin.Equality\n\
+         not : Bool → Bool\n\
+         not false = true\n\
+         not true = false\n\
+         implies : Bool → Bool → Bool\n\
+         implies false y = true\n\
+         implies true y = y\n\
+         alias : Nat\n\
+         alias = 3 * 4\n"
+      in
+      let program typ (text, value) =
+        let source =
+          Printf.sprintf "%smain : %s\nmain = %s\nw : main ≡ %s\nw = refl\n"
+            header typ text value
+        in
+        let result = run_with_exit ~input:source 0 [ "run"; "-" ] in
+        equal_string ~expected:(value ^ "\n") result.stdout
+      in
+      for _ = 1 to 24 do
+        let text, value = natural 3 in
+        program "Nat" (text, string_of_int value);
+        let text, value = natural 2 in
+        program "Nat" ("alias + (" ^ text ^ ")", string_of_int (12 + value));
+        let text, value = boolean 3 in
+        program "Bool" (text, string_of_bool value)
+      done);
   it "should build standalone programs that agree with run" (fun () ->
       Exec.with_directory (fun directory ->
           List.iter
