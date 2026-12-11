@@ -418,7 +418,14 @@ let let_function e ctx head (clauses : (int * Parse.clause * lhs) list) =
          && clause.with_patterns = [] && clause.where_ = None
          && clause.rhs <> None ->
       List.iter
-        (fun tree -> binder (argument_pattern e ctx tree).pattern)
+        (fun tree ->
+          match (argument_pattern e ctx tree).pattern with
+          | P_as (_, token, _) ->
+              (* Agda names the binder after the as-pattern and binds the
+                 pattern inside it again, and the two disagree. *)
+              fail e token
+                "an as-pattern cannot name an argument of a let-bound function"
+          | pattern -> binder pattern)
         arguments
   | _ -> fail e head "not a valid let binding"
 

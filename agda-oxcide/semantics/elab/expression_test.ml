@@ -681,6 +681,20 @@ e = pair {_} 1 2
       rejects
         "a : ℕ → ℕ\na m = let f : ℕ → ℕ\n          f .m = m\n      in f m\n"
         "not a valid let binding";
+      (* An argument is not named by an as-pattern; one inside a record
+         pattern is a binder of its own. *)
+      let pairs pattern =
+        "record P : Set where\n\
+        \  constructor _,_\n\
+        \  field\n\
+        \    a b : ℕ\n\
+         g : ℕ\n\
+         g = let f : P → ℕ\n\
+        \        f " ^ pattern ^ " = 0\n    in f (1 , 2)\n"
+      in
+      rejects (pairs "p@(x , y)") "an as-pattern cannot name an argument";
+      rejects (pairs "p@_") "an as-pattern cannot name an argument";
+      accepts (pairs "(x , p)");
       (* A let is not recursive: its own name means what it meant around
          the let. *)
       let shadowed body =
