@@ -963,68 +963,72 @@ let forbidden_reference ~path ~module_reference ~qualified names =
       || (qualified && List.mem name call_names)
   | _ -> false
 
-let check_retained_state path structure =
+(* The types of the state that the processor retains, by file. *)
+let retained_roots = function
+  | "agda-oxcide/semantics/elab/session.ml" -> [ "session" ]
+  | "agda-oxcide/lsp/lsp.ml" -> [ "t" ]
+  | "agda-oxcide/workspace/workspace.ml" -> [ "t"; "document" ]
+  | _ -> []
+
+let type_declarations structure =
+  let declarations = Hashtbl.create 32 in
+  List.iter
+    (fun (item : Parsetree.structure_item) ->
+      match item.pstr_desc with
+      | Pstr_type (_, types) ->
+          List.iter
+            (fun (decl : Parsetree.type_declaration) ->
+              Hashtbl.replace declarations decl.ptype_name.txt decl)
+            types
+      | _ -> ())
+    structure;
+  declarations
+
+(* Reject a callback anywhere in the retained type [root] or in the types of
+   the same file that it refers to. *)
+let check_retained_root path declarations root =
   let open Parsetree in
-  let roots =
-    match path with
-    | "agda-oxcide/semantics/elab/session.ml" -> [ "session" ]
-    | "agda-oxcide/lsp/lsp.ml" -> [ "t" ]
-    | "agda-oxcide/workspace/workspace.ml" -> [ "t"; "document" ]
-    | _ -> []
+  if not (Hashtbl.mem declarations root) then
+    fail
+      (Printf.sprintf "%s: retained state %s is missing from the I/O audit" path
+         root);
+  let visited = Hashtbl.create 16 in
+  let visit iterator name =
+    if not (Hashtbl.mem visited name) then (
+      Hashtbl.add visited name ();
+      Option.iter
+        (iterator.Ast_iterator.type_declaration iterator)
+        (Hashtbl.find_opt declarations name))
   in
-  if roots <> [] then (
-    let declarations = Hashtbl.create 32 in
-    List.iter
-      (fun item ->
-        match item.pstr_desc with
-        | Pstr_type (_, types) ->
-            List.iter
-              (fun decl ->
-                Hashtbl.replace declarations decl.ptype_name.txt decl)
-              types
-        | _ -> ())
-      structure;
-    List.iter
-      (fun root ->
-        if not (Hashtbl.mem declarations root) then
-          fail
-            (Printf.sprintf
-               "%s: retained state %s is missing from the I/O audit" path root);
-        let visited = Hashtbl.create 16 in
-        let visit iterator name =
-          if not (Hashtbl.mem visited name) then (
-            Hashtbl.add visited name ();
-            Option.iter
-              (iterator.Ast_iterator.type_declaration iterator)
-              (Hashtbl.find_opt declarations name))
-        in
-        let callback location =
-          fail_at path location
-            ("retained state " ^ root ^ " cannot store a callback")
-        in
-        let retained =
-          {
-            Ast_iterator.default_iterator with
-            typ =
-              (fun iterator typ ->
-                (match typ.ptyp_desc with
-                | Ptyp_arrow _ -> callback typ.ptyp_loc
-                | Ptyp_constr ({ txt = Lident name; _ }, _) ->
-                    visit iterator name
-                | Ptyp_constr
-                    ( {
-                        txt =
-                          Ldot (_, { txt = "loader" | "reader" | "console"; _ });
-                        _;
-                      },
-                      _ ) ->
-                    callback typ.ptyp_loc
-                | _ -> ());
-                Ast_iterator.default_iterator.typ iterator typ);
-          }
-        in
-        visit retained root)
-      roots)
+  let callback location =
+    fail_at path location ("retained state " ^ root ^ " cannot store a callback")
+  in
+  let retained =
+    {
+      Ast_iterator.default_iterator with
+      typ =
+        (fun iterator typ ->
+          (match typ.ptyp_desc with
+          | Ptyp_arrow _ -> callback typ.ptyp_loc
+          | Ptyp_constr ({ txt = Lident name; _ }, _) -> visit iterator name
+          | Ptyp_constr
+              ( {
+                  txt = Ldot (_, { txt = "loader" | "reader" | "console"; _ });
+                  _;
+                },
+                _ ) ->
+              callback typ.ptyp_loc
+          | _ -> ());
+          Ast_iterator.default_iterator.typ iterator typ);
+    }
+  in
+  visit retained root
+
+let check_retained_state path structure =
+  match retained_roots path with
+  | [] -> ()
+  | roots ->
+      List.iter (check_retained_root path (type_declarations structure)) roots
 
 (* Reject each reference of a source to the host outside the I/O boundary, and
    callbacks in the state that the processor retains. *)
