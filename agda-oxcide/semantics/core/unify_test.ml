@@ -19,6 +19,51 @@ let () =
       action
   in
 
+  let record_fixture st ~name ~parameters type_ constructor_type fields =
+    let add name type_ definition =
+      add_global st ~name ~type_ ~type_value:(eval st [] type_) definition
+    in
+    let info =
+      {
+        parameters;
+        indices = 0;
+        constructors = [||];
+        record = true;
+        eta = true;
+        projections = [||];
+        irrelevant = [||];
+        positive = [||];
+        defined = false;
+      }
+    in
+    let record = add name type_ (Datatype info) in
+    let constructor =
+      add (name ^ ".make") (constructor_type record)
+        (Constructor
+           {
+             datatype = record;
+             ordinal = 0;
+             parameters;
+             fields = List.length fields;
+             index_fields = [||];
+           })
+    in
+    info.constructors <- [| constructor |];
+    info.projections <-
+      Array.of_list
+        (List.map
+           (fun (name, _, type_) -> add name (type_ record) Axiom)
+           fields);
+    info.irrelevant <-
+      Array.of_list (List.map (fun (_, irrelevant, _) -> irrelevant) fields);
+    info.defined <- true;
+    (record, constructor)
+  in
+
+  let unit_record st =
+    record_fixture st ~name:"Unit" ~parameters:0 set (fun id -> Def id) []
+  in
+
   (* A case function with one constructor case, [select chosen x = x]. *)
   let selection ?(result_type = fun _ -> set) st =
     let add name type_ definition =
@@ -1107,7 +1152,19 @@ let () =
       mismatch (fun () ->
           Unify.equate st 0
             (eval st [] (Pi (explicit "x", set, set)))
-            (eval st [] (Pi (hidden, set, set)))));
+            (eval st [] (Pi (hidden, set, set))));
+      let irrelevant = { (explicit "x") with irrelevant = true } in
+      mismatch (fun () ->
+          Unify.equate st 0
+            (eval st [] (Pi (explicit "x", set, set)))
+            (eval st [] (Pi (irrelevant, set, set)))));
+  it "should distinguish which variable a nested function returns" (fun () ->
+      let st = create () in
+      let lambda index =
+        eval st [] (Lam (explicit "x", Lam (explicit "y", Var index)))
+      in
+      assert_eq ~expected:true (Unify.convertible st 0 (lambda 1) (lambda 1));
+      assert_eq ~expected:false (Unify.convertible st 0 (lambda 1) (lambda 0)));
   it "should ensure that records are equal up to eta and irrelevance" (fun () ->
       (* p = (fst p , snd p), and nothing else. *)
       let st = create () in
@@ -1137,36 +1194,8 @@ let () =
             p));
   it "should require a known argument type for unit eta" (fun () ->
       let st = create () in
-      let unit =
-        {
-          parameters = 0;
-          indices = 0;
-          constructors = [||];
-          record = true;
-          eta = true;
-          projections = [||];
-          irrelevant = [||];
-          positive = [||];
-          defined = true;
-        }
-      in
-      let record =
-        add_global st ~name:"Unit" ~type_:set ~type_value:set_value
-          (Datatype unit)
-      in
-      let constructor =
-        add_global st ~name:"unit" ~type_:(Def record)
-          ~type_value:(VDef (record, []))
-          (Constructor
-             {
-               datatype = record;
-               parameters = 0;
-               fields = 0;
-               ordinal = 0;
-               index_fields = [||];
-             })
-      in
-      unit.constructors <- [| constructor |];
+      let record, _ = unit_record st in
+      let unit = datatype_info st record in
       let family_type = Pi (explicit "x", Def record, set) in
       let family =
         add_global st ~name:"Family" ~type_:family_type
@@ -1188,6 +1217,99 @@ let () =
       Unify.equate_types st 2 (at x) (at y);
       unit.eta <- false;
       mismatch (fun () -> Unify.equate_types st 2 (at x) (at y)));
+  it "should synthesize singleton sections with relevant and erased fields"
+    (fun () ->
+      let st = create ~max_steps:4096 () in
+      let unit, inhabitant = unit_record st in
+      let nat, _, _ = naturals st in
+      let binder = { (explicit "n") with visibility = Implicit } in
+      let section = Pi (binder, Def nat, Def unit) in
+      let discarded = { (explicit "discarded") with irrelevant = true } in
+      let record, make =
+        record_fixture st ~name:"Sections" ~parameters:0 set
+          (fun id ->
+            Pi (discarded, set, Pi (explicit "section", section, Def id)))
+          [
+            ("discarded", true, fun id -> Pi (explicit "self", Def id, set));
+            ("section", false, fun id -> Pi (explicit "self", Def id, section));
+          ]
+      in
+      let carrier = VDef (record, []) in
+      let expected =
+        App (App (Con make, Def erased), Lam (binder, Con inhabitant))
+      in
+      assert_eq ~expected:(Some expected) (Unify.singleton_term st 0 carrier);
+      let outer = explicit "index" in
+      let function_type = eval st [] (Pi (outer, Def nat, Def record)) in
+      assert_eq
+        ~expected:(Some (Lam (outer, expected)))
+        (Unify.singleton_term st 0 function_type);
+      Unify.equate_argument st 2 carrier (variable 0) (variable 1);
+      Unify.equate_argument st 2 carrier (variable 1) (variable 0);
+      equal_int ~expected:0 (depth st);
+      mismatch (fun () ->
+          Unify.equate_argument st 2 carrier (variable 2) (variable 1));
+      mismatch (fun () ->
+          Unify.equate_argument st 2 carrier (variable 0) (variable 2)));
+  it "should use the supplied parameter when constructing a singleton record"
+    (fun () ->
+      let st = create ~max_steps:4096 () in
+      let unit, inhabitant = unit_record st in
+      let nat, _, _ = naturals st in
+      let a = explicit "A" in
+      let box id parameter = App (Def id, parameter) in
+      let record, make =
+        record_fixture st ~name:"Box" ~parameters:1
+          (Pi (a, set, set))
+          (fun id ->
+            Pi (a, set, Pi (explicit "contents", Var 0, box id (Var 1))))
+          [
+            ( "contents",
+              false,
+              fun id -> Pi (a, set, Pi (explicit "self", box id (Var 0), Var 1))
+            );
+          ]
+      in
+      let carrier type_ = eval st [] (box record (Def type_)) in
+      assert_eq
+        ~expected:(Some (App (Con make, Con inhabitant)))
+        (Unify.singleton_term st 0 (carrier unit));
+      assert_eq ~expected:None (Unify.singleton_term st 0 (carrier nat));
+      assert_eq ~expected:None (Unify.singleton_term st 0 (VDef (record, []))));
+  it "should stop singleton synthesis at recursive record fields" (fun () ->
+      let st = create ~max_steps:4096 () in
+      let node, _ =
+        record_fixture st ~name:"Node" ~parameters:0 set
+          (fun id -> Pi (explicit "next", Def id, Def id))
+          [ ("next", false, fun id -> Pi (explicit "self", Def id, Def id)) ]
+      in
+      let carrier = VDef (node, []) in
+      assert_eq ~expected:None (Unify.singleton_term st 0 carrier);
+      mismatch (fun () ->
+          Unify.equate_argument st 2 carrier (variable 0) (variable 1)));
+  it "should report exhausted budgets while searching for singleton terms"
+    (fun () ->
+      let no_steps = create ~max_steps:0 () in
+      let unit, _ = unit_record no_steps in
+      raises ~expected:"step budget"
+        ~matches:(function Resource_exhausted Steps -> true | _ -> false)
+        (fun () -> ignore (Unify.singleton_term no_steps 0 (VDef (unit, []))));
+      let no_steps = create ~max_steps:0 () in
+      let unit, _ = unit_record no_steps in
+      let into_unit =
+        VPi (explicit "x", set_value, { env = []; body = Def unit })
+      in
+      raises ~expected:"step budget"
+        ~matches:(function Resource_exhausted Steps -> true | _ -> false)
+        (fun () -> ignore (Unify.singleton_term no_steps 0 into_unit));
+      let shallow = create ~max_depth:1 () in
+      let unit, _ = unit_record shallow in
+      let into_unit =
+        VPi (explicit "x", set_value, { env = []; body = Def unit })
+      in
+      raises ~expected:"depth budget"
+        ~matches:(function Resource_exhausted Depth -> true | _ -> false)
+        (fun () -> ignore (Unify.singleton_term shallow 0 into_unit)));
   it "should require saturated constructor terms and carrier types" (fun () ->
       let st = create () in
       let add name type_ definition =
@@ -1238,6 +1360,74 @@ let () =
       mismatch (fun () -> compare carrier left (VCon (answer, [])));
       mismatch (fun () ->
           compare carrier left (VCon (answer, [ variable 1; variable 1 ]))));
+  it "should compare dependent constructor fields at the computed index type"
+    (fun () ->
+      let st = create ~max_steps:4096 () in
+      let nat, _, _ = naturals st in
+      let unit, _ = unit_record st in
+      let add name type_ definition =
+        add_global st ~name ~type_ ~type_value:(eval st [] type_) definition
+      in
+      let family_type = Pi (explicit "index", Def nat, set) in
+      let payload_type =
+        let tree =
+          Bind
+            (Split_literal
+               {
+                 slot = 0;
+                 cases = [| (Nat 0, Body (Def unit)) |];
+                 fallback = Body (Def nat);
+               })
+        in
+        add "Payload" family_type
+          (Function { tree = Some tree; constant = None; builtin = None })
+      in
+      let info =
+        {
+          parameters = 0;
+          indices = 1;
+          constructors = [||];
+          record = false;
+          eta = false;
+          projections = [||];
+          irrelevant = [||];
+          positive = [||];
+          defined = true;
+        }
+      in
+      let packet = add "Packet" family_type (Datatype info) in
+      let make_type =
+        Pi
+          ( explicit "index",
+            Def nat,
+            Pi
+              ( explicit "payload",
+                App (Def payload_type, Var 0),
+                App (Def packet, Var 1) ) )
+      in
+      let make =
+        add "packet" make_type
+          (Constructor
+             {
+               datatype = packet;
+               ordinal = 0;
+               parameters = 0;
+               fields = 2;
+               index_fields = [| true; false |];
+             })
+      in
+      info.constructors <- [| make |];
+      let compare ~carrier ~index =
+        let carrier = VDef (packet, [ EApp (VLit (Nat carrier)) ]) in
+        let instance value = VCon (make, [ value; VLit (Nat index) ]) in
+        Unify.equate_argument st 2 carrier
+          (instance (variable 0))
+          (instance (variable 1))
+      in
+      compare ~carrier:0 ~index:0;
+      equal_int ~expected:0 (depth st);
+      mismatch (fun () -> compare ~carrier:1 ~index:1);
+      mismatch (fun () -> compare ~carrier:1 ~index:0));
   it "should compare natural literals with zero and successor constructors"
     (fun () ->
       let st = create () in
