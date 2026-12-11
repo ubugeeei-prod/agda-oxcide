@@ -129,7 +129,7 @@ let () =
         (Lsp.run session
            ~next:(fun () -> fail "exited session read from transport")
            ~send:(fun _ -> fail "exited session wrote to transport")));
-  it "should ensure that diagnostics retain UTF-16 origins and signed versions"
+  it "should retain UTF-16 origins and signed versions in diagnostics"
     (fun () ->
       let session = Lsp.create () in
       ignore (initialize session);
@@ -195,7 +195,7 @@ let () =
       require
         (Workspace.find workspace ~uri = None)
         "a partial batch remained visible");
-  it "should ensure that fmt, symbols, and check share one graph" (fun () ->
+  it "should share one query graph between fmt, symbols, and check" (fun () ->
       let workspace = Workspace.create () in
       let session = Lsp.create ~workspace () in
       ignore (initialize session);
@@ -236,8 +236,7 @@ let () =
         "notification received an RPC reply";
       equal_int ~expected:2 (Workspace.version document);
       equal_string ~expected:goal (Source.bytes (Workspace.source document)));
-  it "should ensure that rejected changes remove unsynchronized documents"
-    (fun () ->
+  it "should remove documents whose changes were rejected" (fun () ->
       let workspace = Workspace.create () in
       let session = Lsp.create ~workspace () in
       ignore (initialize session);
@@ -270,7 +269,7 @@ let () =
       require
         (Workspace.find bounded ~uri = None)
         "oversized range edit retained old analysis");
-  it "should ensure that protocol errors recover without notification replies"
+  it "should recover from protocol errors without notification replies"
     (fun () ->
       let session = Lsp.create () in
       equal_int ~expected:(-32700) (error_code (Lsp.receive session "{"));
@@ -428,7 +427,7 @@ let () =
       Snap.check ~file
         ~path:("agda-oxcide/lsp/" ^ file)
         (Buffer.contents transcript));
-  it "should ensure that proof actions reuse queries and check again as source"
+  it "should reuse queries for proof actions and check them again as source"
     (fun () ->
       let edits_from_action value =
         match value with
@@ -492,8 +491,7 @@ let () =
       require
         (Result.is_ok (Workspace.check document))
         "accepted edit did not clear the goal");
-  it
-    "should ensure that proof actions respect capabilities, ranges, and failure"
+  it "should respect capabilities, ranges, and failure in proof actions"
     (fun () ->
       let plain = Lsp.create () in
       ignore (initialize plain);
@@ -521,7 +519,7 @@ let () =
         (result (call session "textDocument/codeAction" (action_params 6 7))
         = Json.array [])
         "invented an inhabitant for an arbitrary type");
-  it "should ensure that full-text batches publish only the last valid snapshot"
+  it "should publish only the last valid snapshot of a full-text batch"
     (fun () ->
       let workspace = Workspace.create () in
       let session = Lsp.create ~workspace () in
@@ -549,8 +547,7 @@ let () =
       require
         (Workspace.find workspace ~uri = None)
         "partially published a rejected change batch");
-  it "should ensure that resource failures differ from absent proof actions"
-    (fun () ->
+  it "should distinguish resource failures from absent proof actions" (fun () ->
       let workspace = Workspace.create ~max_steps:0 () in
       let session = Lsp.create ~workspace () in
       ignore (initialize_proofs session);
@@ -565,8 +562,7 @@ let () =
            (String.concat "" (List.init 4097 (fun _ -> " \n"))));
       equal_int ~expected:(-32001)
         (error_code (call session "textDocument/formatting" format_params)));
-  it "should ensure that datatype and constructor symbols share source outlines"
-    (fun () ->
+  it "should outline datatype and constructor symbols from source" (fun () ->
       let session = Lsp.create () in
       ignore (initialize session);
       ignore

@@ -13,7 +13,7 @@ let () =
         | Wire.Request_error (found, _) -> found = code | _ -> false)
       (fun () -> ignore (run ()))
   in
-  it "should ensure that fields are required and typed" (fun () ->
+  it "should require typed fields" (fun () ->
       let value =
         object_ [ ("name", Json.string "x"); ("count", Json.int 3) ]
       in
@@ -28,12 +28,12 @@ let () =
       | Json.Object original ->
           require (fields == original) "the object fields were copied"
       | _ -> Test.fail "expected an object");
-  it "should ensure that integers are signed 32-bit" (fun () ->
+  it "should read integers as signed 32-bit" (fun () ->
       equal_int ~expected:2147483647 (Wire.integer (Json.int 2147483647));
       equal_int ~expected:(-2147483648) (Wire.integer (Json.int (-2147483648)));
       rejected (-32602) (fun () -> Wire.integer (Json.int 2147483648));
       rejected (-32602) (fun () -> Wire.integer (Json.int (-2147483649))));
-  it "should ensure that parameters must be an object" (fun () ->
+  it "should require object parameters" (fun () ->
       let request params : Json_rpc.request =
         { id = None; method_ = "m"; params }
       in
@@ -43,7 +43,7 @@ let () =
         "the parameters";
       rejected (-32602) (fun () -> Wire.params (request None));
       rejected (-32602) (fun () -> Wire.params (request (Some (Json.array [])))));
-  it "should ensure that long text is cut at a scalar boundary" (fun () ->
+  it "should cut long text at a scalar boundary" (fun () ->
       equal_string ~expected:"short" (Wire.bounded_text "short");
       let exact = String.make 4096 'a' in
       require (Wire.bounded_text exact == exact) "text at the limit was copied";
@@ -58,7 +58,7 @@ let () =
       require
         (String.starts_with ~prefix:cut odd)
         "the cut text is not a prefix");
-  it "should ensure that ranges use UTF-16 positions" (fun () ->
+  it "should use UTF-16 positions in ranges" (fun () ->
       let workspace = Workspace.create () in
       let document =
         Workspace.open_document workspace ~uri:"file:///a.agda" ~version:1
@@ -74,8 +74,7 @@ let () =
       in
       equal_int ~expected:1 (int_field diagnostic "severity");
       require (field diagnostic "source" = Json.string "agx") "the source");
-  it "should ensure that published diagnostics carry a version only when given"
-    (fun () ->
+  it "should publish a diagnostics version only when given" (fun () ->
       let params message = field message "params" in
       let with_version = params (Wire.publish ~uri:"u" ~version:(-4) []) in
       equal_int ~expected:(-4) (int_field with_version "version");
@@ -84,7 +83,7 @@ let () =
         (Json.member without "version" = None)
         "an absent version was sent";
       require (field without "diagnostics" = Json.array []) "the diagnostics");
-  it "should ensure that absent nested objects read as empty" (fun () ->
+  it "should read absent nested objects as empty" (fun () ->
       let value =
         Wire.require_object
           (object_ [ ("a", object_ [ ("b", object_ [ ("c", Json.int 1) ]) ]) ])
@@ -97,7 +96,7 @@ let () =
           Wire.object_path
             (Wire.require_object (object_ [ ("a", Json.int 1) ]))
             [ "a" ]));
-  it "should ensure that a request names an open document" (fun () ->
+  it "should find the open document a request names" (fun () ->
       let workspace = Workspace.create () in
       let uri = "file:///a.agda" in
       let params =

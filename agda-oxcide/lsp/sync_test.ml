@@ -55,14 +55,13 @@ let () =
       ~matches:(function Wire.Request_error (-32602, _) -> true | _ -> false)
       (fun () -> ignore (run ()))
   in
-  it "should ensure that opening publishes diagnostics for that version"
-    (fun () ->
+  it "should publish diagnostics for the opened version" (fun () ->
       let workspace = Workspace.create () in
       let message = did_open workspace (item 3 valid) in
       equal_int ~expected:3 (int_field (published message) "version");
       equal_int ~expected:0 (count message);
       require (field (published message) "uri" = Json.string uri) "the uri");
-  it "should ensure that a type error is one error diagnostic" (fun () ->
+  it "should report a type error as one error diagnostic" (fun () ->
       let workspace = Workspace.create () in
       let message = did_open workspace (item 1 broken) in
       equal_int ~expected:1 (count message);
@@ -72,11 +71,11 @@ let () =
           equal_int ~expected:1
             (int_field (field (field diagnostic "range") "start") "line")
       | _ -> fail "expected one diagnostic");
-  it "should ensure that only Agda documents are opened" (fun () ->
+  it "should open only Agda documents" (fun () ->
       let workspace = Workspace.create () in
       rejected (fun () -> did_open workspace (item ~language:"haskell" 1 valid));
       require (Workspace.find workspace ~uri = None) "the document was opened");
-  it "should ensure that a change replaces the whole text" (fun () ->
+  it "should replace the whole text on a change" (fun () ->
       let workspace = Workspace.create () in
       ignore (did_open workspace (item 1 valid));
       let message = did_change workspace (change 2 [ full broken ]) in
@@ -91,7 +90,7 @@ let () =
       let message = did_change workspace (change 4 []) in
       equal_int ~expected:4 (int_field (published message) "version");
       equal_int ~expected:0 (count message));
-  it "should ensure that a stale version leaves the snapshot alone" (fun () ->
+  it "should leave the snapshot alone for a stale version" (fun () ->
       let workspace = Workspace.create () in
       ignore (did_open workspace (item 5 valid));
       let stale version =
@@ -109,7 +108,7 @@ let () =
             (Result.is_ok (Workspace.check document))
             "the text was replaced"
       | None -> fail "a stale change closed the document");
-  it "should ensure that an unusable change closes the document" (fun () ->
+  it "should close the document after an unusable change" (fun () ->
       let workspace = Workspace.create () in
       ignore (did_open workspace (item 1 valid));
       let ranged =
@@ -123,7 +122,7 @@ let () =
         (fun () -> ignore (did_change workspace (change 2 [ ranged ])));
       (* The client and the server no longer agree on the text. *)
       require (Workspace.find workspace ~uri = None) "the document stayed open");
-  it "should ensure that closing clears the diagnostics" (fun () ->
+  it "should clear the diagnostics on close" (fun () ->
       let workspace = Workspace.create () in
       ignore (did_open workspace (item 1 broken));
       let identifier =

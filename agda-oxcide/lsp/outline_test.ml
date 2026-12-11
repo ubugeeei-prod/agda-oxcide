@@ -32,12 +32,12 @@ let () =
          (String.concat "; "
             (List.map (fun (n, k) -> Printf.sprintf "%s:%d" n k) actual)))
   in
-  it "should ensure that signatures are functions" (fun () ->
+  it "should list signatures as functions" (fun () ->
       equal
         [ ("id", 12); ("a", 12); ("b", 12) ]
         (outline
            "id : (A : Set) → A → A\nid A x = x\na b : Set₁\na = Set\nb = Set\n"));
-  it "should ensure that datatypes list their constructors" (fun () ->
+  it "should list datatypes with their constructors" (fun () ->
       equal
         [
           ("ℕ", 10);
@@ -53,7 +53,7 @@ let () =
            \  suc : ℕ → ℕ\n\
             data Colour : Set where\n\
            \  red green : Colour\n"));
-  it "should ensure that records list their constructor and fields" (fun () ->
+  it "should list records with their constructor and fields" (fun () ->
       equal
         [ ("Pair", 10); ("_,_", 9); ("fst", 8); ("snd", 8) ]
         (outline
@@ -62,8 +62,7 @@ let () =
            \  field\n\
            \    fst : A\n\
            \    snd : B\n"));
-  it "should ensure that modules and blocks are entered in source order"
-    (fun () ->
+  it "should enter modules and blocks in source order" (fun () ->
       equal
         [
           ("a", 12);
@@ -88,7 +87,7 @@ let () =
            \  p = Set\n\
             z : Set₁\n\
             z = Set\n"));
-  it "should ensure that symbols point at the declared name" (fun () ->
+  it "should point symbols at the declared name" (fun () ->
       let workspace = Workspace.create () in
       let uri = "file:///a.agda" in
       let document =
@@ -104,10 +103,10 @@ let () =
           equal_int ~expected:0 (int_field (field range "start") "character");
           equal_int ~expected:1 (int_field (field range "end") "character")
       | _ -> fail "expected a symbol");
-  it "should ensure that unparsable sources have no outline" (fun () ->
+  it "should give unparsable sources no outline" (fun () ->
       equal [] (outline "data where where\n");
       equal [] (outline ""));
-  it "should ensure that the number of symbols is bounded" (fun () ->
+  it "should bound the number of symbols" (fun () ->
       let many count =
         String.concat ""
           (List.init count (fun index -> Printf.sprintf "x%d : Set₁\n" index))
@@ -117,8 +116,7 @@ let () =
         ~matches:(function
           | Wire.Request_error (-32001, _) -> true | _ -> false)
         (fun () -> ignore (outline (many 1025))));
-  it "should ensure that forward declarations and anonymous modules are visited"
-    (fun () ->
+  it "should visit forward declarations and anonymous modules" (fun () ->
       equal
         [ ("D", 10); ("R", 10); ("D", 10); ("c", 9); ("R", 10); ("v", 12) ]
         (outline
@@ -131,11 +129,11 @@ let () =
             module _ (A : Set) where\n\
            \  v : Set₁\n\
            \  v = Set\n"));
-  it "should ensure that postulates and mutual blocks are functions" (fun () ->
+  it "should list postulates and mutual blocks as functions" (fun () ->
       equal
         [ ("A", 12); ("B", 12); ("f", 12) ]
         (outline "postulate\n  A B : Set\nmutual\n  f : Set₁\n  f = Set\n"));
-  it "should ensure that name bytes are bounded" (fun () ->
+  it "should bound the bytes of symbol names" (fun () ->
       let name index = Printf.sprintf "%s%d" (String.make 1100 'x') index in
       let source count =
         String.concat ""

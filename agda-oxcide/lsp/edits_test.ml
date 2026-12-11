@@ -50,7 +50,7 @@ let () =
     done;
     !found
   in
-  it "should ensure that formatting returns edits for trailing space" (fun () ->
+  it "should return formatting edits for trailing space" (fun () ->
       let document = open_ "x : Set₁  \nx = Set\n" in
       (match formatting document (options ()) with
       | Json.Array [ edit ] ->
@@ -63,14 +63,14 @@ let () =
       match formatting (open_ "x : Set₁\nx = Set\n") (options ()) with
       | Json.Array [] -> ()
       | _ -> fail "formatted text was edited");
-  it "should ensure that formatting options are validated" (fun () ->
+  it "should validate formatting options" (fun () ->
       let document = open_ "x : Set₁\n" in
       rejected (-32602) (fun () ->
           formatting document (options ~tab:(Json.int 0) ()));
       rejected (-32602) (fun () ->
           formatting document (options ~spaces:(Json.int 1) ()));
       rejected (-32602) (fun () -> formatting document (object_ [])));
-  it "should ensure that a selection is an ordered pair of positions" (fun () ->
+  it "should read a selection as an ordered pair of positions" (fun () ->
       let selection =
         Edits.selected_range (range (position 1 2) (position 3 0))
       in
@@ -85,7 +85,7 @@ let () =
       rejected (-32602) (fun () ->
           Edits.selected_range (range (position (-1) 0) (position 1 4)));
       rejected (-32602) (fun () -> Edits.selected_range (object_ [])));
-  it "should ensure that a cursor touches a token at either end" (fun () ->
+  it "should let a cursor touch a token at either end" (fun () ->
       let document = open_ goal in
       require
         (touching document (position 1 9) (position 1 9))
@@ -100,7 +100,7 @@ let () =
       require
         (not (touching document (position 0 9) (position 0 9)))
         "another line");
-  it "should ensure that a selection touches a token it overlaps" (fun () ->
+  it "should let a selection touch a token it overlaps" (fun () ->
       let document = open_ goal in
       require
         (touching document (position 1 9) (position 1 10))
@@ -114,7 +114,7 @@ let () =
       require
         (not (touching document (position 1 10) (position 2 0)))
         "starting after");
-  it "should ensure that only quickfixes are offered" (fun () ->
+  it "should offer only quickfixes" (fun () ->
       let context only =
         object_
           (("diagnostics", Json.array [])
