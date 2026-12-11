@@ -67,7 +67,24 @@ chain = 1 + 1 ≡⟨ refl ⟩ 2 ≡⟨ refl ⟩ 2 ∎
         (declared "syntax f m m = m ⊞ m")
         "this name is used for two holes";
       rejects (declared "syntax f m n = m n") "a notation needs a name part";
-      rejects (declared "syntax f m n = m ⊞ ⊞ n") "two name parts in a row");
+      rejects (declared "syntax f m n = m ⊞ ⊞ n") "two name parts in a row";
+      (* A name takes one syntax declaration. *)
+      rejects
+        (declared "syntax f m n = m ⊞ n\nsyntax f m n = m ⊠ n")
+        "multiple fixity or syntax declarations for f";
+      (* It is for a name without holes. *)
+      rejects "_⊕_ : ℕ → ℕ → ℕ\nm ⊕ n = m\nsyntax _⊕_ m n = m ⊞ n\n"
+        "syntax declarations are allowed only for simple names (without holes)");
+  it "should ensure that a notation has no sections" (fun () ->
+      let declared = "f : ℕ → ℕ → ℕ\nf m n = m + n\nsyntax f m n = m ⊞ n\n" in
+      (* Only an operator's own name has sections. *)
+      accepts "g : ℕ → ℕ\ng = _+ 1\nh : ℕ → ℕ → ℕ\nh = _+_\n";
+      accepts (declared ^ "g : ℕ → ℕ\ng = λ m → m ⊞ 1\n");
+      rejects (declared ^ "g : ℕ → ℕ\ng = _⊞ 1\n") "not in scope: _⊞";
+      rejects (declared ^ "g : ℕ → ℕ\ng = 1 ⊞_\n") "is not a function type";
+      rejects
+        (declared ^ "g : ℕ → ℕ → ℕ\ng = _⊞_\n")
+        "a notation can only be used with all of its parts");
   it "should ensure that a notation is imported with its name" (fun () ->
       let library =
         ( "Lib",

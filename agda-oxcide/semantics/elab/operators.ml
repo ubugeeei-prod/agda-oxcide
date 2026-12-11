@@ -66,6 +66,14 @@ let notations_of e ctx part =
       in
       List.rev_append locals scoped
 
+(* A notation of a [syntax] declaration has no sections: as in Agda's
+   [notaIsOperator], only an operator's own name can be written with open
+   holes. *)
+let operator_name scope (notation : Mixfix.notation) =
+  match Scope.find scope notation.name with
+  | Some { entity = Notation _; _ } -> false
+  | _ -> true
+
 (* [_∙] and [∙_] are a part of an operator written with the hole on that side
    left open: its first part for the former, its last for the latter. *)
 let opening ?scope e ctx name =
@@ -80,6 +88,7 @@ let opening ?scope e ctx name =
       (fun (notation : Mixfix.notation) ->
         let parts = notation.parts in
         (Option.is_none scope || Array.length parts = 1)
+        && operator_name (Option.value scope ~default:e.scope) notation
         &&
         match side with
         | Mixfix.Before -> notation.leading && String.equal parts.(0) part
@@ -136,7 +145,11 @@ let joined e ctx name =
         in
         at 0
       in
-      match List.filter follows (notations_of e ctx first) with
+      match
+        List.filter
+          (fun notation -> follows notation && operator_name e.scope notation)
+          (notations_of e ctx first)
+      with
       | [] -> None
       | notations -> Some (pieces, notations))
   | _ -> None

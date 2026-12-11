@@ -8,8 +8,6 @@ ch09_recordtypes/ex28_reject_recursive_without_directive.agda: positivity lane: 
 ch10_letandwhere/ex03_reject_letbinding_datatype_match.agda: parity-gap lane: a let binding cannot match on a datatype constructor
 ch11_mutualrecursion/ex07_reject_typed_parameters_definition.agda: parity-gap lane: a definition in a mutual block cannot repeat typed parameters
 ch11_mutualrecursion/ex14_reject_submodule_inside_mutualblock.agda: parity-gap lane: module definitions are not allowed in mutual blocks
-ch15_syntaxdeclarations/ex05_reject_operator_notation.agda: parity-gap lane: syntax declarations are only for simple names
-ch15_syntaxdeclarations/ex09_reject_notation_section.agda: parity-gap lane: a section of a syntax notation does not parse
 ch24_copatterns/ex15_ambiguous_projection.agda: parity-gap lane: an overloaded projection must be disambiguated (AmbiguousOverloadedProjection)
 ch27_positivity_checking/ex12_cycle_two_types.agda: positivity lane: positivity is checked across the types of a mutual block
 ch32_without_k/ex11_k_helper_imported.agda: options lane: a --without-K module cannot import one without it (CoInfectiveImport)

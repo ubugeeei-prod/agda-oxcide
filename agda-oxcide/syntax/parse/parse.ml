@@ -210,6 +210,10 @@ let pattern_synonym cursor first =
 let syntax cursor first =
   ignore (take cursor);
   let name = name cursor in
+  (* Agda: a syntax declaration is for a name with one name part. *)
+  if String.contains (Lex.text cursor.tokens name) '_' then
+    fail_at name
+      "syntax declarations are allowed only for simple names (without holes)";
   let arguments = ref [] in
   while kind cursor <> Lex.Equals do
     match kind cursor with
