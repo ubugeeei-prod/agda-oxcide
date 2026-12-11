@@ -176,6 +176,71 @@ six = mv
         (family
        ^ "open M 1 using (mk)\nopen M 2 using (mk)\n\nu : M.T 1\nu = mk\n")
         "cannot resolve overloaded constructors targeting the same datatype");
+  it
+    "should fix the parameters of a constructor that a submodule passes on \
+     from around it" (fun () ->
+      (* Agda's [applySection] copies [mk], re-exported by [P.M], with the
+         arguments for the parameters of [P], the innermost module open
+         where both [T] was declared and [P.M] ends. Pinned Agda 2.8.0
+         accepts the first module and rejects each of the others with
+         [UnequalTerms]. *)
+      let family =
+        {|
+module P (n : ℕ) where
+  data T : Set where
+    mk : T
+  module D where
+    data U : Set where
+      mu : U
+  module M (m : ℕ) where
+    open T public
+    open D.U public
+    k : ℕ
+    k = m
+
+module _ (n : ℕ) where
+  data S : Set where
+    ms : S
+
+module _ (k : ℕ) where
+  module N (m : ℕ) where
+    open S public
+    j : ℕ
+    j = m
+|}
+      in
+      accepts
+        (family
+       ^ {|
+module A = P.M 1 5
+
+a : P.T 1
+a = A.mk
+
+b : P.T 1 → ℕ
+b A.mk = 0
+
+c : P.D.U 1
+c = A.mu
+
+open P.M 2 7 using (mk)
+
+d : P.T 2
+d = mk
+
+module B = N 3 4
+
+s : S 9
+s = B.ms
+|}
+        );
+      rejects (family ^ "module A = P.M 1 5\n\nu : P.T 3\nu = A.mk\n") "1 !=< 3";
+      rejects
+        (family ^ "module A = P.M 4 5\n\nu : P.T 3 → ℕ\nu A.mk = 0\n")
+        "4 !=< 3";
+      rejects
+        (family ^ "open P.M 1 5 using (mu)\n\nu : P.D.U 3\nu = mu\n")
+        "1 !=< 3");
   it "should make generalized indices hidden constructor fields" (fun () ->
       accepts
         {|

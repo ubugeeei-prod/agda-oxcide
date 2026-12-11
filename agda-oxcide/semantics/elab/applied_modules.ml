@@ -503,10 +503,50 @@ let (apply @ portable) ~(apply_arguments @ local portable) ?namespace e
                     if e.root && Option.is_none (member_of filtered data) then
                       e.session.definitions <- e.session.definitions - 1;
                     Some copy
-                | _ -> None
+                | _ -> enclosing_copy depth data
               in
               Hashtbl.replace datatype_copies data copy;
               copy
+        (* A constructor that the module passes on from a datatype declared
+           around it, as [open T public] in a submodule does. As Agda's
+           [applySection] copies it with the arguments of [argsToUse]: those
+           for the parameters of the innermost module that is open both
+           where the datatype was declared and where the applied module
+           ends. *)
+        and enclosing_copy depth data =
+          let applied =
+            Hashtbl.find_opt e.session.module_sections contents.Scope.identity
+          in
+          let declared = Ids.find_opt e.session.datatype_sections data in
+          match (applied, declared) with
+          | Some applied, Some declared -> (
+              let rec innermost = function
+                | [] -> 0
+                | (section, level) :: outer ->
+                    if List.mem_assoc section applied then level
+                    else innermost outer
+              in
+              match innermost declared - prefix with
+              | wanted when wanted > 0 && wanted <= supplied ->
+                  let member =
+                    Global
+                      {
+                        id = data;
+                        prefix;
+                        parameters = wanted;
+                        reexported = wanted < supplied;
+                      }
+                  in
+                  let copy =
+                    entity depth
+                      (Core.short_name (Core.global e.core data).name)
+                      member
+                  in
+                  if e.root then
+                    e.session.definitions <- e.session.definitions - 1;
+                  Some copy
+              | _ -> None)
+          | _ -> None
         (* One copy of a datatype serves its name and its constructors. *)
         and shared depth name = function
           | Global { id = member; _ } as original

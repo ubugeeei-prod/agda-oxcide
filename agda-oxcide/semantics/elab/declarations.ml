@@ -899,7 +899,9 @@ and enclosed :
   (* A named module is one module wherever it is reached. *)
   let own =
     match qualifier with
-    | Some _ -> Scope.identify (retag outer e.exports) e.qualifier
+    | Some _ ->
+        Hashtbl.replace e.session.module_sections e.qualifier e.sections;
+        Scope.identify (retag outer e.exports) e.qualifier
     | None -> retag outer e.exports
   in
   let result = finish inner own in

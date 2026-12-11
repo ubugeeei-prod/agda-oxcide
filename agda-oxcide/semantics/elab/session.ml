@@ -268,6 +268,10 @@ type session = {
   (* By datatype or record type, the modules open where it was declared, as
      [sections] holds them. *)
   datatype_sections : (int * int) list Ids.t;
+  (* By the name of a module, the modules open where it ended, its own
+     first. An application of the module reads off them which parameters of
+     a datatype declared around it the application gives. *)
+  module_sections : (string, (int * int) list) Hashtbl.t;
   (* Functions marked INLINE. Termination checking looks through their
      definitions as Agda does. *)
   inline : unit Ids.t;

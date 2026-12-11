@@ -111,6 +111,7 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     bound_copies = Ids.create 8;
     section_types = Ids.create 8;
     datatype_sections = Ids.create 64;
+    module_sections = Hashtbl.create 64;
     inline = Ids.create 16;
     let_values = Ids.create 8;
     overlap = Ids.create 8;
@@ -226,6 +227,7 @@ end = struct
       bound_copies = Ids.copy state.bound_copies;
       section_types = Ids.copy state.section_types;
       datatype_sections = Ids.copy state.datatype_sections;
+      module_sections = Hashtbl.copy state.module_sections;
       inline = Ids.copy state.inline;
       let_values = Ids.copy state.let_values;
       overlap = Ids.copy state.overlap;
@@ -555,6 +557,7 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
     (fun (token, id) -> warn_named_use e token id)
     (List.rev e.deferred_usages);
   let mode = Options.warning_mode e.options in
+  Hashtbl.replace e.session.module_sections e.qualifier e.sections;
   ( Scope.identify (Imports.retag 0 e.exports) e.qualifier,
     e.options,
     List.rev e.warnings
