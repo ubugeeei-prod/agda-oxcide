@@ -267,6 +267,8 @@ The [environment lookup comparison](history/2026_12_11_unrolled_environment_look
 measures deep evaluation environments in agda-categories.
 The [scope rebuild comparison](history/2026_12_11_scope_rebuilds/README.md)
 measures deriving applied and opened scopes without reinserting names.
+The [rejected checker trials](history/2026_12_11_rejected_checker_trials/README.md)
+record evaluator, lexer, scope-order, and module-copy experiments that were not merged.
 
 ## Continuous collection
 
