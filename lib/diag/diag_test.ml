@@ -139,4 +139,57 @@ let () =
           require
             (Json.member encoded "hex" = Some (Json.string "ff"))
             "raw metadata bytes changed"
-      | None -> fail "missing encoded message")
+      | None -> fail "missing encoded message");
+  it "should bound multiline excerpts and retain informational severity"
+    (fun () ->
+      let bytes = "prefix " ^ String.make 300 'x' ^ "\r\nlast\n" in
+      let source = Source.of_string bytes in
+      let span =
+        Diag.span ~source ~path:"multiple.agda" ~start:7 ~length:305 ~line:1
+          ~column:8 ()
+      in
+      let report =
+        Diag.render Rich
+          {
+            (example ()) with
+            severity = Information;
+            primary = { span; message = "span" };
+            notes = [];
+            fixes = [];
+          }
+      in
+      contains report "info · typing:";
+      contains report "prefix ⟦";
+      contains report "(span continues)";
+      require (not (String.contains report '\r')) "excerpt retained CR";
+      require (String.length report < 512) "excerpt exceeded its visual bound");
+  it "should clip diagnostic fields at scalar boundaries" (fun () ->
+      let beginning = String.make 4095 'x' in
+      let diagnosis =
+        { (example ()) with message = beginning ^ "猫 discarded" }
+      in
+      equal_string
+        ~expected:("sample.agda:2:9: typing: " ^ beginning ^ "…\n")
+        (Diag.render Compact diagnosis);
+      let report =
+        Diag.render Compact { diagnosis with message = "x\u{0080}y" }
+      in
+      contains report "x\\u{80}y");
+  it "should reject invalid coordinates and extreme render budgets" (fun () ->
+      List.iter
+        (fun (length, line, column) ->
+          invalid_argument (fun () ->
+              ignore (Diag.span ~path:"x" ~start:0 ~length ~line ~column ())))
+        [ (-1, 1, 1); (0, 0, 1); (0, 1, 0) ];
+      invalid_argument (fun () ->
+          ignore
+            (Diag.span ~source:(Source.of_string "x") ~path:"x" ~start:2
+               ~length:0 ~line:1 ~column:3 ()));
+      List.iter
+        (fun max_bytes ->
+          invalid_argument (fun () ->
+              ignore (Diag.render ~max_bytes Rich (example ()))))
+        [ -1; 1_048_577 ];
+      raises ~expected:"no diagnostic budget"
+        ~matches:(function Diag.Resource_exhausted -> true | _ -> false)
+        (fun () -> ignore (Diag.render ~max_bytes:0 Compact (example ()))))

@@ -213,4 +213,38 @@ let () =
                 (fun () -> run "nested/second.snap"));
           assert_eq
             ~expected:[ "nested/first.snap"; "nested/second.snap" ]
-            (Snap.pending ~directory)))
+            (Snap.pending ~directory)));
+  it "should ignore malformed proposal names and missing nested proposals"
+    (fun () ->
+      within_directory (fun root directory ->
+          Unix.mkdir directory 0o700;
+          Unix.mkdir (Filename.concat directory "invalid ") 0o700;
+          write (Filename.concat directory "invalid:leaf.snap.new") "ignored";
+          assert_eq ~expected:[] (Snap.pending ~directory);
+          let path = "missing/example.snap" in
+          assert_eq ~expected:None (Snap.read ~directory ~path);
+          Snap.discard ~directory ~path;
+          fails ~expected:"no pending proposal" (fun () ->
+              Snap.accept ~directory ~root ~path);
+          let path = "example.snap" in
+          stage ~directory ~file:(Filename.concat root path) ~path "new";
+          fails ~expected:"snapshot root is missing" (fun () ->
+              Snap.accept ~directory ~root:(Filename.concat root "absent") ~path);
+          assert_eq ~expected:[ path ] (Snap.pending ~directory)));
+  it "should refuse excessive or noncanonical proposal paths" (fun () ->
+      within_directory (fun root directory ->
+          List.iter
+            (fun path ->
+              invalid_argument (fun () -> ignore (Snap.read ~directory ~path)))
+            [
+              "trailing /leaf.snap";
+              String.make 241 'x' ^ "/leaf.snap";
+              String.concat "/" (List.init 65 (fun _ -> "x")) ^ "/leaf.snap";
+              String.make 4096 'x' ^ ".snap";
+            ];
+          List.iter
+            (fun path ->
+              invalid_argument (fun () -> ignore (Snap.pending ~directory:path)))
+            [ ""; String.make 4097 'x' ];
+          fails ~expected:"directory path contains .." (fun () ->
+              ignore (Snap.pending ~directory:(Filename.concat root "..")))))

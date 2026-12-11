@@ -105,4 +105,29 @@ let () =
       in
       let status = Cli.run ~reader ~console [| "agx"; "--version" |] in
       equal_int ~expected:4 status;
-      equal_string ~expected:"agx: io: output closed\n" (Buffer.contents err))
+      equal_string ~expected:"agx: io: output closed\n" (Buffer.contents err));
+  it "should preserve UTF-8 while bounding an I/O failure to one line"
+    (fun () ->
+      let visible = "read\n\127" ^ String.make 4089 'x' in
+      let reader =
+        { read = (fun _ ~limit:_ -> Error (Io_error (visible ^ "猫discarded"))) }
+      in
+      let err = Buffer.create 128 in
+      let console =
+        {
+          write =
+            (fun stream text ->
+              match stream with
+              | Stdout -> Test.fail "I/O failure produced output"
+              | Stderr -> Buffer.add_string err text);
+          flush = (fun _ -> ());
+          stderr_is_terminal = (fun () -> false);
+          use_binary_streams = (fun () -> ());
+          serve_lsp = (fun () -> Test.fail "unexpected LSP session");
+        }
+      in
+      let status = Cli.run ~reader ~console [| "agx"; "check"; "bad.agda" |] in
+      equal_int ~expected:4 status;
+      equal_string
+        ~expected:("bad.agda: io: read??" ^ String.make 4089 'x' ^ "\n")
+        (Buffer.contents err))

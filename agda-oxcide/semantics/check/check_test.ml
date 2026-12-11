@@ -87,6 +87,32 @@ bad = '\xd800'
           require (diagnostic.kind = Check.Syntax) "wrong syntax category";
           equal_int ~expected:2 diagnostic.line
       | Ok _ -> fail "an unclosed parenthesis parsed");
+  it "should preserve each lexical error in the checker diagnostic" (fun () ->
+      List.iter
+        (fun (text, message) ->
+          match check text with
+          | Error diagnostic ->
+              require
+                (diagnostic.kind = Check.Lexical)
+                "wrong diagnostic category";
+              equal_string ~expected:message diagnostic.message;
+              equal_int ~expected:1 diagnostic.line;
+              equal_int ~expected:1 diagnostic.column
+          | Ok _ -> fail "invalid source checked")
+        [
+          ("\001", "unexpected control character");
+          ("{- unclosed", "unterminated block comment");
+          ("\"unclosed", "unterminated literal");
+          ("{! unclosed", "unterminated goal");
+        ]);
+  it "should refuse references outside the checked metavariable arena"
+    (fun () ->
+      let checked = Result.get_ok (check "U : Set₁\nU = Set\n") in
+      List.iter
+        (fun index ->
+          Test.invalid_argument (fun () ->
+              ignore (Check.Hir.meta checked index)))
+        [ -1; max_int ]);
   it "should ensure that syntax, goals, and budgets never become success"
     (fun () ->
       List.iter
@@ -280,6 +306,39 @@ bad = '\xd800'
       dependency := "module Bridge where\npostulate T : Set\n";
       accept "Restored";
       equal_int ~expected:3 !validations);
+  it "should check imports that exceed the cache capacity without saving them"
+    (fun () ->
+      let cache = Check.import_cache () in
+      let load name =
+        let padding =
+          if name = "Large" then "--" ^ String.make (1024 * 1024) 'x' ^ "\n"
+          else ""
+        in
+        let source =
+          Source.of_string
+            (padding ^ "module " ^ name ^ " where\nU : Set₁\nU = Set\n")
+        in
+        Check.Loaded (name ^ ".agda", source)
+      in
+      let speculate () = fail "a refused cache entry was restored" in
+      let check name root =
+        let syntax =
+          Source.of_string
+            ("module " ^ root ^ " where\nopen import " ^ name
+           ^ "\nV : Set₁\nV = U\n")
+          |> Check.scan |> Result.get_ok |> Check.parse |> Result.get_ok
+        in
+        let result =
+          Check.from_syntax_cached cache ~max_steps:100_000
+            ~path:(root ^ ".agda") ~load ~speculate syntax
+        in
+        equal_int ~expected:1 (Check.declarations (Result.get_ok result))
+      in
+      check "Large" "First";
+      check "Large" "Second";
+      for index = 0 to 8 do
+        check ("Imported" ^ string_of_int index) "Root"
+      done);
   it "should keep erasure available to syntax consumers and refuse checking"
     (fun () ->
       let text = "variable\n  @0 ℓ : Level\nf : Set\nf = f" in

@@ -521,4 +521,83 @@ let () =
             (actual = [ ("\"Nat\"", 10); ("\"zero\"", 9); ("\"suc\"", 9) ])
             "datatype and constructor outlines lost source order or symbol \
              kinds"
-      | _ -> fail "expected datatype outline symbols")
+      | _ -> fail "expected datatype outline symbols");
+  it "should reject invalid initialization capabilities and allow retry"
+    (fun () ->
+      let session = Lsp.create () in
+      let capabilities =
+        object_
+          [
+            ( "workspace",
+              object_
+                [
+                  ( "workspaceEdit",
+                    object_ [ ("documentChanges", Json.string "true") ] );
+                ] );
+          ]
+      in
+      equal_int ~expected:(-32602)
+        (error_code
+           (call session "initialize"
+              (object_ [ ("capabilities", capabilities) ])));
+      ignore (result (initialize session)));
+  it "should reject invalid IDs without discarding the active session"
+    (fun () ->
+      let session = Lsp.create () in
+      ignore (initialize session);
+      List.iter
+        (fun id ->
+          let step =
+            Lsp.handle session
+              (object_
+                 [
+                   ("jsonrpc", Json.string "2.0");
+                   ("id", id);
+                   ("method", Json.string "shutdown");
+                 ])
+          in
+          equal_int ~expected:(-32600) (error_code step))
+        [ Json.bool true; Json.parse "1.5"; Json.parse "2147483648" ];
+      require
+        (result (call session "shutdown" (object_ [])) = Json.null)
+        "malformed requests changed the session state");
+  it "should reject closed documents and silence lifecycle notifications"
+    (fun () ->
+      let session = Lsp.create () in
+      ignore (initialize session);
+      List.iter
+        (fun method_ ->
+          require
+            (messages (notify session method_ (object_ [])) = [])
+            "lifecycle notification produced a response")
+        [ "initialized"; "$/setTrace"; "$/cancelRequest" ];
+      ignore (open_document session valid);
+      let duplicate = only (open_document session goal) in
+      equal_string ~expected:"\"window/logMessage\""
+        (Json.render (field duplicate "method"));
+      ignore (notify session "textDocument/didClose" document_params);
+      equal_int ~expected:(-32602)
+        (error_code (call session "textDocument/formatting" format_params));
+      equal_int ~expected:(-32601)
+        (error_code (call session "textDocument/codeAction" document_params));
+      ignore (call session "shutdown" (object_ []));
+      require
+        (messages (open_document session valid) = [])
+        "shutdown accepted a document";
+      equal_int ~expected:(-32600)
+        (error_code (call session "textDocument/formatting" format_params)));
+  it "should report malformed and over-budget messages without exiting"
+    (fun () ->
+      let session = Lsp.create () in
+      equal_int ~expected:(-32700) (error_code (Lsp.receive session "{"));
+      let depth = 4096 in
+      let deep = String.make depth '[' ^ "0" ^ String.make depth ']' in
+      equal_int ~expected:(-32001) (error_code (Lsp.receive session deep));
+      ignore (result (initialize session));
+      ignore (call session "shutdown" (object_ []));
+      ignore (notify session "exit" (object_ []));
+      let ignored = Lsp.receive session deep in
+      require
+        (messages ignored = [])
+        "exited session tried to parse another message";
+      require (ignored.exit_code = Some 0) "exited session lost its exit code")

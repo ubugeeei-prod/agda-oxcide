@@ -69,6 +69,45 @@ let () =
       let arrow _ = Some (Pi (Core.explicit "_", Var 0, Var 1)) in
       require (propose arrow "t : (A : Set) → Set\nt A = ?\n") "A → A : Set";
       require (not (propose arrow "t : (A : Set) → A\nt A = ?\n")) "A → A : A");
+  it "should check proposed literals against their registered builtin types"
+    (fun () ->
+      List.iter
+        (fun (module_, type_, literal) ->
+          let candidate _ = Some (Lit literal) in
+          require
+            (not (propose candidate "answer : Set₁\nanswer = ?\n"))
+            "accepted a literal without its builtin type";
+          let source =
+            Printf.sprintf
+              "open import Agda.Builtin.%s\nanswer : %s\nanswer = ?\n" module_
+              type_
+          in
+          require (propose candidate source)
+            "the builtin literal did not fill its goal")
+        [
+          ("Nat", "Nat", Nat 0);
+          ("String", "String", text "abc");
+          ("Char", "Char", Character 0x41);
+        ]);
+  it
+    "should refuse ill-scoped variables and ill-formed eliminations from a \
+     solver" (fun () ->
+      let reject text term =
+        require
+          (not (propose (fun _ -> Some term) text))
+          "an ill-typed proposal filled its goal"
+      in
+      let identity = "id : (A : Set) → A → A\nid A x = ?\n" in
+      reject identity (Var (-1));
+      reject identity (Proj (Var 0, 0, 0));
+      reject "answer : Set₁\nanswer = ?\n" (Sort (Omega 0));
+      let local = nat ^ "answer : N\nanswer = ?\n" in
+      reject local (App (Con 6, Con 6));
+      reject local (Proj (App (Con 7, Con 6), 0, 0));
+      reject (nat ^ "answer : N → N\nanswer = ?\n") (App (Con 6, Con 6));
+      reject (nat ^ "answer : N → Set₁\nanswer = ?\n") (Con 7);
+      reject "open import Agda.Builtin.Nat\nanswer : Set₁\nanswer = ?\n"
+        (Pi (explicit "_", Lit (Nat 0), Sort (Universe (Def level_zero)))));
   it "should ensure that a goal without a candidate stays unsolved" (fun () ->
       require (not (propose (fun _ -> None) "x : Set₁\nx = ?\n")) "no candidate";
       match Check.run (Source.of_string "x : Set₁\nx = ?\n") with

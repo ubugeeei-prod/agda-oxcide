@@ -513,4 +513,47 @@ bad p = value p
           require
             (String.contains colored.stderr '\027')
             "explicit rich color was ignored";
-          ignore (run_with_exit 2 [ "check"; "--diagnostics"; "unknown"; root ])))
+          ignore (run_with_exit 2 [ "check"; "--diagnostics"; "unknown"; root ])));
+  it "should reject oversized argument lists before reading anything" (fun () ->
+      let path = "missing.agda" in
+      let invalid =
+        [
+          ( [ "dump"; "hir"; "--max-dump-bytes"; "0"; path ],
+            "between 1 and 1048576" );
+          ( [ "dump"; "hir"; "--max-dump-bytes"; "1048577"; path ],
+            "between 1 and 1048576" );
+          ("check" :: List.init 1025 (fun _ -> path), "at most 1024 files");
+        ]
+      in
+      List.iter
+        (fun (arguments, message) ->
+          let result = run_with_exit 2 arguments in
+          equal_string ~expected:"" result.stdout;
+          containing result.stderr message)
+        invalid);
+  it "should read standard input in order alongside ordinary files" (fun () ->
+      let fixture = List.hd fixtures in
+      let source = "U : Set₁\nU = Set\n" in
+      let stdin = (run_with_exit ~input:source 0 [ "check"; "-" ]).stdout in
+      let disk = (run_with_exit 0 [ "check"; fixture ]).stdout in
+      let both files =
+        run_with_exit ~input:source 0 ([ "check"; "--jobs"; "2" ] @ files)
+      in
+      let prefix = both [ "-"; fixture ] and suffix = both [ fixture; "-" ] in
+      equal_string ~expected:(stdin ^ disk) prefix.stdout;
+      equal_string ~expected:(disk ^ stdin) suffix.stdout;
+      equal_string ~expected:"" prefix.stderr;
+      equal_string ~expected:"" suffix.stderr);
+  it "should report the number of lint diagnostics past the display limit"
+    (fun () ->
+      let source = String.concat "" (List.init 70 (fun _ -> "x  \n")) in
+      let result =
+        run_with_exit ~input:source 1
+          [ "lint"; "--diagnostics"; "compact"; "--color"; "auto"; "-" ]
+      in
+      equal_string ~expected:"" result.stdout;
+      containing result.stderr "6 more diagnostics omitted";
+      let lines =
+        List.filter (( <> ) "") (String.split_on_char '\n' result.stderr)
+      in
+      equal_int ~expected:65 (List.length lines))

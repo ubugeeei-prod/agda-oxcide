@@ -290,6 +290,80 @@ primitive
       rejects ~bare:true
         (force ^ equality ^ "  fake : (y : A) → Eq x y\n" ^ lemma)
         "primForceLemma needs the standard equality type");
+  it "should check that a builtin names the required sort of definition"
+    (fun () ->
+      let reject source pragma message =
+        rejects ~bare:true
+          (source ^ "\n{-# BUILTIN " ^ pragma ^ " #-}\n")
+          message
+      in
+      reject nat "NATPLUS missing" "not in scope: missing";
+      reject
+        (nat ^ "postulate add : N → N → N\n")
+        "NATPLUS add" "this builtin must be a defined function";
+      reject bool "TRUE B" "expected a constructor: B";
+      reject nat "CHAR Missing" "expected a type: Missing";
+      reject nat "CHAR N" "CHAR needs its primitive type";
+      reject nat "FROMNAT z" "expected a defined name: z";
+      rejects ~bare:true
+        (nat
+       ^ "module Convert (n : N) where\n\
+         \  conv : N\n\
+         \  conv = n\n\
+         \  {-# BUILTIN FROMNAT conv #-}\n")
+        "a literal converter with module parameters");
+  it "should check constructor roles independently of declaration order"
+    (fun () ->
+      accepts ~bare:true
+        "data N : Set where\n\
+        \  s : N → N\n\
+        \  z : N\n\
+         {-# BUILTIN NATURAL N #-}\n\
+         two : N\n\
+         two = 2\n";
+      rejects ~bare:true
+        "data N : Set where\n  a b : N → N\n{-# BUILTIN NATURAL N #-}\n"
+        "NATURAL needs zero and successor constructors";
+      rejects ~bare:true
+        "data NatShape (A : Set) : Set where\n\
+        \  z : NatShape A\n\
+        \  s : NatShape A → NatShape A\n\
+         {-# BUILTIN NATURAL NatShape #-}\n"
+        "NATURAL needs zero and successor constructors");
+  it "should reject malformed integer and equality representations" (fun () ->
+      let integer = "data I : Set where\n  pos neg : N → I\n" in
+      let bind = "{-# BUILTIN INTEGER I #-}\n" in
+      rejects ~bare:true
+        ("data I : Set where\n  none : I\n" ^ bind)
+        "INTEGER needs the NATURAL builtin";
+      List.iter
+        (fun definition ->
+          rejects ~bare:true
+            (nat ^ definition ^ bind)
+            "INTEGER needs two constructors from NATURAL")
+        [
+          "data I (A : Set) : Set where\n  pos neg : N → I A\n";
+          "data I : N → Set where\n  pos neg : (n : N) → I n\n";
+          "record I : Set where\n  constructor mk\n  field n : N\n";
+          "data I : Set where\n  pos : N → I\n";
+          "data I : Set where\n  pos : I\n  neg : N → I\n";
+        ];
+      rejects ~bare:true
+        (nat ^ integer ^ bind ^ "{-# BUILTIN INTEGERPOS z #-}\n")
+        "INTEGERPOS needs a constructor of INTEGER";
+      rejects ~bare:true
+        (nat ^ integer ^ bind
+       ^ "{-# BUILTIN INTEGERPOS pos #-}\n{-# BUILTIN INTEGERNEGSUC pos #-}\n")
+        "INTEGERPOS and INTEGERNEGSUC need different constructors";
+      List.iter
+        (fun definition ->
+          rejects ~bare:true
+            (definition ^ "{-# BUILTIN EQUALITY E #-}\n")
+            "EQUALITY needs one constructor and one index")
+        [
+          "data E : Set where\n  refl : E\n";
+          "data E : Set where\n  first second : E\n";
+        ]);
   it "should ensure that malformed and unknown pragmas are errors" (fun () ->
       rejects "{-# BUILTIN FROBNICATE ℕ #-}\n" "unsupported: builtin FROBNICATE";
       rejects "{-# FROBNICATE #-}\n" "unsupported: pragma FROBNICATE";

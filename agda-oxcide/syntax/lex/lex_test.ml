@@ -416,4 +416,53 @@ let () =
           {|'\x110000'|};
           {|"unfinished|};
           "\"\\nvalid-prefix\xff\"";
-        ])
+        ]);
+  it "should decode control escapes by name and by caret notation" (fun () ->
+      List.iter
+        (fun (escape, expected) ->
+          let tokens = scan ("'\\" ^ escape ^ "'") in
+          Test.assert_eq ~expected:(Ok (Lex.Scalar expected))
+            (Lex.literal tokens 0))
+        [
+          ("a", 7);
+          ("b", 8);
+          ("t", 9);
+          ("v", 11);
+          ("f", 12);
+          ("r", 13);
+          ("SP", 32);
+          ("^@", 0);
+          ("^_", 31);
+        ]);
+  it "should distinguish malformed gaps from valid quoted text" (fun () ->
+      List.iter
+        (fun (text, reason) ->
+          match Lex.literal (scan text) 0 with
+          | Error actual -> equal_string ~expected:reason actual
+          | Ok _ -> failf "unexpectedly decoded %S" text)
+        [
+          ("\"\\ \"", "unterminated string gap");
+          ("\"\\ x\"", "expected whitespace in string gap");
+          ("\"\\^ \"", "unrecognized escape");
+          ("\"\\^\"", "unrecognized escape");
+          ("\"", "unterminated literal");
+          ("word", "expected a string or character token");
+        ]);
+  it "should refuse invalid lexer budgets before examining source" (fun () ->
+      let source = Source.of_string "" in
+      List.iter invalid_argument
+        [
+          (fun () -> ignore (Lex.scan ~max_tokens:(-1) source));
+          (fun () -> ignore (Lex.scan ~max_depth:(-1) source));
+        ];
+      raises ~expected:"nesting budget"
+        ~matches:(function
+          | Lex.Resource_exhausted Nesting -> true | _ -> false)
+        (fun () -> ignore (Lex.scan ~max_depth:0 (Source.of_string "{- -}"))));
+  it "should identify goal, end, and ASCII quantifier tokens" (fun () ->
+      let tokens = scan "? forall" in
+      Test.assert_eq ~expected:Lex.Hole (Lex.kind tokens 0);
+      Test.assert_eq ~expected:Lex.Forall (Lex.kind tokens 2);
+      equal_string ~expected:"hole" (Lex.kind_name (Lex.kind tokens 0));
+      equal_string ~expected:"end"
+        (Lex.kind_name (Lex.kind tokens (Lex.count tokens))))

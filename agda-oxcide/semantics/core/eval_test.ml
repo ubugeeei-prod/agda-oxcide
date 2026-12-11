@@ -1068,4 +1068,57 @@ let () =
           (Eval.level_maximum st rigid flex)
       in
       exhausts_steps (fun () -> run 0);
-      run 1)
+      run 1);
+  it "should quote the control characters using their canonical escapes"
+    (fun () ->
+      let st = create () in
+      let show = text_primitive st "primShowChar" Show_char in
+      List.iter
+        (fun (scalar, spelling) ->
+          assert_eq
+            ~expected:(Lit (text spelling))
+            (normal st (App (show, Lit (Character scalar)))))
+        [
+          (7, "'\\a'"); (8, "'\\b'"); (11, "'\\v'"); (12, "'\\f'"); (13, "'\\r'");
+        ]);
+  it "should preserve propositions and reuse checked constant definitions"
+    (fun () ->
+      let st = create () in
+      let proposition =
+        Sort (Proposition (App (Def level_suc, Def level_zero)))
+      in
+      assert_eq ~expected:proposition (normal st proposition);
+      let constant = VLit (Nat 42) in
+      let id =
+        add st "constant" set
+          (Function { tree = None; constant = Some constant; builtin = None })
+      in
+      assert_eq ~expected:constant (Eval.eval st [] (Def id)));
+  it "should preserve partial primitive calls as neutral applications"
+    (fun () ->
+      let st = create () in
+      let suffix = App (Def level_max, Def level_zero) in
+      assert_eq ~expected:suffix (normal st suffix);
+      let equality = text_primitive st "primStringEquality" String_equal in
+      let partial = App (equality, Lit (text "x")) in
+      assert_eq ~expected:partial (normal st partial));
+  it "should fail explicitly when invalid eliminations reach the kernel"
+    (fun () ->
+      let st = create () in
+      let literal = VLit (Nat 0) in
+      let rejects expected action =
+        raises ~expected
+          ~matches:(function
+            | Internal actual -> actual = expected | _ -> false)
+          action
+      in
+      rejects "applied a value that is not a function" (fun () ->
+          ignore (Eval.apply st literal literal));
+      rejects "projected a value that is not a record" (fun () ->
+          ignore (Eval.project st literal 0 erased));
+      rejects "projection in an argument spine" (fun () ->
+          ignore
+            (Eval.apply st (VDef (level_suc, [ EProj (0, erased) ])) literal));
+      let _, zero, _, _ = naturals st in
+      rejects "constructor used as a definition" (fun () ->
+          ignore (Eval.eval st [] (App (Def zero, Lit (Nat 0))))))
