@@ -1,4 +1,5 @@
 owned/rejected/scope/hidden_token.agda:11:5: typing: only constructor signatures can appear in a datatype
+owned/rejected/scope/member_before_type.agda:11:9: typing: not in scope: A
 owned/rejected/scope/nested_scope.agda:18:9: typing: not in scope: hidden
 owned/rejected/scope/out_of_block.agda:16:9: typing: not in scope: helper
 owned/rejected/scope/sealed_access.agda:15:8: typing: not in scope: Inner.secret

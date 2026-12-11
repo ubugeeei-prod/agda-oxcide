@@ -1,0 +1,4 @@
+owned/rejected/datatypes/fixed_parameter.agda:10:7: typing: a constructor must target its datatype applied to the declared parameters
+owned/rejected/datatypes/foreign_target.agda:11:7: typing: a constructor must build D, not E
+owned/rejected/datatypes/parameter_count.agda:10:7: typing: Set → Set is not a sort
+owned/rejected/datatypes/wrong_target.agda:10:7: typing: a constructor must build D, not Bool
