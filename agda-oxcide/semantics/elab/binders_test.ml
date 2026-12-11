@@ -144,4 +144,18 @@ t₃ = refl
          \  sum = a + b\n\
           x : ℕ\n\
           x = M.a (1 , 2)\n")
-        "not in scope: M.a")
+        "not in scope: M.a");
+  it "should reject binder patterns that are not complete constructors"
+    (fun () ->
+      let pair =
+        "record Pair : Set where\n\
+        \  constructor mk\n\
+        \  field\n\
+        \    first second : ℕ\n"
+      in
+      rejects
+        (pair ^ "f : Pair → ℕ\nf p = let (mk a) = p in a\n")
+        "unsupported: a pattern binder that does not name every field";
+      rejects
+        (pair ^ "f : Pair → ℕ\nf p = let (mk 1 b) = p in b\n")
+        "this is not a pattern for a binder")
