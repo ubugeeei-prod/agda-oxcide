@@ -31,7 +31,8 @@ data Answer : Set where
       definitions "identity.agda" 2;
       definitions "nat.agda" 6;
       definitions "recursive_nat.agda" 10;
-      definitions "sort_shadow.agda" 4);
+      definitions "sort_shadow.agda" 4;
+      definitions "split_order_fields.agda" 17);
   it "should ensure that the negative fixture fails for the oracle's reason"
     (fun () ->
       match check (fixture "wrong_type.agda") with
@@ -39,6 +40,17 @@ data Answer : Set where
           require (diagnostic.kind = Check.Typing) "wrong diagnostic category";
           equal_string ~expected:"Bool !=< Nat" diagnostic.message
       | Ok _ -> fail "a boolean checked as a natural");
+  it "should ensure that a clause on a record field splits it first" (fun () ->
+      (* Pinned Agda leaves [h x (checked false)] stuck on [x]. *)
+      match check (fixture "split_order_stuck.agda") with
+      | Error diagnostic ->
+          require (diagnostic.kind = Check.Typing) "wrong diagnostic category";
+          equal_string
+            ~expected:
+              "h x (checked false) ≡ h x (checked false) !=< h x (checked \
+               false) ≡ false"
+            diagnostic.message
+      | Ok _ -> fail "a stuck clause reduced");
   it "should reject surrogate character literals" (fun () ->
       let text = {|open import Agda.Builtin.Char
 bad : Char

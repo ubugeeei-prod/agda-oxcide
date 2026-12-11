@@ -82,28 +82,39 @@ let rec normalize e (p : problem) bounds =
       let rows =
         List.filter_map
           (fun row ->
-            let here, others =
-              List.partition (fun (_, other) -> other = slot) row.active
+            (* The field patterns take the place of the constructor pattern,
+               so the next split is chosen from left to right as in Agda:
+               the fields of an earlier argument come before a later one. *)
+            let rec before earlier = function
+              | (_, other) :: _ as rest when other = slot ->
+                  (List.rev earlier, rest)
+              | entry :: rest -> before (entry :: earlier) rest
+              | [] -> (List.rev earlier, [])
             in
-            List.fold_left
-              (fun row (pattern, _) ->
-                match (row, pattern) with
-                | None, _ -> None
-                | Some row, P_con (ids, arguments, token) ->
-                    if List.exists (Int.equal constructor) ids then
-                      Some
-                        (List.fold_left absorb row
-                           (List.combine
-                              (align e token binders arguments)
-                              slots))
-                    else None
-                | Some _, P_absurd _ -> None
-                | Some _, P_literal (literal, token) ->
-                    require_literal_type e p.ctx slot literal token;
-                    None
-                | Some row, _ -> Some row)
-              (Some { row with active = others })
-              here)
+            let earlier, rest = before [] row.active in
+            let here, later =
+              List.partition (fun (_, other) -> other = slot) rest
+            in
+            Option.map (fun row -> { row with active = row.active @ later })
+            @@ List.fold_left
+                 (fun row (pattern, _) ->
+                   match (row, pattern) with
+                   | None, _ -> None
+                   | Some row, P_con (ids, arguments, token) ->
+                       if List.exists (Int.equal constructor) ids then
+                         Some
+                           (List.fold_left absorb row
+                              (List.combine
+                                 (align e token binders arguments)
+                                 slots))
+                       else None
+                   | Some _, P_absurd _ -> None
+                   | Some _, P_literal (literal, token) ->
+                       require_literal_type e p.ctx slot literal token;
+                       None
+                   | Some row, _ -> Some row)
+                 (Some { row with active = earlier })
+                 here)
           p.rows
       in
       normalize e { p with ctx = !ctx; rows } !bounds

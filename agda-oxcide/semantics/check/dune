@@ -22,6 +22,8 @@
   ../../../.x/fixtures/owned/nat.agda
   ../../../.x/fixtures/owned/recursive_nat.agda
   ../../../.x/fixtures/owned/sort_shadow.agda
+  ../../../.x/fixtures/owned/split_order_fields.agda
+  ../../../.x/fixtures/owned/split_order_stuck.agda
   ../../../.x/fixtures/owned/wrong_type.agda))
 
 (install

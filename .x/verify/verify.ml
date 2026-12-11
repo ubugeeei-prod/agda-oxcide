@@ -655,13 +655,16 @@ let check_oracle agda =
   in
   List.iter
     (fun name -> ignore (check_owned name))
-    [ "identity"; "nat"; "recursive_nat"; "sort_shadow" ];
+    [ "identity"; "nat"; "recursive_nat"; "sort_shadow"; "split_order_fields" ];
   let rejected = check_owned ~expected:42 "wrong_type" in
   if not (contains rejected "Bool !=< Nat") then
     fail "unexpected negative fixture failure";
+  let stuck = check_owned ~expected:42 "split_order_stuck" in
+  if not (contains stuck "h x (checked false) != false") then
+    fail "unexpected split order fixture failure";
   print_endline
-    "oracle: owned identity and naturals accepted; wrong_type rejected for the \
-     expected reason"
+    "oracle: owned identity, naturals, and split order accepted; wrong_type \
+     and split_order_stuck rejected for the expected reasons"
 
 let check_naming () =
   let valid name =
