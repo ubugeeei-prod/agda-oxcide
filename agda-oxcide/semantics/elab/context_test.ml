@@ -34,6 +34,32 @@ let () =
       equal_int ~expected:(-1) (lookup hidden "x");
       equal_int ~expected:(-1) (lookup (Context.truncate hidden 40) "x"));
 
+  it "should agree with the innermost-first scan below and above the index"
+    (fun () ->
+      (* Conformance with `indexed-local` in context.agda: the level index
+         and the linear scan both return the innermost binding. *)
+      let core = Core.create () in
+      let pool = [| "a"; "b"; "c"; "d"; "e" |] in
+      let rec first index name = function
+        | [] -> -1
+        | candidate :: rest ->
+            if candidate = name then index else first (index + 1) name rest
+      in
+      let check (ctx : Context.t) =
+        Array.iter
+          (fun name ->
+            equal_int ~expected:(first 0 name ctx.names)
+              (Context.lookup ctx name))
+          (Array.append pool [| "absent" |])
+      in
+      let ctx = ref (Context.empty ()) in
+      for level = 0 to 69 do
+        let name = pool.(level * level mod Array.length pool) in
+        ctx := Context.bind core !ctx name (binder name) set;
+        check !ctx;
+        check (Context.with_names !ctx (List.rev !ctx.names))
+      done);
+
   let state () = Core.create () in
 
   (* A context of three variables x, y, z of type Set. *)
