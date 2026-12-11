@@ -181,6 +181,27 @@ let rec postulated e (declarations : Parse.declaration list) =
       | _ -> [])
     declarations
 
+(* Whether the pragma token [token] begins with the word POLARITY, read in
+   place: every block looks for these pragmas, and most have none. *)
+let names_polarity e token =
+  let pragma = Lex.token e.tokens token in
+  let source = Lex.source e.tokens in
+  let stop = pragma.#start + pragma.#length in
+  let rec first index =
+    if index < stop then
+      match Source.byte source index with
+      | ' ' | '\t' | '\n' | '\r' -> first (index + 1)
+      | _ -> index
+    else index
+  in
+  let word = "POLARITY" in
+  let at = first (pragma.#start + 3) in
+  let rec same offset =
+    offset = String.length word
+    || (Source.byte source (at + offset) = word.[offset] && same (offset + 1))
+  in
+  at + String.length word < stop && same 0
+
 (* The POLARITY pragmas of a block, as Agda's [fixitiesAndPolarities']
    collects them: looking into mutual, abstract, private, instance, macro,
    and opaque blocks. Each is its token, the name, and the written
@@ -189,6 +210,7 @@ let rec polarity_pragmas e (declarations : Parse.declaration list) =
   List.concat_map
     (fun (declaration : Parse.declaration) ->
       match declaration.decl with
+      | Pragma when not (names_polarity e declaration.token) -> []
       | Pragma -> (
           match pragma_words e declaration.token with
           | [ "POLARITY" ] ->
@@ -214,66 +236,70 @@ let occurrence_of_word = function
    occurrences given for each name the block declares. A pragma without
    polarities declares nothing. *)
 let polarities e declarations =
-  let declared = declared e declarations in
-  List.fold_left
-    (fun polarities (_, name, words) ->
-      if words = [] || not (List.mem name declared) then polarities
-      else Names.add name (List.map occurrence_of_word words) polarities)
-    (Names.of_list [])
-    (polarity_pragmas e declarations)
+  match polarity_pragmas e declarations with
+  | [] -> Names.of_list []
+  | pragmas ->
+      let declared = declared e declarations in
+      List.fold_left
+        (fun polarities (_, name, words) ->
+          if words = [] || not (List.mem name declared) then polarities
+          else Names.add name (List.map occurrence_of_word words) polarities)
+        (Names.of_list []) pragmas
 
 (* Agda's checks of the POLARITY pragmas of a block: at most one for each
    name, and each for a postulate the block declares. *)
 let check_polarities e declarations =
-  let pragmas = polarity_pragmas e declarations in
-  List.iter
-    (fun (token, _, words) ->
-      if words = [] then
-        warn e token EmptyPolarityPragma
-          "POLARITY pragma without polarities (ignored)."
-      else
-        List.iter
-          (fun word ->
-            match word with
-            | "_" | "++" | "+" | "-" | "*" -> ()
-            | _ ->
-                warn e token UnknownPolarity
-                  ("Replacing unknown polarity " ^ word ^ " by *"))
-          words)
-    pragmas;
-  let given = List.filter (fun (_, _, words) -> words <> []) pragmas in
-  let rec repeated seen = function
-    | [] -> ()
-    | (token, name, _) :: rest ->
-        if List.mem name seen then
-          fail e token ("Multiple polarity pragmas for " ^ name);
-        repeated (name :: seen) rest
-  in
-  repeated [] given;
-  let declared = declared e declarations in
-  let report warning message names =
-    match names with
-    | [] -> ()
-    | (token, _, _) :: _ ->
-        warn e token warning
-          (message ^ " "
-          ^ String.concat ", "
-              (List.sort_uniq String.compare
-                 (List.map (fun (_, name, _) -> name) names)))
-  in
-  let unknown, known =
-    List.partition (fun (_, name, _) -> not (List.mem name declared)) given
-  in
-  report UnknownNamesInPolarityPragmas
-    "The following names are not declared in the same scope as their polarity \
-     pragmas (they could for instance be out of scope, imported from another \
-     module, or declared in a super module):"
-    unknown;
-  let postulated = postulated e declarations in
-  report PolarityPragmasButNotPostulates
-    "Polarity pragmas have been given for the following identifiers which are \
-     not postulates:"
-    (List.filter (fun (_, name, _) -> not (List.mem name postulated)) known)
+  match polarity_pragmas e declarations with
+  | [] -> ()
+  | pragmas ->
+      List.iter
+        (fun (token, _, words) ->
+          if words = [] then
+            warn e token EmptyPolarityPragma
+              "POLARITY pragma without polarities (ignored)."
+          else
+            List.iter
+              (fun word ->
+                match word with
+                | "_" | "++" | "+" | "-" | "*" -> ()
+                | _ ->
+                    warn e token UnknownPolarity
+                      ("Replacing unknown polarity " ^ word ^ " by *"))
+              words)
+        pragmas;
+      let given = List.filter (fun (_, _, words) -> words <> []) pragmas in
+      let rec repeated seen = function
+        | [] -> ()
+        | (token, name, _) :: rest ->
+            if List.mem name seen then
+              fail e token ("Multiple polarity pragmas for " ^ name);
+            repeated (name :: seen) rest
+      in
+      repeated [] given;
+      let declared = declared e declarations in
+      let report warning message names =
+        match names with
+        | [] -> ()
+        | (token, _, _) :: _ ->
+            warn e token warning
+              (message ^ " "
+              ^ String.concat ", "
+                  (List.sort_uniq String.compare
+                     (List.map (fun (_, name, _) -> name) names)))
+      in
+      let unknown, known =
+        List.partition (fun (_, name, _) -> not (List.mem name declared)) given
+      in
+      report UnknownNamesInPolarityPragmas
+        "The following names are not declared in the same scope as their \
+         polarity pragmas (they could for instance be out of scope, imported \
+         from another module, or declared in a super module):"
+        unknown;
+      let postulated = postulated e declarations in
+      report PolarityPragmasButNotPostulates
+        "Polarity pragmas have been given for the following identifiers which \
+         are not postulates:"
+        (List.filter (fun (_, name, _) -> not (List.mem name postulated)) known)
 
 let iter_openings action (declarations : Parse.declaration list) =
   List.iter
