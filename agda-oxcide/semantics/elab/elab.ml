@@ -88,6 +88,7 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     kept_types = Ids.create 16;
     literal_names = Ids.create 4;
     fields = Ids.create 64;
+    module_parameters = Ids.create 64;
     applied_records = Ids.create 8;
     applied_copies = Ids.create 16;
     field_names = Ids.create 64;
@@ -182,6 +183,7 @@ end = struct
       literal_names = Ids.copy state.literal_names;
       irrelevant = Ids.copy state.irrelevant;
       fields = Ids.copy state.fields;
+      module_parameters = Ids.copy state.module_parameters;
       applied_records = Ids.copy state.applied_records;
       applied_copies = Ids.copy state.applied_copies;
       field_names = Ids.copy state.field_names;

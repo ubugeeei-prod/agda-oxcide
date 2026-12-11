@@ -167,6 +167,10 @@ type session = {
   irrelevant : unit Ids.t;
   (* For the projection of a record field, the record and the field's index. *)
   fields : (int * int) Ids.t;
+  (* For a definition in a parameterized module, how many leading arguments
+     are the parameters of its module, which a reference from inside the
+     module supplies from the context. *)
+  module_parameters : int Ids.t;
   (* Type names made by applying a module, and the record each applies. *)
   applied_records : int Ids.t;
   (* Definitions made by applying a module, and the definition each copies. *)
@@ -895,6 +899,11 @@ let add_overloads (entry : entity Scope.entry) previous =
 
 let declare e name entity =
   let entry = { Scope.entity; fixity = pending_fixity e name } in
+  (match entity with
+  | Global { id; prefix; _ }
+    when prefix > 0 && not (Ids.mem e.session.module_parameters id) ->
+      Ids.replace e.session.module_parameters id prefix
+  | _ -> ());
   (match entity with
   | Constructors _ | Synonym _ ->
       let previous = Scope.find e.scope name in

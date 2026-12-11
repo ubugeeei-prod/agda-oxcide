@@ -1,7 +1,7 @@
 ex01_name_literals	accept	accepted
 ex02_name_out_of_scope	reject	rejected	ch49_reflection/ex02_name_out_of_scope.agda:11:17: typing: not in scope: Nowhere
 ex03_name_fixity	accept	unsupported	ch49_reflection/ex03_name_fixity.agda:15:73: typing: unsupported: floating-point literals
-ex04_quoted_terms	accept	unsupported	ch49_reflection/ex04_quoted_terms.agda:16:12: typing: unsupported: reflection
+ex04_quoted_terms	accept	accepted
 ex05_plus_to_times	accept	unsupported	ch49_reflection/ex05_plus_to_times.agda:15:1: typing: unsupported: macros
 ex06_goal_directed_solver	accept	unsupported	ch49_reflection/ex06_goal_directed_solver.agda:16:1: typing: unsupported: macros
 ex07_metaprogram_reports_error	reject	unsupported	ch49_reflection/ex07_metaprogram_reports_error.agda:14:1: typing: unsupported: macros

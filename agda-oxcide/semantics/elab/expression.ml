@@ -685,6 +685,15 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
     when text e keyword.first = "quote" ->
       let literal, type_ = Heads.name_literal e ctx keyword.first name in
       (Head_term (Lit literal, type_), List.map (argument_of e) arguments)
+  | Mixfix.Apply
+      (Mixfix.Leaf ({ form = Parse.Quote; _ } as keyword), quoted :: arguments)
+    when text e keyword.first = "quoteTerm" ->
+      (* Agda infers the quoted term, then reflects it. *)
+      let term, type_ = infer_tree e ctx quoted in
+      let reflected, term_type =
+        Quotation.quote_term e ctx keyword.first term type_
+      in
+      (Head_term (reflected, term_type), List.map (argument_of e) arguments)
   | Mixfix.Apply (head, arguments) ->
       let head, earlier = head_of_tree e ctx head in
       (head, earlier @ List.map (argument_of e) arguments)

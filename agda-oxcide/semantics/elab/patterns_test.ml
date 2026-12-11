@@ -129,7 +129,7 @@ values = refl
 |});
   it "should refuse reflection beyond name literals until it is checked"
     (fun () ->
-      rejects "x : ℕ\nx = quoteTerm zero\n" "unsupported: reflection";
+      rejects "x : ℕ\nx = unquote zero\n" "unsupported: reflection";
       rejects "f : ℕ → ℕ\nf (quote zero) = 0\nf _ = 1\n"
         "quote needs the QNAME builtin";
       rejects "unquoteDecl f = m\n" "unsupported: reflection";

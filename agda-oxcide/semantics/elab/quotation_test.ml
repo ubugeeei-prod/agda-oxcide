@@ -1,0 +1,165 @@
+let describe = Test.describe
+
+open Source_cases
+
+let () =
+  describe "quotation" @@ fun it ->
+  it "should reflect terms as pinned Agda does" (fun () ->
+      (* Each equation was checked with Agda 2.8.0. *)
+      accepts ~bare:true
+        {|
+module test where
+open import Agda.Builtin.Equality
+open import Agda.Builtin.List
+open import Agda.Builtin.Nat
+open import Agda.Builtin.Maybe
+open import Agda.Builtin.Sigma
+open import Agda.Builtin.String
+open import Agda.Builtin.Reflection
+open import Agda.Primitive
+
+info : Visibility → ArgInfo
+info v = arg-info v (modality relevant quantity-ω)
+vArg hArg : {A : Set} → A → Arg A
+vArg = arg (info visible)
+hArg = arg (info hidden)
+
+id : {A : Set} → A → A
+id x = x
+
+p1 : quoteTerm (λ {A : Set} (x : A) → x) ≡ lam hidden (abs "A" (lam visible (abs "x" (var 0 []))))
+p1 = refl
+p2 : quoteTerm (just 1) ≡ con (quote just) (hArg unknown ∷ hArg unknown ∷ vArg (lit (nat 1)) ∷ [])
+p2 = refl
+p3 : quoteTerm (Nat → Nat) ≡ pi (vArg (def (quote Nat) [])) (abs "_" (def (quote Nat) []))
+p3 = refl
+p4 : quoteTerm Set ≡ agda-sort (lit 0)
+p4 = refl
+p5 : quoteTerm (λ (p : Σ Nat (λ _ → Nat)) → fst p) ≡ lam visible (abs "p" (def (quote fst) (hArg unknown ∷ hArg unknown ∷ hArg unknown ∷ hArg unknown ∷ vArg (var 0 []) ∷ [])))
+p5 = refl
+p6 : quoteTerm (λ (x : Nat) → suc x) ≡ con (quote suc) []
+p6 = refl
+p7 : quoteTerm (id 1) ≡ def (quote id) (hArg (def (quote Nat) []) ∷ vArg (lit (nat 1)) ∷ [])
+p7 = refl
+p8 : quoteTerm "a" ≡ lit (string "a")
+p8 = refl
+p9 : (n : Nat) → quoteTerm n ≡ var 0 []
+p9 n = refl
+p10 : quoteTerm (quote Nat) ≡ lit (name (quote Nat))
+p10 = refl
+p11 : quoteTerm ((x : Nat) → x ≡ x) ≡ pi (vArg (def (quote Nat) [])) (abs "x" (def (quote _≡_) (hArg (def (quote lzero) []) ∷ hArg (def (quote Nat) []) ∷ vArg (var 0 []) ∷ vArg (var 0 []) ∷ [])))
+p11 = refl
+|});
+  it "should leave out the parameters of the enclosing module" (fun () ->
+      accepts ~bare:true
+        {|
+module test where
+open import Agda.Builtin.Equality
+open import Agda.Builtin.List
+open import Agda.Builtin.Nat
+open import Agda.Builtin.Reflection
+
+vArg hArg : {A : Set} → A → Arg A
+vArg = arg (arg-info visible (modality relevant quantity-ω))
+hArg = arg (arg-info hidden (modality relevant quantity-ω))
+
+module M (A : Set) where
+  f : A → A
+  f x = x
+  data D : Set where
+    c : A → D
+  record R : Set where
+    field fld : A
+  open R
+  t : quoteTerm f ≡ def (quote f) []
+  t = refl
+  t2 : (a : A) → quoteTerm (c a) ≡ con (quote c) (vArg (var 0 []) ∷ [])
+  t2 a = refl
+  t3 : (r : R) → quoteTerm (fld r) ≡ def (quote fld) (vArg (var 0 []) ∷ [])
+  t3 r = refl
+
+module N (B : Set) where
+  u : quoteTerm (M.f B) ≡ def (quote M.f) (vArg (var 0 []) ∷ [])
+  u = refl
+  u2 : (b : B) → quoteTerm (M.c {B} b) ≡ con (quote M.c) (hArg unknown ∷ vArg (var 0 []) ∷ [])
+  u2 b = refl
+|});
+  it "should reflect redexes, sorts, literals, and binder information"
+    (fun () ->
+      accepts ~bare:true
+        {|
+module test where
+open import Agda.Builtin.Equality
+open import Agda.Builtin.List
+open import Agda.Builtin.Nat
+open import Agda.Builtin.Char
+open import Agda.Builtin.Reflection
+open import Agda.Primitive
+
+info : Visibility → Relevance → ArgInfo
+info v r = arg-info v (modality r quantity-ω)
+
+q1 : quoteTerm ((λ (x : Nat) → x) 1) ≡ lit (nat 1)
+q1 = refl
+q2 : quoteTerm Setω ≡ agda-sort (inf 0)
+q2 = refl
+q3 : (ℓ : Level) → quoteTerm (Set ℓ) ≡ agda-sort (set (var 0 []))
+q3 ℓ = refl
+q4 : quoteTerm 'a' ≡ lit (char 'a')
+q4 = refl
+q5 : quoteTerm (λ {{x : Nat}} → x) ≡ lam instance′ (abs "x" (var 0 []))
+q5 = refl
+q6 : quoteTerm (.(x : Nat) → Nat) ≡ pi (arg (info visible irrelevant) (def (quote Nat) [])) (abs "x" (def (quote Nat) []))
+q6 = refl
+q7 : quoteTerm (Set₁) ≡ agda-sort (lit 1)
+q7 = refl
+q8 : quoteTerm (λ (f : Nat → Nat) (x : Nat) → f (f x)) ≡ lam visible (abs "f" (lam visible (abs "x" (var 1 (arg (info visible relevant) (var 1 (arg (info visible relevant) (var 0 []) ∷ [])) ∷ [])))))
+q8 = refl
+|});
+  it "should contract lambdas but not projections of their variable" (fun () ->
+      accepts ~bare:true
+        {|
+module test where
+open import Agda.Builtin.Equality
+open import Agda.Builtin.List
+open import Agda.Builtin.Nat
+open import Agda.Builtin.Sigma
+open import Agda.Builtin.Reflection
+
+info : Visibility → ArgInfo
+info v = arg-info v (modality relevant quantity-ω)
+vArg hArg iArg : {A : Set} → A → Arg A
+vArg = arg (info visible)
+hArg = arg (info hidden)
+iArg = arg (info instance′)
+
+one : Nat → Nat
+one x = x
+inst : {{x : Nat}} → Nat
+inst {{x}} = x
+
+r1 : quoteTerm (λ (p : Σ Nat (λ _ → Nat)) → p .fst) ≡ lam visible (abs "p" (def (quote fst) (hArg unknown ∷ hArg unknown ∷ hArg unknown ∷ hArg unknown ∷ vArg (var 0 []) ∷ [])))
+r1 = refl
+r2 : quoteTerm (λ (x : Nat) → one x) ≡ def (quote one) []
+r2 = refl
+r3 : quoteTerm (inst {{1}}) ≡ def (quote inst) (iArg (lit (nat 1)) ∷ [])
+r3 = refl
+r4 : quoteTerm (λ (g : (Nat → Nat) → Nat → Nat) (x : Nat) → g (λ y → y) x) ≡ lam visible (abs "g" (var 0 (vArg (lam visible (abs "y" (var 0 []))) ∷ [])))
+r4 = refl
+r5 : quoteTerm (λ (h : Set → Nat → Nat) (x : Nat) → h (Nat → Nat) x) ≡ lam visible (abs "h" (var 0 (vArg (pi (vArg (def (quote Nat) [])) (abs "_" (def (quote Nat) []))) ∷ [])))
+r5 = refl
+r6 : quoteTerm (λ (h : Set₁ → Nat → Nat) (x : Nat) → h Set x) ≡ lam visible (abs "h" (var 0 (vArg (agda-sort (lit 0)) ∷ [])))
+r6 = refl
+r7 : quoteTerm (λ (f : Nat → Nat → Nat) (x : Nat) → f x x) ≡ lam visible (abs "f" (lam visible (abs "x" (var 1 (vArg (var 0 []) ∷ vArg (var 0 []) ∷ [])))))
+r7 = refl
+r8 : quoteTerm (λ (h : (Nat → Nat) → Nat → Nat) (x : Nat) → h (λ y → x) x) ≡ lam visible (abs "h" (lam visible (abs "x" (var 1 (vArg (lam visible (abs "y" (var 1 []))) ∷ vArg (var 0 []) ∷ [])))))
+r8 = refl
+|});
+  it "should refuse what it cannot reflect" (fun () ->
+      let reflection = "open import Agda.Builtin.Reflection\n" in
+      rejects
+        (reflection ^ "t : Term\nt = quoteTerm _\n")
+        "unsupported: quoteTerm of a term with unsolved metavariables";
+      rejects "x : ℕ\nx = quoteTerm zero\n" "builtin (Agda.Builtin.Reflection)";
+      (* The result is a term, not a function. *)
+      rejects (reflection ^ "t : Term\nt = quoteTerm zero zero\n") "")
