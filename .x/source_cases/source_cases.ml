@@ -8,14 +8,6 @@ let prelude =
    open import Agda.Builtin.List using (List; []; _∷_)\n\
    data ⊥ : Set where\n"
 
-let contains text fragment =
-  let size = String.length fragment in
-  let rec search position =
-    position + size <= String.length text
-    && (String.sub text position size = fragment || search (position + 1))
-  in
-  search 0
-
 (* [bare] checks the body alone; otherwise it follows a module header and the
    prelude. [modules] are importable by name. *)
 let check ?(options = "") ?(modules = []) ?(bare = false) body =
@@ -44,7 +36,7 @@ let rejects ?options ?modules ?bare body fragment =
   | Ok _ -> Test.failf "accepted:\n%s" body
   | Error (diagnostic : Check.diagnostic) ->
       Test.require
-        (contains diagnostic.message fragment)
+        (Test.contains diagnostic.message fragment)
         (Printf.sprintf "expected %S in the message %S" fragment
            diagnostic.message)
 

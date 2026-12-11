@@ -13,7 +13,7 @@ let () =
     raises
       ~expected:("a failure mentioning " ^ fragment)
       ~matches:(function
-        | Failure message -> Source_cases.contains message fragment | _ -> false)
+        | Failure message -> Test.contains message fragment | _ -> false)
       (fun () -> ignore (run ()))
   in
 

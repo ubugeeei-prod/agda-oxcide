@@ -119,7 +119,7 @@ let () =
       raises ~expected:"a request to reopen"
         ~matches:(function
           | Wire.Request_error (-32602, message) ->
-              Source_cases.contains message "reopen the document"
+              Test.contains message "reopen the document"
           | _ -> false)
         (fun () -> ignore (did_change workspace (change 2 [ ranged ])));
       (* The client and the server no longer agree on the text. *)

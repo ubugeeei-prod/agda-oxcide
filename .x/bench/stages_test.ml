@@ -57,7 +57,7 @@ let () =
         ~expected:(6 + (3 * Stages.fixture_declarations))
         (lines fixture);
       require
-        (Source_cases.contains fixture "id127 A value = id126 A value\n")
+        (Test.contains fixture "id127 A value = id126 A value\n")
         "the last definition does not call its predecessor";
       match Check.run (Source.of_string fixture) with
       | Ok checked ->
@@ -78,7 +78,7 @@ let () =
       (* Only the callee of the last definition changes: 126 becomes 000. *)
       equal_int ~expected:3 !differing;
       require
-        (Source_cases.contains edited "id127 A value = id000 A value\n")
+        (Test.contains edited "id127 A value = id000 A value\n")
         "the edit is not where it was expected";
       require
         (Result.is_ok (Check.run (Source.of_string edited)))

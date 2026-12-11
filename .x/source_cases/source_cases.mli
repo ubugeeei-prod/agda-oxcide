@@ -5,9 +5,6 @@ val prelude : string
     with [zero], [suc], [_+_], [_*_]; [Bool]; [_≡_] and [refl]; [List]; and an
     empty type [⊥]. *)
 
-val contains : string -> string -> bool
-(** [contains text fragment]: does [fragment] occur in [text]? *)
-
 val check :
   ?options:string ->
   ?modules:(string * string) list ->

@@ -28,6 +28,8 @@ let () =
   it "should find a fragment anywhere in a text" (fun () ->
       assert_eq ~expected:true (Test.contains "ready: λ\000" "λ\000");
       assert_eq ~expected:true (Test.contains "ready" "");
+      assert_eq ~expected:true (Test.contains "ready" "ready");
+      assert_eq ~expected:false (Test.contains "ready" "ry");
       assert_eq ~expected:false (Test.contains "ready" "ready!");
       assert_eq ~expected:false (Test.contains "" "r"));
   it "should reject unexpected exceptions" (fun () ->
