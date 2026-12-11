@@ -59,6 +59,72 @@ data Bad : Set where
   bad : Neg Bad → Bad
 |}
         "Bad is not strictly positive");
+  it "should find each parameter's own positivity in every field" (fun () ->
+      (* Agda 2.8.0 decides each of these the same way. *)
+      let nested container argument =
+        container ^ "\ndata Bad : Set where\n  b : " ^ argument ^ " → Bad\n"
+      in
+      let not_positive container argument =
+        rejects (nested container argument) "Bad is not strictly positive"
+      in
+      (* Left of an arrow in a codomain, and after another field. *)
+      not_positive "data T (A : Set) : Set where\n  t : (ℕ → (A → ℕ)) → T A"
+        "T Bad";
+      not_positive "data T (A : Set) : Set where\n  t : ℕ → (A → ℕ) → T A"
+        "T Bad";
+      accepts
+        (nested "data T (A : Set) : Set where\n  t : ((n : ℕ) → A) → T A"
+           "T Bad");
+      (* Two parameters are told apart. *)
+      let pair =
+        "data T2 (A B : Set) : Set where\n  t : (A → ℕ) → B → T2 A B"
+      in
+      accepts (nested pair "T2 ℕ Bad");
+      not_positive pair "T2 Bad ℕ";
+      (* A recursive occurrence passes each parameter in its own position. *)
+      let recursive =
+        "data P (A B : Set) : Set where\n\
+        \  e : P A B\n\
+        \  p : (B → ℕ) → P A B → A → P A B"
+      in
+      accepts (nested recursive "P Bad ℕ");
+      not_positive recursive "P ℕ Bad");
+  it "should pass a parameter through the parameters of other datatypes"
+    (fun () ->
+      let nested container argument =
+        container ^ "\ndata Bad : Set where\n  b : " ^ argument ^ " → Bad\n"
+      in
+      let negative =
+        "data Neg (A : Set) : Set where\n  neg : (A → ℕ) → Neg A\n"
+      in
+      (* Through a negative parameter, or one unknown outside abstract. *)
+      rejects
+        (nested
+           (negative ^ "data T (A : Set) : Set where\n  t : Neg A → T A")
+           "T Bad")
+        "Bad is not strictly positive";
+      rejects
+        (nested
+           "abstract\n\
+           \  data Box (A : Set) : Set where\n\
+           \    box : A → Box A\n\
+            data T (A : Set) : Set where\n\
+           \  t : Box A → T A"
+           "T Bad")
+        "Bad is not strictly positive";
+      (* A negative parameter given a closed argument does not matter. *)
+      accepts
+        (nested
+           (negative ^ "data T (A : Set) : Set where\n  t : Neg ℕ → A → T A")
+           "T Bad");
+      accepts
+        (nested "data T (A : Set) : Set where\n  t : List A → T A" "T Bad");
+      (* A recursive occurrence in its own position, but at another type. *)
+      rejects
+        (nested
+           "data L (A : Set) : Set where\n  a : A → L A\n  c : L (A → ℕ) → L A"
+           "L Bad")
+        "Bad is not strictly positive");
   it "should hide the positivity of an abstract datatype outside its scope"
     (fun () ->
       let box =
