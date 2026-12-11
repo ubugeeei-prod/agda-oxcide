@@ -101,3 +101,42 @@ irrelevant-variable x q = apply-irrelevant {x = x} q
 
 irrelevant-term : (y : Nat) → Q y → Nat
 irrelevant-term y q = apply-irrelevant {x = suc y} q
+
+-- A stuck application is compared argument by argument, skipping the
+-- arguments that no clause uses. Compare
+-- rejected/metas/nonvariant_argument.agda.
+unused : Nat → Nat → Nat
+unused zero m = zero
+unused (suc n) m = n
+
+data R : Nat → Set where
+
+same-unused : ∀ n x y → R (unused n x) → (R (unused n y) → Set) → Set
+same-unused n x y r k = k r
+
+used : Nat → Nat → Nat
+used zero m = m
+used (suc n) m = n
+
+used-implicit : ∀ n {m : Nat} → R (used n m) → Set
+used-implicit n r = Nat
+
+determined : ∀ n k → R (used n k) → Set
+determined n k r = used-implicit n r
+
+-- A generalized variable is a fixed unknown once the signature is
+-- generalized, so m + _ against m + n is compared argument by argument.
+data Vec (A : Set) : Nat → Set where
+  [] : Vec A zero
+  _∷_ : ∀ {n} → A → Vec A n → Vec A (suc n)
+
+take : ∀ {A} m {n} → Vec A (m + n) → Vec A m
+take zero xs = []
+take (suc m) (x ∷ xs) = x ∷ take m xs
+
+variable
+  A : Set
+  m : Nat
+
+take-self : ∀ {n} (xs : Vec A (m + n)) → take m xs ≡ take m xs
+take-self xs = refl

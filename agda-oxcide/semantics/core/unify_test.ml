@@ -1372,6 +1372,130 @@ let () =
         (variable 0) ~expected:true;
       check (VDef (erased, [])) (variable 0) ~expected:true;
       check (erase (variable 1)) (variable 1) ~expected:false);
+  it "should skip an argument that no clause uses in a stuck call" (fun () ->
+      (* Upstream polarity makes such an argument [Nonvariant], and
+         [compareElims] ignores it: [f x ?m = f x k] leaves [?m] open, and
+         [f x y = f x z] holds. A used argument is compared. *)
+      let check body ~expected =
+        let st = create () in
+        let nat, _, _ = naturals st in
+        let call =
+          literal_cases st nat [: (Nat 0, body) :] (Body (Lit (Nat 9)))
+        in
+        let meta = fresh_meta st in
+        let context =
+          [ EApp (variable 2); EApp (variable 1); EApp (variable 0) ]
+        in
+        Unify.equate st 3
+          (call (variable 0) (VFlex (meta, context)))
+          (call (variable 0) (variable 1));
+        assert_eq ~expected (meta_solved st meta);
+        Unify.equate st 3
+          (call (variable 0) (variable 1))
+          (call (variable 0) (variable 2))
+      in
+      check (Body (Lit (Nat 1))) ~expected:false;
+      mismatch (fun () -> check (Body (Var 0)) ~expected:true));
+  it "should find the arguments that upstream polarity makes nonvariant"
+    (fun () ->
+      let st = create () in
+      let nat, _, _ = naturals st in
+      let constructor, _, _ = pair st ~irrelevant:false in
+      let record = (constructor_info st constructor).datatype in
+      let n = Def nat in
+      let rec arrows count =
+        if count = 0 then n else Pi (explicit "x", n, arrows (count - 1))
+      in
+      let nonvariant ?(type_ = arrows 2) tree =
+        let id =
+          add_global st ~name:"f" ~type_ ~type_value:(eval st [] type_)
+            (Function { tree = Some tree; constant = None; builtin = None })
+        in
+        Unify.nonvariant_arguments st id
+      in
+      let split data branches =
+        Split { slot = 0; data; branches; index_refinements = None }
+      in
+      (* Uses under binders, a projection, and a sort count; a bound
+         variable does not. *)
+      equal_int ~expected:0b1000
+        (nonvariant ~type_:(arrows 4)
+           (Bind
+              (Bind
+                 (Bind
+                    (Bind
+                       (Body
+                          (Lam
+                             ( explicit "y",
+                               Pi
+                                 ( explicit "z",
+                                   Var 2,
+                                   Proj
+                                     ( App
+                                         ( App (Var 0, Var 4),
+                                           Sort (Universe (Var 5)) ),
+                                       0,
+                                       0 ) ) ))))))));
+      (* A match uses its argument; a split field uses the argument it came
+         from. Matching an eta record alone does not. *)
+      equal_int ~expected:0b10
+        (nonvariant
+           (Bind (Bind (split nat [: None; Some (1, Body (Lit (Nat 0))) :]))));
+      equal_int ~expected:0b10
+        (nonvariant (Bind (Bind (split record [: Some (2, Body (Var 0)) :]))));
+      equal_int ~expected:0b11
+        (nonvariant
+           (Bind (Bind (split record [: Some (2, Body (Lit (Nat 0))) :]))));
+      equal_int ~expected:0b1
+        (nonvariant
+           (Bind
+              (Bind
+                 (Split_literal
+                    {
+                      slot = 1;
+                      cases = [: (Nat 0, Body (Var 0)) :];
+                      fallback = Body (Lit (Nat 1));
+                    }))));
+      (* A computed value uses what it mentions when it is used. *)
+      equal_int ~expected:0b10
+        (nonvariant (Bind (Bind (Bound (Var 1, Body (Var 0))))));
+      (* Copatterns use every argument, and without a reachable clause or
+         past the end of the type nothing is skipped. *)
+      equal_int ~expected:0
+        (nonvariant (Bind (Copattern { record; fields = [::] })));
+      equal_int ~expected:0 (nonvariant (Bind Unreachable));
+      equal_int ~expected:0 (nonvariant ~type_:n (Bind (Body (Lit (Nat 0)))));
+      equal_int ~expected:0 (nonvariant (Bind (Body (Var 3))));
+      (* Upstream [dependentPolarity]: the result or a used argument's type
+         may need an unused argument; a skipped argument's type may not. *)
+      let dependent = App (Def nat, Var 0) in
+      equal_int ~expected:0
+        (nonvariant
+           ~type_:
+             (Pi (explicit "a", n, Pi (explicit "b", n, App (Def nat, Var 1))))
+           (Bind (Bind (Body (Var 0)))));
+      equal_int ~expected:0
+        (nonvariant
+           ~type_:(Pi (explicit "a", n, Pi (explicit "b", dependent, n)))
+           (Bind (Bind (Body (Var 0)))));
+      equal_int ~expected:0b11
+        (nonvariant
+           ~type_:(Pi (explicit "a", n, Pi (explicit "b", dependent, n)))
+           (Bind (Bind (Body (Lit (Nat 0)))))));
+  it "should compare stuck calls on a frozen metavariable by their arguments"
+    (fun () ->
+      (* A generalized variable becomes a bound variable, so [m + ?k] and
+         [m + n] are stuck on it for good, as in Agda 2.8.0. *)
+      let st = create () in
+      let nat, _, suc = naturals st in
+      let plus = addition st ~name:"plus" ~builtin:None nat suc in
+      let frozen = fresh_meta st and meta = fresh_meta st in
+      freeze_meta st frozen;
+      Unify.equate st 1
+        (plus (VFlex (frozen, [])) (VFlex (meta, [ EApp (variable 0) ])))
+        (plus (VFlex (frozen, [])) (variable 0));
+      require (meta_solved st meta) "the blocked calls were not compared";
+      assert_eq ~expected:[] (postponed st));
   it "should keep a stuck primitive argument because it can be matched"
     (fun () ->
       (* Upstream binds the natural number builtins as primitives. Agda

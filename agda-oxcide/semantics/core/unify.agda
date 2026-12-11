@@ -495,6 +495,40 @@ module IrrelevantArguments where
   irrelevant-term : (y : ℕ) → Q y → ℕ
   irrelevant-term y q = apply-irrelevant {x = suc y} q
 
+-- A stuck application is compared argument by argument, skipping an
+-- argument that no clause uses (upstream polarity: Nonvariant). So
+-- unused n x and unused n y agree, and the implicit argument of H in
+-- .x/fixtures/owned/rejected/metas/nonvariant_argument.agda stays open.
+module NonvariantArguments where
+  unused : ℕ → ℕ → ℕ
+  unused zero m = zero
+  unused (suc n) m = n
+
+  data R : ℕ → Set where
+
+  same-unused : ∀ n x y → R (unused n x) → (R (unused n y) → Set) → Set
+  same-unused n x y r k = k r
+
+-- A generalized variable is a fixed unknown once its signature is
+-- generalized: m + _ against m + n is stuck on it for good and compared
+-- argument by argument.
+module FrozenGeneralization where
+  data Vec (A : Set) : ℕ → Set where
+    [] : Vec A zero
+    _∷_ : ∀ {n} → A → Vec A n → Vec A (suc n)
+
+  take : ∀ {A} m {n} → Vec A (m + n) → Vec A m
+  take zero xs = []
+  take (suc m) (x ∷ xs) = x ∷ take m xs
+
+  private
+    variable
+      A : Set
+      m : ℕ
+
+  take-self : ∀ {n} (xs : Vec A (m + n)) → take m xs ≡ take m xs
+  take-self xs = refl
+
 -- An eta record result can agree with a stuck call at every field without
 -- the scrutinees agreeing. A constructor return leaves this possibility open.
 record ErasedResult : Set where

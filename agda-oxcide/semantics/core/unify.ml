@@ -42,6 +42,112 @@ let rec argument_heads st (heads @ local) arity pattern spine @ local =
 
 (* One binder for every lambda of a solution: solutions are retained. *)
 let solution_binder = explicit "x"
+let max_polarity_arguments = Sys.int_size - 1
+
+(* The arguments of a function that no clause matches on or mentions, as a
+   bit set over the first [max_polarity_arguments] positions. Upstream calls
+   them [Nonvariant] ([Agda.TypeChecking.Polarity.computePolarity]): their
+   occurrences are [Unused], and no later used argument nor the result type
+   depends on them. Matching on an eta record is not a proper match there;
+   only uses of its fields count. A value computed from arguments uses them
+   when it is used. Arguments beyond a clause's patterns are used. *)
+let nonvariant_arguments st id =
+  match (global st id).definition with
+  | Function { tree = Some tree; builtin = None; _ } -> (
+      let used = ref 0 and patterns = ref max_int in
+      let mark mask = used := !used lor mask in
+      (* Every argument counts for a slot the tree does not bind. *)
+      let slot slots index =
+        match List.nth_opt slots index with Some mask -> mask | None -> -1
+      in
+      let rec mentions slots depth mask = function
+        | Var index ->
+            if index >= depth then mask lor slot slots (index - depth) else mask
+        | Def _ | Con _ | Meta _ | Lit _
+        | Sort (Omega _ | Strict_omega _ | Interval_universe | Level_universe)
+          ->
+            mask
+        | Lam (_, body) -> mentions slots (depth + 1) mask body
+        | Pi (_, domain, body) ->
+            mentions slots (depth + 1) (mentions slots depth mask domain) body
+        | App (fn, argument) ->
+            mentions slots depth (mentions slots depth mask fn) argument
+        | Proj (record, _, _)
+        | Sort (Universe record | Proposition record | Strict record) ->
+            mentions slots depth mask record
+      in
+      let rec walk slots bound = function
+        | Body body ->
+            tick st;
+            mark (mentions slots 0 0 body);
+            patterns := min !patterns bound
+        | Bind rest ->
+            let mask =
+              if bound < max_polarity_arguments then 1 lsl bound else 0
+            in
+            walk (mask :: slots) (bound + 1) rest
+        | Bound (term, rest) ->
+            walk (mentions slots 0 0 term :: slots) bound rest
+        | Unreachable -> ()
+        | Copattern _ ->
+            (* The field functions take the same arguments. *)
+            mark (-1);
+            patterns := min !patterns bound
+        | Split_literal { slot = position; cases; fallback } ->
+            mark (slot slots (List.length slots - 1 - position));
+            walk slots bound fallback;
+            Iarray.iter (fun (_, subtree) -> walk slots bound subtree) cases
+        | Split { slot = position; data; branches; _ } ->
+            let mask = slot slots (List.length slots - 1 - position) in
+            if not (eta_record st data) then mark mask;
+            Iarray.iter
+              (function
+                | None -> ()
+                | Some (count, subtree) ->
+                    walk (List.init count (fun _ -> mask) @ slots) bound subtree)
+              branches
+      in
+      walk [] 0 tree;
+      (* Without a reachable clause there is nothing to compare. *)
+      let arity =
+        if !patterns = max_int then 0 else min !patterns max_polarity_arguments
+      in
+      if arity = 0 then 0
+      else
+        let unused = lnot !used land ((1 lsl arity) - 1) in
+        if unused = 0 then 0
+        else
+          (* Upstream [dependentPolarity]: an argument that the type of a
+             later used argument or the result mentions is used. *)
+          let rec telescope count type_ domains =
+            if count = 0 then Some (domains, type_)
+            else
+              match type_ with
+              | Pi (_, domain, body) ->
+                  telescope (count - 1) body (domain :: domains)
+              | _ -> None
+          in
+          match telescope arity (global st id).type_ [] with
+          | None -> 0
+          | Some (domains, result) ->
+              (* [domains] lists the last argument's type first. *)
+              let domains = Array.of_list (List.rev domains) in
+              let nonvariant = ref 0 in
+              for position = arity - 1 downto 0 do
+                if unused land (1 lsl position) <> 0 then (
+                  let needed = ref (free_in (arity - 1 - position) result) in
+                  for later = position + 1 to arity - 1 do
+                    if
+                      (not !needed)
+                      && !nonvariant land (1 lsl later) = 0
+                      && free_in (later - 1 - position) domains.(later)
+                    then needed := true
+                  done;
+                  if not !needed then
+                    nonvariant := !nonvariant lor (1 lsl position))
+              done;
+              !nonvariant)
+  | _ -> 0
 
 (* A sealed function waits for clauses it is not shown here, which no
    equation can supply: its applications are stuck for good. *)
@@ -49,6 +155,15 @@ let[@inline] settled st blocker =
   if is_undefined blocker && (global st (undefined_function blocker)).sealed
   then rigid
   else blocker
+
+(* A frozen metavariable stands for a generalized variable, which upstream
+   substitutes before retrying the equations that wait on it. Two calls
+   stuck on it are then stuck on the same variable, so their arguments can
+   be compared. Only that comparison treats it as fixed: agx may still meet
+   the metavariable itself, and nothing else may fail on it. *)
+let[@inline] settled_or_frozen st blocker =
+  if blocker >= 0 && st.metas.(blocker).frozen then rigid
+  else settled st blocker
 
 let rec same st level left right =
   let depth = st.depth in
@@ -157,10 +272,10 @@ and unify st solving level left right =
     | ( VBlocked (left_id, left_spine, left_blocker),
         VBlocked (right_id, right_spine, right_blocker) )
       when left_id = right_id ->
-        let left_blocker = settled st left_blocker
-        and right_blocker = settled st right_blocker in
+        let left_blocker = settled_or_frozen st left_blocker
+        and right_blocker = settled_or_frozen st right_blocker in
         if left_blocker = rigid && right_blocker = rigid then
-          unify_spine st solving level left_spine right_spine
+          unify_stuck_spines st solving level left_id left_spine right_spine
         else if
           (* One side waits for a metavariable, the other is stuck for
              good. If no clause can return the same head, the first can
@@ -177,7 +292,7 @@ and unify st solving level left right =
              else
                returns_distinct_head st level left_id ~blocked:left_spine
                  ~fixed:right_spine)
-        then unify_spine st solving level left_spine right_spine
+        then unify_stuck_spines st solving level left_id left_spine right_spine
         else if not (same_spine st level left_spine right_spine) then
           postpone st solving level left right
     | VBlocked (id, spine, blocker), other when settled st blocker <> rigid ->
@@ -618,6 +733,34 @@ and unify_spine st solving level left right =
       if left <> right then raise Mismatch;
       unify_spine st solving level left_rest right_rest
   | _ -> raise Mismatch
+
+(* Compare two stuck applications of the same function argument by
+   argument, skipping the arguments it never uses. Upstream [compareElims]
+   ignores such a [Nonvariant] argument, so [f n ?m = f n k] leaves [?m]
+   open when no clause of [f] uses its second argument. Equal arguments are
+   still compared: erased evidence on one side can solve an irrelevant goal
+   on the other. *)
+and unify_stuck_spines st solving level id left right =
+  if left != right then
+    let nonvariant = nonvariant_arguments st id in
+    if nonvariant = 0 then unify_spine st solving level left right
+    else
+      let rec go left right =
+        match (left, right) with
+        | [], [] -> 0
+        | EApp left :: left_rest, EApp right :: right_rest ->
+            let position = go left_rest right_rest in
+            if
+              position >= max_polarity_arguments
+              || nonvariant land (1 lsl position) = 0
+            then unify st solving level left right;
+            position + 1
+        | EProj (left, _) :: left_rest, EProj (right, _) :: right_rest ->
+            if left <> right then raise Mismatch;
+            go left_rest right_rest + 1
+        | _ -> raise Mismatch
+      in
+      ignore (go left right)
 
 and unify_sort st solving level left right =
   match (left, right) with
