@@ -15,3 +15,4 @@ ex14_guardedness	reject	rejected	ch32_without_k/ex14_guardedness.agda:21:1: typi
 ex15_small_equality	accept	accepted
 ex16_small_equality_rejected	reject	rejected	ch32_without_k/ex16_small_equality_rejected.agda:9:37: typing: without K, the index A of sort Set ℓ does not fit in the datatype's sort Set
 ex17_large_equality	accept	accepted
+ex18_clash_beside_reflexive_equation	accept	accepted

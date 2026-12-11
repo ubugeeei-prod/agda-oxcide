@@ -278,6 +278,23 @@ J : {A : Set} {x : A} (P : (y : A) → x ≡ y → Set) → P x refl →
     {y : A} (p : x ≡ y) → P y p
 J P base refl = base
 |});
+  it "should find a clash beside a reflexive equation without K" (fun () ->
+      let options = "{-# OPTIONS --without-K #-}\n" in
+      let absurd left right =
+        Printf.sprintf
+          "record P : Set where\n\
+          \  constructor pair\n\
+          \  field\n\
+          \    fst snd : ℕ\n\
+           bad : ∀ n b → pair %s ≡ pair %s → ⊥\n\
+           bad n b ()\n"
+          left right
+      in
+      (* The fields are unified in order, and an equation that is stuck
+         does not stop the search for a clash. *)
+      accepts ~options (absurd "zero b" "(suc n) b");
+      accepts ~options (absurd "b zero" "b (suc n)");
+      rejects ~options (absurd "b zero" "b zero") "without K");
   it "should delete equal text literals only with K" (fun () ->
       let without_k = "{-# OPTIONS --without-K #-}\n" in
       (* A natural literal is a constructor form: injectivity, not deletion. *)

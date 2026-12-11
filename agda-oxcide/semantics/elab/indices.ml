@@ -6,11 +6,11 @@ let constructor_equations e ctx id left right rest =
   let index_fields = (constructor_of e id).index_fields in
   let fields = Array.length index_fields in
   if fields = 0 || List.length left <> fields || List.length right <> fields
-  then List.combine left right @ rest
+  then List.rev_append (List.combine left right) rest
   else
     let rec equations index left right =
       match (left, right) with
-      | [], [] -> rest
+      | [], [] -> []
       | l :: ls, r :: rs ->
           if
             index_fields.(index)
@@ -20,7 +20,7 @@ let constructor_equations e ctx id left right rest =
           else (l, r) :: equations (index + 1) ls rs
       | _ -> raise (Internal "constructor equation arity")
     in
-    equations 0 left right
+    List.rev_append (equations 0 left right) rest
 
 (* [λ x → F x] is the same index as [F]. Contract only a variable whose
    entire spine applies it to the fresh binders in their original order. *)
@@ -89,18 +89,28 @@ let rec unify_indices e ctx ~flexible equations =
       in
       let left = read left in
       let right = read right in
+      (* An equation that cannot be solved yet does not end the search: as
+         Agda's unifier tries the later equations, a constructor clash
+         among them still makes the constructor inapplicable. *)
+      let blocked outcome =
+        match unify_indices e ctx ~flexible rest with
+        | Impossible -> Impossible
+        | _ -> outcome
+      in
       let solve slot value =
         if mentions e ctx slot value then
           if occurs_strongly_rigid e slot value then Impossible
           else
-            Stuck
-              (Printf.sprintf "%s occurs in %s"
-                 (show e ctx (VRigid (slot, [])))
-                 (show e ctx value))
+            blocked
+            @@ Stuck
+                 (Printf.sprintf "%s occurs in %s"
+                    (show e ctx (VRigid (slot, [])))
+                    (show e ctx value))
         else unify_indices e (refine e ctx ~flexible slot value) ~flexible rest
       in
       let undecided () =
-        Stuck (Printf.sprintf "%s ≟ %s" (show e ctx left) (show e ctx right))
+        blocked
+        @@ Stuck (Printf.sprintf "%s ≟ %s" (show e ctx left) (show e ctx right))
       in
       let solve_field slot other field projection replacement =
         let type_ = Core.force e.core (slot_type ctx slot) in
@@ -158,10 +168,11 @@ let rec unify_indices e ctx ~flexible equations =
       in
       let reflexive () =
         if Options.without_k e.options then
-          Reflexive
-            (Printf.sprintf
-               "cannot eliminate the reflexive equation %s = %s without K"
-               (show e ctx left) (show e ctx right))
+          blocked
+          @@ Reflexive
+               (Printf.sprintf
+                  "cannot eliminate the reflexive equation %s = %s without K"
+                  (show e ctx left) (show e ctx right))
         else unify_indices e ctx ~flexible rest
       in
       match (left, right) with
@@ -183,7 +194,7 @@ let rec unify_indices e ctx ~flexible equations =
             let equations =
               if Options.without_k e.options then
                 constructor_equations e ctx left left_fields right_fields rest
-              else List.combine left_fields right_fields @ rest
+              else List.rev_append (List.combine left_fields right_fields) rest
             in
             unify_indices e ctx ~flexible equations
       | VLit left, VLit right -> (
