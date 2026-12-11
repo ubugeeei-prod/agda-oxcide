@@ -21,4 +21,7 @@ The pinned `Data.List.Membership.Setoid.Properties` progresses from
 `∈-concat⁺` at 248:15 to the dependent cartesian-product comparison at
 333:31.
 
+The [compatibility replay and performance samples](../bench/history/2026_12_11_partial_datatype_aliases/README.md)
+record affected roots, first diagnostics, and costs on accepted controls.
+
 [Agda 2.8.0 function eta equality](https://agda.readthedocs.io/en/v2.8.0/language/lambda-abstraction.html#eta-equality)
