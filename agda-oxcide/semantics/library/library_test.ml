@@ -39,6 +39,7 @@ let () =
           "Agda.Builtin.List";
           "Agda.Builtin.Maybe";
           "Agda.Builtin.Equality";
+          "Agda.Builtin.Equality.Rewrite";
           "Agda.Builtin.Unit";
           "Agda.Builtin.Sigma";
           "Agda.Builtin.Strict";

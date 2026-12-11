@@ -1,16 +1,16 @@
-ex01_overlapping_rules	accept	unsupported	ch40_rewriting/ex01_overlapping_rules.agda:1:1: typing: unsupported: option --rewriting
+ex01_overlapping_rules	accept	accepted
 ex02_without_rules	reject	rejected	ch40_rewriting/ex02_without_rules.agda:14:21: typing: n ≡ n !=< n ≡ (n + 0)
-ex03_needs_rewriting_flag	reject	unsupported	ch40_rewriting/ex03_needs_rewriting_flag.agda:14:1: typing: unsupported: builtin REWRITE
-ex04_postulated_head	accept	unsupported	ch40_rewriting/ex04_postulated_head.agda:1:1: typing: unsupported: option --rewriting
-ex05_type_rewriting	accept	unsupported	ch40_rewriting/ex05_type_rewriting.agda:1:1: typing: unsupported: option --rewriting
-ex06_unbound_rhs_name	reject	unsupported	ch40_rewriting/ex06_unbound_rhs_name.agda:1:1: typing: unsupported: option --rewriting
-ex07_reducing_lhs	reject	unsupported	ch40_rewriting/ex07_reducing_lhs.agda:1:1: typing: unsupported: option --rewriting
-ex08_bound_name_head	reject	unsupported	ch40_rewriting/ex08_bound_name_head.agda:1:1: typing: unsupported: option --rewriting
-ex09_confluence_missing_join	reject	unsupported	ch40_rewriting/ex09_confluence_missing_join.agda:1:1: typing: unsupported: option --rewriting
-ex10_confluence_joined	accept	unsupported	ch40_rewriting/ex10_confluence_joined.agda:1:1: typing: unsupported: option --rewriting
-ex11_local_confluence	accept	unsupported	ch40_rewriting/ex11_local_confluence.agda:1:1: typing: unsupported: option --rewriting
-ex12_custom_relation	accept	unsupported	ch40_rewriting/ex12_custom_relation.agda:1:1: typing: unsupported: option --rewriting
-ex13_custom_relation_hidden	reject	unsupported	ch40_rewriting/ex13_custom_relation_hidden.agda:1:1: typing: unsupported: option --rewriting
-ex14_rules_helper	accept	unsupported	ch40_rewriting/ex14_rules_helper.agda:1:1: typing: unsupported: option --rewriting
-ex15_rules_reexported	accept	unsupported	ch40_rewriting/ex15_rules_reexported.agda:1:1: typing: unsupported: option --rewriting
-ex16_rules_transitive	accept	unsupported	ch40_rewriting/ex16_rules_transitive.agda:1:1: typing: unsupported: option --rewriting
+ex03_needs_rewriting_flag	reject	rejected	ch40_rewriting/ex03_needs_rewriting_flag.agda:14:1: typing: [NeedOptionRewriting] Option --rewriting needed to add and use rewrite rules
+ex04_postulated_head	accept	accepted
+ex05_type_rewriting	accept	accepted
+ex06_unbound_rhs_name	reject	rejected	ch40_rewriting/ex06_unbound_rhs_name.agda:19:1: typing: [RewriteVariablesNotBoundByLHS] any is not a legal rewrite rule, since the following variables are not bound by the left hand side: n
+ex07_reducing_lhs	reject	rejected	ch40_rewriting/ex07_reducing_lhs.agda:17:1: typing: [RewriteLHSReduces] zero+ is not a legal rewrite rule, since the left-hand side zero + n reduces to n
+ex08_bound_name_head	reject	rejected	ch40_rewriting/ex08_bound_name_head.agda:18:1: typing: [RewriteLHSNotDefinitionOrConstructor] everything is not a legal rewrite rule, since the left-hand side is neither a defined symbol nor a constru
+ex09_confluence_missing_join	reject	unsupported	ch40_rewriting/ex09_confluence_missing_join.agda:1:1: typing: unsupported: option --confluence-check
+ex10_confluence_joined	accept	unsupported	ch40_rewriting/ex10_confluence_joined.agda:1:1: typing: unsupported: option --confluence-check
+ex11_local_confluence	accept	unsupported	ch40_rewriting/ex11_local_confluence.agda:1:1: typing: unsupported: option --local-confluence-check
+ex12_custom_relation	accept	accepted
+ex13_custom_relation_hidden	reject	rejected	ch40_rewriting/ex13_custom_relation_hidden.agda:11:1: typing: [IncorrectTypeForRewriteRelation] Rel does not have the right type for a rewriting relation because its two final arguments are not both v
+ex14_rules_helper	accept	accepted
+ex15_rules_reexported	accept	accepted
+ex16_rules_transitive	accept	accepted

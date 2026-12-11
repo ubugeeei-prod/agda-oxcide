@@ -317,6 +317,40 @@ type meta = {
 }
 
 type postponed = { level : int; left : value; right : value; origin : int }
+
+(* The left-hand side of a rewrite rule, Agda's non-linear patterns
+   restricted to the first-order linear fragment that agx accepts. A
+   variable is a level of the rule's telescope, bound once. An application
+   pattern matches a stuck application of the same definition, or a
+   constructor with its fields, to exactly as many arguments. A literal is
+   compared after the variables are bound, as Agda compares a term pattern.
+   Decision 0567 records the fragment. *)
+type rewrite_pattern =
+  | Rewrite_variable of int
+  | Rewrite_application of int * rewrite_pattern list
+  | Rewrite_literal of literal
+
+(* [proof] is the rule's name, [head] the symbol it rewrites, and [rhs] the
+   right-hand side over the [variables] of its telescope. Agda makes the head
+   not injective only in the signature of the module that defines it, so
+   [uninvertible] holds when the rule was declared in that module. *)
+type rewrite_rule = {
+  proof : int;
+  head : int;
+  uninvertible : bool;
+  patterns : rewrite_pattern list;
+  arity : int;
+  variables : int;
+  rhs : term;
+}
+
+(* The rules that reduction uses: [heads] is sorted, and [rules.(i)] holds
+   the rules of [heads.(i)], newest first, which is the order Agda tries
+   them in. *)
+type rewriting = { heads : int iarray; rules : rewrite_rule list iarray }
+
+let no_rewriting = { heads = Iarray.of_list []; rules = Iarray.of_list [] }
+
 type resource = Steps | Depth | Globals | Metas | Literal
 
 exception Mismatch
@@ -344,6 +378,11 @@ type t = {
   mutable bool_true : int;
   mutable bool_false : int;
   mutable level_universe : bool;
+  (* Every rewrite rule checked in this state, by number, and the rules of
+     the modules that the module being checked sees. *)
+  mutable rewrite_rules : rewrite_rule array;
+  mutable rewrite_rule_count : int;
+  mutable rewriting : rewriting;
 }
 
 let level_type = 0
@@ -446,6 +485,9 @@ let create ?(max_steps = 100_000_000) ?(max_depth = 20_000)
       bool_true = -1;
       bool_false = -1;
       level_universe = false;
+      rewrite_rules = [||];
+      rewrite_rule_count = 0;
+      rewriting = no_rewriting;
     }
   in
   let level = Def level_type in
@@ -539,6 +581,9 @@ let fork st ~fuel =
     bool_true = st.bool_true;
     bool_false = st.bool_false;
     level_universe = st.level_universe;
+    rewrite_rules = Array.copy st.rewrite_rules;
+    rewrite_rule_count = st.rewrite_rule_count;
+    rewriting = st.rewriting;
   }
 
 let bind_naturals st ~zero ~suc =
@@ -547,6 +592,68 @@ let bind_naturals st ~zero ~suc =
 
 let bind_boolean st ~value id =
   if value then st.bool_true <- id else st.bool_false <- id
+
+let add_rewrite_rule st rule =
+  let count = st.rewrite_rule_count in
+  if count = Array.length st.rewrite_rules then (
+    let rules = Array.make (max 8 (2 * count)) rule in
+    Array.blit st.rewrite_rules 0 rules 0 count;
+    st.rewrite_rules <- rules);
+  st.rewrite_rules.(count) <- rule;
+  st.rewrite_rule_count <- count + 1;
+  count
+
+let rewrite_rule st number =
+  if number < 0 || number >= st.rewrite_rule_count then
+    raise (Internal "unknown rewrite rule");
+  st.rewrite_rules.(number)
+
+(* Make the numbered rules, oldest first, the ones reduction uses. *)
+let activate_rewrite_rules st numbers =
+  let rules = List.rev_map (rewrite_rule st) numbers in
+  let heads =
+    List.sort_uniq Int.compare (List.map (fun rule -> rule.head) rules)
+    |> Array.of_list
+  in
+  let table = Array.make (Array.length heads) [] in
+  let rec position id lower upper =
+    let middle = lower + ((upper - lower) / 2) in
+    if heads.(middle) = id then middle
+    else if heads.(middle) < id then position id (middle + 1) upper
+    else position id lower middle
+  in
+  List.iter
+    (fun rule ->
+      let index = position rule.head 0 (Array.length heads) in
+      table.(index) <- rule :: table.(index))
+    (List.rev rules);
+  st.rewriting <-
+    {
+      heads = Iarray.init (Array.length heads) (Array.get heads);
+      rules = Iarray.init (Array.length table) (Array.get table);
+    }
+
+(* The rules of a head, newest first. Without rules this is one load and
+   one comparison. *)
+let[@inline] rewrite_rules_for st id =
+  let { heads; rules } = st.rewriting in
+  if Iarray.length heads = 0 then []
+  else
+    let rec find lower upper =
+      if lower >= upper then []
+      else
+        let middle = lower + ((upper - lower) / 2) in
+        let head = Iarray.unsafe_get heads middle in
+        if head = id then Iarray.unsafe_get rules middle
+        else if head < id then find (middle + 1) upper
+        else find lower middle
+    in
+    find 0 (Iarray.length heads)
+
+(* Whether conversion may no longer invert a function, as Agda's
+   [setNotInjective] decides. *)
+let rewrite_uninvertible st id =
+  List.exists (fun rule -> rule.uninvertible) (rewrite_rules_for st id)
 
 let global st id =
   if id < 0 || id >= st.global_count then raise (Internal "unknown global");

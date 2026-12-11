@@ -641,3 +641,26 @@ on Apple M5, Darwin arm64, and OxCaml 5.4.0+ox.
 
 [Samples](history/2026_12_12_prop_transport.csv) ·
 [Decision](../decisions/0532_prop_upstream_cases.md)
+
+## Reducing without rewrite rules
+
+Evaluation now consults the rewrite rules of a head where an application
+stays stuck: postulates, functions without clauses, and the stuck exits of a
+case tree. Without `--rewriting` no rule is in use and the check is a length
+comparison of an empty table. The workload checks six standard library
+modules (`Data.Nat.Properties`, `Data.List.Properties`,
+`Data.Vec.Properties`, `Algebra.Lattice.Properties.BooleanAlgebra`,
+`Data.Fin.Properties`, `Data.Nat.DivMod`) in one fresh `agx check --jobs 1`
+process. Both binaries check all six modules. The baseline is `5da106e6`.
+Pairs alternate order on a shared Apple M5, Darwin arm64, with OxCaml
+5.4.0+ox; the machine ran other builds, so single samples vary by up to a
+factor of two.
+
+| Comparison | Pairs | Baseline median user | Changed median user | Median paired difference | Median peak RSS |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Consult rewrite rules at stuck applications | 30 | 2.905 s | 2.980 s | +0.025 s | 186.9 → 185.7 MiB |
+
+The paired difference is within the run-to-run noise of this machine.
+
+[Samples](history/2026_12_12_rewrite_rules_absent.csv) ·
+[Decision](../decisions/0567_rewrite_rules.md)

@@ -1395,12 +1395,14 @@ let pragma e ctx token =
         warn e token UselessPragma
           "OPTIONS pragma only allowed at beginning of file, before top module \
            declaration"
+  | [ "BUILTIN"; "REWRITE"; name ] -> Rewriting.bind_relation e token name
   | [ "BUILTIN"; builtin; name ] -> bind_builtin e token builtin name
   | "POLARITY" :: _ when builtin_module e ->
       (* Only Agda.Builtin.IO declares polarities. Without them the
          positivity checker treats every argument of the postulate as an
          unknown occurrence, which can only reject more datatypes. *)
       ()
+  | "REWRITE" :: names -> Rewriting.add_rules e ctx token names
   | [ (("INLINE" | "NOINLINE") as word); name ]
     when not (String.contains name '.') -> (
       (* Inlining changes no reduction, only what the termination checker

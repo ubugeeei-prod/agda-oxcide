@@ -75,6 +75,9 @@ val projection_like : t -> bool
 (** Whether a copy made by applying a module may become projection-like, as
     Agda's [makeProjection] decides with [--projection-like]. *)
 
+val rewriting : t -> bool
+(** Whether rewrite rules may be declared and are used, [--rewriting]. *)
+
 val qualified_instances : t -> bool
 (** Whether instances in scope only under a qualified name are candidates. *)
 

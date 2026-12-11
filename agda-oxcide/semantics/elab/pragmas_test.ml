@@ -198,7 +198,8 @@ open Pack
       rejects ~options:"{-# OPTIONS --type-in-type #-}\n" ""
         "unsupported: option";
       rejects ~options:"{-# OPTIONS --two-level #-}\n" "" "unsupported: option";
-      rejects ~options:"{-# OPTIONS --rewriting #-}\n" "" "unsupported: option";
+      rejects ~options:"{-# OPTIONS --rewriting --confluence-check #-}\n" ""
+        "unsupported: option --confluence-check";
       rejects ~options:"{-# OPTIONS --no-load-primitives #-}\n" ""
         "unsupported: option --no-load-primitives";
       (* Under --warning=error, a warning that agx does not decide could stop
@@ -370,7 +371,7 @@ identity-check = refl
          data Bad : Set where\n\
         \  bad : (Bad → ℕ) → Bad\n"
         "unsupported: pragma NO_POSITIVITY_CHECK";
-      rejects "{-# REWRITE x #-}\n" "unsupported: pragma REWRITE";
+      rejects "postulate x : ℕ\n{-# REWRITE x #-}\n" "[NeedOptionRewriting]";
       (* Pragmas for code generation do not affect checking. *)
       accepts
         "id : ℕ → ℕ\nid n = n\n{-# INLINE id #-}\n{-# COMPILE GHC id = id #-}\n");

@@ -47,6 +47,9 @@ and 'scope event =
       (** The constructors that natural literals stand for. *)
   | Boolean of { value : bool; constructor : int }
   | Instance of { head : int; candidate : int }
+  | Rewrite_relation of int
+      (** A relation bound by [BUILTIN REWRITE]. Agda keeps a set of them. *)
+  | Rewrite_rule of int  (** The number of a checked rewrite rule. *)
 
 type 'scope view
 
@@ -88,6 +91,13 @@ val naturals : 'scope view -> (int * int) option
 (** The constructors that natural literals stand for, zero first. *)
 
 val boolean : 'scope view -> bool -> int option
+
+val rewrite_relations : 'scope view -> int list
+(** The relations that rewrite rules may target. *)
+
+val rewrite_rules : 'scope view -> int list
+(** The numbers of the rewrite rules that the module sees, oldest first: those
+    of its imports, transitively, and its own. *)
 
 val spend : 'scope view -> int -> unit
 (** Steps that the check of an import took, which are not the module's own. *)

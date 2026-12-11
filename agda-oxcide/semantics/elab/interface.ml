@@ -30,10 +30,15 @@ and 'scope event =
   | Naturals of { zero : int; suc : int }
   | Boolean of { value : bool; constructor : int }
   | Instance of { head : int; candidate : int }
+  | Rewrite_relation of int
+  | Rewrite_rule of int
 
 type 'scope view = {
   builtins : (string, int) Hashtbl.t;
   instances : int list Ids.t;
+  (* Rewrite relations and the numbers of rewrite rules, newest first. *)
+  mutable rewrite_relations : int list;
+  mutable rewrite_rules : int list;
   (* The interfaces whose events the view has, by identifier. *)
   brought : unit Ids.t;
   mutable zero : int;
@@ -57,6 +62,8 @@ let view () =
   {
     builtins = Hashtbl.create 16;
     instances = Ids.create 8;
+    rewrite_relations = [];
+    rewrite_rules = [];
     brought = Ids.create 16;
     zero = -1;
     suc = -1;
@@ -78,6 +85,8 @@ let fork view =
   {
     builtins = Hashtbl.copy view.builtins;
     instances = Ids.copy view.instances;
+    rewrite_relations = view.rewrite_relations;
+    rewrite_rules = view.rewrite_rules;
     brought = Ids.copy view.brought;
     zero = view.zero;
     suc = view.suc;
@@ -134,6 +143,10 @@ let rec apply : type scope. scope view -> scope event -> unit =
       Ids.replace view.instances head
         (candidate
         :: Option.value (Ids.find_opt view.instances head) ~default:[])
+  | Rewrite_relation id ->
+      if not (List.mem id view.rewrite_relations) then
+        view.rewrite_relations <- id :: view.rewrite_relations
+  | Rewrite_rule number -> view.rewrite_rules <- number :: view.rewrite_rules
 
 let naturals view = if view.zero < 0 then None else Some (view.zero, view.suc)
 
@@ -190,7 +203,9 @@ let conflict view interface =
             | From_neg -> "FROMNEG"
             | From_string -> "FROMSTRING")
         else events rest
-    | (Naturals _ | Boolean _ | Instance _) :: rest -> events rest
+    | (Naturals _ | Boolean _ | Instance _ | Rewrite_relation _ | Rewrite_rule _)
+      :: rest ->
+        events rest
   and visit interface =
     if Ids.mem view.brought interface.id || Ids.mem visited interface.id then
       None
@@ -203,6 +218,8 @@ let conflict view interface =
 let candidates view head =
   Option.value (Ids.find_opt view.instances head) ~default:[]
 
+let rewrite_relations view = view.rewrite_relations
+let rewrite_rules view = List.rev view.rewrite_rules
 let spend view steps = view.nested <- view.nested + steps
 let warn_on_import view message = view.import_warning <- Some message
 let note_usage_warning view = view.undecided_usage_warning <- true

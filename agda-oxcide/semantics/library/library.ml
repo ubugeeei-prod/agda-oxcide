@@ -120,6 +120,16 @@ data _≡_ {a} {A : Set a} (x : A) : A → Set a where
 {-# BUILTIN EQUALITY _≡_ #-}
 |}
 
+let equality_rewrite =
+  {|{-# OPTIONS --cubical-compatible --rewriting --no-sized-types --no-guardedness --level-universe #-}
+
+module Agda.Builtin.Equality.Rewrite where
+
+open import Agda.Builtin.Equality
+
+{-# BUILTIN REWRITE _≡_ #-}
+|}
+
 let unit =
   {|{-# OPTIONS --cubical-compatible --safe --no-universe-polymorphism
             --no-sized-types --no-guardedness --level-universe #-}
@@ -1012,6 +1022,7 @@ let modules =
     ("Agda.Builtin.List", list);
     ("Agda.Builtin.Maybe", maybe);
     ("Agda.Builtin.Equality", equality);
+    ("Agda.Builtin.Equality.Rewrite", equality_rewrite);
     ("Agda.Builtin.Unit", unit);
     ("Agda.Builtin.Sigma", sigma);
     ("Agda.Builtin.Strict", strict);

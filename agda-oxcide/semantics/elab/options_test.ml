@@ -231,6 +231,7 @@ let () =
           ("caching", true);
           ("print-pattern-synonyms", true);
           ("projection-like", true);
+          ("rewriting", false);
         ]
       and refused =
         [
@@ -254,7 +255,6 @@ let () =
           ("hidden-argument-puns", false);
           ("eta-equality", true);
           ("forcing", true);
-          ("rewriting", false);
           ("guarded", false);
           ("lossy-unification", false);
           ("infer-absurd-clauses", true);

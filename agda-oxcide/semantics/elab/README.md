@@ -45,6 +45,7 @@ reads or writes shared mutable state cannot satisfy.
 | `datatypes` | Datatype headers, parameters, constructors, universe fit |
 | `records` | Fields, projections, eta, record modules |
 | `pragmas` | `OPTIONS` and `BUILTIN`, with verified arithmetic builtins |
+| `rewriting` | `BUILTIN REWRITE` relations and checked `REWRITE` rules |
 | `abstraction` | Abstracting a value out of a goal and context (`with`) |
 | `auxiliary` | `with` and `rewrite` clauses as auxiliary functions |
 | `declarations` | Declaration blocks, modules, mutual blocks, local blocks |
@@ -243,8 +244,10 @@ Generalization over instance arguments, erasure quantities, `INLINE` on a
 coinductive constructor, definitions by projection mixed with ordinary
 clauses, sized types,
 declarations between record fields, natural literal patterns above 256,
-floating-point literals, reflection, rewriting
-rules, and cubical features. Each is an explicit error. String and character
+floating-point literals, reflection, rewrite
+rules outside the first-order linear fragment of
+[decision 0567](../../../.x/decisions/0567_rewrite_rules.md), confluence
+checks, and cubical features. Each is an explicit error. String and character
 literal patterns are supported.
 
 Known gaps against Agda that are *not* errors yet: injectivity of indexed

@@ -1249,7 +1249,16 @@ let literal_converter e kind =
     | _ -> -1
 
 let happened e event =
-  Interface.happened ~loaded:e.session.loaded e.session.view event
+  Interface.happened ~loaded:e.session.loaded e.session.view event;
+  (* Reduction uses the rewrite rules that the module sees: its own and
+     those of its imports, transitively, as Agda's signature holds them. *)
+  match (event : _ Interface.event) with
+  | Imported _ | Rewrite_rule _ ->
+      Core.activate_rewrite_rules e.core
+        (Interface.rewrite_rules e.session.view)
+  | Bound _ | Literal_converter _ | Naturals _ | Boolean _ | Instance _
+  | Rewrite_relation _ ->
+      ()
 
 (* Checked equality with an Agda-style mismatch report. *)
 (* A metavariable of a record type with eta is a tuple of its fields. Agda

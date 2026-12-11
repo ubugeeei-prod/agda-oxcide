@@ -91,6 +91,20 @@ let trigger options (warning : Warnings.name) =
   | FaceConstraintCannotBeNamed | WithoutKFlagPrimEraseEquality
   | ConflictingPragmaOptions ->
       Decided
+  (* [Rewriting] reports an illegal rewrite rule as Agda does. It refuses
+     the rules that it does not decide: those with a constructor, primitive,
+     or possibly projection-like head, with metavariables, or declared while
+     a definition is pending. The confluence checks are refused options. *)
+  | EmptyRewritePragma | NotARewriteRule | RewriteLHSNotDefinitionOrConstructor
+  | RewriteVariablesNotBoundByLHS | RewriteVariablesBoundMoreThanOnce
+  | RewriteLHSReduces | RewriteHeadSymbolIsProjectionLikeFunction
+  | RewriteHeadSymbolIsTypeConstructor | RewriteHeadSymbolContainsMetas
+  | RewriteConstructorParametersNotGeneral
+  | RewriteContainsUnsolvedMetaVariables | RewriteBlockedOnProblems
+  | RewriteRequiresDefinitions | RewriteDoesNotTargetRewriteRelation
+  | RewriteBeforeFunctionDefinition | RewriteBeforeMutualFunctionDefinition
+  | ConfluenceCheckingIncompleteBecauseOfMeta | DuplicateRewriteRule ->
+      Decided
   (* Raised when injectivity inversion exceeds its depth, which happens only
      in an inversion loop on unsolvable constraints. *)
   | InversionDepthReached -> Decided
@@ -104,16 +118,6 @@ let trigger options (warning : Warnings.name) =
   | EmptyConstructor | InvalidConstructorBlock -> Around [ lone_constructors ]
   | CantGeneralizeOverSorts -> Around [ "variable" ]
   | UselessMacro -> Around [ "macro" ]
-  | EmptyRewritePragma | NotARewriteRule | RewriteLHSNotDefinitionOrConstructor
-  | RewriteVariablesNotBoundByLHS | RewriteVariablesBoundMoreThanOnce
-  | RewriteLHSReduces | RewriteHeadSymbolIsProjectionLikeFunction
-  | RewriteHeadSymbolIsTypeConstructor | RewriteHeadSymbolContainsMetas
-  | RewriteConstructorParametersNotGeneral
-  | RewriteContainsUnsolvedMetaVariables | RewriteBlockedOnProblems
-  | RewriteRequiresDefinitions | RewriteDoesNotTargetRewriteRelation
-  | RewriteBeforeFunctionDefinition | RewriteBeforeMutualFunctionDefinition
-  | ConfluenceCheckingIncompleteBecauseOfMeta | DuplicateRewriteRule ->
-      Around (pragmas [ "REWRITE" ])
   | EmptyPolarityPragma | PolarityPragmasButNotPostulates
   | UnknownNamesInPolarityPragmas | TooManyPolarities ->
       Around (pragmas [ "POLARITY" ])

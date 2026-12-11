@@ -174,6 +174,12 @@ let rec literal_branch st cases fallback literal lower upper =
     else if order < 0 then literal_branch st cases fallback literal lower middle
     else literal_branch st cases fallback literal (middle + 1) upper)
 
+(* The outcome of matching a rewrite rule: it applies, it cannot apply, or
+   it may apply once the blocker is resolved. *)
+type rewrite_match = Matched | Unmatched | Waiting of int
+
+let[@inline] rewriting_active st = Iarray.length st.rewriting.heads <> 0
+
 type interval_view =
   | Interval_endpoint of primitive
   | Interval_meet of value * value
@@ -239,7 +245,9 @@ and eval_application st env head first rest =
               (fun spine value -> EApp value :: spine)
               [ EApp first ] rest
           in
-          VDef (id, spine)
+          if rewriting_active st then
+            rewrite st id (first :: rest) (VDef (id, spine))
+          else VDef (id, spine)
       | definition -> apply_definition st id definition (first :: rest))
   | _ -> apply_from st (eval st env head) first rest
 
@@ -248,6 +256,7 @@ and global_value st id =
   | Function { constant = Some value; _ } -> value
   | Function _ -> apply_global st id []
   | Primitive Level_zero -> zero_level
+  | Axiom when rewriting_active st -> rewrite st id [] (VDef (id, []))
   | _ -> VDef (id, [])
 
 and apply_global st id arguments =
@@ -257,7 +266,9 @@ and apply_definition st id definition arguments =
   match definition with
   | Function fn -> (
       match fn.tree with
-      | None -> VBlocked (id, spine_of arguments, undefined id)
+      | None ->
+          stuck_run st id arguments
+            (VBlocked (id, spine_of arguments, undefined id))
       | Some tree -> (
           let fast =
             match fn.builtin with
@@ -287,8 +298,139 @@ and apply_definition st id definition arguments =
       | Interval_negation names, [ operand ] ->
           interval_negation st id names operand arguments
       | _ -> VDef (id, spine_of arguments))
-  | Axiom | Datatype _ -> VDef (id, spine_of arguments)
+  | Axiom | Datatype _ ->
+      stuck_run st id arguments (VDef (id, spine_of arguments))
   | Constructor _ -> raise (Internal "constructor used as a definition")
+
+(* An application that its definition leaves stuck, which rewrite rules for
+   its head may still reduce, as in Agda's [rewrite]: when a rule matches,
+   its right-hand side replaces the arguments it consumes. *)
+and[@inline] stuck_run st id arguments stuck =
+  if rewriting_active st then rewrite st id arguments stuck else stuck
+
+and rewrite st id arguments stuck =
+  match rewrite_rules_for st id with
+  | [] -> stuck
+  | rules -> try_rewrite st arguments (List.length arguments) stuck rigid rules
+
+and try_rewrite st arguments count stuck blocker = function
+  | [] -> (
+      if
+        (* No rule applies. One that may apply once a metavariable is solved
+         makes the application wait for it. *)
+        blocker = rigid
+      then stuck
+      else
+        match stuck with
+        | VDef (id, spine) -> VBlocked (id, spine, blocker)
+        | VBlocked (id, spine, existing) when existing = rigid ->
+            VBlocked (id, spine, blocker)
+        | _ -> stuck)
+  | rule :: rest -> (
+      if count < rule.arity then
+        try_rewrite st arguments count stuck blocker rest
+      else
+        let bound = Array.make rule.variables (VDef (erased, [])) in
+        let rec consume patterns arguments =
+          match (patterns, arguments) with
+          | pattern :: patterns, argument :: arguments -> (
+              match match_rewrite st bound pattern argument with
+              | Matched -> consume patterns arguments
+              | outcome -> (outcome, arguments))
+          | _, arguments -> (Matched, arguments)
+        in
+        match consume rule.patterns arguments with
+        | Matched, remaining ->
+            tick st;
+            let env =
+              Array.fold_left (fun env value -> value :: env) [] bound
+            in
+            apply_all st (eval st env rule.rhs) remaining
+        | Unmatched, _ -> try_rewrite st arguments count stuck blocker rest
+        | Waiting waiting, _ ->
+            try_rewrite st arguments count stuck
+              (if blocker = rigid then waiting else blocker)
+              rest)
+
+(* Agda's [match] of a non-linear pattern against a term: the term is
+   reduced as far as the pattern needs. A value of a record type with eta
+   is compared by its fields. *)
+and match_rewrite st bound pattern value =
+  match pattern with
+  | Rewrite_variable level ->
+      bound.(level) <- value;
+      Matched
+  | Rewrite_literal literal -> match_literal st literal value
+  | Rewrite_application (head, patterns) ->
+      tick st;
+      enter st;
+      let outcome =
+        match force st value with
+        | (VDef (other, spine) | VBlocked (other, spine, _)) when other = head
+          ->
+            let rec applied arguments = function
+              | [] -> Some arguments
+              | EApp argument :: rest -> applied (argument :: arguments) rest
+              | EProj _ :: _ -> None
+            in
+            match_all st bound patterns (applied [] spine)
+        | VCon (constructor, fields) when constructor = head ->
+            match_all st bound patterns (Some (List.rev fields))
+        | VLit (Nat number) when head = st.nat_zero && st.nat_zero >= 0 ->
+            if number = 0 then match_all st bound patterns (Some [])
+            else Unmatched
+        | VLit (Nat number) when head = st.nat_suc && st.nat_suc >= 0 ->
+            if number > 0 then
+              match_all st bound patterns (Some [ VLit (Nat (number - 1)) ])
+            else Unmatched
+        | forced -> (
+            match st.globals.(head).definition with
+            | Constructor { datatype; _ } when eta_record st datatype ->
+                let info = datatype_info st datatype in
+                let fields =
+                  Array.to_list
+                    (Array.mapi
+                       (fun field projection ->
+                         if irrelevant_field info field then VDef (erased, [])
+                         else project st forced field projection)
+                       info.projections)
+                in
+                match_all st bound patterns (Some fields)
+            | _ -> (
+                match forced with
+                | VFlex (meta, _) -> Waiting meta
+                | VBlocked (_, _, blocker) when blocker <> rigid ->
+                    Waiting blocker
+                | _ -> Unmatched))
+      in
+      st.depth <- st.depth - 1;
+      outcome
+
+and match_all st bound patterns = function
+  | None -> Unmatched
+  | Some arguments ->
+      let rec go patterns arguments =
+        match (patterns, arguments) with
+        | [], [] -> Matched
+        | pattern :: patterns, argument :: arguments -> (
+            match match_rewrite st bound pattern argument with
+            | Matched -> go patterns arguments
+            | outcome -> outcome)
+        | _ -> Unmatched
+      in
+      go patterns arguments
+
+and match_literal st literal value =
+  tick st;
+  match (literal, force st value) with
+  | _, VLit other -> if equal_literals literal other then Matched else Unmatched
+  | Nat number, VCon (constructor, [ predecessor ])
+    when constructor = st.nat_suc && st.nat_suc >= 0 ->
+      if number = 0 then Unmatched
+      else match_literal st (Nat (number - 1)) predecessor
+  | _, VFlex (meta, _) -> Waiting meta
+  | _, VBlocked (_, _, blocker) when blocker <> rigid -> Waiting blocker
+  | _ -> Unmatched
 
 and apply_strict st id strict arguments =
   match arguments with
@@ -634,10 +776,11 @@ and run st id tree env size arguments all =
       match arguments with
       | argument :: remaining ->
           run st id rest (argument :: env) (size + 1) remaining all
-      | [] -> VDef (id, spine_of all))
+      | [] -> stuck_run st id all (VDef (id, spine_of all)))
   | Bound (term, rest) ->
       run st id rest (eval st env term :: env) (size + 1) arguments all
-  | Unreachable | Copattern _ -> VBlocked (id, spine_of all, rigid)
+  | Unreachable | Copattern _ ->
+      stuck_run st id all (VBlocked (id, spine_of all, rigid))
   | Split_literal { slot; cases; fallback } ->
       run_literal st id slot cases fallback env size arguments all
   | Split { slot; data; branches; _ } -> (
@@ -646,7 +789,7 @@ and run st id tree env size arguments all =
         match Iarray.get branches ordinal with
         | Some (count, subtree) ->
             run st id subtree (fields @ env) (size + count) arguments all
-        | None -> VBlocked (id, spine_of all, rigid)
+        | None -> stuck_run st id all (VBlocked (id, spine_of all, rigid))
       in
       match scrutinee with
       | VCon (constructor, fields) ->
@@ -667,9 +810,12 @@ and run st id tree env size arguments all =
                 :: !fields)
             info.projections;
           branch 0 !fields
-      | VFlex (meta, _) -> VBlocked (id, spine_of all, meta)
-      | VBlocked (_, _, blocker) -> VBlocked (id, spine_of all, blocker)
-      | VRigid _ | VDef _ -> VBlocked (id, spine_of all, rigid)
+      | VFlex (meta, _) ->
+          stuck_run st id all (VBlocked (id, spine_of all, meta))
+      | VBlocked (_, _, blocker) ->
+          stuck_run st id all (VBlocked (id, spine_of all, blocker))
+      | VRigid _ | VDef _ ->
+          stuck_run st id all (VBlocked (id, spine_of all, rigid))
       | _ -> raise (Internal "split on a non-data value"))
 
 and[@inline never] run_literal st id slot cases fallback env size arguments all
@@ -680,9 +826,11 @@ and[@inline never] run_literal st id slot cases fallback env size arguments all
         literal_branch st cases fallback literal 0 (Iarray.length cases)
       in
       run st id branch env size arguments all
-  | VFlex (meta, _) -> VBlocked (id, spine_of all, meta)
-  | VBlocked (_, _, blocker) -> VBlocked (id, spine_of all, blocker)
-  | VRigid _ | VDef _ -> VBlocked (id, spine_of all, rigid)
+  | VFlex (meta, _) -> stuck_run st id all (VBlocked (id, spine_of all, meta))
+  | VBlocked (_, _, blocker) ->
+      stuck_run st id all (VBlocked (id, spine_of all, blocker))
+  | VRigid _ | VDef _ ->
+      stuck_run st id all (VBlocked (id, spine_of all, rigid))
   | _ -> raise (Internal "split on a non-literal value")
 
 and instantiate st closure argument =
@@ -746,6 +894,12 @@ and apply st fn argument =
   | VDef (id, spine) -> (
       match st.globals.(id).definition with
       | Function _ | Primitive _ ->
+          apply_global st id (arguments_of (EApp argument :: spine))
+      | Axiom
+        when rewriting_active st
+             && List.for_all
+                  (function EApp _ -> true | EProj _ -> false)
+                  spine ->
           apply_global st id (arguments_of (EApp argument :: spine))
       | _ -> VDef (id, EApp argument :: spine))
   | VFlex _ | VBlocked _ -> (

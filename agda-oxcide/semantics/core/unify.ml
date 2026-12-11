@@ -761,6 +761,8 @@ and reuse_erased_evidence st level left right =
    only a successor can produce a constructor here. The final neutral
    must be the second addend or a sum with that same second addend. *)
 and invert_successor_sum st level id spine result =
+  (not (rewrite_uninvertible st id))
+  &&
   match (result, spine) with
   | VRigid (variable, []), [ EApp right; EApp unknown ] -> (
       (* [_ + m ≟ m] for a variable [m]: only zero returns [m] unchanged,
@@ -839,89 +841,92 @@ and value_head st value =
 (* Upstream [useInjectivity] for [f us = v] with [f us] blocked on a
    metavariable and [v] not. Returns whether the equation was handled. *)
 and use_injectivity st level id spine blocker other =
-  match clause_inverse st id with
-  | None -> false
-  | Some clauses -> (
-      let rec arguments found = function
-        | [] -> Some found
-        | EApp argument :: rest -> arguments (argument :: found) rest
-        | EProj _ :: _ -> None
-      in
-      match arguments [] spine with
-      | None -> false
-      | Some arguments -> (
-          let count = List.length arguments in
-          (* Upstream [isSuperRigid]: a head that no further argument can
+  (* Agda makes a function with rewrite rules not injective. *)
+  if rewrite_uninvertible st id then false
+  else
+    match clause_inverse st id with
+    | None -> false
+    | Some clauses -> (
+        let rec arguments found = function
+          | [] -> Some found
+          | EApp argument :: rest -> arguments (argument :: found) rest
+          | EProj _ :: _ -> None
+        in
+        match arguments [] spine with
+        | None -> false
+        | Some arguments -> (
+            let count = List.length arguments in
+            (* Upstream [isSuperRigid]: a head that no further argument can
              eliminate. *)
-          let super_rigid = function
-            | Head_pi | Head_sort | Head_rigid _ | Head_unknown -> true
-            | Head_argument _ -> false
-            | Head_constant id -> (
-                match (global st id).definition with
-                | Axiom | Datatype _ -> true
-                | Constructor { datatype; fields; _ } ->
-                    fields = 0 || not (datatype_info st datatype).record
-                | Function _ | Primitive _ -> false)
-          in
-          let instantiate clause =
-            if clause.arity > count then raise_notrace Exit;
-            let head =
-              match clause.result with
-              | Head_argument position -> (
-                  match value_head st (List.nth arguments position) with
-                  | None -> raise_notrace Exit
-                  | Some head -> head)
-              | head -> head
+            let super_rigid = function
+              | Head_pi | Head_sort | Head_rigid _ | Head_unknown -> true
+              | Head_argument _ -> false
+              | Head_constant id -> (
+                  match (global st id).definition with
+                  | Axiom | Datatype _ -> true
+                  | Constructor { datatype; fields; _ } ->
+                      fields = 0 || not (datatype_info st datatype).record
+                  | Function _ | Primitive _ -> false)
             in
-            if count > clause.arity && not (super_rigid head) then
-              (Head_unknown, clause)
-            else (head, clause)
-          in
-          (* An eta record result is compared by its fields, and upstream
+            let instantiate clause =
+              if clause.arity > count then raise_notrace Exit;
+              let head =
+                match clause.result with
+                | Head_argument position -> (
+                    match value_head st (List.nth arguments position) with
+                    | None -> raise_notrace Exit
+                    | Some head -> head)
+                | head -> head
+              in
+              if count > clause.arity && not (super_rigid head) then
+                (Head_unknown, clause)
+              else (head, clause)
+            in
+            (* An eta record result is compared by its fields, and upstream
              skips the comparison entirely when they are all irrelevant.
              Without the type at hand, leave such an equation open. *)
-          let eta_result = function
-            | Head_constant id, _ -> (
-                match (global st id).definition with
-                | Constructor { datatype; _ } -> eta_record st datatype
-                | _ -> false)
-            | _ -> false
-          in
-          match List.map instantiate clauses with
-          | exception Exit -> false
-          | clauses when List.exists eta_result clauses -> false
-          | clauses -> (
-              let reduces_to_self =
-                List.exists
-                  (fun (head, _) ->
-                    head = Head_unknown || head = Head_constant id)
-                  clauses
-              in
-              match force st other with
-              | VBlocked (other_id, other_spine, blocker)
-                when other_id = id
-                     && settled st blocker = rigid
-                     && not reduces_to_self ->
-                  unify_stuck_spines st true level id spine other_spine;
-                  true
-              | _ -> (
-                  match value_head st other with
-                  | None -> false
-                  | Some (Head_constant head) when head = id && reduces_to_self
-                    ->
-                      false
-                  | Some head -> (
-                      match
-                        List.filter
-                          (fun (found, _) ->
-                            found = head || found = Head_unknown)
-                          clauses
-                      with
-                      | [] -> raise Mismatch
-                      | [ (_, clause) ] ->
-                          invert_clause st level id spine blocker arguments
-                            clause other
-                      | _ -> false)))))
+            let eta_result = function
+              | Head_constant id, _ -> (
+                  match (global st id).definition with
+                  | Constructor { datatype; _ } -> eta_record st datatype
+                  | _ -> false)
+              | _ -> false
+            in
+            match List.map instantiate clauses with
+            | exception Exit -> false
+            | clauses when List.exists eta_result clauses -> false
+            | clauses -> (
+                let reduces_to_self =
+                  List.exists
+                    (fun (head, _) ->
+                      head = Head_unknown || head = Head_constant id)
+                    clauses
+                in
+                match force st other with
+                | VBlocked (other_id, other_spine, blocker)
+                  when other_id = id
+                       && settled st blocker = rigid
+                       && not reduces_to_self ->
+                    unify_stuck_spines st true level id spine other_spine;
+                    true
+                | _ -> (
+                    match value_head st other with
+                    | None -> false
+                    | Some (Head_constant head)
+                      when head = id && reduces_to_self ->
+                        false
+                    | Some head -> (
+                        match
+                          List.filter
+                            (fun (found, _) ->
+                              found = head || found = Head_unknown)
+                            clauses
+                        with
+                        | [] -> raise Mismatch
+                        | [ (_, clause) ] ->
+                            invert_clause st level id spine blocker arguments
+                              clause other
+                        | _ -> false)))))
 
 (* Upstream [invertFunction]: equate the blocked arguments with the clause's
    patterns, with fresh metavariables for its variables, and compare the

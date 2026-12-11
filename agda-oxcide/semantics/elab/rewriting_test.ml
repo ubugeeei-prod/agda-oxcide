@@ -1,0 +1,341 @@
+let describe = Test.describe
+
+open Source_cases
+
+let () =
+  describe "rewriting" @@ fun it ->
+  let rewriting = "{-# OPTIONS --rewriting #-}\n" in
+  let fatal = "{-# OPTIONS --rewriting --warning=error #-}\n" in
+  let relation = "open import Agda.Builtin.Equality.Rewrite\n" in
+  (* The prelude renames, which --warning=error refuses. *)
+  let fatal_rejects body fragment =
+    rejects ~bare:true ~options:fatal
+      ("module test where\n\
+        open import Agda.Builtin.Nat\n\
+        open import Agda.Builtin.Equality\n\
+        open import Agda.Builtin.List\n\
+        ℕ : Set\n\
+        ℕ = Nat\n" ^ relation ^ body)
+      fragment
+  in
+  it "should make a postulate compute by its rules" (fun () ->
+      accepts ~options:rewriting
+        (relation
+       ^ "postulate\n\
+         \  double : ℕ → ℕ\n\
+         \  double-z : double zero ≡ zero\n\
+         \  double-s : (n : ℕ) → double (suc n) ≡ suc (suc (double n))\n\
+          {-# REWRITE double-z double-s #-}\n\
+          four : double 2 ≡ 4\n\
+          four = refl\n");
+      (* A rule of arity zero rewrites a type. *)
+      accepts ~options:rewriting
+        (relation
+       ^ "postulate\n\
+         \  A : Set\n\
+         \  A-ℕ : A ≡ ℕ\n\
+          {-# REWRITE A-ℕ #-}\n\
+          a : A\n\
+          a = zero\n");
+      (* Extra arguments are applied to the right-hand side. *)
+      accepts ~options:rewriting
+        (relation
+       ^ "postulate\n\
+         \  f : ℕ → ℕ → ℕ\n\
+         \  g : ℕ → ℕ → ℕ\n\
+         \  f-g : (n : ℕ) → f n ≡ g n\n\
+          {-# REWRITE f-g #-}\n\
+          same : (m n : ℕ) → f m n ≡ g m n\n\
+          same m n = refl\n"));
+  it "should rewrite a function where its clauses are stuck" (fun () ->
+      accepts ~options:rewriting
+        (relation
+       ^ "cong : {A B : Set} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y\n\
+          cong f refl = refl\n\
+          +zero : {m : ℕ} → m + zero ≡ m\n\
+          +zero {zero} = refl\n\
+          +zero {suc m} = cong suc +zero\n\
+          +suc : {m n : ℕ} → m + suc n ≡ suc (m + n)\n\
+          +suc {zero} = refl\n\
+          +suc {suc m} = cong suc +suc\n\
+          {-# REWRITE +zero +suc #-}\n\
+          +comm : {m n : ℕ} → m + n ≡ n + m\n\
+          +comm {zero} = refl\n\
+          +comm {suc m} = cong suc (+comm {m = m})\n\
+          literal : (m : ℕ) → m + 3 ≡ suc (suc (suc m))\n\
+          literal m = refl\n");
+      (* Without the rules the same proof fails. *)
+      rejects "+right : (m : ℕ) → m + zero ≡ m\n+right m = refl\n" "!=<");
+  it "should match literals, successors, and records with eta" (fun () ->
+      let source =
+        relation
+        ^ "postulate\n\
+          \  f : ℕ → ℕ\n\
+          \  f-2 : f 2 ≡ 0\n\
+          \  f-s : (n : ℕ) → f (suc (suc (suc n))) ≡ n\n\
+           {-# REWRITE f-2 f-s #-}\n\
+           two : f (suc (suc zero)) ≡ 0\n\
+           two = refl\n\
+           five : f 5 ≡ 2\n\
+           five = refl\n\
+           opened : (n : ℕ) → f (suc (suc (suc n))) ≡ n\n\
+           opened n = refl\n\
+           record P : Set where\n\
+          \  constructor _,_\n\
+          \  field\n\
+          \    fst snd : ℕ\n\
+           postulate\n\
+          \  h : P → ℕ\n\
+          \  h-pair : (m n : ℕ) → h (m , n) ≡ m + n\n\
+           {-# REWRITE h-pair #-}\n\
+           eta : (p : P) → h p ≡ P.fst p + P.snd p\n\
+           eta p = refl\n"
+      in
+      accepts ~options:rewriting source;
+      rejects ~options:rewriting
+        (relation
+       ^ "postulate\n\
+         \  f : ℕ → ℕ\n\
+         \  f-2 : f 2 ≡ 0\n\
+          {-# REWRITE f-2 #-}\n\
+          three : f 3 ≡ 0\n\
+          three = refl\n")
+        "!=<";
+      rejects ~options:rewriting
+        (relation
+       ^ "postulate\n\
+         \  f : ℕ → ℕ\n\
+         \  f-2 : f 2 ≡ 0\n\
+          {-# REWRITE f-2 #-}\n\
+          other : (n : ℕ) → f (suc n) ≡ 0\n\
+          other n = refl\n")
+        "!=<");
+  it "should try the newest rule first" (fun () ->
+      let rules order =
+        "postulate\n\
+        \  f : ℕ → ℕ\n\
+        \  f-0 : f zero ≡ 0\n\
+        \  f-1 : (n : ℕ) → f n ≡ 1\n\
+         {-# REWRITE " ^ order ^ " #-}\n"
+      in
+      accepts ~options:rewriting
+        (relation ^ rules "f-0 f-1" ^ "one : f zero ≡ 1\none = refl\n");
+      (* The older rule already rewrites the newer one's left-hand side. *)
+      fatal_rejects (rules "f-1 f-0")
+        "[RewriteLHSReduces] f-0 is not a legal rewrite rule, since the \
+         left-hand side f zero reduces to 1");
+  it "should fire a rule once a metavariable it waits for is solved" (fun () ->
+      accepts ~options:rewriting
+        (relation
+       ^ "postulate\n\
+         \  f : ℕ → ℕ\n\
+         \  f-0 : f zero ≡ 1\n\
+          {-# REWRITE f-0 #-}\n\
+          both : {n : ℕ} → f n ≡ 1 → n ≡ zero → ℕ\n\
+          both _ _ = 0\n\
+          use : ℕ\n\
+          use = both refl refl\n"));
+  it "should see only the rules of imported modules" (fun () ->
+      let rules =
+        "{-# OPTIONS --rewriting #-}\n\
+         module Rules where\n\
+         open import Agda.Builtin.Nat\n\
+         open import Agda.Builtin.Equality\n\
+         open import Agda.Builtin.Equality.Rewrite\n\
+         postulate\n\
+        \  A : Set\n\
+         private postulate A-Nat : A ≡ Nat\n\
+         {-# REWRITE A-Nat #-}\n"
+      in
+      let middle =
+        "{-# OPTIONS --rewriting #-}\nmodule Middle where\nimport Rules\n"
+      in
+      let modules = [ ("Rules", rules); ("Middle", middle) ] in
+      accepts ~options:rewriting ~modules
+        "import Middle\nopen import Rules using (A)\na : A\na = 0\n";
+      (* A module checked after the rules, without importing them, cannot
+         use them, though the session has them. *)
+      let head =
+        "module Head where\n\
+         open import Agda.Builtin.Nat\n\
+         postulate f : Nat → Nat\n"
+      and rule =
+        "{-# OPTIONS --rewriting #-}\n\
+         module Rule where\n\
+         open import Agda.Builtin.Equality\n\
+         open import Agda.Builtin.Equality.Rewrite\n\
+         open import Head\n\
+         postulate f-0 : f 0 ≡ 0\n\
+         {-# REWRITE f-0 #-}\n"
+      and late =
+        "{-# OPTIONS --rewriting #-}\n\
+         module Late where\n\
+         open import Agda.Builtin.Equality\n\
+         open import Head\n\
+         test : f 0 ≡ 0\n\
+         test = refl\n"
+      in
+      let modules = [ ("Head", head); ("Rule", rule); ("Late", late) ] in
+      accepts ~options:rewriting ~modules
+        "import Rule\nopen import Head\ntest : f 0 ≡ 0\ntest = refl\n";
+      rejects ~options:rewriting ~modules "import Rule\nimport Late\n" "!=<";
+      rejects ~modules:[ ("Rules", rules) ] "import Rules\n" "[InfectiveImport]");
+  it "should check the rewrite relation" (fun () ->
+      rejects "postulate R : ℕ → ℕ → Set\n{-# BUILTIN REWRITE R #-}\n"
+        "[NeedOptionRewriting] Option --rewriting needed";
+      accepts ~options:rewriting
+        "postulate\n\
+        \  _~_ : {A : Set} → A → A → Set\n\
+        \  f : ℕ → ℕ\n\
+        \  f-id : (n : ℕ) → f n ~ n\n\
+         {-# BUILTIN REWRITE _~_ #-}\n\
+         {-# REWRITE f-id #-}\n\
+         three : f 3 ≡ 3\n\
+         three = refl\n";
+      rejects ~options:rewriting
+        "postulate R : {A : Set} {x y : A} → Set\n{-# BUILTIN REWRITE R #-}\n"
+        "because its two final arguments are not both visible.";
+      rejects ~options:rewriting
+        "postulate R : ℕ → Set\n{-# BUILTIN REWRITE R #-}\n"
+        "because it should accept at least two arguments";
+      rejects ~options:rewriting
+        "postulate R : ℕ → ℕ → ℕ\n{-# BUILTIN REWRITE R #-}\n"
+        "because its type does not end in a sort, but in Nat";
+      rejects ~options:rewriting "{-# BUILTIN REWRITE R #-}\n" "not in scope: R";
+      rejects ~options:rewriting "{-# BUILTIN REWRITE zero #-}\n"
+        "unsupported: a rewrite relation that is not a definition");
+  it "should report illegal rules as Agda does" (fun () ->
+      let illegal body fragment =
+        fatal_rejects body fragment;
+        (* Without --warning=error the rule is only left out. *)
+        accepts ~options:rewriting (relation ^ body)
+      in
+      illegal
+        "postulate\n\
+        \  f : ℕ → ℕ\n\
+        \  any : (m n : ℕ) → f m ≡ n\n\
+         {-# REWRITE any #-}\n"
+        "[RewriteVariablesNotBoundByLHS] any is not a legal rewrite rule, \
+         since the following variables are not bound by the left hand side: n";
+      illegal
+        "postulate\n\
+        \  f : ℕ → ℕ\n\
+        \  ignore : (m n : ℕ) → f m ≡ m\n\
+         {-# REWRITE ignore #-}\n"
+        "following variables are not bound by the left hand side: n";
+      illegal
+        "zero+ : (n : ℕ) → zero + n ≡ n\n\
+         zero+ n = refl\n\
+         {-# REWRITE zero+ #-}\n"
+        "[RewriteLHSReduces] zero+ is not a legal rewrite rule, since the \
+         left-hand side zero + n reduces to n";
+      illegal
+        "postulate everything : (n : ℕ) → n ≡ zero\n\
+         {-# REWRITE everything #-}\n"
+        "[RewriteLHSNotDefinitionOrConstructor]";
+      illegal "postulate p : ℕ\n{-# REWRITE p #-}\n"
+        "[RewriteDoesNotTargetRewriteRelation] p does not target rewrite \
+         relation";
+      illegal "postulate p : List ℕ ≡ List ℕ\n{-# REWRITE p #-}\n"
+        "[RewriteHeadSymbolIsTypeConstructor] p is not a legal rewrite rule, \
+         since the head symbol List is a type constructor.";
+      illegal
+        "postulate\n\
+        \  f : ℕ → ℕ\n\
+        \  f-0 : f 0 ≡ 0\n\
+         {-# REWRITE f-0 #-}\n\
+         {-# REWRITE f-0 #-}\n"
+        "[DuplicateRewriteRule] Rewrite rule f-0 has already been added";
+      illegal "{-# REWRITE #-}\n" "[EmptyRewritePragma] Empty REWRITE pragma";
+      illegal "{-# REWRITE missing #-}\n" "[NotInScope] Not in scope: missing";
+      (* A pattern synonym is no rule either; [pattern] itself is a mark
+         that --warning=error refuses. *)
+      accepts ~options:rewriting
+        (relation ^ "pattern one = suc zero\n{-# REWRITE one #-}\n");
+      illegal "f : ℕ → ℕ\nf n = n\n  where\n  {-# REWRITE n #-}\n"
+        "[NotARewriteRule] n is not a legal rewrite rule";
+      fatal_rejects
+        "postulate f : ℕ → ℕ\n\
+         later : (n : ℕ) → f n ≡ n\n\
+         {-# REWRITE later #-}\n\
+         later n = later n\n"
+        "[RewriteBeforeFunctionDefinition] Rewrite rule from function later \
+         cannot be added before the function definition";
+      rejects "postulate\n  f : ℕ → ℕ\n  f-0 : f 0 ≡ 0\n{-# REWRITE f-0 #-}\n"
+        "[NeedOptionRewriting]");
+  it "should refuse rules outside the fragment it decides" (fun () ->
+      let refused ?(options = rewriting) body fragment =
+        rejects ~options (relation ^ body) ("unsupported: " ^ fragment)
+      in
+      refused "postulate s : (n : ℕ) → suc n ≡ n\n{-# REWRITE s #-}\n"
+        "a rewrite rule for a constructor";
+      refused "postulate s : zero ≡ 1\n{-# REWRITE s #-}\n"
+        "a rewrite rule for a constructor";
+      refused
+        "postulate\n\
+        \  f : ℕ → ℕ → ℕ\n\
+        \  f-n : (n : ℕ) → f n n ≡ n\n\
+         {-# REWRITE f-n #-}\n"
+        "a rewrite rule with a non-linear left-hand side";
+      refused
+        "postulate\n  f : (ℕ → ℕ) → ℕ\n  f-s : f suc ≡ 0\n{-# REWRITE f-s #-}\n"
+        "a rewrite rule that matches a function";
+      refused
+        "record P : Set where\n\
+        \  field fst : ℕ\n\
+         postulate\n\
+        \  g : ℕ → P\n\
+        \  f : P → ℕ\n\
+        \  f-g : (n : ℕ) → f (g n) ≡ n\n\
+         {-# REWRITE f-g #-}\n"
+        "a rewrite rule that matches a record with eta by its projections";
+      refused "postulate\n  f : .ℕ → ℕ\n  f-0 : f 0 ≡ 0\n{-# REWRITE f-0 #-}\n"
+        "a rewrite rule that matches an irrelevant argument";
+      refused
+        "postulate\n\
+        \  f : ℕ → ℕ\n\
+        \  f-v : (g : ℕ → ℕ) → f (g 0) ≡ 0\n\
+         {-# REWRITE f-v #-}\n"
+        "a rewrite rule with this left-hand side pattern";
+      refused ~options:"{-# OPTIONS --rewriting --prop #-}\n"
+        "postulate f-0 : 0 ≡ 0\n{-# REWRITE f-0 #-}\n"
+        "rewrite rules with --prop enabled";
+      refused
+        "id : ℕ → ℕ\n\
+         id n = n\n\
+         {-# INLINE id #-}\n\
+         postulate i : (n : ℕ) → id n ≡ n\n\
+         {-# REWRITE i #-}\n"
+        "a rewrite rule whose head is inlined";
+      refused
+        "data D (n : ℕ) : Set where\n\
+        \  d : D n\n\
+         get : (n : ℕ) → D n → ℕ\n\
+         get n d = n\n\
+         postulate g : (n : ℕ) (x : D n) → get n x ≡ 0\n\
+         {-# REWRITE g #-}\n"
+        "a rewrite rule whose head may be projection-like";
+      refused
+        "postulate\n\
+        \  f : ℕ → ℕ\n\
+        \  ax : (m : ℕ) → f m ≡ m\n\
+         unused : (m n : ℕ) → f m ≡ m\n\
+         unused m n = ax m\n\
+         {-# REWRITE unused #-}\n"
+        "a rewrite rule from a function with unused arguments";
+      refused
+        "postulate\n\
+        \  f : ℕ → ℕ\n\
+        \  f-0 : f 0 ≡ 0\n\
+         data D : Set\n\
+         {-# REWRITE f-0 #-}\n\
+         data D where\n"
+        "a rewrite rule while a definition is pending";
+      refused
+        "Id : ℕ → ℕ → Set\n\
+         Id = _≡_\n\
+         postulate\n\
+        \  f : ℕ → ℕ\n\
+        \  p : (n : ℕ) → Id (f n) n\n\
+         {-# REWRITE p #-}\n"
+        "a rewrite rule whose relation is computed")

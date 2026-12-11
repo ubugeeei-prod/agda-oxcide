@@ -528,6 +528,8 @@ and check_module session ~load ~solve ~observe ~root ~library ~path ~name tokens
   let origin = Core.origin core in
   (* The imported module shares the core but reduces sorts in its own mode. *)
   let level_universe = core.level_universe in
+  let rewriting = core.rewriting in
+  core.rewriting <- Core.no_rewriting;
   core.postponed <- [];
   Core.set_origin core 0;
   session.view <- view;
@@ -549,6 +551,8 @@ and check_module session ~load ~solve ~observe ~root ~library ~path ~name tokens
         session.view <- outer;
         core.postponed <- pending;
         core.level_universe <- level_universe;
+        (* After the check, the root module's rules stay in use. *)
+        if not root then core.rewriting <- rewriting;
         Core.set_origin core origin)
   in
   let steps = before - Core.remaining_steps core in

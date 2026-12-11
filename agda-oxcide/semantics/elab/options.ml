@@ -246,6 +246,7 @@ let qualified_instances options = value options Qualified_instances
 let erasure options = value options Erasure
 let erased_matches options = value options Erased_matches
 let projection_like options = value options Projection_like
+let rewriting options = value options Rewriting
 
 let backtracking_instance_search options =
   value options Backtracking_instance_search
@@ -526,7 +527,7 @@ let honoured = function
   | Show_identity_substitutions | Keep_pattern_variables
   | Print_pattern_synonyms | Caching | Main | Qualified_instances
   | Backtracking_instance_search | Prop | Erasure | Erased_matches
-  | Projection_like ->
+  | Projection_like | Rewriting ->
       true
   | _ -> false
 

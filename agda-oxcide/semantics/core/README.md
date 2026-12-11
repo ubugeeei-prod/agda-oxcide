@@ -27,6 +27,12 @@ wait is inherited from a stuck argument, so it is never run again while
 nothing has changed, and every retry costs a step. A split on an eta record never blocks: fields are bound
 to projections.
 
+Rewrite rules apply where an application stays stuck: for a postulate, a
+function without clauses, and each stuck exit of a case tree, the rules of
+the head are tried newest first. A rule matches first-order linear patterns
+and waits for a metavariable it needs. With no rules in use, the check is
+one load and comparison.
+
 Naturals have one representation. After the `NATURAL` builtin is bound, `zero`
 evaluates to a literal and `suc` of a literal folds. Arithmetic builtins take a
 literal fast path and otherwise fall back to their clauses. Overflow of machine
