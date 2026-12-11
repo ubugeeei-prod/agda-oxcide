@@ -726,6 +726,12 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
         Quotation.quote_term e ctx keyword.first term type_
       in
       (Head_term (reflected, term_type), List.map (argument_of e) arguments)
+  | Mixfix.Apply
+      (Mixfix.Leaf ({ form = Parse.Quote; _ } as keyword), tactic :: arguments)
+    when text e keyword.first = "unquote" ->
+      let type_ = eval e ctx (fresh_meta e ctx) in
+      let term = e.hooks.unquote e ctx keyword.first tactic type_ in
+      (Head_term (term, type_), List.map (argument_of e) arguments)
   | Mixfix.Apply (head, arguments) ->
       let head, earlier = head_of_tree e ctx head in
       (head, earlier @ List.map (argument_of e) arguments)
@@ -1170,6 +1176,13 @@ and check_tree ?(as_operand = false) e ctx (tree : Parse.expr Mixfix.tree)
     expected =
   Instances.postponing e @@ fun () ->
   match tree with
+  | Mixfix.Apply (Mixfix.Leaf ({ form = Parse.Quote; _ } as keyword), [ tactic ])
+    when text e keyword.first = "unquote"
+         &&
+         match Core.force e.core expected with
+         | VPi (binder, _, _) -> binder.visibility = Explicit
+         | _ -> true ->
+      e.hooks.unquote e ctx keyword.first tactic expected
   | Mixfix.Leaf atom
     when match atom.form with Parse.Ident -> false | _ -> true ->
       check e ctx atom expected

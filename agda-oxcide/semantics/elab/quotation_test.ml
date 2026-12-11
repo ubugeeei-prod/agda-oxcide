@@ -155,6 +155,13 @@ r7 = refl
 r8 : quoteTerm (λ (h : (Nat → Nat) → Nat → Nat) (x : Nat) → h (λ y → x) x) ≡ lam visible (abs "h" (lam visible (abs "x" (var 1 (vArg (lam visible (abs "y" (var 1 []))) ∷ vArg (var 0 []) ∷ [])))))
 r8 = refl
 |});
+  it "should reflect the quantity of an erased binder" (fun () ->
+      accepts ~options:"{-# OPTIONS --erasure #-}\n"
+        "open import Agda.Builtin.Reflection\n\
+         e : quoteTerm ((@0 x : ℕ) → ℕ) ≡ pi (arg (arg-info visible (modality \
+         relevant quantity-0)) (def (quote ℕ) [])) (abs \"x\" (def (quote ℕ) \
+         []))\n\
+         e = refl\n");
   it "should refuse what it cannot reflect" (fun () ->
       let reflection = "open import Agda.Builtin.Reflection\n" in
       rejects

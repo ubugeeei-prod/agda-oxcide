@@ -87,6 +87,17 @@ let () =
       require
         (compare_literals (Text ("", 0)) (Name 0) < 0)
         "a name preceded a string");
+  it "should order metavariable literals after names" (fun () ->
+      require (equal_literals (Metavariable 1) (Metavariable 1)) "unequal metas";
+      require
+        (compare_literals (Metavariable 0) (Metavariable 2) < 0)
+        "metavariables out of order";
+      require
+        (compare_literals (Metavariable 0) (Name 9) > 0)
+        "a meta preceded a name";
+      require
+        (compare_literals (Nat 9) (Metavariable 0) < 0)
+        "a meta preceded a natural");
   it "should extract the visible text at either end of a shared buffer"
     (fun () ->
       let bytes = "x猫" in

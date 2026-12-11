@@ -11,13 +11,15 @@ type binder = {
 
 (* Text offsets mark UTF-8 suffixes. Word limbs are unsigned 32-bit values
    stored as tagged integers so checked import snapshots can serialize them.
-   A name literal, Agda's [quote x], is the global it names. *)
+   A name literal, Agda's [quote x], is the global it names. A metavariable
+   literal names a metavariable to a running metaprogram. *)
 type literal =
   | Nat of int
   | Text of string * int
   | Character of int
   | Word of { high : int; low : int }
   | Name of int
+  | Metavariable of int
 
 let text bytes = Text (bytes, 0)
 
@@ -42,7 +44,8 @@ let equal_literals left right =
   match (left, right) with
   | Nat left, Nat right
   | Character left, Character right
-  | Name left, Name right ->
+  | Name left, Name right
+  | Metavariable left, Metavariable right ->
       left = right
   | Text (left, left_start), Text (right, right_start) ->
       equal_text left left_start right right_start
@@ -53,7 +56,8 @@ let[@zero_alloc strict] (compare_literals @ portable) left right =
   match (left, right) with
   | Nat left, Nat right
   | Character left, Character right
-  | Name left, Name right ->
+  | Name left, Name right
+  | Metavariable left, Metavariable right ->
       left - right
   | Text (left, left_start), Text (right, right_start) ->
       let length = String.length left - left_start in
@@ -73,6 +77,8 @@ let[@zero_alloc strict] (compare_literals @ portable) left right =
   | Word left, Word right ->
       let order = left.high - right.high in
       if order <> 0 then order else left.low - right.low
+  | Metavariable _, _ -> 1
+  | _, Metavariable _ -> -1
   | Name _, _ -> 1
   | _, Name _ -> -1
   | Word _, _ -> 1

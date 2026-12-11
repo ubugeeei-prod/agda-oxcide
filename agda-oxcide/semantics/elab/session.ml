@@ -548,6 +548,8 @@ and hooks = {
     (ctx -> 'a) ->
     'a;
   extended_lambda : state -> ctx -> Parse.expr -> value -> term;
+  (* Run [unquote tactic] against a type: the term it puts in its hole. *)
+  unquote : state -> ctx -> int -> Parse.expr Mixfix.tree -> value -> term;
   with_abstraction : state -> problem -> ctx -> rhs -> tree;
   rewriting : state -> problem -> ctx -> Parse.expr -> rhs -> tree;
   load : state -> int -> warning_token:int -> string -> entity Scope.t;
@@ -1387,6 +1389,8 @@ let rec type_of e ctx value =
       Option.map (fun id -> VDef (id, [])) (builtin e "CHAR")
   | VLit (Word _) -> Option.map (fun id -> VDef (id, [])) (builtin e "WORD64")
   | VLit (Name _) -> Option.map (fun id -> VDef (id, [])) (builtin e "QNAME")
+  | VLit (Metavariable _) ->
+      Option.map (fun id -> VDef (id, [])) (builtin e "AGDAMETA")
   | VPi (binder, domain, closure) -> (
       match Option.map (Core.force e.core) (type_of e ctx domain) with
       | Some (VSort domain_sort) -> (

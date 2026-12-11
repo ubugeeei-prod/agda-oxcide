@@ -21,6 +21,7 @@ type kit = {
   pi : int;
   sort : int;
   lit : int;
+  meta : int;
   unknown : int;
   arg : int;
   arg_info : int;
@@ -31,6 +32,7 @@ type kit = {
   relevant : int;
   irrelevant : int;
   quantity : int;
+  quantity_zero : int;
   abs : int;
   nil : int;
   cons : int;
@@ -45,6 +47,7 @@ type kit = {
   literal_char : int;
   literal_string : int;
   literal_name : int;
+  literal_meta : int;
 }
 
 let kit e token ~outer =
@@ -75,6 +78,7 @@ let kit e token ~outer =
     pi = need "AGDATERMPI";
     sort = need "AGDATERMSORT";
     lit = need "AGDATERMLIT";
+    meta = need "AGDATERMMETA";
     unknown = need "AGDATERMUNSUPPORTED";
     arg = need "ARGARG";
     arg_info = need "ARGARGINFO";
@@ -85,6 +89,7 @@ let kit e token ~outer =
     relevant = need "RELEVANT";
     irrelevant = need "IRRELEVANT";
     quantity = need "QUANTITY-ω";
+    quantity_zero = need "QUANTITY-0";
     abs = need "ABSABS";
     nil;
     cons;
@@ -99,6 +104,7 @@ let kit e token ~outer =
     literal_char = need "AGDALITCHAR";
     literal_string = need "AGDALITSTRING";
     literal_name = need "AGDALITQNAME";
+    literal_meta = need "AGDALITMETA";
   }
 
 let construct constructor fields =
@@ -216,7 +222,11 @@ let arg kit (binder : binder) term =
       construct kit.arg_info
         [
           Con visibility;
-          construct kit.modality [ Con relevance; Con kit.quantity ];
+          construct kit.modality
+            [
+              Con relevance;
+              Con (if binder.erased then kit.quantity_zero else kit.quantity);
+            ];
         ];
       term;
     ]
@@ -339,6 +349,7 @@ let rec reflect e kit level env types term expected =
         | Character _ -> kit.literal_char
         | Text _ -> kit.literal_string
         | Name _ -> kit.literal_name
+        | Metavariable _ -> kit.literal_meta
       in
       construct kit.lit [ construct constructor [ Lit literal ] ]
   | _ ->

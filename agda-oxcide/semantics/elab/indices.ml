@@ -208,7 +208,8 @@ let rec unify_indices e ctx ~flexible equations =
           else
             match left with
             | Nat _ -> unify_indices e ctx ~flexible rest
-            | Text _ | Character _ | Word _ | Name _ -> reflexive ())
+            | Text _ | Character _ | Word _ | Name _ | Metavariable _ ->
+                reflexive ())
       | VLit (Nat number), VCon (constructor, fields)
       | VCon (constructor, fields), VLit (Nat number) -> (
           match (builtin e "ZERO", builtin e "SUC", fields) with

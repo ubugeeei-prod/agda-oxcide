@@ -148,6 +148,25 @@
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (library
+ (name metaprograms)
+ (public_name agx-semantics.metaprograms)
+ (modules metaprograms)
+ (libraries
+  agx-mixfix
+  agx-syntax.parse
+  agx-semantics.core
+  agx-semantics.context
+  agx-semantics.session
+  agx-semantics.operators
+  agx-semantics.metas
+  agx-semantics.heads
+  agx-semantics.pragmas
+  agx-semantics.quotation
+  agx-semantics.expression)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
  (name heads)
  (public_name agx-semantics.heads)
  (modules heads)
@@ -676,6 +695,7 @@
   agx-semantics.heads
   agx-semantics.kernel
   agx-semantics.expression
+  agx-semantics.metaprograms
   agx-semantics.clauses
   agx-size-change
   agx-semantics.termination
@@ -757,6 +777,11 @@
  (name kernel_test)
  (modules kernel_test)
  (libraries agx-semantics.core agx-semantics.check agx-text-source agx-test))
+
+(test
+ (name metaprograms_test)
+ (modules metaprograms_test)
+ (libraries agx-source-cases agx-semantics.check agx-test))
 
 (test
  (name quotation_test)

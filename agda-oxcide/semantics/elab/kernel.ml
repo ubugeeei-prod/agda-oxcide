@@ -74,6 +74,10 @@ let rec core_infer e ctx term =
       match builtin e "QNAME" with
       | Some id -> VDef (id, [])
       | None -> raise (Ill_typed "a name literal without the QNAME builtin"))
+  | Lit (Metavariable _) -> (
+      match builtin e "AGDAMETA" with
+      | Some id -> VDef (id, [])
+      | None -> raise (Ill_typed "a metavariable literal without AGDAMETA"))
   | Proj (record, field, projection) -> (
       let record_type = core_infer e ctx record in
       match

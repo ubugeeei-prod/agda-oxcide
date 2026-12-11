@@ -172,6 +172,10 @@ let literal out (node : Core.literal) =
       add out "name[";
       int out id;
       add out "]"
+  | Metavariable id ->
+      add out "meta[";
+      int out id;
+      add out "]"
 
 (* Left operands of an application admit another application. Right operands
    admit projections and atoms. The receiver of a projection admits another
