@@ -251,6 +251,33 @@ let batch collect items =
       | Error error -> raise error)
     !tasks
 
+(* Collect every file, at most [jobs] at a time, and [emit] the results in
+   file order. *)
+let collect_in_batches ~jobs collect emit files =
+  let rec take n chosen rest =
+    match rest with
+    | item :: items when n > 0 -> take (n - 1) (item :: chosen) items
+    | _ -> (List.rev chosen, rest)
+  in
+  let rec loop = function
+    | [] -> ()
+    | rest ->
+        let items, remaining = take jobs [] rest in
+        (match items with
+        | [ item ] -> emit (collect item)
+        | _ -> List.iter emit (batch collect items));
+        loop remaining
+  in
+  loop files
+
+(* A fixture's entry in [results.json] and its counts. *)
+type collected = {
+  summary : Json.t;
+  total : int;
+  accepted : int;
+  incomplete : int;
+}
+
 let collect_fixture ~jobs executable directory
     ((fixture : Manifest.fixture), files, arguments) =
   let output = fixture.name ^ ".json" in
@@ -266,29 +293,14 @@ let collect_fixture ~jobs executable directory
         output_string channel "  ";
         output_string channel (Json.render json)
       in
-      let collect = collect executable arguments in
-      let rec loop = function
-        | [] -> ()
-        | rest ->
-            let rec take n chosen rest =
-              match rest with
-              | item :: items when n > 0 -> take (n - 1) (item :: chosen) items
-              | _ -> (List.rev chosen, rest)
-            in
-            let items, remaining = take jobs [] rest in
-            (match items with
-            | [ item ] -> emit (collect item)
-            | _ -> List.iter emit (batch collect items));
-            loop remaining
-      in
-      loop files;
+      collect_in_batches ~jobs (collect executable arguments) emit files;
       output_string channel "\n]\n");
   let total = List.length files in
   let accepted = count Accepted and rejected = count Rejected in
+  let incomplete = total - accepted - rejected in
   Printf.printf "%s: %d/%d accepted, %d rejected, %d incomplete\n%!"
-    fixture.name accepted total rejected
-    (total - accepted - rejected);
-  let json =
+    fixture.name accepted total rejected incomplete;
+  let summary =
     Json.object_
       ([
          ("name", Json.string fixture.name);
@@ -303,7 +315,7 @@ let collect_fixture ~jobs executable directory
           (fun outcome -> (label outcome, Json.int (count outcome)))
           outcomes)
   in
-  (json, total, accepted, total - accepted - rejected)
+  { summary; total; accepted; incomplete }
 
 let default_output () =
   (try Unix.mkdir ".tools" 0o755
@@ -369,8 +381,10 @@ let inputs_unchanged inputs executable =
 (* The files checked, accepted, and left incomplete across fixtures. *)
 let totals results =
   List.fold_left
-    (fun (t, a, i) (_, total, accepted, incomplete) ->
-      (t + total, a + accepted, i + incomplete))
+    (fun (total, accepted, incomplete) collected ->
+      ( total + collected.total,
+        accepted + collected.accepted,
+        incomplete + collected.incomplete ))
     (0, 0, 0) results
 
 let report ~jobs ~date ~host inputs (total, accepted, incomplete) results
@@ -404,7 +418,7 @@ let report ~jobs ~date ~host inputs (total, accepted, incomplete) results
       ("jobs", Json.int jobs);
       ("timeout_ms", Json.int (int_of_float (timeout *. 1000.)));
       ("max_output_bytes_per_stream", Json.int max_output);
-      ("fixtures", Json.array (List.map (fun (json, _, _, _) -> json) results));
+      ("fixtures", Json.array (List.map (fun { summary; _ } -> summary) results));
       ("input_checkouts", Json.array (List.map checkout checkouts));
     ]
 
