@@ -146,7 +146,26 @@ b = refl
       rejects
         (parameterized ^ "open M ℕ 3 4\n")
         "the module takes 2 arguments, hidden ones included, but is given 3";
-      rejects (parameterized ^ "open M ℕ true\n") "Bool !=< Nat");
+      rejects (parameterized ^ "open M ℕ true\n") "Bool !=< Nat";
+      (* A module that holds only modules takes its parameters through
+         theirs. *)
+      accepts
+        {|
+module Outer (A : Set) where
+  module Inner where
+    pick : A → A
+    pick a = a
+module O = Outer ℕ
+x : O.Inner.pick 3 ≡ 3
+x = refl
+|};
+      rejects
+        "module Outer (A : Set) where\n\
+        \  module Inner where\n\
+        \    pick : A → A\n\
+        \    pick a = a\n\
+         module O = Outer ℕ ℕ\n"
+        "!=<");
   it "should preserve parameters of a re-exported module" (fun () ->
       let definitions =
         {|

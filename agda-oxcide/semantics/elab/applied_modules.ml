@@ -12,18 +12,37 @@ open Heads
    elsewhere, constructors, and pattern synonyms stay what they are. *)
 
 (* The definitions of a module that take its parameters, and the smallest
-   number of parameters any of them still takes: the module's own. *)
+   number of parameters any of them still takes: the module's own. A module
+   that holds only modules, as one with a [Lax] and a [Strong] part, takes
+   them through the definitions of those; one of a module without
+   parameters of its own takes exactly the outer ones. *)
 let parameters (contents : entity Scope.t) =
-  Scope.fold_names contents None (fun _ (entry : entity Scope.entry) found ->
-      match (entry.entity, found) with
-      | Global { id; prefix; parameters = count; reexported = false }, None
-        when count > 0 ->
-          Some (id, prefix, count)
-      | ( Global { id; prefix; parameters = count; reexported = false },
-          Some (_, _, least) )
-        when count > 0 && count < least ->
-          Some (id, prefix, count)
-      | _ -> found)
+  let rec search (contents : entity Scope.t) found =
+    let found =
+      Scope.fold_names contents found
+        (fun _ (entry : entity Scope.entry) found ->
+          match (entry.entity, found) with
+          | Global { id; prefix; parameters = count; reexported = false }, None
+            when count > 0 ->
+              Some (id, prefix, count)
+          | ( Global { id; prefix; parameters = count; reexported = false },
+              Some (_, _, least) )
+            when count > 0 && count < least ->
+              Some (id, prefix, count)
+          | _ -> found)
+    in
+    match found with
+    | Some _ -> found
+    | None ->
+        Scope.fold_modules contents None (fun _ inner found ->
+            match (search inner None, found) with
+            | (Some (_, _, count) as candidate), Some (_, _, least)
+              when count < least ->
+                candidate
+            | candidate, None -> candidate
+            | _ -> found)
+  in
+  search contents None
 
 (* [filtered] is what of [contents] the application is to give names to; the
    arguments are read against all of [contents]. *)
