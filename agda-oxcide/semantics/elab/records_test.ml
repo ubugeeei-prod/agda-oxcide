@@ -213,6 +213,35 @@ selection = refl
       rejects
         (prefix ^ "bad : Package\nbad = record { Numbers 4 ; item = item }\n")
         "not in scope: item");
+  it "should project a qualified field at its applied module's type" (fun () ->
+      let source =
+        {|
+module M (A : Set) where
+  record R (n : ℕ) : Set where
+    constructor mk
+    field key : A
+  open R public
+
+module Numbers = M ℕ
+module Flags = M Bool
+|}
+      in
+      accepts
+        (source
+       ^ {|
+get : Numbers.R 0 → ℕ
+get r = r .Numbers.key
+
+example : get (M.mk 7) ≡ 7
+example = refl
+|}
+        );
+      rejects
+        (source ^ {|
+wrong : Flags.R 0 → ℕ
+wrong r = r .Numbers.key
+|})
+        "R Bool 0 !=< R Nat");
   it "should ensure that fields become projections" (fun () ->
       accepts
         (pair
