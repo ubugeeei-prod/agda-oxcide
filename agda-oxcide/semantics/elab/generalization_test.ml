@@ -185,6 +185,62 @@ keep p a = a
 used : (Q : Prop) → Q → ℕ
 used Q q = keep q 3
 |});
+  it "should solve a constrained dependency once the variables are bound"
+    (fun () ->
+      (* As [Data.List.Fresh.Relation.Unary.Any]: [pr]'s type has its own
+         [pr.x] and [pr.xs], and [fresh _ _ pr.x pr.xs = fresh A R x xs]
+         waits. As upstream's [computeGeneralization], those
+         metavariables are not generalized: once [x] and [xs] stand for
+         bound variables, the injective [fresh] solves them. When its
+         second clause returns [R a x], [fresh] is not injective, and pinned
+         Agda 2.8.0 leaves the constraint unsolved. *)
+      let program second =
+        {|
+open import Agda.Primitive
+open import Agda.Builtin.Sigma
+
+record ⊤ {ℓ : Level} : Set ℓ where
+  constructor tt
+
+_×_ : ∀ {a b} → Set a → Set b → Set (a ⊔ b)
+A × B = Σ A (λ _ → B)
+
+Rel : ∀ {a} → Set a → (ℓ : Level) → Set (a ⊔ lsuc ℓ)
+Rel A ℓ = A → A → Set ℓ
+
+module _ {a r} (A : Set a) (R : Rel A r) where
+  data List# : Set (a ⊔ r)
+  fresh : A → List# → Set r
+
+  data List# where
+    []   : List#
+    cons : (x : A) (xs : List#) → fresh x xs → List#
+
+  fresh a [] = ⊤
+|}
+        ^ second
+        ^ {|
+
+_#[_]_ : ∀ {a r} {A : Set a} → A → (R : Rel A r) → List# A R → Set r
+x #[ R ] xs = fresh _ R x xs
+
+private
+  variable
+    a p r : Level
+    A : Set a
+    R : Rel A r
+    x : A
+    xs : List# A R
+    pr : x #[ R ] xs
+
+module _ {A : Set a} {R : Rel A r} (P : A → Set p) where
+
+  data Any : List# A R → Set (p ⊔ a ⊔ r) where
+    here : P x → Any (cons x xs pr)
+|}
+      in
+      accepts (program "  fresh a (cons x xs _) = R a x × fresh a xs");
+      rejects (program "  fresh a (cons x xs _) = R a x") "generalization");
   it "should move a later dependency before the variable that needs it"
     (fun () ->
       accepts

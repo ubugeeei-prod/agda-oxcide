@@ -1051,7 +1051,7 @@ and use_injectivity st level id spine blocker other =
                   match force st other with
                   | VBlocked (other_id, other_spine, blocker)
                     when other_id = id
-                         && settled st blocker = rigid
+                         && settled_or_frozen st blocker = rigid
                          && not reduces_to_self ->
                       unify_stuck_spines st true level id spine other_spine;
                       true

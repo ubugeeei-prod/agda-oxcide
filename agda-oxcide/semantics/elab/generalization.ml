@@ -553,14 +553,40 @@ let generalize e (ctx : ctx) (g : generalization) term =
   match variables with
   | [] -> (term, 0)
   | _ ->
-      let variables = order_variables e ctx variables in
-      let metas = List.map (fun (meta, _, _) -> meta) variables in
+      (* As upstream's [computeGeneralization], a metavariable made for a
+         variable's type that a postponed equation mentions is not
+         generalized at first: once the variables stand for bound ones,
+         the equation may solve it, as [pr.xs := xs] from
+         [fresh _ R pr.x pr.xs = fresh _ R x xs]. *)
+      let constrained =
+        List.concat_map
+          (fun (equation : Core.postponed) ->
+            Core.tick e.core;
+            let side value =
+              open_metas e (Core.quote e.core equation.level value)
+            in
+            side equation.left @ side equation.right)
+          (Core.postponed e.core)
+      in
+      let held, variables =
+        List.partition
+          (fun (meta, name, _) -> dependency name && List.mem meta constrained)
+          variables
+      in
       (* These metavariables now stand for universally quantified arguments.
          Their applications can determine the remaining indices before those
          metavariables are moved into the generalized telescope. *)
-      List.iter (Core.freeze_meta e.core) metas;
+      List.iter (fun (meta, _, _) -> Core.freeze_meta e.core meta) variables;
       if Core.postponed e.core <> [] then
         finish_declaration ~defer:true e (Core.meta_count e.core);
+      let held =
+        List.filter
+          (fun (meta, _, _) -> not (Core.meta_solved e.core meta))
+          held
+      in
+      List.iter (fun (meta, _, _) -> Core.freeze_meta e.core meta) held;
+      let variables = order_variables e ctx (variables @ held) in
+      let metas = List.map (fun (meta, _, _) -> meta) variables in
       (* A relevant instance argument that waited for the variables is
          searched for now that they stand for bound ones, before the other
          open metavariables take them as arguments. *)
