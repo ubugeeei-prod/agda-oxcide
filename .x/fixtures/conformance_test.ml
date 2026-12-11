@@ -375,12 +375,27 @@ let syntax_sources =
   ]
 
 let () =
-  describe "pinned source conformance" @@ fun it ->
-  let executable =
+  let executable, shard, shards =
     match Array.to_list Sys.argv with
-    | [ _; executable ] -> Filename.concat (Sys.getcwd ()) executable
-    | _ -> failf "expected the checker executable"
+    | [ _; executable ] -> (executable, 1, 1)
+    | [ _; executable; shard; shards ] -> (
+        match (int_of_string_opt shard, int_of_string_opt shards) with
+        | Some shard, Some shards when shard >= 1 && shard <= shards ->
+            (executable, shard, shards)
+        | _ -> failf "expected a shard index between 1 and the shard count")
+    | _ -> failf "expected the checker executable and optional SHARD COUNT"
   in
+  let executable = Filename.concat (Sys.getcwd ()) executable in
+  let suite =
+    if shards = 1 then "pinned source conformance"
+    else Printf.sprintf "pinned source conformance %d/%d" shard shards
+  in
+  let select offset entries =
+    List.filteri
+      (fun index _ -> (offset + index) mod shards = shard - 1)
+      entries
+  in
+  describe suite @@ fun it ->
   let root =
     match Sys.getenv_opt "DUNE_SOURCEROOT" with
     | Some root -> root
@@ -460,7 +475,7 @@ let () =
                 In_channel.with_open_bin file In_channel.input_all
               in
               equal_string ~expected (tree_bytes result.stdout)))
-    cases;
+    (select 0 cases);
   List.iter
     (fun (source, error) ->
       it
@@ -485,4 +500,4 @@ let () =
             "unexpected syntax dump status";
           equal_string ~expected:error result.stderr;
           equal_string ~expected:source (tree_bytes result.stdout)))
-    syntax_sources
+    (select (List.length cases) syntax_sources)
