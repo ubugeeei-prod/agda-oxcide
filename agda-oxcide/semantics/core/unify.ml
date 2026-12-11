@@ -647,11 +647,13 @@ and unify_level st solving level left right =
   if not (level_equal st level left_view right_view) then
     let rec has_meta = function
       | Meta _ -> true
-      | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> false
+      | Var _ | Def _ | Con _ | Lit _
+      | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+          false
       | Lam (_, body) | Proj (body, _, _) -> has_meta body
       | Pi (_, left, right) | App (left, right) ->
           has_meta left || has_meta right
-      | Sort (Universe body | Proposition body) -> has_meta body
+      | Sort (Universe body | Proposition body | Strict body) -> has_meta body
     in
     (* A call stuck on a variable can still change once a metavariable among
        its arguments is solved, so the equation waits for that. *)

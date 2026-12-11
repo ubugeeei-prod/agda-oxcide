@@ -258,8 +258,11 @@ let expand_projected e ctx left right =
     | App (fn, argument) | Pi (_, fn, argument) ->
         visit fn;
         visit argument
-    | Lam (_, body) | Sort (Universe body | Proposition body) -> visit body
-    | Var _ | Def _ | Con _ | Lit _ | Meta _ | Sort (Omega _) -> ()
+    | Lam (_, body) | Sort (Universe body | Proposition body | Strict body) ->
+        visit body
+    | Var _ | Def _ | Con _ | Lit _ | Meta _
+    | Sort (Omega _ | Strict_omega _ | Interval_universe) ->
+        ()
   in
   visit (Core.quote e.core ctx.level left);
   visit (Core.quote e.core ctx.level right);
