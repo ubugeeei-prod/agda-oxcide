@@ -167,4 +167,97 @@ let () =
         proof_actions document (action_params (position 0 0) (position 0 0))
       with
       | Json.Array [] -> ()
-      | _ -> fail "an action was offered away from the goal")
+      | _ -> fail "an action was offered away from the goal");
+  it "should map formatter failures to request errors" (fun () ->
+      rejected (-32803) (fun () -> formatting (open_ "x\xff  \n") (options ()));
+      let many = String.concat "" (List.init 4097 (fun _ -> "x \n")) in
+      equal_int ~expected:4096
+        (match
+           formatting
+             (open_ (String.concat "" (List.init 4096 (fun _ -> "x \n"))))
+             (options ())
+         with
+        | Json.Array edits -> List.length edits
+        | _ -> fail "expected an edit array");
+      rejected (-32001) (fun () -> formatting (open_ many) (options ())));
+  it "should accept an empty kind and reject malformed action contexts"
+    (fun () ->
+      require
+        (Edits.wants_quickfix
+           (object_
+              [
+                ("diagnostics", Json.array []);
+                ("only", Json.array [ Json.string "" ]);
+              ]))
+        "an empty kind";
+      rejected (-32602) (fun () ->
+          Edits.wants_quickfix
+            (object_
+               [ ("diagnostics", Json.array []); ("only", Json.string "x") ]));
+      rejected (-32602) (fun () ->
+          Edits.wants_quickfix (object_ [ ("diagnostics", Json.null) ])));
+  it "should separate proof resource exhaustion from failed checks" (fun () ->
+      let document = open_ goal in
+      let selection =
+        Edits.Quickfix
+          (Edits.selected_range (range (position 1 9) (position 1 9)))
+      in
+      let failing kind =
+        Error
+          {
+            Check.kind;
+            source = None;
+            file = None;
+            start = 0;
+            length = 0;
+            line = 1;
+            column = 1;
+            message = "failed";
+          }
+      in
+      require
+        (Edits.proof_actions
+           ~prove:(fun _ -> failing Check.Typing)
+           document selection
+        = Json.array [])
+        "a failed check offered an action";
+      rejected (-32001) (fun () ->
+          Edits.proof_actions
+            ~prove:(fun _ -> failing Check.Resource)
+            document selection);
+      require
+        (Edits.proof_actions document Edits.Skip = Json.array [])
+        "a skipped request offered an action");
+  it "should snapshot a quick fix that fills every solved goal" (fun () ->
+      let document =
+        open_
+          "id : (A : Set) → A → A\nid A x = ?\nk : (A : Set) → A → A\nk = ?\n"
+      in
+      let action =
+        proof_actions document
+          (object_
+             [
+               ("range", range (position 1 9) (position 1 10));
+               ("context", object_ [ ("diagnostics", Json.array []) ]);
+             ])
+      in
+      let edits =
+        match action with
+        | Json.Array [ action ] -> (
+            match field (field action "edit") "documentChanges" with
+            | Json.Array [ change ] -> (
+                match field change "edits" with
+                | Json.Array edits -> (field action "title", change, edits)
+                | _ -> fail "expected an edit array")
+            | _ -> fail "expected one document change")
+        | _ -> fail "expected one action"
+      in
+      let title, change, edits = edits in
+      let lines =
+        Json.render title
+        :: Json.render (field change "textDocument")
+        :: List.map Json.render edits
+      in
+      Snap.check ~file:".snap/fill_goals.snap"
+        ~path:"agda-oxcide/lsp/.snap/fill_goals.snap"
+        (String.concat "\n" lines ^ "\n"))

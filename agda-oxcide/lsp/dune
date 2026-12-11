@@ -113,7 +113,9 @@
 (test
  (name edits_test)
  (modules edits_test)
+ (deps .snap/fill_goals.snap)
  (libraries
+  agx-snap
   agx-lsp.edits
   agx-lsp.wire
   agx-json

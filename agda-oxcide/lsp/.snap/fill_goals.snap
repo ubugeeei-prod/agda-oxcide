@@ -1,0 +1,4 @@
+"Fill checked goals in this document"
+{"uri":"file:///a.agda","version":7}
+{"range":{"start":{"line":1,"character":9},"end":{"line":1,"character":10}},"newText":"x"}
+{"range":{"start":{"line":3,"character":4},"end":{"line":3,"character":5}},"newText":"λ x0 → λ x1 → x1"}
