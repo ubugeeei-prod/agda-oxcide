@@ -288,35 +288,32 @@ let rec module_telescope cursor =
   done;
   !params
 
-and signatures cursor = block cursor declaration
-
-and data cursor first =
+(* [data D ps : A where cs] or [record R ps : A where fs] after its keyword:
+   the name, parameters, signature, and members. A declaration needs a
+   signature, members, or both. *)
+and type_declaration cursor ~kind =
   ignore (take cursor);
   let name = name cursor in
   let params = parameters cursor in
   let signature =
     if accept cursor Lex.Colon then Some (expression cursor) else None
   in
-  let constructors =
-    if accept_keyword cursor "where" then Some (signatures cursor) else None
-  in
-  if signature = None && constructors = None then
-    fail cursor "expected a datatype signature or definition";
-  { token = first; decl = Data { name; params; signature; constructors } }
-
-and record cursor first =
-  ignore (take cursor);
-  let name = name cursor in
-  let params = parameters cursor in
-  let signature =
-    if accept cursor Lex.Colon then Some (expression cursor) else None
-  in
-  let body =
+  let members =
     if accept_keyword cursor "where" then Some (block cursor declaration)
     else None
   in
-  if signature = None && body = None then
-    fail cursor "expected a record signature or definition";
+  if signature = None && members = None then
+    fail cursor ("expected a " ^ kind ^ " signature or definition");
+  (name, params, signature, members)
+
+and data cursor first =
+  let name, params, signature, constructors =
+    type_declaration cursor ~kind:"datatype"
+  in
+  { token = first; decl = Data { name; params; signature; constructors } }
+
+and record cursor first =
+  let name, params, signature, body = type_declaration cursor ~kind:"record" in
   { token = first; decl = Record { name; params; signature; body } }
 
 and module_ cursor first ~opened =
