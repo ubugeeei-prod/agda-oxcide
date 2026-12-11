@@ -363,16 +363,35 @@ let abstract ?(inline_count = 0) ?(captures = []) e (p : problem) ctx token
   in
   let transport value = Core.eval core transport_env (quote_here value) in
   let definitions = ref [] in
+  let ill_typed = ref [] in
+  let exposed_level level =
+    List.exists (fun exposed -> exposed.exposed_slot = level) p.exposed
+  in
   List.iter
     (fun level ->
       if not (is_bound level) then (
         let value = transport (slot_value ctx level) in
+        let position = transport (slot_type ctx level) in
+        (* A constructor field that is a pattern variable stands for that
+           variable at its abstracted type. Any other position keeps the
+           type it has in the parent clause, as Agda's with-function patterns
+           do. If the parent named it while its variable's abstracted type
+           differs, the name is ill-typed after the abstraction. *)
+        let type_ =
+          match Core.force core (slot_value ctx level) with
+          | VRigid (variable, []) when variable >= prefix && is_bound variable
+            ->
+              let own = slot_type !inner of_parent.(variable) in
+              if not (exposed_level level || exposed_level variable) then own
+              else (
+                if not (Core.convertible core !inner.level position own) then
+                  ill_typed := !inner.level :: !ill_typed;
+                position)
+          | _ -> position
+        in
         definitions := Core.quote core !inner.level value :: !definitions;
         of_parent.(level) <- !inner.level;
-        inner :=
-          define e !inner "" (binder_of level)
-            (transport (slot_type ctx level))
-            value))
+        inner := define e !inner "" (binder_of level) type_ value))
     own;
   (* A value abstracted by [with] takes a pattern in every clause below. One
      abstracted by [rewrite] takes none: the only pattern a rewrite has is
@@ -423,13 +442,30 @@ let abstract ?(inline_count = 0) ?(captures = []) e (p : problem) ctx token
           { binding with slot = of_parent.(binding.slot) })
         (captures @ p.inherited)
   in
+  let rows =
+    rows of_parent inherited equation_slots value_slots (List.rev exposed)
+  in
+  if !ill_typed <> [] then
+    List.iter
+      (fun row ->
+        List.iter
+          (fun (binding : binding) ->
+            if List.mem binding.slot !ill_typed then
+              fail e binding.token
+                ("ill-typed pattern after with abstraction: " ^ binding.name))
+          row.bindings;
+        List.iter
+          (fun ((expr : Parse.expr), slot) ->
+            if List.mem slot !ill_typed then
+              fail e expr.first "ill-typed dot pattern after with abstraction")
+          row.dots)
+      rows;
   let problem =
     {
       ctx = !inner;
       flexible = prefix;
       target = !type_;
-      rows =
-        rows of_parent inherited equation_slots value_slots (List.rev exposed);
+      rows;
       exposed;
       inherited;
       owner = auxiliary;

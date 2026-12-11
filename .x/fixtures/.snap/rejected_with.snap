@@ -1,0 +1,7 @@
+owned/rejected/with/forced_dot.agda:44:12: typing: ill-typed dot pattern after with abstraction
+owned/rejected/with/forced_name.agda:41:11: typing: ill-typed pattern after with abstraction: b
+owned/rejected/with/stale_entry.agda:40:30: typing: MAll P (just _) !=< MAll P (f _)
+owned/rejected/with/stale_inline.agda:35:62: typing: BAll P (box _) !=< BAll P (f _)
+owned/rejected/with/stale_nested.agda:41:30: typing: MAll P (just _) !=< MAll P (f _)
+owned/rejected/with/stale_rewritten.agda:37:54: typing: MAll P (just v) !=< MAll P (f x)
+owned/rejected/with/stale_sibling.agda:40:54: typing: MAll P (just _) !=< MAll P (f _)

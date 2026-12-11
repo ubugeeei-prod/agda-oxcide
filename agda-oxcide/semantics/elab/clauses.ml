@@ -72,6 +72,23 @@ let rec normalize e (p : problem) bounds =
             | VPi (binder, domain, closure) ->
                 let slot = !ctx.level in
                 bounds := quote e !ctx field :: !bounds;
+                (* A field that is a pattern variable is that variable at
+                   its own type. Under with-abstraction the constructor
+                   telescope still names the abstracted value, but the
+                   variable's type does not. A field forced to an argument
+                   keeps the type of its position. *)
+                let domain =
+                  match Core.force e.core field with
+                  | VRigid (variable, [])
+                    when slot_bound !ctx variable
+                         && not
+                              (List.exists
+                                 (fun exposed ->
+                                   exposed.exposed_slot = variable)
+                                 p.exposed) ->
+                      slot_type !ctx variable
+                  | _ -> domain
+                in
                 ctx := define e !ctx "" binder domain field;
                 type_ := Core.instantiate e.core closure field;
                 slot

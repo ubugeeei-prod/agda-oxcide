@@ -218,3 +218,27 @@ map f (t ∷ ts) = f t ∷ map f ts
 plug-context : ∀ e ts → AllClosed ts → map (plug e) (map (generalize e) ts) ≡ ts
 plug-context e [] [] = refl
 plug-context e (t ∷ ts) (c ∷ cs) rewrite plug-generalize e t c | plug-context e ts cs = refl
+
+-- A constructor field that is a pattern variable is an alias of that
+-- variable, so it reads the variable's entry in the abstracted context
+-- rather than the type its position had in the parent clause. Putting e
+-- back gives it the parent type, as `plug-context` does for the variables.
+-- Forced positions keep their parent types; the executable cases check that
+-- a name written there still agrees.
+infix 4 _∋_↦_
+
+data _∋_↦_ : List Term → ℕ → Term → Set where
+  top : ∀ {t ts} → t ∷ ts ∋ zero ↦ t
+  pop : ∀ {s t ts n} → ts ∋ n ↦ t → s ∷ ts ∋ suc n ↦ t
+
+alias-type : ∀ e {ts n t} → ts ∋ n ↦ t → map (generalize e) ts ∋ n ↦ generalize e t
+alias-type e top = top
+alias-type e (pop found) = pop (alias-type e found)
+
+closed-entry : ∀ {ts n t} → AllClosed ts → ts ∋ n ↦ t → Closed t
+closed-entry (c ∷ _) top = c
+closed-entry (_ ∷ cs) (pop found) = closed-entry cs found
+
+alias-restores : ∀ e {ts n t} → AllClosed ts → ts ∋ n ↦ t →
+  plug e (generalize e t) ≡ t
+alias-restores e cs found = plug-generalize e _ (closed-entry cs found)

@@ -337,4 +337,68 @@ choose _ _ = 0
 choose o zero with true
 ... | b rewrite refl {x = o} = 1
 |}
-        "this clause is unreachable and was not checked")
+        "this clause is unreachable and was not checked");
+  let mapped =
+    {|
+data Maybe (A : Set) : Set where
+  nothing : Maybe A
+  just : A → Maybe A
+map : {A B : Set} → (A → B) → List A → List B
+map f [] = []
+map f (x ∷ xs) = f x ∷ map f xs
+data MAll (P : ℕ → Set) : Maybe ℕ → Set where
+  nothing : MAll P nothing
+  just : ∀ {x} → P x → MAll P (just x)
+data All (Q : Maybe ℕ → Set) : List (Maybe ℕ) → Set where
+  [] : All Q []
+  _∷_ : ∀ {x xs} → Q x → All Q xs → All Q (x ∷ xs)
+stale : (P : ℕ → Set) {f : ℕ → Maybe ℕ} (x : ℕ) → MAll P (f x) → ℕ
+stale P x m = 0
+count : (P : ℕ → Set) {v : ℕ} → MAll P (just v) → ℕ
+count P (just p) = 1
+|}
+  in
+  it "should type a constructor field at its abstracted type below a with"
+    (fun () ->
+      accepts
+        (mapped
+       ^ {|
+g : (P : ℕ → Set) {f : ℕ → Maybe ℕ} (xs : List ℕ) → All (MAll P) (map f xs) → ℕ
+g P [] [] = 0
+g P {f} (x ∷ xs) (px ∷ pxs) with f x
+... | nothing = 0
+... | just v with just pv ← px = count P {v} px
+h : (P : ℕ → Set) {f : ℕ → Maybe ℕ} (x v : ℕ) → f x ≡ just v → All (MAll P) (map f (x ∷ [])) → ℕ
+h P {f} x v eq (px ∷ pxs) rewrite eq = count P px
+|}
+        );
+      List.iter
+        (fun clause ->
+          rejects
+            (mapped
+           ^ {|
+g : (P : ℕ → Set) {f : ℕ → Maybe ℕ} (xs : List ℕ) → All (MAll P) (map f xs) → ℕ
+g P [] [] = 0
+g P {f} (x ∷ xs) (px ∷ pxs) with f x
+... | nothing = 0
+|}
+           ^ clause)
+            "MAll P (just _) !=< MAll P (f ")
+        [
+          "... | just v = stale P {f} x px\n";
+          "g P {f} (y ∷ ys) (py ∷ pys) | just v = stale P {f} y py\n";
+        ]);
+  it "should reject a forced name whose type changes under abstraction"
+    (fun () ->
+      rejects
+        (mapped
+       ^ {|
+data Eq (A : Set) (a : A) : A → Set where
+  rfl : Eq A a a
+k : (P : ℕ → Set) (f : ℕ → Maybe ℕ) (n : ℕ) (a b : MAll P (f n)) → Eq (MAll P (f n)) a b → ℕ
+k P f n a b rfl with f n
+... | nothing = 0
+... | just v = stale P {f} n b
+|}
+        )
+        "ill-typed pattern after with abstraction: b")

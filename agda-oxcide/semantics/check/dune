@@ -18,6 +18,7 @@
  (modules check_test)
  (libraries agx-semantics.check agx-test)
  (deps
+  ../../../.x/fixtures/owned/abstracted_fields.agda
   ../../../.x/fixtures/owned/builtin_modules.agda
   ../../../.x/fixtures/owned/identity.agda
   ../../../.x/fixtures/owned/index_cycles.agda
