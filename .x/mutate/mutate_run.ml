@@ -126,50 +126,48 @@ let report directory targets ~not_compiled ~killed ~timed_out ~survived =
         site.description)
     survived
 
-let main () =
+(* The timeout, the directory to mutate, and the directories whose tests run. *)
+let parse_arguments arguments =
+  let usage_error () =
+    prerr_endline usage;
+    exit 2
+  in
   let timeout, directories =
-    match List.tl (Array.to_list Sys.argv) with
+    match arguments with
     | ("--help" | "-help" | "help") :: _ ->
         print_endline usage;
         exit 0
     | "--timeout" :: seconds :: rest -> (
         match float_of_string_opt seconds with
         | Some seconds when seconds > 0. -> (Some seconds, rest)
-        | _ ->
-            prerr_endline usage;
-            exit 2)
+        | _ -> usage_error ())
     | rest -> (None, rest)
   in
-  let directory, test_directories =
-    match directories with
-    | directory :: others -> (directory, directory :: others)
-    | [] ->
-        prerr_endline usage;
-        exit 2
-  in
-  List.iter
-    (fun directory ->
-      if not (Sys.file_exists directory && Sys.is_directory directory) then (
-        prerr_endline ("mutate: not a directory: " ^ directory);
-        exit 2))
-    test_directories;
-  Mirror.synchronize ~root:mirror;
-  let targets = targets directory in
-  let tests =
-    List.concat_map (modules true) test_directories
-    |> List.map (fun source ->
-           let path = Filename.remove_extension source ^ ".exe" in
-           ( path,
-             Filename.concat (Sys.getcwd ())
-               (Filename.concat mirror (Filename.concat "_build/default" path))
-           ))
-  in
-  if tests = [] then fail ("no tests in " ^ String.concat " " test_directories);
-  (* The executables run directly in Dune's build tree. Building an
-     executable alone does not materialize the test's source snapshots. *)
-  let files = List.map fst tests @ List.concat_map snapshots test_directories in
-  let not_compiled = build targets files in
-  let executables = List.map snd tests in
+  match directories with
+  | [] -> usage_error ()
+  | directory :: others ->
+      let test_directories = directory :: others in
+      List.iter
+        (fun directory ->
+          if not (Sys.file_exists directory && Sys.is_directory directory) then (
+            prerr_endline ("mutate: not a directory: " ^ directory);
+            exit 2))
+        test_directories;
+      (timeout, directory, test_directories)
+
+(* Each test's executable, by its path in the working tree and by where it is
+   built in the mirror. *)
+let tests test_directories =
+  List.concat_map (modules true) test_directories
+  |> List.map (fun source ->
+         let path = Filename.remove_extension source ^ ".exe" in
+         ( path,
+           Filename.concat (Sys.getcwd ())
+             (Filename.concat mirror (Filename.concat "_build/default" path)) ))
+
+(* Every test must pass with every mutant switched off. Returns how long the
+   tests took. *)
+let check_baseline executables =
   let started = Unix.gettimeofday () in
   (match
      run_tests ~environment:(environment None) ~timeout:600. executables
@@ -186,11 +184,10 @@ let main () =
               (Printf.sprintf "%s fails with every mutant switched off:\n%s%s"
                  test result.stdout result.stderr))
         executables);
-  let timeout =
-    match timeout with
-    | Some seconds -> seconds
-    | None -> Float.max 2. (10. *. (Unix.gettimeofday () -. started))
-  in
+  Unix.gettimeofday () -. started
+
+(* Run the tests with each mutant that was built switched on. *)
+let run_mutants ~timeout executables targets =
   let killed = ref 0 and timed_out = ref 0 and survived = ref [] in
   List.iter
     (fun target ->
@@ -207,8 +204,29 @@ let main () =
             | Survived -> survived := (target.path, site) :: !survived)
         target.sites)
     targets;
-  report directory targets ~not_compiled ~killed:!killed ~timed_out:!timed_out
-    ~survived:(List.rev !survived)
+  (!killed, !timed_out, List.rev !survived)
+
+let main () =
+  let timeout, directory, test_directories =
+    parse_arguments (List.tl (Array.to_list Sys.argv))
+  in
+  Mirror.synchronize ~root:mirror;
+  let targets = targets directory in
+  let tests = tests test_directories in
+  if tests = [] then fail ("no tests in " ^ String.concat " " test_directories);
+  (* The executables run directly in Dune's build tree. Building an
+     executable alone does not materialize the test's source snapshots. *)
+  let files = List.map fst tests @ List.concat_map snapshots test_directories in
+  let not_compiled = build targets files in
+  let executables = List.map snd tests in
+  let baseline = check_baseline executables in
+  let timeout =
+    match timeout with
+    | Some seconds -> seconds
+    | None -> Float.max 2. (10. *. baseline)
+  in
+  let killed, timed_out, survived = run_mutants ~timeout executables targets in
+  report directory targets ~not_compiled ~killed ~timed_out ~survived
 
 let () =
   try main ()
