@@ -108,6 +108,13 @@ unused : ℕ
 unused = let functions = id ∷ [] in 0
 |}
         "unsolved metavariable");
+  it "should reject a character literal beyond the last code point" (fun () ->
+      (* Agda 2.8.0: "character literal out of bounds". *)
+      let chars = "open import Agda.Builtin.Char\n" in
+      accepts (chars ^ "c : Char\nc = '\\1114111'\n");
+      rejects
+        (chars ^ "c : Char\nc = '\\1114112'\n")
+        "character code out of bounds");
   it "should require a conversion before using a negative literal" (fun () ->
       rejects "negative : ℕ\nnegative = -2\n" "need the FROMNEG builtin");
   it "should ignore converters loaded for an unrelated module" (fun () ->
@@ -990,7 +997,28 @@ outer-scope = refl
 
 base-literal : Pair.first from-expected ≡ 1
 base-literal = refl
-|});
+|};
+      (* An update whose expected type is still a metavariable infers its
+         record from the base, as pinned Agda 2.8.0 does. *)
+      let through_meta claim =
+        {|
+record Pair (A : Set) : Set where
+  field first second : A
+
+make : ℕ → Pair ℕ
+make n = record { first = n ; second = 7 }
+
+id : {A : Set} → A → A
+id a = a
+
+claim : |}
+        ^ claim ^ "\nclaim = refl\n"
+      in
+      accepts
+        (through_meta "Pair.second (id (record (make 3) { second = 9 })) ≡ 9");
+      rejects
+        (through_meta "Pair.first (id (record (make 3) { second = 9 })) ≡ 9")
+        "!=");
   it "should recheck inherited fields and infer new hidden fields" (fun () ->
       let sized =
         {|
