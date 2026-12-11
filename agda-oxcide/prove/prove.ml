@@ -47,10 +47,14 @@ let rec synthesize remaining goal =
               Core.Lam ({ Core.name; visibility; irrelevant = false }, body))
             (synthesize remaining (Elab.goal_enter goal name)))
 
+let solution_byte_limit = 1024 * 1024
+
+(* Print a solution in source syntax. [names] lists the goal's variables,
+   innermost first. *)
 let render names term =
-  let build = Build.create ~initial_capacity:128 ~limit:(1024 * 1024) in
+  let build = Build.create ~initial_capacity:128 ~limit:solution_byte_limit in
   let append text =
-    if String.length text > (1024 * 1024) - Build.length build then
+    if String.length text > solution_byte_limit - Build.length build then
       raise Search_limit;
     Build.append build text
   in
