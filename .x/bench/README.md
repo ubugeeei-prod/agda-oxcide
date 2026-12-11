@@ -328,6 +328,8 @@ The [termination sharing comparison](history/2026_12_12_termination_sharing/READ
 measures keeping unchanged subterms when the termination checker shifts terms.
 The [rejected quotation hash trial](history/2026_12_12_quotation_hash_prefix/README.md)
 records why a shorter hash of quoted values was not merged.
+The [rewriting guard comparison](history/2026_12_12_rewriting_guard/README.md)
+measures the cost of rewrite rules when a module declares none.
 
 ## Continuous collection
 

@@ -239,15 +239,15 @@ and eval_application st env head first rest =
       eval_application st env fn argument (first :: rest)
   | Def id -> (
       match st.globals.(id).definition with
+      | (Axiom | Datatype _) as definition when rewriting_active st ->
+          apply_definition st id definition (first :: rest)
       | Axiom | Datatype _ ->
-          let spine =
-            List.fold_left
-              (fun spine value -> EApp value :: spine)
-              [ EApp first ] rest
-          in
-          if rewriting_active st then
-            rewrite st id (first :: rest) (VDef (id, spine))
-          else VDef (id, spine)
+          (* Without rewrite rules, nothing is live across the spine. *)
+          VDef
+            ( id,
+              List.fold_left
+                (fun spine value -> EApp value :: spine)
+                [ EApp first ] rest )
       | definition -> apply_definition st id definition (first :: rest))
   | _ -> apply_from st (eval st env head) first rest
 
