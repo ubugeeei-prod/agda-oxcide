@@ -484,6 +484,28 @@ postulate
       rejects
         (declare (anything ^ numbers ^ "    others : D ℕ\n"))
         "ambiguous instances");
+  it "should depend on the order as the overlap insertion model does" (fun () ->
+      (* [OverlapExamples] in instances.agda (decision 0502): the overlap
+         relation is not transitive here, and pinned Agda 2.8.0 accepts
+         five declaration orders but reports the sixth ambiguous. *)
+      let declare candidates =
+        classes ^ "postulate\n  D : Set → Set\n  instance\n"
+        ^ String.concat "" candidates
+        ^ "{-# OVERLAPS middle #-}\npick : D (D ℕ)\npick = it\n"
+      in
+      let most = "    most : D (D ℕ)\n" in
+      let middle = "    middle : {a : Set} → D (D a)\n" in
+      let anything = "    anything : {a : Set} → D a\n" in
+      List.iter
+        (fun order -> accepts (declare order))
+        [
+          [ most; middle; anything ];
+          [ most; anything; middle ];
+          [ middle; most; anything ];
+          [ middle; anything; most ];
+          [ anything; middle; most ];
+        ];
+      rejects (declare [ anything; most; middle ]) "ambiguous instances");
   it "should name the forms of an instance block that are not supported"
     (fun () ->
       (* Pinned Agda accepts both. They are refused as unsupported rather

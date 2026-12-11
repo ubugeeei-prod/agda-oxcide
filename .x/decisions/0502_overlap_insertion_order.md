@@ -77,4 +77,18 @@ The model omits the incoherent and record-field shortcuts, the final
 `sinkIncoherent` step, and how specificity and fitting are decided. It
 also omits irrelevant goals. This is a specification proof about a
 transcription of Agda's procedure. It is not a proof about Agda or
-`instances.ml`, and it has not been compared with pinned Agda on programs.
+`instances.ml`.
+
+## Conformance test
+
+The `instances_test.ml` case "should depend on the order as the overlap
+insertion model does" declares the three candidates of `OverlapExamples` as
+postulated instances: `most : D (D ℕ)`, `middle : {a : Set} → D (D a)`
+marked `OVERLAPS`, and `anything : {a : Set} → D a`. The goal is
+`D (D ℕ)`. Pinned Agda 2.8.0 accepts five declaration orders. It reports the
+order `anything`, `most`, `middle` as unsolved with the candidates `most`
+and `anything`, the survivors the model computes for the table
+`2 ∷ 0 ∷ 1`. agx gives the same six answers. So Agda's candidate table
+follows declaration order for these postulates, and the counterexample is
+observable in pinned Agda. This is a conformance test on six programs, not
+a refinement proof about `instances.ml`.
