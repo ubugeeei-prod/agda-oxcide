@@ -7,8 +7,9 @@ data structures under `lib/`; do not depend on a native backend.
 
 | Component | Responsibility | Public library |
 | --- | --- | --- |
-| `lex` | Lossless tokens, source positions, lexical diagnostics | `agx-syntax.lex` |
-| `parse` | Layout-aware concrete Agda syntax over token intervals | `agx-syntax.parse` |
+| [`lex`](lex/README.md) | Lossless tokens, source positions, lexical diagnostics | `agx-syntax.lex` |
+| [`parse`](parse/README.md) | Layout-aware concrete Agda syntax over token intervals | `agx-syntax.parse` |
+| [`dump`](dump/README.md) | The human-readable lossless token and concrete-syntax dump | `agx-syntax.dump` |
 
 Semantic infrastructure belongs in the adjacent `semantics/`; tooling libraries
 consume both layers. The executable lives in the adjacent `bin/`; development

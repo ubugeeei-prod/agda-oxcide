@@ -8,10 +8,12 @@ services. Native lowering consumes checked terms after these stages succeed.
 
 | Component | Responsibility | Public library |
 | --- | --- | --- |
-| `core` | Terms, values, case trees, levels, conversion, and metavariables | `agx-semantics.core` |
-| `scope` | Namespaces with fixities and the operators in scope | `agx-semantics.scope` |
-| `library` | Embedded sources of the builtin modules | `agx-semantics.library` |
-| `elab` | Implicit arguments, case trees, with/rewrite, positivity, and termination | `agx-semantics.elab` |
+| [`core`](core/README.md) | Terms, values, case trees, levels, conversion, and metavariables | `agx-semantics.core` |
+| [`scope`](scope/README.md) | Namespaces with fixities and the operators in scope | `agx-semantics.scope` |
+| [`library`](library/README.md) | Embedded sources of the builtin modules | `agx-semantics.library` |
+| [`elab`](elab/README.md) | Implicit arguments, case trees, with/rewrite, positivity, and termination | `agx-semantics.elab` |
+| [`check`](check/README.md) | Scanning, parsing, and elaborating a source with its imports | `agx-semantics.check` |
+| [`dump`](dump/README.md) | The human-readable checked HIR dump | `agx-semantics.dump` |
 
 Keep specifications and tests beside each implementation. A checked mathematical
 model does not establish executable refinement; document the current proof

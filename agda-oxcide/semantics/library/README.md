@@ -8,9 +8,18 @@ The sources declare the public names, fixities, and `BUILTIN` bindings of
 Agda’s builtin library. agx checks them through its module pipeline.
 
 Embedded: `Agda.Builtin.Bool`, `Nat`, `List`, `Maybe`, `Equality`, `Unit`,
-`Sigma`, and `Strict`. The strict operations are kernel primitives with
-checked dependent signatures. Strings, characters, floats, words, reflection,
-coinduction, sizes, and the cubical primitives are not provided.
+`Sigma`, `Strict`, `Char` and `Char.Properties`, `String` and
+`String.Properties`, `Int`, `Word` and `Word.Properties`, and the literal
+converter classes `FromNat`, `FromNeg`, and `FromString`. The strict operations
+are kernel primitives with checked dependent signatures. Floats, reflection,
+coinduction, sizes, input and output, and the cubical primitives are not
+provided, so importing their builtin modules fails as a missing module.
 
 The safe model states arithmetic laws that the kernel's literal fast paths must
-agree with. Agreement is checked by the executable kernel cases, not proved.
+agree with. It also pins, as equations that upstream Agda checks by evaluation,
+the results of the character, string, and integer primitives on chosen inputs:
+escapes, Unicode classification and case mapping, display, list conversion, and
+the integer limits. Agreement of the kernel with these laws and results is
+checked by the executable kernel cases, not proved. `resolve-same` shows that
+choosing the indexed lookup or falling back to the original gives one answer
+whenever the index agrees with the original.
