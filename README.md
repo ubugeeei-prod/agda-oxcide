@@ -55,14 +55,15 @@ and cubical features remain open. [Roadmap](agda-oxcide/roadmap.md)
 
 | Compatibility corpus | Modules accepted |
 | --- | ---: |
-| Agda standard library | 694 / 1,187 |
+| Agda standard library | 708 / 1,187 |
 | Cubical | 1 / 1,091 |
 | agda-categories | 115 / 502 |
 | agda2hs libraries | 0 / 103 |
 | Agda primitive modules | 0 / 36 |
+| Total | 824 / 2,919 |
 
-The table records 2,919 completed `agx check` outcomes at `f102778`
-against the pinned revisions on 2026-12-11. [Compatibility run](.x/bench/history/2026_12_11_fixture_compatibility_f102778/README.md)
+These results are from `agx check` at `5babae4` against the pinned
+fixture revisions on 2026-12-11. [Compatibility run](.x/bench/history/2026_12_11_fixture_compatibility_5babae4/README.md)
 
 The instrumented native suite at `fe4ab7d` reached 95.69% line coverage and
 90.03% of branch outcomes across 97 implementations. [Coverage run](.x/bench/history/2026_12_11_branch_coverage_fe4ab7d/README.md)
