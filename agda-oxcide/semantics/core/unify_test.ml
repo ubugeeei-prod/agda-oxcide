@@ -410,31 +410,49 @@ let () =
       let st, meta, _, _ = run record in
       assert_eq ~expected:false (Unify.try_stuck_family st ~recover);
       assert_eq ~expected:false (meta_solved st meta));
-  it "should recover an assignable family over a constructor argument"
+  it "should recover an assignable family over an eta record constructor"
     (fun () ->
-      let check protect ~carrier ~expected =
+      let check ?(fields = fun _ -> [ variable 2; variable 1 ]) protect ~carrier
+          ~expected =
         let st = create () in
-        let _, chosen = selection st in
-        let data =
-          match chosen with
-          | VCon (id, []) -> (constructor_info st id).datatype
-          | _ -> fail "expected the choice constructor"
-        in
+        let constructor, _, _ = pair st ~irrelevant:false in
+        let data = (constructor_info st constructor).datatype in
+        let argument = VCon (constructor, fields st) in
         let meta = fresh_meta st in
         protect st meta;
-        let family = VFlex (meta, [ EApp chosen; EApp (variable 0) ]) in
+        let family = VFlex (meta, [ EApp argument; EApp (variable 0) ]) in
         let result = VDef (carrier data, []) in
-        Unify.equate st 1 family result;
+        Unify.equate st 3 family result;
         assert_eq ~expected:false (meta_solved st meta);
         let recover _ _ _ = fail "unexpected blocked application" in
         assert_eq ~expected (Unify.try_stuck_family st ~recover);
-        assert_eq ~expected (Unify.convertible st 1 family result)
+        assert_eq ~expected (Unify.convertible st 3 family result)
       in
       let assignable _ _ = () and datatype id = id in
       check assignable ~carrier:datatype ~expected:true;
       check freeze_meta ~carrier:datatype ~expected:false;
       check keep_meta ~carrier:datatype ~expected:false;
-      check assignable ~carrier:(fun _ -> level_type) ~expected:false);
+      check assignable ~carrier:(fun _ -> level_type) ~expected:false;
+      (* Agda 2.8.0 inverts only constructors of variables. *)
+      check assignable ~carrier:datatype ~expected:false ~fields:(fun st ->
+          let _, chosen = selection st in
+          [ chosen; variable 1 ]));
+  it "should keep a family over a data constructor postponed" (fun () ->
+      (* [?F (suc x) = Nat] has other solutions that inspect the argument. *)
+      let st = create () in
+      let _, chosen = selection st in
+      let data =
+        match chosen with
+        | VCon (id, []) -> (constructor_info st id).datatype
+        | _ -> fail "expected the choice constructor"
+      in
+      let meta = fresh_meta st in
+      let family = VFlex (meta, [ EApp chosen; EApp (variable 0) ]) in
+      Unify.equate st 1 family (VDef (data, []));
+      let recover _ _ _ = fail "unexpected blocked application" in
+      assert_eq ~expected:false (Unify.try_stuck_family st ~recover);
+      assert_eq ~expected:false (meta_solved st meta);
+      equal_int ~expected:1 (List.length (postponed st)));
   it "should compare partial functions using their checked telescopes"
     (fun () ->
       let st = create () in
@@ -1273,6 +1291,42 @@ let () =
       require (meta_solved st meta) "the unused argument was kept";
       require (Unify.retry st = None) "the restricted equation did not solve";
       require (Unify.convertible st 3 left result) "the inferred term differs");
+  it "should prune a neutral argument by any definitely rigid variable"
+    (fun () ->
+      (* As upstream [rigidVarsNotContainedIn]: [x₁] occurs only inside a
+         datatype argument of the stuck call, and the result is [x₀]. *)
+      let st = create () in
+      let pair = datatype_family st in
+      let select, _ = selection ~result_type:(fun _ -> set) st in
+      let inner = VDef (pair, [ EApp (variable 1); EApp (variable 1) ]) in
+      let check argument =
+        let meta = fresh_meta st in
+        let left = VFlex (meta, [ EApp argument; EApp (variable 0) ]) in
+        Unify.equate st 2 left (variable 0);
+        assert_eq ~expected:None (Unify.retry st);
+        require (meta_solved st meta) "the neutral argument was kept"
+      in
+      check (select (variable 0) inner);
+      check inner;
+      assert_eq ~expected:[] (postponed st));
+  it "should keep a stuck primitive argument because it can be matched"
+    (fun () ->
+      (* Upstream binds the natural number builtins as primitives. Agda
+         2.8.0 leaves [?m (n + d) = t] unsolved instead of pruning. *)
+      let check builtin ~expected =
+        let st = create () in
+        let nat, _, suc = naturals st in
+        let plus = addition st ~name:"_+_" ~builtin nat suc in
+        let sum = plus (variable 0) (variable 1) and result = variable 2 in
+        let meta = fresh_meta st in
+        let left = VFlex (meta, [ EApp sum; EApp result ]) in
+        Unify.equate st 3 left result;
+        assert_eq ~expected:None (Unify.retry st);
+        assert_eq ~expected (meta_solved st meta);
+        assert_eq ~expected (postponed st = [])
+      in
+      check None ~expected:true;
+      check (Some Nat_plus) ~expected:false);
   it
     "should preserve finally stuck arguments whose heads all occur in the \
      result" (fun () ->
@@ -1298,7 +1352,8 @@ let () =
       check chosen;
       check waits;
       equal_int ~expected:2 (List.length (postponed st)));
-  it "should preserve a projection of a finally stuck call" (fun () ->
+  it "should prune a projection of a finally stuck call" (fun () ->
+      (* Agda 2.8.0 solves [cong _ e] for [e : value (select x y) ≡ …]. *)
       let st = create () in
       let constructor, field, _ = pair st ~irrelevant:false in
       let record = (constructor_info st constructor).datatype in
@@ -1309,8 +1364,9 @@ let () =
       in
       let result = variable 2 and meta = fresh_meta st in
       Unify.equate st 3 (VFlex (meta, [ EApp projected; EApp result ])) result;
-      require (not (meta_solved st meta)) "projection gave pruning evidence";
-      equal_int ~expected:1 (List.length (postponed st)));
+      assert_eq ~expected:None (Unify.retry st);
+      require (meta_solved st meta) "the projected call kept its argument";
+      assert_eq ~expected:[] (postponed st));
   it "should infer a datatype and keep its parameter in scope" (fun () ->
       let st = create () in
       let pair = datatype_family st in

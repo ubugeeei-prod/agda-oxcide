@@ -734,43 +734,84 @@ and prune st level meta spine value =
         narrow st meta arity arguments (stack_ fun head ->
             contains st head mentioned)
         [@nontail]
-    | Rigidly_blocked_argument ->
+    | Rigidly_blocked_argument | Unsupported_argument ->
         prune_neutral_arguments st level meta spine value
-    | _ -> ()
+    | Variables _ -> ()
 
-(* A finally stuck argument cannot be inspected by pattern matching.
-   It may be dropped if a rigid variable visibly occurs in its spine
-   and is absent from the right-hand side. Keep subterms that can still
-   reduce out of the analysis, and abort pruning on a matchable argument. *)
+(* A neutral argument cannot be inspected by pattern matching: a call to
+   clauses stuck for good, a postulate or datatype application, a function
+   type, or a sort. It may be dropped if a variable absent from the
+   right-hand side occurs definitely rigidly in it. Abort pruning on a
+   matchable argument, as upstream [prune] and [hasBadRigid] do. Only an
+   application of clauses counts as finally stuck: upstream binds the
+   natural number builtins such as [_+_] as primitives, and a stuck
+   primitive is treated as matchable. *)
+and clause_neutral st head =
+  match (global st head).definition with
+  | Function { builtin = None; _ } -> true
+  | _ -> false
+
+(* Postulates and datatypes are neutral at every arity. *)
+and type_former st head =
+  match (global st head).definition with
+  | Axiom | Datatype _ -> true
+  | _ -> false
+
 and prune_neutral_arguments st level meta spine value =
   let mentioned = free_variables level (quote st level value) in
-  let rec has_missing_head found = function
-    | [] -> found
+  (* Whether a variable outside the result occurs definitely rigidly.
+     Bound variables of lambdas and function types never count. Arguments
+     of a call blocked on a metavariable or on missing clauses may still
+     disappear. Upstream calls this [rigidVarsNotContainedIn]. *)
+  let rec forbidden scope value =
+    tick st;
+    enter st;
+    let found =
+      match force st value with
+      | VRigid (head, spine) ->
+          (head < level && not (contains st head mentioned))
+          || forbidden_spine scope spine
+      | VDef (_, spine) -> forbidden_spine scope spine
+      | VBlocked (_, spine, blocker) ->
+          blocker = rigid && forbidden_spine scope spine
+      | VCon (_, fields) -> List.exists (forbidden scope) fields
+      | VLam (_, body) -> under scope body
+      | VPi (_, domain, body) -> forbidden scope domain || under scope body
+      | VSort (VUniverse sort_level | VProposition sort_level) ->
+          forbidden scope sort_level
+      | VLevel (_, atoms) ->
+          List.exists (fun (atom, _) -> forbidden scope atom) atoms
+      | VSort (VOmega _) | VLit _ | VFlex _ -> false
+    in
+    st.depth <- st.depth - 1;
+    found
+  and under scope body =
+    forbidden (scope + 1) (instantiate st body (VRigid (scope, [])))
+  and forbidden_spine scope = function
+    | [] -> false
     | EApp argument :: rest ->
-        tick st;
-        let found =
-          found
-          ||
-          match force st argument with
-          | VRigid (head, _) -> not (contains st head mentioned)
-          | _ -> false
-        in
-        has_missing_head found rest
-    | EProj _ :: _ -> false
+        forbidden scope argument || forbidden_spine scope rest
+    | EProj _ :: rest -> forbidden_spine scope rest
   in
   let rec collect (arguments @ local) arity spine @ local =
     match spine with
     | [] -> exclave_ Some (arity, arguments)
     | EApp argument :: rest -> (
         tick st;
-        match force st argument with
-        | VRigid (head, _) ->
-            let keep = contains st head mentioned in
-            exclave_ collect (keep :: arguments) (arity + 1) rest
-        | VBlocked (_, spine, blocker) when blocker = rigid ->
-            let keep = not (has_missing_head false spine) in
-            exclave_ collect (keep :: arguments) (arity + 1) rest
-        | _ -> None)
+        let keep =
+          match force st argument with
+          | VRigid (head, _) -> This (contains st head mentioned)
+          | VBlocked (head, spine, blocker)
+            when blocker = rigid && clause_neutral st head ->
+              This (not (forbidden_spine level spine))
+          | VDef (head, spine) when head <> erased && type_former st head ->
+              This (not (forbidden_spine level spine))
+          | (VPi _ | VSort _) as neutral -> This (not (forbidden level neutral))
+          | _ -> Null
+        in
+        match keep with
+        | This keep -> exclave_ collect (keep :: arguments) (arity + 1) rest
+        | Null -> None)
     | EProj _ :: _ -> None
   in
   match collect [] 0 spine with
@@ -1263,6 +1304,19 @@ let recover_blocked_suffix st level id blocker left right =
 (* Once the ordinary equations have settled, try remaining family equations
    and constructor refinements that need the typed elaboration context. *)
 let try_stuck_family st ~(recover @ local) =
+  let rec field_variables = function
+    | [] -> Some []
+    | field :: rest -> (
+        tick st;
+        match (force st field, field_variables rest) with
+        | VRigid (variable, []), Some variables -> Some (variable :: variables)
+        | _ -> None)
+  in
+  let invertible_record constructor =
+    let info = constructor_info st constructor in
+    eta_record st info.datatype
+    && not (Array.exists Fun.id (datatype_info st info.datatype).irrelevant)
+  in
   let candidate level meta spine value =
     if st.metas.(meta).kept || st.metas.(meta).frozen then false
     else
@@ -1271,16 +1325,30 @@ let try_stuck_family st ~(recover @ local) =
           match (force st argument, value) with
           | VCon (constructor, fields), VDef (data, _)
             when List.length fields = (constructor_info st constructor).fields
+                 && invertible_record constructor
                  &&
                  match (global st data).definition with
                  | Datatype _ -> true
                  | _ -> false -> (
-              (* The result of [uncurry _+_] can be [Nat] for every pair. *)
-              match invert st rest with
-              | Some (arity, map) ->
+              (* The result of [uncurry _+_] can be [Nat] for every pair.
+                 Upstream inverts a constructor of variables through its
+                 projections when the record has eta and relevant fields.
+                 Any other constructor or field can be matched on, so its
+                 equation stays postponed. *)
+              match (field_variables fields, invert st rest) with
+              | Some variables, Some (arity, map) ->
+                  (* A field variable that is also a later argument is
+                     given twice, so the solution may not mention it. *)
+                  let rec remove_fields (map @ local) = exclave_
+                    match map with
+                    | [] -> []
+                    | (key, _) :: rest when List.mem key variables ->
+                        remove_fields rest
+                    | entry :: rest -> entry :: remove_fields rest
+                  in
                   install st meta (arity + 1)
-                    (rename st meta (arity + 1) level map value)
-              | None -> false)
+                    (rename st meta (arity + 1) level (remove_fields map) value)
+              | _ -> false)
           | VRigid (source, [ EProj (field, _) ]), VPi _
             when field < 4096
                  && List.exists

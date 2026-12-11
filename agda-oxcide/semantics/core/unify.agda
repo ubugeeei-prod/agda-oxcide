@@ -443,6 +443,33 @@ cong-constant : ∀ {A : Set} {x : A} (p q r : x ≡ x) →
                 trans p q ≡ trans q p → r ≡ r
 cong-constant p q r equality = cong _ equality
 
+-- Only a call to clauses is finally stuck. Upstream binds _+_ as a
+-- primitive and treats its stuck calls as matchable, so the motive
+-- λ x → Q x _ over n + d stays unsolved and the declaration is rejected
+-- (.x/fixtures/owned/stuck_sum_motive.agda). The same motive over
+-- a clause-defined addition prunes its argument and solves the unknown.
+module StuckArguments where
+  plus : ℕ → ℕ → ℕ
+  plus zero m = m
+  plus (suc n) m = suc (plus n m)
+
+  subst : (P : ℕ → Set) {x y : ℕ} → x ≡ y → P x → P y
+  subst P refl p = p
+
+  prune-stuck-call : (n d t : ℕ) → plus n d ≡ plus d n →
+                     (Q : ℕ → ℕ → Set) → Q (plus n d) t → Q (plus d n) t
+  prune-stuck-call n d t e Q q = subst (λ x → Q x _) e q
+
+  -- An eta record constructor of variables is inverted through its
+  -- projections. A data constructor can be matched on instead, so
+  -- (.x/fixtures/owned/successor_family.agda) leaves its family open.
+  uncurry : {C : Σ ℕ (λ _ → ℕ) → Set} →
+            ((x y : ℕ) → C (x , y)) → (p : Σ ℕ (λ _ → ℕ)) → C p
+  uncurry f (x , y) = f x y
+
+  pair-sum : (x y : ℕ) → uncurry _+_ (x , y) ≡ x + y
+  pair-sum x y = refl
+
 -- An eta record result can agree with a stuck call at every field without
 -- the scrutinees agreeing. A constructor return leaves this possibility open.
 record ErasedResult : Set where
