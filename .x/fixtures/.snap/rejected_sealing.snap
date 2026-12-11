@@ -1,0 +1,8 @@
+owned/rejected/sealing/body_of_hidden.agda:10:8: typing: hidden ≡ hidden !=< hidden ≡ 2
+owned/rejected/sealing/body_of_secret.agda:10:8: typing: secret ≡ secret !=< secret ≡ 1
+owned/rejected/sealing/hidden_box.agda:9:5: typing: Constructor box is abstract, thus, not in scope here
+owned/rejected/sealing/peer_peeks.agda:11:10: typing: secret ≡ secret !=< secret ≡ 1
+owned/rejected/sealing/sealed_bottom.agda:18:8: typing: cannot decide whether the constructor refl applies: 2 ≟ hidden
+owned/rejected/sealing/sealed_injective.agda:16:10: typing: cannot decide whether the constructor refl applies: const 0 ≟ const n
+owned/rejected/sealing/sealed_split.agda:10:8: typing: cannot split on abstract data type Box
+owned/rejected/sealing/unfolded_elsewhere.agda:12:8: typing: hidden ≡ hidden !=< hidden ≡ 2
