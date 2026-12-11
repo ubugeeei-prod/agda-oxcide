@@ -1,6 +1,6 @@
 let describe, require, equal_int = Test.(describe, require, equal_int)
 let equal_string, same, raises = Test.(equal_string, same, raises)
-let invalid_argument = Test.invalid_argument
+let invalid_argument, assert_eq = Test.(invalid_argument, assert_eq)
 
 let () =
   describe "workspace" @@ fun it ->
@@ -118,4 +118,43 @@ let () =
       Workspace.change workspace document ~version:2 (Source.of_string "-- 😀\n");
       let point = Index.position (Workspace.positions document) ~offset:7 in
       equal_int ~expected:5 point.#character;
-      equal_int ~expected:0 point.#line)
+      equal_int ~expected:0 point.#line);
+  it "should reject each negative limit" (fun () ->
+      List.iter
+        (fun create -> invalid_argument (fun () -> ignore (create ())))
+        [
+          (fun () -> Workspace.create ~max_documents:(-1) ());
+          (fun () -> Workspace.create ~max_uris:(-1) ());
+          (fun () -> Workspace.create ~max_source_bytes:(-1) ());
+          (fun () -> Workspace.create ~max_total_bytes:(-1) ());
+          (fun () -> Workspace.create ~max_steps:(-1) ());
+        ]);
+  it "should validate URIs before any identity is interned" (fun () ->
+      let workspace = Workspace.create ~max_uris:1 () in
+      invalid_argument (fun () -> ignore (open_ workspace "" valid));
+      invalid_argument (fun () -> ignore (Workspace.find workspace ~uri:"\xff"));
+      let at_limit = "file:///" ^ String.make (8192 - 8) 'a' in
+      raises ~expected:"URI byte limit"
+        ~matches:(function
+          | Workspace.Resource_exhausted Workspace.Uri_bytes -> true
+          | _ -> false)
+        (fun () -> ignore (Workspace.find workspace ~uri:(at_limit ^ "a")));
+      let document = open_ workspace at_limit valid in
+      equal_string ~expected:at_limit (Workspace.uri document));
+  it "should report formatter exhaustion as a tooling resource diagnostic"
+    (fun () ->
+      let workspace = Workspace.create () in
+      let lines = String.concat "" (List.init 100_001 (fun _ -> "x \n")) in
+      let document = open_ workspace "file:///wide.agda" lines in
+      List.iter
+        (fun result ->
+          match result with
+          | Ok () -> Test.fail "formatter exhaustion succeeded"
+          | Error (diagnostic : Check.diagnostic) ->
+              assert_eq ~expected:Check.Resource diagnostic.kind;
+              equal_string ~expected:"tooling resource budget exhausted"
+                diagnostic.message)
+        [
+          Result.map ignore (Workspace.fmt document);
+          Result.map ignore (Workspace.lint document);
+        ])
