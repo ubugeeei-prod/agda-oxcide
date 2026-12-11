@@ -620,6 +620,23 @@ lift ℓ = Set ℓ
           ("Primitive.Cubical.PathP.apply", "path-apply");
           ("Builtin.Cubical.Sub.primSubOut", "sub-out");
         ]);
+  it "should render a quoted copy by its spelling and stamp" (fun () ->
+      (* Pinned Agda 2.8.0 checks this module. *)
+      let lines =
+        checked ~path:"Copies.agda"
+          {|module Copies where
+open import Agda.Builtin.Reflection
+module M where
+  postulate x : Set
+module N = M
+q : Name
+q = quote N.x
+|}
+        |> rendered |> String.split_on_char '\n'
+      in
+      require
+        (List.mem "  return name[\"Copies.N.x\" 0]" lines)
+        "missing the copied name literal");
   it "should reject invalid budget overrides" (fun () ->
       let result = checked "module Demo where\n" in
       invalid_argument (fun () ->
