@@ -468,7 +468,10 @@ let () =
               includes
           in
           let result =
-            Exec.run ~timeout:15.
+            (* The bound is for runaway checks. Pinned categories modules
+               take about five CPU seconds, and a loaded machine can stretch
+               that past fifteen seconds of wall time. *)
+            Exec.run ~timeout:60.
               ~max_output:(2 * 1024 * 1024)
               ((executable :: arguments)
               @ [ "--diagnostics"; "compact"; "--color"; "never" ]
@@ -476,7 +479,12 @@ let () =
           in
           require
             (result.status = Exec.Exited status)
-            (Printf.sprintf "expected exit %d, got diagnostics %S" status
+            (Printf.sprintf "expected exit %d, got %s with diagnostics %S"
+               status
+               (match result.status with
+               | Exec.Exited code -> "exit " ^ string_of_int code
+               | Exec.Signaled signal -> "signal " ^ string_of_int signal
+               | Exec.Timed_out -> "a timeout")
                result.stderr);
           match expectation with
           | Check (Ok count) ->
