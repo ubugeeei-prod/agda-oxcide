@@ -374,7 +374,40 @@ data D A B where
         \  c : A → D A\n\
          record R (A : Set) : Set\n\
          record R A where\n\
-        \  field x : A\n");
+        \  field x : A\n";
+      (* The definition binds only the parameters its header names, under
+         any name or [_], and must name each. Pinned Agda 2.8.0 reports
+         ExpectedBindingForParameter, or NotInScope first where the body
+         uses the declared name. *)
+      accepts
+        "data D (A : Set) : Set\n\
+         data D B where\n\
+        \  c : B → D B\n\
+         data E (A : Set) : Set\n\
+         data E _ where\n\
+        \  c : ℕ → E _\n\
+         data H {a} (A : Set a) : Set a\n\
+         data H A where\n\
+        \  c : A → H A\n\
+         record R (A : Set) : Set\n\
+         record R B where\n\
+        \  field x : B\n";
+      List.iter
+        (fun source ->
+          rejects source
+            "[ExpectedBindingForParameter] Expected binding for parameter A : \
+             Set")
+        [
+          "data D (A : Set) : Set\ndata D where\n  c : D A\n";
+          "data D (A : Set) : Set\ndata D where\n  c : D ℕ\n";
+          "record R (A : Set) : Set\nrecord R where\n  field x : A\n";
+          "data D (B A : Set) : Set\ndata D B where\n  c : D B B\n";
+          "data D {B : Set} (A : Set) : Set\ndata D {B} where\n  c : D ℕ\n";
+        ];
+      rejects "data D {A : Set} : Set\ndata D where\n  c : D {A}\n"
+        "not in scope: A";
+      rejects "data D (A : Set) : Set\ndata D _ where\n  c : D A\n"
+        "not in scope: A");
   it "should ensure that an empty datatype has no constructors" (fun () ->
       accepts
         {|

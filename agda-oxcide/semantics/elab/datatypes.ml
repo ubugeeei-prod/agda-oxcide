@@ -167,12 +167,24 @@ let untyped_parameters e (params : Parse.binding list) =
       | _ -> ())
     params
 
+(* As in Agda's [bindParameters], the definition binds only the parameters
+   its header names: a written name goes to the next parameter of its
+   visibility, a hidden parameter that is not written is bound without a
+   name, and every visible parameter must be written, by a name or [_]. *)
 let reopen_parameters e ctx id (params : Parse.binding list) token =
   let info = Option.get (datatype_of e id) in
   let names =
     List.concat_map
       (fun (binding : Parse.binding) ->
-        List.map (fun name -> binder_spelling e name) binding.names)
+        let visibility : visibility =
+          match binding.visibility with
+          | Parse.Explicit -> Explicit
+          | Parse.Implicit -> Implicit
+          | Parse.Instance -> Instance
+        in
+        List.map
+          (fun name -> (binder_spelling e name, visibility))
+          binding.names)
       params
   in
   let type_ = ref (Core.global e.core id).type_value in
@@ -193,10 +205,16 @@ let reopen_parameters e ctx id (params : Parse.binding list) token =
           if position - ctx.level < generalized then binder.name
           else
             match !names with
-            | name :: rest ->
+            | (name, visibility) :: rest when visibility = binder.visibility ->
                 names := rest;
                 name
-            | [] -> binder.name
+            | _ when binder.visibility <> Explicit -> "_"
+            | _ ->
+                fail e token
+                  (Printf.sprintf
+                     "[ExpectedBindingForParameter] Expected binding for \
+                      parameter %s : %s"
+                     binder.name (show e !inner domain))
         in
         let variable = VRigid (!inner.level, []) in
         inner :=

@@ -51,6 +51,10 @@ the coordinator with the repros `DataParams.agda` and `RecParams.agda`.
 The test counts these 69 and fails on any other disagreement. There is no
 wrong rejection.
 
+Decision 0617 binds a declared type's parameters only by its definition's
+header. With it, all 3,000 cases agree, and the test no longer counts known
+wrong acceptances.
+
 An earlier draft used `interleaved mutual`. agx refuses it as unsupported
 syntax, which gave 20 known wrong rejections in 300 cases, so the template
 now writes the same declarations without the block.
