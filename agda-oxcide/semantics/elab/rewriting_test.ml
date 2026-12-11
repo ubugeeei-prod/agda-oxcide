@@ -340,6 +340,65 @@ let () =
          \  diagonal : (x : A) → p x x ≡ x\n\
           {-# REWRITE diagonal #-}\n")
         "unsupported: a rewrite rule with a non-linear left-hand side");
+  (* Pinned Agda 2.8.0 gives each verdict below. A variable that occurs on
+     the right only below a binder is still unbound, so its rule is left out
+     and the equation stays unproved. *)
+  it "should find the right-hand side's variables below its binders" (fun () ->
+      let unbound sides =
+        let body =
+          "postulate\n  f : ℕ → ℕ → ℕ\n  F : ℕ → Set\n  bad : (m n : ℕ) → "
+          ^ sides ^ "\n{-# REWRITE bad #-}\n"
+        in
+        fatal_rejects body
+          "[RewriteVariablesNotBoundByLHS] bad is not a legal rewrite rule, \
+           since the following variables are not bound by the left hand side: \
+           n";
+        rejects ~options:rewriting
+          (relation ^ body ^ "use : (m n : ℕ) → " ^ sides ^ "\nuse m n = refl\n")
+          "!=<"
+      in
+      unbound "f m ≡ (λ k → n)";
+      unbound "F m ≡ (ℕ → F n)";
+      unbound "F m ≡ (F n → ℕ)";
+      (* The variables bound on the left may occur below binders. *)
+      accepts ~options:rewriting
+        (relation
+       ^ "postulate\n\
+         \  f : ℕ → ℕ → ℕ\n\
+         \  F : ℕ → Set\n\
+         \  shift : (m : ℕ) → f m ≡ (λ k → k + m)\n\
+         \  spread : (m : ℕ) → F (suc m) ≡ ((k : ℕ) → F (k + m))\n\
+          {-# REWRITE shift spread #-}\n\
+          five : f 2 3 ≡ 5\n\
+          five = refl\n\
+          apply : ((k : ℕ) → F (k + 2)) → F 3\n\
+          apply h = h\n"));
+  (* An omitted argument of the rule is a solved metavariable, which the
+     left-hand side matches as written: [g] at another type is left alone. *)
+  it "should match the solved implicit arguments of a rule" (fun () ->
+      let rule =
+        relation
+        ^ "postulate\n\
+          \  g : {A : Set} → A → A\n\
+          \  g-suc : (x : ℕ) → g x ≡ suc x\n\
+           {-# REWRITE g-suc #-}\n\
+           four : g 3 ≡ 4\n\
+           four = refl\n"
+      in
+      accepts ~options:rewriting rule;
+      rejects ~options:rewriting
+        (rule ^ "same : g true ≡ true\nsame = refl\n")
+        "g Bool true ≡ g Bool true !=< g Bool true ≡ true";
+      accepts ~options:rewriting
+        (relation
+       ^ "postulate\n\
+         \  g : {A : Set} → A → A\n\
+         \  g-id : {A : Set} (x : A) → g x ≡ x\n\
+          {-# REWRITE g-id #-}\n\
+          three : g 3 ≡ 3\n\
+          three = refl\n\
+          same : g true ≡ true\n\
+          same = refl\n"));
   it "should refuse rules outside the fragment it decides" (fun () ->
       let refused ?(options = rewriting) body fragment =
         rejects ~options (relation ^ body) ("unsupported: " ^ fragment)
