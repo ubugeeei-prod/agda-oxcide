@@ -34,6 +34,40 @@ f (suc n) with |} ^ pattern
          nullary field is unrelated. Agda 2.8.0 rejects both. *)
       rejects (source "suc n , n") "does not decrease";
       rejects (source "n , zero") "does not decrease");
+  it "should compare an implicit function passed on as itself" (fun () ->
+      (* [wf] is elaborated as [λ {y} → wf {_y}] against the implicit
+         function type of the field. Upstream instantiates and eta-contracts
+         the arguments of a call, so [acc wf] rebuilds the pattern. *)
+      let source argument =
+        {|
+data _≤′_ (m : ℕ) : ℕ → Set where
+  ≤′-refl : m ≤′ m
+  ≤′-step : ∀ {n} → m ≤′ n → m ≤′ suc n
+
+data Acc (x : ℕ) : Set where
+  acc : (∀ {y} → suc y ≤′ x → Acc y) → Acc x
+
+data Big (n : ℕ) : Set where
+  big : ∀ {y} → suc y ≤′ n → Big n
+
+postulate
+  mk : ∀ {n} → Big n
+  weaken : ∀ {y x} → suc y ≤′ x → suc y ≤′ x
+
+mutual
+  down : ∀ {n} → Acc n → Big n → ℕ
+  down (acc wf) (big p) = again (wf p)
+
+  again : ∀ {n} → Acc n → ℕ
+  again (acc wf) = down (acc |}
+        ^ argument ^ ") mk\n"
+      in
+      accepts (source "wf");
+      accepts (source "(λ {y} p → wf {y} p)");
+      (* A lambda that does more than pass its argument on is unrelated.
+         Agda 2.8.0 rejects it. *)
+      rejects (source "(λ p → wf (weaken p))") "does not decrease";
+      rejects (source "(λ {y} p → wf {y} (weaken p))") "does not decrease");
   it "should look through a let definition as upstream substitutes it"
     (fun () ->
       accepts

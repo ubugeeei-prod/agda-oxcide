@@ -213,6 +213,18 @@ let occurs count index body =
   in
   go 0 body
 
+(* Upstream instantiates and eta-contracts every argument of a call before
+   comparing it ([etaContract] in [Agda.Termination.TermCheck]). An
+   implicit function passed on, as [wf] in [acc wf] with
+   [wf : ∀ {y} → y < x → Acc y], is elaborated as [λ {y} → wf {y}], which
+   contracts back to [wf]. *)
+let rec eta_contract = function
+  | Lam (binder, body) -> (
+      match eta_contract body with
+      | App (fn, Var 0) when not (occurs 1 0 fn) -> shift 0 (-1) fn
+      | body -> Lam (binder, body))
+  | term -> term
+
 let rec inline_body count = function
   | Bind rest -> inline_body (count + 1) rest
   | Body body -> Some (count, body)
@@ -791,7 +803,13 @@ let check e group =
     | Proj (record, field, projection) ->
         projected env record field projection ~canonical:false
     | Def id when Ids.mem e.session.inline id -> look_through env term
-    | Def _ | Lam _ | Pi _ | Sort _ -> opaque
+    | Lam _ -> (
+        match
+          eta_contract (Core.instantiate_solved core (List.length env) term)
+        with
+        | Lam _ -> opaque
+        | contracted -> shape env contracted)
+    | Def _ | Pi _ | Sort _ -> opaque
   (* An argument is compared through the functions looked through as
      INLINE, as their calls are. *)
   and look_through env term =
