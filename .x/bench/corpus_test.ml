@@ -20,81 +20,6 @@ let mock_checker () =
         Printf.eprintf "%s: internal failure\n" file;
         exit 70
 
-let write path content =
-  Out_channel.with_open_bin path (fun channel -> output_string channel content)
-
-let read path = In_channel.with_open_bin path In_channel.input_all |> Json.parse
-let field name object_ = Option.get (Json.member object_ name)
-let integer name object_ = Option.get (Json.integer (field name object_))
-
-let text name object_ =
-  match field name object_ with
-  | Json.String value -> value
-  | _ -> fail ("expected string for " ^ name)
-
-let command arguments =
-  let result = Exec.run arguments in
-  require (result.status = Exec.Exited 0) (result.stdout ^ result.stderr);
-  String.trim result.stdout
-
-let with_fixture sources action =
-  Exec.with_directory (fun directory ->
-      let previous = Sys.getcwd () in
-      Unix.chdir directory;
-      Fun.protect
-        ~finally:(fun () -> Unix.chdir previous)
-        (fun () ->
-          let git args =
-            command ("git" :: "-c" :: "core.hooksPath=/dev/null" :: args)
-          in
-          let commit command =
-            ignore
-              (command
-                 [
-                   "-c";
-                   "user.email=fixture@example.invalid";
-                   "-c";
-                   "user.name=Fixture";
-                   "commit";
-                   "--no-gpg-sign";
-                   "--no-verify";
-                   "-qm";
-                   "fixture";
-                 ])
-          in
-          let path = ".x/fixtures/git/example" in
-          List.iter
-            (fun path -> Unix.mkdir path 0o700)
-            [ ".x"; ".x/fixtures"; ".x/fixtures/git"; path; path ^ "/src" ];
-          ignore (git [ "init"; "-q"; "--template=" ]);
-          let fixture args = git ([ "-C"; path ] @ args) in
-          ignore (fixture [ "init"; "-q"; "--template=" ]);
-          List.iter
-            (fun name -> write (Filename.concat path name) "")
-            ("outside.agda" :: "src/input.txt" :: sources);
-          ignore (fixture [ "add"; "." ]);
-          commit fixture;
-          let revision = fixture [ "rev-parse"; "HEAD" ] in
-          ignore
-            (git
-               [
-                 "update-index";
-                 "--add";
-                 "--cacheinfo";
-                 "160000," ^ revision ^ "," ^ path;
-               ]);
-          let document =
-            Printf.sprintf
-              {|{"schema":1,"fixtures":[{"name":"example","path":"%s","release":"test","revision":"%s","coverage_roots":["src"],"include":["%s/src"]}]}|}
-              path revision path
-          in
-          write ".x/fixtures/manifest.json" document;
-          ignore (git [ "add"; ".x/fixtures/manifest.json" ]);
-          commit git;
-          let executable = Filename.concat directory "checker" in
-          Unix.symlink self executable;
-          action executable revision path))
-
 let () =
   mock_checker ();
   describe "corpus" @@ fun it ->
@@ -113,6 +38,84 @@ let () =
       check (Exited 70) "" "internal error" "internal";
       check (Signaled Sys.sigkill) "" "" "process_failure";
       check Timed_out "" "" "timeout");
+  (* Fixture repositories and their reports, for the cases below. *)
+  let write path content =
+    Out_channel.with_open_bin path (fun channel ->
+        output_string channel content)
+  in
+  let read path =
+    In_channel.with_open_bin path In_channel.input_all |> Json.parse
+  in
+  let field name object_ = Option.get (Json.member object_ name) in
+  let integer name object_ = Option.get (Json.integer (field name object_)) in
+  let text name object_ =
+    match field name object_ with
+    | Json.String value -> value
+    | _ -> fail ("expected string for " ^ name)
+  in
+  let command arguments =
+    let result = Exec.run arguments in
+    require (result.status = Exec.Exited 0) (result.stdout ^ result.stderr);
+    String.trim result.stdout
+  in
+  let with_fixture sources action =
+    Exec.with_directory (fun directory ->
+        let previous = Sys.getcwd () in
+        Unix.chdir directory;
+        Fun.protect
+          ~finally:(fun () -> Unix.chdir previous)
+          (fun () ->
+            let git args =
+              command ("git" :: "-c" :: "core.hooksPath=/dev/null" :: args)
+            in
+            let commit command =
+              ignore
+                (command
+                   [
+                     "-c";
+                     "user.email=fixture@example.invalid";
+                     "-c";
+                     "user.name=Fixture";
+                     "commit";
+                     "--no-gpg-sign";
+                     "--no-verify";
+                     "-qm";
+                     "fixture";
+                   ])
+            in
+            let path = ".x/fixtures/git/example" in
+            List.iter
+              (fun path -> Unix.mkdir path 0o700)
+              [ ".x"; ".x/fixtures"; ".x/fixtures/git"; path; path ^ "/src" ];
+            ignore (git [ "init"; "-q"; "--template=" ]);
+            let fixture args = git ([ "-C"; path ] @ args) in
+            ignore (fixture [ "init"; "-q"; "--template=" ]);
+            List.iter
+              (fun name -> write (Filename.concat path name) "")
+              ("outside.agda" :: "src/input.txt" :: sources);
+            ignore (fixture [ "add"; "." ]);
+            commit fixture;
+            let revision = fixture [ "rev-parse"; "HEAD" ] in
+            ignore
+              (git
+                 [
+                   "update-index";
+                   "--add";
+                   "--cacheinfo";
+                   "160000," ^ revision ^ "," ^ path;
+                 ]);
+            let document =
+              Printf.sprintf
+                {|{"schema":1,"fixtures":[{"name":"example","path":"%s","release":"test","revision":"%s","coverage_roots":["src"],"include":["%s/src"]}]}|}
+                path revision path
+            in
+            write ".x/fixtures/manifest.json" document;
+            ignore (git [ "add"; ".x/fixtures/manifest.json" ]);
+            commit git;
+            let executable = Filename.concat directory "checker" in
+            Unix.symlink self executable;
+            action executable revision path))
+  in
   it "should report tracked sources in order and refuse modified inputs"
     (fun () ->
       with_fixture [ "src/B.agda"; "src/A.agda" ]
