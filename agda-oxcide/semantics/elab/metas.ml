@@ -446,50 +446,6 @@ let recursive_input e obligation id outer recursive result =
       | _ -> None)
   | _ -> None
 
-(* Every viable input constructor must either produce a positive natural
-   or be the uniquely determined input that produces zero. A stuck result
-   does not exclude the constructor. *)
-let recover_zero_input e (obligation : obligation) id outer =
-  let core = e.core and ctx = obligation.obligation_ctx in
-  let exception Ambiguous in
-  match (Core.global core id).definition with
-  | Function { tree = Some _; builtin = None; _ }
-    when List.for_all (function EApp _ -> true | EProj _ -> false) outer -> (
-      match
-        Indices.cases_of_type e ctx ~flexible:ctx.level
-          obligation.obligation_type
-      with
-      | Some (data, cases) -> (
-          match datatype_of e data with
-          | Some { record = false; _ } -> (
-              let fn =
-                List.fold_left (Core.apply core)
-                  (VDef (id, []))
-                  (arguments_of_spine outer)
-              in
-              let add_candidate found (_, fields, outcome) =
-                Core.tick core;
-                match outcome with
-                | Indices.Excluded -> found
-                | Indices.Undecided _ -> raise Ambiguous
-                | Indices.Refined (inner, input) -> (
-                    match Core.force core (Core.apply core fn input) with
-                    | VLit (Nat 0) ->
-                        if
-                          found = None
-                          && List.for_all not (take fields inner.bound)
-                        then Some input
-                        else raise Ambiguous
-                    | VLit (Nat n) when n > 0 -> found
-                    | VCon (head, [ _ ]) when head = core.nat_suc -> found
-                    | _ -> raise Ambiguous)
-              in
-              try Array.fold_left add_candidate None cases
-              with Ambiguous -> None)
-          | _ -> None)
-      | None -> None)
-  | _ -> None
-
 let obligation_for e level meta unknown =
   List.find_opt
     (fun obligation ->
@@ -642,8 +598,6 @@ let recover_constructor e level blocked result =
         | None -> false
       in
       match result with
-      | VLit (Nat 0) ->
-          recover (fun obligation -> recover_zero_input e obligation id outer)
       | VCon (_, [ previous ]) -> (
           match Core.force core previous with
           | VBlocked (other, recursive, blocker)
