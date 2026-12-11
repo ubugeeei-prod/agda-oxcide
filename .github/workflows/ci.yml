@@ -104,6 +104,7 @@ jobs:
         if: matrix.arch == 'x64' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           AGX_BENCH_RUNNER: ${{ matrix.runner }}
+          AGX_BENCH_SUITE: general
         run: nix run .#x -- benchmark .tools/check_logs/benchmarks
       - name: Retain verification evidence
         if: always()

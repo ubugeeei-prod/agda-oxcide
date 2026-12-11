@@ -154,20 +154,22 @@ function collect(agx, performance, output) {
   if (process.platform !== "darwin" && process.platform !== "linux") {
     throw new Error("benchmark collection supports Linux and macOS");
   }
+  const suite = process.env.AGX_BENCH_SUITE ?? "all";
+  if (!["all", "general", "lsp"].includes(suite)) {
+    throw new Error("AGX_BENCH_SUITE must be all, general, or lsp");
+  }
+  const generalSuites = suite !== "lsp" ? Object.entries(suites) : [];
+  const lspArguments = suite !== "general"
+    ? ["bench-lsp", agx, "--runs", "31", "--warmup", "5"]
+    : null;
   const revision = run("git", ["rev-parse", "HEAD"], { cwd: repository }).stdout.trim();
   const dirty = Boolean(run("git", ["status", "--porcelain"], { cwd: repository }).stdout.trim());
   const started = new Date().toISOString();
   mkdirSync(output, { recursive: true });
   const directory = mkdtempSync(join(output, `${started.replace(/[:.]/g, "")}-${revision.slice(0, 12)}-`));
-  const generated = join(directory, "dependent128.agda");
-  writeFileSync(generated, run(performance, ["fixture"]).stdout);
-  const fixtures = {
-    cli_identity: { path: join(repository, ".x/fixtures/owned/identity.agda"), declarations: 2 },
-    cli_dependent_128: { path: generated, declarations: 128 },
-  };
-  const lspArguments = ["bench-lsp", agx, "--runs", "31", "--warmup", "5"];
   const metadata = {
     schema: 1,
+    suite,
     revision,
     dirty,
     started_utc: started,
@@ -183,35 +185,48 @@ function collect(agx, performance, output) {
     binary_sha256: { agx: sha256(readFileSync(agx)), performance: sha256(readFileSync(performance)) },
     ocamlrunparam: process.env.OCAMLRUNPARAM,
     camlrunparam: process.env.CAMLRUNPARAM,
-    cli_warmup: cliWarmup,
-    cli_runs: cliRuns,
-    cli_cpu_resolution_ns: 10_000_000,
-    cli_resource_sample: "separate process paired with each direct wall sample",
     suite_arguments: {
-      ...Object.fromEntries(Object.entries(suites).map(([name, suite]) => [name, suite.args])),
-      lsp_io: lspArguments,
+      ...Object.fromEntries(generalSuites.map(([name, suite]) => [name, suite.args])),
+      ...(lspArguments ? { lsp_io: lspArguments } : {}),
     },
-    edited_fixture_sha256: sha256(run(performance, ["fixture", "edited"]).stdout),
-    fixtures: Object.fromEntries(Object.entries(fixtures).map(([name, fixture]) => {
-      const bytes = readFileSync(fixture.path);
-      return [name, { bytes: bytes.length, sha256: sha256(bytes), declarations: fixture.declarations }];
-    })),
   };
+  const fixtures = {};
+  if (generalSuites.length > 0) {
+    const generated = join(directory, "dependent128.agda");
+    writeFileSync(generated, run(performance, ["fixture"]).stdout);
+    fixtures.cli_identity = { path: join(repository, ".x/fixtures/owned/identity.agda"), declarations: 2 };
+    fixtures.cli_dependent_128 = { path: generated, declarations: 128 };
+    Object.assign(metadata, {
+      cli_warmup: cliWarmup,
+      cli_runs: cliRuns,
+      cli_cpu_resolution_ns: 10_000_000,
+      cli_resource_sample: "separate process paired with each direct wall sample",
+      edited_fixture_sha256: sha256(run(performance, ["fixture", "edited"]).stdout),
+      fixtures: Object.fromEntries(Object.entries(fixtures).map(([name, fixture]) => {
+        const bytes = readFileSync(fixture.path);
+        return [name, { bytes: bytes.length, sha256: sha256(bytes), declarations: fixture.declarations }];
+      })),
+    });
+  }
   writeFileSync(join(directory, "metadata.json"), JSON.stringify(metadata, null, 2) + "\n");
-  const cli = sampleCli(agx, fixtures);
-  writeFileSync(join(directory, "cli.csv"), cli);
   const sections = [
     `## agx benchmarks for \`${revision.slice(0, 12)}\` (${os.arch()}, release)`,
-    summarize("Fresh CLI processes after file warmup", cli, true),
   ];
-  for (const [name, suite] of Object.entries(suites)) {
+  if (generalSuites.length > 0) {
+    const cli = sampleCli(agx, fixtures);
+    writeFileSync(join(directory, "cli.csv"), cli);
+    sections.push(summarize("Fresh CLI processes after file warmup", cli, true));
+  }
+  for (const [name, suite] of generalSuites) {
     const csv = run(performance, suite.args).stdout;
     writeFileSync(join(directory, `${name}.csv`), csv);
     sections.push(summarize(suite.title, csv));
   }
-  const lsp = run(performance, lspArguments).stdout;
-  writeFileSync(join(directory, "lsp_io.csv"), lsp);
-  sections.push(summarizeLsp(lsp));
+  if (lspArguments) {
+    const lsp = run(performance, lspArguments).stdout;
+    writeFileSync(join(directory, "lsp_io.csv"), lsp);
+    sections.push(summarizeLsp(lsp));
+  }
   const report = sections.join("\n\n") + "\n";
   writeFileSync(join(directory, "summary.md"), report);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, report);

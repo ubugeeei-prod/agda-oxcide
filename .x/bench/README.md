@@ -270,10 +270,15 @@ another destination outside tracked source directories.
 | `lsp_io.csv` | One framed request and its response per sample, after warmup | Request and response bytes |
 | `small.csv` | One batch per primitive or 1–4 declaration source-check workload | OCaml heap bytes allocated per operation |
 
-The x64 verification job collects the same suite after checks on successful
-pushes and manual CI runs on `main`. The job summary shows the medians and p95,
-and the `verification-x64-<sha>` artifact retains raw samples, toolchain, runner
-environment, and fixture identities for 30 days. PR CI runs the benchmark's
+The x64 verification job uses `AGX_BENCH_SUITE=general` to collect the CLI,
+in-process and edit benchmarks after verification on pushes and manual CI
+runs on `main`. The independent [LSP I/O benchmark workflow](../../.github/workflows/lsp_io.yml)
+runs on pushes to `main` and on manual dispatch. It uses
+`AGX_BENCH_SUITE=lsp` to collect only the LSP measurements.
+
+The job summaries show the medians and p95. The `verification-x64-<sha>`
+and `lsp-io-<sha>` artifacts retain raw samples and run metadata for 30 days.
+The default local collector runs both suites. PR CI runs the benchmark's
 correctness smoke test. Full sampling has no timing threshold.
 
 The CLI runs with the OS page cache warmed normally. The resource measurement
