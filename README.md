@@ -94,6 +94,10 @@ For a 49-clause function under 4,096 outer parameters, skipping the
 termination walk for call-free bodies reduced agx's median source check
 from 1.74 s to 64–65 ms. [Timing conditions and samples](.x/bench/history/2026_12_11_termination_scan/README.md)
 
+For a recursive function under the same 4,096-parameter telescope, direct
+slot lookup reduced agx's median source check from 2.33–2.36 s to 1.23 s.
+[Timing conditions and samples](.x/bench/history/2026_12_11_recursive_branch_slots/README.md)
+
 For an 8 MiB ASCII string literal, formatting fell from 64 ms to
 9–10 ms with byte-identical output. The isolated lexer was 16.4–16.6
 times faster on the same source. [Timing conditions and samples](.x/bench/history/2026_12_11_text_literals/README.md)

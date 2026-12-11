@@ -95,6 +95,32 @@ let[@zero_alloc strict] rec may_call (functions @ local) (term @ local) =
       may_call functions body
   | Var _ | Con _ | Lit _ | Sort (Omega _) -> false
 
+external make_slots : int -> value -> value array @ local @@ portable
+  = "%makearray_dynamic"
+
+let refresh_environment core size env =
+  let slots = make_slots size (VDef (Core.erased, [])) in
+  let rec fill (slots @ local) index = function
+    | [] -> ()
+    | value :: rest ->
+        slots.(index) <- value;
+        fill slots (index + 1) rest
+  in
+  let[@tail_mod_cons] rec refresh (slots @ local) = function
+    | [] -> []
+    | value :: rest ->
+        let value =
+          match value with
+          | VRigid (level, []) ->
+              Core.tick core;
+              slots.(size - 1 - level)
+          | _ -> Core.eval core env (Core.quote core size value)
+        in
+        value :: refresh slots rest
+  in
+  fill slots 0 env;
+  refresh slots env [@nontail]
+
 (* Check a group of mutually recursive functions. Each recursive call found in
    a case-tree leaf is compared with the caller's parameter patterns; the call
    graph is then closed and inspected by the size-change library. *)
@@ -256,9 +282,7 @@ let check e group =
           let env = update 0 env refinements in
           let env =
             if refresh || refinements <> [] then
-              List.map
-                (fun value -> Core.eval core env (Core.quote core size value))
-                env
+              refresh_environment core size env
             else env
           in
           walk caller subtree env size parameters
