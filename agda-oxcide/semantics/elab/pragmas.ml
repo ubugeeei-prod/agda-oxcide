@@ -247,6 +247,35 @@ let primitive e token name expected =
     Core.convertible e.core 0 (Core.global e.core id).type_value
       (Core.eval e.core [] type_)
   in
+  let injective conversion =
+    let label, source_key, conversion_key, operation =
+      match conversion with
+      | Word_to_nat_injective ->
+          ("Word64", "WORD64", "WORD64TONAT", Word_operation Word_to_nat)
+      | Char_to_nat_injective ->
+          ("Char", "CHAR", "CHARTONAT", Text_operation Char_to_nat)
+    in
+    let source = known source_key and nat = known "NATURAL" in
+    let to_nat =
+      match builtin e conversion_key with
+      | Some id
+        when (Core.global e.core id).definition = Primitive operation
+             && has_type id (arrow source nat) ->
+          id
+      | _ -> fail e token (name ^ " needs the checked " ^ label ^ " conversion")
+    in
+    let equality, refl = primitive_identity e token name in
+    let eq type_ left right =
+      let set_zero = App (Def equality, Def Core.level_zero) in
+      App (App (App (set_zero, type_), left), right)
+    in
+    let convert index = App (Def to_nat, Var index) in
+    let evidence = eq nat (convert 1) (convert 0) in
+    let result = eq source (Var 2) (Var 1) in
+    validate
+      (arrow source (arrow source (arrow evidence result)))
+      (Nat_conversion_injective (conversion, refl))
+  in
   let two_constructors name fields absent_type present_type =
     let data = builtin_id name in
     let info = Core.datatype_info e.core data in
@@ -330,32 +359,10 @@ let primitive e token name expected =
       validate
         (arrow (known "NATURAL") (known "WORD64"))
         (Word_operation Word_from_nat)
-  | "primWord64ToNatInjective" ->
-      let word = known "WORD64" and nat = known "NATURAL" in
-      let to_nat =
-        match builtin e "WORD64TONAT" with
-        | Some id
-          when (Core.global e.core id).definition
-               = Primitive (Word_operation Word_to_nat)
-               && has_type id (arrow word nat) ->
-            id
-        | _ -> fail e token (name ^ " needs the checked Word64 conversion")
-      in
-      let equality, refl = primitive_identity e token name in
-      let eq type_ left right =
-        List.fold_left
-          (fun fn arg -> App (fn, arg))
-          (Def equality)
-          [ Def Core.level_zero; type_; left; right ]
-      in
-      let convert index = App (Def to_nat, Var index) in
-      let evidence = eq nat (convert 1) (convert 0) in
-      let result = eq word (Var 2) (Var 1) in
-      validate
-        (arrow word (arrow word (arrow evidence result)))
-        (Word_operation (Word_to_nat_injective refl))
+  | "primWord64ToNatInjective" -> injective Word_to_nat_injective
   | "primCharToNat" ->
       operation Char_to_nat (arrow (known "CHAR") (known "NATURAL"))
+  | "primCharToNatInjective" -> injective Char_to_nat_injective
   | "primNatToChar" ->
       operation Nat_to_char (arrow (known "NATURAL") (known "CHAR"))
   | "primCharEquality" ->

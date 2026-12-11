@@ -186,6 +186,19 @@ primitive
   primToUpper primToLower : Char → Char
 |}
 
+let char_properties =
+  {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
+
+module Agda.Builtin.Char.Properties where
+
+open import Agda.Builtin.Char
+open import Agda.Builtin.Equality
+
+primitive
+  primCharToNatInjective :
+    ∀ a b → primCharToNat a ≡ primCharToNat b → a ≡ b
+|}
+
 let string =
   {|{-# OPTIONS --cubical-compatible --safe --no-sized-types --no-guardedness #-}
 
@@ -306,6 +319,7 @@ let modules =
     ("Agda.Builtin.Sigma", sigma);
     ("Agda.Builtin.Strict", strict);
     ("Agda.Builtin.Char", char);
+    ("Agda.Builtin.Char.Properties", char_properties);
     ("Agda.Builtin.String", string);
     ("Agda.Builtin.Int", int);
     ("Agda.Builtin.Word", word);

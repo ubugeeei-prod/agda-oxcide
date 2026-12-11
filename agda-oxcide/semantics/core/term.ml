@@ -123,11 +123,8 @@ type builtin =
 
 type strict = Force | Force_lemma of int
 type text_kind = Character_type | String_type
-
-type word_operation =
-  | Word_to_nat
-  | Word_from_nat
-  | Word_to_nat_injective of int
+type word_operation = Word_to_nat | Word_from_nat
+type nat_conversion = Word_to_nat_injective | Char_to_nat_injective
 
 type character_property =
   | Lower
@@ -169,6 +166,7 @@ type primitive =
   | Text_operation of text_operation
   | Word_type
   | Word_operation of word_operation
+  | Nat_conversion_injective of nat_conversion * int
 
 type function_ = {
   mutable tree : tree option;

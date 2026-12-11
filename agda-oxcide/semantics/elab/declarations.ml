@@ -120,8 +120,12 @@ and declare_one e ctx (declaration : Parse.declaration) =
                       in
                       let id = add_function e ctx name term in
                       (Core.global e.core id).definition <- definition;
-                      if definition = Primitive (Word_operation Word_to_nat)
-                      then happened e (Interface.Bound ("WORD64TONAT", id));
+                      (match definition with
+                      | Primitive (Word_operation Word_to_nat) ->
+                          happened e (Interface.Bound ("WORD64TONAT", id))
+                      | Primitive (Text_operation Char_to_nat) ->
+                          happened e (Interface.Bound ("CHARTONAT", id))
+                      | _ -> ());
                       declare e name (global_entity id 0 0))
                     names
               | _ ->

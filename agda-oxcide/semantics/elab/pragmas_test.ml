@@ -410,6 +410,48 @@ neutral : (w : Word64) (p : primWord64ToNat w ≡ primWord64ToNat w) →
 neutral w p = refl
 |}
         "!=<");
+  it "should validate character injectivity against its registered conversion"
+    (fun () ->
+      let options = "{-# OPTIONS --safe --without-K #-}\n" in
+      accepts ~options ~bare:true
+        {|
+open import Agda.Builtin.Char renaming (primCharToNat to code)
+open import Agda.Builtin.Equality
+primitive
+  primCharToNatInjective : ∀ a b → code a ≡ code b → a ≡ b
+|};
+      rejects ~options ~bare:true
+        {|
+open import Agda.Builtin.Char
+open import Agda.Builtin.Equality
+primitive primCharToNatInjective : Char → Char
+|}
+        "primCharToNatInjective does not have the type of the primitive";
+      rejects ~options ~bare:true
+        {|
+open import Agda.Builtin.Nat
+open import Agda.Builtin.Word using ()
+open import Agda.Builtin.Equality
+primitive primCharType : Set
+Char = primCharType
+{-# BUILTIN CHAR Char #-}
+primCharToNat : Char → Nat
+primCharToNat _ = 0
+primitive
+  primCharToNatInjective : ∀ a b → primCharToNat a ≡ primCharToNat b → a ≡ b
+|}
+        "primCharToNatInjective needs the checked Char conversion");
+  it "should keep character injectivity stuck on neutral proofs" (fun () ->
+      rejects ~options:"{-# OPTIONS --safe --without-K #-}\n" ~bare:true
+        {|
+open import Agda.Builtin.Char
+open import Agda.Builtin.Char.Properties
+open import Agda.Builtin.Equality
+neutral : (c : Char) (p : primCharToNat c ≡ primCharToNat c) →
+  primCharToNatInjective c c p ≡ refl
+neutral c p = refl
+|}
+        "!=<");
   it "should reject malformed integer and equality representations" (fun () ->
       let integer = "data I : Set where\n  pos neg : N → I\n" in
       let bind = "{-# BUILTIN INTEGER I #-}\n" in

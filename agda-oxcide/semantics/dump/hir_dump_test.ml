@@ -209,12 +209,13 @@ answer = 42
       require
         (List.mem "  return 42" (String.split_on_char '\n' text))
         "the definition body did not retain the natural literal");
-  it "should render checked Word64 primitives and solved word literals"
+  it "should render checked conversion primitives and solved word literals"
     (fun () ->
       let lines =
         checked
           {|
 module Words where
+open import Agda.Builtin.Char.Properties
 open import Agda.Builtin.Word
 open import Agda.Builtin.Word.Properties
 open import Agda.Builtin.Equality
@@ -233,6 +234,7 @@ same = refl
           "= word64-from-nat";
           "= word64-to-nat";
           "= word64-to-nat-injective[#Agda.Builtin.Equality.refl]";
+          "= char-to-nat-injective[#Agda.Builtin.Equality.refl]";
           "= word64[4294967296]";
         ]);
   it "should snapshot literal branches, scoped bindings, and solved values"

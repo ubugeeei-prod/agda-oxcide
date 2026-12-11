@@ -253,6 +253,8 @@ and apply_definition st id definition arguments =
       | Strict strict, _ -> apply_strict st id strict arguments
       | Text_operation operation, _ -> apply_text st id operation arguments
       | Word_operation operation, _ -> apply_word st id operation arguments
+      | Nat_conversion_injective (_, refl), _ ->
+          apply_injective st id refl arguments
       | _ -> VDef (id, spine_of arguments))
   | Axiom | Datatype _ -> VDef (id, spine_of arguments)
   | Constructor _ -> raise (Internal "constructor used as a definition")
@@ -396,18 +398,8 @@ and apply_text st id operation arguments =
   | _ -> VDef (id, spine_of arguments)
 
 and apply_word st id operation arguments =
-  let blocked = function
-    | VFlex (meta, _) | VBlocked (_, _, meta) ->
-        VBlocked (id, spine_of arguments, meta)
-    | _ -> VBlocked (id, spine_of arguments, rigid)
-  in
-  match (operation, arguments) with
-  | Word_to_nat_injective refl, [ _; _; proof ] -> (
-      tick st;
-      match force st proof with
-      | VCon (constructor, []) when constructor = refl -> VCon (refl, [])
-      | proof -> blocked proof)
-  | (Word_from_nat | Word_to_nat), [ input ] -> (
+  match arguments with
+  | [ input ] -> (
       tick st;
       match (operation, force st input) with
       | Word_from_nat, VLit (Nat number) ->
@@ -416,8 +408,22 @@ and apply_word st id operation arguments =
       | Word_to_nat, VLit (Word { high; low }) ->
           if high > max_int lsr 32 then raise (Resource_exhausted Literal);
           VLit (Nat ((high lsl 32) lor low))
-      | _, input -> blocked input)
+      | _, input -> blocked_primitive id arguments input)
   | _ -> VDef (id, spine_of arguments)
+
+and apply_injective st id refl arguments =
+  match arguments with
+  | [ _; _; proof ] -> (
+      tick st;
+      match force st proof with
+      | VCon (constructor, []) when constructor = refl -> VCon (refl, [])
+      | proof -> blocked_primitive id arguments proof)
+  | _ -> VDef (id, spine_of arguments)
+
+and blocked_primitive id arguments = function
+  | VFlex (meta, _) | VBlocked (_, _, meta) ->
+      VBlocked (id, spine_of arguments, meta)
+  | _ -> VBlocked (id, spine_of arguments, rigid)
 
 and string_from_list st { nil; cons } value =
   let rec write output value =
