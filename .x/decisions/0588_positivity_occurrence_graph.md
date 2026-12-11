@@ -148,5 +148,9 @@ and agda-categories workloads
   there. `data D : Set; H : Bool → Set; H true = D; H false = D → ⊥;
   data D where c : H true → D` is accepted; Agda rejects it. Keeping the
   written type belongs to datatype elaboration.
-- The specification in `positivity.agda` still models three occurrences
-  and reachability. It should model the six-element semiring.
+- The `Semiring` section of `positivity.agda` states `plus` and `times`
+  as `positivity.ml` writes them, proves the semiring laws, and proves that
+  the sum over walks is bad exactly when some walk is. These are
+  specification proofs about the semiring. They do not cover how edges
+  are read off constructor types, so they are not a refinement proof of
+  the graph search.
