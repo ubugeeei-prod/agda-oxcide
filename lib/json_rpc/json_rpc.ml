@@ -50,39 +50,43 @@ let header_field text =
   ( String.lowercase_ascii (String.sub text 0 colon),
     String.sub text (colon + 1) (String.length text - colon - 1) )
 
+(* One CRLF-terminated header line without its line end. [header] is reused
+   line scratch, and [consumed] counts bytes against the 8 KiB budget shared by
+   every line of a frame. EOF before a frame's first byte ends the stream. *)
+let header_line next_byte header consumed =
+  let length = ref 0 in
+  let complete = ref false in
+  while not !complete do
+    if !consumed = 8192 then fail "message header byte budget exhausted";
+    let byte =
+      try next_byte ()
+      with End_of_file ->
+        if !consumed = 0 then raise End_of_file
+        else fail "truncated message header"
+    in
+    incr consumed;
+    if !length > 0 && Bytes.get header (!length - 1) = '\r' && byte <> '\n' then
+      fail "bare carriage return in message header";
+    if byte = '\n' then (
+      if !length = 0 || Bytes.get header (!length - 1) <> '\r' then
+        fail "message headers require CRLF";
+      decr length;
+      complete := true)
+    else (
+      if
+        byte <> '\r' && byte <> '\t'
+        && (Char.code byte < 32 || Char.code byte > 126)
+      then fail "invalid message header byte";
+      Bytes.set header !length byte;
+      incr length)
+  done;
+  Bytes.sub_string header 0 !length
+
 let read_length ?(max_bytes = 16 * 1024 * 1024) next_byte =
   if max_bytes < 0 then invalid_arg "Json_rpc.read_length: negative limit";
   let header = Bytes.create 8192 in
   let consumed = ref 0 in
-  let line () =
-    let length = ref 0 in
-    let complete = ref false in
-    while not !complete do
-      if !consumed = 8192 then fail "message header byte budget exhausted";
-      let byte =
-        try next_byte ()
-        with End_of_file ->
-          if !consumed = 0 then raise End_of_file
-          else fail "truncated message header"
-      in
-      incr consumed;
-      if !length > 0 && Bytes.get header (!length - 1) = '\r' && byte <> '\n'
-      then fail "bare carriage return in message header";
-      if byte = '\n' then (
-        if !length = 0 || Bytes.get header (!length - 1) <> '\r' then
-          fail "message headers require CRLF";
-        decr length;
-        complete := true)
-      else (
-        if
-          byte <> '\r' && byte <> '\t'
-          && (Char.code byte < 32 || Char.code byte > 126)
-        then fail "invalid message header byte";
-        Bytes.set header !length byte;
-        incr length)
-    done;
-    Bytes.sub_string header 0 !length
-  in
+  let line () = header_line next_byte header consumed in
   let rec headers count length content_type text =
     if text = "" then length
     else (
