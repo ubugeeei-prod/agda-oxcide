@@ -96,6 +96,16 @@ means there is no solution to compare. Instance fuzzing found the case
 (third family, seed 20); `rejected/instances/unfolded_same_solution.agda`
 records it.
 
+## Ambiguous instance names
+
+A name that two openings bring is ambiguous in scope, and Agda keeps each
+meaning a candidate. agx matched only a scope entry that named one
+definition, so with `open Q qv` at the top and `where open Q qq` in a
+clause, the top-level copy of `field instance q` was no candidate and the
+goal was solved by another instance; pinned Agda lists `i1`, `q`, and `q`
+and leaves the goal unsolved. Each meaning of an ambiguous entry now makes
+its definition visible (third fuzzing family, seed 563).
+
 ## Evidence
 
 - Feature cases `ch38/ex21_parameterized_instances` (accept) and

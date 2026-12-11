@@ -1464,4 +1464,22 @@ t x = c x
           \  i1 = record { c = λ _ → " ^ body ^ " }\np0 : C ℕ\np0 = it\n"
       in
       rejects (program "1") "Failed to solve the following constraints";
-      rejects (program "2") "Failed to solve the following constraints")
+      rejects (program "2") "Failed to solve the following constraints");
+  it "should take every meaning of an ambiguous instance name" (fun () ->
+      (* The [q] of [open Q qv] and that of [open Q qq] are both in scope,
+         as is [i1]: pinned Agda lists all three as candidates. *)
+      let program extra =
+        "record C (A : Set) : Set where\n\
+        \  field c : A → ℕ\n\
+         open C {{...}}\n\
+         record Q (A : Set) : Set where\n\
+        \  field instance q : C A\n\
+         qv : Q Bool\n\
+         qv = record { q = record { c = λ _ → 4 } }\n\
+         open Q qv\n" ^ extra
+        ^ "p0 : Q Bool → ℕ\np0 qq = c true\n  where open Q qq\n"
+      in
+      rejects
+        (program "instance\n  i1 : C Bool\n  i1 = record { c = λ _ → 2 }\n")
+        "candidates q, i1, q qq";
+      rejects (program "") "candidates q, q qq")

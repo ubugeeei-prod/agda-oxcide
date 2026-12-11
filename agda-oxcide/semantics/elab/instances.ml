@@ -50,14 +50,17 @@ exception Visible of int
    A visible candidate comes with the number of context variables its entry
    applies it to: within the parameterized module that declares it, the
    module's parameters, as Agda's [freeVarsToApply] gives them. *)
+let rec entity_prefix e id = function
+  | Global { id = found; prefix; _ } when found = id -> Some prefix
+  | Constructors uses when List.mem id (constructor_ids uses) -> Some 0
+  | Erased_alias target when e.compile_time > 0 -> entity_prefix e id target
+  (* An ambiguous name puts each of its meanings in scope. *)
+  | Ambiguous entities -> List.find_map (entity_prefix e id) entities
+  | _ -> None
+
 let visible e id =
   let name = Core.short_name (Core.global e.core id).name in
-  let rec matches = function
-    | Global { id = found; prefix; _ } when found = id -> Some prefix
-    | Constructors uses when List.mem id (constructor_ids uses) -> Some 0
-    | Erased_alias target when e.compile_time > 0 -> matches target
-    | _ -> None
-  in
+  let matches = entity_prefix e id in
   match
     Option.bind (Scope.find e.scope name) (fun entry -> matches entry.entity)
   with
@@ -540,14 +543,10 @@ let collect e ctx ~relevant head =
               else None
             else if Options.qualified_instances e.options then visible e id
             else
-              match Scope.find e.scope (Core.short_name name) with
-              | Some { entity = Global { id = found; prefix; _ }; _ }
-                when found = id ->
-                  Some prefix
-              | Some { entity = Constructors uses; _ }
-                when List.mem id (constructor_ids uses) ->
-                  Some 0
-              | _ -> None
+              Option.bind
+                (Scope.find e.scope (Core.short_name name))
+                (fun (entry : entity Scope.entry) ->
+                  entity_prefix e id entry.entity)
           in
           match prefix with
           | None -> ()
