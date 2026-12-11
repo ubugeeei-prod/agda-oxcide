@@ -58,6 +58,52 @@ length (_ ∷ xs) = suc (length xs)
          down : ℕ → ℕ\n\
          down zero = zero\n\
          down (suc n) = compose suc down n\n");
+  it "should substitute inlined arguments without capture or escape" (fun () ->
+      (* Conformance with `substitute-weakened` and `substitute-scoped` in
+         termination.agda, on terms with every binder shape. *)
+      let open Core in
+      let x = explicit "x" in
+      let level = Sort (Universe (Var 0)) in
+      let terms =
+        [
+          Var 0;
+          Var 3;
+          Def 7;
+          Lam (x, App (Var 0, Var 1));
+          Pi (x, Var 2, Lam (x, App (Var 1, Var 4)));
+          App (Proj (Var 1, 0, 9), level);
+          Lam (x, Pi (x, Var 1, Sort (Proposition (Var 2))));
+        ]
+      in
+      let rec free_below bound depth = function
+        | Var index -> index < depth + bound
+        | Def _ | Con _ | Meta _ | Lit _ | Sort (Omega _) -> true
+        | Lam (_, body) -> free_below bound (depth + 1) body
+        | Pi (_, domain, body) ->
+            free_below bound depth domain && free_below bound (depth + 1) body
+        | App (fn, argument) ->
+            free_below bound depth fn && free_below bound depth argument
+        | Proj (record, _, _) -> free_below bound depth record
+        | Sort (Universe level | Proposition level) ->
+            free_below bound depth level
+      in
+      for count = 0 to 3 do
+        let arguments =
+          Array.init count (fun slot -> App (Var slot, Lam (x, Var 0)))
+        in
+        List.iter
+          (fun term ->
+            Test.assert_eq ~expected:term
+              (Termination.substitute count arguments
+                 (Termination.shift 0 count term));
+            let outer = 4 in
+            if free_below (count + outer) 0 term then
+              Test.require
+                (free_below outer 0
+                   (Termination.substitute count arguments term))
+                "a substituted term escapes its scope")
+          terms
+      done);
   it "should preserve descent with a wide enclosing telescope" (fun () ->
       let parameters = List.init 144 (Printf.sprintf "n%d") in
       let source call =
