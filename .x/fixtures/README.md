@@ -15,7 +15,8 @@ agda2hs's Agda libraries, and Agda's primitive modules. The manifest records
 the exact revisions, upstream Agda 2.8.0 smoke entrypoints, and native
 coverage roots. Agda's smoke cases use its positive regression tests and
 the oracle's installed primitives. The native snapshot checks the pinned
-primitive source files directly.
+primitive source files directly. The corpus collector and the verification
+driver read `manifest.json` through one [typed parser](../verify/manifest.mli).
 
 The agda2hs v1.4 checkout retains its MIT license file and its Cabal
 metadata, which declares BSD-3-Clause. The corpus uses its Agda source as
