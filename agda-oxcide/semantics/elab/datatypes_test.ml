@@ -241,6 +241,50 @@ s = B.ms
       rejects
         (family ^ "open P.M 1 5 using (mu)\n\nu : P.D.U 3\nu = mu\n")
         "1 !=< 3");
+  it
+    "should name the parameters of a constructor copy after the module that \
+     holds it" (fun () ->
+      (* As stdlib's [[] {S = U}]: the copies of [nil] and [cons] take the
+         parameter [S] of [Uniq], not [A] of [Core]. In a pattern, Agda's
+         [checkParameters] compares nothing while the copy of the datatype
+         still takes parameters, so [S] is not asked for. Pinned Agda 2.8.0
+         accepts the first module and rejects the second with
+         [WrongNamedArgument]. *)
+      let family =
+        {|
+module Core (A : Set) where
+  data AP : List A → Set where
+    nil : AP []
+    cons : ∀ {x xs} → AP xs → AP (x ∷ xs)
+
+record St : Set₁ where
+  field
+    Carrier : Set
+
+module Uniq (S : St) where
+  open Core (St.Carrier S) public renaming (AP to Unique)
+
+open Uniq
+|}
+      in
+      accepts
+        (family
+       ^ {|
+size : ∀ (U : St) {xs} → Unique U xs → ℕ
+size U nil = 0
+size U (cons rest) = suc (size U rest)
+
+empty : (U : St) → Unique U []
+empty U = nil {S = U}
+
+first : (U : St) → Unique U []
+first U = nil {U}
+|}
+        );
+      rejects
+        (family
+       ^ "empty : (U : St) → Unique U []\nempty U = nil {A = St.Carrier U}\n")
+        "is not a function type");
   it "should make generalized indices hidden constructor fields" (fun () ->
       accepts
         {|

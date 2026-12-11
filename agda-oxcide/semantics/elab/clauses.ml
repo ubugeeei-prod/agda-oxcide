@@ -163,7 +163,7 @@ let rec normalize e (p : problem) bounds =
                          warn_overloaded_constructor e token ids constructor;
                          (* A copy of the constructor fixes parameters. *)
                          Heads.check_fixed_parameters e p.ctx token
-                           (Heads.fixed_parameters e p.ctx token constructor)
+                           (Heads.pattern_parameters e p.ctx token constructor)
                            parameters;
                          Some
                            (List.fold_left absorb row

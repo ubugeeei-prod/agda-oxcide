@@ -257,7 +257,8 @@ let head_of_atom e ctx (atom : Parse.expr) =
    but they are the first hidden arguments a constructor takes: one that is
    written is checked, the others are those of the expected type when it is
    [known], and metavariables otherwise. [check] checks an argument. *)
-let constructor_fields ~check e ctx id known (arguments : argument list) =
+let constructor_fields ~check ?(fixed = 0) e ctx id known
+    (arguments : argument list) =
   let constructor = constructor_of e id in
   (* The parameters of the modules still open here come from the context,
      and the written arguments start after them. *)
@@ -279,7 +280,9 @@ let constructor_fields ~check e ctx id known (arguments : argument list) =
           let given, arguments =
             match arguments with
             | ({ arg_visibility = Implicit; arg_name; _ } as argument) :: rest
-              when match arg_name with
+              when slot >= fixed
+                   &&
+                   match arg_name with
                    | None -> true
                    | Some name -> String.equal name binder.name ->
                 (Some argument, rest)
@@ -361,10 +364,14 @@ let insert_implicit e ctx term type_ =
   (term, type_)
 
 (* The parameters that the module application which copied [id], written at
-   [token], fixes: those of its copy of the constructor's datatype. *)
-let fixed_parameters e ctx token id =
+   [token], fixes: those of its copy of the constructor's datatype. The copy
+   still takes the parameters of the module that holds it, under that
+   module's names, as Agda's copy of the constructor does. Hidden
+   [arguments] written for them are checked by [check] in order, and the
+   others are returned. *)
+let written_parameters ?check e ctx token id (arguments : argument list) =
   match Hashtbl.find_opt e.fixed_constructors token with
-  | None -> []
+  | None -> ([], arguments)
   | Some uses -> (
       match List.find_opt (fun use -> use.constructor = id) uses with
       | Some { fixed = Some (Global { id = copy; prefix; parameters; _ }); _ }
@@ -372,25 +379,54 @@ let fixed_parameters e ctx token id =
           (* Only the module parameters the copy still takes are inserted,
              not the indices of the datatype it stands for. *)
           let term, type_ = global_reference e ctx copy prefix in
-          let rec insert count term type_ =
-            if count = 0 then term
+          let rec insert count term type_ (arguments : argument list) =
+            if count = 0 then (term, arguments)
             else
               match Core.force e.core type_ with
               | VPi (binder, domain, closure) ->
-                  let meta =
-                    omitted_meta e ctx (Core.origin e.core) binder closure
-                      domain
+                  let argument, arguments =
+                    match (check, arguments) with
+                    | ( Some check,
+                        ({ arg_visibility = Implicit; arg_name; _ } as argument)
+                        :: rest )
+                      when match arg_name with
+                           | None -> true
+                           | Some name -> String.equal name binder.name ->
+                        (check e ctx argument domain, rest)
+                    | _ ->
+                        ( omitted_meta e ctx (Core.origin e.core) binder closure
+                            domain,
+                          arguments )
                   in
                   insert (count - 1)
-                    (App (term, meta))
-                    (Core.instantiate e.core closure (eval e ctx meta))
-              | _ -> term
+                    (App (term, argument))
+                    (Core.instantiate e.core closure (eval e ctx argument))
+                    arguments
+              | _ -> (term, arguments)
           in
-          let term = insert parameters term type_ in
+          let term, arguments = insert parameters term type_ arguments in
           match Core.force e.core (eval e ctx term) with
-          | VDef (_, spine) -> arguments_of_spine spine
+          | VDef (_, spine) -> (arguments_of_spine spine, arguments)
           | _ -> raise (Internal "copied datatype"))
-      | _ -> [])
+      | _ -> ([], arguments))
+
+let fixed_parameters e ctx token id = fst (written_parameters e ctx token id [])
+
+(* What a copied constructor in a pattern fixes. Agda's [checkParameters]
+   compares the parameters only when the copy of the datatype reduces
+   without arguments: when it takes none of its module's parameters. *)
+let pattern_parameters e ctx token id =
+  match Hashtbl.find_opt e.fixed_constructors token with
+  | Some uses
+    when List.exists
+           (fun use ->
+             match use with
+             | { constructor; fixed = Some (Global { parameters; _ }) } ->
+                 constructor = id && parameters > 0
+             | _ -> false)
+           uses ->
+      []
+  | _ -> fixed_parameters e ctx token id
 
 (* A copied constructor's fixed parameters must be those of the type it is
    used at. *)
@@ -1192,8 +1228,9 @@ let check_constructor ~apply ~check e ctx token ~use ids arguments expected =
   in
   let check_id id parameters =
     warn_constructor_use e use ids id;
+    let fixed, arguments = written_parameters ~check e ctx token id arguments in
     let parameters =
-      match fixed_parameters e ctx token id with
+      match fixed with
       | [] -> parameters
       | fixed ->
           check_fixed_parameters e ctx token fixed parameters;
@@ -1205,7 +1242,8 @@ let check_constructor ~apply ~check e ctx token ~use ids arguments expected =
           fixed @ drop (List.length fixed) parameters
     in
     let type_, arguments =
-      constructor_fields ~check e ctx id parameters arguments
+      constructor_fields ~check ~fixed:(List.length fixed) e ctx id parameters
+        arguments
     in
     if List.exists absurd_operand arguments then
       check_application ~check ~apply e ctx token (Con id) type_ arguments
