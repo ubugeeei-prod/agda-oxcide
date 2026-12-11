@@ -208,6 +208,112 @@ answer = 42
       require
         (List.mem "  return 42" (String.split_on_char '\n' text))
         "the definition body did not retain the natural literal");
+  it "should snapshot literal branches, scoped bindings, and solved values"
+    (fun () ->
+      let source =
+        {|{-# OPTIONS --safe --without-K #-}
+
+module Values where
+
+open import Agda.Builtin.Nat using (Nat; suc; _+_)
+open import Agda.Builtin.Char using (Char)
+open import Agda.Builtin.String using (String; primShowChar; primShowString; primStringToList)
+open import Agda.Builtin.Int using (primShowInteger)
+open import Agda.Builtin.Equality using (_≡_; refl)
+open import Agda.Builtin.List using (List; _∷_; [])
+open import Agda.Builtin.Strict using (primForceLemma)
+
+classify : String → Nat
+classify "" = 1
+classify "猫😀" = 2
+classify _ = 0
+
+character : Char → Nat
+character '猫' = 1
+character _ = 0
+
+escaped : primShowChar '\n' ≡ "'\\n'"
+escaped = refl
+
+quoted : primShowString "\\\"\DEL\n" ≡ "\"\\\\\\\"\\DEL\\n\""
+quoted = refl
+
+singleton : List Char
+singleton = '猫' ∷ []
+
+bound : Nat → Nat
+bound n using next ← suc n = next
+
+to-list : primStringToList "猫" ≡ ('猫' ∷ [])
+to-list = refl
+
+module OperatorShadowing where
+  _>>=_ : {A B : Set} → A → (A → B) → B
+  x >>= k = k x
+
+  _>>_ : Nat → Nat → Nat
+  x >> y = x + y
+
+  sequence-shadowing : (do
+    _>>_ ← (λ (_ _ : Nat) → 7)
+    1
+    2) ≡ 7
+  sequence-shadowing = refl
+
+record Based : Set₁ where
+  field
+    Carrier : Set
+    elem : Carrier
+
+record Wrapped (base : Based) : Set where
+  field
+    index : Nat
+  module Elem where
+    open Based base public
+
+variable source : Based
+
+keep : (r : Wrapped source) (open Wrapped r) →
+       Nat → Elem.elem ≡ Elem.elem → Based.elem source ≡ Based.elem source
+keep r n proof = proof
+
+nat : Based
+nat = record { Carrier = Nat ; elem = 0 }
+
+wrapped : Wrapped nat
+wrapped = record { index = 0 }
+
+opened : keep wrapped 0 refl ≡ refl
+opened = refl
+|}
+      in
+      let lines =
+        checked ~path:"Values.agda" source
+        |> rendered |> String.split_on_char '\n'
+      in
+      (* Keep the selected primitive descriptors and the fixture's complete
+         declaration and metavariable sections. *)
+      let builtin line =
+        String.starts_with ~prefix:"primitive @Agda.Builtin.Char.primCharType "
+          line
+        || String.starts_with
+             ~prefix:"primitive @Agda.Builtin.Int.primShowInteger " line
+        || String.starts_with
+             ~prefix:"primitive @Agda.Builtin.Strict.primForceLemma " line
+      in
+      let rec fixture_lines = function
+        | [] -> fail "missing the checked literal dispatch"
+        | line :: _ as rest
+          when String.starts_with ~prefix:"fn @Values.classify " line ->
+            rest
+        | _ :: rest -> fixture_lines rest
+      in
+      let actual =
+        String.concat "\n"
+          (List.filter builtin lines @ ("" :: fixture_lines lines))
+      in
+      Snap.check ~file:".snap/literal_values.snap"
+        ~path:"agda-oxcide/semantics/dump/.snap/literal_values.snap" actual);
   it "should enforce exact limits on case trees and metavariable solutions"
     (fun () ->
       let result = checked sample in

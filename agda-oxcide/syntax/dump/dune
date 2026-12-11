@@ -23,7 +23,7 @@
   agx-text-source
   agx-snap
   agx-test)
- (deps .snap/recovery.snap .snap/syntax.snap))
+ (deps .snap/recovery.snap .snap/structured_syntax.snap .snap/syntax.snap))
 
 (install
  (section lib)

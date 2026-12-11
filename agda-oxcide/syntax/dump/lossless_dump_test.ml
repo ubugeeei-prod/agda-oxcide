@@ -191,6 +191,34 @@ record R (A : Set) : Set where
           type/ident 121..122
 |}
         (concrete source));
+  it "should snapshot nested modules, record fields, and clause syntax"
+    (fun () ->
+      let source =
+        {|module Surface where
+
+module Inner (A : Set) where
+  open Imported A
+  infixl 5 _+_
+  pattern single x = wrap x
+
+  erased : @0 {{ A }} → A
+  named = f {argument = value}
+  choose = λ { {zero} → 0 ; {suc n} → n }
+  local = let item = value in item
+  keep whole@(wrap x) = whole
+
+  plain = record { first = x ; second = y }
+  supplied = record { First 2 using (item) ; item = 7 ; Last 3 }
+
+  lifted x = helper
+    module Helpers where
+      helper : A
+      helper = x
+|}
+      in
+      Snap.check ~file:".snap/structured_syntax.snap"
+        ~path:"agda-oxcide/syntax/dump/.snap/structured_syntax.snap"
+        (concrete source));
   it "should snapshot original malformed bytes and lexical recovery" (fun () ->
       let tokens = scan "\239\187\191x = \255\000\t\r\n{- unfinished" in
       let dump = Lossless_dump.render_tokens tokens in

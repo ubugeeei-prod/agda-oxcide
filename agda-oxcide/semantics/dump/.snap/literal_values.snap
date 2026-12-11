@@ -1,0 +1,225 @@
+primitive @Agda.Builtin.Char.primCharType : Set[@lzero] = character-type
+primitive @Agda.Builtin.Int.primShowInteger : (_ : @Agda.Builtin.Int.Int) → @Agda.Builtin.String.String = show-int[#Agda.Builtin.Int.pos,#Agda.Builtin.Int.negsuc]
+primitive @Agda.Builtin.Strict.primForceLemma : {a : ?8} → {b : ?9 %0} → {A : Set[%1]} → {B : (_ : %0) → Set[%2]} → (x : %1) → (f : (x : ?10 %4 %3 %2 %1 %0) → %2 %0) → @Agda.Builtin.Equality._≡_ (?11 %5 %4 %3 %2 %1 %0) (?12 %5 %4 %3 %2 %1 %0) (@Agda.Builtin.Strict.primForce (?13 %5 %4 %3 %2 %1 %0) (?14 %5 %4 %3 %2 %1 %0) (?15 %5 %4 %3 %2 %1 %0) (?16 %5 %4 %3 %2 %1 %0) %1 %0) (%0 %1) = force-lemma[#Agda.Builtin.Equality.refl]
+
+fn @Values.classify : (_ : @Agda.Builtin.String.String) → @Agda.Builtin.Nat.Nat {
+  bind
+  split_literal $0 {
+    | "" → {
+      return 1
+    }
+    | "猫😀" → {
+      return 2
+    }
+    | _ → {
+      return 0
+    }
+  }
+}
+
+fn @Values.character : (_ : @Agda.Builtin.Char.Char) → @Agda.Builtin.Nat.Nat {
+  bind
+  split_literal $0 {
+    | char[29483] → {
+      return 1
+    }
+    | _ → {
+      return 0
+    }
+  }
+}
+
+fn @Values.escaped : @Agda.Builtin.Equality._≡_ ?17 ?18 (@Agda.Builtin.String.primShowChar char[10]) "'\\n'" {
+  return #Agda.Builtin.Equality.refl
+}
+
+fn @Values.quoted : @Agda.Builtin.Equality._≡_ ?19 ?20 (@Agda.Builtin.String.primShowString "\\\"\x7f\n") "\"\\\\\\\"\\DEL\\n\"" {
+  return #Agda.Builtin.Equality.refl
+}
+
+fn @Values.singleton : @Agda.Builtin.List.List ?21 @Agda.Builtin.Char.Char {
+  return #Agda.Builtin.List._∷_ char[29483] #"Agda.Builtin.List.[]"
+}
+
+fn @Values.bound : (_ : @Agda.Builtin.Nat.Nat) → @Agda.Builtin.Nat.Nat {
+  bind
+  bind = #Agda.Builtin.Nat.suc %0
+  bind = %0
+  return %0
+}
+
+fn @Values.to-list : @Agda.Builtin.Equality._≡_ ?22 ?23 (@Agda.Builtin.String.primStringToList "猫") (#Agda.Builtin.List._∷_ char[29483] #"Agda.Builtin.List.[]") {
+  return #Agda.Builtin.Equality.refl
+}
+
+fn @"Values.OperatorShadowing._>>=_" : {A : Set[@lzero]} → {B : Set[@lzero]} → (_ : %1) → (_ : (_ : %2) → %2) → %2 {
+  bind
+  bind
+  bind
+  bind
+  return %0 %1
+}
+
+fn @"Values.OperatorShadowing._>>_" : (_ : @Agda.Builtin.Nat.Nat) → (_ : @Agda.Builtin.Nat.Nat) → @Agda.Builtin.Nat.Nat {
+  bind
+  bind
+  return @"Agda.Builtin.Nat._+_" %1 %0
+}
+
+fn @Values.OperatorShadowing.sequence-shadowing : @Agda.Builtin.Equality._≡_ ?24 ?25 (@"Values.OperatorShadowing._>>=_" ?26 ?27 (λ (_) → λ (_) → 7) (λ ("_>>_") → %0 1 2)) 7 {
+  return #Agda.Builtin.Equality.refl
+}
+
+record @Values.Based : Set[@lsuc @lzero] [params=0, indices=0, eta=true, defined=true] {
+  constructors [#Values.Based.constructor]
+  projections [@Values.Based.Carrier, @Values.Based.elem]
+  irrelevant [false, false]
+}
+
+ctor #Values.Based.constructor : (Carrier : Set[@lzero]) → (elem : %0) → @Values.Based [data=@Values.Based, ordinal=0, params=0, fields=2]
+
+fn @Values.Based.Carrier : (r : @Values.Based) → Set[@lzero] {
+  bind
+  return %0 .[@Values.Based.Carrier, 0]
+}
+
+fn @Values.Based.elem : (r : @Values.Based) → %0 .[@Values.Based.Carrier, 0] {
+  bind
+  return %0 .[@Values.Based.elem, 1]
+}
+
+record @Values.Wrapped : (base : @Values.Based) → Set[@lzero] [params=1, indices=0, eta=true, defined=true] {
+  constructors [#Values.Wrapped.constructor]
+  projections [@Values.Wrapped.index]
+  irrelevant [false]
+  positive [true]
+}
+
+ctor #Values.Wrapped.constructor : {base : @Values.Based} → (index : @Agda.Builtin.Nat.Nat) → @Values.Wrapped %1 [data=@Values.Wrapped, ordinal=0, params=1, fields=1]
+
+fn @Values.Wrapped.index : {base : @Values.Based} → (r : @Values.Wrapped %0) → @Agda.Builtin.Nat.Nat {
+  bind
+  bind
+  return %0 .[@Values.Wrapped.index, 0]
+}
+
+fn @Values.Wrapped.Elem.Carrier : {base : @Values.Based} → (r : @Values.Wrapped %0) → Set[@lzero] {
+  bind
+  bind
+  return @Values.Based.Carrier %1
+}
+
+fn @Values.Wrapped.Elem.elem : {base : @Values.Based} → (r : @Values.Wrapped %0) → %1 .[@Values.Based.Carrier, 0] {
+  bind
+  bind
+  return @Values.Based.elem %1
+}
+
+fn @Values.index : (r : @Values.Wrapped ?28) → @Agda.Builtin.Nat.Nat {
+  bind
+  return @Values.Wrapped.index (?29 %0) %0
+}
+
+fn @Values.Carrier : (r : @Values.Wrapped ?28) → Set[@lzero] {
+  bind
+  return @Values.Wrapped.Elem.Carrier (?29 %0) %0
+}
+
+fn @Values.elem : (r : @Values.Wrapped ?28) → ?28 .[@Values.Based.Carrier, 0] {
+  bind
+  return @Values.Wrapped.Elem.elem (?29 %0) %0
+}
+
+fn @Values.keep : {source : @Values.Based} → (r : @Values.Wrapped %0) → (_ : @Agda.Builtin.Nat.Nat) → (_ : @Agda.Builtin.Equality._≡_ @lzero %2 .[@Values.Based.Carrier, 0] %2 .[@Values.Based.elem, 1] %2 .[@Values.Based.elem, 1]) → @Agda.Builtin.Equality._≡_ @lzero %3 .[@Values.Based.Carrier, 0] (@Values.Based.elem %3) (@Values.Based.elem %3) {
+  bind
+  bind
+  bind
+  bind
+  return %0
+}
+
+fn @Values.nat : @Values.Based {
+  return #Values.Based.constructor @Agda.Builtin.Nat.Nat 0
+}
+
+fn @Values.wrapped : @Values.Wrapped @Values.nat {
+  return #Values.Wrapped.constructor 0
+}
+
+fn @Values.opened : @Agda.Builtin.Equality._≡_ ?30 ?31 (@Values.keep ?32 @Values.wrapped 0 #Agda.Builtin.Equality.refl) #Agda.Builtin.Equality.refl {
+  return #Agda.Builtin.Equality.refl
+}
+
+?0 [token=213, frozen=false, kept=false] = λ (x) → ⟨@lzero | []⟩
+
+?1 [token=222, frozen=false, kept=false] = level[0]
+
+?2 [token=239, frozen=false, kept=false] = λ (x) → ⟨@lzero | []⟩
+
+?3 [token=242, frozen=false, kept=false] = λ (x) → ⟨@lzero | []⟩
+
+?4 [token=242, frozen=false, kept=false] = λ (x) → ⟨@lzero | []⟩
+
+?5 [token=35, frozen=false, kept=false] = @Level
+
+?6 [token=37, frozen=false, kept=false] = λ (x) → ⟨@Level | []⟩
+
+?7 [token=77, frozen=false, kept=false] = λ (x) → ⟨λ (x) → λ (x) → λ (x) → λ (x) → %2 | []⟩
+
+?8 [token=100, frozen=false, kept=false] = @Level
+
+?9 [token=102, frozen=false, kept=false] = λ (x) → ⟨@Level | []⟩
+
+?10 [token=144, frozen=false, kept=false] = λ (x) → ⟨λ (x) → λ (x) → λ (x) → λ (x) → %2 | []⟩
+
+?11 [token=155, frozen=false, kept=false] = λ (x) → ⟨λ (x) → λ (x) → λ (x) → λ (x) → λ (x) → %4 | []⟩
+
+?12 [token=155, frozen=false, kept=false] = λ (x) → ⟨λ (x) → λ (x) → λ (x) → λ (x) → λ (x) → %2 %1 | []⟩
+
+?13 [token=155, frozen=false, kept=false] = λ (x) → ⟨λ (x) → λ (x) → λ (x) → λ (x) → λ (x) → %5 | []⟩
+
+?14 [token=155, frozen=false, kept=false] = λ (x) → ⟨λ (x) → λ (x) → λ (x) → λ (x) → λ (x) → %4 | []⟩
+
+?15 [token=155, frozen=false, kept=false] = λ (x) → ⟨λ (x) → λ (x) → λ (x) → λ (x) → λ (x) → %3 | []⟩
+
+?16 [token=155, frozen=false, kept=false] = λ (x) → ⟨λ (x) → λ (x) → λ (x) → λ (x) → λ (x) → λ (x) → %3 %0 | []⟩
+
+?17 [token=213, frozen=false, kept=false] = level[0]
+
+?18 [token=213, frozen=false, kept=false] = @Agda.Builtin.String.primStringType
+
+?19 [token=232, frozen=false, kept=false] = level[0]
+
+?20 [token=232, frozen=false, kept=false] = @Agda.Builtin.String.primStringType
+
+?21 [token=251, frozen=false, kept=false] = level[0]
+
+?22 [token=299, frozen=false, kept=false] = level[0]
+
+?23 [token=299, frozen=false, kept=false] = @Agda.Builtin.List.List[@Agda.Builtin.Char.primCharType, level[0]]
+
+?24 [token=409, frozen=false, kept=false] = level[0]
+
+?25 [token=409, frozen=false, kept=false] = @Agda.Builtin.Nat.Nat
+
+?26 [token=410, frozen=false, kept=false] = (_ : ?33) → ⟨?34 %0 | []⟩
+
+?27 [token=410, frozen=false, kept=false] = ?25
+
+?28 [token=540, frozen=true, kept=true] = unsolved
+
+?29 [token=551, frozen=false, kept=false] = λ (x) → ⟨?28 | []⟩
+
+?30 [token=664, frozen=false, kept=false] = level[0]
+
+?31 [token=664, frozen=false, kept=false] = @Agda.Builtin.Equality._≡_[?32[.[@Values.Based.elem, 1]], ?32[.[@Values.Based.elem, 1]], ?32[.[@Values.Based.Carrier, 0]], level[0]]
+
+?32 [token=664, frozen=false, kept=false] = #Values.Based.constructor(0, @Agda.Builtin.Nat.Nat)
+
+?33 [token=418, frozen=false, kept=false] = @Agda.Builtin.Nat.Nat
+
+?34 [token=418, frozen=false, kept=false] = λ (x) → ⟨(_ : ?35 %0) → ?36 %1 %0 | []⟩
+
+?35 [token=421, frozen=false, kept=false] = λ (x) → ⟨@Agda.Builtin.Nat.Nat | []⟩
+
+?36 [token=421, frozen=false, kept=false] = λ (x) → ⟨λ (x) → @Agda.Builtin.Nat.Nat | []⟩
