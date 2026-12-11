@@ -870,10 +870,14 @@ end
 
 type quotation = { mutable remaining : int; mutable table : Quoted.t option }
 
+(* Leaves need no forcing, evaluation, or depth: read them back directly. *)
 let rec quote_shared st quotation level value =
   match value with
-  | VRigid (_, []) | VCon (_, []) | VDef (_, []) | VSort (VOmega _) | VLit _ ->
-      read_back st quotation level value
+  | VRigid (variable, []) -> var (level - variable - 1)
+  | VCon (constructor, []) -> Con constructor
+  | VDef (id, []) -> Def id
+  | VSort (VOmega sort) -> Sort (Omega sort)
+  | VLit literal -> Lit literal
   | _ -> (
       match quotation.table with
       | None -> (
