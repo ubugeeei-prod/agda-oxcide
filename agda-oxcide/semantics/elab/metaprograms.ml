@@ -250,8 +250,23 @@ let rec unreflect r ctx value expected =
             ( binder,
               unreflect r inner body
                 (Core.instantiate e.core closure (VRigid (ctx.level, []))) )
-      | _ ->
-          unsupported e r.token "unquoting a lambda without its function type")
+      | _, VCon (_, [ text; _ ]) ->
+          (* Agda's [checkLambda] without a usable target type: the lambda
+             has a function type of new metavariables, which must equal the
+             expected type. *)
+          let type_in inner =
+            Metas.typed_meta e inner r.token
+              (VSort (Sizes.open_sort e (Metas.fresh_universe_level e inner)))
+          in
+          let binder = { (Core.explicit (text_of r text)) with visibility } in
+          let domain = type_in ctx in
+          let codomain =
+            type_in (bind e ctx binder.name binder (eval e ctx domain))
+          in
+          let function_type = eval e ctx (Pi (binder, domain, codomain)) in
+          Session.unify e ctx r.token function_type expected;
+          unreflect r ctx value function_type
+      | _, value -> non_canonical r ~value "abstraction")
   | VCon (id, [ domain; codomain ]) when id = kit.pi -> (
       match (view r domain, view r codomain) with
       | VCon (_, [ info; domain ]), VCon (_, [ text; codomain ]) ->

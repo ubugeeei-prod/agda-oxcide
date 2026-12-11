@@ -203,9 +203,8 @@ first-ok = refl
            "unify h (def (quote _+_) (arg (arg-info visible (modality \
             irrelevant quantity-ω)) (lit (nat 1)) ∷ []))")
         "unsupported: unquoting an irrelevant or erased argument";
-      rejects
-        (run "unify h (lam visible (abs \"x\" (var 0 [])))")
-        "unsupported: unquoting a lambda without its function type";
+      (* Agda 2.8.0 rejects it too: [(x : _) → _ !=< Nat]. *)
+      rejects (run "unify h (lam visible (abs \"x\" (var 0 [])))") "!=< Nat";
       rejects
         (run "unify h (pat-lam [] [])")
         "unsupported: unquoting a pattern-matching lambda";
@@ -789,6 +788,35 @@ applied = refl
          [Nat != Bool]. *)
       accepts (unquoted "s : f ℕ {Bool} true ≡ ℕ\ns = refl\n");
       rejects (unquoted "b : f ℕ {Bool} true ≡ Bool\nb = refl\n") "!=<");
+  it "should give a lambda without a known type a function type" (fun () ->
+      let identity body =
+        header
+        ^ "id : {A : Set} → A → A\n\
+           id x = x\n\
+           lambda : Term → Term\n\
+           lambda b = def (quote id) (vArg (lam visible (abs \"x\" b)) ∷ [])\n"
+        ^ body
+      in
+      (* Agda 2.8.0 accepts the first and rejects the others, with
+         [Bool !=< Nat] and as a non-canonical abstraction. *)
+      accepts
+        (identity
+           "f : ℕ → ℕ\n\
+            f = unquote (λ h → unify h (lambda (var 0 [])))\n\
+            ok : f 3 ≡ 3\n\
+            ok = refl\n");
+      rejects
+        (identity
+           "g : Bool → Bool\n\
+            g = unquote (λ h → unify h (lambda (con (quote suc) (vArg (var 0 \
+            []) ∷ []))))\n")
+        "!=<";
+      rejects
+        (identity
+           "postulate a : Abs Term\n\
+            h : ℕ\n\
+            h = unquote (λ h → unify h (lam visible a))\n")
+        "non-canonical abstraction");
   it "should read a withheld term by de Bruijn index where it is unquoted"
     (fun () ->
       let quoted =
