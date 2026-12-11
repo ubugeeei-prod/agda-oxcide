@@ -374,4 +374,26 @@ data D where
 
 unbox W = D → ⊥
 |}
-        "D is not strictly positive, because it occurs to the left of an arrow")
+        "D is not strictly positive, because it occurs to the left of an arrow");
+  it "should follow occurrences through every kind of clause" (fun () ->
+      (* Literal patterns, a missing absurd case, and an absurd clause of a
+         function in the same mutual block. Agda agrees on each. *)
+      let through clauses =
+        "data D : Set\n" ^ clauses
+        ^ "data D where\n  c : (b : Bool) (p : b ≡ true) → H b p → D\n"
+      in
+      let signature = "H : (b : Bool) → b ≡ true → Set\n" in
+      accepts (through (signature ^ "H true refl = List D\n"));
+      accepts (through (signature ^ "H true refl = List D\nH false ()\n"));
+      rejects
+        (through (signature ^ "H true refl = D → ℕ\nH false ()\n"))
+        "D is not strictly positive, because it occurs to the left of an arrow \
+         in a clause in the definition of H";
+      let literal result =
+        "data D : Set\nF : ℕ → Set\nF 0 = ℕ\nF _ = " ^ result
+        ^ "\ndata D where\n  c : (n : ℕ) → F n → D\n"
+      in
+      accepts (literal "List D");
+      rejects (literal "D → ℕ")
+        "D is not strictly positive, because it occurs to the left of an arrow \
+         in a clause in the definition of F")
