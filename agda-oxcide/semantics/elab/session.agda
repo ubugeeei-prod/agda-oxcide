@@ -144,3 +144,138 @@ admits-let (just found) naming = ∨-true (shares found naming)
 
 refuses-let : ∀ naming → admits true nothing true naming ≡ false
 refuses-let naming = refl
+
+------------------------------------------------------------------------
+-- Sealed definitions across modules
+
+-- `Session.reveal` makes the sealed definitions agree with the current
+-- scope: it withholds every shown definition that the scope may not see
+-- (`conceal`), then discloses every withheld one that it may see. A seal is
+-- shown or withheld; `shows` is the scope's verdict on it. Whatever an
+-- earlier module disclosed, and in whatever state a checked import's
+-- definitions arrive, after `reveal` exactly what the scope may see is
+-- shown. So a cached module's sealed definitions are sealed for an importer
+-- whose scope does not see them.
+
+module Disclosure (Id : Set) (shows : Id → Bool) where
+
+  State : Set
+  State = Id → Bool
+
+  and : Bool → Bool → Bool
+  and true b = b
+  and false _ = false
+
+  -- Conceal keeps a definition shown only where the scope sees it.
+  conceal : State → State
+  conceal shown i = and (shown i) (shows i)
+
+  -- Disclose shows each withheld definition that the scope sees.
+  either : Bool → Bool → Bool
+  either true _ = true
+  either false b = b
+
+  disclose : State → State
+  disclose shown i = either (shown i) (shows i)
+
+  reveal : State → State
+  reveal shown = disclose (conceal shown)
+
+  reveal-exact : ∀ shown i → reveal shown i ≡ shows i
+  reveal-exact shown i with shown i | shows i
+  ... | true | true = refl
+  ... | true | false = refl
+  ... | false | true = refl
+  ... | false | false = refl
+
+  -- So the result depends on the scope alone.
+  history-free : ∀ shown shown′ i → reveal shown i ≡ reveal shown′ i
+  history-free shown shown′ i with reveal shown i | reveal-exact shown i
+                                  | reveal shown′ i | reveal-exact shown′ i
+  ... | _ | refl | _ | refl = refl
+
+-- Who may see an abstract definition. Agda's `treatAbstractly'` shows it to
+-- the abstract scope of its module and of the module's submodules, compared
+-- with `isLeChildModuleOf` on module names. Names are compared by their
+-- identities, so a submodule is one declared inside the module, in the same
+-- file. A top-level module `M.Child` checked from another file is not a
+-- submodule of `M`, though its dotted name extends `M`'s.
+--
+-- A module is a top-level unit and a path of nested module names in it.
+-- `dotted` is the name that agx's `within` compares as text.
+
+module AbstractScope where
+
+  data Name : Set where
+    named : ℕ → Name
+
+  same : Name → Name → Bool
+  same (named a) (named b) = a == b
+
+  prefix : List Name → List Name → Bool
+  prefix [] _ = true
+  prefix (_ ∷ _) [] = false
+  prefix (a ∷ as) (b ∷ bs) with same a b
+  ... | true = prefix as bs
+  ... | false = false
+
+  record Module : Set where
+    constructor module-at
+    field
+      unit : ℕ
+      top : List Name
+      path : List Name
+
+  open Module
+
+  append : List Name → List Name → List Name
+  append [] ys = ys
+  append (x ∷ xs) ys = x ∷ append xs ys
+
+  dotted : Module → List Name
+  dotted m = append (top m) (path m)
+
+  -- Agda: the same unit, and the owner's path a prefix of the current one.
+  sees : (current owner : Module) → Bool
+  sees current owner with unit current == unit owner
+  ... | true = prefix (path owner) (path current)
+  ... | false = false
+
+  -- agx's `within` when decision 0543 was written: the dotted names alone.
+  sees-by-text : (current owner : Module) → Bool
+  sees-by-text current owner = prefix (dotted owner) (dotted current)
+
+  -- An importer checked from another unit never sees an abstract body.
+  importer-sealed : ∀ current owner → (unit current == unit owner) ≡ false →
+                    sees current owner ≡ false
+  importer-sealed current owner p with unit current == unit owner
+  importer-sealed current owner () | true
+  ... | false = refl
+
+  -- Within one unit the dotted names decide it, as the top name is shared.
+  prefix-append : ∀ xs ys zs → prefix (append xs ys) (append xs zs) ≡ prefix ys zs
+  prefix-append [] ys zs = refl
+  prefix-append (named a ∷ xs) ys zs with a == a | ==-refl a
+  ... | true | refl = prefix-append xs ys zs
+
+  same-unit : ∀ u t p q → sees (module-at u t p) (module-at u t q) ≡
+                          sees-by-text (module-at u t p) (module-at u t q)
+  same-unit u t p q with u == u | ==-refl u
+  ... | true | refl = sym (prefix-append t q p)
+    where
+    sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
+    sym refl = refl
+
+  -- Across units the text is not enough: `Sealed` (unit 0) and the separate
+  -- top-level module `Sealed.Child` (unit 1).
+  sealed : Module
+  sealed = module-at 0 (named 0 ∷ []) []
+
+  child : Module
+  child = module-at 1 (named 0 ∷ named 1 ∷ []) []
+
+  child-by-text : sees-by-text child sealed ≡ true
+  child-by-text = refl
+
+  child-sealed : sees child sealed ≡ false
+  child-sealed = refl
