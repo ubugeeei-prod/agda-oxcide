@@ -107,6 +107,66 @@ let is_notification = function
   | Initialize | Shutdown_request | Format | Symbols | Actions | Unknown ->
       false
 
+(* The response, or for a notification the log message, that reports a
+   handler failure. Unexpected exceptions propagate. *)
+let rec report ~reject = function
+  | Sync.Rejected_update (error, messages) -> report ~reject error @ messages
+  | Request_error (code, message) -> reject code message
+  | Json.Duplicate_member name ->
+      reject (-32602) ("duplicate field: " ^ bounded_text name)
+  | Workspace.Stale_version -> reject (-32602) "stale document version ignored"
+  | Workspace.Already_open -> reject (-32602) "document is already open"
+  | Workspace.Closed_document -> reject (-32602) "document is closed"
+  | Workspace.Resource_exhausted _ | Index.Resource_exhausted
+  | Json.Resource_exhausted ->
+      reject (-32001)
+        "request resource budget exhausted; reopen any rejected document update"
+  | Invalid_argument message -> reject (-32602) (bounded_text message)
+  | error -> raise error
+
+let valid_request_id = function
+  | None | Some (Json.String _) -> true
+  | Some (Json.Number _ as value) -> (
+      match Json.integer value with
+      | Some value -> value >= -2147483648 && value <= 2147483647
+      | None -> false)
+  | Some _ -> false
+
+(* Serve one message between initialization and shutdown. *)
+let serve session (files @ local) (request : Json_rpc.request) method_ ~reply
+    ~reject =
+  let notification = request.id = None in
+  if is_notification method_ && not notification then
+    raise (Request_error (-32600, "method requires a notification"));
+  match method_ with
+  | Ignore -> []
+  | Open -> Sync.did_open session.sync files (Sync.parse_open (params request))
+  | Change -> Sync.did_change session.sync files (params request)
+  | Close ->
+      Sync.did_close session.sync files (open_document session (params request))
+  | Shutdown_request when not notification ->
+      session.phase <- Shutdown;
+      reply Json.null
+  | Format when not notification ->
+      let value = params request in
+      let document =
+        Edits.formatting_document (open_document session value) value
+      in
+      reply (Edits.formatting document)
+  | Symbols when not notification ->
+      reply (Outline.symbols (open_document session (params request)))
+  | Actions when (not notification) && session.proof_actions ->
+      let value = params request in
+      let document = open_document session value in
+      reply
+        (Edits.proof_actions
+           ~prove:(Sync.prove session.sync files)
+           document
+           (Edits.parse_code_actions value))
+  | Initialize -> reject (-32600) "server is already initialized"
+  | _ ->
+      if notification then [] else reject (-32601) "method is not implemented"
+
 let dispatch session (files @ local) (request : Json_rpc.request) =
   let notification = request.id = None in
   let reply value =
@@ -119,31 +179,9 @@ let dispatch session (files @ local) (request : Json_rpc.request) =
     | None -> [ log message ]
     | Some id -> [ Json_rpc.error ~id ~code message ]
   in
-  let rec report = function
-    | Sync.Rejected_update (error, messages) -> report error @ messages
-    | Request_error (code, message) -> reject code message
-    | Json.Duplicate_member name ->
-        reject (-32602) ("duplicate field: " ^ bounded_text name)
-    | Workspace.Stale_version ->
-        reject (-32602) "stale document version ignored"
-    | Workspace.Already_open -> reject (-32602) "document is already open"
-    | Workspace.Closed_document -> reject (-32602) "document is closed"
-    | Workspace.Resource_exhausted _ | Index.Resource_exhausted
-    | Json.Resource_exhausted ->
-        reject (-32001)
-          "request resource budget exhausted; reopen any rejected document \
-           update"
-    | Invalid_argument message -> reject (-32602) (bounded_text message)
-    | error -> raise error
-  in
   try
-    (match request.id with
-    | None | Some (Json.String _) -> ()
-    | Some (Json.Number _ as value) -> (
-        match Json.integer value with
-        | Some value when value >= -2147483648 && value <= 2147483647 -> ()
-        | _ -> raise (Request_error (-32600, "invalid LSP request ID")))
-    | _ -> raise (Request_error (-32600, "invalid LSP request ID")));
+    if not (valid_request_id request.id) then
+      raise (Request_error (-32600, "invalid LSP request ID"));
     let method_ = method_kind request.method_ in
     if method_ = Exit && notification then (
       let code = if session.phase = Shutdown then 0 else 1 in
@@ -159,42 +197,8 @@ let dispatch session (files @ local) (request : Json_rpc.request) =
           else reject (-32002) "server is not initialized"
       | Shutdown ->
           if notification then [] else reject (-32600) "server is shut down"
-      | Running -> (
-          if is_notification method_ && not notification then
-            raise (Request_error (-32600, "method requires a notification"));
-          match method_ with
-          | Ignore -> []
-          | Open ->
-              Sync.did_open session.sync files
-                (Sync.parse_open (params request))
-          | Change -> Sync.did_change session.sync files (params request)
-          | Close ->
-              Sync.did_close session.sync files
-                (open_document session (params request))
-          | Shutdown_request when not notification ->
-              session.phase <- Shutdown;
-              reply Json.null
-          | Format when not notification ->
-              let value = params request in
-              let document =
-                Edits.formatting_document (open_document session value) value
-              in
-              reply (Edits.formatting document)
-          | Symbols when not notification ->
-              reply (Outline.symbols (open_document session (params request)))
-          | Actions when (not notification) && session.proof_actions ->
-              let value = params request in
-              let document = open_document session value in
-              reply
-                (Edits.proof_actions
-                   ~prove:(Sync.prove session.sync files)
-                   document
-                   (Edits.parse_code_actions value))
-          | Initialize -> reject (-32600) "server is already initialized"
-          | _ ->
-              if notification then []
-              else reject (-32601) "method is not implemented")
-  with error -> report error
+      | Running -> serve session files request method_ ~reply ~reject
+  with error -> report ~reject error
 
 let step session messages =
   {
