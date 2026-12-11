@@ -566,6 +566,40 @@ lift ℓ = Set ℓ
           ("fn @Builtins.lift : (ℓ : @Level) → Set[@lsuc %0] {", "");
           ("  return Set[%0]", "");
         ]);
+  it "should name each cubical primitive" (fun () ->
+      let lines =
+        checked ~path:"Cubical.agda"
+          "{-# OPTIONS --cubical #-}\n\
+           module Cubical where\n\
+           open import Agda.Primitive.Cubical\n\
+           open import Agda.Builtin.Cubical.Path\n\
+           open import Agda.Builtin.Cubical.Sub\n"
+        |> rendered |> String.split_on_char '\n'
+      in
+      List.iter
+        (fun (name, operation) ->
+          let prefix = "primitive @Agda." ^ name ^ " : " in
+          require
+            (List.exists
+               (fun line ->
+                 String.starts_with ~prefix line
+                 && String.ends_with ~suffix:(" = " ^ operation) line)
+               lines)
+            ("missing " ^ name ^ " = " ^ operation))
+        [
+          ("Primitive.Cubical.I", "interval");
+          ("Primitive.Cubical.i0", "interval-zero");
+          ("Primitive.Cubical.i1", "interval-one");
+          ("Primitive.Cubical.primIMin", "interval-min");
+          ("Primitive.Cubical.primIMax", "interval-max");
+          ("Primitive.Cubical.primINeg", "interval-negation");
+          ("Primitive.Cubical.primPOr", "partial-union");
+          ("Primitive.Cubical.primComp", "composition");
+          ("Primitive.Cubical.primTransp", "transport");
+          ("Primitive.Cubical.primHComp", "homogeneous-composition");
+          ("Primitive.Cubical.PathP.apply", "path-apply");
+          ("Builtin.Cubical.Sub.primSubOut", "sub-out");
+        ]);
   it "should reject invalid budget overrides" (fun () ->
       let result = checked "module Demo where\n" in
       invalid_argument (fun () ->
