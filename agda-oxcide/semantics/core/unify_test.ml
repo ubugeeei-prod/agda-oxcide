@@ -92,6 +92,75 @@ let () =
          })
   in
 
+  let naturals st =
+    let add name type_ definition =
+      add_global st ~name ~type_ ~type_value:(eval st [] type_) definition
+    in
+    let info =
+      {
+        parameters = 0;
+        indices = 0;
+        constructors = [||];
+        record = false;
+        eta = false;
+        projections = [||];
+        irrelevant = [||];
+        positive = [||];
+        defined = true;
+      }
+    in
+    let datatype = add "Nat" set (Datatype info) in
+    let nat = Def datatype in
+    let constructor name ordinal fields type_ =
+      add name type_
+        (Constructor
+           { datatype; ordinal; parameters = 0; fields; index_fields = [||] })
+    in
+    let zero = constructor "zero" 0 0 nat in
+    let suc = constructor "suc" 1 1 (Pi (explicit "n", nat, nat)) in
+    info.constructors <- [| zero; suc |];
+    bind_naturals st ~zero ~suc;
+    (datatype, zero, suc)
+  in
+
+  let addition st ~name ~builtin datatype suc =
+    let nat = Def datatype in
+    let type_ = Pi (explicit "n", nat, Pi (explicit "m", nat, nat)) in
+    let fn = { tree = None; constant = None; builtin } in
+    let id =
+      add_global st ~name ~type_ ~type_value:(eval st [] type_) (Function fn)
+    in
+    let recursive_call = App (App (Def id, Var 0), Var 1) in
+    fn.tree <-
+      Some
+        (Bind
+           (Bind
+              (Split
+                 {
+                   slot = 0;
+                   data = datatype;
+                   branches =
+                     [|
+                       Some (0, Body (Var 0));
+                       Some (1, Body (App (Con suc, recursive_call)));
+                     |];
+                   index_refinements = None;
+                 })));
+    fun left right -> eval st [ right; left ] (App (App (Def id, Var 1), Var 0))
+  in
+
+  let literal_cases st datatype cases fallback =
+    let nat = Def datatype in
+    let type_ = Pi (explicit "choice", nat, Pi (explicit "input", nat, nat)) in
+    let tree = Bind (Bind (Split_literal { slot = 0; cases; fallback })) in
+    let id =
+      add_global st ~name:"literalCases" ~type_ ~type_value:(eval st [] type_)
+        (Function { tree = Some tree; constant = None; builtin = None })
+    in
+    fun choice input ->
+      eval st [ input; choice ] (App (App (Def id, Var 1), Var 0))
+  in
+
   (* A record with eta and two fields; the second is irrelevant when asked. *)
   let pair st ~irrelevant =
     let add name type_ definition =
@@ -710,6 +779,164 @@ let () =
       Unify.equate st 1 hole chosen;
       require (Unify.retry st = None) "the eta-equal reduction was rejected";
       require (postponed st = []) "the equality did not resume");
+  it
+    "should infer blocked arguments when all literal clauses return known heads"
+    (fun () ->
+      let st = create ~max_steps:2048 () in
+      let datatype, _, _ = naturals st in
+      let fixed n = Bound (Lit (Nat n), Body (Var 0)) in
+      let call =
+        literal_cases st datatype
+          [| (Nat 0, fixed 10); (Nat 7, fixed 20); (Nat 11, fixed 30) |]
+          (fixed 40)
+      in
+      let argument = VLit (Nat 2) in
+      List.iter
+        (fun (choice, expected) ->
+          assert_eq ~expected:(VLit (Nat expected))
+            (call (VLit (Nat choice)) argument))
+        [ (0, 10); (1, 40); (7, 20); (10, 40); (11, 30); (12, 40) ];
+      let x = variable 0 in
+      let hole = VFlex (fresh_meta st, [ EApp x ]) in
+      assert_eq ~expected:true
+        (Unify.try_equate st 1 (call hole argument) (call x argument));
+      assert_eq ~expected:x (Eval.force st hole);
+      assert_eq ~expected:[] (postponed st));
+  it "should postpone literal clauses that can return the same blocked call"
+    (fun () ->
+      let check ~case_returns_argument =
+        let st = create ~max_steps:2048 () in
+        let datatype, _, _ = naturals st in
+        let constant = Body (Lit (Nat 5)) and argument = Body (Var 0) in
+        let zero_case, fallback, choice =
+          if case_returns_argument then (argument, constant, 0)
+          else (constant, argument, 1)
+        in
+        let call =
+          literal_cases st datatype [| (Nat 0, zero_case) |] fallback
+        in
+        let meta = fresh_meta st in
+        let hole = VFlex (meta, []) in
+        let stuck = call (variable 0) (VLit (Nat 3)) in
+        Unify.equate st 1 (call hole stuck) stuck;
+        assert_eq ~expected:false (meta_solved st meta);
+        equal_int ~expected:1 (List.length (postponed st));
+        Unify.equate st 1 hole (VLit (Nat choice));
+        assert_eq ~expected:None (Unify.retry st);
+        assert_eq ~expected:[] (postponed st)
+      in
+      check ~case_returns_argument:true;
+      check ~case_returns_argument:false);
+  it "should infer a natural addend from successors of the same neutral"
+    (fun () ->
+      let st = create ~max_steps:2048 () in
+      let datatype, _, suc = naturals st in
+      let add = addition st ~name:"_+_" ~builtin:(Some Nat_plus) datatype suc in
+      let successor n = Eval.apply st (VCon (suc, [])) n in
+      let right = variable 0 in
+      let goal () = VFlex (fresh_meta st, []) in
+      let input = goal () in
+      let expected = VLit (Nat 2) in
+      let known = successor (successor right) in
+      let blocked = add input right in
+      assert_eq ~expected:false (Unify.convertible st 1 blocked known);
+      Unify.equate st 1 blocked known;
+      assert_eq ~expected (Eval.force st input);
+      let input = goal () in
+      Unify.equate st 1 known (add input right);
+      assert_eq ~expected (Eval.force st input);
+      assert_eq ~expected:[] (postponed st));
+  it "should keep a neutral tail when recovering an addend from a blocked sum"
+    (fun () ->
+      let st = create ~max_steps:2048 () in
+      let datatype, _, suc = naturals st in
+      let add = addition st ~name:"_+_" ~builtin:(Some Nat_plus) datatype suc in
+      let select, _ = selection ~result_type:(fun _ -> Def datatype) st in
+      let tail = variable 1 in
+      let right = select (variable 0) tail in
+      let input = VFlex (fresh_meta st, [ EApp tail ]) in
+      let successor n = Eval.apply st (VCon (suc, [])) n in
+      let expected = successor (successor tail) in
+      Unify.equate st 2 (add input right)
+        (successor (successor (add tail right)));
+      assert_eq ~expected (Eval.force st input);
+      assert_eq ~expected:[] (postponed st));
+  it "should compare blocked sums when the second addend has a distinct head"
+    (fun () ->
+      let st = create ~max_steps:2048 () in
+      let datatype, _, suc = naturals st in
+      let add = addition st ~name:"_+_" ~builtin:(Some Nat_plus) datatype suc in
+      let select, _ = selection ~result_type:(fun _ -> Def datatype) st in
+      let x = variable 1 in
+      let right = select (variable 0) x in
+      let input = VFlex (fresh_meta st, [ EApp x ]) in
+      assert_eq ~expected:true
+        (Unify.try_equate st 2 (add input right) (add x right));
+      assert_eq ~expected:x (Eval.force st input);
+      let meta = fresh_meta st in
+      let input = VFlex (meta, []) and right = add x x in
+      Unify.equate st 2 (add input right) right;
+      assert_eq ~expected:false (meta_solved st meta);
+      equal_int ~expected:1 (List.length (postponed st));
+      Unify.equate st 2 input (VLit (Nat 0));
+      assert_eq ~expected:None (Unify.retry st);
+      assert_eq ~expected:[] (postponed st));
+  it "should postpone addition when the neutral head or second addend differs"
+    (fun () ->
+      let st = create ~max_steps:2048 () in
+      let datatype, _, suc = naturals st in
+      let add = addition st ~name:"_+_" ~builtin:(Some Nat_plus) datatype suc in
+      let other = addition st ~name:"plus" ~builtin:None datatype suc in
+      let successor n = Eval.apply st (VCon (suc, [])) n in
+      let left = variable 0 and right = variable 1 in
+      let goal () = VFlex (fresh_meta st, []) in
+      let waits left right =
+        assert_eq ~expected:Unify.Waits (Unify.probe_equate st 2 left right)
+      in
+      waits (add (goal ()) right) (successor left);
+      waits (add (goal ()) right) (successor (add left left));
+      waits (add (goal ()) right) (successor (other left right));
+      waits (other (goal ()) right) (successor right);
+      let flexible_right = goal () in
+      waits (add (goal ()) flexible_right) (successor flexible_right);
+      let select, _ = selection ~result_type:(fun _ -> Def datatype) st in
+      let blocked_right = select (goal ()) right in
+      waits (add (goal ()) blocked_right) (successor blocked_right);
+      waits (add (select (goal ()) left) right) (successor right));
+  it "should reuse scoped erased evidence in either orientation" (fun () ->
+      let erase value = VDef (erased, [ EApp value ]) in
+      let check reverse =
+        let st = create () in
+        let x = variable 0 in
+        let meta = fresh_meta st in
+        mark_irrelevant_goal st meta;
+        let hole = VFlex (meta, [ EApp x ]) in
+        let left = erase (erase hole) and right = erase (erase (erase x)) in
+        let left, right = if reverse then (right, left) else (left, right) in
+        assert_eq ~expected:true (Unify.convertible st 1 left right);
+        assert_eq ~expected:false (meta_solved st meta);
+        Unify.equate st 1 left right;
+        assert_eq ~expected:x (Eval.force st hole);
+        assert_eq ~expected:[] (postponed st)
+      in
+      check false;
+      check true);
+  it "should keep an erased goal open when its witness cannot be reused"
+    (fun () ->
+      let st = create () in
+      let erase value = VDef (erased, [ EApp value ]) in
+      let x = variable 0 and y = variable 1 in
+      let check ~irrelevant witness =
+        let meta = fresh_meta st in
+        if irrelevant then mark_irrelevant_goal st meta;
+        let hole = VFlex (meta, [ EApp x ]) in
+        Unify.equate st 2 (erase hole) (erase witness);
+        assert_eq ~expected:false (meta_solved st meta)
+      in
+      check ~irrelevant:false x;
+      check ~irrelevant:true y;
+      check ~irrelevant:true (VDef (erased, []));
+      assert_eq ~expected:[] (postponed st));
   it "should preserve arguments when another argument can be matched" (fun () ->
       let st = create () in
       let _, chosen = selection st in
@@ -1014,34 +1241,7 @@ let () =
   it "should compare natural literals with zero and successor constructors"
     (fun () ->
       let st = create () in
-      let info =
-        {
-          parameters = 0;
-          indices = 0;
-          constructors = [||];
-          record = false;
-          eta = false;
-          projections = [||];
-          irrelevant = [||];
-          positive = [||];
-          defined = true;
-        }
-      in
-      let add name type_ definition =
-        add_global st ~name ~type_ ~type_value:(eval st [] type_) definition
-      in
-      let datatype = add "Nat" set (Datatype info) in
-      let constructor name ordinal fields type_ =
-        add name type_
-          (Constructor
-             { datatype; ordinal; parameters = 0; fields; index_fields = [||] })
-      in
-      let zero = constructor "zero" 0 0 (Def datatype) in
-      let suc =
-        constructor "suc" 1 1 (Pi (explicit "n", Def datatype, Def datatype))
-      in
-      info.constructors <- [| zero; suc |];
-      bind_naturals st ~zero ~suc;
+      let _, zero, suc = naturals st in
       let zero = VCon (zero, []) and suc n = VCon (suc, [ n ]) in
       let check value n expected =
         let literal = VLit (Nat n) in
