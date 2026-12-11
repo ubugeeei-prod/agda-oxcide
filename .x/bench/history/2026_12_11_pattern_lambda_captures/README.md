@@ -31,3 +31,12 @@ Baseline executable SHA-256
 `bbb92d4684122f31c731407bd7de5b856c1ddede4e829add5a1d6e4e9c980745`.
 Candidate executable SHA-256
 `034afac2bcd54a6ddc4ac956884aa03036f798fd3a9e43dce2648f63bc0fe1fd`.
+
+A follow-up repeated `Data.Nat.Properties` with the same executable digests
+and 2099-definition output after the parallel corpus run finished. Eight
+alternating measured pairs followed one warmup pair. The median wall time
+was 0.485 s before and 0.500 s after. Paired changes ranged from −60 to
++70 ms, with a median of −5 ms. Median retired instructions rose by 0.03%.
+Every candidate-second pair tied or finished sooner. Three of the four
+candidate-first pairs took longer.
+[Follow-up samples](nat_properties_recheck.csv)
