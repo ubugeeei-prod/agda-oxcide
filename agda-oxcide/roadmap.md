@@ -157,31 +157,35 @@ meaning.
 
 ### Open soundness fixes
 
-agx accepts some modules that pinned Agda rejects. Each fix below is in
-progress, and none had landed when this list was written. Until each
-lands, a module that relies on the missing check can pass `agx check`.
+agx accepts some modules that pinned Agda rejects. Each open fix below is
+in progress. Until it lands, a module that relies on the missing check can
+pass `agx check`.
 
 - [ ] Positivity across a mutual block. Each definition is checked in turn,
   so an occurrence of an already defined member is invisible. Decision 0444
   states the cycle rule the fix must meet.
-- [ ] The occurs check for index equations. A flexible variable that a
-  constructor-headed term merely mentions is reported impossible, so
-  `n = suc (pred n)` is refuted although n = 1 solves it. Decision 0442
-  states the strongly rigid rule.
+- [x] The occurs check for index equations. A cycle is reported only for a
+  strongly rigid occurrence, so `n = suc (pred n)` stays undecided. Decision
+  0442 states the rule and decision 0469 records the fix.
 - [ ] Variable types after `with` abstraction. A variable whose type
   mentions the abstracted scrutinee must not keep the old type. Decision 0454
   states which variables must be retyped.
 - [ ] Metavariable solutions outside the pattern fragment. Decision 0446
   proves why a spine of distinct variables is the boundary.
-- [ ] Validation of every `BUILTIN` binding against the shape Agda expects.
-  `NATURAL`, `BOOL`, `INTEGER`, the primitive types, and the arithmetic
-  functions are checked. `LIST`, `MAYBE`, `UNIT`, and `SIGMA` are bound
-  without a shape check, and `EQUALITY` only by its constructor and index
-  counts.
+- [x] Validation of every `BUILTIN` binding against the shape Agda expects.
+  Decision 0457 records the fix, and decision 0460 proves on a model that
+  the datatype shapes do not depend on the order of the constructors.
+- [ ] `--safe` across imports. A `--safe` module may import a module without
+  `--safe`. Decision 0461 proves that Agda's check of direct imports is
+  enough.
+- [ ] Large indices without K. An index type larger than the data sort is
+  accepted. Decision 0465 proves the level order such a check would use
+  sound.
 
-Decisions 0442, 0444, 0446, and 0454 are specification proofs about models.
-They are not proofs about the OxCaml implementation and do not close these
-items.
+Decisions 0442, 0444, 0446, 0454, 0458, 0460, 0461, and 0465 are
+specification proofs about models. They are not proofs about the OxCaml
+implementation and do not close these items. The fixes are checked by
+their executable cases and owned fixtures.
 
 ### Performance TODOs
 
