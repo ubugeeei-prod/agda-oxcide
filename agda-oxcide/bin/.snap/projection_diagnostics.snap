@@ -1,0 +1,9 @@
+Prefix
+error · typing: Carrier p !=< Set
+  ╭─ <stdin>:10:9
+  10 │ bad p = ⟦value⟧ p
+
+Postfix
+error · typing: p .Carrier !=< Set
+  ╭─ <stdin>:10:9
+  10 │ bad p = ⟦value⟧ p

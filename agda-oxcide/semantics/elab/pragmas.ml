@@ -360,6 +360,8 @@ let pragma e token =
           | "--safe" -> e.safe <- true
           | "--without-K" | "--cubical-compatible" -> e.without_k <- true
           | "--with-K" -> e.without_k <- false
+          | "--postfix-projections" -> e.projections <- Postfix
+          | "--no-postfix-projections" -> e.projections <- Prefix
           (* These forbid features that are not implemented anyway. *)
           | "--no-sized-types" | "--no-guardedness" | "--exact-split"
           (* These enable features. Their constructs are separate errors

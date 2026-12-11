@@ -58,6 +58,7 @@
   .snap/check_diagnostics.snap
   .snap/format.snap
   .snap/lint.snap
+  .snap/projection_diagnostics.snap
   ../../.x/fixtures/owned/identity.agda
   ../../.x/fixtures/owned/nat.agda
   ../../.x/fixtures/owned/recursive_nat.agda)

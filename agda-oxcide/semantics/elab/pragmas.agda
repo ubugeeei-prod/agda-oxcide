@@ -1,4 +1,4 @@
-{-# OPTIONS --safe --without-K #-}
+{-# OPTIONS --safe --without-K --no-postfix-projections #-}
 
 module pragmas where
 
@@ -33,6 +33,17 @@ primitive-needs-signature safe = refl
 -- Definitions are always admitted; --safe only removes postulates.
 definitions-admitted : ∀ safe → admits safe definition ≡ true
 definitions-admitted safe = refl
+
+-- Selecting prefix display leaves explicitly written postfix projections
+-- available and gives both source forms the same meaning.
+record Packed (A : Set) : Set where
+  field
+    item : A
+
+open Packed
+
+projection-spellings : ∀ {A} (p : Packed A) → p .item ≡ item p
+projection-spellings p = refl
 
 ------------------------------------------------------------------------
 -- The NATURAL builtin

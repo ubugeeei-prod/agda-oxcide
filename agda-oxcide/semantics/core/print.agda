@@ -53,5 +53,30 @@ _ = refl
 _ : closed (lsuc (lsuc lzero)) ≡ just 2
 _ = refl
 
+-- Rendering can place the name on either side without changing the field or
+-- its receiver. This abstracts over the tokens which group the receiver.
+data Style : Set where
+  prefix postfix : Style
+
+data Projection : Set where
+  prefix-form postfix-form : ℕ → ℕ → Projection
+
+render : Style → (name receiver : ℕ) → Projection
+render prefix name receiver = prefix-form name receiver
+render postfix name receiver = postfix-form receiver name
+
+record Selection : Set where
+  constructor select
+  field
+    projection receiver : ℕ
+
+selection : Projection → Selection
+selection (prefix-form name receiver) = select name receiver
+selection (postfix-form receiver name) = select name receiver
+
+same-selection : ∀ name receiver →
+  selection (render prefix name receiver) ≡ selection (render postfix name receiver)
+same-selection name receiver = refl
+
 -- Names, mixfix display, and parenthesization are covered by the executable
 -- cases; the kernel normalizes maxima before display, so ⊔′ is never closed.

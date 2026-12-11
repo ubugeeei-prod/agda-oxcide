@@ -260,6 +260,7 @@ type state = {
   mutable private_ : bool;
   mutable safe : bool;
   mutable without_k : bool;
+  mutable projections : Core.projection_style;
   mutable qualifier : string;
   mutable nesting : int;
   mutable auxiliaries : int;
@@ -346,8 +347,12 @@ let define e ctx name binder type_ value =
 
 let eval e ctx term = Context.eval e.core ctx term
 let quote e ctx value = Context.quote e.core ctx value
-let show e ctx value = Context.show e.core ctx value
-let show_term e ctx term = Context.show_term e.core ctx term
+
+let render_term e names term =
+  Core.print ~projections:e.projections e.core names term
+
+let show_term e ctx term = render_term e (Context.display ctx) term
+let show e ctx value = show_term e ctx (quote e ctx value)
 let fresh_meta e ctx = Context.fresh_meta e.core ctx
 let refresh e ctx value = Context.refresh e.core ctx value
 

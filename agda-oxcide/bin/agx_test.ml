@@ -98,6 +98,31 @@ let () =
       let rich = check "rich" in
       let compact = check "compact" in
       snapshot "check_diagnostics" ("Rich\n" ^ rich ^ "\nCompact\n" ^ compact));
+  it "should honor projection notation in a source diagnostic" (fun () ->
+      let check option =
+        let input =
+          "{-# OPTIONS " ^ option ^ " #-}\n"
+          ^ {|record Pack : Set₁ where
+  field
+    Carrier : Set
+    value : Carrier
+
+open Pack
+
+bad : Pack → Set
+bad p = value p
+|}
+        in
+        let result =
+          run_with_exit ~input 1 [ "check"; "--color"; "never"; "-" ]
+        in
+        equal_string ~expected:"" result.stdout;
+        result.stderr
+      in
+      let prefix = check "--no-postfix-projections" in
+      let postfix = check "--postfix-projections" in
+      snapshot "projection_diagnostics"
+        ("Prefix\n" ^ prefix ^ "\nPostfix\n" ^ postfix));
   it "should preserve file and streamed input across the first buffer boundary"
     (fun () ->
       let suffix = "\nU : Set₁\nU = Set\n" in

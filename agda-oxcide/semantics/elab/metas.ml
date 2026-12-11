@@ -589,9 +589,9 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
         let names = generic_names equation.level in
         fail e equation.origin
           (Printf.sprintf "%s !=< %s"
-             (Core.print e.core names
+             (render_term e names
                 (Core.quote e.core equation.level equation.left))
-             (Core.print e.core names
+             (render_term e names
                 (Core.quote e.core equation.level equation.right)))
     | None -> ());
     if

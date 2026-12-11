@@ -15,8 +15,9 @@ let rec closed_level = function
   | _ -> None
 
 type precedence = Binder | Operator | Application | Atom
+type projection_style = Prefix | Postfix
 
-let print st names term =
+let print ?(projections = Prefix) st names term =
   let buffer = Buffer.create 64 in
   let add text = Buffer.add_string buffer text in
   let fresh names name =
@@ -80,10 +81,17 @@ let print st names term =
                 add " → ";
                 go (name :: names) Binder codomain)
       | Proj (record, _, projection) ->
+          let field = short_name (global st projection).name in
           parenthesize precedence Application (fun () ->
-              add (short_name (global st projection).name);
-              add " ";
-              go names Application record)
+              match projections with
+              | Postfix when not (String.contains field '_') ->
+                  go names Application record;
+                  add " .";
+                  add field
+              | Prefix | Postfix ->
+                  add field;
+                  add " ";
+                  go names Atom record)
       | App (Def id, _) when id = erased -> add (short_name (global st id).name)
       | App _ -> (
           let head, arguments = spine_view [] term in

@@ -38,8 +38,7 @@ let data_header ?(is_record = false) e ctx token name params
     | VSort sort -> (count, level, sort)
     | other ->
         fail e signature.first
-          (Core.print e.core (generic_names level)
-             (Core.quote e.core level other)
+          (render_term e (generic_names level) (Core.quote e.core level other)
           ^ " is not a sort")
   in
   let indices, level, sort = peel inner.level 0 (eval e inner term) in
@@ -266,7 +265,7 @@ let data e ctx token name params signature constructors =
                     | other ->
                         fail e type_position
                           ("a constructor must build " ^ text e name ^ ", not "
-                          ^ Core.print e.core (generic_names level)
+                          ^ render_term e (generic_names level)
                               (Core.quote e.core level other))
                   and type_position = type_.first in
                   (* The result fixes any omitted datatype parameters, which

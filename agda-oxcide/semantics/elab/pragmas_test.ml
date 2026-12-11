@@ -42,6 +42,30 @@ data _≡_ {A : Set} (x : A) : A → Set where
       (* Later options override earlier ones. *)
       accepts ~options:"{-# OPTIONS --without-K --with-K #-}\n"
         "uip : (x : ℕ) (p : x ≡ x) → p ≡ refl\nuip x refl = refl\n");
+  it "should select projection notation without changing which terms check"
+    (fun () ->
+      let pack =
+        {|record Pack : Set₁ where
+  field
+    Carrier : Set
+    value : Carrier
+
+open Pack
+|}
+      in
+      let body = pack ^ "bad : Pack → Set\nbad p = value p\n" in
+      let prefix = "{-# OPTIONS --no-postfix-projections #-}\n" in
+      let postfix = "{-# OPTIONS --postfix-projections #-}\n" in
+      rejects ~bare:true body "p .Carrier !=< Set";
+      rejects ~bare:true ~options:(postfix ^ prefix) body "Carrier p !=< Set";
+      rejects ~bare:true ~options:(prefix ^ postfix) body "p .Carrier !=< Set";
+      accepts ~bare:true ~options:prefix
+        (pack ^ "good : (p : Pack) → p .Carrier\ngood p = value p\n");
+      let imported = prefix ^ "module Packed where\n" ^ pack in
+      rejects ~bare:true
+        ~modules:[ ("Packed", imported) ]
+        "open import Packed\nopen Pack\nbad : Pack → Set\nbad p = value p\n"
+        "p .Carrier !=< Set");
   it "should ensure that options that cannot be honoured are refused" (fun () ->
       rejects ~options:"{-# OPTIONS --type-in-type #-}\n" ""
         "unsupported: option";

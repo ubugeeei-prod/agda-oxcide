@@ -231,6 +231,7 @@ let rec check_source session ~load ~solve ~observe ~root ~path ~name tokens
       private_ = false;
       safe = false;
       without_k = false;
+      projections = Core.Postfix;
       qualifier = name;
       nesting = 0;
       auxiliaries = 0;
