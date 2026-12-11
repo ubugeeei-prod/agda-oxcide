@@ -1,5 +1,8 @@
 @@ portable
 
+(** Diagnoses located by source spans, with related labels, notes, and fixes,
+    and their bounded renderings. *)
+
 type severity = Error | Warning | Information
 
 type mode =
@@ -31,6 +34,13 @@ type t = {
   fixes : fix list;
 }
 
+val render : ?color:bool -> ?max_bytes:int -> mode -> t -> string
+(** Render the same diagnosis as a source-oriented report, one compact line, or
+    schema-1 JSON. Rich excerpts highlight exact byte spans inline, so tabs and
+    wide characters do not require terminal-width guesses. Control bytes are
+    escaped. Source excerpts are bounded independently of source length.
+    Oversized output is refused before publication. JSON retains complete fixes. *)
+
 exception Resource_exhausted
 (** The rendered report or a field of it exceeds its byte budget. *)
 
@@ -45,10 +55,3 @@ val span :
   span
 (** Keep the original immutable source owner. Byte ranges are checked; no file
     is read by this library. Line and column are one-based source coordinates. *)
-
-val render : ?color:bool -> ?max_bytes:int -> mode -> t -> string
-(** Render the same diagnosis as a source-oriented report, one compact line, or
-    schema-1 JSON. Rich excerpts highlight exact byte spans inline, so tabs and
-    wide characters do not require terminal-width guesses. Control bytes are
-    escaped. Source excerpts are bounded independently of source length.
-    Oversized output is refused before publication. JSON retains complete fixes. *)
