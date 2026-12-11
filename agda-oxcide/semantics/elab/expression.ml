@@ -393,16 +393,16 @@ and check_type e ctx (expr : Parse.expr) =
    hidden and instance binders it must end in a name or a variable, else
    instance search never uses it. *)
 and instance_domain e ctx (annotation : Parse.expr) domain =
-  let rec output level type_ =
+  let rec instance_type_warning level type_ =
     match Core.force e.core type_ with
     | VPi ({ visibility = Implicit | Instance; _ }, _, closure) ->
-        output (level + 1)
+        instance_type_warning (level + 1)
           (Core.instantiate e.core closure (VRigid (level, [])))
     | VPi _ -> Some Warnings.InstanceArgWithExplicitArg
     | VSort _ -> Some Warnings.InstanceNoOutputTypeName
     | _ -> None
   in
-  match output ctx.level domain with
+  match instance_type_warning ctx.level domain with
   | Some Warnings.InstanceArgWithExplicitArg ->
       warn e annotation.first InstanceArgWithExplicitArg
         "Instance arguments with explicit arguments are never considered by \
