@@ -12,7 +12,8 @@ private
     n : Nat
 
 -- The capacity determines the available positions. The model represents each
--- logical lane directly. Native tests exercise the word masks and byte offsets.
+-- logical lane directly. The word layout of large sets is modelled at the
+-- end; native tests exercise the word masks and byte offsets.
 data Index : Nat → Set where
   first : Index (suc n)
   next : Index n → Index (suc n)
@@ -101,3 +102,137 @@ empty-absent first (true ∷ _) ()
 empty-absent first (false ∷ _) p = refl
 empty-absent (next i) (true ∷ _) ()
 empty-absent (next i) (false ∷ bs) p = empty-absent i bs p
+
+------------------------------------------------------------------------
+-- Word layout of large sets
+
+-- A set above 64 bits stores ((capacity - 1) lsr 6) + 1 native words and
+-- reads lane `index` with an unchecked 8-byte load at (index lsr 6) lsl 3
+-- under the mask 1 lsl (index land 63). The model writes an index as
+-- bit + word * 64 with bit < 64, which is what `lsr 6` and `land 63`
+-- compute for a nonnegative index, and proves that every index below the
+-- capacity loads a word inside the buffer and that distinct indices use
+-- distinct (word, bit) lanes. It does not model the 64-bit operations.
+
+open import Agda.Builtin.Nat using (_*_)
+
+infix 4 _≤_ _<_
+data _≤_ : Nat → Nat → Set where
+  z≤n : ∀ {m} → zero ≤ m
+  s≤s : ∀ {l m} → l ≤ m → suc l ≤ suc m
+
+_<_ : Nat → Nat → Set
+l < m = suc l ≤ m
+
+data ⊥ : Set where
+
+data _×_ (A B : Set) : Set where
+  _,_ : A → B → A × B
+
+cong : ∀ {A B : Set} (f : A → B) {x y} → x ≡ y → f x ≡ f y
+cong f refl = refl
+
+sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
+sym refl = refl
+
+trans : ∀ {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+trans refl equal = equal
+
+≤-refl : ∀ m → m ≤ m
+≤-refl zero = z≤n
+≤-refl (suc m) = s≤s (≤-refl m)
+
+≤-trans : ∀ {l m o} → l ≤ m → m ≤ o → l ≤ o
+≤-trans z≤n below = z≤n
+≤-trans (s≤s below) (s≤s above) = s≤s (≤-trans below above)
+
+≡-≤ : ∀ {l m} → l ≡ m → l ≤ m
+≡-≤ {l} refl = ≤-refl l
+
++-zero : ∀ m → m + zero ≡ m
++-zero zero = refl
++-zero (suc m) = cong suc (+-zero m)
+
++-suc : ∀ l m → l + suc m ≡ suc (l + m)
++-suc zero m = refl
++-suc (suc l) m = cong suc (+-suc l m)
+
++-comm : ∀ l m → l + m ≡ m + l
++-comm zero m = sym (+-zero m)
++-comm (suc l) m = trans (cong suc (+-comm l m)) (sym (+-suc m l))
+
++-cancel : ∀ k {a b} → k + a ≡ k + b → a ≡ b
++-cancel zero equal = equal
++-cancel (suc k) equal = +-cancel k (suc-injective equal)
+  where
+  suc-injective : ∀ {l m} → suc l ≡ suc m → l ≡ m
+  suc-injective refl = refl
+
++-monoʳ : ∀ k {l m} → l ≤ m → k + l ≤ k + m
++-monoʳ zero below = below
++-monoʳ (suc k) below = s≤s (+-monoʳ k below)
+
+≤-+ʳ : ∀ l m → l ≤ l + m
+≤-+ʳ zero m = z≤n
+≤-+ʳ (suc l) m = s≤s (≤-+ʳ l m)
+
+≤-cancel : ∀ k {a b} → k + a ≤ k + b → a ≤ b
+≤-cancel zero below = below
+≤-cancel (suc k) (s≤s below) = ≤-cancel k below
+
+interchange : ∀ d k m → d + (k + m) ≡ k + (d + m)
+interchange zero k m = refl
+interchange (suc d) k m =
+  trans (cong suc (interchange d k m)) (sym (+-suc k (d + m)))
+
+-- A low digit below the base never reaches the base.
+below-base : ∀ {a k} m → a < k → k + m ≤ a → ⊥
+below-base {suc a} {suc k} m (s≤s below) (s≤s above) = below-base m below above
+
+-- An index below the capacity lies in a word below the word count.
+word-bounded : ∀ k {bit bit′} word word′ → bit < k → bit′ < k →
+  bit + word * k ≤ bit′ + word′ * k → word ≤ word′
+word-bounded k zero word′ low low′ below = z≤n
+word-bounded k {bit} {bit′} (suc word) zero low low′ below with
+  below-base (bit + word * k) low′
+    (≤-trans (≡-≤ (sym (interchange bit k (word * k))))
+      (≤-trans below (≡-≤ (+-zero bit′))))
+... | ()
+word-bounded k {bit} {bit′} (suc word) (suc word′) low low′ below =
+  s≤s (word-bounded k word word′ low low′
+    (≤-cancel k (≤-trans (≡-≤ (sym (interchange bit k (word * k))))
+      (≤-trans below (≡-≤ (interchange bit′ k (word′ * k)))))))
+
+-- The load at byte offset word * 8 reads eight bytes inside a buffer of
+-- (last-word + 1) * 8 bytes, where capacity - 1 = last-bit + last-word * 64.
+load-inside : ∀ {bit last-bit} word last-word → bit < 64 → last-bit < 64 →
+  bit + word * 64 ≤ last-bit + last-word * 64 →
+  word * 8 + 8 ≤ suc last-word * 8
+load-inside word last-word low last-low below =
+  ≤-trans (≡-≤ (+-comm (word * 8) 8))
+    (+-monoʳ 8 (times-eight (word-bounded 64 word last-word low last-low below)))
+  where
+  times-eight : ∀ {l m} → l ≤ m → l * 8 ≤ m * 8
+  times-eight z≤n = z≤n
+  times-eight (s≤s below) = +-monoʳ 8 (times-eight below)
+
+-- Distinct (word, bit) lanes for distinct indices: the decomposition is
+-- unique, so an update through one lane never changes another index.
+lanes-unique : ∀ k {bit bit′} word word′ → bit < k → bit′ < k →
+  bit + word * k ≡ bit′ + word′ * k → (bit ≡ bit′) × (word ≡ word′)
+lanes-unique k {bit} {bit′} zero zero low low′ equal =
+  trans (sym (+-zero bit)) (trans equal (+-zero bit′)) , refl
+lanes-unique k {bit} {bit′} zero (suc word′) low low′ equal with
+  below-base (bit′ + word′ * k) low
+    (≡-≤ (sym (trans (sym (+-zero bit)) (trans equal (interchange bit′ k (word′ * k))))))
+... | ()
+lanes-unique k {bit} {bit′} (suc word) zero low low′ equal with
+  below-base (bit + word * k) low′
+    (≡-≤ (sym (trans (sym (+-zero bit′))
+      (trans (sym equal) (interchange bit k (word * k))))))
+... | ()
+lanes-unique k {bit} {bit′} (suc word) (suc word′) low low′ equal
+  with lanes-unique k word word′ low low′
+    (+-cancel k (trans (sym (interchange bit k (word * k)))
+      (trans equal (interchange bit′ k (word′ * k)))))
+... | same-bit , same-word = same-bit , cong suc same-word
