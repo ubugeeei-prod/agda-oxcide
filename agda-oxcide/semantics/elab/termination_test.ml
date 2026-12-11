@@ -950,7 +950,8 @@ mutual
   go (x ∷ xs) (y ∷ ys) = (x == y) && (xs == ys)
   go _ _ = false
 |})
-        "failed for go:";
+        (* Pinned Agda names both, [eqList] first. *)
+        "failed for eqList:";
       (* The clauses of two fields call each other on a smaller list. *)
       accepts
         {|

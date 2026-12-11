@@ -123,6 +123,21 @@ wrong acceptances, now in `upstream_rejected.tsv`:
   `i`. agx now files it under a wildcard key and adds those candidates to
   every class's, in the order of declaration.
 
+## Upstream acceptances
+
+The instance cases of Agda's `test/Succeed` showed two gaps. `…`, which
+Agda reserves as the spelling of `...`, was read as a name, so
+`open R ⦃ … ⦄` was an application to a hidden argument and refused; it is
+now the ellipsis, which brings `Issue1466`, `Issue2008a` to `c`,
+`Issue2296` to `c`, `Issue2760`, and `Issue3434`. A mutual block declared
+the signatures of its private and abstract blocks first but not those of an
+instance block, so in `Issue2753` the body of `r` could not use `r′`
+declared after it; the signatures of a top-level instance block are now
+declared, and their instances registered, with the others. Pinned Agda
+names both `eqList` and `go` for the failed termination check of a mutual
+instance whose record expression calls `go`; agx, which reports one,
+now names `eqList`.
+
 ## Evidence
 
 - Feature cases `ch38/ex21_parameterized_instances` (accept) and

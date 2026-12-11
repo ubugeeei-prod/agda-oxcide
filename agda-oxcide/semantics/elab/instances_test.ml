@@ -1513,4 +1513,39 @@ t x = c x
       rejects
         (stuck "postulate\n  instance i : {d : D} → F d\n")
         "candidates a, i";
-      accepts (stuck ""))
+      accepts (stuck ""));
+  it "should open a record module with unicode instance brackets" (fun () ->
+      accepts
+        "record Fun (A B : Set) : Set where\n\
+        \  field applyTo : A → B\n\
+         open Fun ⦃ … ⦄ public\n\
+         instance\n\
+        \  idℕ : Fun ℕ ℕ\n\
+        \  idℕ = record { applyTo = λ n → n }\n\
+         x : ℕ\n\
+         x = applyTo 3\n");
+  it "should declare the instances of a mutual block before their bodies"
+    (fun () ->
+      (* Agda's Issue2753 without sizes: [r] uses [r′] declared after it. *)
+      let mutual_ signature =
+        "mutual\n\
+        \  data D : Set where\n\
+        \    c : D′ → D\n\
+        \    e : D\n\
+        \  data D′ : Set where\n\
+        \    box : D → D′\n\
+         record Fun (A B : Set) : Set where\n\
+        \  field applyTo : A → B\n\
+         open Fun {{...}}\n\
+         mutual\n" ^ signature
+        ^ "  instance\n\
+          \    r : Fun D D\n\
+          \    Fun.applyTo r (c y) = c (applyTo y)\n\
+          \    Fun.applyTo r e = e\n\
+          \    r′ : Fun D′ D′\n\
+          \    Fun.applyTo r′ (box x) = box (applyTo x)\n"
+      in
+      accepts (mutual_ "");
+      rejects
+        (mutual_ "  q : Fun D D\n  instance\n    q = r\n")
+        "an instance with a signature outside its block")

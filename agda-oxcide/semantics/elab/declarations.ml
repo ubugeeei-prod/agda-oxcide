@@ -761,8 +761,13 @@ and instances e ctx token (inner : Parse.declaration list) =
               declare e "_" (global_entity id ctx.level 0);
               Instances.register ~prefix:ctx.level e token id)))
   in
-  if List.exists (fun (id, _) -> not (is_pending e id)) pending then
-    unsupported e token "an instance with a signature outside its block";
+  (* A mutual block declares the signatures of its instance blocks first. *)
+  if
+    List.exists
+      (fun (id, _) ->
+        (not (is_pending e id)) && not (List.mem id e.instance_declared))
+      pending
+  then unsupported e token "an instance with a signature outside its block";
   List.iter
     (fun name ->
       match Scope.find e.scope name with
@@ -857,6 +862,19 @@ and mutual e ctx (inner : Parse.declaration list) =
             kept := List.filter_map header inner);
         let inner = !kept in
         Some { declaration with decl = Parse.Block (Parse.Abstract, inner) }
+    (* A signature of a top-level instance block registers its instance as
+       it is declared, so that a body before it in the block can use it. *)
+    | Parse.Block (Parse.Instance_block, inner)
+      when e.nesting = 0 && not e.private_ ->
+        let block = e.instance_block in
+        e.instance_block <- Some e.nesting;
+        let inner =
+          Fun.protect
+            ~finally:(fun () -> e.instance_block <- block)
+            (fun () -> List.filter_map header inner)
+        in
+        Some
+          { declaration with decl = Parse.Block (Parse.Instance_block, inner) }
     | _ -> Some declaration
   in
   let rest = List.filter_map header inner in

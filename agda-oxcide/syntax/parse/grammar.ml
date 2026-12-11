@@ -836,6 +836,10 @@ and atom cursor =
           fail cursor "expected ⦈ to close the idiom bracket";
         ignore (take cursor);
         node cursor first (Idiom inner)
+    | Lex.Name when word cursor "…" ->
+        (* Agda reserves […] as the spelling of [...]. *)
+        ignore (take cursor);
+        node cursor first Ellipsis
     | Lex.Name ->
         let name = qualified_name cursor in
         if kind cursor = Lex.At && name.first = name.last then (
