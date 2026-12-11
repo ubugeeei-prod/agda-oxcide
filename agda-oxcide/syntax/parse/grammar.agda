@@ -141,3 +141,14 @@ const-flip b _ = b
 
 const-flip-β : const-flip 1 {2} 3 ≡ 1
 const-flip-β = refl
+
+-- (| f a |) is the ASCII spelling of ⦇ f a ⦈.
+module Idioms where
+  pure : {A : Set} → A → A
+  pure x = x
+
+  _<*>_ : {A B : Set} → (A → B) → A → B
+  f <*> x = f x
+
+  ascii-idiom : (| suc (| suc 1 |) |) ≡ ⦇ suc ⦇ suc 1 ⦈ ⦈
+  ascii-idiom = refl

@@ -715,6 +715,22 @@ and atom cursor =
           && adjacent cursor cursor.position
         then unsupported cursor "floating-point literal";
         node cursor first Literal
+    | Lex.Left_paren
+      when raw_kind cursor (cursor.position + 1) = Lex.Bar
+           && adjacent cursor cursor.position ->
+        (* [(| f a b |)] is the ASCII spelling of [⦇ f a b ⦈]. *)
+        ignore (take cursor);
+        ignore (take cursor);
+        let inner = expression cursor in
+        if
+          not
+            (kind cursor = Lex.Bar
+            && raw_kind cursor (cursor.position + 1) = Lex.Right_paren
+            && adjacent cursor cursor.position)
+        then fail cursor "expected |) to close the idiom bracket";
+        ignore (take cursor);
+        ignore (take cursor);
+        node cursor first (Idiom inner)
     | Lex.Left_paren ->
         ignore (take cursor);
         if accept cursor Lex.Right_paren then node cursor first Absurd

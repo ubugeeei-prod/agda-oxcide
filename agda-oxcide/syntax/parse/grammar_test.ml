@@ -346,6 +346,25 @@ let () =
       (match (expression "f ⦇ g a ⦈ b").form with
       | Concrete.Raw_app [ _; { form = Concrete.Idiom _; _ }; _ ] -> ()
       | _ -> fail "an idiom bracket as an argument");
+      (match (expression "f (| g (| h a |) b |)").form with
+      | Concrete.Raw_app
+          [
+            _;
+            {
+              form =
+                Concrete.Idiom
+                  {
+                    form =
+                      Concrete.Raw_app [ _; { form = Concrete.Idiom _; _ }; _ ];
+                    _;
+                  };
+              _;
+            };
+          ] ->
+          ()
+      | _ -> fail "nested ASCII idiom brackets");
+      rejects "(| f a )" "expected |) to close the idiom bracket";
+      rejects "(| f a | )" "expected |) to close the idiom bracket";
       rejects "⦇ f a" "expected ⦈ to close the idiom bracket";
       rejects "⦇ ⦈" "expected an expression");
   it "should preserve do statements and their source intervals" (fun () ->

@@ -47,8 +47,9 @@ An inline `with` item keeps its pattern, arrow token, and scrutinee.
 Adjacent inline items share one coverage problem during elaboration.
 
 The parser rejects `let` statements, `where` alternatives of a bind, and
-explicit braces within `do` blocks. Other forms that report a syntax error
-include idiom brackets, floating-point literals, reflection declarations, and
+explicit braces within `do` blocks. Idiom brackets accept `⦇ … ⦈` and the
+adjacent ASCII `(| … |)`, without alternatives. Other forms that report a
+syntax error include floating-point literals, reflection declarations, and
 other modality annotations. Nesting depth and node count are bounded.
 
 The safe cursor model proves the column rule and the packed entry round trip.
