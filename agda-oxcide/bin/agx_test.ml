@@ -63,6 +63,23 @@ let () =
       require
         (not (Test.contains (checked "v=0x2000,o=90") "New space overhead"))
         "an explicit space overhead was replaced");
+  it "should check the same while major cycles watch the heap" (fun () ->
+      (* With a small minor heap, major cycles finish during a modest check,
+         so the alarm that may lower the space overhead runs. *)
+      let environment =
+        Exec.environment_with
+          [ ("OCAMLRUNPARAM", Some "s=4k"); ("CAMLRUNPARAM", None) ]
+      in
+      Exec.with_directory (fun directory ->
+          let path = Filename.concat directory "many.agda" in
+          let count = 2000 in
+          write path
+            (String.concat ""
+               ("module many where\n"
+               :: List.init count (fun index ->
+                      Printf.sprintf "d%d : Set₁\nd%d = Set\n" index index)));
+          containing (run_with_exit ~environment 0 [ "check"; path ]).stdout
+            (Printf.sprintf "(%d definitions)" count)));
   it "should report diagnostics and input limits through exit statuses"
     (fun () ->
       Exec.with_directory (fun directory ->

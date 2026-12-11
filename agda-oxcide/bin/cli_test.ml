@@ -242,16 +242,19 @@ let () =
             (overhead ~runtime_parameters [ "check"; "A.agda" ]))
         [ "o=80"; "s=256k,o=320"; "v=0x2000,o=90,b" ]);
   it "should lower the overhead once the major heap is large" (fun () ->
-      let at heap_words = Cli.batch_space_overhead_at ~heap_words in
+      let watch = Cli.space_overhead_watch () in
+      let lowered heap_words = Cli.lowered_space_overhead watch ~heap_words in
       let large = 8 * 1024 * 1024 in
-      assert_eq ~expected:None (at 0);
-      assert_eq ~expected:None (at large);
+      assert_eq ~expected:None (lowered 0);
+      assert_eq ~expected:None (lowered large);
       let widened =
         Cli.batch_space_overhead
           [| "agx"; "check"; "A.agda" |]
           ~runtime_parameters:None
       in
-      match (at (large + 1), widened) with
+      (match (lowered (large + 1), widened) with
       | Some lowered, Some widened ->
           require (lowered < widened) "a large heap kept the widened overhead"
-      | _ -> fail "a large heap or a check chose no overhead")
+      | _ -> fail "a large heap or a check chose no overhead");
+      (* The switch happens once, even if the heap stays large. *)
+      assert_eq ~expected:None (lowered (large + 1)))

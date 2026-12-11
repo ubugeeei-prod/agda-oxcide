@@ -244,19 +244,14 @@ let () =
   match Agx_cli.Cli.batch_space_overhead Sys.argv ~runtime_parameters with
   | Some space_overhead ->
       Gc.set { (Gc.get ()) with space_overhead };
-      (* At the end of each major cycle, until the heap is large. *)
-      let lowered = Atomic.make false in
+      (* At the end of each major cycle: decision 0506. *)
+      let watch = Agx_cli.Cli.space_overhead_watch () in
       ignore
         (Gc.create_alarm (fun () ->
-             if not (Atomic.get lowered) then
-               match
-                 Agx_cli.Cli.batch_space_overhead_at
-                   ~heap_words:(Gc.quick_stat ()).heap_words
-               with
-               | Some space_overhead ->
-                   Atomic.set lowered true;
-                   Gc.set { (Gc.get ()) with space_overhead }
-               | None -> ())
+             Agx_cli.Cli.lowered_space_overhead watch
+               ~heap_words:(Gc.quick_stat ()).heap_words
+             |> Option.iter (fun space_overhead ->
+                    Gc.set { (Gc.get ()) with space_overhead }))
           : Gc.alarm)
   | None -> ()
 

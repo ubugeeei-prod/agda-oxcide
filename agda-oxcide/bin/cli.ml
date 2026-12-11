@@ -864,8 +864,15 @@ let batch_space_overhead arguments ~runtime_parameters =
 let large_heap_words = 8 * 1024 * 1024
 let large_heap_space_overhead = 160
 
-let batch_space_overhead_at ~heap_words =
-  if heap_words > large_heap_words then Some large_heap_space_overhead else None
+type space_overhead_watch = bool Atomic.t
+
+let space_overhead_watch () = Atomic.make false
+
+let lowered_space_overhead watch ~heap_words =
+  if Atomic.get watch || heap_words <= large_heap_words then None
+  else (
+    Atomic.set watch true;
+    Some large_heap_space_overhead)
 
 let run ~reader ~console arguments =
   Cli_io.handle ~reader ~console (fun () ->
