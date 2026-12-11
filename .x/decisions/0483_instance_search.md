@@ -241,6 +241,18 @@ agrees with agx on eleven probes, among them `ys == xs` and
 other. The feature cases `ch38/ex06_recursive_instances` and
 `ch18/ex02_number_class` are now accepted, as Agda accepts them.
 
+## Agda's wording
+
+The diagnostics now use Agda's text. No candidate is `No instance of type
+Default Nat was found in scope.` (`InstanceNoCandidate`); a search still
+waiting when the declaration ends is `Failed to solve the following
+constraints: Resolve instance argument of type C Int Int; candidates CaI,
+CIa` (`UnsolvedConstraints`, whose candidate list agx gives on one line);
+and a found instance that differs from the solution is `c1 != i of type
+C 0` (`UnequalTerms`), the solution first. A metavariable that stands for
+a generalizable variable is shown by the variable's name, so the
+generalized goal reads `Ready m`, as in Agda, instead of `Ready _0`.
+
 ## Open questions
 
 - Generalization over waiting instance arguments.

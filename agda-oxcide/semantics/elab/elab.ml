@@ -118,6 +118,7 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     seals = Ids.create 16;
     unfoldings = Ids.create 8;
     instance_terms = Ids.create 16;
+    meta_names = Ids.create 16;
     copattern_fields = Ids.create 8;
     shown = [];
     coinductive = Ids.create 8;
@@ -235,6 +236,7 @@ end = struct
       seals = Ids.copy state.seals;
       unfoldings = Ids.copy state.unfoldings;
       instance_terms = Ids.copy state.instance_terms;
+      meta_names = Ids.copy state.meta_names;
       copattern_fields = Ids.copy state.copattern_fields;
       shown = state.shown;
     }

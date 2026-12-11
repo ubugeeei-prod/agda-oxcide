@@ -25,7 +25,9 @@ let path_application st term =
       | _ -> false)
   | _ -> false
 
-let print ?(projections = Prefix) st names term =
+(* [meta_name] names a metavariable that stands for a named variable, such
+   as a generalizable one, which is shown by its name alone. *)
+let print ?(projections = Prefix) ?(meta_name = fun _ -> None) st names term =
   let buffer = Buffer.create 64 in
   let add text = Buffer.add_string buffer text in
   let fresh names name =
@@ -38,6 +40,9 @@ let print ?(projections = Prefix) st names term =
       in
       choose 1
   in
+  let named_meta term =
+    match fst (spine_view [] term) with Meta id -> meta_name id | _ -> None
+  in
   let rec go names precedence term =
     if Buffer.length buffer > 65536 then add "…"
     else
@@ -47,7 +52,10 @@ let print ?(projections = Prefix) st names term =
           | Some name -> add name
           | None -> add ("@" ^ string_of_int index))
       | Def id | Con id -> add (short_name (global st id).name)
-      | Meta id -> add ("_" ^ string_of_int id)
+      | Meta id -> (
+          match meta_name id with
+          | Some name -> add name
+          | None -> add ("_" ^ string_of_int id))
       | Lit (Nat number) -> add (string_of_int number)
       | Lit (Text (bytes, start)) ->
           add (Printf.sprintf "%S" (text_contents bytes start))
@@ -125,6 +133,8 @@ let print ?(projections = Prefix) st names term =
             (match List.filteri (fun index _ -> index >= 4) arguments with
             | path :: rest -> List.fold_left (fun fn x -> App (fn, x)) path rest
             | [] -> term)
+      | App _ when Option.is_some (named_meta term) ->
+          add (Option.get (named_meta term))
       | App _ -> (
           let head, arguments = spine_view [] term in
           let name =

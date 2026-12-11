@@ -16,7 +16,7 @@ WrongDotPattern.agda	UnequalTerms	typing: this dot pattern is zero, but the posi
 
 # Anonymous top-level modules
 BuiltinMustBeDef.agda	BuiltinMustBeDef	@5:1: typing: expected a defined name: fromNat
-DisallowedOverlaps.agda	UnsolvedConstraints	@27:9: typing: unsolved instance constraint: ambiguous instances (2 candidates) for A
+DisallowedOverlaps.agda	UnsolvedConstraints	@27:9: typing: Failed to solve the following constraints: Resolve instance argument of type A
 Issue.1947.agda	InvalidFileName	@1:1: typing: the file name cannot be used as an inferred module name
 Issue1194j.agda	UnequalTerms	@21:10: typing: D₁ !=< D₂
 Issue1194m.agda	AmbiguousName	@23:11: typing: ambiguous name: it could be Issue1194m.A._∷_ or Issue1194m.B._∷_
@@ -28,8 +28,8 @@ Issue1436-20.agda	NoParseForApplication	@23:13: typing: could not parse this ope
 Issue1436-21.agda	NoParseForApplication	@19:13: typing: could not parse this operator application
 Issue1886-modality.agda	UnexpectedModalityAnnotationInParameter	@8:17: typing: unexpected modality annotation in parameter A
 Issue1886-relevance.agda	UnexpectedModalityAnnotationInParameter	@7:9: typing: unexpected modality annotation in parameter A
-Issue1913.agda	InstanceNoCandidate	@17:5: typing: no instance found for D
-Issue1913b.agda	InstanceNoCandidate	@17:13: typing: no instance found for D	Fail/Imports/Issue1913-I.agda,Fail/Imports/Issue1913-M.agda
+Issue1913.agda	InstanceNoCandidate	@17:5: typing: No instance of type D
+Issue1913b.agda	InstanceNoCandidate	@17:13: typing: No instance of type D	Fail/Imports/Issue1913-I.agda,Fail/Imports/Issue1913-M.agda
 Issue2001.agda	CannotEliminateWithPattern	@20:10: typing: too many arguments: the remaining type is P x
 Issue2089.agda	NoSuchModule	@9:21: typing: no module M.Private in scope
 Issue2199.agda	NotInScope	@16:9: typing: not in scope: Id
@@ -43,8 +43,8 @@ Issue3074.agda	WrongHidingInLHS	@11:13: typing: unexpected hidden pattern
 Issue3163.agda	NotInScope	@11:8: typing: not in scope: A
 Issue4121-1.agda	NotInScope	@15:5: typing: not in scope: c′
 Issue4121-2.agda	NotInScope	@13:5: typing: not in scope: c′
-Issue4373.agda	InstanceNoCandidate	@10:8: typing: no instance found for T	Fail/Issue4373/A.agda
-LetInstance.agda	InstanceNoCandidate	@12:20: typing: no instance found for C A
+Issue4373.agda	InstanceNoCandidate	@10:8: typing: No instance of type T	Fail/Issue4373/A.agda
+LetInstance.agda	InstanceNoCandidate	@12:20: typing: No instance of type C A
 MultipleNotations.agda	MultipleFixityDecls	@6:8: typing: multiple fixity or syntax declarations for c
 NoDotInPatSyn.agda	DotPatternInPatternSynonym	@12:21: typing: unsupported: a dot pattern in a pattern synonym
 SafeFlagNoUniverseCheck.agda	SafeFlagNoUniverseCheck	@9:1: typing: [SafeFlagNoUniverseCheck] Cannot use NO_UNIVERSE_CHECK pragma with safe flag.
@@ -59,7 +59,7 @@ TerminationRecordPatternLie.agda	TerminationIssue	typing: termination checking f
 
 # Conversion, universes, and inference
 Abstract.agda	UnequalTerms	typing: Bool !=< Answer
-InstanceArgumentsNotFound.agda	InstanceNoCandidate	typing: no instance found for A
+InstanceArgumentsNotFound.agda	InstanceNoCandidate	typing: No instance of type A
 Issue3420-Identity.agda	NotLeqSort	typing: without K, the index A of sort Set a does not fit in the datatype's sort Set
 Issue6654a.agda	ConstructorDoesNotFitInData	typing: this constructor does not fit in the universe of its datatype
 MagicWith.agda	UnequalTerms	typing: the type of the generated with-function is not well-formed: IsZero

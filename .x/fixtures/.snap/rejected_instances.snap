@@ -1,5 +1,5 @@
-owned/rejected/instances/generalized_erased_goal.agda:23:7: typing: no instance found for Ready _0
-owned/rejected/instances/irrelevant_solved_goal.agda:24:13: typing: i1 !=< i2: the instance found for C 0
-owned/rejected/instances/missing_candidate.agda:20:21: typing: no instance found for IsTrue false
-owned/rejected/instances/missing_opened_value.agda:23:12: typing: no instance found for Eq Nat
-owned/rejected/instances/plain_candidate.agda:18:19: typing: no instance found for IsTrue true
+owned/rejected/instances/generalized_erased_goal.agda:23:7: typing: No instance of type Ready m was found in scope.
+owned/rejected/instances/irrelevant_solved_goal.agda:24:13: typing: i2 != i1 of type C 0
+owned/rejected/instances/missing_candidate.agda:20:21: typing: No instance of type IsTrue false was found in scope.
+owned/rejected/instances/missing_opened_value.agda:23:12: typing: No instance of type Eq Nat was found in scope.
+owned/rejected/instances/plain_candidate.agda:18:19: typing: No instance of type IsTrue true was found in scope.

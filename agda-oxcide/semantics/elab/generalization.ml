@@ -496,6 +496,7 @@ let inherit_open_metas e (ctx : ctx) (g : generalization) =
             let name = parent ^ "." ^ string_of_int (count + 1) in
             Core.keep_meta e.core meta;
             Ids.replace e.session.kept_types meta (ctx.level, type_);
+            Ids.replace e.session.meta_names meta name;
             g.created <- (meta, name, type_) :: g.created;
             take name 0 (open_metas e (quote e ctx type_));
             take parent (count + 1) rest)
@@ -630,6 +631,7 @@ let instance e index =
                   let type_ = VDef (Core.level_type, []) in
                   Core.keep_meta e.core meta;
                   Ids.replace e.session.kept_types meta (g.outer.level, type_);
+                  Ids.replace e.session.meta_names meta (name ^ ".ℓ");
                   g.created <- (meta, name ^ ".ℓ", type_) :: g.created
               | _ -> ())
             (List.rev e.obligations);
@@ -641,6 +643,7 @@ let instance e index =
           | VFlex (id, _) ->
               Core.keep_meta e.core id;
               Ids.replace e.session.kept_types id (g.outer.level, type_);
+              Ids.replace e.session.meta_names id name;
               g.created <- (id, name, type_) :: g.created;
               if variable.variable_erased then
                 g.erased_variables <- id :: g.erased_variables

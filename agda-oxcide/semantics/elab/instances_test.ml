@@ -11,7 +11,7 @@ let () =
         (class_ ^ "f : {{@0 c : C}} → ℕ\nf = 0\n\ng : {{c : C}} → ℕ\ng = val\n");
       rejects ~options
         (class_ ^ "f : {{@0 c : C}} → ℕ\nf = val\n")
-        "no instance found";
+        "No instance of type";
       rejects ~options
         (class_ ^ "instance\n  @0 c : C\n  c = record { val = 0 }\n")
         "an erased instance");
@@ -50,7 +50,7 @@ with-argument = refl
         );
       rejects
         (witness ^ successor ^ "impossible : ℕ\nimpossible = value 0\n")
-        "no instance found");
+        "No instance of type");
   it "should use a named where instance only within its clause" (fun () ->
       let local =
         {|
@@ -69,7 +69,7 @@ following = refl
       accepts (witness ^ local);
       rejects
         (witness ^ local ^ "outside : ℕ\noutside = value 4\n")
-        "no instance found");
+        "No instance of type");
   it
     "should register typed and inferred anonymous local instances independently"
     (fun () ->
@@ -103,7 +103,7 @@ bad = value 0
     _ = seed 1
 |}
         )
-        "ambiguous instances");
+        "Resolve instance argument");
   it "should finish eta expansion or reject unresolved instance bodies"
     (fun () ->
       let unit =
@@ -125,7 +125,7 @@ test = refl
 |}
       in
       accepts unit;
-      rejects (unit ^ "bad : ℕ\nbad = check 0\n") "no instance found";
+      rejects (unit ^ "bad : ℕ\nbad = check 0\n") "No instance of type";
       rejects
         (witness ^ "instance\n  bad : Witness 0\n  bad = _\n")
         "unsolved metavariable";
@@ -142,7 +142,7 @@ bad : ℕ
 bad = value 0
 |}
         )
-        "no instance found";
+        "No instance of type";
       accepts
         (witness
        ^ {|
@@ -158,7 +158,7 @@ test = refl
 relay : (n : ℕ) → .{{p : Witness n}} → ℕ
 relay n = value n
 |})
-        "no instance found");
+        "No instance of type");
   it "should use checked local evidence for an irrelevant instance argument"
     (fun () ->
       accepts
@@ -180,7 +180,7 @@ computed = refl
 relay : .{{local : Witness 2}} → ℕ
 relay = value 0
 |})
-        "no instance found");
+        "No instance of type");
   it "should check later operands before asking for erased evidence" (fun () ->
       let prefix =
         witness ^ successor
@@ -210,10 +210,10 @@ computed = refl
         );
       rejects
         (prefix ^ "missing : ℕ\nmissing = read-tag (tagged {0})\n")
-        "no instance found";
+        "No instance of type";
       rejects
         (prefix ^ "missing : Tagged 0\nmissing = make-tag\n")
-        "no instance found");
+        "No instance of type");
   it
     "should check erased evidence after an enclosing application fixes its \
      index" (fun () ->
@@ -259,7 +259,7 @@ relay : ∀ n → .{{Witness (suc n)}} → ℕ
 relay n = combine supply (tagged {n})
 |}
         )
-        "no instance found for Witness");
+        "No instance of type Witness");
   it "should check the prerequisites of a parameterized local instance"
     (fun () ->
       let prefix =
@@ -277,7 +277,7 @@ read-derived n = n
       let body = "  where instance _ = derive n\n" in
       rejects
         (prefix ^ "run : ℕ → ℕ\nrun n = read-derived n\n" ^ body)
-        "no instance found for Raw";
+        "No instance of type Raw";
       (* Any candidate serves an irrelevant goal, as in Agda's
          [dropSameCandidates]. *)
       accepts
@@ -318,9 +318,9 @@ private
          test = refl\n";
       rejects ~modules
         "import Choices as C hiding (next)\ntest : ℕ\ntest = C.value 3\n"
-        "no instance found";
+        "No instance of type";
       rejects ~modules "import Choices as C\ntest : ℕ\ntest = C.value 0\n"
-        "no instance found");
+        "No instance of type");
   it "should reject competing candidates before assigning their parameters"
     (fun () ->
       rejects
@@ -333,7 +333,7 @@ test : ℕ
 test = value 3
 |}
         )
-        "ambiguous instances");
+        "Resolve instance argument");
   it "should require erased evidence after the result determines the index"
     (fun () ->
       rejects
@@ -349,7 +349,7 @@ module _ (commute : (m n : ℕ) → m + n ≡ n + m) where
   right : (m : ℕ) {n d : ℕ} → Box d → Holds (m + n) d
   right m {n} rewrite commute m n = left {n} m
 |}
-        "no instance found for Permit");
+        "No instance of type Permit");
   let classes =
     {|
 it : {A : Set} → {{A}} → A
@@ -418,7 +418,7 @@ choice : Bool
 choice = 1 == 2
 |}
         )
-        "ambiguous instances");
+        "Resolve instance argument");
   it "should cut off a looping candidate at the search depth" (fun () ->
       rejects
         (classes
@@ -446,7 +446,7 @@ used : Eq Bool
 used = it
 |}
         )
-        "no instance found");
+        "No instance of type");
   let overlap pragmas =
     classes
     ^ {|
@@ -462,8 +462,8 @@ pick = it
 |}
   in
   it "should resolve overlap only as the overlap pragmas allow" (fun () ->
-      rejects (overlap "") "ambiguous instances";
-      rejects (overlap "{-# OVERLAPS CIa CaI #-}\n") "ambiguous instances";
+      rejects (overlap "") "Resolve instance argument";
+      rejects (overlap "{-# OVERLAPS CIa CaI #-}\n") "Resolve instance argument";
       accepts (overlap "{-# OVERLAPS CIa #-}\n{-# INCOHERENT CaI #-}\n");
       let general =
         classes
@@ -475,7 +475,7 @@ postulate
     numbers : D ℕ
 |}
       in
-      rejects (general ^ "pick : D ℕ\npick = it\n") "ambiguous instances";
+      rejects (general ^ "pick : D ℕ\npick = it\n") "Resolve instance argument";
       accepts
         (general ^ "{-# OVERLAPPABLE anything #-}\npick : D ℕ\npick = it\n"));
   (* Conformance with InstanceExamples in instances.agda (record 0487), on
@@ -494,7 +494,7 @@ postulate
       accepts (declare (numbers ^ anything));
       rejects
         (declare (anything ^ numbers ^ "    others : D ℕ\n"))
-        "ambiguous instances");
+        "Resolve instance argument");
   it "should depend on the order as the overlap insertion model does" (fun () ->
       (* [OverlapExamples] in instances.agda (decision 0502): the overlap
          relation is not transitive here, and pinned Agda 2.8.0 accepts
@@ -516,7 +516,7 @@ postulate
           [ middle; anything; most ];
           [ anything; middle; most ];
         ];
-      rejects (declare [ anything; most; middle ]) "ambiguous instances");
+      rejects (declare [ anything; most; middle ]) "Resolve instance argument");
   it "should resolve every small overlap relation as the insertion model does"
     (fun () ->
       (* [OverlapInsertion.resolve] in instances.agda (decision 0502),
@@ -640,7 +640,7 @@ twice : (g : Generator) → {{Positive (Generator.modulus g)}} → ℕ
 twice g = halve (Generator.modulus g)
 |}
         )
-        "ambiguous instances");
+        "Resolve instance argument");
   it "should search the instance arguments of candidates when backtracking"
     (fun () ->
       let membership =
@@ -656,12 +656,12 @@ found : 3 ∈ (1 ∷ 2 ∷ 3 ∷ 4 ∷ [])
 found = it
 |}
       in
-      rejects membership "ambiguous instances";
+      rejects membership "Resolve instance argument";
       accepts ~options:"{-# OPTIONS --backtracking-instance-search #-}\n"
         membership;
       rejects ~options:"{-# OPTIONS --backtracking-instance-search #-}\n"
         (membership ^ "missing : 5 ∈ (1 ∷ [])\nmissing = it\n")
-        "no instance found");
+        "No instance of type");
   it "should search under the hidden binders of an instance goal" (fun () ->
       accepts
         {|
@@ -731,7 +731,7 @@ module M where
       let options = "{-# OPTIONS --no-qualified-instances #-}\n" in
       rejects ~options
         (qualified ^ "pick : D ℕ\npick = it\n")
-        "no instance found for D";
+        "No instance of type D";
       accepts ~options (qualified ^ "open M\npick : D ℕ\npick = it\n");
       accepts (qualified ^ "pick : D ℕ\npick = it\n"));
   it "should search for an erased instance argument when it is applied"
@@ -750,7 +750,7 @@ g = f ℕ
 |}
       in
       accepts erased;
-      rejects (erased ^ "h : ℕ\nh = f Bool\n") "no instance found for D Bool");
+      rejects (erased ^ "h : ℕ\nh = f Bool\n") "No instance of type D Bool");
   it "should register postulated instances with their pragmas" (fun () ->
       let postulated pragma =
         classes ^ {|
@@ -769,7 +769,7 @@ _ = use true
       (* A global candidate can overlap a local one, as in Agda's
          OverlapLocal1. *)
       accepts (postulated "  {-# OVERLAPPING Ct #-}\n");
-      rejects (postulated "") "ambiguous instances");
+      rejects (postulated "") "Resolve instance argument");
   it "should pick the first of overlapping instance fields" (fun () ->
       let fields overlap =
         classes
@@ -791,7 +791,7 @@ test {{o}} {{n}} x = (x == Num.fromNat n 3) && Ord.lt o x (Num.fromNat n 3)
             overlap overlap
       in
       accepts (fields "overlap ");
-      rejects (fields "") "ambiguous instances";
+      rejects (fields "") "Resolve instance argument";
       rejects
         (classes ^ "record R : Set where\n  field\n    overlap x : ℕ\n")
         "only instance fields can overlap");
@@ -819,10 +819,10 @@ instance
         );
       rejects
         (ord ^ "bad : Ord Bool\nbad = record { lt = λ _ _ → true }\n")
-        "no instance found for Eq Bool";
+        "No instance of type Eq Bool";
       rejects
         (ord ^ "bad : Ord Bool\nOrd.lt bad = λ _ _ → true\n")
-        "no instance found for Eq Bool");
+        "No instance of type Eq Bool");
   it "should search for an instance that unification already solved" (fun () ->
       let solved instances =
         {|
@@ -835,9 +835,9 @@ postulate
 |}
         ^ instances ^ "\nbar : ℕ\nbar = foo refl\n"
       in
-      rejects (solved "") "no instance found for C 0";
+      rejects (solved "") "No instance of type C 0";
       accepts (solved "instance\n  i0 : C 0\n  i0 = c0\n");
-      rejects (solved "instance\n  i1 : C 0\n  i1 = c1\n") "c1 !=< c0");
+      rejects (solved "instance\n  i1 : C 0\n  i1 = c1\n") "c0 != c1");
   it "should compare an irrelevant instance with the witness that solved it"
     (fun () ->
       let irrelevant ?(sort = "Set") instances use =
@@ -861,13 +861,13 @@ pure = box
       let one = "  instance i : C 0\n" in
       rejects
         (irrelevant one "bar : Box (C 0) c1 → ℕ\nbar b = foo b\n")
-        "i !=< c1";
+        "c1 != i";
       accepts (irrelevant one "bar : Box (C 0) i → ℕ\nbar b = foo b\n");
       rejects
         (irrelevant "  instance i1 i2 : C 0\n"
            "bar : Box (C 0) i2 → ℕ\nbar b = foo b\n")
-        "i1 !=< i2";
-      rejects (irrelevant one "bar : Box (C 0) c1\nbar = pure\n") "i !=< c1";
+        "i2 != i1";
+      rejects (irrelevant one "bar : Box (C 0) c1\nbar = pure\n") "c1 != i";
       (* A rewrite still finds an expression whose irrelevant instance has
          other evidence, as conversion ignores it. *)
       accepts
@@ -924,7 +924,7 @@ h k = k
     g _ _ = 0
 |}
         );
-      rejects (ready ^ "g : P 0 → m ≡ m → ℕ\ng _ _ = 0\n") "no instance found";
+      rejects (ready ^ "g : P 0 → m ≡ m → ℕ\ng _ _ = 0\n") "No instance of type";
       (* A postulate is a class too; Agda finds no instance of it. *)
       rejects
         (ready
@@ -936,7 +936,7 @@ g : Q 1 → m ≡ m → ℕ
 g _ _ = 0
 |}
         )
-        "no instance found for C 1");
+        "No instance of type C 1");
   it "should search classes that are variables, constructors, and fields"
     (fun () ->
       accepts
@@ -1024,7 +1024,7 @@ T false = ⊥
       accepts (stuck ^ "f : (b : Bool) → {{T b}} → T b\nf b = it\n");
       rejects
         (stuck ^ "g : (b : Bool) → T b\ng b = it\n")
-        "no instance found for T b");
+        "No instance of type T b");
   it "should register an anonymous top-level instance without a signature"
     (fun () ->
       (* Pinned Agda 2.8.0 checks this module. *)
@@ -1061,7 +1061,9 @@ variable m n : ℕ
 |}
       in
       (* The search must not instantiate the generalizable variable. *)
-      rejects (ready ^ "g : P m → ℕ\ng _ = 0\n") "no instance found for Ready";
+      rejects
+        (ready ^ "g : P m → ℕ\ng _ = 0\n")
+        "No instance of type Ready m was found";
       accepts (ready ^ "g : P (suc m) → ℕ\ng _ = 0\n");
       (* A local candidate over another bound variable does not fit. *)
       accepts
@@ -1149,7 +1151,7 @@ not false = true
         (anonymous ^ "test : A\ntest = f\n");
       rejects
         ~modules:[ ("Anonymous", "module Anonymous where\n" ^ anonymous) ]
-        "open import Anonymous\ntest : A\ntest = f\n" "no instance found for A");
+        "open import Anonymous\ntest : A\ntest = f\n" "No instance of type A");
   it "should use record instance constructors and literal classes" (fun () ->
       (* Agda.Builtin.Unit declares [instance constructor tt]. *)
       accepts

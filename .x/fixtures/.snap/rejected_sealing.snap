@@ -7,4 +7,4 @@ owned/rejected/sealing/sealed_bottom.agda:18:8: typing: cannot decide whether th
 owned/rejected/sealing/sealed_injective.agda:16:10: typing: cannot decide whether the constructor refl applies: const 0 ≟ const n
 owned/rejected/sealing/sealed_split.agda:10:8: typing: cannot split on abstract data type Box
 owned/rejected/sealing/unfolded_elsewhere.agda:12:8: typing: hidden ≡ hidden !=< hidden ≡ 2
-owned/rejected/sealing/unfolded_instances.agda:27:12: typing: unsolved instance constraint: ambiguous instances (2 candidates) for T 2
+owned/rejected/sealing/unfolded_instances.agda:27:12: typing: Failed to solve the following constraints: Resolve instance argument of type T 2; candidates two, mine

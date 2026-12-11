@@ -224,4 +224,4 @@ seven = refl
       (* An irrelevant field cannot give a relevant instance. *)
       rejects
         (records ^ "bad : Irr → ℕ\nbad = λ (irr {d} x) → needed {d}\n")
-        "no instance found")
+        "No instance of type")

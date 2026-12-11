@@ -474,6 +474,9 @@ let collect e ctx ~relevant head =
 
 exception Depth_exhausted of string
 
+(* A candidate as Agda lists it among those left. *)
+let candidate_name e ctx candidate = show_term e ctx candidate.candidate_term
+
 let rec search ?(bound = false) e ctx token ~depth ~relevant goal =
   Core.tick e.core;
   match Core.force e.core goal with
@@ -487,14 +490,18 @@ let rec search ?(bound = false) e ctx token ~depth ~relevant goal =
       match class_of e ctx.level target with
       | None -> (
           match target with
-          | VFlex _ | VBlocked _ -> Waiting "the goal's type is not yet known"
+          | VFlex _ | VBlocked _ ->
+              Waiting (show e ctx target ^ " (its type is not yet known)")
           | _ ->
               fail e token
                 ("instance search needs a goal whose type is a datatype, \
                   record, postulate, or variable, not " ^ show e ctx target))
       | Some head -> (
           match collect e ctx ~relevant head with
-          | None -> Waiting "the type of a candidate is not yet known"
+          | None ->
+              Waiting
+                (show e ctx target
+               ^ " (the type of a candidate is not yet known)")
           | Some candidates ->
               choose ~bound e ctx token ~depth ~relevant target candidates))
 
@@ -592,7 +599,9 @@ and choose ?(bound = false) e ctx token ~depth ~relevant goal candidates =
   in
   match survivors with
   | [] ->
-      fail e token (Printf.sprintf "no instance found for %s" (show e ctx goal))
+      fail e token
+        (Printf.sprintf "No instance of type %s was found in scope."
+           (show e ctx goal))
   | candidate :: _ when (not relevant) || List.length survivors = 1 ->
       (* Any candidate serves an irrelevant goal; one that fits outright is
          taken before one whose comparison waits, as on a frozen
@@ -614,8 +623,8 @@ and choose ?(bound = false) e ctx token ~depth ~relevant goal candidates =
       Found (commit e ctx token ~depth candidate goal)
   | _ ->
       Waiting
-        (Printf.sprintf "ambiguous instances (%d candidates) for %s"
-           (List.length survivors) (show e ctx goal))
+        (Printf.sprintf "%s; candidates %s" (show e ctx goal)
+           (String.concat ", " (List.map (candidate_name e ctx) survivors)))
 
 and commit e ctx token ~depth candidate goal =
   Core.set_origin e.core token;
@@ -735,9 +744,9 @@ and attempt_now e ~final obligation =
         | () -> ()
         | exception Mismatch ->
             fail e obligation.instance_token
-              (Printf.sprintf "%s !=< %s: the instance found for %s"
-                 (show e ctx found)
+              (Printf.sprintf "%s != %s of type %s"
                  (show e ctx obligation.instance_meta)
+                 (show e ctx found)
                  (show e ctx obligation.instance_goal)));
       (* Keep the term for the termination checker, unless a trial may still
          undo the assignment. *)
@@ -749,7 +758,8 @@ and attempt_now e ~final obligation =
   | Waiting reason ->
       if final then
         fail e obligation.instance_token
-          ("unsolved instance constraint: " ^ reason)
+          ("Failed to solve the following constraints: Resolve instance \
+            argument of type " ^ reason)
       else (
         obligation.instance_reason <- reason;
         false)

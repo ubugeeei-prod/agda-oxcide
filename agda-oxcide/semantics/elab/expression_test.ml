@@ -736,7 +736,7 @@ b : named {{x = 4}} ≡ 4
 b = refl
 |};
       rejects "it : {{ℕ}} → ℕ\nit {{x}} = x\nn : ℕ\nn = it\n"
-        "no instance found";
+        "No instance of type";
       rejects
         "it : {A : Set} → {{A}} → A\nit {{x}} = x\nn : ℕ\nn = it {{true}}\n"
         "!=<");
@@ -1076,7 +1076,7 @@ inferred-instance = refl
         );
       rejects
         (box ^ "bad : Box\nbad = record old { value = 4 }\n")
-        "no instance found");
+        "No instance of type");
   it "should check omitted irrelevant fields in an update" (fun () ->
       let box field =
         "data Empty : Set where\nrecord Box : Set where\n  field\n    " ^ field

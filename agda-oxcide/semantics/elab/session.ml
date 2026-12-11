@@ -297,6 +297,9 @@ type session = {
      value, in which the instance is already unfolded; the termination
      checker reads the term, as Agda's clause holds it. *)
   instance_terms : (int * term) Ids.t;
+  (* The names of metavariables that stand for generalizable variables, as
+     Agda shows them: [m], or [xs.n.1] for one their types leave open. *)
+  meta_names : string Ids.t;
   (* For a definition by copatterns of an eta record, the record and the
      functions that define its fields, as the copattern tree of a lazy
      record holds them. *)
@@ -758,7 +761,9 @@ let render_term e names term =
   let projections : Core.projection_style =
     if Options.postfix_projections e.options then Postfix else Prefix
   in
-  Core.print ~projections e.core names term
+  Core.print ~projections
+    ~meta_name:(fun meta -> Ids.find_opt e.session.meta_names meta)
+    e.core names term
 
 let show_term e ctx term = render_term e (Context.display ctx) term
 let show e ctx value = show_term e ctx (quote e ctx value)

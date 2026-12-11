@@ -1,12 +1,12 @@
 ex01_fromnat_function	accept	accepted
 ex02_number_class	accept	accepted
 ex03_constrained_literals	accept	accepted
-ex04_reject_unsatisfied_constraint	reject	rejected	ch18_literal_overloading/ex04_reject_unsatisfied_constraint.agda:39:12: typing: no instance found for ⊥
+ex04_reject_unsatisfied_constraint	reject	rejected	ch18_literal_overloading/ex04_reject_unsatisfied_constraint.agda:39:12: typing: No instance of type ⊥ was found in scope.
 ex05_renamed_fromnat	accept	accepted
 ex06_reject_fromnat_out_of_scope	reject	rejected	ch18_literal_overloading/ex06_reject_fromnat_out_of_scope.agda:25:8: typing: Nat !=< Parity
 ex07_negative_literals	accept	accepted
-ex08_reject_negative_constraint	reject	rejected	ch18_literal_overloading/ex08_reject_negative_constraint.agda:31:10: typing: no instance found for ⊥
+ex08_reject_negative_constraint	reject	rejected	ch18_literal_overloading/ex08_reject_negative_constraint.agda:31:10: typing: No instance of type ⊥ was found in scope.
 ex09_string_literals	accept	accepted
-ex10_reject_string_constraint	reject	rejected	ch18_literal_overloading/ex10_reject_string_constraint.agda:33:8: typing: no instance found for ⊥
+ex10_reject_string_constraint	reject	rejected	ch18_literal_overloading/ex10_reject_string_constraint.agda:33:8: typing: No instance of type ⊥ was found in scope.
 ex11_reject_char_literal_overloading	reject	rejected	ch18_literal_overloading/ex11_reject_char_literal_overloading.agda:26:11: typing: primCharType !=< Letter
 ex12_reject_overloaded_literal_match	reject	rejected	ch18_literal_overloading/ex12_reject_overloaded_literal_match.agda:22:1: typing: this clause is unreachable and was not checked
