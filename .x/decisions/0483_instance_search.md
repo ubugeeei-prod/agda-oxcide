@@ -288,6 +288,17 @@ with that group's operation, as in pinned Agda. A variable another
 one's type brings is shown by its own name, `Ord A` rather than
 `Ord xs.A`, as Agda shows it.
 
+## Evidence for the second round
+
+Corpus at `bd4758d0`, before and after the round (irrelevant goals,
+termination, wording, instance fields, and generalization): 1,367 and
+1,369 of 2,919 modules accepted, with none lost; `Categories.Theory.Lawvere`
+and its `Instance.Identity` no longer time out. An intermediate run lost
+14 standard-library modules from `Data.Nat.GCD` on: the rewrite in
+`GCD-/` looked for `m * c / c` whose irrelevant instance now carried other
+evidence. The rewrite abstraction now treats erased applications as equal
+whatever their evidence, as conversion does.
+
 ## Open questions
 
 - Instances declared in parameterized modules and copied by module
