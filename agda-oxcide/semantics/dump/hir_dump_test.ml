@@ -480,6 +480,47 @@ big = Setω
         (List.mem "axiom @Demo.Proofs : Propω[0]"
            (String.split_on_char '\n' text))
         "the proposition omega universe was omitted from the axiom type");
+  it "should render every sort that a metavariable solution can be" (fun () ->
+      (* Pinned Agda 2.8.0 checks this module. *)
+      let lines =
+        checked ~path:"Sorts3.agda"
+          {|{-# OPTIONS --prop --sized-types #-}
+module Sorts3 where
+open import Agda.Primitive
+open import Agda.Builtin.Size
+postulate
+  P : Prop
+  p : P
+  Q : Propω
+wrap : (A : Set₁) → A → A
+wrap _ x = x
+wrapω : (A : Setω) → A → A
+wrapω _ x = x
+wrapω₁ : (A : Setω₁) → A → A
+wrapω₁ _ x = x
+wrapω₂ : (A : Setω₂) → A → A
+wrapω₂ _ x = x
+prop : Prop
+prop = wrap _ P
+size : SizeUniv
+size = wrapω _ Size
+propω : Propω
+propω = wrapω₁ _ Q
+omega : Setω₁
+omega = wrapω₂ _ Setω
+|}
+        |> rendered |> String.split_on_char '\n'
+      in
+      List.iter
+        (fun suffix ->
+          require
+            (List.exists
+               (fun line ->
+                 String.starts_with ~prefix:"?" line
+                 && String.ends_with ~suffix line)
+               lines)
+            ("missing solution " ^ suffix))
+        [ "= Prop[level[0]]"; "= SizeUniv"; "= Propω[0]"; "= Setω[1]" ]);
   it "should reject invalid budget overrides" (fun () ->
       let result = checked "module Demo where\n" in
       invalid_argument (fun () ->
