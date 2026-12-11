@@ -1969,7 +1969,8 @@ let trial ~commit st run =
 
 (* Upstream's [solveAwakeConstraints], run where a trial has just solved
    metavariables: a postponed equation that is now definitely false makes
-   the trial fail. What a retried equation solves is kept with the trial;
+   the trial fail. [awake] selects the equations that the solved
+   metavariables woke, as upstream wakes only those. What a retried equation solves is kept with the trial;
    an equation that still waits is left as it was. *)
 (* Run [retried] on a postponed equation at the inversion depth where it
    was postponed. *)
@@ -1984,17 +1985,18 @@ let resume st (equation : postponed) (retried @ local) =
       st.inversion_depth <- depth;
       raise error
 
-let wake st =
+let wake ?(awake = fun _ -> true) st =
   List.iter
     (fun (equation : postponed) ->
       tick st;
-      match
-        trial ~commit:true st (fun () ->
-            resume st equation (fun () ->
-                unify st true equation.level equation.left equation.right))
-      with
-      | Different -> raise Mismatch
-      | Fits | Waits -> ())
+      if awake equation then
+        match
+          trial ~commit:true st (fun () ->
+              resume st equation (fun () ->
+                  unify st true equation.level equation.left equation.right))
+        with
+        | Different -> raise Mismatch
+        | Fits | Waits -> ())
     (List.rev st.postponed)
 
 let try_equate_mode ~commit st level left right =

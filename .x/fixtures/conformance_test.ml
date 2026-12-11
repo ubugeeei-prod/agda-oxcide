@@ -167,11 +167,7 @@ let cases =
       Check (Ok 5) );
     ( ".x/fixtures/git/standard_library/src/Data/Rational/Unnormalised.agda",
       [ ".x/fixtures/git/standard_library/src" ],
-      Check
-        (Error
-           ".x/fixtures/git/standard_library/src/Data/Rational/Unnormalised/Properties.agda:1249:30: \
-            typing: No instance of type NonZero (p * r) was found in scope.\n")
-    );
+      Check (Ok 0) );
     ( ".x/fixtures/git/standard_library/src/Data/Record.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 33) );

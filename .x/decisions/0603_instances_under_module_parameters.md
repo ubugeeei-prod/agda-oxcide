@@ -31,6 +31,20 @@ give two candidates and the goal is ambiguous, as in pinned Agda.
 
 Instance declarations in a `where` module of a clause stay unsupported.
 
+## Awake equations
+
+A candidate's comparison retried every postponed equation and discarded
+the candidate if any of them failed. Agda's `checkCandidateForMeta` wakes
+only the constraints blocked on metavariables the comparison solved. In
+`Data.Rational.Unnormalised.Properties`, an unrelated postponed equation
+about `_/_` applications failed when retried inside the trial, while
+outside it the equation succeeds once the goal of `*≡*` is known, so the
+omitted `.{{_ : NonZero (p ℕ.* r)}}` pattern variable was discarded and the
+module stopped with `No instance of type NonZero (p * r)`. A search now
+records which metavariables each postponed equation waits on, and a
+candidate wakes only those whose metavariables its comparison solved.
+`Data.Rational.Unnormalised` and its `Properties` check.
+
 ## Evidence
 
 - Feature cases `ch38/ex21_parameterized_instances` (accept) and

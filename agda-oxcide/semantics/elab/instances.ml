@@ -216,26 +216,46 @@ let argument_meta e ctx token (binder : binder) domain =
   if binder.visibility = Instance then Context.fresh_meta e.core ctx
   else typed_meta e ctx token domain
 
-let rec mentions_fresh first = function
-  | Meta meta -> meta >= first
+(* Whether a metavariable of [term] satisfies [p]. *)
+let rec exists_meta p = function
+  | Meta meta -> p meta
   | Var _ | Def _ | Con _ | Lit _
   | Sort
       ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
       | Level_universe | Size_universe ) ->
       false
-  | Lam (_, body) -> mentions_fresh first body
-  | Pi (_, domain, body) ->
-      mentions_fresh first domain || mentions_fresh first body
-  | App (fn, argument) ->
-      mentions_fresh first fn || mentions_fresh first argument
-  | Proj (record, _, _) -> mentions_fresh first record
+  | Lam (_, body) -> exists_meta p body
+  | Pi (_, domain, body) -> exists_meta p domain || exists_meta p body
+  | App (fn, argument) -> exists_meta p fn || exists_meta p argument
+  | Proj (record, _, _) -> exists_meta p record
   | Sort (Universe level | Proposition level | Strict level) ->
-      mentions_fresh first level
+      exists_meta p level
+
+let mentions_fresh first term = exists_meta (fun meta -> meta >= first) term
+
+(* The postponed equations, each with the metavariables it waits on. *)
+let blockers e =
+  List.map
+    (fun (equation : Core.postponed) ->
+      Core.tick e.core;
+      let found = ref [] in
+      let note meta =
+        if not (List.mem meta !found) then found := meta :: !found;
+        false
+      in
+      let side value =
+        ignore (exists_meta note (Core.quote e.core equation.level value))
+      in
+      side equation.left;
+      side equation.right;
+      (equation, !found))
+    (Core.postponed e.core)
 
 (* Compare a candidate with the goal, undoing every change. A candidate that
    fits also returns the solution it would give, unless that still mentions a
    metavariable the comparison made. *)
-let check ?(arguments = fun _ -> ()) e ctx candidate goal =
+let check ?(arguments = fun _ -> ()) ?blocked e ctx candidate goal =
+  let blocked = match blocked with Some b -> b | None -> blockers e in
   let first = Core.meta_count e.core in
   let solution = ref None in
   let trial =
@@ -245,8 +265,15 @@ let check ?(arguments = fun _ -> ()) e ctx candidate goal =
         in
         Core.equate e.core ctx.level result goal;
         (* As upstream's [checkCandidateForMeta], an equation postponed
-           before the search may now fail and rule the candidate out. *)
-        Core.wake e.core;
+           before the search may now fail and rule the candidate out. Only
+           an equation that waited on a metavariable the comparison solved
+           is woken: another one may still be decided otherwise later. *)
+        let awake equation =
+          match List.assq_opt equation blocked with
+          | Some metas -> List.exists (Core.meta_solved e.core) metas
+          | None -> false
+        in
+        Core.wake ~awake e.core;
         arguments instances;
         let term = Core.quote e.core ctx.level (eval e ctx term) in
         if not (mentions_fresh first term) then solution := Some term)
@@ -587,13 +614,14 @@ and choose ?(bound = false) e ctx token ~depth ~relevant goal candidates =
       instances
   in
   let backtracking = Options.backtracking_instance_search e.options in
+  let blocked = blockers e in
   let check candidate =
-    if not backtracking then check e ctx candidate goal
+    if not backtracking then check ~blocked e ctx candidate goal
     else
       (* What the searches for arguments record is undone with the trial. *)
       let obligations = e.obligations and instances = e.instance_obligations in
       Fun.protect
-        (fun () -> check ~arguments e ctx candidate goal)
+        (fun () -> check ~arguments ~blocked e ctx candidate goal)
         ~finally:(fun () ->
           e.obligations <- obligations;
           e.instance_obligations <- instances)
