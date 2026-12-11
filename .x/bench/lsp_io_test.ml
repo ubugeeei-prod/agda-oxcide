@@ -12,9 +12,23 @@ let () =
     | [ _; path; agx ] -> (absolute path, absolute agx)
     | _ -> fail "lsp_io_test expects the benchmark and agx executables"
   in
+  (* Each exchange inside the benchmark has its own 10-second deadline, which
+     reports a stalled server on stderr. This bound is for the whole run: seven
+     servers start and exchange frames up to 256 KiB, which takes a few
+     seconds alone but exceeded Exec's 30-second default under a load
+     average above 40. *)
+  let run arguments = Exec.run ~timeout:180. (executable :: arguments) in
+  let status = function
+    | Exec.Exited code -> "exit " ^ string_of_int code
+    | Exec.Signaled signal -> "signal " ^ string_of_int signal
+    | Exec.Timed_out -> "a timeout"
+  in
   let invoke arguments =
-    let result = Exec.run (executable :: arguments) in
-    require (result.status = Exec.Exited 0) (result.stdout ^ result.stderr);
+    let result = run arguments in
+    require
+      (result.status = Exec.Exited 0)
+      (Printf.sprintf "expected exit 0, got %s with stdout %S and stderr %S"
+         (status result.status) result.stdout result.stderr);
     equal_string ~expected:"" result.stderr;
     result.stdout
   in
@@ -68,11 +82,10 @@ let () =
             [ 3; 4 ]
       | [] -> fail "missing LSP samples");
   it "should reject unknown workloads and incomplete sessions" (fun () ->
-      let invalid = Exec.run [ executable; "bench-lsp"; agx; "unknown" ] in
+      let invalid = run [ "bench-lsp"; agx; "unknown" ] in
       Test.assert_eq ~expected:(Exec.Exited 2) invalid.status;
       let incomplete =
-        Exec.run
-          [ executable; "bench-lsp"; executable; "stdio_4k"; "--runs"; "1" ]
+        run [ "bench-lsp"; executable; "stdio_4k"; "--runs"; "1" ]
       in
       Test.assert_eq ~expected:(Exec.Exited 1) incomplete.status;
       equal_string ~expected:"" incomplete.stdout)
