@@ -1,16 +1,21 @@
-type edit = private {
-  token : int;
-  start : int;
-  removed : int;
-  inserted : string;
-}
-
-exception Invalid_source
-exception Resource_exhausted
-
-val plan : ?max_edits:int -> Lex.t -> edit list
-
 val render : ?max_edits:int -> Lex.t -> string
 (** Initial rules remove trailing ASCII spaces/tabs and add a final newline.
     Comments, literals, holes, indentation, and line-ending spelling are
-    retained. *)
+    retained. Already canonical input returns its original string. *)
+
+type edit = private {
+  token : int;  (** The token index, or the token count at the end of input. *)
+  start : int;  (** The byte offset of the replaced range. *)
+  removed : int;  (** The length of the replaced range in bytes. *)
+  inserted : string;
+}
+
+val plan : ?max_edits:int -> Lex.t -> edit list
+(** The edits [render] applies, in source order with disjoint ranges. *)
+
+exception Invalid_source
+(** The tokens contain a lexical error. *)
+
+exception Resource_exhausted
+(** The edits exceed [max_edits] or the output exceeds the maximum string
+    length. *)
