@@ -50,7 +50,7 @@ enters the session through the same seal table.
 
 ## Conformance
 
-`.x/fixtures/owned/rejected/sealing/` holds eight modules that pinned Agda
+`.x/fixtures/owned/rejected/sealing/` holds ten modules that pinned Agda
 2.8.0 rejects with the error each header names, and agx rejects them all
 (`.snap/rejected_sealing.snap`). Helpers under `seals/` declare `secret`
 (abstract), `hidden` (opaque), the abstract datatype `Box`, and an importer
@@ -61,6 +61,11 @@ that unfolds `hidden`.
 - `unfolded_elsewhere`: the same for `hidden` after importing a module that
   unfolded it.
 - `peer_peeks`: an abstract block of another module.
+- `foreign_block`: an opaque block of the importer that does not unfold
+  `hidden`, though it is the importer's first block as `hidden`'s is its
+  module's.
+- `unfolded_instances`: two instances, of `T 2` and of `T hidden`, are
+  ambiguous for `T 2` inside a block that unfolds `hidden`.
 - `hidden_box`, `sealed_split`: the constructor of an imported abstract
   datatype, as a term and as a pattern.
 - `sealed_bottom`: refuting `hidden ≡ 2` with an absurd pattern while an
@@ -69,6 +74,15 @@ that unfolds `hidden`.
   constructor clash. agx reports it stuck, as Agda does.
 - `sealed_injective`: inverting a sealed constant function, which an
   unfolding block shows is not injective. agx reports it stuck, as Agda does.
+
+`cli_test.ml`, case "should keep imported opaque definitions sealed in every
+root", checks four roots in one `agx check`, with `--jobs 1` and `--jobs 4`.
+Each unfolds `hidden` in its own block and then, outside it, resolves an
+instance of `T 2` that only a sealed `hidden` leaves unambiguous. Pinned
+Agda 2.8.0 accepts such a root. `Sealed` is padded, as in the builtins test of
+decision 0493, so that its check spends enough kernel steps for an image to
+be captured, and later roots restore it from that image, so a disclosure that survived a block, a root, or an
+image would make the search ambiguous.
 
 Probes outside the suite also gave the same verdicts for an abstract variant
 of `sealed_bottom`, an indexed datatype at a sealed index, and `agx check

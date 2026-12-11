@@ -176,6 +176,89 @@ let () =
                     roots))
             (Buffer.contents out))
         [ "1"; "4" ]);
+  it "should keep imported opaque definitions sealed in every root" (fun () ->
+      (* Each root unfolds [hidden] in its own block, then searches an
+         instance of [T 2]. Outside the block only [two] fits; were [hidden]
+         still disclosed, [mine] would fit too and the search would be
+         ambiguous, as pinned Agda 2.8.0 reports inside the block. Later
+         roots restore [Sealed] from the checked image of an earlier one. *)
+      (* Enough kernel work for a checked image of [Sealed] to be kept. *)
+      let sealed =
+        "module Sealed where\n\
+         open import Agda.Builtin.Nat\n\
+         opaque\n\
+        \  hidden : Nat\n\
+        \  hidden = 2\n"
+        ^ String.concat ""
+            (List.init 256 (fun i ->
+                 Printf.sprintf "f%d : (A : Set) → A → A\nf%d A x = x\n" i i))
+      in
+      let root name =
+        ( name ^ ".agda",
+          Printf.sprintf
+            "module %s where\n\
+             open import Agda.Builtin.Equality\n\
+             open import Agda.Builtin.Nat\n\
+             open import Sealed\n\
+             opaque\n\
+            \  unfolding hidden\n\
+            \  unfolded : hidden ≡ 2\n\
+            \  unfolded = refl\n\
+             data T : Nat → Set where\n\
+            \  this that : (n : Nat) → T n\n\
+             instance\n\
+            \  two : T 2\n\
+            \  two = this 2\n\
+            \  mine : T hidden\n\
+            \  mine = that hidden\n\
+             get : {n : Nat} → {{T n}} → T n\n\
+             get {{t}} = t\n\
+             picked : T 2\n\
+             picked = get\n"
+            name )
+      in
+      let roots =
+        List.init 4 (fun index -> root ("Pick" ^ string_of_int index))
+      in
+      let files = (Filename.concat "include" "Sealed.agda", sealed) :: roots in
+      let read : type a. a input -> limit:int -> (a, read_error) result =
+       fun input ~limit:_ ->
+        match input with
+        | Stdin -> Error (Io_error "unexpected standard input")
+        | File path -> (
+            match List.assoc_opt path files with
+            | Some text -> Ok (Source.of_string text)
+            | None -> Error (Io_error "missing in-memory file"))
+        | Import path ->
+            Ok (Option.map Source.of_string (List.assoc_opt path files))
+        | Directory _ -> Ok None
+      in
+      List.iter
+        (fun jobs ->
+          let out = Buffer.create 128 and err = Buffer.create 128 in
+          let console =
+            console (fun stream text ->
+                Buffer.add_string
+                  (match stream with Stdout -> out | Stderr -> err)
+                  text)
+          in
+          let status =
+            Cli.run ~reader:{ read } ~console
+              (Array.of_list
+                 ([ "agx"; "check"; "--jobs"; jobs; "--include"; "include" ]
+                 @ List.map fst roots))
+          in
+          equal_string ~expected:"" (Buffer.contents err);
+          equal_int ~expected:0 status;
+          equal_string
+            ~expected:
+              (String.concat ""
+                 (List.map
+                    (fun (path, _) ->
+                      Printf.sprintf "checked %s (8 definitions)\n" path)
+                    roots))
+            (Buffer.contents out))
+        [ "1"; "4" ]);
   it "should apply the library file that owns each module" (fun () ->
       let files =
         [
