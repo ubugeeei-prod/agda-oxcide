@@ -156,45 +156,71 @@ let errors output =
   in
   go None [] lines
 
-let region_at file ~line ~column =
+(* The byte offset of a line from 1 and a byte column from 0. *)
+let offset_of text ~line ~column =
   let rec offset current index =
     if current = line then Some (index + column)
     else
-      match String.index_from_opt file.text index '\n' with
+      match String.index_from_opt text index '\n' with
       | Some newline -> offset (current + 1) (newline + 1)
       | None -> None
   in
-  match offset 1 0 with
+  offset 1 0
+
+(* The narrowest region that contains [position]; the first of equal widths. *)
+let innermost_region regions position =
+  let narrower region other =
+    region.stop - region.start < other.stop - other.start
+  in
+  List.fold_left
+    (fun best region ->
+      if region.start <= position && position < region.stop then
+        match best with
+        | Some other when not (narrower region other) -> best
+        | _ -> Some region
+      else best)
+    None regions
+
+(* The region that starts first after [position] on the same line. *)
+let first_region_after text regions position =
+  let line_end =
+    Option.value
+      (String.index_from_opt text position '\n')
+      ~default:(String.length text)
+  in
+  List.fold_left
+    (fun best region ->
+      if position <= region.start && region.start < line_end then
+        match best with
+        | Some other when other.start <= region.start -> best
+        | _ -> Some region
+      else best)
+    None regions
+
+let region_at file ~line ~column =
+  match offset_of file.text ~line ~column with
   | None -> None
-  | Some position ->
-      let narrower region other =
-        region.stop - region.start < other.stop - other.start
-      in
-      List.fold_left
-        (fun best region ->
-          if region.start <= position && position < region.stop then
-            match best with
-            | Some other when not (narrower region other) -> best
-            | _ -> Some region
-          else best)
-        None file.regions
-      |> (function
-           | Some _ as found -> found
-           | None ->
-               let line_end =
-                 Option.value
-                   (String.index_from_opt file.text position '\n')
-                   ~default:(String.length file.text)
-               in
-               List.fold_left
-                 (fun best region ->
-                   if position <= region.start && region.start < line_end then
-                     match best with
-                     | Some other when other.start <= region.start -> best
-                     | _ -> Some region
-                   else best)
-                 None file.regions)
-      |> Option.map (fun region -> region.id)
+  | Some position -> (
+      match innermost_region file.regions position with
+      | Some region -> Some region.id
+      | None ->
+          first_region_after file.text file.regions position
+          |> Option.map (fun region -> region.id))
+
+(* The regions of [files] that hold the errors of a build's output, by path and
+   identifier. *)
+let failing_regions files output =
+  errors output
+  |> List.filter_map (fun (location : location) ->
+         match
+           List.find_opt
+             (fun file -> String.equal file.path location.file)
+             files
+         with
+         | Some file ->
+             region_at file ~line:location.line ~column:location.column
+             |> Option.map (fun id -> (file.path, id))
+         | None -> None)
 
 let build ~root arguments render =
   let skipped = Hashtbl.create 16 in
@@ -220,19 +246,7 @@ let build ~root arguments render =
     | Exited 0 -> ()
     | _ ->
         let output = result.stdout ^ result.stderr in
-        let located =
-          errors output
-          |> List.filter_map (fun (location : location) ->
-                 match
-                   List.find_opt
-                     (fun file -> String.equal file.path location.file)
-                     files
-                 with
-                 | Some file ->
-                     region_at file ~line:location.line ~column:location.column
-                     |> Option.map (fun id -> (file.path, id))
-                 | None -> None)
-        in
+        let located = failing_regions files output in
         if located = [] || remaining = 0 then
           fail ("the mirror does not build:\n" ^ output);
         List.iter (fun region -> Hashtbl.replace skipped region ()) located;
