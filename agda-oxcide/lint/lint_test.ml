@@ -14,9 +14,8 @@ let () =
           assert_eq ~expected:Lint.Trailing_whitespace trailing.code;
           equal_int ~expected:2 trailing.column;
           require (Option.is_some trailing.fix) "fmt fix missing";
-          require
-            (goal.code = Lint.Visible_goal && goal.fix = None)
-            "goal became an automatic proof";
+          assert_eq ~expected:Lint.Visible_goal goal.code;
+          assert_eq ~expected:None goal.fix;
           equal_int ~expected:2 goal.line;
           assert_eq ~expected:Lint.Missing_final_newline newline.code
       | _ -> fail "expected ordered trailing, goal, and newline diagnostics");
