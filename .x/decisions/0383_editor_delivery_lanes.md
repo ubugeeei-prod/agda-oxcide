@@ -38,4 +38,9 @@ path. The Wasm runtime resolves OxCaml's local array allocation through its
 GC allocator. A Chromium test under `/agda-oxcide/` loads the Wasm, checks an
 embedded Nat import, and observes an error marker appear and clear when a
 Word64 equality is edited. This is browser integration evidence for those
-cases. Deployment verification requires the public artifact.
+cases.
+
+The GitHub Actions deployment from `3bcbaef` built and tested the artifact
+with pinned Binaryen 129 before publishing it. The same Playwright test passed
+against the public site. [Deployment run](https://github.com/ubugeeei-prod/agda-oxcide/actions/runs/48751611228) ·
+[Playground](https://ubugeeei-prod.github.io/agda-oxcide/)
