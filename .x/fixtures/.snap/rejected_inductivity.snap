@@ -1,0 +1,2 @@
+owned/rejected/inductivity/recursive_group.agda:13:1: typing: Recursive record Link needs to be declared as either inductive or coinductive
+owned/rejected/inductivity/recursive_self.agda:11:1: typing: Recursive record Chain needs to be declared as either inductive or coinductive

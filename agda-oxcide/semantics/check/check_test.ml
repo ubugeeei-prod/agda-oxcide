@@ -41,7 +41,8 @@ data Answer : Set where
       definitions "abstracted_fields.agda" 43;
       definitions "scoped_helpers.agda" 13;
       definitions "solvable_metas.agda" 19;
-      definitions "positivity_accepted.agda" 32);
+      definitions "positivity_accepted.agda" 32;
+      definitions "inductivity_declared.agda" 15);
   it "should ensure that the negative fixture fails for the oracle's reason"
     (fun () ->
       match check (fixture "wrong_type.agda") with

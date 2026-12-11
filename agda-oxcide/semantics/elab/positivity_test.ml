@@ -240,4 +240,36 @@ record Bad : Set where
   field
     out : Bad → ℕ
 |}
-        "Bad is not strictly positive")
+        "Bad is not strictly positive");
+  it "should require inductivity of a recursive record" (fun () ->
+      rejects
+        {|
+record Chain : Set where
+  field
+    next : List Chain
+|}
+        "Recursive record Chain needs to be declared as either inductive or \
+         coinductive";
+      rejects
+        {|
+data Node : Set
+record Link : Set
+data Node where
+  node : Link → Node
+record Link where
+  field
+    target : Node
+|}
+        "Recursive record Link needs to be declared as either inductive or \
+         coinductive";
+      accepts
+        {|
+record Chain : Set where
+  inductive
+  field
+    next : List Chain
+record Pair (A B : Set) : Set where
+  field
+    first : A
+    second : B
+|})

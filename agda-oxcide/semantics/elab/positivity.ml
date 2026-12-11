@@ -106,8 +106,9 @@ let fields e constructor =
 
 (* Record which parameters of a completed datatype occur strictly
    positively, and enter it in the open mutual group. [token] locates its
-   definition and [origins] the type of each constructor for diagnostics. *)
-let complete e token origins id =
+   definition and [origins] the type of each constructor for diagnostics.
+   A record declared without [inductive] must not be recursive. *)
+let complete ?(inductive = true) e token origins id =
   let info = Option.get (datatype_of e id) in
   let positive = Array.make info.parameters true in
   Array.iter
@@ -126,7 +127,7 @@ let complete e token origins id =
         (fields e constructor))
     info.constructors;
   info.positive <- positive;
-  e.positivity_group <- (id, token, origins) :: e.positivity_group
+  e.positivity_group <- (id, token, origins, inductive) :: e.positivity_group
 
 (* The occurrence graph. Nodes are dense indices of globals of the group;
    [where] is the constructor whose field holds the occurrence, or -1 for a
@@ -204,7 +205,8 @@ let check_group e start group =
   let limit = Core.global_count core in
   let datatypes = Hashtbl.create 16 in
   List.iter
-    (fun (id, token, origins) -> Hashtbl.replace datatypes id (token, origins))
+    (fun (id, token, origins, _) ->
+      Hashtbl.replace datatypes id (token, origins))
     group;
   (* A global created by the group whose definition can mention the group:
      its datatypes and records, and its functions. *)
@@ -304,7 +306,7 @@ let check_group e start group =
     | Unreachable -> ()
   in
   (* Datatypes in definition order, so the first one is reported first. *)
-  let ordered = List.sort compare (List.map (fun (id, _, _) -> id) group) in
+  let ordered = List.sort compare (List.map (fun (id, _, _, _) -> id) group) in
   List.iter (fun id -> ignore (node id)) ordered;
   while not (Queue.is_empty queue) do
     let id = Queue.pop queue in
@@ -343,7 +345,23 @@ let check_group e start group =
       (fun id -> Option.map (fun edge -> (id, edge)) (rejected id))
       ordered
   with
-  | None -> ()
+  | None ->
+      (* A record that reaches itself, directly or through other definitions
+         of the group, must declare its inductivity, as Agda requires. *)
+      let size = Array.make count 0 in
+      Array.iter (fun root -> size.(root) <- size.(root) + 1) component;
+      let recursive id =
+        let index = Hashtbl.find dense id in
+        size.(component.(index)) > 1
+        || List.exists (fun edge -> edge.target = index) outgoing.(index)
+      in
+      List.iter
+        (fun (id, token, _, inductive) ->
+          if (not inductive) && recursive id then
+            fail e token
+              ("Recursive record " ^ name e id
+             ^ " needs to be declared as either inductive or coinductive"))
+        (List.sort compare group)
   | Some (id, wrong) ->
       let first = Hashtbl.find dense id in
       let scc = component.(first) in

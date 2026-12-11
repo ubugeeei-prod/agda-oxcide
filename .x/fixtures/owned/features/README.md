@@ -24,7 +24,7 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch06_telescopes`](ch06_telescopes/README.md) — Telescopes | 19 | 15 | 4 | 14 | 4 |  |  |  | 1 |  |
 | [`ch07_function_definitions`](ch07_function_definitions/README.md) — Function Definitions | 23 | 15 | 8 | 12 | 7 | 1 |  |  | 3 |  |
 | [`ch08_datatypes`](ch08_datatypes/README.md) — Data Types | 18 | 11 | 7 | 10 | 7 | 1 |  |  |  |  |
-| [`ch09_recordtypes`](ch09_recordtypes/README.md) — Record Types | 40 | 28 | 12 | 18 | 9 | 4 |  | 1 | 8 |  |
+| [`ch09_recordtypes`](ch09_recordtypes/README.md) — Record Types | 40 | 28 | 12 | 18 | 10 | 4 |  |  | 8 |  |
 | [`ch10_letandwhere`](ch10_letandwhere/README.md) — Local Definitions: let and where | 23 | 17 | 6 | 14 | 4 | 4 |  |  | 1 |  |
 | [`ch11_mutualrecursion`](ch11_mutualrecursion/README.md) — Mutual Recursion | 16 | 10 | 6 | 7 | 5 | 3 |  |  | 1 |  |
 | [`ch12_postulates`](ch12_postulates/README.md) — Postulates | 10 | 7 | 3 | 4 | 3 | 1 |  |  | 2 |  |
@@ -66,11 +66,10 @@ unlisted wrong acceptance fails the parity gate, so it never appears here.
 | [`ch48_flat`](ch48_flat/README.md) — Flat Modality | 12 | 7 | 5 |  |  | 12 |  |  |  |  |
 | [`ch49_reflection`](ch49_reflection/README.md) — Reflection | 20 | 13 | 7 |  | 7 | 2 |  |  | 11 |  |
 | [`ch50_foreign_function_interface`](ch50_foreign_function_interface/README.md) — Foreign Function Interface | 16 | 14 | 2 | 11 | 2 |  |  |  | 3 |  |
-| **Total** | 973 | 561 | 412 | 321 | 296 | 264 | 1 | 2 | 89 |  |
+| **Total** | 973 | 561 | 412 | 321 | 297 | 264 | 1 | 1 | 89 |  |
 
 ## Wrongly accepted (known)
 
 agx accepts these modules although pinned Agda rejects them. Each is a soundness or parity bug with a fix in progress, and none counts as a pass.
 
-- `.x/fixtures/owned/features/ch09_recordtypes/ex28_reject_recursive_without_directive.agda`: positivity lane: a recursive record must be declared inductive or coinductive (RecursiveRecordNeedsInductivity)
 - `.x/fixtures/owned/features/ch24_copatterns/ex15_ambiguous_projection.agda`: parity-gap lane: an overloaded projection must be disambiguated (AmbiguousOverloadedProjection)

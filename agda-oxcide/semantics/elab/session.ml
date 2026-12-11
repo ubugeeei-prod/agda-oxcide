@@ -358,10 +358,11 @@ type state = {
   mutable headers : int list;
   (* The mutual group that strict positivity checks as a whole: the first
      global it created, its completed datatypes and records with the tokens
-     of their definitions and constructor types, and how many enclosing
-     blocks set open declarations aside. *)
+     of their definitions and constructor types and whether a record
+     declared its inductivity, and how many enclosing blocks set open
+     declarations aside. *)
   mutable positivity_start : int;
-  mutable positivity_group : (int * int * int array) list;
+  mutable positivity_group : (int * int * int array * bool) list;
   mutable positivity_hold : int;
   (* Inside let, a definition may reuse the name of a variable in scope. *)
   mutable shadowing : bool;

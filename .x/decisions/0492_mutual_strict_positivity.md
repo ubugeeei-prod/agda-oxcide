@@ -67,6 +67,17 @@ rejected at once. A negative occurrence that lies on no cycle, such as
 `ask : (Answer → ⊥) → Ask` with `Answer` defined later, is now accepted,
 as in Agda.
 
+## Recursive records need an inductivity directive
+
+agx accepted `record Chain : Set where field next : Maybe Chain`. Pinned
+Agda rejects a record that is recursive without `inductive` or
+`coinductive` (RecursiveRecordNeedsInductivity). The occurrence graph of
+the group decides recursion: a record is recursive when its component has
+more than one node or an edge to itself, so recursion through another
+datatype or record of the group counts, as in Agda. The check runs after
+the positivity check, so a non-positive record reports positivity first,
+as Agda does. agx still rejects `coinductive` as unsupported.
+
 ## Remaining differences
 
 The checker is conservative where Agda is more precise. Agda computes the
@@ -78,9 +89,9 @@ positivity is still computed per datatype when it is completed, so a
 parameter that flows into a datatype of the group that is defined later
 counts as non-positive. Such definitions are rejected, never accepted.
 Occurrences under `∞` (guarded positivity) are not modelled.
-Agda also requires `inductive` or `coinductive` on a record that is
-recursive through another datatype; agx reports the positivity error
-first, as Agda does, and that separate check is outside this change.
+The default eta-equality of a record is still decided when its fields
+are complete, from direct recursion only, so an `inductive` record that is
+recursive only through another definition of its group keeps eta.
 
 The rule is the one [0444](0444_mutual_positivity_cycles.md) states and
 proves for its model: reject exactly the non-strictly-positive edges inside
@@ -98,3 +109,8 @@ is accepted by both. The unit tests also cover IR universes, a negative
 occurrence off every cycle, and modules between a forward declaration and
 its definition. The earlier single-datatype positivity fixtures keep their
 rejections; their snapshot changes only in wording.
+
+`recursive_self.agda` and `recursive_group.agda` in
+`.x/fixtures/owned/rejected/inductivity/` are rejected with
+RecursiveRecordNeedsInductivity by the oracle and by agx, and
+`.x/fixtures/owned/inductivity_declared.agda` is accepted by both.

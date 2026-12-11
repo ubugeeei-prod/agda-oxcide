@@ -111,6 +111,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       let constructor_name = ref None in
       let eta = ref None in
       let pattern = ref false in
+      let inductive = ref false in
       let fields = ref [] in
       let fielded = ref inner in
       let total = ref sort in
@@ -151,7 +152,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
               match text e directive with
               | ("eta-equality" | "no-eta-equality") as spelling ->
                   if !eta = None then eta := Some (spelling = "eta-equality")
-              | "inductive" -> ()
+              | "inductive" -> inductive := true
               | "pattern" -> pattern := true
               | "coinductive" -> unsupported e directive "coinductive records"
               | other -> unsupported e directive ("record directive " ^ other))
@@ -337,7 +338,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       info.irrelevant <-
         Array.of_list
           (List.map (fun (_, (binder : binder), _) -> binder.irrelevant) fields);
-      Positivity.complete e token [| token |] id;
+      Positivity.complete ~inductive:!inductive e token [| token |] id;
       let recursive =
         List.exists (fun (_, _, term) -> mentions_global id term) fields
       in

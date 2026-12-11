@@ -33,7 +33,8 @@
   ../../../.x/fixtures/owned/trailing_hidden_bound.agda
   ../../../.x/fixtures/owned/irrelevant_definitions.agda
   ../../../.x/fixtures/owned/wrong_type.agda
-  ../../../.x/fixtures/owned/positivity_accepted.agda))
+  ../../../.x/fixtures/owned/positivity_accepted.agda
+  ../../../.x/fixtures/owned/inductivity_declared.agda))
 
 (install
  (section lib)
