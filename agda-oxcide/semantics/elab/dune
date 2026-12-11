@@ -962,6 +962,8 @@
  (libraries
   agx-semantics.core
   agx-semantics.elab
+  agx-semantics.check
+  agx-source-cases
   agx-semantics.library
   agx-text-source
   agx-syntax.lex
