@@ -38,7 +38,9 @@ let rec strictly_positive e ~self is_global variable depth term =
       | Var index when variable = Some (index - depth) -> absent ()
       | Def id -> (
           match datatype_of e id with
-          | Some info when info.defined ->
+          (* Like upstream, an abstract datatype publishes no occurrence
+             information outside its scope. *)
+          | Some info when info.defined && not (Core.global e.core id).sealed ->
               List.for_all Fun.id
                 (List.mapi
                    (fun position argument ->

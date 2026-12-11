@@ -58,7 +58,9 @@ Switching scope discloses and withholds definitions instead:
 - A sealed datatype keeps its constructors, so coverage cannot treat it as
   empty. Its eta-equality is withheld. A constructor whose datatype is sealed
   is not in scope as a term (upstream's `Constructor c is abstract, thus, not
-  in scope here`), and a split on a sealed datatype is refused.
+  in scope here`), and a split on a sealed datatype is refused. Positivity
+  checking treats a sealed datatype as an unknown operator, as upstream
+  erases its occurrences (`defArgOccurrences = []`).
 
 The session lists the seals currently disclosed. Leaving a scope withholds
 them again, and every declaration step conceals what a new seal shows in
@@ -95,7 +97,5 @@ of the rule. It does not prove that this implementation refines it.
 
 - `-Werror` and the warnings `UselessAbstract`, `UselessOpaque`,
   `UnfoldTransparentName`, and `NotAffectedByOpaque` are not implemented.
-- Positivity information of an abstract datatype is still visible outside.
-  Upstream erases it (`defArgOccurrences = []`).
 - Copattern definitions of an abstract record outside its scope are not
   compared with upstream.

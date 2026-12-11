@@ -59,6 +59,15 @@ data Bad : Set where
   bad : Neg Bad → Bad
 |}
         "Bad is not strictly positive");
+  it "should hide the positivity of an abstract datatype outside its scope"
+    (fun () ->
+      let box =
+        "abstract\n  data Box (A : Set) : Set where\n    box : A → Box A\n"
+      in
+      accepts (box ^ "  data Good : Set where\n    good : Box Good → Good\n");
+      rejects
+        (box ^ "data Bad : Set where\n  bad : Box Bad → Bad\n")
+        "Bad is not strictly positive");
   it "should ensure that mutual datatypes are checked together" (fun () ->
       accepts
         {|
