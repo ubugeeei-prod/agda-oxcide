@@ -110,6 +110,151 @@ let () =
       require (not_worse (d 0) le) "usable is not worse";
       require (decreasing lt && not (decreasing le)) "decreasing";
       require (not (decreasing (d ~usable:false 1))) "an unusable decrease");
+  it "should agree with Agda's Order on every pair of sample orders" (fun () ->
+      (* Agda.Termination.Order restated on [None] for unknown and
+         [Some (u, k)] for [Decr u k], as the reference. *)
+      let view o =
+        match depth o with None -> None | Some k -> Some (usable o, k)
+      in
+      let make = function
+        | None -> unknown
+        | Some (usable, k) -> decrease ~usable k
+      in
+      let cut c u k =
+        if k < -c then None else if k > c then Some (u, c + 1) else Some (u, k)
+      in
+      let times c a b =
+        match (a, b) with
+        | Some (u, k), Some (v, l) -> cut c (u || v) (k + l)
+        | _ -> None
+      in
+      let max_o a b =
+        match (a, b) with
+        | Some (false, _), Some (true, l) when l > 0 -> b
+        | Some (true, k), Some (false, _) when k > 0 -> a
+        | Some (_, k), Some (_, l) -> if l > k then b else a
+        | None, _ -> b
+        | _, None -> a
+      in
+      let min_o a b =
+        match (a, b) with
+        | None, _ | _, None -> None
+        | Some (false, k), Some (true, l) -> if k <= 0 || k <= l then a else b
+        | Some (true, k), Some (false, l) -> if l <= 0 || l <= k then b else a
+        | Some (u, k), Some (_, l) -> Some (u, min k l)
+      in
+      let not_worse_o a b =
+        match (a, b) with
+        | _, None -> true
+        | None, Some (_, k) -> k < 0
+        | Some (u, l), Some (v, k) -> k < 0 || (l >= k && (u || not v))
+      in
+      let samples =
+        None
+        :: List.concat_map
+             (fun k -> [ Some (false, k); Some (true, k) ])
+             [ -3; -2; -1; 0; 1; 2; 3 ]
+      in
+      List.iter
+        (fun a ->
+          List.iter
+            (fun b ->
+              for c = 0 to 2 do
+                assert_eq
+                  ~expected:(make (times c a b))
+                  (Size_change.compose_order ~cutoff:c (make a) (make b))
+              done;
+              assert_eq ~expected:(make (max_o a b)) (best (make a) (make b));
+              assert_eq ~expected:(make (min_o a b)) (worst (make a) (make b));
+              assert_eq ~expected:(not_worse_o a b)
+                (not_worse (make a) (make b));
+              assert_eq ~expected:a (view (make a)))
+            samples)
+        samples;
+      (* Decreasing means usable and positive. *)
+      List.iter
+        (fun a ->
+          assert_eq
+            ~expected:(match a with Some (true, k) -> k > 0 | _ -> false)
+            (decreasing (make a)))
+        samples;
+      (* Saturation at the edges of the sixteen-bit cell. *)
+      assert_eq ~expected:(Some 16383) (depth (d 16383));
+      assert_eq ~expected:(Some 16383) (depth (d 16384));
+      assert_eq ~expected:(Some (-16383)) (depth (d (-16383)));
+      assert_eq ~expected:(Some (-16383)) (depth (d (-16384)));
+      (* Agda's partial order on two cells, folded with [seqPO]. *)
+      let order a b =
+        match (a, b) with
+        | None, None -> `Eq
+        | None, _ -> `Lt
+        | _, None -> `Gt
+        | Some (u, k), Some (v, l) -> (
+            let flag =
+              match (u, v) with
+              | false, true -> `Lt
+              | true, false -> `Gt
+              | _ -> `Eq
+            and level = if k < l then `Lt else if k > l then `Gt else `Eq in
+            match (flag, level) with
+            | `Lt, `Lt -> `Lt
+            | `Gt, `Gt -> `Gt
+            | `Eq, `Eq -> `Eq
+            | (`Lt | `Eq), (`Lt | `Eq) -> `Le
+            | (`Gt | `Eq), (`Gt | `Eq) -> `Ge
+            | _ -> `Any)
+      in
+      let sequence a b =
+        match (a, b) with
+        | `Any, _ | _, `Any -> `Any
+        | `Eq, x | x, `Eq -> x
+        | `Lt, (`Lt | `Le) | `Le, `Lt -> `Lt
+        | `Le, `Le -> `Le
+        | `Ge, `Ge -> `Ge
+        | `Gt, (`Gt | `Ge) | `Ge, `Gt -> `Gt
+        | _ -> `Any
+      in
+      let tag = function
+        | Less -> `Lt
+        | Less_equal -> `Le
+        | Equal -> `Eq
+        | Greater_equal -> `Ge
+        | Greater -> `Gt
+        | Any -> `Any
+      in
+      let pairs =
+        [
+          None; Some (false, 0); Some (true, 0); Some (true, 1); Some (false, 2);
+        ]
+      in
+      List.iter
+        (fun a1 ->
+          List.iter
+            (fun b1 ->
+              List.iter
+                (fun a2 ->
+                  List.iter
+                    (fun b2 ->
+                      let left = of_rows [ [ make a1; make a2 ] ]
+                      and right = of_rows [ [ make b1; make b2 ] ] in
+                      let skip a b = a = None && b = None in
+                      let expected =
+                        List.fold_left
+                          (fun acc (a, b) ->
+                            if skip a b then acc else sequence acc (order a b))
+                          `Eq
+                          [ (a1, b1); (a2, b2) ]
+                      in
+                      if tag (compare_information left right) <> expected then
+                        Test.failf "compare_information differs from Agda's";
+                      require
+                        (not_worse_matrix left right
+                        = (not_worse_o a1 b1 && not_worse_o a2 b2))
+                        "not_worse_matrix differs from Agda's")
+                    pairs)
+                pairs)
+            pairs)
+        pairs);
   it "should pack cells and sparse entries in sixteen bits" (fun () ->
       let columns = 20_000 in
       require (not (uses_dense_rows ~rows:1 ~columns)) "expected sparse rows";
@@ -429,6 +574,92 @@ let () =
           ignore (matrix ~rows:(-1) ~columns:0 (fun _ _ -> le)));
       invalid_argument (fun () ->
           ignore (matrix ~rows:0 ~columns:(-1) (fun _ _ -> le))));
+  it "should keep every cell and order every sparse row" (fun () ->
+      (* Column 0 of dense and sparse rows, built cell by cell or by rows. *)
+      let dense = of_rows [ [ lt; le ]; [ d (-1); unknown ] ] in
+      assert_eq ~expected:lt (get dense 0 0);
+      assert_eq ~expected:(d (-1)) (get dense 1 0);
+      let sparse =
+        matrix_rows ~rows:200 ~columns:200 (fun row emit ->
+            emit 0 (d row);
+            if row > 0 then emit row lt)
+      in
+      assert_eq ~expected:(d 0) (get sparse 0 0);
+      assert_eq ~expected:(d 7) (get sparse 7 0);
+      assert_eq ~expected:lt (get sparse 7 7);
+      assert_eq ~expected:unknown (get sparse 7 8);
+      (* Products that arrive out of column order: row 0 of [first] reaches
+         column 5 and row 1 column 2, both from the same row of [second]. *)
+      let first =
+        matrix_rows ~rows:200 ~columns:200 (fun row emit ->
+            if row = 0 then emit 5 lt else if row = 1 then emit 2 le)
+      in
+      let second =
+        matrix_rows ~rows:1 ~columns:200 (fun _ emit ->
+            emit 0 le;
+            emit 1 (d 0))
+      in
+      let composed = compose ~first ~second in
+      require
+        (equal composed (reference_compose ~first ~second))
+        "unordered products";
+      assert_eq ~expected:lt (get composed 0 5);
+      assert_eq ~expected:(d 0) (get composed 0 2);
+      (* A dense [second] with a cell in column 0, through a sparse [first]. *)
+      let composed = compose ~first ~second:(of_rows [ [ lt; unknown; le ] ]) in
+      assert_eq ~expected:lt (get composed 0 5);
+      (* [second] names middle arguments that [first] does not have; those
+         relate nothing. *)
+      let first =
+        matrix_rows ~rows:150 ~columns:150 (fun row emit -> emit row lt)
+      in
+      let second =
+        matrix_rows ~rows:150 ~columns:200 (fun row emit ->
+            emit row le;
+            emit (row + 50) lt)
+      in
+      require
+        (equal (compose ~first ~second) (reference_compose ~first ~second))
+        "middle dimensions differ";
+      (* Sparse matrices compare and order on the cells either one knows. *)
+      let wide cells =
+        matrix_rows ~rows:1 ~columns:20_000 (fun _ emit ->
+            let rec each = function
+              | [] -> ()
+              | (column, order) :: rest ->
+                  emit column order;
+                  each rest
+            in
+            each cells [@nontail])
+      in
+      require
+        (compare_information (wide [ (3, lt) ]) (wide [ (3, lt); (9, le) ])
+        = Less)
+        "a cell only on the right";
+      require
+        (compare_information (wide [ (3, lt); (9, le) ]) (wide [ (3, lt) ])
+        = Greater)
+        "a cell only on the left";
+      require
+        (not (not_worse_matrix (wide [ (3, lt) ]) (wide [ (3, lt); (9, le) ])))
+        "worse on the right";
+      require (not (uses_dense_rows ~rows:129 ~columns:129)) "129 square";
+      require (not (uses_dense_rows ~rows:1 ~columns:16_385)) "one long row";
+      (* Up to the cutoff, a saturated depth still meets unknown as unknown. *)
+      assert_eq ~expected:unknown
+        (Size_change.compose_order ~cutoff:1 (d 16383) unknown));
+  it "should bound the compositions of the closure" (fun () ->
+      (* One self-call: the first round composes it with itself, finds
+         nothing new, and stops after one composition. *)
+      let looping budget =
+        let graph = create ~max_compositions:budget () in
+        add graph ~caller:0 ~callee:0 (of_rows [ [ lt ] ]);
+        check graph
+      in
+      assert_eq ~expected:None (looping 1);
+      raises ~expected:"Size_change.Resource_exhausted"
+        ~matches:(function Resource_exhausted -> true | _ -> false)
+        (fun () -> ignore (looping 0)));
   it "should ensure that comparisons do not allocate" (fun () ->
       let call = of_rows [ [ lt; le ]; [ unknown; lt ] ] in
       measure_allocation "size_change_get" ~iterations:100_000 ~expected:200_000

@@ -336,7 +336,23 @@ f (suc n) =
           call
       in
       accepts (source "n");
-      rejects (source "(suc n)") "termination checking failed for count");
+      rejects (source "(suc n)") "termination checking failed for count";
+      (* Lexicographic descent needs the unchanged argument to be not
+         larger in the wide matrix, and the growing one compared too. *)
+      let lexicographic call =
+        Printf.sprintf
+          "module Wide (%s : ℕ) where\n\
+          \  f : ℕ → ℕ → ℕ\n\
+          \  f (suc a) b = f a (suc b)\n\
+          \  f zero (suc b) = %s\n\
+          \  f zero zero = n0\n"
+          (String.concat " " parameters)
+          call
+      in
+      accepts (lexicographic "f zero b");
+      rejects
+        (lexicographic "f (suc zero) b")
+        "termination checking failed for f");
   it "should use the index shape established by an indexed pattern" (fun () ->
       let options = "{-# OPTIONS --without-K #-}\n" in
       let counter =
@@ -1108,6 +1124,27 @@ mutual
   l : ℕ → ℕ
   l x = h zero zero
 |};
+      (* [suc n] is not a part of [suc (suc (suc k))]: its field [n] is no
+         constructor pattern. [g 3 3] loops, and Agda rejects it. *)
+      rejects
+        "g : ℕ → ℕ → ℕ\ng (suc (suc (suc k))) n = g (suc n) n\ng _ _ = zero\n"
+        "termination checking failed for g";
+      (* Swapping the fields of a pair is no decrease, whichever field each
+         projection names. *)
+      rejects
+        {|data _×_ (A B : Set) : Set where
+  _,_ : A → B → A × B
+record P : Set where
+  constructor _&_
+  field
+    one : ℕ
+    two : ℕ
+swap : ℕ × ℕ → ℕ
+swap (a , b) = swap (b , a)
+turn : P → ℕ
+turn (a & b) = turn (b & a)
+|}
+        "termination checking failed for swap";
       (* A loop that does not decrease stays rejected. *)
       rejects
         "f : ℕ → ℕ → ℕ\n\

@@ -3,20 +3,15 @@ open Session
 
 type order = Size_change.order
 
-let is_opaque = function VDef (id, []) -> id = Core.erased | _ -> false
-
-(* Matrix rows and columns may have different types. Compare their shapes
-   without typed conversion rules such as record eta. *)
+(* Whether two variables of the comparison are the same: the same level
+   under the same eliminations, such as the projections that an eta-record
+   split leaves for its fields. *)
 let same_shape core size left right =
   left == right
   ||
   match (left, right) with
   | VRigid (left, []), VRigid (right, []) -> left = right
-  | VLit left, VLit right -> left = right
-  | VRigid (a, _), VRigid (b, _)
-  | VCon (a, _), VCon (b, _)
-  | (VDef (a, _) | VBlocked (a, _, _)), (VDef (b, _) | VBlocked (b, _, _))
-  | VFlex (a, _), VFlex (b, _) ->
+  | VRigid (a, _), VRigid (b, _) ->
       a = b
       && Core.equal_terms
            (Core.quote core size left)
@@ -78,16 +73,15 @@ let unknown = Size_change.unknown
 (* Agda's [supremum]: a right fold of [maxO] from unknown. *)
 let supremum orders = List.fold_right Size_change.best orders unknown
 
-(* Agda's [subTerm]: whether [term] is [pattern] or a part of it. *)
+(* Agda's [isSubTerm]: whether [term] is [pattern] or a part of it. Agda
+   computes [subTerm] as an order, but only asks whether it is not an
+   increase. *)
 let rec sub_term context size term pattern =
-  if equal context size term pattern then le
-  else
-    match shape context pattern with
-    | Constructor (_, fields) ->
-        Size_change.set_usable true
-          (Size_change.increase (-1)
-             (supremum (List.map (sub_term context size term) fields)))
-    | Variable _ | Successor _ | Other -> unknown
+  equal context size term pattern
+  ||
+  match shape context pattern with
+  | Constructor (_, fields) -> List.exists (sub_term context size term) fields
+  | Variable _ | Successor _ | Other -> false
 
 (* Agda's [equal] in [subTerm]: the same constructors over the same
    variables. *)
@@ -107,54 +101,44 @@ and equal context size term pattern =
 (* Agda's [compareTerm']: how a call argument relates to a parameter
    pattern of the caller. *)
 let rec compare_term context size argument pattern =
-  if is_opaque (Core.force context.store argument) then unknown
-  else
-    match (shape context argument, shape context pattern) with
-    | Variable (level, value), _ -> (
-        match shape context pattern with
-        | Variable (_, other) when same_shape context.store size value other ->
-            le
-        | _ -> compare_variable context size level pattern)
-    | Successor argument, Successor pattern ->
-        compare_term context size argument pattern
-    | Successor argument, _ ->
-        Size_change.increase 1 (compare_term context size argument pattern)
-    | Constructor _, Constructor (constructor, fields)
-      when List.exists
-             (fun field ->
-               match
-                 Size_change.depth (sub_term context size argument field)
-               with
-               | Some depth -> depth >= 0
-               | None -> false)
-             fields ->
-        Size_change.decr ~cutoff:context.cutoff ~usable:true
-          (context.offset constructor)
-    | Constructor (constructor, arguments), Constructor (other, fields)
-      when constructor = other ->
-        (* Agda's [compareConArgs]. *)
-        if List.length arguments <> List.length fields then unknown
-        else
-          List.fold_left2
-            (fun order argument field ->
-              Size_change.compose_order ~cutoff:context.cutoff order
-                (compare_term context size argument field))
-            le arguments fields
-    | Constructor (_, []), _ -> le
-    | Constructor (constructor, first :: rest), _ ->
-        (* Agda's [infimum], a left fold of [minO]. *)
-        Size_change.increase
-          (context.offset constructor)
-          (List.fold_left
-             (fun order argument ->
-               Size_change.worst order
-                 (compare_term context size argument pattern))
-             (compare_term context size first pattern)
-             rest)
-    | Other, _ ->
-        (* Agda's [subTerm] on anything else: without dot patterns, nothing
+  match (shape context argument, shape context pattern) with
+  | Variable (level, value), _ -> (
+      match shape context pattern with
+      | Variable (_, other) when same_shape context.store size value other -> le
+      | _ -> compare_variable context size level pattern)
+  | Successor argument, Successor pattern ->
+      compare_term context size argument pattern
+  | Successor argument, _ ->
+      Size_change.increase 1 (compare_term context size argument pattern)
+  | Constructor _, Constructor (constructor, fields)
+    when List.exists (sub_term context size argument) fields ->
+      Size_change.decr ~cutoff:context.cutoff ~usable:true
+        (context.offset constructor)
+  | Constructor (constructor, arguments), Constructor (other, fields)
+    when constructor = other ->
+      (* Agda's [compareConArgs]. *)
+      if List.length arguments <> List.length fields then unknown
+      else
+        List.fold_left2
+          (fun order argument field ->
+            Size_change.compose_order ~cutoff:context.cutoff order
+              (compare_term context size argument field))
+          le arguments fields
+  | Constructor (_, []), _ -> le
+  | Constructor (constructor, first :: rest), _ ->
+      (* Agda's [infimum], a left fold of [minO]. *)
+      Size_change.increase
+        (context.offset constructor)
+        (List.fold_left
+           (fun order argument ->
+             Size_change.worst order
+               (compare_term context size argument pattern))
+           (compare_term context size first pattern)
+           rest)
+  | Other, _ ->
+      (* Agda's [subTerm] on anything else: without dot patterns, nothing
            else equals a pattern. *)
-        unknown
+      unknown
 
 (* Agda's [compareVar]: how a variable of the call relates to a pattern. *)
 and compare_variable context size level pattern =

@@ -102,6 +102,14 @@ This accepts the standard library's `⊞-hom` in
 `Tactic.RingSolver.Core.Polynomial.Homomorphism.Addition`, whose call to
 `⊞-match-hom` passes the environment that the clause leaves implicit.
 
+Corpus at `4565142d` with this change, against the run for the orders
+above: 1,421 and 1,437 of 2,919 accepted. Twenty modules were gained,
+among them `⊞-hom`'s module. Four agda-categories modules near the
+corpus's 30-second bound timed out: `Category.Cocartesian`, its `Bundle`,
+`Cocomplete.Finitely`, and `Theory.Lawvere`. Locally both builds accept
+`Category.Cocartesian`, with 1.2% more retired instructions after, so
+the extra columns cost a little time on wide records.
+
 `--termination-depth=N` is accepted for N ≥ 1; feature case ch26 ex18 now
 checks at depth 2, and ex19 still fails at depth 1.
 
@@ -142,3 +150,20 @@ bound; both builds accept it locally in 33.6 and 33.5 seconds of CPU, with
 0.4% more retired instructions after. Its parent `Categories.Theory.Lawvere`
 stays accepted. A six-root standard-library batch is in
 [the benchmark history](../bench/history/2026_12_12_termination_follows_agda/README.md).
+
+Mutation testing at `4565142d` (`./x mutate` with the tests beside each
+file): `size_change.ml` had 52 of 334 mutants surviving, 42 after a test
+that checks every order operation against a restatement of Agda's
+`Order`. The tests that follow target the rest that change a result:
+sparse rows that need sorting or meet narrower middles, the cells of two
+sparse matrices, a saturated depth at a larger cutoff, the dense-row
+thresholds, and the composition budget, which `create` now takes. The
+others are equivalent: saturation and search comparisons at values that
+cannot differ, the capacity growth, and the default limits.
+`termination.ml` had 293 of 710 surviving, 30 of them skipped ticks.
+Those in the comparison that change a verdict now have tests (a successor
+that is not a part of a deeper pattern, swapped record fields, the sparse
+matrices of a wide telescope); `isSubTerm` is a Boolean, as Agda only asks
+whether `subTerm` is not an increase. Most of the rest are in code this
+record does not change: guardedness, INLINE unfolding, canonical
+projections, and sized types.

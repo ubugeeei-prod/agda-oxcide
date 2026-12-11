@@ -112,10 +112,12 @@ val decreases : matrix -> bool
 type t
 (** A call graph under construction. Single owner. *)
 
-val create : ?cutoff:int -> ?max_edges:int -> unit -> t
+val create : ?cutoff:int -> ?max_edges:int -> ?max_compositions:int -> unit -> t
 (** [cutoff] is Agda's [--termination-depth] less one (default 0). The closure
     can grow exponentially in the arity; [max_edges] (default 20,000) bounds the
-    calls it ever records. *)
+    calls it ever keeps, and [max_compositions] (default 1,000,000) the
+    compositions it makes. The calls of a graph should be those inside one
+    strongly connected component, as Agda checks each by itself. *)
 
 val add : t -> caller:int -> callee:int -> matrix -> unit
 (** Record a call. A matrix that is not less informative than one already

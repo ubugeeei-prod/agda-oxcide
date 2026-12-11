@@ -427,6 +427,7 @@ end
 type t = {
   cutoff : int;
   max_edges : int;
+  max_compositions : int;
   (* The calls recorded, as Agda's call graph keeps them. *)
   mutable calls : matrix list Pairs.t;
   mutable count : int;
@@ -435,12 +436,18 @@ type t = {
 
 (* Each round composes every original call with every call found so far,
    as Agda does, so the work is bounded apart from the calls kept. *)
-let max_compositions = 1_000_000
-
-let create ?(cutoff = 0) ?(max_edges = 20_000) () =
+let create ?(cutoff = 0) ?(max_edges = 20_000) ?(max_compositions = 1_000_000)
+    () =
   if max_edges < 0 then invalid_arg "Size_change.create: negative limit";
   if cutoff < 0 then invalid_arg "Size_change.create: negative cutoff";
-  { cutoff; max_edges; calls = []; count = 0; compositions = 0 }
+  {
+    cutoff;
+    max_edges;
+    max_compositions;
+    calls = [];
+    count = 0;
+    compositions = 0;
+  }
 
 let edges graph = graph.count
 
@@ -484,7 +491,7 @@ let complete graph =
                       List.fold_left
                         (fun products second ->
                           graph.compositions <- graph.compositions + 1;
-                          if graph.compositions > max_compositions then
+                          if graph.compositions > graph.max_compositions then
                             raise Resource_exhausted;
                           insert (compose ~cutoff ~first ~second) products)
                         products seconds)
