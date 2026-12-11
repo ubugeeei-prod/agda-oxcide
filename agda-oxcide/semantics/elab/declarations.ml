@@ -907,7 +907,6 @@ let lambda_reference e (ctx : ctx) id =
   if
     capture_count = 0 || capture_count > work
     || Core.global_count e.core <> id + 1
-    || Option.is_some e.generalizing
   then original ()
   else
     let exception Keep in
@@ -1001,7 +1000,43 @@ let lambda_reference e (ctx : ctx) id =
             (fn, tree)
         | _ -> raise Keep
       in
-      let bindings, type_, tree = telescope 0 [] global.type_ tree in
+      (* Metavariables solved since the helper was checked take every
+         capture as an argument; their solutions show which are used. *)
+      let zonk inner term =
+        let env =
+          List.init inner (fun index -> VRigid (inner - 1 - index, []))
+        in
+        Generalization.zonk e { ctx with level = inner; env } term
+      in
+      let rec zonk_tree inner = function
+        | (Unreachable | Copattern _) as tree -> tree
+        | Body term -> Body (zonk inner term)
+        | Bind rest -> Bind (zonk_tree (inner + 1) rest)
+        | Bound (term, rest) ->
+            Bound (zonk inner term, zonk_tree (inner + 1) rest)
+        | Split ({ branches; _ } as split) ->
+            Split
+              {
+                split with
+                branches =
+                  Iarray.map
+                    (Option.map (fun (fields, branch) ->
+                         (fields, zonk_tree (inner + fields) branch)))
+                    branches;
+              }
+        | Split_literal { slot; cases; fallback } ->
+            Split_literal
+              {
+                slot;
+                cases =
+                  Iarray.map
+                    (fun (key, branch) -> (key, zonk_tree inner branch))
+                    cases;
+                fallback = zonk_tree inner fallback;
+              }
+      in
+      let tree = zonk_tree 0 tree in
+      let bindings, type_, tree = telescope 0 [] (zonk 0 global.type_) tree in
       inspect_clause 0 type_;
       examine 0 tree;
       List.iter

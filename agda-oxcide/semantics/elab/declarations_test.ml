@@ -99,6 +99,52 @@ _ = refl
           | None -> Test.failf "missing dependent branch refinements")
       | _ ->
           Test.failf "expected three binders and the indexed constructor split");
+  it "should omit a signature's unused argument from a lambda in its type"
+    (fun () ->
+      (* The lambda after [size t k ≡ v →] does not use the equation, so
+         abstracting [test k′ k] leaves its type well-formed, as in Agda,
+         where the codomain of an arrow is outside the arrow's binder. *)
+      accepts
+        {|
+open import Agda.Builtin.String using (String)
+
+data Tree : ℕ → Set where
+  leaf : Tree zero
+  node : ∀ {n} → ℕ → Tree n → Tree (suc n)
+
+postulate test : ℕ → ℕ → Bool
+
+size : ∀ {n} → Tree n → ℕ → ℕ
+size leaf k = zero
+size (node k′ t) k with test k′ k
+... | true = k′
+... | false = size t k
+
+data Any (P : ℕ → Set) : ∀ {n} → Tree n → Set where
+  here : ∀ {n k} {t : Tree n} → P k → Any P (node k t)
+
+variable m : ℕ
+
+postulate any : ∀ {n} (t : Tree n) (k v : ℕ) → Any (λ { k′ → k′ ≡ v }) t
+
+prop : (t : Tree m) (k v : ℕ) → size t k ≡ v → Any (λ { k′ → k′ ≡ v }) t
+prop leaf k v eq = any _ k v
+prop (node k′ t) k v eq with test k′ k
+... | true = any _ k v
+... | false = any _ k v
+
+Pick : (t : Tree m) (v : ℕ) → size t v ≡ v → ℕ → Set
+Pick t v eq = λ { zero → v ≡ v ; (suc _) → Bool }
+
+picked : (t : Tree m) (v : ℕ) (eq : size t v ≡ v) → Pick t v eq zero
+picked t v eq = refl
+
+Named : (t : Tree m) (v : ℕ) → size t v ≡ v → String → Set
+Named t v eq = λ { "v" → v ≡ v ; _ → Bool }
+
+named : (t : Tree m) (v : ℕ) (eq : size t v ≡ v) → Named t v eq "v"
+named t v eq = refl
+|});
   it "should keep captures used only by a nested lifted lambda" (fun () ->
       rejects ~options:without_k
         {|
