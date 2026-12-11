@@ -261,6 +261,35 @@ let () =
         (solve
            ~hypotheses:[ le j (Const 0); le k (Const 0) ]
            [ le j x; le k x; le (Const 2) x ]));
+  it "should combine bounds with ∞, constants, and one rigid" (fun () ->
+      let x = Flex (1, 0) in
+      (* ∞ is above every upper bound and below no lower bound. *)
+      assert_eq
+        ~expected:(Ok [ (1, i) ])
+        (solve ~hypotheses:[] [ le x Infinity; le x i ]);
+      assert_eq
+        ~expected:(Ok [ (1, Infinity) ])
+        (solve ~hypotheses:[] [ le i x; le Infinity x ]);
+      (* Offsets of the same rigid: the least upper and greatest lower. *)
+      assert_eq
+        ~expected:(Ok [ (1, i) ])
+        (solve ~hypotheses:[] [ le x (Rigid (0, 1)); le x i ]);
+      assert_eq
+        ~expected:(Ok [ (1, Rigid (0, 1)) ])
+        (solve ~hypotheses:[] [ le i x; le (Rigid (0, 1)) x ]);
+      (* A rigid is at least zero, so it is above a smaller constant. *)
+      assert_eq
+        ~expected:(Ok [ (1, Rigid (0, 2)) ])
+        (solve ~hypotheses:[] [ le (Const 1) x; le (Rigid (0, 2)) x ]);
+      assert_eq
+        ~expected:(Ok [ (1, Rigid (0, 2)) ])
+        (solve ~hypotheses:[] [ le (Rigid (0, 2)) x; le (Const 1) x ]);
+      assert_eq
+        ~expected:(Ok [ (1, Const 1) ])
+        (solve ~hypotheses:[] [ le x (Const 1); le x (Rigid (0, 2)) ]);
+      assert_eq
+        ~expected:(Ok [ (1, Const 1) ])
+        (solve ~hypotheses:[] [ le x (Rigid (0, 2)); le x (Const 1) ]));
   it "should pick the least of several common upper bounds" (fun () ->
       (* j, k < i < h: i is below h, so i is the least. *)
       assert_eq
