@@ -34,8 +34,7 @@ let () =
         ];
     }
   in
-  it "should ensure that rich reports include source, notes, and fixes"
-    (fun () ->
+  it "should include source, notes, and fixes in rich reports" (fun () ->
       let report = Diag.render Rich (example ()) in
       contains report "error · typing: Set₁ !=< Set";
       contains report "sample.agda:2:9";
@@ -59,11 +58,10 @@ let () =
       contains
         (Diag.render Rich diagnosis)
         "     replace sample.agda:2:9 with  \n");
-  it "should ensure that compact reports have one line" (fun () ->
+  it "should render compact reports on one line" (fun () ->
       equal_string ~expected:"sample.agda:2:9: typing: Set₁ !=< Set\n"
         (Diag.render Compact (example ())));
-  it "should ensure that JSON preserves byte ranges and complete fixes"
-    (fun () ->
+  it "should preserve byte ranges and complete fixes in JSON" (fun () ->
       let report = Json.parse (Diag.render Json (example ())) in
       require (Json.member report "schema" = Some (Json.int 1)) "wrong schema";
       match Json.member report "fixes" with
@@ -72,8 +70,7 @@ let () =
             (Json.member fix "replacement" = Some (Json.string "Set₁"))
             "the fix was changed"
       | _ -> fail "missing fix");
-  it "should ensure that terminal controls and bidi overrides are escaped"
-    (fun () ->
+  it "should escape terminal controls and bidi overrides" (fun () ->
       let d = example () in
       let report =
         Diag.render Compact { d with message = "a\027[31m\nb\226\128\174c\255" }
@@ -83,7 +80,7 @@ let () =
       contains report "\\u{202E}";
       contains report "\\xFF";
       require (not (String.contains report '\027')) "a terminal escape survived");
-  it "should ensure that ranges and output budgets are checked" (fun () ->
+  it "should check ranges and output budgets" (fun () ->
       invalid_argument (fun () ->
           ignore
             (Diag.span ~source:(Source.of_string "x") ~path:"x" ~start:1
@@ -97,7 +94,7 @@ let () =
             ~matches:(function Diag.Resource_exhausted -> true | _ -> false)
             (fun () -> ignore (Diag.render ~max_bytes:8 mode (example ()))))
         [ Rich; Compact; Json ]);
-  it "should ensure that EOF and long lines have bounded excerpts" (fun () ->
+  it "should bound excerpts at EOF and on long lines" (fun () ->
       let source = Source.of_string (String.make 100_000 'x') in
       let span =
         Diag.span ~source ~path:"long.agda" ~start:100_000 ~length:0 ~line:1
@@ -116,7 +113,7 @@ let () =
       require
         (String.length report < 2048)
         "a source excerpt copied an entire long line");
-  it "should ensure that ANSI stays opt-in and human-facing" (fun () ->
+  it "should keep ANSI opt-in and human-facing" (fun () ->
       contains (Diag.render ~color:true Rich (example ())) "\027[";
       List.iter
         (fun mode ->
@@ -127,8 +124,7 @@ let () =
                   '\027'))
             "ANSI reached machine output")
         [ Compact; Json ]);
-  it "should ensure that non-UTF8 metadata has an explicit byte encoding"
-    (fun () ->
+  it "should encode non-UTF-8 metadata as explicit bytes" (fun () ->
       let d = example () in
       let json = Json.parse (Diag.render Json { d with message = "\255" }) in
       match Json.member json "message" with
