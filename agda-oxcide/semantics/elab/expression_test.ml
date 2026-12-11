@@ -399,8 +399,6 @@ bad = f {ℕ} 1
         {|
 id : {A : Set} → A → A
 id = λ x → x
-id′ : {A : Set} → A → A
-id′ = λ {A} x → x
 id″ : {A : Set} → A → A
 id″ {A} = λ (x : A) → x
 use : ({A : Set} → A → A) → ℕ
@@ -408,7 +406,9 @@ use f = f 1
 a : use id ≡ 1
 a = refl
 |};
-      rejects "f : ℕ → ℕ\nf = λ {x} → x\n" "hidden");
+      rejects "f : ℕ → ℕ\nf = λ {x} → x\n" "hidden";
+      (* The clause already binds the hidden argument, as upstream's does. *)
+      rejects "id′ : {A : Set} → A → A\nid′ = λ {A} x → x\n" "hidden");
   it "should infer a family from the rigid arguments of a polymorphic operand"
     (fun () ->
       accepts

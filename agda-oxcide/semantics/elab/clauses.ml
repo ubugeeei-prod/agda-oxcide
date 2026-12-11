@@ -456,11 +456,10 @@ and compile_normal e p row =
       if row.rest <> [] then introduce e p row
       else
         let needs_hidden =
-          (* Local declarations are checked before ordinary body checking
-             can insert lambdas for the remaining hidden arguments. *)
+          (* Like upstream's [insertImplicitPatterns ExpandLast], a clause
+             binds the hidden arguments that follow its last pattern, so
+             its body cannot bind them again with a hidden lambda. *)
           row.trailing = As_written
-          && (row.rhs.rewrites <> [] || row.rhs.node.withs <> []
-             || row.rhs.node.where_ <> None)
           &&
           match Core.force e.core p.target with
           | VPi (binder, _, _) -> binder.visibility <> Explicit
@@ -587,7 +586,7 @@ and introduce e p (first : row) =
             | _ when binder.visibility <> Explicit -> row
             | [] -> (
                 match row.trailing with
-                | As_written ->
+                | As_written | Let_binding ->
                     {
                       row with
                       trailing =
@@ -775,7 +774,7 @@ and finish_clause e p (row : row) =
 
 and finish_rhs e p ctx (row : row) =
   match row.trailing with
-  | As_written -> body e p ctx row.rhs
+  | As_written | Let_binding -> body e p ctx row.rhs
   | Forward { first_slot; expected } ->
       (* The clause returns a function. Give its body the original result
          type and forward the slots that the case tree bound for other rows. *)

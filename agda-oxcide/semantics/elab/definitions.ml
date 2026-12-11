@@ -130,7 +130,7 @@ let clause_helpers e (p : problem) (global : Core.global) =
         scan [] [] rows
       else []
 
-let define_function e ctx id token nodes =
+let define_function ?(trailing = As_written) e ctx id token nodes =
   let mark = Core.meta_count e.core in
   let global = Core.global e.core id in
   let target = ref global.type_value in
@@ -146,7 +146,7 @@ let define_function e ctx id token nodes =
           bindings = [];
           dots = [];
           rest = node.patterns;
-          trailing = As_written;
+          trailing;
         })
       nodes
   in
@@ -250,7 +250,9 @@ let pattern_binding e (ctx : ctx) token (clause : Parse.clause) =
    define it field by field, each field as a function of its own. *)
 let rec define_group ?(allow_named = true) e ctx id name head mine =
   if not (List.exists Copatterns.projected mine) then
-    define_function e ctx id head
+    define_function
+      ~trailing:(if e.shadowing then Let_binding else As_written)
+      e ctx id head
       (build_nodes ~allow_named e ctx name mine None)
   else
     let mark = Core.meta_count e.core in

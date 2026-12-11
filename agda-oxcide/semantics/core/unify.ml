@@ -182,8 +182,21 @@ and unify st solving level left right =
           unify_spine st solving level left_spine right_spine
         else if solving then
           reuse_erased_evidence st level left_spine right_spine
+    | VDef (id, _), (VRigid _ | VBlocked _)
+    | (VRigid _ | VBlocked _), VDef (id, _)
+      when awaits_argument st id ->
+        (* A checked function stays a [VDef] only while it lacks arguments,
+           so both sides are functions: compare them by eta. *)
+        let fresh = VRigid (level, []) in
+        unify st solving (level + 1) (apply st left fresh)
+          (apply st right fresh)
     | _ -> raise Mismatch);
     st.depth <- st.depth - 1)
+
+and awaits_argument st id =
+  match (global st id).definition with
+  | Function { tree = Some _; _ } -> true
+  | _ -> false
 
 (* Compare checked functions at a Pi type by applying them to a fresh
    argument. The applications can determine universes left open by the

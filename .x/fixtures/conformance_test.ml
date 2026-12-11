@@ -144,12 +144,7 @@ let cases =
       Check (Ok 47) );
     ( ".x/fixtures/git/standard_library/src/Data/Container/Any.agda",
       [ ".x/fixtures/git/standard_library/src" ],
-      Check
-        (Error
-           ".x/fixtures/git/standard_library/src/Data/Container/Combinator/Properties.agda:44:62: \
-            typing: x0 .fst , (< (λ x → x0 .snd x .fst) , curry x6 x5 x2 (x4 \
-            .Position (x0 .fst)) (λ x → x3 .Position (x0 .snd x .fst)) (λ x → \
-            x1) (λ x → x0 .snd (x .fst) .snd (x .snd)) >) !=< x0\n") );
+      Check (Ok 0) );
     ( ".x/fixtures/git/standard_library/src/Data/Container/Indexed/Relation/Binary/Equality/Setoid.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check

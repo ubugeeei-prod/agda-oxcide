@@ -656,7 +656,14 @@ let check_oracle agda =
   in
   List.iter
     (fun name -> ignore (check_owned name))
-    [ "identity"; "nat"; "recursive_nat"; "sort_shadow"; "split_order_fields" ];
+    [
+      "identity";
+      "nat";
+      "recursive_nat";
+      "sort_shadow";
+      "split_order_fields";
+      "trailing_hidden_bound";
+    ];
   let rejected = check_owned ~expected:42 "wrong_type" in
   if not (contains rejected "Bool !=< Nat") then
     fail "unexpected negative fixture failure";

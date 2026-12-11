@@ -148,6 +148,9 @@ type rhs = {
 
 type trailing_arguments =
   | As_written
+  (* A let binding abbreviates a lambda, so its clause binds only the
+     hidden arguments before its last pattern. *)
+  | Let_binding
   | Forward of { first_slot : int; expected : value }
 
 type row = {
