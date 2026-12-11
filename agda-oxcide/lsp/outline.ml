@@ -3,6 +3,13 @@
 
 open Wire
 
+(* Symbol kinds of the protocol. *)
+let module_kind = 2
+let field_kind = 8
+let constructor_kind = 9
+let type_kind = 10
+let function_kind = 12
+
 let symbols document =
   match Workspace.syntax document with
   | Error error when error.kind = Check.Resource -> resource ()
@@ -39,47 +46,36 @@ let symbols document =
         in
         pending := symbol :: !pending
       in
-      (* Functions are 12, datatypes and records 10, constructors 9, fields
-         8, and modules 2 in the protocol's symbol kinds. *)
-      let rec visit (declaration : Parse.declaration) =
+      let signatures kind (declaration : Parse.declaration) =
         match declaration.decl with
         | Parse.Signature { names; _ } ->
-            List.iter (fun name -> emit name 12) names
+            List.iter (fun name -> emit name kind) names
+        | _ -> ()
+      in
+      let constructor (declaration : Parse.declaration) =
+        match declaration.decl with
+        | Parse.Block (_, inner) ->
+            List.iter (signatures constructor_kind) inner
+        | _ -> signatures constructor_kind declaration
+      in
+      let member (declaration : Parse.declaration) =
+        match declaration.decl with
+        | Parse.Record_constructor name -> emit name constructor_kind
+        | Parse.Block (Parse.Field, fields) ->
+            List.iter (signatures field_kind) fields
+        | _ -> ()
+      in
+      let rec visit (declaration : Parse.declaration) =
+        match declaration.decl with
+        | Parse.Signature _ -> signatures function_kind declaration
         | Parse.Data { name; constructors; _ } ->
-            emit name 10;
-            List.iter
-              (fun (constructor : Parse.declaration) ->
-                match constructor.decl with
-                | Parse.Signature { names; _ } ->
-                    List.iter (fun name -> emit name 9) names
-                | Parse.Block (_, inner) ->
-                    List.iter
-                      (fun (inner : Parse.declaration) ->
-                        match inner.decl with
-                        | Parse.Signature { names; _ } ->
-                            List.iter (fun name -> emit name 9) names
-                        | _ -> ())
-                      inner
-                | _ -> ())
-              (Option.value constructors ~default:[])
+            emit name type_kind;
+            List.iter constructor (Option.value constructors ~default:[])
         | Parse.Record { name; body; _ } ->
-            emit name 10;
-            List.iter
-              (fun (member : Parse.declaration) ->
-                match member.decl with
-                | Parse.Record_constructor constructor -> emit constructor 9
-                | Parse.Block (Parse.Field, fields) ->
-                    List.iter
-                      (fun (field : Parse.declaration) ->
-                        match field.decl with
-                        | Parse.Signature { names; _ } ->
-                            List.iter (fun name -> emit name 8) names
-                        | _ -> ())
-                      fields
-                | _ -> ())
-              (Option.value body ~default:[])
+            emit name type_kind;
+            List.iter member (Option.value body ~default:[])
         | Parse.Module { name = Some name; body; _ } ->
-            emit name.last 2;
+            emit name.last module_kind;
             List.iter visit body
         | Parse.Module { name = None; body; _ } -> List.iter visit body
         | Parse.Block (_, inner) -> List.iter visit inner
