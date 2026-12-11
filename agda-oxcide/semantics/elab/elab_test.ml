@@ -1003,6 +1003,13 @@ let () =
          move : {A B : Set} → A ≡p B → (i : I) → A → B\n\
          move p i = transp (λ j → p j) (f true ∨ (i ∧ ~ i))\n"
         "p i != A of type Set";
+      (* A repeated literal is one constraint, and a contradiction ends a
+         conjunction. *)
+      accepts_reduced
+        "move : ℕ → (i : I) → ℕ\n\
+         move n i = transp (λ _ → ℕ) (i ∧ i) n\n\
+         move′ : {A B : Set} → A ≡p B → (i : I) → A → B\n\
+         move′ p i = transp (λ j → p j) (~ i ∧ i ∧ i)\n";
       (* No endpoints make [~ i ∧ i] hold, so nothing is compared. *)
       accepts_reduced
         "move : {A B : Set} → A ≡p B → (i : I) → A → B\n\
@@ -1089,6 +1096,11 @@ let () =
       rejects_composed
         "bad : Bool → (i : I) → Partial i Bool\n\
          bad = λ { true i (i = i1) → true }\n"
+        "unsupported: cubical face constraints";
+      accepts_composed
+        "blank : {A : Set} {x y : A} (i : I) → I → Partial (i ∨ ~ i) A\n\
+         blank {x = x} {y} i = λ { _ (i = i0) → x ; _ (i = i1) → y }\n";
+      rejects_composed "bad : Bool\nbad = λ { j (j = i1) → true }\n"
         "unsupported: cubical face constraints";
       rejects_composed "bad : Partial i1 Bool\nbad = λ { j (j = i1) → true }\n"
         "");

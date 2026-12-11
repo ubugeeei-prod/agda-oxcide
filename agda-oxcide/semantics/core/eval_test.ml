@@ -1372,4 +1372,137 @@ let () =
           (VSort (VProposition_omega 0), Sort (Proposition_omega 0));
           (VSort VInterval_universe, Sort Interval_universe);
           (VSort VLevel_universe, Sort Level_universe);
-        ])
+        ]);
+  (* The Kan operations read the types of the heads in a function's domain.
+     Each case here keeps a transport stuck, or opens a line whose
+     environment holds every kind of value, and checks the result. *)
+  it "should keep transp stuck where the sort of a domain is unknown" (fun () ->
+      let st = create () in
+      let interval = add st "I" set (Primitive Interval_type) in
+      let zero = add st "i0" (Def interval) (Primitive Interval_zero) in
+      let one = add st "i1" (Def interval) (Primitive Interval_one) in
+      let min = add st "min" set (Primitive Interval_min) in
+      let max = add st "max" set (Primitive Interval_max) in
+      let endpoints = { zero; one; min; max } in
+      let negation =
+        add st "neg" set (Primitive (Interval_negation endpoints))
+      in
+      let names = { interval; endpoints; negation } in
+      let transp = add st "transp" set (Primitive (Kan (Transport, names))) in
+      let data = add st "D" set (datatype ()) in
+      let element = add st "d" (Def data) Axiom in
+      let family = add st "F" (Pi (explicit "_", set, set)) Axiom in
+      let path = add st "PathP.apply" set (Primitive Path_apply) in
+      let helper =
+        add st "f" set
+          (Function { tree = None; constant = None; builtin = None })
+      in
+      let constant body = Lam (explicit "i", body) in
+      let arrow domain codomain = Pi (explicit "_", domain, codomain) in
+      let level = constant (Def level_zero) in
+      let transport ?(env = []) line argument =
+        Eval.eval st env
+          (App
+             ( App
+                 ( App (App (App (Def transp, level), constant line), Def zero),
+                   Def helper ),
+               argument ))
+      in
+      let stuck ?env line =
+        match transport ?env line (Def element) with
+        | VDef (id, _) | VBlocked (id, _, _) -> id = transp
+        | _ -> false
+      in
+      (* A line that is no lambda. *)
+      require
+        (match
+           Eval.eval st
+             [ VRigid (0, []) ]
+             (App (App (App (App (Def transp, level), Var 0), Def zero), Var 0))
+         with
+        | VDef (id, _) -> id = transp
+        | _ -> false)
+        "a line that is no lambda is stuck";
+      (* Domains whose sort agx cannot read. *)
+      require (stuck (arrow (Def element) (Def data))) "a type of type D";
+      require
+        (stuck (arrow (App (Def data, Def data)) (Def data)))
+        "a type applied beyond its telescope";
+      require
+        (stuck (arrow (App (Def helper, Def data)) (Def data)))
+        "a stuck function";
+      require
+        (stuck
+           (arrow
+              (App
+                 ( App
+                     ( App
+                         ( App
+                             ( App (App (Def path, level), constant (Def data)),
+                               Def element ),
+                           Def element ),
+                       Def element ),
+                   Def zero ))
+              (Def data)))
+        "a path in D";
+      require
+        (stuck (arrow (App (Def path, level)) (Def data)))
+        "a partial path application";
+      require
+        (stuck (arrow (arrow (Def data) (Var 1)) (Def data)))
+        "a function into a variable";
+      require
+        (not
+           (stuck
+              (arrow
+                 (arrow (arrow (Def data) (Def data)) (Def data))
+                 (Def data))))
+        "a function of functions is in a universe";
+      require
+        (not (stuck (arrow (App (Def family, Def data)) (Def data))))
+        "an applied postulate is in a universe";
+      st.level_universe <- true;
+      require
+        (stuck (arrow (Def level_type) (Def data)))
+        "Level is outside Set under --level-universe";
+      st.level_universe <- false;
+      require
+        (not (stuck (arrow (Def level_type) (Def data))))
+        "Level is in Set otherwise";
+      (* The fresh variable is above every rigid variable of the line's
+         environment, whatever values hold them. *)
+      let env =
+        [
+          VCon (element, [ VRigid (3, []) ]);
+          VSort (VUniverse (VRigid (5, [])));
+          VLevel (1, [ (VRigid (7, []), 0) ]);
+          VRigid (2, [ EProj (0, element) ]);
+        ]
+      in
+      require
+        (not (stuck ~env (arrow (Def data) (Def data))))
+        "a line with a rich environment still reduces";
+      assert_eq ~expected:8
+        (Eval.rigid_bound st (VLam (explicit "i", { env; body = Var 0 })));
+      (* [hcomp] at a function type whose domain sort is unknown. *)
+      let hcomp =
+        add st "hcomp" set (Primitive (Kan (Homogeneous_composition, names)))
+      in
+      require
+        (match
+           Eval.eval st []
+             (App
+                ( App
+                    ( App
+                        ( App
+                            ( App
+                                ( App (Def hcomp, Def level_zero),
+                                  arrow (Def element) (Def data) ),
+                              Def zero ),
+                          Def element ),
+                      Def element ),
+                  Def element ))
+         with
+        | VDef (id, _) -> id = hcomp
+        | _ -> false)
+        "hcomp at a function of unknown domain is stuck")
