@@ -17,3 +17,4 @@ ex16_letbinding_scope_over_body	accept	rejected	ch06_telescopes/ex16_letbinding_
 ex17_reject_letbinding_datatype_telescope	reject	rejected	ch06_telescopes/ex17_reject_letbinding_datatype_telescope.agda:11:21: syntax: expected a datatype signature or definition
 ex18_letbinding_destructuring	accept	accepted
 ex19_opening_inside_telescope	accept	accepted
+ex20_untyped_binder_applied	accept	accepted

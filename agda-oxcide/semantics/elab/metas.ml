@@ -1005,11 +1005,14 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
 
 (* Refine a type that is still a metavariable to a function type. The new
    domain and codomain live in that metavariable's own scope, so the solution
-   never mentions a variable the metavariable cannot see. Returns [false] when
-   the type did not become a function type. *)
+   never mentions a variable the metavariable cannot see. Returns the
+   function type to use, or [None] when the type is no metavariable. A
+   metavariable applied to a non-pattern spine, as [_B v (suc n)], cannot be
+   solved yet: the equation waits, and the application goes on at the new
+   function type, as Agda postpones it until the type is known. *)
 let refine_to_function e ctx token binder type_ =
   let core = e.core in
-  (match Core.force core type_ with
+  match Core.force core type_ with
   | VFlex (_, spine)
     when List.for_all (function EApp _ -> true | EProj _ -> false) spine ->
       let arguments level =
@@ -1024,13 +1027,35 @@ let refine_to_function e ctx token binder type_ =
           (fun fn argument -> App (fn, argument))
           (Meta meta) (arguments level)
       in
-      let domain =
-        Core.eval core ctx.env (apply (Core.fresh_meta core) ctx.level)
+      (* Over a spine of distinct variables the new metavariables take the
+         same spine. Over another spine they could never be solved from it,
+         so they range over the context instead. *)
+      let pattern =
+        let rec distinct seen = function
+          | [] -> true
+          | EApp value :: rest -> (
+              match Core.force core value with
+              | VRigid (level, []) when not (List.mem level seen) ->
+                  distinct (level :: seen) rest
+              | _ -> false)
+          | EProj _ :: _ -> false
+        in
+        distinct [] spine
       in
-      let codomain =
-        App (apply (Core.fresh_meta core) (ctx.level + 1), Var 0)
+      let domain, codomain =
+        if pattern then
+          ( Core.eval core ctx.env (apply (Core.fresh_meta core) ctx.level),
+            App (apply (Core.fresh_meta core) (ctx.level + 1), Var 0) )
+        else
+          let domain = Core.eval core ctx.env (fresh_meta e ctx) in
+          (domain, fresh_meta e (bind e ctx "" binder domain))
       in
-      unify e ctx token type_
-        (VPi (binder, domain, { env = ctx.env; body = codomain }))
-  | _ -> ());
-  match Core.force core type_ with VPi _ -> true | _ -> false
+      let function_type =
+        VPi (binder, domain, { env = ctx.env; body = codomain })
+      in
+      unify e ctx token type_ function_type;
+      Some
+        (match Core.force core type_ with
+        | VPi _ as solved -> solved
+        | _ -> function_type)
+  | _ -> None

@@ -1199,7 +1199,42 @@ constˡ c = pair (const c) idF
 loose : ∀ {D} → Fun D (Prod _ D)
 loose = pair (const _) idF
 |})
-        "unsolved")
+        "unsolved");
+  it "should apply a variable whose type waits on a non-pattern metavariable"
+    (fun () ->
+      (* Pinned Agda 2.8.0 accepts [fresh] and rejects the others. The type
+         of [k] is a metavariable over [v] and [k]'s first argument, so
+         [k (suc n)] has a type that cannot be solved until [Ran] fixes it. *)
+      let code =
+        {|
+data Code : Set where
+  out : ℕ → Code
+record Ran (k : ℕ → ℕ → Code) (v : ℕ) : Set where
+  field
+    runs : k v v ≡ out v
+|}
+      in
+      accepts
+        (code
+       ^ "fresh : ∀ v k n → k (suc n) n ≡ out n → Ran k v → Ran k v\n\
+          fresh v k n eq r = r\n");
+      (* Solved later to a type that is no function type, it is an error. *)
+      rejects
+        (code
+       ^ "record Run (k : ℕ → Code) (v : ℕ) : Set where\n\
+         \  field\n\
+         \    runs : k v ≡ out v\n\
+          wrong : ∀ v k n → k (suc n) n ≡ out n → Run k v → Run k v\n\
+          wrong v k n eq r = r\n")
+        "Code !=< Nat → Code";
+      (* Never solved, it stays unsolved. *)
+      rejects
+        (code
+       ^ "loose : ∀ v k n → k (suc n) n ≡ out (v + n) → ℕ\nloose v k n eq = n\n"
+        )
+        "unsolved";
+      rejects "bad : (k : ℕ) → ℕ\nbad k = k 1\n"
+        "Nat is not a function type, but it is applied")
 
 (* Generated level equations and bounds compared with pinned Agda 2.8.0. *)
 let () =

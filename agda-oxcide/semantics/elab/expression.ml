@@ -220,17 +220,23 @@ and check_lambda ?continuation ?(shared = None) e ctx token names body expected
             fail e name "this binder is hidden but the expected argument is not"
       | VFlex _ when Option.is_some argument ->
           fail e name "a named lambda binder needs a known function type"
-      | VFlex _
-        when refine_to_function e ctx name
-               {
-                 name = spelling;
-                 visibility;
-                 irrelevant = false;
-                 erased = false;
-                 tactic = None;
-               }
-               expected ->
-          check_lambda ?continuation ~shared e ctx token names body expected
+      | VFlex _ as flexible -> (
+          match
+            refine_to_function e ctx name
+              {
+                name = spelling;
+                visibility;
+                irrelevant = false;
+                erased = false;
+                tactic = None;
+              }
+              flexible
+          with
+          | Some expected ->
+              check_lambda ?continuation ~shared e ctx token names body expected
+          | None ->
+              fail e name
+                ("a lambda cannot have the type " ^ show e ctx flexible))
       | other when path_type e other <> None ->
           let _, family, x, y = Option.get (path_type e other) in
           if annotation <> None then
@@ -1490,11 +1496,13 @@ and apply_with_instances e ctx token pending term type_ arguments =
             in
             apply_with_instances e ctx token pending term type_ arguments
           else fail e argument_token "unexpected hidden argument"
-      | VFlex _
-        when argument.arg_visibility = Explicit
-             && refine_to_function e ctx argument_token (Core.explicit "_")
-                  type_ ->
-          apply_with_instances e ctx token pending term type_ arguments
+      | VFlex _ as flexible when argument.arg_visibility = Explicit -> (
+          match
+            refine_to_function e ctx argument_token (Core.explicit "_") flexible
+          with
+          | Some type_ ->
+              apply_with_instances e ctx token pending term type_ arguments
+          | None -> not_a_function e ctx argument_token flexible)
       | other
         when argument.arg_visibility = Explicit
              && argument.arg_name = None
@@ -1511,10 +1519,12 @@ and apply_with_instances e ctx token pending term type_ arguments =
           apply_with_instances e ctx token pending term
             (Core.apply e.core family (eval e ctx point))
             rest
-      | other ->
-          fail e argument_token
-            (Printf.sprintf "%s is not a function type, but it is applied"
-               (show e ctx other)))
+      | other -> not_a_function e ctx argument_token other)
+
+and not_a_function e ctx token type_ =
+  fail e token
+    (Printf.sprintf "%s is not a function type, but it is applied"
+       (show e ctx type_))
 
 and check_tree ?(as_operand = false) e ctx (tree : Parse.expr Mixfix.tree)
     expected =
