@@ -262,6 +262,7 @@ let lambda_binders e ctx (arguments : Parse.expr Mixfix.tree list) =
       type_ = None;
       irrelevant = false;
       erasure = None;
+      tactic = None;
       pattern;
       local = None;
     }
@@ -517,6 +518,13 @@ let rec define_clauses e ctx clauses (on_anonymous @ local) =
 
 (* A dotted signature declares an irrelevant definition: its clauses are
    checked as irrelevant, and it can only be used in irrelevant positions. *)
+(* A [@(tactic t)] attribute belongs to a field or a function type's binder;
+   agx refuses it on any other declaration. *)
+let refuse_tactic e = function
+  | None -> ()
+  | Some (tactic : Parse.expr) ->
+      unsupported e tactic.first "a tactic attribute outside a record's fields"
+
 let declare_signature ?(irrelevant = false) ?(erased = false)
     ?(declared = ignore) e ctx ~postulate name (type_ : Parse.expr) =
   let mark = Core.meta_count e.core in

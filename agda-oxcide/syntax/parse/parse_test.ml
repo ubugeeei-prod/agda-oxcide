@@ -407,6 +407,19 @@ two = Set
               equal_string ~expected:"Help" (Lex.text (Parse.tokens file) name)
           | _ -> fail "expected a named where module with one statement")
       | _ -> fail "expected two clauses");
+  it "should keep the tactic of a field" (fun () ->
+      (match declarations "@(tactic t) {x} : A\n" with
+      | [
+       {
+         decl =
+           Parse.Signature
+             { tactic = Some _; erasure = None; visibility = Implicit; _ };
+         _;
+       };
+      ] ->
+          ()
+      | _ -> fail "expected a hidden signature with a tactic");
+      rejects "@(tactic t) f = x\n" "unsupported syntax: a tactic on a clause");
   it "should keep the binders of telescopes and quantifiers" (fun () ->
       match declarations "f : {A : Set} (x y : A) → ∀ {n} m → A\n" with
       | [

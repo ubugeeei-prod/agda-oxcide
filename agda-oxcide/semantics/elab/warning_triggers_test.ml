@@ -155,8 +155,8 @@ let () =
       assert_eq ~expected:None
         (refusal "InvalidConstructorBlock" "module M where\ndata D : Set\n");
       assert_eq
-        ~expected:(Some ("UselessTactic", "@"))
-        (refusal "UselessTactic" "module M where\nf : @0 Set → Set\n");
+        ~expected:(Some ("MisplacedAttributes", "@"))
+        (refusal "MisplacedAttributes" "module M where\nf : @0 Set → Set\n");
       assert_eq
         ~expected:(Some ("WithClauseProjectionFixityMismatch", "."))
         (refusal "WithClauseProjectionFixityMismatch"

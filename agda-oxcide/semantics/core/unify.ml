@@ -68,7 +68,10 @@ let rec instantiate_solved st size term =
           term
       | Lam (binder, body) -> Lam (binder, same (size + 1) body)
       | Pi (binder, domain, body) ->
-          Pi (binder, same size domain, same (size + 1) body)
+          Pi
+            ( map_tactic (same size) binder,
+              same size domain,
+              same (size + 1) body )
       | App (fn, argument) -> App (same size fn, same size argument)
       | Proj (record, field, projection) ->
           Proj (same size record, field, projection)

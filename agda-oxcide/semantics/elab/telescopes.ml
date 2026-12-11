@@ -63,6 +63,7 @@ let rec bind_generalized e ctx bound index =
               visibility = Implicit;
               irrelevant = false;
               erased = false;
+              tactic = None;
             }
             (VDef (Core.level_type, [])))
         ctx own
@@ -94,7 +95,13 @@ let rec bind_generalized e ctx bound index =
       |> List.sort_uniq (fun (left, _) (right, _) -> Int.compare left right)
     in
     let binder name =
-      { name; visibility = Implicit; irrelevant = false; erased = false }
+      {
+        name;
+        visibility = Implicit;
+        irrelevant = false;
+        erased = false;
+        tactic = None;
+      }
     in
     let bind_variable ctx type_ =
       bound := (index, ctx.level) :: !bound;
@@ -155,6 +162,12 @@ let bind_parameters ?(generalize = false) ?(infer_generalized = false)
   let rec bind_group ctx shared = function
     | [] -> ctx
     | (binding : Parse.binding) :: rest -> (
+        (* Agda's [TacticAttributeNotAllowed], after ignoring a tactic on
+           an explicit or instance parameter. *)
+        Option.iter
+          (fun (tactic : Parse.expr) ->
+            fail e tactic.first "The @tactic attribute is not allowed here")
+          (hidden_tactic e (visibility_of binding.visibility) binding.tactic);
         let bind_one ctx spelling type_ =
           bind e ctx
             (if spelling = "_" then "" else spelling)
@@ -163,6 +176,7 @@ let bind_parameters ?(generalize = false) ?(infer_generalized = false)
               visibility = visibility_of binding.visibility;
               irrelevant = binding.irrelevant;
               erased = Option.is_some binding.erasure;
+              tactic = None;
             }
             type_
         in

@@ -360,6 +360,7 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       named_where = Declarations.named_where;
       extended_lambda = Declarations.extended_lambda;
       unquote = Metaprograms.unquote;
+      run_tactic = Metaprograms.run_tactic;
       with_abstraction = Auxiliary.with_;
       rewriting = Auxiliary.rewrite;
       load = load_module ~load ~solve ~observe;

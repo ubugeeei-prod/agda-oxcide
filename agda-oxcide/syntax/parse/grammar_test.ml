@@ -516,6 +516,31 @@ let () =
       rejects "λ (x , y)" "expected arrow";
       rejects "∀ (x , y) → x" "unsupported syntax: pattern-matching binder";
       rejects "∀ () → x" "unsupported syntax: pattern-matching binder");
+  it "should read tactic attributes with erasure in any order" (fun () ->
+      (match (expression "{@0 @(tactic t x) i : A} → B").form with
+      | Concrete.Pi
+          ( [
+              {
+                visibility = Implicit;
+                erasure = Some _;
+                tactic =
+                  Some
+                    {
+                      form = Concrete.Paren { form = Concrete.Raw_app _; _ };
+                      _;
+                    };
+                _;
+              };
+            ],
+            _ ) ->
+          ()
+      | _ -> fail "the tactic attribute was not kept");
+      (match (expression "λ {@(tactic t) @0 i} → i").form with
+      | Concrete.Lambda ([ { tactic = Some _; erasure = Some _; _ } ], _) -> ()
+      | _ -> fail "the lambda binder's tactic was not kept");
+      rejects "{@(tactic t) @(tactic u) i : A} → B"
+        "unsupported syntax: a second tactic attribute";
+      rejects "(@(tactic) x : A) → A" "expected an expression");
   it "should reject unknown quantities and incomplete annotations" (fun () ->
       rejects "@1 A → A" "unsupported syntax: expected @0 or @erased";
       rejects "(@linear x : A) → A" "unsupported syntax: expected @0 or @erased";

@@ -98,7 +98,8 @@ and declare_one e ctx (declaration : Parse.declaration) =
       fail e token
         "Unfolding declarations can only appear as the first declaration \
          immediately after `opaque`."
-  | Parse.Signature { names; type_; irrelevant; visibility; erasure } ->
+  | Parse.Signature { names; type_; irrelevant; visibility; erasure; tactic } ->
+      refuse_tactic e tactic;
       if visibility <> Parse.Explicit then
         fail e token "only record fields can be declared hidden";
       let declared id =
@@ -132,6 +133,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
                     irrelevant = false;
                     visibility = Parse.Explicit;
                     erasure = None;
+                    tactic = None;
                   } ->
                   List.iter
                     (fun token ->
@@ -171,7 +173,9 @@ and declare_one e ctx (declaration : Parse.declaration) =
           List.iter
             (fun (inner : Parse.declaration) ->
               match inner.decl with
-              | Parse.Signature { names; type_; irrelevant; erasure; _ } ->
+              | Parse.Signature { names; type_; irrelevant; erasure; tactic; _ }
+                ->
+                  refuse_tactic e tactic;
                   if irrelevant then
                     unsupported e inner.token
                       "irrelevant generalizable variables";
@@ -464,7 +468,8 @@ and postulates e ctx ~instance (inner : Parse.declaration list) =
   List.iter
     (fun (inner : Parse.declaration) ->
       match inner.decl with
-      | Parse.Signature { names; type_; irrelevant; erasure; _ } ->
+      | Parse.Signature { names; type_; irrelevant; erasure; tactic; _ } ->
+          refuse_tactic e tactic;
           if instance && (ctx.level <> 0 || e.nesting <> 0) then
             unsupported e inner.token
               "postulated instances in a parameterized or local context";
@@ -1094,7 +1099,10 @@ let lambda_reference e (ctx : ctx) id =
         | Var index -> Var (offset ~outer ~kept ~inner index)
         | Lam (binder, body) -> Lam (binder, same (inner + 1) body)
         | Pi (binder, domain, body) ->
-            Pi (binder, same inner domain, same (inner + 1) body)
+            Pi
+              ( map_tactic (same inner) binder,
+                same inner domain,
+                same (inner + 1) body )
         | App (head, argument) -> App (same inner head, same inner argument)
         | Proj (value, field, projection) ->
             Proj (same inner value, field, projection)
@@ -1163,7 +1171,11 @@ let lambda_reference e (ctx : ctx) id =
           (fun body (slot, binder, domain) ->
             let kept = live.(slot) in
             if kept < 0 then body
-            else Pi (binder, rename ~outer:slot ~kept 0 domain, body))
+            else
+              Pi
+                ( map_tactic (rename ~outer:slot ~kept 0) binder,
+                  rename ~outer:slot ~kept 0 domain,
+                  body ))
           (rename_clause 0 type_) bindings
       in
       let tree = wrap retained (rewrite 0 tree) in

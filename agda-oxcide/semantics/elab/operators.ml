@@ -603,7 +603,8 @@ let lambda_names e (bindings : Parse.binding list) =
               binding.type_,
               binding.irrelevant,
               Option.is_some binding.erasure,
-              Some pattern );
+              Some pattern,
+              binding.tactic );
           ]
       | None ->
           List.map
@@ -614,11 +615,14 @@ let lambda_names e (bindings : Parse.binding list) =
                 binding.type_,
                 binding.irrelevant,
                 Option.is_some binding.erasure,
-                None ))
+                None,
+                binding.tactic ))
             binding.names)
     bindings
   |> List.map
-       (fun (name, named, visibility, type_, irrelevant, erased, pattern) ->
+       (fun
+         (name, named, visibility, type_, irrelevant, erased, pattern, tactic)
+       ->
          let visibility =
            match visibility with
            | Parse.Explicit -> Explicit
@@ -630,7 +634,7 @@ let lambda_names e (bindings : Parse.binding list) =
            then "_"
            else text e name
          in
-         (name, spelling, visibility, type_, irrelevant, erased, pattern))
+         (name, spelling, visibility, type_, irrelevant, erased, pattern, tactic))
 
 let visibility_of = function
   | Parse.Explicit -> Explicit

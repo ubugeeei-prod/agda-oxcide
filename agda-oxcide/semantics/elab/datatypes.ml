@@ -308,7 +308,9 @@ let data e ctx token name params signature constructors =
       List.iter
         (fun (declaration : Parse.declaration) ->
           match declaration.decl with
-          | Parse.Signature { names = constructor_names; type_; erasure; _ } ->
+          | Parse.Signature
+              { names = constructor_names; type_; erasure; tactic; _ } ->
+              Definitions.refuse_tactic e tactic;
               List.iter
                 (fun constructor_name ->
                   let mark = Core.meta_count e.core in

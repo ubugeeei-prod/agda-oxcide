@@ -64,6 +64,9 @@ and binding = {
   type_ : expr option;
   irrelevant : bool;
   erasure : erasure option;
+  (* [@(tactic t)]: the metaprogram that solves the argument when it is
+     omitted. *)
+  tactic : expr option;
   (* [((a , b) : T)] binds one unnamed variable and takes it apart: then
      [names] is empty and this is the pattern. [(p@(a , b) : T)] names the
      variable as well: then [names] is that one name. *)
@@ -87,6 +90,7 @@ and decl =
       irrelevant : bool;
       visibility : visibility;
       erasure : erasure option;
+      tactic : expr option;
     }
   | Clause of clause
   | Data of {

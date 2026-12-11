@@ -162,6 +162,25 @@ r8 = refl
          relevant quantity-0)) (def (quote ℕ) [])) (abs \"x\" (def (quote ℕ) \
          []))\n\
          e = refl\n");
+  it "should number the variables of a clause as Agda does" (fun () ->
+      (* Agda 2.8.0 accepts the same equations: the argument that the
+         pattern [zero] takes apart is no variable of the clause. *)
+      accepts
+        "open import Agda.Builtin.Reflection\n\
+         h : ℕ → ℕ → Term\n\
+         h y zero = quoteTerm y\n\
+         h y (suc n) = quoteTerm y\n\
+         ok : h 0 0 ≡ var 0 []\n\
+         ok = refl\n\
+         ok2 : h 0 1 ≡ var 1 []\n\
+         ok2 = refl\n");
+  (* Agda 2.8.0 reflects [n] as [con (quote zero) []]. *)
+  rejects
+    "open import Agda.Builtin.Reflection\n\
+     g : ℕ → Term\n\
+     g n@zero = quoteTerm n\n\
+     g n@(suc m) = quoteTerm m\n"
+    "unsupported: quoteTerm of a variable that a pattern defines";
   it "should refuse what it cannot reflect" (fun () ->
       let reflection = "open import Agda.Builtin.Reflection\n" in
       rejects

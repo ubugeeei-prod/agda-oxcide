@@ -35,7 +35,7 @@ let split_inversion cursor written ~missing =
 (* [x y : A], [.x : A], [{x} : A], and [{{x}} : A]: the names a signature
    declares. A dotted name declares an irrelevant field or definition. Braces
    declare hidden and instance fields. *)
-let signature cursor first lhs ~erasure =
+let signature cursor first lhs ~erasure ~tactic =
   let irrelevant = ref false in
   let visibility = ref Explicit in
   let rec declared (atom : expr) =
@@ -69,6 +69,7 @@ let signature cursor first lhs ~erasure =
           irrelevant = !irrelevant;
           visibility = !visibility;
           erasure;
+          tactic;
         };
   }
 
@@ -256,6 +257,7 @@ let local_opening declaration =
     type_ = None;
     irrelevant = false;
     erasure = None;
+    tactic = None;
     pattern = None;
     local = Some declaration;
   }
@@ -366,14 +368,18 @@ and fixity cursor first associativity =
     decl = Fixity { associativity; level; names = List.rev !names };
   }
 
-and clause_or_signature ?(erasure = None) cursor first =
+and clause_or_signature ?(erasure = None) ?(tactic = None) cursor first =
   let lhs = application cursor in
-  if accept cursor Lex.Colon then signature cursor first lhs ~erasure
+  if accept cursor Lex.Colon then signature cursor first lhs ~erasure ~tactic
   else (
     Option.iter
       (fun annotation ->
         fail_at annotation.at "unsupported syntax: erasure on a clause")
       erasure;
+    Option.iter
+      (fun (tactic : expr) ->
+        fail_at tactic.first "unsupported syntax: a tactic on a clause")
+      tactic;
     clause cursor first lhs)
 
 and clause cursor first lhs =
@@ -442,8 +448,8 @@ and declaration cursor =
         ignore (take cursor);
         { token = first; decl = Pragma }
     | Lex.At ->
-        let erasure = erased cursor in
-        clause_or_signature ~erasure:(Some erasure) cursor first
+        let erasure, tactic = attributes cursor in
+        clause_or_signature ~erasure ~tactic cursor first
     | Lex.Keyword ->
         if word cursor "data" then data cursor first
         else if word cursor "record" then record cursor first

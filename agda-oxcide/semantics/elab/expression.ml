@@ -56,7 +56,7 @@ let do_operators e ctx (origin : Parse.expr) statements =
 (* The parser shares the annotation across all names in one typed group.
    Its free names are resolved before any member of the group is bound. *)
 let share_annotation annotation value = function
-  | (_, _, _, Some next, _, _, _) :: _ when annotation == next ->
+  | (_, _, _, Some next, _, _, _, _) :: _ when annotation == next ->
       Some (annotation, value)
   | _ -> None
 
@@ -132,6 +132,14 @@ let rec check e ctx (expr : Parse.expr) expected =
               let term, inferred = infer e ctx expr in
               check_implicit e ctx expr.first term inferred expected))
 
+(* Agda's [TacticAttributeNotAllowed]: only a function type's binders take
+   a tactic. One on an explicit or instance binder is ignored first. *)
+and refuse_tactic e visibility tactic =
+  match hidden_tactic e visibility tactic with
+  | None -> ()
+  | Some (tactic : Parse.expr) ->
+      fail e tactic.first "The @tactic attribute is not allowed here"
+
 and check_lambda ?continuation ?(shared = None) e ctx token names body expected
     =
   match names with
@@ -139,8 +147,9 @@ and check_lambda ?continuation ?(shared = None) e ctx token names body expected
       match continuation with
       | None -> check e ctx body expected
       | Some rest -> rest ctx expected)
-  | (name, spelling, visibility, annotation, irrelevant, erased, pattern)
+  | (name, spelling, visibility, annotation, irrelevant, erased, pattern, tactic)
     :: rest -> (
+      refuse_tactic e visibility tactic;
       (* [λ {A = X} → …] binds the hidden argument named [A]. *)
       let argument, pattern =
         match pattern with
@@ -216,6 +225,7 @@ and check_lambda ?continuation ?(shared = None) e ctx token names body expected
                  visibility;
                  irrelevant = false;
                  erased = false;
+                 tactic = None;
                }
                expected ->
           check_lambda ?continuation ~shared e ctx token names body expected
@@ -320,7 +330,8 @@ and postpone_lambda e ctx (expr : Parse.expr) expected =
   term
 
 (* [A → B] without a name for the argument. [.A → B] is a function whose
-   argument is irrelevant, [{{A}} → B] one whose argument is an instance of
+   argument is irrelevant, [{A} → B] one whose argument is hidden,
+   [{{A}} → B] one whose argument is an instance of
    [A], and [@0 A → B] one whose argument is erased: its domain is checked
    in compile-time mode. *)
 and arrow_type e ctx (expr : Parse.expr) ~erased (domain : Parse.expr) codomain
@@ -335,6 +346,9 @@ and arrow_type e ctx (expr : Parse.expr) ~erased (domain : Parse.expr) codomain
     | Parse.Double_braces ({ form; _ } as inner)
       when match form with Parse.Named _ -> false | _ -> true ->
         (inner, Instance)
+    | Parse.Braces ({ form; _ } as inner)
+      when match form with Parse.Named _ -> false | _ -> true ->
+        (inner, Implicit)
     | _ -> (domain, Explicit)
   in
   let domain_term, domain_sort =
@@ -344,7 +358,7 @@ and arrow_type e ctx (expr : Parse.expr) ~erased (domain : Parse.expr) codomain
   let irrelevant =
     irrelevant || proposition_domain e ctx domain_sort domain_value
   in
-  let binder = { name = "_"; visibility; irrelevant; erased } in
+  let binder = { name = "_"; visibility; irrelevant; erased; tactic = None } in
   (* An unnamed explicit argument cannot be used in the codomain.
      An unnamed instance may still be used by instance search. *)
   let inner =
@@ -418,9 +432,18 @@ and instance_domain e ctx (annotation : Parse.expr) domain =
 and pi_type ?(shared = None) e ctx names body =
   match names with
   | [] -> check_type e ctx body
-  | (name, spelling, visibility, annotation, irrelevant, erased, pattern)
+  | (name, spelling, visibility, annotation, irrelevant, erased, pattern, tactic)
     :: rest ->
       Core.set_origin e.core name;
+      (* Agda's [checkTacticAttribute]: a tactic is checked against
+         [Term → TC ⊤] before the domain, in the context of the binder. *)
+      let tactic =
+        Option.map
+          (fun (tactic : Parse.expr) ->
+            check e ctx tactic
+              (eval e ctx (Quotation.tactic_type e tactic.first)))
+          (hidden_tactic e visibility tactic)
+      in
       let domain_term, domain_sort, domain, shared =
         (* The domain of an erased argument is checked in compile-time mode. *)
         erased_position e erased @@ fun () ->
@@ -457,7 +480,10 @@ and pi_type ?(shared = None) e ctx names body =
         | Some sort -> proposition_domain e ctx sort domain
         | None -> false
       in
-      let binder = { name = spelling; visibility; irrelevant; erased } in
+      let binder =
+        { name = spelling; visibility; irrelevant; erased; tactic }
+      in
+      refuse_tactic_binder e name binder;
       let inner =
         bind e ctx (if spelling = "_" then "" else spelling) binder domain
       in
@@ -639,7 +665,7 @@ and do_step e ctx (origin : Parse.expr) statement rest (result : Parse.expr) =
         let continuation ctx expected =
           let spelling = binder_spelling e name in
           let names =
-            [ (name, spelling, Explicit, None, false, false, None) ]
+            [ (name, spelling, Explicit, None, false, false, None, None) ]
           in
           check_lambda ~continuation:check_rest e ctx name names result expected
         in
@@ -653,7 +679,16 @@ and do_step e ctx (origin : Parse.expr) statement rest (result : Parse.expr) =
            record value apart and refuses any other pattern. *)
         let continuation ctx expected =
           let names =
-            [ (pattern.first, "_", Explicit, None, false, false, Some pattern) ]
+            [
+              ( pattern.first,
+                "_",
+                Explicit,
+                None,
+                false,
+                false,
+                Some pattern,
+                None );
+            ]
           in
           check_lambda ~continuation:check_rest e ctx pattern.first names result
             expected
@@ -701,8 +736,9 @@ and do_step e ctx (origin : Parse.expr) statement rest (result : Parse.expr) =
 and infer_lambda ?(shared = None) e ctx token names body =
   match names with
   | [] -> infer e ctx body
-  | (name, spelling, visibility, annotation, irrelevant, erased, pattern)
+  | (name, spelling, visibility, annotation, irrelevant, erased, pattern, tactic)
     :: rest ->
+      refuse_tactic e visibility tactic;
       Core.set_origin e.core name;
       let domain, shared =
         match annotation with
@@ -716,7 +752,9 @@ and infer_lambda ?(shared = None) e ctx token names body =
         | None -> (eval e ctx (fresh_meta e ctx), None)
       in
       Sizes.require_inhabited_domain e ctx token domain;
-      let binder = { name = spelling; visibility; irrelevant; erased } in
+      let binder =
+        { name = spelling; visibility; irrelevant; erased; tactic = None }
+      in
       let inner =
         bind e ctx (if spelling = "_" then "" else spelling) binder domain
       in
@@ -1171,10 +1209,7 @@ and apply_with_instances e ctx token pending term type_ arguments =
               arguments)
           else if binder.visibility = Implicit then (
             Core.set_origin e.core token;
-            let meta =
-              erased_position e binder.erased (fun () ->
-                  typed_meta e ctx token domain)
-            in
+            let meta = omitted_meta e ctx token binder closure domain in
             apply_with_instances e ctx token pending
               (App (term, meta))
               (Core.instantiate e.core closure (eval e ctx meta))

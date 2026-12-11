@@ -7,7 +7,7 @@ ex06_goal_directed_solver	accept	unsupported	ch49_reflection/ex06_goal_directed_
 ex07_metaprogram_reports_error	reject	unsupported	ch49_reflection/ex07_metaprogram_reports_error.agda:14:1: typing: unsupported: macros
 ex08_run_metaprogram	accept	accepted
 ex09_ill_typed_solution	reject	rejected	ch49_reflection/ex09_ill_typed_solution.agda:14:9: typing: primStringType !=< Nat
-ex10_default_arguments	accept	unsupported	ch49_reflection/ex10_default_arguments.agda:19:9: syntax: unsupported syntax: expected @0 or @erased
+ex10_default_arguments	accept	unsupported	ch49_reflection/ex10_default_arguments.agda:22:15: typing: unsupported: the TC operation quoteTC
 ex11_define_declared	accept	unsupported	ch49_reflection/ex11_define_declared.agda:31:1: typing: unsupported: reflection
 ex12_declare_and_define	accept	unsupported	ch49_reflection/ex11_define_declared.agda:31:1: typing: unsupported: reflection
 ex13_generated_datatype	accept	unsupported	ch49_reflection/ex13_generated_datatype.agda:21:13: syntax: unsupported syntax: unquoteDecl data

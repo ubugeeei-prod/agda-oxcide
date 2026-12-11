@@ -943,7 +943,9 @@ and quote st level value =
           )
     | VPi (binder, type_, closure) ->
         Pi
-          ( binder,
+          ( map_tactic
+              (fun tactic -> quote st level (eval st closure.env tactic))
+              binder,
             quote st level type_,
             quote st (level + 1) (instantiate st closure (VRigid (level, [])))
           )
@@ -1058,6 +1060,11 @@ end
 type quotation = { mutable remaining : int; mutable table : Quoted.t option }
 
 (* Leaves need no forcing, evaluation, or depth: read them back directly. *)
+(* The binder of a [VPi] for a [Pi] over a context of [level] slots: its
+   tactic is a term in the environment of [closure]. *)
+let quote_binder st level binder closure =
+  map_tactic (fun tactic -> quote st level (eval st closure.env tactic)) binder
+
 let rec quote_shared st quotation level value =
   match value with
   | VRigid (variable, []) -> var (level - variable - 1)
@@ -1114,7 +1121,10 @@ and read_back st quotation level value =
               (instantiate st closure (VRigid (level, []))) )
     | VPi (binder, type_, closure) ->
         Pi
-          ( binder,
+          ( map_tactic
+              (fun tactic ->
+                quote_shared st quotation level (eval st closure.env tactic))
+              binder,
             quote_shared st quotation level type_,
             quote_shared st quotation (level + 1)
               (instantiate st closure (VRigid (level, []))) )

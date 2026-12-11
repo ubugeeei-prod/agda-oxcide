@@ -45,7 +45,13 @@ let rec synthesize remaining goal =
           Option.map
             (fun body ->
               Core.Lam
-                ( { Core.name; visibility; irrelevant = false; erased = false },
+                ( {
+                    Core.name;
+                    visibility;
+                    irrelevant = false;
+                    erased = false;
+                    tactic = None;
+                  },
                   body ))
             (synthesize remaining (Elab.goal_enter goal name)))
 

@@ -97,8 +97,10 @@ let trigger options (warning : Warnings.name) =
   | MisplacedAttributes | UnknownPolarity | UnknownAttribute
   | UnsupportedAttribute | MultipleAttributes
   | AsPatternShadowsConstructorOrPatternSynonym | FixingCohesion
-  | FixingPolarity | PlentyInHardCompileTimeMode | UselessTactic ->
+  | FixingPolarity | PlentyInHardCompileTimeMode ->
       Around [ attribute ]
+  (* Raised where a tactic attribute is read, as in Agda's scope checker. *)
+  | UselessTactic -> Decided
   | EmptyConstructor | InvalidConstructorBlock -> Around [ lone_constructors ]
   | CantGeneralizeOverSorts -> Around [ "variable" ]
   | UselessMacro -> Around [ "macro" ]

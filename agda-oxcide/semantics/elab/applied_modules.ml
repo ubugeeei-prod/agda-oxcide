@@ -156,6 +156,7 @@ let instance_application e (ctx : ctx) token (contents : entity Scope.t)
             let rec instance level index type_ =
               match Core.force e.core type_ with
               | VPi (binder, domain, closure) ->
+                  let binder = Core.quote_binder e.core level binder closure in
                   let binder =
                     if index = count - 1 then
                       { binder with visibility = Instance }

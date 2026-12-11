@@ -25,6 +25,10 @@ type run = {
   holes : (int, term * value * int) Hashtbl.t;
   unit : int;
   operations : (int * string) list;
+  pattern_lambda : int Lazy.t;
+  (* Whether the computation was given a value that agx withholds, such as
+     a type from [getContext]. *)
+  mutable withheld : bool;
 }
 
 let need e token name =
@@ -41,7 +45,18 @@ let view r value =
   | VCon (id, fields) -> VCon (id, List.rev fields)
   | value -> value
 
-let non_canonical r what =
+(* A value that is not canonical. One that waits for a metavariable is a
+   computation Agda postpones until the metavariable is solved; agx refuses
+   it. *)
+let non_canonical r ?value what =
+  if r.withheld then
+    unsupported r.e r.token "a metaprogram that inspects a type from getContext";
+  (match value with
+  | Some (VFlex _) ->
+      unsupported r.e r.token "a metaprogram that waits for a metavariable"
+  | Some (VBlocked (_, _, blocker)) when blocker >= 0 ->
+      unsupported r.e r.token "a metaprogram that waits for a metavariable"
+  | _ -> ());
   fail r.e r.token ("Cannot unquote non-canonical " ^ what)
 
 let arguments r spine =
@@ -57,22 +72,24 @@ let rec items r value =
   match view r value with
   | VCon (nil, []) when nil = r.kit.nil -> []
   | VCon (cons, [ item; rest ]) when cons = r.kit.cons -> item :: items r rest
-  | _ -> non_canonical r "list"
+  | value -> non_canonical r ~value "list"
 
 let natural r value =
   match view r value with
   | VLit (Nat number) -> number
-  | _ -> non_canonical r "natural number"
+  | value -> non_canonical r ~value "natural number"
 
 let name r value =
-  match view r value with VLit (Name id) -> id | _ -> non_canonical r "name"
+  match view r value with
+  | VLit (Name id) -> id
+  | value -> non_canonical r ~value "name"
 
 let visibility r value =
   match view r value with
   | VCon (id, []) when id = r.kit.visible -> Explicit
   | VCon (id, []) when id = r.kit.hidden -> Implicit
   | VCon (id, []) when id = r.kit.instance -> Instance
-  | _ -> non_canonical r "visibility"
+  | value -> non_canonical r ~value "visibility"
 
 (* The visibility of a reflected [arg-info]. agx checks relevant arguments
    of quantity ω only. *)
@@ -109,11 +126,12 @@ let rec unreflect r ctx value expected =
     term
   in
   match view r value with
-  | VCon (id, [ index; spine ]) when id = kit.var ->
-      let index = natural r index in
-      if index >= ctx.level then
-        raise (Failed "a reflected variable is out of scope");
-      apply r ctx (var index) (List.nth ctx.types index) spine expected
+  | VCon (id, [ index; spine ]) when id = kit.var -> (
+      (* Agda numbers the variables of the context only. *)
+      match Quotation.agx_index ctx.level ctx.env (natural r index) with
+      | Some index ->
+          apply r ctx (var index) (List.nth ctx.types index) spine expected
+      | None -> raise (Failed "a reflected variable is out of scope"))
   | VCon (id, [ defined; spine ]) when id = kit.def ->
       let id = name r defined in
       (match (Core.global e.core id).definition with
@@ -164,6 +182,7 @@ let rec unreflect r ctx value expected =
               visibility = argument_info r info;
               irrelevant = false;
               erased = false;
+              tactic = None;
             }
           in
           let domain, domain_sort = type_of r ctx domain in
@@ -205,8 +224,13 @@ let rec unreflect r ctx value expected =
               typed (Lit literal) (literal_type "QNAME")
           (* Agda 2.8.0 fails internally on a reflected word literal, and
              agx has no float literals. *)
-          | _ -> unsupported e r.token "unquoting this literal")
-      | _ -> non_canonical r "literal")
+          | _
+            when not
+                   (id = kit.literal_nat || id = kit.literal_string
+                  || id = kit.literal_char || id = kit.literal_name) ->
+              unsupported e r.token "unquoting this literal"
+          | value -> non_canonical r ~value "literal")
+      | value -> non_canonical r ~value "literal")
   | VCon (id, [ meta; spine ]) when id = kit.meta -> (
       let hole =
         match (view r meta, items r spine) with
@@ -220,13 +244,47 @@ let rec unreflect r ctx value expected =
             "unquoting a metavariable other than the hole of the tactic")
   | VCon (id, []) when id = kit.unknown ->
       Metas.typed_meta e ctx r.token expected
-  | VCon _ -> unsupported e r.token "unquoting a pattern-matching lambda"
-  | _ -> non_canonical r "term"
+  | VCon (id, [ clauses; spine ]) when id = Lazy.force r.pattern_lambda ->
+      absurd_lambda r ctx (items r clauses) (items r spine) expected
+  | value -> non_canonical r ~value "term"
+
+(* [pat-lam] with one absurd clause of one absurd pattern: [λ ()], or its
+   hidden or instance form, checked as the written lambda is. Any other
+   pattern-matching lambda is refused. *)
+and absurd_lambda r ctx clauses spine expected =
+  let e = r.e in
+  let absurd_clause = need e r.token "AGDACLAUSEABSURD"
+  and absurd_pattern = need e r.token "AGDAPATABSURD" in
+  match (List.map (view r) clauses, spine) with
+  | [ VCon (clause, [ _; patterns ]) ], [] when clause = absurd_clause -> (
+      match List.map (view r) (items r patterns) with
+      | [ VCon (arg, [ info; pattern ]) ] when arg = r.kit.arg -> (
+          match view r pattern with
+          | VCon (id, [ _ ]) when id = absurd_pattern ->
+              let absurd = { (placeholder r.token) with form = Parse.Absurd } in
+              let pattern =
+                match argument_info r info with
+                | Explicit -> absurd
+                | Implicit -> { absurd with form = Parse.Braces absurd }
+                | Instance -> { absurd with form = Parse.Double_braces absurd }
+              in
+              (* A written [λ { () }]: it waits for its domain as Agda's
+                 postponed lambda does. *)
+              Expression.check e ctx
+                {
+                  absurd with
+                  form =
+                    Parse.Ext_lambda [ { patterns = [ pattern ]; body = None } ];
+                }
+                expected
+          | _ -> unsupported e r.token "unquoting a pattern-matching lambda")
+      | _ -> unsupported e r.token "unquoting a pattern-matching lambda")
+  | _ -> unsupported e r.token "unquoting a pattern-matching lambda"
 
 and text_of r value =
   match view r value with
   | VLit (Text (bytes, start)) -> Core.text_contents bytes start
-  | _ -> non_canonical r "string"
+  | value -> non_canonical r ~value "string"
 
 (* A reflected type, in a universe whose level is inferred. *)
 and type_of r ctx value =
@@ -241,11 +299,21 @@ and argument r value =
       {
         Operators.arg_visibility = argument_info r info;
         arg_name = None;
-        arg_tree = Mixfix.Leaf (placeholder r.token);
+        arg_tree = Mixfix.Leaf (stand_in r item);
         arg_binders = [];
         arg_checker = Some (fun ctx expected -> unreflect r ctx item expected);
       }
-  | _ -> non_canonical r "argument"
+  | value -> non_canonical r ~value "argument"
+
+(* What the application checker sees of a reflected argument: a
+   pattern-matching lambda is a lambda, which it checks once the arguments
+   after it have settled its domain, as Agda postpones it; anything else is
+   an underscore. *)
+and stand_in r item =
+  match view r item with
+  | VCon (id, _) when id = Lazy.force r.pattern_lambda ->
+      { (placeholder r.token) with form = Parse.Ext_lambda [] }
+  | _ -> placeholder r.token
 
 and apply r ctx term type_ spine expected =
   Heads.check_application ~check:Expression.check_argument
@@ -263,6 +331,9 @@ let message r ctx parts =
              match view r value with
              | VLit (Text (bytes, start)) -> Core.text_contents bytes start
              | VLit (Name id) -> short_name (Core.global r.e.core id).name
+             | _ when r.withheld ->
+                 unsupported r.e r.token
+                   "a metaprogram that shows a term after getContext"
              | value -> show r.e ctx value)
          | _ -> non_canonical r "error part")
        (items r parts))
@@ -289,15 +360,51 @@ let rec run r ctx computation continuations =
           raise (Failed (message r ctx parts))
       | Some "AGDATCMCATCHERROR", [ _; _; first; handler ] ->
           proceed r ctx (catch r ctx first handler) continuations
+      | Some "AGDATCMGETCONTEXT", [] ->
+          proceed r ctx (eval e ctx (context r ctx)) continuations
       | Some _, _ ->
           unsupported e r.token
             ("the TC operation " ^ short_name (Core.global e.core id).name)
       | None, _ -> non_canonical r "type checking computation")
-  | _ -> non_canonical r "type checking computation"
+  | value -> non_canonical r ~value "type checking computation"
 
 and proceed r ctx value = function
   | [] -> value
   | next :: rest -> run r ctx (Core.apply r.e.core next value) rest
+
+(* Agda's [getContext]: the variables of the context, innermost first. A
+   slot that a clause defines to a value is not a variable. The names and
+   argument information are Agda's. The types are withheld: Agda reflects
+   each as the unreduced term it holds, and agx holds evaluated types, so
+   [IsJust nothing] would be [⊥]. A withheld type is a stand-in that no
+   computation can take apart, and once one is handed out, any computation
+   that is not canonical is refused rather than rejected. *)
+and context r ctx =
+  let e = r.e in
+  let pair =
+    (Core.datatype_info e.core (need e r.token "SIGMA")).constructors.(0)
+  in
+  let rec entries slot binders telescope env =
+    match (binders, telescope, env) with
+    | (binder : binder) :: binders, type_ :: telescope, value :: env -> (
+        tick e.core;
+        let rest () = entries (slot - 1) binders telescope env in
+        match value with
+        | VRigid (found, []) when found = slot ->
+            ignore type_;
+            r.withheld <- true;
+            let name = if binder.name = "" then "_" else binder.name in
+            Quotation.construct pair
+              [
+                Lit (Core.text name);
+                Quotation.arg r.kit binder (Def Core.erased);
+              ]
+            :: rest ()
+        | _ -> rest ())
+    | _ -> []
+  in
+  Quotation.list r.kit
+    (entries (ctx.level - 1) ctx.binders ctx.telescope ctx.env)
 
 (* Agda's [tcUnify]: the left side is inferred, the right side is checked
    against its type, and the two are made equal. *)
@@ -311,6 +418,29 @@ and unify r ctx left right =
     raise
       (Failed
          (show e ctx (eval e ctx left) ^ " != " ^ show e ctx (eval e ctx right)))
+
+(* Check what the computation left that can be checked now: the types of
+   the solutions it found and the lambdas whose domains they settled. Agda
+   checks both at once, inside [catchTC]; agx defers them. The obligations
+   from before the computation, [earlier] and [constructors], are left for
+   later. *)
+and settle_new r earlier constructors =
+  let e = r.e in
+  (* New obligations are put in front of the earlier ones. *)
+  let rec fresh earlier = function
+    | obligations when obligations == earlier -> []
+    | obligation :: rest -> obligation :: fresh earlier rest
+    | [] -> []
+  in
+  e.obligations <- fresh earlier e.obligations;
+  Fun.protect
+    ~finally:(fun () -> e.obligations <- e.obligations @ earlier)
+    (fun () -> Metas.settle e);
+  e.constructor_obligations <- fresh constructors e.constructor_obligations;
+  Fun.protect
+    ~finally:(fun () ->
+      e.constructor_obligations <- e.constructor_obligations @ constructors)
+    (fun () -> ignore (Metas.settle_constructors e))
 
 (* [catchTC first handler]: the effects of a failed [first] are undone, as
    Agda restores its state. A computation that leaves constraints behind is
@@ -330,7 +460,10 @@ and catch r ctx first handler =
   in
   match
     Core.trial ~commit:true r.e.core (fun () ->
-        try result := Some (run r ctx first []) with
+        try
+          result := Some (run r ctx first []);
+          settle_new r obligations constructor_obligations
+        with
         | Failed _ -> raise Mismatch
         | Error diagnostic when recoverable diagnostic -> raise Mismatch)
   with
@@ -341,45 +474,51 @@ and catch r ctx first handler =
   | Waits ->
       unsupported r.e r.token "catchTC of a computation that leaves constraints"
 
+let start e ctx token =
+  let unit_type = need e token "UNIT" in
+  {
+    e;
+    token;
+    kit = Quotation.kit e token ~outer:ctx.level;
+    holes = Hashtbl.create 1;
+    unit = (Core.datatype_info e.core unit_type).constructors.(0);
+    operations =
+      List.filter_map
+        (fun operation ->
+          Option.map (fun id -> (id, operation)) (builtin e operation))
+        Pragmas.reflection_operations;
+    pattern_lambda = lazy (need e token "AGDATERMEXTLAM");
+    withheld = false;
+  }
+
+(* Agda's [unquoteTactic]: run [tactic] on [hole], a new metavariable of
+   [type_] applied to the context, reflected as [meta x []]. *)
+let run_on_hole r ctx tactic hole type_ =
+  let e = r.e in
+  let meta =
+    match Core.spine_view [] hole with
+    | Meta meta, _ -> meta
+    | _ -> raise (Internal "a tactic's hole is a metavariable")
+  in
+  Hashtbl.replace r.holes meta (hole, type_, ctx.level);
+  let reflected =
+    App (App (Con r.kit.meta, Lit (Metavariable meta)), Con r.kit.nil)
+  in
+  try ignore (run r ctx (Core.apply e.core tactic (eval e ctx reflected)) [])
+  with Failed message -> fail e r.token message
+
+(* The tactic of an omitted argument. *)
+let run_tactic e ctx token tactic hole type_ =
+  run_on_hole (start e ctx token) ctx tactic hole type_
+
 (* [unquote tactic] against [expected]: the tactic, of type [Term → TC ⊤], is
    run on a new hole of type [expected], which is the result. *)
 let unquote e ctx token tactic expected =
-  let term_type = need e token "AGDATERM" and tc = need e token "AGDATCM" in
-  let unit_type = need e token "UNIT" in
-  let kit = Quotation.kit e token ~outer:ctx.level in
-  let operations =
-    List.filter_map
-      (fun operation ->
-        Option.map (fun id -> (id, operation)) (builtin e operation))
-      Pragmas.reflection_operations
+  let tactic =
+    Expression.check_tree e ctx tactic
+      (eval e ctx (Quotation.tactic_type e token))
   in
-  let tactic_type =
-    Pi
-      ( Core.explicit "_",
-        Def term_type,
-        App (App (Def tc, Def Core.level_zero), Def unit_type) )
-  in
-  let tactic = Expression.check_tree e ctx tactic (eval e ctx tactic_type) in
-  let meta = Core.meta_count e.core in
+  let r = start e ctx token in
   let hole = Metas.typed_meta e ctx token expected in
-  let r =
-    {
-      e;
-      token;
-      kit;
-      holes = Hashtbl.create 1;
-      unit = (Core.datatype_info e.core unit_type).constructors.(0);
-      operations;
-    }
-  in
-  Hashtbl.replace r.holes meta (hole, expected, ctx.level);
-  let reflected =
-    App (App (Con kit.meta, Lit (Metavariable meta)), Con kit.nil)
-  in
-  (try
-     ignore
-       (run r ctx
-          (Core.apply e.core (eval e ctx tactic) (eval e ctx reflected))
-          [])
-   with Failed message -> fail e token message);
+  run_on_hole r ctx (eval e ctx tactic) hole expected;
   hole

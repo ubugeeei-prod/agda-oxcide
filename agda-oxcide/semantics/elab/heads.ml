@@ -284,8 +284,7 @@ let rec insert_hidden ~delay_erased e ctx pending term type_ =
         (Core.instantiate e.core closure (eval e ctx evidence))
   | VPi (binder, domain, closure) when binder.visibility = Implicit ->
       let meta =
-        erased_position e binder.erased (fun () ->
-            typed_meta e ctx (Core.origin e.core) domain)
+        omitted_meta e ctx (Core.origin e.core) binder closure domain
       in
       insert_hidden ~delay_erased e ctx pending
         (App (term, meta))
@@ -920,10 +919,7 @@ let check_application ~check ~apply e ctx token term type_
     | VPi (binder, domain, closure), ([] | { arg_visibility = Explicit; _ } :: _)
       when binder.visibility = Implicit ->
         Core.set_origin e.core token;
-        let meta =
-          erased_position e binder.erased (fun () ->
-              typed_meta e ctx token domain)
-        in
+        let meta = omitted_meta e ctx token binder closure domain in
         plan term applied_family defer_functions
           (Core.instantiate e.core closure (eval e ctx meta))
           arguments (Ready meta :: operands)
@@ -1404,14 +1400,15 @@ let check_record ?inherit_field ~check ~check_member e ctx (expr : Parse.expr)
     | Written_field value -> check e ctx value domain
     | Module_field (token, member) -> check_member e ctx token member domain
   in
-  let missing_field (binder : binder) projection domain =
+  let missing_field (binder : binder) closure projection domain =
     match (inherit_field, binder.visibility) with
     | Some inherited, Explicit -> inherited projection domain
     | _, Instance ->
         Instances.resolve e ctx expr.first ~irrelevant:binder.irrelevant domain
     | _ ->
+        (* A field's tactic solves it, as for an omitted argument. *)
         Core.set_origin e.core expr.first;
-        typed_meta e ctx expr.first domain
+        omitted_meta e ctx expr.first binder closure domain
   in
   match Core.force e.core expected with
   | VDef (data, spine) -> (
@@ -1447,7 +1444,7 @@ let check_record ?inherit_field ~check ~check_member e ctx (expr : Parse.expr)
                       ignore (check_field domain value);
                       e.erasing <- e.erasing - 1
                   | None when Option.is_some inherit_field ->
-                      ignore (missing_field binder projection domain)
+                      ignore (missing_field binder closure projection domain)
                   | None ->
                       (* An omitted irrelevant field still needs evidence. *)
                       ignore
@@ -1460,7 +1457,7 @@ let check_record ?inherit_field ~check ~check_member e ctx (expr : Parse.expr)
                   let checked =
                     match value with
                     | Some value -> check_field domain value
-                    | None -> missing_field binder projection domain
+                    | None -> missing_field binder closure projection domain
                   in
                   term := App (!term, checked);
                   type_ := Core.instantiate e.core closure (eval e ctx checked)

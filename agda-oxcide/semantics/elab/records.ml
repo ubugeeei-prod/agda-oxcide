@@ -210,7 +210,8 @@ let record ~body:elaborate ~between e ctx token name params signature body =
                 (fun (field : Parse.declaration) ->
                   match field.decl with
                   | Parse.Signature
-                      { names; type_; irrelevant; visibility; erasure } ->
+                      { names; type_; irrelevant; visibility; erasure; tactic }
+                    ->
                       List.iter
                         (fun field_name ->
                           let spelling = text e field_name in
@@ -220,6 +221,17 @@ let record ~body:elaborate ~between e ctx token name params signature body =
                              ^ ": it is a variable bound here");
                           fresh e field_name spelling Field;
                           let mark = Core.meta_count e.core in
+                          (* The field's tactic solves the argument of the
+                             constructor when it is omitted. *)
+                          let tactic =
+                            Option.map
+                              (fun (tactic : Parse.expr) ->
+                                Expression.check e !fielded tactic
+                                  (eval e !fielded
+                                     (Quotation.tactic_type e tactic.first)))
+                              (Metas.hidden_tactic e (visibility_of visibility)
+                                 tactic)
+                          in
                           (* A generalizable variable in a field's type is a
                              hidden argument of that field. *)
                           let term, field_sort =
@@ -255,8 +267,10 @@ let record ~body:elaborate ~between e ctx token name params signature body =
                               visibility = visibility_of visibility;
                               irrelevant;
                               erased = Option.is_some erasure;
+                              tactic;
                             }
                           in
+                          Metas.refuse_tactic_binder e field_name binder;
                           fields := (spelling, binder, term) :: !fields;
                           sorts :=
                             (field_sort, !fielded.level, !fielded.env) :: !sorts;

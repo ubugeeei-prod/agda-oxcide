@@ -1,14 +1,5 @@
 type visibility = Explicit | Implicit | Instance
 
-(* [erased] marks quantity 0, written [@0] or [@erased]: the argument is not
-   available at run time. *)
-type binder = {
-  name : string;
-  visibility : visibility;
-  irrelevant : bool;
-  erased : bool;
-}
-
 (* Text offsets mark UTF-8 suffixes. Word limbs are unsigned 32-bit values
    stored as tagged integers so checked import snapshots can serialize them.
    A name literal, Agda's [quote x], is the global it names. A metavariable
@@ -86,7 +77,20 @@ let[@zero_alloc strict] (compare_literals @ portable) left right =
   | Nat _, _ | Text _, Character _ -> -1
   | _, Nat _ | Character _, Text _ -> 1
 
-type term =
+(* [erased] marks quantity 0, written [@0] or [@erased]: the argument is not
+   available at run time. [tactic] is the metaprogram of a function type's
+   [@(tactic t)] domain, of type [Term → TC ⊤], scoped like the domain. In a
+   [VPi] it is a term in the environment of the codomain's closure. The
+   elaborator runs it to solve an omitted argument; conversion ignores it. *)
+type binder = {
+  name : string;
+  visibility : visibility;
+  irrelevant : bool;
+  erased : bool;
+  tactic : term option;
+}
+
+and term =
   | Var of int
   | Def of int
   | Con of int
@@ -383,7 +387,19 @@ let zero_level = VLevel (0, [])
 let set_zero = VSort (VUniverse zero_level)
 
 let explicit name =
-  { name; visibility = Explicit; irrelevant = false; erased = false }
+  {
+    name;
+    visibility = Explicit;
+    irrelevant = false;
+    erased = false;
+    tactic = None;
+  }
+
+(* The binder with [f] applied to its tactic, sharing it when there is none. *)
+let map_tactic f binder =
+  match binder.tactic with
+  | None -> binder
+  | Some tactic -> { binder with tactic = Some (f tactic) }
 
 (* Small de Bruijn indices are shared: quotation and metavariable terms build
    them constantly, and terms are immutable. *)
@@ -659,7 +675,12 @@ let rec free_in index = function
   | Var other -> index = other
   | Def _ | Con _ | Meta _ | Lit _ -> false
   | Lam (_, body) -> free_in (index + 1) body
-  | Pi (_, domain, body) -> free_in index domain || free_in (index + 1) body
+  | Pi (binder, domain, body) ->
+      (match binder.tactic with
+      | Some tactic -> free_in index tactic
+      | None -> false)
+      || free_in index domain
+      || free_in (index + 1) body
   | App (fn, argument) -> free_in index fn || free_in index argument
   | Proj (record, _, _) -> free_in index record
   | Sort (Universe level | Proposition level | Strict level) ->
@@ -679,8 +700,12 @@ let[@zero_alloc strict] rec free_in_range bound count (term @ local) =
       | Level_universe | Size_universe ) ->
       false
   | Lam (_, body) -> free_in_range (bound + 1) count body
-  | Pi (_, domain, body) ->
-      free_in_range bound count domain || free_in_range (bound + 1) count body
+  | Pi (binder, domain, body) ->
+      (match binder.tactic with
+      | Some tactic -> free_in_range bound count tactic
+      | None -> false)
+      || free_in_range bound count domain
+      || free_in_range (bound + 1) count body
   | App (fn, argument) ->
       free_in_range bound count fn || free_in_range bound count argument
   | Proj (record, _, _) -> free_in_range bound count record
@@ -697,8 +722,12 @@ let rec free_rigidly index = function
   | Var other -> index = other
   | Def _ | Con _ | Meta _ | Lit _ -> false
   | Lam (_, body) -> free_rigidly (index + 1) body
-  | Pi (_, domain, body) ->
-      free_rigidly index domain || free_rigidly (index + 1) body
+  | Pi (binder, domain, body) ->
+      (match binder.tactic with
+      | Some tactic -> free_rigidly index tactic
+      | None -> false)
+      || free_rigidly index domain
+      || free_rigidly (index + 1) body
   | App (fn, argument) ->
       (not (applies_metavariable fn))
       && (free_rigidly index fn || free_rigidly index argument)

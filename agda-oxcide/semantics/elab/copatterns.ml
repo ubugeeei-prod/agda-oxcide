@@ -182,10 +182,12 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
   (* Agda lets a definition by copatterns omit the clauses of an instance
      field; instance search supplies the field. *)
   let instance_fields = Array.make count false in
+  let tactic_fields = Array.make count false in
   (let rec fields index type_ =
      match Core.force e.core type_ with
      | VPi (binder, _, closure) when index < count ->
          instance_fields.(index) <- binder.visibility = Instance;
+         tactic_fields.(index) <- Option.is_some binder.tactic;
          fields (index + 1)
            (Core.instantiate e.core closure (VRigid (index, [])))
      | _ -> ()
@@ -273,13 +275,45 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
     if count = 0 then tree else bound (count - 1) (Bind tree)
   in
   install e id (bound inner.level leaf);
+  (* Agda's [inferMissingClause]: a field with a tactic that no clause
+     defines is the solution its tactic finds, once the given fields are
+     defined. Its earlier fields are projections of the definition. *)
+  let infer index () =
+    let self =
+      let rec go value slot =
+        if slot = inner.level then value
+        else go (Core.apply e.core value (slot_value inner slot)) (slot + 1)
+      in
+      go (Core.eval e.core [] (Def id)) 0
+    in
+    let rec field position type_ =
+      match Core.force e.core type_ with
+      | VPi (binder, domain, closure) when position = index ->
+          Metas.omitted_meta e inner head binder closure domain
+      | VPi (_, _, closure) ->
+          field (position + 1)
+            (Core.instantiate e.core closure
+               (Core.project e.core self position info.projections.(position)))
+      | _ -> raise (Internal "record constructor telescope")
+    in
+    let body =
+      field 0
+        (List.fold_left (instantiate_pi e)
+           (Core.global e.core info.constructors.(0)).type_value parameters)
+    in
+    let rec bound count tree =
+      if count = 0 then tree else bound (count - 1) (Bind tree)
+    in
+    bound inner.level (Body body)
+  in
   let missing =
     List.map
       (fun index ->
         ( auxiliaries.(index),
           Printf.sprintf
             "incomplete pattern matching: no clause defines the field %s of %s"
-            (field_name index) name ))
+            (field_name index) name,
+          if tactic_fields.(index) then Some (infer index) else None ))
       missing
   in
   ( missing,
@@ -354,7 +388,7 @@ let rec refutation e size slot type_ =
    arguments, or report it as missing. *)
 let refute_missing e head missing =
   List.iter
-    (fun (auxiliary, message) ->
+    (fun (auxiliary, message, infer) ->
       let rec open_ size type_ =
         match Core.force e.core type_ with
         | VPi (_, domain, closure) -> (
@@ -367,9 +401,12 @@ let refute_missing e head missing =
                      (Core.instantiate e.core closure (VRigid (size, [])))))
         | _ -> None
       in
-      match open_ 0 (Core.global e.core auxiliary).type_value with
-      | Some tree -> install e auxiliary tree
-      | None -> fail e head message)
+      match infer with
+      | Some infer -> install e auxiliary (infer ())
+      | None -> (
+          match open_ 0 (Core.global e.core auxiliary).type_value with
+          | Some tree -> install e auxiliary tree
+          | None -> fail e head message))
     missing
 
 (* Hide the fields whose clauses are not all given before [part] begins, run

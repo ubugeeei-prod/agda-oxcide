@@ -582,6 +582,9 @@ and hooks = {
   extended_lambda : state -> ctx -> Parse.expr -> value -> term;
   (* Run [unquote tactic] against a type: the term it puts in its hole. *)
   unquote : state -> ctx -> int -> Parse.expr Mixfix.tree -> value -> term;
+  (* Run a tactic, a value of type [Term → TC ⊤], on a metavariable of a
+     type: Agda's [unquoteTactic]. *)
+  run_tactic : state -> ctx -> int -> value -> term -> value -> unit;
   with_abstraction : state -> problem -> ctx -> rhs -> tree;
   rewriting : state -> problem -> ctx -> Parse.expr -> rhs -> tree;
   load : state -> int -> warning_token:int -> string -> entity Scope.t;

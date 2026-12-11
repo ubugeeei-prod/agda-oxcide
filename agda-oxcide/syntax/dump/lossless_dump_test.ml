@@ -243,6 +243,7 @@ module Inner (A : Set) where
   pattern single x = wrap x
 
   erased : @0 {{ A }} → A
+  tactical : {@(tactic t) x : A} → A
   named = f {argument = value}
   choose = λ { {zero} → 0 ; {suc n} → n }
   local = let item = value in item
@@ -255,6 +256,10 @@ module Inner (A : Set) where
     module Helpers where
       helper : A
       helper = x
+
+record Defaults : Set where
+  field
+    @(tactic t) {given} : A
 
 instance
   witness : Set

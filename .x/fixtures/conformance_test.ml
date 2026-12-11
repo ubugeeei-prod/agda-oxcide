@@ -16,10 +16,9 @@ let cases =
         ".x/fixtures/git/agda2hs/lib/base";
         ".x/fixtures/git/agda2hs/lib/containers/agda";
       ],
-      Check
-        (Error
-           ".x/fixtures/git/agda2hs/lib/base/Haskell/Prelude.agda:98:17: \
-            typing: expected an expression\n") );
+      Exhausted
+        ".x/fixtures/git/agda2hs/lib/base/Haskell/Data/Ord.agda:1:1: resource: \
+         literal is outside the supported range\n" );
     ( ".x/fixtures/git/agda2hs/lib/base/Haskell/Law/Applicative.agda",
       [
         ".x/fixtures/git/agda2hs/lib/base";

@@ -165,7 +165,13 @@ let free_variables level term =
         else found
     | Def _ | Con _ | Meta _ | Lit _ -> found
     | Lam (_, body) -> go (depth + 1) found body
-    | Pi (_, domain, body) -> go (depth + 1) (go depth found domain) body
+    | Pi (binder, domain, body) ->
+        let found =
+          match binder.tactic with
+          | Some tactic -> go depth found tactic
+          | None -> found
+        in
+        go (depth + 1) (go depth found domain) body
     | App (fn, argument) -> go depth (go depth found fn) argument
     | Proj (record, _, _) -> go depth found record
     | Sort (Universe level | Proposition level | Strict level) ->
@@ -235,7 +241,16 @@ let rec rename_with st meta domain codomain (inverse @ local) value =
               (instantiate st closure (VRigid (codomain, []))) )
     | VPi (binder, type_, closure) ->
         Pi
-          ( binder,
+          ( (match binder.tactic with
+            | None -> binder
+            | Some tactic ->
+                {
+                  binder with
+                  tactic =
+                    Some
+                      (rename_with st meta domain codomain inverse
+                         (eval st closure.env tactic));
+                }),
             rename_with st meta domain codomain inverse type_,
             rename_with st meta (domain + 1) (codomain + 1)
               (extend domain codomain inverse)

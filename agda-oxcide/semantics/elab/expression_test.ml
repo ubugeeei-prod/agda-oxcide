@@ -88,6 +88,16 @@ inferred = (λ (@0 n : ℕ) → 0) 1
        ^ "proof : (b : Bool) → @0 {{ b ≡ true }} → b ≡ true\n\
           proof b {{p}} = p\n")
         "[VariableIsErased]");
+  it "should read a hidden domain without a name" (fun () ->
+      (* Agda 2.8.0 accepts the same file. *)
+      accepts
+        "postulate f : {ℕ} → ℕ\n\
+         g : {Bool} → Bool\n\
+         g {b} = b\n\
+         x : ℕ\n\
+         x = f {1}\n\
+         y : g {true} ≡ true\n\
+         y = refl\n");
   it "should require a type for an unused let definition" (fun () ->
       rejects
         {|

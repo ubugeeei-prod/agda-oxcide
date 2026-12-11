@@ -149,6 +149,37 @@ let check_solution_erasure e obligation solution =
             %s because the solution uses an erased definition"
            (show e ctx solution))
 
+(* Agda's [scopeCheckTactic]: a tactic on an explicit or instance binder is
+   ignored with a warning. *)
+let hidden_tactic e visibility tactic =
+  match tactic with
+  | Some (tactic : Parse.expr) when visibility <> Implicit ->
+      warn e tactic.first Warnings.UselessTactic
+        "Ignoring `tactic' attribute for non-hidden (explicit or instance) \
+         binder";
+      None
+  | tactic -> tactic
+
+(* agx runs tactics on relevant arguments only. *)
+let refuse_tactic_binder e token (binder : binder) =
+  if Option.is_some binder.tactic && binder.irrelevant then
+    unsupported e token "a tactic on an irrelevant argument"
+
+(* An omitted hidden argument: a metavariable of its type. When the binder
+   has a tactic, Agda's [implicitNamedArgs] runs it on the metavariable at
+   once, under the argument's modality. Only a relevant hidden binder keeps
+   a tactic. *)
+let omitted_meta e ctx token (binder : binder) (closure : closure) type_ =
+  erased_position e binder.erased (fun () ->
+      let meta = typed_meta e ctx token type_ in
+      (match binder.tactic with
+      | None -> ()
+      | Some tactic ->
+          e.hooks.run_tactic e ctx token
+            (Core.eval e.core closure.env tactic)
+            meta type_);
+      meta)
+
 (* An omitted hidden irrelevant argument, or an omitted irrelevant field: as
    upstream, a metavariable that must be solved, so evidence is required
    even though its value is erased. Conversion can solve it from erased

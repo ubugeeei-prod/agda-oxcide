@@ -113,10 +113,53 @@ let construct constructor fields =
 (* Solved metavariables are replaced by their solutions, applied to their
    arguments. An unsolved one has no reflection yet: Agda waits for it, and
    agx refuses the quotation. *)
+(* Agda's context holds variables only. agx also gives a slot to a value
+   that a clause defines, such as an argument that a constructor pattern
+   takes apart; such a slot evaluates to its value. A slot is a variable
+   when it evaluates to itself. *)
+let variable_slot level env index =
+  match List.nth env index with
+  | VRigid (slot, []) -> slot = level - 1 - index
+  | _ -> false
+
+(* The de Bruijn index among variables only, as Agda counts it, of the
+   variable at index [index]. *)
+let agda_index level env index =
+  let rec count found position = function
+    | _ when position = index -> found
+    | value :: rest ->
+        let found =
+          match value with
+          | VRigid (slot, []) when slot = level - 1 - position -> found + 1
+          | _ -> found
+        in
+        count found (position + 1) rest
+    | [] -> raise (Internal "a variable outside its context")
+  in
+  count 0 0 env
+
+(* The index of the variable that Agda numbers [index], if there is one. *)
+let agx_index level env index =
+  let rec find remaining position = function
+    | [] -> None
+    | value :: rest -> (
+        match value with
+        | VRigid (slot, []) when slot = level - 1 - position ->
+            if remaining = 0 then Some position
+            else find (remaining - 1) (position + 1) rest
+        | _ -> find remaining (position + 1) rest)
+  in
+  find index 0 env
+
 let rec instantiate e token level env term =
   tick e.core;
   let head, arguments = Core.spine_view [] term in
   match head with
+  | Var index when not (variable_slot level env index) ->
+      (* Agda substitutes the pattern for the variable, as [con zero []] for
+         [n@zero]; agx has only its value, in which [zero] is the literal
+         [0]. *)
+      unsupported e token "quoteTerm of a variable that a pattern defines"
   | Meta _ -> (
       let value = Core.force e.core (Core.eval e.core env term) in
       match value with
@@ -262,7 +305,7 @@ let rec reflect e kit level env types term expected =
   | Var index ->
       construct kit.var
         [
-          Lit (Nat index);
+          Lit (Nat (agda_index level env index));
           list kit
             (spine e kit level env types (List.nth types index) arguments);
         ]
@@ -439,3 +482,20 @@ let quote_term e ctx token term type_ =
       term (Some type_)
   in
   (reflected, VDef (kit.term_type, []))
+
+(* [Term → TC ⊤]: the type of [unquote]'s argument and of the metaprogram
+   of a [@(tactic t)] attribute. *)
+let tactic_type e token =
+  let need name =
+    match builtin e name with
+    | Some id -> id
+    | None ->
+        fail e token
+          ("a tactic needs the " ^ name ^ " builtin (Agda.Builtin.Reflection)")
+  in
+  let term_type = need "AGDATERM" and tc = need "AGDATCM" in
+  let unit_type = need "UNIT" in
+  Pi
+    ( Core.explicit "_",
+      Def term_type,
+      App (App (Def tc, Def Core.level_zero), Def unit_type) )

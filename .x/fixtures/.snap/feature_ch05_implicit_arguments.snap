@@ -13,8 +13,8 @@ ex12_labelled_binding	accept	rejected	ch05_implicit_arguments/ex12_labelled_bind
 ex13_reject_shared_labelled_binding	reject	rejected	ch05_implicit_arguments/ex13_reject_shared_labelled_binding.agda:9:18: syntax: expected right_brace
 ex14_omitted_implicit_lambda	accept	accepted
 ex15_implicit_quantifier_notation	accept	accepted
-ex16_unnamed_implicit_argument	accept	rejected	ch05_implicit_arguments/ex16_unnamed_implicit_argument.agda:22:25: typing: a hidden argument is not expected here
+ex16_unnamed_implicit_argument	accept	accepted
 ex17_reject_unsolved_implicit	reject	rejected	ch05_implicit_arguments/ex17_reject_unsolved_implicit.agda:15:5: typing: unsolved metavariable: this implicit argument cannot be inferred
-ex18_tacticargument	accept	unsupported	ch05_implicit_arguments/ex18_tacticargument.agda:18:11: syntax: unsupported syntax: expected @0 or @erased
-ex19_tacticargument_dependencies	accept	unsupported	ch05_implicit_arguments/ex19_tacticargument_dependencies.agda:20:12: syntax: unsupported syntax: expected @0 or @erased
-ex20_reject_failing_tacticargument	reject	unsupported	ch05_implicit_arguments/ex20_reject_failing_tacticargument.agda:16:10: syntax: unsupported syntax: expected @0 or @erased
+ex18_tacticargument	accept	accepted
+ex19_tacticargument_dependencies	accept	unsupported	ch05_implicit_arguments/ex19_tacticargument_dependencies.agda:25:9: typing: unsupported: the TC operation quoteTC
+ex20_reject_failing_tacticargument	reject	rejected	ch05_implicit_arguments/ex20_reject_failing_tacticargument.agda:20:7: typing: no value for this argument

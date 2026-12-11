@@ -154,10 +154,15 @@ let at_typed_binding cursor =
           else groups_end ~mixed (last + 1)
       | _ -> ending
   in
+  let rec attributes_end position =
+    if raw_kind cursor position <> Lex.At then position
+    else if raw_kind cursor (position + 1) = Lex.Left_paren then
+      let after = pattern_end (position + 1) in
+      if after = position + 1 then position else attributes_end after
+    else attributes_end (position + 2)
+  in
   let scan ~mixed position =
-    let position =
-      if raw_kind cursor position = Lex.At then position + 2 else position
-    in
+    let position = attributes_end position in
     let ending = groups_end ~mixed position in
     ending > position && raw_kind cursor ending = Lex.Colon
   in
@@ -330,7 +335,7 @@ and typed_bindings cursor reversed =
     | Lex.Left_brace | Lex.Left_instance -> hidden_open cursor
     | _ -> fail cursor "expected a binding"
   in
-  let erasure = optional_erasure cursor in
+  let erasure, tactic = attributes cursor in
   let append_names visibility names groups =
     if names = [] then groups else (visibility, List.rev names, None) :: groups
   in
@@ -368,12 +373,44 @@ and typed_bindings cursor reversed =
   close_group cursor visibility;
   let type_ = Some type_ in
   let prepend reversed (visibility, names, pattern) =
-    { visibility; names; type_; irrelevant; erasure; pattern; local = None }
+    {
+      visibility;
+      names;
+      type_;
+      irrelevant;
+      erasure;
+      tactic;
+      pattern;
+      local = None;
+    }
     :: reversed
   in
   match groups with
   | [ group ] -> prepend reversed group
   | _ -> List.fold_left prepend reversed (List.rev groups)
+
+(* [@0], [@erased], and [@(tactic t)] before the names of a binding or a
+   field, in any order. *)
+and attributes cursor =
+  let erasure = ref None and tactic = ref None in
+  while kind cursor = Lex.At do
+    if
+      raw_kind cursor (cursor.position + 1) = Lex.Left_paren
+      && raw_kind cursor (cursor.position + 2) = Lex.Keyword
+      && matches cursor (cursor.position + 2) "tactic"
+    then (
+      let at = take cursor in
+      ignore (take cursor);
+      ignore (take cursor);
+      if Option.is_some !tactic then
+        fail_at at "unsupported syntax: a second tactic attribute";
+      let inner = expression cursor in
+      expect cursor Lex.Right_paren;
+      (* The attribute spans from its [@] to its closing parenthesis. *)
+      tactic := Some (node cursor at (Paren inner)))
+    else erasure := Some (erased cursor)
+  done;
+  (!erasure, !tactic)
 
 (* Binders after a lambda or quantifier: names, hidden names, typed groups. *)
 and binders ?(lambda_patterns = false) ?(stop_at_let = false) cursor =
@@ -444,6 +481,7 @@ and free_binding cursor visibility ~irrelevant erasure =
     type_ = None;
     irrelevant;
     erasure;
+    tactic = None;
     pattern = None;
     local = None;
   }
@@ -457,6 +495,7 @@ and pattern_binding cursor visibility =
     type_ = None;
     irrelevant = false;
     erasure = None;
+    tactic = None;
     pattern = Some pattern;
     local = None;
   }
@@ -477,6 +516,7 @@ and named_binding cursor visibility =
     type_ = None;
     irrelevant = false;
     erasure = None;
+    tactic = None;
     (* The argument's name and the binder, for the checker to match. *)
     pattern =
       Some { first = argument; last = name; form = Named (argument, inner) };
@@ -485,7 +525,7 @@ and named_binding cursor visibility =
 
 and free_group ?(lambda_patterns = false) cursor visibility ~irrelevant bindings
     =
-  let erasure = optional_erasure cursor in
+  let erasure, tactic = attributes cursor in
   let rec read bindings =
     if closes_group cursor visibility then bindings
     else if
@@ -501,7 +541,10 @@ and free_group ?(lambda_patterns = false) cursor visibility ~irrelevant bindings
       (* [λ {A = X} → …] binds the hidden argument named [A] as [X]; it
          stands alone in its braces. *)
       named_binding cursor visibility :: bindings
-    else read (free_binding cursor visibility ~irrelevant erasure :: bindings)
+    else
+      read
+        ({ (free_binding cursor visibility ~irrelevant erasure) with tactic }
+        :: bindings)
   in
   let group = read bindings in
   close_group cursor visibility;

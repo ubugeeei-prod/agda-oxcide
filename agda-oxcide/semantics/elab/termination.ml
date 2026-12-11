@@ -175,7 +175,10 @@ let rec shift cutoff amount = function
       term
   | Lam (binder, body) -> Lam (binder, shift (cutoff + 1) amount body)
   | Pi (binder, domain, body) ->
-      Pi (binder, shift cutoff amount domain, shift (cutoff + 1) amount body)
+      Pi
+        ( map_tactic (shift cutoff amount) binder,
+          shift cutoff amount domain,
+          shift (cutoff + 1) amount body )
   | App (fn, argument) ->
       App (shift cutoff amount fn, shift cutoff amount argument)
   | Proj (record, field, projection) ->
@@ -198,7 +201,7 @@ let substitute count (arguments : term array) body =
         term
     | Lam (binder, body) -> Lam (binder, go (depth + 1) body)
     | Pi (binder, domain, body) ->
-        Pi (binder, go depth domain, go (depth + 1) body)
+        Pi (map_tactic (go depth) binder, go depth domain, go (depth + 1) body)
     | App (fn, argument) -> App (go depth fn, go depth argument)
     | Proj (record, field, projection) ->
         Proj (go depth record, field, projection)
@@ -861,7 +864,7 @@ let check e group =
         Lam (binder, solved (level + 1) (VRigid (level, []) :: env) body)
     | Pi (binder, domain, body) ->
         Pi
-          ( binder,
+          ( map_tactic (solved level env) binder,
             solved level env domain,
             solved (level + 1) (VRigid (level, []) :: env) body )
     | Proj (record, field, projection) ->

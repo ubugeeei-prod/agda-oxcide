@@ -24,125 +24,144 @@
         domain/double_braces 127..134
           body/ident 130..131
         codomain/ident 139..140
-    clause anchor 143..148
-      lhs/ident 143..148
-      rhs/raw_app 151..171
-        argument/ident 151..152
-        argument/braces 153..171
-          body/named 154..170
-            name 154..162
-            value/ident 165..170
-    clause anchor 174..180
-      lhs/ident 174..180
-      rhs/ext_lambda 183..218
+    signature explicit anchor 143..151
+      name 143..151
+      type/pi 154..179
+        binding implicit
+          tactic/paren 155..166
+            body/ident 164..165
+          name 167..168
+          type/ident 171..172
+        body/ident 178..179
+    clause anchor 182..187
+      lhs/ident 182..187
+      rhs/raw_app 190..210
+        argument/ident 190..191
+        argument/braces 192..210
+          body/named 193..209
+            name 193..201
+            value/ident 204..209
+    clause anchor 213..219
+      lhs/ident 213..219
+      rhs/ext_lambda 222..257
         lambda_clause
-          pattern/braces 188..194
-            body/ident 189..193
-          body/literal 199..200
+          pattern/braces 227..233
+            body/ident 228..232
+          body/literal 238..239
         lambda_clause
-          pattern/braces 203..210
-            body/raw_app 204..209
-              argument/ident 204..207
-              argument/ident 208..209
-          body/ident 215..216
-    clause anchor 221..226
-      lhs/ident 221..226
-      rhs/let 229..253
-        clause anchor 233..237
-          lhs/ident 233..237
-          rhs/ident 240..245
-        body/ident 249..253
-    clause anchor 256..260
-      lhs/raw_app 256..275
-        argument/ident 256..260
-        argument/as 261..275
-          name 261..266
-          pattern/paren 267..275
-            body/raw_app 268..274
-              argument/ident 268..272
-              argument/ident 273..274
-      rhs/ident 278..283
-    clause anchor 287..292
-      lhs/ident 287..292
-      rhs/record_expr 295..328
-        field 304..309
-          value/ident 312..313
-        field 316..322
-          value/ident 325..326
-    clause anchor 331..339
-      lhs/ident 331..339
-      rhs/record_expr 342..393
+          pattern/braces 242..249
+            body/raw_app 243..248
+              argument/ident 243..246
+              argument/ident 247..248
+          body/ident 254..255
+    clause anchor 260..265
+      lhs/ident 260..265
+      rhs/let 268..292
+        clause anchor 272..276
+          lhs/ident 272..276
+          rhs/ident 279..284
+        body/ident 288..292
+    clause anchor 295..299
+      lhs/raw_app 295..314
+        argument/ident 295..299
+        argument/as 300..314
+          name 300..305
+          pattern/paren 306..314
+            body/raw_app 307..313
+              argument/ident 307..311
+              argument/ident 312..313
+      rhs/ident 317..322
+    clause anchor 326..331
+      lhs/ident 326..331
+      rhs/record_expr 334..367
+        field 343..348
+          value/ident 351..352
+        field 355..361
+          value/ident 364..365
+    clause anchor 370..378
+      lhs/ident 370..378
+      rhs/record_expr 381..432
         module_fields
-          module/ident 351..356
-          argument/literal 357..358
+          module/ident 390..395
+          argument/literal 396..397
           using
-            name 366..370
-        field 374..378
-          value/literal 381..382
+            name 405..409
+        field 413..417
+          value/literal 420..421
         module_fields
-          module/ident 385..389
-          argument/literal 390..391
-    clause anchor 397..403
-      lhs/raw_app 397..405
-        argument/ident 397..403
-        argument/ident 404..405
-      rhs/ident 408..414
-      where_module 419..425
-        name 426..433
-        signature explicit anchor 446..452
-          name 446..452
-          type/ident 455..456
-        clause anchor 463..469
-          lhs/ident 463..469
-          rhs/ident 472..473
-  block instance anchor 475..483
-    signature explicit anchor 486..493
-      name 486..493
-      type/ident 496..499
-  block abstract anchor 500..508
-    signature explicit anchor 511..522
-      name 511..522
-      type/ident 525..528
-  block opaque anchor 529..535
-    signature explicit anchor 538..544
-      name 538..544
-      type/ident 547..550
-  clause anchor 552..564
-    lhs/raw_app 552..566
-      argument/ident 552..564
-      argument/ident 565..566
-    using_pattern/ident 573..574
-    using_value/raw_app 579..582
-      argument/ident 579..580
-      argument/ident 581..582
-    rhs/ident 585..586
-  clause anchor 587..596
-    lhs/ident 587..596
-    rhs/idiom 599..610
-      body/raw_app 603..606
-        argument/ident 603..604
-        argument/ident 605..606
-  clause anchor 611..615
-    lhs/ident 611..615
-    rhs/question 618..619
-  syntax anchor 621..627
-    name 628..637
-    hole 638..639
+          module/ident 424..428
+          argument/literal 429..430
+    clause anchor 436..442
+      lhs/raw_app 436..444
+        argument/ident 436..442
+        argument/ident 443..444
+      rhs/ident 447..453
+      where_module 458..464
+        name 465..472
+        signature explicit anchor 485..491
+          name 485..491
+          type/ident 494..495
+        clause anchor 502..508
+          lhs/ident 502..508
+          rhs/ident 511..512
+  record anchor 514..520
+    name 521..529
+    type/ident 532..535
+    record_body
+      block field anchor 544..549
+        signature implicit anchor 554..555
+          tactic/paren 554..565
+            body/ident 563..564
+          name 567..572
+          type/ident 576..577
+  block instance anchor 579..587
+    signature explicit anchor 590..597
+      name 590..597
+      type/ident 600..603
+  block abstract anchor 604..612
+    signature explicit anchor 615..626
+      name 615..626
+      type/ident 629..632
+  block opaque anchor 633..639
+    signature explicit anchor 642..648
+      name 642..648
+      type/ident 651..654
+  clause anchor 656..668
+    lhs/raw_app 656..670
+      argument/ident 656..668
+      argument/ident 669..670
+    using_pattern/ident 677..678
+    using_value/raw_app 683..686
+      argument/ident 683..684
+      argument/ident 685..686
+    rhs/ident 689..690
+  clause anchor 691..700
+    lhs/ident 691..700
+    rhs/idiom 703..714
+      body/raw_app 707..710
+        argument/ident 707..708
+        argument/ident 709..710
+  clause anchor 715..719
+    lhs/ident 715..719
+    rhs/question 722..723
+  syntax anchor 725..731
+    name 732..741
+    hole 742..743
     syntax_binding
-      name 644..645
-      body 650..651
-    notation 655..658
-    notation 659..660
-    notation 661..664
-    notation 665..666
-    notation 667..668
-    notation 669..670
-  clause anchor 671..678
-    lhs/ident 671..678
-    rhs/record_update 681..710
-      base/paren 688..696
-        body/raw_app 689..695
-          argument/ident 689..693
-          argument/ident 694..695
-      field 699..704
-        value/ident 707..708
+      name 748..749
+      body 754..755
+    notation 759..762
+    notation 763..764
+    notation 765..768
+    notation 769..770
+    notation 771..772
+    notation 773..774
+  clause anchor 775..782
+    lhs/ident 775..782
+    rhs/record_update 785..814
+      base/paren 792..800
+        body/raw_app 793..799
+          argument/ident 793..797
+          argument/ident 798..799
+      field 803..808
+        value/ident 811..812

@@ -328,6 +328,7 @@ and binding output depth (value : Parse.binding) =
   let attributes = if value.irrelevant then " irrelevant" else "" in
   row output depth ("binding " ^ visibility value.visibility ^ attributes);
   Option.iter (erasure output (depth + 1)) value.erasure;
+  Option.iter (expression output (depth + 1) "tactic") value.tactic;
   List.iter (token_ref output (depth + 1) "name") value.names;
   Option.iter (expression output (depth + 1) "pattern") value.pattern;
   Option.iter (expression output (depth + 1) "type") value.type_;
@@ -366,11 +367,19 @@ and declaration output depth (value : Parse.declaration) =
   in
   match value.decl with
   | Signature
-      { names; type_; irrelevant; visibility = kind; erasure = quantity } ->
+      {
+        names;
+        type_;
+        irrelevant;
+        visibility = kind;
+        erasure = quantity;
+        tactic;
+      } ->
       node
         ("signature " ^ visibility kind
         ^ if irrelevant then " irrelevant" else "");
       Option.iter (erasure output next) quantity;
+      Option.iter (expr "tactic") tactic;
       List.iter (name "name") names;
       expr "type" type_
   | Clause clause ->

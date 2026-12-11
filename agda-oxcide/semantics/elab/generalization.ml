@@ -185,7 +185,7 @@ let abstract_metas ~arity metas term =
         | _ -> apply (go depth head) arguments)
     | Lam (binder, body) -> Lam (binder, go (depth + 1) body)
     | Pi (binder, domain, body) ->
-        Pi (binder, go depth domain, go (depth + 1) body)
+        Pi (map_tactic (go depth) binder, go depth domain, go (depth + 1) body)
     | Proj (record, field, projection) ->
         Proj (go depth record, field, projection)
     | Sort (Universe level) -> Sort (Universe (go depth level))
@@ -215,7 +215,7 @@ let zonk e (ctx : ctx) term =
         Lam (binder, go (level + 1) (VRigid (level, []) :: env) body)
     | Pi (binder, domain, body) ->
         Pi
-          ( binder,
+          ( map_tactic (go level env) binder,
             go level env domain,
             go (level + 1) (VRigid (level, []) :: env) body )
     | Proj (record, field, projection) ->
@@ -570,6 +570,7 @@ let generalize e (ctx : ctx) (g : generalization) term =
                 visibility = Implicit;
                 irrelevant = false;
                 erased = List.mem meta g.erased_variables;
+                tactic = None;
               },
               abstract_metas ~arity (List.rev earlier) (quote e ctx type_) )
             :: binders (meta :: earlier) rest
