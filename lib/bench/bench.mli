@@ -1,8 +1,11 @@
+(** Measurements of one batch of a workload, for benchmarks and allocation
+    profiles. *)
+
 type 'a measurement = {
-  result : 'a;
-  wall_ns : int64;
-  cpu_ns : float;
-  allocated_bytes : float;
+  result : 'a;  (** What the batch returned. *)
+  wall_ns : int64;  (** Elapsed time on the runtime's monotonic clock. *)
+  cpu_ns : float;  (** Processor time of this process. *)
+  allocated_bytes : float;  (** Bytes allocated by the batch. *)
 }
 
 val measure : iterations:int -> (int -> 'a) @ local -> 'a measurement
