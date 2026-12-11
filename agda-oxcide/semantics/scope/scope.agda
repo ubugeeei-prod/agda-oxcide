@@ -240,3 +240,157 @@ one m & one n = decide (m == n) m
 
 -- Nested modules and the index from name parts to operators are covered by
 -- the executable cases, not by these laws.
+
+------------------------------------------------------------------------
+-- Filtering and rebinding a scope match rebuilding it
+
+-- `Scope.filter` and `Scope.rebind` replaced rebuilding a scope by adding
+-- each kept binding, in increasing name order, to an empty scope. Here a
+-- name map is its bindings in strictly increasing name order, `add` is the
+-- ordered insertion of `Names.add`, and the operator index is any `step`
+-- function applied per added binding, as `index_parts` is. The model
+-- proves that filtering the bindings and folding `step` over the result in
+-- increasing order gives the same names and the same index as the old
+-- rebuild, and likewise for mapping the bindings' values. It does not model
+-- the balanced trees of `Map`, the module map, or what `index_parts`
+-- computes. This is not a refinement proof of scope.ml.
+
+module Rebuild {V P : Set} (step : P → ℕ → V → P) (start : P) where
+  open import Agda.Builtin.Sigma using (Σ; _,_)
+  open import Agda.Builtin.Nat using () renaming (_<_ to _<ᵇ_)
+
+  Entry : Set
+  Entry = Σ ℕ (λ _ → V)
+
+  -- `Names.add`: replace an equal name, otherwise insert in order.
+  insert : ℕ → V → List Entry → List Entry
+  insert k v [] = (k , v) ∷ []
+  insert k v ((j , w) ∷ bs) with k <ᵇ j | j <ᵇ k
+  ... | true | _ = (k , v) ∷ (j , w) ∷ bs
+  ... | false | true = (j , w) ∷ insert k v bs
+  ... | false | false = (k , v) ∷ bs
+
+  record Built : Set where
+    constructor built
+    field
+      names : List Entry
+      parts : P
+
+  add : Built → Entry → Built
+  add (built names parts) (k , v) = built (insert k v names) (step parts k v)
+
+  adds : Built → List Entry → Built
+  adds s [] = s
+  adds s (b ∷ bs) = adds (add s b) bs
+
+  -- The old code: add the bindings, in increasing order, to an empty scope.
+  rebuild : List Entry → Built
+  rebuild bs = adds (built [] start) bs
+
+  -- The new code: keep the bindings as they are and index them in order.
+  index : P → List Entry → P
+  index p [] = p
+  index p ((k , v) ∷ bs) = index (step p k v) bs
+
+  infixr 5 _++_
+  _++_ : List Entry → List Entry → List Entry
+  [] ++ ys = ys
+  (x ∷ xs) ++ ys = x ∷ (xs ++ ys)
+
+  -- Every name of a list is above a bound.
+  data Above (k : ℕ) : List Entry → Set where
+    [] : Above k []
+    _∷_ : ∀ {j w bs} → (k <ᵇ j) ≡ true → Above k bs → Above k ((j , w) ∷ bs)
+
+  -- Names strictly increase, as `Names.bindings` lists them.
+  data Sorted : List Entry → Set where
+    [] : Sorted []
+    _∷_ : ∀ {k v bs} → Above k bs → Sorted bs → Sorted ((k , v) ∷ bs)
+
+  cong : ∀ {A B : Set} (f : A → B) {x y} → x ≡ y → f x ≡ f y
+  cong f refl = refl
+
+  trans : ∀ {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+  trans refl q = q
+
+  sym : ∀ {A : Set} {x y : A} → x ≡ y → y ≡ x
+  sym refl = refl
+
+  ++-[] : ∀ xs → xs ++ [] ≡ xs
+  ++-[] [] = refl
+  ++-[] (x ∷ xs) = cong (x ∷_) (++-[] xs)
+
+  ++-assoc : ∀ xs ys zs → (xs ++ ys) ++ zs ≡ xs ++ (ys ++ zs)
+  ++-assoc [] ys zs = refl
+  ++-assoc (x ∷ xs) ys zs = cong (x ∷_) (++-assoc xs ys zs)
+
+  above-mid : ∀ {j} xs k v r → Above j (xs ++ (k , v) ∷ r) → (j <ᵇ k) ≡ true
+  above-mid [] k v r (less ∷ rest) = less
+  above-mid (x ∷ xs) k v r (less ∷ rest) = above-mid xs k v r rest
+
+  <ᵇ-asym : ∀ j k → (j <ᵇ k) ≡ true → (k <ᵇ j) ≡ false
+  <ᵇ-asym zero (suc k) p = refl
+  <ᵇ-asym (suc j) (suc k) p = <ᵇ-asym j k p
+
+  sorted-tail : ∀ {k v bs} → Sorted ((k , v) ∷ bs) → Sorted bs
+  sorted-tail (above ∷ sorted) = sorted
+
+  -- A name above every present one is inserted at the end.
+  insert-end : ∀ k v xs r → Sorted (xs ++ (k , v) ∷ r) → insert k v xs ≡ xs ++ ((k , v) ∷ [])
+  insert-end k v [] r sorted = refl
+  insert-end k v ((j , w) ∷ xs) r (above ∷ sorted)
+    rewrite <ᵇ-asym j k (above-mid xs k v r above) | above-mid xs k v r above =
+    cong ((j , w) ∷_) (insert-end k v xs r sorted)
+
+  -- Adding sorted bindings appends them and indexes them in order.
+  adds-sorted : ∀ xs p ys → Sorted (xs ++ ys) →
+    adds (built xs p) ys ≡ built (xs ++ ys) (index p ys)
+  adds-sorted xs p [] sorted = cong (λ n → built n p) (sym (++-[] xs))
+  adds-sorted xs p ((k , v) ∷ ys) sorted
+    rewrite insert-end k v xs ys sorted =
+    trans (adds-sorted (xs ++ ((k , v) ∷ [])) (step p k v) ys
+            (subst′ (sym (++-assoc xs ((k , v) ∷ []) ys)) sorted))
+      (cong (λ n → built n (index (step p k v) ys)) (++-assoc xs ((k , v) ∷ []) ys))
+    where
+    subst′ : ∀ {a b} → a ≡ b → Sorted a → Sorted b
+    subst′ refl s = s
+
+  filter : (ℕ → V → Bool) → List Entry → List Entry
+  filter keep [] = []
+  filter keep ((k , v) ∷ bs) with keep k v
+  ... | true = (k , v) ∷ filter keep bs
+  ... | false = filter keep bs
+
+  mapv : (ℕ → V → V) → List Entry → List Entry
+  mapv f [] = []
+  mapv f ((k , v) ∷ bs) = (k , f k v) ∷ mapv f bs
+
+  filter-above : ∀ keep {k} bs → Above k bs → Above k (filter keep bs)
+  filter-above keep [] [] = []
+  filter-above keep ((j , w) ∷ bs) (less ∷ rest) with keep j w
+  ... | true = less ∷ filter-above keep bs rest
+  ... | false = filter-above keep bs rest
+
+  filter-sorted : ∀ keep bs → Sorted bs → Sorted (filter keep bs)
+  filter-sorted keep [] [] = []
+  filter-sorted keep ((k , v) ∷ bs) (above ∷ sorted) with keep k v
+  ... | true = filter-above keep bs above ∷ filter-sorted keep bs sorted
+  ... | false = filter-sorted keep bs sorted
+
+  map-above : ∀ f {k} bs → Above k bs → Above k (mapv f bs)
+  map-above f [] [] = []
+  map-above f ((j , w) ∷ bs) (less ∷ rest) = less ∷ map-above f bs rest
+
+  map-sorted : ∀ f bs → Sorted bs → Sorted (mapv f bs)
+  map-sorted f [] [] = []
+  map-sorted f ((k , v) ∷ bs) (above ∷ sorted) = map-above f bs above ∷ map-sorted f bs sorted
+
+  -- `filter` builds what the rebuild of the kept bindings built …
+  filter-rebuild : ∀ keep bs → Sorted bs →
+    rebuild (filter keep bs) ≡ built (filter keep bs) (index start (filter keep bs))
+  filter-rebuild keep bs sorted = adds-sorted [] start (filter keep bs) (filter-sorted keep bs sorted)
+
+  -- … and so does `rebind` for the rebound ones.
+  rebind-rebuild : ∀ f bs → Sorted bs →
+    rebuild (mapv f bs) ≡ built (mapv f bs) (index start (mapv f bs))
+  rebind-rebuild f bs sorted = adds-sorted [] start (mapv f bs) (map-sorted f bs sorted)

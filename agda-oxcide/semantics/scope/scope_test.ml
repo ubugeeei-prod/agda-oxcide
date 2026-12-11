@@ -65,6 +65,55 @@ let () =
       require
         (Scope.is_conflicting (Scope.merge_fixity right5 broken))
         "then declared");
+  it "should filter and rebind as rebuilding the kept bindings would" (fun () ->
+      (* Conformance with `filter-rebuild` and `rebind-rebuild` in
+         scope.agda: compare with adding the bindings in increasing name
+         order to an empty scope. *)
+      let operator = fixity Mixfix.Left 6.0 in
+      let scope =
+        List.fold_left
+          (fun scope (name, value) ->
+            Scope.add scope name (entry ~fixity:operator value))
+          (Scope.empty ())
+          [
+            ("_+_", 1);
+            ("x", 2);
+            ("_+_+_", 3);
+            ("if_then_else_", 4);
+            ("_then_", 5);
+            ("y", 6);
+            ("_*_", 7);
+          ]
+      in
+      let rebuild bindings =
+        List.fold_left
+          (fun scope (name, entry) -> Scope.add scope name entry)
+          (Scope.empty ()) bindings
+      in
+      let same expected actual =
+        require
+          (Scope.Names.bindings expected.Scope.names
+           = Scope.Names.bindings actual.Scope.names
+          && Scope.Names.bindings expected.Scope.parts
+             = Scope.Names.bindings actual.Scope.parts)
+          "the derived scope differs from the rebuilt one"
+      in
+      let keep name (_ : int Scope.entry) = String.length name mod 2 = 1 in
+      same
+        (rebuild
+           (List.filter
+              (fun (name, entry) -> keep name entry)
+              (Scope.Names.bindings scope.Scope.names)))
+        (Scope.filter scope ~names:keep ~modules:(fun _ _ -> true));
+      let renumber name (entry : int Scope.entry) =
+        { entry with entity = entry.entity + String.length name }
+      in
+      same
+        (rebuild
+           (List.map
+              (fun (name, entry) -> (name, renumber name entry))
+              (Scope.Names.bindings scope.Scope.names)))
+        (Scope.rebind scope ~names:renumber ~modules:(fun _ inner -> inner)));
   it "should ensure that later bindings shadow earlier ones" (fun () ->
       let scope = Scope.add (Scope.empty ()) "x" (entry 1) in
       let scope = Scope.add scope "y" (entry 2) in
