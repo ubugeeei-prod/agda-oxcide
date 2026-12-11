@@ -332,6 +332,7 @@ module Inner where
       let modules = [ file ] in
       accepts ~modules
         {|
+open import Agda.Builtin.Reflection
 open import Param ℕ 3
 a : it ≡ 3
 a = refl
@@ -340,6 +341,8 @@ b = refl
 import Param Bool true as P
 c : P.it ≡ true
 c = refl
+copiedName : primShowQName (quote P.Inner.twice) ≡ "test.P.Inner.twice"
+copiedName = refl
 import Param
 d : Param.id ℕ 3 4 ≡ 4
 d = refl

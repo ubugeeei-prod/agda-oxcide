@@ -137,18 +137,46 @@ let register_copy e ~member ~copy =
     || Ids.mem e.session.not_projection_like member
   then Ids.replace e.session.not_projection_like copy ()
 
+(* A named application puts the copy in its new namespace. Renaming changes
+   the spelling in scope, while quotation shows the copied member's original
+   basename and its original nested module names. *)
+let copy_name e namespace depth spelling member =
+  match namespace with
+  | None -> spelling
+  | Some namespace ->
+      let original = (Core.global e.core member).name in
+      let rec start stop depth =
+        match String.rindex_from_opt original stop '.' with
+        | None -> 0
+        | Some dot when depth = 0 -> dot + 1
+        | Some dot -> start (dot - 1) (depth - 1)
+      in
+      let length = String.length original in
+      let first = start (length - 1) depth in
+      Core.charge e.core (String.length namespace + length - first + 1);
+      namespace ^ "." ^ String.sub original first (length - first)
+
+let copy_scope entity contents =
+  let rec scope depth (contents : entity Scope.t) =
+    Scope.rebind contents
+      ~names:(fun name (entry : entity Scope.entry) ->
+        { entry with entity = entity depth name entry.entity })
+      ~modules:(fun _ inner -> scope (depth + 1) inner)
+  in
+  scope 0 contents
+
 (* [R {{...}}], as upstream's [RecordModuleInstance]: each definition of
    [R] is copied with the last of the module's parameters, the record value
    for a record module, taken as an instance argument. The other parameters
    keep their binders. *)
-let instance_application e (ctx : ctx) token (contents : entity Scope.t)
-    (filtered : entity Scope.t) =
+let instance_application e namespace (ctx : ctx) token
+    (contents : entity Scope.t) (filtered : entity Scope.t) =
   match parameters contents with
   | None ->
       unsupported e token
         "applying a module that has no definition taking its parameters"
   | Some (_, prefix, count) ->
-      let rec entity name = function
+      let rec entity depth name = function
         | Global { id = member; prefix = member_prefix; parameters = wanted; _ }
           when wanted > 0 ->
             if member_prefix <> prefix || wanted <> count then
@@ -175,6 +203,7 @@ let instance_application e (ctx : ctx) token (contents : entity Scope.t)
                   Pi (binder, Core.quote e.core level domain, rest)
               | _ -> raise (Internal "module parameter telescope")
             in
+            let name = copy_name e namespace depth name member in
             let copy = add_function e ctx name (instance ctx.level 0 type_) in
             let rec bound count tree =
               if count = 0 then tree else bound (count - 1) (Bind tree)
@@ -194,27 +223,21 @@ let instance_application e (ctx : ctx) token (contents : entity Scope.t)
                 parameters = 0;
                 reexported = false;
               }
-        | Erased_alias member -> erase_alias (entity name member)
+        | Erased_alias member -> erase_alias (entity depth name member)
         | Notation notation ->
             Notation
               {
                 notation with
-                target = entity notation.target_name notation.target;
+                target = entity depth notation.target_name notation.target;
               }
         | other -> other
       in
-      let rec scope (contents : entity Scope.t) =
-        Scope.rebind contents
-          ~names:(fun name (entry : entity Scope.entry) ->
-            { entry with entity = entity name entry.entity })
-          ~modules:(fun _ inner -> scope inner)
-      in
-      scope filtered
+      copy_scope entity filtered
 
 (* [filtered] is what of [contents] the application is to give names to; the
    arguments are read against all of [contents]. *)
-let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
-    (contents : entity Scope.t) (filtered : entity Scope.t)
+let (apply @ portable) ~(apply_arguments @ local portable) ?namespace e
+    (ctx : ctx) token (contents : entity Scope.t) (filtered : entity Scope.t)
     (arguments : Parse.expr list) =
   if arguments <> [] then check_copy e token filtered;
   if arguments = [] then filtered
@@ -222,7 +245,7 @@ let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
     match arguments with
     | [ { form = Parse.Double_braces { form = Parse.Ellipsis; _ }; _ } ] -> true
     | _ -> false
-  then instance_application e ctx token contents filtered
+  then instance_application e namespace ctx token contents filtered
   else
     match parameters contents with
     | None ->
@@ -264,7 +287,7 @@ let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
         let rec bound count tree =
           if count = 0 then tree else bound (count - 1) (Bind tree)
         in
-        let rec entity name = function
+        let rec entity depth name = function
           | Global
               {
                 id = member;
@@ -292,6 +315,7 @@ let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
                 List.fold_left (instantiate_pi e) type_
                   (if count = supplied then values else take count values)
               in
+              let name = copy_name e namespace depth name member in
               let copy = add_function e ctx name (quote e ctx type_) in
               install e copy (bound ctx.level (Body term));
               register_copy e ~member ~copy;
@@ -339,19 +363,13 @@ let (apply @ portable) ~(apply_arguments @ local portable) e (ctx : ctx) token
                   parameters = wanted - count;
                   reexported;
                 }
-          | Erased_alias member -> erase_alias (entity name member)
+          | Erased_alias member -> erase_alias (entity depth name member)
           | Notation notation ->
               Notation
                 {
                   notation with
-                  target = entity notation.target_name notation.target;
+                  target = entity depth notation.target_name notation.target;
                 }
           | other -> other
         in
-        let rec scope (contents : entity Scope.t) =
-          Scope.rebind contents
-            ~names:(fun name (entry : entity Scope.entry) ->
-              { entry with entity = entity name entry.entity })
-            ~modules:(fun _ inner -> scope inner)
-        in
-        scope filtered
+        copy_scope entity filtered

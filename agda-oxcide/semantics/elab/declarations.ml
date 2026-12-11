@@ -11,9 +11,9 @@ open Records
 open Pragmas
 open Imports
 
-let apply_module e ctx token contents filtered arguments =
-  Applied_modules.apply ~apply_arguments:Expression.apply_arguments e ctx token
-    contents filtered arguments
+let apply_module ?namespace e ctx token contents filtered arguments =
+  Applied_modules.apply ~apply_arguments:Expression.apply_arguments ?namespace e
+    ctx token contents filtered arguments
 
 let ignore_anonymous _ _ = ()
 
@@ -255,6 +255,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
       in
       match opened_module e target with
       | Some contents ->
+          let namespace = text e name in
           let selected =
             if opened then contents
             else apply_directive e token contents directive
@@ -267,7 +268,8 @@ and declare_one e ctx (declaration : Parse.declaration) =
           in
           let applied =
             match params with
-            | [] -> apply_module e ctx token contents selected arguments
+            | [] ->
+                apply_module ~namespace e ctx token contents selected arguments
             | _ ->
                 (* The arguments of [M] may refer to this alias's own
                    parameters, which its members take first. *)
@@ -278,7 +280,8 @@ and declare_one e ctx (declaration : Parse.declaration) =
                   bind_parameters ~generalize:true ~patterns:true e ctx params
                 in
                 let applied =
-                  apply_module e inner token contents selected arguments
+                  apply_module ~namespace e inner token contents selected
+                    arguments
                 in
                 (* An argument to the target can determine the type of one
                    of the alias's own parameters. *)
@@ -288,7 +291,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
                 e.declared <- declared;
                 retag ctx.level applied
           in
-          let path = [ text e name ] in
+          let path = [ namespace ] in
           e.scope <- Scope.add_module e.scope path applied;
           if not e.private_ then
             e.exports <- Scope.add_module e.exports path applied;
@@ -363,9 +366,11 @@ and declare_one e ctx (declaration : Parse.declaration) =
               "an import with arguments needs open, or as and a name for the \
                applied module"
         | _, Some alias ->
-            let applied = apply_module e ctx token loaded loaded arguments in
-            bind
-              [ text e alias ]
+            let namespace = text e alias in
+            let applied =
+              apply_module ~namespace e ctx token loaded loaded arguments
+            in
+            bind [ namespace ]
               (if opened then applied
                else apply_directive e token applied directive);
             if opened then
