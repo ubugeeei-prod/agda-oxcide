@@ -2052,3 +2052,235 @@ module LevelAtoms where
 
   left-twice : Apart (Lvl.atoms twice-a) → Empty
   left-twice (f ∷ _) = f here
+
+----------------------------------------------------------------------
+-- Transport: the side condition of `transp A φ a` and the function rule
+-- of eval.ml's `transport`, over the vertex model of faces in
+-- `FaceSystems`. A specification proof about the rules, not about
+-- eval.ml.
+module TransportSide (V : Set) where
+  open FaceSystems using (Position; at0; at1; inside; Point; Face; holds; is0; is1; and)
+  open FaceClauses using
+    (Lit; lo; hi; sat; dnf; dnf-complete; witness; consistent; sat-consistent;
+     _∈ˡ_; ==-sound; and-left; and-right; trans)
+  open import Agda.Builtin.Nat using (_==_)
+
+  -- Checking a conjunction refines the context: each literal sends its
+  -- variable to an endpoint.
+  update : ℕ → Position → Point → Point
+  update i q p n with n == i
+  ... | true = q
+  ... | false = p n
+
+  refine : List Lit → Point → Point
+  refine [] p = p
+  refine (lo i ∷ σ) p = update i at0 (refine σ p)
+  refine (hi i ∷ σ) p = update i at1 (refine σ p)
+
+  is0-at0 : ∀ q → is0 q ≡ true → q ≡ at0
+  is0-at0 at0 _ = refl
+  is0-at0 at1 ()
+  is0-at0 inside ()
+
+  is1-at1 : ∀ q → is1 q ≡ true → q ≡ at1
+  is1-at1 at1 _ = refl
+  is1-at1 at0 ()
+  is1-at1 inside ()
+
+  -- At a point that satisfies a conjunction, refining by it changes nothing.
+  updated : ∀ (i : ℕ) (q : Position) {p′ : Point} (p : Point) (n : ℕ) → p i ≡ q → (∀ m → p′ m ≡ p m) → update i q p′ n ≡ p n
+  updated i q p n e r with n == i in c
+  ... | true with ==-sound n i c
+  ...   | refl = sym e
+  updated i q p n e r | false = r n
+
+  sat-refine : ∀ σ p → sat p σ ≡ true → ∀ n → refine σ p n ≡ p n
+  sat-refine [] p s n = refl
+  sat-refine (lo i ∷ σ) p s n =
+    updated i at0 {refine σ p} p n (is0-at0 (p i) (and-left _ _ s)) (sat-refine σ p (and-right _ _ s))
+  sat-refine (hi i ∷ σ) p s n =
+    updated i at1 {refine σ p} p n (is1-at1 (p i) (and-left _ _ s)) (sat-refine σ p (and-right _ _ s))
+
+  -- A line of types in a context: its value at a point of the context and
+  -- a position of the line variable.
+  Line : Set
+  Line = Point → Position → V
+
+  Extensional : Line → Set
+  Extensional A = ∀ {p p′} → (∀ n → p n ≡ p′ n) → ∀ q → A p q ≡ A p′ q
+
+  -- What rule (1) needs: wherever φ holds, the line is constant.
+  Constant : Face → Line → Set
+  Constant φ A = ∀ p → holds p φ ≡ true → ∀ q → A p q ≡ A p at0
+
+  -- What expression.ml checks: under each consistent conjunction of φ's
+  -- normal form, with the context refined, A at a fresh position is A i0.
+  Checked : Face → Line → Set
+  Checked φ A = ∀ {σ} → σ ∈ˡ dnf φ → consistent σ ≡ true →
+    ∀ p q → A (refine σ p) q ≡ A (refine σ p) at0
+
+  checked-constant : ∀ φ A → Extensional A → Checked φ A → Constant φ A
+  checked-constant φ A ext checked p h q with dnf-complete φ p h
+  ... | witness σ m s =
+    trans (sym (ext same q))
+      (trans (checked m (sat-consistent p σ s) p q) (ext same at0))
+    where
+      same = sat-refine σ p s
+
+  -- The converse direction is not needed for soundness: checking more
+  -- points than φ's can only refuse more lines.
+
+-- Casts along equal types, for the rules below.
+module TransportCasts where
+  back : {X Y : Set} → X ≡ Y → Y → X
+  back refl y = y
+
+  cong₁ : {X : Set} (F : X → Set) {x y : X} → x ≡ y → F x ≡ F y
+  cong₁ F refl = refl
+
+  trans₁ : {X Y Z : Set} → X ≡ Y → Y ≡ Z → X ≡ Z
+  trans₁ refl q = q
+
+  sym₁ : {X Y : Set} → X ≡ Y → Y ≡ X
+  sym₁ refl = refl
+
+  subst : {X : Set} (F : X → Set) {x y : X} → x ≡ y → F x → F y
+  subst F refl z = z
+
+-- The function rule. `tr` is transport along a line of types over one
+-- point of the context, where the face φ either holds or not. Its side
+-- condition asks the line to be constant where φ holds, and rule (1)
+-- returns the argument there, cast along that equality. A line is a
+-- family over the three positions of an interval variable; `_∨ₚ_` and
+-- `~ₚ_` are the Kleene operations on them.
+module TransportFunction
+  (tr : (A : FaceSystems.Position → Set) (φ : Bool) →
+    (φ ≡ true → ∀ q → A q ≡ A FaceSystems.at0) →
+    A FaceSystems.at0 → A FaceSystems.at1)
+  (rule-one : ∀ A φ (h : φ ≡ true) c x →
+    tr A φ c x ≡ TransportCasts.back (c h FaceSystems.at1) x)
+  where
+  open FaceSystems using (Position; at0; at1; inside; is1; or)
+  open TransportCasts
+
+  infixr 5 _∨ₚ_
+
+  _∨ₚ_ : Position → Position → Position
+  q ∨ₚ at0 = q
+  q ∨ₚ at1 = at1
+  at0 ∨ₚ inside = inside
+  at1 ∨ₚ inside = at1
+  inside ∨ₚ inside = inside
+
+  ~ₚ_ : Position → Position
+  ~ₚ at0 = at1
+  ~ₚ at1 = at0
+  ~ₚ inside = inside
+
+  at1-∨ : ∀ q → at1 ∨ₚ q ≡ at1
+  at1-∨ at0 = refl
+  at1-∨ at1 = refl
+  at1-∨ inside = refl
+
+  at0-∨ : ∀ q → at0 ∨ₚ q ≡ q
+  at0-∨ at0 = refl
+  at0-∨ at1 = refl
+  at0-∨ inside = refl
+
+  Side : (Position → Set) → Bool → Set₁
+  Side A φ = φ ≡ true → ∀ q → A q ≡ A at0
+
+  -- v i = transp (λ j → A (i ∨ ~ j)) (φ ∨ i) u. Its line runs from
+  -- A (i ∨ i1) = A i1, the type of u, to A (i ∨ i0) = A i, and its side
+  -- condition holds on φ ∨ i: on φ because A is constant there, and at
+  -- i = i1 because the line is A i1 throughout.
+  inner : ∀ A φ → Side A φ → ∀ i → Side (λ j → A (i ∨ₚ ~ₚ j)) (or (is1 i) φ)
+  inner A φ c at1 h q = cong₁ A (at1-∨ (~ₚ q))
+  inner A φ c at0 h q = trans₁ (c h (at0 ∨ₚ ~ₚ q)) (sym₁ (c h at1))
+  inner A φ c inside h q = trans₁ (c h (inside ∨ₚ ~ₚ q)) (sym₁ (c h at1))
+
+  v : ∀ A φ → Side A φ → A at1 → (i : Position) → A i
+  v A φ c u i = tr (λ j → A (i ∨ₚ ~ₚ j)) (or (is1 i) φ) (inner A φ c i) u
+
+  -- At i1 the face holds and v is u, so the result lands in B i1 u.
+  v-end : ∀ A φ c u → v A φ c u at1 ≡ u
+  v-end A φ c u = rule-one (λ j → A (at1 ∨ₚ ~ₚ j)) true refl (inner A φ c at1) u
+
+  -- At i0 the face is φ and the line runs backwards along A, so v i0 is
+  -- f's argument type.
+  v-start-face : ∀ φ → or (is1 at0) φ ≡ φ
+  v-start-face φ = refl
+
+  v-start-line : ∀ j → at0 ∨ₚ ~ₚ j ≡ ~ₚ j
+  v-start-line j = at0-∨ (~ₚ j)
+
+  Pi : (A : Position → Set) → ((q : Position) → A q → Set) → Position → Set
+  Pi A B q = (x : A q) → B q x
+
+  -- transp (λ i → (x : A i) → B i x) φ f u
+  --   = transp (λ i → B i (v i)) φ (f (v i0)), cast along v i1 = u.
+  -- The outer side condition is an input: on φ the line λ i → B i (v i)
+  -- must be constant.
+  pi-rule : ∀ A B φ (c : Side A φ) →
+    (∀ u → Side (λ i → B i (v A φ c u i)) φ) → Pi A B at0 → Pi A B at1
+  pi-rule A B φ c outer f u =
+    subst (B at1) (v-end A φ c u)
+      (tr (λ i → B i (v A φ c u i)) φ (outer u) (f (v A φ c u at0)))
+
+  -- Off φ the outer side condition is empty.
+  off-face : ∀ (L : Position → Set) → Side L false
+  off-face L ()
+
+  -- On φ the implementation's side condition is a judgmental equality, so
+  -- A is the constant line λ _ → T. Then v is u at every position, the
+  -- outer line is constant, and the function rule returns f: rule (3)
+  -- agrees with rule (1) on the function type, so substituting i1 for φ
+  -- after rule (3) fired gives what rule (1) gives.
+  constant-side : ∀ T → Side (λ _ → T) true
+  constant-side T h q = refl
+
+  v-constant : ∀ T u i → v (λ _ → T) true (constant-side T) u i ≡ u
+  v-constant T u at0 = rule-one (λ _ → T) true refl _ u
+  v-constant T u at1 = rule-one (λ _ → T) true refl _ u
+  v-constant T u inside = rule-one (λ _ → T) true refl _ u
+
+  cong : {X Y : Set} (g : X → Y) {x y : X} → x ≡ y → g x ≡ g y
+  cong g refl = refl
+
+  trans : {X : Set} {x y z : X} → x ≡ y → y ≡ z → x ≡ z
+  trans refl q = q
+
+  outer-constant : ∀ T (S : T → Set) u →
+    Side (λ i → S (v (λ _ → T) true (constant-side T) u i)) true
+  outer-constant T S u h q =
+    cong₁ S (trans (v-constant T u q) (sym (v-constant T u at0)))
+
+  cast-back : ∀ {T} (S : T → Set) {x y u : T} (f : (t : T) → S t)
+    (e0 : x ≡ u) (e1 : y ≡ u) →
+    subst S e1 (back (cong₁ S (trans e1 (sym e0))) (f x)) ≡ f u
+  cast-back S f refl refl = refl
+
+  pi-on-face : ∀ T (S : T → Set) (f : (x : T) → S x) u →
+    pi-rule (λ _ → T) (λ _ → S) true (constant-side T) (outer-constant T S) f u ≡ f u
+  pi-on-face T S f u =
+    trans
+      (cong (subst S (v-end (λ _ → T) true (constant-side T) u))
+        (rule-one (λ i → S (v (λ _ → T) true (constant-side T) u i)) true refl
+          (outer-constant T S u) (f (v (λ _ → T) true (constant-side T) u at0))))
+      (cast-back S f (v-constant T u at0) (v-end (λ _ → T) true (constant-side T) u))
+
+  -- Rule (2) on the parts gives rule (2) on a function type between
+  -- them: on a constant line with a constant codomain, the function rule
+  -- returns f whatever φ is. agx does not apply rule (2) to function
+  -- types directly; this shows that doing so would agree with rule (3).
+  subst-constant : ∀ {X : Set} (Y : Set) {x y : X} (e : x ≡ y) (z : Y) →
+    subst (λ _ → Y) e z ≡ z
+  subst-constant Y refl z = refl
+
+  pi-constant : ∀ T S φ (cT : Side (λ _ → T) φ) (cS : Side (λ _ → S) φ) →
+    (∀ ψ c x → tr (λ _ → T) ψ c x ≡ x) → (∀ c y → tr (λ _ → S) φ c y ≡ y) →
+    ∀ f u → pi-rule (λ _ → T) (λ _ _ → S) φ cT (λ _ → cS) f u ≡ f u
+  pi-constant T S φ cT cS two-T two-S f u =
+    trans (subst-constant S (v-end (λ _ → T) φ cT u) _)
+      (trans (two-S cS (f (v (λ _ → T) φ cT u at0)))
+        (cong f (two-T φ (inner (λ _ → T) φ cT at0) u)))
