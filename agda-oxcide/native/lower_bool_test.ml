@@ -263,6 +263,44 @@ module Shadow where
       | Error (Lower_bool.Unsupported "Boolean constructor representation") ->
           ()
       | _ -> fail "expected the constructor layout to be refused");
+  it "should refuse a constructor with a field or an entry of a record"
+    (fun () ->
+      let load = function
+        | "Agda.Builtin.Bool" ->
+            Check.Loaded
+              ( "Agda/Builtin/Bool.agda",
+                Source.of_string
+                  "module Agda.Builtin.Bool where\n\
+                   data Bool : Set where\n\
+                  \  false : Bool\n\
+                  \  true : Bool → Bool\n",
+                Check.No_library )
+        | _ -> Check.Missing
+      in
+      let source =
+        Source.of_string
+          "module altered where\n\
+           open import Agda.Builtin.Bool\n\
+           value : Bool\n\
+           value = false\n\
+           record Unit : Set where\n\
+           unit : Unit\n\
+           unit = record {}\n"
+      in
+      let checked =
+        match Check.run ~path:"altered.agda" ~load source with
+        | Ok checked -> checked
+        | Error diagnostic -> fail diagnostic.message
+      in
+      (match
+         Lower_bool.lower checked ~entry:(entry checked "altered.value")
+       with
+      | Error (Lower_bool.Unsupported "Boolean constructor representation") ->
+          ()
+      | _ -> fail "expected the constructor with a field to be refused");
+      match Lower_bool.lower checked ~entry:(entry checked "altered.unit") with
+      | Error (Lower_bool.Unsupported _) -> ()
+      | _ -> fail "expected a record entry to be refused");
   it "should stop lowering when a closed alias chain exceeds the visit limit"
     (fun () ->
       let text = Buffer.create 8_192 in

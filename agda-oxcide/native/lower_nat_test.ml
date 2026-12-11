@@ -161,6 +161,9 @@ wrapped a b = a + b
 wrapped-call : Nat
 wrapped-call = wrapped 1 2
 
+postulated-operand : Nat
+postulated-operand = unknown + 1
+
 bool : Bool
 bool = true
 |}
@@ -174,7 +177,14 @@ bool = true
       refused (Check.Hir.global_count checked);
       List.iter
         (fun name -> refused (entry checked ("rejected." ^ name)))
-        [ "unknown"; "before"; "wrapped"; "wrapped-call"; "bool" ]);
+        [
+          "unknown";
+          "before";
+          "wrapped";
+          "wrapped-call";
+          "postulated-operand";
+          "bool";
+        ]);
   it "should refuse a reordered constructor representation" (fun () ->
       let load = function
         | "Agda.Builtin.Nat" ->
@@ -204,6 +214,59 @@ data Nat : Set where
       match lower checked "altered.n" with
       | Error (Lower_nat.Unsupported "natural constructor representation") -> ()
       | _ -> fail "expected the constructor layout to be refused");
+  it "should refuse every other constructor shape of an overridden module"
+    (fun () ->
+      let layout constructors =
+        let load = function
+          | "Agda.Builtin.Nat" ->
+              Check.Loaded
+                ( "Agda/Builtin/Nat.agda",
+                  Source.of_string
+                    ("module Agda.Builtin.Nat where\n\
+                      open import Agda.Builtin.Bool\n\
+                      data Nat : Set where\n" ^ constructors),
+                  Check.No_library )
+          | "Agda.Builtin.Bool" ->
+              Check.Loaded
+                ( "Agda/Builtin/Bool.agda",
+                  Source.of_string
+                    "module Agda.Builtin.Bool where\n\
+                     data Bool : Set where\n\
+                    \  false true : Bool\n",
+                  Check.No_library )
+          | _ -> Check.Missing
+        in
+        let checked =
+          check ~load ~path:"altered.agda"
+            "module altered where\n\
+             open import Agda.Builtin.Nat\n\
+             n : Nat\n\
+             n = zero\n"
+        in
+        match lower checked "altered.n" with
+        | Error (Lower_nat.Unsupported "natural constructor representation") ->
+            ()
+        | _ -> fail ("expected the layout to be refused:\n" ^ constructors)
+      in
+      List.iter layout
+        [
+          "  zero : Nat\n  suc : {n : Nat} → Nat\n";
+          "  zero : Nat\n  suc : Bool → Nat\n";
+          "  zero : Nat\n  suc : (Bool → Nat) → Nat\n";
+          "  zero : Nat\n  successor : Nat → Nat\n";
+          "  zero : Nat\n  suc : Nat → Nat\n  other : Nat\n";
+        ]);
+  it "should refuse an entry of a record type" (fun () ->
+      let checked =
+        check ~path:"boxed.agda"
+          "module boxed where\n\
+           record Unit : Set where\n\
+           unit : Unit\n\
+           unit = record {}\n"
+      in
+      match lower checked "boxed.unit" with
+      | Error (Lower_nat.Unsupported _) -> ()
+      | _ -> fail "expected a record entry to be refused");
   it "should charge both application nodes at the exact visit budget" (fun () ->
       let text = Buffer.create 8_192 in
       Buffer.add_string text
