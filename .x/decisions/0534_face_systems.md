@@ -61,6 +61,59 @@ call leaves `holds p ?c.face = holds p (face c)` in Agda 2.8.0, while
 agx solves it. The proof passes the argument explicitly, so both
 checkers accept it. The divergence is reported to the main lane.
 
+## Systems as clauses, the `primPOr` chain, and path application
+
+The cubical lane asked for four lemmas about its representation: a system
+`λ { ψ₁ → t₁ ; … }` whose faces are conjunctions of literals `x = i0` and
+`x = i1`, agreement checked on every pair of clauses whose combined
+literals are consistent, the value `primPOr ψ₁ (ψ₂ ∨ …) (λ _ → t₁) rest`,
+the face-wise comparison of an unapplied `primPOr`, and `p @ r` reducing
+to the endpoints of p's type. Module `FaceClauses` of
+[`eval.agda`](../../agda-oxcide/semantics/core/eval.agda) proves the first
+three over `FaceSystems`, and module `PathEndpoints` the fourth.
+
+- `checked-coherent`: if every pair of clauses whose combined literals are
+  consistent has bodies equal at every point satisfying those literals,
+  the system is `Coherent`, so `restricts` applies to it.
+  `sat-consistent` shows why the inconsistent pairs may be skipped: a
+  conjunction that holds anywhere is consistent.
+- `por-φ1`, `por-φ0`, `por-ψ0`, `por-ψ1`: `por`, `primPOr` read at a
+  point, follows the four reductions `u` at `i = i1`, `v` at `i = i0`, `u`
+  at `j = i0`, and `v` at `j = i1`. The last needs u and v to agree where
+  both faces hold, which the clause check provides.
+- `chain-glue`: the right-nested chain equals `glue` on the same branches,
+  at every point and for every pair of face proofs.
+- `dnf-sound` and `dnf-complete`: a face holds at a point exactly when one
+  conjunction of its normal form does. Atoms are literals on variables,
+  which is what makes the normal form exact.
+- `facewise-sound`: if `w` agrees with u under every consistent
+  conjunction of φ's normal form, and with v under every one of ψ's, then
+  `w` equals `por φ ψ u v` as a partial element. `facewise-complete`: the
+  converse, given that u and v agree on the overlap.
+- `commute`: for well-formed terms, reducing `@` and then substituting an
+  endpoint for an interval variable denotes the same value as substituting
+  first. Well-formed asks that every application's path meet its
+  endpoints (the boundary check of a path lambda, or the typing of a path
+  variable) and that the argument's variable not be captured. `sub-val`
+  and `sub-line` show that substitution is updating the environment, and
+  `red-sound` that a step keeps the denotation. Module `Unchecked` gives
+  the counterexample without the boundary check: `(λ k → false) @ n` at a
+  path from true to false gives `true` when `n := i0` is substituted first
+  and `false` when the beta step comes first.
+
+Scope: bodies are modeled by their values at points, so "convertible
+under the combined assignment" is read as "equal at every point that
+satisfies it", and conversion is read as equal denotation. Path terms are
+first-order with named interval variables; the model omits types, levels,
+dependent lines, functions waiting for their interval argument, `hcomp`,
+`transp`, and `Glue`. These are specification proofs about the models,
+not refinement proofs of the cubical implementation.
+
+While checking these proofs, agx rejected `g y ≡ g z` for `y z : ⊤` of
+`Agda.Builtin.Unit`, which pinned Agda 2.8.0 accepts by eta for the unit
+record. `T-unique` matches both proofs as `tt` so both checkers accept it.
+The divergence is reported to the main lane.
+
 ## Scope
 
 This is a specification proof about the model. It does not model the De
