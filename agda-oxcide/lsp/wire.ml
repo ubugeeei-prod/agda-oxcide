@@ -33,12 +33,8 @@ let params (request : Json_rpc.request) =
   | None -> invalid "missing parameters"
 
 let bounded_text value =
-  let length = ref (min 4096 (String.length value)) in
-  if !length < String.length value then
-    while !length > 0 && Char.code value.[!length] land 0xc0 = 0x80 do
-      decr length
-    done;
-  if !length = String.length value then value else String.sub value 0 !length
+  let length = Utf8.prefix_length value ~limit:4096 in
+  if length = String.length value then value else String.sub value 0 length
 
 let point line character =
   object_ [ ("line", Json.int line); ("character", Json.int character) ]

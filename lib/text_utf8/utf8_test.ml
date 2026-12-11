@@ -188,4 +188,35 @@ let () =
           invalid_argument (fun () ->
               ignore (Utf8.encode_into output ~offset 0x10ffff));
           equal_string ~expected:"sentinel" (Bytes.to_string output))
-        [ -1; 7; max_int ])
+        [ -1; 7; max_int ]);
+  it "should cut a prefix only at a scalar boundary" (fun () ->
+      let texts =
+        [
+          "";
+          "abc";
+          "a\xc3\xa9";
+          "\xe7\x8c\xab\xe7\x8c\xab";
+          "\xf0\x9f\x98\x80!";
+          "\x80\x80";
+        ]
+      in
+      List.iter
+        (fun text ->
+          for limit = -1 to String.length text + 1 do
+            let cut = Utf8.prefix_length text ~limit in
+            let expected =
+              if limit >= String.length text then String.length text
+              else
+                let cut = ref (max 0 limit) in
+                while !cut > 0 && Char.code text.[!cut] land 0xc0 = 0x80 do
+                  decr cut
+                done;
+                !cut
+            in
+            equal_int ~expected cut;
+            if String.is_valid_utf_8 text then
+              require
+                (String.is_valid_utf_8 (String.sub text 0 cut))
+                "a valid text was cut inside a scalar"
+          done)
+        texts)

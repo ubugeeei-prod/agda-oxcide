@@ -66,12 +66,7 @@ type request = {
 }
 
 let one_line text =
-  let limit = ref (min 4096 (String.length text)) in
-  if !limit < String.length text then
-    while !limit > 0 && Char.code text.[!limit] land 0xc0 = 0x80 do
-      decr limit
-    done;
-  String.init !limit (fun index ->
+  String.init (Utf8.prefix_length text ~limit:4096) (fun index ->
       let byte = text.[index] in
       if Char.code byte < 32 || byte = '\x7f' then '?' else byte)
 

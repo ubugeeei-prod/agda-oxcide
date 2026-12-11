@@ -68,14 +68,9 @@ let continuation byte = Char.code byte land 0xc0 = 0x80
 (* At most 4096 bytes of [text], cut before a UTF-8 continuation byte and
    marked with an ellipsis when shortened. *)
 let clipped buffer text =
-  let length = ref (min 4096 (String.length text)) in
-  while
-    !length > 0 && !length < String.length text && continuation text.[!length]
-  do
-    decr length
-  done;
-  append_safe buffer text ~start:0 ~length:!length;
-  if !length < String.length text then Build.append buffer "…"
+  let length = Utf8.prefix_length text ~limit:4096 in
+  append_safe buffer text ~start:0 ~length;
+  if length < String.length text then Build.append buffer "…"
 
 let location buffer span =
   clipped buffer span.path;

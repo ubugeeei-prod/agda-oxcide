@@ -6,7 +6,7 @@
  (name wire)
  (public_name agx-lsp.wire)
  (modules wire)
- (libraries agx-json agx-json-rpc agx-text-index agx-workspace)
+ (libraries agx-json agx-json-rpc agx-text-index agx-text-utf8 agx-workspace)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 

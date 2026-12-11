@@ -5,6 +5,8 @@ storage without per-scalar allocation. Validate scalar/range bounds before write
 Bounds are checked before reading continuation bytes. Malformed input reports
 scalar -1 with width one, so syntax storage can preserve and diagnose each byte.
 The whitespace predicate uses the Unicode White_Space code points.
+`prefix_length` gives the longest prefix within a byte limit that does not end
+inside a scalar, for bounded diagnostics and protocol messages.
 
 Tests exhaust every valid scalar against the bundled standard encoder, compare
 seeded arbitrary byte sequences with its decoder, and reject overlong encodings,

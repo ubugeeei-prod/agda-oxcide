@@ -8,6 +8,7 @@
  (modes native)
  (libraries
   agx-text-source
+  agx-text-utf8
   agx-diag
   agx-json-rpc
   agx-parallel

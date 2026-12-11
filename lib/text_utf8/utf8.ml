@@ -63,6 +63,18 @@ let[@zero_alloc] is_space = function
 external load64 : (string[@local_opt]) -> int -> (int64[@local_opt]) @@ portable
   = "%caml_string_get64u"
 
+(* Back up over continuation bytes from the limit. A prefix of valid UTF-8
+   then ends on a scalar boundary; malformed input is cut no later. *)
+let[@zero_alloc strict] prefix_length (text @ local) ~limit =
+  let length = String.length text in
+  if limit >= length then length
+  else
+    let mutable cut = if limit < 0 then 0 else limit in
+    while cut > 0 && continuation (byte text cut) do
+      cut <- cut - 1
+    done;
+    cut
+
 let[@zero_alloc strict] valid (text @ local) =
   let length = String.length text in
   let last_word = length - 8 in

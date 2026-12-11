@@ -12,6 +12,12 @@ val decode : string @ local -> offset:int -> decoded
 val is_space : int -> bool [@@zero_alloc]
 val valid : string @ local -> bool [@@zero_alloc strict]
 
+val prefix_length : string @ local -> limit:int -> int
+[@@zero_alloc strict]
+(** The longest prefix of at most [limit] bytes that does not end inside a
+    scalar: the whole text when it fits, otherwise the limit moved back over
+    continuation bytes. *)
+
 val encode_into : bytes -> offset:int -> int -> int
 [@@zero_alloc]
 (** Write one validated scalar and return its byte width. Invalid scalars and
