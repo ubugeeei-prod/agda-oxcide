@@ -45,9 +45,9 @@ checking. Every Agda specification colocated in this repository is checked by
 agx itself as part of `./x check`, alongside upstream Agda.
 The native adapter constructs Cranelift IR in memory and supports verified
 JIT execution and host object output. It lowers bounded Boolean computations
-and closed natural-number arithmetic. `agx dump clif FILE` renders the official
-Cranelift dump for the checked module's `main` in that subset. General lowering
-and the `agx build` and `agx run` workflows remain open. [Native adapter](agda-oxcide/native/README.md)
+and closed natural-number arithmetic. `agx run FILE` executes a checked `main`
+in that subset and prints its result. `agx dump clif FILE` renders the official
+Cranelift IR for the same entry point. [Native adapter](agda-oxcide/native/README.md)
 Instance search resolves checked candidates in scope. Coinduction, reflection,
 and cubical features remain open. [Roadmap](agda-oxcide/roadmap.md)
 
