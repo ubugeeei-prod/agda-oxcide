@@ -355,6 +355,46 @@ main = copy 3
           ignore (run_with_exit ~environment:without_path ~input:good 4 args);
           require (not (Sys.file_exists output)) "failed link was published";
           equal_int ~expected:3 (Array.length (Sys.readdir directory))));
+  it "should publish exactly one executable when two builds share a destination"
+    (fun () ->
+      Exec.with_directory (fun directory ->
+          let output = Filename.concat directory "program" in
+          let build value =
+            let input =
+              Printf.sprintf
+                "open import Agda.Builtin.Nat\nmain : Nat\nmain = %d\n" value
+            in
+            let result =
+              Exec.run ~input [ executable; "build"; "-o"; output; "-" ]
+            in
+            (value, result.status, result.stderr)
+          in
+          let first = ref None in
+          let build_first () =
+            first := Some (try Ok (build 7) with error -> Error error)
+          in
+          let worker = Thread.create build_first () in
+          let second =
+            Fun.protect
+              ~finally:(fun () -> Thread.join worker)
+              (fun () -> build 42)
+          in
+          let value =
+            match (!first, second) with
+            | Some (Ok (value, Exec.Exited 0, _)), (_, Exec.Exited 4, _)
+            | Some (Ok (_, Exec.Exited 4, _)), (value, Exec.Exited 0, _) ->
+                value
+            | Some (Ok (_, _, first_error)), (_, _, second_error) ->
+                fail
+                  ("expected one publication error\n" ^ first_error
+                 ^ second_error)
+            | Some (Error error), _ -> raise error
+            | None, _ -> fail "first build did not finish"
+          in
+          let run = Exec.run [ output ] in
+          require (run.status = Exec.Exited 0) run.stderr;
+          equal_string ~expected:(Printf.sprintf "%d\n" value) run.stdout;
+          equal_int ~expected:1 (Array.length (Sys.readdir directory))));
   it "should enforce run input counts and source and typing budgets" (fun () ->
       let input = "open import Agda.Builtin.Nat\nmain : Nat\nmain = 42\n" in
       let bytes = String.length input in

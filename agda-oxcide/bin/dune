@@ -56,7 +56,7 @@
 (test
  (name agx_test)
  (modules agx_test)
- (libraries agx-exec agx-snap agx-test unix)
+ (libraries agx-exec agx-snap agx-test threads.posix unix)
  (deps
   .snap/check_diagnostics.snap
   .snap/clif_apple_aarch64.snap

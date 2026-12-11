@@ -269,3 +269,35 @@ same-batch-charge fresh cached available (input ∷ inputs) same
 -- Arguments are modelled as classified words and each file by its outcome
 -- and resource charge. The executable cases check option parsing and compare
 -- the actual verdicts and charges of cold and cached checks.
+
+------------------------------------------------------------------------
+-- A completed executable is published into an empty destination.
+
+record Destination : Set where
+  constructor destination
+  field
+    executable : Maybe ℕ
+    result : Outcome
+
+-- The destination is observed by the atomic link operation. A candidate
+-- represents an executable ready for publication on the destination volume.
+publish : (current candidate : Maybe ℕ) → Destination
+publish (just current) _ = destination (just current) io
+publish nothing nothing = destination nothing io
+publish nothing (just artifact) = destination (just artifact) success
+
+failed-link-leaves-empty : publish nothing nothing ≡ destination nothing io
+failed-link-leaves-empty = refl
+
+completed-link-publishes : ∀ artifact →
+  publish nothing (just artifact) ≡ destination (just artifact) success
+completed-link-publishes artifact = refl
+
+preserves-existing : ∀ current candidate →
+  publish (just current) candidate ≡ destination (just current) io
+preserves-existing current candidate = refl
+
+first-publication-wins : ∀ first later →
+  publish (Destination.executable (publish nothing (just first))) (just later)
+    ≡ destination (just first) io
+first-publication-wins first later = refl
