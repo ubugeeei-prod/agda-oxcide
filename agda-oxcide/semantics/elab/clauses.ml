@@ -447,8 +447,9 @@ and compile_normal e p row =
         let needs_hidden =
           (* Local declarations are checked before ordinary body checking
              can insert lambdas for the remaining hidden arguments. *)
-          (row.rhs.rewrites <> [] || row.rhs.node.withs <> []
-          || row.rhs.node.where_ <> None)
+          row.trailing = As_written
+          && (row.rhs.rewrites <> [] || row.rhs.node.withs <> []
+             || row.rhs.node.where_ <> None)
           &&
           match Core.force e.core p.target with
           | VPi (binder, _, _) -> binder.visibility <> Explicit
@@ -573,10 +574,15 @@ and introduce e p (first : row) =
               when matches_argument binder.visibility binder.name pattern ->
                 absorb { row with rest } (pattern.pattern, slot)
             | _ when binder.visibility <> Explicit -> row
-            | [] ->
-                fail e row.rhs.node.token
-                  "the clauses of one function need the same number of \
-                   arguments"
+            | [] -> (
+                match row.trailing with
+                | As_written ->
+                    {
+                      row with
+                      trailing =
+                        Forward { first_slot = slot; expected = p.target };
+                    }
+                | Forward _ -> row)
             | pattern :: _ ->
                 fail e pattern.origin "unexpected hidden argument pattern")
           p.rows
@@ -728,7 +734,7 @@ and finish_clause e p (row : row) =
     | _ -> None
   in
   match helper with
-  | None -> body e p ctx row.rhs
+  | None -> finish_rhs e p ctx row
   | Some helper ->
       let rec used (node : node) =
         node.used <- true;
@@ -749,6 +755,28 @@ and finish_clause e p (row : row) =
         fail e row.rhs.node.token
           "the checked clause does not have the branch's type";
       Body call
+
+and finish_rhs e p ctx (row : row) =
+  match row.trailing with
+  | As_written -> body e p ctx row.rhs
+  | Forward { first_slot; expected } ->
+      (* The clause returns a function. Give its body the original result
+         type and forward the slots that the case tree bound for other rows. *)
+      let rec suffix slots = function
+        | argument :: rest when argument.exposed_slot >= first_slot ->
+            suffix (argument.exposed_slot :: slots) rest
+        | prefix -> (slots, prefix)
+      in
+      let slots, exposed = suffix [] p.exposed in
+      let target = refresh e ctx expected in
+      let[@tail_mod_cons] rec forward level = function
+        | Body term ->
+            let apply term slot = App (term, Var (level - 1 - slot)) in
+            Body (List.fold_left apply term slots)
+        | Bound (term, next) -> Bound (term, forward (level + 1) next)
+        | _ -> raise (Internal "clause body introduced a case split")
+      in
+      forward ctx.level (body e { p with target; exposed } ctx row.rhs)
 
 and body e p ctx (rhs : rhs) =
   match rhs.rewrites with

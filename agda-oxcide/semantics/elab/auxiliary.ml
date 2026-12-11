@@ -49,6 +49,7 @@ let rewrite e p ctx (equation : Parse.expr) rhs =
                   bindings = !bindings;
                   dots = [];
                   rest = [];
+                  trailing = As_written;
                 };
               ])
       | _ -> raise (Internal "equality arguments"))
@@ -154,6 +155,7 @@ let with_ e p ctx (rhs : rhs) =
               bindings = !bindings;
               dots = [];
               rest = [];
+              trailing = As_written;
             }
           in
           let rec add index row = function
@@ -192,6 +194,7 @@ let with_ e p ctx (rhs : rhs) =
                   bindings = [];
                   dots = [];
                   rest = [];
+                  trailing = As_written;
                 }
               in
               let rec align row (exposed : exposed list)

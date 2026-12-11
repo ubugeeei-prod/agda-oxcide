@@ -140,12 +140,17 @@ type rhs = {
   inline_names : (string * int) list;
 }
 
+type trailing_arguments =
+  | As_written
+  | Forward of { first_slot : int; expected : value }
+
 type row = {
   rhs : rhs;
   active : (pattern * int) list;
   bindings : binding list;
   dots : (Parse.expr * int) list;
   rest : arg_pattern list;
+  trailing : trailing_arguments;
 }
 
 type exposed = {

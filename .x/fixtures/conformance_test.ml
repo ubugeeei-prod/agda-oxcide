@@ -150,11 +150,7 @@ let cases =
             ≟ _ .fst\n") );
     ( ".x/fixtures/git/standard_library/src/Data/Fin/Show.agda",
       [ ".x/fixtures/git/standard_library/src" ],
-      Check
-        (Error
-           ".x/fixtures/git/standard_library/src/Data/Nat/Show.agda:29:1: \
-            typing: the clauses of one function need the same number of \
-            arguments\n") );
+      Check (Ok 3) );
     ( ".x/fixtures/git/standard_library/src/Data/Graph/Acyclic.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 45) );
@@ -176,6 +172,9 @@ let cases =
         (Error
            ".x/fixtures/git/standard_library/src/Data/List/Relation/Binary/Permutation/Propositional/Properties.agda:100:5: \
             typing: unexpected token after a declaration\n") );
+    ( ".x/fixtures/git/standard_library/src/Data/Nat/Show.agda",
+      [ ".x/fixtures/git/standard_library/src" ],
+      Check (Ok 16) );
     ( ".x/fixtures/git/standard_library/src/Data/Product/Effectful/Right.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 83) );

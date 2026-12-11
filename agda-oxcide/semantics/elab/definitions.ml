@@ -146,6 +146,7 @@ let define_function e ctx id token nodes =
           bindings = [];
           dots = [];
           rest = node.patterns;
+          trailing = As_written;
         })
       nodes
   in

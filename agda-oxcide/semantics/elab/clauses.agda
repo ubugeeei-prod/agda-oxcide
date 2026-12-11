@@ -50,6 +50,22 @@ forced-name (at k) (at k) = k
 forced-name-β : forced-name (at zero) (at zero) ≡ zero
 forced-name-β = refl
 
+module TrailingArguments where
+  combine : ℕ → ℕ → ℕ
+  combine x zero = x
+  combine = λ x y → x + (y + y)
+
+  -- Both arguments reach the shorter clause in telescope order.
+  combine-β : combine 3 4 ≡ 11
+  combine-β = refl
+
+  certify : (n m : ℕ) → m ≡ m
+  certify n zero = refl
+  certify n = λ m → refl
+
+  certify-β : certify 3 4 ≡ refl
+  certify-β = refl
+
 private
   variable
     A : Set
