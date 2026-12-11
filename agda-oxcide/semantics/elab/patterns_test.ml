@@ -170,6 +170,16 @@ values = refl
          f \"\\q\" = 0\n\
          f _ = 1\n"
         "escape");
+  it "should refuse a pattern name that is a constructor and a synonym"
+    (fun () ->
+      (* Agda 2.8.0: "Ambiguous name c". Two constructors are resolved by
+         the type instead. *)
+      let opened second =
+        "module A where\n  data D : Set where\n    c : D\nmodule B where\n"
+        ^ second ^ "open A\nopen B\nf : A.D → ℕ\nf c = 0\n"
+      in
+      rejects (opened "  pattern c = 0\n") "ambiguous name";
+      accepts (opened "  data E : Set where\n    c : E\n"));
   it "should reject expressions that are not patterns" (fun () ->
       rejects "f : (ℕ → ℕ) → ℕ\nf (λ x → x) = 0\n" "this is not a pattern";
       rejects
