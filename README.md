@@ -57,6 +57,10 @@ Fresh source checks, median, against Agda 2.8.0 on the same Apple M2 Max:
 | `Data.List.Properties` | 0.66 | 75.47 |
 | `Categories.Morphism` | 0.15 | 17.27 |
 
+Release builds at `dd5fbe1` retire 23–33% fewer instructions than at `4cb7856`
+on six checks with equal outcomes, but a serial 12-module check peaks 63% higher.
+[Comparison](.x/bench/history/2026_12_11_session_performance_dd5fbe1/README.md)
+
 Conditions, samples, and more workloads are in the
 [benchmark history](.x/bench/README.md).
 
