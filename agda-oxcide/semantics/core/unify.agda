@@ -1090,3 +1090,110 @@ module ZeroSum where
   only-zero zero m _ = refl
   only-zero (suc x) m p with never-back x m p
   ... | ()
+
+------------------------------------------------------------------------
+-- The level order is complete on simple levels
+
+-- `LevelOrder` proves `leq` sound for every normal-form level and complete
+-- for closed ones. This section proves it complete for the levels of
+-- `Set n` and `Set (ℓ + k)`: a constant, or one variable plus an offset,
+-- the sorts that most datatype and index declarations use. On these,
+-- `leq a b` holds exactly when a ≤ b in every environment
+-- (`simple-complete` with `leq-sound`). `Holds` lists the cases: two
+-- constants in order, a constant at most the offset of a shifted
+-- variable, and one variable with a larger offset. A shifted variable is
+-- never below a constant, and two different variables are unordered;
+-- `order-holds` finds the environment that shows it. Levels with several
+-- variables, or a variable and a constant together, are not covered here.
+-- This is a specification of the algorithm on the model, not a proof
+-- about `unify.ml`.
+module LevelCompleteness where
+  open LevelOrder
+
+  data Simple : Lvl → Set where
+    constant : ∀ n → Simple (lvl n [])
+    shifted : ∀ x k → Simple (lvl 0 (atom x k ∷ []))
+
+  data Holds : Lvl → Lvl → Set where
+    nn : ∀ {c d} → c ≤ d → Holds (lvl c []) (lvl d [])
+    nx : ∀ {c y j} → c ≤ j → Holds (lvl c []) (lvl 0 (atom y j ∷ []))
+    xx : ∀ {x k j} → k ≤ j → Holds (lvl 0 (atom x k ∷ [])) (lvl 0 (atom x j ∷ []))
+
+  ≤ᵇ-complete : ∀ {m n} → m ≤ n → (m ≤ᵇ n) ≡ true
+  ≤ᵇ-complete z≤n = refl
+  ≤ᵇ-complete (s≤s p) = ≤ᵇ-complete p
+
+  -- The check accepts every pair that `Holds` relates.
+  holds-leq : ∀ {a b} → Holds a b → leq a b ≡ true
+  holds-leq (nn {c} {d} p) = leq-closed c d p
+  holds-leq (nx {zero} {y} {j} p) rewrite ==-refl y | ==-refl j = refl
+  holds-leq (nx {suc c} {y} {j} p)
+    rewrite ≤ᵇ-complete p | ==-refl y | ==-refl j = refl
+  holds-leq (xx {x} {k} {j} p)
+    rewrite ==-refl x | max-≤ p | ==-refl x | ==-refl j = refl
+
+  -- An environment that gives x the value v and every other variable 0.
+  pick : Bool → ℕ → ℕ
+  pick true v = v
+  pick false v = zero
+
+  at : ℕ → ℕ → Env
+  at x v y = pick (x == y) v
+
+  at-here : ∀ x v → at x v x ≡ v
+  at-here x v rewrite ==-refl x = refl
+
+  at-other : ∀ x y v → (x == y) ≡ false → at x v y ≡ zero
+  at-other x y v p rewrite p = refl
+
+  max-zero : ∀ c → max c zero ≡ c
+  max-zero zero = refl
+  max-zero (suc c) = refl
+
+  sem-shifted : ∀ x k ρ → sem (lvl 0 (atom x k ∷ [])) ρ ≡ ρ x + k
+  sem-shifted x k ρ = max-zero (ρ x + k)
+
+  ≤-≡ : ∀ {a b c d} → a ≡ b → c ≡ d → a ≤ c → b ≤ d
+  ≤-≡ refl refl p = p
+
+  not-suc-≤ : ∀ n → suc n ≤ n → Empty
+  not-suc-≤ zero ()
+  not-suc-≤ (suc n) (s≤s p) = not-suc-≤ n p
+
+  ≤-+-left : ∀ m k → m ≤ (m + k)
+  ≤-+-left zero k = z≤n
+  ≤-+-left (suc m) k = s≤s (≤-+-left m k)
+
+  absurd : {A : Set} → Empty → A
+  absurd ()
+
+  -- Two variables ordered in every environment are the same variable.
+  same-var : ∀ x y k j → (∀ v → (v + k) ≤ (at x v y + j)) → x ≡ y
+  same-var x y k j f = by-cases (x == y) refl
+    where
+      by-cases : ∀ b → (x == y) ≡ b → x ≡ y
+      by-cases true p = ==-sound x y p
+      by-cases false p =
+        absurd (not-suc-≤ j
+          (≤-trans (≤-+-left (suc j) k)
+            (≤-≡ refl (cong (λ n → n + j) (at-other x y (suc j) p)) (f (suc j)))))
+
+  -- The check's answers are the order's on simple levels.
+  order-holds : ∀ {a b} → Simple a → Simple b → (∀ ρ → sem a ρ ≤ sem b ρ) → Holds a b
+  order-holds (constant c) (constant d) f =
+    nn (≤-≡ (max-zero c) (max-zero d) (f (λ _ → zero)))
+  order-holds (constant c) (shifted y j) f =
+    nx (≤-≡ (max-zero c) (sem-shifted y j (λ _ → zero)) (f (λ _ → zero)))
+  order-holds (shifted x k) (constant d) f =
+    absurd (not-suc-≤ d (≤-trans (≤-+-left (suc d) k)
+      (≤-≡ (trans (sem-shifted x k (at x (suc d))) (cong (λ v → v + k) (at-here x (suc d))))
+        (max-zero d) (f (at x (suc d))))))
+  order-holds (shifted x k) (shifted y j) f
+    with same-var x y k j (λ v →
+      ≤-≡ (trans (sem-shifted x k (at x v)) (cong (λ w → w + k) (at-here x v)))
+        (sem-shifted y j (at x v)) (f (at x v)))
+  ... | refl = xx (≤-≡ (max-zero k) (max-zero j) (f (λ _ → zero)))
+
+  simple-complete : ∀ {a b} → Simple a → Simple b →
+    (∀ ρ → sem a ρ ≤ sem b ρ) → leq a b ≡ true
+  simple-complete sa sb f = holds-leq (order-holds sa sb f)
