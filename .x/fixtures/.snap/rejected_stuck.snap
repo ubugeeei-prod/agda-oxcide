@@ -1,3 +1,5 @@
+owned/rejected/stuck/abstraction_forget.agda:17:15: typing: false ≡ false !=< false ≡ true
+owned/rejected/stuck/abstraction_illtyped.agda:14:11: typing: x ≡ x !=< x ≡ t m
 owned/rejected/stuck/bool_eta.agda:13:11: typing: not (not b) ≡ not (not b) !=< not (not b) ≡ b
 owned/rejected/stuck/catchall_wrong.agda:14:11: typing: f n ≡ f n !=< f n ≡ false
 owned/rejected/stuck/conjunction_split.agda:13:11: typing: both x false ≡ both x false !=< both x false ≡ false
