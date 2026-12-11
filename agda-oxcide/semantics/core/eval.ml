@@ -508,7 +508,7 @@ and run st id tree env size arguments all =
       | [] -> VDef (id, spine_of all))
   | Bound (term, rest) ->
       run st id rest (eval st env term :: env) (size + 1) arguments all
-  | Unreachable -> VBlocked (id, spine_of all, rigid)
+  | Unreachable | Copattern _ -> VBlocked (id, spine_of all, rigid)
   | Split_literal { slot; cases; fallback } ->
       run_literal st id slot cases fallback env size arguments all
   | Split { slot; data; branches; _ } -> (
@@ -630,10 +630,36 @@ and project st record field projection =
   | VFlex _ | VBlocked _ -> (
       match force st record with
       | VFlex (meta, spine) -> VFlex (meta, EProj (field, projection) :: spine)
-      | VBlocked (id, spine, blocker) ->
-          VBlocked (id, EProj (field, projection) :: spine, blocker)
+      | VBlocked (id, spine, blocker) -> (
+          match
+            if blocker = rigid then project_copattern st id spine field
+            else None
+          with
+          | Some value -> value
+          | None -> VBlocked (id, EProj (field, projection) :: spine, blocker))
       | reduced -> project st reduced field projection)
   | _ -> raise (Internal "projected a value that is not a record")
+
+(* A definition by copatterns applied to all of its arguments is stuck until
+   it is projected; the projection runs the function of that field. *)
+and project_copattern st id spine field =
+  match st.globals.(id).definition with
+  | Function { tree = Some tree; _ } -> (
+      let rec reach tree = function
+        | [] -> (
+            match tree with Copattern { fields; _ } -> Some fields | _ -> None)
+        | EApp _ :: rest -> (
+            match tree with Bind tree -> reach tree rest | _ -> None)
+        | EProj _ :: _ -> None
+      in
+      match reach tree (List.rev spine) with
+      | Some fields when field < Iarray.length fields ->
+          tick st;
+          let auxiliary = Iarray.get fields field in
+          if auxiliary = erased then Some (VDef (erased, []))
+          else Some (apply_global st auxiliary (arguments_of spine))
+      | _ -> None)
+  | _ -> None
 
 and apply_elim st value = function
   | EApp argument -> apply st value argument

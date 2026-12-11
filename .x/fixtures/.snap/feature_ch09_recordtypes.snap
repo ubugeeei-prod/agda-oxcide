@@ -29,10 +29,10 @@ ex28_reject_recursive_without_directive	reject	rejected	ch09_recordtypes/ex28_re
 ex29_patterndirective_matching	accept	accepted
 ex30_reject_matching_without_patterndirective	reject	rejected	ch09_recordtypes/ex30_reject_matching_without_patterndirective.agda:17:6: typing: cannot match on the record HereditaryList: it has no eta-equality and no pattern directive
 ex31_redundant_patterndirective_warning	accept	accepted
-ex32_reject_copatterns_on_matchable	reject	unsupported	ch09_recordtypes/ex32_reject_copatterns_on_matchable.agda:21:3: typing: unsupported: a definition by projections of a record without eta-equality
-ex33_infinite_stream	accept	unsupported	ch09_recordtypes/ex33_infinite_stream.agda:14:3: typing: unsupported: coinductive records
-ex34_reject_matching_stream	reject	unsupported	ch09_recordtypes/ex34_reject_matching_stream.agda:10:3: typing: unsupported: coinductive records
-ex35_stream_eta_warning	accept	unsupported	ch09_recordtypes/ex35_stream_eta_warning.agda:11:3: typing: unsupported: coinductive records
+ex32_reject_copatterns_on_matchable	reject	rejected	ch09_recordtypes/ex32_reject_copatterns_on_matchable.agda:21:3: typing: Copattern matching is disabled for record Rec
+ex33_infinite_stream	accept	accepted
+ex34_reject_matching_stream	reject	rejected	ch09_recordtypes/ex34_reject_matching_stream.agda:17:10: typing: pattern matching on coinductive types is not allowed
+ex35_stream_eta_warning	accept	accepted
 ex36_superclass_instancefield	accept	rejected	ch09_recordtypes/ex36_superclass_instancefield.agda:19:11: typing: unexpected hidden argument
 ex37_reject_conflicting_instancefields	reject	rejected	ch09_recordtypes/ex37_reject_conflicting_instancefields.agda:21:11: typing: unexpected hidden argument
 ex38_overlappable_instancefields	accept	rejected	ch09_recordtypes/ex38_overlappable_instancefields.agda:20:11: typing: unexpected hidden argument

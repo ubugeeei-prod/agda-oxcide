@@ -8,7 +8,12 @@ open Patterns
    field becomes a function of its own over the arguments of [pair], and
    [pair] is the record's constructor applied to those functions. For a record
    with eta-equality that is the function the clauses describe, because every
-   value of the record is its constructor applied to its projections. *)
+   value of the record is its constructor applied to its projections.
+
+   A value of a coinductive record cannot be unfolded like that: it may be
+   infinite. Such a definition, as one of any record without eta, is a
+   [Copattern] leaf that stays stuck until it is projected, and the
+   projection runs the function of that field. *)
 
 type part = {
   auxiliary : int;
@@ -84,9 +89,13 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
         | _ -> not_a_record ())
     | _ -> not_a_record ()
   in
-  if not info.eta then
-    unsupported e head
-      "a definition by projections of a record without eta-equality";
+  let lazy_ = (not info.eta) || Ids.mem e.session.coinductive data in
+  (* A record that clauses can match on without eta could then tell a
+     value by copatterns from its constructor. *)
+  if lazy_ && not (Ids.mem e.session.unmatchable data) then
+    fail e head
+      (Printf.sprintf "Copattern matching is disabled for record %s"
+         (Core.short_name (Core.global e.core data).name));
   let arity = inner.level - ctx.level in
   let explicit =
     List.length
@@ -213,20 +222,32 @@ let plan e (ctx : ctx) id name head (clauses : (int * Parse.clause * lhs) list)
   in
   (* An irrelevant field holds the one erased value, whatever its clauses
      say; they are checked all the same. *)
-  let body = ref (Con info.constructors.(0)) in
-  Array.iteri
-    (fun index auxiliary ->
-      body :=
-        App
-          ( !body,
-            if irrelevant_field info index then Def Core.erased
-            else over (Def auxiliary) ))
-    auxiliaries;
-  let body = !body in
+  let leaf =
+    if lazy_ then
+      Copattern
+        {
+          record = data;
+          fields =
+            Iarray.init count (fun index ->
+                if irrelevant_field info index then Core.erased
+                else auxiliaries.(index));
+        }
+    else
+      let body = ref (Con info.constructors.(0)) in
+      Array.iteri
+        (fun index auxiliary ->
+          body :=
+            App
+              ( !body,
+                if irrelevant_field info index then Def Core.erased
+                else over (Def auxiliary) ))
+        auxiliaries;
+      Body !body
+  in
   let rec bound count tree =
     if count = 0 then tree else bound (count - 1) (Bind tree)
   in
-  install e id (bound inner.level (Body body));
+  install e id (bound inner.level leaf);
   List.sort
     (fun left right -> Int.compare left.first right.first)
     (List.init count (fun index ->

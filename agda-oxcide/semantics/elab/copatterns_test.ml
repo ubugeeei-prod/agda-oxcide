@@ -208,7 +208,34 @@ fst (mixed (suc n)) = n
 snd (mixed (suc n)) = false
 |}
         )
-        "unsupported: clauses of mixed both with and without a projection";
+        "unsupported: clauses of mixed both with and without a projection");
+  let guarded = "{-# OPTIONS --guardedness #-}\n" in
+  let stream =
+    {|
+record Stream (A : Set) : Set where
+  coinductive
+  field
+    hd : A
+    tl : Stream A
+open Stream
+|}
+  in
+  it "should ensure that a value without eta unfolds only when projected"
+    (fun () ->
+      accepts ~options:guarded
+        (stream
+       ^ {|
+repeat : {A : Set} → A → Stream A
+hd (repeat a) = a
+tl (repeat a) = repeat a
+a : hd (tl (repeat 3)) ≡ 3
+a = refl
+b : tl (repeat 3) ≡ repeat 3
+b = refl
+|}
+        );
+      (* Without eta a definition by projections is not its constructor
+         applied to its fields. *)
       rejects
         {|
 record Wrap : Set where
@@ -218,6 +245,53 @@ record Wrap : Set where
 open Wrap
 w : ℕ → Wrap
 unwrap (w n) = n
+a : unwrap (w 2) ≡ 2
+a = refl
+b : w 2 ≡ wrap 2
+b = refl
 |}
-        "unsupported: a definition by projections of a record without \
-         eta-equality")
+        "!=");
+  it "should ensure that only a call under a copattern is guarded" (fun () ->
+      rejects
+        (stream ^ "ones : Stream ℕ\nhd ones = 1\ntl ones = ones\n")
+        "termination checking failed for ones-tl";
+      (* The call must not be projected again or passed to a function. *)
+      List.iter
+        (fun clause ->
+          rejects ~options:guarded
+            (stream
+           ^ "id : {A : Set} → A → A\n\
+              id x = x\n\
+              bad : ℕ → Stream ℕ\n\
+              hd (bad n) = n\n" ^ clause)
+            "termination checking failed for bad-tl")
+        [ "tl (bad n) = tl (bad n)\n"; "tl (bad n) = id (bad n)\n" ];
+      (* A projection that does not return the record does not guard. *)
+      rejects ~options:guarded
+        {|
+record R : Set where
+  coinductive
+  field
+    a : ℕ
+    b : R
+open R
+f : ℕ → R
+a (f n) = a (f n)
+b (f n) = f n
+|}
+        "termination checking failed for f-a";
+      accepts ~options:guarded
+        (stream
+       ^ {|
+mutual
+  f : ℕ → Stream ℕ
+  hd (f n) = n
+  tl (f n) = g n
+  g : ℕ → Stream ℕ
+  g n = f (suc n)
+|}
+        ));
+  it "should ensure that no clause matches on a coinductive record" (fun () ->
+      rejects ~options:guarded
+        (stream ^ "f : Stream ℕ → ℕ\nf record { hd = h ; tl = t } = h\n")
+        "pattern matching on coinductive types is not allowed")

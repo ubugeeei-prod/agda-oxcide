@@ -399,6 +399,16 @@ let rec tree out depth indent (node @ shared) =
       line out indent;
       add out "}"
   | Unreachable -> add out "unreachable"
+  | Copattern { record; fields } ->
+      add out "copattern ";
+      def out record;
+      add out " [";
+      Iarray.iteri
+        (fun index field ->
+          if index > 0 then add out ", ";
+          def out field)
+        fields;
+      add out "]"
 
 let builtin (node : Core.builtin) =
   match node with

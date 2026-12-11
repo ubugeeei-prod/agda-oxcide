@@ -112,6 +112,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       let eta = ref None in
       let pattern = ref false in
       let inductive = ref false in
+      let coinductive = ref false in
       let fields = ref [] in
       let fielded = ref inner in
       let total = ref sort in
@@ -154,7 +155,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
                   if !eta = None then eta := Some (spelling = "eta-equality")
               | "inductive" -> inductive := true
               | "pattern" -> pattern := true
-              | "coinductive" -> unsupported e directive "coinductive records"
+              | "coinductive" -> coinductive := true
               | other -> unsupported e directive ("record directive " ^ other))
           | Parse.Block (Parse.Field, signatures) ->
               elaborate_pending ();
@@ -338,14 +339,25 @@ let record ~body:elaborate ~between e ctx token name params signature body =
       info.irrelevant <-
         Array.of_list
           (List.map (fun (_, (binder : binder), _) -> binder.irrelevant) fields);
-      Positivity.complete ~inductive:!inductive e token [| token |] id;
+      (* A coinductive record is declared recursive as well. *)
+      Positivity.complete
+        ~inductive:(!inductive || !coinductive)
+        e token [| token |] id;
       let recursive =
         List.exists (fun (_, _, term) -> mentions_global id term) fields
       in
-      info.eta <- (match !eta with Some eta -> eta | None -> not recursive);
+      (* A coinductive record has no eta: Agda ignores [eta-equality] on it
+         with a warning, as expanding an infinite value need not stop. Only
+         an ETA pragma turns eta on. No clause can match on it. *)
+      info.eta <-
+        (match !eta with
+        | _ when !coinductive -> false
+        | Some eta -> eta
+        | None -> not recursive);
+      if !coinductive then Ids.replace e.session.coinductive id ();
       (* Agda matches on a record with eta, one declared with [pattern],
          or a recursive one whose eta was not turned off explicitly. *)
-      if !eta = Some false && not !pattern then
+      if !coinductive || (!eta = Some false && not !pattern) then
         Ids.replace e.session.unmatchable id ();
       info.defined <- true;
       (* What follows the fields is the rest of the record's module. It is

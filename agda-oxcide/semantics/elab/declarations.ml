@@ -886,6 +886,8 @@ let lambda_reference e (ctx : ctx) id =
       visit ();
       match tree with
       | Unreachable -> ()
+      (* The functions of the fields take every capture. *)
+      | Copattern _ -> raise Keep
       | Body term -> inspect_clause inner term
       | Bind rest -> examine (inner + 1) rest
       | Bound (term, rest) ->
@@ -981,6 +983,7 @@ let lambda_reference e (ctx : ctx) id =
         visit ();
         match tree with
         | Unreachable -> Unreachable
+        | Copattern _ as tree -> tree
         | Body term -> Body (rename_clause inner term)
         | Bind rest -> Bind (rewrite (inner + 1) rest)
         | Bound (term, rest) ->

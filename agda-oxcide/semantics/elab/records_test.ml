@@ -513,9 +513,29 @@ record Pair′ (A B : Set) : Set where
 a : Pair′.swap (1 ,′ true) ≡ (true ,′ 1)
 a = refl
 |});
+  it "should ensure that a coinductive record has no eta" (fun () ->
+      let loop =
+        "record Loop : Set where\n\
+        \  coinductive\n\
+        \  eta-equality\n\
+        \  constructor delay\n\
+        \  field\n\
+        \    force : Loop\n\
+         open Loop\n"
+      in
+      (* Agda ignores the directive, with a warning. *)
+      rejects
+        (loop ^ "eta : (l : Loop) → l ≡ delay (force l)\neta l = refl\n")
+        "!=";
+      accepts
+        (loop
+       ^ "{-# ETA Loop #-}\n\
+          eta : (l : Loop) → l ≡ delay (force l)\n\
+          eta l = refl\n");
+      rejects ~options:"{-# OPTIONS --safe #-}\n"
+        (loop ^ "{-# ETA Loop #-}\n")
+        "Cannot use ETA pragma with safe flag.");
   it "should ensure that unsupported record features are named" (fun () ->
-      rejects "record R : Set where\n  coinductive\n  field\n    n : ℕ\n"
-        "unsupported";
       rejects "record R where\n  field\n    n : ℕ\n"
         "the record R has no signature";
       rejects "record R : Set\nx : ℕ\nx = 0\n" "missing definition of R")

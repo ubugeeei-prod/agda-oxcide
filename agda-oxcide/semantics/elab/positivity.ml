@@ -304,6 +304,12 @@ let check_group e start group =
         Iarray.iter (fun (_, subtree) -> scan_tree target subtree) cases;
         scan_tree target fallback
     | Unreachable -> ()
+    (* A definition by copatterns is what the functions of its fields are. *)
+    | Copattern { fields; _ } ->
+        Iarray.iter
+          (fun field ->
+            if field <> Core.erased then scan target (-1) Inside (Def field))
+          fields
   in
   (* Datatypes in definition order, so the first one is reported first. *)
   let ordered = List.sort compare (List.map (fun (id, _, _, _) -> id) group) in

@@ -208,7 +208,7 @@ record Coinductive (n : ℕ) : Set where
 bad : ∀ {n} → Coinductive n → n ≡ 1 → ⊥
 bad () refl
 |}
-        "unsupported: coinductive records";
+        "pattern matching on coinductive types is not allowed";
       rejects
         {|
 record Dependent (n : ℕ) : Set where

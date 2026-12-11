@@ -206,6 +206,7 @@ let rec value options flag =
 
 let safe options = value options Safe
 let without_k options = value options Without_k
+let guardedness options = value options Guardedness
 let postfix_projections options = value options Postfix_projections
 let qualified_instances options = value options Qualified_instances
 
@@ -432,9 +433,10 @@ let unsafe options =
 (* Settings whose effect agx implements, or which cannot change what is
    accepted. The display and interaction flags are those that Agda ignores
    when deciding whether an interface must be rechecked
-   ([recheckBecausePragmaOptionsChanged]). --sized-types and --guardedness
-   only enable constructs that agx refuses separately, and --exact-split adds
-   only benign warnings, which agx does not report. *)
+   ([recheckBecausePragmaOptionsChanged]). --sized-types only enables
+   constructs that agx refuses separately, termination checking reads
+   --guardedness, and --exact-split adds only benign warnings, which agx does
+   not report. *)
 let honoured = function
   | Safe | Without_k | Cubical_compatible | Sized_types | Guardedness
   | Exact_split | Postfix_projections | Show_implicit | Show_irrelevant

@@ -9,7 +9,7 @@ ex08_missing_projection	reject	rejected	ch24_copatterns/ex08_missing_projection.
 ex09_dependent_fields	accept	accepted
 ex10_dependent_mismatch	reject	rejected	ch24_copatterns/ex10_dependent_mismatch.agda:19:18: typing: 3 ≡ 3 !=< 3 ≡ 2
 ex11_nested_copatterns	accept	accepted
-ex12_stream	accept	unsupported	ch24_copatterns/ex12_stream.agda:11:3: typing: unsupported: coinductive records
-ex13_stream_unguarded	reject	unsupported	ch24_copatterns/ex13_stream_unguarded.agda:11:3: typing: unsupported: coinductive records
+ex12_stream	accept	accepted
+ex13_stream_unguarded	reject	rejected	ch24_copatterns/ex13_stream_unguarded.agda:20:1: typing: termination checking failed for stuck-tail: a recursive call does not decrease any argument
 ex14_eta_tuple_expression	accept	accepted
 ex15_ambiguous_projection	reject	rejected	ch24_copatterns/ex15_ambiguous_projection.agda:16:28: typing: cannot resolve the overloaded projection backward: its principal argument has type A, which is not a record type

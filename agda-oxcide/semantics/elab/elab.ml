@@ -84,6 +84,7 @@ let session ?max_steps ?max_depth () =
     seals = Ids.create 16;
     unfoldings = Ids.create 8;
     shown = [];
+    coinductive = Ids.create 8;
   }
 
 (* Definitions of the checked file itself, without its imports. *)
@@ -169,6 +170,7 @@ end = struct
       inline = Ids.copy state.inline;
       overlap = Ids.copy state.overlap;
       unmatchable = Ids.copy state.unmatchable;
+      coinductive = Ids.copy state.coinductive;
       kept_types = Ids.copy state.kept_types;
       generalized = Ids.copy state.generalized;
       seals = Ids.copy state.seals;

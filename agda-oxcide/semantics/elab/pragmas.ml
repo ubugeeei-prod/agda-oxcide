@@ -806,7 +806,28 @@ let pragma e token =
           match (Core.global e.core id).definition with
           | Function _ -> Ids.replace e.session.inline id ()
           | _ -> ())
+      | Some { entity = Constructors [ id ]; _ }
+        when match (Core.global e.core id).definition with
+             | Constructor { datatype; _ } ->
+                 Ids.mem e.session.coinductive datatype
+             | _ -> false ->
+          (* Agda turns a clause that returns such a constructor into
+             copattern clauses, which can make a call guarded. *)
+          unsupported e token "INLINE on a coinductive constructor"
       | _ -> ())
+  | [ "ETA"; name ] -> (
+      (* Eta for a coinductive record is unsafe: expanding a value of it
+         need not stop. Matching on the record stays forbidden. *)
+      match Scope.find e.scope name with
+      | Some { entity = Global { id; _ }; _ }
+        when Ids.mem e.session.coinductive id -> (
+          match datatype_of e id with
+          | Some info -> info.eta <- true
+          | None ->
+              fail e token
+                "ETA pragma is only applicable to coinductive records")
+      | _ -> fail e token "ETA pragma is only applicable to coinductive records"
+      )
   | ( "INLINE" | "NOINLINE" | "COMPILE" | "FOREIGN" | "DISPLAY" | "STATIC"
     | "WARNING_ON_USAGE" | "WARNING_ON_IMPORT" )
     :: _ ->

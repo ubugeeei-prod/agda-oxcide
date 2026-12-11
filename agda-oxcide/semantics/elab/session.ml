@@ -147,6 +147,10 @@ type session = {
   (* Records declared [no-eta-equality] without [pattern]: no clause can
      match on their constructor. *)
   unmatchable : unit Ids.t;
+  (* Coinductive records, and [∞] once SHARP is bound: they have no eta
+     unless an ETA pragma asks, no clause matches on them, and their
+     recursive projections guard corecursive calls. *)
+  coinductive : unit Ids.t;
   (* For a metavariable that stands for a generalizable variable: over how
      many variables it was made, and its type. Such a metavariable is never
      solved once it has become an argument, so its type cannot be read off

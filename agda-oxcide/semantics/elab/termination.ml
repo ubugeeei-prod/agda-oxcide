@@ -130,7 +130,7 @@ let occurs count index body =
 let rec inline_body count = function
   | Bind rest -> inline_body (count + 1) rest
   | Body body -> Some (count, body)
-  | Bound _ | Split _ | Split_literal _ | Unreachable -> None
+  | Bound _ | Split _ | Split_literal _ | Unreachable | Copattern _ -> None
 
 (* [kept] tells which arguments hold calls that must stay visible: a body
    that would drop such an argument is not substituted. *)
@@ -214,7 +214,7 @@ let rec tree_arity e core ~kept = function
           | None -> arity)
         0 branches
   | Body term -> body_arity e core ~kept term
-  | Unreachable -> 0
+  | Unreachable | Copattern _ -> 0
 
 let[@zero_alloc strict] rec group_member (id : int) (functions @ local) =
   match functions with
@@ -291,6 +291,88 @@ let structural_parameters e type_ =
   in
   Array.of_list (telescope 0 type_)
 
+(* Guardedness, as Agda checks it. A clause that defines a value by
+   copatterns under k recursive projections of coinductive records, such as
+   [tl (repeat a) = repeat a], may make a call that is eliminated by fewer
+   such projections: the difference is how far the call is guarded. Agda
+   adds it to every call matrix as one more parameter, compared only with
+   itself, and counts it as evidence of termination only under
+   --guardedness. A call in an argument of a function or a variable is not
+   guarded at all. *)
+
+let rec mentioned found = function
+  | Def id -> id :: found
+  | Var _ | Con _ | Meta _ | Lit _ | Sort (Omega _) -> found
+  | Lam (_, body) | Proj (body, _, _) | Sort (Universe body | Proposition body)
+    ->
+      mentioned found body
+  | Pi (_, domain, body) -> mentioned (mentioned found domain) body
+  | App (fn, argument) -> mentioned (mentioned found fn) argument
+
+(* Whether [target] is reached from [roots] through the types of the
+   constructors of datatypes and records. Agda's mutual block of a record
+   also looks through functions, so this finds a subset of it, and a
+   projection counts as recursive here only when Agda counts it too. *)
+let reaches e target roots =
+  let seen = Hashtbl.create 16 in
+  let rec visit = function
+    | [] -> false
+    | id :: rest ->
+        Core.tick e.core;
+        if id = target then true
+        else if Hashtbl.mem seen id then visit rest
+        else (
+          Hashtbl.replace seen id ();
+          match datatype_of e id with
+          | Some info ->
+              visit
+                (Array.fold_left
+                   (fun found constructor ->
+                     mentioned found (Core.global e.core constructor).type_)
+                   rest info.constructors)
+          | None -> visit rest)
+  in
+  visit roots
+
+let rec drop_pis count = function
+  | Pi (_, _, body) when count > 0 -> drop_pis (count - 1) body
+  | term -> term
+
+(* Whether a field is a recursive projection of a coinductive record, which
+   is what guards a call. [♭] always is. *)
+let coinductive_projection e record field =
+  Ids.mem e.session.coinductive record
+  && (builtin e "INFINITY" = Some record
+     ||
+     match datatype_of e record with
+     | Some info when field >= 0 && field < Array.length info.projections ->
+         let projection = Core.global e.core info.projections.(field) in
+         reaches e record
+           (mentioned [] (drop_pis (info.parameters + 1) projection.type_))
+     | _ -> false)
+
+(* An elimination of a call: an argument, or the projection of a field of a
+   record. *)
+type elimination = Apply of term | Project of int * int
+
+let rec copattern_of = function
+  | Bind rest -> copattern_of rest
+  | Copattern { record; fields } -> Some (record, fields)
+  | Body _ | Bound _ | Split _ | Split_literal _ | Unreachable -> None
+
+(* Whether a type ends in a datatype or a record. Without K, Agda does not
+   count the guardedness of a function whose result is not one. *)
+let ends_in_data e type_ =
+  let rec go level value =
+    Core.tick e.core;
+    match Core.force e.core value with
+    | VPi (_, _, closure) ->
+        go (level + 1) (Core.instantiate e.core closure (VRigid (level, [])))
+    | VDef (id, _) -> Option.is_some (datatype_of e id)
+    | _ -> false
+  in
+  go 0 type_
+
 (* Check a group of mutually recursive functions. Each recursive call found in
    a case-tree leaf is compared with the caller's parameter patterns; the call
    graph is then closed and inspected by the size-change library. *)
@@ -319,7 +401,7 @@ let check e group =
         Iarray.exists (fun (_, subtree) -> has_calls subtree) cases
         || has_calls fallback
     | Body term -> may_call functions term
-    | Unreachable -> false
+    | Unreachable | Copattern _ -> false
   in
   let arity id =
     match List.find_opt (fun (other, _, _, _) -> other = id) functions with
@@ -342,20 +424,87 @@ let check e group =
       (fun (_, _, (fn : function_), tree) -> fn.tree <- Some tree)
       functions
   in
+  (* A definition by copatterns is defined by the functions of its fields.
+     A call to it is a call to each of them, as Agda's clauses for those
+     fields are clauses of the one function. *)
+  let copatterns = Hashtbl.create 4 in
+  List.iter
+    (fun (id, _, _, tree) ->
+      match copattern_of tree with
+      | Some found -> Hashtbl.replace copatterns id found
+      | None -> ())
+    functions;
+  let parents = Hashtbl.create 4 in
+  Hashtbl.iter
+    (fun id (record, fields) ->
+      Iarray.iteri
+        (fun field auxiliary ->
+          if auxiliary <> Core.erased then
+            Hashtbl.replace parents auxiliary (id, record, field))
+        fields)
+    copatterns;
+  let rec leaves id =
+    match Hashtbl.find_opt copatterns id with
+    | None -> if group_member id functions then [ id ] else []
+    | Some (_, fields) ->
+        Iarray.fold_right
+          (fun auxiliary found ->
+            if auxiliary = Core.erased then found else leaves auxiliary @ found)
+          fields []
+  in
+  (* How many recursive coinductive projections define a function, and the
+     function whose type Agda reads for it. *)
+  let rec depth id =
+    match Hashtbl.find_opt parents id with
+    | None -> (0, id)
+    | Some (parent, record, field) ->
+        let count, root = depth parent in
+        ( (if coinductive_projection e record field then count + 1 else count),
+          root )
+  in
+  let guarded_group =
+    Options.guardedness e.options
+    && List.exists (fun (id, _, _, _) -> fst (depth id) > 0) functions
+  in
+  (* The guardedness of a call from [caller] that is eliminated by
+     [projections] recursive coinductive projections. *)
+  let corner ~guarded caller projections =
+    if not guarded_group then None
+    else
+      let count, root = depth caller in
+      if
+        (not guarded)
+        || Options.without_k e.options
+           && not (ends_in_data e (Core.global core root).type_value)
+      then Some Unknown
+      else
+        let difference = count - projections in
+        Some
+          (if difference > 0 then Lt else if difference = 0 then Le else Unknown)
+  in
   let graph = Size_change.create () in
-  let record caller parameters size callee arguments =
+  let record ~corner caller parameters size callee arguments =
     let arguments = Array.of_list arguments in
     let parameters = Array.of_list parameters in
-    let rows = arity callee and columns = Array.length parameters in
     let counts =
       match List.assoc_opt caller structural with
       | Some (Some structural) ->
           fun column -> column < Array.length structural && structural.(column)
       | Some None | None -> fun _ -> true
     in
-    let relation row column =
+    let shift = if corner = None then 0 else 1 in
+    let rows = arity callee + shift
+    and columns = Array.length parameters + shift in
+    let base row column =
       if row >= Array.length arguments || not (counts column) then Unknown
       else compare_size core size arguments.(row) parameters.(column)
+    in
+    let relation row column =
+      if row < shift || column < shift then
+        match corner with
+        | Some order when row = 0 && column = 0 -> order
+        | _ -> Unknown
+      else base (row - shift) (column - shift)
     in
     let matrix =
       if Size_change.uses_dense_rows ~rows ~columns then
@@ -365,7 +514,7 @@ let check e group =
            parameter. Every other parameter keeps the complete comparison. *)
         let variables = Hashtbl.create columns in
         let other = ref [] in
-        for column = columns - 1 downto 0 do
+        for column = Array.length parameters - 1 downto 0 do
           match Core.force core parameters.(column) with
           | _ when not (counts column) -> ()
           | VRigid (level, []) ->
@@ -376,28 +525,36 @@ let check e group =
           | _ -> other := column :: !other
         done;
         Size_change.matrix_rows ~rows ~columns (fun row emit ->
-            if row < Array.length arguments then
-              let related =
-                match Core.force core arguments.(row) with
-                | VRigid (level, _) ->
-                    Option.value ~default:[] (Hashtbl.find_opt variables level)
-                | _ -> []
-              in
-              let rec merge left right =
-                match (left, right) with
-                | col :: next, [] ->
-                    emit col Le;
-                    merge next []
-                | col :: next, head :: _ when col < head ->
-                    emit col Le;
-                    merge next right
-                | _, col :: next ->
-                    let order = relation row col in
-                    if order <> Unknown then emit col order;
-                    merge left next
-                | [], [] -> ()
-              in
-              merge related !other [@nontail])
+            if row < shift then
+              match corner with
+              | Some order when order <> Unknown -> emit 0 order
+              | _ -> ()
+            else
+              let row = row - shift in
+              let emit column order = emit (column + shift) order in
+              if row < Array.length arguments then
+                let related =
+                  match Core.force core arguments.(row) with
+                  | VRigid (level, _) ->
+                      Option.value ~default:[]
+                        (Hashtbl.find_opt variables level)
+                  | _ -> []
+                in
+                let rec merge left right =
+                  match (left, right) with
+                  | col :: next, [] ->
+                      emit col Le;
+                      merge next []
+                  | col :: next, head :: _ when col < head ->
+                      emit col Le;
+                      merge next right
+                  | _, col :: next ->
+                      let order = base row col in
+                      if order <> Unknown then emit col order;
+                      merge left next
+                  | [], [] -> ()
+                in
+                merge related !other [@nontail])
     in
     Size_change.add graph ~caller ~callee matrix
   in
@@ -415,7 +572,9 @@ let check e group =
   in
   (* Keep variables, constructors, solved metas, and canonical projections.
      The opaque fallback prevents an ordinary function call such as
-     [pred (suc n)] from contributing evidence about [n]. *)
+     [pred (suc n)] from contributing evidence about [n]. Forcing a
+     coinductive value does not make it smaller, so the projections of a
+     coinductive record are opaque too. *)
   let opaque = Core.eval core [] (Def Core.erased) in
   let canonical_projection id =
     match Ids.find_opt e.session.fields id with
@@ -430,7 +589,8 @@ let check e group =
               irrelevant;
               _;
             }
-          when field >= 0
+          when (not (Ids.mem e.session.coinductive record))
+               && field >= 0
                && field < Array.length projections
                && field < Array.length irrelevant
                && projections.(field) = id
@@ -520,36 +680,128 @@ let check e group =
         may_call functions (solved (size + depth) (rigid 0 env) argument))
       16 term
   in
-  (* [parameters] are the caller's parameter patterns as values. *)
-  let rec calls caller parameters env size term =
+  let guarding = Hashtbl.create 4 in
+  let guarding record field =
+    match Hashtbl.find_opt guarding (record, field) with
+    | Some answer -> answer
+    | None ->
+        let answer = coinductive_projection e record field in
+        Hashtbl.replace guarding (record, field) answer;
+        answer
+  in
+  (* The head of a term and its eliminations in order. A projection is an
+     elimination of its record whether it is written as a projection or as
+     the application of the projection function. *)
+  let rec view term =
+    let head, arguments = Core.spine_view [] term in
+    let applied = List.map (fun argument -> Apply argument) arguments in
+    match head with
+    | Proj (record, field, projection) ->
+        let owner =
+          match Ids.find_opt e.session.fields projection with
+          | Some (owner, _) -> owner
+          | None -> -1
+        in
+        let head, eliminations = view record in
+        (head, eliminations @ (Project (owner, field) :: applied))
+    | Def projection -> (
+        match Ids.find_opt e.session.fields projection with
+        | Some (owner, field) -> (
+            match datatype_of e owner with
+            | Some info when List.length arguments > info.parameters ->
+                let receiver = List.nth arguments info.parameters in
+                let rest =
+                  List.filteri (fun i _ -> i > info.parameters) arguments
+                in
+                let head, eliminations = view receiver in
+                ( head,
+                  eliminations
+                  @ Project (owner, field)
+                    :: List.map (fun argument -> Apply argument) rest )
+            | _ -> (head, applied))
+        | None -> (head, applied))
+    | _ -> (head, applied)
+  in
+  (* [parameters] are the caller's parameter patterns as values. [guarded]
+     is false in an argument of a function or a variable. *)
+  let rec calls ~guarded caller parameters env size term =
     match term with
     | (App _ | Def _ | Meta _) when inlined env size term != term ->
-        calls caller parameters env size (inlined env size term)
+        calls ~guarded caller parameters env size (inlined env size term)
+    | (App _ | Def _ | Meta _ | Proj _) when guarded_group -> (
+        let head, eliminations = view term in
+        let arguments =
+          List.filter_map
+            (function Apply argument -> Some argument | Project _ -> None)
+            eliminations
+        in
+        match head with
+        | Def callee when group_member callee functions ->
+            let projections =
+              List.fold_left
+                (fun count -> function
+                  | Project (record, field) when guarding record field ->
+                      count + 1
+                  | _ -> count)
+                0 eliminations
+            in
+            let corner = corner ~guarded caller projections in
+            let shaped = List.map (shape env) arguments in
+            List.iter
+              (fun leaf ->
+                record ~corner caller (Lazy.force parameters) size leaf shaped)
+              (leaves callee);
+            List.iter
+              (calls ~guarded:false caller parameters env size)
+              arguments
+        | Meta _ ->
+            let expanded = Core.quote core size (Core.eval core env term) in
+            if meta_free expanded then
+              calls ~guarded caller parameters (identity size) size expanded
+        | Con _ ->
+            List.iter (calls ~guarded caller parameters env size) arguments
+        | Def _ | Var _ ->
+            List.iter
+              (calls ~guarded:false caller parameters env size)
+              arguments
+        | _ ->
+            calls ~guarded:false caller parameters env size head;
+            List.iter
+              (calls ~guarded:false caller parameters env size)
+              arguments)
     | App _ | Def _ | Meta _ -> (
         let head, arguments = Core.spine_view [] term in
         match head with
         | Def callee when group_member callee functions ->
-            record caller (Lazy.force parameters) size callee
-              (List.map (shape env) arguments);
-            List.iter (calls caller parameters env size) arguments
+            List.iter
+              (fun leaf ->
+                record ~corner:None caller (Lazy.force parameters) size leaf
+                  (List.map (shape env) arguments))
+              (leaves callee);
+            List.iter (calls ~guarded caller parameters env size) arguments
         | Meta _ ->
             (* A solved metavariable may hide calls: inspect its value,
                    which is a term over the variables in scope. *)
             let expanded = Core.quote core size (Core.eval core env term) in
             if meta_free expanded then
-              calls caller parameters (identity size) size expanded
-        | Def _ -> List.iter (calls caller parameters env size) arguments
+              calls ~guarded caller parameters (identity size) size expanded
+        | Def _ ->
+            List.iter (calls ~guarded caller parameters env size) arguments
         | _ ->
-            calls caller parameters env size head;
-            List.iter (calls caller parameters env size) arguments)
+            calls ~guarded caller parameters env size head;
+            List.iter (calls ~guarded caller parameters env size) arguments)
     | Lam (_, body) ->
-        calls caller parameters (VRigid (size, []) :: env) (size + 1) body
+        calls ~guarded caller parameters
+          (VRigid (size, []) :: env)
+          (size + 1) body
     | Pi (_, domain, body) ->
-        calls caller parameters env size domain;
-        calls caller parameters (VRigid (size, []) :: env) (size + 1) body
-    | Proj (record, _, _) -> calls caller parameters env size record
+        calls ~guarded caller parameters env size domain;
+        calls ~guarded caller parameters
+          (VRigid (size, []) :: env)
+          (size + 1) body
+    | Proj (record, _, _) -> calls ~guarded caller parameters env size record
     | Sort (Universe level | Proposition level) ->
-        calls caller parameters env size level
+        calls ~guarded:false caller parameters env size level
     | Var _ | Con _ | Lit _ | Sort (Omega _) -> ()
   in
   (* Compare the original branch's parameters when a recursive call is found.
@@ -584,7 +836,7 @@ let check e group =
     | Bound (term, rest) ->
         walk caller rest (shape env term :: env) (size + 1) parameters
           ((term, size) :: lets)
-    | Unreachable -> ()
+    | Unreachable | Copattern _ -> ()
     | Body term -> (
         match inlined env size term with
         | Lam (_, body) ->
@@ -612,11 +864,13 @@ let check e group =
             List.iter
               (fun (bound, level) ->
                 if may_call functions bound then
-                  calls caller parameters
+                  (* Agda substitutes the definition where it is used, maybe
+                     in an argument, so its calls are not taken as guarded. *)
+                  calls ~guarded:false caller parameters
                     (Context.drop (size - level) env)
                     size bound)
               used;
-            calls caller parameters env size term)
+            calls ~guarded:true caller parameters env size term)
     | Split_literal { cases; fallback; _ } ->
         (* Strings and characters have no constructor fields to descend into. *)
         Iarray.iter

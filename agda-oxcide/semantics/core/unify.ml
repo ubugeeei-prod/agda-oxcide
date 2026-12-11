@@ -350,6 +350,7 @@ and constructor_headed st id =
     | Bind rest -> leaves rest (VRigid (size, []) :: env) (size + 1)
     | Bound (term, rest) -> leaves rest (eval st env term :: env) (size + 1)
     | Unreachable -> true
+    | Copattern _ -> false
     | Split_literal { cases; fallback; _ } ->
         leaves fallback env size
         && Iarray.for_all

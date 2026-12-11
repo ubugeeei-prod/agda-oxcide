@@ -185,10 +185,30 @@ constructors and its eta-equality. Switching scope discloses and withholds
 the definitions; evaluation does not ask.
 [Abstract and opaque definitions](../../../.x/decisions/0486_abstract_and_opaque_definitions.md)
 
+## Coinduction
+
+A `coinductive` record has no eta-equality: Agda ignores `eta-equality` on it,
+and only the unsafe `ETA` pragma turns eta on. No clause can match on its
+constructor. A function defined by the fields of a record without eta,
+coinductive or not, is a `Copattern` leaf in the case tree: it stays stuck
+until it is projected, and the projection runs the function of that field.
+A record that clauses can match on without eta refuses such definitions, as
+Agda does.
+
+Termination checking follows Agda's guardedness. Each call matrix gets one
+more parameter: the number of recursive coinductive projections that define
+the caller less those that eliminate the call. A call in an argument of a
+function or a variable is not guarded at all, and a call to a definition by
+copatterns is a call to each function of its fields. The extra parameter is
+evidence of termination only under `--guardedness`. Forcing a coinductive
+value does not make it structurally smaller.
+[Coinduction](../../../.x/decisions/0494_coinduction.md)
+
 ## Not implemented
 
-Generalization over instance arguments, erasure quantities, coinduction, definitions by projection
-for records without eta-equality or mixed with ordinary clauses, sized types,
+Generalization over instance arguments, erasure quantities, musical
+coinduction, copattern-matching lambdas, `INLINE` on a coinductive
+constructor, definitions by projection mixed with ordinary clauses, sized types,
 declarations between record fields, natural literal patterns above 256,
 floating-point literals, overlapping instance fields, reflection, rewriting
 rules, and cubical features. Each is an explicit error. String and character

@@ -31,6 +31,7 @@ val incompatible_import : current:t -> imported:t -> string -> string option
 
 val safe : t -> bool
 val without_k : t -> bool
+val guardedness : t -> bool
 val postfix_projections : t -> bool
 
 val qualified_instances : t -> bool

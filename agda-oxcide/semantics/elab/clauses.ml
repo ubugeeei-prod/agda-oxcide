@@ -699,6 +699,8 @@ and split e p (row : row) variable absurd token =
       fail e token
         ("cannot split on abstract data type "
         ^ Core.short_name (Core.global e.core data).name)
+  | Some (data, _) when Ids.mem e.session.coinductive data ->
+      fail e token "pattern matching on coinductive types is not allowed"
   | Some (data, _) when (not absurd) && Ids.mem e.session.unmatchable data ->
       fail e token
         ("cannot match on the record "

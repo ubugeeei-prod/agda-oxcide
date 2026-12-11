@@ -5,7 +5,7 @@ ex04_letbound_recordtype_match	accept	accepted
 ex05_sequential_letbindings	accept	accepted
 ex06_letbindings_substituted	accept	accepted
 ex07_letbinding_recordpattern	accept	accepted
-ex08_reject_letbinding_infinite_recordtype	reject	unsupported	ch10_letandwhere/ex08_reject_letbinding_infinite_recordtype.agda:12:3: typing: unsupported: coinductive records
+ex08_reject_letbinding_infinite_recordtype	reject	rejected	ch10_letandwhere/ex08_reject_letbinding_infinite_recordtype.agda:19:18: typing: a pattern binder needs the constructor of a record with eta
 ex09_letbinding_opens_namespace	accept	accepted
 ex10_whereblock_definitions	accept	accepted
 ex11_reject_signature_binder_whereblock	reject	rejected	ch10_letandwhere/ex11_reject_signature_binder_whereblock.agda:14:21: typing: not in scope: A
