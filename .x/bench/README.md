@@ -209,6 +209,8 @@ The [application allocation comparison](history/2026_12_11_application_allocatio
 measures temporary evaluator allocation and its effect on standard-library checks.
 The [natural helper comparison](history/2026_12_11_natural_helpers/README.md)
 measures literal division and modulo through the native checker.
+The [level quotation comparison](history/2026_12_11_level_quotation/README.md)
+measures maximum construction and checks the release CLI on three standard-library modules.
 
 ## Continuous collection
 

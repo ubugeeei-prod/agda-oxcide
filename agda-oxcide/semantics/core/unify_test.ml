@@ -614,6 +614,33 @@ let () =
       in
       mismatch (fun () -> Unify.equate st 0 term expected);
       require (not (meta_solved st duplicate)) "ambiguous projection was chosen");
+  it "should postpone projection of a kept parameter outside its allowed scope"
+    (fun () ->
+      let check ~older ~kept_result ~supplied =
+        let st = create ~max_steps:1024 () in
+        let first = fresh_meta st and second = fresh_meta st in
+        let parameter, family =
+          if older then (first, second) else (second, first)
+        in
+        keep_meta st parameter;
+        freeze_meta st parameter;
+        if kept_result then keep_meta st family;
+        let parameter = VFlex (parameter, []) in
+        let literal = EApp (VLit (Nat 1)) in
+        let arguments =
+          if supplied then [ literal; EApp parameter ] else [ literal ]
+        in
+        let call = VFlex (family, arguments) in
+        let expected =
+          if older && (not kept_result) && supplied then Unify.Fits
+          else Unify.Waits
+        in
+        assert_eq ~expected (Unify.probe_equate st 0 call parameter)
+      in
+      check ~older:true ~kept_result:false ~supplied:true;
+      check ~older:false ~kept_result:false ~supplied:true;
+      check ~older:true ~kept_result:true ~supplied:true;
+      check ~older:true ~kept_result:false ~supplied:false);
   it "should ensure that a frozen metavariable is not solved" (fun () ->
       let st = create () in
       let meta = fresh_meta st in
@@ -767,6 +794,26 @@ let () =
       require
         (Unify.convertible st 2 hole choice)
         "the wrong choice was inferred");
+  it
+    "should wait for both blocked literal matches before comparing their \
+     results" (fun () ->
+      let st = create ~max_steps:1024 () in
+      let nat, _, _ = naturals st in
+      let choose =
+        literal_cases st nat [| (Nat 0, Body (Var 0)) |] (Body (Lit (Nat 9)))
+      in
+      let left = VFlex (fresh_meta st, [])
+      and right = VFlex (fresh_meta st, []) in
+      Unify.equate st 0
+        (choose left (VLit (Nat 1)))
+        (choose right (VLit (Nat 2)));
+      equal_int ~expected:1 (List.length (postponed st));
+      Unify.equate st 0 left (VLit (Nat 1));
+      assert_eq ~expected:None (Unify.retry st);
+      equal_int ~expected:1 (List.length (postponed st));
+      Unify.equate st 0 right (VLit (Nat 1));
+      assert_eq ~expected:None (Unify.retry st);
+      assert_eq ~expected:[] (postponed st));
   it "should postpone when reduction can return the same blocked call"
     (fun () ->
       let st = create () in
@@ -818,6 +865,77 @@ let () =
       in
       check false;
       check true);
+  it "should distinguish fixed result heads from erased and partial results"
+    (fun () ->
+      let st = create ~max_steps:2048 () in
+      let nat, _, _ = naturals st in
+      let add name type_ definition =
+        add_global st ~name ~type_ ~type_value:(eval st [] type_) definition
+      in
+      let opaque = add "Opaque" set Axiom in
+      let arrow = Pi (explicit "n", Def nat, set) in
+      let constant =
+        add "Constant" arrow
+          (Function
+             {
+               tree = Some (Bind (Body (Def nat)));
+               constant = None;
+               builtin = None;
+             })
+      in
+      let classify name result body =
+        let id =
+          add name
+            (Pi (explicit "n", Def nat, result))
+            (Function
+               { tree = Some (Bind body); constant = None; builtin = None })
+        in
+        Unify.constructor_headed st id
+      in
+      assert_eq ~expected:true (classify "opaque" set (Body (Def opaque)));
+      assert_eq ~expected:true (classify "datatype" set (Body (Def nat)));
+      assert_eq ~expected:false (classify "erased" set (Body (Def erased)));
+      assert_eq ~expected:false (classify "partial" arrow (Body (Def constant)));
+      let impossible =
+        Split
+          {
+            slot = 0;
+            data = nat;
+            branches = [| None; Some (1, Unreachable) |];
+            index_refinements = None;
+          }
+      in
+      assert_eq ~expected:true (classify "unreachable" set impossible));
+  it "should require saturated constructor evidence to compare blocked heads"
+    (fun () ->
+      let st = create ~max_steps:2048 () in
+      let mk, _, _ = pair st ~irrelevant:false in
+      let info = datatype_info st (constructor_info st mk).datatype in
+      info.eta <- false;
+      let identity =
+        let type_ = Pi (explicit "A", set, Pi (explicit "x", Var 0, Var 1)) in
+        add_global st ~name:"identity" ~type_ ~type_value:(eval st [] type_)
+          (Function
+             {
+               tree = Some (Bind (Bind (Body (Var 0))));
+               constant = None;
+               builtin = None;
+             })
+      in
+      let call type_ value =
+        Unify.returns_distinct_head st identity [ EApp value; EApp type_ ]
+      in
+      let field = VDef (level_type, []) in
+      let carrier = VDef ((constructor_info st mk).datatype, []) in
+      let saturated = VCon (mk, [ field; field ]) in
+      assert_eq ~expected:true (call carrier saturated);
+      assert_eq ~expected:false
+        (call
+           (VPi
+              (explicit "second", set_value, { env = [ carrier ]; body = Var 1 }))
+           (VCon (mk, [ field ])));
+      info.eta <- true;
+      assert_eq ~expected:false (call carrier saturated));
   it "should keep a reducing choice possible for an eta record result"
     (fun () ->
       let st = create () in
@@ -1191,6 +1309,29 @@ let () =
         "a sort differs from itself";
       mismatch (fun () ->
           Unify.equate st 0 set_value (eval st [] (Def level_type))));
+  it "should solve a kept metavariable when only its scope admits the equation"
+    (fun () ->
+      let check reverse =
+        let st = create () in
+        let wide = fresh_meta st and narrow = fresh_meta st in
+        keep_meta st wide;
+        let x = variable 0 and y = variable 1 in
+        let wide_call = VFlex (wide, [ EApp y; EApp x ]) in
+        let narrow_call = VFlex (narrow, [ EApp y ]) in
+        if reverse then Unify.equate st 2 narrow_call wide_call
+        else Unify.equate st 2 wide_call narrow_call;
+        assert_eq ~expected:true (Unify.convertible st 2 wide_call narrow_call);
+        assert_eq ~expected:false (meta_solved st narrow);
+        assert_eq ~expected:[] (postponed st)
+      in
+      check false;
+      check true;
+      let st = create () in
+      let left = fresh_meta st and right = fresh_meta st in
+      freeze_meta st left;
+      freeze_meta st right;
+      assert_eq ~expected:Unify.Waits
+        (Unify.probe_equate st 0 (VFlex (left, [])) (VFlex (right, []))));
   it "should ensure that functions are equal up to eta" (fun () ->
       let st = create () in
       let f = variable 0 in
@@ -1574,6 +1715,36 @@ let () =
       waits (suc (suc (applied (fresh_meta st)))) rhs;
       waits (suc (applied (fresh_meta st))) zero_level;
       waits (join (suc (suc zero_level)) (suc (applied (fresh_meta st)))) rhs);
+  it
+    "should subtract a common successor from an open level with a constant \
+     floor" (fun () ->
+      let st = create () in
+      let suc = Eval.level_successor st and join = Eval.level_maximum st in
+      let a = variable 0 in
+      let hole = VFlex (fresh_meta st, [ EApp a ]) in
+      let two = suc (suc zero_level) in
+      let target = join (suc two) (suc a) in
+      assert_eq ~expected:true (Unify.try_equate st 1 (suc hole) target);
+      assert_eq ~expected:true (Unify.convertible st 1 hole (join two a)));
+  it "should postpone a level equation while one of its atoms can still reduce"
+    (fun () ->
+      let st = create ~max_steps:1024 () in
+      let select, chosen =
+        selection ~result_type:(fun _ -> Def level_type) st
+      in
+      let suc = Eval.level_successor st in
+      let a = variable 1 in
+      let pending = VFlex (fresh_meta st, []) in
+      let fixed = suc a in
+      let right = suc (select pending a) in
+      assert_eq ~expected:Unify.Waits (Unify.probe_equate st 2 fixed right);
+      assert_eq ~expected:Unify.Different
+        (Unify.probe_equate st 2 fixed (suc (select (variable 0) a)));
+      Unify.equate st 2 fixed right;
+      equal_int ~expected:1 (List.length (postponed st));
+      Unify.equate st 2 pending chosen;
+      assert_eq ~expected:None (Unify.retry st);
+      assert_eq ~expected:[] (postponed st));
   it "should solve only a maximum of unshifted flexible levels to zero"
     (fun () ->
       let st = create () in
@@ -1713,4 +1884,81 @@ let () =
       assert_eq ~expected:(VUniverse outer)
         (Unify.pi_sort st 2 domain (VUniverse outer));
       assert_eq ~expected:(VOmega 0)
-        (Unify.pi_sort st 2 domain (VProposition inner)))
+        (Unify.pi_sort st 2 domain (VProposition inner)));
+  it "should preserve a positive floor in a level equation against zero"
+    (fun () ->
+      let st = create () in
+      let hole = VFlex (fresh_meta st, []) in
+      let floor = Eval.level_successor st zero_level in
+      let maximum = Eval.level_maximum st floor hole in
+      assert_eq ~expected:Unify.Waits
+        (Unify.probe_equate st 0 maximum zero_level);
+      assert_eq ~expected:Unify.Waits
+        (Unify.probe_equate st 0 zero_level maximum));
+  it "should detect an inner level among otherwise outer atoms" (fun () ->
+      let st = create () in
+      let both = Eval.level_maximum st (variable 0) (variable 1) in
+      assert_eq ~expected:(VOmega 0)
+        (Unify.pi_sort st 1 (VUniverse zero_level) (VUniverse both)));
+  it "should keep a constructor-refined family with unsupported arguments open"
+    (fun () ->
+      let st = create () in
+      let _, choice = selection st in
+      let carrier =
+        match choice with
+        | VCon (id, []) -> (constructor_info st id).datatype
+        | _ -> fail "expected the choice constructor"
+      in
+      let meta = fresh_meta st in
+      let family = VFlex (meta, [ EApp choice; EApp (VLit (Nat 0)) ]) in
+      Unify.equate st 0 family (VDef (carrier, []));
+      let recover _ _ _ = fail "unexpected blocked application" in
+      assert_eq ~expected:false (Unify.try_stuck_family st ~recover);
+      assert_eq ~expected:false (meta_solved st meta);
+      equal_int ~expected:1 (List.length (postponed st)));
+  it "should skip unresolved refinements and recover a later equation"
+    (fun () ->
+      let st = create ~max_steps:1024 () in
+      let nat, _, _ = naturals st in
+      let select, chosen = selection ~result_type:(fun _ -> Def nat) st in
+      let unknown () = VFlex (fresh_meta st, []) in
+      let ready = unknown () in
+      let zero = VLit (Nat 0) and one = VLit (Nat 1) in
+      let valid = select ready zero and blocked = select (unknown ()) zero in
+      Unify.equate st 0 valid zero;
+      Unify.equate st 0 blocked zero;
+      Unify.equate st 0 (select (unknown ()) one) one;
+      let attempted = ref [] in
+      let recover level call expected =
+        assert_eq ~expected:zero expected;
+        attempted := call :: !attempted;
+        if call = blocked then (
+          enter st;
+          raise Exit)
+        else (
+          Unify.equate st level ready chosen;
+          true)
+      in
+      assert_eq ~expected:true (Unify.try_stuck_family st ~recover);
+      assert_eq ~expected:[ valid; blocked ] !attempted;
+      equal_int ~expected:0 (depth st);
+      assert_eq ~expected:None (Unify.retry st);
+      assert_eq ~expected:zero (Eval.force st valid);
+      equal_int ~expected:2 (List.length (postponed st)));
+  it "should preserve reflexive and strict ordering between omega sorts"
+    (fun () ->
+      let st = create () in
+      let smaller = VOmega 0 and larger = VOmega 1 in
+      assert_eq ~expected:true (Unify.sort_leq st 0 smaller smaller);
+      assert_eq ~expected:true (Unify.sort_leq st 0 smaller larger);
+      assert_eq ~expected:false (Unify.sort_leq st 0 larger smaller));
+  it "should keep a level equation with a rigid atom open against zero"
+    (fun () ->
+      let st = create () in
+      let rigid = variable 0 in
+      let hole = VFlex (fresh_meta st, [ EApp rigid ]) in
+      let maximum = Eval.level_maximum st rigid hole in
+      assert_eq ~expected:Unify.Waits
+        (Unify.probe_equate st 1 maximum zero_level);
+      assert_eq ~expected:Unify.Waits
+        (Unify.probe_equate st 1 zero_level maximum))

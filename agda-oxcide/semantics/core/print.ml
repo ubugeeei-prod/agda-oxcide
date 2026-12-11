@@ -14,6 +14,8 @@ let rec closed_level = function
       Option.map (fun level -> level + 1) (closed_level level)
   | _ -> None
 
+type precedence = Binder | Operator | Application | Atom
+
 let print st names term =
   let buffer = Buffer.create 64 in
   let add text = Buffer.add_string buffer text in
@@ -27,7 +29,6 @@ let print st names term =
       in
       choose 1
   in
-  (* precedence: 0 binder body, 1 operator argument, 2 application argument *)
   let rec go names precedence term =
     if Buffer.length buffer > 65536 then add "…"
     else
@@ -49,20 +50,20 @@ let print st names term =
           if level > 0 then add (subscript level)
       | Lam (binder, body) ->
           let name = fresh names binder.name in
-          parenthesize precedence 0 (fun () ->
+          parenthesize precedence Binder (fun () ->
               add "λ ";
               if binder.visibility = Implicit then add "{";
               add name;
               if binder.visibility = Implicit then add "}";
               add " → ";
-              go (name :: names) 0 body)
+              go (name :: names) Binder body)
       | Pi (binder, domain, codomain) ->
-          parenthesize precedence 0 (fun () ->
+          parenthesize precedence Binder (fun () ->
               if binder.irrelevant then add ".";
               if binder.visibility = Explicit && not (free_in 0 codomain) then (
-                go names 1 domain;
+                go names Operator domain;
                 add " → ";
-                go ("_" :: names) 0 codomain)
+                go ("_" :: names) Binder codomain)
               else
                 let name = fresh names binder.name in
                 let opening, closing =
@@ -74,15 +75,15 @@ let print st names term =
                 add opening;
                 add name;
                 add " : ";
-                go names 0 domain;
+                go names Binder domain;
                 add closing;
                 add " → ";
-                go (name :: names) 0 codomain)
+                go (name :: names) Binder codomain)
       | Proj (record, _, projection) ->
-          parenthesize precedence 2 (fun () ->
+          parenthesize precedence Application (fun () ->
               add (short_name (global st projection).name);
               add " ";
-              go names 2 record)
+              go names Application record)
       | App (Def id, _) when id = erased -> add (short_name (global st id).name)
       | App _ -> (
           let head, arguments = spine_view [] term in
@@ -97,22 +98,22 @@ let print st names term =
                  && operator names precedence name arguments ->
               ()
           | _ ->
-              parenthesize precedence 2 (fun () ->
-                  go names 2 head;
+              parenthesize precedence Application (fun () ->
+                  go names Application head;
                   List.iter
                     (fun argument ->
                       add " ";
-                      go names 3 argument)
+                      go names Atom argument)
                     arguments))
   and sort names precedence name level =
     match closed_level level with
     | Some 0 -> add name
     | Some level -> add (name ^ subscript level)
     | None ->
-        parenthesize precedence 2 (fun () ->
+        parenthesize precedence Application (fun () ->
             add name;
             add " ";
-            go names 3 level)
+            go names Atom level)
   and operator names precedence name arguments =
     (* Fill the trailing holes; implicit leading arguments are not shown. *)
     let parts = String.split_on_char '_' name in
@@ -124,7 +125,7 @@ let print st names term =
         if count = 0 then list else drop (count - 1) (List.tl list)
       in
       let arguments = ref (drop (count - holes) arguments) in
-      parenthesize precedence 1 (fun () ->
+      parenthesize precedence Operator (fun () ->
           let first = ref true in
           List.iteri
             (fun index part ->
@@ -134,7 +135,7 @@ let print st names term =
                 first := false);
               if index < holes then (
                 if not !first then add " ";
-                go names 2 (List.hd !arguments);
+                go names Application (List.hd !arguments);
                 arguments := List.tl !arguments;
                 first := false))
             parts);
@@ -146,5 +147,5 @@ let print st names term =
       add ")")
     else body ()
   in
-  go names 0 term;
+  go names Binder term;
   Buffer.contents buffer

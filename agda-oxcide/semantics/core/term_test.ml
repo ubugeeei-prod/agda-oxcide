@@ -292,6 +292,13 @@ let () =
         (free_rigidly 0 (Lam (explicit "x", Var 1))
         && not (free_rigidly 0 (Lam (explicit "x", Var 0))))
         "binders shift the variable");
+  it "should find rigid variables in dependent domains and codomains" (fun () ->
+      let binder = explicit "x" in
+      assert_eq ~expected:true (free_rigidly 0 (Pi (binder, Var 0, Var 0)));
+      assert_eq ~expected:true (free_rigidly 0 (Pi (binder, set, Var 1)));
+      assert_eq ~expected:false (free_rigidly 0 (Pi (binder, set, Var 0)));
+      assert_eq ~expected:true (free_rigidly 0 (Proj (Var 0, 0, 8)));
+      assert_eq ~expected:false (free_rigidly 0 (Sort (Omega 0))));
   it "should ensure that spines and names are viewed structurally" (fun () ->
       let head, arguments = spine_view [] (App (App (Def 9, Var 0), Var 1)) in
       require

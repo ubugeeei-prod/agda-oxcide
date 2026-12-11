@@ -185,6 +185,30 @@ let () =
       match Eval.eval st [] (App (Def plus, numeral zero suc 1)) with
       | VDef (id, [ EApp _ ]) -> equal_int ~expected:plus id
       | _ -> fail "a partial application did not wait");
+  it "should track new bindings and constructor fields through nested splits"
+    (fun () ->
+      let st = create ~max_steps:1024 () in
+      let nat, zero, suc, _ = naturals st in
+      bind_naturals st ~zero ~suc;
+      let nat_type = Def nat in
+      let nested =
+        add st "nested" (Pi (explicit "n", nat_type, nat_type)) (function_ ())
+      in
+      let split slot branches =
+        Split { slot; data = nat; branches; index_refinements = None }
+      in
+      let compare_predecessor =
+        split 2 [| Some (0, Body (Lit (Nat 11))); Some (1, Body (Var 0)) |]
+      in
+      install st nested
+        (Bind
+           (Bound
+              ( App (Con suc, Var 0),
+                split 1 [| None; Some (1, compare_predecessor) |] )));
+      let at n = normal st (App (Def nested, Lit (Nat n))) in
+      assert_eq ~expected:(Lit (Nat 11)) (at 0);
+      assert_eq ~expected:(Lit (Nat 0)) (at 1);
+      assert_eq ~expected:(Lit (Nat 6)) (at 7));
   it "should ensure that a match on a variable is stuck for good" (fun () ->
       let st = create () in
       let _, zero, suc, plus = naturals st in
@@ -423,6 +447,9 @@ let () =
       install st fst (Bind (Body (Proj (Var 0, 0, fst))));
       install st snd (Bind (Body (Proj (Var 0, 1, snd))));
       complete st pair [| mk |] [| fst; snd |];
+      let values = App (App (Con mk, Def pair), Def level_type) in
+      assert_eq ~expected:(Def pair) (normal st (App (Def fst, values)));
+      assert_eq ~expected:(Def level_type) (normal st (App (Def snd, values)));
       let swap =
         add st "swap" (Pi (explicit "p", Def pair, Def pair)) (function_ ())
       in
@@ -474,6 +501,23 @@ let () =
       require
         (Eval.quote st 2 (Eval.eval st [ b; a ] max) = max)
         "a normal maximum changed");
+  it "should quote level maxima in order with only meaningful components"
+    (fun () ->
+      let st = create () in
+      let a = VRigid (0, []) and b = VRigid (1, []) in
+      let zero = Def level_zero in
+      let suc level = App (Def level_suc, level) in
+      let maximum left right = App (App (Def level_max, left), right) in
+      let quote constant atoms = Eval.quote st 2 (VLevel (constant, atoms)) in
+      assert_eq ~expected:zero (quote 0 []);
+      assert_eq ~expected:(suc (suc zero)) (quote 2 []);
+      assert_eq ~expected:(suc (Var 1)) (quote 0 [ (a, 1) ]);
+      assert_eq
+        ~expected:(maximum (suc (Var 1)) (Var 0))
+        (quote 0 [ (a, 1); (b, 0) ]);
+      assert_eq
+        ~expected:(maximum (maximum (suc (suc zero)) (suc (Var 1))) (Var 0))
+        (quote 2 [ (a, 1); (b, 0) ]));
   it "should share an independent maximum and merge repeated atoms" (fun () ->
       let st = create () in
       let a = VRigid (0, []) and b = VRigid (1, []) and c = VRigid (2, []) in
@@ -487,6 +531,15 @@ let () =
       assert (
         Eval.quote st 3 (a ||| (b ||| suc same_a))
         = Eval.quote st 3 (suc a ||| b)));
+  it "should charge level comparison when atom identity does not settle it"
+    (fun () ->
+      let st = create ~max_steps:0 () in
+      let atom () = VRigid (Sys.opaque_identity 0, []) in
+      let a = atom () and b = atom () in
+      assert_eq ~expected:a (Eval.level_maximum st a a);
+      exhausts_steps (fun () -> ignore (Eval.level_maximum st a b));
+      let st = create ~max_steps:2 () in
+      assert_eq ~expected:a (Eval.level_maximum st a b));
   it "should wait for strict inputs and retain subsequent applications"
     (fun () ->
       let st = create () in
@@ -628,6 +681,7 @@ let () =
             2,
             "\" pre\\\"mid\\\\post\\DELa\\NULz\"" );
           ("\014H\014I", 0, "\"\\SO\\&H\\SOI\"");
+          ("\x7f1", 0, "\"\\DEL1\"");
           ( "\u{0080}0\u{0080}:\u{2028}9\u{2028}/\u{2028}",
             0,
             "\"\\128\\&0\\128:\\8232\\&9\\8232/\\8232\"" );
@@ -836,6 +890,19 @@ let () =
       exhaust 128 3;
       assert_eq ~expected:(Lit (Nat 0))
         (run ~steps:2 ~input:(sample "left" 64) ~pattern:(sample "r" 65)));
+  it
+    "should dispatch the last of many literal cases within a logarithmic budget"
+    (fun () ->
+      let st = create ~max_steps:9 () in
+      let nat, _, _, _ = naturals st in
+      let match_ =
+        add st "lookup" (Pi (explicit "n", Def nat, Def nat)) (function_ ())
+      in
+      let cases = Array.init 256 (fun n -> (Nat n, Body (Lit (Nat (n + 1))))) in
+      install st match_
+        (Bind (Split_literal { slot = 0; cases; fallback = Body (Lit (Nat 0)) }));
+      assert_eq ~expected:(Lit (Nat 256))
+        (normal st (App (Def match_, Lit (Nat 255)))));
   it "should retry list-to-string conversion after a blocked tail or head"
     (fun () ->
       let st = create () in
@@ -921,4 +988,84 @@ let () =
         (fun () ->
           ignore
             (Eval.eval st []
-               (App (App (Def plus, numeral zero suc 50), Con zero)))))
+               (App (App (Def plus, numeral zero suc 50), Con zero)))));
+  it "should count nested quotation against the depth budget" (fun () ->
+      let identity = Lam (explicit "x", Var 0) in
+      let run limit =
+        let st = create ~max_depth:limit () in
+        let quoted = normal st identity in
+        assert_eq ~expected:identity quoted;
+        equal_int ~expected:0 (depth st)
+      in
+      raises ~expected:"depth budget"
+        ~matches:(function Resource_exhausted Depth -> true | _ -> false)
+        (fun () -> run 1);
+      run 2);
+  it "should charge list conversion only for the visible text suffix" (fun () ->
+      let run steps =
+        let st = create ~max_steps:steps () in
+        let nil = add st "nil" set Axiom and cons = add st "cons" set Axiom in
+        let to_list =
+          text_primitive st "primStringToList" (String_to_list { nil; cons })
+        in
+        let expected = App (App (Con cons, Lit (Character 0x732b)), Con nil) in
+        assert_eq ~expected (normal st (App (to_list, Lit (Text ("xx猫", 2)))))
+      in
+      exhausts_steps (fun () -> run 19);
+      run 20);
+  it "should charge for a compacted string suffix" (fun () ->
+      let run steps =
+        let st = create ~max_steps:steps () in
+        let nothing = add st "nothing" set Axiom in
+        let just = add st "just" set Axiom and pair = add st "pair" set Axiom in
+        let split =
+          text_primitive st "primStringUncons"
+            (String_uncons { nothing; just; pair })
+        in
+        let expected =
+          App
+            ( Con just,
+              App (App (Con pair, Lit (Character 0x62)), Lit (text "cd")) )
+        in
+        assert_eq ~expected (normal st (App (split, Lit (Text ("abcd", 1)))))
+      in
+      exhausts_steps (fun () -> run 2);
+      run 3);
+  it "should retry a binary text operation with either argument blocked"
+    (fun () ->
+      let st = create () in
+      let append = text_primitive st "primStringAppend" String_append in
+      let left = fresh_meta st and right = fresh_meta st in
+      let input = App (App (append, Meta left), Meta right) in
+      let blocker = function VBlocked (_, _, meta) -> meta | _ -> rigid in
+      let delayed = Eval.eval st [] input in
+      equal_int ~expected:left (blocker delayed);
+      st.metas.(left).solution <- Some (VLit (text "左"));
+      let delayed = Eval.force st delayed in
+      equal_int ~expected:right (blocker delayed);
+      st.metas.(right).solution <- Some (VLit (text "右"));
+      assert_eq ~expected:(VLit (text "左右")) (Eval.force st delayed));
+  it "should release the depth budget after a strict primitive returns"
+    (fun () ->
+      let st = create ~max_depth:1 () in
+      let nat, zero, _, _ = naturals st in
+      let lemma =
+        add st "primForceLemma" set (Primitive (Strict (Force_lemma zero)))
+      in
+      let call = strict_call lemma (Con zero) (Lam (explicit "n", Def nat)) in
+      let run () =
+        assert_eq ~expected:(VCon (zero, [])) (Eval.eval st [] call)
+      in
+      run ();
+      run ();
+      equal_int ~expected:0 (depth st));
+  it "should charge a maximum for comparing unlike universe atoms" (fun () ->
+      let run steps =
+        let st = create ~max_steps:steps () in
+        let rigid = VRigid (0, []) and flex = VFlex (fresh_meta st, []) in
+        assert_eq
+          ~expected:(VLevel (0, [ (rigid, 0); (flex, 0) ]))
+          (Eval.level_maximum st rigid flex)
+      in
+      exhausts_steps (fun () -> run 0);
+      run 1)

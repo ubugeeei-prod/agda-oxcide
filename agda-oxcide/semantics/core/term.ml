@@ -16,7 +16,7 @@ let[@zero_alloc strict] equal_text left left_start right right_start =
   else
     let length = String.length left - left_start in
     length = String.length right - right_start
-    && ((left == right && left_start = right_start)
+    && (left == right
        || Source.equal_slice (Source.of_string left) ~start:left_start
             (Source.of_string right) ~other_start:right_start ~length)
 
@@ -34,7 +34,7 @@ let[@zero_alloc strict] (compare_literals @ portable) left right =
       let length = String.length left - left_start in
       let order = length - (String.length right - right_start) in
       if order <> 0 then order
-      else if left == right && left_start = right_start then 0
+      else if left == right then 0
       else
         let common =
           Source.common_prefix (Source.of_string left) ~start:left_start

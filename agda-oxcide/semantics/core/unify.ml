@@ -729,16 +729,21 @@ and project_kept_argument st meta spine = function
     when parameter < meta && st.metas.(parameter).kept
          && not st.metas.(meta).kept ->
       let rec find arity position = function
-        | [] -> position >= 0 && install st meta arity (Var position)
-        | EApp (VFlex (argument, [])) :: rest when argument = parameter ->
+        | [] -> (
+            match position with
+            | Null -> false
+            | This slot -> install st meta arity (Var slot))
+        | EApp (VFlex (argument, [])) :: rest when argument = parameter -> (
             tick st;
-            position < 0 && find (arity + 1) arity rest
+            match position with
+            | Null -> find (arity + 1) (This arity) rest
+            | This _ -> false)
         | EApp _ :: rest ->
             tick st;
             find (arity + 1) position rest
         | EProj _ :: _ -> false
       in
-      find 0 (-1) spine
+      find 0 Null spine
   | _ -> false
 
 and install st meta domain body =

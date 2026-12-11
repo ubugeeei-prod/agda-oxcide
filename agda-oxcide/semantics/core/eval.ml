@@ -149,17 +149,13 @@ let level_term constant atoms =
   let rec successor term count =
     if count = 0 then term else successor (App (Def level_suc, term)) (count - 1)
   in
-  let parts =
-    (if constant > 0 || atoms = [] then [ successor (Def level_zero) constant ]
-     else [])
-    @ List.map (fun (atom, offset) -> successor atom offset) atoms
+  let append left (atom, offset) =
+    App (App (Def level_max, left), successor atom offset)
   in
-  match parts with
-  | first :: rest ->
-      List.fold_left
-        (fun left right -> App (App (Def level_max, left), right))
-        first rest
-  | [] -> Def level_zero
+  match atoms with
+  | (atom, offset) :: rest when constant <= 0 ->
+      List.fold_left append (successor atom offset) rest
+  | _ -> List.fold_left append (successor (Def level_zero) constant) atoms
 
 let rec literal_branch st cases fallback literal lower upper =
   if lower >= upper then fallback
