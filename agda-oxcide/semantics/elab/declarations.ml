@@ -404,7 +404,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
             let selected = apply_directive e token applied directive in
             let selected =
               if params = [] && arguments = [] && public && ctx.level > 0 then
-                foreign selected
+                foreign ~from:applied selected
               else selected
             in
             merge_scope e token ~public selected
@@ -454,7 +454,8 @@ and declare_one e ctx (declaration : Parse.declaration) =
           bind path loaded;
           let opened = apply_directive e token loaded directive in
           merge_scope e token ~public
-            (if public && ctx.level > 0 then foreign opened else opened))
+            (if public && ctx.level > 0 then foreign ~from:loaded opened
+             else opened))
         else
           let selected = apply_directive e token loaded directive in
           bind path selected;
@@ -495,7 +496,8 @@ and declare_one e ctx (declaration : Parse.declaration) =
               arguments
           in
           merge_scope e token ~public
-            (if arguments = [] && public && ctx.level > 0 then foreign opened
+            (if arguments = [] && public && ctx.level > 0 then
+               foreign ~from:contents opened
              else opened)
       | None ->
           fail e name.first

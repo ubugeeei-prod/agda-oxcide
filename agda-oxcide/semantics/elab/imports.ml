@@ -120,8 +120,11 @@ let reopen_file_aliases e file exported =
 
 (* Names re-exported from a module that was opened without its parameters
    keep those parameters, which are not parameters of the module that
-   re-exports them. *)
-let foreign scope =
+   re-exports them. A module [from] that takes no parameters of its own any
+   more, such as one applied to them, passes its submodules on as they are: what
+   their definitions still take are the submodules' own parameters, as a
+   record module's. *)
+let foreign ~(from : entity Scope.t) scope =
   let rec entity = function
     | Global ({ parameters; _ } as entry) when parameters > 0 ->
         Global { entry with parameters = 0; reexported = true }
@@ -130,7 +133,19 @@ let foreign scope =
     | Erased_alias target -> erase_alias (entity target)
     | other -> other
   in
-  Scope.map scope entity
+  let applied =
+    Scope.fold_names from None (fun _ (entry : entity Scope.entry) found ->
+        match (entry.entity, found) with
+        | Global { parameters; reexported = false; _ }, (None | Some true) ->
+            Some (parameters = 0)
+        | _ -> found)
+  in
+  if applied = Some true then
+    Scope.rebind scope
+      ~names:(fun _ (entry : entity Scope.entry) ->
+        { entry with entity = entity entry.entity })
+      ~modules:(fun _ inner -> inner)
+  else Scope.map scope entity
 
 (* Whether two entries of one name are the same thing, or may stand side by
    side: a definition reached a second way is itself, constructors share a
