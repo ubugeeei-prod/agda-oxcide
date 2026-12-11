@@ -1159,6 +1159,26 @@ applied = refl
       accepts (below 0 "7");
       accepts (below 1 "4");
       rejects (below 2 "0") "a reflected variable is out of scope");
+  (* quoteTC exposes a checked operand as written when reflection can
+     represent it. A beta redex cannot be represented and stays withheld;
+     pinned Agda 2.8.0 accepts both modules below. *)
+  it "should expose a sort operand of quoteTC and withhold a redex" (fun () ->
+      let inspect operand result =
+        header
+        ^ "open import Agda.Builtin.Equality\n\
+           open import Agda.Builtin.List\n\
+           open import Agda.Primitive\n\
+           is : Term → Term → TC ⊤\n\
+           is (agda-sort (lit 1)) h = unify h (lit (nat 3))\n\
+           is (def (quote _+_) _) h = unify h (lit (nat 4))\n\
+           is _ _ = typeError (strErr \"unexpected\" ∷ [])\n\
+           q : unquote (λ h → bindTC (quoteTC (" ^ operand
+        ^ ")) λ t → is t h) ≡ " ^ result ^ "\nq = refl\n"
+      in
+      accepts (inspect "Set (lsuc lzero)" "3");
+      rejects
+        (inspect "(λ (x : ℕ) → x + 1) 2" "4")
+        "unsupported: a metaprogram that inspects a withheld reflection");
   it "should read a withheld term by de Bruijn index where it is unquoted"
     (fun () ->
       let quoted =
