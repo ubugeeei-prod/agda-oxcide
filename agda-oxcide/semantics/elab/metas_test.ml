@@ -1031,6 +1031,81 @@ use x = pick x refl
       rejects (pick "(x : ℕ)" "ℕ → ℕ" "F (suc x) ≡ x") "unsolved";
       rejects (pick2 "(x y : ℕ)" "ℕ → ℕ" "F x ≡ y") "unsolved";
       rejects (pick "(x : ℕ)" "ℕ → ℕ → ℕ" "F x x ≡ x") "unsolved");
+  it "should type the variables of an inverted clause" (fun () ->
+      (* As [Relation.Nary.∃⟨_⟩]: [Arrows _n _as (Set _r)] is inverted
+         through its [suc] clause twice and its [zero] clause once. The
+         clause's pattern variables become the fields of [_as], whose types
+         come from [Sets]: the last is the unit [Lift] and the levels of
+         the others are those of [A] and [B]. [⨆ _n _ls = lzero] is a
+         blocked call compared with zero and is inverted too. *)
+      let definitions =
+        {|
+open import Agda.Primitive
+open import Agda.Builtin.Unit renaming (⊤ to ⊤₀)
+open import Agda.Builtin.Sigma
+
+|}
+        ^ {|record Lift {a} ℓ (A : Set a) : Set (a ⊔ ℓ) where
+  constructor lift
+  field lower : A
+
+⊤ : {ℓ : Level} → Set ℓ
+⊤ {ℓ} = Lift ℓ ⊤₀
+
+_×_ : ∀ {a b} → Set a → Set b → Set (a ⊔ b)
+A × B = Σ A (λ _ → B)
+
+Levels : ℕ → Set
+Levels zero = ⊤
+Levels (suc n) = Level × Levels n
+
+⨆ : ∀ n → Levels n → Level
+⨆ zero _ = lzero
+⨆ (suc n) (l , ls) = l ⊔ ⨆ n ls
+
+Sets : ∀ n (ls : Levels n) → Set (lsuc (⨆ n ls))
+Sets zero _ = ⊤
+Sets (suc n) (l , ls) = Set l × Sets n ls
+
+Arrows : ∀ n {r ls} → Sets n ls → Set r → Set (r ⊔ ⨆ n ls)
+Arrows zero _ b = b
+Arrows (suc n) (a , as) b = a → Arrows n as b
+
+_⇉_ : ∀ {n ls r} → Sets n ls → Set r → Set (r ⊔ (⨆ n ls))
+_⇉_ = Arrows _
+
+Satisfiable : ∀ {i l} {I : Set i} → (I → Set l) → Set (i ⊔ l)
+Satisfiable {I = I} P = Σ I P
+
+quantₙ : ∀ {r} → (∀ {i l} {I : Set i} → (I → Set l) → Set (i ⊔ l)) →
+         ∀ n {ls} {as : Sets n ls} →
+         Arrows n as (Set r) → Set (r ⊔ (⨆ n ls))
+quantₙ Q zero     f = f
+quantₙ Q (suc n)  f = Q (λ x → quantₙ Q n (f x))
+
+∃⟨_⟩ : ∀ {n ls r} {as : Sets n ls} → as ⇉ Set r → Set (r ⊔ (⨆ n ls))
+∃⟨_⟩ = quantₙ Satisfiable _
+
+|}
+      in
+      accepts
+        (definitions
+       ^ {|postulate
+  A : Set
+  R : A → A → Set
+
+T : Set
+T = ∃⟨ R ⟩
+
+module _ {a} {B : Set a} (S : B → B → Set) where
+  U : Set a
+  U = ∃⟨ S ⟩
+|}
+        );
+      rejects
+        (definitions
+       ^ "postulate\n  A : Set\n  P : A → A\n\nT : Set\nT = ∃⟨ P ⟩\n")
+        "!=<");
   it "should expand a projected record metavariable" (fun () ->
       (* After [Product 1], the last clause sees [n] as a successor, so
          [Sets n _ls] unfolds to the projections [_ls .fst] and

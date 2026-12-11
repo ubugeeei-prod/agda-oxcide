@@ -376,11 +376,93 @@ let expand_eta e meta obligation =
         | None -> ())
     | _ -> ()
 
+(* Inverting a call through a clause ([Unify.invert_clause]) solves a
+   metavariable with the clause's patterns, which hold fresh metavariables
+   for the pattern variables. The core does not know their types. When such
+   a solution is a constructor of a record with eta, its fields have the
+   types of the constructor's telescope: give each unsolved field that no
+   obligation covers its type, so that a field of a record type with eta,
+   such as the [Lift ⊤] of [Sets zero] in [Data.Product.Nary], is expanded
+   as Agda expands the metavariables it creates. Fields that are themselves
+   such constructors are followed, and the type of any other field is
+   compared with the field's type. [true] when one was added. *)
+let adopt_record_fields e ~covered obligation solution =
+  let added = ref false in
+  let known meta = Hashtbl.mem covered meta in
+  let rec adopt value expected =
+    Core.tick e.core;
+    match (Core.force e.core value, Core.force e.core expected) with
+    | VFlex (meta, _), _ when not (known meta) ->
+        let adopted =
+          {
+            obligation with
+            obligation_meta = value;
+            obligation_type = expected;
+          }
+        in
+        Hashtbl.replace covered meta adopted;
+        e.obligations <- adopted :: e.obligations;
+        added := true
+    | VCon (constructor, fields), VDef (data, spine)
+      when (constructor_of e constructor).datatype = data -> (
+        match datatype_of e data with
+        | Some ({ record = true; eta = true; defined = true; _ } as info) ->
+            let type_ =
+              ref
+                (List.fold_left (instantiate_pi e)
+                   (Core.global e.core constructor).type_value
+                   (take info.parameters (arguments_of_spine spine)))
+            in
+            List.iter
+              (fun field ->
+                match Core.force e.core !type_ with
+                | VPi (_, domain, closure) ->
+                    adopt field domain;
+                    type_ := Core.instantiate e.core closure field
+                | _ -> raise (Internal "record constructor arity"))
+              (List.rev fields)
+        | _ -> ())
+    | VFlex (meta, _), _ -> (
+        (* A metavariable with an obligation already has a type, such as
+           the [Set a] of a generalized [A]. *)
+        match Hashtbl.find_opt covered meta with
+        | Some other
+          when other.obligation_ctx.level = obligation.obligation_ctx.level
+               && Core.equal_terms
+                    (Core.quote e.core other.obligation_ctx.level value)
+                    (Core.quote e.core other.obligation_ctx.level
+                       other.obligation_meta) ->
+            unify e obligation.obligation_ctx obligation.obligation_token
+              other.obligation_type expected
+        | _ -> ())
+    | VCon _, _ -> ()
+    | _ ->
+        (* A pattern variable stood for this part, so its type was never
+           compared with the field's: that fixes levels such as the [l] of
+           [Set l] in [Sets]. *)
+        ignore
+          (conform e obligation.obligation_ctx obligation.obligation_token value
+             expected)
+  in
+  (match Core.force e.core solution with
+  | VCon _ -> adopt solution obligation.obligation_type
+  | _ -> ());
+  !added
+
 let settle e =
   let progress = ref true in
   while !progress do
+    let adopted = ref false in
     let solved = Core.solved_count e.core in
     let pending = List.rev e.obligations in
+    (* The unsolved metavariables that an obligation already covers. *)
+    let covered = Hashtbl.create 16 in
+    List.iter
+      (fun obligation ->
+        match Core.force e.core obligation.obligation_meta with
+        | VFlex (meta, _) -> Hashtbl.replace covered meta obligation
+        | _ -> ())
+      pending;
     e.obligations <- [];
     List.iter
       (fun obligation ->
@@ -408,9 +490,12 @@ let settle e =
               && term_has_meta e
                    (Core.quote e.core obligation.obligation_ctx.level solution)
               || waiting_for_erasure
-            then e.obligations <- obligation :: e.obligations)
+            then e.obligations <- obligation :: e.obligations;
+            if adopt_record_fields e ~covered obligation solution then
+              adopted := true)
       pending;
-    progress := Core.solved_count e.core <> solved && e.obligations <> []
+    progress :=
+      (Core.solved_count e.core <> solved || !adopted) && e.obligations <> []
   done
 
 (* Expand the unsolved metavariables of a record type with eta that

@@ -1419,18 +1419,30 @@ and unify_level st solving level left right =
       && List.for_all (fun (_, offset) -> offset = 0) atoms
       && List.for_all flexible atoms
     in
+    (* Each atom of a maximum that is zero is zero. A single atom that is a
+       blocked call is the whole side, so comparing it with zero again
+       would come back here: it is inverted as other blocked calls are, or
+       the equation waits. *)
+    let zero_atoms = function
+      | [ (atom, _) ] -> (
+          match force st atom with
+          | VBlocked (id, spine, blocker) ->
+              if not (use_injectivity st level id spine blocker zero_level) then
+                postpone st solving level left right
+          | _ -> unify st solving level atom zero_level)
+      | atoms ->
+          List.iter
+            (fun (atom, _) -> unify st solving level atom zero_level)
+            atoms
+    in
     if not solving then raise Mismatch
     else if absorb_level_maximum st level left right then ()
     else if assign left_view right_view then ()
     else if assign right_view left_view then ()
     else if right_view = (0, []) && all_zero left_view then
-      List.iter
-        (fun (atom, _) -> unify st solving level atom zero_level)
-        (snd left_view)
+      zero_atoms (snd left_view)
     else if left_view = (0, []) && all_zero right_view then
-      List.iter
-        (fun (atom, _) -> unify st solving level atom zero_level)
-        (snd right_view)
+      zero_atoms (snd right_view)
     else if has_flexible left_view || has_flexible right_view then
       postpone st solving level left right
     else raise Mismatch
