@@ -147,14 +147,29 @@ let qualified_operator (expr : Parse.expr) =
 let operator_scope e origin =
   if qualified_operator origin then qualifier e origin else Some e.scope
 
-let qualified_notations scope name =
+let constructor_notations e scope =
+  List.filter (fun (notation : Mixfix.notation) ->
+      Core.tick e.core;
+      match Scope.find scope notation.name with
+      | Some { entity = Constructors _ | Synonym _; _ } -> true
+      | _ -> false)
+
+let scoped_notations ~constructors e ctx part =
+  if constructors then
+    constructor_notations e e.scope (Scope.notations e.scope part)
+  else notations_of e ctx part
+
+let qualified_notations ~constructors e scope name =
   Scope.notations scope name
   |> List.filter (fun (notation : Mixfix.notation) ->
          String.equal notation.parts.(0) name)
+  |> fun notations ->
+  if constructors then constructor_notations e scope notations else notations
 
 (* The first part can introduce plain delimiters from a module that was
    never opened. Limit them to this sequence of operands. *)
-let (qualified_tails @ portable) e (atoms : Parse.expr list) =
+let (qualified_tails @ portable) ?(constructors = false) e
+    (atoms : Parse.expr list) =
   List.fold_left
     (fun tails atom ->
       if not (qualified_operator atom) then tails
@@ -171,12 +186,13 @@ let (qualified_tails @ portable) e (atoms : Parse.expr list) =
                 done;
                 found)
               tails
-              (qualified_notations scope (text e atom.last)))
+              (qualified_notations ~constructors e scope (text e atom.last)))
     (Spellings.of_list []) atoms
 
 (* In a pattern a name like [_∙] can only be a variable, so [sections] is
    off there. *)
-let classify ?(parts = []) ~tails ~sections e ctx (atom : Parse.expr) =
+let classify ?(parts = []) ?(constructors = false) ~tails ~sections e ctx
+    (atom : Parse.expr) =
   match atom.form with
   | Parse.Ident when atom.first = atom.last -> (
       let name = text e atom.first in
@@ -184,7 +200,7 @@ let classify ?(parts = []) ~tails ~sections e ctx (atom : Parse.expr) =
       else if Scope.find e.scope name <> None && not (List.memq atom parts) then
         Mixfix.Atom atom
       else
-        match notations_of e ctx name with
+        match scoped_notations ~constructors e ctx name with
         | notations
           when List.exists
                  (fun (notation : Mixfix.notation) ->
@@ -213,7 +229,7 @@ let classify ?(parts = []) ~tails ~sections e ctx (atom : Parse.expr) =
           if Scope.find scope part <> None && not (List.memq atom parts) then
             Mixfix.Atom atom
           else
-            match qualified_notations scope part with
+            match qualified_notations ~constructors e scope part with
             | [] -> (
                 match if sections then opening ~scope e ctx part else None with
                 | Some (side, part, notations) ->
@@ -238,29 +254,36 @@ let classify ?(parts = []) ~tails ~sections e ctx (atom : Parse.expr) =
 (* A token that is a name in scope and also a part of an operator in scope
    can be read either way: with [+] a constructor and [_+_] an operator,
    [a + b] is the operator applied or [a] applied to [+] and [b]. *)
-let dual ~tails e ctx (atom : Parse.expr) =
+let dual ~constructors ~tails e ctx (atom : Parse.expr) =
   match atom.form with
   | Parse.Ident when atom.first = atom.last ->
       let name = text e atom.first in
       lookup ctx name < 0
       && Scope.find e.scope name <> None
       && (Spellings.mem name tails
-         || Scope.notations e.scope name <> []
-         || (e.field_notations <> [] && notations_of e ctx name <> []))
+         ||
+         if constructors then
+           constructor_notations e e.scope (Scope.notations e.scope name) <> []
+         else
+           Scope.notations e.scope name <> []
+           || (e.field_notations <> [] && notations_of e ctx name <> []))
   | Parse.Ident -> (
       match qualifier e atom with
       | None -> false
       | Some scope ->
           let part = text e atom.last in
-          Scope.find scope part <> None && qualified_notations scope part <> [])
+          Scope.find scope part <> None
+          && qualified_notations ~constructors e scope part <> [])
   | _ -> false
 
 (* The other readings of a sequence: every way of taking at least one such
    token as a part of an operator that still parses. *)
-let (readings @ portable) ?(tails = Spellings.of_list []) ~sections e ctx
-    (atoms : Parse.expr list) =
-  match List.filter (dual ~tails e ctx) atoms with
+let (readings @ portable) ?(tails = Spellings.of_list [])
+    ?(constructors = false) ~sections e ctx (atoms : Parse.expr list) =
+  match List.filter (dual ~constructors ~tails e ctx) atoms with
   | [] -> []
+  | duals when constructors && List.length duals > 4 ->
+      raise (Resource_exhausted Steps)
   | duals when List.length duals > 4 ->
       fail e (List.hd duals).first
         "too many names here are also parts of operators"
@@ -278,7 +301,9 @@ let (readings @ portable) ?(tails = Spellings.of_list []) ~sections e ctx
             match
               Mixfix.resolve
                 (Array.of_list
-                   (List.map (classify ~parts ~tails ~sections e ctx) atoms))
+                   (List.map
+                      (classify ~parts ~constructors ~tails ~sections e ctx)
+                      atoms))
             with
             | Ok tree -> Some tree
             | Error _ -> None)
@@ -326,6 +351,80 @@ let tree_of ?sections e ctx (expr : Parse.expr) =
   match expr.form with
   | Parse.Raw_app atoms -> resolve_operators ?sections e ctx atoms
   | _ -> Mixfix.Leaf expr
+
+(* An extended lambda defines a fresh function. Its left-hand side must
+   resolve as an application of that head, left available here as an atom
+   which never participates in names or fixities. *)
+let (resolve_pattern_arguments @ portable) e ctx (atoms : Parse.expr list) =
+  try
+    match atoms with
+    | [] -> []
+    | first :: _ ->
+        List.iter (fun _ -> Core.tick e.core) atoms;
+        let head =
+          { Parse.first = first.first; last = first.first; form = Underscore }
+        in
+        let atoms = head :: atoms in
+        let tails = qualified_tails ~constructors:true e atoms in
+        let constructor_like atom =
+          let constructor = function
+            | Constructors _ | Synonym _ -> true
+            | _ -> false
+          in
+          match find_entity e atom with
+          | Some (Ambiguous entries) -> List.exists constructor entries
+          | Some entity -> constructor entity
+          | None -> false
+        in
+        (* A constructor or synonym can take patterns as arguments. A
+           qualified name can stand for one on its own, or serve as an
+           operator part, but cannot introduce a variable. *)
+        let rec admissible (tree : Parse.expr Mixfix.tree) =
+          match tree with
+          | Mixfix.Leaf ({ form = Parse.Ident; _ } as atom)
+            when atom.first <> atom.last ->
+              constructor_like atom
+          | Mixfix.Leaf _ -> true
+          | Mixfix.Apply
+              (Mixfix.Leaf ({ form = Parse.Ident; _ } as atom), arguments) ->
+              constructor_like atom && List.for_all admissible arguments
+          | Mixfix.Operator (_, _, arguments) ->
+              List.for_all admissible arguments
+          | Mixfix.Apply _ | Mixfix.Section _ | Mixfix.Section_ends _
+          | Mixfix.Section_operand _ ->
+              false
+        in
+        let choice = function
+          | Mixfix.Apply (Mixfix.Leaf found, arguments) when found == head ->
+              if List.for_all admissible arguments then Some arguments else None
+          | _ -> None
+        in
+        let primary =
+          Mixfix.resolve
+            (Array.of_list
+               (List.map
+                  (classify ~constructors:true ~tails ~sections:false e ctx)
+                  atoms))
+        in
+        let rec choose selected = function
+          | [] -> (
+              match selected with
+              | Some arguments -> arguments
+              | None ->
+                  fail e first.first "could not parse these lambda patterns")
+          | tree :: rest -> (
+              match (selected, choice tree) with
+              | _, None -> choose selected rest
+              | None, (Some _ as found) -> choose found rest
+              | Some _, Some _ ->
+                  fail e first.first "ambiguous mixfix patterns in this lambda")
+        in
+        let selected =
+          match primary with Ok tree -> choice tree | Error _ -> None
+        in
+        choose selected
+          (readings ~constructors:true ~tails ~sections:false e ctx atoms)
+  with Mixfix.Resource_exhausted -> raise (Resource_exhausted Steps)
 
 let rec first_token e = function
   | Mixfix.Leaf (atom : Parse.expr) | Mixfix.Section_operand (atom, _) ->

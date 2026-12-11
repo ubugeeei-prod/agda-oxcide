@@ -7,6 +7,24 @@ open import Agda.Builtin.Bool using (Bool; true; false)
 open import Agda.Builtin.List using (List; []; _∷_)
 open import Agda.Builtin.Equality using (_≡_; refl)
 
+module LambdaOperands where
+  module Boxes where
+    data Box : Set where
+      ⌞_⌟ : ℕ → Box
+
+  keep-first : ℕ → {extra : ℕ} → Boxes.Box → Boxes.Box → ℕ
+  keep-first = λ where p {extra = n} Boxes.⌞ m ⌟ Boxes.⌞ k ⌟ → p + n + m
+
+  separate : ∀ p n m k →
+    keep-first p {extra = n} (Boxes.⌞ m ⌟) (Boxes.⌞ k ⌟) ≡ p + n + m
+  separate p n m k = refl
+
+  unbox : Boxes.Box → ℕ
+  unbox = λ { Boxes.⌞ n ⌟ → n }
+
+  unboxed : ∀ n → unbox (Boxes.⌞ n ⌟) ≡ n
+  unboxed n = refl
+
 -- An opened module application exposes two views of the same application.
 -- The opening may rename a member or leave it out, while qualified paths
 -- still refer to the applied module's original members.

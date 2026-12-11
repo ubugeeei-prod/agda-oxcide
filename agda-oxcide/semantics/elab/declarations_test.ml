@@ -1,9 +1,149 @@
 let describe = Test.describe
-
-open Source_cases
+let accepts, rejects = Source_cases.(accepts, rejects)
 
 let () =
   describe "declarations" @@ fun it ->
+  it "should preserve operands around closed mixfix lambda patterns" (fun () ->
+      accepts
+        {|
+module Boxes where
+  data Box : Set where
+    ⌞_⌟ : ℕ → Box
+
+combine : ℕ → {seed : ℕ} → Boxes.Box → Boxes.Box → ℕ
+combine = λ where p {seed = n} Boxes.⌞ m ⌟ Boxes.⌞ k ⌟ → p + n + m * k
+
+computed : combine 5 {seed = 2} (Boxes.⌞ 3 ⌟) (Boxes.⌞ 4 ⌟) ≡ 19
+computed = refl
+
+read : Boxes.Box → ℕ
+read = λ { Boxes.⌞ n ⌟ → n }
+
+reads : read (Boxes.⌞ 7 ⌟) ≡ 7
+reads = refl
+|});
+  it
+    "should require grouping around open operators and constructor applications"
+    (fun () ->
+      let data =
+        {|
+data Box : Set where
+  box_ : ℕ → Box
+  _pair_ : ℕ → ℕ → Box
+  plain : ℕ → Box
+
+read : Box → ℕ
+|}
+      in
+      accepts
+        (data
+       ^ {|
+read = λ where
+  (box n) → n
+  (m pair n) → m
+  (plain n) → n
+|});
+      rejects (data ^ "read = λ where box n → n\n") "could not parse";
+      rejects (data ^ "read = λ { m pair n → m }\n") "could not parse";
+      rejects
+        {|
+data Box : Set where
+  plain : ℕ → Box
+
+read : Box → ℕ
+read = λ where plain n → n
+|}
+        "too few arguments in a constructor pattern");
+  it "should select a unique reading of a constructor part that is also a name"
+    (fun () ->
+      accepts
+        {|
+data Box : Set where
+  left : Box
+  left_right : ℕ → Box
+
+read : ℕ → Box → ℕ
+read = λ where
+  n left → n
+  n left m right → m
+
+reads : read 9 (left_right 7) ≡ 7
+reads = refl
+|};
+      accepts
+        {|
+module Boxes where
+  data Box : Set where
+    left_right : ℕ → Box
+  left : ℕ
+  left = 0
+
+right : ℕ
+right = 1
+
+read : Boxes.Box → ℕ
+read = λ where Boxes.left n right → n
+|};
+      rejects
+        {|
+data Box : Set where
+  left right : Box
+  left_right : ℕ → Box
+
+read : Box → ℕ
+read = λ where left n right → n
+|}
+        "ambiguous mixfix patterns");
+  it "should keep names from ordinary function notation as separate operands"
+    (fun () ->
+      accepts
+        {|
+left_right : ℕ → ℕ
+left n right = n
+
+middle : ℕ → ℕ → ℕ → ℕ
+middle = λ where left n right → n
+
+computed : middle 1 3 5 ≡ 3
+computed = refl
+|});
+  it "should resolve a closed pattern synonym in a lambda" (fun () ->
+      accepts
+        {|
+data Box : Set where
+  box : ℕ → Box
+
+pattern ⌈_⌉ n = box n
+
+read : Box → ℕ
+read = λ where ⌈ n ⌉ → n
+
+computed : read (box 7) ≡ 7
+computed = refl
+|});
+  it "should report the operand ambiguity limit as resource exhaustion"
+    (fun () ->
+      rejects
+        {|
+data Box : Set where
+  left right : Box
+  left_right : ℕ → Box
+
+many : Box → Box → Box → Box → Box → Box
+many = λ where left right left right left → left
+|}
+        "checking resource budget exhausted");
+  it "should verify coverage after grouping lambda operands" (fun () ->
+      rejects
+        {|
+data Box : Set where
+  empty : Box
+  ⌞_⌟ : ℕ → Box
+
+read : Box → ℕ
+read = λ where ⌞ n ⌟ → n
+|}
+        "incomplete pattern matching");
   it "should check absurd patterns nested inside a braced lambda clause"
     (fun () ->
       let box = {|

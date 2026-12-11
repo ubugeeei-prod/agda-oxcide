@@ -712,9 +712,8 @@ let extended_lambda e ctx (expr : Parse.expr) expected =
         List.map
           (fun (clause : Parse.lam_clause) ->
             node
-              (List.map
-                 (fun atom -> argument_pattern e ctx (Mixfix.Leaf atom))
-                 clause.patterns)
+              (List.map (argument_pattern e ctx)
+                 (resolve_pattern_arguments e ctx clause.patterns))
               clause.body)
           clauses
     | _ -> raise (Internal "not a pattern-matching lambda")
