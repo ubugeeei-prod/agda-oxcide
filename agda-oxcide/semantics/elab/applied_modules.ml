@@ -98,8 +98,10 @@ let instance_application e (ctx : ctx) token (contents : entity Scope.t)
             if Ids.mem e.session.field_names member then
               Ids.replace e.session.field_names copy ();
             (* The record value is an instance argument: the copy projects. *)
-            (match projection_origin e member with
-            | Some origin -> Ids.replace e.session.field_origins copy origin
+            (match projection_site e member with
+            | Some (origin, position) ->
+                Ids.replace e.session.field_origins copy
+                  (origin, ctx.level + position - min member_prefix ctx.level)
             | None -> ());
             Global
               {
