@@ -234,6 +234,10 @@ type session = {
   (* Copies of a projection that were given a variable for the record
      value: they no longer take it. *)
   bound_copies : unit Ids.t;
+  (* Copies that still project take the context hidden. The module they
+     were copied into takes its parameters as the context binds them: by
+     such a copy, its type closed that way. *)
+  section_types : term Ids.t;
   (* Functions marked INLINE. Termination checking looks through their
      definitions as Agda does. *)
   inline : unit Ids.t;
@@ -772,11 +776,10 @@ let capture_let_value e id =
       capture_reference generalizing id
   | _ -> ()
 
-let global_reference e ctx id prefix =
-  let global = Core.global e.core id in
+let reference_with_type e ctx id prefix type_value =
   let prefix = min prefix ctx.level in
   let term = ref (Def id) in
-  let type_ = ref global.type_value in
+  let type_ = ref type_value in
   for slot = 0 to prefix - 1 do
     term := App (!term, Var (ctx.level - 1 - slot));
     type_ := instantiate_pi e !type_ (slot_value ctx slot)
@@ -791,6 +794,17 @@ let global_reference e ctx id prefix =
     | _ -> !term
   in
   (term, !type_)
+
+let global_reference e ctx id prefix =
+  reference_with_type e ctx id prefix (Core.global e.core id).type_value
+
+(* A definition of a module as the module takes its parameters: a copy that
+   still projects with the context's own visibilities. *)
+let section_reference e ctx id prefix =
+  match Ids.find_opt e.session.section_types id with
+  | Some closed ->
+      reference_with_type e ctx id prefix (Core.eval e.core [] closed)
+  | None -> global_reference e ctx id prefix
 
 let datatype_of e id =
   match (Core.global e.core id).definition with
@@ -1443,8 +1457,8 @@ let install e id tree =
       else fn.tree <- Some tree
   | _ -> raise (Internal "installing a tree on a non-function")
 
-let add_function e ctx name type_ =
-  let closed = close ctx type_ in
+(* A function of the type [closed], already closed over the context. *)
+let add_closed_function e name closed =
   let id =
     Core.add_global e.core ~name:(qualified e name) ~type_:closed
       ~type_value:(Core.eval e.core [] closed)
@@ -1453,6 +1467,9 @@ let add_function e ctx name type_ =
   if e.root then e.session.definitions <- e.session.definitions + 1;
   seal e id;
   id
+
+(* A function taking every slot of [ctx] first, as the slot is bound. *)
+let add_function e ctx name type_ = add_closed_function e name (close ctx type_)
 
 (* Whether a term has a metavariable that is still to be solved. One that
    stands for a generalizable variable is not: it is what it will stay. *)

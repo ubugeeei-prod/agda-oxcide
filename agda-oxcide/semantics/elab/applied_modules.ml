@@ -255,7 +255,7 @@ let (apply @ portable) ~(apply_arguments @ local portable) ?namespace e
         (* The arguments are elaborated once, against the parameters as one
            definition of the module declares them. *)
         let mark = Core.meta_count e.core in
-        let head, head_type = global_reference e ctx witness prefix in
+        let head, head_type = section_reference e ctx witness prefix in
         let applied, _ =
           apply_arguments e ctx token head head_type
             (List.map
@@ -315,10 +315,6 @@ let (apply @ portable) ~(apply_arguments @ local portable) ?namespace e
                 List.fold_left (instantiate_pi e) type_
                   (if count = supplied then values else take count values)
               in
-              let name = copy_name e namespace depth name member in
-              let copy = add_function e ctx name (quote e ctx type_) in
-              install e copy (bound ctx.level (Body term));
-              register_copy e ~member ~copy;
               (* Without its record value the copy still projects. Its own
                  arguments come first, then those the member still takes.
                  A copy of a projection given a variable for the value stays
@@ -336,10 +332,30 @@ let (apply @ portable) ~(apply_arguments @ local portable) ?namespace e
                   | Some (Var index) -> Some (ctx.level - 1 - index)
                   | _ -> None
               in
-              (match
-                 ( projection_site e member,
-                   Ids.find_opt e.session.field_scoped member )
-               with
+              let site = projection_site e member in
+              (* A copy that still projects takes the context hidden, as
+                 upstream's [addConstant] closes a projection: all of it
+                 before the record value, and all but the last slot when
+                 that slot is the record value. Any other copy takes the
+                 context as it is bound. *)
+              let type_ = quote e ctx type_ in
+              let as_bound = close ctx type_ in
+              let closed =
+                match site with
+                | Some (_, position) when position >= consumed ->
+                    close_projection_copy ~keep_last:false ctx type_
+                | Some (_, position)
+                  when variable position = Some (ctx.level - 1) ->
+                    close_projection_copy ~keep_last:true ctx type_
+                | _ -> as_bound
+              in
+              let name = copy_name e namespace depth name member in
+              let copy = add_closed_function e name closed in
+              if closed != as_bound then
+                Ids.replace e.session.section_types copy as_bound;
+              install e copy (bound ctx.level (Body term));
+              register_copy e ~member ~copy;
+              (match (site, Ids.find_opt e.session.field_scoped member) with
               | Some (origin, position), _ when position >= consumed ->
                   Ids.replace e.session.field_origins copy
                     (origin, ctx.level + position - consumed)

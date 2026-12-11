@@ -268,5 +268,23 @@ let close_hidden ctx term =
       Pi ({ binder with visibility = Implicit }, Lazy.force type_, body))
     term ctx.binders ctx.telescope
 
+(* As upstream's [addConstant] closes a copy that still projects: every
+   slot hidden except instance ones, and with [keep_last] the last slot, the
+   record value the copy was given, as it is. *)
+let close_projection_copy ~keep_last ctx term =
+  let hide (binder : binder) =
+    match binder.visibility with
+    | Instance -> binder
+    | Explicit | Implicit -> { binder with visibility = Implicit }
+  in
+  let _, closed =
+    List.fold_left2
+      (fun (last, body) (binder : binder) type_ ->
+        let binder = if last && keep_last then binder else hide binder in
+        (false, Pi (binder, Lazy.force type_, body)))
+      (true, term) ctx.binders ctx.telescope
+  in
+  closed
+
 let generic_names level =
   List.init level (fun index -> "x" ^ string_of_int index)

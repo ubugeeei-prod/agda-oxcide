@@ -107,6 +107,7 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     not_projection_like = Ids.create 8;
     field_scoped = Ids.create 8;
     bound_copies = Ids.create 8;
+    section_types = Ids.create 8;
     inline = Ids.create 16;
     let_values = Ids.create 8;
     overlap = Ids.create 8;
@@ -210,6 +211,7 @@ end = struct
       not_projection_like = Ids.copy state.not_projection_like;
       field_scoped = Ids.copy state.field_scoped;
       bound_copies = Ids.copy state.bound_copies;
+      section_types = Ids.copy state.section_types;
       inline = Ids.copy state.inline;
       let_values = Ids.copy state.let_values;
       overlap = Ids.copy state.overlap;

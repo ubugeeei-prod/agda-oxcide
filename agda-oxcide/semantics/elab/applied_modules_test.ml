@@ -290,6 +290,64 @@ gets-own = refl
 |}
         );
       rejects (definitions ^ "bad : ℕ\nbad = Applied.from-original\n") "!=<");
+  it "should take the context hidden in a copy that still projects" (fun () ->
+      (* Agda's addConstant hides the context of a copied projection, except
+         an instance slot and a record value the copy was given. The module
+         it was copied into still takes its parameters as they are bound.
+         Pinned Agda 2.8.0 agrees on each case. *)
+      let base =
+        {|
+module Base (F : Set) where
+  record R (x : F) : Set where
+    field f : F
+
+module Re (F : Set) where
+  open Base F public
+
+module Uses (n : ℕ) (r : Base.R ℕ n) where
+  open Base.R r public
+
+module Instanced {{d : ℕ}} (F : Set) where
+  open Base F public
+|}
+      in
+      accepts
+        (base
+       ^ {|
+hidden : {x : ℕ} → Re.R ℕ x → ℕ
+hidden r = Re.R.f r
+
+section : Re.R ℕ 0 → ℕ
+section r = Y.f
+  where module Y = Re.R ℕ r
+
+last : Base.R ℕ 3 → ℕ
+last r = Uses.f r
+
+instance
+  default : ℕ
+  default = 0
+
+instanced : {x : ℕ} → Instanced.R ℕ x → ℕ
+instanced r = Instanced.R.f {{default}} r
+|}
+        );
+      rejects
+        (base ^ "visible : {x : ℕ} → Re.R ℕ x → ℕ\nvisible r = Re.R.f ℕ r\n")
+        "!=<";
+      rejects (base ^ "given : Base.R ℕ 3 → ℕ\ngiven r = Uses.f 3 r\n") "!=<";
+      (* A copy given the record value is no projection: it takes the
+         context as it is bound. *)
+      accepts
+        (base
+       ^ {|
+module Fixed (r : Base.R ℕ 1) (n : ℕ) where
+  open Base.R r public
+
+fixed : Base.R ℕ 1 → ℕ
+fixed r = Fixed.f r 2
+|}
+        ));
   it "should specialize only the lexical captures of a re-export" (fun () ->
       accepts
         {|
