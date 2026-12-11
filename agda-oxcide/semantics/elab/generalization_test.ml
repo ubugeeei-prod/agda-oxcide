@@ -149,6 +149,20 @@ t = refl
     "should ensure that a level left open by a variable's type is generalized \
      too"
     a_level_left_open_by_a_variable's_type_is_generalized_too;
+  it "should generalize a proposition of a generalized level" (fun () ->
+      (* Pinned Agda 2.8.0 accepts this module. *)
+      accepts ~options:"{-# OPTIONS --prop #-}\n"
+        {|
+open import Agda.Primitive
+variable
+  ℓ : Level
+  P : Prop ℓ
+  A : Set ℓ
+keep : P → A → A
+keep p a = a
+used : (Q : Prop) → Q → ℕ
+used Q q = keep q 3
+|});
   it "should move a later dependency before the variable that needs it"
     (fun () ->
       accepts

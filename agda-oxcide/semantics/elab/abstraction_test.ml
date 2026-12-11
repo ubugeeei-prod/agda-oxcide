@@ -136,6 +136,23 @@ a = refl
 b : max 7 3 ≡ 7
 b = refl
 |});
+  it "should abstract a goal that mentions universes of a level variable"
+    (fun () ->
+      (* Pinned Agda 2.8.0 accepts this module. *)
+      accepts ~options:"{-# OPTIONS --prop #-}\n"
+        {|
+open import Agda.Primitive
+universe : (ℓ : Level) (n : ℕ) → Set (lsuc ℓ)
+universe ℓ n with n
+... | zero = Prop ℓ
+... | suc _ = Set ℓ
+computes : (ℓ : Level) → universe ℓ zero ≡ Prop ℓ
+computes ℓ = refl
+proof : (ℓ : Level) (n : ℕ) (P : Prop ℓ) → Set ℓ → ℕ
+proof ℓ n P A with n
+... | zero = 0
+... | suc m = m
+|});
   it "should ensure that an abstraction that breaks a type is rejected"
     (fun () ->
       rejects
