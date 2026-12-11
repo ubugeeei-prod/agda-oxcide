@@ -2,6 +2,7 @@ owned/rejected/unification/defined_index.agda:13:8: typing: cannot decide whethe
 owned/rejected/unification/dot_mismatch.agda:9:10: typing: this dot pattern is suc m, but the position is forced to be m
 owned/rejected/unification/lambda_cycle.agda:19:9: typing: cannot decide whether the constructor refl applies: t occurs in node (λ _ → t)
 owned/rejected/unification/lambda_equation.agda:12:9: typing: cannot decide whether the constructor refl applies: λ y → suc x ≟ λ y → x
+owned/rejected/unification/list_stuck_cycle.agda:17:10: typing: cannot decide whether the constructor refl applies: xs occurs in 0 ∷ tail xs
 owned/rejected/unification/nat_without_k.agda:11:10: typing: cannot decide whether the constructor refl applies: cannot eliminate the reflexive equation n = n without K
 owned/rejected/unification/nested_stuck_cycle.agda:19:9: typing: cannot decide whether the constructor refl applies: n occurs in suc (suc (down n))
 owned/rejected/unification/projection_cycle.agda:26:9: typing: cannot decide whether the constructor refl applies: n occurs in suc (predBox n .unbox)
