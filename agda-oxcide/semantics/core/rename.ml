@@ -48,6 +48,16 @@ let[@zero_alloc strict] rec nested_under variable inner
 
 let repeated = -1
 
+(* An argument that is a constructor of a record with eta and relevant
+   fields, such as [?f (x , y)], stands for its fields: Agda's [inverseSubst] maps each
+   field's variable to the projection of the solution's parameter. Such a
+   variable is kept at a position below [repeated] that codes the
+   parameter's position and the field, and the parameter's own key, below
+   every other key but those of frozen metavariables, holds the
+   constructor. *)
+let field_position position field = -(3 + (position * field_limit) + field)
+let record_key position = (min_int / 2) + position
+
 (* The key under which a frozen metavariable that is an argument is kept:
    below every key of a variable or of a projection. *)
 let frozen_key meta = min_int + meta
@@ -97,6 +107,15 @@ let rec invert_spine st spine = exclave_
                  && (not (mapped (projected_key variable inner) map))
                  && not (mapped (nested_key variable inner outer) map) ->
               Some (domain + 1, (nested_key variable inner outer, domain) :: map)
+          | VCon (constructor, fields)
+            when let data = (constructor_info st constructor).datatype in
+                 eta_record st data
+                 && not (Array.exists Fun.id (datatype_info st data).irrelevant)
+            -> (
+              match invert_fields st map domain fields with
+              | Some map ->
+                  Some (domain + 1, (record_key domain, constructor) :: map)
+              | None -> None)
           | VDef (head, _) when head = erased ->
               (* An irrelevant argument cannot be matched on and any value
                  can stand for it, so it is not inverted: the solution
@@ -106,6 +125,38 @@ let rec invert_spine st spine = exclave_
               Some (domain + 1, map)
           | _ -> None))
   | EProj _ :: _ -> None
+
+(* The fields of a record constructor in the parameter at [domain], last
+   field first: each a distinct variable, or a projection or a projection
+   of a projection of one, that no other argument mentions. *)
+and invert_fields st (map @ local) domain fields = exclave_
+  let count = List.length fields in
+  let rec go (map @ local) index fields = exclave_
+    match fields with
+    | [] -> Some map
+    | field :: rest -> (
+        let next key = exclave_
+          go ((key, field_position domain index) :: map) (index - 1) rest
+        in
+        match force st field with
+        | VRigid (variable, [])
+          when (not (mapped variable map)) && not (projected variable map) ->
+            next variable
+        | VRigid (variable, [ EProj (inner, _) ])
+          when inner < field_limit
+               && (not (mapped variable map))
+               && (not (mapped (projected_key variable inner) map))
+               && not (nested_under variable inner map) ->
+            next (projected_key variable inner)
+        | VRigid (variable, [ EProj (outer, _); EProj (inner, _) ])
+          when inner < field_limit && outer < field_limit
+               && (not (mapped variable map))
+               && (not (mapped (projected_key variable inner) map))
+               && not (mapped (nested_key variable inner outer) map) ->
+            next (nested_key variable inner outer)
+        | _ -> None)
+  in
+  if count >= field_limit then None else go map (count - 1) fields
 
 let invert st spine = exclave_ invert_spine st spine
 let absent = -2
@@ -183,6 +234,25 @@ let free_variables level term =
   in
   go 0 [] term
 
+(* The solution's term for an argument at [position]: its parameter, or
+   the projection of a field of a record constructor there. *)
+let parameter st domain (inverse @ local) at =
+  if at > repeated then Var (domain - at - 1)
+  else
+    let code = -at - 3 in
+    let slot = code / field_limit and field = code mod field_limit in
+    match inverse with
+    | Sparse map -> (
+        match position (record_key slot) map with
+        | This constructor ->
+            let data = (constructor_info st constructor).datatype in
+            Proj
+              ( Var (domain - slot - 1),
+                field,
+                (datatype_info st data).projections.(field) )
+        | Null -> raise (Internal "record argument without its constructor"))
+    | Identity | Dense _ -> raise (Internal "record argument in a full inverse")
+
 (* Quote [value] from a context of [codomain] variables into the body of a
    solution with [domain] parameters. [Exit] reports an escaping variable. *)
 let rec rename_with st meta domain codomain (inverse @ local) value =
@@ -194,7 +264,7 @@ let rec rename_with st meta domain codomain (inverse @ local) value =
         | This position when position = repeated -> raise Exit
         | This position ->
             rename_spine st meta domain codomain inverse
-              (Var (domain - position - 1))
+              (parameter st domain inverse position)
               spine
         | Null -> (
             (* Not an argument itself, but perhaps its projection is: the
@@ -204,9 +274,10 @@ let rec rename_with st meta domain codomain (inverse @ local) value =
             | Sparse map -> (
                 let argument key rest =
                   match position key map with
+                  | This position when position = repeated -> raise Exit
                   | This position ->
                       rename_spine st meta domain codomain inverse
-                        (Var (domain - position - 1))
+                        (parameter st domain inverse position)
                         (List.rev rest)
                   | Null -> raise Exit
                 in

@@ -439,8 +439,11 @@ let () =
       let st, meta, _, _ = run record in
       assert_eq ~expected:false (Unify.try_stuck_family st);
       assert_eq ~expected:false (meta_solved st meta));
-  it "should recover an assignable family over an eta record constructor"
+  it "should invert an eta record constructor of variables in a family"
     (fun () ->
+      (* Agda 2.8.0's [inverseSubst] maps the fields of [?F (x , y) z] to
+         the projections of the parameter, so the equation is solved at
+         once. *)
       let check ?(fields = fun _ -> [ variable 2; variable 1 ]) protect ~carrier
           ~expected =
         let st = create () in
@@ -452,19 +455,52 @@ let () =
         let family = VFlex (meta, [ EApp argument; EApp (variable 0) ]) in
         let result = VDef (carrier data, []) in
         Unify.equate st 3 family result;
-        assert_eq ~expected:false (meta_solved st meta);
-        assert_eq ~expected (Unify.try_stuck_family st);
+        assert_eq ~expected (meta_solved st meta);
+        assert_eq ~expected:false (Unify.try_stuck_family st);
         assert_eq ~expected (Unify.convertible st 3 family result)
       in
       let assignable _ _ = () and datatype id = id in
       check assignable ~carrier:datatype ~expected:true;
       check freeze_meta ~carrier:datatype ~expected:false;
-      check keep_meta ~carrier:datatype ~expected:false;
-      check assignable ~carrier:(fun _ -> level_type) ~expected:false;
+      check keep_meta ~carrier:datatype ~expected:true;
+      check assignable ~carrier:(fun _ -> level_type) ~expected:true;
       (* Agda 2.8.0 inverts only constructors of variables. *)
       check assignable ~carrier:datatype ~expected:false ~fields:(fun st ->
           let _, chosen = selection st in
           [ chosen; variable 1 ]));
+  it "should project the fields of an inverted record argument" (fun () ->
+      (* [?F (x , y) = x] solves [?F] to the first projection, also when
+         a field is itself a projection or a projection of a projection of
+         a variable. A repeated field variable leaves the equation open. *)
+      let solve fields value =
+        let st = create () in
+        let constructor, _, _ = pair st ~irrelevant:false in
+        let meta = fresh_meta st in
+        let family = VFlex (meta, [ EApp (VCon (constructor, fields)) ]) in
+        Unify.equate st 3 family value;
+        (meta_solved st meta, Unify.convertible st 3 family value)
+      in
+      assert_eq ~expected:(true, true)
+        (solve [ variable 2; variable 1 ] (variable 1));
+      assert_eq ~expected:(true, true)
+        (solve
+           [ variable 2; VRigid (0, [ EProj (0, 100) ]) ]
+           (VRigid (0, [ EProj (0, 100) ])));
+      assert_eq ~expected:(true, true)
+        (solve
+           [ VRigid (0, [ EProj (1, 101); EProj (0, 100) ]); variable 1 ]
+           (VRigid (0, [ EProj (1, 101); EProj (0, 100) ])));
+      assert_eq ~expected:(false, false)
+        (solve [ variable 1; variable 1 ] (variable 1));
+      (* An irrelevant field is not inverted. *)
+      let st = create () in
+      let constructor, _, _ = pair st ~irrelevant:true in
+      let meta = fresh_meta st in
+      let family =
+        VFlex (meta, [ EApp (VCon (constructor, [ variable 2; variable 1 ])) ])
+      in
+      Unify.equate st 3 family (variable 1);
+      assert_eq ~expected:false (meta_solved st meta));
   it "should keep a family over a data constructor postponed" (fun () ->
       (* [?F (suc x) = Nat] has other solutions that inspect the argument. *)
       let st = create () in

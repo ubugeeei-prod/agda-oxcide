@@ -158,6 +158,36 @@ x = P (λ A → A → A)
       accepts (source "Set₁");
       rejects (source "Set₂") "Set₁ !=< Set₂");
 
+  it "should solve a metavariable applied to a pair of variables" (fun () ->
+      (* As [curry′ ?f] meets [curry′ (uncurry′ g)] in the product of two
+         monoidal categories: comparing them at their function type leaves
+         [?f (x , y)], and Agda's [inverseSubst] solves it through the
+         projections. Pinned Agda 2.8.0 accepts the first module and leaves
+         [?f (x , x)] unsolved. *)
+      let source arguments =
+        Printf.sprintf
+          {|
+open import Agda.Builtin.Sigma
+
+postulate
+  A : Set
+  h : Σ A (λ _ → A) → A
+
+P : Set
+P = Σ (Σ A (λ _ → A)) (λ _ → Σ A (λ _ → A))
+
+test : ∀ {f : Σ A (λ _ → A) → A} → ((p : P) (x : A) → f %s ≡ h %s) → Set
+test _ = A
+
+t : ((p : P) (x : A) → h %s ≡ h %s) → Set
+t = test
+|}
+          arguments arguments arguments arguments
+      in
+      accepts (source "(x , p .snd .fst)");
+      accepts (source "(p .fst .snd , x)");
+      rejects (source "(x , x)") "unsolved metavariable");
+
   it "should fix the level of a function type once its codomain is known"
     (fun () ->
       (* The type [B → A] of [_≡_] is solved while the universe of [A] is
