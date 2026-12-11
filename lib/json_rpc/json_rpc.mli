@@ -1,5 +1,4 @@
-exception Framing_error of string
-exception Invalid_request
+(** {1 Framing} *)
 
 val read_length : ?max_bytes:int -> (unit -> char) -> int option
 (** Read only the header through the supplied byte reader, which raises
@@ -9,12 +8,27 @@ val read_length : ?max_bytes:int -> (unit -> char) -> int option
 val frame_header : ?max_bytes:int -> int -> string
 (** Format a CRLF header for a body length in bytes, subject to the body limit. *)
 
+exception Framing_error of string
+(** A malformed, truncated, or oversized header, or a body length over the
+    limit. A stream cannot recover from a framing error. *)
+
+(** {1 Messages} *)
+
 type request = { id : Json.t option; method_ : string; params : Json.t option }
+(** A request, or a notification when [id] is [None]. *)
 
 val request : Json.t -> request
 (** Decode one request object, retaining IDs exactly. This does not implement
     batch dispatch or interpret responses. Duplicate envelope fields fail. *)
 
+exception Invalid_request
+(** The value is not a JSON-RPC 2.0 request object. *)
+
 val response : id:Json.t -> Json.t -> Json.t
+(** A successful response carrying a result. *)
+
 val error : id:Json.t -> code:int -> string -> Json.t
+(** An error response with a code and message. *)
+
 val notification : method_:string -> Json.t -> Json.t
+(** A notification with structured parameters: an object or an array. *)
