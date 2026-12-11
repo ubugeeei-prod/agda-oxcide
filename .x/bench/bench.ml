@@ -48,6 +48,34 @@ let positive label value =
 type suite = Small | Agda
 type mode = Benchmark of suite | Profile
 
+let find_workload all name =
+  match List.find_opt (fun workload -> workload.Workloads.name = name) all with
+  | Some workload -> workload
+  | None -> raise (Arg.Bad ("unknown workload: " ^ name))
+
+(* Every workload of a suite, or the one named. *)
+let run_benchmark suite ~iterations ~warmup ~runs name =
+  let all, default =
+    match suite with
+    | Small -> (Workloads.workloads (), 20_000)
+    | Agda -> (agda_suite (), 64)
+  in
+  let selected =
+    match name with None -> all | Some name -> [ find_workload all name ]
+  in
+  let iterations = Option.value iterations ~default in
+  benchmark ~report_work:(suite = Agda) ~iterations ~warmup ~runs selected
+
+let run_profile ~iterations ~sampling_rate = function
+  | None -> raise (Arg.Bad "profile requires a workload from performance list")
+  | Some name ->
+      let all, default =
+        if String.starts_with ~prefix:"agda_" name then (agda_suite (), 64)
+        else (Workloads.workloads (), 100_000)
+      in
+      let iterations = Option.value iterations ~default in
+      profile ~iterations ~sampling_rate (find_workload all name)
+
 let parse_and_run mode =
   let iterations = ref None in
   let warmup = ref 2 in
@@ -89,39 +117,12 @@ let parse_and_run mode =
   in
   let argv = Array.sub Sys.argv 1 (Array.length Sys.argv - 1) in
   Arg.parse_argv ~current:(ref 0) argv options select usage;
-  let find all name =
-    match
-      List.find_opt (fun workload -> workload.Workloads.name = name) all
-    with
-    | Some workload -> workload
-    | None -> raise (Arg.Bad ("unknown workload: " ^ name))
-  in
   match mode with
   | Benchmark suite ->
-      let all, default =
-        match suite with
-        | Small -> (Workloads.workloads (), 20_000)
-        | Agda -> (agda_suite (), 64)
-      in
-      let selected =
-        match !name with None -> all | Some name -> [ find all name ]
-      in
-      let iterations = Option.value !iterations ~default in
-      benchmark ~report_work:(suite = Agda) ~iterations ~warmup:!warmup
-        ~runs:!runs selected
+      run_benchmark suite ~iterations:!iterations ~warmup:!warmup ~runs:!runs
+        !name
   | Profile ->
-      let name =
-        match !name with
-        | Some name -> name
-        | None ->
-            raise (Arg.Bad "profile requires a workload from performance list")
-      in
-      let all, default =
-        if String.starts_with ~prefix:"agda_" name then (agda_suite (), 64)
-        else (Workloads.workloads (), 100_000)
-      in
-      let iterations = Option.value !iterations ~default in
-      profile ~iterations ~sampling_rate:!sampling_rate (find all name)
+      run_profile ~iterations:!iterations ~sampling_rate:!sampling_rate !name
 
 let () =
   try
