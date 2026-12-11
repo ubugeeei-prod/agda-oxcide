@@ -81,6 +81,21 @@ places where agx searched where Agda does not:
 The fixtures `rejected/instances/unnamed_arrow_domain.agda` and
 `rejected/instances/generalizable_goal.agda` record the two rejections.
 
+## Solutions compared as applied
+
+Agda's `dropSameCandidates` drops a later candidate whose solution equals
+the first one's, unless either solution still holds a metavariable the
+comparison made. agx looked for such a metavariable after evaluating the
+solution, which unfolds the candidate: `i1 {_X} {{_}}` for
+`i1 : {X : Set} {{_ : C X}} → C Nat` became a record without `_X`, equal to
+that of `i0 : C Bool` when both bodies are `record { c = λ _ → 1 }`, and
+`it : C Nat` was accepted through `i1 {Bool}`. Pinned Agda leaves the goal
+`C _X` unsolved. The candidate as applied now decides: a metavariable the
+comparison made that is unsolved, or solved to a term that holds another,
+means there is no solution to compare. Instance fuzzing found the case
+(third family, seed 20); `rejected/instances/unfolded_same_solution.agda`
+records it.
+
 ## Evidence
 
 - Feature cases `ch38/ex21_parameterized_instances` (accept) and

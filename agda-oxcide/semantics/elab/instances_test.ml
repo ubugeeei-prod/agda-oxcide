@@ -1449,4 +1449,19 @@ r n = ix {n = suc n}
 
 t : {X : Set} {{_ : C X}} → X → ℕ
 t x = c x
-|})
+|});
+  it "should compare solutions as the candidates are applied" (fun () ->
+      (* [i1 {_X}] unfolds to [i0]'s record, but [_X] is still open, so
+         the goal [C _X] stays ambiguous, as in pinned Agda. *)
+      let program body =
+        classes
+        ^ "record C (A : Set) : Set where\n\
+          \  field c : A → ℕ\n\
+           instance\n\
+          \  i0 : C Bool\n\
+          \  i0 = record { c = λ _ → 1 }\n\
+          \  i1 : {X : Set} {{_ : C X}} → C ℕ\n\
+          \  i1 = record { c = λ _ → " ^ body ^ " }\np0 : C ℕ\np0 = it\n"
+      in
+      rejects (program "1") "Failed to solve the following constraints";
+      rejects (program "2") "Failed to solve the following constraints")

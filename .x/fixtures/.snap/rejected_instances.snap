@@ -4,4 +4,5 @@ owned/rejected/instances/irrelevant_solved_goal.agda:24:13: typing: i2 != i1 of 
 owned/rejected/instances/missing_candidate.agda:20:21: typing: No instance of type IsTrue false was found in scope.
 owned/rejected/instances/missing_opened_value.agda:23:12: typing: No instance of type Eq Nat was found in scope.
 owned/rejected/instances/plain_candidate.agda:18:19: typing: No instance of type IsTrue true was found in scope.
+owned/rejected/instances/unfolded_same_solution.agda:28:6: typing: Failed to solve the following constraints: Resolve instance argument of type C _2; candidates i0, i1
 owned/rejected/instances/unnamed_arrow_domain.agda:15:41: typing: No instance of type C A was found in scope.

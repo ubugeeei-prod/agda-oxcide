@@ -275,8 +275,18 @@ let check ?(arguments = fun _ -> ()) ?blocked e ctx candidate goal =
         in
         Core.wake ~awake e.core;
         arguments instances;
-        let term = Core.quote e.core ctx.level (eval e ctx term) in
-        if not (mentions_fresh first term) then solution := Some term)
+        (* As in Agda's [dropSameCandidates], the candidate as applied,
+           not its unfolding, decides whether a metavariable the
+           comparison made is still open: [i1 {_X}] gives no solution to
+           compare even when [i1] does not use [X]. *)
+        let rec open_meta meta =
+          meta >= first
+          && exists_meta
+               (fun inner -> inner = meta || open_meta inner)
+               (Core.quote e.core ctx.level (eval e ctx (Meta meta)))
+        in
+        if not (exists_meta open_meta term) then
+          solution := Some (Core.quote e.core ctx.level (eval e ctx term)))
   in
   (trial, !solution)
 
