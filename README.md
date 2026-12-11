@@ -64,6 +64,9 @@ and cubical features remain open. [Roadmap](agda-oxcide/roadmap.md)
 The table records 2,919 completed `agx check` outcomes at `f102778`
 against the pinned revisions on 2026-12-11. [Compatibility run](.x/bench/history/2026_12_11_fixture_compatibility_f102778/README.md)
 
+The instrumented native suite at `fe4ab7d` reached 95.69% line coverage and
+90.03% of branch outcomes across 97 implementations. [Coverage run](.x/bench/history/2026_12_11_branch_coverage_fe4ab7d/README.md)
+
 For 32 modules importing `Data.Nat.Properties`, sharing checked import state
 reduced median serial check time from 14.18 s to 1.59 s. Peak memory measured
 155.2 MiB before and 155.7 MiB after. [Paired samples](.x/bench/history/2026_12_11_shared_import_state/README.md)
