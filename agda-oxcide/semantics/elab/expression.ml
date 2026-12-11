@@ -999,8 +999,13 @@ and infer e ctx (expr : Parse.expr) =
   | Parse.Let (declarations, body) ->
       e.hooks.local_block_term e ctx declarations (fun ctx -> infer e ctx body)
   | Parse.Question -> fail e expr.first "unsolved goal"
-  | Parse.Absurd_lambda _ | Parse.Ext_lambda _ ->
+  | Parse.Absurd_lambda _ ->
       fail e expr.first "a pattern-matching lambda needs an expected type"
+  | Parse.Ext_lambda _ ->
+      (* As Agda's [inferExpr], a lambda with clauses is checked against a
+         new type metavariable. It waits until a use fixes that type. *)
+      let type_ = eval e ctx (fresh_meta e ctx) in
+      (check e ctx expr type_, type_)
   | Parse.Record_expr fields -> infer_record_expression e ctx expr fields []
   | Parse.Record_from_modules (fields, modules) ->
       infer_record_expression e ctx expr fields modules

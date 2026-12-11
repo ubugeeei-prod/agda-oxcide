@@ -706,6 +706,13 @@ let finish_instances e due =
 
 let ambiguous_constructor e obligation =
   match obligation.constructor_operands with
+  | Postponed_lambda _
+    when match Core.force e.core obligation.constructor_type with
+         | VFlex _ -> true
+         | _ -> false ->
+      (* No use fixed even that the lambda is a function. Agda leaves its
+         check postponed and reports the constraint. *)
+      fail e obligation.constructor_token "unsolved constraint"
   | Postponed_lambda _ ->
       (* Nothing settled its type: check it as it stands, which reports
          what it cannot match on. *)

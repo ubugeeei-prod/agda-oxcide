@@ -1553,10 +1553,25 @@ record Item {{index : ℕ}} : Set where
 bad = record { proof = refl }
 |}
         "inferring an instance or irrelevant record parameter");
+  it "should let a use fix the type of a lambda with clauses" (fun () ->
+      (* As [step] in the ring solver's [⊠-cons-hom]: a where definition
+         without a signature waits until the parent clause uses it. Pinned
+         Agda 2.8.0 accepts the module. *)
+      accepts
+        {|
+app : (ℕ → ℕ) → ℕ → ℕ
+app f n = f n
+
+g : ℕ → ℕ
+g n = app step n
+  where
+  step = λ { zero → zero ; (suc m) → m }
+|});
   it "should refuse to infer the type of pattern syntax and hidden arguments"
     (fun () ->
-      rejects "f = λ { zero → zero ; (suc n) → n }\n"
-        "a pattern-matching lambda needs an expected type";
+      (* Checked against an unknown type, the lambda waits for a use that
+         never comes. Pinned Agda 2.8.0 reports UnsolvedConstraints. *)
+      rejects "f = λ { zero → zero ; (suc n) → n }\n" "unsolved constraint";
       rejects "f = λ ()\n" "a pattern-matching lambda needs an expected type";
       rejects "f = {zero}\n" "a hidden argument is not expected here";
       rejects "f = {{zero}}\n" "a hidden argument is not expected here";
