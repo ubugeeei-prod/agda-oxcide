@@ -353,6 +353,7 @@ let syntax_sources =
     ("f = λ where", "<stdin>:1:12: syntax: expected lambda clauses\n");
     ("f = λ { → x }", "<stdin>:1:9: syntax: expected a lambda clause pattern\n");
     ("f = λ { (x → y) → x }", "");
+    ("f i (i = i0) = λ { (j ∨ ~ i = i1) → x }", "");
     ( "f : ∀ (open module M = Q) → Set",
       "<stdin>:1:8: syntax: expected a module opening in the telescope\n" );
     ( "f : ∀ (let X = A in X) → Set",

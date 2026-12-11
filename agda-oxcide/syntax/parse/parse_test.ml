@@ -139,6 +139,26 @@ two = Set
             | _ -> false)
             "the where block was not attached"
       | _ -> fail "with clauses were not split into siblings");
+  it "should keep a face constraint among the clause's patterns" (fun () ->
+      match declarations "sys i (i = i0) = A\n" with
+      | [ declaration ] -> (
+          match clause declaration with
+          | {
+           lhs =
+             {
+               form =
+                 Parse.Raw_app
+                   [
+                     _; _; { form = Parse.Paren { form = Parse.Equal _; _ }; _ };
+                   ];
+               _;
+             };
+           rhs = Some _;
+           _;
+          } ->
+              ()
+          | _ -> fail "the face constraint was not a pattern of the clause")
+      | _ -> fail "the clause was split");
   it "should read consecutive rewrite keywords as one sequence" (fun () ->
       match declarations "f x\n  rewrite p x\n  rewrite q x | r x\n  = s\n" with
       | [ declaration ] ->

@@ -117,6 +117,12 @@ b : dup (1 ∷ 2 ∷ []) ≡ 1 ∷ 1 ∷ 2 ∷ []
 b = refl
 |};
       rejects "f : ℕ → ℕ → ℕ\nf n n = n\n" "repeated pattern variable");
+  it "should refuse face constraints in patterns and expressions" (fun () ->
+      rejects "f : ℕ → ℕ\nf (n = 0) = 0\n"
+        "unsupported: cubical face constraints";
+      rejects "f : ℕ → ℕ\nf = λ { (n = 0) → 0 }\n"
+        "unsupported: cubical face constraints";
+      rejects "x : ℕ\nx = (0 = 0)\n" "unsupported: cubical face constraints");
   it "should ensure that clause heads must name the function" (fun () ->
       rejects "f : ℕ → ℕ\nf n = n\ng n = n\n" "missing type signature for g";
       rejects "f : ℕ → ℕ\n... | zero = 0\n" "ellipsis";

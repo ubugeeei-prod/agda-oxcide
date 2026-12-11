@@ -708,6 +708,17 @@ and atom cursor =
         if accept cursor Lex.Right_paren then node cursor first Absurd
         else
           let inner = expression cursor in
+          let inner =
+            if accept cursor Lex.Equals then (
+              let value = expression cursor in
+              spend cursor;
+              {
+                first = inner.first;
+                last = value.last;
+                form = Equal (inner, value);
+              })
+            else inner
+          in
           expect cursor Lex.Right_paren;
           node cursor first (Paren inner)
     | Lex.Left_brace | Lex.Left_instance ->

@@ -37,7 +37,8 @@ opaque tokens, dependent telescopes, quantifiers, lambdas, absurd and extended
 lambdas, `let`, record expressions and updates, dot/as/absurd patterns, named
 and instance arguments, with, rewrite, where blocks, irrefutable lambda binder
 patterns, and layout-delimited `do` blocks with ordinary and pattern binds and
-sequencing.
+sequencing. A parenthesized `i = i0` is a cubical face constraint; the
+checker refuses it until interval types exist.
 
 Instance arguments and binders accept both `{{ … }}` and `⦃ … ⦄`. The
 concrete tree retains written `@0` and `@erased` annotations for syntax

@@ -168,6 +168,45 @@ let () =
       | _ -> fail "a hidden pattern binder");
       (* A quantifier binds names only. *)
       rejects "∀ {(a , b)} → A" "expected a binder name");
+  it "should keep a face constraint inside parentheses" (fun () ->
+      let cursor = cursor "λ { (i = i0) → x ; (j ∨ ~ i = i1) → y }" in
+      let text = Concrete.name_text cursor.tokens in
+      (match (Grammar.expression cursor).form with
+      | Concrete.Ext_lambda
+          [
+            {
+              patterns =
+                [
+                  {
+                    form =
+                      Concrete.Paren
+                        ({ form = Concrete.Equal (left, right); _ } as face);
+                    _;
+                  };
+                ];
+              _;
+            };
+            {
+              patterns =
+                [
+                  {
+                    form =
+                      Concrete.Paren
+                        { form = Concrete.Equal (disjunction, endpoint); _ };
+                    _;
+                  };
+                ];
+              _;
+            };
+          ] ->
+          equal_string ~expected:"i = i0" (text face);
+          equal_string ~expected:"i" (text left);
+          equal_string ~expected:"i0" (text right);
+          equal_string ~expected:"j ∨ ~ i" (text disjunction);
+          equal_string ~expected:"i1" (text endpoint)
+      | _ -> fail "the face constraints were not kept");
+      rejects "(i = )" "expected an expression";
+      rejects "(i = i0 = i1)" "expected right_paren");
   it "should end an absurd lambda after its binders" (fun () ->
       (match (expression "λ _ {y} ()").form with
       | Concrete.Lambda

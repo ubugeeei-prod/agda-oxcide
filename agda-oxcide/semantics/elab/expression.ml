@@ -338,6 +338,7 @@ and infer e ctx (expr : Parse.expr) =
       fail e expr.first "a hidden argument is not expected here"
   | Parse.Dot _ | Parse.As _ | Parse.Absurd | Parse.Ellipsis ->
       fail e expr.first "this pattern syntax is not an expression"
+  | Parse.Equal _ -> unsupported e expr.first "cubical face constraints"
 
 and literal_application e ctx (expr : Parse.expr) converter raw type_ =
   let id = literal_converter e converter in

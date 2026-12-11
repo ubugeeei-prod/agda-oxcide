@@ -29,6 +29,8 @@ and form =
   | Ellipsis
   (* [⦇ f a b ⦈]: an application read through [pure] and [_<*>_]. *)
   | Idiom of expr
+  (* [i = i0] in parentheses: a face constraint of a cubical pattern. *)
+  | Equal of expr * expr
   | Do of do_statement list * expr
 
 and do_statement =

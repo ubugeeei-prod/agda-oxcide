@@ -56,6 +56,7 @@ let rec pattern_of e ctx (expr : Parse.expr) =
               P_literal (Character scalar, expr.first))
       | _ -> raise (Internal "unrecognized literal pattern"))
   | Parse.Record_expr fields -> record_pattern e ctx expr fields
+  | Parse.Equal _ -> unsupported e expr.first "cubical face constraints"
   | _ -> fail e expr.first "this is not a pattern"
 
 (* [record { f = p }] is a record's constructor applied to the written field

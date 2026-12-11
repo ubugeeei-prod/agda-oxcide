@@ -294,6 +294,10 @@ let rec expression output depth role (value : Parse.expr) =
       entries fields modules
   | Ellipsis -> node "ellipsis"
   | Idiom body -> wrap "idiom" body
+  | Equal (left, right) ->
+      node "equal";
+      nested "left" left;
+      nested "right" right
   | Do (statements, body) ->
       node "do";
       List.iter
