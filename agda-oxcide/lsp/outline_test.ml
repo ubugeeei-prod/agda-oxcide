@@ -1,5 +1,5 @@
-let describe, require, equal_int = Test.(describe, require, equal_int)
-let raises, fail = Test.(raises, fail)
+let describe, equal_int, raises = Test.(describe, equal_int, raises)
+let fail, assert_eq = Test.(fail, assert_eq)
 
 let () =
   describe "outline" @@ fun it ->
@@ -24,14 +24,11 @@ let () =
           symbols
     | _ -> fail "the outline is not an array"
   in
-  let equal expected actual =
-    require (expected = actual)
-      (Printf.sprintf "expected [%s], got [%s]"
-         (String.concat "; "
-            (List.map (fun (n, k) -> Printf.sprintf "%s:%d" n k) expected))
-         (String.concat "; "
-            (List.map (fun (n, k) -> Printf.sprintf "%s:%d" n k) actual)))
+  let show symbols =
+    let symbol (name, kind) = Printf.sprintf "%s:%d" name kind in
+    "[" ^ String.concat "; " (List.map symbol symbols) ^ "]"
   in
+  let equal expected actual = assert_eq ~show ~expected actual in
   it "should list signatures as functions" (fun () ->
       equal
         [ ("id", 12); ("a", 12); ("b", 12) ]
@@ -97,7 +94,8 @@ let () =
       match Outline.symbols document with
       | Json.Array (first :: _) ->
           let location = field first "location" in
-          require (field location "uri" = Json.string uri) "the uri";
+          assert_eq ~show:Json.render ~expected:(Json.string uri)
+            (field location "uri");
           let range = field location "range" in
           equal_int ~expected:0 (int_field (field range "start") "line");
           equal_int ~expected:0 (int_field (field range "start") "character");

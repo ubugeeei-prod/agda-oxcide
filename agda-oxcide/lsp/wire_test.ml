@@ -80,9 +80,7 @@ let () =
       let with_version = params (Wire.publish ~uri:"u" ~version:(-4) []) in
       equal_int ~expected:(-4) (int_field with_version "version");
       let without = params (Wire.publish ~uri:"u" []) in
-      require
-        (Json.member without "version" = None)
-        "an absent version was sent";
+      assert_eq ~expected:None (Json.member without "version");
       assert_eq ~show:Json.render ~expected:(Json.array [])
         (field without "diagnostics"));
   it "should read absent nested objects as empty" (fun () ->

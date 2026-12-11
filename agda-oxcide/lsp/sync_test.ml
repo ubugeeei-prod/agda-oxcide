@@ -175,9 +175,7 @@ let () =
       in
       let message = did_close workspace identifier in
       equal_int ~expected:0 (count message);
-      require
-        (Json.member (published message) "version" = None)
-        "a version was sent";
+      assert_eq ~expected:None (Json.member (published message) "version");
       require (Workspace.find workspace ~uri = None) "the document stayed open";
       rejected (fun () -> did_close workspace identifier));
   let open_file sync files uri text =
