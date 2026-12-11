@@ -1,7 +1,9 @@
 owned/rejected/irrelevance/irrelevant_abstraction.agda:8:13: typing: b is irrelevant, so it cannot be used in a relevant position
 owned/rejected/irrelevance/irrelevant_argument.agda:11:15: typing: n is irrelevant, so it cannot be used in a relevant position
 owned/rejected/irrelevance/irrelevant_box.agda:11:17: typing: n is irrelevant, so it cannot be used in a relevant position
+owned/rejected/irrelevance/irrelevant_implicit.agda:14:22: typing: n is irrelevant, so it cannot be used in a relevant position
 owned/rejected/irrelevance/irrelevant_lambda.agda:8:14: typing: n is irrelevant, so it cannot be used in a relevant position
+owned/rejected/irrelevance/irrelevant_local.agda:11:15: typing: n is irrelevant, so it cannot be used in a relevant position
 owned/rejected/irrelevance/irrelevant_match.agda:8:8: typing: cannot match on an irrelevant argument
 owned/rejected/irrelevance/irrelevant_projection.agda:12:12: typing: the projection of an irrelevant field cannot be used: match on the record's constructor instead
 owned/rejected/irrelevance/irrelevant_type.agda:5:25: typing: A is irrelevant, so it cannot be used in a relevant position
