@@ -102,6 +102,8 @@ let session ?max_steps ?max_depth ?(safe = false) () =
     shown = [];
     coinductive = Ids.create 8;
     inductive_records = Ids.create 8;
+    polarities = Ids.create 8;
+    open_sorts = Ids.create 8;
   }
 
 (* Definitions of the checked file itself, without its imports. *)
@@ -195,6 +197,8 @@ end = struct
       unmatchable = Ids.copy state.unmatchable;
       coinductive = Ids.copy state.coinductive;
       inductive_records = Ids.copy state.inductive_records;
+      polarities = Ids.copy state.polarities;
+      open_sorts = Ids.copy state.open_sorts;
       kept_types = Ids.copy state.kept_types;
       generalized = Ids.copy state.generalized;
       seals = Ids.copy state.seals;
@@ -357,6 +361,7 @@ let rec check_source session ~load ~solve ~observe ~root ~library ~path ~name
       nesting = 0;
       auxiliaries = 0;
       obligations = [];
+      size_constraints = ref [];
       constructor_obligations = [];
       scoped_instances = [];
       erased_instances = [];

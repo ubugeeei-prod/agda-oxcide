@@ -1,0 +1,19 @@
+(library
+ (name size_solver)
+ (public_name agx-size-solver)
+ (modules size_solver)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(test
+ (name size_solver_test)
+ (modules size_solver_test)
+ (libraries agx-size-solver agx-test))
+
+(install
+ (section lib)
+ (files size_solver.agda))
+
+(install
+ (section share)
+ (files ../../LICENSE))

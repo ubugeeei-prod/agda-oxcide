@@ -19,7 +19,8 @@ let expect_meta_type e ctx token meta type_ =
       obligation_type = type_;
       obligation_token = token;
     }
-    :: e.obligations
+    :: e.obligations;
+  Sizes.bounded_meta e ctx token meta type_
 
 let typed_meta e ctx token type_ =
   let term = fresh_meta e ctx in
@@ -55,10 +56,15 @@ let rec conform e ctx token solution expected =
             (Core.apply e.core solution variable)
             (Core.instantiate e.core closure variable)
       | _ -> false)
+  | _ when Option.is_some (Sizes.size_type e expected) ->
+      (* A size has a size type; the bound of [Size< u] is a size
+         constraint ([Sizes.bounded_meta]). *)
+      true
   | solution -> (
       match type_of e ctx solution with
       | Some inferred ->
-          unify e ctx token inferred expected;
+          if not (Sizes.size_sort e ctx inferred expected) then
+            unify e ctx token inferred expected;
           true
       | None -> false)
 
@@ -217,7 +223,7 @@ let expand_projected e ctx left right =
     | Var _ | Def _ | Con _ | Lit _ | Meta _
     | Sort
         ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-        | Level_universe ) ->
+        | Level_universe | Size_universe ) ->
         ()
   in
   visit (Core.quote e.core ctx.level left);
@@ -255,7 +261,7 @@ let used_function_sort e ctx domain codomain =
         let term = Core.quote core (ctx.level + 1) level in
         term_has_meta e term && Core.free_in 0 term
     | VOmega _ | VStrict_omega _ | VProposition_omega _ | VInterval_universe
-    | VLevel_universe ->
+    | VLevel_universe | VSize_universe ->
         false
   in
   if open_level codomain then settle e;
@@ -679,6 +685,11 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
   in
   settle_and_retry ();
   if not defer then (
+    (* Size metavariables are solved once the declaration is checked;
+       outside a local block, those left unconstrained become ∞. *)
+    if !(e.size_constraints) <> [] || Sizes.active e then (
+      Sizes.solve e ~default:(e.nesting = 0 && e.deferred = []);
+      settle_and_retry ());
     if e.nesting = 0 && e.deferred = [] && e.erased_instances <> [] then (
       let first = Core.meta_count e.core in
       let requests = List.rev e.erased_instances in
@@ -728,6 +739,9 @@ let finish_declaration ?(defer = false) ?(also = []) e mark =
     unsolved e mark (Core.meta_count e.core);
     if e.nesting = 0 && e.deferred = [] then (
       e.obligations <- [];
+      (match !(e.size_constraints) with
+      | c :: _ -> Sizes.cannot_solve e c "unsolved"
+      | [] -> ());
       match Core.postponed e.core with
       | equation :: _ -> fail e equation.origin "unsolved constraint"
       | [] -> ()))

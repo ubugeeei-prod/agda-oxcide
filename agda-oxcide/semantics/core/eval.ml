@@ -218,6 +218,7 @@ and eval_sort st env = function
   | Interval_universe -> VInterval_universe
   | Level_universe ->
       if st.level_universe then VLevel_universe else VUniverse zero_level
+  | Size_universe -> VSize_universe
 
 (* Hold the first argument separately. Neutral globals can build their
    retained spine directly, without boxing that argument in a temporary list. *)
@@ -954,6 +955,7 @@ and quote st level value =
     | VSort (VProposition_omega sort) -> Sort (Proposition_omega sort)
     | VSort VInterval_universe -> Sort Interval_universe
     | VSort VLevel_universe -> Sort Level_universe
+    | VSort VSize_universe -> Sort Size_universe
     | VLit literal -> Lit literal
     | VLevel (constant, atoms) ->
         level_term constant
@@ -1066,6 +1068,7 @@ let rec quote_shared st quotation level value =
   | VSort (VProposition_omega sort) -> Sort (Proposition_omega sort)
   | VSort VInterval_universe -> Sort Interval_universe
   | VSort VLevel_universe -> Sort Level_universe
+  | VSort VSize_universe -> Sort Size_universe
   | VLit literal -> Lit literal
   | _ -> (
       match quotation.table with
@@ -1126,6 +1129,7 @@ and read_back st quotation level value =
     | VSort (VProposition_omega sort) -> Sort (Proposition_omega sort)
     | VSort VInterval_universe -> Sort Interval_universe
     | VSort VLevel_universe -> Sort Level_universe
+    | VSort VSize_universe -> Sort Size_universe
     | VLit literal -> Lit literal
     | VLevel (constant, atoms) ->
         level_term constant

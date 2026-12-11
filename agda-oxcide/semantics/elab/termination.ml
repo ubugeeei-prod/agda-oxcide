@@ -23,59 +23,97 @@ let same_shape core size left right =
            (Core.quote core size right)
   | _ -> false
 
+(* Under --sized-types, the successor of sizes counts as a constructor and
+   a variable of type [Size< u] as smaller than [u] (Agda's [compareTerm']
+   and [compareVarVar]). [bound] gives [u] as a value in the call's
+   environment. *)
+type sizes = { successor : int; bound : int -> value option }
+
+let no_sizes = { successor = -1; bound = (fun _ -> None) }
+let decrease = function Lt | Le -> Lt | Unknown -> Unknown
+let increase = function Lt -> Le | Le | Unknown -> Unknown
+
 (* How a call argument relates to a parameter pattern of the caller. *)
-let rec compare_size core size argument pattern =
+let rec compare_size ?(sizes = no_sizes) core size argument pattern =
   let argument = Core.force core argument in
   let pattern = Core.force core pattern in
+  let successor = function
+    | VDef (id, [ EApp inner ]) when id = sizes.successor -> Some inner
+    | _ -> None
+  in
   if is_opaque argument || is_opaque pattern then Unknown
   else if same_shape core size argument pattern then Le
   else
-    let applied () =
-      match argument with
-      | VRigid (variable, _ :: _) ->
-          compare_size core size (VRigid (variable, [])) pattern
-      | _ -> Unknown
-    in
-    match pattern with
-    | VCon (constructor, fields) -> (
-        let rec contained = function
-          | [] -> Unknown
-          | field :: rest -> (
-              match compare_size core size argument field with
-              | Unknown -> contained rest
-              | Lt -> Lt
-              | Le ->
-                  let datatype =
-                    (Core.constructor_info core constructor).datatype
-                  in
-                  if not (Core.eta_record core datatype) then Lt
-                  else if
-                    List.exists
-                      (fun field -> compare_size core size argument field = Lt)
-                      rest
-                  then Lt
-                  else Le)
-        in
-        (* Eta can introduce a record constructor around any neutral receiver.
+    match (successor argument, successor pattern) with
+    | Some argument, Some pattern ->
+        compare_size ~sizes core size argument pattern
+    | Some argument, None ->
+        increase (compare_size ~sizes core size argument pattern)
+    | None, Some inner -> (
+        match decrease (compare_size ~sizes core size argument inner) with
+        | Unknown -> bounded ~sizes core size argument pattern
+        | order -> order)
+    | None, None -> (
+        match structural ~sizes core size argument pattern with
+        | Unknown -> bounded ~sizes core size argument pattern
+        | order -> order)
+
+and bounded ~sizes core size argument pattern =
+  match argument with
+  | VRigid (variable, []) -> (
+      match sizes.bound variable with
+      | Some above -> decrease (compare_size ~sizes core size above pattern)
+      | None -> Unknown)
+  | _ -> Unknown
+
+and structural ~sizes core size argument pattern =
+  let compare_size = compare_size ~sizes in
+  let applied () =
+    match argument with
+    | VRigid (variable, _ :: _) ->
+        compare_size core size (VRigid (variable, [])) pattern
+    | _ -> Unknown
+  in
+  match pattern with
+  | VCon (constructor, fields) -> (
+      let rec contained = function
+        | [] -> Unknown
+        | field :: rest -> (
+            match compare_size core size argument field with
+            | Unknown -> contained rest
+            | Lt -> Lt
+            | Le ->
+                let datatype =
+                  (Core.constructor_info core constructor).datatype
+                in
+                if not (Core.eta_record core datatype) then Lt
+                else if
+                  List.exists
+                    (fun field -> compare_size core size argument field = Lt)
+                    rest
+                then Lt
+                else Le)
+      in
+      (* Eta can introduce a record constructor around any neutral receiver.
            Dropping that wrapper preserves only the descent of the field. *)
-        match contained fields with
-        | (Lt | Le) as order -> order
-        | Unknown -> (
-            match argument with
-            | VCon (other, others)
-              when other = constructor
-                   && List.length others = List.length fields ->
-                let orders = List.map2 (compare_size core size) others fields in
-                if List.mem Unknown orders then Unknown
-                else if List.mem Lt orders then Lt
-                else Le
-            | _ -> applied ()))
-    | VLit (Nat number) -> (
-        (* The proper subterms of a compact numeral are its predecessors. *)
-        match argument with
-        | VLit (Nat smaller) when smaller < number -> Lt
-        | _ -> Unknown)
-    | _ -> applied ()
+      match contained fields with
+      | (Lt | Le) as order -> order
+      | Unknown -> (
+          match argument with
+          | VCon (other, others)
+            when other = constructor && List.length others = List.length fields
+            ->
+              let orders = List.map2 (compare_size core size) others fields in
+              if List.mem Unknown orders then Unknown
+              else if List.mem Lt orders then Lt
+              else Le
+          | _ -> applied ()))
+  | VLit (Nat number) -> (
+      (* The proper subterms of a compact numeral are its predecessors. *)
+      match argument with
+      | VLit (Nat smaller) when smaller < number -> Lt
+      | _ -> Unknown)
+  | _ -> applied ()
 
 (* Agda looks through a function marked INLINE when it checks termination.
    Such a function defined without patterns is replaced, at a call with
@@ -87,7 +125,7 @@ let rec shift cutoff amount = function
   | ( Var _ | Def _ | Con _ | Meta _ | Lit _
     | Sort
         ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-        | Level_universe ) ) as term ->
+        | Level_universe | Size_universe ) ) as term ->
       term
   | Lam (binder, body) -> Lam (binder, shift (cutoff + 1) amount body)
   | Pi (binder, domain, body) ->
@@ -110,7 +148,7 @@ let substitute count (arguments : term array) body =
     | ( Var _ | Def _ | Con _ | Meta _ | Lit _
       | Sort
           ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-          | Level_universe ) ) as term ->
+          | Level_universe | Size_universe ) ) as term ->
         term
     | Lam (binder, body) -> Lam (binder, go (depth + 1) body)
     | Pi (binder, domain, body) ->
@@ -131,7 +169,7 @@ let occurs count index body =
     | Def _ | Con _ | Meta _ | Lit _
     | Sort
         ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-        | Level_universe ) ->
+        | Level_universe | Size_universe ) ->
         false
     | Lam (_, body) -> go (depth + 1) body
     | Pi (_, domain, body) -> go depth domain || go (depth + 1) body
@@ -251,7 +289,7 @@ let[@zero_alloc strict] rec may_call (functions @ local) (term @ local) =
   | Var _ | Con _ | Lit _
   | Sort
       ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-      | Level_universe ) ->
+      | Level_universe | Size_universe ) ->
       false
 
 external make_slots : int -> value -> value array @ local @@ portable
@@ -296,7 +334,8 @@ let structural_parameters e type_ =
     match Core.force core type_ with
     | VPi (_, _, closure) ->
         target (level + 1) (Core.instantiate core closure (VRigid (level, [])))
-    | VDef (id, _) -> datatype_of e id <> None
+    | VDef (id, _) as type_ ->
+        datatype_of e id <> None || Option.is_some (Sizes.size_type e type_)
     | _ -> false
   in
   let rec telescope level type_ =
@@ -324,7 +363,7 @@ let rec mentioned found = function
   | Var _ | Con _ | Meta _ | Lit _
   | Sort
       ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-      | Level_universe ) ->
+      | Level_universe | Size_universe ) ->
       found
   | Lam (_, body)
   | Proj (body, _, _)
@@ -528,6 +567,24 @@ let check e group =
         known
   in
   let graph = Size_change.create () in
+  (* The environment, its size, and the bounds of the size variables at the
+     leaf whose calls are being compared. *)
+  let current = ref ([], 0, []) in
+  let sizes =
+    match builtin e "SIZESUC" with
+    | Some successor when Sizes.active e ->
+        {
+          successor;
+          bound =
+            (fun level ->
+              let env, size, bounds = !current in
+              match List.assoc_opt level bounds with
+              | Some above when level < size ->
+                  Some (Core.eval core env (Core.quote core size above))
+              | _ -> None);
+        }
+    | _ -> no_sizes
+  in
   let record ~corner caller parameters size callee arguments =
     let arguments = Array.of_list arguments in
     let parameters = Array.of_list parameters in
@@ -542,7 +599,7 @@ let check e group =
     and columns = Array.length parameters + shift in
     let base row column =
       if row >= Array.length arguments || not (counts column) then Unknown
-      else compare_size core size arguments.(row) parameters.(column)
+      else compare_size ~sizes core size arguments.(row) parameters.(column)
     in
     let relation row column =
       if row < shift || column < shift then
@@ -617,7 +674,7 @@ let check e group =
     | Var _ | Def _ | Con _ | Lit _
     | Sort
         ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-        | Level_universe ) ->
+        | Level_universe | Size_universe ) ->
         true
   in
   (* Keep variables, constructors, solved metas, and canonical projections.
@@ -669,6 +726,9 @@ let check e group =
               (fun fn argument -> Core.apply core fn (shape env argument))
               (shape env head) arguments
         | Meta _ -> Core.eval core env term
+        | Def id when id = sizes.successor && List.length arguments = 1 ->
+            Core.apply core (Core.eval core [] head)
+              (shape env (List.hd arguments))
         | Def id -> (
             match canonical_projection id with
             | Some (parameters, field) -> (
@@ -701,7 +761,7 @@ let check e group =
     | Var _ | Def _ | Con _ | Lit _
     | Sort
         ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-        | Level_universe ) ->
+        | Level_universe | Size_universe ) ->
         term
     | Meta _ | App _ -> (
         match (fst (Core.spine_view [] term), term) with
@@ -860,7 +920,7 @@ let check e group =
     | Var _ | Con _ | Lit _
     | Sort
         ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-        | Level_universe ) ->
+        | Level_universe | Size_universe ) ->
         ()
   in
   (* Compare the original branch's parameters when a recursive call is found.
@@ -886,24 +946,40 @@ let check e group =
      it is used, as Agda substitutes it. Its calls are compared at each
      leaf below it that uses it, whose patterns later splits may have
      refined: matching a balance proof can show that an index decreases. *)
-  let rec walk caller tree env size parameters lets =
+  (* The type of the next parameter, if known, gives the bound of a size
+     variable of type [Size< u]. *)
+  let argument remaining bounds size =
+    match Option.map (Core.force core) remaining with
+    | Some (VPi (_, domain, closure)) ->
+        let bounds =
+          match Sizes.size_type e domain with
+          | Some (Some above) -> (size, above) :: bounds
+          | _ -> bounds
+        in
+        (Some (Core.instantiate core closure (VRigid (size, []))), bounds)
+    | _ -> (None, bounds)
+  in
+  let rec walk ~remaining ~bounds caller tree env size parameters lets =
     match tree with
     | Bind rest ->
-        walk caller rest
+        let remaining, bounds = argument remaining bounds size in
+        walk ~remaining ~bounds caller rest
           (VRigid (size, []) :: env)
           (size + 1) (size :: parameters) lets
     | Bound (term, rest) ->
-        walk caller rest (shape env term :: env) (size + 1) parameters
-          ((term, size) :: lets)
+        walk ~remaining ~bounds caller rest (shape env term :: env) (size + 1)
+          parameters ((term, size) :: lets)
     | Unreachable | Copattern _ -> ()
     | Body term -> (
         match inlined env size term with
         | Lam (_, body) ->
             (* A lambda at the start of the body is one more parameter. *)
-            walk caller (Body body)
+            let remaining, bounds = argument remaining bounds size in
+            walk ~remaining ~bounds caller (Body body)
               (VRigid (size, []) :: env)
               (size + 1) (size :: parameters) lets
         | term ->
+            current := (env, size, bounds);
             let parameters = patterns env size parameters in
             (* The newest definitions come first, so a definition used by
                another is reached after it. *)
@@ -935,9 +1011,9 @@ let check e group =
         Iarray.iter
           (fun (_, subtree) ->
             Core.tick core;
-            walk caller subtree env size parameters lets)
+            walk ~remaining ~bounds caller subtree env size parameters lets)
           cases;
-        walk caller fallback env size parameters lets
+        walk ~remaining ~bounds caller fallback env size parameters lets
     | Split { slot; data; branches; index_refinements } ->
         let info = Option.get (datatype_of e data) in
         let descend ordinal subtree ~refresh env size =
@@ -962,7 +1038,7 @@ let check e group =
               refresh_environment core size env
             else env
           in
-          walk caller subtree env size parameters lets
+          walk ~remaining ~bounds caller subtree env size parameters lets
         in
         Iarray.iteri
           (fun ordinal branch ->
@@ -1019,7 +1095,10 @@ let check e group =
   in
   (try
      List.iter
-       (fun (id, _, _, tree) -> if has_calls tree then walk id tree [] 0 [] [])
+       (fun (id, _, _, tree) ->
+         if has_calls tree then
+           walk ~remaining:(Some (Core.global core id).type_value) ~bounds:[] id
+             tree [] 0 [] [])
        functions
    with error ->
      restore ();

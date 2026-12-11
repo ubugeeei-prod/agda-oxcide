@@ -238,6 +238,7 @@ let level_universe options = value options Level_universe
 let universe_polymorphism options = value options Universe_polymorphism
 let import_sorts options = value options Import_sorts
 let cubical_compatible options = value options Cubical_compatible
+let sized_types options = value options Sized_types
 let postfix_projections options = value options Postfix_projections
 let qualified_instances options = value options Qualified_instances
 let erasure options = value options Erasure

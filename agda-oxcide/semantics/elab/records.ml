@@ -16,7 +16,7 @@ let rec mentions_global id = function
       mentions_global id level
   | Sort
       ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-      | Level_universe ) ->
+      | Level_universe | Size_universe ) ->
       false
 
 (* Before its last field a record may only open a module, name one, and give
@@ -276,7 +276,7 @@ let record ~body:elaborate ~between e ctx token name params signature body =
             | VUniverse (VLevel (_, []))
             | VProposition (VLevel (_, []))
             | VOmega _ | VStrict_omega _ | VProposition_omega _
-            | VInterval_universe | VLevel_universe ->
+            | VInterval_universe | VLevel_universe | VSize_universe ->
                 field_sort
             | _ -> (
                 let term = Core.quote e.core level (VSort field_sort) in
@@ -289,8 +289,11 @@ let record ~body:elaborate ~between e ctx token name params signature body =
                 | VSort strengthened -> strengthened
                 | _ -> raise (Internal "field sort"))
           in
-          if not (Core.sort_leq e.core inner.level strengthened !total) then
-            fail e token "a field does not fit in the universe of its record")
+          (* A size field fits in any record (Agda's [fitsIn]). *)
+          if
+            (match strengthened with VSize_universe -> false | _ -> true)
+            && not (Core.sort_leq e.core inner.level strengthened !total)
+          then fail e token "a field does not fit in the universe of its record")
         !sorts;
       (* Constructor: fields → R params. *)
       let count = List.length fields in

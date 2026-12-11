@@ -36,7 +36,7 @@ let rec occurs_in variable depth term =
   | Def _ | Con _ | Meta _ | Lit _
   | Sort
       ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-      | Level_universe ) ->
+      | Level_universe | Size_universe ) ->
       false
   | Lam (_, body) -> occurs (depth + 1) body
   | Pi (_, domain, body) -> occurs depth domain || occurs (depth + 1) body
@@ -265,7 +265,7 @@ let check_group e start group =
         scan (worse place In_sort) level
     | Sort
         ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-        | Level_universe )
+        | Level_universe | Size_universe )
     | Lit _ | Var _ ->
         ()
     | Proj (record, _, _) -> scan (worse place Projected) record

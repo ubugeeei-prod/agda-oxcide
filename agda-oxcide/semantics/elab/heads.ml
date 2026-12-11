@@ -290,7 +290,7 @@ let check_implicit e ctx token term type_ expected =
   let #(term, type_, pending) =
     insert_hidden ~delay_erased:true e ctx [] term type_
   in
-  unify e ctx token type_ expected;
+  Sizes.subtype ~value:(lazy (eval e ctx term)) e ctx token type_ expected;
   (match pending with
   | [] -> ()
   | requests ->
@@ -525,7 +525,7 @@ let check_application ~check ~apply e ctx token term type_
     | Var _ | Def _ | Con _ | Lit _
     | Sort
         ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-        | Level_universe ) ->
+        | Level_universe | Size_universe ) ->
         false
     | Lam (_, body) | Proj (body, _, _) -> has_meta body
     | Pi (_, domain, body) | App (domain, body) ->
@@ -886,8 +886,16 @@ let check_application ~check ~apply e ctx token term type_
            polymorphic functions. *)
         if applied_family then constrain_function_domain result;
         result_between term operands type_
+    | result, [] when Option.is_some (Sizes.size_type e expected) ->
+        (* A size is compared with a bounded size type by its value, once
+           it is built. *)
+        let term = build term operands in
+        Sizes.subtype
+          ~value:(lazy (eval e ctx term))
+          e ctx token result expected;
+        term
     | result, [] ->
-        unify e ctx token result expected;
+        Sizes.subtype e ctx token result expected;
         build term operands
     | VPi (binder, domain, closure), argument :: (_ :: _ as rest)
       when function_result

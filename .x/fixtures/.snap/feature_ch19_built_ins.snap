@@ -32,7 +32,7 @@ ex31_unimported_sorts	accept	accepted
 ex32_reject_unimported_set	reject	rejected	ch19_built_ins/ex32_reject_unimported_set.agda:9:15: typing: not in scope: Set
 ex33_universe_levels	accept	accepted
 ex34_reject_level_rebinding	reject	unsupported	ch19_built_ins/ex34_reject_level_rebinding.agda:11:1: typing: unsupported: builtin LEVEL
-ex35_sized_type_builtins	accept	unsupported	ch19_built_ins/ex35_sized_type_builtins.agda:10:1: typing: unsupported: builtin SIZEUNIV
+ex35_sized_type_builtins	accept	accepted
 ex36_coinduction_builtins	accept	accepted
 ex37_io_builtin	accept	unsupported	ch19_built_ins/ex37_io_builtin.agda:9:1: typing: unsupported: builtin IO
 ex38_reject_io_wrong_kind	reject	unsupported	ch19_built_ins/ex38_reject_io_wrong_kind.agda:9:1: typing: unsupported: builtin IO

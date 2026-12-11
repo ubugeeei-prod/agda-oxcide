@@ -20,6 +20,7 @@ reads or writes shared mutable state cannot satisfy.
 | `session` | Elaboration state, scope entities, diagnostics, declaring names |
 | `operators` | Mixfix resolution of raw applications, literals, sort subscripts |
 | `indices` | Index unification for one constructor of a split |
+| `sizes` | Sized types: size comparisons, subtyping by polarity, the size constraint solver |
 | `metas` | Typed metavariables, level obligations, finishing a declaration |
 | `instances` | Registration of instance candidates by their class, and instance search |
 | `kernel` | A checker for kernel terms: generated types and goal candidates |
@@ -218,6 +219,19 @@ in the termination group of the definition that contains it, so `e` is not
 evaluated until it is forced and a call in it is guarded by `♭`. Two
 suspensions are equal only when they are the same one.
 [Coinduction](../../../.x/decisions/0494_coinduction.md)
+
+## Sized types
+
+Under `--sized-types`, sizes are postulates that only comparisons relate.
+Checking a term against its expected type is a subtyping check: function
+domains are contravariant, a type former's size arguments are compared by
+their polarity, `Size< u` is below `Size`, and a size `v` has type `Size< u`
+when `↑ v ≤ u`. A size comparison that needs a metavariable waits until the
+declaration is finished, when the size constraint solver of
+`lib/size_solver` solves them under the bounds of the context and sets the
+size metavariables left open to `∞`. Termination checking counts `↑_` as a
+constructor and a variable of type `Size< u` as below `u`.
+[Sized types](../../../.x/decisions/0535_sized_types.md)
 
 ## Not implemented
 

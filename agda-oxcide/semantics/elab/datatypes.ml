@@ -31,7 +31,11 @@ let index_sorts e inner (signature : Parse.expr) type_ sort =
               ("the sort of the index " ^ show e ctx domain ^ " is not known: "
              ^ reason)
         in
-        if not (Core.sort_leq e.core ctx.level index_sort sort) then
+        (* Size indices are allowed (Agda's [checkIndexSorts]). *)
+        if
+          (match index_sort with VSize_universe -> false | _ -> true)
+          && not (Core.sort_leq e.core ctx.level index_sort sort)
+        then
           fail e signature.first
             ("without K, the index " ^ show e ctx domain ^ " of sort "
             ^ show e ctx (VSort index_sort)
@@ -84,6 +88,10 @@ let data_header ?(is_record = false) e ctx token name params
     | VPi (_, _, closure) ->
         peel (level + 1) (count + 1)
           (Core.instantiate e.core closure (VRigid (level, [])))
+    | VSort VSize_universe ->
+        fail e signature.first
+          ("The universe SizeUniv of " ^ text e name
+         ^ " does not admit data or record declarations")
     | VSort sort -> (count, level, sort)
     | other ->
         fail e signature.first

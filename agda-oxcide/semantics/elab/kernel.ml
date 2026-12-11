@@ -48,6 +48,7 @@ let rec core_infer e ctx term =
       core_check e ctx level (VDef (Core.level_type, []));
       VSort (VStrict (Core.level_successor e.core (eval e ctx level)))
   | Sort (Strict_omega level) -> VSort (VStrict_omega (level + 1))
+  | Sort Size_universe -> VSort (Core.successor_sort e.core VSize_universe)
   | Sort Interval_universe ->
       VSort (Core.successor_sort e.core VInterval_universe)
   | Sort Level_universe -> VSort (Core.successor_sort e.core VLevel_universe)

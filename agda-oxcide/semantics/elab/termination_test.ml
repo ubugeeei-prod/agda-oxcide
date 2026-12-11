@@ -80,7 +80,7 @@ length (_ ∷ xs) = suc (length xs)
         | Def _ | Con _ | Meta _ | Lit _
         | Sort
             ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-            | Level_universe ) ->
+            | Level_universe | Size_universe ) ->
             true
         | Lam (_, body) -> free_below bound (depth + 1) body
         | Pi (_, domain, body) ->
@@ -128,7 +128,7 @@ length (_ ∷ xs) = suc (length xs)
         | Var _ | Con _ | Meta _ | Lit _
         | Sort
             ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-            | Level_universe ) ->
+            | Level_universe | Size_universe ) ->
             false
         | Lam (_, body) -> mentions marker body
         | Pi (_, domain, body) -> mentions marker domain || mentions marker body

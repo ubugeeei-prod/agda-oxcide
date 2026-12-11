@@ -221,9 +221,34 @@ let rec unify_indices e ctx ~flexible equations =
                 unify_indices e ctx ~flexible
                   ((VLit (Nat (number - 1)), field) :: rest)
           | _ -> Impossible)
-      | _ ->
-          if Core.convertible e.core ctx.level left right then reflexive ()
-          else undecided ())
+      | _ -> (
+          let fallback () =
+            if Core.convertible e.core ctx.level left right then reflexive ()
+            else undecided ()
+          in
+          (* Agda's [StripSizeSuc]: [↑ u = ↑ v] is [u = v], and as
+             [↑ ∞ = ∞], [↑ u = ∞] is [u = ∞]. *)
+          let successor value =
+            match (builtin e "SIZESUC", value) with
+            | Some suc, VDef (id, [ EApp argument ]) when id = suc ->
+                Some argument
+            | _ -> None
+          in
+          let infinity value =
+            match (builtin e "SIZEINF", value) with
+            | Some inf, VDef (id, []) -> id = inf
+            | _ -> false
+          in
+          if not (Options.sized_types e.options) then fallback ()
+          else
+            match (successor left, successor right) with
+            | Some left, Some right ->
+                unify_indices e ctx ~flexible ((left, right) :: rest)
+            | Some left, None when infinity right ->
+                unify_indices e ctx ~flexible ((left, right) :: rest)
+            | None, Some right when infinity left ->
+                unify_indices e ctx ~flexible ((left, right) :: rest)
+            | _ -> fallback ()))
 
 let open_constructor e (outer : ctx) constructor parameters =
   let fields = (constructor_of e constructor).fields in

@@ -389,7 +389,7 @@ and check_type e ctx (expr : Parse.expr) =
       match Core.force e.core type_ with
       | VSort sort -> (term, sort)
       | VFlex _ ->
-          let sort = VUniverse (fresh_universe_level e ctx) in
+          let sort = Sizes.open_sort e (fresh_universe_level e ctx) in
           unify e ctx expr.first type_ (VSort sort);
           (term, sort)
       | other -> fail e expr.first (show e ctx other ^ " is not a sort"))
@@ -423,7 +423,7 @@ and pi_type ?(shared = None) e ctx names body =
             let term = fresh_meta e ctx in
             (term, None, eval e ctx term, None)
         | None ->
-            let sort = VUniverse (fresh_universe_level e ctx) in
+            let sort = Sizes.open_sort e (fresh_universe_level e ctx) in
             let term = typed_meta e ctx name (VSort sort) in
             (term, Some sort, eval e ctx term, None)
       in
@@ -980,7 +980,7 @@ and projection_head e ctx token candidates arguments expected =
             arg_checker =
               Some
                 (fun ctx expected ->
-                  unify e ctx principal_token type_ expected;
+                  Sizes.subtype e ctx principal_token type_ expected;
                   term);
           }
         in
@@ -1325,7 +1325,7 @@ and record_expression e ctx (expr : Parse.expr) fields modules expected =
   match expected with
   | VFlex _ ->
       let term, inferred = infer_record_expression e ctx expr fields modules in
-      unify e ctx expr.first inferred expected;
+      Sizes.subtype e ctx expr.first inferred expected;
       term
   | _ -> construct_record e ctx expr fields modules expected
 
@@ -1337,7 +1337,7 @@ and check_record_update e ctx (expr : Parse.expr) original fields expected =
   match expected with
   | VFlex _ | VBlocked _ ->
       let term, inferred = infer_record_update e ctx expr original fields in
-      unify e ctx expr.first inferred expected;
+      Sizes.subtype e ctx expr.first inferred expected;
       term
   | _ ->
       let original = check e ctx original expected in

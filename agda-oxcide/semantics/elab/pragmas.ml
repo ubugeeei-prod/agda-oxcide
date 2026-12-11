@@ -856,6 +856,50 @@ let reflection_operations =
     "AGDATCMCHECKFROMSTRING";
   ]
 
+(* Sized types. The size builtins have no definition: the pragma declares
+   the name, as Agda's [bindBuiltinNoDef] does, with the type Agda gives it.
+   [SizeUniv] is the sort itself; the others are postulates, so sizes are
+   rigid and only the size comparisons of [Sizes] relate them. *)
+let sized e token builtin name bind =
+  let core = e.core in
+  if not (Options.sized_types e.options) then
+    fail e token
+      ("Option --sized-types needed to declare size BUILTIN " ^ builtin);
+  let known required =
+    match Session.builtin e required with
+    | Some id -> Def id
+    | None ->
+        fail e token
+          (Printf.sprintf "the builtin %s must be bound before %s" required
+             builtin)
+  in
+  let arrow domain codomain = Pi (Core.explicit "_", domain, codomain) in
+  let size_universe = Sort Size_universe in
+  let type_, definition =
+    match builtin with
+    | "SIZEUNIV" ->
+        ( Sort (Omega 0),
+          Function
+            {
+              tree = None;
+              constant = Some (VSort VSize_universe);
+              builtin = None;
+            } )
+    | "SIZE" -> (size_universe, Axiom)
+    | "SIZELT" -> (arrow (known "SIZE") size_universe, Axiom)
+    | "SIZESUC" -> (arrow (known "SIZE") (known "SIZE"), Axiom)
+    | "SIZEINF" -> (known "SIZE", Axiom)
+    | _ -> (arrow (known "SIZE") (arrow (known "SIZE") (known "SIZE")), Axiom)
+  in
+  fresh e token name Definition;
+  let id =
+    Core.add_global core ~name:(qualified e name) ~type_
+      ~type_value:(Core.eval core [] type_) definition
+  in
+  if e.root then e.session.definitions <- e.session.definitions + 1;
+  bind builtin id;
+  declare e name (global_entity id 0 0)
+
 let bind_builtin e token builtin name =
   let core = e.core in
   (* The reflection machinery trusts the shapes of these builtins, so only
@@ -925,6 +969,8 @@ let bind_builtin e token builtin name =
   in
   match builtin with
   | "INFINITY" | "SHARP" | "FLAT" -> musical e token builtin name bind has_type
+  | "SIZEUNIV" | "SIZE" | "SIZELT" | "SIZESUC" | "SIZEINF" | "SIZEMAX" ->
+      sized e token builtin name bind
   | "FROMNAT" | "FROMNEG" | "FROMSTRING" -> (
       let kind =
         match builtin with

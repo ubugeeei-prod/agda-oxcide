@@ -73,6 +73,24 @@
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
 (library
+ (name sizes)
+ (public_name agx-semantics.sizes)
+ (modules sizes)
+ (libraries
+  agx-mixfix
+  agx-syntax.lex
+  agx-syntax.parse
+  agx-semantics.core
+  agx-semantics.scope
+  agx-semantics.context
+  agx-semantics.options
+  agx-semantics.interface
+  agx-semantics.session
+  agx-size-solver)
+ (ocamlopt_flags
+  (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
+
+(library
  (name metas)
  (public_name agx-semantics.metas)
  (modules metas)
@@ -85,7 +103,8 @@
   agx-semantics.context
   agx-semantics.session
   agx-semantics.operators
-  agx-semantics.indices)
+  agx-semantics.indices
+  agx-semantics.sizes)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
 
@@ -143,6 +162,7 @@
   agx-semantics.operators
   agx-semantics.synonyms
   agx-semantics.metas
+  agx-semantics.sizes
   agx-semantics.instances)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
@@ -199,6 +219,7 @@
   agx-semantics.session
   agx-semantics.operators
   agx-semantics.metas
+  agx-semantics.sizes
   agx-semantics.heads
   agx-semantics.synonym_terms
   agx-semantics.binders
@@ -309,6 +330,7 @@
   agx-semantics.scope
   agx-semantics.context
   agx-semantics.session
+  agx-semantics.sizes
   agx-size-change)
  (ocamlopt_flags
   (:standard -O3 -zero-alloc-check all -alert @unsafe_multidomain)))
@@ -719,6 +741,11 @@
 (test
  (name operators_test)
  (modules operators_test)
+ (libraries agx-source-cases agx-semantics.check agx-test))
+
+(test
+ (name sizes_test)
+ (modules sizes_test)
  (libraries agx-source-cases agx-semantics.check agx-test))
 
 (test

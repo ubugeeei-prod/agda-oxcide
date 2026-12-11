@@ -1,16 +1,16 @@
-ex01_sized_naturals	accept	rejected	ch43_sized_types/ex01_sized_naturals.agda:9:1: typing: module not found: Agda.Builtin.Size
-ex02_size_preserving_recursion	accept	rejected	ch43_sized_types/ex02_size_preserving_recursion.agda:10:1: typing: module not found: Agda.Builtin.Size
+ex01_sized_naturals	accept	accepted
+ex02_size_preserving_recursion	accept	accepted
 ex03_unsized_division	reject	rejected	ch43_sized_types/ex03_unsized_division.agda:17:1: typing: termination checking failed for div: a recursive call does not decrease any argument
-ex04_sizes_need_flag	reject	rejected	ch43_sized_types/ex04_sizes_need_flag.agda:9:1: typing: module not found: Agda.Builtin.Size
-ex05_grow_size	accept	rejected	ch43_sized_types/ex05_grow_size.agda:8:1: typing: module not found: Agda.Builtin.Size
-ex06_shrink_size	reject	rejected	ch43_sized_types/ex06_shrink_size.agda:10:1: typing: module not found: Agda.Builtin.Size
-ex07_bounded_size_list	accept	rejected	ch43_sized_types/ex07_bounded_size_list.agda:10:1: typing: module not found: Agda.Builtin.Size
-ex08_size_max	accept	rejected	ch43_sized_types/ex08_size_max.agda:9:1: typing: module not found: Agda.Builtin.Size
-ex09_match_on_size	reject	rejected	ch43_sized_types/ex09_match_on_size.agda:10:1: typing: module not found: Agda.Builtin.Size
-ex10_size_lt_irreflexive	reject	rejected	ch43_sized_types/ex10_size_lt_irreflexive.agda:10:1: typing: module not found: Agda.Builtin.Size
-ex11_sized_languages	accept	rejected	ch43_sized_types/ex11_sized_languages.agda:11:1: typing: module not found: Agda.Builtin.Size
-ex12_sized_membership	accept	rejected	ch43_sized_types/ex12_sized_membership.agda:10:1: typing: module not found: Agda.Builtin.Size
-ex13_infinite_size	accept	rejected	ch43_sized_types/ex13_infinite_size.agda:10:1: typing: module not found: Agda.Builtin.Size
-ex14_sized_stream_map	accept	rejected	ch43_sized_types/ex14_sized_stream_map.agda:9:1: typing: module not found: Agda.Builtin.Size
+ex04_sizes_need_flag	reject	rejected	ch43_sized_types/ex04_sizes_need_flag.agda:9:1: typing: [InfectiveImport] Importing module Agda.Builtin.Size using the --sized-types flag from a module which does not.
+ex05_grow_size	accept	accepted
+ex06_shrink_size	reject	rejected	ch43_sized_types/ex06_shrink_size.agda:14:12: typing: SNat (↑ i) !=< SNat i
+ex07_bounded_size_list	accept	accepted
+ex08_size_max	accept	accepted
+ex09_match_on_size	reject	rejected	ch43_sized_types/ex09_match_on_size.agda:13:14: typing: only a constructor can be applied to arguments in a pattern
+ex10_size_lt_irreflexive	reject	rejected	ch43_sized_types/ex10_size_lt_irreflexive.agda:13:11: typing: Size !=< Size< i
+ex11_sized_languages	accept	accepted
+ex12_sized_membership	accept	accepted
+ex13_infinite_size	accept	accepted
+ex14_sized_stream_map	accept	accepted
 ex15_unsized_stream_map	reject	rejected	ch43_sized_types/ex15_unsized_stream_map.agda:26:1: typing: termination checking failed for naturals-tl: a recursive call does not decrease any argument
 ex16_sized_types_unsafe	reject	rejected	ch43_sized_types/ex16_sized_types_unsafe.agda:1:1: typing: [SafeFlagPragma] The --safe mode does not allow OPTIONS pragma --sized-types

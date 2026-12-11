@@ -1,0 +1,858 @@
+(* Sized types as Agda 2.8.0 checks them (Agda.TypeChecking.SizedTypes,
+   .Polarity, and the size cases of .Conversion). Sizes are postulates, so
+   evaluation never computes with them; they are related only here, by
+   comparisons that may wait for metavariables and by the solver of
+   [Size_solver]. Comments name the upstream function each definition
+   follows. *)
+
+open Core
+open Context
+open Session
+
+let active e = Options.sized_types e.options
+
+let is_builtin e name id =
+  match builtin e name with Some found -> found = id | None -> false
+
+(* [isSizeType]: [Some None] for [Size], [Some (Some u)] for [Size< u]. *)
+let size_type e value =
+  if not (active e) then None
+  else
+    match Core.force e.core value with
+    | VDef (id, []) when is_builtin e "SIZE" id -> Some None
+    | VDef (id, [ EApp bound ]) when is_builtin e "SIZELT" id ->
+        Some (Some bound)
+    | _ -> None
+
+let infinity e =
+  match builtin e "SIZEINF" with
+  | Some id -> VDef (id, [])
+  | None -> raise (Internal "SIZEINF")
+
+let successor e value =
+  match builtin e "SIZESUC" with
+  | Some id -> VDef (id, [ EApp value ])
+  | None -> raise (Internal "SIZESUC")
+
+let rec successors e count value =
+  if count <= 0 then value else successors e (count - 1) (successor e value)
+
+(* The deep size view: [∞], a variable or a metavariable plus an offset, or
+   any other size, whose successors stay in it. *)
+type view =
+  | Infinite
+  | Variable of int * int
+  | Meta_size of int * spine * int
+  | Other of value
+
+let view_successor e = function
+  | Infinite -> Infinite
+  | Variable (level, n) -> Variable (level, n + 1)
+  | Meta_size (meta, spine, n) -> Meta_size (meta, spine, n + 1)
+  | Other value -> Other (successor e value)
+
+let unview e = function
+  | Infinite -> infinity e
+  | Variable (level, n) -> successors e n (VRigid (level, []))
+  | Meta_size (meta, spine, n) -> successors e n (VFlex (meta, spine))
+  | Other value -> value
+
+(* [sizeViewComparable] and [maxViewCons]: a maximum keeps only the views
+   that no other view of it is known to be above. *)
+let comparable left right =
+  match (left, right) with
+  | Infinite, _ -> `Above
+  | _, Infinite -> `Below
+  | Variable (x, n), Variable (y, m) when x = y ->
+      if n >= m then `Above else `Below
+  | _ -> `Incomparable
+
+let max_cons view views =
+  match (view, views) with
+  | _, Infinite :: _ | Infinite, _ -> [ Infinite ]
+  | view, views -> (
+      let rec go = function
+        | [] -> `Incomparable
+        | w :: rest -> (
+            match comparable view w with
+            | `Incomparable -> (
+                match go rest with
+                | `Incomparable -> `Incomparable
+                | `Above rest -> `Above (w :: rest)
+                | `Below -> `Below)
+            | `Above -> `Above rest
+            | `Below -> `Below)
+      in
+      match go views with
+      | `Incomparable -> view :: views
+      | `Above rest -> view :: rest
+      | `Below -> views)
+
+let max_max left right =
+  match (left, right) with
+  | Infinite :: _, _ | _, Infinite :: _ -> [ Infinite ]
+  | _ -> List.fold_right max_cons left right
+
+(* [sizeMaxView]. *)
+let rec max_view e value =
+  Core.tick e.core;
+  match Core.force e.core value with
+  | VDef (id, []) when is_builtin e "SIZEINF" id -> [ Infinite ]
+  | VDef (id, [ EApp inner ]) when is_builtin e "SIZESUC" id ->
+      List.map (view_successor e) (max_view e inner)
+  | VDef (id, [ EApp second; EApp first ]) when is_builtin e "SIZEMAX" id ->
+      max_max (max_view e first) (max_view e second)
+  | VRigid (level, []) -> [ Variable (level, 0) ]
+  | VFlex (meta, spine) -> [ Meta_size (meta, spine, 0) ]
+  | other -> [ Other other ]
+
+let unview_max e views =
+  match List.rev views with
+  | [] -> raise (Internal "empty size maximum")
+  | last :: rest -> (
+      match builtin e "SIZEMAX" with
+      | Some id ->
+          List.fold_left
+            (fun right left -> VDef (id, [ EApp right; EApp (unview e left) ]))
+            (unview e last) rest
+      | None -> raise (Internal "SIZEMAX"))
+
+(* [removeSucs]. *)
+let remove_successors left right =
+  let offset = function
+    | Infinite -> None
+    | Variable (_, n) | Meta_size (_, _, n) -> Some n
+    | Other _ -> Some 0
+  in
+  let k =
+    match (offset left, offset right) with
+    | Some n, Some m -> min n m
+    | Some n, None | None, Some n -> n
+    | None, None -> 0
+  in
+  let pred = function
+    | Variable (level, n) -> Variable (level, n - k)
+    | Meta_size (meta, spine, n) -> Meta_size (meta, spine, n - k)
+    | view -> view
+  in
+  (pred left, pred right)
+
+(* [isBounded]: the bound [u] of a variable of type [Size< u]. *)
+let bound e ctx level =
+  if level >= ctx.level then None
+  else
+    match size_type e (slot_type ctx level) with
+    | Some bound -> bound
+    | None -> None
+
+(* [oldSizeExpr], for [trivial]: a variable or a metavariable applied to
+   variables, plus an offset. *)
+let rec old_size_expression e value =
+  match Core.force e.core value with
+  | VDef (id, [ EApp inner ]) when is_builtin e "SIZESUC" id ->
+      Option.map (fun (head, n) -> (head, n + 1)) (old_size_expression e inner)
+  | VRigid (level, []) -> Some (`Rigid level, 0)
+  | VFlex (meta, spine) ->
+      let variables =
+        List.map
+          (function
+            | EApp value -> (
+                match Core.force e.core value with
+                | VRigid (level, []) -> Some level
+                | _ -> None)
+            | EProj _ -> None)
+          spine
+      in
+      if List.for_all Option.is_some variables then
+        let variables = List.map Option.get variables in
+        if
+          List.length (List.sort_uniq compare variables) = List.length variables
+        then Some (`Meta (meta, variables), 0)
+        else None
+      else None
+  | _ -> None
+
+let trivial e left right =
+  match (old_size_expression e left, old_size_expression e right) with
+  | Some (a, n), Some (b, m) -> a = b && n <= m
+  | _ -> false
+
+type comparison = Leq | Eq
+
+(* Compare two sizes ([compareSizes]). With [assign], a comparison that
+   needs metavariables is postponed and an equation may solve them; without
+   it, as when alternatives are tried, either fails with [Mismatch]. *)
+let rec compare_sizes e ctx token ~assign cmp left right =
+  compare_max_views e ctx token ~assign cmp (max_view e left) (max_view e right)
+
+and compare_max_views e ctx token ~assign cmp us vs =
+  match (cmp, us, vs) with
+  | Leq, _, Infinite :: _ -> ()
+  | cmp, [ u ], [ v ] -> compare_views e ctx token ~assign cmp u v
+  | Leq, us, [ v ] ->
+      List.iter (fun u -> compare_views e ctx token ~assign Leq u v) us
+  | Leq, us, vs -> List.iter (fun u -> below_max e ctx token ~assign u vs) us
+  | Eq, us, vs ->
+      compare_max_views e ctx token ~assign Leq us vs;
+      compare_max_views e ctx token ~assign Leq vs us
+
+(* [compareBelowMax]: some alternative must hold without solving anything;
+   otherwise the comparison waits as a whole. *)
+and below_max e ctx token ~assign u vs =
+  let holds v =
+    match compare_views e ctx token ~assign:false Leq u v with
+    | () -> true
+    | exception Mismatch -> false
+  in
+  if not (List.exists holds vs) then
+    give_up e ctx token ~assign (unview e u) (unview_max e vs)
+
+and compare_views e ctx token ~assign cmp left right =
+  let left, right = remove_successors left right in
+  let continue () =
+    let u = unview e left and v = unview e right in
+    if assign then Core.equate e.core ctx.level u v
+    else if not (Core.convertible e.core ctx.level u v) then raise Mismatch
+  in
+  match (cmp, left, right) with
+  | Leq, _, Infinite -> ()
+  | Eq, Infinite, Infinite -> ()
+  | Eq, Variable _, Infinite -> raise Mismatch
+  | _, Infinite, Variable _ -> raise Mismatch
+  | _, Infinite, _ -> continue ()
+  | Leq, Variable (i, n), Variable (j, m) when i = j ->
+      if n > m then raise Mismatch
+  | Leq, Variable (i, n), Variable (_, _) -> (
+      match bound e ctx i with
+      | None -> raise Mismatch
+      | Some above ->
+          (* [i < above], so in the worst case [i + 1 = above]. *)
+          let v = unview e right in
+          if n > 0 then
+            compare_sizes e ctx token ~assign Leq (successors e (n - 1) above) v
+          else compare_sizes e ctx token ~assign Leq above (successor e v))
+  | Leq, _, _ ->
+      let u = unview e left and v = unview e right in
+      if not (trivial e u v) then give_up e ctx token ~assign u v
+  | Eq, _, _ -> continue ()
+
+(* [giveUp]. *)
+and give_up e ctx token ~assign left right =
+  if not assign then raise Mismatch;
+  e.size_constraints :=
+    { size_ctx = ctx; size_left = left; size_right = right; size_token = token }
+    :: !(e.size_constraints)
+
+(* Polarities ([Agda.TypeChecking.Polarity]). agx gives a polarity other than
+   [Invariant] only to arguments of type [Size]: a parameter by its
+   occurrences in the constructors, as upstream's positivity checker does,
+   and the first index of a sized datatype by [sizePolarity]. Upstream also
+   relates other arguments, such as the element type of a list, by their
+   polarity; agx compares those for equality, which accepts less. *)
+
+let meet left right =
+  match (left, right) with
+  | Nonvariant, p | p, Nonvariant -> p
+  | Invariant, _ | _, Invariant -> Invariant
+  | Covariant, Covariant -> Covariant
+  | Contravariant, Contravariant -> Contravariant
+  | _ -> Invariant
+
+let compose outer inner =
+  match (outer, inner) with
+  | Nonvariant, _ | _, Nonvariant -> Nonvariant
+  | Invariant, _ | _, Invariant -> Invariant
+  | Covariant, p -> p
+  | Contravariant, Covariant -> Contravariant
+  | Contravariant, Contravariant -> Covariant
+
+let flip = function
+  | Covariant -> Contravariant
+  | Contravariant -> Covariant
+  | p -> p
+
+(* The polarity of the variable with de Bruijn index [index] in [term], in a
+   position of polarity [current]. [of_head] gives the polarities of a
+   definition's arguments. *)
+let rec occurrence ~of_head index current term =
+  match term with
+  | Var found -> if found = index then current else Nonvariant
+  | Def _ | Con _ | Meta _ | Lit _ -> Nonvariant
+  | Pi (_, domain, codomain) ->
+      meet
+        (occurrence ~of_head index (flip current) domain)
+        (occurrence ~of_head (index + 1) current codomain)
+  | Lam (_, body) -> occurrence ~of_head (index + 1) current body
+  | App _ -> (
+      let head, arguments = Core.spine_view [] term in
+      let invariant argument =
+        if Core.free_in index argument then Invariant else Nonvariant
+      in
+      match head with
+      | Var found ->
+          List.fold_left
+            (fun found argument -> meet found (invariant argument))
+            (if found = index then current else Nonvariant)
+            arguments
+      | Def id ->
+          let polarities = of_head id in
+          List.fold_left meet Nonvariant
+            (List.mapi
+               (fun position argument ->
+                 let p =
+                   if position < Array.length polarities then
+                     polarities.(position)
+                   else Invariant
+                 in
+                 match p with
+                 | Invariant -> invariant argument
+                 | p -> occurrence ~of_head index (compose current p) argument)
+               arguments)
+      | _ ->
+          List.fold_left
+            (fun found argument -> meet found (invariant argument))
+            (invariant head) arguments)
+  | Proj (record, _, _) ->
+      if Core.free_in index record then Invariant else Nonvariant
+  | Sort _ -> if Core.free_in index term then Invariant else Nonvariant
+
+let rec telescope count term =
+  match term with
+  | Pi (binder, domain, codomain) when count > 0 ->
+      let rest, target = telescope (count - 1) codomain in
+      ((binder, domain) :: rest, target)
+  | _ -> ([], term)
+
+let rec full_telescope term =
+  match term with
+  | Pi (binder, domain, codomain) ->
+      let rest, target = full_telescope codomain in
+      ((binder, domain) :: rest, target)
+  | _ -> ([], term)
+
+(* Whether a type term is [Size] itself. *)
+let is_size_term e = function Def id -> is_builtin e "SIZE" id | _ -> false
+
+let rec polarities e id =
+  match Ids.find_opt e.session.polarities id with
+  | Some known -> known
+  | None -> (
+      match datatype_of e id with
+      | Some info when info.defined && active e ->
+          (* A type met again while its polarities are computed, through
+             another type of its mutual block, counts as invariant. *)
+          Ids.replace e.session.polarities id [||];
+          let computed = compute e id info in
+          Ids.replace e.session.polarities id computed;
+          computed
+      | _ -> [||])
+
+and builtin_polarities e id =
+  if is_builtin e "SIZELT" id || is_builtin e "SIZESUC" id then
+    Some [| Covariant |]
+  else if is_builtin e "SIZEMAX" id then Some [| Covariant; Covariant |]
+  else None
+
+and compute e id (info : datatype) =
+  let type_ = (Core.global e.core id).type_ in
+  let arguments, _ = full_telescope type_ in
+  let count = List.length arguments in
+  let parameters = info.parameters in
+  (* Assume the most permissive polarities for the type itself and refine
+     until nothing changes, as the occurrence analysis reaches a fixed
+     point. *)
+  let current = Array.make count Nonvariant in
+  let of_head self head =
+    if head = id then self
+    else
+      match builtin_polarities e head with
+      | Some known -> known
+      | None -> polarities e head
+  in
+  let constructor_fields constructor =
+    full_telescope
+      (snd (telescope parameters (Core.global e.core constructor).type_))
+  in
+  (* The occurrences of parameter [k] in the fields of every constructor. *)
+  let parameter_polarity self k =
+    Array.fold_left
+      (fun found constructor ->
+        let fields, _ = constructor_fields constructor in
+        let _, polarity =
+          List.fold_left
+            (fun (depth, found) (_, domain) ->
+              (* Parameter [k] is de Bruijn index [parameters - 1 - k] at the
+                 start of the fields, one more under each field. *)
+              let index = parameters - 1 - k + depth in
+              ( depth + 1,
+                meet found
+                  (occurrence ~of_head:(of_head self) index Covariant domain) ))
+            (0, Nonvariant) fields
+        in
+        meet found polarity)
+      Nonvariant info.constructors
+  in
+  (* Whether variable [k] of the type's telescope is used in a later part
+     of the telescope ([dependentPolarity]). *)
+  let used_later k =
+    let rec go position = function
+      | [] -> false
+      | (_, domain) :: rest ->
+          (position > k && Core.free_in (position - k - 1) domain)
+          || go (position + 1) rest
+    in
+    let _, target = full_telescope type_ in
+    go 0 arguments || Core.free_in (count - 1 - k) target
+  in
+  let rec iterate () =
+    let next = Array.copy current in
+    List.iteri
+      (fun k (_, domain) ->
+        if k < parameters then
+          next.(k) <-
+            (if not (is_size_term e domain) then Invariant
+             else if used_later k then Invariant
+             else parameter_polarity current k)
+        else next.(k) <- Invariant)
+      arguments;
+    if next <> current then (
+      Array.blit next 0 current 0 count;
+      iterate ())
+  in
+  iterate ();
+  (if info.indices > 0 && not info.record then
+     match List.nth_opt arguments parameters with
+     | Some (_, domain) when is_size_term e domain ->
+         let candidate = Array.copy current in
+         candidate.(parameters) <- Covariant;
+         if
+           Array.for_all
+             (size_constructor e id info candidate)
+             info.constructors
+         then current.(parameters) <- Covariant
+     | _ -> ());
+  current
+
+(* [sizePolarity]: a constructor of a sized datatype takes a size [j] such
+   that its target's size index is [j] plus successors, [j] occurs nowhere
+   else in the target, and only covariantly in the later fields. *)
+and size_constructor e id (info : datatype) candidate constructor =
+  let parameters = info.parameters in
+  let rest =
+    snd (telescope parameters (Core.global e.core constructor).type_)
+  in
+  let fields, target = full_telescope rest in
+  let count = List.length fields in
+  let of_head head =
+    if head = id then candidate
+    else
+      match builtin_polarities e head with
+      | Some known -> known
+      | None -> polarities e head
+  in
+  let rec size_index term =
+    match term with
+    | App (Def suc, inner) when is_builtin e "SIZESUC" suc -> size_index inner
+    | Var index -> Some index
+    | _ -> None
+  in
+  let _, target_arguments = Core.spine_view [] target in
+  let index_argument = List.nth_opt target_arguments parameters in
+  let others =
+    List.filteri (fun position _ -> position <> parameters) target_arguments
+  in
+  let rec check position = function
+    | [] -> false
+    | (_, domain) :: later ->
+        let continue () = check (position + 1) later in
+        if not (is_size_term e domain) then continue ()
+        else
+          (* The field is de Bruijn index [count - 1 - position] in the
+             target. *)
+          let index = count - 1 - position in
+          let linear =
+            match Option.bind index_argument size_index with
+            | Some found when found = index ->
+                not (List.exists (Core.free_in index) others)
+            | _ -> false
+          in
+          if not linear then continue ()
+          else
+            let _, covariant =
+              List.fold_left
+                (fun (depth, ok) (_, domain) ->
+                  let p = occurrence ~of_head depth Covariant domain in
+                  (depth + 1, ok && (p = Nonvariant || p = Covariant)))
+                (0, true) later
+            in
+            covariant || continue ()
+  in
+  check 0 fields
+
+(* The sort of a type left to be inferred. *)
+let open_sort e level =
+  (match level with
+  | VFlex (meta, _) when active e -> Ids.replace e.session.open_sorts meta ()
+  | _ -> ());
+  VUniverse level
+
+(* Whether [inferred] is SizeUniv where [expected] is the open sort of a
+   type left to be inferred; its level is then settled to zero. *)
+let size_sort e ctx inferred expected =
+  active e
+  &&
+  match (Core.force e.core inferred, Core.force e.core expected) with
+  | VSort VSize_universe, VSort (VUniverse level) -> (
+      match Core.force e.core level with
+      | VFlex (meta, _) when Ids.mem e.session.open_sorts meta ->
+          Core.equate e.core ctx.level level Core.zero_level;
+          true
+      | _ -> false)
+  | _ -> false
+
+(* Subtyping: [leqType] and the [CmpLeq] comparisons it leads to. A
+   comparison that sizes do not decide is an equation. *)
+let rec leq_type e ctx token inferred expected =
+  let core = e.core in
+  match (Core.force core inferred, Core.force core expected) with
+  | ( VPi (left, left_domain, left_closure),
+      VPi (right, right_domain, right_closure) )
+    when left.visibility = right.visibility
+         && left.irrelevant = right.irrelevant ->
+      leq_type e ctx token right_domain left_domain;
+      let inner = bind e ctx "" right right_domain in
+      let variable = VRigid (ctx.level, []) in
+      leq_type e inner token
+        (Core.instantiate core left_closure variable)
+        (Core.instantiate core right_closure variable)
+  | (VDef (left, left_spine) as a), (VDef (right, right_spine) as b) -> (
+      match (size_type e a, size_type e b) with
+      | Some (Some u), Some (Some v) ->
+          compare_sizes e ctx token ~assign:true Leq u v
+      | Some (Some _), Some None -> ()
+      | Some None, Some (Some u) ->
+          compare_sizes e ctx token ~assign:true Eq u (infinity e)
+      | _ ->
+          let polarities = if left = right then polarities e left else [||] in
+          let former =
+            match (Core.global core left).definition with
+            | Datatype _ | Axiom -> true
+            | _ -> false
+          in
+          if
+            left = right && former
+            && List.length left_spine = List.length right_spine
+            && List.for_all
+                 (function EApp _ -> true | EProj _ -> false)
+                 left_spine
+          then
+            leq_arguments e ctx token polarities
+              (Core.global core left).type_value
+              (arguments_of_spine left_spine)
+              (arguments_of_spine right_spine)
+          else Core.equate_types core ctx.level a b)
+  | a, b -> Core.equate_types core ctx.level a b
+
+and leq_arguments e ctx token polarities type_ lefts rights =
+  let rec go position type_ lefts rights =
+    match (lefts, rights) with
+    | [], [] -> ()
+    | left :: lefts, right :: rights ->
+        let domain =
+          match Core.force e.core type_ with
+          | VPi (_, domain, _) -> domain
+          | _ -> raise (Internal "type former arity")
+        in
+        let p =
+          if position < Array.length polarities then polarities.(position)
+          else Invariant
+        in
+        (match p with
+        | Covariant -> leq_at e ctx token domain left right
+        | Contravariant -> leq_at e ctx token domain right left
+        | Invariant -> equal_at e ctx token domain left right
+        | Nonvariant -> ());
+        go (position + 1) (instantiate_pi e type_ left) lefts rights
+    | _ -> raise (Internal "type former arity")
+  in
+  go 0 type_ lefts rights
+
+(* Sizes are equal when each is below the other, so [↑ ∞] is [∞] and
+   [i ⊔ˢ j] is [j ⊔ˢ i] ([compareSizes CmpEq]). *)
+and equal_at e ctx token type_ left right =
+  match size_type e type_ with
+  | Some _ -> compare_sizes e ctx token ~assign:true Eq left right
+  | None -> Core.equate e.core ctx.level left right
+
+and leq_at e ctx token type_ left right =
+  match size_type e type_ with
+  | Some _ -> compare_sizes e ctx token ~assign:true Leq left right
+  | None -> (
+      match Core.force e.core type_ with
+      | VSort _ -> leq_type e ctx token left right
+      | _ -> Core.equate e.core ctx.level left right)
+
+(* [coerceSize]: a size [v] of a size type has type [Size< u] when
+   [↑ v ≤ u], whatever its own bound. Only a size the solver understands is
+   compared so; another one is judged by its type. *)
+let coerce_size e ctx token value inferred expected =
+  let fallback () = leq_type e ctx token inferred expected in
+  match size_type e expected with
+  | None -> fallback ()
+  | Some bound -> (
+      let value = Lazy.force value in
+      if
+        List.exists (function Other _ -> true | _ -> false) (max_view e value)
+      then fallback ()
+      else
+        let constraints = !(e.size_constraints) in
+        let outright =
+          match
+            Core.trial ~commit:true e.core (fun () ->
+                fallback ();
+                if !(e.size_constraints) != constraints then raise Mismatch)
+          with
+          | Fits -> true
+          | Waits | Different ->
+              e.size_constraints := constraints;
+              false
+        in
+        let done_ () =
+          if Option.is_none (size_type e inferred) then fallback ()
+        in
+        if not outright then
+          match bound with
+          | None -> done_ ()
+          | Some above -> (
+              match Core.force e.core above with
+              | VDef (id, []) when is_builtin e "SIZEINF" id -> done_ ()
+              | VDef (id, [ EApp below ]) when is_builtin e "SIZESUC" id ->
+                  compare_sizes e ctx token ~assign:true Leq value below;
+                  done_ ()
+              | _ ->
+                  compare_sizes e ctx token ~assign:true Leq (successor e value)
+                    above;
+                  done_ ()))
+
+(* Check that a term of type [inferred] can be used at type [expected]
+   ([coerce]). [value], when given, is the term. Without --sized-types this
+   is an equation. *)
+let subtype ?value e ctx token inferred expected =
+  if not (active e) then unify e ctx token inferred expected
+  else (
+    Core.set_origin e.core token;
+    try
+      match value with
+      | Some value -> coerce_size e ctx token value inferred expected
+      | None -> leq_type e ctx token inferred expected
+    with Mismatch ->
+      fail e token
+        (Printf.sprintf "%s !=< %s" (show e ctx inferred) (show e ctx expected)))
+
+(* [boundedSizeMetaHook]: a metavariable of type [Size< u] stands for a size
+   below [u]. *)
+let bounded_meta e ctx token meta type_ =
+  match size_type e type_ with
+  | Some (Some above) -> (
+      Core.set_origin e.core token;
+      try compare_sizes e ctx token ~assign:true Leq (successor e meta) above
+      with Mismatch ->
+        fail e token
+          (Printf.sprintf "%s !=< %s"
+             (show e ctx (successor e meta))
+             (show e ctx above)))
+  | _ -> ()
+
+(* Solving ([Agda.TypeChecking.SizedTypes.Solve]). *)
+
+(* [sizeExpr]: a size the solver understands, and for a metavariable the
+   variables it is applied to. *)
+let rec solver_expression e value =
+  match Core.force e.core value with
+  | VDef (id, []) when is_builtin e "SIZEINF" id ->
+      Some (Size_solver.Infinity, None)
+  | VDef (id, [ EApp inner ]) when is_builtin e "SIZESUC" id -> (
+      match solver_expression e inner with
+      | Some (Size_solver.Infinity, _) -> Some (Size_solver.Infinity, None)
+      | Some (Size_solver.Rigid (r, n), meta) -> Some (Rigid (r, n + 1), meta)
+      | Some (Size_solver.Flex (x, n), meta) -> Some (Flex (x, n + 1), meta)
+      | Some (Size_solver.Const n, meta) -> Some (Const (n + 1), meta)
+      | None -> None)
+  | VRigid (level, []) -> Some (Size_solver.Rigid (level, 0), None)
+  | VFlex (meta, spine) -> (
+      match old_size_expression e (VFlex (meta, spine)) with
+      | Some _ -> Some (Size_solver.Flex (meta, 0), Some (meta, spine))
+      | None -> None)
+  | _ -> None
+
+(* [getSizeHypotheses]: [j < u] for every [j : Size< u] of the context. *)
+let hypotheses e ctx =
+  List.concat
+    (List.init ctx.level (fun level ->
+         match bound e ctx level with
+         | Some above -> (
+             match solver_expression e above with
+             | Some (right, None) ->
+                 [ { Size_solver.left = Rigid (level, 0); cmp = Lt; right } ]
+             | _ -> [])
+         | None -> []))
+
+let rec drop count list =
+  if count <= 0 then list
+  else match list with [] -> [] | _ :: rest -> drop (count - 1) rest
+
+let cannot_solve e (c : size_constraint) reason =
+  fail e c.size_token
+    (Printf.sprintf "Cannot solve size constraints: %s =< %s%s"
+       (show e c.size_ctx c.size_left)
+       (show e c.size_ctx c.size_right)
+       (if reason = "" then "" else " (" ^ reason ^ ")"))
+
+let size_meta e (obligation : obligation) =
+  match Core.force e.core obligation.obligation_meta with
+  | VFlex (meta, spine)
+    when Option.is_some (size_type e obligation.obligation_type) ->
+      Some (meta, spine, obligation.obligation_ctx)
+  | _ -> None
+
+(* Retry a comparison now that metavariables may be solved; it may wait
+   again. *)
+let retry e (c : size_constraint) =
+  try
+    compare_sizes e c.size_ctx c.size_token ~assign:true Leq c.size_left
+      c.size_right
+  with Mismatch -> cannot_solve e c ""
+
+let check_solved e (c : size_constraint) =
+  try
+    compare_sizes e c.size_ctx c.size_token ~assign:false Leq c.size_left
+      c.size_right
+  with Mismatch -> cannot_solve e c ""
+
+let assign e ctx (meta, spine) value =
+  if not (Core.meta_solved e.core meta || Core.meta_frozen e.core meta) then
+    try Core.equate e.core ctx.level (VFlex (meta, spine)) value
+    with Mismatch -> raise (Internal "size solution")
+
+(* [solveSizeConstraints]. With [default], metavariables that remain
+   unsolved become ∞ ([DefaultToInfty]). *)
+let solve e ~default =
+  if active e && (!(e.size_constraints) <> [] || default) then (
+    let constraints = List.rev !(e.size_constraints) in
+    e.size_constraints := [];
+    let converted =
+      List.map
+        (fun c ->
+          match
+            (solver_expression e c.size_left, solver_expression e c.size_right)
+          with
+          | Some (left, l), Some (right, r) ->
+              let solver = { Size_solver.left; cmp = Le; right } in
+              if not (Size_solver.consistent solver) then
+                cannot_solve e c "the constraint is contradictory";
+              (c, Some (solver, List.filter_map Fun.id [ l; r ]))
+          | _ -> (c, None))
+        constraints
+    in
+    (* Cluster the constraints by the metavariables they share. *)
+    let clusters = ref [] in
+    List.iter
+      (function
+        | c, Some (solver, metas) ->
+            let ids = List.map fst metas in
+            let joined, others =
+              List.partition
+                (fun (cluster_ids, _) ->
+                  (ids = [] && cluster_ids = [])
+                  || List.exists (fun id -> List.mem id cluster_ids) ids)
+                !clusters
+            in
+            let ids =
+              List.sort_uniq compare (ids @ List.concat_map fst joined)
+            in
+            let members = (c, solver, metas) :: List.concat_map snd joined in
+            clusters := (ids, members) :: others
+        | _, None -> ())
+      converted;
+    let constrained = ref [] in
+    List.iter
+      (fun (ids, members) ->
+        let members = List.rev members in
+        let longest =
+          List.fold_left
+            (fun (best : ctx) (c, _, _) ->
+              if c.size_ctx.level > best.level then c.size_ctx else best)
+            (let c, _, _ = List.hd members in
+             c.size_ctx)
+            members
+        in
+        List.iter
+          (fun (c, _, _) ->
+            if
+              drop (longest.level - c.size_ctx.level) longest.types
+              != c.size_ctx.types
+            then cannot_solve e c "the constraints live in unrelated contexts")
+          members;
+        let spines = List.concat_map (fun (_, _, metas) -> metas) members in
+        match
+          try
+            Size_solver.solve ~hypotheses:(hypotheses e longest)
+              (List.map (fun (_, solver, _) -> solver) members)
+          with Size_solver.Resource_exhausted ->
+            raise (Resource_exhausted Steps)
+        with
+        | Error reason ->
+            let c, _, _ = List.hd members in
+            cannot_solve e c reason
+        | Ok solution ->
+            List.iter
+              (fun (meta, expression) ->
+                let spine = List.assoc meta spines in
+                let arguments =
+                  List.filter_map
+                    (function
+                      | EApp value -> (
+                          match Core.force e.core value with
+                          | VRigid (level, []) -> Some level
+                          | _ -> None)
+                      | EProj _ -> None)
+                    spine
+                in
+                let value =
+                  match expression with
+                  | Size_solver.Infinity -> infinity e
+                  | Rigid (level, n) when List.mem level arguments ->
+                      successors e n (VRigid (level, []))
+                  | Rigid _ -> infinity e
+                  | Const _ | Flex _ ->
+                      let c, _, _ = List.hd members in
+                      cannot_solve e c "no size solves it"
+                in
+                assign e longest (meta, spine) value)
+              solution;
+            let unsolved =
+              List.filter (fun id -> not (Core.meta_solved e.core id)) ids
+            in
+            constrained := ids @ !constrained;
+            if default then
+              List.iter
+                (fun id ->
+                  if not (Core.meta_frozen e.core id) then
+                    assign e longest (id, List.assoc id spines) (infinity e))
+                unsolved;
+            if List.for_all (Core.meta_solved e.core) ids then
+              List.iter (fun (c, _, _) -> check_solved e c) members
+            else List.iter (fun (c, _, _) -> retry e c) members)
+      (List.rev !clusters);
+    (* Constraints outside the solver's format are compared again. *)
+    List.iter (function c, None -> retry e c | _, Some _ -> ()) converted;
+    if default then
+      List.iter
+        (fun obligation ->
+          match size_meta e obligation with
+          | Some (meta, spine, ctx)
+            when (not (List.mem meta !constrained))
+                 && not (Core.meta_frozen e.core meta) ->
+              assign e ctx (meta, spine) (infinity e)
+          | _ -> ())
+        e.obligations)

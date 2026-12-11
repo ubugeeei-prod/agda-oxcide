@@ -653,10 +653,18 @@ let prove_empty_branch e (p : problem) frontier discarded =
    slots. *)
 let index_refinements e (before : ctx) split (after : ctx) =
   let fields = after.level - before.level in
+  (* Under --sized-types the successor of sizes is a constructor here, as
+     in Agda's termination checker ([termToPattern]). *)
+  let successor =
+    match builtin e "SIZESUC" with
+    | Some id when Options.sized_types e.options -> id
+    | _ -> -1
+  in
   let rec structural value =
     Core.tick e.core;
     match Core.force e.core value with
     | VLit (Nat _) | VRigid (_, []) -> true
+    | VDef (id, [ EApp inner ]) when id = successor -> structural inner
     | VCon (id, args) -> (
         let constructor = constructor_of e id in
         match datatype_of e constructor.datatype with
@@ -674,7 +682,7 @@ let index_refinements e (before : ctx) split (after : ctx) =
         let found =
           if was_bound && (not bound) && index <> split then
             match Core.force e.core value with
-            | (VLit (Nat _) | VCon _) as shape when structural shape ->
+            | (VLit (Nat _) | VCon _ | VDef _) as shape when structural shape ->
                 (index, quote e after shape) :: found
             (* An index equation can also identify two variables. *)
             | VRigid (_, []) as alias -> (index, quote e after alias) :: found

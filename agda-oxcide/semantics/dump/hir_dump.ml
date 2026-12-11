@@ -240,6 +240,7 @@ let rec term out depth outer (node : Core.term) =
       enclosed out "Propω[" "]" (fun () -> int out level)
   | Sort Interval_universe -> add out "IUniv"
   | Sort Level_universe -> add out "LevelUniv"
+  | Sort Size_universe -> add out "SizeUniv"
   | Lit atom -> literal out atom
 
 let rec separated out item = function
@@ -299,6 +300,7 @@ let rec value out depth (node : Core.value) =
       enclosed out "Propω[" "]" (fun () -> int out level)
   | VSort VInterval_universe -> add out "IUniv"
   | VSort VLevel_universe -> add out "LevelUniv"
+  | VSort VSize_universe -> add out "SizeUniv"
   | VLit atom -> literal out atom
   | VLevel (base, atoms) ->
       enclosed out "level[" "]" (fun () ->

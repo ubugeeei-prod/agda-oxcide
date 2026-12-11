@@ -46,4 +46,5 @@ let () =
           "Agda.Builtin.String.Properties";
           "Agda.Builtin.Word";
           "Agda.Builtin.Word.Properties";
+          "Agda.Builtin.Size";
         ])

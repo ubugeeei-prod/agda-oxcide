@@ -120,6 +120,21 @@ type sealing = Transparent | Sealing_abstract | Sealing_opaque of int
    of this module and its parents, those of the blocks that an opaque block
    unfolds ([-1] for none), or, for termination checking, every one. *)
 type unfolding = { abstract : bool; block : int; everything : bool }
+
+(* How a type former's argument relates the types it builds (Agda's
+   polarities): a larger argument gives a larger type, a smaller one, only
+   an equal one, or the argument is unused. *)
+type polarity = Covariant | Contravariant | Invariant | Nonvariant
+
+(* A comparison [left ≤ right] of sizes that waits for metavariables, in the
+   context it was made in. *)
+type size_constraint = {
+  size_ctx : ctx;
+  size_left : value;
+  size_right : value;
+  size_token : int;
+}
+
 type module_state = Checking | Checked of entity Scope.t Interface.t
 type goal = { goal_core : Core.t; goal_ctx : ctx; goal_type : value }
 type import_error = Import_limit of string | Import_read of string
@@ -202,6 +217,14 @@ type session = {
   (* Records declared [inductive], or recursive. One in Prop is split only
      into Prop, as a datatype is: recursion on it would decide proofs. *)
   inductive_records : unit Ids.t;
+  (* Under --sized-types, the polarities of the arguments of datatypes and
+     records, computed when a comparison first needs them. *)
+  polarities : polarity array Ids.t;
+  (* Level metavariables of the sorts of types left to be inferred, such as
+     the type of an unannotated binder. Such a type may turn out to be a
+     size type, whose sort SizeUniv is no [Set ℓ]; the level is then that of
+     a function from sizes, zero ([funSort SizeUniv b = b]). *)
+  open_sorts : unit Ids.t;
   (* For a metavariable that stands for a generalizable variable: over how
      many variables it was made, and its type. Such a metavariable is never
      solved once it has become an argument, so its type cannot be read off
@@ -426,6 +449,9 @@ type state = {
   mutable nesting : int;
   mutable auxiliaries : int;
   mutable obligations : obligation list;
+  (* Size comparisons that wait for metavariables. Copies of the state share
+     them, as Agda's constraint store is shared. *)
+  size_constraints : size_constraint list ref;
   mutable constructor_obligations : constructor_obligation list;
   mutable scoped_instances : scoped_instance list;
   mutable erased_instances : erased_instance list;
@@ -1303,7 +1329,7 @@ let rec term_has_meta e = function
   | Var _ | Def _ | Con _ | Lit _
   | Sort
       ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-      | Level_universe ) ->
+      | Level_universe | Size_universe ) ->
       false
   | Lam (_, body) -> term_has_meta e body
   | Pi (_, domain, body) -> term_has_meta e domain || term_has_meta e body
@@ -1316,7 +1342,7 @@ let sort_has_meta e level = function
   | VUniverse value | VProposition value | VStrict value ->
       term_has_meta e (Core.quote e.core level value)
   | VOmega _ | VStrict_omega _ | VProposition_omega _ | VInterval_universe
-  | VLevel_universe ->
+  | VLevel_universe | VSize_universe ->
       false
 
 (* The type of a neutral value, read from its head and eliminations. Lambdas
@@ -1432,6 +1458,6 @@ let proposition_domain e ctx sort domain =
   match sort with
   | VProposition _ | VProposition_omega _ -> true
   | VUniverse _ | VStrict _ | VStrict_omega _ | VInterval_universe
-  | VLevel_universe ->
+  | VLevel_universe | VSize_universe ->
       false
   | VOmega _ -> e.sorts_unused && proposition e ctx domain

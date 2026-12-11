@@ -398,7 +398,7 @@ let rec mentions_fresh first = function
   | Var _ | Def _ | Con _ | Lit _
   | Sort
       ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-      | Level_universe ) ->
+      | Level_universe | Size_universe ) ->
       false
   | Lam (_, body) -> mentions_fresh first body
   | Pi (_, domain, body) ->

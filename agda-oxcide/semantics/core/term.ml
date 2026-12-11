@@ -95,7 +95,9 @@ type term =
 (* [Strict] and [Strict_omega] are the strict universes [SSet ℓ] and
    [SSetω], and [Interval_universe] is [IUniv], the sort of the cubical
    interval. Decision 0496 records their rules. [Proposition_omega n] is
-   [Propω n]. *)
+   [Propω n]. [Size_universe] is [SizeUniv], the sort of sizes under
+   --sized-types: nothing but sizes lives in it, a function type from sizes
+   has the sort of its codomain, and its own sort is Setω. *)
 and sort =
   | Universe of term
   | Proposition of term
@@ -105,6 +107,7 @@ and sort =
   | Proposition_omega of int
   | Interval_universe
   | Level_universe
+  | Size_universe
 
 type value =
   | VRigid of int * spine
@@ -127,6 +130,7 @@ and vsort =
   | VProposition_omega of int
   | VInterval_universe
   | VLevel_universe
+  | VSize_universe
 
 and spine = elim list
 and elim = EApp of value | EProj of int * int
@@ -656,7 +660,7 @@ let rec free_in index = function
       free_in index level
   | Sort
       ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-      | Level_universe ) ->
+      | Level_universe | Size_universe ) ->
       false
 
 (* Under a binder, the same interval starts one index later. *)
@@ -666,7 +670,7 @@ let[@zero_alloc strict] rec free_in_range bound count (term @ local) =
   | Def _ | Con _ | Meta _ | Lit _
   | Sort
       ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-      | Level_universe ) ->
+      | Level_universe | Size_universe ) ->
       false
   | Lam (_, body) -> free_in_range (bound + 1) count body
   | Pi (_, domain, body) ->
@@ -697,7 +701,7 @@ let rec free_rigidly index = function
       free_rigidly index level
   | Sort
       ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-      | Level_universe ) ->
+      | Level_universe | Size_universe ) ->
       false
 
 and applies_metavariable = function
@@ -738,6 +742,7 @@ let rec equal_terms left right =
   | Sort Interval_universe, Sort Interval_universe
   | Sort Level_universe, Sort Level_universe ->
       true
+  | Sort Size_universe, Sort Size_universe -> true
   | _ -> false
 
 let rec spine_view arguments = function

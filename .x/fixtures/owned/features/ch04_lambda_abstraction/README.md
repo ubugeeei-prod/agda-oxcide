@@ -17,7 +17,7 @@ wrong acceptances. Do not edit it by hand.
 9. [`ex09_instanceargument_lambda`](ex09_instanceargument_lambda.agda) — *hidden and instance binders*. Double curly braces bind an instance argument in a lambda, which is then available to instance search in the body. Agda accepts; agx accepts.
 10. [`ex10_irrelevant_binder`](ex10_irrelevant_binder.agda) — *modalities*. A lambda binder may carry a modality. A dot marks it irrelevant. Agda accepts; agx accepts.
 11. [`ex11_reject_irrelevant_binder_used`](ex11_reject_irrelevant_binder_used.agda) — *modalities*. An irrelevant binder cannot be used in a relevant position. Agda rejects with `is declared irrelevant, so it cannot be used here`; agx rejects: `11:23: typing: n is irrelevant, so it cannot be used in a relevant position`.
-12. [`ex12_erased_binder`](ex12_erased_binder.agda) — *modalities*. With --erasure, `@0` marks a lambda binder as erased at run time. Agda accepts; agx refuses as unsupported: `8:13: typing: unsupported: erasure checking`.
+12. [`ex12_erased_binder`](ex12_erased_binder.agda) — *modalities*. With --erasure, `@0` marks a lambda binder as erased at run time. Agda accepts; agx accepts.
 13. [`ex13_matching_lambda_braces`](ex13_matching_lambda_braces.agda) — *pattern lambda*. A pattern lambda lists clauses in braces separated by semicolons. Agda accepts; agx accepts.
 14. [`ex14_matching_lambda_block`](ex14_matching_lambda_block.agda) — *pattern lambda*. `λ where` introduces an indented block of clauses. A single clause may follow `where` on the same line. Agda accepts; agx accepts.
 15. [`ex15_matching_lambda_records`](ex15_matching_lambda_records.agda) — *pattern lambda*. Pattern lambdas can match on record constructors, including dependent pairs. Agda accepts; agx accepts.

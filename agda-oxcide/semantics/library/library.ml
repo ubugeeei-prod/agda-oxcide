@@ -973,6 +973,20 @@ blockOnMeta m = blockTC (blockerMeta m)
 {-# WARNING_ON_USAGE dontReduceDefs "DEPRECATED: Use `withReduceDefs` instead of `dontReduceDefs`" #-}
 |}
 
+let size =
+  {|{-# OPTIONS --cubical-compatible --no-universe-polymorphism --sized-types
+            --no-guardedness --level-universe #-}
+
+module Agda.Builtin.Size where
+
+{-# BUILTIN SIZEUNIV SizeUniv #-}
+{-# BUILTIN SIZE     Size     #-}
+{-# BUILTIN SIZELT   Size<_   #-}
+{-# BUILTIN SIZESUC  ↑_       #-}
+{-# BUILTIN SIZEINF  ∞        #-}
+{-# BUILTIN SIZEMAX  _⊔ˢ_     #-}
+|}
+
 let modules =
   [
     ("Agda.Builtin.Bool", bool);
@@ -995,6 +1009,7 @@ let modules =
     ("Agda.Builtin.Coinduction", coinduction);
     ("Agda.Builtin.Float", float);
     ("Agda.Builtin.Reflection", reflection);
+    ("Agda.Builtin.Size", size);
     ( "Agda.Builtin.FromNat",
       literal_converter ~module_:"FromNat" ~class_:"Number" ~input_module:"Nat"
         ~input:"Nat" ~function_:"fromNat" ~builtin:"FROMNAT" );

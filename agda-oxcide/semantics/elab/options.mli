@@ -58,6 +58,7 @@ val import_sorts : t -> bool
 (** Whether to bring [Agda.Primitive] and its default sort names into scope. *)
 
 val cubical_compatible : t -> bool
+val sized_types : t -> bool
 val postfix_projections : t -> bool
 
 val prop : t -> bool

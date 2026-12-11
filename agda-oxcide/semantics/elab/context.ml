@@ -195,7 +195,7 @@ let (iter_free_levels @ portable) size (visit @ local) term =
     | Def _ | Con _ | Meta _ | Lit _
     | Sort
         ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-        | Level_universe ) ->
+        | Level_universe | Size_universe ) ->
         ()
     | Lam (_, body) -> go (depth + 1) body
     | Pi (_, domain, body) ->

@@ -243,7 +243,8 @@ let rec lhs_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
       lhs_of_tree e ctx (tree_of ~sections:false e ctx inner)
   | Mixfix.Apply
       ( Mixfix.Leaf atom,
-        (Mixfix.Leaf { form = Parse.Paren _ | Parse.Ident; _ } as record)
+        (( Mixfix.Leaf { form = Parse.Paren _ | Parse.Ident; _ }
+         | Mixfix.Operator _ ) as record)
         :: after )
     when fields_of e ctx atom <> [] ->
       let field = fields_of e ctx atom in

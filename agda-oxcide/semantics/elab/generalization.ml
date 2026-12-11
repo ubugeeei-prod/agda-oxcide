@@ -194,7 +194,7 @@ let abstract_metas ~arity metas term =
     | Sort (Strict level) -> Sort (Strict (go depth level))
     | Sort
         ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-        | Level_universe ) ->
+        | Level_universe | Size_universe ) ->
         term
   in
   go 0 term
@@ -226,7 +226,7 @@ let zonk e (ctx : ctx) term =
     | Sort (Strict inner) -> Sort (Strict (go level env inner))
     | Sort
         ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-        | Level_universe ) ->
+        | Level_universe | Size_universe ) ->
         term
   in
   go ctx.level ctx.env term
@@ -239,7 +239,7 @@ let find_meta e wanted term =
     | Var _ | Def _ | Con _ | Lit _
     | Sort
         ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-        | Level_universe ) ->
+        | Level_universe | Size_universe ) ->
         None
     | Meta _ | App _ -> (
         let head, arguments = spine term [] in
@@ -378,7 +378,7 @@ let order_variables e ctx variables =
         | Var _ | Def _ | Con _ | Lit _
         | Sort
             ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-            | Level_universe ) ->
+            | Level_universe | Size_universe ) ->
             ()
       in
       Array.iteri
@@ -423,7 +423,7 @@ let open_metas e term =
     | Var _ | Def _ | Con _ | Lit _
     | Sort
         ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-        | Level_universe ) ->
+        | Level_universe | Size_universe ) ->
         found
     | Meta meta ->
         if Core.meta_solved e.core meta || List.mem meta found then found
@@ -459,7 +459,7 @@ let inherit_open_metas e (ctx : ctx) (g : generalization) =
     | Def _ | Con _ | Lit _ | Meta _
     | Sort
         ( Omega _ | Strict_omega _ | Proposition_omega _ | Interval_universe
-        | Level_universe ) ->
+        | Level_universe | Size_universe ) ->
         false
     | App (left, right) ->
         mentions_inner inner depth left || mentions_inner inner depth right
