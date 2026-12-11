@@ -134,3 +134,10 @@ second-hidden k = k {1 , 2}
 
 second-hidden-β : second-hidden (λ {(a , b)} → b) ≡ 2
 second-hidden-β = refl
+
+-- Names alone in parentheses are untyped binders of a quantifier.
+const-flip : ∀ (b) {c : ℕ} → ℕ → ℕ
+const-flip b _ = b
+
+const-flip-β : const-flip 1 {2} 3 ≡ 1
+const-flip-β = refl

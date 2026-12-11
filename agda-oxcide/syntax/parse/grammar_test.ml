@@ -51,6 +51,18 @@ let () =
           require (third.irrelevant && not first.irrelevant) "irrelevance";
           require (third.type_ <> None) "a typed binder lost its type"
       | _ -> fail "the telescope was not parsed");
+  it "should read a name in parentheses as a quantified binder" (fun () ->
+      rejects "∀ (x y) → B" "unsupported syntax: pattern-matching binder";
+      match (expression "∀ (x) (_) {y} → B").form with
+      | Concrete.Pi
+          ( [
+              { visibility = Explicit; names = [ _ ]; type_ = None; _ };
+              { visibility = Explicit; names = [ _ ]; type_ = None; _ };
+              { visibility = Implicit; names = [ _ ]; _ };
+            ],
+            _ ) ->
+          ()
+      | _ -> fail "the parenthesized names were not binders");
   it "should ensure that quantifiers allow untyped binders" (fun () ->
       match (expression "∀ {n} m (k : A) → B").form with
       | Concrete.Pi ([ hidden; plain; typed ], _) ->
@@ -374,7 +386,8 @@ let () =
       rejects "(x : A) y" "expected arrow";
       rejects "1.5" "unsupported syntax";
       rejects "λ (x , y)" "expected arrow";
-      rejects "∀ (x , y) → x" "unsupported syntax: pattern-matching binder");
+      rejects "∀ (x , y) → x" "unsupported syntax: pattern-matching binder";
+      rejects "∀ () → x" "unsupported syntax: pattern-matching binder");
   it "should reject unknown quantities and incomplete annotations" (fun () ->
       rejects "@1 A → A" "unsupported syntax: expected @0 or @erased";
       rejects "(@linear x : A) → A" "unsupported syntax: expected @0 or @erased";

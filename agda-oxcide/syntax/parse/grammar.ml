@@ -81,6 +81,14 @@ let close_group cursor = function
           fail cursor "expected adjacent closing instance braces";
         expect cursor Lex.Right_brace)
 
+(* [(x)]: a name alone in parentheses. Upstream Agda reads [(x y)] as a
+   pattern, not as two binders. *)
+let parenthesized_name cursor =
+  (match raw_kind cursor (cursor.position + 1) with
+  | Lex.Name | Lex.Underscore -> true
+  | _ -> false)
+  && raw_kind cursor (cursor.position + 2) = Lex.Right_paren
+
 (* [(x {y} : A)], [{x : A}], and [{{x : A}}] only begin a telescope. *)
 let at_typed_binding cursor =
   let pattern_end position =
@@ -410,6 +418,10 @@ and binders ?(lambda_patterns = false) ?(stop_at_let = false) cursor =
           running := false
       | Lex.Left_paren when lambda_patterns ->
           bindings := pattern_binding cursor Explicit :: !bindings
+      | Lex.Left_paren when parenthesized_name cursor ->
+          (* [∀ (x) → B] binds [x] like [∀ x → B]. *)
+          ignore (take cursor);
+          bindings := free_group cursor Explicit ~irrelevant:false !bindings
       | Lex.Left_paren -> unsupported cursor "pattern-matching binder"
       | _ -> running := false
   done;
