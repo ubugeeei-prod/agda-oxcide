@@ -159,6 +159,35 @@ k x rewrite p x = r
       result/ident 41..42
 |}
         (concrete source));
+  it "should nest bind alternatives and quantifier binders under their node"
+    (fun () ->
+      let source =
+        {|main = do
+  just x ← f
+    where nothing → g
+  ∀ (y : A) → x
+|}
+      in
+      equal_string
+        ~expected:
+          {|  clause anchor 0..4
+    lhs/ident 0..4
+    rhs/do 7..68
+      match/raw_app 12..18
+        argument/ident 12..16
+        argument/ident 17..18
+        arrow 19..22
+        value/ident 23..24
+        alternative
+          pattern/ident 35..42
+          body/ident 47..48
+      result/pi 51..68
+        binding explicit
+          name 56..57
+          type/ident 60..61
+        body/ident 67..68
+|}
+        (concrete source));
   it "should retain the parameters and members of data and record declarations"
     (fun () ->
       let source =
