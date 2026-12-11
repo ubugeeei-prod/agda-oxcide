@@ -149,9 +149,9 @@ absurd-after-equality refl ()
 -- The model is first-order. A term is a variable, a constructor applied to
 -- terms, or a stuck head (a defined function, postulate, or projection)
 -- applied to terms. A value is a finite tree of constructors, so the model
--- covers inductive datatypes only; a coinductive constructor or a record
--- with eta-equality is not modelled, and the rule below must not be read as
--- covering them. Stuck heads may denote any function on values. It omits
+-- covers inductive datatypes only; coinductive constructors (a stream
+-- `xs = cons a xs` is solvable) and records with eta-equality are not
+-- modelled, and the rule below must not be read as covering them. Stuck heads may denote any function on values. It omits
 -- binders, metavariables, literals, and the other unification rules. This
 -- is a specification of the rule. It is not a proof about `indices.ml`;
 -- the executable cases in `indices_test.ml` check the implementation.

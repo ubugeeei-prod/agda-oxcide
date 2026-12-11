@@ -29,10 +29,10 @@ through constructors alone. The file proves:
   must stay undecided (`Stuck`) and must not be reported as impossible.
 
 The model covers inductive datatypes only. Because values are finite
-trees, a coinductive constructor, or a record constructor with
-eta-equality, falls outside it. `x = (fst x , snd x)` is solvable, for
-example, so the rule must not treat those constructors as rigid without
-its own argument. Binders, metavariables, literals, and the other
+trees, coinductive constructors and records with eta-equality fall outside
+it. For a coinductive stream, for example, `xs = cons a xs` is solvable.
+The rule must not treat those constructors as rigid without an argument of
+its own. Binders, metavariables, literals, and the other
 unification rules (injectivity, conflict, deletion) are omitted. This is
 a specification proof about the model. It is not a proof about
 `indices.ml`. The executable cases in `indices_test.ml` check the
