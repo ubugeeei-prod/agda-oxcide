@@ -510,6 +510,27 @@ let () =
       in
       Unify.equate st 3 family (variable 1);
       assert_eq ~expected:false (meta_solved st meta));
+  it "should read a field determined by an earlier argument there" (fun () ->
+      (* A match on [refl : fst x ≡ fst y] refines [y] to [(fst x , snd y)].
+         In [?F x (fst x , snd y)], the field [fst x] is read through [x]
+         and [snd y] through the pair. Over a repeated [x] it is not. *)
+      let first = VRigid (0, [ EProj (0, 100) ])
+      and second = VRigid (1, [ EProj (1, 101) ]) in
+      let solve arguments value =
+        let st = create () in
+        let constructor, _, _ = pair st ~irrelevant:false in
+        let pair = VCon (constructor, [ second; first ]) in
+        let meta = fresh_meta st in
+        let family =
+          VFlex (meta, EApp pair :: List.map (fun value -> EApp value) arguments)
+        in
+        Unify.equate st 2 family value;
+        (meta_solved st meta, Unify.convertible st 2 family value)
+      in
+      assert_eq ~expected:(true, true) (solve [ variable 0 ] second);
+      assert_eq ~expected:(true, true) (solve [ variable 0 ] first);
+      assert_eq ~expected:(false, false)
+        (solve [ variable 0; variable 0 ] second));
   it "should keep a family over a data constructor postponed" (fun () ->
       (* [?F (suc x) = Nat] has other solutions that inspect the argument. *)
       let st = create () in

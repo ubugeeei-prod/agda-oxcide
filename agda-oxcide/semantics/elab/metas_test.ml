@@ -188,6 +188,23 @@ t = test
       accepts (source "(p .fst .snd , x)");
       rejects (source "(x , x)") "unsolved metavariable");
 
+  it "should read a field that a match determined from its variable" (fun () ->
+      (* [refl : fst x ≡ fst y] refines [y] to [(fst x , snd y)], where
+         Agda eta-expands both variables and binds the second field of [y]
+         on its own. The implicit arguments of [snd x] then stay solvable.
+         Pinned Agda 2.8.0 accepts the module. *)
+      accepts
+        {|
+open import Agda.Builtin.Sigma
+
+module _ {S X : Set} where
+  first : ∀ {x y : Σ S (λ _ → X)} → fst x ≡ fst y → X
+  first {x} {y} refl = snd x
+
+  second : ∀ {x y : Σ S (λ _ → X)} → fst x ≡ fst y → X
+  second {x} {y} refl = snd y
+|});
+
   it "should fix the level of a function type once its codomain is known"
     (fun () ->
       (* The type [B → A] of [_≡_] is solved while the universe of [A] is

@@ -154,6 +154,16 @@ and invert_fields st (map @ local) domain fields = exclave_
                && (not (mapped (projected_key variable inner) map))
                && not (mapped (nested_key variable inner outer) map) ->
             next (nested_key variable inner outer)
+        | VRigid (variable, EProj _ :: _)
+          when match position variable map with
+               | This at -> at >= 0
+               | Null -> false ->
+            (* A match that solves [fst x = fst y] refines [y] to
+               [(fst x , snd y)], where upstream eta-expands both variables
+               and binds [x₁], [x₂], and [y₂]. The field [fst x] is then
+               determined by the earlier argument [x], which the solution
+               reads instead. *)
+            go map (index - 1) rest
         | _ -> None)
   in
   if count >= field_limit then None else go map (count - 1) fields
