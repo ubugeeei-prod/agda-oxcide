@@ -47,10 +47,11 @@ type 'atom token =
       (** A name part written with the hole on one side of it left open, as [_+]
           ([Before]) and [+_] ([After]): the first part of the operators for
           [Before], the last for [After]. *)
-  | Joined of 'atom * string * string * notation list
-      (** Two consecutive name parts written as one token with the hole between
-          them left open, as [,_]] of [[_,_]]: the two spellings and the
-          operators in which they follow each other. *)
+  | Joined of 'atom * string list * notation list
+      (** Two or more consecutive name parts written as one token with the holes
+          between them left open, as [,_]] of [[_,_]] and [[_≈_]] of
+          [_[_≈_]]: the spellings in order and the operators in which they
+          follow each other. *)
 
 type 'atom tree =
   | Leaf of 'atom
@@ -64,6 +65,10 @@ type 'atom tree =
   | Section_ends of string * 'atom * 'atom * 'atom tree list
       (** An operator with its first and last holes open, the atoms of both
           opening tokens in order, and the arguments of the middle holes. *)
+  | Section_holes of string * 'atom * int list * 'atom tree list
+      (** An operator with two or more inner holes open, the atom of the token
+          that left them open, the indices of those holes in ascending order,
+          and the arguments of the other holes in order. *)
   | Section_operand of 'atom * int
       (** An inserted operand, with its origin and binder level. The resolver
           produces sections with open holes for the caller to fill. *)
@@ -79,11 +84,12 @@ val resolve : ?max_steps:int -> 'atom token array -> ('atom tree, int) result
     whatever associativity they declare, and a section is the prefix or postfix
     operator that remains when an outer hole is left open. Inner holes accept
     any expression; operators without outer holes are atoms of applications. A
-    [Joined] token is read as its two parts around one operand, and the operator
-    that takes that operand becomes a section [Within] that hole. Candidates
-    that share a first part are tried longest first. If a delimiter also starts
-    a nested operator and the initial parse fails, retry with the nested
-    operator reading enabled.
+    [Joined] token is read as its parts with one operand between each pair, and
+    the operator that takes those operands becomes a section [Within] that hole
+    or, with several holes open, a [Section_holes]. Candidates that share a
+    first part are tried longest first. If a delimiter also starts a nested
+    operator and the initial parse fails, retry with the nested operator reading
+    enabled.
 
     [Error position] is the furthest token at which no parse could continue.
     Backtracking is bounded by [max_steps] (default one million); exceeding it

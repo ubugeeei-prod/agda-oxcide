@@ -24,6 +24,7 @@ let () =
       ("_↦_", Mixfix.default_fixity);
       ("_step_more_", fixity Mixfix.Right 2.0);
       ("_more_ok_", fixity Mixfix.Non 5.0);
+      ("_⟦_≈_⟧", fixity Mixfix.Left 6.0);
     ]
   in
 
@@ -32,22 +33,29 @@ let () =
       (fun (name, fixity) -> Mixfix.notation name fixity)
       operators
   in
-  (* A word [p_q] is two parts joined when some operator has [q] follow [p]. *)
+  (* A word [p_q] or [p_q_r] is parts joined when some operator has them
+     follow each other in that order. *)
   let joined word =
     match String.split_on_char '_' word with
-    | [ first; second ] when first <> "" && second <> "" -> (
+    | _ :: _ :: _ as parts when List.for_all (fun part -> part <> "") parts -> (
         let follows (notation : Mixfix.notation) =
-          let parts = notation.parts in
+          let rec prefix parts index =
+            match parts with
+            | [] -> true
+            | part :: rest ->
+                index < Array.length notation.parts
+                && notation.parts.(index) = part
+                && prefix rest (index + 1)
+          in
           let rec at index =
-            index + 1 < Array.length parts
-            && ((parts.(index) = first && parts.(index + 1) = second)
-               || at (index + 1))
+            index < Array.length notation.parts
+            && (prefix parts index || at (index + 1))
           in
           at 0
         in
         match List.filter follows notations with
         | [] -> None
-        | candidates -> Some (first, second, candidates))
+        | candidates -> Some (parts, candidates))
     | _ -> None
   in
   (* A word is a part when some operator has it as a name part. *)
@@ -65,8 +73,8 @@ let () =
            else if candidates <> [] then Mixfix.Part (word, word, candidates)
            else
              match joined word with
-             | Some (first, second, candidates) ->
-                 Mixfix.Joined (word, first, second, candidates)
+             | Some (parts, candidates) ->
+                 Mixfix.Joined (word, parts, candidates)
              | None -> Mixfix.Atom word)
          words)
   in
@@ -90,6 +98,12 @@ let () =
     | Mixfix.Section_ends (name, left, right, arguments) ->
         "<"
         ^ String.concat " " (name :: left :: right :: List.map show arguments)
+        ^ ">"
+    | Mixfix.Section_holes (name, _, holes, arguments) ->
+        "<"
+        ^ String.concat " "
+            (("within " ^ String.concat "," (List.map string_of_int holes))
+            :: name :: List.map show arguments)
         ^ ">"
   in
 
@@ -336,6 +350,16 @@ let () =
       equal_string ~expected:"error at 1" (resolve "a ,_⟩");
       (* Parts that do not follow each other in any operator are no token. *)
       equal_string ~expected:"(a ⟩_, b)" (resolve "a ⟩_, b"));
+  it "should ensure that several joined parts leave every inner hole open"
+    (fun () ->
+      equal_string ~expected:"<within 1,2 _⟦_≈_⟧ c>" (resolve "c ⟦_≈_⟧");
+      equal_string ~expected:"<within 0,1 if_then_else_ c>"
+        (resolve "if_then_else c");
+      (* The operand before the parts is a whole application or operator. *)
+      equal_string ~expected:"<within 1,2 _⟦_≈_⟧ (f c)>" (resolve "f c ⟦_≈_⟧");
+      (* Parts out of order are no token. *)
+      equal_string ~expected:"(c ≈_⟦_⟧)" (resolve "c ≈_⟦_⟧");
+      equal_string ~expected:"error at 2" (resolve "c ⟦_≈_⟧ ⟧"));
   it "should ensure that unparsable sequences report how far they got"
     (fun () ->
       equal_string ~expected:"error at 1" (resolve "a +");

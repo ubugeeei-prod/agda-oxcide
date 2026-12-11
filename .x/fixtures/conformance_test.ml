@@ -33,9 +33,9 @@ let cases =
       ],
       Check
         (Error
-           ".x/fixtures/git/agda_categories/src/Categories/Functor/Properties.agda:30:71: \
-            typing: Category C.o C.ℓ C.e is not a function type, but it is \
-            applied\n") );
+           ".x/fixtures/git/agda_categories/src/Categories/Functor/Construction/Constant.agda:33:12: \
+            typing: unsolved metavariable: this implicit argument cannot be \
+            inferred\n") );
     ( ".x/fixtures/git/agda_categories/src/Categories/Bicategory/Construction/Spans.agda",
       [
         ".x/fixtures/git/agda_categories/src";
@@ -90,6 +90,12 @@ let cases =
         (Error
            ".x/fixtures/git/agda_categories/src/Categories/Multi/Category/Indexed.agda:30:54: \
             typing: x0 .fst , x0 .fst !=< x0\n") );
+    ( ".x/fixtures/git/agda_categories/src/Categories/Functor/Properties.agda",
+      [
+        ".x/fixtures/git/agda_categories/src";
+        ".x/fixtures/git/standard_library/src";
+      ],
+      Check (Ok 541) );
     ( ".x/fixtures/git/agda_categories/src/Categories/Morphism/IsoEquiv.agda",
       [
         ".x/fixtures/git/agda_categories/src";

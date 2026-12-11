@@ -475,6 +475,22 @@ and head_of_tree e ctx (tree : Parse.expr Mixfix.tree) =
           ( Lam (left_binder, Lam (right_binder, body)),
             VPi (left_binder, left_type, { env = ctx.env; body = codomain }) ),
         [] )
+  | Mixfix.Section_holes (name, origin, holes, arguments) ->
+      (* [C [_≈_]]: bind the open holes from left to right. *)
+      let spelling = text e origin.last in
+      let binder = Core.explicit spelling in
+      let domain = eval e ctx (fresh_meta e ctx) in
+      let inner = bind e ctx "" binder domain in
+      let body, body_type =
+        infer_tree e inner
+          (section_first_hole ctx.level name origin holes arguments)
+      in
+      ( Head_term
+          ( Lam (binder, body),
+            VPi
+              (binder, domain, { env = ctx.env; body = quote e inner body_type })
+          ),
+        [] )
   | Mixfix.Section
       (((Mixfix.Before | Mixfix.Within _) as side), name, origin, arguments) ->
       (* [(_∙ e)] and [[ e ,_]]: bind the missing operand without bringing
@@ -791,6 +807,19 @@ and check_tree ?(as_operand = false) e ctx (tree : Parse.expr Mixfix.tree)
                   fail e right.first
                     "this operator section needs a second explicit argument")
           | _ -> raise (Internal "not an operator section"))
+      | VPi (binder, domain, closure)
+        when match tree with Mixfix.Section_holes _ -> true | _ -> false -> (
+          match tree with
+          | Mixfix.Section_holes (name, origin, holes, arguments) ->
+              let binder = { binder with name = text e origin.last } in
+              let inner = bind e ctx "" binder domain in
+              Lam
+                ( binder,
+                  check_tree e inner
+                    (section_first_hole ctx.level name origin holes arguments)
+                    (Core.instantiate e.core closure (VRigid (ctx.level, [])))
+                )
+          | _ -> raise (Internal "not a section"))
       | VPi (binder, domain, closure)
         when match tree with
              | Mixfix.Section ((Mixfix.Before | Mixfix.Within _), _, _, _) ->

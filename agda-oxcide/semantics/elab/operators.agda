@@ -119,3 +119,34 @@ checked-ends = refl
 
 inferred-ends : (_∙[ 2 ]_) 3 4 ≡ 9
 inferred-ends = refl
+
+-- A token can join three or more parts and leave every hole between them
+-- open. [x ⟪_,_⟫] binds the two inner operands from left to right.
+infixl 5 _⟪_,_⟫
+_⟪_,_⟫ : ℕ → ℕ → ℕ → ℕ
+x ⟪ i , j ⟫ = x * 100 + i * 10 + j
+
+inner-holes : (1 ⟪_,_⟫) 2 3 ≡ 123
+inner-holes = refl
+
+apply₂ : (ℕ → ℕ → ℕ) → ℕ
+apply₂ f = f 4 5
+
+checked-inner-holes : apply₂ (6 ⟪_,_⟫) ≡ 645
+checked-inner-holes = refl
+
+-- The written operand is a whole operand at the operator's level.
+applied-inner-holes : (suc 1 ⟪_,_⟫) 0 7 ≡ 207
+applied-inner-holes = refl
+
+-- Without a leading hole, the parts leave the holes between them open and
+-- the operand after the last part fills the trailing hole.
+if_then_else_ : {X : Set} → ℕ → X → X → X
+if zero then x else y = y
+if suc _ then x else y = x
+
+choose : ℕ → ℕ → ℕ
+choose = if_then_else 1
+
+chosen : choose 2 3 ≡ 3
+chosen = refl

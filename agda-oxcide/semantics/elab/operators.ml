@@ -101,23 +101,29 @@ let opening ?scope e ctx name =
   else None
 
 (* [p_q] is two parts of an operator, one following the other, written with
-   the hole between them left open: [,_]] of [[_,_]]. *)
+   the hole between them left open: [,_]] of [[_,_]]. [[_≈_]] of [_[_≈_]]
+   leaves the two holes between its three parts open. *)
 let joined e ctx name =
   match String.split_on_char '_' name with
-  | [ first; second ] when first <> "" && second <> "" -> (
+  | first :: (_ :: _ as rest)
+    when List.for_all (fun part -> part <> "") rest && first <> "" -> (
+      let spelled = Array.of_list (first :: rest) in
+      let size = Array.length spelled in
       let follows (notation : Mixfix.notation) =
         let parts = notation.parts in
-        let rec at index =
-          index + 1 < Array.length parts
-          && (String.equal parts.(index) first
-              && String.equal parts.(index + 1) second
-             || at (index + 1))
+        let rec from start offset =
+          offset = size
+          || String.equal parts.(start + offset) spelled.(offset)
+             && from start (offset + 1)
+        in
+        let rec at start =
+          start + size <= Array.length parts && (from start 0 || at (start + 1))
         in
         at 0
       in
       match List.filter follows (notations_of e ctx first) with
       | [] -> None
-      | notations -> Some (first, second, notations))
+      | notations -> Some (first :: rest, notations))
   | _ -> None
 
 (* Insert references to the binders for the open holes. Their origin is only
@@ -140,6 +146,23 @@ let section_operands level side origin arguments =
     | [] -> [ local ]
   in
   insert 0 arguments
+
+(* Bind the first of several open holes: the section that remains has the
+   inserted operand in place of that hole. *)
+let section_first_hole level name origin holes arguments =
+  match holes with
+  | first :: rest ->
+      let arguments =
+        section_operands level (Mixfix.Within first) origin arguments
+      in
+      let rest =
+        match rest with
+        | [ last ] ->
+            Mixfix.Section (Mixfix.Within last, name, origin, arguments)
+        | rest -> Mixfix.Section_holes (name, origin, rest, arguments)
+      in
+      rest
+  | [] -> raise (Internal "a section without open holes")
 
 let qualified_operator (expr : Parse.expr) =
   expr.first <> expr.last && match expr.form with Ident -> true | _ -> false
@@ -217,8 +240,8 @@ let classify ?(parts = []) ?(constructors = false) ~tails ~sections e ctx
                 Mixfix.Opening (side, atom, part, notations)
             | None -> (
                 match if sections then joined e ctx name else None with
-                | Some (first, second, notations) ->
-                    Mixfix.Joined (atom, first, second, notations)
+                | Some (parts, notations) ->
+                    Mixfix.Joined (atom, parts, notations)
                 | None -> Mixfix.Atom atom))
         | notations -> Mixfix.Part (atom, name, notations))
   | Parse.Ident -> (
@@ -341,7 +364,7 @@ let (resolve_operators @ portable) ?(sections = true) e ctx
             | Mixfix.Part (atom, _, _)
             | Mixfix.Qualified_part (atom, _, _)
             | Mixfix.Opening (_, atom, _, _)
-            | Mixfix.Joined (atom, _, _, _) ->
+            | Mixfix.Joined (atom, _, _) ->
                 atom
           in
           fail e atom.first "could not parse this operator application"
@@ -391,7 +414,7 @@ let (resolve_pattern_arguments @ portable) e ctx (atoms : Parse.expr list) =
           | Mixfix.Operator (_, _, arguments) ->
               List.for_all admissible arguments
           | Mixfix.Apply _ | Mixfix.Section _ | Mixfix.Section_ends _
-          | Mixfix.Section_operand _ ->
+          | Mixfix.Section_holes _ | Mixfix.Section_operand _ ->
               false
         in
         let choice = function
@@ -432,7 +455,8 @@ let rec first_token e = function
   | Mixfix.Apply (head, _) -> first_token e head
   | ( Mixfix.Operator (_, (origin : Parse.expr), arguments)
     | Mixfix.Section (_, _, (origin : Parse.expr), arguments)
-    | Mixfix.Section_ends (_, (origin : Parse.expr), _, arguments) ) as node
+    | Mixfix.Section_ends (_, (origin : Parse.expr), _, arguments)
+    | Mixfix.Section_holes (_, (origin : Parse.expr), _, arguments) ) as node
     -> (
       (* Allocated at the first operator, so sources without any pay nothing. *)
       if Array.length e.first_tokens = 0 then

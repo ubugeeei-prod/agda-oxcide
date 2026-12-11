@@ -310,7 +310,8 @@ let check_application ~check ~apply e ctx token term type_
         clausal_operand head || List.exists clausal_operand arguments
     | Mixfix.Operator (_, _, arguments)
     | Mixfix.Section (_, _, _, arguments)
-    | Mixfix.Section_ends (_, _, _, arguments) ->
+    | Mixfix.Section_ends (_, _, _, arguments)
+    | Mixfix.Section_holes (_, _, _, arguments) ->
         List.exists clausal_operand arguments
     | Mixfix.Section_operand _ -> false
   in
@@ -456,7 +457,8 @@ let check_application ~check ~apply e ctx token term type_
     | Mixfix.Apply (head, _) -> overloaded ~bare:true head
     | Mixfix.Operator (name, origin, _)
     | Mixfix.Section (_, name, origin, _)
-    | Mixfix.Section_ends (name, origin, _, _) ->
+    | Mixfix.Section_ends (name, origin, _, _)
+    | Mixfix.Section_holes (name, origin, _, _) ->
         let scope =
           if qualified_operator origin then qualifier e origin
           else if lookup ctx name < 0 then Some e.scope
@@ -478,7 +480,8 @@ let check_application ~check ~apply e ctx token term type_
         | _ -> false)
   in
   let rec operand_kind = function
-    | Mixfix.Section _ | Mixfix.Section_ends _ -> `Section
+    | Mixfix.Section _ | Mixfix.Section_ends _ | Mixfix.Section_holes _ ->
+        `Section
     | Mixfix.Leaf { Parse.form = Parse.Ext_lambda _ | Parse.Absurd_lambda _; _ }
       ->
         `Clauses

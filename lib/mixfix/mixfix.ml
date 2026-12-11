@@ -45,7 +45,7 @@ type 'atom token =
   | Part of 'atom * string * notation list
   | Qualified_part of 'atom * string * notation list
   | Opening of side * 'atom * string * notation list
-  | Joined of 'atom * string * string * notation list
+  | Joined of 'atom * string list * notation list
 
 type 'atom tree =
   | Leaf of 'atom
@@ -53,6 +53,7 @@ type 'atom tree =
   | Operator of string * 'atom * 'atom tree list
   | Section of side * string * 'atom * 'atom tree list
   | Section_ends of string * 'atom * 'atom * 'atom tree list
+  | Section_holes of string * 'atom * int list * 'atom tree list
   | Section_operand of 'atom * int
 
 exception No_parse
@@ -165,7 +166,7 @@ let resolve_plain ~max_steps (tokens : 'atom token array) =
     | Qualified_part (atom, _, _)
     | Atom atom
     | Opening (_, atom, _, _)
-    | Joined (atom, _, _, _) ->
+    | Joined (atom, _, _) ->
         atom
   in
   let rec first_success position = function
@@ -485,10 +486,10 @@ let resolve_atoms tokens =
       done;
       Ok (Apply (leaf 0, arguments))
 
-(* A [Joined] token is two parts around a hole that is left open. The hole is
-   filled with the token's own atom, which marks it; the sequence is resolved
-   as if it had been written out; and the operator that holds a marked atom
-   as an argument becomes a section with that hole open. *)
+(* A [Joined] token is consecutive parts around holes that are left open. Each
+   hole is filled with the token's own atom, which marks it; the sequence is
+   resolved as if it had been written out; and the operator that holds marked
+   atoms as arguments becomes a section with those holes open. *)
 let resolve ?(max_steps = 1_000_000) (tokens : 'atom token array) =
   if max_steps < 0 then invalid_arg "Mixfix.resolve: negative limit";
   if max_steps = 0 then raise Resource_exhausted;
@@ -503,13 +504,15 @@ let resolve ?(max_steps = 1_000_000) (tokens : 'atom token array) =
     Array.iteri
       (fun position token ->
         match token with
-        | Joined (atom, first, second, candidates) ->
-            expanded :=
-              Part (atom, second, candidates)
-              :: Atom atom
-              :: Part (atom, first, candidates)
-              :: !expanded;
-            positions := position :: position :: position :: !positions;
+        | Joined (atom, parts, candidates) ->
+            List.iteri
+              (fun index part ->
+                if index > 0 then (
+                  expanded := Atom atom :: !expanded;
+                  positions := position :: !positions);
+                expanded := Part (atom, part, candidates) :: !expanded;
+                positions := position :: !positions)
+              parts;
             marks := atom :: !marks
         | token ->
             expanded := token :: !expanded;
@@ -524,21 +527,32 @@ let resolve ?(max_steps = 1_000_000) (tokens : 'atom token array) =
           Section (side, name, origin, List.map close arguments)
       | Section_ends (name, left, right, arguments) ->
           Section_ends (name, left, right, List.map close arguments)
+      | Section_holes (name, origin, holes, arguments) ->
+          Section_holes (name, origin, holes, List.map close arguments)
       | Operator (name, origin, arguments) -> (
-          let rec find index = function
-            | [] -> None
-            | Leaf atom :: _ when marked atom -> Some (index, atom)
-            | _ :: rest -> find (index + 1) rest
+          let open_holes =
+            List.concat
+              (List.mapi
+                 (fun index -> function
+                   | Leaf atom when marked atom -> [ (index, atom) ]
+                   | _ -> [])
+                 arguments)
           in
-          match find 0 arguments with
-          | Some (index, atom) ->
-              Section
-                ( Within index,
-                  name,
-                  atom,
-                  List.map close
-                    (List.filteri (fun other _ -> other <> index) arguments) )
-          | None -> Operator (name, origin, List.map close arguments))
+          let others =
+            List.filteri
+              (fun index _ ->
+                not
+                  (List.exists
+                     (fun (hole, _) -> Int.equal hole index)
+                     open_holes))
+              arguments
+            |> List.map close
+          in
+          match open_holes with
+          | [] -> Operator (name, origin, List.map close arguments)
+          | [ (index, atom) ] -> Section (Within index, name, atom, others)
+          | (_, atom) :: _ ->
+              Section_holes (name, atom, List.map fst open_holes, others))
     in
     match resolve_plain ~max_steps (Array.of_list (List.rev !expanded)) with
     | Ok tree -> Ok (close tree)
