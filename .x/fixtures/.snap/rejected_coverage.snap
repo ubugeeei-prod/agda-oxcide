@@ -4,6 +4,7 @@ owned/rejected/coverage/char_gap.agda:9:1: typing: incomplete pattern matching: 
 owned/rejected/coverage/copattern_missing.agda:14:7: typing: incomplete pattern matching: no clause defines the field second of half
 owned/rejected/coverage/fin_coverage.agda:12:1: typing: incomplete pattern matching: no clause covers (suc n) (fzero (suc n))
 owned/rejected/coverage/helper_gap.agda:14:5: typing: incomplete pattern matching: no clause covers (true)
+owned/rejected/coverage/inhabited_absurd_argument.agda:16:15: typing: this pattern is not absurd: the constructor refl applies
 owned/rejected/coverage/inhabited_equation.agda:12:10: typing: this pattern is not absurd: the constructor refl applies
 owned/rejected/coverage/inhabited_fin.agda:16:7: typing: this pattern is not absurd: the constructor fzero applies
 owned/rejected/coverage/inhabited_irrelevant_member.agda:25:16: typing: this pattern is not absurd: the type NonZero 1 is not known to be empty

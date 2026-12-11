@@ -639,6 +639,24 @@ value = select (λ x → x) false (λ n → suc n) 4 (λ n → n)
 value-proof : value ≡ 5
 value-proof = refl
 |});
+  it "should check an absurd function after the result solves its domain"
+    (fun () ->
+      let mk =
+        {|
+record NonZero (n : ℕ) : Set where
+  field nonZero : (n ≡ zero) → ⊥
+data C (n : ℕ) : Set where
+  c : C n
+mk : ∀ {n} d → .{{NonZero d}} → (d ≡ n → ⊥) → C n
+mk d _ = c
+instance
+  one : NonZero 1
+  one = record { nonZero = λ () }
+|}
+      in
+      (* [n] is known only from the expected [C 2]. *)
+      accepts (mk ^ "ex : C 2\nex = mk 1 (λ ())\n");
+      rejects (mk ^ "ex : C 1\nex = mk 1 (λ ())\n") "not absurd");
   it "should ensure that sorts are names until they are shadowed" (fun () ->
       accepts "a : Set₁\na = Set\n";
       accepts

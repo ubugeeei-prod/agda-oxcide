@@ -296,6 +296,23 @@ let check_application ~check ~apply e ctx token term type_
         else match Core.force e.core result with VFlex _ -> true | _ -> false)
     | _ -> false
   in
+  (* An absurd function needs its domain to be decidably empty. A
+     metavariable in the domain may be solved by the result, as with
+     [d ≢ n] against [Composite 4], so its check waits for that. *)
+  let rec absurd_function (expr : Parse.expr) =
+    match expr.form with
+    | Parse.Absurd_lambda _ -> true
+    | Parse.Paren inner -> absurd_function inner
+    | _ -> false
+  in
+  let rec has_meta = function
+    | Meta _ -> true
+    | Var _ | Def _ | Con _ | Lit _ | Sort (Omega _) -> false
+    | Lam (_, body) | Proj (body, _, _) -> has_meta body
+    | Pi (_, domain, body) | App (domain, body) ->
+        has_meta domain || has_meta body
+    | Sort (Universe level | Proposition level) -> has_meta level
+  in
   (* A composition can carry a pattern lambda inside one of its operands. *)
   let rec contains_clause (expr : Parse.expr) =
     match expr.form with
@@ -325,6 +342,7 @@ let check_application ~check ~apply e ctx token term type_
               || unknown_result ~through_explicit:false ctx.level domain)
         || contains_clause atom
            && unknown_result ~through_explicit:true ctx.level domain
+        || (absurd_function atom && has_meta (quote e ctx domain))
     | Waiting ({ arg_tree; arg_checker = None; _ }, domain, _) ->
         clausal_operand arg_tree
         && unknown_result ~through_explicit:true ctx.level domain
@@ -522,6 +540,12 @@ let check_application ~check ~apply e ctx token term type_
     | VSort _ -> true
     | _ -> false
   in
+  let absurd_later =
+    List.exists (function
+      | { arg_tree = Mixfix.Leaf atom; arg_checker = None; _ } ->
+          absurd_function atom
+      | _ -> false)
+  in
   let rec plan term applied_family defer_functions type_
       (arguments : argument list) operands =
     match (Core.force e.core type_, arguments) with
@@ -617,8 +641,10 @@ let check_application ~check ~apply e ctx token term type_
         plan term applied_family defer_functions
           (Core.instantiate e.core closure (eval e ctx meta))
           arguments (Ready meta :: operands)
-    | VPi (binder, domain, closure), []
-      when binder.visibility = Instance && binder.irrelevant ->
+    | VPi (binder, domain, closure), ([] | { arg_visibility = Explicit; _ } :: _)
+      when binder.visibility = Instance
+           && binder.irrelevant
+           && match arguments with [] -> true | _ -> absurd_later arguments ->
         plan term applied_family defer_functions
           (Core.instantiate e.core closure (VDef (Core.erased, [])))
           arguments
@@ -645,6 +671,18 @@ let check_application ~check ~apply e ctx token term type_
         let argument = check e ctx argument domain in
         let result = Core.instantiate e.core closure (eval e ctx argument) in
         plan (App (term, argument)) true defer_functions result rest []
+    | VPi (binder, domain, closure), argument :: rest
+      when binder.visibility = argument.arg_visibility
+           && (match argument.arg_name with
+              | None -> true
+              | Some name -> String.equal name binder.name)
+           && operand argument && absurd_later rest ->
+        (* A dependent argument is checked in place, so that a later absurd
+           function can still wait for the result. *)
+        let argument = check e ctx argument domain in
+        let result = Core.instantiate e.core closure (eval e ctx argument) in
+        plan term applied_family defer_functions result rest
+          (Ready argument :: operands)
     | _ -> in_order term operands type_ arguments
   in
   plan term false false type_ arguments []
