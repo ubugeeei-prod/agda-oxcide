@@ -25,4 +25,7 @@ verify that a reducing solution stays available when the suffix is free. Agda
 2.8.0 also accepts the minimized fixed-suffix example and rejects the
 free-suffix and recursive examples with unsolved constraints.
 
+The [compatibility replay and performance samples](../bench/history/2026_12_11_fixed_forwarded_arguments/README.md)
+record the diagnostic progression and the cost on accepted controls.
+
 [Agda 2.8.0 injectivity and constructor-headedness](https://hackage-content.haskell.org/package/Agda-2.8.0/docs/Agda-TypeChecking-Injectivity.html)
