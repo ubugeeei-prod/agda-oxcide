@@ -175,10 +175,7 @@ let cases =
             (negsuc _) (k) (_) (_)\n") );
     ( ".x/fixtures/git/standard_library/src/Data/Record.agda",
       [ ".x/fixtures/git/standard_library/src" ],
-      Check
-        (Error
-           ".x/fixtures/git/standard_library/src/Data/Record.agda:175:54: \
-            typing: could not parse this operator application\n") );
+      Check (Ok 33) );
     ( ".x/fixtures/git/standard_library/src/Data/String/Properties.agda",
       [ ".x/fixtures/git/standard_library/src" ],
       Check (Ok 27) );
