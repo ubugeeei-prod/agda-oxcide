@@ -804,6 +804,30 @@ b = refl
       rejects
         (block ^ "opaque\n  z : ℕ\n  z = 0\n  unfolding x\n")
         "Unfolding declarations can only appear as the first declaration");
+  (* Conformance with SealedDefinitions in core/eval.agda (record 0485):
+     outside its scope a sealed definition is a constant, so the answers
+     there do not depend on its body, and a transparent definition that
+     mentions it keeps it sealed when it unfolds. *)
+  it "should give the same answers outside a seal for every sealed body"
+    (fun () ->
+      List.iter
+        (fun body ->
+          let block =
+            "abstract\n  d : ℕ\n  d = " ^ body
+            ^ "\n\
+              \  inside : d + 1 ≡ suc d\n\
+              \  inside = refl\n\
+               e : ℕ\n\
+               e = suc d\n\
+               kept : e ≡ suc d\n\
+               kept = refl\n"
+          in
+          accepts block;
+          rejects
+            (block ^ "stuck : d + 1 ≡ suc d\nstuck = refl\n")
+            "(d + 1) ≡ (d + 1) !=< (d + 1) ≡ suc d";
+          rejects (block ^ "value : e ≡ suc " ^ body ^ "\nvalue = refl\n") "!=<")
+        [ "0"; "5" ]);
   it "should keep imported sealed definitions sealed" (fun () ->
       let lib =
         ( "Sealed",

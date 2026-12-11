@@ -38,3 +38,15 @@ which abstract names a type signature may expose. This is a
 specification proof about the model, not a proof about `eval.ml` or
 `unify.ml`. Once the blocks are supported, a conformance test should
 check the two evaluated cases through `agx check`.
+
+## Conformance test
+
+Abstract and opaque blocks landed in `a7314656`
+([0486](0486_abstract_and_opaque_definitions.md)). The `declarations_test.ml`
+case "should give the same answers outside a seal for every sealed body"
+runs the evaluated examples through the checker with the sealed body
+`d = 0` and again with `d = 5`. With either body, `d + 1 ≡ suc d` holds by
+`refl` inside the block and not outside it. Outside, `e = suc d` is
+`suc d` but not `suc 0` or `suc 5`. Pinned Agda 2.8.0 gives the same
+answers. This is a conformance test on two bodies, not a refinement proof
+of `hidden-irrelevant`.
