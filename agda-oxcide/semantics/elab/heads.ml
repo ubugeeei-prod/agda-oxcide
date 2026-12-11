@@ -295,6 +295,24 @@ let check_application ~check ~apply e ctx token term type_
         else match Core.force e.core result with VFlex _ -> true | _ -> false)
     | _ -> false
   in
+  (* A composition can carry a pattern lambda inside one of its operands. *)
+  let rec contains_clause (expr : Parse.expr) =
+    match expr.form with
+    | Parse.Ext_lambda _ | Parse.Absurd_lambda _ -> true
+    | Parse.Paren inner -> contains_clause inner
+    | Parse.Raw_app atoms -> List.exists contains_clause atoms
+    | _ -> false
+  in
+  let rec clausal_operand = function
+    | Mixfix.Leaf atom -> contains_clause atom
+    | Mixfix.Apply (head, arguments) ->
+        clausal_operand head || List.exists clausal_operand arguments
+    | Mixfix.Operator (_, _, arguments)
+    | Mixfix.Section (_, _, _, arguments)
+    | Mixfix.Section_ends (_, _, _, arguments) ->
+        List.exists clausal_operand arguments
+    | Mixfix.Section_operand _ -> false
+  in
   let waits = function
     | Constrained _ | Erased_instance _ -> true
     | Waiting ({ arg_tree = Mixfix.Leaf atom; arg_checker = None; _ }, domain, _)
@@ -303,6 +321,11 @@ let check_application ~check ~apply e ctx token term type_
         || clauses atom
            && (unknown_domain ctx.level domain
               || unknown_result ~through_explicit:false ctx.level domain)
+        || contains_clause atom
+           && unknown_result ~through_explicit:true ctx.level domain
+    | Waiting ({ arg_tree; arg_checker = None; _ }, domain, _) ->
+        clausal_operand arg_tree
+        && unknown_result ~through_explicit:true ctx.level domain
     | Waiting ({ arg_binders = _ :: _; arg_checker = Some _; _ }, domain, _) ->
         unknown_domain ctx.level domain
     | _ -> false
@@ -359,6 +382,17 @@ let check_application ~check ~apply e ctx token term type_
         in
         finish (App (term, argument)) entry.rest
   in
+  let rec has_delayed_clauses (operands @ local) =
+    match operands with
+    | End -> false
+    | Prepared entry ->
+        (entry.delayed
+        &&
+        match entry.operand with
+        | Waiting (argument, _, _) -> clausal_operand argument.arg_tree
+        | _ -> false)
+        || has_delayed_clauses entry.rest
+  in
   let build term = function
     | [] -> term
     | [ operand ] ->
@@ -380,6 +414,10 @@ let check_application ~check ~apply e ctx token term type_
     let prepared = prepare operands in
     let hole = Def Core.erased in
     let applied = check_implicit e ctx token hole type_ expected in
+    (* The comparison can give a blocked family its head. Retry its earlier
+       equations before checking the operand that needs the family. *)
+    if Core.postponed e.core <> [] && has_delayed_clauses prepared then
+      finish_declaration ~defer:true e (Core.meta_count e.core);
     let rec hidden term arguments =
       if term == hole then arguments
       else
@@ -470,6 +508,26 @@ let check_application ~check ~apply e ctx token term type_
         ({
            arg_visibility = Explicit;
            arg_name = None;
+           arg_tree = Mixfix.Leaf { form = Parse.Ident; first; last };
+           arg_binders = [];
+           arg_checker = None;
+         } as argument)
+        :: [] )
+      when binder.visibility = Explicit
+           && (not binder.irrelevant) && first = last
+           && List.exists
+                (function Waiting _ as operand -> waits operand | _ -> false)
+                operands
+           && lookup ctx (text e first) >= 0 ->
+        (* The final variable can determine the domains of earlier functions
+           even when the result type depends on that variable's value. *)
+        let argument = check e ctx argument domain in
+        let result = Core.instantiate e.core closure (eval e ctx argument) in
+        plan defer_functions result [] (Ready argument :: operands)
+    | ( VPi (binder, domain, closure),
+        ({
+           arg_visibility = Explicit;
+           arg_name = None;
            arg_tree;
            arg_binders = [];
            arg_checker = None;
@@ -504,26 +562,6 @@ let check_application ~check ~apply e ctx token term type_
             rest
             (Constrained (argument, domain, placeholder) :: operands))
         else in_order operands type_ arguments
-    | ( VPi (binder, domain, closure),
-        ({
-           arg_visibility = Explicit;
-           arg_name = None;
-           arg_tree = Mixfix.Leaf { form = Parse.Ident; first; last };
-           arg_binders = [];
-           arg_checker = None;
-         } as argument)
-        :: [] )
-      when binder.visibility = Explicit
-           && (not binder.irrelevant) && first = last
-           && List.exists
-                (function Waiting _ as operand -> waits operand | _ -> false)
-                operands
-           && lookup ctx (text e first) >= 0 ->
-        (* The final variable can determine the domains of earlier functions
-           even when the result type depends on that variable's value. *)
-        let argument = check e ctx argument domain in
-        let result = Core.instantiate e.core closure (eval e ctx argument) in
-        plan defer_functions result [] (Ready argument :: operands)
     | VPi (binder, _, closure), ([] | { arg_visibility = Explicit; _ } :: _)
       when binder.visibility = Implicit && binder.irrelevant ->
         plan defer_functions

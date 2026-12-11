@@ -197,6 +197,50 @@ proof = zip _,_ (λ fp fq q → fp (fst q) , fq (snd q)) (witness 2) (witness 3)
 first-coordinate : fst (fst proof) ≡ 2
 first-coordinate = refl
 |});
+  it "should type a pattern lambda inside a dependent composition" (fun () ->
+      accepts
+        {|
+open import Agda.Builtin.Sigma
+
+data Sum (A B : Set) : Set where
+  left : A → Sum A B
+  right : B → Sum A B
+
+either : ∀ {A B : Set} {C : Sum A B → Set} →
+         ((x : A) → C (left x)) → ((y : B) → C (right y)) →
+         (s : Sum A B) → C s
+either f g (left x) = f x
+either f g (right y) = g y
+
+map : ∀ {A B : Set} {P : A → Set} {Q : B → Set} →
+      (f : A → B) → (∀ {x} → P x → Q (f x)) → Σ A P → Σ B Q
+map f g (x , y) = f x , g y
+
+infixr 9 _∘_
+_∘_ : ∀ {A : Set} {B : A → Set} {C : {x : A} → B x → Set} →
+      (∀ {x} (y : B x) → C y) → (g : (x : A) → B x) →
+      ((x : A) → C (g x))
+f ∘ g = λ x → f (g x)
+
+data Shape : Sum ℕ ℕ → Set where
+  is-left : ∀ {n} → ℕ → Shape (left n)
+  is-right : ∀ {n} → ℕ → Shape (right n)
+
+Source : Set
+Source = ℕ → Σ ℕ (λ _ → ℕ → ℕ)
+
+lift : Source → Source → (y : Sum ℕ ℕ) →
+       Σ (Sum ℕ ℕ) (λ s → Shape s → Shape y → ℕ)
+lift f g = either
+  (map left (λ { next (is-left n) _ → next n }) ∘ f)
+  (map right (λ { next (is-right n) _ → next n }) ∘ g)
+
+source : Source
+source n = n , λ q → q
+
+checked : snd (lift source source (left 7)) (is-left 2) (is-left 0) ≡ 2
+checked = refl
+|});
   it "should reject a deferred constructor that conflicts with a solved value"
     (fun () ->
       rejects
