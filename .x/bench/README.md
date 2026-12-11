@@ -104,8 +104,9 @@ CI also renders a figure from each successful verification and retains it in
 the architecture-specific verification artifact.
 
 Verification reports count authored implementation modules with colocated tests
-and safe Agda specifications. They explicitly leave line and branch coverage
-unmeasured and native implementation refinement open. Named-case counts include
+and safe Agda specifications. They record line and branch coverage as
+unmeasured, because `./x cover` measures it in a separate instrumented build,
+and they leave native implementation refinement open. Named-case counts include
 the integration suites. These are distinct from language compatibility.
 
 The compatibility card reads the complete
