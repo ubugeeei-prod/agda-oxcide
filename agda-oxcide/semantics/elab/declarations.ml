@@ -352,7 +352,7 @@ and declare_one e ctx (declaration : Parse.declaration) =
             | rest -> (names, rest)
           in
           let names, inner = clauses [] inner in
-          let block = opaque_block e names in
+          let block = opaque_block e ctx names in
           sealed_block e (Sealing_opaque block) (fun () ->
               ignore (declarations_in_block e ctx inner))
       | Parse.Instance_block -> instances e ctx token inner
@@ -562,8 +562,10 @@ and sealed_block e sealing check =
 
 (* A new opaque block unfolds itself, what its parent unfolds, and what the
    blocks of the names in its unfolding clauses unfold. A name that is not
-   opaque unfolds nothing. *)
-and opaque_block e (names : Parse.expr list) =
+   opaque unfolds nothing. As in Agda's [unambiguousConOrDef], a name that is
+   not in scope, or that is not an unambiguous definition or constructor,
+   only draws a warning. *)
+and opaque_block e ctx (names : Parse.expr list) =
   let session = e.session in
   let block = Ids.length session.unfoldings in
   let inherited =
@@ -571,22 +573,37 @@ and opaque_block e (names : Parse.expr list) =
     | Sealing_opaque parent -> Ids.find session.unfoldings parent
     | Transparent | Sealing_abstract -> []
   in
+  let transparent (name : Parse.expr) blocks =
+    warn e name.first UnfoldTransparentName
+      ("The name "
+      ^ Parse.name_text e.tokens name
+      ^ ", mentioned by an unfolding clause, does not belong to an opaque \
+         block. This has no effect.");
+    blocks
+  in
+  let wrong_name (name : Parse.expr) blocks =
+    warn e name.first UnfoldingWrongName
+      ("Name in unfolding clause should be unambiguous defined name: "
+      ^ Parse.name_text e.tokens name);
+    blocks
+  in
   let unfold blocks (name : Parse.expr) =
-    match find_entity e name with
-    | Some (Global { id; _ }) -> (
-        match Ids.find_opt session.seals (opaque_original e id) with
-        | Some { owner = Opaque_in other; _ } ->
-            List.rev_append (Ids.find session.unfoldings other) blocks
-        | _ ->
-            warn e name.first UnfoldTransparentName
-              ("The name "
-              ^ Parse.name_text e.tokens name
-              ^ ", mentioned by an unfolding clause, does not belong to an \
-                 opaque block. This has no effect.");
-            blocks)
-    | Some _ -> fail e name.first "only opaque definitions can be unfolded"
-    | None ->
-        fail e name.first ("not in scope: " ^ Parse.name_text e.tokens name)
+    if name.first = name.last && Context.lookup ctx (text e name.first) >= 0
+    then wrong_name name blocks
+    else
+      match find_entity e name with
+      | Some (Global { id; _ }) -> (
+          match Ids.find_opt session.seals (opaque_original e id) with
+          | Some { owner = Opaque_in other; _ } ->
+              List.rev_append (Ids.find session.unfoldings other) blocks
+          | _ -> transparent name blocks)
+      | Some (Constructors [ _ ] | Sort_name _) -> transparent name blocks
+      | Some (Constructors _ | Synonym _) -> wrong_name name blocks
+      | Some _ -> fail e name.first "only opaque definitions can be unfolded"
+      | None ->
+          warn e name.first NotInScope
+            ("Not in scope: " ^ Parse.name_text e.tokens name);
+          blocks
   in
   let blocks = List.fold_left unfold (block :: inherited) names in
   Ids.replace session.unfoldings block (List.sort_uniq Int.compare blocks);

@@ -63,9 +63,11 @@ let trigger options (warning : Warnings.name) =
   | PragmaExpectsUnambiguousProjectionOrFunction | PragmaCompileWrongName ->
       Decided
   (* [Declaration_warnings] reports opaque blocks without effect and what
-     they do not affect; an unfolding clause reports a transparent name.
-     agx rejects a wrong name in an unfolding clause and an opaque or
-     abstract definition without a type signature. *)
+     they do not affect. [Declarations] reports an unfolding clause's
+     transparent name, a name that is no unambiguous definition, and one
+     that is not in scope. agx rejects a generalizable variable or a
+     notation there, and an opaque or abstract definition without a type
+     signature. *)
   (* agx rejects a record expression or update with a repeated or unknown
      field. A record built from modules is refused in
      [Declaration_warnings]. *)

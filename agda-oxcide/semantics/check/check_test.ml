@@ -1301,7 +1301,51 @@ let () =
       Test.assert_eq ~expected:(Ok [ "[UnfoldTransparentName]" ])
         (warnings (defined ^ "opaque\n  unfolding g\n  h : Set₁\n  h = g\n"));
       Test.assert_eq ~expected:(Ok [])
-        (warnings (defined ^ "opaque\n  unfolding f\n  h : Set₁\n  h = f\n")))
+        (warnings (defined ^ "opaque\n  unfolding f\n  h : Set₁\n  h = f\n"));
+      (* Pinned Agda resolves a constructor and a sort name, which belong to
+         no opaque block. *)
+      Test.assert_eq
+        ~expected:(Ok [ "[UnfoldTransparentName]"; "[UnfoldTransparentName]" ])
+        (warnings
+           "data D : Set where\n\
+           \  c : D\n\
+            opaque\n\
+           \  unfolding c Set\n\
+           \  h : Set₁\n\
+           \  h = Set\n"));
+  (* Agda's [unambiguousConOrDef] only warns about the names it cannot use,
+     so the block is still checked. *)
+  it "should warn about unfolding names that are no unambiguous definitions"
+    (fun () ->
+      Test.assert_eq ~expected:(Ok [ "[NotInScope]" ])
+        (warnings "opaque\n  unfolding missing\n  h : Set₁\n  h = Set\n");
+      Test.assert_eq ~expected:(Ok [ "[UnfoldingWrongName]" ])
+        (warnings
+           "module P (A : Set) where\n\
+           \  opaque\n\
+           \    unfolding A\n\
+           \    h : Set₁\n\
+           \    h = Set\n");
+      Test.assert_eq
+        ~expected:(Ok [ "[UnfoldingWrongName]"; "[UnfoldingWrongName]" ])
+        (warnings
+           "data D : Set where\n\
+           \  c : D\n\
+            data E : Set where\n\
+           \  c : E\n\
+            pattern again = c\n\
+            opaque\n\
+           \  unfolding c again\n\
+           \  h : Set₁\n\
+           \  h = Set\n");
+      Test.assert_eq ~expected:(Error "only opaque definitions can be unfolded")
+        (warnings
+           "postulate A : Set\n\
+            variable x : A\n\
+            opaque\n\
+           \  unfolding x\n\
+           \  h : Set₁\n\
+           \  h = Set\n"))
 
 let () =
   describe "check record field warnings" @@ fun it ->
