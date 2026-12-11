@@ -213,4 +213,71 @@ let () =
       raises ~expected:"an already open path"
         ~matches:(function Workspace.Already_open -> true | _ -> false)
         (fun () ->
-          ignore (open_file sync disk "file:///p/./Base.agda" base_text)))
+          ignore (open_file sync disk "file:///p/./Base.agda" base_text)));
+  it "should validate watched file events before refreshing" (fun () ->
+      let sync = Sync.create (Workspace.create ()) in
+      let watch files changes =
+        Sync.did_change_watched_files sync files
+          (Wire.require_object (object_ [ ("changes", changes) ]))
+      in
+      let event ?(kind = 2) uri =
+        object_ [ ("uri", Json.string uri); ("type", Json.int kind) ]
+      in
+      require (watch None Json.null = []) "a view without files refreshed";
+      rejected (fun () -> watch disk Json.null);
+      rejected (fun () -> watch disk (Json.array [ event ~kind:0 base ]));
+      rejected (fun () -> watch disk (Json.array [ event ~kind:4 base ]));
+      require
+        (watch disk
+           (Json.array
+              [ event ~kind:1 base; event ~kind:3 "file:///p/Notes.txt" ])
+        = [])
+        "an unrelated event refreshed a document";
+      let resource run =
+        raises ~expected:"a resource error"
+          ~matches:(function
+            | Wire.Request_error (-32001, _) -> true | _ -> false)
+          (fun () -> ignore (run ()))
+      in
+      resource (fun () ->
+          watch disk (Json.array (List.init 4097 (fun _ -> event base))));
+      let long = "file:///" ^ String.make (64 * 1024) 'p' in
+      resource (fun () -> watch disk (Json.array [ event long; event long ])));
+  it "should reject malformed ranged changes and close the document" (fun () ->
+      let position line character =
+        object_ [ ("line", Json.int line); ("character", Json.int character) ]
+      in
+      let ranged first last =
+        object_
+          [
+            ("range", object_ [ ("start", first); ("end", last) ]);
+            ("text", Json.string "x");
+          ]
+      in
+      List.iter
+        (fun changes ->
+          let workspace = Workspace.create () in
+          ignore (did_open workspace (item 1 valid));
+          rejected (fun () -> did_change workspace (change 2 changes));
+          require
+            (Workspace.find workspace ~uri = None)
+            "the document stayed open")
+        [
+          [ object_ [ ("text", Json.string "x"); ("rangeLength", Json.int 1) ] ];
+          [ ranged (position (-1) 0) (position 0 0) ];
+          [ ranged (position 0 (-1)) (position 0 0) ];
+          [ ranged (position 1 0) (position 0 0) ];
+          [ ranged (position 0 2) (position 0 1) ];
+        ];
+      let workspace = Workspace.create () in
+      ignore (did_open workspace (item 1 valid));
+      rejected (fun () ->
+          Sync.did_change (Sync.create workspace) None
+            (Wire.require_object
+               (object_
+                  [
+                    ( "textDocument",
+                      object_
+                        [ ("uri", Json.string uri); ("version", Json.int 2) ] );
+                    ("contentChanges", Json.null);
+                  ]))))
