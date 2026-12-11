@@ -340,6 +340,42 @@ let proof_inputs include_directory =
   files include_directory |> List.filter agda_source
   |> List.concat_map (fun path -> [ path; Digest.to_hex (Digest.file path) ])
 
+(* [proof_inputs] of each directory, read once. *)
+let read_proof_inputs () =
+  let observed = Hashtbl.create 32 in
+  fun directory ->
+    match Hashtbl.find_opt observed directory with
+    | Some inputs -> inputs
+    | None ->
+        let inputs = proof_inputs directory in
+        Hashtbl.add observed directory inputs;
+        inputs
+
+let agda_invocation agda path =
+  [
+    agda;
+    "--no-libraries";
+    "--ignore-interfaces";
+    "--safe";
+    "--without-K";
+    "-i";
+    Filename.dirname path;
+    path;
+  ]
+
+(* The paths of each directory in order, largest group first. *)
+let directory_groups paths =
+  let module Directories = Map.Make (String) in
+  List.fold_right
+    (fun path groups ->
+      Directories.update (Filename.dirname path)
+        (function None -> Some [ path ] | Some paths -> Some (path :: paths))
+        groups)
+    paths Directories.empty
+  |> Directories.bindings |> List.map snd
+  |> List.sort (fun left right ->
+         Int.compare (List.length right) (List.length left))
+
 let proof_key ~checker arguments inputs =
   Digest.to_hex
     (Digest.string
@@ -424,31 +460,11 @@ let background_failure background =
 
 let check_proofs ?background ~mode progress agda =
   phase ~announce:true progress "Check specifications with Agda" (fun () ->
-      let module Directories = Map.Make (String) in
       let targets = proof_targets () in
       let total = List.length targets in
       let checker = lazy (proof_checker agda) in
-      let invocation path =
-        [
-          agda;
-          "--no-libraries";
-          "--ignore-interfaces";
-          "--safe";
-          "--without-K";
-          "-i";
-          Filename.dirname path;
-          path;
-        ]
-      in
-      let observed = Hashtbl.create 32 in
-      let inputs directory =
-        match Hashtbl.find_opt observed directory with
-        | Some inputs -> inputs
-        | None ->
-            let inputs = proof_inputs directory in
-            Hashtbl.add observed directory inputs;
-            inputs
-      in
+      let invocation = agda_invocation agda in
+      let inputs = read_proof_inputs () in
       let stamp inputs path =
         Filename.concat proof_cache
           (proof_key ~checker:(Lazy.force checker)
@@ -469,37 +485,18 @@ let check_proofs ?background ~mode progress agda =
          again next time. *)
       let passed = ref [] in
       let record () =
-        let current = Hashtbl.create 32 in
+        let current = read_proof_inputs () in
         List.iter
           (fun path ->
             let directory = Filename.dirname path in
-            let now =
-              match Hashtbl.find_opt current directory with
-              | Some inputs -> inputs
-              | None ->
-                  let inputs = proof_inputs directory in
-                  Hashtbl.add current directory inputs;
-                  inputs
-            in
+            let now = current directory in
             if now = inputs directory then
               Out_channel.with_open_bin (stamp now path) ignore)
           !passed
       in
       let reused = List.length unchanged in
       let completed = ref reused in
-      let pending =
-        List.fold_right
-          (fun path groups ->
-            Directories.update (Filename.dirname path)
-              (function
-                | None -> Some [ path ] | Some paths -> Some (path :: paths))
-              groups)
-          changed Directories.empty
-        |> Directories.bindings |> List.map snd
-        |> List.sort (fun left right ->
-               Int.compare (List.length right) (List.length left))
-        |> List.to_seq |> Queue.of_seq
-      in
+      let pending = directory_groups changed |> List.to_seq |> Queue.of_seq in
       let workers = proof_workers () in
       let active = Hashtbl.create workers in
       let stop () =
