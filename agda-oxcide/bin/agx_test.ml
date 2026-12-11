@@ -25,6 +25,10 @@ let () =
       (Exec.contains text fragment)
       (Printf.sprintf "missing %S in %S" fragment text)
   in
+  let snapshot name actual =
+    let file = ".snap/" ^ name ^ ".snap" in
+    Snap.check ~file ~path:("agda-oxcide/bin/" ^ file) actual
+  in
   let write path text =
     Out_channel.with_open_bin path (fun channel -> output_string channel text)
   in
@@ -81,6 +85,19 @@ let () =
       containing
         (run_with_exit ~input:"U : Set₁\nU = Set\n" 0 [ "check"; "-" ]).stdout
         "(1 definitions)");
+  it "should render the same type mismatch in rich and compact modes" (fun () ->
+      let input = "data Nat : Set where\n  zero : Nat\n\nδ : Nat\nδ = Set\n" in
+      let check mode =
+        let result =
+          run_with_exit ~input 1
+            [ "check"; "--diagnostics"; mode; "--color"; "never"; "-" ]
+        in
+        equal_string ~expected:"" result.stdout;
+        result.stderr
+      in
+      let rich = check "rich" in
+      let compact = check "compact" in
+      snapshot "check_diagnostics" ("Rich\n" ^ rich ^ "\nCompact\n" ^ compact));
   it "should preserve file and streamed input across the first buffer boundary"
     (fun () ->
       let suffix = "\nU : Set₁\nU = Set\n" in
@@ -198,6 +215,32 @@ let () =
           write source "goal : Set\ngoal = ?\n";
           containing (run_with_exit 1 [ "lint"; source ]).stderr
             "visible unsolved goal"));
+  it "should format a layout-sensitive program from standard input" (fun () ->
+      let input =
+        String.concat "\n"
+          [
+            "data Nat : Set where  ";
+            "  {- The  constructor -}";
+            "  zero : Nat  ";
+            "";
+            "δ : Nat";
+            "δ = zero  ";
+          ]
+      in
+      let formatted = run_with_exit ~input 0 [ "fmt"; "-" ] in
+      equal_string ~expected:"" formatted.stderr;
+      let source = formatted.stdout in
+      ignore (run_with_exit ~input:source 0 [ "check"; "-" ]);
+      ignore (run_with_exit ~input:source 0 [ "fmt"; "--check"; "-" ]);
+      snapshot "format" source);
+  it "should report an exact lint deletion and the remaining goal" (fun () ->
+      let input = "δ : Set₁  \nδ = ?\n" in
+      let result =
+        run_with_exit ~input 1
+          [ "lint"; "--diagnostics"; "rich"; "--color"; "never"; "-" ]
+      in
+      equal_string ~expected:"" result.stdout;
+      snapshot "lint" result.stderr);
   it "should ensure that rendered proofs check again" (fun () ->
       Exec.with_directory (fun directory ->
           let source = Filename.concat directory "proof.agda" in

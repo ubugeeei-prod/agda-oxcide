@@ -1,0 +1,8 @@
+warning · lint: trailing whitespace
+  ╭─ <stdin>:1:9
+  1 │ δ : Set₁⟦  ⟧
+  ╰─ help: apply the formatting fix
+     remove <stdin>:1:9
+warning · lint: visible unsolved goal
+  ╭─ <stdin>:2:5
+  2 │ δ = ⟦?⟧

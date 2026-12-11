@@ -1,0 +1,6 @@
+data Nat : Set where
+  {- The  constructor -}
+  zero : Nat
+
+δ : Nat
+δ = zero

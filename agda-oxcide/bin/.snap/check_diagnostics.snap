@@ -1,0 +1,7 @@
+Rich
+error · typing: Set₁ !=< Nat
+  ╭─ <stdin>:5:5
+  5 │ δ = ⟦Set⟧
+
+Compact
+<stdin>:5:5: typing: Set₁ !=< Nat
