@@ -25,3 +25,19 @@ change by -0.49% to +0.18%.
 | `Algebra.Bundles` | 79.27 / 79.56 | 78.90 / 80.01 |
 
 [Standard-library samples](stdlib_samples.csv)
+
+## Fresh checks of Categories.Morphism
+
+Both checkers accepted `Categories.Morphism` and all of its dependencies,
+using agda-categories v0.3.0 at `02be9337` and standard library v2.4 at
+`2a5a0dec`. Each lane uses one warmup and three measured processes.
+Agda 2.8.0 runs with `--no-libraries --ignore-interfaces`. agx uses
+`875eaa3`. Other repository verification was running during part of the
+comparison. Median wall time differs by 118.7 times.
+
+| Checker | Median wall time | Median CPU time | Median instructions | Median peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| agx | 0.146 s | 0.144 s | 1.28 billion | 42.1 MiB |
+| Agda 2.8.0 | 17.27 s | 17.25 s | 141.88 billion | 388.2 MiB |
+
+[Fresh source samples](categories_morphism_samples.csv)
