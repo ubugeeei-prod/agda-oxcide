@@ -74,9 +74,30 @@ is no implementation on `main` to refine yet. The model omits the following:
   reduction, matching by head symbol, or later checking. They do not affect
   type preservation in the model.
 
-`./x check --full` checks a proof that sits beside an implementation file.
-This file has no `rewriting.ml` yet, so the full check does not run it.
-Pinned Agda 2.8.0 and agx at this commit both accept it with `--safe
---without-K`. When `rewriting.ml` lands, the full check runs this file. The
-rule check of that file should then be tied to `Legal`: refuse or warn
-exactly where `Legal` fails, and match only linear left-hand sides by union.
+`./x check --full` checks a proof that sits beside an implementation file,
+so it runs this file now that `rewriting.ml` has landed.
+
+## How the implementation is tied to the model
+
+`Rewriting.check_rule` warns `RewriteVariablesNotBoundByLHS` where `bound`
+fails and `RewriteLHSNotDefinitionOrConstructor` where the left-hand side
+has no head symbol, and leaves the rule out, as Agda does. `patterns`
+refuses a non-linear left-hand side, so matching by union only ever sees
+linear patterns, which is where `match-sound` holds. Agda compares the
+bindings of a non-linear pattern instead; agx refuses those rules, which
+is a wrong rejection and not a wrong acceptance.
+
+The case "should rewrite only by rules that Legal admits" in
+[`rewriting_test.ml`](../../agda-oxcide/semantics/elab/rewriting_test.ml)
+is a conformance test for these three conditions. It pairs each
+counterexample of `Conditions` and `NonLinear` with an Agda module. A legal
+rule fires below a symbol. With the unbound rule `k x ≡ g y` or the
+variable rule `x ≡ c` present, `refl` does not prove `k x ≡ g y` or
+`x ≡ c`, so the rule was left out. The non-linear rule `p x x ≡ x` is
+refused. Pinned Agda 2.8.0 gives the same verdicts on the first three. On
+the fourth, it accepts the rule, proves `p c c ≡ c` by `refl`, and refuses
+`p c (k c) ≡ c` with `UnequalTerms`. That refusal is the instance that
+`not-an-instance` rules out.
+
+This is a conformance test, not a refinement proof: it checks the
+implementation on one program per condition.

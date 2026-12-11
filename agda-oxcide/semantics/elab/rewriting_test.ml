@@ -287,6 +287,59 @@ let () =
          cannot be added before the function definition";
       rejects "postulate\n  f : ℕ → ℕ\n  f-0 : f 0 ≡ 0\n{-# REWRITE f-0 #-}\n"
         "[NeedOptionRewriting]");
+  (* [Legal] in rewriting.agda asks both sides to have the head's sort and
+     every variable to occur on the left; under it a step keeps sorts
+     ([preserve]). Each module below is one case of [Conditions] or
+     [NonLinear] there, and pinned Agda 2.8.0 gives the verdicts asserted. *)
+  it "should rewrite only by rules that Legal admits" (fun () ->
+      (* A legal rule fires, below a symbol too. *)
+      accepts ~options:rewriting
+        (relation
+       ^ "postulate\n\
+         \  A : Set\n\
+         \  k : A → A\n\
+         \  k-id : (x : A) → k x ≡ x\n\
+          {-# REWRITE k-id #-}\n\
+          use : (x : A) → k (k x) ≡ x\n\
+          use x = refl\n");
+      (* [unbound-result-untyped]: y does not occur on the left, so the rule
+         is left out and k x does not become g y. *)
+      rejects ~options:rewriting
+        (relation
+       ^ "postulate\n\
+         \  A B : Set\n\
+         \  k : A → A\n\
+         \  g : B → A\n\
+         \  unbound : (x : A) (y : B) → k x ≡ g y\n\
+          {-# REWRITE unbound #-}\n\
+          use : (x : A) (y : B) → k x ≡ g y\n\
+          use x y = refl\n")
+        "k x ≡ k x !=< k x ≡ g y";
+      (* [variable-result-untyped]: a variable left-hand side has no head
+         symbol, so the rule is left out. *)
+      rejects ~options:rewriting
+        (relation
+       ^ "postulate\n\
+         \  A : Set\n\
+         \  c : A\n\
+         \  everything : (x : A) → x ≡ c\n\
+          {-# REWRITE everything #-}\n\
+          use : (x : A) → x ≡ c\n\
+          use x = refl\n")
+        "x ≡ x !=< x ≡ c";
+      (* [not-an-instance]: matching p x x by union would rewrite p c (k c).
+         Agda compares the two bindings and leaves that term alone; agx
+         refuses the rule. *)
+      rejects ~options:rewriting
+        (relation
+       ^ "postulate\n\
+         \  A : Set\n\
+         \  c : A\n\
+         \  k : A → A\n\
+         \  p : A → A → A\n\
+         \  diagonal : (x : A) → p x x ≡ x\n\
+          {-# REWRITE diagonal #-}\n")
+        "unsupported: a rewrite rule with a non-linear left-hand side");
   it "should refuse rules outside the fragment it decides" (fun () ->
       let refused ?(options = rewriting) body fragment =
         rejects ~options (relation ^ body) ("unsupported: " ^ fragment)
