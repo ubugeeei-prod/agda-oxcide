@@ -264,6 +264,65 @@ bad {.(suc q * m)} {m} (multiple (suc q) refl) = q
             "wide : (%s : Bool) → (n : ℕ) → (i : Fin (suc n)) → Fin (rank i) → ℕ\n\
              wide %s (suc n) (fsuc i) j = 1\n"
             earlier earlier));
+  it "should prove a missing case empty by splitting what the clauses split"
+    (fun () ->
+      (* As [Data.Integer.Properties.*-cancelʳ-≤-pos]: at [pos zero] and
+         [neg _] no clause applies. Splitting [k], which every clause
+         matches, and then its field, leaves [Positive k] or the proof
+         empty. Agda 2.8.0 reaches this by splitting [k] before [j]. *)
+      let source ~proof clauses =
+        {|
+record ⊤ : Set where
+  constructor tt
+
+data Z : Set where
+  pos : ℕ → Z
+  neg : ℕ → Z
+
+Positive : Z → Set
+Positive (pos (suc _)) = ⊤
+Positive _ = ⊥
+
+scale : Z → Z → Z
+scale (pos zero) k = pos zero
+scale (pos (suc m)) k = k
+scale (neg m) (pos zero) = pos zero
+scale (neg m) (pos (suc n)) = neg m
+scale (neg m) (neg n) = pos m
+
+data _≤′_ : ℕ → ℕ → Set where
+  z≤n : ∀ {n} → zero ≤′ n
+  s≤s : ∀ {m n} → m ≤′ n → suc m ≤′ suc n
+
+data _≼_ : Z → Z → Set where
+  pp : ∀ {m n} → |}
+        ^ proof
+        ^ {|pos m ≼ pos n
+  np : ∀ {m n} → neg m ≼ pos n
+  nn : ∀ {m n} → neg m ≼ neg n
+
+f : ∀ i j k → .{_ : Positive k} → scale i k ≼ scale j k → ℕ
+f (neg m) (neg n) (pos (suc o)) nn = 0
+f (neg _) (pos _) (pos (suc o)) _ = 0
+f (pos zero) (pos zero) (pos (suc o)) _ = 0
+f (pos zero) (pos (suc _)) (pos (suc o)) _ = 0
+f (pos (suc m)) (pos (suc n)) (pos (suc o)) _ = 0
+|}
+        ^ clauses
+      in
+      accepts
+        (source ~proof:"" "f (pos (suc _)) (pos zero) (pos (suc o)) _ = 0\n");
+      accepts
+        (source ~proof:"m ≤′ n → "
+           "f (pos (suc _)) (pos zero) (pos (suc o)) (pp ())\n");
+      (* The case [pos (suc _)], [pos zero] has a value. *)
+      rejects (source ~proof:"" "")
+        "no clause covers (pos (suc n)) (pos 0) (k) (_) (_)";
+      (* It is empty here, but only through a split of the indexed proof
+         after the splits of [k] and its field. Agda 2.8.0 rejects it. *)
+      rejects
+        (source ~proof:"m ≤′ n → " "")
+        "no clause covers (pos (suc n)) (pos 0) (k) (_) (_)");
   it "should ensure that a no-eta record needs the pattern directive" (fun () ->
       rejects
         "record R : Set where\n\

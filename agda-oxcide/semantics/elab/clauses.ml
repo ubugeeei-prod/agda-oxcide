@@ -525,128 +525,206 @@ let empty_argument e (p : problem) =
   in
   find p.flexible
 
+(* How many further splits the proof of an empty case may nest below its
+   first split. Each level tries every candidate variable, so the work is
+   bounded by the candidates to this power. *)
+let empty_proof_depth = 2
+
 (* A source pattern may constrain an argument even when that clause was
    discarded in the current branch. Keep those positions as candidates for
-   one refinement of the types of the remaining arguments. *)
+   a refinement of the types of the remaining arguments.
+
+   Upstream's [cover] tries the next blocking variable when a split leaves
+   a case uncovered, so it may split a variable that a later column of the
+   clauses constrains before an earlier one. agx checks the right-hand
+   sides while it builds the tree, so it does not undo a split. It proves
+   the uncovered case empty instead, by splitting the variables that the
+   clauses constrain below the case. When a split leaves a constructor
+   whose case is not empty yet, the fields that the clauses constrain
+   through that constructor become candidates too, up to
+   [empty_proof_depth] further splits. Any choice of split variable keeps
+   coverage sound (decision 0467). *)
 let prove_empty_branch e (p : problem) frontier discarded =
   let exception Covered_branch of tree in
-  let conditioned = Bitset.create ~capacity:(p.ctx.level - p.flexible) in
-  let rec mark slot pattern =
-    Core.tick e.core;
-    match pattern with
-    | P_con _ ->
-        (* Decomposing a known constructor introduces aliases for its fields.
-           A coverage split must use the original bound field. *)
-        let source =
-          match slot_value p.ctx slot with
-          | VRigid (source, []) -> source
-          | _ -> slot
-        in
-        if source >= p.flexible then
-          Bitset.insert conditioned (source - p.flexible)
-    | P_as (_, _, pattern) -> mark slot pattern
-    | _ -> ()
-  in
+  let origin = p.ctx.level in
   let following =
     List.rev (List.filter (fun slot -> slot.exposed_slot >= frontier) p.exposed)
   in
-  let rec mark_following exposed (patterns : arg_pattern list) =
+  let rec written exposed (patterns : arg_pattern list) =
     match (exposed, patterns) with
     | argument :: exposed, pattern :: rest
       when matches_argument argument.exposed_visibility argument.exposed_name
              pattern ->
-        mark argument.exposed_slot pattern.pattern;
-        mark_following exposed rest
+        (pattern.pattern, argument.exposed_slot) :: written exposed rest
     | argument :: exposed, _ when argument.exposed_visibility <> Explicit ->
         Core.tick e.core;
-        mark_following exposed patterns
-    | _ -> ()
+        written exposed patterns
+    | _ -> []
   in
-  List.iter
-    (fun row ->
+  let constraints =
+    List.concat_map
+      (fun row ->
+        Core.tick e.core;
+        row.active @ written following row.rest)
+      discarded
+  in
+  (* Decomposing a known constructor introduces aliases for its fields.
+     A coverage split must use the original bound field. *)
+  let source (p : problem) slot =
+    match slot_value p.ctx slot with VRigid (source, []) -> source | _ -> slot
+  in
+  let rec stripped = function
+    | P_as (_, _, inner) -> stripped inner
+    | other -> other
+  in
+  (* The constraints on the fields of [constructor] when it is the value of
+     [slot], which the clauses' patterns at [slot] give. *)
+  let descend (p : problem) slot constructor fields constraints =
+    let binders = lazy (field_binders e constructor) in
+    List.fold_left
+      (fun found (pattern, at) ->
+        Core.tick e.core;
+        match stripped pattern with
+        | P_con (ids, arguments, token)
+          when source p at = slot && List.exists (Int.equal constructor) ids
+          -> (
+            match align e token (Lazy.force binders) arguments with
+            | patterns ->
+                List.concat
+                  (List.mapi
+                     (fun index pattern ->
+                       match stripped pattern with
+                       | P_con _ when index < fields ->
+                           [ (pattern, p.ctx.level + index) ]
+                       | _ -> [])
+                     patterns)
+                @ found
+            | exception Error _ -> found)
+        | _ -> found)
+      constraints constraints
+  in
+  let rec search depth (p : problem) constraints =
+    let conditioned = Bitset.create ~capacity:(p.ctx.level - p.flexible) in
+    List.iter
+      (fun (pattern, slot) ->
+        Core.tick e.core;
+        match stripped pattern with
+        | P_con _ ->
+            let source = source p slot in
+            if source >= p.flexible && source < p.ctx.level then
+              Bitset.insert conditioned (source - p.flexible)
+        | _ -> ())
+      constraints;
+    let split ~indexed slot =
+      if (not (slot_bound p.ctx slot)) || (slot_binder p.ctx slot).irrelevant
+      then None
+      else
+        match Core.force e.core (slot_type p.ctx slot) with
+        | VDef (data, _) -> (
+            match datatype_of e data with
+            | Some { record = false; defined = true; indices; _ }
+              when (not indexed) || indices > 0 -> (
+                match constructor_cases e p slot with
+                | Some (data, cases) -> (
+                    (* As for a written split, a proof decides a value in Set
+                       only when no constructor is left. *)
+                    let restricted =
+                      proposition_datatype e data
+                      && not (proposition e p.ctx p.target)
+                    in
+                    let branch index =
+                      let constructor, fields, outcome = cases.(index) in
+                      Core.tick e.core;
+                      match outcome with
+                      | Excluded -> None
+                      | Undecided _ -> raise Unproved_branch
+                      | Refined _ when restricted -> raise Unproved_branch
+                      | Refined (ctx, value) -> (
+                          let ctx =
+                            refine e ctx ~flexible:p.flexible slot value
+                          in
+                          let refined = { p with ctx } in
+                          match empty_argument e refined with
+                          | Some tree -> Some (fields, tree)
+                          | None when depth > 0 -> (
+                              match
+                                search (depth - 1) refined
+                                  (descend p slot constructor fields constraints)
+                              with
+                              | Some tree -> Some (fields, tree)
+                              | None -> raise Unproved_branch)
+                          | None -> raise Unproved_branch)
+                    in
+                    match Iarray.init (Array.length cases) branch with
+                    | branches ->
+                        Some
+                          (Split
+                             { slot; data; branches; index_refinements = None })
+                    | exception Unproved_branch -> None)
+                | None -> None)
+            | _ -> None)
+        | _ -> None
+    in
+    let try_dependency owner slot =
       Core.tick e.core;
-      List.iter (fun (pattern, slot) -> mark slot pattern) row.active;
-      mark_following following row.rest)
-    discarded;
-  let split ~indexed slot =
-    if (not (slot_bound p.ctx slot)) || (slot_binder p.ctx slot).irrelevant then
-      None
-    else
-      match Core.force e.core (slot_type p.ctx slot) with
-      | VDef (data, _) -> (
-          match datatype_of e data with
-          | Some { record = false; defined = true; indices; _ }
-            when (not indexed) || indices > 0 -> (
-              match constructor_cases e p slot with
-              | Some (data, cases) -> (
-                  (* As for a written split, a proof decides a value in Set
-                     only when no constructor is left. *)
-                  let restricted =
-                    proposition_datatype e data
-                    && not (proposition e p.ctx p.target)
-                  in
-                  let branch index =
-                    let _, fields, outcome = cases.(index) in
-                    Core.tick e.core;
-                    match outcome with
-                    | Excluded -> None
-                    | Undecided _ -> raise Unproved_branch
-                    | Refined _ when restricted -> raise Unproved_branch
-                    | Refined (ctx, value) -> (
-                        let ctx =
-                          refine e ctx ~flexible:p.flexible slot value
-                        in
-                        match empty_argument e { p with ctx } with
-                        | Some tree -> Some (fields, tree)
-                        | None -> raise Unproved_branch)
-                  in
-                  match Iarray.init (Array.length cases) branch with
-                  | branches ->
-                      Some
-                        (Split
-                           { slot; data; branches; index_refinements = None })
-                  | exception Unproved_branch -> None)
-              | None -> None)
-          | _ -> None)
-      | _ -> None
+      if
+        slot >= p.flexible && slot < owner
+        && Bitset.remove conditioned (slot - p.flexible)
+      then
+        match split ~indexed:false slot with
+        | Some tree -> raise (Covered_branch tree)
+        | None -> ()
+    in
+    let rec later_argument slot types bound =
+      if slot > p.flexible then
+        match (types, bound) with
+        | type_ :: types, bound :: tail ->
+            Core.tick e.core;
+            if bound then
+              iter_free_levels p.ctx.level (try_dependency slot)
+                (quote e p.ctx type_);
+            later_argument (slot - 1) types tail
+        | _ -> raise (Internal "coverage context has inconsistent slots")
+    in
+    (* Splitting an indexed argument can also determine earlier variables
+       used by a later argument, even when its value is never mentioned. *)
+    let rec by_index slot =
+      if slot >= p.ctx.level then None
+      else if Bitset.contains conditioned (slot - p.flexible) then (
+        Core.tick e.core;
+        match split ~indexed:true slot with
+        | Some _ as proof -> proof
+        | None -> by_index (slot + 1))
+      else by_index (slot + 1)
+    in
+    (* A field that an earlier step of this proof introduced follows the
+       arguments whose types mention it. *)
+    let rec introduced slot =
+      if slot >= p.ctx.level then None
+      else if slot >= origin && Bitset.contains conditioned (slot - p.flexible)
+      then (
+        Core.tick e.core;
+        match split ~indexed:false slot with
+        | Some _ as proof -> proof
+        | None -> introduced (slot + 1))
+      else introduced (slot + 1)
+    in
+    if not (Bitset.is_empty conditioned) then
+      match later_argument (p.ctx.level - 1) p.ctx.types p.ctx.bound with
+      | () -> (
+          (* Only the first split may refine an indexed argument. Agda
+             2.8.0 rejects a missing case whose emptiness needs a split of
+             an indexed proof after splits of the variables in its indices
+             (decision 0566). *)
+          match
+            if depth = empty_proof_depth then by_index p.flexible else None
+          with
+          | Some _ as proof -> proof
+          | None -> introduced origin)
+      | exception Covered_branch tree -> Some tree
+    else None
   in
-  let try_dependency owner slot =
-    Core.tick e.core;
-    if
-      slot >= p.flexible && slot < owner
-      && Bitset.remove conditioned (slot - p.flexible)
-    then
-      match split ~indexed:false slot with
-      | Some tree -> raise (Covered_branch tree)
-      | None -> ()
-  in
-  let rec later_argument slot types bound =
-    if slot > p.flexible then
-      match (types, bound) with
-      | type_ :: types, bound :: tail ->
-          Core.tick e.core;
-          if bound then
-            iter_free_levels p.ctx.level (try_dependency slot)
-              (quote e p.ctx type_);
-          later_argument (slot - 1) types tail
-      | _ -> raise (Internal "coverage context has inconsistent slots")
-  in
-  (* Splitting an indexed argument can also determine earlier variables
-     used by a later argument, even when its value is never mentioned. *)
-  let rec by_index slot =
-    if slot >= p.ctx.level then None
-    else if Bitset.contains conditioned (slot - p.flexible) then (
-      Core.tick e.core;
-      match split ~indexed:true slot with
-      | Some _ as proof -> proof
-      | None -> by_index (slot + 1))
-    else by_index (slot + 1)
-  in
-  if not (Bitset.is_empty conditioned) then
-    match later_argument (p.ctx.level - 1) p.ctx.types p.ctx.bound with
-    | () -> by_index p.flexible
-    | exception Covered_branch tree -> Some tree
-  else None
+  search empty_proof_depth p constraints
 
 (* Keep data shapes and variables determined by index equations on variables
    that were already in scope. Newly introduced fields have their own branch
