@@ -2,9 +2,21 @@ open Agx_cli
 open Cli_io
 
 let describe, equal_int, equal_string = Test.(describe, equal_int, equal_string)
+let fail = Test.fail
 
 let () =
   describe "CLI I/O" @@ fun it ->
+  (* A plain, non-terminal console that only writes. *)
+  let console write =
+    {
+      write;
+      flush = (fun _ -> ());
+      stderr_is_terminal = (fun () -> false);
+      use_binary_streams = (fun () -> ());
+      serve_lsp = (fun _ -> fail "unexpected LSP session");
+      link = (fun ~output:_ _ -> fail "unexpected link");
+    }
+  in
   it
     "should check an in-memory import with the same limits and order in \
      parallel" (fun () ->
@@ -41,18 +53,10 @@ let () =
       let run jobs limit =
         let out = Buffer.create 128 and err = Buffer.create 128 in
         let console =
-          {
-            write =
-              (fun stream text ->
-                Buffer.add_string
-                  (match stream with Stdout -> out | Stderr -> err)
-                  text);
-            flush = (fun _ -> ());
-            stderr_is_terminal = (fun () -> false);
-            use_binary_streams = (fun () -> ());
-            serve_lsp = (fun _ -> failwith "unexpected LSP session");
-            link = (fun ~output:_ _ -> failwith "unexpected link");
-          }
+          console (fun stream text ->
+              Buffer.add_string
+                (match stream with Stdout -> out | Stderr -> err)
+                text)
         in
         let status =
           Cli.run ~reader:{ read } ~console
@@ -92,18 +96,10 @@ let () =
       let reader = { read = (fun _ ~limit:_ -> failwith "unexpected read") } in
       let err = Buffer.create 32 in
       let console =
-        {
-          write =
-            (fun stream text ->
-              match stream with
-              | Stdout -> raise (Sys_error "output closed")
-              | Stderr -> Buffer.add_string err text);
-          flush = (fun _ -> ());
-          stderr_is_terminal = (fun () -> false);
-          use_binary_streams = (fun () -> ());
-          serve_lsp = (fun _ -> failwith "unexpected LSP session");
-          link = (fun ~output:_ _ -> failwith "unexpected link");
-        }
+        console (fun stream text ->
+            match stream with
+            | Stdout -> raise (Sys_error "output closed")
+            | Stderr -> Buffer.add_string err text)
       in
       let status = Cli.run ~reader ~console [| "agx"; "--version" |] in
       equal_int ~expected:4 status;
@@ -116,18 +112,10 @@ let () =
       in
       let err = Buffer.create 128 in
       let console =
-        {
-          write =
-            (fun stream text ->
-              match stream with
-              | Stdout -> Test.fail "I/O failure produced output"
-              | Stderr -> Buffer.add_string err text);
-          flush = (fun _ -> ());
-          stderr_is_terminal = (fun () -> false);
-          use_binary_streams = (fun () -> ());
-          serve_lsp = (fun _ -> Test.fail "unexpected LSP session");
-          link = (fun ~output:_ _ -> failwith "unexpected link");
-        }
+        console (fun stream text ->
+            match stream with
+            | Stdout -> fail "I/O failure produced output"
+            | Stderr -> Buffer.add_string err text)
       in
       let status = Cli.run ~reader ~console [| "agx"; "check"; "bad.agda" |] in
       equal_int ~expected:4 status;
